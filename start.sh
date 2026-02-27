@@ -17,6 +17,9 @@ bottom_height=$(( lines - top_height ))
 # Start a detached session
 screen -S "$SESSION" -d -m
 
+# Open a new terminal and attach to the session there but keep this script running in the current terminal
+gnome-terminal -- bash -c "screen -r $SESSION; exec bash"
+
 # Create left region and run tree (keeps shell open)
 screen -S "$SESSION" -X screen -t left bash -lc 'tree; exec bash'
 
@@ -43,7 +46,3 @@ screen -S "$SESSION" -X screen -t bottom_right bash -lc 'exec bash'
 # Save layout if supported
 screen -S "$SESSION" -X layout save vimai_layout
 
-screen -S "$SESSION" -r
-
-# Attach (detach elsewhere if needed)
-exec screen -DR "$SESSION"
