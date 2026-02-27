@@ -21,7 +21,7 @@ screen -S "$SESSION" -d -m
 gnome-terminal -- bash -c "screen -r $SESSION; exec bash"
 
 # Create left region and run tree (keeps shell open)
-screen -S "$SESSION" -X screen -t left bash -lc 'tree; exec bash'
+screen -S "$SESSION" -X screen -t left bash -lc 'while true; do clear; tree; sleep 1; done'
 
 # Create a vertical split for left/right. Try common variants.
 screen -S "$SESSION" -X eval 'split -v'
