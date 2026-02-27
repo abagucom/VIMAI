@@ -3,40 +3,53 @@ set -euo pipefail
 
 SESSION=vimai
 
-if command -v screen >/dev/null 2>&1; then
-	:
-else
-	echo "screen is not installed. Please install it (e.g. sudo dnf install -y screen)"
-	exit 1
+if ! command -v screen >/dev/null 2>&1; then
+  echo "screen is not installed. Install it (sudo dnf install -y screen)"
+  exit 1
 fi
 
-# If session exists, attach to it
+# If session exists, reattach (detach elsewhere) and exit
 if screen -list | grep -q "\.${SESSION}"; then
-	exec screen -r "$SESSION"
+  exec screen -DR "$SESSION"
 fi
+
+# Compute terminal size and desired splits (integers)
+cols=$(tput cols)
+lines=$(tput lines)
+left_cols=$(( (cols + 2) / 3 ))
+right_cols=$(( cols - left_cols ))
+top_height=$(( (lines * 2) / 3 ))
+bottom_height=$(( lines - top_height ))
 
 # Start a detached session
 screen -S "$SESSION" -d -m
 
-# Create first window and run tree (keeps shell open afterwards)
-screen -S "$SESSION" -X screen -t pane1 bash -lc 'tree || echo "tree not found"; exec bash'
+# Create left region and run tree (keeps shell open)
+screen -S "$SESSION" -X screen -t left bash -lc 'tree || echo "tree not found"; exec bash'
 
-# Split, focus the new region, create second pane that prints Hello World
-screen -S "$SESSION" -X split
-screen -S "$SESSION" -X focus
-screen -S "$SESSION" -X screen -t pane2 bash -lc 'echo "Hello, World!"; exec bash'
+# Create a vertical split for left/right. Try common variants; ignore errors.
+screen -S "$SESSION" -X eval 'vsplit' 2>/dev/null || screen -S "$SESSION" -X eval 'split -v' 2>/dev/null || screen -S "$SESSION" -X eval 'split' 2>/dev/null || true
 
-# Split the focused region again to create a third pane (blank shell)
-screen -S "$SESSION" -X split
-screen -S "$SESSION" -X focus
-screen -S "$SESSION" -X screen -t pane3 bash -lc 'exec bash'
+# Attempt to make the left region the requested width. Focus and try both resize forms.
+screen -S "$SESSION" -X focus 2>/dev/null || true
+screen -S "$SESSION" -X eval "resize -h $left_cols" 2>/dev/null || screen -S "$SESSION" -X eval "resize $left_cols" 2>/dev/null || true
 
-# Optionally move focus back to the first region
-screen -S "$SESSION" -X select 0
-screen -S "$SESSION" -X focus
+# Create top-right window and send Hello World
+screen -S "$SESSION" -X focus 2>/dev/null || true
+screen -S "$SESSION" -X screen -t top_right bash -lc 'echo "Hello, World!"; exec bash'
 
-# Save the layout so it can be restored later
-screen -S "$SESSION" -X layout save vimai_layout || true
+# Split the right region horizontally to make a bottom-right pane
+screen -S "$SESSION" -X split 2>/dev/null || screen -S "$SESSION" -X split -v 2>/dev/null || true
+screen -S "$SESSION" -X focus 2>/dev/null || true
 
-# Attach
-exec screen -r "$SESSION"
+# Try to set the top-right height to ~2/3 of the terminal
+screen -S "$SESSION" -X eval "resize $top_height" 2>/dev/null || true
+
+# Create bottom-right shell
+screen -S "$SESSION" -X screen -t bottom_right bash -lc 'exec bash'
+
+# Save layout if supported
+screen -S "$SESSION" -X layout save vimai_layout 2>/dev/null || true
+
+# Attach (detach elsewhere if needed)
+exec screen -DR "$SESSION"
