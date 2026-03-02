@@ -1,0 +1,9 @@
+app/node_modules
+app/dist
+app/dist-electron
+app/.vite
+app/npm-debug.log*
+app/yarn-debug.log*
+app/yarn-error.log*
+app/pnpm-debug.log*
+package-lock.json
