@@ -6,6 +6,9 @@
             "ES2023"
         ],
         "module": "ESNext",
+        "typeRoots": [
+            "./node_modules/@types"
+        ],
         "skipLibCheck": true,
         "moduleResolution": "bundler",
         "allowImportingTsExtensions": true,

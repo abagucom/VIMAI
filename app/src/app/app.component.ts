@@ -1,0 +1,532 @@
+import { CommonModule } from '@angular/common'
+import { Component, HostListener } from '@angular/core'
+import { FormsModule } from '@angular/forms'
+import { LayoutNode, SplitDirection, collectVisiblePanes, setPaneHidden, splitPane, updateSplitRatio } from '../lib/layout'
+import {
+    DEFAULT_TREE_COMMAND,
+    ExplorerEntry,
+    PaneModel,
+    STORAGE_KEY,
+    TerminalMeta,
+    loadInitialState,
+    randomId
+} from './state'
+import { TerminalTabComponent } from './terminal-tab.component'
+import '@xterm/xterm/css/xterm.css'
+
+type ContextMenuState = {
+    x: number
+    y: number
+    paneId: string
+}
+
+type DragState = {
+    path: number[]
+    direction: SplitDirection
+}
+
+@Component({
+    selector: 'app-root',
+    standalone: true,
+    imports: [CommonModule, FormsModule, TerminalTabComponent],
+    template: `
+    <div class="app-shell">
+      <div class="workspace">
+        <ng-container *ngTemplateOutlet="nodeTpl; context: { $implicit: layout, path: [] }"></ng-container>
+      </div>
+
+      <div class="context-menu" *ngIf="menu" [style.left.px]="menu.x" [style.top.px]="menu.y" (click)="$event.stopPropagation()">
+        <button (click)="splitCurrentPane(menu.paneId, 'vertical')">Split vertical</button>
+        <button (click)="splitCurrentPane(menu.paneId, 'horizontal')">Split horizontal</button>
+        <button (click)="hidePane(menu.paneId)">Hide pane</button>
+      </div>
+
+      <div class="statusbar">
+        <span>{{ status }}</span>
+        <span>Visible panes: {{ visiblePaneCount }}</span>
+        <div class="hidden-list" *ngIf="hiddenPaneIds.length > 0">
+          <button *ngFor="let paneId of hiddenPaneIds; trackBy: trackByValue" (click)="showPane(paneId)">
+            Show {{ panes[paneId]?.title || paneId }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <ng-template #nodeTpl let-node let-path="path">
+      <ng-container *ngIf="isPaneNode(node); else splitTpl">
+        <div class="pane" [style.display]="node.hidden ? 'none' : 'flex'">
+          <ng-container *ngIf="panes[node.paneId] as pane">
+            <div class="pane-frame">
+              <div class="pane-header" (contextmenu)="onPaneContextMenu($event, pane.id)">
+                <div class="pane-title">{{ pane.title }}</div>
+                <div class="tabs">
+                  <button
+                    *ngFor="let tabId of pane.tabIds; trackBy: trackByValue"
+                    [class]="tabId === pane.activeTabId ? 'tab active' : 'tab'"
+                    (click)="activateTab(pane.id, tabId)"
+                  >
+                    {{ terminals[tabId]?.label || tabId }}
+                  </button>
+                  <button class="tab" (click)="addTab(pane.id)">+</button>
+                </div>
+              </div>
+
+              <div class="explorer-tools" *ngIf="pane.role === 'explorer'">
+                <button (click)="pickDirectory()">Choose directory</button>
+                <button (click)="createNode('folder')">New folder</button>
+                <button (click)="createNode('file')">New file</button>
+                <input
+                  [ngModel]="targetDirectory"
+                  (ngModelChange)="targetDirectory = $event"
+                  [placeholder]="selectedDirectory || 'Target directory'"
+                />
+                <div class="entry-list">
+                  <div class="entry-item" *ngFor="let entry of entries; trackBy: trackByPath">
+                    {{ entry.isDirectory ? '📁' : '📄' }} {{ entry.name }}
+                  </div>
+                </div>
+              </div>
+
+              <div class="command-bar">
+                <input
+                  [ngModel]="pane.commandInput"
+                  (ngModelChange)="setPaneCommandInput(pane.id, $event)"
+                  placeholder="Enter command"
+                />
+                <button (click)="runPaneCommand(pane.id)">Run</button>
+                <button (click)="stopPaneCommand(pane.id)">Stop</button>
+                <button (click)="toggleCommand(pane.id)">
+                  {{ terminals[pane.activeTabId]?.showCommand ? 'Hide cmd' : 'Show cmd' }}
+                </button>
+              </div>
+
+              <div class="running-command" *ngIf="terminals[pane.activeTabId]?.showCommand">
+                Running/last command: {{ terminals[pane.activeTabId]?.lastCommand || '(none)' }}
+              </div>
+
+              <div class="terminal-stack">
+                <ng-container *ngFor="let tabId of pane.tabIds; trackBy: trackByValue">
+                  <app-terminal-tab
+                    *ngIf="terminals[tabId] as tab"
+                    [tab]="tab"
+                    [visible]="tabId === pane.activeTabId"
+                    [cwd]="tab.cwd || selectedDirectory || undefined"
+                  ></app-terminal-tab>
+                </ng-container>
+              </div>
+            </div>
+          </ng-container>
+        </div>
+      </ng-container>
+
+      <ng-template #splitTpl>
+        <div
+          class="split"
+          [class.vertical]="node.direction === 'vertical'"
+          [class.horizontal]="node.direction === 'horizontal'"
+          [attr.data-split-key]="pathKey(path)"
+        >
+          <div
+            class="split-child"
+            [style.flex]="isNodeVisible(node.first) && isNodeVisible(node.second) ? node.ratio : isNodeVisible(node.first) ? 1 : 0"
+            [style.display]="isNodeVisible(node.first) ? 'flex' : 'none'"
+          >
+            <ng-container *ngTemplateOutlet="nodeTpl; context: { $implicit: node.first, path: extendPath(path, 0) }"></ng-container>
+          </div>
+
+          <div
+            *ngIf="isNodeVisible(node.first) && isNodeVisible(node.second)"
+            class="splitter"
+            [class.vertical]="node.direction === 'vertical'"
+            [class.horizontal]="node.direction === 'horizontal'"
+            (mousedown)="startDrag($event, path, node.direction)"
+          ></div>
+
+          <div
+            class="split-child"
+            [style.flex]="isNodeVisible(node.first) && isNodeVisible(node.second) ? 1 - node.ratio : isNodeVisible(node.second) ? 1 : 0"
+            [style.display]="isNodeVisible(node.second) ? 'flex' : 'none'"
+          >
+            <ng-container *ngTemplateOutlet="nodeTpl; context: { $implicit: node.second, path: extendPath(path, 1) }"></ng-container>
+          </div>
+        </div>
+      </ng-template>
+    </ng-template>
+  `
+})
+export class AppComponent {
+    layout: LayoutNode
+    panes: Record<string, PaneModel>
+    terminals: Record<string, TerminalMeta>
+    selectedDirectory: string
+    targetDirectory: string
+    entries: ExplorerEntry[] = []
+    status = 'Ready'
+    menu: ContextMenuState | null = null
+    private dragState: DragState | null = null
+
+    constructor() {
+        const initial = loadInitialState()
+        this.layout = initial.layout
+        this.panes = initial.panes
+        this.terminals = initial.terminals
+        this.selectedDirectory = initial.selectedDirectory
+        this.targetDirectory = initial.selectedDirectory
+
+        if (this.selectedDirectory) {
+            this.refreshEntries(this.selectedDirectory)
+        }
+    }
+
+    get hiddenPaneIds(): string[] {
+        return this.collectHiddenPanes(this.layout)
+    }
+
+    get visiblePaneCount(): number {
+        return collectVisiblePanes(this.layout).length
+    }
+
+    @HostListener('window:mousemove', ['$event'])
+    onWindowMouseMove(event: MouseEvent) {
+        if (!this.dragState) {
+            return
+        }
+
+        const selector = `[data-split-key="${this.pathKey(this.dragState.path)}"]`
+        const container = document.querySelector(selector) as HTMLElement | null
+        if (!container) {
+            return
+        }
+
+        const rect = container.getBoundingClientRect()
+        let ratio = 0.5
+        if (this.dragState.direction === 'vertical') {
+            ratio = (event.clientX - rect.left) / rect.width
+        } else {
+            ratio = (event.clientY - rect.top) / rect.height
+        }
+
+        ratio = Math.min(0.9, Math.max(0.1, ratio))
+        this.layout = updateSplitRatio(this.layout, this.dragState.path, ratio)
+        this.persist()
+    }
+
+    @HostListener('window:mouseup')
+    onWindowMouseUp() {
+        this.dragState = null
+    }
+
+    @HostListener('document:click')
+    onDocumentClick() {
+        this.menu = null
+    }
+
+    trackByValue(_index: number, value: string) {
+        return value
+    }
+
+    trackByPath(_index: number, value: ExplorerEntry) {
+        return value.path
+    }
+
+    isPaneNode(node: LayoutNode): node is Extract<LayoutNode, { type: 'pane' }> {
+        return node.type === 'pane'
+    }
+
+    isNodeVisible(node: LayoutNode): boolean {
+        if (node.type === 'pane') {
+            return !node.hidden
+        }
+        return this.isNodeVisible(node.first) || this.isNodeVisible(node.second)
+    }
+
+    extendPath(path: number[], next: number): number[] {
+        return [...path, next]
+    }
+
+    pathKey(path: number[]): string {
+        return path.length ? path.join('-') : 'root'
+    }
+
+    startDrag(event: MouseEvent, path: number[], direction: SplitDirection) {
+        event.preventDefault()
+        event.stopPropagation()
+        this.dragState = { path: [...path], direction }
+    }
+
+    onPaneContextMenu(event: MouseEvent, paneId: string) {
+        event.preventDefault()
+        this.menu = {
+            paneId,
+            x: event.clientX,
+            y: event.clientY
+        }
+    }
+
+    async pickDirectory() {
+        const result = await window.vimai.pickDirectory()
+        if (result.canceled || !result.path) {
+            return
+        }
+
+        this.selectedDirectory = result.path
+        this.targetDirectory = result.path
+        this.persist()
+
+        await this.refreshEntries(result.path)
+
+        const leftPane = this.panes['pane-left']
+        if (!leftPane) {
+            return
+        }
+
+        const tab = this.terminals[leftPane.activeTabId]
+        if (!tab) {
+            return
+        }
+
+        this.terminals = {
+            ...this.terminals,
+            [tab.id]: {
+                ...tab,
+                cwd: result.path,
+                lastCommand: DEFAULT_TREE_COMMAND
+            }
+        }
+
+        await window.vimai.interruptTerminal({ id: tab.id })
+        await window.vimai.writeTerminal({ id: tab.id, data: `cd \"${result.path}\"\r` })
+        await window.vimai.writeTerminal({ id: tab.id, data: `${DEFAULT_TREE_COMMAND}\r` })
+
+        this.status = `Directory set to ${result.path}`
+        this.persist()
+    }
+
+    async createNode(kind: 'file' | 'folder') {
+        const name = window.prompt(`Enter ${kind} name`)
+        if (!name || !name.trim()) {
+            return
+        }
+
+        const parentDir = this.targetDirectory || this.selectedDirectory
+        if (!parentDir) {
+            this.status = 'Pick a directory first'
+            return
+        }
+
+        try {
+            if (kind === 'file') {
+                await window.vimai.createFile({ parentDir, name: name.trim() })
+            } else {
+                await window.vimai.createFolder({ parentDir, name: name.trim() })
+            }
+
+            await this.refreshEntries(this.selectedDirectory || parentDir)
+            this.status = `Created ${kind}: ${name.trim()} in ${parentDir}`
+        } catch (error) {
+            this.status = `Failed to create ${kind}: ${String(error)}`
+        }
+    }
+
+    setPaneCommandInput(paneId: string, commandInput: string) {
+        const pane = this.panes[paneId]
+        if (!pane) {
+            return
+        }
+
+        this.panes = {
+            ...this.panes,
+            [paneId]: {
+                ...pane,
+                commandInput
+            }
+        }
+        this.persist()
+    }
+
+    runPaneCommand(paneId: string) {
+        const pane = this.panes[paneId]
+        if (!pane) {
+            return
+        }
+
+        const tabId = pane.activeTabId
+        const command = pane.commandInput
+
+        window.vimai.writeTerminal({ id: tabId, data: `${command}\r` })
+        this.terminals = {
+            ...this.terminals,
+            [tabId]: {
+                ...this.terminals[tabId],
+                lastCommand: command
+            }
+        }
+
+        this.status = `Ran command in ${pane.title}`
+        this.persist()
+    }
+
+    stopPaneCommand(paneId: string) {
+        const pane = this.panes[paneId]
+        if (!pane) {
+            return
+        }
+
+        window.vimai.interruptTerminal({ id: pane.activeTabId })
+        this.status = `Sent stop signal in ${pane.title}`
+    }
+
+    toggleCommand(paneId: string) {
+        const pane = this.panes[paneId]
+        if (!pane) {
+            return
+        }
+
+        const tabId = pane.activeTabId
+        this.terminals = {
+            ...this.terminals,
+            [tabId]: {
+                ...this.terminals[tabId],
+                showCommand: !this.terminals[tabId].showCommand
+            }
+        }
+        this.persist()
+    }
+
+    splitCurrentPane(paneId: string, direction: SplitDirection) {
+        const sourcePane = this.panes[paneId]
+        if (!sourcePane) {
+            return
+        }
+
+        const activeTab = this.terminals[sourcePane.activeTabId]
+        if (!activeTab) {
+            return
+        }
+
+        const newTabId = randomId('tab')
+        const newPaneId = randomId('pane')
+
+        this.terminals = {
+            ...this.terminals,
+            [newTabId]: {
+                ...activeTab,
+                id: newTabId,
+                label: `${activeTab.label}-copy`,
+                showCommand: true
+            }
+        }
+
+        this.panes = {
+            ...this.panes,
+            [newPaneId]: {
+                id: newPaneId,
+                title: `${sourcePane.title} Copy`,
+                role: sourcePane.role,
+                tabIds: [newTabId],
+                activeTabId: newTabId,
+                commandInput: activeTab.lastCommand || activeTab.defaultCommand || ''
+            }
+        }
+
+        this.layout = splitPane(this.layout, paneId, direction, newPaneId)
+        this.status = `Split ${sourcePane.title}`
+        this.menu = null
+        this.persist()
+    }
+
+    addTab(paneId: string) {
+        const pane = this.panes[paneId]
+        if (!pane) {
+            return
+        }
+
+        const newTabId = randomId('tab')
+        this.terminals = {
+            ...this.terminals,
+            [newTabId]: {
+                id: newTabId,
+                label: `shell-${pane.tabIds.length + 1}`,
+                cwd: this.selectedDirectory,
+                lastCommand: '',
+                defaultCommand: '',
+                showCommand: true
+            }
+        }
+
+        this.panes = {
+            ...this.panes,
+            [paneId]: {
+                ...pane,
+                tabIds: [...pane.tabIds, newTabId],
+                activeTabId: newTabId,
+                commandInput: ''
+            }
+        }
+
+        this.status = `Added tab in ${pane.title}`
+        this.persist()
+    }
+
+    activateTab(paneId: string, tabId: string) {
+        const pane = this.panes[paneId]
+        if (!pane) {
+            return
+        }
+
+        this.panes = {
+            ...this.panes,
+            [paneId]: {
+                ...pane,
+                activeTabId: tabId
+            }
+        }
+        this.persist()
+    }
+
+    hidePane(paneId: string) {
+        this.layout = setPaneHidden(this.layout, paneId, true)
+        this.status = `Pane hidden: ${this.panes[paneId]?.title || paneId}`
+        this.menu = null
+        this.persist()
+    }
+
+    showPane(paneId: string) {
+        this.layout = setPaneHidden(this.layout, paneId, false)
+        this.persist()
+    }
+
+    private async refreshEntries(root: string) {
+        try {
+            this.entries = await window.vimai.listDir({ root })
+        } catch (error) {
+            this.status = `Failed to list directory: ${String(error)}`
+            this.entries = []
+        }
+    }
+
+    private collectHiddenPanes(node: LayoutNode, hidden: string[] = []): string[] {
+        if (node.type === 'pane') {
+            if (node.hidden) {
+                hidden.push(node.paneId)
+            }
+            return hidden
+        }
+
+        this.collectHiddenPanes(node.first, hidden)
+        this.collectHiddenPanes(node.second, hidden)
+        return hidden
+    }
+
+    private persist() {
+        localStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify({
+                layout: this.layout,
+                panes: this.panes,
+                terminals: this.terminals,
+                selectedDirectory: this.selectedDirectory
+            })
+        )
+    }
+}
