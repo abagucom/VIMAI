@@ -1,0 +1,160 @@
+import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import path from 'node:path'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import { spawn, IPty } from 'node-pty'
+
+const terminals = new Map<string, IPty>()
+
+function getDefaultShell() {
+    return process.env.SHELL || (process.platform === 'win32' ? 'powershell.exe' : '/bin/bash')
+}
+
+function createWindow() {
+    const mainWindow = new BrowserWindow({
+        width: 1600,
+        height: 950,
+        minWidth: 1100,
+        minHeight: 700,
+        webPreferences: {
+            preload: path.join(__dirname, 'preload.js'),
+            contextIsolation: true,
+            nodeIntegration: false
+        }
+    })
+
+    const devServerUrl = process.env.VITE_DEV_SERVER_URL
+    if (devServerUrl) {
+        mainWindow.loadURL(devServerUrl)
+        mainWindow.webContents.openDevTools({ mode: 'detach' })
+    } else {
+        mainWindow.loadFile(path.join(__dirname, '../dist/index.html'))
+    }
+}
+
+app.whenReady().then(() => {
+    createWindow()
+
+    app.on('activate', () => {
+        if (BrowserWindow.getAllWindows().length === 0) {
+            createWindow()
+        }
+    })
+})
+
+app.on('window-all-closed', () => {
+    terminals.forEach((terminal) => terminal.kill())
+    terminals.clear()
+    if (process.platform !== 'darwin') {
+        app.quit()
+    }
+})
+
+ipcMain.handle('terminal:create', (event, payload: { id: string; cwd?: string; command?: string }) => {
+    const shell = getDefaultShell()
+    const cwd = payload.cwd && payload.cwd.length > 0 ? payload.cwd : os.homedir()
+
+    const pty = spawn(shell, [], {
+        name: 'xterm-color',
+        cols: 120,
+        rows: 30,
+        cwd,
+        env: process.env as Record<string, string>
+    })
+
+    terminals.set(payload.id, pty)
+
+    pty.onData((data) => {
+        event.sender.send('terminal:data', { id: payload.id, data })
+    })
+
+    pty.onExit(({ exitCode }) => {
+        event.sender.send('terminal:exit', { id: payload.id, exitCode })
+        terminals.delete(payload.id)
+    })
+
+    if (payload.command && payload.command.trim().length > 0) {
+        setTimeout(() => {
+            pty.write(`${payload.command}\r`)
+        }, 70)
+    }
+
+    return { ok: true }
+})
+
+ipcMain.handle('terminal:write', (_event, payload: { id: string; data: string }) => {
+    const pty = terminals.get(payload.id)
+    if (!pty) {
+        return { ok: false }
+    }
+    pty.write(payload.data)
+    return { ok: true }
+})
+
+ipcMain.handle('terminal:resize', (_event, payload: { id: string; cols: number; rows: number }) => {
+    const pty = terminals.get(payload.id)
+    if (!pty) {
+        return { ok: false }
+    }
+    pty.resize(Math.max(20, payload.cols), Math.max(6, payload.rows))
+    return { ok: true }
+})
+
+ipcMain.handle('terminal:kill', (_event, payload: { id: string }) => {
+    const pty = terminals.get(payload.id)
+    if (!pty) {
+        return { ok: false }
+    }
+    pty.kill()
+    terminals.delete(payload.id)
+    return { ok: true }
+})
+
+ipcMain.handle('terminal:interrupt', (_event, payload: { id: string }) => {
+    const pty = terminals.get(payload.id)
+    if (!pty) {
+        return { ok: false }
+    }
+    pty.write('\u0003')
+    return { ok: true }
+})
+
+ipcMain.handle('dialog:pick-directory', async () => {
+    const result = await dialog.showOpenDialog({
+        properties: ['openDirectory']
+    })
+
+    if (result.canceled || result.filePaths.length === 0) {
+        return { canceled: true }
+    }
+
+    return { canceled: false, path: result.filePaths[0] }
+})
+
+ipcMain.handle('fs:create-file', async (_event, payload: { parentDir: string; name: string }) => {
+    const targetPath = path.resolve(payload.parentDir, payload.name)
+    await fs.writeFile(targetPath, '', { flag: 'wx' })
+    return { ok: true, path: targetPath }
+})
+
+ipcMain.handle('fs:create-folder', async (_event, payload: { parentDir: string; name: string }) => {
+    const targetPath = path.resolve(payload.parentDir, payload.name)
+    await fs.mkdir(targetPath, { recursive: false })
+    return { ok: true, path: targetPath }
+})
+
+ipcMain.handle('fs:list', async (_event, payload: { root: string }) => {
+    const entries = await fs.readdir(payload.root, { withFileTypes: true })
+    return entries
+        .map((entry) => ({
+            name: entry.name,
+            path: path.join(payload.root, entry.name),
+            isDirectory: entry.isDirectory()
+        }))
+        .sort((a, b) => {
+            if (a.isDirectory !== b.isDirectory) {
+                return a.isDirectory ? -1 : 1
+            }
+            return a.name.localeCompare(b.name)
+        })
+})
