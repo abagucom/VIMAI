@@ -3,6 +3,7 @@ import path from 'node:path'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import treeKill from 'tree-kill'
 
 const terminals = new Map<string, ChildProcessWithoutNullStreams>()
 
@@ -155,7 +156,13 @@ ipcMain.handle('terminal:kill', (_event, payload: { id: string }) => {
     if (!child) {
         return { ok: false }
     }
-    child.kill('SIGTERM')
+    if (child.pid) {
+        treeKill(child.pid, 'SIGKILL', (err) => {
+            if (err) console.error('Failed to treeKill SIGKILL:', err)
+        })
+    } else {
+        child.kill('SIGKILL')
+    }
     terminals.delete(payload.id)
     return { ok: true }
 })
@@ -165,7 +172,13 @@ ipcMain.handle('terminal:interrupt', (_event, payload: { id: string }) => {
     if (!child) {
         return { ok: false }
     }
-    child.kill('SIGINT')
+    if (child.pid) {
+        treeKill(child.pid, 'SIGINT', (err) => {
+            if (err) console.error('Failed to treeKill SIGINT:', err)
+        })
+    } else {
+        child.kill('SIGINT')
+    }
     return { ok: true }
 })
 
