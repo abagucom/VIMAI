@@ -36,7 +36,7 @@ pub const TITLE_LEFT: &str = "Left (explorer)";
 pub const TITLE_RIGHT_TOP: &str = "Right Top (nvim)";
 pub const TITLE_RIGHT_BOTTOM: &str = "Right Bottom (shell)";
 pub const STATUS_TEXT: &str =
-    "q quit | tab focus | [/] tab prev/next | t new tab | x close tab | m menu | h/l left split | j/k top split | : command | !help app commands | drag mouse splitter";
+    "q quit | tab focus | [/] tab prev/next | t new tab | x close tab | m menu | z compact | h/l left split | j/k top split | : command | !help app commands | drag mouse splitter";
 pub const DEFAULT_LEFT_COMMAND: &str = "tree";
 pub const DEFAULT_RIGHT_TOP_COMMAND: &str = "nvim";
 pub const DEFAULT_RIGHT_BOTTOM_COMMAND: &str = "";
@@ -48,6 +48,7 @@ pub const MIN_PTY_COLS: u16 = 20;
 pub const MIN_PTY_ROWS: u16 = 5;
 pub const MAX_EXPLORER_ITEMS: usize = 200;
 pub const CONTEXT_MENU_WIDTH: u16 = 28;
+pub const COMPACT_MAX_VISIBLE_LINES: usize = 8;
 #[cfg(test)]
 pub const MISSING_STATE_TEST_FILE: &str = ".vimai-temp/missing-vimai-state.json";
 
@@ -264,6 +265,15 @@ impl App {
                         );
                         false
                     }
+                    KeyCode::Char('z') => {
+                        self.state.toggle_compact_mode();
+                        self.status_message = if self.state.compact_mode {
+                            "compact mode enabled".to_string()
+                        } else {
+                            "compact mode disabled".to_string()
+                        };
+                        false
+                    }
                     KeyCode::Char('t') => {
                         let _ = self.create_new_tab(self.state.focused);
                         false
@@ -425,7 +435,7 @@ impl App {
         }
         if command == "help" {
             self.status_message =
-                "commands: !help !reset !refresh !root <path> !mkdir <name> !touch <name> !quit"
+                "commands: !help !reset !refresh !compact !root <path> !mkdir <name> !touch <name> !quit"
                     .to_string();
             return false;
         }
@@ -440,6 +450,15 @@ impl App {
         }
         if command == "refresh" {
             self.status_message = "explorer refreshed".to_string();
+            return false;
+        }
+        if command == "compact" {
+            self.state.toggle_compact_mode();
+            self.status_message = if self.state.compact_mode {
+                "compact mode enabled".to_string()
+            } else {
+                "compact mode disabled".to_string()
+            };
             return false;
         }
         if let Some(raw_path) = command.strip_prefix("root ") {
@@ -871,9 +890,9 @@ impl App {
             Style::default().fg(Color::Gray)
         };
         let pane_title = if focused && self.is_command_mode {
-            format!("{} [command]", title)
+            format!("{} [command] | cmd:{}", title, session.last_command)
         } else {
-            title.to_string()
+            format!("{} | cmd:{}", title, session.last_command)
         };
         let block = Block::default()
             .title(pane_title)
@@ -898,6 +917,9 @@ impl App {
         }
         let tabs_line = render_tabs_line(session);
         content_lines.insert(0, tabs_line);
+        if self.state.compact_mode {
+            content_lines = compact_lines(content_lines, COMPACT_MAX_VISIBLE_LINES);
+        }
         let body = Paragraph::new(content_lines.join("\n")).wrap(Wrap { trim: false });
         frame.render_widget(body, inner);
     }
@@ -910,12 +932,16 @@ impl App {
             "MODE:NORMAL"
         };
         let text = format!(
-            "{} | {} | left {:.2} | top {:.2} | root:{} | last:{} | {}",
+            "{} | {} | compact:{} | left {:.2} | top {:.2} | root:{} | left:{} | top:{} | bottom:{} | focused:{} | {}",
             STATUS_TEXT,
             mode,
+            self.state.compact_mode,
             self.state.left_ratio,
             self.state.top_ratio,
             self.state.explorer_root.display(),
+            self.panes.left.last_command,
+            self.panes.right_top.last_command,
+            self.panes.right_bottom.last_command,
             focused_pane.last_command,
             self.status_message
         );
@@ -1006,6 +1032,26 @@ fn point_in_rect(rect: Rect, column: u16, row: u16) -> bool {
         && column < rect.x.saturating_add(rect.width)
         && row >= rect.y
         && row < rect.y.saturating_add(rect.height)
+}
+
+fn compact_lines(lines: Vec<String>, max_visible_lines: usize) -> Vec<String> {
+    if lines.len() <= max_visible_lines || max_visible_lines <= 1 {
+        return lines;
+    }
+    let tabs_line = lines.first().cloned().unwrap_or_default();
+    let keep_tail = max_visible_lines.saturating_sub(1);
+    let mut result = vec![tabs_line];
+    result.extend(
+        lines
+            .into_iter()
+            .skip(1)
+            .rev()
+            .take(keep_tail)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev(),
+    );
+    result
 }
 
 fn render_tabs_line(session: &PaneSession) -> String {
@@ -1302,5 +1348,18 @@ mod tests {
         assert_eq!(pane_action_label(PaneAction::HidePane), "Hide pane");
         assert_eq!(pane_action_label(PaneAction::CloseShell), "Close shell");
         assert_eq!(pane_action_label(PaneAction::CloseApp), "Close app");
+    }
+
+    #[test]
+    fn compact_lines_keep_tabs_and_tail() {
+        let lines = vec![
+            "tabs".to_string(),
+            "1".to_string(),
+            "2".to_string(),
+            "3".to_string(),
+            "4".to_string(),
+        ];
+        let compacted = compact_lines(lines, 3);
+        assert_eq!(compacted, vec!["tabs", "3", "4"]);
     }
 }

@@ -33,6 +33,8 @@ pub struct PersistedState {
     pub right_top_tabs: Option<PersistedPaneTabs>,
     #[serde(default)]
     pub right_bottom_tabs: Option<PersistedPaneTabs>,
+    #[serde(default)]
+    pub compact_mode: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -57,6 +59,7 @@ impl Default for PersistedState {
             left_tabs: None,
             right_top_tabs: None,
             right_bottom_tabs: None,
+            compact_mode: false,
         }
     }
 }
@@ -70,6 +73,7 @@ pub struct AppState {
     pub show_left: bool,
     pub show_right_top: bool,
     pub show_right_bottom: bool,
+    pub compact_mode: bool,
 }
 
 impl AppState {
@@ -86,6 +90,7 @@ impl AppState {
             show_left: persisted.show_left,
             show_right_top: persisted.show_right_top,
             show_right_bottom: persisted.show_right_bottom,
+            compact_mode: persisted.compact_mode,
         }
     }
 
@@ -121,7 +126,12 @@ impl AppState {
             left_tabs: None,
             right_top_tabs: None,
             right_bottom_tabs: None,
+            compact_mode: self.compact_mode,
         }
+    }
+
+    pub fn toggle_compact_mode(&mut self) {
+        self.compact_mode = !self.compact_mode;
     }
 
     pub fn is_visible(&self, pane: FocusedPane) -> bool {
@@ -208,5 +218,13 @@ mod tests {
         state.focused = FocusedPane::Left;
         state.set_visible(FocusedPane::Left, false);
         assert_ne!(state.focused, FocusedPane::Left);
+    }
+
+    #[test]
+    fn compact_mode_toggles() {
+        let mut state = AppState::new(PersistedState::default(), Path::new("."));
+        assert!(!state.compact_mode);
+        state.toggle_compact_mode();
+        assert!(state.compact_mode);
     }
 }

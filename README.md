@@ -46,9 +46,11 @@ cargo test
 	- `t` creates a new tab in focused pane
 	- `x` closes active tab in focused pane (prompts when multiple tabs exist)
 	- `m` opens pane actions menu for focused pane
+	- `z` toggles compact mode
 	- `:` enters command mode for focused pane, `Enter` runs, `Esc` cancels
 	- App commands use `!` prefix in command mode:
 		- `!help`
+		- `!compact`
 		- `!reset`
 		- `!refresh`
 		- `!root <path>`
