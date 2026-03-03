@@ -3,7 +3,6 @@
 This repo now contains two ways to run VIMAI:
 
 1. **Desktop IDE prototype (recommended):** Electron + Angular + TypeScript app at the repository root
-2. **Legacy terminal layout script:** GNU Screen setup via [start.sh](start.sh)
 
 ## Desktop IDE prototype
 

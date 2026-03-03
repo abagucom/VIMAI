@@ -1,6 +1,6 @@
 ## Plan: TypeScript Terminal IDE MVP
 
-You want Linux-first, VS Code-like behavior, embedded terminals, mouse-resizable panes, right-click pane actions, file/folder creation from the left sidebar in user-selected directories, and MVP plus persistence/tabs. Based on your constraints, the best fit is `Electron + Angular + TypeScript` with `xterm.js` for terminal UI, `node-pty` for real shell processes, and a dock/pane library (`FlexLayout` or `GoldenLayout`) for split/resize/hide/tab behavior. This stack gives the fastest path to your exact UX in TypeScript, while keeping command execution fully user-controlled per pane. Your current repo is `screen`-based ([start.sh](start.sh), [install.sh](install.sh), [README.md](README.md)), so this plan treats those scripts as bootstrap legacy and introduces a new desktop app structure.
+You want Linux-first, VS Code-like behavior, embedded terminals, mouse-resizable panes, right-click pane actions, file/folder creation from the left sidebar in user-selected directories, and MVP plus persistence/tabs. Based on your constraints, the best fit is `Electron + Angular + TypeScript` with `xterm.js` for terminal UI, `node-pty` for real shell processes, and a dock/pane library (`FlexLayout` or `GoldenLayout`) for split/resize/hide/tab behavior. This stack gives the fastest path to your exact UX in TypeScript, while keeping command execution fully user-controlled per pane.
 
 **Steps**
 1. Initialize app shell with Electron + Angular + TypeScript in a new app directory, keep current scripts untouched, and add launch wiring from [start.sh](start.sh) only if you want one-command startup.
@@ -10,7 +10,7 @@ You want Linux-first, VS Code-like behavior, embedded terminals, mouse-resizable
 5. Add left sidebar file explorer actions: directory picker to set working root, create file/create folder actions, and refresh behavior so users can create items in any selected directory.
 6. Add command visibility controls: always show current running command in pane header/status, plus toggle for compact mode; ensure user can override/stop default commands.
 7. Add persistence and tabs: save/restore layout tree, pane visibility, tabs, selected directory, and per-pane last command/session metadata across restarts.
-8. Package Linux build and update docs: install prerequisites and run flow in [README.md](README.md), keep old `screen` mode documented as optional fallback.
+8. Package Linux build and update docs: install prerequisites and run flow in [README.md](README.md)
 
 **Verification**
 - Launch app and confirm default 3-pane geometry + status bar exactly matches your proportions.
