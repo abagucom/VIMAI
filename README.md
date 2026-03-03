@@ -2,7 +2,7 @@
 
 This repo now contains two ways to run VIMAI:
 
-1. **Desktop IDE prototype (recommended):** Electron + Angular + TypeScript app in [app](app)
+1. **Desktop IDE prototype (recommended):** Electron + Angular + TypeScript app at the repository root
 2. **Legacy terminal layout script:** GNU Screen setup via [start.sh](start.sh)
 
 ## Desktop IDE prototype
@@ -22,7 +22,6 @@ sudo dnf install tree vim-enhanced neovim
 ### Run
 
 ```bash
-cd app
 npm install
 npm run dev
 ```
@@ -30,7 +29,6 @@ npm run dev
 ### Build
 
 ```bash
-cd app
 npm run build
 ```
 

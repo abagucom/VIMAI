@@ -9,6 +9,8 @@
     "dev:renderer": "vite",
     "dev:main": "tsup electron/main.ts electron/preload.ts --format=cjs --out-dir dist-electron --sourcemap --watch",
     "dev:dev-electron": "wait-on tcp:5173 file:dist-electron/main.js && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .",
+    "lint": "tsc -b --pretty false",
+    "test": "vitest run",
     "build": "npm run build:renderer && npm run build:main",
     "build:renderer": "tsc -b && vite build",
     "build:main": "tsup electron/main.ts electron/preload.ts --format=cjs --out-dir dist-electron --sourcemap",
@@ -36,6 +38,7 @@
     "electron": "^34.2.0",
     "typescript": "~5.7.2",
     "tsup": "^8.3.5",
+    "vitest": "^3.2.4",
     "vite": "^6.0.1",
     "wait-on": "^8.0.1"
   }
