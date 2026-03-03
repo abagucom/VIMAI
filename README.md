@@ -29,19 +29,15 @@ Or use one command setup:
 ./scripts/install.sh
 ```
 
-## One-command startup
+## Hot Reload (Development)
+
+To run the app with automatic hot-reloading on file changes:
 
 ```bash
-./scripts/start.sh
+cargo watch -q -c -x run
 ```
 
-`./scripts/start.sh` runs in hot-reload mode (nodemon-style restart on `src/**/*.rs` and `Cargo.toml` changes).
-
-If hot reload fails due to missing watcher tools, install one:
-
-```bash
-cargo install watchexec-cli
-```
+*(Requires `cargo-watch`: run `cargo install cargo-watch` if not installed)*
 
 ## Run
 
@@ -66,7 +62,7 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 ## Verification checklist
 
 - Launch app and confirm default 3-pane geometry + status bar:
-	- `./scripts/start.sh`
+	- `cargo run`
 - Mouse-resize both split boundaries and confirm terminal reflow in panes.
 - Right-click pane title and verify actions (`hide`, `close shell`, `close app`, `split horizontal`, `split vertical`, `duplicate`) plus keyboard fallback.
 - Open multiple tabs in a pane, close from tab `×` and verify close confirmation.

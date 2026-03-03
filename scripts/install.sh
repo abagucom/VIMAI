@@ -9,7 +9,7 @@ PACMAN_PACKAGES=(base-devel tree neovim curl ca-certificates util-linux)
 ZYPPER_PACKAGES=(make gcc-c++ tree neovim curl ca-certificates util-linux)
 RUST_ENV_FILE="$HOME/.cargo/env"
 RUST_PROFILE_SNIPPET='[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"'
-HOT_RELOAD_WATCHER_CRATE="watchexec-cli"
+HOT_RELOAD_WATCHER_CRATE="cargo-watch"
 
 log() {
   printf '[install] %s\n' "$1"
@@ -172,11 +172,6 @@ ensure_required_commands() {
 }
 
 ensure_hot_reload_watcher() {
-  if command_exists watchexec; then
-    log "Using hot reload watcher: $(watchexec --version | head -n 1)."
-    return
-  fi
-
   if cargo watch --version >/dev/null 2>&1; then
     log "Using hot reload watcher: $(cargo watch --version | head -n 1)."
     return
@@ -185,12 +180,12 @@ ensure_hot_reload_watcher() {
   log "Installing hot reload watcher with cargo: $HOT_RELOAD_WATCHER_CRATE"
   cargo install --locked "$HOT_RELOAD_WATCHER_CRATE"
 
-  if ! command_exists watchexec; then
-    log "Hot reload watcher installation completed but watchexec is not in PATH. Restart shell and rerun installer."
+  if ! cargo watch --version >/dev/null 2>&1; then
+    log "Hot reload watcher installation completed but cargo-watch is not in PATH. Restart shell and rerun installer."
     exit 1
   fi
 
-  log "Using hot reload watcher: $(watchexec --version | head -n 1)."
+  log "Using hot reload watcher: $(cargo watch --version | head -n 1)."
 }
 
 main() {
@@ -211,7 +206,7 @@ main() {
   log "Fetching Rust dependencies."
   cargo fetch
 
-  log "Install complete. Run: ./scripts/start.sh"
+  log "Install complete. Run: cargo run"
 }
 
 main
