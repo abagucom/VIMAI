@@ -386,6 +386,11 @@ impl App {
                 }
             }
             MouseEventKind::Down(MouseButton::Left) => {
+                if let Some(pane) =
+                    pane_for_point(mouse_event.column, mouse_event.row, panes, &self.state)
+                {
+                    self.state.focused = pane;
+                }
                 if self.handle_tab_mouse_click(mouse_event, panes) {
                     return;
                 }
@@ -1116,6 +1121,24 @@ fn pane_for_title_hit(
     None
 }
 
+fn pane_for_point(
+    column: u16,
+    row: u16,
+    panes: PaneRects,
+    state: &AppState,
+) -> Option<FocusedPane> {
+    if state.show_left && point_in_rect(panes.left, column, row) {
+        return Some(FocusedPane::Left);
+    }
+    if state.show_right_top && point_in_rect(panes.right_top, column, row) {
+        return Some(FocusedPane::RightTop);
+    }
+    if state.show_right_bottom && point_in_rect(panes.right_bottom, column, row) {
+        return Some(FocusedPane::RightBottom);
+    }
+    None
+}
+
 fn point_in_rect(rect: Rect, column: u16, row: u16) -> bool {
     column >= rect.x
         && column < rect.x.saturating_add(rect.width)
@@ -1619,6 +1642,27 @@ mod tests {
         assert!(hit_left.is_none());
         let hit_right = pane_for_title_hit(panes.right_top.x + 1, panes.right_top.y, panes, &state);
         assert!(matches!(hit_right, Some(FocusedPane::RightTop)));
+    }
+
+    #[test]
+    fn pane_point_hit_uses_whole_pane_rect() {
+        let area = Rect::new(0, 0, 120, 40);
+        let panes = compute_pane_rects(
+            area,
+            crate::layout::DEFAULT_LEFT_RATIO,
+            crate::layout::DEFAULT_TOP_RATIO,
+            STATUS_HEIGHT,
+        );
+        let state = AppState::new(PersistedState::default(), Path::new("."));
+        let hit_left = pane_for_point(panes.left.x + 1, panes.left.y + 2, panes, &state);
+        assert!(matches!(hit_left, Some(FocusedPane::Left)));
+        let hit_right_bottom = pane_for_point(
+            panes.right_bottom.x + 1,
+            panes.right_bottom.y + 1,
+            panes,
+            &state,
+        );
+        assert!(matches!(hit_right_bottom, Some(FocusedPane::RightBottom)));
     }
 
     #[test]
