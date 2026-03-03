@@ -42,6 +42,9 @@ cargo test
 	- `h` / `l` adjust left-right split
 	- `j` / `k` adjust top-bottom split on right side
 	- `tab` cycles focused pane
+	- `[` / `]` switch tabs in focused pane
+	- `t` creates a new tab in focused pane
+	- `x` closes active tab in focused pane (prompts when multiple tabs exist)
 	- `m` opens pane actions menu for focused pane
 	- `:` enters command mode for focused pane, `Enter` runs, `Esc` cancels
 	- App commands use `!` prefix in command mode:
@@ -57,5 +60,6 @@ cargo test
 - Mouse controls:
 	- left-click and drag split boundaries to resize panes
 	- right-click a pane title to open pane actions
+	- click tab labels to switch tabs and click `×` to close tab
 - Left pane shows explorer view for selected root directory
 - Layout ratios and explorer root persist between runs in `.vimai-state.json`

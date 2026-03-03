@@ -27,6 +27,18 @@ pub struct PersistedState {
     pub show_right_top: bool,
     #[serde(default = "default_true")]
     pub show_right_bottom: bool,
+    #[serde(default)]
+    pub left_tabs: Option<PersistedPaneTabs>,
+    #[serde(default)]
+    pub right_top_tabs: Option<PersistedPaneTabs>,
+    #[serde(default)]
+    pub right_bottom_tabs: Option<PersistedPaneTabs>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PersistedPaneTabs {
+    pub active: usize,
+    pub commands: Vec<String>,
 }
 
 fn default_true() -> bool {
@@ -42,6 +54,9 @@ impl Default for PersistedState {
             show_left: true,
             show_right_top: true,
             show_right_bottom: true,
+            left_tabs: None,
+            right_top_tabs: None,
+            right_bottom_tabs: None,
         }
     }
 }
@@ -103,6 +118,9 @@ impl AppState {
             show_left: self.show_left,
             show_right_top: self.show_right_top,
             show_right_bottom: self.show_right_bottom,
+            left_tabs: None,
+            right_top_tabs: None,
+            right_bottom_tabs: None,
         }
     }
 
