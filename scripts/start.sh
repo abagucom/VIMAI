@@ -9,55 +9,24 @@ ensure_cargo_available() {
 	fi
 }
 
-MODE="watch"
-PROFILE="debug"
-
-for arg in "$@"; do
-	case "$arg" in
-		--once)
-			MODE="once"
-			;;
-		--watch)
-			MODE="watch"
-			;;
-		--release)
-			PROFILE="release"
-			;;
-		-h|--help)
-			echo "Usage: ./scripts/start.sh [--watch|--once] [--release]"
-			echo "  --watch   Start with hot reload (default)"
-			echo "  --once    Run once without hot reload"
-			echo "  --release Run release profile"
-			exit 0
-			;;
-		*)
-			echo "Unknown argument: $arg"
-			echo "Run ./scripts/start.sh --help"
-			exit 1
-			;;
-	esac
-done
-
-run_once() {
-	if [[ "$PROFILE" == "release" ]]; then
-		cargo run --release
+run_watch() {
+	if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+		echo "Usage: ./scripts/start.sh"
+		echo "Runs VIMAI in hot-reload watch mode (nodemon-style)."
+		echo "Watches: src/**/*.rs and Cargo.toml"
 		return
 	fi
-	cargo run
-}
+	if [[ "$#" -gt 0 ]]; then
+		echo "Unknown argument: $1"
+		echo "Run ./scripts/start.sh --help"
+		exit 1
+	fi
 
-run_watch() {
 	if command -v watchexec >/dev/null 2>&1; then
-		if [[ "$PROFILE" == "release" ]]; then
-			exec watchexec --restart --clear --watch src --watch Cargo.toml --exts rs,toml -- cargo run --release
-		fi
 		exec watchexec --restart --clear --watch src --watch Cargo.toml --exts rs,toml -- cargo run
 	fi
 
 	if cargo watch --version >/dev/null 2>&1; then
-		if [[ "$PROFILE" == "release" ]]; then
-			exec cargo watch --watch src --watch Cargo.toml --clear -x "run --release"
-		fi
 		exec cargo watch --watch src --watch Cargo.toml --clear -x run
 	fi
 
@@ -71,10 +40,4 @@ ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT_DIR"
 
 ensure_cargo_available
-
-if [[ "$MODE" == "once" ]]; then
-	run_once
-	exit 0
-fi
-
-run_watch
+run_watch "$@"
