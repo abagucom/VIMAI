@@ -37,6 +37,8 @@ npm install
 npm run dev
 ```
 
+`npm run dev` now hot-reloads renderer changes and auto-restarts Electron when `electron/main.ts` or `electron/preload.ts` changes.
+
 ### Build
 
 ```bash
