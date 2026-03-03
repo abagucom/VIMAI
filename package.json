@@ -5,6 +5,7 @@
   "main": "dist-electron/main.cjs",
   "type": "module",
   "scripts": {
+    "setup": "./scripts/install.sh",
     "dev": "npm run dev:kill-5173 && concurrently -k \"npm:dev:renderer\" \"npm:dev:main\" \"npm:dev:dev-electron\"",
     "dev:kill-5173": "bash -lc 'lsof -ti :5173 | xargs -r kill -9 || true'",
     "dev:renderer": "vite",

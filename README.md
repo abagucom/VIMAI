@@ -20,6 +20,16 @@ Install runtime tools if needed:
 sudo dnf install make gcc-c++ tree vim-enhanced neovim
 ```
 
+### First-time install (Linux)
+
+Run the setup script to install system dependencies and npm packages:
+
+```bash
+./scripts/install.sh
+# or
+npm run setup
+```
+
 ### Run
 
 ```bash
