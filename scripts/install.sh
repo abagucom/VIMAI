@@ -2,12 +2,11 @@
 
 set -euo pipefail
 
-MIN_NODE_MAJOR=24
-REQUIRED_COMMANDS=(node npm)
-APT_PACKAGES=(build-essential tree neovim lsof curl ca-certificates)
-DNF_PACKAGES=(make gcc-c++ tree neovim lsof curl ca-certificates)
-PACMAN_PACKAGES=(base-devel tree neovim lsof curl ca-certificates)
-ZYPPER_PACKAGES=(make gcc-c++ tree neovim lsof curl ca-certificates)
+REQUIRED_COMMANDS=(rustc cargo)
+APT_PACKAGES=(build-essential tree neovim curl ca-certificates)
+DNF_PACKAGES=(make gcc-c++ tree neovim curl ca-certificates)
+PACMAN_PACKAGES=(base-devel tree neovim curl ca-certificates)
+ZYPPER_PACKAGES=(make gcc-c++ tree neovim curl ca-certificates)
 
 log() {
   printf '[install] %s\n' "$1"
@@ -70,48 +69,45 @@ install_system_packages() {
     return
   fi
 
-  log "Unsupported Linux package manager. Install prerequisites manually: make/gcc-c++ (or build-essential), tree, neovim, lsof, curl, ca-certificates."
+  log "Unsupported Linux package manager. Install prerequisites manually: Rust toolchain, make/gcc-c++ (or build-essential), tree, neovim, curl, ca-certificates."
   exit 1
 }
 
-install_node_with_nodesource() {
+install_rust_with_rustup() {
   require_sudo
   if command_exists curl; then
-    log "Installing Node.js 24 from NodeSource."
-    curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
-    sudo apt-get install -y nodejs
+    log "Installing Rust toolchain with rustup."
+    curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y
     return
   fi
 
-  log "curl is required to install Node.js automatically. Install Node.js 24+ manually and rerun."
+  log "curl is required to install Rust automatically. Install Rust manually and rerun."
   exit 1
 }
 
-ensure_node_version() {
-  if ! command_exists node; then
-    log "Node.js not found."
-    if command_exists apt-get; then
-      install_node_with_nodesource
-    else
-      log "Install Node.js 24+ manually for this distribution and rerun."
-      exit 1
-    fi
+ensure_rust_toolchain() {
+  if command_exists rustc && command_exists cargo; then
+    log "Using rustc $(rustc --version)."
+    log "Using cargo $(cargo --version)."
+    return
   fi
 
-  local node_major
-  node_major="$(node -p 'process.versions.node.split(".")[0]')"
+  log "Rust toolchain not found."
+  install_rust_with_rustup
 
-  if [ "$node_major" -lt "$MIN_NODE_MAJOR" ]; then
-    log "Node.js $(node -v) detected but v${MIN_NODE_MAJOR}+ is required."
-    if command_exists apt-get; then
-      install_node_with_nodesource
-    else
-      log "Upgrade Node.js to v${MIN_NODE_MAJOR}+ manually and rerun."
-      exit 1
-    fi
+  local cargo_home_bin
+  cargo_home_bin="$HOME/.cargo/bin"
+  if [ -d "$cargo_home_bin" ] && [[ ":$PATH:" != *":$cargo_home_bin:"* ]]; then
+    export PATH="$cargo_home_bin:$PATH"
   fi
 
-  log "Using Node.js $(node -v)."
+  if ! command_exists rustc || ! command_exists cargo; then
+    log "Rust install completed but rustc/cargo not found in PATH. Restart shell and rerun script."
+    exit 1
+  fi
+
+  log "Using rustc $(rustc --version)."
+  log "Using cargo $(cargo --version)."
 }
 
 ensure_required_commands() {
@@ -139,14 +135,14 @@ main() {
   log "Installing Linux system prerequisites."
   install_system_packages
 
-  log "Validating Node.js and npm."
-  ensure_node_version
+  log "Validating Rust toolchain."
+  ensure_rust_toolchain
   ensure_required_commands
 
-  log "Installing project npm dependencies."
-  npm install
+  log "Fetching Rust dependencies."
+  cargo fetch
 
-  log "Install complete. Run: npm run dev"
+  log "Install complete. Run: cargo run"
 }
 
 main

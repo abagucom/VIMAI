@@ -1,60 +1,46 @@
 # VIMAI
 
-This repo now contains two ways to run VIMAI:
+VIMAI is now a Rust terminal-first IDE prototype.
 
-1. **Desktop IDE prototype (recommended):** Electron + Angular + TypeScript app at the repository root
+## Prerequisites (Linux)
 
-## Desktop IDE prototype
-
-### Prerequisites (Linux)
-
-- Node.js 20+
+- `rustup` / Rust stable toolchain
+- `gcc-c++` or `build-essential`
 - `make`
-- `gcc-c++`
 - `tree`
 - `neovim`
 
-Install runtime tools if needed:
+Install dependencies on Fedora:
 
 ```bash
-sudo dnf install make gcc-c++ tree vim-enhanced neovim
+sudo dnf install make gcc-c++ tree neovim
 ```
 
-### First-time install (Linux)
-
-Run the setup script to install system dependencies and npm packages:
+## First-time setup
 
 ```bash
 ./scripts/install.sh
-# or
-npm run setup
 ```
 
-### Run
+## Run
 
 ```bash
-npm install
-npm run dev
+cargo run
 ```
 
-`npm run dev` now hot-reloads renderer changes and auto-restarts Electron when `electron/main.ts` or `electron/preload.ts` changes.
-
-### Build
+## Test
 
 ```bash
-npm run build
+cargo test
 ```
 
-## Features implemented in desktop prototype
+## Current MVP behavior
 
-- Default 3-pane layout (left 1/3, right side split top 2/3 + bottom 1/3)
-- Mouse-resizable splitters
-- Right-click pane header menu: split vertical, split horizontal, hide
-- Bottom full-width status bar with hidden-pane restore buttons
-- Native View menu (File/Edit/View) reset action to restore default pane layout
-- Embedded terminals with default commands:
-	- top-right: `nvim`
-	- bottom-right: idle shell
-- Per-pane command bar: run, stop (Ctrl+C), show/hide last command
-- Left sidebar directory picker + create folder/file actions
-- Persistent layout/panes/tabs/selected-directory state via `localStorage`
+- Terminal UI with three panes and a bottom status bar
+- Default layout: left 1/3, right side split top 2/3 + bottom 1/3
+- Keyboard controls for split resizing:
+	- `h` / `l` adjust left-right split
+	- `j` / `k` adjust top-bottom split on right side
+	- `tab` cycles focused pane
+	- `q` quits
+- Layout ratios persist between runs in `.vimai-state.json`
