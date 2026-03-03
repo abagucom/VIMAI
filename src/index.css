@@ -141,28 +141,11 @@ button:hover {
     border-color: #3b82f6;
 }
 
-.explorer-tools {
-    display: grid;
-    grid-template-columns: auto auto auto 1fr;
-    gap: 6px;
-    padding: 8px;
-    border-bottom: 1px solid #1f2937;
-}
 
-.entry-list {
-    grid-column: 1 / -1;
-    max-height: 130px;
-    overflow: auto;
-    border: 1px solid #1f2937;
-    border-radius: 6px;
-    padding: 4px;
-    background: #0a0f1a;
-}
 
-.entry-item {
-    padding: 2px 4px;
-    font-size: 12px;
-}
+
+
+
 
 .command-bar {
     display: grid;
@@ -225,4 +208,65 @@ button:hover {
 .context-menu button {
     width: 100%;
     text-align: left;
+}
+
+
+.explorer-toolbar {
+    display: flex;
+    gap: 6px;
+}
+
+.icon-btn {
+    padding: 6px;
+    font-size: 14px;
+    line-height: 1;
+}
+
+
+
+.explorer-tree-node {
+    display: flex;
+    flex-direction: column;
+}
+
+
+
+.entry-item:hover {
+    background: #1f2937;
+}
+
+.expander {
+    width: 16px;
+    font-size: 10px;
+    text-align: center;
+    display: inline-block;
+    transition: transform 0.1s;
+    color: #94a3b8;
+}
+
+.expander.expanded {
+    transform: rotate(90deg);
+}
+
+.spacer {
+    width: 16px;
+    display: inline-block;
+}
+
+.icon {
+    width: 20px;
+    text-align: center;
+    margin-right: 4px;
+}
+
+.name {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.entry-children {
+    padding-left: 12px;
+    border-left: 1px solid #334155;
+    margin-left: 6px;
 }

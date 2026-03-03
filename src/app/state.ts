@@ -24,6 +24,8 @@ export type ExplorerEntry = {
     name: string
     path: string
     isDirectory: boolean
+    isExpanded?: boolean
+    children?: ExplorerEntry[]
 }
 
 export type PersistedState = {

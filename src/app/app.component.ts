@@ -19,7 +19,10 @@ import '@xterm/xterm/css/xterm.css'
 type ContextMenuState = {
     x: number
     y: number
-    paneId: string
+    type: 'pane' | 'explorer'
+    paneId?: string
+    entryPath?: string
+    isDirectory?: boolean
 }
 
 type DragState = {
@@ -47,11 +50,17 @@ const CONTEXT_MENU_ESTIMATED_HEIGHT_PX = 260
       </div>
 
       <div class="context-menu" *ngIf="menu" [style.left.px]="menu.x" [style.top.px]="menu.y" (click)="$event.stopPropagation()">
-        <button (click)="splitCurrentPane(menu.paneId, 'vertical')">Split vertical</button>
-        <button (click)="splitCurrentPane(menu.paneId, 'horizontal')">Split horizontal</button>
-                <button (click)="closePaneShell(menu.paneId)">Close shell</button>
-                <button (click)="closePaneWindow(menu.paneId)">Close window</button>
-        <button (click)="hidePane(menu.paneId)">Hide pane</button>
+        <ng-container *ngIf="menu.type === 'pane'">
+          <button (click)="splitCurrentPane(menu.paneId!, 'vertical')">Split vertical</button>
+          <button (click)="splitCurrentPane(menu.paneId!, 'horizontal')">Split horizontal</button>
+          <button (click)="closePaneShell(menu.paneId!)">Close shell</button>
+          <button (click)="closePaneWindow(menu.paneId!)">Close window</button>
+          <button (click)="hidePane(menu.paneId!)">Hide pane</button>
+        </ng-container>
+        <ng-container *ngIf="menu.type === 'explorer'">
+          <button (click)="createNode('file', menu.entryPath, menu.isDirectory)">New file</button>
+          <button (click)="createNode('folder', menu.entryPath, menu.isDirectory)">New folder</button>
+        </ng-container>
       </div>
 
       <div class="statusbar">
@@ -92,19 +101,35 @@ const CONTEXT_MENU_ESTIMATED_HEIGHT_PX = 260
               </div>
 
               <div class="explorer-tools" *ngIf="pane.role === 'explorer'">
-                <button (click)="pickDirectory()">Choose directory</button>
-                <button (click)="createNode('folder')">New folder</button>
-                <button (click)="createNode('file')">New file</button>
-                <input
-                  [ngModel]="targetDirectory"
-                  (ngModelChange)="targetDirectory = $event"
-                  [placeholder]="selectedDirectory || 'Target directory'"
-                />
-                <div class="entry-list">
-                  <div class="entry-item" *ngFor="let entry of entries; trackBy: trackByPath">
-                    {{ entry.isDirectory ? '📁' : '📄' }} {{ entry.name }}
-                  </div>
+                <div class="explorer-toolbar">
+                  <button (click)="pickDirectory()">Open Folder</button>
+                  <button class="icon-btn" title="New file" (click)="createNode('file', selectedDirectory, true)">📄+</button>
+                  <button class="icon-btn" title="New folder" (click)="createNode('folder', selectedDirectory, true)">📁+</button>
                 </div>
+                
+                <div class="entry-list" (contextmenu)="onExplorerRootContextMenu($event)">
+                  <ng-container *ngTemplateOutlet="explorerNodeTpl; context: { $implicit: entries }"></ng-container>
+                </div>
+
+                <ng-template #explorerNodeTpl let-nodes>
+                  <div *ngFor="let entry of nodes; trackBy: trackByPath" class="explorer-tree-node">
+                    <div 
+                      class="entry-item" 
+                      (click)="onExplorerNodeClick(entry)"
+                      (contextmenu)="onExplorerContextMenu($event, entry)"
+                    >
+                      <span class="expander" *ngIf="entry.isDirectory" [class.expanded]="entry.isExpanded">
+                        ▶
+                      </span>
+                      <span class="spacer" *ngIf="!entry.isDirectory"></span>
+                      <span class="icon">{{ entry.isDirectory ? (entry.isExpanded ? '📂' : '📁') : '📄' }}</span>
+                      <span class="name">{{ entry.name }}</span>
+                    </div>
+                    <div class="entry-children" *ngIf="entry.isDirectory && entry.isExpanded">
+                      <ng-container *ngTemplateOutlet="explorerNodeTpl; context: { $implicit: entry.children || [] }"></ng-container>
+                    </div>
+                  </div>
+                </ng-template>
               </div>
 
               <div class="command-bar">
@@ -348,16 +373,81 @@ export class AppComponent implements OnDestroy {
         this.persist()
     }
 
-    async createNode(kind: 'file' | 'folder') {
+    onExplorerRootContextMenu(event: MouseEvent) {
+        event.preventDefault()
+        if (!this.selectedDirectory) return
+        this.menu = {
+            type: 'explorer',
+            entryPath: this.selectedDirectory,
+            isDirectory: true,
+            x: this.clampMenuCoordinate(event.clientX, window.innerWidth, CONTEXT_MENU_ESTIMATED_WIDTH_PX),
+            y: this.clampMenuCoordinate(event.clientY, window.innerHeight, CONTEXT_MENU_ESTIMATED_HEIGHT_PX)
+        }
+    }
+
+    onExplorerContextMenu(event: MouseEvent, entry: ExplorerEntry) {
+        event.preventDefault()
+        event.stopPropagation()
+        this.menu = {
+            type: 'explorer',
+            entryPath: entry.path,
+            isDirectory: entry.isDirectory,
+            x: this.clampMenuCoordinate(event.clientX, window.innerWidth, CONTEXT_MENU_ESTIMATED_WIDTH_PX),
+            y: this.clampMenuCoordinate(event.clientY, window.innerHeight, CONTEXT_MENU_ESTIMATED_HEIGHT_PX)
+        }
+    }
+
+    async onExplorerNodeClick(entry: ExplorerEntry) {
+        if (entry.isDirectory) {
+            entry.isExpanded = !entry.isExpanded
+            if (entry.isExpanded && !entry.children) {
+                try {
+                    entry.children = await window.vimai.listDir({ root: entry.path })
+                } catch (error) {
+                    this.status = `Failed to load directory: ${String(error)}`
+                }
+            }
+        } else {
+            // Open file in vim
+            const vimPane = this.panes['pane-vim']
+            if (!vimPane) return
+
+            const tabId = vimPane.activeTabId
+            const tab = this.terminals[tabId]
+            if (!tab) return
+
+            // We need to send an interrupt to cancel anything running, or maybe just send vim if it's already in the shell
+            // The simplest approach that matches terminal behavior: interrupt list process, write 'nvim /path/to/file'
+            // Actually, we can just send the command to the bash session to open it in nvim.
+            // Assuming it's waiting at prompt. If vim is open, we can't just type. But the requirements say: "clicking on any file doesn't open it in vim in the right top window"
+
+            await window.vimai.interruptTerminal({ id: tabId })
+            await window.vimai.writeTerminal({ id: tabId, data: `nvim "${entry.path}" || vim "${entry.path}"\r` })
+            this.status = `Opening ${entry.name} in Vim`
+        }
+    }
+
+    async createNode(kind: 'file' | 'folder', targetPath?: string, isDirectory?: boolean) {
         const name = window.prompt(`Enter ${kind} name`)
         if (!name || !name.trim()) {
+            this.menu = null
             return
         }
 
-        const parentDir = this.targetDirectory || this.selectedDirectory
+        // if targetPath is a file, use its parent dir
+        let parentDir = targetPath || this.selectedDirectory
         if (!parentDir) {
             this.status = 'Pick a directory first'
+            this.menu = null
             return
+        }
+
+        if (isDirectory === false) {
+            // Need to get dirname. It's tricky to do path manipulation purely in frontend without 'path' module,
+            // but we can just split by '/' or '\'.
+            const parts = parentDir.split(/[\\/]/)
+            parts.pop()
+            parentDir = parts.join('/') || '/'
         }
 
         try {
@@ -367,10 +457,14 @@ export class AppComponent implements OnDestroy {
                 await window.vimai.createFolder({ parentDir, name: name.trim() })
             }
 
-            await this.refreshEntries(this.selectedDirectory || parentDir)
+            // We do a full refresh to be safe and simple, although it loses expansion state.
+            // Ideally we'd modify the node directly, but a full refresh of selectedDirectory is easiest.
+            await this.refreshEntries(this.selectedDirectory)
             this.status = `Created ${kind}: ${name.trim()} in ${parentDir}`
+            this.menu = null
         } catch (error) {
             this.status = `Failed to create ${kind}: ${String(error)}`
+            this.menu = null
         }
     }
 
