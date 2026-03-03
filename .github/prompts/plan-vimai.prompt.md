@@ -12,7 +12,7 @@ You want Linux-first, terminal-native behavior with VS Code-like pane convention
 7. Add persistence and tabs: save/restore layout tree, pane visibility, tabs, selected directory, and per-pane last command/session metadata across restarts; include per-tab close (`×` text glyph) and confirmation before closing when multiple shells are active.
 8. Add reset-layout action as a terminal command/palette action and keybinding (not native desktop menu): restore default pane geometry/visibility and persist reset state.
 9. Whenever layout behavior is ambiguous, default to VS Code-like interaction conventions adapted to terminal constraints.
-10. Package Linux CLI/TUI build and update docs in [README.md](README.md): prerequisites, run flow, terminal compatibility, and mouse-mode requirements.
+10. Package Linux CLI/TUI build and update docs in [README.md](../../README.md): prerequisites, run flow, terminal compatibility, and mouse-mode requirements.
 11. Add comprehensive tests: verify each and every method in Rust modules has matching coverage in Rust tests (`*_test.rs` or `#[cfg(test)]` unit tests).
 
 **Verification**

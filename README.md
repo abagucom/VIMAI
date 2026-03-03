@@ -41,8 +41,6 @@ If hot reload fails due to missing watcher tools, install one:
 
 ```bash
 cargo install watchexec-cli
-# or
-cargo install cargo-watch
 ```
 
 ## Run
@@ -63,12 +61,6 @@ cargo run --release
 cargo test
 ```
 
-## Linux smoke verification
-
-```bash
-./scripts/smoke.sh
-```
-
 This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo build --release`, and a short PTY startup check (using `script` when available, otherwise `python3` PTY fallback).
 
 ## Verification checklist
@@ -86,8 +78,6 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 - Restart app and confirm persisted layout, tabs, visibility, focused pane, explorer root, and compact mode restore.
 - Run reset layout command and verify restore + persistence:
 	- `:!reset`
-- Run packaging smoke test after install:
-	- `./scripts/smoke.sh`
 
 ## Terminal compatibility
 
