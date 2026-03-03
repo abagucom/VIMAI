@@ -29,7 +29,6 @@ type DragState = {
 
 const CANNOT_CLOSE_LAST_WINDOW_STATUS = 'Cannot close the last window'
 const WINDOW_CLOSE_CANCELLED_STATUS = 'Window close cancelled'
-const SHELL_CLOSE_CANCELLED_STATUS = 'Shell close cancelled'
 const CANNOT_CLOSE_LAST_SHELL_STATUS = 'Cannot close the last shell in a window'
 const TERMINAL_STOP_TIMEOUT_MS = 700
 const TERMINAL_KILL_TIMEOUT_MS = 700
@@ -505,13 +504,15 @@ export class AppComponent implements OnDestroy {
             return
         }
 
-        const confirmed = window.confirm(
-            `Close window \"${pane.title}\" and its ${pane.tabIds.length} shell${pane.tabIds.length === 1 ? '' : 's'}?`
-        )
-        if (!confirmed) {
-            this.status = WINDOW_CLOSE_CANCELLED_STATUS
-            this.menu = null
-            return
+        if (hasMultipleShellsInWindow(pane.tabIds.length)) {
+            const confirmed = window.confirm(
+                `Close window "${pane.title}" and its ${pane.tabIds.length} shells?`
+            )
+            if (!confirmed) {
+                this.status = WINDOW_CLOSE_CANCELLED_STATUS
+                this.menu = null
+                return
+            }
         }
 
         const nextLayout = closePane(this.layout, paneId)
@@ -570,15 +571,6 @@ export class AppComponent implements OnDestroy {
             this.status = CANNOT_CLOSE_LAST_SHELL_STATUS
             this.menu = null
             return
-        }
-
-        if (hasMultipleShellsInWindow(pane.tabIds.length)) {
-            const confirmed = window.confirm(`This window has ${pane.tabIds.length} shells. Close the current shell?`)
-            if (!confirmed) {
-                this.status = SHELL_CLOSE_CANCELLED_STATUS
-                this.menu = null
-                return
-            }
         }
 
         await this.stopThenKillTerminal(tabId)
