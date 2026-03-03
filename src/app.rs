@@ -10,7 +10,9 @@ use std::{
 
 use anyhow::Result;
 use crossterm::{
-    event::{self, Event, KeyCode, KeyEventKind, KeyModifiers},
+    event::{
+        self, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+    },
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };
@@ -30,7 +32,8 @@ pub const POLL_TIMEOUT_MS: u64 = 100;
 pub const TITLE_LEFT: &str = "Left (tree)";
 pub const TITLE_RIGHT_TOP: &str = "Right Top (nvim)";
 pub const TITLE_RIGHT_BOTTOM: &str = "Right Bottom (shell)";
-pub const STATUS_TEXT: &str = "q quit | tab focus | h/l left split | j/k top split | : command";
+pub const STATUS_TEXT: &str =
+    "q quit | tab focus | h/l left split | j/k top split | : command | drag mouse splitter";
 pub const DEFAULT_LEFT_COMMAND: &str = "tree";
 pub const DEFAULT_RIGHT_TOP_COMMAND: &str = "nvim";
 pub const DEFAULT_RIGHT_BOTTOM_COMMAND: &str = "";
@@ -38,6 +41,8 @@ pub const DEFAULT_SHELL: &str = "/bin/bash";
 pub const DEFAULT_COLS: u16 = 120;
 pub const DEFAULT_ROWS: u16 = 40;
 pub const MAX_BUFFER_LINES: usize = 250;
+pub const MIN_PTY_COLS: u16 = 20;
+pub const MIN_PTY_ROWS: u16 = 5;
 #[cfg(test)]
 pub const MISSING_STATE_TEST_FILE: &str = ".vimai-temp/missing-vimai-state.json";
 
@@ -47,6 +52,14 @@ pub struct App {
     panes: PaneSet,
     output_rx: Receiver<PaneOutput>,
     is_command_mode: bool,
+    drag_target: Option<DragTarget>,
+    last_area: Rect,
+}
+
+#[derive(Clone, Copy)]
+enum DragTarget {
+    VerticalSplit,
+    HorizontalSplit,
 }
 
 pub struct PaneOutput {
@@ -83,6 +96,7 @@ impl PaneSet {
 }
 
 struct PaneSession {
+    master: Box<dyn portable_pty::MasterPty + Send>,
     writer: Box<dyn Write + Send>,
     child: Box<dyn portable_pty::Child + Send + Sync>,
     lines: VecDeque<String>,
@@ -126,6 +140,8 @@ impl App {
             panes,
             output_rx,
             is_command_mode: false,
+            drag_target: None,
+            last_area: Rect::new(0, 0, 0, 0),
         })
     }
 
@@ -138,6 +154,9 @@ impl App {
         let mut should_quit = false;
 
         while !should_quit {
+            let size = terminal.size()?;
+            self.last_area = Rect::new(0, 0, size.width, size.height);
+            self.resize_pty_sessions()?;
             self.drain_output();
             terminal.draw(|frame| self.render(frame))?;
             if event::poll(Duration::from_millis(POLL_TIMEOUT_MS))? {
@@ -159,6 +178,14 @@ impl App {
 
     fn handle_event(&mut self, event_value: Event) -> bool {
         match event_value {
+            Event::Resize(_, _) => {
+                let _ = self.resize_pty_sessions();
+                false
+            }
+            Event::Mouse(mouse_event) => {
+                self.handle_mouse_event(mouse_event);
+                false
+            }
             Event::Key(key) if key.kind == KeyEventKind::Press => {
                 if self.is_command_mode {
                     return self.handle_command_input(key.code);
@@ -172,18 +199,22 @@ impl App {
                     }
                     KeyCode::Char('h') => {
                         self.state.adjust_left_ratio(-SPLIT_STEP);
+                        let _ = self.resize_pty_sessions();
                         false
                     }
                     KeyCode::Char('l') => {
                         self.state.adjust_left_ratio(SPLIT_STEP);
+                        let _ = self.resize_pty_sessions();
                         false
                     }
                     KeyCode::Char('j') => {
                         self.state.adjust_top_ratio(SPLIT_STEP);
+                        let _ = self.resize_pty_sessions();
                         false
                     }
                     KeyCode::Char('k') => {
                         self.state.adjust_top_ratio(-SPLIT_STEP);
+                        let _ = self.resize_pty_sessions();
                         false
                     }
                     KeyCode::Char(':') => {
@@ -198,6 +229,48 @@ impl App {
                 }
             }
             _ => false,
+        }
+    }
+
+    fn handle_mouse_event(&mut self, mouse_event: MouseEvent) {
+        if self.last_area.width == 0 || self.last_area.height == 0 {
+            return;
+        }
+        let panes = compute_pane_rects(
+            self.last_area,
+            self.state.left_ratio,
+            self.state.top_ratio,
+            STATUS_HEIGHT,
+        );
+
+        match mouse_event.kind {
+            MouseEventKind::Down(MouseButton::Left) => {
+                self.drag_target = identify_drag_target(mouse_event.column, mouse_event.row, panes);
+            }
+            MouseEventKind::Drag(MouseButton::Left) => {
+                if let Some(target) = self.drag_target {
+                    match target {
+                        DragTarget::VerticalSplit => {
+                            let x_offset = mouse_event.column.saturating_sub(self.last_area.x);
+                            let ratio = x_offset as f32 / self.last_area.width.max(1) as f32;
+                            self.state.left_ratio = crate::layout::clamp_ratio(ratio);
+                            let _ = self.resize_pty_sessions();
+                        }
+                        DragTarget::HorizontalSplit => {
+                            let y_offset = mouse_event.row.saturating_sub(self.last_area.y);
+                            let content_height =
+                                self.last_area.height.saturating_sub(STATUS_HEIGHT).max(1);
+                            let ratio = y_offset as f32 / content_height as f32;
+                            self.state.top_ratio = crate::layout::clamp_ratio(ratio);
+                            let _ = self.resize_pty_sessions();
+                        }
+                    }
+                }
+            }
+            MouseEventKind::Up(MouseButton::Left) | MouseEventKind::Moved => {
+                self.drag_target = None;
+            }
+            _ => {}
         }
     }
 
@@ -251,7 +324,24 @@ impl App {
         }
     }
 
-    fn render(&self, frame: &mut Frame<'_>) {
+    fn resize_pty_sessions(&mut self) -> Result<()> {
+        if self.last_area.width == 0 || self.last_area.height == 0 {
+            return Ok(());
+        }
+        let panes = compute_pane_rects(
+            self.last_area,
+            self.state.left_ratio,
+            self.state.top_ratio,
+            STATUS_HEIGHT,
+        );
+        resize_session_to_rect(&mut self.panes.left, panes.left)?;
+        resize_session_to_rect(&mut self.panes.right_top, panes.right_top)?;
+        resize_session_to_rect(&mut self.panes.right_bottom, panes.right_bottom)?;
+        Ok(())
+    }
+
+    fn render(&mut self, frame: &mut Frame<'_>) {
+        self.last_area = frame.area();
         let panes = compute_pane_rects(
             frame.area(),
             self.state.left_ratio,
@@ -358,8 +448,9 @@ fn create_pane_session(
     let mut command = CommandBuilder::new(shell);
     command.cwd(cwd);
     let child = pair.slave.spawn_command(command)?;
-    let mut reader = pair.master.try_clone_reader()?;
-    let mut writer = pair.master.take_writer()?;
+    let master = pair.master;
+    let mut reader = master.try_clone_reader()?;
+    let mut writer = master.take_writer()?;
     thread::spawn(move || {
         let mut bytes = [0u8; 4096];
         while let Ok(read_size) = reader.read(&mut bytes) {
@@ -380,6 +471,7 @@ fn create_pane_session(
     }
 
     Ok(PaneSession {
+        master,
         writer,
         child,
         lines: VecDeque::new(),
@@ -387,6 +479,34 @@ fn create_pane_session(
         input_buffer: String::new(),
         last_command: startup_command.to_string(),
     })
+}
+
+fn resize_session_to_rect(session: &mut PaneSession, pane_rect: Rect) -> Result<()> {
+    let cols = pane_rect.width.saturating_sub(2).max(MIN_PTY_COLS);
+    let rows = pane_rect.height.saturating_sub(2).max(MIN_PTY_ROWS);
+    session.master.resize(PtySize {
+        rows,
+        cols,
+        pixel_width: 0,
+        pixel_height: 0,
+    })?;
+    Ok(())
+}
+
+fn identify_drag_target(column: u16, row: u16, panes: PaneRects) -> Option<DragTarget> {
+    let vertical_split_x = panes.left.x + panes.left.width;
+    let horizontal_split_y = panes.right_top.y + panes.right_top.height;
+    let content_bottom = panes.status.y;
+    let in_content = row >= panes.left.y && row < content_bottom;
+    if in_content && column.abs_diff(vertical_split_x) <= 1 {
+        return Some(DragTarget::VerticalSplit);
+    }
+    let in_right =
+        column >= panes.right_top.x && column < panes.right_top.x + panes.right_top.width;
+    if in_right && row.abs_diff(horizontal_split_y) <= 1 {
+        return Some(DragTarget::HorizontalSplit);
+    }
+    None
 }
 
 fn write_line_to_pane(session: &mut PaneSession, line: &str) -> Result<()> {
@@ -443,5 +563,18 @@ mod tests {
         assert_eq!(lines.len(), 1);
         assert_eq!(lines[0], "abc");
         assert_eq!(partial_line, "def");
+    }
+
+    #[test]
+    fn identifies_vertical_drag_target() {
+        let area = Rect::new(0, 0, 120, 40);
+        let panes = compute_pane_rects(
+            area,
+            crate::layout::DEFAULT_LEFT_RATIO,
+            crate::layout::DEFAULT_TOP_RATIO,
+            STATUS_HEIGHT,
+        );
+        let result = identify_drag_target(panes.left.x + panes.left.width, panes.left.y + 1, panes);
+        assert!(matches!(result, Some(DragTarget::VerticalSplit)));
     }
 }
