@@ -33,7 +33,7 @@ pub const TITLE_LEFT: &str = "Left (explorer)";
 pub const TITLE_RIGHT_TOP: &str = "Right Top (nvim)";
 pub const TITLE_RIGHT_BOTTOM: &str = "Right Bottom (shell)";
 pub const STATUS_TEXT: &str =
-    "q quit | tab focus | h/l left split | j/k top split | : command | !help app commands | drag mouse splitter";
+    "q quit | tab focus | m menu | h/l left split | j/k top split | : command | !help app commands | drag mouse splitter";
 pub const DEFAULT_LEFT_COMMAND: &str = "tree";
 pub const DEFAULT_RIGHT_TOP_COMMAND: &str = "nvim";
 pub const DEFAULT_RIGHT_BOTTOM_COMMAND: &str = "";
@@ -44,24 +44,45 @@ pub const MAX_BUFFER_LINES: usize = 250;
 pub const MIN_PTY_COLS: u16 = 20;
 pub const MIN_PTY_ROWS: u16 = 5;
 pub const MAX_EXPLORER_ITEMS: usize = 200;
+pub const CONTEXT_MENU_WIDTH: u16 = 28;
 #[cfg(test)]
 pub const MISSING_STATE_TEST_FILE: &str = ".vimai-temp/missing-vimai-state.json";
 
 pub struct App {
     pub state: AppState,
     state_path: PathBuf,
+    cwd: PathBuf,
+    shell: String,
     panes: PaneSet,
+    output_tx: Sender<PaneOutput>,
     output_rx: Receiver<PaneOutput>,
     is_command_mode: bool,
     drag_target: Option<DragTarget>,
     last_area: Rect,
     status_message: String,
+    context_menu: Option<ContextMenu>,
 }
 
 #[derive(Clone, Copy)]
 enum DragTarget {
     VerticalSplit,
     HorizontalSplit,
+}
+
+#[derive(Clone, Copy)]
+enum PaneAction {
+    HidePane,
+    CloseShell,
+    CloseApp,
+    SplitHorizontal,
+    SplitVertical,
+    DuplicatePane,
+}
+
+struct ContextMenu {
+    pane: FocusedPane,
+    selected: usize,
+    area: Rect,
 }
 
 pub struct PaneOutput {
@@ -94,6 +115,14 @@ impl PaneSet {
 
     fn sessions_mut(&mut self) -> [&mut PaneSession; 3] {
         [&mut self.left, &mut self.right_top, &mut self.right_bottom]
+    }
+
+    fn set(&mut self, pane: FocusedPane, session: PaneSession) {
+        match pane {
+            FocusedPane::Left => self.left = session,
+            FocusedPane::RightTop => self.right_top = session,
+            FocusedPane::RightBottom => self.right_bottom = session,
+        }
     }
 }
 
@@ -132,19 +161,23 @@ impl App {
                 &shell,
                 DEFAULT_RIGHT_BOTTOM_COMMAND,
                 cwd,
-                output_tx,
+                output_tx.clone(),
                 FocusedPane::RightBottom,
             )?,
         };
         Ok(Self {
             state: AppState::new(persisted, cwd),
             state_path,
+            cwd: cwd.to_path_buf(),
+            shell,
             panes,
+            output_tx,
             output_rx,
             is_command_mode: false,
             drag_target: None,
             last_area: Rect::new(0, 0, 0, 0),
             status_message: "ready".to_string(),
+            context_menu: None,
         })
     }
 
@@ -186,10 +219,16 @@ impl App {
                 false
             }
             Event::Mouse(mouse_event) => {
+                if let Some(quit) = self.handle_context_menu_mouse(mouse_event) {
+                    return quit;
+                }
                 self.handle_mouse_event(mouse_event);
                 false
             }
             Event::Key(key) if key.kind == KeyEventKind::Press => {
+                if self.context_menu.is_some() {
+                    return self.handle_context_menu_key(key.code);
+                }
                 if self.is_command_mode {
                     return self.handle_command_input(key.code);
                 }
@@ -197,7 +236,15 @@ impl App {
                 match key.code {
                     KeyCode::Char('q') => true,
                     KeyCode::Tab => {
-                        self.state.cycle_focus();
+                        self.cycle_focus_visible();
+                        false
+                    }
+                    KeyCode::Char('m') => {
+                        self.open_context_menu(
+                            self.state.focused,
+                            self.last_area.x + 1,
+                            self.last_area.y + 1,
+                        );
                         false
                     }
                     KeyCode::Char('h') => {
@@ -247,6 +294,13 @@ impl App {
         );
 
         match mouse_event.kind {
+            MouseEventKind::Down(MouseButton::Right) => {
+                if let Some(pane) =
+                    pane_for_title_hit(mouse_event.column, mouse_event.row, panes, &self.state)
+                {
+                    self.open_context_menu(pane, mouse_event.column, mouse_event.row);
+                }
+            }
             MouseEventKind::Down(MouseButton::Left) => {
                 self.drag_target = identify_drag_target(mouse_event.column, mouse_event.row, panes);
             }
@@ -395,6 +449,159 @@ impl App {
         false
     }
 
+    fn cycle_focus_visible(&mut self) {
+        for _ in 0..3 {
+            self.state.cycle_focus();
+            if self.state.is_visible(self.state.focused) {
+                return;
+            }
+        }
+    }
+
+    fn open_context_menu(&mut self, pane: FocusedPane, anchor_x: u16, anchor_y: u16) {
+        let actions = pane_actions();
+        let height = actions.len() as u16 + 2;
+        let max_x = self.last_area.width.saturating_sub(CONTEXT_MENU_WIDTH);
+        let max_y = self.last_area.height.saturating_sub(height);
+        let x = anchor_x.min(max_x);
+        let y = anchor_y.min(max_y);
+        self.context_menu = Some(ContextMenu {
+            pane,
+            selected: 0,
+            area: Rect::new(x, y, CONTEXT_MENU_WIDTH, height),
+        });
+    }
+
+    fn handle_context_menu_key(&mut self, code: KeyCode) -> bool {
+        let actions = pane_actions();
+        let Some(menu) = self.context_menu.as_mut() else {
+            return false;
+        };
+        match code {
+            KeyCode::Esc => {
+                self.context_menu = None;
+                false
+            }
+            KeyCode::Up => {
+                menu.selected = menu.selected.saturating_sub(1);
+                false
+            }
+            KeyCode::Down => {
+                menu.selected = (menu.selected + 1).min(actions.len().saturating_sub(1));
+                false
+            }
+            KeyCode::Enter => {
+                let pane = menu.pane;
+                let selected = menu.selected;
+                self.context_menu = None;
+                self.execute_pane_action(pane, actions[selected])
+            }
+            _ => false,
+        }
+    }
+
+    fn handle_context_menu_mouse(&mut self, mouse_event: MouseEvent) -> Option<bool> {
+        let actions = pane_actions();
+        let menu = self.context_menu.as_ref()?;
+        if matches!(mouse_event.kind, MouseEventKind::Down(MouseButton::Left)) {
+            if !point_in_rect(menu.area, mouse_event.column, mouse_event.row) {
+                self.context_menu = None;
+                return Some(false);
+            }
+            let item_row = mouse_event.row.saturating_sub(menu.area.y + 1) as usize;
+            if item_row < actions.len() {
+                let pane = menu.pane;
+                self.context_menu = None;
+                return Some(self.execute_pane_action(pane, actions[item_row]));
+            }
+            self.context_menu = None;
+            return Some(false);
+        }
+        None
+    }
+
+    fn execute_pane_action(&mut self, pane: FocusedPane, action: PaneAction) -> bool {
+        match action {
+            PaneAction::HidePane => {
+                let visible_count = self
+                    .state
+                    .all_panes()
+                    .into_iter()
+                    .filter(|pane_id| self.state.is_visible(*pane_id))
+                    .count();
+                if visible_count <= 1 {
+                    self.status_message = "cannot hide the last visible pane".to_string();
+                    return false;
+                }
+                self.state.set_visible(pane, false);
+                self.status_message = format!("pane hidden: {}", pane_name(pane));
+                false
+            }
+            PaneAction::CloseShell => {
+                if let Err(error) = self.respawn_pane(pane, "") {
+                    self.status_message = format!("close shell failed: {error}");
+                    return false;
+                }
+                self.status_message = format!("shell closed: {}", pane_name(pane));
+                false
+            }
+            PaneAction::CloseApp => true,
+            PaneAction::SplitHorizontal | PaneAction::SplitVertical => {
+                let Some(target) = self.state.first_hidden_pane() else {
+                    self.status_message = "no hidden pane available for split".to_string();
+                    return false;
+                };
+                self.state.set_visible(target, true);
+                self.state.focused = target;
+                if let Err(error) = self.respawn_pane(target, "") {
+                    self.status_message = format!("split failed: {error}");
+                    return false;
+                }
+                self.status_message = format!(
+                    "pane opened via {} split: {}",
+                    if matches!(action, PaneAction::SplitHorizontal) {
+                        "horizontal"
+                    } else {
+                        "vertical"
+                    },
+                    pane_name(target)
+                );
+                false
+            }
+            PaneAction::DuplicatePane => {
+                let Some(target) = self.state.first_hidden_pane() else {
+                    self.status_message = "no hidden pane available for duplicate".to_string();
+                    return false;
+                };
+                let startup_command = self.panes.get(pane).last_command.clone();
+                self.state.set_visible(target, true);
+                self.state.focused = target;
+                if let Err(error) = self.respawn_pane(target, startup_command.as_str()) {
+                    self.status_message = format!("duplicate failed: {error}");
+                    return false;
+                }
+                self.status_message = format!("pane duplicated to {}", pane_name(target));
+                false
+            }
+        }
+    }
+
+    fn respawn_pane(&mut self, pane: FocusedPane, startup_command: &str) -> Result<()> {
+        let session = self.panes.get_mut(pane);
+        let _ = session.child.kill();
+        let _ = session.child.wait();
+        let new_session = create_pane_session(
+            &self.shell,
+            startup_command,
+            &self.cwd,
+            self.output_tx.clone(),
+            pane,
+        )?;
+        self.panes.set(pane, new_session);
+        let _ = self.resize_pty_sessions();
+        Ok(())
+    }
+
     fn send_ctrl_c(&mut self, pane: FocusedPane) -> Result<()> {
         let session = self.panes.get_mut(pane);
         session.writer.write_all(&[3])?;
@@ -465,6 +672,7 @@ impl App {
             self.panes.get(FocusedPane::RightBottom),
         );
         self.render_status(frame, panes);
+        self.render_context_menu(frame);
     }
 
     fn render_pane(
@@ -476,6 +684,19 @@ impl App {
         focused: bool,
         session: &PaneSession,
     ) {
+        if !self.state.is_visible(pane) {
+            let block = Block::default()
+                .title(format!("{} [hidden]", title))
+                .borders(Borders::ALL)
+                .border_style(Style::default().fg(Color::DarkGray));
+            let inner = block.inner(area);
+            frame.render_widget(block, area);
+            frame.render_widget(
+                Paragraph::new("hidden (open menu with 'm' on focused pane to split/duplicate)"),
+                inner,
+            );
+            return;
+        }
         let border_style = if focused {
             Style::default().fg(Color::Cyan)
         } else {
@@ -531,6 +752,85 @@ impl App {
         let status = Paragraph::new(text).style(Style::default().fg(Color::Black).bg(Color::White));
         frame.render_widget(status, panes.status);
     }
+
+    fn render_context_menu(&self, frame: &mut Frame<'_>) {
+        let Some(menu) = &self.context_menu else {
+            return;
+        };
+        let block = Block::default()
+            .title(format!("Pane Actions ({})", pane_name(menu.pane)))
+            .borders(Borders::ALL)
+            .border_style(Style::default().fg(Color::Yellow));
+        let inner = block.inner(menu.area);
+        frame.render_widget(block, menu.area);
+        let mut lines = Vec::with_capacity(pane_actions().len());
+        for (index, action) in pane_actions().iter().enumerate() {
+            let marker = if index == menu.selected { ">" } else { " " };
+            lines.push(format!("{} {}", marker, pane_action_label(*action)));
+        }
+        frame.render_widget(Paragraph::new(lines.join("\n")), inner);
+    }
+}
+
+fn pane_actions() -> [PaneAction; 6] {
+    [
+        PaneAction::HidePane,
+        PaneAction::CloseShell,
+        PaneAction::CloseApp,
+        PaneAction::SplitHorizontal,
+        PaneAction::SplitVertical,
+        PaneAction::DuplicatePane,
+    ]
+}
+
+fn pane_action_label(action: PaneAction) -> &'static str {
+    match action {
+        PaneAction::HidePane => "Hide pane",
+        PaneAction::CloseShell => "Close shell",
+        PaneAction::CloseApp => "Close app",
+        PaneAction::SplitHorizontal => "Split horizontal",
+        PaneAction::SplitVertical => "Split vertical",
+        PaneAction::DuplicatePane => "Duplicate pane",
+    }
+}
+
+fn pane_name(pane: FocusedPane) -> &'static str {
+    match pane {
+        FocusedPane::Left => "left",
+        FocusedPane::RightTop => "right-top",
+        FocusedPane::RightBottom => "right-bottom",
+    }
+}
+
+fn pane_for_title_hit(
+    column: u16,
+    row: u16,
+    panes: PaneRects,
+    state: &AppState,
+) -> Option<FocusedPane> {
+    if state.show_left && row == panes.left.y && point_in_rect(panes.left, column, row) {
+        return Some(FocusedPane::Left);
+    }
+    if state.show_right_top
+        && row == panes.right_top.y
+        && point_in_rect(panes.right_top, column, row)
+    {
+        return Some(FocusedPane::RightTop);
+    }
+    if state.show_right_bottom
+        && row == panes.right_bottom.y
+        && point_in_rect(panes.right_bottom, column, row)
+    {
+        return Some(FocusedPane::RightBottom);
+    }
+    None
+}
+
+fn point_in_rect(rect: Rect, column: u16, row: u16) -> bool {
+    column >= rect.x
+        && column < rect.x.saturating_add(rect.width)
+        && row >= rect.y
+        && row < rect.y.saturating_add(rect.height)
 }
 
 fn resolve_explorer_target(root: &Path, input: &str) -> PathBuf {
@@ -742,5 +1042,12 @@ mod tests {
         assert!(lines.iter().any(|line| line.contains("[D] sub/")));
         assert!(lines.iter().any(|line| line.contains("[F] file.txt")));
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn pane_action_labels_are_stable() {
+        assert_eq!(pane_action_label(PaneAction::HidePane), "Hide pane");
+        assert_eq!(pane_action_label(PaneAction::CloseShell), "Close shell");
+        assert_eq!(pane_action_label(PaneAction::CloseApp), "Close app");
     }
 }
