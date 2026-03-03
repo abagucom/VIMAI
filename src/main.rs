@@ -10,6 +10,6 @@ use app::App;
 
 fn main() -> Result<()> {
     let cwd = env::current_dir()?;
-    let mut app = App::new(&cwd);
+    let mut app = App::new(&cwd)?;
     app.run()
 }
