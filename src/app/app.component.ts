@@ -146,6 +146,7 @@ const CONTEXT_MENU_ESTIMATED_HEIGHT_PX = 260
                     <div 
                       class="entry-item" 
                       (click)="onExplorerNodeClick(entry)"
+                      (dblclick)="onExplorerNodeDoubleClick(entry)"
                       (contextmenu)="onExplorerContextMenu($event, entry)"
                     >
                       <span class="expander" *ngIf="entry.isDirectory" [class.expanded]="entry.isExpanded">
@@ -464,19 +465,24 @@ export class AppComponent implements OnDestroy {
             if (entry.isExpanded && !entry.children) {
                 entry.children = await window.vimai.listDir({ root: entry.path })
             }
-        } else {
-            // Open file in nvim
-            const nvimPane = this.panes['pane-nvim']
-            if (!nvimPane) return
+        }
+    }
 
-            const tabId = nvimPane.activeTabId
+    async onExplorerNodeDoubleClick(entry: ExplorerEntry) {
+        if (!entry.isDirectory) {
+            // Open file in nvim
+            let targetPane = this.panes['pane-nvim']
+            if (!targetPane) {
+                targetPane = Object.values(this.panes).find(p => p.role === 'editor') as PaneModel
+            }
+            if (!targetPane) {
+                targetPane = Object.values(this.panes).find(p => p.role !== 'explorer') as PaneModel
+            }
+            if (!targetPane) return
+
+            const tabId = targetPane.activeTabId
             const tab = this.terminals[tabId]
             if (!tab) return
-
-            // We need to send an interrupt to cancel anything running, or maybe just send nvim if it's already in the shell
-            // The simplest approach that matches terminal behavior: interrupt list process, write 'nvim /path/to/file'
-            // Actually, we can just send the command to the bash session to open it in nvim.
-            // Assuming it's waiting at prompt. If nvim is open, we can't just type. But the requirements say: "clicking on any file doesn't open it in nvim in the right top window"
 
             await window.vimai.interruptTerminal({ id: tabId })
             await window.vimai.writeTerminal({ id: tabId, data: `nvim "${entry.path}"\r` })
