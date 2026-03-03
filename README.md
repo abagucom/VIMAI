@@ -90,7 +90,10 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 - Default layout: left 1/3, right side split top 2/3 + bottom 1/3
 - Keyboard controls:
 	- `h` / `l` adjust left-right split
-	- `j` / `k` adjust top-bottom split on right side
+	- `j` / `k` move explorer selection when left pane is focused
+	- `j` / `k` adjust top-bottom split on right side when right pane is focused
+	- `Enter` opens selected directory in explorer
+	- `Backspace` navigates explorer to parent directory
 	- `tab` cycles focused pane
 	- `[` / `]` switch tabs in focused pane
 	- `t` creates a new tab in focused pane

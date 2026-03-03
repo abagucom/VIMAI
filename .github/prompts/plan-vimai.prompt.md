@@ -31,3 +31,8 @@ You want Linux-first, terminal-native behavior with VS Code-like pane convention
 - Chose terminal-native TUI over Electron/Tauri so the editor remains fully terminal-first.
 - Chose Rust PTY backend for real shell process handling and per-pane session control.
 - Chose `ratatui` layout widgets over custom raw ANSI splitter logic to reduce risk for nested splits, tabs, and persistence.
+
+**Progress Update (2026-03-03)**
+- Completed explorer keyboard navigation in left pane: `j`/`k` move selection, `Enter` opens selected directory, `Backspace` goes to parent directory.
+- Updated runtime behavior so `j`/`k` continue resizing top split when a right-side pane is focused.
+- Updated docs and tests for explorer navigation behavior.

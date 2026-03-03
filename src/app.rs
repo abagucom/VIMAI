@@ -36,7 +36,7 @@ pub const TITLE_LEFT: &str = "Left (explorer)";
 pub const TITLE_RIGHT_TOP: &str = "Right Top (nvim)";
 pub const TITLE_RIGHT_BOTTOM: &str = "Right Bottom (shell)";
 pub const STATUS_TEXT: &str =
-    "q quit | tab focus | [/] tab prev/next | t new tab | x close tab | m menu | z compact | h/l left split | j/k top split | : command | !help app commands | drag mouse splitter";
+    "q quit | tab focus | [/] tab prev/next | t new tab | x close tab | m menu | z compact | h/l left split | j/k nav(left) or top split(right) | enter open dir | backspace up dir | : command | !help app commands | drag mouse splitter";
 pub const DEFAULT_LEFT_COMMAND: &str = "tree";
 pub const DEFAULT_RIGHT_TOP_COMMAND: &str = "nvim";
 pub const DEFAULT_RIGHT_BOTTOM_COMMAND: &str = "";
@@ -64,8 +64,16 @@ pub struct App {
     drag_target: Option<DragTarget>,
     last_area: Rect,
     status_message: String,
+    explorer_selected: usize,
     context_menu: Option<ContextMenu>,
     confirm_close_tab: Option<FocusedPane>,
+}
+
+#[derive(Clone)]
+struct ExplorerItem {
+    is_dir: bool,
+    name: String,
+    path: PathBuf,
 }
 
 #[derive(Clone, Copy)]
@@ -199,6 +207,7 @@ impl App {
             drag_target: None,
             last_area: Rect::new(0, 0, 0, 0),
             status_message: "ready".to_string(),
+            explorer_selected: 0,
             context_menu: None,
             confirm_close_tab: None,
         })
@@ -309,14 +318,38 @@ impl App {
                         false
                     }
                     KeyCode::Char('j') => {
-                        self.state.adjust_top_ratio(SPLIT_STEP);
-                        let _ = self.resize_pty_sessions();
+                        if matches!(self.state.focused, FocusedPane::Left) {
+                            self.move_explorer_selection(1);
+                        } else {
+                            self.state.adjust_top_ratio(SPLIT_STEP);
+                            let _ = self.resize_pty_sessions();
+                        }
                         false
                     }
                     KeyCode::Char('k') => {
-                        self.state.adjust_top_ratio(-SPLIT_STEP);
-                        let _ = self.resize_pty_sessions();
+                        if matches!(self.state.focused, FocusedPane::Left) {
+                            self.move_explorer_selection(-1);
+                        } else {
+                            self.state.adjust_top_ratio(-SPLIT_STEP);
+                            let _ = self.resize_pty_sessions();
+                        }
                         false
+                    }
+                    KeyCode::Enter => {
+                        if matches!(self.state.focused, FocusedPane::Left) {
+                            self.open_selected_explorer_item();
+                            false
+                        } else {
+                            false
+                        }
+                    }
+                    KeyCode::Backspace => {
+                        if matches!(self.state.focused, FocusedPane::Left) {
+                            self.explorer_navigate_parent();
+                            false
+                        } else {
+                            false
+                        }
                     }
                     KeyCode::Char(':') => {
                         self.is_command_mode = true;
@@ -457,6 +490,7 @@ impl App {
             return false;
         }
         if command == "refresh" {
+            self.clamp_explorer_selection();
             self.status_message = "explorer refreshed".to_string();
             return false;
         }
@@ -473,6 +507,7 @@ impl App {
             let root = resolve_explorer_target(&self.state.explorer_root, raw_path.trim());
             if root.is_dir() {
                 self.state.explorer_root = root;
+                self.explorer_selected = 0;
                 self.status_message =
                     format!("explorer root: {}", self.state.explorer_root.display());
             } else {
@@ -484,6 +519,7 @@ impl App {
             let target = resolve_explorer_target(&self.state.explorer_root, name.trim());
             match fs::create_dir_all(&target) {
                 Ok(()) => {
+                    self.clamp_explorer_selection();
                     self.status_message = format!("created directory: {}", target.display());
                 }
                 Err(error) => {
@@ -500,6 +536,7 @@ impl App {
                 .open(&target)
             {
                 Ok(_) => {
+                    self.clamp_explorer_selection();
                     self.status_message = format!("created file: {}", target.display());
                 }
                 Err(error) => {
@@ -519,6 +556,48 @@ impl App {
                 return;
             }
         }
+    }
+
+    fn move_explorer_selection(&mut self, delta: isize) {
+        let items = build_explorer_items(&self.state.explorer_root, MAX_EXPLORER_ITEMS);
+        self.explorer_selected = next_selection_index(self.explorer_selected, items.len(), delta);
+    }
+
+    fn open_selected_explorer_item(&mut self) {
+        let items = build_explorer_items(&self.state.explorer_root, MAX_EXPLORER_ITEMS);
+        if items.is_empty() {
+            self.status_message = "explorer is empty".to_string();
+            return;
+        }
+        let selected = self.explorer_selected.min(items.len().saturating_sub(1));
+        let item = &items[selected];
+        if item.is_dir {
+            self.state.explorer_root = item.path.clone();
+            self.explorer_selected = 0;
+            self.status_message =
+                format!("opened directory: {}", self.state.explorer_root.display());
+            return;
+        }
+        self.status_message = format!("selected file: {}", item.path.display());
+    }
+
+    fn explorer_navigate_parent(&mut self) {
+        let Some(parent) = self.state.explorer_root.parent() else {
+            self.status_message = "already at filesystem root".to_string();
+            return;
+        };
+        if !parent.is_dir() {
+            self.status_message = "parent path is not a directory".to_string();
+            return;
+        }
+        self.state.explorer_root = parent.to_path_buf();
+        self.explorer_selected = 0;
+        self.status_message = format!("opened parent: {}", self.state.explorer_root.display());
+    }
+
+    fn clamp_explorer_selection(&mut self) {
+        let items = build_explorer_items(&self.state.explorer_root, MAX_EXPLORER_ITEMS);
+        self.explorer_selected = self.explorer_selected.min(items.len().saturating_sub(1));
     }
 
     fn open_context_menu(&mut self, pane: FocusedPane, anchor_x: u16, anchor_y: u16) {
@@ -909,9 +988,11 @@ impl App {
         let inner = block.inner(area);
         frame.render_widget(block, area);
         let mut content_lines = match pane {
-            FocusedPane::Left => {
-                build_explorer_lines(&self.state.explorer_root, MAX_EXPLORER_ITEMS)
-            }
+            FocusedPane::Left => build_explorer_lines(
+                &self.state.explorer_root,
+                MAX_EXPLORER_ITEMS,
+                self.explorer_selected,
+            ),
             FocusedPane::RightTop | FocusedPane::RightBottom => {
                 let mut lines = session.lines.iter().cloned().collect::<Vec<String>>();
                 if !session.partial_line.is_empty() {
@@ -1120,7 +1201,44 @@ fn resolve_explorer_target(root: &Path, input: &str) -> PathBuf {
     root.join(candidate)
 }
 
-fn build_explorer_lines(root: &Path, max_items: usize) -> Vec<String> {
+fn next_selection_index(current: usize, item_count: usize, delta: isize) -> usize {
+    if item_count == 0 {
+        return 0;
+    }
+    let max_index = item_count.saturating_sub(1) as isize;
+    (current as isize + delta).clamp(0, max_index) as usize
+}
+
+fn build_explorer_items(root: &Path, max_items: usize) -> Vec<ExplorerItem> {
+    let entries_result = fs::read_dir(root);
+    let Ok(entries) = entries_result else {
+        return Vec::new();
+    };
+    let mut items = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let file_type = entry.file_type().ok()?;
+            let name = entry.file_name().to_string_lossy().to_string();
+            Some(ExplorerItem {
+                is_dir: file_type.is_dir(),
+                name,
+                path: entry.path(),
+            })
+        })
+        .collect::<Vec<ExplorerItem>>();
+    items.sort_by(|left, right| {
+        right
+            .is_dir
+            .cmp(&left.is_dir)
+            .then_with(|| left.name.to_lowercase().cmp(&right.name.to_lowercase()))
+    });
+    items
+        .into_iter()
+        .take(max_items)
+        .collect::<Vec<ExplorerItem>>()
+}
+
+fn build_explorer_lines(root: &Path, max_items: usize, selected: usize) -> Vec<String> {
     let mut lines = vec![format!("root: {}", root.display())];
     let entries_result = fs::read_dir(root);
     let Ok(entries) = entries_result else {
@@ -1140,11 +1258,12 @@ fn build_explorer_lines(root: &Path, max_items: usize) -> Vec<String> {
             .cmp(left_is_dir)
             .then_with(|| left_name.to_lowercase().cmp(&right_name.to_lowercase()))
     });
-    for (is_dir, name) in items.iter().take(max_items) {
+    for (index, (is_dir, name)) in items.iter().take(max_items).enumerate() {
+        let marker = if index == selected { ">" } else { " " };
         if *is_dir {
-            lines.push(format!("[D] {name}/"));
+            lines.push(format!("{marker} [D] {name}/"));
         } else {
-            lines.push(format!("[F] {name}"));
+            lines.push(format!("{marker} [F] {name}"));
         }
     }
     if items.len() > max_items {
@@ -1362,10 +1481,30 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("sub")).expect("create test directory");
         fs::write(root.join("file.txt"), "ok").expect("create test file");
-        let lines = build_explorer_lines(&root, MAX_EXPLORER_ITEMS);
+        let lines = build_explorer_lines(&root, MAX_EXPLORER_ITEMS, 0);
         assert!(lines.iter().any(|line| line.contains("[D] sub/")));
         assert!(lines.iter().any(|line| line.contains("[F] file.txt")));
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn explorer_lines_highlight_selected_item() {
+        let root = PathBuf::from(".vimai-temp/explorer-select-test");
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("sub")).expect("create test directory");
+        fs::write(root.join("file.txt"), "ok").expect("create test file");
+        let lines = build_explorer_lines(&root, MAX_EXPLORER_ITEMS, 1);
+        assert!(lines.iter().filter(|line| line.starts_with('>')).count() == 1);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn selection_index_clamps_within_bounds() {
+        assert_eq!(next_selection_index(0, 0, 1), 0);
+        assert_eq!(next_selection_index(0, 3, -1), 0);
+        assert_eq!(next_selection_index(2, 3, 1), 2);
+        assert_eq!(next_selection_index(1, 3, -1), 0);
+        assert_eq!(next_selection_index(1, 3, 1), 2);
     }
 
     #[test]
@@ -1491,7 +1630,7 @@ mod tests {
             let file = root.join(format!("f{index}.txt"));
             fs::write(file, "ok").expect("create file");
         }
-        let lines = build_explorer_lines(&root, 2);
+        let lines = build_explorer_lines(&root, 2, 0);
         assert!(lines.iter().any(|line| line.starts_with("... 1 more")));
         let _ = fs::remove_dir_all(&root);
     }
