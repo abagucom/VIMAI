@@ -7,6 +7,8 @@ APT_PACKAGES=(build-essential tree neovim curl ca-certificates util-linux)
 DNF_PACKAGES=(make gcc-c++ tree neovim curl ca-certificates util-linux)
 PACMAN_PACKAGES=(base-devel tree neovim curl ca-certificates util-linux)
 ZYPPER_PACKAGES=(make gcc-c++ tree neovim curl ca-certificates util-linux)
+RUST_ENV_FILE="$HOME/.cargo/env"
+RUST_PROFILE_SNIPPET='[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"'
 
 log() {
   printf '[install] %s\n' "$1"
@@ -74,7 +76,6 @@ install_system_packages() {
 }
 
 install_rust_with_rustup() {
-  require_sudo
   if command_exists curl; then
     log "Installing Rust toolchain with rustup."
     curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y
@@ -83,6 +84,31 @@ install_rust_with_rustup() {
 
   log "curl is required to install Rust automatically. Install Rust manually and rerun."
   exit 1
+}
+
+source_rust_env() {
+  if [ -f "$RUST_ENV_FILE" ]; then
+    # shellcheck source=/dev/null
+    . "$RUST_ENV_FILE"
+  fi
+}
+
+append_profile_snippet_if_missing() {
+  local profile_path
+  profile_path="$1"
+  if [ ! -f "$profile_path" ]; then
+    touch "$profile_path"
+  fi
+  if ! grep -Fq "$RUST_PROFILE_SNIPPET" "$profile_path"; then
+    printf '\n%s\n' "$RUST_PROFILE_SNIPPET" >> "$profile_path"
+    log "Updated shell profile: $profile_path"
+  fi
+}
+
+ensure_rust_env_persisted() {
+  append_profile_snippet_if_missing "$HOME/.profile"
+  append_profile_snippet_if_missing "$HOME/.bashrc"
+  append_profile_snippet_if_missing "$HOME/.zshrc"
 }
 
 ensure_rustup_default_stable() {
@@ -99,10 +125,7 @@ ensure_rustup_default_stable() {
 ensure_rust_toolchain() {
   local cargo_home_bin
   cargo_home_bin="$HOME/.cargo/bin"
-  if [ -f "$cargo_home_bin/../env" ]; then
-    # shellcheck source=/dev/null
-    . "$cargo_home_bin/../env"
-  fi
+  source_rust_env
 
   if command_exists rustc && command_exists cargo; then
     ensure_rustup_default_stable
@@ -118,10 +141,7 @@ ensure_rust_toolchain() {
     export PATH="$cargo_home_bin:$PATH"
   fi
 
-  if [ -f "$cargo_home_bin/../env" ]; then
-    # shellcheck source=/dev/null
-    . "$cargo_home_bin/../env"
-  fi
+  source_rust_env
 
   if ! command_exists rustc || ! command_exists cargo; then
     log "Rust install completed but rustc/cargo not found in PATH. Restart shell and rerun script."
@@ -162,6 +182,7 @@ main() {
   log "Validating Rust toolchain."
   ensure_rust_toolchain
   ensure_required_commands
+  ensure_rust_env_persisted
 
   log "Fetching Rust dependencies."
   cargo fetch

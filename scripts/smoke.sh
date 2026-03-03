@@ -13,13 +13,24 @@ require_command() {
   fi
 }
 
+ensure_cargo_available() {
+  if command -v cargo >/dev/null 2>&1; then
+    return
+  fi
+  if [ -f "$HOME/.cargo/env" ]; then
+    # shellcheck source=/dev/null
+    . "$HOME/.cargo/env"
+  fi
+  require_command cargo
+}
+
 main() {
   if [ "$(uname -s)" != "Linux" ]; then
     log "Linux is required for this smoke flow."
     exit 1
   fi
 
-  require_command cargo
+  ensure_cargo_available
 
   log "Formatting and validating test/check pipeline."
   cargo fmt --all
