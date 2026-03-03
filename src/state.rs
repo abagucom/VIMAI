@@ -276,4 +276,40 @@ mod tests {
         assert!(state.show_left);
         assert_eq!(state.focused, FocusedPane::Left);
     }
+
+    #[test]
+    fn to_persisted_keeps_visibility_focus_and_compact() {
+        let mut state = AppState::new(PersistedState::default(), Path::new("."));
+        state.show_left = false;
+        state.show_right_top = true;
+        state.show_right_bottom = false;
+        state.focused = FocusedPane::RightTop;
+        state.compact_mode = true;
+        let persisted = state.to_persisted();
+        assert!(!persisted.show_left);
+        assert!(persisted.show_right_top);
+        assert!(!persisted.show_right_bottom);
+        assert_eq!(persisted.focused, FocusedPane::RightTop);
+        assert!(persisted.compact_mode);
+    }
+
+    #[test]
+    fn first_hidden_pane_reports_expected_order() {
+        let mut state = AppState::new(PersistedState::default(), Path::new("."));
+        state.show_left = true;
+        state.show_right_top = false;
+        state.show_right_bottom = false;
+        assert_eq!(state.first_hidden_pane(), Some(FocusedPane::RightTop));
+    }
+
+    #[test]
+    fn is_visible_matches_flags() {
+        let mut state = AppState::new(PersistedState::default(), Path::new("."));
+        state.show_left = false;
+        state.show_right_top = true;
+        state.show_right_bottom = false;
+        assert!(!state.is_visible(FocusedPane::Left));
+        assert!(state.is_visible(FocusedPane::RightTop));
+        assert!(!state.is_visible(FocusedPane::RightBottom));
+    }
 }

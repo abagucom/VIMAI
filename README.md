@@ -14,7 +14,7 @@ VIMAI is now a Rust terminal-first IDE prototype.
 Install dependencies on Fedora:
 
 ```bash
-sudo dnf install make gcc-c++ tree neovim
+sudo dnf install make gcc-c++ tree neovim util-linux
 ```
 
 Or use one command setup:
@@ -59,7 +59,25 @@ cargo test
 ./scripts/smoke.sh
 ```
 
-This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo build --release`, and a short PTY startup check.
+This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo build --release`, and a short PTY startup check (using `script` when available, otherwise `python3` PTY fallback).
+
+## Verification checklist
+
+- Launch app and confirm default 3-pane geometry + status bar:
+	- `./scripts/start.sh`
+- Mouse-resize both split boundaries and confirm terminal reflow in panes.
+- Right-click pane title and verify actions (`hide`, `close shell`, `close app`, `split horizontal`, `split vertical`, `duplicate`) plus keyboard fallback.
+- Open multiple tabs in a pane, close from tab `×` and verify close confirmation.
+- Set explorer root and create file/folder:
+	- `:!root <path>`
+	- `:!mkdir <folder>`
+	- `:!touch <file>`
+- Stop default `tree` in left pane and run arbitrary command (`htop`, `python`, etc.).
+- Restart app and confirm persisted layout, tabs, visibility, focused pane, explorer root, and compact mode restore.
+- Run reset layout command and verify restore + persistence:
+	- `:!reset`
+- Run packaging smoke test after install:
+	- `./scripts/smoke.sh`
 
 ## Terminal compatibility
 

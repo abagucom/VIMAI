@@ -69,7 +69,7 @@ install_system_packages() {
     return
   fi
 
-  log "Unsupported Linux package manager. Install prerequisites manually: Rust toolchain, make/gcc-c++ (or build-essential), tree, neovim, curl, ca-certificates."
+  log "Unsupported Linux package manager. Install prerequisites manually: Rust toolchain, make/gcc-c++ (or build-essential), tree, neovim, curl, ca-certificates, util-linux."
   exit 1
 }
 
@@ -166,7 +166,7 @@ main() {
   log "Fetching Rust dependencies."
   cargo fetch
 
-  log "Install complete. Run: cargo run"
+  log "Install complete. Run: ./scripts/start.sh"
 }
 
 main
