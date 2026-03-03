@@ -2,9 +2,9 @@ import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import path from 'node:path'
 import fs from 'node:fs/promises'
 import os from 'node:os'
-import type { IPty } from 'node-pty'
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 
-const terminals = new Map<string, IPty>()
+const terminals = new Map<string, ChildProcessWithoutNullStreams>()
 
 function getDefaultShell() {
     return process.env.SHELL || (process.platform === 'win32' ? 'powershell.exe' : '/bin/bash')
@@ -59,30 +59,31 @@ app.on('window-all-closed', () => {
 ipcMain.handle('terminal:create', async (event, payload: { id: string; cwd?: string; command?: string }) => {
     const shell = getDefaultShell()
     const cwd = payload.cwd && payload.cwd.length > 0 ? payload.cwd : os.homedir()
-    const { spawn } = await import('node-pty')
 
-    const pty = spawn(shell, [], {
-        name: 'xterm-color',
-        cols: 120,
-        rows: 30,
+    const child = spawn(shell, [], {
         cwd,
-        env: process.env as Record<string, string>
+        env: process.env,
+        stdio: 'pipe'
     })
 
-    terminals.set(payload.id, pty)
+    terminals.set(payload.id, child)
 
-    pty.onData((data) => {
-        event.sender.send('terminal:data', { id: payload.id, data })
+    child.stdout.on('data', (chunk: Buffer) => {
+        event.sender.send('terminal:data', { id: payload.id, data: chunk.toString() })
     })
 
-    pty.onExit(({ exitCode }) => {
-        event.sender.send('terminal:exit', { id: payload.id, exitCode })
+    child.stderr.on('data', (chunk: Buffer) => {
+        event.sender.send('terminal:data', { id: payload.id, data: chunk.toString() })
+    })
+
+    child.on('exit', (exitCode) => {
+        event.sender.send('terminal:exit', { id: payload.id, exitCode: exitCode ?? 0 })
         terminals.delete(payload.id)
     })
 
     if (payload.command && payload.command.trim().length > 0) {
         setTimeout(() => {
-            pty.write(`${payload.command}\r`)
+            child.stdin.write(`${payload.command}\n`)
         }, 70)
     }
 
@@ -90,39 +91,38 @@ ipcMain.handle('terminal:create', async (event, payload: { id: string; cwd?: str
 })
 
 ipcMain.handle('terminal:write', (_event, payload: { id: string; data: string }) => {
-    const pty = terminals.get(payload.id)
-    if (!pty) {
+    const child = terminals.get(payload.id)
+    if (!child) {
         return { ok: false }
     }
-    pty.write(payload.data)
+    child.stdin.write(payload.data)
     return { ok: true }
 })
 
 ipcMain.handle('terminal:resize', (_event, payload: { id: string; cols: number; rows: number }) => {
-    const pty = terminals.get(payload.id)
-    if (!pty) {
+    const child = terminals.get(payload.id)
+    if (!child) {
         return { ok: false }
     }
-    pty.resize(Math.max(20, payload.cols), Math.max(6, payload.rows))
     return { ok: true }
 })
 
 ipcMain.handle('terminal:kill', (_event, payload: { id: string }) => {
-    const pty = terminals.get(payload.id)
-    if (!pty) {
+    const child = terminals.get(payload.id)
+    if (!child) {
         return { ok: false }
     }
-    pty.kill()
+    child.kill('SIGTERM')
     terminals.delete(payload.id)
     return { ok: true }
 })
 
 ipcMain.handle('terminal:interrupt', (_event, payload: { id: string }) => {
-    const pty = terminals.get(payload.id)
-    if (!pty) {
+    const child = terminals.get(payload.id)
+    if (!child) {
         return { ok: false }
     }
-    pty.write('\u0003')
+    child.kill('SIGINT')
     return { ok: true }
 })
 
