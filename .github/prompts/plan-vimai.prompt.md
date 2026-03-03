@@ -13,6 +13,7 @@ You want Linux-first, VS Code-like behavior, embedded terminals, mouse-resizable
 8. Add reset-layout action in the existing native View menu (the same File/Edit/View menu bar): restore default pane geometry and visibility, keep app usable immediately, and persist the reset state.
 9. Whenever UI/layout behavior is ambiguous, default to VS Code-based layout conventions to keep interactions predictable.
 10. Package Linux build and update docs: install prerequisites and run flow in [README.md](README.md)
+11. Add comprehensive tests: verify that each and every method defined in any `.ts` file has a corresponding test in a matching `.test.ts` file.
 
 **Verification**
 - Launch app and confirm default 3-pane geometry + status bar exactly matches your proportions.
