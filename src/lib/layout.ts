@@ -76,6 +76,36 @@ export function setPaneHidden(node: LayoutNode, paneId: string, hidden: boolean)
     }
 }
 
+export function closePane(node: LayoutNode, paneId: string): LayoutNode | null {
+    if (node.type === 'pane') {
+        if (node.paneId !== paneId) {
+            return { ...node }
+        }
+        return null
+    }
+
+    const nextFirst = closePane(node.first, paneId)
+    const nextSecond = closePane(node.second, paneId)
+
+    if (!nextFirst && !nextSecond) {
+        return null
+    }
+
+    if (!nextFirst && nextSecond) {
+        return cloneLayout(nextSecond)
+    }
+
+    if (nextFirst && !nextSecond) {
+        return cloneLayout(nextFirst)
+    }
+
+    return {
+        ...node,
+        first: nextFirst,
+        second: nextSecond
+    }
+}
+
 export function updateSplitRatio(
     node: LayoutNode,
     splitPath: number[],

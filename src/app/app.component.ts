@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common'
 import { Component, HostListener } from '@angular/core'
 import { FormsModule } from '@angular/forms'
-import { LayoutNode, SplitDirection, collectVisiblePanes, setPaneHidden, splitPane, updateSplitRatio } from '../lib/layout'
+import { LayoutNode, SplitDirection, closePane, collectVisiblePanes, setPaneHidden, splitPane, updateSplitRatio } from '../lib/layout'
 import {
     DEFAULT_TREE_COMMAND,
     ExplorerEntry,
@@ -25,6 +25,8 @@ type DragState = {
     direction: SplitDirection
 }
 
+const CANNOT_CLOSE_LAST_WINDOW_STATUS = 'Cannot close the last window'
+
 @Component({
     selector: 'app-root',
     standalone: true,
@@ -38,6 +40,7 @@ type DragState = {
       <div class="context-menu" *ngIf="menu" [style.left.px]="menu.x" [style.top.px]="menu.y" (click)="$event.stopPropagation()">
         <button (click)="splitCurrentPane(menu.paneId, 'vertical')">Split vertical</button>
         <button (click)="splitCurrentPane(menu.paneId, 'horizontal')">Split horizontal</button>
+                <button (click)="closePaneWindow(menu.paneId)">Close window</button>
         <button (click)="hidePane(menu.paneId)">Hide pane</button>
       </div>
 
@@ -431,6 +434,44 @@ export class AppComponent {
 
         this.layout = splitPane(this.layout, paneId, direction, newPaneId)
         this.status = `Split ${sourcePane.title}`
+        this.menu = null
+        this.persist()
+    }
+
+    async closePaneWindow(paneId: string) {
+        const pane = this.panes[paneId]
+        if (!pane) {
+            return
+        }
+
+        const nextLayout = closePane(this.layout, paneId)
+        if (!nextLayout) {
+            this.status = CANNOT_CLOSE_LAST_WINDOW_STATUS
+            this.menu = null
+            return
+        }
+
+        await Promise.all(pane.tabIds.map((tabId) => window.vimai.killTerminal({ id: tabId })))
+
+        const nextPanes: Record<string, PaneModel> = {}
+        Object.entries(this.panes).forEach(([id, value]) => {
+            if (id !== paneId) {
+                nextPanes[id] = value
+            }
+        })
+
+        const closedTabIds = new Set(pane.tabIds)
+        const nextTerminals: Record<string, TerminalMeta> = {}
+        Object.entries(this.terminals).forEach(([id, value]) => {
+            if (!closedTabIds.has(id)) {
+                nextTerminals[id] = value
+            }
+        })
+
+        this.layout = nextLayout
+        this.panes = nextPanes
+        this.terminals = nextTerminals
+        this.status = `Window closed: ${pane.title}`
         this.menu = null
         this.persist()
     }

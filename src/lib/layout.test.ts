@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { collectVisiblePanes, LayoutNode, setPaneHidden, splitPane, updateSplitRatio } from './layout'
+import { closePane, collectVisiblePanes, LayoutNode, setPaneHidden, splitPane, updateSplitRatio } from './layout'
 
 describe('layout utilities', () => {
     it('splits the target pane and keeps both panes visible', () => {
@@ -57,5 +57,37 @@ describe('layout utilities', () => {
 
         expect(updated.ratio).toBe(0.4)
         expect(updated.first.ratio).toBe(0.75)
+    })
+
+    it('closes target pane and collapses split tree', () => {
+        const layout: LayoutNode = {
+            type: 'split',
+            direction: 'vertical',
+            ratio: 0.4,
+            first: { type: 'pane', paneId: 'pane-left', hidden: false },
+            second: {
+                type: 'split',
+                direction: 'horizontal',
+                ratio: 0.5,
+                first: { type: 'pane', paneId: 'pane-top', hidden: false },
+                second: { type: 'pane', paneId: 'pane-bottom', hidden: false }
+            }
+        }
+
+        const result = closePane(layout, 'pane-left')
+
+        expect(result).not.toBeNull()
+        if (!result || result.type !== 'split') {
+            return
+        }
+
+        expect(result.direction).toBe('horizontal')
+        expect(collectVisiblePanes(result)).toEqual(['pane-top', 'pane-bottom'])
+    })
+
+    it('returns null when closing the only pane', () => {
+        const layout: LayoutNode = { type: 'pane', paneId: 'pane-only', hidden: false }
+
+        expect(closePane(layout, 'pane-only')).toBeNull()
     })
 })
