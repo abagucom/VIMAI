@@ -36,9 +36,14 @@ export type PersistedState = {
 export const STORAGE_KEY = 'vimai.layout.v1'
 export const DEFAULT_TREE_COMMAND = 'while true; do clear; tree; sleep 1; done'
 export const DEFAULT_VIM_COMMAND = 'nvim || vim'
+const MULTI_SHELL_WINDOW_THRESHOLD = 1
 
 export function randomId(prefix: string) {
     return `${prefix}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+export function hasMultipleShellsInWindow(shellCount: number): boolean {
+    return shellCount > MULTI_SHELL_WINDOW_THRESHOLD
 }
 
 export function buildDefaultState(selectedDirectory = ''): PersistedState {

@@ -6,6 +6,7 @@ import {
     buildDefaultState,
     DEFAULT_TREE_COMMAND,
     ExplorerEntry,
+    hasMultipleShellsInWindow,
     PaneModel,
     STORAGE_KEY,
     TerminalMeta,
@@ -27,6 +28,9 @@ type DragState = {
 }
 
 const CANNOT_CLOSE_LAST_WINDOW_STATUS = 'Cannot close the last window'
+const WINDOW_CLOSE_CANCELLED_STATUS = 'Window close cancelled'
+const SHELL_CLOSE_CANCELLED_STATUS = 'Shell close cancelled'
+const CANNOT_CLOSE_LAST_SHELL_STATUS = 'Cannot close the last shell in a window'
 
 @Component({
     selector: 'app-root',
@@ -41,6 +45,7 @@ const CANNOT_CLOSE_LAST_WINDOW_STATUS = 'Cannot close the last window'
       <div class="context-menu" *ngIf="menu" [style.left.px]="menu.x" [style.top.px]="menu.y" (click)="$event.stopPropagation()">
         <button (click)="splitCurrentPane(menu.paneId, 'vertical')">Split vertical</button>
         <button (click)="splitCurrentPane(menu.paneId, 'horizontal')">Split horizontal</button>
+                <button (click)="closePaneShell(menu.paneId)">Close shell</button>
                 <button (click)="closePaneWindow(menu.paneId)">Close window</button>
         <button (click)="hidePane(menu.paneId)">Hide pane</button>
       </div>
@@ -455,6 +460,15 @@ export class AppComponent implements OnDestroy {
             return
         }
 
+        if (hasMultipleShellsInWindow(pane.tabIds.length)) {
+            const confirmed = window.confirm(`This window has ${pane.tabIds.length} shells. Close window and all shells?`)
+            if (!confirmed) {
+                this.status = WINDOW_CLOSE_CANCELLED_STATUS
+                this.menu = null
+                return
+            }
+        }
+
         const nextLayout = closePane(this.layout, paneId)
         if (!nextLayout) {
             this.status = CANNOT_CLOSE_LAST_WINDOW_STATUS
@@ -483,6 +497,57 @@ export class AppComponent implements OnDestroy {
         this.panes = nextPanes
         this.terminals = nextTerminals
         this.status = `Window closed: ${pane.title}`
+        this.menu = null
+        this.persist()
+    }
+
+    async closePaneShell(paneId: string) {
+        const pane = this.panes[paneId]
+        if (!pane) {
+            return
+        }
+
+        if (pane.tabIds.length <= 1) {
+            this.status = CANNOT_CLOSE_LAST_SHELL_STATUS
+            this.menu = null
+            return
+        }
+
+        if (hasMultipleShellsInWindow(pane.tabIds.length)) {
+            const confirmed = window.confirm(`This window has ${pane.tabIds.length} shells. Close the current shell?`)
+            if (!confirmed) {
+                this.status = SHELL_CLOSE_CANCELLED_STATUS
+                this.menu = null
+                return
+            }
+        }
+
+        const closedTabId = pane.activeTabId
+        await window.vimai.killTerminal({ id: closedTabId })
+
+        const remainingTabIds = pane.tabIds.filter((tabId) => tabId !== closedTabId)
+        const nextActiveTabId = remainingTabIds[0]
+        const nextActiveTerminal = this.terminals[nextActiveTabId]
+
+        const nextTerminals: Record<string, TerminalMeta> = {}
+        Object.entries(this.terminals).forEach(([id, value]) => {
+            if (id !== closedTabId) {
+                nextTerminals[id] = value
+            }
+        })
+
+        this.terminals = nextTerminals
+        this.panes = {
+            ...this.panes,
+            [paneId]: {
+                ...pane,
+                tabIds: remainingTabIds,
+                activeTabId: nextActiveTabId,
+                commandInput: nextActiveTerminal?.lastCommand || nextActiveTerminal?.defaultCommand || ''
+            }
+        }
+
+        this.status = `Shell closed in ${pane.title}`
         this.menu = null
         this.persist()
     }

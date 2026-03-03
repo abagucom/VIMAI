@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_TREE_COMMAND, DEFAULT_VIM_COMMAND, buildDefaultState } from './state'
+import { DEFAULT_TREE_COMMAND, DEFAULT_VIM_COMMAND, buildDefaultState, hasMultipleShellsInWindow } from './state'
 
 describe('state defaults', () => {
     it('builds the default layout with three visible panes', () => {
@@ -26,5 +26,10 @@ describe('state defaults', () => {
         expect(state.terminals[leftTabId].defaultCommand).toBe(DEFAULT_TREE_COMMAND)
         expect(state.terminals[vimTabId].defaultCommand).toBe(DEFAULT_VIM_COMMAND)
         expect(state.terminals[bottomTabId].defaultCommand).toBe('')
+    })
+
+    it('detects when confirmation is required for multiple shells in a window', () => {
+        expect(hasMultipleShellsInWindow(1)).toBe(false)
+        expect(hasMultipleShellsInWindow(2)).toBe(true)
     })
 })
