@@ -866,7 +866,34 @@ export class AppComponent implements OnDestroy {
 
     private async refreshEntries(root: string) {
         try {
+            // Give expanded paths a set
+            const expandedPaths = new Set<string>()
+            const collectExpanded = (entries: ExplorerEntry[]) => {
+                for (const entry of entries) {
+                    if (entry.isExpanded) {
+                        expandedPaths.add(entry.path)
+                        if (entry.children) collectExpanded(entry.children)
+                    }
+                }
+            }
+            collectExpanded(this.entries)
+
             this.entries = await window.vimai.listDir({ root })
+
+            const restoreExpanded = async (entries: ExplorerEntry[]) => {
+                for (const entry of entries) {
+                    if (expandedPaths.has(entry.path)) {
+                        entry.isExpanded = true
+                        try {
+                            entry.children = await window.vimai.listDir({ root: entry.path })
+                            await restoreExpanded(entry.children)
+                        } catch {
+                            // Ignore failure to load children
+                        }
+                    }
+                }
+            }
+            await restoreExpanded(this.entries)
         } catch (error) {
             this.status = `Failed to list directory: ${String(error)}`
             this.entries = []
