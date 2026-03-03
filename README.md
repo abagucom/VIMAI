@@ -43,8 +43,17 @@ cargo test
 	- `j` / `k` adjust top-bottom split on right side
 	- `tab` cycles focused pane
 	- `:` enters command mode for focused pane, `Enter` runs, `Esc` cancels
+	- App commands use `!` prefix in command mode:
+		- `!help`
+		- `!reset`
+		- `!refresh`
+		- `!root <path>`
+		- `!mkdir <name>`
+		- `!touch <name>`
+		- `!quit`
 	- `Ctrl+c` sends interrupt to focused pane
 	- `q` quits
 - Mouse controls:
 	- left-click and drag split boundaries to resize panes
-- Layout ratios persist between runs in `.vimai-state.json`
+- Left pane shows explorer view for selected root directory
+- Layout ratios and explorer root persist between runs in `.vimai-state.json`

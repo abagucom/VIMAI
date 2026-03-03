@@ -1,3 +1,5 @@
+use std::path::{Path, PathBuf};
+
 use serde::{Deserialize, Serialize};
 
 use crate::layout::{clamp_ratio, DEFAULT_LEFT_RATIO, DEFAULT_TOP_RATIO};
@@ -17,6 +19,8 @@ pub enum FocusedPane {
 pub struct PersistedState {
     pub left_ratio: f32,
     pub top_ratio: f32,
+    #[serde(default)]
+    pub explorer_root: Option<String>,
 }
 
 impl Default for PersistedState {
@@ -24,6 +28,7 @@ impl Default for PersistedState {
         Self {
             left_ratio: DEFAULT_LEFT_RATIO,
             top_ratio: DEFAULT_TOP_RATIO,
+            explorer_root: None,
         }
     }
 }
@@ -33,14 +38,20 @@ pub struct AppState {
     pub left_ratio: f32,
     pub top_ratio: f32,
     pub focused: FocusedPane,
+    pub explorer_root: PathBuf,
 }
 
 impl AppState {
-    pub fn new(persisted: PersistedState) -> Self {
+    pub fn new(persisted: PersistedState, cwd: &Path) -> Self {
         Self {
             left_ratio: clamp_ratio(persisted.left_ratio),
             top_ratio: clamp_ratio(persisted.top_ratio),
             focused: FocusedPane::Left,
+            explorer_root: persisted
+                .explorer_root
+                .map(PathBuf::from)
+                .filter(|path| path.is_dir())
+                .unwrap_or_else(|| cwd.to_path_buf()),
         }
     }
 
@@ -60,10 +71,16 @@ impl AppState {
         self.top_ratio = clamp_ratio(self.top_ratio + delta);
     }
 
+    pub fn reset_layout(&mut self) {
+        self.left_ratio = DEFAULT_LEFT_RATIO;
+        self.top_ratio = DEFAULT_TOP_RATIO;
+    }
+
     pub fn to_persisted(&self) -> PersistedState {
         PersistedState {
             left_ratio: self.left_ratio,
             top_ratio: self.top_ratio,
+            explorer_root: Some(self.explorer_root.to_string_lossy().to_string()),
         }
     }
 }
@@ -74,7 +91,7 @@ mod tests {
 
     #[test]
     fn focus_cycles_all_panes() {
-        let mut state = AppState::new(PersistedState::default());
+        let mut state = AppState::new(PersistedState::default(), Path::new("."));
         assert_eq!(state.focused, FocusedPane::Left);
         state.cycle_focus();
         assert_eq!(state.focused, FocusedPane::RightTop);
@@ -86,10 +103,20 @@ mod tests {
 
     #[test]
     fn split_adjustments_clamp() {
-        let mut state = AppState::new(PersistedState::default());
+        let mut state = AppState::new(PersistedState::default(), Path::new("."));
         state.adjust_left_ratio(-10.0);
         state.adjust_top_ratio(10.0);
         assert!(state.left_ratio >= 0.15);
         assert!(state.top_ratio <= 0.85);
+    }
+
+    #[test]
+    fn reset_layout_restores_defaults() {
+        let mut state = AppState::new(PersistedState::default(), Path::new("."));
+        state.adjust_left_ratio(0.2);
+        state.adjust_top_ratio(-0.2);
+        state.reset_layout();
+        assert_eq!(state.left_ratio, DEFAULT_LEFT_RATIO);
+        assert_eq!(state.top_ratio, DEFAULT_TOP_RATIO);
     }
 }

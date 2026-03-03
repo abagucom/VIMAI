@@ -29,11 +29,11 @@ use crate::{
 };
 
 pub const POLL_TIMEOUT_MS: u64 = 100;
-pub const TITLE_LEFT: &str = "Left (tree)";
+pub const TITLE_LEFT: &str = "Left (explorer)";
 pub const TITLE_RIGHT_TOP: &str = "Right Top (nvim)";
 pub const TITLE_RIGHT_BOTTOM: &str = "Right Bottom (shell)";
 pub const STATUS_TEXT: &str =
-    "q quit | tab focus | h/l left split | j/k top split | : command | drag mouse splitter";
+    "q quit | tab focus | h/l left split | j/k top split | : command | !help app commands | drag mouse splitter";
 pub const DEFAULT_LEFT_COMMAND: &str = "tree";
 pub const DEFAULT_RIGHT_TOP_COMMAND: &str = "nvim";
 pub const DEFAULT_RIGHT_BOTTOM_COMMAND: &str = "";
@@ -43,6 +43,7 @@ pub const DEFAULT_ROWS: u16 = 40;
 pub const MAX_BUFFER_LINES: usize = 250;
 pub const MIN_PTY_COLS: u16 = 20;
 pub const MIN_PTY_ROWS: u16 = 5;
+pub const MAX_EXPLORER_ITEMS: usize = 200;
 #[cfg(test)]
 pub const MISSING_STATE_TEST_FILE: &str = ".vimai-temp/missing-vimai-state.json";
 
@@ -54,6 +55,7 @@ pub struct App {
     is_command_mode: bool,
     drag_target: Option<DragTarget>,
     last_area: Rect,
+    status_message: String,
 }
 
 #[derive(Clone, Copy)]
@@ -135,13 +137,14 @@ impl App {
             )?,
         };
         Ok(Self {
-            state: AppState::new(persisted),
+            state: AppState::new(persisted, cwd),
             state_path,
             panes,
             output_rx,
             is_command_mode: false,
             drag_target: None,
             last_area: Rect::new(0, 0, 0, 0),
+            status_message: "ready".to_string(),
         })
     }
 
@@ -275,32 +278,121 @@ impl App {
     }
 
     fn handle_command_input(&mut self, code: KeyCode) -> bool {
-        let pane = self.panes.get_mut(self.state.focused);
         match code {
             KeyCode::Esc => {
+                let pane = self.panes.get_mut(self.state.focused);
                 self.is_command_mode = false;
                 pane.input_buffer.clear();
                 false
             }
             KeyCode::Backspace => {
+                let pane = self.panes.get_mut(self.state.focused);
                 pane.input_buffer.pop();
                 false
             }
             KeyCode::Enter => {
-                let command = pane.input_buffer.trim().to_string();
+                let command = self
+                    .panes
+                    .get(self.state.focused)
+                    .input_buffer
+                    .trim()
+                    .to_string();
                 if !command.is_empty() {
-                    let _ = write_line_to_pane(pane, &command);
+                    if let Some(app_command) = command.strip_prefix('!') {
+                        if self.execute_app_command(app_command) {
+                            self.is_command_mode = false;
+                            self.panes.get_mut(self.state.focused).input_buffer.clear();
+                            return true;
+                        }
+                    } else if let Err(error) =
+                        write_line_to_pane(self.panes.get_mut(self.state.focused), &command)
+                    {
+                        self.status_message = format!("command failed: {error}");
+                    }
                 }
-                pane.input_buffer.clear();
+                self.panes.get_mut(self.state.focused).input_buffer.clear();
                 self.is_command_mode = false;
                 false
             }
             KeyCode::Char(value) => {
+                let pane = self.panes.get_mut(self.state.focused);
                 pane.input_buffer.push(value);
                 false
             }
             _ => false,
         }
+    }
+
+    fn execute_app_command(&mut self, app_command: &str) -> bool {
+        let command = app_command.trim();
+        if command.is_empty() {
+            self.status_message = "app command is empty".to_string();
+            return false;
+        }
+        if command == "quit" || command == "q" {
+            self.status_message = "quitting".to_string();
+            return true;
+        }
+        if command == "help" {
+            self.status_message =
+                "commands: !help !reset !refresh !root <path> !mkdir <name> !touch <name> !quit"
+                    .to_string();
+            return false;
+        }
+        if command == "reset" {
+            self.state.reset_layout();
+            if let Err(error) = self.resize_pty_sessions() {
+                self.status_message = format!("reset failed: {error}");
+                return false;
+            }
+            self.status_message = "layout reset".to_string();
+            return false;
+        }
+        if command == "refresh" {
+            self.status_message = "explorer refreshed".to_string();
+            return false;
+        }
+        if let Some(raw_path) = command.strip_prefix("root ") {
+            let root = resolve_explorer_target(&self.state.explorer_root, raw_path.trim());
+            if root.is_dir() {
+                self.state.explorer_root = root;
+                self.status_message =
+                    format!("explorer root: {}", self.state.explorer_root.display());
+            } else {
+                self.status_message = "root path must be an existing directory".to_string();
+            }
+            return false;
+        }
+        if let Some(name) = command.strip_prefix("mkdir ") {
+            let target = resolve_explorer_target(&self.state.explorer_root, name.trim());
+            match fs::create_dir_all(&target) {
+                Ok(()) => {
+                    self.status_message = format!("created directory: {}", target.display());
+                }
+                Err(error) => {
+                    self.status_message = format!("mkdir failed: {error}");
+                }
+            }
+            return false;
+        }
+        if let Some(name) = command.strip_prefix("touch ") {
+            let target = resolve_explorer_target(&self.state.explorer_root, name.trim());
+            match fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&target)
+            {
+                Ok(_) => {
+                    self.status_message = format!("created file: {}", target.display());
+                }
+                Err(error) => {
+                    self.status_message = format!("touch failed: {error}");
+                }
+            }
+            return false;
+        }
+        self.status_message = format!("unknown app command: {command}");
+        false
     }
 
     fn send_ctrl_c(&mut self, pane: FocusedPane) -> Result<()> {
@@ -351,6 +443,7 @@ impl App {
         self.render_pane(
             frame,
             panes.left,
+            FocusedPane::Left,
             TITLE_LEFT,
             matches!(self.state.focused, FocusedPane::Left),
             self.panes.get(FocusedPane::Left),
@@ -358,6 +451,7 @@ impl App {
         self.render_pane(
             frame,
             panes.right_top,
+            FocusedPane::RightTop,
             TITLE_RIGHT_TOP,
             matches!(self.state.focused, FocusedPane::RightTop),
             self.panes.get(FocusedPane::RightTop),
@@ -365,6 +459,7 @@ impl App {
         self.render_pane(
             frame,
             panes.right_bottom,
+            FocusedPane::RightBottom,
             TITLE_RIGHT_BOTTOM,
             matches!(self.state.focused, FocusedPane::RightBottom),
             self.panes.get(FocusedPane::RightBottom),
@@ -376,6 +471,7 @@ impl App {
         &self,
         frame: &mut Frame<'_>,
         area: Rect,
+        pane: FocusedPane,
         title: &str,
         focused: bool,
         session: &PaneSession,
@@ -396,10 +492,18 @@ impl App {
             .border_style(border_style);
         let inner = block.inner(area);
         frame.render_widget(block, area);
-        let mut content_lines = session.lines.iter().cloned().collect::<Vec<String>>();
-        if !session.partial_line.is_empty() {
-            content_lines.push(session.partial_line.clone());
-        }
+        let mut content_lines = match pane {
+            FocusedPane::Left => {
+                build_explorer_lines(&self.state.explorer_root, MAX_EXPLORER_ITEMS)
+            }
+            FocusedPane::RightTop | FocusedPane::RightBottom => {
+                let mut lines = session.lines.iter().cloned().collect::<Vec<String>>();
+                if !session.partial_line.is_empty() {
+                    lines.push(session.partial_line.clone());
+                }
+                lines
+            }
+        };
         if focused && self.is_command_mode {
             content_lines.push(format!("> {}", session.input_buffer));
         }
@@ -415,16 +519,59 @@ impl App {
             "MODE:NORMAL"
         };
         let text = format!(
-            "{} | {} | left {:.2} | top {:.2} | last:{}",
+            "{} | {} | left {:.2} | top {:.2} | root:{} | last:{} | {}",
             STATUS_TEXT,
             mode,
             self.state.left_ratio,
             self.state.top_ratio,
-            focused_pane.last_command
+            self.state.explorer_root.display(),
+            focused_pane.last_command,
+            self.status_message
         );
         let status = Paragraph::new(text).style(Style::default().fg(Color::Black).bg(Color::White));
         frame.render_widget(status, panes.status);
     }
+}
+
+fn resolve_explorer_target(root: &Path, input: &str) -> PathBuf {
+    let candidate = Path::new(input);
+    if candidate.is_absolute() {
+        return candidate.to_path_buf();
+    }
+    root.join(candidate)
+}
+
+fn build_explorer_lines(root: &Path, max_items: usize) -> Vec<String> {
+    let mut lines = vec![format!("root: {}", root.display())];
+    let entries_result = fs::read_dir(root);
+    let Ok(entries) = entries_result else {
+        lines.push("unable to read directory".to_string());
+        return lines;
+    };
+    let mut items = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let file_type = entry.file_type().ok()?;
+            let name = entry.file_name().to_string_lossy().to_string();
+            Some((file_type.is_dir(), name))
+        })
+        .collect::<Vec<(bool, String)>>();
+    items.sort_by(|(left_is_dir, left_name), (right_is_dir, right_name)| {
+        right_is_dir
+            .cmp(left_is_dir)
+            .then_with(|| left_name.to_lowercase().cmp(&right_name.to_lowercase()))
+    });
+    for (is_dir, name) in items.iter().take(max_items) {
+        if *is_dir {
+            lines.push(format!("[D] {name}/"));
+        } else {
+            lines.push(format!("[F] {name}"));
+        }
+    }
+    if items.len() > max_items {
+        lines.push(format!("... {} more", items.len() - max_items));
+    }
+    lines
 }
 
 fn resolve_shell() -> String {
@@ -576,5 +723,24 @@ mod tests {
         );
         let result = identify_drag_target(panes.left.x + panes.left.width, panes.left.y + 1, panes);
         assert!(matches!(result, Some(DragTarget::VerticalSplit)));
+    }
+
+    #[test]
+    fn resolves_explorer_target_for_relative_path() {
+        let root = Path::new(".vimai-temp");
+        let target = resolve_explorer_target(root, "abc");
+        assert_eq!(target, PathBuf::from(".vimai-temp/abc"));
+    }
+
+    #[test]
+    fn explorer_lines_include_directory_and_file() {
+        let root = PathBuf::from(".vimai-temp/explorer-lines-test");
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("sub")).expect("create test directory");
+        fs::write(root.join("file.txt"), "ok").expect("create test file");
+        let lines = build_explorer_lines(&root, MAX_EXPLORER_ITEMS);
+        assert!(lines.iter().any(|line| line.contains("[D] sub/")));
+        assert!(lines.iter().any(|line| line.contains("[F] file.txt")));
+        let _ = fs::remove_dir_all(&root);
     }
 }
