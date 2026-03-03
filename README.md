@@ -49,7 +49,7 @@ npm run build
 - Mouse-resizable splitters
 - Right-click pane header menu: split vertical, split horizontal, hide
 - Bottom full-width status bar with hidden-pane restore buttons
-- Status bar reset action to restore default pane layout
+- Native View menu (File/Edit/View) reset action to restore default pane layout
 - Embedded terminals with default commands:
 	- left: live `tree`
 	- top-right: `nvim || vim`

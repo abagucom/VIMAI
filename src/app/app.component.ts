@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common'
-import { Component, HostListener } from '@angular/core'
+import { Component, HostListener, OnDestroy } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { LayoutNode, SplitDirection, closePane, collectVisiblePanes, setPaneHidden, splitPane, updateSplitRatio } from '../lib/layout'
 import {
@@ -48,7 +48,6 @@ const CANNOT_CLOSE_LAST_WINDOW_STATUS = 'Cannot close the last window'
       <div class="statusbar">
         <span>{{ status }}</span>
         <span>Visible panes: {{ visiblePaneCount }}</span>
-                <button (click)="resetLayout()">Reset layout</button>
         <div class="hidden-list" *ngIf="hiddenPaneIds.length > 0">
           <button *ngFor="let paneId of hiddenPaneIds; trackBy: trackByValue" (click)="showPane(paneId)">
             Show {{ panes[paneId]?.title || paneId }}
@@ -159,7 +158,7 @@ const CANNOT_CLOSE_LAST_WINDOW_STATUS = 'Cannot close the last window'
     </ng-template>
   `
 })
-export class AppComponent {
+export class AppComponent implements OnDestroy {
     layout: LayoutNode
     panes: Record<string, PaneModel>
     terminals: Record<string, TerminalMeta>
@@ -169,6 +168,7 @@ export class AppComponent {
     status = 'Ready'
     menu: ContextMenuState | null = null
     private dragState: DragState | null = null
+    private cleanupResetLayout: (() => void) | null = null
 
     constructor() {
         const initial = loadInitialState()
@@ -181,6 +181,15 @@ export class AppComponent {
         if (this.selectedDirectory) {
             this.refreshEntries(this.selectedDirectory)
         }
+
+        this.cleanupResetLayout = window.vimai.onResetLayout(() => {
+            void this.resetLayout()
+        })
+    }
+
+    ngOnDestroy() {
+        this.cleanupResetLayout?.()
+        this.cleanupResetLayout = null
     }
 
     get hiddenPaneIds(): string[] {

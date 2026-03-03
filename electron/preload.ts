@@ -11,6 +11,7 @@ type TerminalExitEvent = { id: string; exitCode: number }
 
 const terminalDataSubscribers = new Set<(event: TerminalDataEvent) => void>()
 const terminalExitSubscribers = new Set<(event: TerminalExitEvent) => void>()
+const resetLayoutSubscribers = new Set<() => void>()
 
 ipcRenderer.on('terminal:data', (_event: unknown, value: TerminalDataEvent) => {
     terminalDataSubscribers.forEach((subscriber) => {
@@ -21,6 +22,12 @@ ipcRenderer.on('terminal:data', (_event: unknown, value: TerminalDataEvent) => {
 ipcRenderer.on('terminal:exit', (_event: unknown, value: TerminalExitEvent) => {
     terminalExitSubscribers.forEach((subscriber) => {
         subscriber(value)
+    })
+})
+
+ipcRenderer.on('app:reset-layout', () => {
+    resetLayoutSubscribers.forEach((subscriber) => {
+        subscriber()
     })
 })
 
@@ -42,6 +49,12 @@ const api = {
         terminalExitSubscribers.add(handler)
         return () => {
             terminalExitSubscribers.delete(handler)
+        }
+    },
+    onResetLayout: (handler: () => void) => {
+        resetLayoutSubscribers.add(handler)
+        return () => {
+            resetLayoutSubscribers.delete(handler)
         }
     },
     pickDirectory: () => ipcRenderer.invoke('dialog:pick-directory') as Promise<{ canceled: boolean; path?: string }>,

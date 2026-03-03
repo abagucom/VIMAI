@@ -16,6 +16,7 @@ declare global {
             interruptTerminal: (payload: { id: string }) => Promise<{ ok: boolean }>
             onTerminalData: (handler: (event: { id: string; data: string }) => void) => () => void
             onTerminalExit: (handler: (event: { id: string; exitCode: number }) => void) => () => void
+            onResetLayout: (handler: () => void) => () => void
             pickDirectory: () => Promise<{ canceled: boolean; path?: string }>
             createFile: (payload: { parentDir: string; name: string }) => Promise<{ ok: boolean; path: string }>
             createFolder: (payload: { parentDir: string; name: string }) => Promise<{ ok: boolean; path: string }>

@@ -1,10 +1,44 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { Menu, app, BrowserWindow, dialog, ipcMain } from 'electron'
 import path from 'node:path'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 
 const terminals = new Map<string, ChildProcessWithoutNullStreams>()
+
+const RESET_LAYOUT_MENU_LABEL = 'Reset Layout'
+
+function createAppMenu() {
+    const menu = Menu.buildFromTemplate([
+        { role: 'fileMenu' },
+        { role: 'editMenu' },
+        {
+            role: 'viewMenu',
+            submenu: [
+                { role: 'reload' },
+                { role: 'forceReload' },
+                { role: 'toggleDevTools' },
+                { type: 'separator' },
+                { role: 'resetZoom' },
+                { role: 'zoomIn' },
+                { role: 'zoomOut' },
+                { type: 'separator' },
+                {
+                    label: RESET_LAYOUT_MENU_LABEL,
+                    click: () => {
+                        BrowserWindow.getFocusedWindow()?.webContents.send('app:reset-layout')
+                    }
+                },
+                { type: 'separator' },
+                { role: 'togglefullscreen' }
+            ]
+        },
+        { role: 'windowMenu' },
+        { role: 'help' }
+    ])
+
+    Menu.setApplicationMenu(menu)
+}
 
 function getDefaultShell() {
     return process.env.SHELL || (process.platform === 'win32' ? 'powershell.exe' : '/bin/bash')
@@ -47,6 +81,7 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+    createAppMenu()
     createWindow()
 
     app.on('activate', () => {
