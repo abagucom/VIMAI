@@ -41,16 +41,7 @@ export function randomId(prefix: string) {
     return `${prefix}-${Math.random().toString(36).slice(2, 10)}`
 }
 
-export function loadInitialState(): PersistedState {
-    const saved = localStorage.getItem(STORAGE_KEY)
-    if (saved) {
-        try {
-            return JSON.parse(saved) as PersistedState
-        } catch {
-            localStorage.removeItem(STORAGE_KEY)
-        }
-    }
-
+export function buildDefaultState(selectedDirectory = ''): PersistedState {
     const leftTabId = randomId('tab')
     const vimTabId = randomId('tab')
     const bottomTabId = randomId('tab')
@@ -118,6 +109,19 @@ export function loadInitialState(): PersistedState {
                 showCommand: true
             }
         },
-        selectedDirectory: ''
+        selectedDirectory
     }
+}
+
+export function loadInitialState(): PersistedState {
+    const saved = localStorage.getItem(STORAGE_KEY)
+    if (saved) {
+        try {
+            return JSON.parse(saved) as PersistedState
+        } catch {
+            localStorage.removeItem(STORAGE_KEY)
+        }
+    }
+
+    return buildDefaultState()
 }

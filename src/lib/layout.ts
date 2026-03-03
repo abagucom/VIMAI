@@ -91,11 +91,14 @@ export function closePane(node: LayoutNode, paneId: string): LayoutNode | null {
         return null
     }
 
-    if (!nextFirst && nextSecond) {
+    if (!nextFirst) {
+        if (!nextSecond) {
+            return null
+        }
         return cloneLayout(nextSecond)
     }
 
-    if (nextFirst && !nextSecond) {
+    if (!nextSecond) {
         return cloneLayout(nextFirst)
     }
 

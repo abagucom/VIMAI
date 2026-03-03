@@ -3,6 +3,7 @@ import { Component, HostListener } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { LayoutNode, SplitDirection, closePane, collectVisiblePanes, setPaneHidden, splitPane, updateSplitRatio } from '../lib/layout'
 import {
+    buildDefaultState,
     DEFAULT_TREE_COMMAND,
     ExplorerEntry,
     PaneModel,
@@ -47,6 +48,7 @@ const CANNOT_CLOSE_LAST_WINDOW_STATUS = 'Cannot close the last window'
       <div class="statusbar">
         <span>{{ status }}</span>
         <span>Visible panes: {{ visiblePaneCount }}</span>
+                <button (click)="resetLayout()">Reset layout</button>
         <div class="hidden-list" *ngIf="hiddenPaneIds.length > 0">
           <button *ngFor="let paneId of hiddenPaneIds; trackBy: trackByValue" (click)="showPane(paneId)">
             Show {{ panes[paneId]?.title || paneId }}
@@ -534,6 +536,28 @@ export class AppComponent {
 
     showPane(paneId: string) {
         this.layout = setPaneHidden(this.layout, paneId, false)
+        this.persist()
+    }
+
+    async resetLayout() {
+        const terminalIds = Object.keys(this.terminals)
+        await Promise.allSettled(terminalIds.map((id) => window.vimai.killTerminal({ id })))
+
+        const nextState = buildDefaultState(this.selectedDirectory)
+        this.layout = nextState.layout
+        this.panes = nextState.panes
+        this.terminals = nextState.terminals
+        this.selectedDirectory = nextState.selectedDirectory
+        this.targetDirectory = nextState.selectedDirectory
+        this.menu = null
+
+        if (this.selectedDirectory) {
+            await this.refreshEntries(this.selectedDirectory)
+        } else {
+            this.entries = []
+        }
+
+        this.status = 'Layout reset to default'
         this.persist()
     }
 

@@ -10,7 +10,8 @@ You want Linux-first, VS Code-like behavior, embedded terminals, mouse-resizable
 5. Add left sidebar file explorer actions: directory picker to set working root, create file/create folder actions, and refresh behavior so users can create items in any selected directory.
 6. Add command visibility controls: always show current running command in pane header/status, plus toggle for compact mode; ensure user can override/stop default commands.
 7. Add persistence and tabs: save/restore layout tree, pane visibility, tabs, selected directory, and per-pane last command/session metadata across restarts.
-8. Package Linux build and update docs: install prerequisites and run flow in [README.md](README.md)
+8. Add reset-layout action in the view (status bar/menu): restore default pane geometry and visibility, keep app usable immediately, and persist the reset state.
+9. Package Linux build and update docs: install prerequisites and run flow in [README.md](README.md)
 
 **Verification**
 - Launch app and confirm default 3-pane geometry + status bar exactly matches your proportions.
@@ -19,6 +20,7 @@ You want Linux-first, VS Code-like behavior, embedded terminals, mouse-resizable
 - Choose a directory from the left sidebar, create a folder and file there, and verify they appear immediately in the tree.
 - Kill `tree` in left pane and run arbitrary command (`htop`, `python`, etc.) successfully.
 - Restart app and confirm layout/tabs/visibility restore.
+- Use reset layout in the UI and confirm default pane geometry/visibility is restored and persisted after restart.
 - Restart app and confirm selected directory plus file explorer state restore correctly.
 - Run Linux packaging smoke test (`AppImage` or distro package) and verify PTY execution works after install.
 
