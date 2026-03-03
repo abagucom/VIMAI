@@ -10,7 +10,7 @@ ensure_cargo_available() {
 }
 
 run_watch() {
-	if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+	if [[ "${1:-}" == "--help" || "${1:-}" == "-h" || "${1:-}" == "-help" || "${1:-}" == "/?" || "${1:-}" == "man" ]]; then
 		echo "Usage: ./scripts/start.sh"
 		echo "Runs VIMAI in hot-reload watch mode (nodemon-style)."
 		echo "Watches: src/**/*.rs and Cargo.toml"
