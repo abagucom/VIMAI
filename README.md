@@ -9,13 +9,15 @@ This repo now contains two ways to run VIMAI:
 ### Prerequisites (Linux)
 
 - Node.js 20+
+- `make`
+- `gcc-c++`
 - `tree`
 - `vim` or `neovim`
 
 Install runtime tools if needed:
 
 ```bash
-sudo dnf install tree vim-enhanced neovim
+sudo dnf install make gcc-c++ tree vim-enhanced neovim
 ```
 
 ### Run

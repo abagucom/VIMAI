@@ -12,10 +12,19 @@ import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { TerminalMeta } from './state'
 
+const TERMINAL_UNAVAILABLE_PREFIX = '[terminal unavailable]'
+const TERMINAL_API_MISSING_MESSAGE = 'Electron preload API is unavailable. Run inside Electron (not plain browser).'
+
+type VimaiApi = Window['vimai']
+
+function getVimaiApi(): VimaiApi | null {
+    return Object.prototype.hasOwnProperty.call(window, 'vimai') ? window.vimai : null
+}
+
 @Component({
     selector: 'app-terminal-tab',
     standalone: true,
-    template: '<div #surface class="terminal-surface" [style.display]="visible ? \"block\" : \"none\""></div>'
+    template: '<div #surface class="terminal-surface" [style.display]="visible ? \'block\' : \'none\'"></div>'
 })
 export class TerminalTabComponent implements AfterViewInit, OnChanges, OnDestroy {
     @Input({ required: true }) tab!: TerminalMeta
@@ -77,22 +86,33 @@ export class TerminalTabComponent implements AfterViewInit, OnChanges, OnDestroy
 
         this.fitAndResize()
 
-        window.vimai.createTerminal({ id: this.tab.id, cwd: this.cwd, command: this.tab.defaultCommand })
+        const api = getVimaiApi()
+        if (!api) {
+            term.writeln(`\r\n${TERMINAL_UNAVAILABLE_PREFIX} ${TERMINAL_API_MISSING_MESSAGE}`)
+            return
+        }
 
-        this.cleanupData = window.vimai.onTerminalData((event) => {
+        void api
+            .createTerminal({ id: this.tab.id, cwd: this.cwd, command: this.tab.defaultCommand })
+            .catch((error: unknown) => {
+                const message = error instanceof Error ? error.message : String(error)
+                term.writeln(`\r\n${TERMINAL_UNAVAILABLE_PREFIX} ${message}`)
+            })
+
+        this.cleanupData = api.onTerminalData((event) => {
             if (event.id === this.tab.id) {
                 term.write(event.data)
             }
         })
 
-        this.cleanupExit = window.vimai.onTerminalExit((event) => {
+        this.cleanupExit = api.onTerminalExit((event) => {
             if (event.id === this.tab.id) {
                 term.writeln(`\r\n[process exited with code ${event.exitCode}]`)
             }
         })
 
         term.onData((data) => {
-            window.vimai.writeTerminal({ id: this.tab.id, data })
+            void api.writeTerminal({ id: this.tab.id, data })
         })
 
         this.resizeObserver = new ResizeObserver(() => {
@@ -106,7 +126,12 @@ export class TerminalTabComponent implements AfterViewInit, OnChanges, OnDestroy
             return
         }
 
+        const api = getVimaiApi()
+        if (!api) {
+            return
+        }
+
         this.fitAddon.fit()
-        window.vimai.resizeTerminal({ id: this.tab.id, cols: this.term.cols, rows: this.term.rows })
+        void api.resizeTerminal({ id: this.tab.id, cols: this.term.cols, rows: this.term.rows })
     }
 }

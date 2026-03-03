@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import path from 'node:path'
 import fs from 'node:fs/promises'
 import os from 'node:os'
-import { spawn, IPty } from 'node-pty'
+import type { IPty } from 'node-pty'
 
 const terminals = new Map<string, IPty>()
 
@@ -17,7 +17,7 @@ function createWindow() {
         minWidth: 1100,
         minHeight: 700,
         webPreferences: {
-            preload: path.join(__dirname, 'preload.js'),
+            preload: path.join(__dirname, 'preload.cjs'),
             contextIsolation: true,
             nodeIntegration: false
         }
@@ -30,6 +30,12 @@ function createWindow() {
     } else {
         mainWindow.loadFile(path.join(__dirname, '../dist/index.html'))
     }
+
+    mainWindow.webContents.on('console-message', (event, level, message, line, sourceId) => {
+        const levels = ['VERBOSE', 'INFO', 'WARNING', 'ERROR']
+        const levelName = levels[level] || 'UNKNOWN'
+        console.log(`[Browser ${levelName}] ${message} (${sourceId}:${line})`)
+    })
 }
 
 app.whenReady().then(() => {
@@ -50,9 +56,10 @@ app.on('window-all-closed', () => {
     }
 })
 
-ipcMain.handle('terminal:create', (event, payload: { id: string; cwd?: string; command?: string }) => {
+ipcMain.handle('terminal:create', async (event, payload: { id: string; cwd?: string; command?: string }) => {
     const shell = getDefaultShell()
     const cwd = payload.cwd && payload.cwd.length > 0 ? payload.cwd : os.homedir()
+    const { spawn } = await import('node-pty')
 
     const pty = spawn(shell, [], {
         name: 'xterm-color',
