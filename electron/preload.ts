@@ -6,6 +6,24 @@ type FsEntry = {
     isDirectory: boolean
 }
 
+type TerminalDataEvent = { id: string; data: string }
+type TerminalExitEvent = { id: string; exitCode: number }
+
+const terminalDataSubscribers = new Set<(event: TerminalDataEvent) => void>()
+const terminalExitSubscribers = new Set<(event: TerminalExitEvent) => void>()
+
+ipcRenderer.on('terminal:data', (_event: unknown, value: TerminalDataEvent) => {
+    terminalDataSubscribers.forEach((subscriber) => {
+        subscriber(value)
+    })
+})
+
+ipcRenderer.on('terminal:exit', (_event: unknown, value: TerminalExitEvent) => {
+    terminalExitSubscribers.forEach((subscriber) => {
+        subscriber(value)
+    })
+})
+
 const api = {
     createTerminal: (payload: { id: string; cwd?: string; command?: string }) =>
         ipcRenderer.invoke('terminal:create', payload),
@@ -14,15 +32,17 @@ const api = {
         ipcRenderer.invoke('terminal:resize', payload),
     killTerminal: (payload: { id: string }) => ipcRenderer.invoke('terminal:kill', payload),
     interruptTerminal: (payload: { id: string }) => ipcRenderer.invoke('terminal:interrupt', payload),
-    onTerminalData: (handler: (event: { id: string; data: string }) => void) => {
-        const listener = (_event: unknown, value: { id: string; data: string }) => handler(value)
-        ipcRenderer.on('terminal:data', listener)
-        return () => ipcRenderer.removeListener('terminal:data', listener)
+    onTerminalData: (handler: (event: TerminalDataEvent) => void) => {
+        terminalDataSubscribers.add(handler)
+        return () => {
+            terminalDataSubscribers.delete(handler)
+        }
     },
-    onTerminalExit: (handler: (event: { id: string; exitCode: number }) => void) => {
-        const listener = (_event: unknown, value: { id: string; exitCode: number }) => handler(value)
-        ipcRenderer.on('terminal:exit', listener)
-        return () => ipcRenderer.removeListener('terminal:exit', listener)
+    onTerminalExit: (handler: (event: TerminalExitEvent) => void) => {
+        terminalExitSubscribers.add(handler)
+        return () => {
+            terminalExitSubscribers.delete(handler)
+        }
     },
     pickDirectory: () => ipcRenderer.invoke('dialog:pick-directory') as Promise<{ canceled: boolean; path?: string }>,
     createFile: (payload: { parentDir: string; name: string }) => ipcRenderer.invoke('fs:create-file', payload),

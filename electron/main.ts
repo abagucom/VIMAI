@@ -11,6 +11,11 @@ function getDefaultShell() {
 }
 
 function createWindow() {
+    const devServerUrl = process.env.VITE_DEV_SERVER_URL
+    if (devServerUrl) {
+        process.env.ELECTRON_DISABLE_SECURITY_WARNINGS = 'true'
+    }
+
     const mainWindow = new BrowserWindow({
         width: 1600,
         height: 950,
@@ -23,7 +28,6 @@ function createWindow() {
         }
     })
 
-    const devServerUrl = process.env.VITE_DEV_SERVER_URL
     if (devServerUrl) {
         mainWindow.loadURL(devServerUrl)
         mainWindow.webContents.openDevTools({ mode: 'detach' })
@@ -32,6 +36,10 @@ function createWindow() {
     }
 
     mainWindow.webContents.on('console-message', (event, level, message, line, sourceId) => {
+        if (sourceId.startsWith('devtools://') && message.includes('Autofill.')) {
+            return
+        }
+
         const levels = ['VERBOSE', 'INFO', 'WARNING', 'ERROR']
         const levelName = levels[level] || 'UNKNOWN'
         console.log(`[Browser ${levelName}] ${message} (${sourceId}:${line})`)
