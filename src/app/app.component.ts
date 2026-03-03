@@ -31,6 +31,11 @@ const CANNOT_CLOSE_LAST_WINDOW_STATUS = 'Cannot close the last window'
 const WINDOW_CLOSE_CANCELLED_STATUS = 'Window close cancelled'
 const SHELL_CLOSE_CANCELLED_STATUS = 'Shell close cancelled'
 const CANNOT_CLOSE_LAST_SHELL_STATUS = 'Cannot close the last shell in a window'
+const TERMINAL_STOP_TIMEOUT_MS = 700
+const TERMINAL_KILL_TIMEOUT_MS = 700
+const MENU_VIEWPORT_MARGIN_PX = 8
+const CONTEXT_MENU_ESTIMATED_WIDTH_PX = 220
+const CONTEXT_MENU_ESTIMATED_HEIGHT_PX = 260
 
 @Component({
     selector: 'app-root',
@@ -69,13 +74,20 @@ const CANNOT_CLOSE_LAST_SHELL_STATUS = 'Cannot close the last shell in a window'
               <div class="pane-header" (contextmenu)="onPaneContextMenu($event, pane.id)">
                 <div class="pane-title">{{ pane.title }}</div>
                 <div class="tabs">
-                  <button
+                                    <div
                     *ngFor="let tabId of pane.tabIds; trackBy: trackByValue"
-                    [class]="tabId === pane.activeTabId ? 'tab active' : 'tab'"
+                                        [class]="tabId === pane.activeTabId ? 'tab active tab-shell' : 'tab tab-shell'"
                     (click)="activateTab(pane.id, tabId)"
                   >
-                    {{ terminals[tabId]?.label || tabId }}
-                  </button>
+                                        <span>{{ terminals[tabId]?.label || tabId }}</span>
+                                        <button
+                                            *ngIf="pane.tabIds.length > 1"
+                                            class="tab-close"
+                                            (click)="closeTabFromStrip(pane.id, tabId, $event)"
+                                        >
+                                            ×
+                                        </button>
+                                    </div>
                   <button class="tab" (click)="addTab(pane.id)">+</button>
                 </div>
               </div>
@@ -174,6 +186,9 @@ export class AppComponent implements OnDestroy {
     menu: ContextMenuState | null = null
     private dragState: DragState | null = null
     private cleanupResetLayout: (() => void) | null = null
+    private cleanupTerminalExit: (() => void) | null = null
+    private exitedTerminalIds = new Set<string>()
+    private terminalExitWaiters = new Map<string, (didExit: boolean) => void>()
 
     constructor() {
         const initial = loadInitialState()
@@ -190,11 +205,24 @@ export class AppComponent implements OnDestroy {
         this.cleanupResetLayout = window.vimai.onResetLayout(() => {
             void this.resetLayout()
         })
+
+        this.cleanupTerminalExit = window.vimai.onTerminalExit((event) => {
+            this.exitedTerminalIds.add(event.id)
+            const waiter = this.terminalExitWaiters.get(event.id)
+            if (!waiter) {
+                return
+            }
+
+            this.terminalExitWaiters.delete(event.id)
+            waiter(true)
+        })
     }
 
     ngOnDestroy() {
         this.cleanupResetLayout?.()
         this.cleanupResetLayout = null
+        this.cleanupTerminalExit?.()
+        this.cleanupTerminalExit = null
     }
 
     get hiddenPaneIds(): string[] {
@@ -277,8 +305,8 @@ export class AppComponent implements OnDestroy {
         event.preventDefault()
         this.menu = {
             paneId,
-            x: event.clientX,
-            y: event.clientY
+            x: this.clampMenuCoordinate(event.clientX, window.innerWidth, CONTEXT_MENU_ESTIMATED_WIDTH_PX),
+            y: this.clampMenuCoordinate(event.clientY, window.innerHeight, CONTEXT_MENU_ESTIMATED_HEIGHT_PX)
         }
     }
 
@@ -385,14 +413,31 @@ export class AppComponent implements OnDestroy {
         this.persist()
     }
 
-    stopPaneCommand(paneId: string) {
+    async stopPaneCommand(paneId: string) {
         const pane = this.panes[paneId]
         if (!pane) {
             return
         }
 
-        window.vimai.interruptTerminal({ id: pane.activeTabId })
-        this.status = `Sent stop signal in ${pane.title}`
+        const tab = this.terminals[pane.activeTabId]
+        if (!tab) {
+            return
+        }
+
+        this.status = `Stopping command in ${pane.title}`
+        const didExit = await this.stopThenKillTerminal(tab.id)
+        if (!didExit) {
+            this.status = `Failed to stop process in ${pane.title}`
+            return
+        }
+
+        this.exitedTerminalIds.delete(tab.id)
+        await window.vimai.createTerminal({
+            id: tab.id,
+            cwd: tab.cwd || this.selectedDirectory || undefined
+        })
+
+        this.status = `Stopped command in ${pane.title}`
     }
 
     toggleCommand(paneId: string) {
@@ -460,13 +505,13 @@ export class AppComponent implements OnDestroy {
             return
         }
 
-        if (hasMultipleShellsInWindow(pane.tabIds.length)) {
-            const confirmed = window.confirm(`This window has ${pane.tabIds.length} shells. Close window and all shells?`)
-            if (!confirmed) {
-                this.status = WINDOW_CLOSE_CANCELLED_STATUS
-                this.menu = null
-                return
-            }
+        const confirmed = window.confirm(
+            `Close window \"${pane.title}\" and its ${pane.tabIds.length} shell${pane.tabIds.length === 1 ? '' : 's'}?`
+        )
+        if (!confirmed) {
+            this.status = WINDOW_CLOSE_CANCELLED_STATUS
+            this.menu = null
+            return
         }
 
         const nextLayout = closePane(this.layout, paneId)
@@ -476,7 +521,7 @@ export class AppComponent implements OnDestroy {
             return
         }
 
-        await Promise.all(pane.tabIds.map((tabId) => window.vimai.killTerminal({ id: tabId })))
+        await Promise.all(pane.tabIds.map((tabId) => this.stopThenKillTerminal(tabId)))
 
         const nextPanes: Record<string, PaneModel> = {}
         Object.entries(this.panes).forEach(([id, value]) => {
@@ -507,6 +552,20 @@ export class AppComponent implements OnDestroy {
             return
         }
 
+        await this.closeShellTab(paneId, pane.activeTabId)
+    }
+
+    async closeTabFromStrip(paneId: string, tabId: string, event: MouseEvent) {
+        event.stopPropagation()
+        await this.closeShellTab(paneId, tabId)
+    }
+
+    private async closeShellTab(paneId: string, tabId: string) {
+        const pane = this.panes[paneId]
+        if (!pane) {
+            return
+        }
+
         if (pane.tabIds.length <= 1) {
             this.status = CANNOT_CLOSE_LAST_SHELL_STATUS
             this.menu = null
@@ -522,16 +581,15 @@ export class AppComponent implements OnDestroy {
             }
         }
 
-        const closedTabId = pane.activeTabId
-        await window.vimai.killTerminal({ id: closedTabId })
+        await this.stopThenKillTerminal(tabId)
 
-        const remainingTabIds = pane.tabIds.filter((tabId) => tabId !== closedTabId)
+        const remainingTabIds = pane.tabIds.filter((id) => id !== tabId)
         const nextActiveTabId = remainingTabIds[0]
         const nextActiveTerminal = this.terminals[nextActiveTabId]
 
         const nextTerminals: Record<string, TerminalMeta> = {}
         Object.entries(this.terminals).forEach(([id, value]) => {
-            if (id !== closedTabId) {
+            if (id !== tabId) {
                 nextTerminals[id] = value
             }
         })
@@ -642,6 +700,40 @@ export class AppComponent implements OnDestroy {
             this.status = `Failed to list directory: ${String(error)}`
             this.entries = []
         }
+    }
+
+    private waitForTerminalExit(id: string, timeoutMs: number): Promise<boolean> {
+        if (this.exitedTerminalIds.has(id)) {
+            return Promise.resolve(true)
+        }
+
+        return new Promise((resolve) => {
+            const timeout = window.setTimeout(() => {
+                this.terminalExitWaiters.delete(id)
+                resolve(false)
+            }, timeoutMs)
+
+            this.terminalExitWaiters.set(id, (didExit) => {
+                window.clearTimeout(timeout)
+                resolve(didExit)
+            })
+        })
+    }
+
+    private async stopThenKillTerminal(id: string): Promise<boolean> {
+        await window.vimai.interruptTerminal({ id })
+        const exitedAfterInterrupt = await this.waitForTerminalExit(id, TERMINAL_STOP_TIMEOUT_MS)
+        if (exitedAfterInterrupt) {
+            return true
+        }
+
+        await window.vimai.killTerminal({ id })
+        return this.waitForTerminalExit(id, TERMINAL_KILL_TIMEOUT_MS)
+    }
+
+    private clampMenuCoordinate(value: number, viewportSize: number, estimatedMenuSize: number): number {
+        const max = Math.max(MENU_VIEWPORT_MARGIN_PX, viewportSize - estimatedMenuSize - MENU_VIEWPORT_MARGIN_PX)
+        return Math.min(max, Math.max(MENU_VIEWPORT_MARGIN_PX, value))
     }
 
     private collectHiddenPanes(node: LayoutNode, hidden: string[] = []): string[] {
