@@ -4,10 +4,10 @@ set -euo pipefail
 
 MIN_NODE_MAJOR=24
 REQUIRED_COMMANDS=(node npm)
-APT_PACKAGES=(build-essential tree vim neovim lsof curl ca-certificates)
-DNF_PACKAGES=(make gcc-c++ tree vim-enhanced neovim lsof curl ca-certificates)
-PACMAN_PACKAGES=(base-devel tree vim neovim lsof curl ca-certificates)
-ZYPPER_PACKAGES=(make gcc-c++ tree vim neovim lsof curl ca-certificates)
+APT_PACKAGES=(build-essential tree neovim lsof curl ca-certificates)
+DNF_PACKAGES=(make gcc-c++ tree neovim lsof curl ca-certificates)
+PACMAN_PACKAGES=(base-devel tree neovim lsof curl ca-certificates)
+ZYPPER_PACKAGES=(make gcc-c++ tree neovim lsof curl ca-certificates)
 
 log() {
   printf '[install] %s\n' "$1"
@@ -70,7 +70,7 @@ install_system_packages() {
     return
   fi
 
-  log "Unsupported Linux package manager. Install prerequisites manually: make/gcc-c++ (or build-essential), tree, vim or neovim, lsof, curl, ca-certificates."
+  log "Unsupported Linux package manager. Install prerequisites manually: make/gcc-c++ (or build-essential), tree, neovim, lsof, curl, ca-certificates."
   exit 1
 }
 

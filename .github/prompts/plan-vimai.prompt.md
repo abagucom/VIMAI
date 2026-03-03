@@ -5,7 +5,7 @@ You want Linux-first, VS Code-like behavior, embedded terminals, mouse-resizable
 **Steps**
 1. Initialize app shell with Electron + Angular + TypeScript in a new app directory, keep current scripts untouched, and add launch wiring from [start.sh](start.sh) only if you want one-command startup.
 2. Build pane layout engine: 1/3 left + 2/3 right, right side split 2/3 top + 1/3 bottom, global bottom status bar, mouse drag resize, pane hide/show, and tab containers.
-3. Integrate terminal runtime: one PTY per pane via `node-pty`, `xterm.js` renderer, default startup commands (`tree` left, `vim`/`nvim` top-right, idle bottom-right), plus stop/kill and free command input in every pane.
+3. Integrate terminal runtime: one PTY per pane via `node-pty`, `xterm.js` renderer, default startup commands (`tree` left, `nvim` top-right, idle bottom-right), plus stop/kill and free command input in every pane.
 4. Add pane title context menu (right click): hide pane, close shell, close window, split horizontal, split vertical, duplicate current pane terminal on split, and focus management after split/hide/close.
 5. Add left sidebar file explorer actions: directory picker to set working root, create file/create folder actions, and refresh behavior so users can create items in any selected directory.
 6. Add command visibility controls: always show current running command in pane header/status, plus toggle for compact mode; ensure user can override/stop default commands.

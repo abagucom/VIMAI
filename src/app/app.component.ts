@@ -465,22 +465,22 @@ export class AppComponent implements OnDestroy {
                 entry.children = await window.vimai.listDir({ root: entry.path })
             }
         } else {
-            // Open file in vim
-            const vimPane = this.panes['pane-vim']
-            if (!vimPane) return
+            // Open file in nvim
+            const nvimPane = this.panes['pane-nvim']
+            if (!nvimPane) return
 
-            const tabId = vimPane.activeTabId
+            const tabId = nvimPane.activeTabId
             const tab = this.terminals[tabId]
             if (!tab) return
 
-            // We need to send an interrupt to cancel anything running, or maybe just send vim if it's already in the shell
+            // We need to send an interrupt to cancel anything running, or maybe just send nvim if it's already in the shell
             // The simplest approach that matches terminal behavior: interrupt list process, write 'nvim /path/to/file'
             // Actually, we can just send the command to the bash session to open it in nvim.
-            // Assuming it's waiting at prompt. If vim is open, we can't just type. But the requirements say: "clicking on any file doesn't open it in vim in the right top window"
+            // Assuming it's waiting at prompt. If nvim is open, we can't just type. But the requirements say: "clicking on any file doesn't open it in nvim in the right top window"
 
             await window.vimai.interruptTerminal({ id: tabId })
-            await window.vimai.writeTerminal({ id: tabId, data: `nvim "${entry.path}" || vim "${entry.path}"\r` })
-            this.status = `Opening ${entry.name} in Vim`
+            await window.vimai.writeTerminal({ id: tabId, data: `nvim "${entry.path}"\r` })
+            this.status = `Opening ${entry.name} in Neovim`
         }
     }
 

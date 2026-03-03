@@ -12,7 +12,7 @@ This repo now contains two ways to run VIMAI:
 - `make`
 - `gcc-c++`
 - `tree`
-- `vim` or `neovim`
+- `neovim`
 
 Install runtime tools if needed:
 
@@ -53,7 +53,7 @@ npm run build
 - Bottom full-width status bar with hidden-pane restore buttons
 - Native View menu (File/Edit/View) reset action to restore default pane layout
 - Embedded terminals with default commands:
-	- top-right: `nvim || vim`
+	- top-right: `nvim`
 	- bottom-right: idle shell
 - Per-pane command bar: run, stop (Ctrl+C), show/hide last command
 - Left sidebar directory picker + create folder/file actions

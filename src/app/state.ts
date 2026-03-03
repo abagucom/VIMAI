@@ -36,7 +36,7 @@ export type PersistedState = {
 }
 
 export const STORAGE_KEY = 'vimai.layout.v1'
-export const DEFAULT_VIM_COMMAND = 'nvim || vim'
+export const DEFAULT_NEOVIM_COMMAND = 'nvim'
 const MULTI_SHELL_WINDOW_THRESHOLD = 1
 
 export function randomId(prefix: string) {
@@ -48,7 +48,7 @@ export function hasMultipleShellsInWindow(shellCount: number): boolean {
 }
 
 export function buildDefaultState(selectedDirectory = ''): PersistedState {
-    const vimTabId = randomId('tab')
+    const nvimTabId = randomId('tab')
     const bottomTabId = randomId('tab')
 
     return {
@@ -61,7 +61,7 @@ export function buildDefaultState(selectedDirectory = ''): PersistedState {
                 type: 'split',
                 direction: 'horizontal',
                 ratio: 0.666,
-                first: { type: 'pane', paneId: 'pane-vim', hidden: false },
+                first: { type: 'pane', paneId: 'pane-nvim', hidden: false },
                 second: { type: 'pane', paneId: 'pane-bottom', hidden: false }
             }
         },
@@ -74,13 +74,13 @@ export function buildDefaultState(selectedDirectory = ''): PersistedState {
                 activeTabId: '',
                 commandInput: ''
             },
-            'pane-vim': {
-                id: 'pane-vim',
-                title: 'Vim',
+            'pane-nvim': {
+                id: 'pane-nvim',
+                title: 'Neovim',
                 role: 'editor',
-                tabIds: [vimTabId],
-                activeTabId: vimTabId,
-                commandInput: DEFAULT_VIM_COMMAND
+                tabIds: [nvimTabId],
+                activeTabId: nvimTabId,
+                commandInput: DEFAULT_NEOVIM_COMMAND
             },
             'pane-bottom': {
                 id: 'pane-bottom',
@@ -92,11 +92,11 @@ export function buildDefaultState(selectedDirectory = ''): PersistedState {
             }
         },
         terminals: {
-            [vimTabId]: {
-                id: vimTabId,
-                label: 'vim',
-                defaultCommand: DEFAULT_VIM_COMMAND,
-                lastCommand: DEFAULT_VIM_COMMAND,
+            [nvimTabId]: {
+                id: nvimTabId,
+                label: 'nvim',
+                defaultCommand: DEFAULT_NEOVIM_COMMAND,
+                lastCommand: DEFAULT_NEOVIM_COMMAND,
                 showCommand: true
             },
             [bottomTabId]: {
