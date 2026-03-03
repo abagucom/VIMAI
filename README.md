@@ -53,7 +53,6 @@ npm run build
 - Bottom full-width status bar with hidden-pane restore buttons
 - Native View menu (File/Edit/View) reset action to restore default pane layout
 - Embedded terminals with default commands:
-	- left: live `tree`
 	- top-right: `nvim || vim`
 	- bottom-right: idle shell
 - Per-pane command bar: run, stop (Ctrl+C), show/hide last command

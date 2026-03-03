@@ -4,7 +4,6 @@ import { FormsModule } from '@angular/forms'
 import { LayoutNode, SplitDirection, closePane, collectVisiblePanes, setPaneHidden, splitPane, updateSplitRatio } from '../lib/layout'
 import {
     buildDefaultState,
-    DEFAULT_TREE_COMMAND,
     ExplorerEntry,
     hasMultipleShellsInWindow,
     PaneModel,
@@ -112,7 +111,7 @@ const CONTEXT_MENU_ESTIMATED_HEIGHT_PX = 260
             <div class="pane-frame">
               <div class="pane-header" (contextmenu)="onPaneContextMenu($event, pane.id)">
                 <div class="pane-title">{{ pane.title }}</div>
-                <div class="tabs">
+                <div class="tabs" *ngIf="pane.role !== 'explorer'">
                                     <div
                     *ngFor="let tabId of pane.tabIds; trackBy: trackByValue"
                                         [class]="tabId === pane.activeTabId ? 'tab active tab-shell' : 'tab tab-shell'"
@@ -163,7 +162,7 @@ const CONTEXT_MENU_ESTIMATED_HEIGHT_PX = 260
                 </ng-template>
               </div>
 
-              <div class="command-bar">
+              <div class="command-bar" *ngIf="pane.role !== 'explorer'">
                 <input
                   [ngModel]="pane.commandInput"
                   (ngModelChange)="setPaneCommandInput(pane.id, $event)"
@@ -176,11 +175,11 @@ const CONTEXT_MENU_ESTIMATED_HEIGHT_PX = 260
                 </button>
               </div>
 
-              <div class="running-command" *ngIf="terminals[pane.activeTabId]?.showCommand">
+              <div class="running-command" *ngIf="pane.role !== 'explorer' && terminals[pane.activeTabId]?.showCommand">
                 Running/last command: {{ terminals[pane.activeTabId]?.lastCommand || '(none)' }}
               </div>
 
-              <div class="terminal-stack">
+              <div class="terminal-stack" *ngIf="pane.role !== 'explorer'">
                 <ng-container *ngFor="let tabId of pane.tabIds; trackBy: trackByValue">
                   <app-terminal-tab
                     *ngIf="terminals[tabId] as tab"
@@ -430,29 +429,6 @@ export class AppComponent implements OnDestroy {
         this.persist()
 
         await this.refreshEntries(result.path)
-
-        const leftPane = this.panes['pane-left']
-        if (!leftPane) {
-            return
-        }
-
-        const tab = this.terminals[leftPane.activeTabId]
-        if (!tab) {
-            return
-        }
-
-        this.terminals = {
-            ...this.terminals,
-            [tab.id]: {
-                ...tab,
-                cwd: result.path,
-                lastCommand: DEFAULT_TREE_COMMAND
-            }
-        }
-
-        await window.vimai.interruptTerminal({ id: tab.id })
-        await window.vimai.writeTerminal({ id: tab.id, data: `cd \"${result.path}\"\r` })
-        await window.vimai.writeTerminal({ id: tab.id, data: `${DEFAULT_TREE_COMMAND}\r` })
 
         this.status = `Directory set to ${result.path}`
         this.persist()

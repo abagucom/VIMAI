@@ -36,7 +36,6 @@ export type PersistedState = {
 }
 
 export const STORAGE_KEY = 'vimai.layout.v1'
-export const DEFAULT_TREE_COMMAND = 'while true; do clear; tree; sleep 1; done'
 export const DEFAULT_VIM_COMMAND = 'nvim || vim'
 const MULTI_SHELL_WINDOW_THRESHOLD = 1
 
@@ -49,7 +48,6 @@ export function hasMultipleShellsInWindow(shellCount: number): boolean {
 }
 
 export function buildDefaultState(selectedDirectory = ''): PersistedState {
-    const leftTabId = randomId('tab')
     const vimTabId = randomId('tab')
     const bottomTabId = randomId('tab')
 
@@ -72,9 +70,9 @@ export function buildDefaultState(selectedDirectory = ''): PersistedState {
                 id: 'pane-left',
                 title: 'Sidebar',
                 role: 'explorer',
-                tabIds: [leftTabId],
-                activeTabId: leftTabId,
-                commandInput: DEFAULT_TREE_COMMAND
+                tabIds: [],
+                activeTabId: '',
+                commandInput: ''
             },
             'pane-vim': {
                 id: 'pane-vim',
@@ -94,13 +92,6 @@ export function buildDefaultState(selectedDirectory = ''): PersistedState {
             }
         },
         terminals: {
-            [leftTabId]: {
-                id: leftTabId,
-                label: 'tree',
-                defaultCommand: DEFAULT_TREE_COMMAND,
-                lastCommand: DEFAULT_TREE_COMMAND,
-                showCommand: true
-            },
             [vimTabId]: {
                 id: vimTabId,
                 label: 'vim',

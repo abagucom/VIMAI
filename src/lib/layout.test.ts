@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { closePane, collectVisiblePanes, LayoutNode, setPaneHidden, splitPane, updateSplitRatio } from './layout'
+import { closePane, collectVisiblePanes, LayoutNode, setPaneHidden, splitPane, updateSplitRatio, cloneLayout } from './layout'
 
 describe('layout utilities', () => {
     it('splits the target pane and keeps both panes visible', () => {
@@ -89,5 +89,35 @@ describe('layout utilities', () => {
         const layout: LayoutNode = { type: 'pane', paneId: 'pane-only', hidden: false }
 
         expect(closePane(layout, 'pane-only')).toBeNull()
+    })
+
+    it('clones a layout tree deeply', () => {
+        const layout: LayoutNode = {
+            type: 'split',
+            direction: 'vertical',
+            ratio: 0.5,
+            first: { type: 'pane', paneId: 'pane-1', hidden: false },
+            second: {
+                type: 'split',
+                direction: 'horizontal',
+                ratio: 0.5,
+                first: { type: 'pane', paneId: 'pane-2', hidden: true },
+                second: { type: 'pane', paneId: 'pane-3', hidden: false }
+            }
+        }
+
+        const cloned = cloneLayout(layout)
+        expect(cloned).toEqual(layout)
+        expect(cloned).not.toBe(layout)
+
+        if (cloned.type === 'split' && layout.type === 'split') {
+            expect(cloned.first).not.toBe(layout.first)
+            expect(cloned.second).not.toBe(layout.second)
+
+            if (cloned.second.type === 'split' && layout.second.type === 'split') {
+                expect(cloned.second.first).not.toBe(layout.second.first)
+                expect(cloned.second.second).not.toBe(layout.second.second)
+            }
+        }
     })
 })
