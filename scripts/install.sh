@@ -9,6 +9,7 @@ PACMAN_PACKAGES=(base-devel tree neovim curl ca-certificates util-linux)
 ZYPPER_PACKAGES=(make gcc-c++ tree neovim curl ca-certificates util-linux)
 RUST_ENV_FILE="$HOME/.cargo/env"
 RUST_PROFILE_SNIPPET='[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"'
+HOT_RELOAD_WATCHER_CRATE="watchexec-cli"
 
 log() {
   printf '[install] %s\n' "$1"
@@ -170,6 +171,28 @@ ensure_required_commands() {
   fi
 }
 
+ensure_hot_reload_watcher() {
+  if command_exists watchexec; then
+    log "Using hot reload watcher: $(watchexec --version | head -n 1)."
+    return
+  fi
+
+  if cargo watch --version >/dev/null 2>&1; then
+    log "Using hot reload watcher: $(cargo watch --version | head -n 1)."
+    return
+  fi
+
+  log "Installing hot reload watcher with cargo: $HOT_RELOAD_WATCHER_CRATE"
+  cargo install --locked "$HOT_RELOAD_WATCHER_CRATE"
+
+  if ! command_exists watchexec; then
+    log "Hot reload watcher installation completed but watchexec is not in PATH. Restart shell and rerun installer."
+    exit 1
+  fi
+
+  log "Using hot reload watcher: $(watchexec --version | head -n 1)."
+}
+
 main() {
   if [ "$(uname -s)" != "Linux" ]; then
     log "This installer currently supports Linux only."
@@ -183,6 +206,7 @@ main() {
   ensure_rust_toolchain
   ensure_required_commands
   ensure_rust_env_persisted
+  ensure_hot_reload_watcher
 
   log "Fetching Rust dependencies."
   cargo fetch
