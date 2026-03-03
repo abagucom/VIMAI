@@ -486,11 +486,7 @@ export class AppComponent implements OnDestroy {
         if (entry.isDirectory) {
             entry.isExpanded = !entry.isExpanded
             if (entry.isExpanded && !entry.children) {
-                try {
-                    entry.children = await window.vimai.listDir({ root: entry.path })
-                } catch (error) {
-                    this.status = `Failed to load directory: ${String(error)}`
-                }
+                entry.children = await window.vimai.listDir({ root: entry.path })
             }
         } else {
             // Open file in vim
@@ -535,22 +531,17 @@ export class AppComponent implements OnDestroy {
             parentDir = parts.join('/') || '/'
         }
 
-        try {
-            if (kind === 'file') {
-                await window.vimai.createFile({ parentDir, name: name.trim() })
-            } else {
-                await window.vimai.createFolder({ parentDir, name: name.trim() })
-            }
-
-            // We do a full refresh to be safe and simple, although it loses expansion state.
-            // Ideally we'd modify the node directly, but a full refresh of selectedDirectory is easiest.
-            await this.refreshEntries(this.selectedDirectory)
-            this.status = `Created ${kind}: ${name.trim()} in ${parentDir}`
-            this.menu = null
-        } catch (error) {
-            this.status = `Failed to create ${kind}: ${String(error)}`
-            this.menu = null
+        if (kind === 'file') {
+            await window.vimai.createFile({ parentDir, name: name.trim() })
+        } else {
+            await window.vimai.createFolder({ parentDir, name: name.trim() })
         }
+
+        // We do a full refresh to be safe and simple, although it loses expansion state.
+        // Ideally we'd modify the node directly, but a full refresh of selectedDirectory is easiest.
+        await this.refreshEntries(this.selectedDirectory)
+        this.status = `Created ${kind}: ${name.trim()} in ${parentDir}`
+        this.menu = null
     }
 
     setPaneCommandInput(paneId: string, commandInput: string) {
@@ -865,39 +856,29 @@ export class AppComponent implements OnDestroy {
     }
 
     private async refreshEntries(root: string) {
-        try {
-            // Give expanded paths a set
-            const expandedPaths = new Set<string>()
-            const collectExpanded = (entries: ExplorerEntry[]) => {
-                for (const entry of entries) {
-                    if (entry.isExpanded) {
-                        expandedPaths.add(entry.path)
-                        if (entry.children) collectExpanded(entry.children)
-                    }
+        const expandedPaths = new Set<string>()
+        const collectExpanded = (entries: ExplorerEntry[]) => {
+            for (const entry of entries) {
+                if (entry.isExpanded) {
+                    expandedPaths.add(entry.path)
+                    if (entry.children) collectExpanded(entry.children)
                 }
             }
-            collectExpanded(this.entries)
-
-            this.entries = await window.vimai.listDir({ root })
-
-            const restoreExpanded = async (entries: ExplorerEntry[]) => {
-                for (const entry of entries) {
-                    if (expandedPaths.has(entry.path)) {
-                        entry.isExpanded = true
-                        try {
-                            entry.children = await window.vimai.listDir({ root: entry.path })
-                            await restoreExpanded(entry.children)
-                        } catch {
-                            // Ignore failure to load children
-                        }
-                    }
-                }
-            }
-            await restoreExpanded(this.entries)
-        } catch (error) {
-            this.status = `Failed to list directory: ${String(error)}`
-            this.entries = []
         }
+        collectExpanded(this.entries)
+
+        this.entries = await window.vimai.listDir({ root })
+
+        const restoreExpanded = async (entries: ExplorerEntry[]) => {
+            for (const entry of entries) {
+                if (expandedPaths.has(entry.path)) {
+                    entry.isExpanded = true
+                    entry.children = await window.vimai.listDir({ root: entry.path })
+                    await restoreExpanded(entry.children)
+                }
+            }
+        }
+        await restoreExpanded(this.entries)
     }
 
     private waitForTerminalExit(id: string, timeoutMs: number): Promise<boolean> {

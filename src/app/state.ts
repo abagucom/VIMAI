@@ -123,11 +123,7 @@ export function buildDefaultState(selectedDirectory = ''): PersistedState {
 export function loadInitialState(): PersistedState {
     const saved = localStorage.getItem(STORAGE_KEY)
     if (saved) {
-        try {
-            return JSON.parse(saved) as PersistedState
-        } catch {
-            localStorage.removeItem(STORAGE_KEY)
-        }
+        return JSON.parse(saved) as PersistedState
     }
 
     return buildDefaultState()
