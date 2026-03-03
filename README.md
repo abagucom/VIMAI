@@ -28,11 +28,30 @@ sudo dnf install make gcc-c++ tree neovim
 cargo run
 ```
 
+## Run (release)
+
+```bash
+cargo run --release
+```
+
 ## Test
 
 ```bash
 cargo test
 ```
+
+## Linux smoke verification
+
+```bash
+./scripts/smoke.sh
+```
+
+This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo build --release`, and a short PTY startup check.
+
+## Terminal compatibility
+
+- Linux terminal emulators with mouse support (GNOME Terminal, Kitty, Alacritty, WezTerm, tmux-compatible sessions)
+- Mouse mode must be enabled by your terminal (the app enables terminal mouse capture while running)
 
 ## Current MVP behavior
 
@@ -64,4 +83,4 @@ cargo test
 	- right-click a pane title to open pane actions
 	- click tab labels to switch tabs and click `×` to close tab
 - Left pane shows explorer view for selected root directory
-- Layout ratios and explorer root persist between runs in `.vimai-state.json`
+- Layout ratios, pane visibility, focused pane, tabs, compact mode, and explorer root persist between runs in `.vimai-state.json`

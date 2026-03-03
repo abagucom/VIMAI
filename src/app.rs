@@ -1409,4 +1409,89 @@ mod tests {
         };
         assert_eq!(resolve_startup_command(Some(&tabs), "tree"), "b");
     }
+
+    #[test]
+    fn resolves_explorer_target_for_absolute_path() {
+        let root = Path::new(".vimai-temp");
+        let target = resolve_explorer_target(root, "/tmp/test");
+        assert_eq!(target, PathBuf::from("/tmp/test"));
+    }
+
+    #[test]
+    fn compact_lines_returns_original_when_limit_small() {
+        let lines = vec!["tabs".to_string(), "1".to_string(), "2".to_string()];
+        assert_eq!(compact_lines(lines.clone(), 1), lines);
+    }
+
+    #[test]
+    fn identifies_horizontal_drag_target() {
+        let area = Rect::new(0, 0, 120, 40);
+        let panes = compute_pane_rects(
+            area,
+            crate::layout::DEFAULT_LEFT_RATIO,
+            crate::layout::DEFAULT_TOP_RATIO,
+            STATUS_HEIGHT,
+        );
+        let result = identify_drag_target(
+            panes.right_top.x + 5,
+            panes.right_top.y + panes.right_top.height,
+            panes,
+        );
+        assert!(matches!(result, Some(DragTarget::HorizontalSplit)));
+    }
+
+    #[test]
+    fn point_in_rect_checks_bounds() {
+        let rect = Rect::new(10, 5, 4, 3);
+        assert!(point_in_rect(rect, 10, 5));
+        assert!(point_in_rect(rect, 13, 7));
+        assert!(!point_in_rect(rect, 14, 7));
+        assert!(!point_in_rect(rect, 13, 8));
+    }
+
+    #[test]
+    fn pane_name_values_are_stable() {
+        assert_eq!(pane_name(FocusedPane::Left), "left");
+        assert_eq!(pane_name(FocusedPane::RightTop), "right-top");
+        assert_eq!(pane_name(FocusedPane::RightBottom), "right-bottom");
+    }
+
+    #[test]
+    fn pane_actions_contains_expected_actions() {
+        let actions = pane_actions();
+        assert_eq!(actions.len(), 6);
+        assert!(matches!(actions[0], PaneAction::HidePane));
+        assert!(matches!(actions[5], PaneAction::DuplicatePane));
+    }
+
+    #[test]
+    fn pane_title_hit_respects_visibility() {
+        let area = Rect::new(0, 0, 120, 40);
+        let panes = compute_pane_rects(
+            area,
+            crate::layout::DEFAULT_LEFT_RATIO,
+            crate::layout::DEFAULT_TOP_RATIO,
+            STATUS_HEIGHT,
+        );
+        let mut state = AppState::new(PersistedState::default(), Path::new("."));
+        state.show_left = false;
+        let hit_left = pane_for_title_hit(panes.left.x + 1, panes.left.y, panes, &state);
+        assert!(hit_left.is_none());
+        let hit_right = pane_for_title_hit(panes.right_top.x + 1, panes.right_top.y, panes, &state);
+        assert!(matches!(hit_right, Some(FocusedPane::RightTop)));
+    }
+
+    #[test]
+    fn explorer_lines_shows_overflow_count() {
+        let root = PathBuf::from(".vimai-temp/explorer-overflow-test");
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).expect("create root");
+        for index in 0..3 {
+            let file = root.join(format!("f{index}.txt"));
+            fs::write(file, "ok").expect("create file");
+        }
+        let lines = build_explorer_lines(&root, 2);
+        assert!(lines.iter().any(|line| line.starts_with("... 1 more")));
+        let _ = fs::remove_dir_all(&root);
+    }
 }
