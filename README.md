@@ -35,6 +35,24 @@ Or use one command setup:
 ./scripts/start.sh
 ```
 
+`./scripts/start.sh` now runs in hot-reload mode by default (nodemon-style restart on `src/**/*.rs` and `Cargo.toml` changes).
+
+Options:
+
+```bash
+./scripts/start.sh --once
+./scripts/start.sh --release
+./scripts/start.sh --once --release
+```
+
+If hot reload fails due to missing watcher tools, install one:
+
+```bash
+cargo install watchexec-cli
+# or
+cargo install cargo-watch
+```
+
 ## Run
 
 ```bash
