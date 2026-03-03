@@ -1183,7 +1183,8 @@ fn create_pane_session(
             if read_size == 0 {
                 break;
             }
-            let text = String::from_utf8_lossy(&bytes[..read_size]).to_string();
+            let stripped = strip_ansi_escapes::strip(&bytes[..read_size]);
+            let text = String::from_utf8_lossy(&stripped).to_string();
             if output_tx.send(PaneOutput { pane, text }).is_err() {
                 break;
             }
