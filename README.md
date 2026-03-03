@@ -9,6 +9,7 @@ VIMAI is now a Rust terminal-first IDE prototype.
 - `make`
 - `tree`
 - `neovim`
+- `util-linux` (for `script`, used by smoke PTY probe)
 
 Install dependencies on Fedora:
 
@@ -16,10 +17,22 @@ Install dependencies on Fedora:
 sudo dnf install make gcc-c++ tree neovim
 ```
 
+Or use one command setup:
+
+```bash
+./scripts/install.sh
+```
+
 ## First-time setup
 
 ```bash
 ./scripts/install.sh
+```
+
+## One-command startup
+
+```bash
+./scripts/start.sh
 ```
 
 ## Run

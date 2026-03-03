@@ -3,10 +3,10 @@
 set -euo pipefail
 
 REQUIRED_COMMANDS=(rustc cargo)
-APT_PACKAGES=(build-essential tree neovim curl ca-certificates)
-DNF_PACKAGES=(make gcc-c++ tree neovim curl ca-certificates)
-PACMAN_PACKAGES=(base-devel tree neovim curl ca-certificates)
-ZYPPER_PACKAGES=(make gcc-c++ tree neovim curl ca-certificates)
+APT_PACKAGES=(build-essential tree neovim curl ca-certificates util-linux)
+DNF_PACKAGES=(make gcc-c++ tree neovim curl ca-certificates util-linux)
+PACMAN_PACKAGES=(base-devel tree neovim curl ca-certificates util-linux)
+ZYPPER_PACKAGES=(make gcc-c++ tree neovim curl ca-certificates util-linux)
 
 log() {
   printf '[install] %s\n' "$1"
@@ -85,8 +85,27 @@ install_rust_with_rustup() {
   exit 1
 }
 
+ensure_rustup_default_stable() {
+  if ! command_exists rustup; then
+    return
+  fi
+  if rustup show active-toolchain >/dev/null 2>&1; then
+    return
+  fi
+  log "Configuring rustup default toolchain to stable."
+  rustup default stable
+}
+
 ensure_rust_toolchain() {
+  local cargo_home_bin
+  cargo_home_bin="$HOME/.cargo/bin"
+  if [ -f "$cargo_home_bin/../env" ]; then
+    # shellcheck source=/dev/null
+    . "$cargo_home_bin/../env"
+  fi
+
   if command_exists rustc && command_exists cargo; then
+    ensure_rustup_default_stable
     log "Using rustc $(rustc --version)."
     log "Using cargo $(cargo --version)."
     return
@@ -95,16 +114,21 @@ ensure_rust_toolchain() {
   log "Rust toolchain not found."
   install_rust_with_rustup
 
-  local cargo_home_bin
-  cargo_home_bin="$HOME/.cargo/bin"
   if [ -d "$cargo_home_bin" ] && [[ ":$PATH:" != *":$cargo_home_bin:"* ]]; then
     export PATH="$cargo_home_bin:$PATH"
+  fi
+
+  if [ -f "$cargo_home_bin/../env" ]; then
+    # shellcheck source=/dev/null
+    . "$cargo_home_bin/../env"
   fi
 
   if ! command_exists rustc || ! command_exists cargo; then
     log "Rust install completed but rustc/cargo not found in PATH. Restart shell and rerun script."
     exit 1
   fi
+
+  ensure_rustup_default_stable
 
   log "Using rustc $(rustc --version)."
   log "Using cargo $(cargo --version)."
