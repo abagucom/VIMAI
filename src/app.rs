@@ -147,26 +147,34 @@ impl App {
     pub fn new(cwd: &Path) -> Result<Self> {
         let state_path = cwd.join(STATE_FILE_NAME);
         let persisted = read_persisted_state(&state_path).unwrap_or_default();
+        let left_startup =
+            resolve_startup_command(persisted.left_tabs.as_ref(), DEFAULT_LEFT_COMMAND);
+        let right_top_startup =
+            resolve_startup_command(persisted.right_top_tabs.as_ref(), DEFAULT_RIGHT_TOP_COMMAND);
+        let right_bottom_startup = resolve_startup_command(
+            persisted.right_bottom_tabs.as_ref(),
+            DEFAULT_RIGHT_BOTTOM_COMMAND,
+        );
         let (output_tx, output_rx) = mpsc::channel::<PaneOutput>();
         let shell = resolve_shell();
         let panes = PaneSet {
             left: create_pane_session(
                 &shell,
-                DEFAULT_LEFT_COMMAND,
+                &left_startup,
                 cwd,
                 output_tx.clone(),
                 FocusedPane::Left,
             )?,
             right_top: create_pane_session(
                 &shell,
-                DEFAULT_RIGHT_TOP_COMMAND,
+                &right_top_startup,
                 cwd,
                 output_tx.clone(),
                 FocusedPane::RightTop,
             )?,
             right_bottom: create_pane_session(
                 &shell,
-                DEFAULT_RIGHT_BOTTOM_COMMAND,
+                &right_bottom_startup,
                 cwd,
                 output_tx.clone(),
                 FocusedPane::RightBottom,
@@ -1263,6 +1271,22 @@ fn apply_persisted_tabs(session: &mut PaneSession, persisted_tabs: Option<&Persi
     session.last_command = session.tab_commands[session.active_tab].clone();
 }
 
+fn resolve_startup_command(
+    persisted_tabs: Option<&PersistedPaneTabs>,
+    default_command: &str,
+) -> String {
+    let Some(persisted_tabs) = persisted_tabs else {
+        return default_command.to_string();
+    };
+    if persisted_tabs.commands.is_empty() {
+        return default_command.to_string();
+    }
+    let active = persisted_tabs
+        .active
+        .min(persisted_tabs.commands.len().saturating_sub(1));
+    persisted_tabs.commands[active].clone()
+}
+
 fn append_output(lines: &mut VecDeque<String>, partial_line: &mut String, chunk: &str) {
     for character in chunk.chars() {
         if character == '\r' {
@@ -1361,5 +1385,28 @@ mod tests {
         ];
         let compacted = compact_lines(lines, 3);
         assert_eq!(compacted, vec!["tabs", "3", "4"]);
+    }
+
+    #[test]
+    fn startup_command_uses_default_without_tabs() {
+        assert_eq!(resolve_startup_command(None, "tree"), "tree");
+    }
+
+    #[test]
+    fn startup_command_uses_active_persisted_tab() {
+        let tabs = PersistedPaneTabs {
+            active: 1,
+            commands: vec!["tree".to_string(), "nvim".to_string()],
+        };
+        assert_eq!(resolve_startup_command(Some(&tabs), "tree"), "nvim");
+    }
+
+    #[test]
+    fn startup_command_clamps_active_index() {
+        let tabs = PersistedPaneTabs {
+            active: 9,
+            commands: vec!["a".to_string(), "b".to_string()],
+        };
+        assert_eq!(resolve_startup_command(Some(&tabs), "tree"), "b");
     }
 }

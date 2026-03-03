@@ -8,7 +8,7 @@ pub const SPLIT_STEP: f32 = 0.02;
 pub const STATUS_HEIGHT: u16 = 1;
 pub const STATE_FILE_NAME: &str = ".vimai-state.json";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FocusedPane {
     Left,
     RightTop,
@@ -35,6 +35,8 @@ pub struct PersistedState {
     pub right_bottom_tabs: Option<PersistedPaneTabs>,
     #[serde(default)]
     pub compact_mode: bool,
+    #[serde(default = "default_focused_pane")]
+    pub focused: FocusedPane,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -45,6 +47,10 @@ pub struct PersistedPaneTabs {
 
 fn default_true() -> bool {
     true
+}
+
+fn default_focused_pane() -> FocusedPane {
+    FocusedPane::Left
 }
 
 impl Default for PersistedState {
@@ -60,6 +66,7 @@ impl Default for PersistedState {
             right_top_tabs: None,
             right_bottom_tabs: None,
             compact_mode: false,
+            focused: FocusedPane::Left,
         }
     }
 }
@@ -78,10 +85,10 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(persisted: PersistedState, cwd: &Path) -> Self {
-        Self {
+        let mut state = Self {
             left_ratio: clamp_ratio(persisted.left_ratio),
             top_ratio: clamp_ratio(persisted.top_ratio),
-            focused: FocusedPane::Left,
+            focused: persisted.focused,
             explorer_root: persisted
                 .explorer_root
                 .map(PathBuf::from)
@@ -91,7 +98,12 @@ impl AppState {
             show_right_top: persisted.show_right_top,
             show_right_bottom: persisted.show_right_bottom,
             compact_mode: persisted.compact_mode,
+        };
+        if !state.show_left && !state.show_right_top && !state.show_right_bottom {
+            state.show_left = true;
         }
+        state.ensure_focus_visible();
+        state
     }
 
     pub fn cycle_focus(&mut self) {
@@ -127,6 +139,7 @@ impl AppState {
             right_top_tabs: None,
             right_bottom_tabs: None,
             compact_mode: self.compact_mode,
+            focused: self.focused,
         }
     }
 
@@ -226,5 +239,41 @@ mod tests {
         assert!(!state.compact_mode);
         state.toggle_compact_mode();
         assert!(state.compact_mode);
+    }
+
+    #[test]
+    fn persisted_focus_is_restored() {
+        let persisted = PersistedState {
+            focused: FocusedPane::RightBottom,
+            ..PersistedState::default()
+        };
+        let state = AppState::new(persisted, Path::new("."));
+        assert_eq!(state.focused, FocusedPane::RightBottom);
+    }
+
+    #[test]
+    fn hidden_persisted_focus_moves_to_visible_pane() {
+        let persisted = PersistedState {
+            focused: FocusedPane::Left,
+            show_left: false,
+            show_right_top: true,
+            show_right_bottom: false,
+            ..PersistedState::default()
+        };
+        let state = AppState::new(persisted, Path::new("."));
+        assert_eq!(state.focused, FocusedPane::RightTop);
+    }
+
+    #[test]
+    fn all_hidden_panes_force_left_visible() {
+        let persisted = PersistedState {
+            show_left: false,
+            show_right_top: false,
+            show_right_bottom: false,
+            ..PersistedState::default()
+        };
+        let state = AppState::new(persisted, Path::new("."));
+        assert!(state.show_left);
+        assert_eq!(state.focused, FocusedPane::Left);
     }
 }
