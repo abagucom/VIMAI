@@ -270,3 +270,34 @@ button:hover {
     border-left: 1px solid #334155;
     margin-left: 6px;
 }
+
+.prompt-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.prompt-box {
+    background: #0f172a;
+    border: 1px solid #334155;
+    padding: 16px;
+    border-radius: 8px;
+    width: 300px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.prompt-box input {
+    width: 100%;
+}
+
+.prompt-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}

@@ -63,6 +63,37 @@ const CONTEXT_MENU_ESTIMATED_HEIGHT_PX = 260
         </ng-container>
       </div>
 
+      
+      <div class="prompt-modal" *ngIf="promptState">
+        <div class="prompt-box" (click)="$event.stopPropagation()">
+          <div>{{ promptState.message }}</div>
+          <input #promptInput [ngModel]="promptState.value" (ngModelChange)="promptState.value = $event" (keydown.enter)="resolvePrompt()" (keydown.escape)="cancelPrompt()" />
+          <div class="prompt-actions">
+            <button (click)="cancelPrompt()">Cancel</button>
+            <button (click)="resolvePrompt()">OK</button>
+          </div>
+        </div>
+      </div>
+      
+      <div class="prompt-modal confirm-modal" *ngIf="confirmState">
+        <div class="prompt-box" (click)="$event.stopPropagation()">
+          <div>{{ confirmState.message }}</div>
+          <div class="prompt-actions">
+            <button (click)="cancelConfirm()" #cancelBtn>Cancel</button>
+            <button (click)="resolveConfirm()">OK</button>
+          </div>
+        </div>
+      </div>
+      
+      <div class="prompt-modal confirm-modal" *ngIf="confirmState">
+        <div class="prompt-box" (click)="$event.stopPropagation()">
+          <div>{{ confirmState.message }}</div>
+          <div class="prompt-actions">
+            <button (click)="cancelConfirm()" #cancelBtn>Cancel</button>
+            <button (click)="resolveConfirm()">OK</button>
+          </div>
+        </div>
+      </div>
       <div class="statusbar">
         <span>{{ status }}</span>
         <span>Visible panes: {{ visiblePaneCount }}</span>
@@ -208,6 +239,8 @@ export class AppComponent implements OnDestroy {
     entries: ExplorerEntry[] = []
     status = 'Ready'
     menu: ContextMenuState | null = null
+    confirmState: { message: string; resolve: (value: boolean) => void } | null = null
+    promptState: { message: string; value: string; resolve: (value: string | null) => void } | null = null
     private dragState: DragState | null = null
     private cleanupResetLayout: (() => void) | null = null
     private cleanupTerminalExit: (() => void) | null = null
@@ -240,6 +273,57 @@ export class AppComponent implements OnDestroy {
             this.terminalExitWaiters.delete(event.id)
             waiter(true)
         })
+    }
+
+
+    askPrompt(message: string): Promise<string | null> {
+        return new Promise((resolve) => {
+            this.promptState = { message, value: '', resolve }
+            // Small hack to focus input
+            setTimeout(() => {
+                const el = document.querySelector('.prompt-box input') as HTMLElement
+                if (el) el.focus()
+            }, 0)
+        })
+    }
+
+    resolvePrompt() {
+        if (!this.promptState) return
+        const val = this.promptState.value
+        const resolve = this.promptState.resolve
+        this.promptState = null
+        resolve(val)
+    }
+
+    cancelPrompt() {
+        if (!this.promptState) return
+        const resolve = this.promptState.resolve
+        this.promptState = null
+        resolve(null)
+    }
+
+    askConfirm(message: string): Promise<boolean> {
+        return new Promise((resolve) => {
+            this.confirmState = { message, resolve }
+            setTimeout(() => {
+                const el = document.querySelector('.confirm-modal button') as HTMLElement
+                if (el) el.focus()
+            }, 0)
+        })
+    }
+
+    resolveConfirm() {
+        if (!this.confirmState) return
+        const resolve = this.confirmState.resolve
+        this.confirmState = null
+        resolve(true)
+    }
+
+    cancelConfirm() {
+        if (!this.confirmState) return
+        const resolve = this.confirmState.resolve
+        this.confirmState = null
+        resolve(false)
     }
 
     ngOnDestroy() {
@@ -328,6 +412,7 @@ export class AppComponent implements OnDestroy {
     onPaneContextMenu(event: MouseEvent, paneId: string) {
         event.preventDefault()
         this.menu = {
+            type: 'pane',
             paneId,
             x: this.clampMenuCoordinate(event.clientX, window.innerWidth, CONTEXT_MENU_ESTIMATED_WIDTH_PX),
             y: this.clampMenuCoordinate(event.clientY, window.innerHeight, CONTEXT_MENU_ESTIMATED_HEIGHT_PX)
@@ -428,7 +513,7 @@ export class AppComponent implements OnDestroy {
     }
 
     async createNode(kind: 'file' | 'folder', targetPath?: string, isDirectory?: boolean) {
-        const name = window.prompt(`Enter ${kind} name`)
+        const name = await this.askPrompt(`Enter ${kind} name`)
         if (!name || !name.trim()) {
             this.menu = null
             return
@@ -599,7 +684,7 @@ export class AppComponent implements OnDestroy {
         }
 
         if (hasMultipleShellsInWindow(pane.tabIds.length)) {
-            const confirmed = window.confirm(
+            const confirmed = await this.askConfirm(
                 `Close window "${pane.title}" and its ${pane.tabIds.length} shells?`
             )
             if (!confirmed) {
