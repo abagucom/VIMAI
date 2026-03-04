@@ -1,0 +1,46 @@
+# Neovim Shortcut Reference (Collision Avoidance)
+
+This file defines default Neovim keyspaces we avoid intercepting at the app layer, and the approved app keymap.
+
+## Avoid intercepting (default Neovim)
+
+- Single keys in Normal mode: `h j k l w b e 0 $ gg G d c y p u x o O i a A I` and many others
+- Common window/navigation keys: `Ctrl+w` combinations
+- Paging/search/editing keys: `Ctrl+u`, `Ctrl+d`, `Ctrl+f`, `Ctrl+b`, `/`, `?`, `n`, `N`, `:`
+- Insert/completion/control keys commonly used by plugins
+
+## Prefixes reviewed
+
+- `tmux` default prefix `Ctrl+b` collides with Neovim paging (`Ctrl+b`)
+- `screen` default prefix `Ctrl+a` collides with Neovim line-start (`Ctrl+a`)
+- `zellij` default prefix `Ctrl+g` collides with Neovim file info (`Ctrl+g`)
+
+## Approved app keymap (non-colliding with default Neovim)
+
+Use **Alt+Shift** combinations for app-level actions:
+
+- `Alt+Shift+V` split vertical
+- `Alt+Shift+H` split horizontal
+- `Alt+Shift+N` focus next pane
+- `Alt+Shift+P` focus previous pane
+- `Alt+Shift+W` close focused pane
+- `Alt+Shift+I` send interrupt to focused pane
+- `Alt+Shift+M` open pane actions menu
+- `Alt+Shift+Z` compact mode toggle
+- `Alt+Shift+R` reset layout
+- `Alt+Shift+:` command mode
+- `Alt+Shift+?` shortcuts help overlay
+- `Alt+Shift+Q` quit app
+
+## Tree pane behavior
+
+When pane command is `tree` (left pane default):
+
+- `j` / `k` move selection
+- `Enter` opens selected item
+- Mouse click selects and opens selected item
+- Opening a file runs `nvim -p <file>` in the same pane
+
+## Rule
+
+Any new app shortcut must be checked against this file before implementation.

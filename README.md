@@ -69,7 +69,7 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 - Right-click a pane and verify context actions (`split horizontal`, `split vertical`, `close pane`, `close app`).
 - Confirm pane titles show pane number and command prefix (example: `P7 nvim`).
 - Restart app and confirm focused pane, layout tree, compact mode, and explorer root persist.
-- Press `Ctrl+a` then `r` to reset layout and confirm default 3-pane layout returns.
+- Press `Alt+Shift+R` to reset layout and confirm default 3-pane layout returns.
 
 ## Terminal compatibility
 
@@ -82,18 +82,17 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 - Default startup layout: left 1/3, right side split top 2/3 + bottom 1/3
 - Unlimited visible panes via recursive splitting (no fixed pane count)
 - Keyboard controls:
-	- Screen-style prefix: press `Ctrl+a`, then:
-		- `|` split focused pane vertically
-		- `S` split focused pane horizontally
-		- `Tab` / `p` focus next / previous pane
-		- `x` close focused pane (except last pane)
-		- `i` send interrupt (`Ctrl+c`) to focused pane
-		- `m` open pane actions menu
-		- `z` toggle compact mode
-		- `r` reset layout to default 3-pane structure
-		- `:` enter command mode
-		- `?` toggle shortcuts help overlay
-		- `\` quit app
+	- `Alt+Shift+V` split focused pane vertically
+	- `Alt+Shift+H` split focused pane horizontally
+	- `Alt+Shift+N` / `Alt+Shift+P` focus next / previous pane
+	- `Alt+Shift+W` close focused pane (except last pane)
+	- `Alt+Shift+I` send interrupt (`Ctrl+c`) to focused pane
+	- `Alt+Shift+M` open pane actions menu
+	- `Alt+Shift+Z` toggle compact mode
+	- `Alt+Shift+R` reset layout to default 3-pane structure
+	- `Alt+Shift+:` enter command mode
+	- `Alt+Shift+?` toggle shortcuts help overlay
+	- `Alt+Shift+Q` quit app
 	- App commands use `!` prefix in command mode:
 		- `!help`
 		- `!split-h`
@@ -102,7 +101,7 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 		- `!compact`
 		- `!reset`
 		- `!quit`
-- Shortcuts use screen-style prefixing to minimize collisions with common Neovim single-key workflows.
+- Shortcut policy is documented in [docs/neovim-shortcuts-reference.md](docs/neovim-shortcuts-reference.md) and avoids default Neovim keyspace collisions.
 - Mouse controls:
 	- left-click focuses a pane
 	- left-click and drag split boundaries to resize panes

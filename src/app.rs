@@ -33,7 +33,7 @@ use crate::{
 
 pub const POLL_TIMEOUT_MS: u64 = 100;
 pub const STATUS_TEXT: &str =
-    "screen-style: Ctrl+a then [| split-v, S split-h, Tab next, x close, : command, z compact, r reset, m menu, ? help, \\ quit] | drag resize";
+    "Alt+Shift+V split-v | Alt+Shift+H split-h | Alt+Shift+N/P focus next/prev | Alt+Shift+W close | Alt+Shift+I interrupt | Alt+Shift+M menu | Alt+Shift+Z compact | Alt+Shift+R reset | Alt+Shift+? help | Alt+Shift+Q quit | drag resize";
 pub const DEFAULT_LEFT_COMMAND: &str = "tree";
 pub const DEFAULT_RIGHT_TOP_COMMAND: &str = "nvim";
 pub const DEFAULT_RIGHT_BOTTOM_COMMAND: &str = "";
@@ -66,7 +66,6 @@ pub struct App {
     output_tx: Sender<PaneOutput>,
     output_rx: Receiver<PaneOutput>,
     is_command_mode: bool,
-    screen_prefix_mode: bool,
     last_area: Rect,
     status_message: String,
     drag_resize: Option<ResizeDrag>,
@@ -151,7 +150,6 @@ impl App {
             output_tx,
             output_rx,
             is_command_mode: false,
-            screen_prefix_mode: false,
             last_area: Rect::new(0, 0, 0, 0),
             status_message: "ready".to_string(),
             drag_resize: None,
@@ -207,7 +205,9 @@ impl App {
             }
             Event::Key(key) if key.kind == KeyEventKind::Press => {
                 if self.show_shortcuts_help {
-                    if matches!(key.code, KeyCode::Esc) {
+                    if matches!(key.code, KeyCode::Esc)
+                        || is_alt_shift_help(key.code, key.modifiers)
+                    {
                         self.show_shortcuts_help = false;
                     }
                     return false;
@@ -225,14 +225,65 @@ impl App {
     }
 
     fn handle_normal_key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
-        if self.screen_prefix_mode {
-            self.screen_prefix_mode = false;
-            return self.handle_screen_prefixed_key(code);
+        if is_alt_shift_help(code, modifiers) {
+            self.show_shortcuts_help = !self.show_shortcuts_help;
+            return false;
         }
-
-        if modifiers.contains(KeyModifiers::CONTROL) && matches!(code, KeyCode::Char('a')) {
-            self.screen_prefix_mode = true;
-            self.status_message = "screen prefix: awaiting key".to_string();
+        if is_alt_shift_char(code, modifiers, 'v') {
+            self.split_focused(SplitDirection::Vertical);
+            return false;
+        }
+        if is_alt_shift_char(code, modifiers, 'h') {
+            self.split_focused(SplitDirection::Horizontal);
+            return false;
+        }
+        if is_alt_shift_char(code, modifiers, 'n') {
+            self.cycle_focus();
+            return false;
+        }
+        if is_alt_shift_char(code, modifiers, 'p') {
+            self.cycle_focus_previous();
+            return false;
+        }
+        if is_alt_shift_char(code, modifiers, 'w') {
+            self.close_focused_pane();
+            return false;
+        }
+        if is_alt_shift_char(code, modifiers, 'i') {
+            let _ = self.send_ctrl_c(self.state.focused);
+            return false;
+        }
+        if is_alt_shift_char(code, modifiers, 'm') {
+            self.open_context_menu(
+                self.state.focused,
+                self.last_area.x + 1,
+                self.last_area.y + 1,
+            );
+            return false;
+        }
+        if is_alt_shift_char(code, modifiers, 'z') {
+            self.state.toggle_compact_mode();
+            self.status_message = if self.state.compact_mode {
+                "compact mode enabled".to_string()
+            } else {
+                "compact mode disabled".to_string()
+            };
+            return false;
+        }
+        if is_alt_shift_char(code, modifiers, 'r') {
+            if let Err(error) = self.reset_layout() {
+                self.status_message = format!("reset failed: {error}");
+            }
+            return false;
+        }
+        if is_alt_shift_char(code, modifiers, 'q') {
+            return true;
+        }
+        if is_alt_shift_command(code, modifiers) {
+            self.is_command_mode = true;
+            if let Some(session) = self.panes.get_mut(&self.state.focused) {
+                session.input_buffer.clear();
+            }
             return false;
         }
 
@@ -256,74 +307,6 @@ impl App {
 
         match code {
             _ => false,
-        }
-    }
-
-    fn handle_screen_prefixed_key(&mut self, code: KeyCode) -> bool {
-        match code {
-            KeyCode::Char('|') => {
-                self.split_focused(SplitDirection::Vertical);
-                false
-            }
-            KeyCode::Char('S') => {
-                self.split_focused(SplitDirection::Horizontal);
-                false
-            }
-            KeyCode::Tab => {
-                self.cycle_focus();
-                false
-            }
-            KeyCode::Char('p') | KeyCode::Char('P') => {
-                self.cycle_focus_previous();
-                false
-            }
-            KeyCode::Char('x') | KeyCode::Char('X') => {
-                self.close_focused_pane();
-                false
-            }
-            KeyCode::Char('m') | KeyCode::Char('M') => {
-                self.open_context_menu(
-                    self.state.focused,
-                    self.last_area.x + 1,
-                    self.last_area.y + 1,
-                );
-                false
-            }
-            KeyCode::Char('z') | KeyCode::Char('Z') => {
-                self.state.toggle_compact_mode();
-                self.status_message = if self.state.compact_mode {
-                    "compact mode enabled".to_string()
-                } else {
-                    "compact mode disabled".to_string()
-                };
-                false
-            }
-            KeyCode::Char('r') | KeyCode::Char('R') => {
-                if let Err(error) = self.reset_layout() {
-                    self.status_message = format!("reset failed: {error}");
-                }
-                false
-            }
-            KeyCode::Char('i') | KeyCode::Char('I') => {
-                let _ = self.send_ctrl_c(self.state.focused);
-                false
-            }
-            KeyCode::Char(':') => {
-                self.is_command_mode = true;
-                if let Some(session) = self.panes.get_mut(&self.state.focused) {
-                    session.input_buffer.clear();
-                }
-                false
-            }
-            KeyCode::Char('?') => {
-                self.show_shortcuts_help = !self.show_shortcuts_help;
-                false
-            }
-            KeyCode::Char('\\') => true,
-            _ => {
-                self.status_message = "screen prefix canceled".to_string();
-                false
-            }
         }
     }
 
@@ -907,20 +890,20 @@ impl App {
         frame.render_widget(Clear, area);
         frame.render_widget(block, area);
         let lines = [
-            "screen-style prefix: Ctrl+a then one key",
-            "| : split vertically",
-            "S : split horizontally",
-            "Tab / p : focus next / previous pane",
-            "x : close focused pane",
-            "i : send Ctrl+C to focused pane",
-            "m : open pane actions menu",
-            "z : compact mode",
-            "r : reset layout",
-            ": : app command mode",
-            "? : toggle this help",
-            "\\ : quit app",
+            "Alt+Shift+V : split vertically",
+            "Alt+Shift+H : split horizontally",
+            "Alt+Shift+N / Alt+Shift+P : focus next / previous pane",
+            "Alt+Shift+W : close focused pane",
+            "Alt+Shift+I : send Ctrl+C to focused pane",
+            "Alt+Shift+M : open pane actions menu",
+            "Alt+Shift+Z : compact mode",
+            "Alt+Shift+R : reset layout",
+            "Alt+Shift+: : app command mode",
+            "Alt+Shift+? : toggle this help",
+            "Alt+Shift+Q : quit app",
             "Mouse: left click focus, drag split boundary resize, right click menu",
             "Tree pane: j/k move selection, Enter or click opens",
+            "Reference: docs/neovim-shortcuts-reference.md",
         ];
         frame.render_widget(Paragraph::new(lines.join("\n")), inner);
     }
@@ -1020,6 +1003,28 @@ fn command_preview(command: &str) -> String {
         .filter(|value| !value.is_empty())
         .unwrap_or("idle");
     first.chars().take(COMMAND_NAME_LEN).collect::<String>()
+}
+
+fn is_alt_shift_char(code: KeyCode, modifiers: KeyModifiers, character: char) -> bool {
+    if !modifiers.contains(KeyModifiers::ALT) || !modifiers.contains(KeyModifiers::SHIFT) {
+        return false;
+    }
+    match code {
+        KeyCode::Char(input) => input.eq_ignore_ascii_case(&character),
+        _ => false,
+    }
+}
+
+fn is_alt_shift_help(code: KeyCode, modifiers: KeyModifiers) -> bool {
+    modifiers.contains(KeyModifiers::ALT)
+        && modifiers.contains(KeyModifiers::SHIFT)
+        && matches!(code, KeyCode::Char('?'))
+}
+
+fn is_alt_shift_command(code: KeyCode, modifiers: KeyModifiers) -> bool {
+    modifiers.contains(KeyModifiers::ALT)
+        && modifiers.contains(KeyModifiers::SHIFT)
+        && matches!(code, KeyCode::Char(':'))
 }
 
 fn build_explorer_items(root: &Path, max_items: usize) -> Vec<ExplorerItem> {
