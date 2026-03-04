@@ -11,7 +11,8 @@ use std::{
 use anyhow::Result;
 use crossterm::{
     event::{
-        self, DisableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+        self, DisableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton,
+        MouseEvent, MouseEventKind,
     },
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
@@ -35,7 +36,7 @@ pub const POLL_TIMEOUT_MS: u64 = 100;
 pub const STATUS_TEXT: &str =
     "Alt+Shift+V split-v | Alt+Shift+S split-h | Alt+Shift+L wider | Alt+Shift+H narrower | Alt+Shift+N focus-next | Alt+Shift+P focus-prev | Alt+Shift+W close | Alt+Shift+M menu | Alt+Shift+R reset | Alt+Shift+? help | Alt+Shift+Q quit";
 pub const DEFAULT_LEFT_COMMAND: &str = "tree";
-pub const DEFAULT_RIGHT_TOP_COMMAND: &str = "nvim";
+pub const DEFAULT_RIGHT_TOP_COMMAND: &str = "";
 pub const DEFAULT_RIGHT_BOTTOM_COMMAND: &str = "";
 pub const EXPLORER_OPEN_TARGET_PANE_ID: PaneId = 2;
 pub const DEFAULT_SHELL: &str = "/bin/bash";
@@ -50,6 +51,7 @@ pub const MAX_EXPLORER_ITEMS: usize = 200;
 pub const HELP_POPUP_WIDTH: u16 = 72;
 pub const HELP_POPUP_HEIGHT: u16 = 14;
 pub const PANE_WIDTH_RESIZE_STEP: f32 = 0.05;
+pub const FILE_PREVIEW_MAX_LINES: usize = 300;
 
 pub struct App {
     pub state: AppState,
@@ -389,8 +391,7 @@ impl App {
         };
         self.state.explorer_root = parent;
         self.explorer_selected = 0;
-        self.status_message =
-            format!("opened directory: {}", self.state.explorer_root.display());
+        self.status_message = format!("opened directory: {}", self.state.explorer_root.display());
     }
 
     fn open_selected_explorer_item(&mut self) {
@@ -408,15 +409,15 @@ impl App {
                 format!("opened directory: {}", self.state.explorer_root.display());
             return;
         }
-        let quoted_path = shell_quote(item.path.to_string_lossy().as_ref());
+        let open_command = build_file_preview_command(&item.path);
         if let Some(session) = self.panes.get_mut(&EXPLORER_OPEN_TARGET_PANE_ID) {
-            let open_command = format!("nvim -p {quoted_path}");
             if let Err(error) = write_line_to_pane(session, &open_command) {
                 self.status_message = format!("open failed: {error}");
                 return;
             }
+            self.state.focused = EXPLORER_OPEN_TARGET_PANE_ID;
             self.status_message = format!(
-                "opened in P{} nvim tab: {}",
+                "opened preview in P{}: {}",
                 EXPLORER_OPEN_TARGET_PANE_ID, item.name
             );
             return;
@@ -472,6 +473,7 @@ impl App {
         }
 
         if let Some(mut session) = self.panes.remove(&target) {
+            let _ = session.writer.flush();
             let _ = session.child.kill();
             let _ = session.child.wait();
         }
@@ -494,6 +496,7 @@ impl App {
     fn reset_layout(&mut self) -> Result<()> {
         let mut old_panes = std::mem::take(&mut self.panes);
         for session in old_panes.values_mut() {
+            let _ = session.writer.flush();
             let _ = session.child.kill();
             let _ = session.child.wait();
         }
@@ -628,6 +631,7 @@ impl App {
 
     fn shutdown_panes(&mut self) {
         for session in self.panes.values_mut() {
+            let _ = session.writer.flush();
             let _ = session.child.kill();
             let _ = session.child.wait();
         }
@@ -1013,6 +1017,14 @@ fn shell_quote(value: &str) -> String {
     format!("'{}'", escaped)
 }
 
+fn build_file_preview_command(path: &Path) -> String {
+    let quoted_path = shell_quote(path.to_string_lossy().as_ref());
+    format!(
+        "clear && printf 'FILE: %s\\n\\n' {quoted_path} && sed -n '1,{}p' {quoted_path}",
+        FILE_PREVIEW_MAX_LINES
+    )
+}
+
 fn resolve_shell() -> String {
     std::env::var("SHELL").unwrap_or_else(|_| DEFAULT_SHELL.to_string())
 }
@@ -1271,7 +1283,10 @@ mod tests {
         assert!(is_alt_shift_resize_increase(KeyCode::Char('L'), modifiers));
         assert!(is_alt_shift_resize_increase(KeyCode::Char('l'), modifiers));
         assert!(!is_alt_shift_resize_increase(KeyCode::Right, modifiers));
-        assert!(!is_alt_shift_resize_increase(KeyCode::Char('l'), KeyModifiers::ALT));
+        assert!(!is_alt_shift_resize_increase(
+            KeyCode::Char('l'),
+            KeyModifiers::ALT
+        ));
     }
 
     #[test]
@@ -1280,7 +1295,10 @@ mod tests {
         assert!(is_alt_shift_resize_decrease(KeyCode::Char('H'), modifiers));
         assert!(is_alt_shift_resize_decrease(KeyCode::Char('h'), modifiers));
         assert!(!is_alt_shift_resize_decrease(KeyCode::Left, modifiers));
-        assert!(!is_alt_shift_resize_decrease(KeyCode::Char('h'), KeyModifiers::ALT));
+        assert!(!is_alt_shift_resize_decrease(
+            KeyCode::Char('h'),
+            KeyModifiers::ALT
+        ));
     }
 
     #[test]
@@ -1375,6 +1393,18 @@ mod tests {
         assert_eq!(shell_quote(""), "''");
         assert_eq!(shell_quote("plain"), "'plain'");
         assert_eq!(shell_quote("a'b"), "'a'\\''b'");
+    }
+
+    #[test]
+    fn build_file_preview_command_quotes_paths() {
+        assert_eq!(
+            build_file_preview_command(Path::new("/tmp/README.md")),
+            "clear && printf 'FILE: %s\\n\\n' '/tmp/README.md' && sed -n '1,300p' '/tmp/README.md'"
+        );
+        assert_eq!(
+            build_file_preview_command(Path::new("/tmp/a b.md")),
+            "clear && printf 'FILE: %s\\n\\n' '/tmp/a b.md' && sed -n '1,300p' '/tmp/a b.md'"
+        );
     }
 
     #[test]
