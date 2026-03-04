@@ -1234,4 +1234,129 @@ mod tests {
         assert_eq!(state.next_pane_id, 4);
         assert_eq!(next_id, 4);
     }
+
+    #[test]
+    fn handle_mouse_event_focuses_pane_on_left_click() {
+        let (output_tx, _) = mpsc::channel();
+        let (_, output_rx) = mpsc::channel();
+        let persisted = PersistedState::default();
+        let mut app = App {
+            state: AppState::new(persisted, std::path::Path::new("/")),
+            state_path: PathBuf::new(),
+            cwd: PathBuf::new(),
+            shell: String::new(),
+            layout: default_layout_tree(),
+            panes: BTreeMap::new(),
+            output_tx,
+            output_rx,
+            last_area: Rect::new(0, 0, 100, 40),
+            status_message: String::new(),
+            show_shortcuts_help: false,
+            explorer_selected: 0,
+            context_menu: None,
+            drag_split_index: None,
+        };
+        app.state.focused = 1;
+
+        // Click right side to focus pane 2
+        app.handle_mouse_event(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 75,
+            row: 10,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert_eq!(app.state.focused, 2);
+    }
+
+    #[test]
+    fn handle_mouse_event_drags_split_to_resize() {
+        let (output_tx, _) = mpsc::channel();
+        let (_, output_rx) = mpsc::channel();
+        let persisted = PersistedState::default();
+        let mut app = App {
+            state: AppState::new(persisted, std::path::Path::new("/")),
+            state_path: PathBuf::new(),
+            cwd: PathBuf::new(),
+            shell: String::new(),
+            layout: default_layout_tree(),
+            panes: BTreeMap::new(),
+            output_tx,
+            output_rx,
+            last_area: Rect::new(0, 0, 100, 40),
+            status_message: String::new(),
+            show_shortcuts_help: false,
+            explorer_selected: 0,
+            context_menu: None,
+            drag_split_index: None,
+        };
+
+        // Down click on vertical split boundary (x=33 for a 100 wide terminal default layout, ratio=1/3)
+        app.handle_mouse_event(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 33,
+            row: 15,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert!(app.drag_split_index.is_some());
+
+        // Drag it left to 25
+        app.handle_mouse_event(MouseEvent {
+            kind: MouseEventKind::Drag(MouseButton::Left),
+            column: 25,
+            row: 15,
+            modifiers: KeyModifiers::NONE,
+        });
+
+        // Up click to finish
+        app.handle_mouse_event(MouseEvent {
+            kind: MouseEventKind::Up(MouseButton::Left),
+            column: 25,
+            row: 15,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert!(app.drag_split_index.is_none());
+
+        // Check layout changed roughly to 25% (0.25)
+        if let LayoutNode::Split { ratio, .. } = app.layout {
+            assert!((ratio - 0.25).abs() < 0.05); // Approximated
+        } else {
+            panic!("Root should be a split!");
+        }
+    }
+
+    #[test]
+    fn handle_mouse_event_ignores_right_click() {
+        let (output_tx, _) = mpsc::channel();
+        let (_, output_rx) = mpsc::channel();
+        let persisted = PersistedState::default();
+        let mut app = App {
+            state: AppState::new(persisted, std::path::Path::new("/")),
+            state_path: PathBuf::new(),
+            cwd: PathBuf::new(),
+            shell: String::new(),
+            layout: LayoutNode::Leaf { pane_id: 1 },
+            panes: BTreeMap::new(),
+            output_tx,
+            output_rx,
+            last_area: Rect::new(0, 0, 100, 40),
+            status_message: String::new(),
+            show_shortcuts_help: false,
+            explorer_selected: 0,
+            context_menu: None,
+            drag_split_index: None,
+        };
+
+        app.drag_split_index = Some(5); // Simulate active drag
+
+        // Right click should not clear drag index, should be ignored
+        let handled = app.handle_mouse_event(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Right),
+            column: 10,
+            row: 10,
+            modifiers: KeyModifiers::NONE,
+        });
+
+        assert!(!handled);
+        assert_eq!(app.drag_split_index, Some(5));
+    }
 }
