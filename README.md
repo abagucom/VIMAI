@@ -95,6 +95,7 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 - Shortcut policy is documented in [docs/neovim-shortcuts-reference.md](docs/neovim-shortcuts-reference.md) and avoids default Neovim keyspace collisions.
 	- terminal-native text selection, cut/copy/paste context options, and right-click behavior (like normal terminal apps)
 	- drag-resize is always enabled
+	- right-click uses terminal/system context menu
 	- `j` / `k` move selection up/down
 	- `Enter` opens selected directory/file
 	- clicking a file/folder opens it

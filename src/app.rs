@@ -158,7 +158,7 @@ impl App {
     pub fn run(&mut self) -> Result<()> {
         enable_raw_mode()?;
         let mut stdout = io::stdout();
-        execute!(stdout, EnterAlternateScreen, event::EnableMouseCapture)?;
+        execute!(stdout, EnterAlternateScreen)?;
         let backend = CrosstermBackend::new(stdout);
         let mut terminal = Terminal::new(backend)?;
         let mut should_quit = false;
@@ -284,16 +284,7 @@ impl App {
                 self.drag_split_index = self.find_split_boundary_index(mouse.column, mouse.row);
                 false
             }
-            MouseEventKind::Down(MouseButton::Right) => {
-                self.drag_split_index = None;
-                if let Some(pane_id) =
-                    pane_id_at_position(&self.layout, self.last_area, mouse.column, mouse.row)
-                {
-                    self.state.focused = pane_id;
-                    self.open_context_menu(pane_id, mouse.column, mouse.row);
-                }
-                false
-            }
+            MouseEventKind::Down(MouseButton::Right) => false,
             MouseEventKind::Drag(MouseButton::Left) => {
                 if let Some(split_index) = self.drag_split_index {
                     self.resize_split_at(split_index, mouse.column, mouse.row);
@@ -736,7 +727,7 @@ impl App {
             "Alt+Shift+? : toggle this help",
             "Alt+Shift+Q : quit app",
             "Tree pane: j/k move selection, Enter opens",
-            "Mouse: drag-resize is always enabled",
+            "Mouse: right-click uses terminal/system context menu",
             "Reference: docs/neovim-shortcuts-reference.md",
         ];
         frame.render_widget(Paragraph::new(lines.join("\n")), inner);

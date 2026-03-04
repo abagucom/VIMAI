@@ -37,6 +37,10 @@ When pane command is `tree` (left pane default):
 - `Enter` opens selected item
 - Opening a file runs `nvim -p <file>` in the same pane
 
+## Mouse context menu
+
+- Right-click uses your terminal/system-provided context menu.
+
 ## Rule
 
 Any new app shortcut must be checked against this file before implementation.
