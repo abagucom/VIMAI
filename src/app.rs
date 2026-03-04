@@ -737,7 +737,7 @@ impl App {
             "Alt+Shift+? : toggle this help",
             "Alt+Shift+Q : quit app",
             "Tree pane: j/k move selection, Esc goes up one folder",
-            "Tree pane: Enter opens file in P2 (nvim)",
+            "Tree pane: Enter/click toggles folder or opens file in P2",
             "Mouse: native terminal selection/context menu",
             "Reference: docs/neovim-shortcuts-reference.md",
         ];
@@ -957,7 +957,13 @@ fn append_explorer_entries(
         let is_dir = item.is_dir;
         entries.push(ExplorerEntry { item, depth });
         if is_dir && expanded.contains(&next_root) {
-            append_explorer_entries(&next_root, depth.saturating_add(1), max_items, expanded, entries);
+            append_explorer_entries(
+                &next_root,
+                depth.saturating_add(1),
+                max_items,
+                expanded,
+                entries,
+            );
         }
     }
 }
@@ -979,8 +985,15 @@ fn build_explorer_lines(
         let marker = if index == selected { ">" } else { " " };
         let indent = "  ".repeat(entry.depth);
         if item.is_dir {
-            let expand_marker = if expanded.contains(&item.path) { "[-]" } else { "[+]" };
-            lines.push(format!("{marker} {indent}[D]{expand_marker} {}/", item.name));
+            let expand_marker = if expanded.contains(&item.path) {
+                "[-]"
+            } else {
+                "[+]"
+            };
+            lines.push(format!(
+                "{marker} {indent}[D]{expand_marker} {}/",
+                item.name
+            ));
         } else {
             lines.push(format!("{marker} {indent}[F] {}", item.name));
         }
@@ -1624,11 +1637,27 @@ mod tests {
         let layout = default_layout_tree();
         let area = Rect::new(0, 0, 120, 40);
         assert_eq!(
-            explorer_selection_at_position(&layout, area, &root, MAX_EXPLORER_ITEMS, &BTreeSet::new(), 2, 1),
+            explorer_selection_at_position(
+                &layout,
+                area,
+                &root,
+                MAX_EXPLORER_ITEMS,
+                &BTreeSet::new(),
+                2,
+                1
+            ),
             None
         );
         assert_eq!(
-            explorer_selection_at_position(&layout, area, &root, MAX_EXPLORER_ITEMS, &BTreeSet::new(), 2, 2),
+            explorer_selection_at_position(
+                &layout,
+                area,
+                &root,
+                MAX_EXPLORER_ITEMS,
+                &BTreeSet::new(),
+                2,
+                2
+            ),
             Some(0)
         );
 
