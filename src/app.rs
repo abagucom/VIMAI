@@ -284,6 +284,16 @@ impl App {
                 self.drag_split_index = self.find_split_boundary_index(mouse.column, mouse.row);
                 false
             }
+            MouseEventKind::Down(MouseButton::Right) => {
+                self.drag_split_index = None;
+                if let Some(pane_id) =
+                    pane_id_at_position(&self.layout, self.last_area, mouse.column, mouse.row)
+                {
+                    self.state.focused = pane_id;
+                    self.open_context_menu(pane_id, mouse.column, mouse.row);
+                }
+                false
+            }
             MouseEventKind::Drag(MouseButton::Left) => {
                 if let Some(split_index) = self.drag_split_index {
                     self.resize_split_at(split_index, mouse.column, mouse.row);
@@ -1103,6 +1113,14 @@ mod tests {
         let layout = default_layout_tree();
         let area = Rect::new(0, 0, 120, 40);
         assert_eq!(pane_id_at_position(&layout, area, 10, 39), None);
+    }
+
+    #[test]
+    fn pane_id_at_position_supports_right_click_targeting() {
+        let layout = default_layout_tree();
+        let area = Rect::new(0, 0, 120, 40);
+        let right_pane = pane_id_at_position(&layout, area, 90, 8);
+        assert_eq!(right_pane, Some(2));
     }
 
     #[test]
