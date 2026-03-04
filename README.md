@@ -90,12 +90,11 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 	- `Alt+Shift+W` close focused pane (except last pane)
 	- `Alt+Shift+M` open pane actions menu
 	- `Alt+Shift+R` reset layout to default 3-pane structure
-	- `Alt+Shift+D` toggle drag-resize mode
 	- `Alt+Shift+?` toggle shortcuts help overlay
 	- `Alt+Shift+Q` quit app
 - Shortcut policy is documented in [docs/neovim-shortcuts-reference.md](docs/neovim-shortcuts-reference.md) and avoids default Neovim keyspace collisions.
 	- terminal-native text selection, cut/copy/paste context options, and right-click behavior (like normal terminal apps)
-	- use `Alt+Shift+D` only when you need mouse drag-resize (it temporarily captures mouse)
+	- drag-resize is always enabled
 	- `j` / `k` move selection up/down
 	- `Enter` opens selected directory/file
 	- clicking a file/folder opens it

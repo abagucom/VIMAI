@@ -26,7 +26,6 @@ Use **Alt+Shift** combinations for app-level actions:
 - `Alt+Shift+W` close focused pane
 - `Alt+Shift+M` open pane actions menu
 - `Alt+Shift+R` reset layout
-- `Alt+Shift+D` toggle drag-resize mode
 - `Alt+Shift+?` shortcuts help overlay
 - `Alt+Shift+Q` quit app
 
