@@ -24,6 +24,14 @@ pub enum LayoutNode {
     },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SplitBoundary {
+    pub index: usize,
+    pub direction: SplitDirection,
+    pub area: Rect,
+    pub container: Rect,
+}
+
 pub fn clamp_ratio(value: f32) -> f32 {
     value.clamp(MIN_RATIO, MAX_RATIO)
 }
@@ -112,6 +120,94 @@ pub fn compute_layout_rects(node: &LayoutNode, area: Rect, output: &mut Vec<(u32
     }
 }
 
+pub fn collect_split_boundaries(node: &LayoutNode, area: Rect, output: &mut Vec<SplitBoundary>) {
+    let mut index = 0usize;
+    collect_split_boundaries_inner(node, area, output, &mut index);
+}
+
+pub fn set_split_ratio_by_index(node: &mut LayoutNode, target_index: usize, ratio: f32) -> bool {
+    let mut index = 0usize;
+    set_split_ratio_inner(node, target_index, clamp_ratio(ratio), &mut index)
+}
+
+fn collect_split_boundaries_inner(
+    node: &LayoutNode,
+    area: Rect,
+    output: &mut Vec<SplitBoundary>,
+    index: &mut usize,
+) {
+    match node {
+        LayoutNode::Leaf { .. } => {}
+        LayoutNode::Split {
+            direction,
+            ratio,
+            first,
+            second,
+        } => {
+            let current_index = *index;
+            *index = index.saturating_add(1);
+            match direction {
+                SplitDirection::Vertical => {
+                    let left_width = ((area.width as f32) * clamp_ratio(*ratio)).round() as u16;
+                    let right_width = area.width.saturating_sub(left_width);
+                    let split_x = area.x.saturating_add(left_width);
+                    output.push(SplitBoundary {
+                        index: current_index,
+                        direction: *direction,
+                        area: Rect::new(split_x.saturating_sub(1), area.y, 3, area.height),
+                        container: area,
+                    });
+                    let left = Rect::new(area.x, area.y, left_width, area.height);
+                    let right = Rect::new(area.x + left_width, area.y, right_width, area.height);
+                    collect_split_boundaries_inner(first, left, output, index);
+                    collect_split_boundaries_inner(second, right, output, index);
+                }
+                SplitDirection::Horizontal => {
+                    let top_height = ((area.height as f32) * clamp_ratio(*ratio)).round() as u16;
+                    let bottom_height = area.height.saturating_sub(top_height);
+                    let split_y = area.y.saturating_add(top_height);
+                    output.push(SplitBoundary {
+                        index: current_index,
+                        direction: *direction,
+                        area: Rect::new(area.x, split_y.saturating_sub(1), area.width, 3),
+                        container: area,
+                    });
+                    let top = Rect::new(area.x, area.y, area.width, top_height);
+                    let bottom = Rect::new(area.x, area.y + top_height, area.width, bottom_height);
+                    collect_split_boundaries_inner(first, top, output, index);
+                    collect_split_boundaries_inner(second, bottom, output, index);
+                }
+            }
+        }
+    }
+}
+
+fn set_split_ratio_inner(
+    node: &mut LayoutNode,
+    target_index: usize,
+    ratio: f32,
+    index: &mut usize,
+) -> bool {
+    match node {
+        LayoutNode::Leaf { .. } => false,
+        LayoutNode::Split {
+            first,
+            second,
+            ratio: current_ratio,
+            ..
+        } => {
+            let current_index = *index;
+            *index = index.saturating_add(1);
+            if current_index == target_index {
+                *current_ratio = ratio;
+                return true;
+            }
+            set_split_ratio_inner(first, target_index, ratio, index)
+                || set_split_ratio_inner(second, target_index, ratio, index)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -158,5 +254,37 @@ mod tests {
         let removed = remove_leaf(&mut root, 2);
         assert!(removed);
         assert!(matches!(root, LayoutNode::Leaf { pane_id: 1 }));
+    }
+
+    #[test]
+    fn set_split_ratio_by_index_updates_target_split() {
+        let mut root = LayoutNode::Split {
+            direction: SplitDirection::Vertical,
+            ratio: 0.5,
+            first: Box::new(LayoutNode::Leaf { pane_id: 1 }),
+            second: Box::new(LayoutNode::Leaf { pane_id: 2 }),
+        };
+        let changed = set_split_ratio_by_index(&mut root, 0, 0.7);
+        assert!(changed);
+        match root {
+            LayoutNode::Split { ratio, .. } => assert_eq!(ratio, 0.7),
+            LayoutNode::Leaf { .. } => panic!("expected split"),
+        }
+    }
+
+    #[test]
+    fn collect_split_boundaries_returns_entries() {
+        let root = LayoutNode::Split {
+            direction: SplitDirection::Vertical,
+            ratio: 0.5,
+            first: Box::new(LayoutNode::Leaf { pane_id: 1 }),
+            second: Box::new(LayoutNode::Leaf { pane_id: 2 }),
+        };
+        let mut boundaries = Vec::new();
+        collect_split_boundaries(&root, Rect::new(0, 0, 100, 20), &mut boundaries);
+        assert_eq!(boundaries.len(), 1);
+        assert_eq!(boundaries[0].index, 0);
+        assert_eq!(boundaries[0].direction, SplitDirection::Vertical);
+        assert_eq!(boundaries[0].container, Rect::new(0, 0, 100, 20));
     }
 }

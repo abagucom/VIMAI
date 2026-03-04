@@ -64,6 +64,8 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 - Launch app and confirm default 3-pane starting geometry + status bar:
 	- `cargo run`
 - Split focused panes repeatedly (`F3`/`F4`) and confirm each split creates a new visible pane.
+- Press `F1` and confirm shortcuts overlay appears/closes.
+- Drag any split boundary with mouse and confirm panes resize live.
 - Right-click a pane and verify context actions (`split horizontal`, `split vertical`, `close pane`, `close app`).
 - Confirm pane titles show pane number and command prefix (example: `P7 nvim`).
 - Restart app and confirm focused pane, layout tree, compact mode, and explorer root persist.
@@ -80,6 +82,7 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 - Default startup layout: left 1/3, right side split top 2/3 + bottom 1/3
 - Unlimited visible panes via recursive splitting (no fixed pane count)
 - Keyboard controls:
+	- `F1` toggles shortcuts help overlay
 	- `F2` cycles focused pane
 	- `F3` split focused pane horizontally
 	- `F4` split focused pane vertically
@@ -101,6 +104,7 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 - Shortcuts are function-key based to avoid collisions with default Vim keybindings.
 - Mouse controls:
 	- left-click focuses a pane
+	- left-click and drag split boundaries to resize panes
 	- right-click opens pane actions menu
 - Pane title format: `P<id> <cmd-prefix> | cmd:<last-command>`
 - Layout tree, focused pane, compact mode, and explorer root persist between runs in `.vimai-state.json`

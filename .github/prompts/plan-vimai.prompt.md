@@ -4,14 +4,14 @@ You want Linux-first, terminal-native behavior with VS Code-like pane convention
 
 **Steps**
 1. Initialize terminal-first app shell in Rust as a CLI executable (no Electron/Angular/browser runtime), keeping startup simple and adding optional `start.sh` wiring only for one-command startup.
-2. Build dynamic recursive layout engine: default starts as left 1/3 + right (top 2/3, bottom 1/3), then supports unlimited visible pane splits (horizontal/vertical) from any focused pane.
+2. Build dynamic recursive layout engine: default starts as left 1/3 + right (top 2/3, bottom 1/3), then supports unlimited visible pane splits (horizontal/vertical) from any focused pane, plus mouse drag resizing on any active split boundary.
 3. Integrate terminal runtime: one PTY per pane via Rust PTY backend, terminal widget rendering per pane, default startup commands (`tree`, `nvim`, shell), and free command input in every pane.
 4. Add pane title/context actions via terminal-native right-click menu and keyboard fallback: split horizontal, split vertical, close pane, close app, and focus management after split/close.
 5. Add left explorer pane actions in TUI: set working root (path selector/input), create file/create folder, and refresh behavior so users can create items in any selected directory.
 6. Add command visibility controls: show current running command in pane header/status and pane identity (`P<number> <cmd-prefix>`), plus compact mode toggle.
 7. Add persistence: save/restore layout tree, focused pane id, explorer root, compact mode, and next pane id across restarts.
 8. Add reset-layout action with dedicated shortcut and command (`F10` / `!reset`): restore default layout and persist reset state.
-9. Enforce keyboard policy: app-level shortcuts must not collide with default Vim shortcuts; prefer function keys and non-text-key combos.
+9. Enforce keyboard policy: app-level shortcuts must not collide with default Vim shortcuts; prefer function keys and non-text-key combos. Add an on-demand shortcuts help overlay (`F1`) to keep discoverability high without using Vim keys.
 10. Package Linux CLI/TUI build and update docs in [README.md](../../README.md): prerequisites, run flow, terminal compatibility, and mouse-mode requirements.
 11. Add tests for dynamic layout tree operations (split/remove/rect mapping), pane-id progression, command prefix naming, and reset behavior.
 
@@ -20,6 +20,8 @@ You want Linux-first, terminal-native behavior with VS Code-like pane convention
 - Split repeatedly from any pane and confirm each split creates a new visible pane.
 - Verify titles use pane number + command prefix (`P<number> <cmd-prefix>`).
 - Confirm function-key shortcuts work (`F2/F3/F4/F5/F6/F7/F8/F9/F10/F12`) and do not conflict with default Vim motions/operators.
+- Confirm `F1` opens/closes shortcuts help overlay.
+- Drag any split boundary with mouse and confirm live pane resize + PTY reflow.
 - Use reset layout (`F10` and `!reset`) and confirm default geometry restores and persists after restart.
 - Restart app and confirm dynamic layout tree/focused pane/compact mode/explorer root restore correctly.
 - Run Linux packaging smoke test and verify PTY execution works after install.
@@ -34,3 +36,4 @@ You want Linux-first, terminal-native behavior with VS Code-like pane convention
 - Added pane identity naming in headers (`P<number> <cmd-prefix>`).
 - Added reset layout command/shortcut (`!reset` / `F10`).
 - Moved app shortcuts to function keys to avoid Vim default shortcut collisions.
+- Added dynamic split-boundary mouse drag resize support and shortcuts help overlay (`F1`).

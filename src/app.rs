@@ -20,19 +20,20 @@ use portable_pty::{CommandBuilder, NativePtySystem, PtySize, PtySystem};
 use ratatui::{
     prelude::*,
     widgets::Wrap,
-    widgets::{Block, Borders, Paragraph},
+    widgets::{Block, Borders, Clear, Paragraph},
 };
 
 use crate::{
     layout::{
-        collect_leaf_ids, compute_layout_rects, remove_leaf, split_leaf, LayoutNode, SplitDirection,
+        collect_leaf_ids, collect_split_boundaries, compute_layout_rects, remove_leaf,
+        set_split_ratio_by_index, split_leaf, LayoutNode, SplitBoundary, SplitDirection,
     },
     state::{AppState, PaneId, PersistedState, STATE_FILE_NAME, STATUS_HEIGHT},
 };
 
 pub const POLL_TIMEOUT_MS: u64 = 100;
 pub const STATUS_TEXT: &str =
-    "F2 focus | F3 split-h | F4 split-v | F5 interrupt | F6 close pane | F7 menu | F8 compact | F9 command | F10 reset | F12 quit | right-click menu";
+    "F1 help | F2 focus | F3 split-h | F4 split-v | F5 interrupt | F6 close pane | F7 menu | F8 compact | F9 command | F10 reset | F12 quit | drag resize";
 pub const DEFAULT_LEFT_COMMAND: &str = "tree";
 pub const DEFAULT_RIGHT_TOP_COMMAND: &str = "nvim";
 pub const DEFAULT_RIGHT_BOTTOM_COMMAND: &str = "";
@@ -45,6 +46,14 @@ pub const MIN_PTY_ROWS: u16 = 5;
 pub const CONTEXT_MENU_WIDTH: u16 = 26;
 pub const COMMAND_NAME_LEN: usize = 4;
 pub const COMPACT_MAX_VISIBLE_LINES: usize = 8;
+pub const HELP_POPUP_WIDTH: u16 = 72;
+pub const HELP_POPUP_HEIGHT: u16 = 14;
+
+struct ResizeDrag {
+    split_index: usize,
+    direction: SplitDirection,
+    container: Rect,
+}
 
 pub struct App {
     pub state: AppState,
@@ -58,6 +67,8 @@ pub struct App {
     is_command_mode: bool,
     last_area: Rect,
     status_message: String,
+    drag_resize: Option<ResizeDrag>,
+    show_shortcuts_help: bool,
     context_menu: Option<ContextMenu>,
 }
 
@@ -132,6 +143,8 @@ impl App {
             is_command_mode: false,
             last_area: Rect::new(0, 0, 0, 0),
             status_message: "ready".to_string(),
+            drag_resize: None,
+            show_shortcuts_help: false,
             context_menu: None,
         })
     }
@@ -181,6 +194,12 @@ impl App {
                 false
             }
             Event::Key(key) if key.kind == KeyEventKind::Press => {
+                if self.show_shortcuts_help {
+                    if matches!(key.code, KeyCode::Esc | KeyCode::F(1)) {
+                        self.show_shortcuts_help = false;
+                    }
+                    return false;
+                }
                 if self.context_menu.is_some() {
                     return self.handle_context_menu_key(key.code);
                 }
@@ -195,6 +214,10 @@ impl App {
 
     fn handle_normal_key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
         match code {
+            KeyCode::F(1) => {
+                self.show_shortcuts_help = !self.show_shortcuts_help;
+                false
+            }
             KeyCode::F(12) => true,
             KeyCode::F(2) => {
                 self.cycle_focus();
@@ -254,9 +277,44 @@ impl App {
     fn handle_mouse_event(&mut self, mouse_event: MouseEvent) {
         match mouse_event.kind {
             MouseEventKind::Down(MouseButton::Left) => {
+                if let Some(boundary) = self.split_boundary_at(mouse_event.column, mouse_event.row)
+                {
+                    self.drag_resize = Some(ResizeDrag {
+                        split_index: boundary.index,
+                        direction: boundary.direction,
+                        container: boundary.container,
+                    });
+                    return;
+                }
                 if let Some(pane_id) = self.pane_at(mouse_event.column, mouse_event.row) {
                     self.state.focused = pane_id;
                 }
+            }
+            MouseEventKind::Drag(MouseButton::Left) => {
+                if let Some(drag) = &self.drag_resize {
+                    let ratio = match drag.direction {
+                        SplitDirection::Vertical => {
+                            if drag.container.width == 0 {
+                                return;
+                            }
+                            (mouse_event.column.saturating_sub(drag.container.x) as f32)
+                                / (drag.container.width as f32)
+                        }
+                        SplitDirection::Horizontal => {
+                            if drag.container.height == 0 {
+                                return;
+                            }
+                            (mouse_event.row.saturating_sub(drag.container.y) as f32)
+                                / (drag.container.height as f32)
+                        }
+                    };
+                    if set_split_ratio_by_index(&mut self.layout, drag.split_index, ratio) {
+                        let _ = self.resize_pty_sessions();
+                    }
+                }
+            }
+            MouseEventKind::Up(MouseButton::Left) => {
+                self.drag_resize = None;
             }
             MouseEventKind::Down(MouseButton::Right) => {
                 if let Some(pane_id) = self.pane_at(mouse_event.column, mouse_event.row) {
@@ -457,6 +515,14 @@ impl App {
             .map(|(pane_id, _)| pane_id)
     }
 
+    fn split_boundary_at(&self, column: u16, row: u16) -> Option<SplitBoundary> {
+        let mut boundaries = Vec::new();
+        collect_split_boundaries(&self.layout, content_area(self.last_area), &mut boundaries);
+        boundaries
+            .into_iter()
+            .find(|boundary| point_in_rect(boundary.area, column, row))
+    }
+
     fn open_context_menu(&mut self, pane_id: PaneId, anchor_x: u16, anchor_y: u16) {
         let actions = pane_actions();
         let height = actions.len() as u16 + 2;
@@ -581,6 +647,7 @@ impl App {
 
         self.render_status(frame);
         self.render_context_menu(frame);
+        self.render_shortcuts_help(frame);
     }
 
     fn render_pane(
@@ -680,6 +747,35 @@ impl App {
         frame.render_widget(Paragraph::new(lines.join("\n")), inner);
     }
 
+    fn render_shortcuts_help(&self, frame: &mut Frame<'_>) {
+        if !self.show_shortcuts_help {
+            return;
+        }
+        let area = centered_rect(HELP_POPUP_WIDTH, HELP_POPUP_HEIGHT, frame.area());
+        let block = Block::default()
+            .title("Shortcuts")
+            .borders(Borders::ALL)
+            .border_style(Style::default().fg(Color::Yellow));
+        let inner = block.inner(area);
+        frame.render_widget(Clear, area);
+        frame.render_widget(block, area);
+        let lines = [
+            "F1 help (toggle)",
+            "F2 focus next pane",
+            "F3 split horizontal",
+            "F4 split vertical",
+            "F5 send Ctrl+C",
+            "F6 close focused pane",
+            "F7 open pane menu",
+            "F8 compact mode",
+            "F9 command mode",
+            "F10 reset layout",
+            "F12 quit",
+            "Mouse: left click focus, drag split boundary resize, right click menu",
+        ];
+        frame.render_widget(Paragraph::new(lines.join("\n")), inner);
+    }
+
     fn send_ctrl_c(&mut self, pane_id: PaneId) -> Result<()> {
         let Some(session) = self.panes.get_mut(&pane_id) else {
             return Ok(());
@@ -743,6 +839,14 @@ fn content_area(area: Rect) -> Rect {
         area.width,
         area.height.saturating_sub(status_height),
     )
+}
+
+fn centered_rect(width: u16, height: u16, area: Rect) -> Rect {
+    let popup_width = width.min(area.width.saturating_sub(2));
+    let popup_height = height.min(area.height.saturating_sub(2));
+    let x = area.x + area.width.saturating_sub(popup_width) / 2;
+    let y = area.y + area.height.saturating_sub(popup_height) / 2;
+    Rect::new(x, y, popup_width, popup_height)
 }
 
 fn point_in_rect(rect: Rect, column: u16, row: u16) -> bool {
