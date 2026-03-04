@@ -82,17 +82,18 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 - Default startup layout: left 1/3, right side split top 2/3 + bottom 1/3
 - Unlimited visible panes via recursive splitting (no fixed pane count)
 - Keyboard controls:
-	- `F1` toggles shortcuts help overlay
-	- `F2` cycles focused pane
-	- `F3` split focused pane horizontally
-	- `F4` split focused pane vertically
-	- `F5` sends interrupt to focused pane
-	- `F6` closes focused pane (except last pane)
-	- `F7` opens pane actions menu for focused pane
-	- `F8` toggles compact mode
-	- `F9` enters command mode for focused pane (`Enter` runs, `Esc` cancels)
-	- `F10` resets layout to default 3-pane structure
-	- `F12` quits app
+	- `Ctrl+Shift+P` toggles shortcuts help overlay (and command-entry workflow)
+	- `Ctrl+PageDown` cycles focus to next pane
+	- `Ctrl+PageUp` cycles focus to previous pane
+	- `Ctrl+\` splits focused pane vertically
+	- `Ctrl+Shift+5` splits focused pane horizontally
+	- `Ctrl+Shift+W` closes focused pane (except last pane)
+	- `Ctrl+Alt+I` sends interrupt to focused pane
+	- `Ctrl+Alt+M` opens pane actions menu for focused pane
+	- `Ctrl+Alt+Z` toggles compact mode
+	- `Ctrl+Alt+R` resets layout to default 3-pane structure
+	- `Ctrl+Alt+Q` quits app
+	- Function keys remain as fallback (`F2/F3/F4/F5/F6/F7/F8/F9/F10/F12`)
 	- App commands use `!` prefix in command mode:
 		- `!help`
 		- `!split-h`
@@ -101,7 +102,7 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 		- `!compact`
 		- `!reset`
 		- `!quit`
-- Shortcuts are function-key based to avoid collisions with default Vim keybindings.
+- Shortcuts are VS Code-like and avoid common default Neovim key collisions; function-key fallback is retained for compatibility.
 - Mouse controls:
 	- left-click focuses a pane
 	- left-click and drag split boundaries to resize panes

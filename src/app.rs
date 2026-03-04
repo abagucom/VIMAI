@@ -33,7 +33,7 @@ use crate::{
 
 pub const POLL_TIMEOUT_MS: u64 = 100;
 pub const STATUS_TEXT: &str =
-    "F1 help | F2 focus | F3 split-h | F4 split-v | F5 interrupt | F6 close pane | F7 menu | F8 compact | F9 command | F10 reset | F12 quit | drag resize";
+    "Ctrl+Shift+P command | Ctrl+PgDn/PgUp focus next/prev | Ctrl+\\ split-v | Ctrl+Shift+5 split-h | Ctrl+Shift+W close pane | Ctrl+Alt+Z compact | Ctrl+Alt+R reset | Ctrl+Alt+M menu | Ctrl+Alt+Q quit | drag resize";
 pub const DEFAULT_LEFT_COMMAND: &str = "tree";
 pub const DEFAULT_RIGHT_TOP_COMMAND: &str = "nvim";
 pub const DEFAULT_RIGHT_BOTTOM_COMMAND: &str = "";
@@ -195,7 +195,8 @@ impl App {
             }
             Event::Key(key) if key.kind == KeyEventKind::Press => {
                 if self.show_shortcuts_help {
-                    if matches!(key.code, KeyCode::Esc | KeyCode::F(1)) {
+                    if matches!(key.code, KeyCode::Esc) || is_ctrl_shift_p(key.code, key.modifiers)
+                    {
                         self.show_shortcuts_help = false;
                     }
                     return false;
@@ -213,11 +214,62 @@ impl App {
     }
 
     fn handle_normal_key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
-        match code {
-            KeyCode::F(1) => {
-                self.show_shortcuts_help = !self.show_shortcuts_help;
-                false
+        if is_ctrl_shift_p(code, modifiers) {
+            self.show_shortcuts_help = !self.show_shortcuts_help;
+            return false;
+        }
+        if modifiers == KeyModifiers::CONTROL && matches!(code, KeyCode::PageDown) {
+            self.cycle_focus();
+            return false;
+        }
+        if modifiers == KeyModifiers::CONTROL && matches!(code, KeyCode::PageUp) {
+            self.cycle_focus_previous();
+            return false;
+        }
+        if modifiers == KeyModifiers::CONTROL && matches!(code, KeyCode::Char('\\')) {
+            self.split_focused(SplitDirection::Vertical);
+            return false;
+        }
+        if is_ctrl_shift_5(code, modifiers) {
+            self.split_focused(SplitDirection::Horizontal);
+            return false;
+        }
+        if is_ctrl_shift_w(code, modifiers) {
+            self.close_focused_pane();
+            return false;
+        }
+        if is_ctrl_alt_char(code, modifiers, 'z') {
+            self.state.toggle_compact_mode();
+            self.status_message = if self.state.compact_mode {
+                "compact mode enabled".to_string()
+            } else {
+                "compact mode disabled".to_string()
+            };
+            return false;
+        }
+        if is_ctrl_alt_char(code, modifiers, 'r') {
+            if let Err(error) = self.reset_layout() {
+                self.status_message = format!("reset failed: {error}");
             }
+            return false;
+        }
+        if is_ctrl_alt_char(code, modifiers, 'm') {
+            self.open_context_menu(
+                self.state.focused,
+                self.last_area.x + 1,
+                self.last_area.y + 1,
+            );
+            return false;
+        }
+        if is_ctrl_alt_char(code, modifiers, 'q') {
+            return true;
+        }
+        if is_ctrl_alt_char(code, modifiers, 'i') {
+            let _ = self.send_ctrl_c(self.state.focused);
+            return false;
+        }
+
+        match code {
             KeyCode::F(12) => true,
             KeyCode::F(2) => {
                 self.cycle_focus();
@@ -505,6 +557,20 @@ impl App {
         self.state.focused = ids[next_index];
     }
 
+    fn cycle_focus_previous(&mut self) {
+        let mut ids = Vec::new();
+        collect_leaf_ids(&self.layout, &mut ids);
+        if ids.is_empty() {
+            return;
+        }
+        let current_index = ids
+            .iter()
+            .position(|pane_id| *pane_id == self.state.focused)
+            .unwrap_or(0);
+        let previous_index = (current_index + ids.len() - 1) % ids.len();
+        self.state.focused = ids[previous_index];
+    }
+
     fn pane_at(&self, column: u16, row: u16) -> Option<PaneId> {
         let content = content_area(self.last_area);
         let mut rects = Vec::new();
@@ -760,18 +826,19 @@ impl App {
         frame.render_widget(Clear, area);
         frame.render_widget(block, area);
         let lines = [
-            "F1 help (toggle)",
-            "F2 focus next pane",
-            "F3 split horizontal",
-            "F4 split vertical",
-            "F5 send Ctrl+C",
-            "F6 close focused pane",
-            "F7 open pane menu",
-            "F8 compact mode",
-            "F9 command mode",
-            "F10 reset layout",
-            "F12 quit",
+            "Ctrl+Shift+P : shortcuts help / command entry",
+            "Ctrl+PageDown : focus next pane",
+            "Ctrl+PageUp : focus previous pane",
+            "Ctrl+\\ : split vertically",
+            "Ctrl+Shift+5 : split horizontally",
+            "Ctrl+Shift+W : close focused pane",
+            "Ctrl+Alt+I : send Ctrl+C to focused pane",
+            "Ctrl+Alt+M : open pane actions menu",
+            "Ctrl+Alt+Z : compact mode",
+            "Ctrl+Alt+R : reset layout",
+            "Ctrl+Alt+Q : quit app",
             "Mouse: left click focus, drag split boundary resize, right click menu",
+            "Fallbacks: F2/F3/F4/F5/F6/F7/F8/F9/F10/F12",
         ];
         frame.render_widget(Paragraph::new(lines.join("\n")), inner);
     }
@@ -871,6 +938,34 @@ fn command_preview(command: &str) -> String {
         .filter(|value| !value.is_empty())
         .unwrap_or("idle");
     first.chars().take(COMMAND_NAME_LEN).collect::<String>()
+}
+
+fn is_ctrl_shift_p(code: KeyCode, modifiers: KeyModifiers) -> bool {
+    matches!(code, KeyCode::Char('P') | KeyCode::Char('p'))
+        && modifiers.contains(KeyModifiers::CONTROL)
+        && modifiers.contains(KeyModifiers::SHIFT)
+}
+
+fn is_ctrl_shift_5(code: KeyCode, modifiers: KeyModifiers) -> bool {
+    (matches!(code, KeyCode::Char('5') | KeyCode::Char('%')))
+        && modifiers.contains(KeyModifiers::CONTROL)
+        && modifiers.contains(KeyModifiers::SHIFT)
+}
+
+fn is_ctrl_shift_w(code: KeyCode, modifiers: KeyModifiers) -> bool {
+    matches!(code, KeyCode::Char('W') | KeyCode::Char('w'))
+        && modifiers.contains(KeyModifiers::CONTROL)
+        && modifiers.contains(KeyModifiers::SHIFT)
+}
+
+fn is_ctrl_alt_char(code: KeyCode, modifiers: KeyModifiers, character: char) -> bool {
+    if !modifiers.contains(KeyModifiers::CONTROL) || !modifiers.contains(KeyModifiers::ALT) {
+        return false;
+    }
+    match code {
+        KeyCode::Char(input) => input.eq_ignore_ascii_case(&character),
+        _ => false,
+    }
 }
 
 fn resolve_shell() -> String {

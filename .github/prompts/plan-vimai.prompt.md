@@ -11,7 +11,7 @@ You want Linux-first, terminal-native behavior with VS Code-like pane convention
 6. Add command visibility controls: show current running command in pane header/status and pane identity (`P<number> <cmd-prefix>`), plus compact mode toggle.
 7. Add persistence: save/restore layout tree, focused pane id, explorer root, compact mode, and next pane id across restarts.
 8. Add reset-layout action with dedicated shortcut and command (`F10` / `!reset`): restore default layout and persist reset state.
-9. Enforce keyboard policy: app-level shortcuts must not collide with default Vim shortcuts; prefer function keys and non-text-key combos. Add an on-demand shortcuts help overlay (`F1`) to keep discoverability high without using Vim keys.
+9. Enforce keyboard policy: app-level shortcuts must not collide with default Vim shortcuts; prefer VS Code-like shortcuts where feasible (e.g., `Ctrl+Shift+P`, `Ctrl+PgDn`, `Ctrl+PgUp`, `Ctrl+\\`, `Ctrl+Shift+5`, `Ctrl+Shift+W`) and use safe alternates (`Ctrl+Alt+...`) for non-VSCode actions. Keep fallback keys only for compatibility.
 10. Package Linux CLI/TUI build and update docs in [README.md](../../README.md): prerequisites, run flow, terminal compatibility, and mouse-mode requirements.
 11. Add tests for dynamic layout tree operations (split/remove/rect mapping), pane-id progression, command prefix naming, and reset behavior.
 
@@ -19,8 +19,8 @@ You want Linux-first, terminal-native behavior with VS Code-like pane convention
 - Launch app in a terminal and confirm default 3-pane startup geometry + status bar.
 - Split repeatedly from any pane and confirm each split creates a new visible pane.
 - Verify titles use pane number + command prefix (`P<number> <cmd-prefix>`).
-- Confirm function-key shortcuts work (`F2/F3/F4/F5/F6/F7/F8/F9/F10/F12`) and do not conflict with default Vim motions/operators.
-- Confirm `F1` opens/closes shortcuts help overlay.
+- Confirm VS Code-like shortcuts work (`Ctrl+Shift+P`, `Ctrl+PgDn/PgUp`, `Ctrl+\\`, `Ctrl+Shift+5`, `Ctrl+Shift+W`) and do not conflict with default Vim motions/operators.
+- Confirm `Ctrl+Alt+I/M/Z/R/Q` work for interrupt/menu/compact/reset/quit.
 - Drag any split boundary with mouse and confirm live pane resize + PTY reflow.
 - Use reset layout (`F10` and `!reset`) and confirm default geometry restores and persists after restart.
 - Restart app and confirm dynamic layout tree/focused pane/compact mode/explorer root restore correctly.
@@ -36,4 +36,4 @@ You want Linux-first, terminal-native behavior with VS Code-like pane convention
 - Added pane identity naming in headers (`P<number> <cmd-prefix>`).
 - Added reset layout command/shortcut (`!reset` / `F10`).
 - Moved app shortcuts to function keys to avoid Vim default shortcut collisions.
-- Added dynamic split-boundary mouse drag resize support and shortcuts help overlay (`F1`).
+- Added dynamic split-boundary mouse drag resize support and shortcuts help overlay (invoked via `Ctrl+Shift+P`).
