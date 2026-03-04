@@ -11,7 +11,7 @@ use std::{
 use anyhow::Result;
 use crossterm::{
     event::{
-        self, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+        self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
     },
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
@@ -158,7 +158,7 @@ impl App {
     pub fn run(&mut self) -> Result<()> {
         enable_raw_mode()?;
         let mut stdout = io::stdout();
-        execute!(stdout, EnterAlternateScreen)?;
+        execute!(stdout, EnterAlternateScreen, EnableMouseCapture)?;
         let backend = CrosstermBackend::new(stdout);
         let mut terminal = Terminal::new(backend)?;
         let mut should_quit = false;
@@ -180,7 +180,7 @@ impl App {
         execute!(
             terminal.backend_mut(),
             LeaveAlternateScreen,
-            event::DisableMouseCapture
+            DisableMouseCapture
         )?;
         terminal.show_cursor()?;
         Ok(())
