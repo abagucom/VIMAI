@@ -10,7 +10,9 @@ use std::{
 
 use anyhow::Result;
 use crossterm::{
-    event::{self, Event, KeyCode, KeyEventKind, KeyModifiers},
+    event::{
+        self, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+    },
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };
@@ -23,7 +25,8 @@ use ratatui::{
 
 use crate::{
     layout::{
-        collect_leaf_ids, compute_layout_rects, remove_leaf, split_leaf, LayoutNode, SplitDirection,
+        collect_leaf_ids, collect_split_boundaries, compute_layout_rects, remove_leaf,
+        set_split_ratio_by_index, split_leaf, LayoutNode, SplitDirection,
     },
     state::{AppState, PaneId, PersistedState, STATE_FILE_NAME, STATUS_HEIGHT},
 };
@@ -61,6 +64,7 @@ pub struct App {
     show_shortcuts_help: bool,
     explorer_selected: usize,
     context_menu: Option<ContextMenu>,
+    drag_split_index: Option<usize>,
 }
 
 #[derive(Clone)]
@@ -150,13 +154,14 @@ impl App {
             show_shortcuts_help: false,
             explorer_selected: 0,
             context_menu: None,
+            drag_split_index: None,
         })
     }
 
     pub fn run(&mut self) -> Result<()> {
         enable_raw_mode()?;
         let mut stdout = io::stdout();
-        execute!(stdout, EnterAlternateScreen)?;
+        execute!(stdout, EnterAlternateScreen, event::EnableMouseCapture)?;
         let backend = CrosstermBackend::new(stdout);
         let mut terminal = Terminal::new(backend)?;
         let mut should_quit = false;
@@ -190,7 +195,7 @@ impl App {
                 let _ = self.resize_pty_sessions();
                 false
             }
-            Event::Mouse(_) => false,
+            Event::Mouse(mouse) => self.handle_mouse_event(mouse),
             Event::Key(key) if key.kind == KeyEventKind::Press => {
                 if self.show_shortcuts_help {
                     if matches!(key.code, KeyCode::Esc)
@@ -282,6 +287,68 @@ impl App {
 
         match code {
             _ => false,
+        }
+    }
+
+    fn handle_mouse_event(&mut self, mouse: MouseEvent) -> bool {
+        match mouse.kind {
+            MouseEventKind::Down(MouseButton::Left) => {
+                self.drag_split_index = self.find_split_boundary_index(mouse.column, mouse.row);
+                false
+            }
+            MouseEventKind::Drag(MouseButton::Left) => {
+                if let Some(split_index) = self.drag_split_index {
+                    self.resize_split_at(split_index, mouse.column, mouse.row);
+                }
+                false
+            }
+            MouseEventKind::Up(MouseButton::Left) => {
+                self.drag_split_index = None;
+                false
+            }
+            _ => false,
+        }
+    }
+
+    fn find_split_boundary_index(&self, column: u16, row: u16) -> Option<usize> {
+        if self.last_area.width == 0 || self.last_area.height == 0 {
+            return None;
+        }
+        let mut boundaries = Vec::new();
+        collect_split_boundaries(&self.layout, content_area(self.last_area), &mut boundaries);
+        boundaries
+            .into_iter()
+            .find(|boundary| contains_point(boundary.area, column, row))
+            .map(|boundary| boundary.index)
+    }
+
+    fn resize_split_at(&mut self, split_index: usize, column: u16, row: u16) {
+        if self.last_area.width == 0 || self.last_area.height == 0 {
+            return;
+        }
+        let mut boundaries = Vec::new();
+        collect_split_boundaries(&self.layout, content_area(self.last_area), &mut boundaries);
+        let Some(boundary) = boundaries
+            .into_iter()
+            .find(|value| value.index == split_index)
+        else {
+            return;
+        };
+
+        let ratio = match boundary.direction {
+            SplitDirection::Vertical => {
+                let width = boundary.container.width.max(1) as f32;
+                (column.saturating_sub(boundary.container.x)) as f32 / width
+            }
+            SplitDirection::Horizontal => {
+                let height = boundary.container.height.max(1) as f32;
+                (row.saturating_sub(boundary.container.y)) as f32 / height
+            }
+        };
+
+        if set_split_ratio_by_index(&mut self.layout, split_index, ratio) {
+            self.status_message = "pane resized".to_string();
+            let _ = self.resize_pty_sessions();
         }
     }
 
@@ -809,6 +876,12 @@ fn menu_action_label(action: MenuAction) -> &'static str {
         MenuAction::ClosePane => "Close pane",
         MenuAction::CloseApp => "Close app",
     }
+}
+
+fn contains_point(area: Rect, column: u16, row: u16) -> bool {
+    let max_x = area.x.saturating_add(area.width);
+    let max_y = area.y.saturating_add(area.height);
+    column >= area.x && column < max_x && row >= area.y && row < max_y
 }
 
 fn content_area(area: Rect) -> Rect {
