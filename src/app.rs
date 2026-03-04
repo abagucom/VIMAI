@@ -164,7 +164,7 @@ impl App {
             output_tx,
             output_rx,
             last_area: Rect::new(0, 0, 0, 0),
-            status_message: "ready".to_string(),
+            status_message: String::new(),
             show_shortcuts_help: false,
             explorer_selected: 0,
             explorer_expanded: BTreeSet::new(),
@@ -376,7 +376,7 @@ impl App {
         };
 
         if set_split_ratio_by_index(&mut self.layout, split_index, ratio) {
-            self.status_message = "pane resized".to_string();
+            self.status_message = String::new();
             let _ = self.resize_pty_sessions();
         }
     }
@@ -445,8 +445,7 @@ impl App {
                     && value.eq_ignore_ascii_case(&EXPLORER_CREATE_PREFIX_KEY) =>
             {
                 self.explorer_new_prefix_pending = true;
-                self.status_message =
-                    "new> press d for directory, f for file (Esc cancel)".to_string();
+                self.status_message = String::new();
                 true
             }
             KeyCode::Char('j') => {
@@ -474,13 +473,7 @@ impl App {
         self.explorer_create_mode = Some(mode);
         self.explorer_create_name.clear();
         match self.explorer_create_target_directory() {
-            Ok(target) => {
-                self.status_message = format!(
-                    "new {} in {}",
-                    explorer_create_mode_label(mode),
-                    target.display()
-                );
-            }
+            Ok(_) => self.status_message = String::new(),
             Err(error) => {
                 self.set_pane_error(EXPLORER_PANE_ID, error.to_string());
             }
@@ -491,7 +484,7 @@ impl App {
         self.explorer_new_prefix_pending = false;
         self.explorer_create_mode = None;
         self.explorer_create_name.clear();
-        self.status_message = "creation cancelled".to_string();
+        self.status_message = String::new();
         self.clear_pane_error();
     }
 
@@ -533,11 +526,7 @@ impl App {
                 self.explorer_create_name.clear();
                 self.explorer_new_prefix_pending = false;
                 self.clear_pane_error();
-                self.status_message = format!(
-                    "created {}: {}",
-                    explorer_create_mode_label(mode),
-                    path.display()
-                );
+                self.status_message = String::new();
             }
             Err(error) => {
                 self.set_pane_error(EXPLORER_PANE_ID, error.to_string());
@@ -604,7 +593,7 @@ impl App {
         self.state.explorer_root = parent;
         self.retain_explorer_expanded_in_root();
         self.explorer_selected = 0;
-        self.status_message = format!("opened directory: {}", self.state.explorer_root.display());
+        self.status_message = String::new();
     }
 
     fn open_selected_explorer_item(&mut self) {
@@ -622,11 +611,10 @@ impl App {
         if item.is_dir {
             if self.explorer_expanded.contains(&item.path) {
                 self.explorer_expanded.remove(&item.path);
-                self.status_message = format!("collapsed directory: {}", item.path.display());
             } else {
                 self.explorer_expanded.insert(item.path.clone());
-                self.status_message = format!("expanded directory: {}", item.path.display());
             }
+            self.status_message = String::new();
             return;
         }
         let open_command = build_nvim_open_command(&item.path);
@@ -636,10 +624,7 @@ impl App {
                 return;
             }
             self.state.focused = EXPLORER_OPEN_TARGET_PANE_ID;
-            self.status_message = format!(
-                "opened in P{} nvim tab: {}",
-                EXPLORER_OPEN_TARGET_PANE_ID, item.name
-            );
+            self.status_message = String::new();
             return;
         }
         self.status_message = io::Error::from(io::ErrorKind::NotFound).to_string();
@@ -687,7 +672,7 @@ impl App {
             Ok(session) => {
                 self.panes.insert(new_pane_id, session);
                 self.state.focused = new_pane_id;
-                self.status_message = format!("split created pane {new_pane_id}");
+                self.status_message = String::new();
                 let _ = self.resize_pty_sessions();
             }
             Err(error) => {
@@ -721,7 +706,7 @@ impl App {
         if let Some(next) = remaining.first().copied() {
             self.state.focused = next;
         }
-        self.status_message = format!("pane closed: {target}");
+        self.status_message = String::new();
         let _ = self.resize_pty_sessions();
     }
 
@@ -756,14 +741,14 @@ impl App {
             panes.insert(pane_id, session);
         }
         self.panes = panes;
-        self.status_message = "layout reset to default".to_string();
+        self.status_message = String::new();
         let _ = self.resize_pty_sessions();
         Ok(())
     }
 
     fn resize_focused_pane_width(&mut self, step: f32) {
         if resize_focused_width_in_layout(&mut self.layout, self.state.focused, step) {
-            self.status_message = "pane width resized".to_string();
+            self.status_message = String::new();
             let _ = self.resize_pty_sessions();
         } else {
             self.status_message = io::Error::from(io::ErrorKind::Unsupported).to_string();
