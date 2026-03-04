@@ -33,7 +33,7 @@ use crate::{
 
 pub const POLL_TIMEOUT_MS: u64 = 100;
 pub const STATUS_TEXT: &str =
-    "Alt+Shift+V split-v | Alt+Shift+H split-h | Alt+Shift+N focus-next | Alt+Shift+P focus-prev | Alt+Shift+W close | Alt+Shift+M menu | Alt+Shift+R reset | Alt+Shift+? help | Alt+Shift+Q quit";
+    "Alt+Shift+V split-v | Alt+Shift+H split-h | Alt+Shift+N focus-next | Alt+Shift+P focus-prev | Alt+Shift+W close | Alt+Shift+M menu | Alt+Shift+R reset | Alt+Shift+D drag | Alt+Shift+? help | Alt+Shift+Q quit";
 pub const DEFAULT_LEFT_COMMAND: &str = "tree";
 pub const DEFAULT_RIGHT_TOP_COMMAND: &str = "nvim";
 pub const DEFAULT_RIGHT_BOTTOM_COMMAND: &str = "";
@@ -64,6 +64,7 @@ pub struct App {
     explorer_selected: usize,
     context_menu: Option<ContextMenu>,
     drag_split_index: Option<usize>,
+    mouse_drag_resize_enabled: bool,
 }
 
 #[derive(Clone)]
@@ -152,18 +153,28 @@ impl App {
             explorer_selected: 0,
             context_menu: None,
             drag_split_index: None,
+            mouse_drag_resize_enabled: false,
         })
     }
 
     pub fn run(&mut self) -> Result<()> {
         enable_raw_mode()?;
         let mut stdout = io::stdout();
-        execute!(stdout, EnterAlternateScreen, event::EnableMouseCapture)?;
+        execute!(stdout, EnterAlternateScreen)?;
         let backend = CrosstermBackend::new(stdout);
         let mut terminal = Terminal::new(backend)?;
         let mut should_quit = false;
+        let mut mouse_capture_enabled = false;
 
         while !should_quit {
+            if self.mouse_drag_resize_enabled != mouse_capture_enabled {
+                if self.mouse_drag_resize_enabled {
+                    execute!(terminal.backend_mut(), event::EnableMouseCapture)?;
+                } else {
+                    execute!(terminal.backend_mut(), event::DisableMouseCapture)?;
+                }
+                mouse_capture_enabled = self.mouse_drag_resize_enabled;
+            }
             let size = terminal.size()?;
             self.last_area = Rect::new(0, 0, size.width, size.height);
             self.resize_pty_sessions()?;
@@ -250,6 +261,10 @@ impl App {
             }
             return false;
         }
+        if is_alt_shift_char(code, modifiers, 'd') {
+            self.toggle_drag_resize_mode();
+            return false;
+        }
         if is_alt_shift_char(code, modifiers, 'q') {
             return true;
         }
@@ -278,6 +293,9 @@ impl App {
     }
 
     fn handle_mouse_event(&mut self, mouse: MouseEvent) -> bool {
+        if !self.mouse_drag_resize_enabled {
+            return false;
+        }
         match mouse.kind {
             MouseEventKind::Down(MouseButton::Left) => {
                 self.focus_pane_at_position(mouse.column, mouse.row);
@@ -296,6 +314,16 @@ impl App {
             }
             _ => false,
         }
+    }
+
+    fn toggle_drag_resize_mode(&mut self) {
+        self.mouse_drag_resize_enabled = !self.mouse_drag_resize_enabled;
+        self.drag_split_index = None;
+        self.status_message = if self.mouse_drag_resize_enabled {
+            "drag-resize enabled; terminal selection disabled".to_string()
+        } else {
+            "drag-resize disabled; terminal selection enabled".to_string()
+        };
     }
 
     fn focus_pane_at_position(&mut self, column: u16, row: u16) {
@@ -723,10 +751,11 @@ impl App {
             "Alt+Shift+W : close focused pane",
             "Alt+Shift+M : open pane actions menu",
             "Alt+Shift+R : reset layout",
+            "Alt+Shift+D : toggle drag-resize mode",
             "Alt+Shift+? : toggle this help",
             "Alt+Shift+Q : quit app",
             "Tree pane: j/k move selection, Enter opens",
-            "Mouse: terminal-native select/cut/copy/paste",
+            "Mouse: terminal selection by default",
             "Reference: docs/neovim-shortcuts-reference.md",
         ];
         frame.render_widget(Paragraph::new(lines.join("\n")), inner);
