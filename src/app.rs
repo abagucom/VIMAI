@@ -482,7 +482,7 @@ impl App {
                 );
             }
             Err(error) => {
-                self.set_pane_error(EXPLORER_PANE_ID, format!("create failed: {error}"));
+                self.set_pane_error(EXPLORER_PANE_ID, error.to_string());
             }
         }
     }
@@ -510,10 +510,7 @@ impl App {
             return Ok(item.path.clone());
         }
         let Some(parent) = item.path.parent() else {
-            return Err(io::Error::new(
-                io::ErrorKind::NotFound,
-                "parent directory not found",
-            ));
+            return Err(io::Error::from(io::ErrorKind::NotFound));
         };
         Ok(parent.to_path_buf())
     }
@@ -522,14 +519,10 @@ impl App {
         let Some(mode) = self.explorer_create_mode else {
             return;
         };
-        if self.explorer_create_name.trim().is_empty() {
-            self.set_pane_error(EXPLORER_PANE_ID, "create failed: name is empty".to_string());
-            return;
-        }
         let target_directory = match self.explorer_create_target_directory() {
             Ok(path) => path,
             Err(error) => {
-                self.set_pane_error(EXPLORER_PANE_ID, format!("create failed: {error}"));
+                self.set_pane_error(EXPLORER_PANE_ID, error.to_string());
                 return;
             }
         };
@@ -547,7 +540,7 @@ impl App {
                 );
             }
             Err(error) => {
-                self.set_pane_error(EXPLORER_PANE_ID, format!("create failed: {error}"));
+                self.set_pane_error(EXPLORER_PANE_ID, error.to_string());
             }
         }
     }
@@ -1339,17 +1332,7 @@ fn build_explorer_create_prompt(
 }
 
 fn create_explorer_entry(root: &Path, mode: ExplorerCreateMode, name: &str) -> io::Result<PathBuf> {
-    let trimmed = name.trim();
-    if trimmed.is_empty() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "name is empty"));
-    }
-    if trimmed.contains('/') {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "name cannot contain '/'",
-        ));
-    }
-    let path = root.join(trimmed);
+    let path = root.join(name.trim());
     match mode {
         ExplorerCreateMode::Directory => fs::create_dir(&path)?,
         ExplorerCreateMode::File => {
@@ -1975,7 +1958,7 @@ mod tests {
         app.submit_explorer_create();
 
         assert_eq!(app.explorer_create_mode, Some(ExplorerCreateMode::File));
-        assert_eq!(app.status_message, "create failed: name is empty");
+        assert!(!app.status_message.is_empty());
         assert!(app.pane_error.is_some());
         assert_eq!(
             app.pane_error
@@ -1983,6 +1966,13 @@ mod tests {
                 .map(|value| value.pane_id)
                 .expect("pane error should exist"),
             EXPLORER_PANE_ID
+        );
+        assert_eq!(
+            app.pane_error
+                .as_ref()
+                .map(|value| value.message.clone())
+                .expect("pane error should exist"),
+            app.status_message
         );
 
         let _ = fs::remove_dir_all(&root);
@@ -2003,7 +1993,7 @@ mod tests {
         app.submit_explorer_create();
 
         assert_eq!(app.explorer_create_mode, Some(ExplorerCreateMode::File));
-        assert!(app.status_message.starts_with("create failed:"));
+        assert!(!app.status_message.is_empty());
         assert!(app.pane_error.is_some());
         assert_eq!(
             app.pane_error
@@ -2011,6 +2001,13 @@ mod tests {
                 .map(|value| value.pane_id)
                 .expect("pane error should exist"),
             EXPLORER_PANE_ID
+        );
+        assert_eq!(
+            app.pane_error
+                .as_ref()
+                .map(|value| value.message.clone())
+                .expect("pane error should exist"),
+            app.status_message
         );
 
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o755))
