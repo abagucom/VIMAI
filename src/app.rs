@@ -1434,6 +1434,33 @@ mod tests {
         dir
     }
 
+    fn create_test_app(root: &Path) -> App {
+        let (output_tx, _) = mpsc::channel();
+        let (_, output_rx) = mpsc::channel();
+        let persisted = PersistedState::default();
+        let mut app = App {
+            state: AppState::new(persisted, root),
+            state_path: PathBuf::new(),
+            cwd: root.to_path_buf(),
+            shell: String::new(),
+            layout: default_layout_tree(),
+            panes: BTreeMap::new(),
+            output_tx,
+            output_rx,
+            last_area: Rect::new(0, 0, 100, 40),
+            status_message: String::new(),
+            show_shortcuts_help: false,
+            explorer_selected: 0,
+            explorer_expanded: BTreeSet::new(),
+            explorer_new_prefix_pending: false,
+            explorer_create_mode: None,
+            explorer_create_name: String::new(),
+            drag_split_index: None,
+        };
+        app.state.focused = 1;
+        app
+    }
+
     #[test]
     fn command_preview_uses_first_word() {
         assert_eq!(command_preview("nvim main.rs"), "nvim");
@@ -1567,6 +1594,102 @@ mod tests {
             KeyCode::Char('h'),
             KeyModifiers::ALT
         ));
+    }
+
+    #[test]
+    fn handle_normal_key_alt_shift_focus_shortcuts_cycle_both_directions() {
+        let mut app = create_test_app(Path::new("/"));
+        let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
+
+        app.state.focused = 1;
+        assert!(!app.handle_normal_key(KeyCode::Char('n'), modifiers));
+        assert_eq!(app.state.focused, 2);
+
+        assert!(!app.handle_normal_key(KeyCode::Char('p'), modifiers));
+        assert_eq!(app.state.focused, 1);
+    }
+
+    #[test]
+    fn handle_normal_key_alt_shift_previous_works_during_explorer_create_mode() {
+        let mut app = create_test_app(Path::new("/"));
+        let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
+
+        app.state.focused = 2;
+        app.explorer_create_mode = Some(ExplorerCreateMode::File);
+        app.explorer_create_name = "draft.txt".to_string();
+
+        assert!(!app.handle_normal_key(KeyCode::Char('p'), modifiers));
+        assert_eq!(app.state.focused, 1);
+        assert_eq!(app.explorer_create_mode, Some(ExplorerCreateMode::File));
+    }
+
+    #[test]
+    fn handle_normal_key_alt_shift_help_toggles_and_quit_returns_true() {
+        let mut app = create_test_app(Path::new("/"));
+        let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
+
+        assert!(!app.show_shortcuts_help);
+        assert!(!app.handle_normal_key(KeyCode::Char('?'), modifiers));
+        assert!(app.show_shortcuts_help);
+
+        assert!(!app.handle_normal_key(KeyCode::Char('?'), modifiers));
+        assert!(!app.show_shortcuts_help);
+
+        assert!(app.handle_normal_key(KeyCode::Char('q'), modifiers));
+    }
+
+    #[test]
+    fn handle_normal_key_alt_shift_close_removes_focused_leaf() {
+        let mut app = create_test_app(Path::new("/"));
+        let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
+
+        app.state.focused = 2;
+        assert!(!app.handle_normal_key(KeyCode::Char('w'), modifiers));
+
+        let mut ids = Vec::new();
+        collect_leaf_ids(&app.layout, &mut ids);
+        assert_eq!(ids, vec![1, 3]);
+        assert_eq!(app.state.focused, 1);
+    }
+
+    #[test]
+    fn handle_normal_key_alt_shift_resize_shortcuts_adjust_root_ratio() {
+        let mut app = create_test_app(Path::new("/"));
+        let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
+        app.state.focused = 1;
+
+        let before = match app.layout {
+            LayoutNode::Split { ratio, .. } => ratio,
+            _ => panic!("expected root split"),
+        };
+
+        assert!(!app.handle_normal_key(KeyCode::Char('l'), modifiers));
+        let grown = match app.layout {
+            LayoutNode::Split { ratio, .. } => ratio,
+            _ => panic!("expected root split"),
+        };
+        assert!(grown > before);
+
+        assert!(!app.handle_normal_key(KeyCode::Char('h'), modifiers));
+        let restored = match app.layout {
+            LayoutNode::Split { ratio, .. } => ratio,
+            _ => panic!("expected root split"),
+        };
+        assert!((restored - before).abs() < 0.001);
+    }
+
+    #[test]
+    fn handle_normal_key_alt_shift_split_shortcuts_keep_signal_when_no_pane_exists() {
+        let mut app = create_test_app(Path::new("/"));
+        let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
+        app.panes.clear();
+        app.state.focused = 99;
+
+        assert!(!app.handle_normal_key(KeyCode::Char('v'), modifiers));
+        assert_eq!(app.status_message, "focused pane not found");
+
+        assert!(!app.handle_normal_key(KeyCode::Char('s'), modifiers));
+        assert_eq!(app.status_message, "focused pane not found");
     }
 
     #[test]
