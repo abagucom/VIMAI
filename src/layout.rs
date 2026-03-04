@@ -1,53 +1,114 @@
 use ratatui::layout::Rect;
+use serde::{Deserialize, Serialize};
 
-pub const DEFAULT_LEFT_RATIO: f32 = 1.0 / 3.0;
-pub const DEFAULT_TOP_RATIO: f32 = 2.0 / 3.0;
+pub const DEFAULT_SPLIT_RATIO: f32 = 0.5;
 pub const MIN_RATIO: f32 = 0.15;
 pub const MAX_RATIO: f32 = 0.85;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PaneRects {
-    pub left: Rect,
-    pub right_top: Rect,
-    pub right_bottom: Rect,
-    pub status: Rect,
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SplitDirection {
+    Horizontal,
+    Vertical,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum LayoutNode {
+    Leaf {
+        pane_id: u32,
+    },
+    Split {
+        direction: SplitDirection,
+        ratio: f32,
+        first: Box<LayoutNode>,
+        second: Box<LayoutNode>,
+    },
 }
 
 pub fn clamp_ratio(value: f32) -> f32 {
     value.clamp(MIN_RATIO, MAX_RATIO)
 }
 
-pub fn compute_pane_rects(
-    area: Rect,
-    left_ratio: f32,
-    top_ratio: f32,
-    status_height: u16,
-) -> PaneRects {
-    let status_height_clamped = status_height.min(area.height.saturating_sub(1));
-    let content_height = area.height.saturating_sub(status_height_clamped);
-    let left_width = ((area.width as f32) * clamp_ratio(left_ratio)).round() as u16;
-    let right_width = area.width.saturating_sub(left_width);
-    let right_top_height = ((content_height as f32) * clamp_ratio(top_ratio)).round() as u16;
-    let right_bottom_height = content_height.saturating_sub(right_top_height);
-    let left = Rect::new(area.x, area.y, left_width, content_height);
-    let right_top = Rect::new(area.x + left_width, area.y, right_width, right_top_height);
-    let right_bottom = Rect::new(
-        area.x + left_width,
-        area.y + right_top_height,
-        right_width,
-        right_bottom_height,
-    );
-    let status = Rect::new(
-        area.x,
-        area.y + content_height,
-        area.width,
-        status_height_clamped,
-    );
-    PaneRects {
-        left,
-        right_top,
-        right_bottom,
-        status,
+pub fn split_leaf(
+    node: &mut LayoutNode,
+    target_pane_id: u32,
+    new_pane_id: u32,
+    direction: SplitDirection,
+) -> bool {
+    match node {
+        LayoutNode::Leaf { pane_id } if *pane_id == target_pane_id => {
+            *node = LayoutNode::Split {
+                direction,
+                ratio: DEFAULT_SPLIT_RATIO,
+                first: Box::new(LayoutNode::Leaf {
+                    pane_id: target_pane_id,
+                }),
+                second: Box::new(LayoutNode::Leaf {
+                    pane_id: new_pane_id,
+                }),
+            };
+            true
+        }
+        LayoutNode::Leaf { .. } => false,
+        LayoutNode::Split { first, second, .. } => {
+            split_leaf(first, target_pane_id, new_pane_id, direction)
+                || split_leaf(second, target_pane_id, new_pane_id, direction)
+        }
+    }
+}
+
+pub fn remove_leaf(node: &mut LayoutNode, target_pane_id: u32) -> bool {
+    match node {
+        LayoutNode::Leaf { pane_id } => *pane_id == target_pane_id,
+        LayoutNode::Split { first, second, .. } => {
+            if matches!(**first, LayoutNode::Leaf { pane_id } if pane_id == target_pane_id) {
+                *node = (**second).clone();
+                return true;
+            }
+            if matches!(**second, LayoutNode::Leaf { pane_id } if pane_id == target_pane_id) {
+                *node = (**first).clone();
+                return true;
+            }
+            remove_leaf(first, target_pane_id) || remove_leaf(second, target_pane_id)
+        }
+    }
+}
+
+pub fn collect_leaf_ids(node: &LayoutNode, ids: &mut Vec<u32>) {
+    match node {
+        LayoutNode::Leaf { pane_id } => ids.push(*pane_id),
+        LayoutNode::Split { first, second, .. } => {
+            collect_leaf_ids(first, ids);
+            collect_leaf_ids(second, ids);
+        }
+    }
+}
+
+pub fn compute_layout_rects(node: &LayoutNode, area: Rect, output: &mut Vec<(u32, Rect)>) {
+    match node {
+        LayoutNode::Leaf { pane_id } => output.push((*pane_id, area)),
+        LayoutNode::Split {
+            direction,
+            ratio,
+            first,
+            second,
+        } => match direction {
+            SplitDirection::Vertical => {
+                let left_width = ((area.width as f32) * clamp_ratio(*ratio)).round() as u16;
+                let right_width = area.width.saturating_sub(left_width);
+                let left = Rect::new(area.x, area.y, left_width, area.height);
+                let right = Rect::new(area.x + left_width, area.y, right_width, area.height);
+                compute_layout_rects(first, left, output);
+                compute_layout_rects(second, right, output);
+            }
+            SplitDirection::Horizontal => {
+                let top_height = ((area.height as f32) * clamp_ratio(*ratio)).round() as u16;
+                let bottom_height = area.height.saturating_sub(top_height);
+                let top = Rect::new(area.x, area.y, area.width, top_height);
+                let bottom = Rect::new(area.x, area.y + top_height, area.width, bottom_height);
+                compute_layout_rects(first, top, output);
+                compute_layout_rects(second, bottom, output);
+            }
+        },
     }
 }
 
@@ -62,12 +123,40 @@ mod tests {
     }
 
     #[test]
-    fn default_layout_respects_ratios() {
-        let area = Rect::new(0, 0, 120, 40);
-        let panes = compute_pane_rects(area, DEFAULT_LEFT_RATIO, DEFAULT_TOP_RATIO, 1);
-        assert_eq!(panes.left.width, 40);
-        assert_eq!(panes.right_top.height, 26);
-        assert_eq!(panes.right_bottom.height, 13);
-        assert_eq!(panes.status.height, 1);
+    fn split_leaf_creates_split_node() {
+        let mut root = LayoutNode::Leaf { pane_id: 1 };
+        let changed = split_leaf(&mut root, 1, 2, SplitDirection::Vertical);
+        assert!(changed);
+        let mut ids = Vec::new();
+        collect_leaf_ids(&root, &mut ids);
+        assert_eq!(ids, vec![1, 2]);
+    }
+
+    #[test]
+    fn compute_layout_rects_returns_all_leaves() {
+        let root = LayoutNode::Split {
+            direction: SplitDirection::Vertical,
+            ratio: 0.5,
+            first: Box::new(LayoutNode::Leaf { pane_id: 1 }),
+            second: Box::new(LayoutNode::Leaf { pane_id: 2 }),
+        };
+        let mut rects = Vec::new();
+        compute_layout_rects(&root, Rect::new(0, 0, 100, 20), &mut rects);
+        assert_eq!(rects.len(), 2);
+        assert_eq!(rects[0].0, 1);
+        assert_eq!(rects[1].0, 2);
+    }
+
+    #[test]
+    fn remove_leaf_collapses_parent_split() {
+        let mut root = LayoutNode::Split {
+            direction: SplitDirection::Vertical,
+            ratio: 0.5,
+            first: Box::new(LayoutNode::Leaf { pane_id: 1 }),
+            second: Box::new(LayoutNode::Leaf { pane_id: 2 }),
+        };
+        let removed = remove_leaf(&mut root, 2);
+        assert!(removed);
+        assert!(matches!(root, LayoutNode::Leaf { pane_id: 1 }));
     }
 }

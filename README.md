@@ -61,19 +61,12 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 
 ## Verification checklist
 
-- Launch app and confirm default 3-pane geometry + status bar:
+- Launch app and confirm default 3-pane starting geometry + status bar:
 	- `cargo run`
-- Mouse-resize both split boundaries and confirm terminal reflow in panes.
-- Right-click pane title and verify actions (`hide`, `close shell`, `close app`, `split horizontal`, `split vertical`, `duplicate`) plus keyboard fallback.
-- Open multiple tabs in a pane, close from tab `×` and verify close confirmation.
-- Set explorer root and create file/folder:
-	- `:!root <path>`
-	- `:!mkdir <folder>`
-	- `:!touch <file>`
-- Stop default `tree` in left pane and run arbitrary command (`htop`, `python`, etc.).
-- Restart app and confirm persisted layout, tabs, visibility, focused pane, explorer root, and compact mode restore.
-- Run reset layout command and verify restore + persistence:
-	- `:!reset`
+- Split focused panes repeatedly (`s`/`v`) and confirm each split creates a new visible pane.
+- Right-click a pane and verify context actions (`split horizontal`, `split vertical`, `close pane`, `close app`).
+- Confirm pane titles show pane number and command prefix (example: `P7 nvim`).
+- Restart app and confirm focused pane, layout tree, compact mode, and explorer root persist.
 
 ## Terminal compatibility
 
@@ -82,35 +75,28 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 
 ## Current MVP behavior
 
-- Terminal UI with three panes and a bottom status bar
-- Default layout: left 1/3, right side split top 2/3 + bottom 1/3
+- Terminal UI with a bottom status bar and fully dynamic visible panes
+- Default startup layout: left 1/3, right side split top 2/3 + bottom 1/3
+- Unlimited visible panes via recursive splitting (no fixed pane count)
 - Keyboard controls:
-	- `Ctrl+h` / `Ctrl+l` adjust left-right split
-	- `Ctrl+j` / `Ctrl+k` adjust top-bottom split
-	- `j` / `k` move explorer selection when left pane is focused
-	- `Enter` opens selected directory in explorer
-	- `Backspace` navigates explorer to parent directory
 	- `tab` cycles focused pane
-	- `[` / `]` switch tabs in focused pane
-	- `t` creates a new tab in focused pane
-	- `x` closes active tab in focused pane (prompts when multiple tabs exist)
+	- `s` split focused pane horizontally
+	- `v` split focused pane vertically
+	- `x` closes focused pane (except last pane)
 	- `m` opens pane actions menu for focused pane
 	- `z` toggles compact mode
-	- `:` enters command mode for focused pane, `Enter` runs, `Esc` cancels
+	- `:` enters command mode for focused pane (`Enter` runs, `Esc` cancels)
 	- App commands use `!` prefix in command mode:
 		- `!help`
+		- `!split-h`
+		- `!split-v`
+		- `!close`
 		- `!compact`
-		- `!reset`
-		- `!refresh`
-		- `!root <path>`
-		- `!mkdir <name>`
-		- `!touch <name>`
 		- `!quit`
 	- `Ctrl+c` sends interrupt to focused pane
 	- `q` quits
 - Mouse controls:
-	- left-click and drag split boundaries to resize panes
-	- right-click a pane title to open pane actions
-	- click tab labels to switch tabs and click `×` to close tab
-- Left pane shows explorer view for selected root directory
-- Layout ratios, pane visibility, focused pane, tabs, compact mode, and explorer root persist between runs in `.vimai-state.json`
+	- left-click focuses a pane
+	- right-click opens pane actions menu
+- Pane title format: `P<id> <cmd-prefix> | cmd:<last-command>`
+- Layout tree, focused pane, compact mode, and explorer root persist between runs in `.vimai-state.json`
