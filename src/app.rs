@@ -37,6 +37,7 @@ pub const STATUS_TEXT: &str =
 pub const DEFAULT_LEFT_COMMAND: &str = "tree";
 pub const DEFAULT_RIGHT_TOP_COMMAND: &str = "nvim";
 pub const DEFAULT_RIGHT_BOTTOM_COMMAND: &str = "";
+pub const EXPLORER_OPEN_TARGET_PANE_ID: PaneId = 2;
 pub const DEFAULT_SHELL: &str = "/bin/bash";
 pub const DEFAULT_COLS: u16 = 120;
 pub const DEFAULT_ROWS: u16 = 40;
@@ -273,6 +274,10 @@ impl App {
                     self.move_explorer_selection(-1);
                     return false;
                 }
+                KeyCode::Esc => {
+                    self.open_explorer_parent_directory();
+                    return false;
+                }
                 KeyCode::Enter => {
                     self.open_selected_explorer_item();
                     return false;
@@ -377,6 +382,17 @@ impl App {
             (self.explorer_selected as isize + delta).clamp(0, max_index) as usize;
     }
 
+    fn open_explorer_parent_directory(&mut self) {
+        let Some(parent) = explorer_parent_directory(&self.state.explorer_root) else {
+            self.status_message = "already at filesystem root".to_string();
+            return;
+        };
+        self.state.explorer_root = parent;
+        self.explorer_selected = 0;
+        self.status_message =
+            format!("opened directory: {}", self.state.explorer_root.display());
+    }
+
     fn open_selected_explorer_item(&mut self) {
         let items = build_explorer_items(&self.state.explorer_root, MAX_EXPLORER_ITEMS);
         if items.is_empty() {
@@ -393,14 +409,22 @@ impl App {
             return;
         }
         let quoted_path = shell_quote(item.path.to_string_lossy().as_ref());
-        if let Some(session) = self.panes.get_mut(&1) {
+        if let Some(session) = self.panes.get_mut(&EXPLORER_OPEN_TARGET_PANE_ID) {
             let open_command = format!("nvim -p {quoted_path}");
             if let Err(error) = write_line_to_pane(session, &open_command) {
                 self.status_message = format!("open failed: {error}");
                 return;
             }
-            self.status_message = format!("opened in nvim tab: {}", item.name);
+            self.status_message = format!(
+                "opened in P{} nvim tab: {}",
+                EXPLORER_OPEN_TARGET_PANE_ID, item.name
+            );
+            return;
         }
+        self.status_message = format!(
+            "open failed: target pane P{} not found",
+            EXPLORER_OPEN_TARGET_PANE_ID
+        );
     }
 
     fn split_focused(&mut self, direction: SplitDirection) {
@@ -746,7 +770,8 @@ impl App {
             "Alt+Shift+H : decrease focused pane width",
             "Alt+Shift+? : toggle this help",
             "Alt+Shift+Q : quit app",
-            "Tree pane: j/k move selection, Enter opens",
+            "Tree pane: j/k move selection, Esc goes up one folder",
+            "Tree pane: Enter opens file in P2 (nvim)",
             "Mouse: native terminal selection/context menu",
             "Reference: docs/neovim-shortcuts-reference.md",
         ];
@@ -976,6 +1001,10 @@ fn build_explorer_lines(root: &Path, max_items: usize, selected: usize) -> Vec<S
     lines
 }
 
+fn explorer_parent_directory(path: &Path) -> Option<PathBuf> {
+    path.parent().map(Path::to_path_buf)
+}
+
 fn shell_quote(value: &str) -> String {
     if value.is_empty() {
         return "''".to_string();
@@ -1146,6 +1175,11 @@ mod tests {
         assert_eq!(default_command_for_pane(2), DEFAULT_RIGHT_TOP_COMMAND);
         assert_eq!(default_command_for_pane(3), DEFAULT_RIGHT_BOTTOM_COMMAND);
         assert_eq!(default_command_for_pane(99), "");
+    }
+
+    #[test]
+    fn explorer_open_target_pane_is_p2() {
+        assert_eq!(EXPLORER_OPEN_TARGET_PANE_ID, 2);
     }
 
     #[test]
@@ -1321,6 +1355,19 @@ mod tests {
         assert!(lines.iter().any(|line| line.contains("... 1 more")));
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn explorer_parent_directory_returns_parent_when_available() {
+        let path = PathBuf::from("/tmp/a/b");
+        let parent = explorer_parent_directory(&path).expect("parent should exist");
+        assert_eq!(parent, PathBuf::from("/tmp/a"));
+    }
+
+    #[test]
+    fn explorer_parent_directory_returns_none_at_root() {
+        let path = PathBuf::from("/");
+        assert_eq!(explorer_parent_directory(&path), None);
     }
 
     #[test]

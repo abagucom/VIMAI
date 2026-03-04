@@ -99,7 +99,8 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 	- drag-resize is disabled while native terminal mouse behavior is active
 	- right-click uses terminal/system context menu
 	- `j` / `k` move selection up/down
-	- `Enter` opens selected directory/file
+	- `Esc` goes one folder up (parent directory)
+	- `Enter` opens selected directory, or opens selected file in right `P2` pane using `nvim`
 	- clicking a file/folder opens it
 - Pane title format: `P<id> <cmd-prefix> | cmd:<last-command>`
 - Layout tree, focused pane, and explorer root persist between runs in `.vimai-state.json`
