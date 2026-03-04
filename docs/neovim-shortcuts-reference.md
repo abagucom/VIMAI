@@ -26,7 +26,6 @@ Use **Alt+Shift** combinations for app-level actions:
 - `Alt+Shift+N` focus next pane
 - `Alt+Shift+P` focus previous pane
 - `Alt+Shift+W` close focused pane
-- `Alt+Shift+M` open pane actions menu
 - `Alt+Shift+R` reset layout
 - `Alt+Shift+?` shortcuts help overlay
 - `Alt+Shift+Q` quit app
@@ -37,7 +36,7 @@ When pane command is `tree` (left pane default):
 
 - `j` / `k` move selection
 - `Enter` opens selected item
-- Opening a file runs `nvim -p <file>` in the same pane
+- Opening a file runs `nvim -p <file>` in `P2`
 
 ## Mouse context menu
 

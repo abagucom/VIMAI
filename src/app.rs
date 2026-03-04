@@ -34,7 +34,7 @@ use crate::{
 
 pub const POLL_TIMEOUT_MS: u64 = 100;
 pub const STATUS_TEXT: &str =
-    "Alt+Shift+V split-v | Alt+Shift+S split-h | Alt+Shift+L wider | Alt+Shift+H narrower | Alt+Shift+N focus-next | Alt+Shift+P focus-prev | Alt+Shift+W close | Alt+Shift+M menu | Alt+Shift+R reset | Alt+Shift+? help | Alt+Shift+Q quit";
+    "Alt+Shift+V split-v | Alt+Shift+S split-h | Alt+Shift+L wider | Alt+Shift+H narrower | Alt+Shift+N focus-next | Alt+Shift+P focus-prev | Alt+Shift+W close | Alt+Shift+R reset | Alt+Shift+? help | Alt+Shift+Q quit";
 pub const DEFAULT_LEFT_COMMAND: &str = "tree";
 pub const DEFAULT_RIGHT_TOP_COMMAND: &str = "";
 pub const DEFAULT_RIGHT_BOTTOM_COMMAND: &str = "";
@@ -45,7 +45,6 @@ pub const DEFAULT_ROWS: u16 = 40;
 pub const MAX_BUFFER_LINES: usize = 250;
 pub const MIN_PTY_COLS: u16 = 20;
 pub const MIN_PTY_ROWS: u16 = 5;
-pub const CONTEXT_MENU_WIDTH: u16 = 26;
 pub const COMMAND_NAME_LEN: usize = 4;
 pub const MAX_EXPLORER_ITEMS: usize = 200;
 pub const HELP_POPUP_WIDTH: u16 = 72;
@@ -65,7 +64,6 @@ pub struct App {
     status_message: String,
     show_shortcuts_help: bool,
     explorer_selected: usize,
-    context_menu: Option<ContextMenu>,
     drag_split_index: Option<usize>,
 }
 
@@ -74,20 +72,6 @@ struct ExplorerItem {
     is_dir: bool,
     name: String,
     path: PathBuf,
-}
-
-#[derive(Clone, Copy)]
-enum MenuAction {
-    SplitHorizontal,
-    SplitVertical,
-    ClosePane,
-    CloseApp,
-}
-
-struct ContextMenu {
-    pane_id: PaneId,
-    selected: usize,
-    area: Rect,
 }
 
 pub struct PaneOutput {
@@ -154,7 +138,6 @@ impl App {
             status_message: "ready".to_string(),
             show_shortcuts_help: false,
             explorer_selected: 0,
-            context_menu: None,
             drag_split_index: None,
         })
     }
@@ -206,9 +189,6 @@ impl App {
                     }
                     return false;
                 }
-                if self.context_menu.is_some() {
-                    return self.handle_context_menu_key(key.code);
-                }
                 self.handle_normal_key(key.code, key.modifiers)
             }
             _ => false,
@@ -238,14 +218,6 @@ impl App {
         }
         if is_alt_shift_char(code, modifiers, 'w') {
             self.close_focused_pane();
-            return false;
-        }
-        if is_alt_shift_char(code, modifiers, 'm') {
-            self.open_context_menu(
-                self.state.focused,
-                self.last_area.x + 1,
-                self.last_area.y + 1,
-            );
             return false;
         }
         if is_alt_shift_char(code, modifiers, 'r') {
@@ -580,67 +552,6 @@ impl App {
         self.state.focused = ids[previous_index];
     }
 
-    fn open_context_menu(&mut self, pane_id: PaneId, anchor_x: u16, anchor_y: u16) {
-        let actions = pane_actions();
-        let height = actions.len() as u16 + 2;
-        let max_x = self.last_area.width.saturating_sub(CONTEXT_MENU_WIDTH);
-        let max_y = self.last_area.height.saturating_sub(height);
-        let x = anchor_x.min(max_x);
-        let y = anchor_y.min(max_y);
-        self.context_menu = Some(ContextMenu {
-            pane_id,
-            selected: 0,
-            area: Rect::new(x, y, CONTEXT_MENU_WIDTH, height),
-        });
-    }
-
-    fn handle_context_menu_key(&mut self, code: KeyCode) -> bool {
-        let actions = pane_actions();
-        let Some(menu) = self.context_menu.as_mut() else {
-            return false;
-        };
-        match code {
-            KeyCode::Esc => {
-                self.context_menu = None;
-                false
-            }
-            KeyCode::Up => {
-                menu.selected = menu.selected.saturating_sub(1);
-                false
-            }
-            KeyCode::Down => {
-                menu.selected = (menu.selected + 1).min(actions.len().saturating_sub(1));
-                false
-            }
-            KeyCode::Enter => {
-                let selected = menu.selected;
-                let pane_id = menu.pane_id;
-                self.context_menu = None;
-                self.execute_menu_action(pane_id, actions[selected])
-            }
-            _ => false,
-        }
-    }
-
-    fn execute_menu_action(&mut self, pane_id: PaneId, action: MenuAction) -> bool {
-        self.state.focused = pane_id;
-        match action {
-            MenuAction::SplitHorizontal => {
-                self.split_focused(SplitDirection::Horizontal);
-                false
-            }
-            MenuAction::SplitVertical => {
-                self.split_focused(SplitDirection::Vertical);
-                false
-            }
-            MenuAction::ClosePane => {
-                self.close_focused_pane();
-                false
-            }
-            MenuAction::CloseApp => true,
-        }
-    }
-
     fn drain_output(&mut self) {
         while let Ok(output) = self.output_rx.try_recv() {
             if let Some(session) = self.panes.get_mut(&output.pane_id) {
@@ -687,7 +598,6 @@ impl App {
         }
 
         self.render_status(frame);
-        self.render_context_menu(frame);
         self.render_shortcuts_help(frame);
     }
 
@@ -757,24 +667,6 @@ impl App {
         frame.render_widget(widget, status);
     }
 
-    fn render_context_menu(&self, frame: &mut Frame<'_>) {
-        let Some(menu) = &self.context_menu else {
-            return;
-        };
-        let block = Block::default()
-            .title(format!("Pane {}", menu.pane_id))
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(Color::Yellow));
-        let inner = block.inner(menu.area);
-        frame.render_widget(block, menu.area);
-        let mut lines = Vec::with_capacity(pane_actions().len());
-        for (index, action) in pane_actions().iter().enumerate() {
-            let marker = if index == menu.selected { ">" } else { " " };
-            lines.push(format!("{} {}", marker, menu_action_label(*action)));
-        }
-        frame.render_widget(Paragraph::new(lines.join("\n")), inner);
-    }
-
     fn render_shortcuts_help(&self, frame: &mut Frame<'_>) {
         if !self.show_shortcuts_help {
             return;
@@ -793,7 +685,6 @@ impl App {
             "Alt+Shift+N : focus next pane",
             "Alt+Shift+P : focus previous pane",
             "Alt+Shift+W : close focused pane",
-            "Alt+Shift+M : open pane actions menu",
             "Alt+Shift+R : reset layout",
             "Alt+Shift+L : increase focused pane width",
             "Alt+Shift+H : decrease focused pane width",
@@ -838,24 +729,6 @@ fn default_command_for_pane(pane_id: PaneId) -> &'static str {
         2 => DEFAULT_RIGHT_TOP_COMMAND,
         3 => DEFAULT_RIGHT_BOTTOM_COMMAND,
         _ => "",
-    }
-}
-
-fn pane_actions() -> [MenuAction; 4] {
-    [
-        MenuAction::SplitHorizontal,
-        MenuAction::SplitVertical,
-        MenuAction::ClosePane,
-        MenuAction::CloseApp,
-    ]
-}
-
-fn menu_action_label(action: MenuAction) -> &'static str {
-    match action {
-        MenuAction::SplitHorizontal => "Split horizontal",
-        MenuAction::SplitVertical => "Split vertical",
-        MenuAction::ClosePane => "Close pane",
-        MenuAction::CloseApp => "Close app",
     }
 }
 
@@ -1261,20 +1134,6 @@ mod tests {
     }
 
     #[test]
-    fn pane_actions_have_expected_labels() {
-        let actions = pane_actions();
-        let labels = actions
-            .iter()
-            .map(|action| menu_action_label(*action))
-            .collect::<Vec<_>>();
-        assert_eq!(labels.len(), 4);
-        assert_eq!(labels[0], "Split horizontal");
-        assert_eq!(labels[1], "Split vertical");
-        assert_eq!(labels[2], "Close pane");
-        assert_eq!(labels[3], "Close app");
-    }
-
-    #[test]
     fn contains_point_observes_edges() {
         let area = Rect::new(10, 5, 4, 3);
         assert!(contains_point(area, 10, 5));
@@ -1502,6 +1361,106 @@ mod tests {
     }
 
     #[test]
+    fn key_to_pty_bytes_maps_extended_special_keys() {
+        assert_eq!(
+            key_to_pty_bytes(KeyCode::Tab, KeyModifiers::NONE),
+            Some(vec![b'\t'])
+        );
+        assert_eq!(
+            key_to_pty_bytes(KeyCode::Backspace, KeyModifiers::NONE),
+            Some(vec![0x7f])
+        );
+        assert_eq!(
+            key_to_pty_bytes(KeyCode::Esc, KeyModifiers::NONE),
+            Some(vec![0x1b])
+        );
+        assert_eq!(
+            key_to_pty_bytes(KeyCode::Home, KeyModifiers::NONE),
+            Some(b"\x1b[H".to_vec())
+        );
+        assert_eq!(
+            key_to_pty_bytes(KeyCode::End, KeyModifiers::NONE),
+            Some(b"\x1b[F".to_vec())
+        );
+        assert_eq!(
+            key_to_pty_bytes(KeyCode::Delete, KeyModifiers::NONE),
+            Some(b"\x1b[3~".to_vec())
+        );
+        assert_eq!(
+            key_to_pty_bytes(KeyCode::PageUp, KeyModifiers::NONE),
+            Some(b"\x1b[5~".to_vec())
+        );
+        assert_eq!(
+            key_to_pty_bytes(KeyCode::PageDown, KeyModifiers::NONE),
+            Some(b"\x1b[6~".to_vec())
+        );
+    }
+
+    #[test]
+    fn key_to_pty_bytes_rejects_unsupported_control_chars() {
+        assert_eq!(
+            key_to_pty_bytes(KeyCode::Char('1'), KeyModifiers::CONTROL),
+            None
+        );
+        assert_eq!(key_to_pty_bytes(KeyCode::F(1), KeyModifiers::NONE), None);
+    }
+
+    #[test]
+    fn key_to_pty_bytes_supports_ctrl_space_and_alt_shift_char() {
+        assert_eq!(
+            key_to_pty_bytes(KeyCode::Char(' '), KeyModifiers::CONTROL),
+            Some(vec![0])
+        );
+        assert_eq!(
+            key_to_pty_bytes(KeyCode::Char('M'), KeyModifiers::ALT | KeyModifiers::SHIFT),
+            Some(vec![0x1b, b'M'])
+        );
+    }
+
+    #[test]
+    fn status_text_excludes_removed_menu_shortcut() {
+        assert!(!STATUS_TEXT.contains("Alt+Shift+M"));
+    }
+
+    #[test]
+    fn command_preview_truncates_long_command_name() {
+        assert_eq!(command_preview("abcdefghijkl value"), "abcd");
+    }
+
+    #[test]
+    fn content_area_handles_minimal_heights() {
+        let area = Rect::new(0, 0, 80, 1);
+        assert_eq!(content_area(area), Rect::new(0, 0, 80, 1));
+    }
+
+    #[test]
+    fn centered_rect_clamps_to_available_space() {
+        let centered = centered_rect(100, 50, Rect::new(0, 0, 20, 8));
+        assert_eq!(centered.width, 18);
+        assert_eq!(centered.height, 6);
+        assert_eq!(centered.x, 1);
+        assert_eq!(centered.y, 1);
+    }
+
+    #[test]
+    fn build_explorer_lines_handles_empty_directory() {
+        let root = create_test_dir("explorer-empty");
+        let lines = build_explorer_lines(&root, 5, 0);
+        assert!(lines.iter().any(|line| line.starts_with("root: ")));
+        assert!(lines.iter().any(|line| line == "empty directory"));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn read_persisted_state_returns_none_for_invalid_json() {
+        let root = create_test_dir("persisted-invalid");
+        let state_path = root.join("state.json");
+        fs::write(&state_path, "{invalid-json").expect("invalid json fixture should be written");
+        assert!(read_persisted_state(&state_path).is_none());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn append_output_ignores_carriage_return_and_caps_buffer() {
         let mut lines = VecDeque::new();
         let mut partial_line = String::new();
@@ -1566,7 +1525,6 @@ mod tests {
             status_message: String::new(),
             show_shortcuts_help: false,
             explorer_selected: 0,
-            context_menu: None,
             drag_split_index: None,
         };
         app.state.focused = 1;
@@ -1599,7 +1557,6 @@ mod tests {
             status_message: String::new(),
             show_shortcuts_help: false,
             explorer_selected: 0,
-            context_menu: None,
             drag_split_index: None,
         };
 
@@ -1655,7 +1612,6 @@ mod tests {
             status_message: String::new(),
             show_shortcuts_help: false,
             explorer_selected: 0,
-            context_menu: None,
             drag_split_index: None,
         };
 
