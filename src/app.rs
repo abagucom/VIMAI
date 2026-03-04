@@ -11,7 +11,7 @@ use std::{
 use anyhow::Result;
 use crossterm::{
     event::{
-        self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+        self, DisableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
     },
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
@@ -25,7 +25,7 @@ use ratatui::{
 
 use crate::{
     layout::{
-        collect_leaf_ids, collect_split_boundaries, compute_layout_rects, remove_leaf,
+        clamp_ratio, collect_leaf_ids, collect_split_boundaries, compute_layout_rects, remove_leaf,
         set_split_ratio_by_index, split_leaf, LayoutNode, SplitDirection,
     },
     state::{AppState, PaneId, PersistedState, STATE_FILE_NAME, STATUS_HEIGHT},
@@ -33,7 +33,7 @@ use crate::{
 
 pub const POLL_TIMEOUT_MS: u64 = 100;
 pub const STATUS_TEXT: &str =
-    "Alt+Shift+V split-v | Alt+Shift+H split-h | Alt+Shift+N focus-next | Alt+Shift+P focus-prev | Alt+Shift+W close | Alt+Shift+M menu | Alt+Shift+R reset | Alt+Shift+? help | Alt+Shift+Q quit";
+    "Alt+Shift+V split-v | Alt+Shift+H split-h | Alt+Shift+> wider | Alt+Shift+< narrower | Alt+Shift+N focus-next | Alt+Shift+P focus-prev | Alt+Shift+W close | Alt+Shift+M menu | Alt+Shift+R reset | Alt+Shift+? help | Alt+Shift+Q quit";
 pub const DEFAULT_LEFT_COMMAND: &str = "tree";
 pub const DEFAULT_RIGHT_TOP_COMMAND: &str = "nvim";
 pub const DEFAULT_RIGHT_BOTTOM_COMMAND: &str = "";
@@ -48,6 +48,7 @@ pub const COMMAND_NAME_LEN: usize = 4;
 pub const MAX_EXPLORER_ITEMS: usize = 200;
 pub const HELP_POPUP_WIDTH: u16 = 72;
 pub const HELP_POPUP_HEIGHT: u16 = 14;
+pub const PANE_WIDTH_RESIZE_STEP: f32 = 0.10;
 
 pub struct App {
     pub state: AppState,
@@ -158,7 +159,7 @@ impl App {
     pub fn run(&mut self) -> Result<()> {
         enable_raw_mode()?;
         let mut stdout = io::stdout();
-        execute!(stdout, EnterAlternateScreen, EnableMouseCapture)?;
+        execute!(stdout, EnterAlternateScreen)?;
         let backend = CrosstermBackend::new(stdout);
         let mut terminal = Terminal::new(backend)?;
         let mut should_quit = false;
@@ -248,6 +249,14 @@ impl App {
             if let Err(error) = self.reset_layout() {
                 self.status_message = format!("reset failed: {error}");
             }
+            return false;
+        }
+        if is_alt_shift_resize_increase(code, modifiers) {
+            self.resize_focused_pane_width(PANE_WIDTH_RESIZE_STEP);
+            return false;
+        }
+        if is_alt_shift_resize_decrease(code, modifiers) {
+            self.resize_focused_pane_width(-PANE_WIDTH_RESIZE_STEP);
             return false;
         }
         if is_alt_shift_char(code, modifiers, 'q') {
@@ -487,6 +496,15 @@ impl App {
         Ok(())
     }
 
+    fn resize_focused_pane_width(&mut self, step: f32) {
+        if resize_focused_width_in_layout(&mut self.layout, self.state.focused, step) {
+            self.status_message = "pane width resized".to_string();
+            let _ = self.resize_pty_sessions();
+        } else {
+            self.status_message = "pane width resize unavailable".to_string();
+        }
+    }
+
     fn cycle_focus(&mut self) {
         let mut ids = Vec::new();
         collect_leaf_ids(&self.layout, &mut ids);
@@ -724,10 +742,12 @@ impl App {
             "Alt+Shift+W : close focused pane",
             "Alt+Shift+M : open pane actions menu",
             "Alt+Shift+R : reset layout",
+            "Alt+Shift+> : increase focused pane width",
+            "Alt+Shift+< : decrease focused pane width",
             "Alt+Shift+? : toggle this help",
             "Alt+Shift+Q : quit app",
             "Tree pane: j/k move selection, Enter opens",
-            "Mouse: right-click uses terminal/system context menu",
+            "Mouse: native terminal selection/context menu",
             "Reference: docs/neovim-shortcuts-reference.md",
         ];
         frame.render_widget(Paragraph::new(lines.join("\n")), inner);
@@ -843,6 +863,67 @@ fn is_alt_shift_help(code: KeyCode, modifiers: KeyModifiers) -> bool {
         return false;
     }
     matches!(code, KeyCode::Char('?'))
+}
+
+fn is_alt_shift_resize_increase(code: KeyCode, modifiers: KeyModifiers) -> bool {
+    if !modifiers.contains(KeyModifiers::ALT) || !modifiers.contains(KeyModifiers::SHIFT) {
+        return false;
+    }
+    matches!(code, KeyCode::Char('>') | KeyCode::Char('.') | KeyCode::Right)
+}
+
+fn is_alt_shift_resize_decrease(code: KeyCode, modifiers: KeyModifiers) -> bool {
+    if !modifiers.contains(KeyModifiers::ALT) || !modifiers.contains(KeyModifiers::SHIFT) {
+        return false;
+    }
+    matches!(code, KeyCode::Char('<') | KeyCode::Char(',') | KeyCode::Left)
+}
+
+fn layout_contains_pane(node: &LayoutNode, pane_id: PaneId) -> bool {
+    match node {
+        LayoutNode::Leaf {
+            pane_id: current_pane_id,
+        } => *current_pane_id == pane_id,
+        LayoutNode::Split { first, second, .. } => {
+            layout_contains_pane(first, pane_id) || layout_contains_pane(second, pane_id)
+        }
+    }
+}
+
+fn resize_focused_width_in_layout(node: &mut LayoutNode, pane_id: PaneId, step: f32) -> bool {
+    match node {
+        LayoutNode::Leaf { .. } => false,
+        LayoutNode::Split {
+            direction,
+            ratio,
+            first,
+            second,
+        } => {
+            let first_contains = layout_contains_pane(first, pane_id);
+            let second_contains = layout_contains_pane(second, pane_id);
+            if !first_contains && !second_contains {
+                return false;
+            }
+
+            if resize_focused_width_in_layout(first, pane_id, step)
+                || resize_focused_width_in_layout(second, pane_id, step)
+            {
+                return true;
+            }
+
+            if *direction != SplitDirection::Vertical {
+                return false;
+            }
+
+            let next_ratio = if first_contains {
+                *ratio + step
+            } else {
+                *ratio - step
+            };
+            *ratio = clamp_ratio(next_ratio);
+            true
+        }
+    }
 }
 
 fn build_explorer_items(root: &Path, max_items: usize) -> Vec<ExplorerItem> {
@@ -1148,6 +1229,67 @@ mod tests {
         let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
         assert!(is_alt_shift_help(KeyCode::Char('?'), modifiers));
         assert!(!is_alt_shift_help(KeyCode::Char('/'), modifiers));
+    }
+
+    #[test]
+    fn alt_shift_resize_increase_matches_char_and_right_arrow() {
+        let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
+        assert!(is_alt_shift_resize_increase(KeyCode::Char('>'), modifiers));
+        assert!(is_alt_shift_resize_increase(KeyCode::Char('.'), modifiers));
+        assert!(is_alt_shift_resize_increase(KeyCode::Right, modifiers));
+        assert!(!is_alt_shift_resize_increase(KeyCode::Char('>'), KeyModifiers::ALT));
+    }
+
+    #[test]
+    fn alt_shift_resize_decrease_matches_char_and_left_arrow() {
+        let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
+        assert!(is_alt_shift_resize_decrease(KeyCode::Char('<'), modifiers));
+        assert!(is_alt_shift_resize_decrease(KeyCode::Char(','), modifiers));
+        assert!(is_alt_shift_resize_decrease(KeyCode::Left, modifiers));
+        assert!(!is_alt_shift_resize_decrease(KeyCode::Char('<'), KeyModifiers::ALT));
+    }
+
+    #[test]
+    fn resize_focused_width_in_layout_grows_left_pane_with_greater_shortcut() {
+        let mut layout = default_layout_tree();
+        let changed = resize_focused_width_in_layout(&mut layout, 1, PANE_WIDTH_RESIZE_STEP);
+        assert!(changed);
+        if let LayoutNode::Split { ratio, .. } = layout {
+            assert!((ratio - (1.0 / 3.0 + PANE_WIDTH_RESIZE_STEP)).abs() < 0.001);
+        } else {
+            panic!("expected root split");
+        }
+    }
+
+    #[test]
+    fn resize_focused_width_in_layout_grows_right_pane_with_greater_shortcut() {
+        let mut layout = default_layout_tree();
+        let changed = resize_focused_width_in_layout(&mut layout, 2, PANE_WIDTH_RESIZE_STEP);
+        assert!(changed);
+        if let LayoutNode::Split { ratio, .. } = layout {
+            assert!((ratio - (1.0 / 3.0 - PANE_WIDTH_RESIZE_STEP)).abs() < 0.001);
+        } else {
+            panic!("expected root split");
+        }
+    }
+
+    #[test]
+    fn resize_focused_width_in_layout_shrinks_left_pane_with_less_shortcut() {
+        let mut layout = default_layout_tree();
+        let changed = resize_focused_width_in_layout(&mut layout, 1, -PANE_WIDTH_RESIZE_STEP);
+        assert!(changed);
+        if let LayoutNode::Split { ratio, .. } = layout {
+            assert!((ratio - (1.0 / 3.0 - PANE_WIDTH_RESIZE_STEP)).abs() < 0.001);
+        } else {
+            panic!("expected root split");
+        }
+    }
+
+    #[test]
+    fn resize_focused_width_in_layout_returns_false_without_vertical_split() {
+        let mut layout = LayoutNode::Leaf { pane_id: 1 };
+        let changed = resize_focused_width_in_layout(&mut layout, 1, PANE_WIDTH_RESIZE_STEP);
+        assert!(!changed);
     }
 
     #[test]

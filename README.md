@@ -85,6 +85,8 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 - Keyboard controls:
 	- `Alt+Shift+V` split focused pane vertically
 	- `Alt+Shift+H` split focused pane horizontally
+	- `Alt+Shift+>` or `Alt+Shift+Right` increase focused pane width by 10%
+	- `Alt+Shift+<` or `Alt+Shift+Left` decrease focused pane width by 10%
 	- `Alt+Shift+N` focus next pane
 	- `Alt+Shift+P` focus previous pane
 	- `Alt+Shift+W` close focused pane (except last pane)
@@ -94,7 +96,7 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 	- `Alt+Shift+Q` quit app
 - Shortcut policy is documented in [docs/neovim-shortcuts-reference.md](docs/neovim-shortcuts-reference.md) and avoids default Neovim keyspace collisions.
 	- terminal-native text selection, cut/copy/paste context options, and right-click behavior (like normal terminal apps)
-	- drag-resize is always enabled
+	- drag-resize is disabled while native terminal mouse behavior is active
 	- right-click uses terminal/system context menu
 	- `j` / `k` move selection up/down
 	- `Enter` opens selected directory/file

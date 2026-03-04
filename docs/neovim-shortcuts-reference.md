@@ -21,6 +21,8 @@ Use **Alt+Shift** combinations for app-level actions:
 
 - `Alt+Shift+V` split vertical
 - `Alt+Shift+H` split horizontal
+- `Alt+Shift+>` or `Alt+Shift+Right` increase focused pane width by 10%
+- `Alt+Shift+<` or `Alt+Shift+Left` decrease focused pane width by 10%
 - `Alt+Shift+N` focus next pane
 - `Alt+Shift+P` focus previous pane
 - `Alt+Shift+W` close focused pane
@@ -40,6 +42,8 @@ When pane command is `tree` (left pane default):
 ## Mouse context menu
 
 - Right-click uses your terminal/system-provided context menu.
+- Native terminal text selection works without holding `Shift`.
+- App-level mouse drag-resize is disabled.
 
 ## Rule
 
