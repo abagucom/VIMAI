@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     fs, io,
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -64,6 +64,7 @@ pub struct App {
     status_message: String,
     show_shortcuts_help: bool,
     explorer_selected: usize,
+    explorer_expanded: BTreeSet<PathBuf>,
     drag_split_index: Option<usize>,
 }
 
@@ -72,6 +73,12 @@ struct ExplorerItem {
     is_dir: bool,
     name: String,
     path: PathBuf,
+}
+
+#[derive(Clone)]
+struct ExplorerEntry {
+    item: ExplorerItem,
+    depth: usize,
 }
 
 pub struct PaneOutput {
@@ -138,6 +145,7 @@ impl App {
             status_message: "ready".to_string(),
             show_shortcuts_help: false,
             explorer_selected: 0,
+            explorer_expanded: BTreeSet::new(),
             drag_split_index: None,
         })
     }
@@ -290,6 +298,10 @@ impl App {
             MouseEventKind::Down(MouseButton::Left) => {
                 self.focus_pane_at_position(mouse.column, mouse.row);
                 self.drag_split_index = self.find_split_boundary_index(mouse.column, mouse.row);
+                if self.drag_split_index.is_none() && self.is_tree_explorer_mode(self.state.focused)
+                {
+                    self.open_explorer_item_at_position(mouse.column, mouse.row);
+                }
                 false
             }
             MouseEventKind::Down(MouseButton::Right) => false,
@@ -366,12 +378,16 @@ impl App {
     }
 
     fn move_explorer_selection(&mut self, delta: isize) {
-        let items = build_explorer_items(&self.state.explorer_root, MAX_EXPLORER_ITEMS);
-        if items.is_empty() {
+        let entries = build_explorer_entries(
+            &self.state.explorer_root,
+            MAX_EXPLORER_ITEMS,
+            &self.explorer_expanded,
+        );
+        if entries.is_empty() {
             self.explorer_selected = 0;
             return;
         }
-        let max_index = items.len().saturating_sub(1) as isize;
+        let max_index = entries.len().saturating_sub(1) as isize;
         self.explorer_selected =
             (self.explorer_selected as isize + delta).clamp(0, max_index) as usize;
     }
@@ -382,23 +398,31 @@ impl App {
             return;
         };
         self.state.explorer_root = parent;
+        self.retain_explorer_expanded_in_root();
         self.explorer_selected = 0;
         self.status_message = format!("opened directory: {}", self.state.explorer_root.display());
     }
 
     fn open_selected_explorer_item(&mut self) {
-        let items = build_explorer_items(&self.state.explorer_root, MAX_EXPLORER_ITEMS);
-        if items.is_empty() {
+        let entries = build_explorer_entries(
+            &self.state.explorer_root,
+            MAX_EXPLORER_ITEMS,
+            &self.explorer_expanded,
+        );
+        if entries.is_empty() {
             self.status_message = "explorer empty".to_string();
             return;
         }
-        let selected = self.explorer_selected.min(items.len().saturating_sub(1));
-        let item = &items[selected];
+        let selected = self.explorer_selected.min(entries.len().saturating_sub(1));
+        let item = &entries[selected].item;
         if item.is_dir {
-            self.state.explorer_root = item.path.clone();
-            self.explorer_selected = 0;
-            self.status_message =
-                format!("opened directory: {}", self.state.explorer_root.display());
+            if self.explorer_expanded.contains(&item.path) {
+                self.explorer_expanded.remove(&item.path);
+                self.status_message = format!("collapsed directory: {}", item.path.display());
+            } else {
+                self.explorer_expanded.insert(item.path.clone());
+                self.status_message = format!("expanded directory: {}", item.path.display());
+            }
             return;
         }
         let open_command = build_nvim_open_command(&item.path);
@@ -418,6 +442,27 @@ impl App {
             "open failed: target pane P{} not found",
             EXPLORER_OPEN_TARGET_PANE_ID
         );
+    }
+
+    fn retain_explorer_expanded_in_root(&mut self) {
+        self.explorer_expanded
+            .retain(|path| path.starts_with(&self.state.explorer_root));
+    }
+
+    fn open_explorer_item_at_position(&mut self, column: u16, row: u16) {
+        let Some(selection) = explorer_selection_at_position(
+            &self.layout,
+            self.last_area,
+            &self.state.explorer_root,
+            MAX_EXPLORER_ITEMS,
+            &self.explorer_expanded,
+            column,
+            row,
+        ) else {
+            return;
+        };
+        self.explorer_selected = selection;
+        self.open_selected_explorer_item();
     }
 
     fn split_focused(&mut self, direction: SplitDirection) {
@@ -632,6 +677,7 @@ impl App {
                 &self.state.explorer_root,
                 MAX_EXPLORER_ITEMS,
                 self.explorer_selected,
+                &self.explorer_expanded,
             )
         } else {
             session
@@ -882,25 +928,105 @@ fn build_explorer_items(root: &Path, max_items: usize) -> Vec<ExplorerItem> {
         .collect::<Vec<ExplorerItem>>()
 }
 
-fn build_explorer_lines(root: &Path, max_items: usize, selected: usize) -> Vec<String> {
+fn build_explorer_entries(
+    root: &Path,
+    max_items: usize,
+    expanded: &BTreeSet<PathBuf>,
+) -> Vec<ExplorerEntry> {
+    let mut entries = Vec::new();
+    append_explorer_entries(root, 0, max_items.saturating_add(1), expanded, &mut entries);
+    entries
+}
+
+fn append_explorer_entries(
+    root: &Path,
+    depth: usize,
+    max_items: usize,
+    expanded: &BTreeSet<PathBuf>,
+    entries: &mut Vec<ExplorerEntry>,
+) {
+    if entries.len() >= max_items {
+        return;
+    }
+    let items = build_explorer_items(root, max_items.saturating_sub(entries.len()));
+    for item in items {
+        if entries.len() >= max_items {
+            return;
+        }
+        let next_root = item.path.clone();
+        let is_dir = item.is_dir;
+        entries.push(ExplorerEntry { item, depth });
+        if is_dir && expanded.contains(&next_root) {
+            append_explorer_entries(&next_root, depth.saturating_add(1), max_items, expanded, entries);
+        }
+    }
+}
+
+fn build_explorer_lines(
+    root: &Path,
+    max_items: usize,
+    selected: usize,
+    expanded: &BTreeSet<PathBuf>,
+) -> Vec<String> {
     let mut lines = vec![format!("root: {}", root.display())];
-    let items = build_explorer_items(root, max_items.saturating_add(1));
-    if items.is_empty() {
+    let entries = build_explorer_entries(root, max_items, expanded);
+    if entries.is_empty() {
         lines.push("empty directory".to_string());
         return lines;
     }
-    for (index, item) in items.iter().take(max_items).enumerate() {
+    for (index, entry) in entries.iter().take(max_items).enumerate() {
+        let item = &entry.item;
         let marker = if index == selected { ">" } else { " " };
+        let indent = "  ".repeat(entry.depth);
         if item.is_dir {
-            lines.push(format!("{marker} [D] {}/", item.name));
+            let expand_marker = if expanded.contains(&item.path) { "[-]" } else { "[+]" };
+            lines.push(format!("{marker} {indent}[D]{expand_marker} {}/", item.name));
         } else {
-            lines.push(format!("{marker} [F] {}", item.name));
+            lines.push(format!("{marker} {indent}[F] {}", item.name));
         }
     }
-    if items.len() > max_items {
-        lines.push(format!("... {} more", items.len() - max_items));
+    if entries.len() > max_items {
+        lines.push(format!("... {} more", entries.len() - max_items));
     }
     lines
+}
+
+fn explorer_selection_at_position(
+    layout: &LayoutNode,
+    area: Rect,
+    root: &Path,
+    max_items: usize,
+    expanded: &BTreeSet<PathBuf>,
+    column: u16,
+    row: u16,
+) -> Option<usize> {
+    let content = content_area(area);
+    let mut rects = Vec::new();
+    compute_layout_rects(layout, content, &mut rects);
+    let pane_rect = rects
+        .into_iter()
+        .find(|(pane_id, _)| *pane_id == 1)
+        .map(|(_, rect)| rect)?;
+    let inner = Block::default().borders(Borders::ALL).inner(pane_rect);
+    if !contains_point(inner, column, row) {
+        return None;
+    }
+
+    let line_index = row.saturating_sub(inner.y) as usize;
+    if line_index == 0 {
+        return None;
+    }
+
+    let entries = build_explorer_entries(root, max_items, expanded);
+    if entries.is_empty() {
+        return None;
+    }
+
+    let selected = line_index.saturating_sub(1);
+    if selected >= entries.len().min(max_items) {
+        return None;
+    }
+    Some(selected)
 }
 
 fn explorer_parent_directory(path: &Path) -> Option<PathBuf> {
@@ -1293,9 +1419,48 @@ mod tests {
         fs::write(root.join("a.txt"), "a").expect("file a should be created");
         fs::write(root.join("b.txt"), "b").expect("file b should be created");
 
-        let lines = build_explorer_lines(&root, 1, 0);
+        let lines = build_explorer_lines(&root, 1, 0, &BTreeSet::new());
         assert!(lines.iter().any(|line| line.starts_with("root: ")));
         assert!(lines.iter().any(|line| line.contains("... 1 more")));
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn build_explorer_entries_include_children_only_when_expanded() {
+        let root = create_test_dir("explorer-expanded");
+        let folder = root.join("folder");
+        fs::create_dir_all(&folder).expect("folder should be created");
+        fs::write(folder.join("nested.txt"), "n").expect("nested file should be created");
+
+        let collapsed = build_explorer_entries(&root, MAX_EXPLORER_ITEMS, &BTreeSet::new());
+        assert!(collapsed.iter().any(|entry| entry.item.path == folder));
+        assert!(!collapsed
+            .iter()
+            .any(|entry| entry.item.name == "nested.txt"));
+
+        let mut expanded = BTreeSet::new();
+        expanded.insert(folder.clone());
+        let opened = build_explorer_entries(&root, MAX_EXPLORER_ITEMS, &expanded);
+        assert!(opened.iter().any(|entry| entry.item.path == folder));
+        assert!(opened.iter().any(|entry| entry.item.name == "nested.txt"));
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn build_explorer_lines_show_nested_indent_when_expanded() {
+        let root = create_test_dir("explorer-indent");
+        let folder = root.join("folder");
+        fs::create_dir_all(&folder).expect("folder should be created");
+        fs::write(folder.join("nested.txt"), "n").expect("nested file should be created");
+
+        let mut expanded = BTreeSet::new();
+        expanded.insert(folder);
+        let lines = build_explorer_lines(&root, MAX_EXPLORER_ITEMS, 0, &expanded);
+
+        assert!(lines.iter().any(|line| line.contains("[D][-] folder/")));
+        assert!(lines.iter().any(|line| line.contains("  [F] nested.txt")));
 
         let _ = fs::remove_dir_all(&root);
     }
@@ -1445,9 +1610,28 @@ mod tests {
     #[test]
     fn build_explorer_lines_handles_empty_directory() {
         let root = create_test_dir("explorer-empty");
-        let lines = build_explorer_lines(&root, 5, 0);
+        let lines = build_explorer_lines(&root, 5, 0, &BTreeSet::new());
         assert!(lines.iter().any(|line| line.starts_with("root: ")));
         assert!(lines.iter().any(|line| line == "empty directory"));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn explorer_selection_at_position_skips_root_and_selects_first_item_line() {
+        let root = create_test_dir("explorer-click");
+        fs::write(root.join("a.txt"), "a").expect("fixture should be created");
+
+        let layout = default_layout_tree();
+        let area = Rect::new(0, 0, 120, 40);
+        assert_eq!(
+            explorer_selection_at_position(&layout, area, &root, MAX_EXPLORER_ITEMS, &BTreeSet::new(), 2, 1),
+            None
+        );
+        assert_eq!(
+            explorer_selection_at_position(&layout, area, &root, MAX_EXPLORER_ITEMS, &BTreeSet::new(), 2, 2),
+            Some(0)
+        );
+
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -1525,6 +1709,7 @@ mod tests {
             status_message: String::new(),
             show_shortcuts_help: false,
             explorer_selected: 0,
+            explorer_expanded: BTreeSet::new(),
             drag_split_index: None,
         };
         app.state.focused = 1;
@@ -1557,6 +1742,7 @@ mod tests {
             status_message: String::new(),
             show_shortcuts_help: false,
             explorer_selected: 0,
+            explorer_expanded: BTreeSet::new(),
             drag_split_index: None,
         };
 
@@ -1612,6 +1798,7 @@ mod tests {
             status_message: String::new(),
             show_shortcuts_help: false,
             explorer_selected: 0,
+            explorer_expanded: BTreeSet::new(),
             drag_split_index: None,
         };
 
