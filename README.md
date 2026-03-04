@@ -85,11 +85,10 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 - Keyboard controls:
 	- `Alt+Shift+V` split focused pane vertically
 	- `Alt+Shift+H` split focused pane horizontally
-	- `Alt+Shift+N` / `Alt+Shift+P` focus next / previous pane
+	- `Alt+Shift+N` focus next pane
+	- `Alt+Shift+P` focus previous pane
 	- `Alt+Shift+W` close focused pane (except last pane)
-	- `Alt+Shift+I` send interrupt (`Ctrl+c`) to focused pane
 	- `Alt+Shift+M` open pane actions menu
-	- `Alt+Shift+Z` toggle compact mode (shows only the last few lines in each pane)
 	- `Alt+Shift+R` reset layout to default 3-pane structure
 	- `Alt+Shift+:` enter command mode
 	- `Alt+Shift+?` toggle shortcuts help overlay
@@ -99,19 +98,13 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 		- `!split-h`
 		- `!split-v`
 		- `!close`
-		- `!compact`
 		- `!reset`
 		- `!quit`
 - Shortcut policy is documented in [docs/neovim-shortcuts-reference.md](docs/neovim-shortcuts-reference.md) and avoids default Neovim keyspace collisions.
-- Mouse controls:
-	- left-click focuses a pane
-	- left-click and drag split boundaries to resize panes
-	- right-click opens pane actions menu
-	- hold `Shift` + mouse drag/right-click for terminal-native selection/copy/paste menu passthrough
-- Tree pane behavior (when left pane command is `tree`):
+	- terminal-native text selection, cut/copy/paste context options, and right-click behavior (like normal terminal apps)
 	- `j` / `k` move selection up/down
 	- `Enter` opens selected directory/file
 	- clicking a file/folder opens it
-	- opening a file runs `nvim -p <file>` in the same pane
 - Pane title format: `P<id> <cmd-prefix> | cmd:<last-command>`
-- Layout tree, focused pane, compact mode, and explorer root persist between runs in `.vimai-state.json`
+- Layout tree, focused pane, and explorer root persist between runs in `.vimai-state.json`
+- Tree pane behavior (when left pane command is `tree`):

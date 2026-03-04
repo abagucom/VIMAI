@@ -10,9 +10,7 @@ use std::{
 
 use anyhow::Result;
 use crossterm::{
-    event::{
-        self, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
-    },
+    event::{self, Event, KeyCode, KeyEventKind, KeyModifiers},
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };
@@ -25,15 +23,14 @@ use ratatui::{
 
 use crate::{
     layout::{
-        collect_leaf_ids, collect_split_boundaries, compute_layout_rects, remove_leaf,
-        set_split_ratio_by_index, split_leaf, LayoutNode, SplitBoundary, SplitDirection,
+        collect_leaf_ids, compute_layout_rects, remove_leaf, split_leaf, LayoutNode, SplitDirection,
     },
     state::{AppState, PaneId, PersistedState, STATE_FILE_NAME, STATUS_HEIGHT},
 };
 
 pub const POLL_TIMEOUT_MS: u64 = 100;
 pub const STATUS_TEXT: &str =
-    "Alt+Shift+V split-v | Alt+Shift+H split-h | Alt+Shift+N/P focus next/prev | Alt+Shift+W close | Alt+Shift+I interrupt | Alt+Shift+M menu | Alt+Shift+Z compact | Alt+Shift+R reset | Alt+Shift+? help | Alt+Shift+Q quit | drag resize";
+    "Alt+Shift+V split-v | Alt+Shift+H split-h | Alt+Shift+N focus-next | Alt+Shift+P focus-prev | Alt+Shift+W close | Alt+Shift+M menu | Alt+Shift+R reset | Alt+Shift+: command | Alt+Shift+? help | Alt+Shift+Q quit";
 pub const DEFAULT_LEFT_COMMAND: &str = "tree";
 pub const DEFAULT_RIGHT_TOP_COMMAND: &str = "nvim";
 pub const DEFAULT_RIGHT_BOTTOM_COMMAND: &str = "";
@@ -45,16 +42,9 @@ pub const MIN_PTY_COLS: u16 = 20;
 pub const MIN_PTY_ROWS: u16 = 5;
 pub const CONTEXT_MENU_WIDTH: u16 = 26;
 pub const COMMAND_NAME_LEN: usize = 4;
-pub const COMPACT_MAX_VISIBLE_LINES: usize = 8;
 pub const MAX_EXPLORER_ITEMS: usize = 200;
 pub const HELP_POPUP_WIDTH: u16 = 72;
 pub const HELP_POPUP_HEIGHT: u16 = 14;
-
-struct ResizeDrag {
-    split_index: usize,
-    direction: SplitDirection,
-    container: Rect,
-}
 
 pub struct App {
     pub state: AppState,
@@ -68,7 +58,6 @@ pub struct App {
     is_command_mode: bool,
     last_area: Rect,
     status_message: String,
-    drag_resize: Option<ResizeDrag>,
     show_shortcuts_help: bool,
     explorer_selected: usize,
     context_menu: Option<ContextMenu>,
@@ -158,7 +147,6 @@ impl App {
             is_command_mode: false,
             last_area: Rect::new(0, 0, 0, 0),
             status_message: "ready".to_string(),
-            drag_resize: None,
             show_shortcuts_help: false,
             explorer_selected: 0,
             context_menu: None,
@@ -168,7 +156,7 @@ impl App {
     pub fn run(&mut self) -> Result<()> {
         enable_raw_mode()?;
         let mut stdout = io::stdout();
-        execute!(stdout, EnterAlternateScreen, event::EnableMouseCapture)?;
+        execute!(stdout, EnterAlternateScreen)?;
         let backend = CrosstermBackend::new(stdout);
         let mut terminal = Terminal::new(backend)?;
         let mut should_quit = false;
@@ -202,16 +190,7 @@ impl App {
                 let _ = self.resize_pty_sessions();
                 false
             }
-            Event::Mouse(mouse_event) => {
-                if mouse_event.modifiers.contains(KeyModifiers::SHIFT) {
-                    return false;
-                }
-                if let Some(quit) = self.handle_context_menu_mouse(mouse_event) {
-                    return quit;
-                }
-                self.handle_mouse_event(mouse_event);
-                false
-            }
+            Event::Mouse(_) => false,
             Event::Key(key) if key.kind == KeyEventKind::Press => {
                 if self.show_shortcuts_help {
                     if matches!(key.code, KeyCode::Esc)
@@ -258,25 +237,12 @@ impl App {
             self.close_focused_pane();
             return false;
         }
-        if is_alt_shift_char(code, modifiers, 'i') {
-            let _ = self.send_ctrl_c(self.state.focused);
-            return false;
-        }
         if is_alt_shift_char(code, modifiers, 'm') {
             self.open_context_menu(
                 self.state.focused,
                 self.last_area.x + 1,
                 self.last_area.y + 1,
             );
-            return false;
-        }
-        if is_alt_shift_char(code, modifiers, 'z') {
-            self.state.toggle_compact_mode();
-            self.status_message = if self.state.compact_mode {
-                "compact mode enabled".to_string()
-            } else {
-                "compact mode disabled".to_string()
-            };
             return false;
         }
         if is_alt_shift_char(code, modifiers, 'r') {
@@ -316,61 +282,6 @@ impl App {
 
         match code {
             _ => false,
-        }
-    }
-
-    fn handle_mouse_event(&mut self, mouse_event: MouseEvent) {
-        match mouse_event.kind {
-            MouseEventKind::Down(MouseButton::Left) => {
-                if let Some(boundary) = self.split_boundary_at(mouse_event.column, mouse_event.row)
-                {
-                    self.drag_resize = Some(ResizeDrag {
-                        split_index: boundary.index,
-                        direction: boundary.direction,
-                        container: boundary.container,
-                    });
-                    return;
-                }
-                if let Some(pane_id) = self.pane_at(mouse_event.column, mouse_event.row) {
-                    self.state.focused = pane_id;
-                    if self.is_tree_explorer_mode(pane_id) {
-                        self.handle_tree_click(mouse_event.column, mouse_event.row);
-                    }
-                }
-            }
-            MouseEventKind::Drag(MouseButton::Left) => {
-                if let Some(drag) = &self.drag_resize {
-                    let ratio = match drag.direction {
-                        SplitDirection::Vertical => {
-                            if drag.container.width == 0 {
-                                return;
-                            }
-                            (mouse_event.column.saturating_sub(drag.container.x) as f32)
-                                / (drag.container.width as f32)
-                        }
-                        SplitDirection::Horizontal => {
-                            if drag.container.height == 0 {
-                                return;
-                            }
-                            (mouse_event.row.saturating_sub(drag.container.y) as f32)
-                                / (drag.container.height as f32)
-                        }
-                    };
-                    if set_split_ratio_by_index(&mut self.layout, drag.split_index, ratio) {
-                        let _ = self.resize_pty_sessions();
-                    }
-                }
-            }
-            MouseEventKind::Up(MouseButton::Left) => {
-                self.drag_resize = None;
-            }
-            MouseEventKind::Down(MouseButton::Right) => {
-                if let Some(pane_id) = self.pane_at(mouse_event.column, mouse_event.row) {
-                    self.state.focused = pane_id;
-                    self.open_context_menu(pane_id, mouse_event.column, mouse_event.row);
-                }
-            }
-            _ => {}
         }
     }
 
@@ -419,27 +330,6 @@ impl App {
             }
             self.status_message = format!("opened in nvim tab: {}", item.name);
         }
-    }
-
-    fn handle_tree_click(&mut self, column: u16, row: u16) {
-        let content = content_area(self.last_area);
-        let mut rects = Vec::new();
-        compute_layout_rects(&self.layout, content, &mut rects);
-        let Some((_, rect)) = rects.into_iter().find(|(pane_id, _)| *pane_id == 1) else {
-            return;
-        };
-        let inner_top = rect.y.saturating_add(1);
-        let inner_left = rect.x.saturating_add(1);
-        if row <= inner_top || column < inner_left {
-            return;
-        }
-        let item_row = row.saturating_sub(inner_top + 1) as usize;
-        let items = build_explorer_items(&self.state.explorer_root, MAX_EXPLORER_ITEMS);
-        if item_row >= items.len() {
-            return;
-        }
-        self.explorer_selected = item_row;
-        self.open_selected_explorer_item();
     }
 
     fn handle_command_input(&mut self, code: KeyCode) -> bool {
@@ -492,10 +382,6 @@ impl App {
                 self.close_focused_pane();
                 false
             }
-            "compact" => {
-                self.state.toggle_compact_mode();
-                false
-            }
             "reset" => {
                 if let Err(error) = self.reset_layout() {
                     self.status_message = format!("reset failed: {error}");
@@ -503,8 +389,7 @@ impl App {
                 false
             }
             "help" => {
-                self.status_message =
-                    "!split-h | !split-v | !close | !compact | !reset | !quit".to_string();
+                self.status_message = "!split-h | !split-v | !close | !reset | !quit".to_string();
                 false
             }
             _ => {
@@ -635,24 +520,6 @@ impl App {
         self.state.focused = ids[previous_index];
     }
 
-    fn pane_at(&self, column: u16, row: u16) -> Option<PaneId> {
-        let content = content_area(self.last_area);
-        let mut rects = Vec::new();
-        compute_layout_rects(&self.layout, content, &mut rects);
-        rects
-            .into_iter()
-            .find(|(_, rect)| point_in_rect(*rect, column, row))
-            .map(|(pane_id, _)| pane_id)
-    }
-
-    fn split_boundary_at(&self, column: u16, row: u16) -> Option<SplitBoundary> {
-        let mut boundaries = Vec::new();
-        collect_split_boundaries(&self.layout, content_area(self.last_area), &mut boundaries);
-        boundaries
-            .into_iter()
-            .find(|boundary| point_in_rect(boundary.area, column, row))
-    }
-
     fn open_context_menu(&mut self, pane_id: PaneId, anchor_x: u16, anchor_y: u16) {
         let actions = pane_actions();
         let height = actions.len() as u16 + 2;
@@ -693,26 +560,6 @@ impl App {
             }
             _ => false,
         }
-    }
-
-    fn handle_context_menu_mouse(&mut self, mouse_event: MouseEvent) -> Option<bool> {
-        let actions = pane_actions();
-        let menu = self.context_menu.as_ref()?;
-        if matches!(mouse_event.kind, MouseEventKind::Down(MouseButton::Left)) {
-            if !point_in_rect(menu.area, mouse_event.column, mouse_event.row) {
-                self.context_menu = None;
-                return Some(false);
-            }
-            let item_row = mouse_event.row.saturating_sub(menu.area.y + 1) as usize;
-            if item_row < actions.len() {
-                let pane_id = menu.pane_id;
-                self.context_menu = None;
-                return Some(self.execute_menu_action(pane_id, actions[item_row]));
-            }
-            self.context_menu = None;
-            return Some(false);
-        }
-        None
     }
 
     fn execute_menu_action(&mut self, pane_id: PaneId, action: MenuAction) -> bool {
@@ -831,9 +678,6 @@ impl App {
         if focused && self.is_command_mode {
             lines.push(format!("> {}", session.input_buffer));
         }
-        if self.state.compact_mode {
-            lines = compact_lines(lines, COMPACT_MAX_VISIBLE_LINES);
-        }
         let body = Paragraph::new(lines.join("\n")).wrap(Wrap { trim: false });
         frame.render_widget(body, inner);
     }
@@ -852,14 +696,13 @@ impl App {
             .map(|session| session.last_command.as_str())
             .unwrap_or("");
         let text = format!(
-            "{} | mode:{} | compact:{} | focused:P{} {} | {}",
+            "{} | mode:{} | focused:P{} {} | {}",
             STATUS_TEXT,
             if self.is_command_mode {
                 "COMMAND"
             } else {
                 "NORMAL"
             },
-            self.state.compact_mode,
             self.state.focused,
             focused_command,
             self.status_message
@@ -901,29 +744,19 @@ impl App {
         let lines = [
             "Alt+Shift+V : split vertically",
             "Alt+Shift+H : split horizontally",
-            "Alt+Shift+N / Alt+Shift+P : focus next / previous pane",
+            "Alt+Shift+N : focus next pane",
+            "Alt+Shift+P : focus previous pane",
             "Alt+Shift+W : close focused pane",
-            "Alt+Shift+I : send Ctrl+C to focused pane",
             "Alt+Shift+M : open pane actions menu",
-            "Alt+Shift+Z : compact mode",
             "Alt+Shift+R : reset layout",
             "Alt+Shift+: : app command mode",
             "Alt+Shift+? : toggle this help",
             "Alt+Shift+Q : quit app",
-            "Mouse: left click focus, drag split boundary resize, right click menu",
-            "Tree pane: j/k move selection, Enter or click opens",
+            "Tree pane: j/k move selection, Enter opens",
+            "Mouse: terminal-native select/cut/copy/paste",
             "Reference: docs/neovim-shortcuts-reference.md",
         ];
         frame.render_widget(Paragraph::new(lines.join("\n")), inner);
-    }
-
-    fn send_ctrl_c(&mut self, pane_id: PaneId) -> Result<()> {
-        let Some(session) = self.panes.get_mut(&pane_id) else {
-            return Ok(());
-        };
-        session.writer.write_all(&[3])?;
-        session.writer.flush()?;
-        Ok(())
     }
 
     fn build_persisted_state(&self) -> PersistedState {
@@ -996,21 +829,6 @@ fn centered_rect(width: u16, height: u16, area: Rect) -> Rect {
     Rect::new(x, y, popup_width, popup_height)
 }
 
-fn point_in_rect(rect: Rect, column: u16, row: u16) -> bool {
-    column >= rect.x
-        && column < rect.x.saturating_add(rect.width)
-        && row >= rect.y
-        && row < rect.y.saturating_add(rect.height)
-}
-
-fn compact_lines(lines: Vec<String>, max_visible_lines: usize) -> Vec<String> {
-    if lines.len() <= max_visible_lines || max_visible_lines == 0 {
-        return lines;
-    }
-    let keep_from = lines.len().saturating_sub(max_visible_lines);
-    lines.into_iter().skip(keep_from).collect::<Vec<String>>()
-}
-
 fn command_preview(command: &str) -> String {
     let first = command
         .split_whitespace()
@@ -1025,26 +843,27 @@ fn is_alt_shift_char(code: KeyCode, modifiers: KeyModifiers, character: char) ->
         return false;
     }
     match code {
-        KeyCode::Char(input) => input.eq_ignore_ascii_case(&character),
+        KeyCode::Char(value) => value.eq_ignore_ascii_case(&character),
         _ => false,
     }
 }
 
 fn is_alt_shift_help(code: KeyCode, modifiers: KeyModifiers) -> bool {
-    modifiers.contains(KeyModifiers::ALT)
-        && modifiers.contains(KeyModifiers::SHIFT)
-        && matches!(code, KeyCode::Char('?'))
+    if !modifiers.contains(KeyModifiers::ALT) || !modifiers.contains(KeyModifiers::SHIFT) {
+        return false;
+    }
+    matches!(code, KeyCode::Char('?'))
 }
 
 fn is_alt_shift_command(code: KeyCode, modifiers: KeyModifiers) -> bool {
-    modifiers.contains(KeyModifiers::ALT)
-        && modifiers.contains(KeyModifiers::SHIFT)
-        && matches!(code, KeyCode::Char(':'))
+    if !modifiers.contains(KeyModifiers::ALT) || !modifiers.contains(KeyModifiers::SHIFT) {
+        return false;
+    }
+    matches!(code, KeyCode::Char(':'))
 }
 
 fn build_explorer_items(root: &Path, max_items: usize) -> Vec<ExplorerItem> {
-    let entries_result = fs::read_dir(root);
-    let Ok(entries) = entries_result else {
+    let Ok(entries) = fs::read_dir(root) else {
         return Vec::new();
     };
     let mut items = entries
