@@ -36,7 +36,7 @@ pub const TITLE_LEFT: &str = "Left (explorer)";
 pub const TITLE_RIGHT_TOP: &str = "Right Top (nvim)";
 pub const TITLE_RIGHT_BOTTOM: &str = "Right Bottom (shell)";
 pub const STATUS_TEXT: &str =
-    "q quit | tab focus | [/] tab prev/next | t new tab | x close tab | m menu | z compact | h/l left split | j/k nav(left) or top split(right) | enter open dir | backspace up dir | : command | !help app commands | drag mouse splitter";
+    "q quit | tab focus | [/] tab prev/next | t new tab | x close tab | m menu | z compact | ctrl+h/l left split | ctrl+j/k top split | j/k nav(left) | enter open dir | backspace up dir | : command | !help app commands | drag mouse splitter";
 pub const DEFAULT_LEFT_COMMAND: &str = "tree";
 pub const DEFAULT_RIGHT_TOP_COMMAND: &str = "nvim";
 pub const DEFAULT_RIGHT_BOTTOM_COMMAND: &str = "";
@@ -268,6 +268,19 @@ impl App {
                     return self.handle_command_input(key.code);
                 }
 
+                if let Some((left_delta, top_delta)) =
+                    split_resize_delta(key.code, key.modifiers)
+                {
+                    if left_delta != 0.0 {
+                        self.state.adjust_left_ratio(left_delta);
+                    }
+                    if top_delta != 0.0 {
+                        self.state.adjust_top_ratio(top_delta);
+                    }
+                    let _ = self.resize_pty_sessions();
+                    return false;
+                }
+
                 match key.code {
                     KeyCode::Char('q') => true,
                     KeyCode::Tab => {
@@ -307,31 +320,15 @@ impl App {
                         let _ = self.switch_tab_relative(self.state.focused, 1);
                         false
                     }
-                    KeyCode::Char('h') => {
-                        self.state.adjust_left_ratio(-SPLIT_STEP);
-                        let _ = self.resize_pty_sessions();
-                        false
-                    }
-                    KeyCode::Char('l') => {
-                        self.state.adjust_left_ratio(SPLIT_STEP);
-                        let _ = self.resize_pty_sessions();
-                        false
-                    }
                     KeyCode::Char('j') => {
                         if matches!(self.state.focused, FocusedPane::Left) {
                             self.move_explorer_selection(1);
-                        } else {
-                            self.state.adjust_top_ratio(SPLIT_STEP);
-                            let _ = self.resize_pty_sessions();
                         }
                         false
                     }
                     KeyCode::Char('k') => {
                         if matches!(self.state.focused, FocusedPane::Left) {
                             self.move_explorer_selection(-1);
-                        } else {
-                            self.state.adjust_top_ratio(-SPLIT_STEP);
-                            let _ = self.resize_pty_sessions();
                         }
                         false
                     }
@@ -1380,6 +1377,19 @@ fn identify_drag_target(column: u16, row: u16, panes: PaneRects) -> Option<DragT
     None
 }
 
+fn split_resize_delta(code: KeyCode, modifiers: KeyModifiers) -> Option<(f32, f32)> {
+    if !modifiers.contains(KeyModifiers::CONTROL) {
+        return None;
+    }
+    match code {
+        KeyCode::Char('h') => Some((-SPLIT_STEP, 0.0)),
+        KeyCode::Char('l') => Some((SPLIT_STEP, 0.0)),
+        KeyCode::Char('j') => Some((0.0, SPLIT_STEP)),
+        KeyCode::Char('k') => Some((0.0, -SPLIT_STEP)),
+        _ => None,
+    }
+}
+
 fn write_line_to_pane(session: &mut PaneSession, line: &str) -> Result<()> {
     session.writer.write_all(line.as_bytes())?;
     session.writer.write_all(b"\n")?;
@@ -1601,6 +1611,30 @@ mod tests {
             panes,
         );
         assert!(matches!(result, Some(DragTarget::HorizontalSplit)));
+    }
+
+    #[test]
+    fn split_resize_shortcuts_are_ctrl_hjkl_only() {
+        assert_eq!(
+            split_resize_delta(KeyCode::Char('h'), KeyModifiers::CONTROL),
+            Some((-SPLIT_STEP, 0.0))
+        );
+        assert_eq!(
+            split_resize_delta(KeyCode::Char('j'), KeyModifiers::CONTROL),
+            Some((0.0, SPLIT_STEP))
+        );
+        assert_eq!(
+            split_resize_delta(KeyCode::Char('k'), KeyModifiers::CONTROL),
+            Some((0.0, -SPLIT_STEP))
+        );
+        assert_eq!(
+            split_resize_delta(KeyCode::Char('l'), KeyModifiers::CONTROL),
+            Some((SPLIT_STEP, 0.0))
+        );
+        assert_eq!(
+            split_resize_delta(KeyCode::Char('j'), KeyModifiers::empty()),
+            None
+        );
     }
 
     #[test]
