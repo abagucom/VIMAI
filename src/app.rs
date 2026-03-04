@@ -33,7 +33,7 @@ use crate::{
 
 pub const POLL_TIMEOUT_MS: u64 = 100;
 pub const STATUS_TEXT: &str =
-    "Ctrl+Shift+P command | Ctrl+PgDn/PgUp focus next/prev | Ctrl+\\ split-v | Ctrl+Shift+5 split-h | Ctrl+Shift+W close pane | Ctrl+Alt+Z compact | Ctrl+Alt+R reset | Ctrl+Alt+M menu | Ctrl+Alt+Q quit | drag resize";
+    "screen-style: Ctrl+a then [| split-v, S split-h, Tab next, x close, : command, z compact, r reset, m menu, ? help, \\ quit] | drag resize";
 pub const DEFAULT_LEFT_COMMAND: &str = "tree";
 pub const DEFAULT_RIGHT_TOP_COMMAND: &str = "nvim";
 pub const DEFAULT_RIGHT_BOTTOM_COMMAND: &str = "";
@@ -46,6 +46,7 @@ pub const MIN_PTY_ROWS: u16 = 5;
 pub const CONTEXT_MENU_WIDTH: u16 = 26;
 pub const COMMAND_NAME_LEN: usize = 4;
 pub const COMPACT_MAX_VISIBLE_LINES: usize = 8;
+pub const MAX_EXPLORER_ITEMS: usize = 200;
 pub const HELP_POPUP_WIDTH: u16 = 72;
 pub const HELP_POPUP_HEIGHT: u16 = 14;
 
@@ -65,11 +66,20 @@ pub struct App {
     output_tx: Sender<PaneOutput>,
     output_rx: Receiver<PaneOutput>,
     is_command_mode: bool,
+    screen_prefix_mode: bool,
     last_area: Rect,
     status_message: String,
     drag_resize: Option<ResizeDrag>,
     show_shortcuts_help: bool,
+    explorer_selected: usize,
     context_menu: Option<ContextMenu>,
+}
+
+#[derive(Clone)]
+struct ExplorerItem {
+    is_dir: bool,
+    name: String,
+    path: PathBuf,
 }
 
 #[derive(Clone, Copy)]
@@ -141,10 +151,12 @@ impl App {
             output_tx,
             output_rx,
             is_command_mode: false,
+            screen_prefix_mode: false,
             last_area: Rect::new(0, 0, 0, 0),
             status_message: "ready".to_string(),
             drag_resize: None,
             show_shortcuts_help: false,
+            explorer_selected: 0,
             context_menu: None,
         })
     }
@@ -195,8 +207,7 @@ impl App {
             }
             Event::Key(key) if key.kind == KeyEventKind::Press => {
                 if self.show_shortcuts_help {
-                    if matches!(key.code, KeyCode::Esc) || is_ctrl_shift_p(key.code, key.modifiers)
-                    {
+                    if matches!(key.code, KeyCode::Esc) {
                         self.show_shortcuts_help = false;
                     }
                     return false;
@@ -214,68 +225,71 @@ impl App {
     }
 
     fn handle_normal_key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
-        if is_ctrl_shift_p(code, modifiers) {
-            self.show_shortcuts_help = !self.show_shortcuts_help;
-            return false;
+        if self.screen_prefix_mode {
+            self.screen_prefix_mode = false;
+            return self.handle_screen_prefixed_key(code);
         }
-        if modifiers == KeyModifiers::CONTROL && matches!(code, KeyCode::PageDown) {
-            self.cycle_focus();
-            return false;
-        }
-        if modifiers == KeyModifiers::CONTROL && matches!(code, KeyCode::PageUp) {
-            self.cycle_focus_previous();
-            return false;
-        }
-        if modifiers == KeyModifiers::CONTROL && matches!(code, KeyCode::Char('\\')) {
-            self.split_focused(SplitDirection::Vertical);
-            return false;
-        }
-        if is_ctrl_shift_5(code, modifiers) {
-            self.split_focused(SplitDirection::Horizontal);
-            return false;
-        }
-        if is_ctrl_shift_w(code, modifiers) {
-            self.close_focused_pane();
-            return false;
-        }
-        if is_ctrl_alt_char(code, modifiers, 'z') {
-            self.state.toggle_compact_mode();
-            self.status_message = if self.state.compact_mode {
-                "compact mode enabled".to_string()
-            } else {
-                "compact mode disabled".to_string()
-            };
-            return false;
-        }
-        if is_ctrl_alt_char(code, modifiers, 'r') {
-            if let Err(error) = self.reset_layout() {
-                self.status_message = format!("reset failed: {error}");
-            }
-            return false;
-        }
-        if is_ctrl_alt_char(code, modifiers, 'm') {
-            self.open_context_menu(
-                self.state.focused,
-                self.last_area.x + 1,
-                self.last_area.y + 1,
-            );
-            return false;
-        }
-        if is_ctrl_alt_char(code, modifiers, 'q') {
-            return true;
-        }
-        if is_ctrl_alt_char(code, modifiers, 'i') {
-            let _ = self.send_ctrl_c(self.state.focused);
+
+        if modifiers.contains(KeyModifiers::CONTROL) && matches!(code, KeyCode::Char('a')) {
+            self.screen_prefix_mode = true;
+            self.status_message = "screen prefix: awaiting key".to_string();
             return false;
         }
 
+        if self.is_tree_explorer_mode(self.state.focused) {
+            match code {
+                KeyCode::Char('j') => {
+                    self.move_explorer_selection(1);
+                    return false;
+                }
+                KeyCode::Char('k') => {
+                    self.move_explorer_selection(-1);
+                    return false;
+                }
+                KeyCode::Enter => {
+                    self.open_selected_explorer_item();
+                    return false;
+                }
+                _ => {}
+            }
+        }
+
         match code {
-            KeyCode::F(12) => true,
-            KeyCode::F(2) => {
+            _ => false,
+        }
+    }
+
+    fn handle_screen_prefixed_key(&mut self, code: KeyCode) -> bool {
+        match code {
+            KeyCode::Char('|') => {
+                self.split_focused(SplitDirection::Vertical);
+                false
+            }
+            KeyCode::Char('S') => {
+                self.split_focused(SplitDirection::Horizontal);
+                false
+            }
+            KeyCode::Tab => {
                 self.cycle_focus();
                 false
             }
-            KeyCode::F(8) => {
+            KeyCode::Char('p') | KeyCode::Char('P') => {
+                self.cycle_focus_previous();
+                false
+            }
+            KeyCode::Char('x') | KeyCode::Char('X') => {
+                self.close_focused_pane();
+                false
+            }
+            KeyCode::Char('m') | KeyCode::Char('M') => {
+                self.open_context_menu(
+                    self.state.focused,
+                    self.last_area.x + 1,
+                    self.last_area.y + 1,
+                );
+                false
+            }
+            KeyCode::Char('z') | KeyCode::Char('Z') => {
                 self.state.toggle_compact_mode();
                 self.status_message = if self.state.compact_mode {
                     "compact mode enabled".to_string()
@@ -284,45 +298,32 @@ impl App {
                 };
                 false
             }
-            KeyCode::F(3) => {
-                self.split_focused(SplitDirection::Horizontal);
+            KeyCode::Char('r') | KeyCode::Char('R') => {
+                if let Err(error) = self.reset_layout() {
+                    self.status_message = format!("reset failed: {error}");
+                }
                 false
             }
-            KeyCode::F(4) => {
-                self.split_focused(SplitDirection::Vertical);
+            KeyCode::Char('i') | KeyCode::Char('I') => {
+                let _ = self.send_ctrl_c(self.state.focused);
                 false
             }
-            KeyCode::F(6) => {
-                self.close_focused_pane();
-                false
-            }
-            KeyCode::F(9) => {
+            KeyCode::Char(':') => {
                 self.is_command_mode = true;
                 if let Some(session) = self.panes.get_mut(&self.state.focused) {
                     session.input_buffer.clear();
                 }
                 false
             }
-            KeyCode::F(7) => {
-                self.open_context_menu(
-                    self.state.focused,
-                    self.last_area.x + 1,
-                    self.last_area.y + 1,
-                );
+            KeyCode::Char('?') => {
+                self.show_shortcuts_help = !self.show_shortcuts_help;
                 false
             }
-            KeyCode::F(5) => {
-                let _ = self.send_ctrl_c(self.state.focused);
+            KeyCode::Char('\\') => true,
+            _ => {
+                self.status_message = "screen prefix canceled".to_string();
                 false
             }
-            KeyCode::F(10) => {
-                if let Err(error) = self.reset_layout() {
-                    self.status_message = format!("reset failed: {error}");
-                }
-                false
-            }
-            KeyCode::Char('c') if modifiers.contains(KeyModifiers::CONTROL) => false,
-            _ => false,
         }
     }
 
@@ -340,6 +341,9 @@ impl App {
                 }
                 if let Some(pane_id) = self.pane_at(mouse_event.column, mouse_event.row) {
                     self.state.focused = pane_id;
+                    if self.is_tree_explorer_mode(pane_id) {
+                        self.handle_tree_click(mouse_event.column, mouse_event.row);
+                    }
                 }
             }
             MouseEventKind::Drag(MouseButton::Left) => {
@@ -376,6 +380,74 @@ impl App {
             }
             _ => {}
         }
+    }
+
+    fn is_tree_explorer_mode(&self, pane_id: PaneId) -> bool {
+        if pane_id != 1 {
+            return false;
+        }
+        let Some(session) = self.panes.get(&pane_id) else {
+            return false;
+        };
+        session.last_command.trim().starts_with("tree")
+    }
+
+    fn move_explorer_selection(&mut self, delta: isize) {
+        let items = build_explorer_items(&self.state.explorer_root, MAX_EXPLORER_ITEMS);
+        if items.is_empty() {
+            self.explorer_selected = 0;
+            return;
+        }
+        let max_index = items.len().saturating_sub(1) as isize;
+        self.explorer_selected =
+            (self.explorer_selected as isize + delta).clamp(0, max_index) as usize;
+    }
+
+    fn open_selected_explorer_item(&mut self) {
+        let items = build_explorer_items(&self.state.explorer_root, MAX_EXPLORER_ITEMS);
+        if items.is_empty() {
+            self.status_message = "explorer empty".to_string();
+            return;
+        }
+        let selected = self.explorer_selected.min(items.len().saturating_sub(1));
+        let item = &items[selected];
+        if item.is_dir {
+            self.state.explorer_root = item.path.clone();
+            self.explorer_selected = 0;
+            self.status_message =
+                format!("opened directory: {}", self.state.explorer_root.display());
+            return;
+        }
+        let quoted_path = shell_quote(item.path.to_string_lossy().as_ref());
+        if let Some(session) = self.panes.get_mut(&1) {
+            let open_command = format!("nvim -p {quoted_path}");
+            if let Err(error) = write_line_to_pane(session, &open_command) {
+                self.status_message = format!("open failed: {error}");
+                return;
+            }
+            self.status_message = format!("opened in nvim tab: {}", item.name);
+        }
+    }
+
+    fn handle_tree_click(&mut self, column: u16, row: u16) {
+        let content = content_area(self.last_area);
+        let mut rects = Vec::new();
+        compute_layout_rects(&self.layout, content, &mut rects);
+        let Some((_, rect)) = rects.into_iter().find(|(pane_id, _)| *pane_id == 1) else {
+            return;
+        };
+        let inner_top = rect.y.saturating_add(1);
+        let inner_left = rect.x.saturating_add(1);
+        if row <= inner_top || column < inner_left {
+            return;
+        }
+        let item_row = row.saturating_sub(inner_top + 1) as usize;
+        let items = build_explorer_items(&self.state.explorer_root, MAX_EXPLORER_ITEMS);
+        if item_row >= items.len() {
+            return;
+        }
+        self.explorer_selected = item_row;
+        self.open_selected_explorer_item();
     }
 
     fn handle_command_input(&mut self, code: KeyCode) -> bool {
@@ -751,10 +823,19 @@ impl App {
         let inner = block.inner(area);
         frame.render_widget(block, area);
 
-        let mut lines = session.lines.iter().cloned().collect::<Vec<String>>();
-        if !session.partial_line.is_empty() {
-            lines.push(session.partial_line.clone());
-        }
+        let mut lines = if self.is_tree_explorer_mode(pane_id) {
+            build_explorer_lines(
+                &self.state.explorer_root,
+                MAX_EXPLORER_ITEMS,
+                self.explorer_selected,
+            )
+        } else {
+            let mut output = session.lines.iter().cloned().collect::<Vec<String>>();
+            if !session.partial_line.is_empty() {
+                output.push(session.partial_line.clone());
+            }
+            output
+        };
         if focused && self.is_command_mode {
             lines.push(format!("> {}", session.input_buffer));
         }
@@ -826,19 +907,20 @@ impl App {
         frame.render_widget(Clear, area);
         frame.render_widget(block, area);
         let lines = [
-            "Ctrl+Shift+P : shortcuts help / command entry",
-            "Ctrl+PageDown : focus next pane",
-            "Ctrl+PageUp : focus previous pane",
-            "Ctrl+\\ : split vertically",
-            "Ctrl+Shift+5 : split horizontally",
-            "Ctrl+Shift+W : close focused pane",
-            "Ctrl+Alt+I : send Ctrl+C to focused pane",
-            "Ctrl+Alt+M : open pane actions menu",
-            "Ctrl+Alt+Z : compact mode",
-            "Ctrl+Alt+R : reset layout",
-            "Ctrl+Alt+Q : quit app",
+            "screen-style prefix: Ctrl+a then one key",
+            "| : split vertically",
+            "S : split horizontally",
+            "Tab / p : focus next / previous pane",
+            "x : close focused pane",
+            "i : send Ctrl+C to focused pane",
+            "m : open pane actions menu",
+            "z : compact mode",
+            "r : reset layout",
+            ": : app command mode",
+            "? : toggle this help",
+            "\\ : quit app",
             "Mouse: left click focus, drag split boundary resize, right click menu",
-            "Fallbacks: F2/F3/F4/F5/F6/F7/F8/F9/F10/F12",
+            "Tree pane: j/k move selection, Enter or click opens",
         ];
         frame.render_widget(Paragraph::new(lines.join("\n")), inner);
     }
@@ -940,32 +1022,63 @@ fn command_preview(command: &str) -> String {
     first.chars().take(COMMAND_NAME_LEN).collect::<String>()
 }
 
-fn is_ctrl_shift_p(code: KeyCode, modifiers: KeyModifiers) -> bool {
-    matches!(code, KeyCode::Char('P') | KeyCode::Char('p'))
-        && modifiers.contains(KeyModifiers::CONTROL)
-        && modifiers.contains(KeyModifiers::SHIFT)
+fn build_explorer_items(root: &Path, max_items: usize) -> Vec<ExplorerItem> {
+    let entries_result = fs::read_dir(root);
+    let Ok(entries) = entries_result else {
+        return Vec::new();
+    };
+    let mut items = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let path = entry.path();
+            let file_type = entry.file_type().ok()?;
+            let name = entry.file_name().to_string_lossy().to_string();
+            Some(ExplorerItem {
+                is_dir: file_type.is_dir(),
+                name,
+                path,
+            })
+        })
+        .collect::<Vec<ExplorerItem>>();
+    items.sort_by(|left, right| {
+        right
+            .is_dir
+            .cmp(&left.is_dir)
+            .then_with(|| left.name.to_lowercase().cmp(&right.name.to_lowercase()))
+    });
+    items
+        .into_iter()
+        .take(max_items)
+        .collect::<Vec<ExplorerItem>>()
 }
 
-fn is_ctrl_shift_5(code: KeyCode, modifiers: KeyModifiers) -> bool {
-    (matches!(code, KeyCode::Char('5') | KeyCode::Char('%')))
-        && modifiers.contains(KeyModifiers::CONTROL)
-        && modifiers.contains(KeyModifiers::SHIFT)
-}
-
-fn is_ctrl_shift_w(code: KeyCode, modifiers: KeyModifiers) -> bool {
-    matches!(code, KeyCode::Char('W') | KeyCode::Char('w'))
-        && modifiers.contains(KeyModifiers::CONTROL)
-        && modifiers.contains(KeyModifiers::SHIFT)
-}
-
-fn is_ctrl_alt_char(code: KeyCode, modifiers: KeyModifiers, character: char) -> bool {
-    if !modifiers.contains(KeyModifiers::CONTROL) || !modifiers.contains(KeyModifiers::ALT) {
-        return false;
+fn build_explorer_lines(root: &Path, max_items: usize, selected: usize) -> Vec<String> {
+    let mut lines = vec![format!("root: {}", root.display())];
+    let items = build_explorer_items(root, max_items.saturating_add(1));
+    if items.is_empty() {
+        lines.push("empty directory".to_string());
+        return lines;
     }
-    match code {
-        KeyCode::Char(input) => input.eq_ignore_ascii_case(&character),
-        _ => false,
+    for (index, item) in items.iter().take(max_items).enumerate() {
+        let marker = if index == selected { ">" } else { " " };
+        if item.is_dir {
+            lines.push(format!("{marker} [D] {}/", item.name));
+        } else {
+            lines.push(format!("{marker} [F] {}", item.name));
+        }
     }
+    if items.len() > max_items {
+        lines.push(format!("... {} more", items.len() - max_items));
+    }
+    lines
+}
+
+fn shell_quote(value: &str) -> String {
+    if value.is_empty() {
+        return "''".to_string();
+    }
+    let escaped = value.replace('\'', "'\\''");
+    format!("'{}'", escaped)
 }
 
 fn resolve_shell() -> String {
