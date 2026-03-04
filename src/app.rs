@@ -3,13 +3,12 @@ use std::{
     fs, io,
     io::{Read, Write},
     path::{Path, PathBuf},
-    process::Command,
     sync::mpsc::{self, Receiver, Sender},
     thread,
     time::Duration,
 };
 
-use anyhow::{anyhow, Result};
+use anyhow::Result;
 use crossterm::{
     event::{
         self, DisableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton,
@@ -93,7 +92,7 @@ struct ContextMenu {
 
 pub struct PaneOutput {
     pane_id: PaneId,
-    text: String,
+    bytes: Vec<u8>,
 }
 
 struct PaneSession {
@@ -101,6 +100,7 @@ struct PaneSession {
     master: Box<dyn portable_pty::MasterPty + Send>,
     writer: Box<dyn Write + Send>,
     child: Box<dyn portable_pty::Child + Send + Sync>,
+    terminal: vt100::Parser,
     lines: VecDeque<String>,
     partial_line: String,
     last_command: String,
@@ -288,9 +288,29 @@ impl App {
             }
         }
 
-        match code {
-            _ => false,
+        if self.forward_key_to_focused_pane(code, modifiers) {
+            return false;
         }
+
+        false
+    }
+
+    fn forward_key_to_focused_pane(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
+        let Some(bytes) = key_to_pty_bytes(code, modifiers) else {
+            return false;
+        };
+        let Some(session) = self.panes.get_mut(&self.state.focused) else {
+            return false;
+        };
+        if session.writer.write_all(&bytes).is_err() {
+            self.status_message = "input failed: write error".to_string();
+            return false;
+        }
+        if session.writer.flush().is_err() {
+            self.status_message = "input failed: flush error".to_string();
+            return false;
+        }
+        true
     }
 
     fn handle_mouse_event(&mut self, mouse: MouseEvent) -> bool {
@@ -409,11 +429,23 @@ impl App {
                 format!("opened directory: {}", self.state.explorer_root.display());
             return;
         }
-        if let Err(error) = open_file_in_neovim(&item.path) {
-            self.status_message = format!("open failed: {error}");
+        let open_command = build_nvim_open_command(&item.path);
+        if let Some(session) = self.panes.get_mut(&EXPLORER_OPEN_TARGET_PANE_ID) {
+            if let Err(error) = write_line_to_pane(session, &open_command) {
+                self.status_message = format!("open failed: {error}");
+                return;
+            }
+            self.state.focused = EXPLORER_OPEN_TARGET_PANE_ID;
+            self.status_message = format!(
+                "opened in P{} nvim tab: {}",
+                EXPLORER_OPEN_TARGET_PANE_ID, item.name
+            );
             return;
         }
-        self.status_message = format!("opened in nvim: {}", item.name);
+        self.status_message = format!(
+            "open failed: target pane P{} not found",
+            EXPLORER_OPEN_TARGET_PANE_ID
+        );
     }
 
     fn split_focused(&mut self, direction: SplitDirection) {
@@ -612,7 +644,10 @@ impl App {
     fn drain_output(&mut self) {
         while let Ok(output) = self.output_rx.try_recv() {
             if let Some(session) = self.panes.get_mut(&output.pane_id) {
-                append_output(&mut session.lines, &mut session.partial_line, &output.text);
+                session.terminal.process(&output.bytes);
+                let stripped = strip_ansi_escapes::strip(&output.bytes);
+                let text = String::from_utf8_lossy(&stripped).to_string();
+                append_output(&mut session.lines, &mut session.partial_line, &text);
             }
         }
     }
@@ -689,11 +724,13 @@ impl App {
                 self.explorer_selected,
             )
         } else {
-            let mut output = session.lines.iter().cloned().collect::<Vec<String>>();
-            if !session.partial_line.is_empty() {
-                output.push(session.partial_line.clone());
-            }
-            output
+            session
+                .terminal
+                .screen()
+                .contents()
+                .lines()
+                .map(|line| line.to_string())
+                .collect::<Vec<String>>()
         };
         let body = Paragraph::new(lines.join("\n")).wrap(Wrap { trim: false });
         frame.render_widget(body, inner);
@@ -763,7 +800,7 @@ impl App {
             "Alt+Shift+? : toggle this help",
             "Alt+Shift+Q : quit app",
             "Tree pane: j/k move selection, Esc goes up one folder",
-            "Tree pane: Enter opens file in nvim (returns on exit)",
+            "Tree pane: Enter opens file in P2 (nvim)",
             "Mouse: native terminal selection/context menu",
             "Reference: docs/neovim-shortcuts-reference.md",
         ];
@@ -1010,20 +1047,6 @@ fn build_nvim_open_command(path: &Path) -> String {
     format!("nvim -p {quoted_path}")
 }
 
-fn open_file_in_neovim(path: &Path) -> Result<()> {
-    let mut stdout = io::stdout();
-    disable_raw_mode()?;
-    execute!(stdout, LeaveAlternateScreen, DisableMouseCapture)?;
-    let status = Command::new("nvim").arg("-p").arg(path).status();
-    enable_raw_mode()?;
-    execute!(io::stdout(), EnterAlternateScreen)?;
-    let exit_status = status?;
-    if exit_status.success() {
-        return Ok(());
-    }
-    Err(anyhow!("nvim exited with status: {exit_status}"))
-}
-
 fn resolve_shell() -> String {
     std::env::var("SHELL").unwrap_or_else(|_| DEFAULT_SHELL.to_string())
 }
@@ -1054,9 +1077,13 @@ fn create_pane_session(
             if read_size == 0 {
                 break;
             }
-            let stripped = strip_ansi_escapes::strip(&bytes[..read_size]);
-            let text = String::from_utf8_lossy(&stripped).to_string();
-            if output_tx.send(PaneOutput { pane_id, text }).is_err() {
+            if output_tx
+                .send(PaneOutput {
+                    pane_id,
+                    bytes: bytes[..read_size].to_vec(),
+                })
+                .is_err()
+            {
                 break;
             }
         }
@@ -1073,6 +1100,7 @@ fn create_pane_session(
         master,
         writer,
         child,
+        terminal: vt100::Parser::new(DEFAULT_ROWS, DEFAULT_COLS, 0),
         lines: VecDeque::new(),
         partial_line: String::new(),
         last_command: startup_command.to_string(),
@@ -1082,6 +1110,7 @@ fn create_pane_session(
 fn resize_session_to_rect(session: &mut PaneSession, pane_rect: Rect) -> Result<()> {
     let cols = pane_rect.width.saturating_sub(2).max(MIN_PTY_COLS);
     let rows = pane_rect.height.saturating_sub(2).max(MIN_PTY_ROWS);
+    session.terminal.set_size(rows, cols);
     session.master.resize(PtySize {
         rows,
         cols,
@@ -1106,6 +1135,55 @@ fn append_output(lines: &mut VecDeque<String>, partial_line: &mut String, chunk:
         }
         partial_line.push(character);
     }
+}
+
+fn write_line_to_pane(session: &mut PaneSession, line: &str) -> Result<()> {
+    if line.is_empty() {
+        return Ok(());
+    }
+    session.writer.write_all(line.as_bytes())?;
+    session.writer.write_all(b"\n")?;
+    session.writer.flush()?;
+    session.last_command = line.to_string();
+    Ok(())
+}
+
+fn key_to_pty_bytes(code: KeyCode, modifiers: KeyModifiers) -> Option<Vec<u8>> {
+    let mut output = Vec::new();
+    match code {
+        KeyCode::Enter => output.push(b'\n'),
+        KeyCode::Tab => output.push(b'\t'),
+        KeyCode::Backspace => output.push(0x7f),
+        KeyCode::Esc => output.push(0x1b),
+        KeyCode::Left => output.extend_from_slice(b"\x1b[D"),
+        KeyCode::Right => output.extend_from_slice(b"\x1b[C"),
+        KeyCode::Up => output.extend_from_slice(b"\x1b[A"),
+        KeyCode::Down => output.extend_from_slice(b"\x1b[B"),
+        KeyCode::Home => output.extend_from_slice(b"\x1b[H"),
+        KeyCode::End => output.extend_from_slice(b"\x1b[F"),
+        KeyCode::Delete => output.extend_from_slice(b"\x1b[3~"),
+        KeyCode::PageUp => output.extend_from_slice(b"\x1b[5~"),
+        KeyCode::PageDown => output.extend_from_slice(b"\x1b[6~"),
+        KeyCode::Char(character) => {
+            if modifiers.contains(KeyModifiers::CONTROL) {
+                let lowered = character.to_ascii_lowercase();
+                if lowered.is_ascii_lowercase() {
+                    output.push((lowered as u8) - b'a' + 1);
+                } else if lowered == ' ' {
+                    output.push(0);
+                } else {
+                    return None;
+                }
+            } else {
+                if modifiers.contains(KeyModifiers::ALT) {
+                    output.push(0x1b);
+                }
+                output.extend_from_slice(character.to_string().as_bytes());
+            }
+        }
+        _ => return None,
+    }
+    Some(output)
 }
 
 fn read_persisted_state(path: &Path) -> Option<PersistedState> {
@@ -1392,6 +1470,34 @@ mod tests {
         assert_eq!(
             build_nvim_open_command(Path::new("/tmp/a b.md")),
             "nvim -p '/tmp/a b.md'"
+        );
+    }
+
+    #[test]
+    fn key_to_pty_bytes_maps_enter_and_arrows() {
+        assert_eq!(
+            key_to_pty_bytes(KeyCode::Enter, KeyModifiers::NONE),
+            Some(vec![b'\n'])
+        );
+        assert_eq!(
+            key_to_pty_bytes(KeyCode::Up, KeyModifiers::NONE),
+            Some(b"\x1b[A".to_vec())
+        );
+        assert_eq!(
+            key_to_pty_bytes(KeyCode::Left, KeyModifiers::NONE),
+            Some(b"\x1b[D".to_vec())
+        );
+    }
+
+    #[test]
+    fn key_to_pty_bytes_maps_ctrl_and_alt_chars() {
+        assert_eq!(
+            key_to_pty_bytes(KeyCode::Char('c'), KeyModifiers::CONTROL),
+            Some(vec![3])
+        );
+        assert_eq!(
+            key_to_pty_bytes(KeyCode::Char('x'), KeyModifiers::ALT),
+            Some(vec![0x1b, b'x'])
         );
     }
 
