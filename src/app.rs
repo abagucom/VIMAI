@@ -260,7 +260,7 @@ impl App {
         }
         if is_alt_shift_char(code, modifiers, 'r') {
             if let Err(error) = self.reset_layout() {
-                self.status_message = format!("reset failed: {error}");
+                self.status_message = error.to_string();
             }
             return false;
         }
@@ -297,11 +297,11 @@ impl App {
             return false;
         };
         if session.writer.write_all(&bytes).is_err() {
-            self.status_message = "input failed: write error".to_string();
+            self.status_message = io::Error::from(io::ErrorKind::BrokenPipe).to_string();
             return false;
         }
         if session.writer.flush().is_err() {
-            self.status_message = "input failed: flush error".to_string();
+            self.status_message = io::Error::from(io::ErrorKind::BrokenPipe).to_string();
             return false;
         }
         true
@@ -598,7 +598,7 @@ impl App {
 
     fn open_explorer_parent_directory(&mut self) {
         let Some(parent) = explorer_parent_directory(&self.state.explorer_root) else {
-            self.status_message = "already at filesystem root".to_string();
+            self.status_message = io::Error::from(io::ErrorKind::NotFound).to_string();
             return;
         };
         self.state.explorer_root = parent;
@@ -614,7 +614,7 @@ impl App {
             &self.explorer_expanded,
         );
         if entries.is_empty() {
-            self.status_message = "explorer empty".to_string();
+            self.status_message = io::Error::from(io::ErrorKind::NotFound).to_string();
             return;
         }
         let selected = self.explorer_selected.min(entries.len().saturating_sub(1));
@@ -632,7 +632,7 @@ impl App {
         let open_command = build_nvim_open_command(&item.path);
         if let Some(session) = self.panes.get_mut(&EXPLORER_OPEN_TARGET_PANE_ID) {
             if let Err(error) = write_line_to_pane(session, &open_command) {
-                self.status_message = format!("open failed: {error}");
+                self.status_message = error.to_string();
                 return;
             }
             self.state.focused = EXPLORER_OPEN_TARGET_PANE_ID;
@@ -642,10 +642,7 @@ impl App {
             );
             return;
         }
-        self.status_message = format!(
-            "open failed: target pane P{} not found",
-            EXPLORER_OPEN_TARGET_PANE_ID
-        );
+        self.status_message = io::Error::from(io::ErrorKind::NotFound).to_string();
     }
 
     fn retain_explorer_expanded_in_root(&mut self) {
@@ -672,12 +669,12 @@ impl App {
     fn split_focused(&mut self, direction: SplitDirection) {
         let target = self.state.focused;
         if !self.panes.contains_key(&target) {
-            self.status_message = "focused pane not found".to_string();
+            self.status_message = io::Error::from(io::ErrorKind::NotFound).to_string();
             return;
         }
         let new_pane_id = self.allocate_pane_id();
         if !split_leaf(&mut self.layout, target, new_pane_id, direction) {
-            self.status_message = "split failed: target leaf not found".to_string();
+            self.status_message = io::Error::from(io::ErrorKind::NotFound).to_string();
             return;
         }
         match create_pane_session(
@@ -694,7 +691,7 @@ impl App {
                 let _ = self.resize_pty_sessions();
             }
             Err(error) => {
-                self.status_message = format!("split failed: {error}");
+                self.status_message = error.to_string();
             }
         }
     }
@@ -703,13 +700,13 @@ impl App {
         let mut ids = Vec::new();
         collect_leaf_ids(&self.layout, &mut ids);
         if ids.len() <= 1 {
-            self.status_message = "cannot close last pane".to_string();
+            self.status_message = io::Error::from(io::ErrorKind::Unsupported).to_string();
             return;
         }
 
         let target = self.state.focused;
         if !remove_leaf(&mut self.layout, target) {
-            self.status_message = "close failed: pane not found".to_string();
+            self.status_message = io::Error::from(io::ErrorKind::NotFound).to_string();
             return;
         }
 
@@ -769,7 +766,7 @@ impl App {
             self.status_message = "pane width resized".to_string();
             let _ = self.resize_pty_sessions();
         } else {
-            self.status_message = "pane width resize unavailable".to_string();
+            self.status_message = io::Error::from(io::ErrorKind::Unsupported).to_string();
         }
     }
 
@@ -1781,12 +1778,13 @@ mod tests {
         let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
         app.panes.clear();
         app.state.focused = 99;
+        let expected_not_found = io::Error::from(io::ErrorKind::NotFound).to_string();
 
         assert!(!app.handle_normal_key(KeyCode::Char('v'), modifiers));
-        assert_eq!(app.status_message, "focused pane not found");
+        assert_eq!(app.status_message, expected_not_found);
 
         assert!(!app.handle_normal_key(KeyCode::Char('s'), modifiers));
-        assert_eq!(app.status_message, "focused pane not found");
+        assert_eq!(app.status_message, expected_not_found);
     }
 
     #[test]
