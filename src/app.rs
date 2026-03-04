@@ -32,7 +32,7 @@ use crate::{
 
 pub const POLL_TIMEOUT_MS: u64 = 100;
 pub const STATUS_TEXT: &str =
-    "q quit | tab focus | s split horizontal | v split vertical | x close pane | : run command | z compact | ctrl+c interrupt | right-click menu";
+    "F2 focus | F3 split-h | F4 split-v | F5 interrupt | F6 close pane | F7 menu | F8 compact | F9 command | F10 reset | F12 quit | right-click menu";
 pub const DEFAULT_LEFT_COMMAND: &str = "tree";
 pub const DEFAULT_RIGHT_TOP_COMMAND: &str = "nvim";
 pub const DEFAULT_RIGHT_BOTTOM_COMMAND: &str = "";
@@ -195,12 +195,12 @@ impl App {
 
     fn handle_normal_key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
         match code {
-            KeyCode::Char('q') => true,
-            KeyCode::Tab => {
+            KeyCode::F(12) => true,
+            KeyCode::F(2) => {
                 self.cycle_focus();
                 false
             }
-            KeyCode::Char('z') => {
+            KeyCode::F(8) => {
                 self.state.toggle_compact_mode();
                 self.status_message = if self.state.compact_mode {
                     "compact mode enabled".to_string()
@@ -209,26 +209,26 @@ impl App {
                 };
                 false
             }
-            KeyCode::Char('s') => {
+            KeyCode::F(3) => {
                 self.split_focused(SplitDirection::Horizontal);
                 false
             }
-            KeyCode::Char('v') => {
+            KeyCode::F(4) => {
                 self.split_focused(SplitDirection::Vertical);
                 false
             }
-            KeyCode::Char('x') => {
+            KeyCode::F(6) => {
                 self.close_focused_pane();
                 false
             }
-            KeyCode::Char(':') => {
+            KeyCode::F(9) => {
                 self.is_command_mode = true;
                 if let Some(session) = self.panes.get_mut(&self.state.focused) {
                     session.input_buffer.clear();
                 }
                 false
             }
-            KeyCode::Char('m') => {
+            KeyCode::F(7) => {
                 self.open_context_menu(
                     self.state.focused,
                     self.last_area.x + 1,
@@ -236,10 +236,17 @@ impl App {
                 );
                 false
             }
-            KeyCode::Char('c') if modifiers.contains(KeyModifiers::CONTROL) => {
+            KeyCode::F(5) => {
                 let _ = self.send_ctrl_c(self.state.focused);
                 false
             }
+            KeyCode::F(10) => {
+                if let Err(error) = self.reset_layout() {
+                    self.status_message = format!("reset failed: {error}");
+                }
+                false
+            }
+            KeyCode::Char('c') if modifiers.contains(KeyModifiers::CONTROL) => false,
             _ => false,
         }
     }
@@ -315,8 +322,15 @@ impl App {
                 self.state.toggle_compact_mode();
                 false
             }
+            "reset" => {
+                if let Err(error) = self.reset_layout() {
+                    self.status_message = format!("reset failed: {error}");
+                }
+                false
+            }
             "help" => {
-                self.status_message = "!split-h | !split-v | !close | !compact | !quit".to_string();
+                self.status_message =
+                    "!split-h | !split-v | !close | !compact | !reset | !quit".to_string();
                 false
             }
             _ => {
@@ -388,6 +402,35 @@ impl App {
         let pane_id = self.state.next_pane_id.max(1);
         self.state.next_pane_id = pane_id.saturating_add(1);
         pane_id
+    }
+
+    fn reset_layout(&mut self) -> Result<()> {
+        let mut old_panes = std::mem::take(&mut self.panes);
+        for session in old_panes.values_mut() {
+            let _ = session.child.kill();
+            let _ = session.child.wait();
+        }
+
+        self.layout = default_layout_tree();
+        self.state.focused = 1;
+        self.state.next_pane_id = 4;
+
+        let mut panes = BTreeMap::new();
+        for pane_id in [1, 2, 3] {
+            let startup = default_command_for_pane(pane_id);
+            let session = create_pane_session(
+                pane_id,
+                &self.shell,
+                startup,
+                &self.cwd,
+                self.output_tx.clone(),
+            )?;
+            panes.insert(pane_id, session);
+        }
+        self.panes = panes;
+        self.status_message = "layout reset to default".to_string();
+        let _ = self.resize_pty_sessions();
+        Ok(())
     }
 
     fn cycle_focus(&mut self) {
@@ -713,21 +756,8 @@ fn compact_lines(lines: Vec<String>, max_visible_lines: usize) -> Vec<String> {
     if lines.len() <= max_visible_lines || max_visible_lines == 0 {
         return lines;
     }
-    lines
-        .into_iter()
-        .skip(lines_len_saturating_sub(
-            lines_count_hint(max_visible_lines),
-            max_visible_lines,
-        ))
-        .collect::<Vec<String>>()
-}
-
-fn lines_count_hint(max_visible_lines: usize) -> usize {
-    max_visible_lines
-}
-
-fn lines_len_saturating_sub(len_hint: usize, max_visible_lines: usize) -> usize {
-    len_hint.saturating_sub(max_visible_lines)
+    let keep_from = lines.len().saturating_sub(max_visible_lines);
+    lines.into_iter().skip(keep_from).collect::<Vec<String>>()
 }
 
 fn command_preview(command: &str) -> String {

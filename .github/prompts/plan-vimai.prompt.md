@@ -1,30 +1,27 @@
-## Plan: Rust Terminal IDE MVP (Terminal-First)
+## Plan: Rust Terminal IDE MVP (Terminal-First, Dynamic Panes)
 
-You want Linux-first, terminal-native behavior with VS Code-like pane conventions, mouse-resizable splits, right-click pane actions, file/folder creation in user-selected directories, and MVP plus persistence/tabs. Based on your constraints, the best fit is a pure terminal UI (TUI) in Rust using `ratatui` + `crossterm` for rendering/layout/input and a Rust PTY backend (`portable-pty`) for real shell processes per pane. This keeps everything inside the terminal emulator (Kitty/Alacritty/GNOME Terminal/Tmux-compatible) without desktop GUI dependencies.
+You want Linux-first, terminal-native behavior with VS Code-like pane conventions, mouse-resizable splits, right-click pane actions, file/folder creation in user-selected directories, unlimited visible dynamic panes, and persistence. The best fit is a pure terminal UI (TUI) in Rust using `ratatui` + `crossterm` for rendering/layout/input and a Rust PTY backend (`portable-pty`) for real shell processes per pane. This keeps everything inside the terminal emulator (Kitty/Alacritty/GNOME Terminal/Tmux-compatible) without desktop GUI dependencies.
 
 **Steps**
 1. Initialize terminal-first app shell in Rust as a CLI executable (no Electron/Angular/browser runtime), keeping startup simple and adding optional `start.sh` wiring only for one-command startup.
-2. Build TUI pane layout engine: left 1/3 + right 2/3, right side split top 2/3 + bottom 1/3, bottom status bar, mouse drag resize in terminal mouse mode, pane hide/show, and tab containers.
-3. Integrate terminal runtime: one PTY per pane via Rust PTY backend, terminal widget rendering per pane, default startup commands (`tree` left, `nvim` top-right, idle bottom-right), plus stop/kill and free command input in every pane.
-4. Add pane title/context actions via terminal-native right-click menu and keyboard fallback: hide pane, close shell, close app, split horizontal, split vertical, duplicate current pane terminal on split, and focus management after split/hide/close.
+2. Build dynamic recursive layout engine: default starts as left 1/3 + right (top 2/3, bottom 1/3), then supports unlimited visible pane splits (horizontal/vertical) from any focused pane.
+3. Integrate terminal runtime: one PTY per pane via Rust PTY backend, terminal widget rendering per pane, default startup commands (`tree`, `nvim`, shell), and free command input in every pane.
+4. Add pane title/context actions via terminal-native right-click menu and keyboard fallback: split horizontal, split vertical, close pane, close app, and focus management after split/close.
 5. Add left explorer pane actions in TUI: set working root (path selector/input), create file/create folder, and refresh behavior so users can create items in any selected directory.
-6. Add command visibility controls: always show current running command in pane header/status, plus compact mode toggle; ensure user can override/stop default commands.
-7. Add persistence and tabs: save/restore layout tree, pane visibility, tabs, selected directory, and per-pane last command/session metadata across restarts; include per-tab close (`×` text glyph) and confirmation before closing when multiple shells are active.
-8. Add reset-layout action as a terminal command/palette action and keybinding (not native desktop menu): restore default pane geometry/visibility and persist reset state.
-9. Whenever layout behavior is ambiguous, default to VS Code-like interaction conventions adapted to terminal constraints.
+6. Add command visibility controls: show current running command in pane header/status and pane identity (`P<number> <cmd-prefix>`), plus compact mode toggle.
+7. Add persistence: save/restore layout tree, focused pane id, explorer root, compact mode, and next pane id across restarts.
+8. Add reset-layout action with dedicated shortcut and command (`F10` / `!reset`): restore default layout and persist reset state.
+9. Enforce keyboard policy: app-level shortcuts must not collide with default Vim shortcuts; prefer function keys and non-text-key combos.
 10. Package Linux CLI/TUI build and update docs in [README.md](../../README.md): prerequisites, run flow, terminal compatibility, and mouse-mode requirements.
-11. Add comprehensive tests: verify each and every method in Rust modules has matching coverage in Rust tests (`*_test.rs` or `#[cfg(test)]` unit tests).
+11. Add tests for dynamic layout tree operations (split/remove/rect mapping), pane-id progression, command prefix naming, and reset behavior.
 
 **Verification**
-- Launch app in a terminal and confirm default 3-pane geometry + status bar exactly matches your proportions.
-- Mouse-resize each split boundary and validate live PTY reflow in panes.
-- Right-click each pane title and validate hide/close shell/close app/split H/V/duplicate behavior (and keyboard fallback parity).
-- In any pane with multiple shells, close from context menu and tab `×` and confirm close prompt appears.
-- Choose a directory from the explorer pane, create a folder and file there, and verify immediate tree refresh.
-- Kill `tree` in left pane and run arbitrary command (`htop`, `python`, etc.) successfully.
-- Restart app and confirm layout/tabs/visibility/session metadata restore.
-- Use reset layout command and confirm default pane geometry/visibility is restored and persists after restart.
-- Restart app and confirm selected directory plus explorer state restore correctly.
+- Launch app in a terminal and confirm default 3-pane startup geometry + status bar.
+- Split repeatedly from any pane and confirm each split creates a new visible pane.
+- Verify titles use pane number + command prefix (`P<number> <cmd-prefix>`).
+- Confirm function-key shortcuts work (`F2/F3/F4/F5/F6/F7/F8/F9/F10/F12`) and do not conflict with default Vim motions/operators.
+- Use reset layout (`F10` and `!reset`) and confirm default geometry restores and persists after restart.
+- Restart app and confirm dynamic layout tree/focused pane/compact mode/explorer root restore correctly.
 - Run Linux packaging smoke test and verify PTY execution works after install.
 
 **Decisions**
@@ -32,7 +29,8 @@ You want Linux-first, terminal-native behavior with VS Code-like pane convention
 - Chose Rust PTY backend for real shell process handling and per-pane session control.
 - Chose `ratatui` layout widgets over custom raw ANSI splitter logic to reduce risk for nested splits, tabs, and persistence.
 
-**Progress Update (2026-03-03)**
-- Completed explorer keyboard navigation in left pane: `j`/`k` move selection, `Enter` opens selected directory, `Backspace` goes to parent directory.
-- Updated runtime behavior so `j`/`k` continue resizing top split when a right-side pane is focused.
-- Updated docs and tests for explorer navigation behavior.
+**Progress Update (2026-03-04)**
+- Implemented unlimited visible dynamic panes via recursive split tree.
+- Added pane identity naming in headers (`P<number> <cmd-prefix>`).
+- Added reset layout command/shortcut (`!reset` / `F10`).
+- Moved app shortcuts to function keys to avoid Vim default shortcut collisions.

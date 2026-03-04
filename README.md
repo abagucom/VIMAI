@@ -63,10 +63,11 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 
 - Launch app and confirm default 3-pane starting geometry + status bar:
 	- `cargo run`
-- Split focused panes repeatedly (`s`/`v`) and confirm each split creates a new visible pane.
+- Split focused panes repeatedly (`F3`/`F4`) and confirm each split creates a new visible pane.
 - Right-click a pane and verify context actions (`split horizontal`, `split vertical`, `close pane`, `close app`).
 - Confirm pane titles show pane number and command prefix (example: `P7 nvim`).
 - Restart app and confirm focused pane, layout tree, compact mode, and explorer root persist.
+- Press `F10` to reset layout and confirm default 3-pane layout returns.
 
 ## Terminal compatibility
 
@@ -79,22 +80,25 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 - Default startup layout: left 1/3, right side split top 2/3 + bottom 1/3
 - Unlimited visible panes via recursive splitting (no fixed pane count)
 - Keyboard controls:
-	- `tab` cycles focused pane
-	- `s` split focused pane horizontally
-	- `v` split focused pane vertically
-	- `x` closes focused pane (except last pane)
-	- `m` opens pane actions menu for focused pane
-	- `z` toggles compact mode
-	- `:` enters command mode for focused pane (`Enter` runs, `Esc` cancels)
+	- `F2` cycles focused pane
+	- `F3` split focused pane horizontally
+	- `F4` split focused pane vertically
+	- `F5` sends interrupt to focused pane
+	- `F6` closes focused pane (except last pane)
+	- `F7` opens pane actions menu for focused pane
+	- `F8` toggles compact mode
+	- `F9` enters command mode for focused pane (`Enter` runs, `Esc` cancels)
+	- `F10` resets layout to default 3-pane structure
+	- `F12` quits app
 	- App commands use `!` prefix in command mode:
 		- `!help`
 		- `!split-h`
 		- `!split-v`
 		- `!close`
 		- `!compact`
+		- `!reset`
 		- `!quit`
-	- `Ctrl+c` sends interrupt to focused pane
-	- `q` quits
+- Shortcuts are function-key based to avoid collisions with default Vim keybindings.
 - Mouse controls:
 	- left-click focuses a pane
 	- right-click opens pane actions menu
