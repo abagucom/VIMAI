@@ -20,9 +20,9 @@ This file defines default Neovim keyspaces we avoid intercepting at the app laye
 Use **Alt+Shift** combinations for app-level actions:
 
 - `Alt+Shift+V` split vertical
-- `Alt+Shift+H` split horizontal
-- `Alt+Shift+>` or `Alt+Shift+Right` increase focused pane width by 10%
-- `Alt+Shift+<` or `Alt+Shift+Left` decrease focused pane width by 10%
+- `Alt+Shift+S` split horizontal
+- `Alt+Shift+L` increase focused pane width by 5%
+- `Alt+Shift+H` decrease focused pane width by 5%
 - `Alt+Shift+N` focus next pane
 - `Alt+Shift+P` focus previous pane
 - `Alt+Shift+W` close focused pane

@@ -33,7 +33,7 @@ use crate::{
 
 pub const POLL_TIMEOUT_MS: u64 = 100;
 pub const STATUS_TEXT: &str =
-    "Alt+Shift+V split-v | Alt+Shift+H split-h | Alt+Shift+> wider | Alt+Shift+< narrower | Alt+Shift+N focus-next | Alt+Shift+P focus-prev | Alt+Shift+W close | Alt+Shift+M menu | Alt+Shift+R reset | Alt+Shift+? help | Alt+Shift+Q quit";
+    "Alt+Shift+V split-v | Alt+Shift+S split-h | Alt+Shift+L wider | Alt+Shift+H narrower | Alt+Shift+N focus-next | Alt+Shift+P focus-prev | Alt+Shift+W close | Alt+Shift+M menu | Alt+Shift+R reset | Alt+Shift+? help | Alt+Shift+Q quit";
 pub const DEFAULT_LEFT_COMMAND: &str = "tree";
 pub const DEFAULT_RIGHT_TOP_COMMAND: &str = "nvim";
 pub const DEFAULT_RIGHT_BOTTOM_COMMAND: &str = "";
@@ -221,7 +221,7 @@ impl App {
             self.split_focused(SplitDirection::Vertical);
             return false;
         }
-        if is_alt_shift_char(code, modifiers, 'h') {
+        if is_alt_shift_char(code, modifiers, 's') {
             self.split_focused(SplitDirection::Horizontal);
             return false;
         }
@@ -736,14 +736,14 @@ impl App {
         frame.render_widget(block, area);
         let lines = [
             "Alt+Shift+V : split vertically",
-            "Alt+Shift+H : split horizontally",
+            "Alt+Shift+S : split horizontally",
             "Alt+Shift+N : focus next pane",
             "Alt+Shift+P : focus previous pane",
             "Alt+Shift+W : close focused pane",
             "Alt+Shift+M : open pane actions menu",
             "Alt+Shift+R : reset layout",
-            "Alt+Shift+> : increase focused pane width",
-            "Alt+Shift+< : decrease focused pane width",
+            "Alt+Shift+L : increase focused pane width",
+            "Alt+Shift+H : decrease focused pane width",
             "Alt+Shift+? : toggle this help",
             "Alt+Shift+Q : quit app",
             "Tree pane: j/k move selection, Enter opens",
@@ -869,14 +869,14 @@ fn is_alt_shift_resize_increase(code: KeyCode, modifiers: KeyModifiers) -> bool 
     if !modifiers.contains(KeyModifiers::ALT) || !modifiers.contains(KeyModifiers::SHIFT) {
         return false;
     }
-    matches!(code, KeyCode::Char('>') | KeyCode::Char('.') | KeyCode::Right)
+    matches!(code, KeyCode::Char(value) if value.eq_ignore_ascii_case(&'l'))
 }
 
 fn is_alt_shift_resize_decrease(code: KeyCode, modifiers: KeyModifiers) -> bool {
     if !modifiers.contains(KeyModifiers::ALT) || !modifiers.contains(KeyModifiers::SHIFT) {
         return false;
     }
-    matches!(code, KeyCode::Char('<') | KeyCode::Char(',') | KeyCode::Left)
+    matches!(code, KeyCode::Char(value) if value.eq_ignore_ascii_case(&'h'))
 }
 
 fn layout_contains_pane(node: &LayoutNode, pane_id: PaneId) -> bool {
@@ -1232,21 +1232,21 @@ mod tests {
     }
 
     #[test]
-    fn alt_shift_resize_increase_matches_char_and_right_arrow() {
+    fn alt_shift_resize_increase_matches_l_key_only() {
         let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
-        assert!(is_alt_shift_resize_increase(KeyCode::Char('>'), modifiers));
-        assert!(is_alt_shift_resize_increase(KeyCode::Char('.'), modifiers));
-        assert!(is_alt_shift_resize_increase(KeyCode::Right, modifiers));
-        assert!(!is_alt_shift_resize_increase(KeyCode::Char('>'), KeyModifiers::ALT));
+        assert!(is_alt_shift_resize_increase(KeyCode::Char('L'), modifiers));
+        assert!(is_alt_shift_resize_increase(KeyCode::Char('l'), modifiers));
+        assert!(!is_alt_shift_resize_increase(KeyCode::Right, modifiers));
+        assert!(!is_alt_shift_resize_increase(KeyCode::Char('l'), KeyModifiers::ALT));
     }
 
     #[test]
-    fn alt_shift_resize_decrease_matches_char_and_left_arrow() {
+    fn alt_shift_resize_decrease_matches_h_key_only() {
         let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
-        assert!(is_alt_shift_resize_decrease(KeyCode::Char('<'), modifiers));
-        assert!(is_alt_shift_resize_decrease(KeyCode::Char(','), modifiers));
-        assert!(is_alt_shift_resize_decrease(KeyCode::Left, modifiers));
-        assert!(!is_alt_shift_resize_decrease(KeyCode::Char('<'), KeyModifiers::ALT));
+        assert!(is_alt_shift_resize_decrease(KeyCode::Char('H'), modifiers));
+        assert!(is_alt_shift_resize_decrease(KeyCode::Char('h'), modifiers));
+        assert!(!is_alt_shift_resize_decrease(KeyCode::Left, modifiers));
+        assert!(!is_alt_shift_resize_decrease(KeyCode::Char('h'), KeyModifiers::ALT));
     }
 
     #[test]

@@ -84,9 +84,9 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 - Unlimited visible panes via recursive splitting (no fixed pane count)
 - Keyboard controls:
 	- `Alt+Shift+V` split focused pane vertically
-	- `Alt+Shift+H` split focused pane horizontally
-	- `Alt+Shift+>` or `Alt+Shift+Right` increase focused pane width by 5%
-	- `Alt+Shift+<` or `Alt+Shift+Left` decrease focused pane width by 5%
+	- `Alt+Shift+S` split focused pane horizontally
+	- `Alt+Shift+L` increase focused pane width by 5%
+	- `Alt+Shift+H` decrease focused pane width by 5%
 	- `Alt+Shift+N` focus next pane
 	- `Alt+Shift+P` focus previous pane
 	- `Alt+Shift+W` close focused pane (except last pane)
