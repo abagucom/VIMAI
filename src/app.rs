@@ -48,7 +48,7 @@ pub const COMMAND_NAME_LEN: usize = 4;
 pub const MAX_EXPLORER_ITEMS: usize = 200;
 pub const HELP_POPUP_WIDTH: u16 = 72;
 pub const HELP_POPUP_HEIGHT: u16 = 14;
-pub const PANE_WIDTH_RESIZE_STEP: f32 = 0.10;
+pub const PANE_WIDTH_RESIZE_STEP: f32 = 0.05;
 
 pub struct App {
     pub state: AppState,
