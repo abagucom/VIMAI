@@ -1103,6 +1103,23 @@ fn write_persisted_state(path: &Path, state: &PersistedState) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{
+        fs,
+        time::{SystemTime, UNIX_EPOCH},
+    };
+
+    fn create_test_dir(prefix: &str) -> PathBuf {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock should be after unix epoch")
+            .as_nanos();
+        let dir = std::env::current_dir()
+            .expect("current dir should be available")
+            .join("target")
+            .join(format!("{prefix}-{now}"));
+        fs::create_dir_all(&dir).expect("test dir should be created");
+        dir
+    }
 
     #[test]
     fn command_preview_uses_first_word() {
@@ -1131,5 +1148,159 @@ mod tests {
         let layout = default_layout_tree();
         collect_leaf_ids(&layout, &mut ids);
         assert_eq!(ids, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn default_command_for_pane_maps_startup_commands() {
+        assert_eq!(default_command_for_pane(1), DEFAULT_LEFT_COMMAND);
+        assert_eq!(default_command_for_pane(2), DEFAULT_RIGHT_TOP_COMMAND);
+        assert_eq!(default_command_for_pane(3), DEFAULT_RIGHT_BOTTOM_COMMAND);
+        assert_eq!(default_command_for_pane(99), "");
+    }
+
+    #[test]
+    fn pane_actions_have_expected_labels() {
+        let actions = pane_actions();
+        let labels = actions
+            .iter()
+            .map(|action| menu_action_label(*action))
+            .collect::<Vec<_>>();
+        assert_eq!(labels.len(), 4);
+        assert_eq!(labels[0], "Split horizontal");
+        assert_eq!(labels[1], "Split vertical");
+        assert_eq!(labels[2], "Close pane");
+        assert_eq!(labels[3], "Close app");
+    }
+
+    #[test]
+    fn contains_point_observes_edges() {
+        let area = Rect::new(10, 5, 4, 3);
+        assert!(contains_point(area, 10, 5));
+        assert!(contains_point(area, 13, 7));
+        assert!(!contains_point(area, 14, 7));
+        assert!(!contains_point(area, 13, 8));
+    }
+
+    #[test]
+    fn content_area_reserves_status_line() {
+        let area = Rect::new(0, 0, 100, 20);
+        let content = content_area(area);
+        assert_eq!(content, Rect::new(0, 0, 100, 19));
+    }
+
+    #[test]
+    fn centered_rect_keeps_requested_size_when_possible() {
+        let centered = centered_rect(20, 10, Rect::new(0, 0, 100, 40));
+        assert_eq!(centered.width, 20);
+        assert_eq!(centered.height, 10);
+        assert_eq!(centered.x, 40);
+        assert_eq!(centered.y, 15);
+    }
+
+    #[test]
+    fn is_alt_shift_char_matches_case_insensitive() {
+        let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
+        assert!(is_alt_shift_char(KeyCode::Char('V'), modifiers, 'v'));
+        assert!(is_alt_shift_char(KeyCode::Char('v'), modifiers, 'v'));
+        assert!(!is_alt_shift_char(KeyCode::Char('x'), modifiers, 'v'));
+        assert!(!is_alt_shift_char(
+            KeyCode::Char('v'),
+            KeyModifiers::ALT,
+            'v'
+        ));
+    }
+
+    #[test]
+    fn alt_shift_helpers_match_expected_keys() {
+        let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
+        assert!(is_alt_shift_help(KeyCode::Char('?'), modifiers));
+        assert!(!is_alt_shift_help(KeyCode::Char('/'), modifiers));
+        assert!(is_alt_shift_command(KeyCode::Char(':'), modifiers));
+        assert!(!is_alt_shift_command(KeyCode::Char(';'), modifiers));
+    }
+
+    #[test]
+    fn build_explorer_items_returns_sorted_limited_items() {
+        let root = create_test_dir("explorer-items");
+        let dir_path = root.join("z_dir");
+        let file_a = root.join("a.txt");
+        let file_b = root.join("b.txt");
+        fs::create_dir_all(&dir_path).expect("dir should be created");
+        fs::write(&file_a, "a").expect("file a should be created");
+        fs::write(&file_b, "b").expect("file b should be created");
+
+        let items = build_explorer_items(&root, 2);
+        assert_eq!(items.len(), 2);
+        assert!(items[0].is_dir);
+        assert_eq!(items[0].name, "z_dir");
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn build_explorer_lines_adds_overflow_indicator() {
+        let root = create_test_dir("explorer-lines");
+        fs::write(root.join("a.txt"), "a").expect("file a should be created");
+        fs::write(root.join("b.txt"), "b").expect("file b should be created");
+
+        let lines = build_explorer_lines(&root, 1, 0);
+        assert!(lines.iter().any(|line| line.starts_with("root: ")));
+        assert!(lines.iter().any(|line| line.contains("... 1 more")));
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn shell_quote_escapes_single_quotes() {
+        assert_eq!(shell_quote(""), "''");
+        assert_eq!(shell_quote("plain"), "'plain'");
+        assert_eq!(shell_quote("a'b"), "'a'\\''b'");
+    }
+
+    #[test]
+    fn append_output_ignores_carriage_return_and_caps_buffer() {
+        let mut lines = VecDeque::new();
+        let mut partial_line = String::new();
+        append_output(&mut lines, &mut partial_line, "a\rb\n");
+        assert_eq!(lines.back().expect("line should exist"), "ab");
+
+        let mut chunk = String::new();
+        for index in 0..(MAX_BUFFER_LINES + 5) {
+            chunk.push_str(&format!("{index}\n"));
+        }
+        append_output(&mut lines, &mut partial_line, &chunk);
+        assert_eq!(lines.len(), MAX_BUFFER_LINES);
+    }
+
+    #[test]
+    fn persisted_state_roundtrip_helpers_work() {
+        let root = create_test_dir("persisted-state");
+        let state_path = root.join("state.json");
+        let state = PersistedState::default();
+
+        write_persisted_state(&state_path, &state).expect("state should be written");
+        let loaded = read_persisted_state(&state_path).expect("state should load");
+        assert_eq!(loaded.next_pane_id, state.next_pane_id);
+        assert_eq!(loaded.focused, state.focused);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn self_heal_state_resets_focus_and_next_id() {
+        let persisted = PersistedState {
+            focused: 9,
+            next_pane_id: 1,
+            ..PersistedState::default()
+        };
+        let mut state = AppState::new(
+            persisted,
+            std::env::current_dir().expect("cwd should exist").as_path(),
+        );
+        let mut next_id = 1;
+        self_heal_state_for_default_layout(&mut state, &mut next_id);
+        assert_eq!(state.focused, 1);
+        assert_eq!(state.next_pane_id, 4);
+        assert_eq!(next_id, 4);
     }
 }
