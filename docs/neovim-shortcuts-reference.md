@@ -36,6 +36,9 @@ When pane command is `tree` (left pane default):
 
 - `j` / `k` move selection
 - `Enter` opens selected item
+- `n` then `d` starts new directory creation
+- `n` then `f` starts new file creation
+- While creating: type the name, `Enter` creates, `Esc` cancels
 - Opening a file runs `nvim -p <file>` in `P2`
 
 ## Mouse context menu

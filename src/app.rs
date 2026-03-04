@@ -50,6 +50,9 @@ pub const MAX_EXPLORER_ITEMS: usize = 200;
 pub const HELP_POPUP_WIDTH: u16 = 72;
 pub const HELP_POPUP_HEIGHT: u16 = 14;
 pub const PANE_WIDTH_RESIZE_STEP: f32 = 0.05;
+pub const EXPLORER_CREATE_PREFIX_KEY: char = 'n';
+pub const EXPLORER_CREATE_DIRECTORY_KEY: char = 'd';
+pub const EXPLORER_CREATE_FILE_KEY: char = 'f';
 
 pub struct App {
     pub state: AppState,
@@ -65,6 +68,9 @@ pub struct App {
     show_shortcuts_help: bool,
     explorer_selected: usize,
     explorer_expanded: BTreeSet<PathBuf>,
+    explorer_new_prefix_pending: bool,
+    explorer_create_mode: Option<ExplorerCreateMode>,
+    explorer_create_name: String,
     drag_split_index: Option<usize>,
 }
 
@@ -79,6 +85,12 @@ struct ExplorerItem {
 struct ExplorerEntry {
     item: ExplorerItem,
     depth: usize,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ExplorerCreateMode {
+    Directory,
+    File,
 }
 
 pub struct PaneOutput {
@@ -146,6 +158,9 @@ impl App {
             show_shortcuts_help: false,
             explorer_selected: 0,
             explorer_expanded: BTreeSet::new(),
+            explorer_new_prefix_pending: false,
+            explorer_create_mode: None,
+            explorer_create_name: String::new(),
             drag_split_index: None,
         })
     }
@@ -246,26 +261,10 @@ impl App {
             return true;
         }
 
-        if self.is_tree_explorer_mode(self.state.focused) {
-            match code {
-                KeyCode::Char('j') => {
-                    self.move_explorer_selection(1);
-                    return false;
-                }
-                KeyCode::Char('k') => {
-                    self.move_explorer_selection(-1);
-                    return false;
-                }
-                KeyCode::Esc => {
-                    self.open_explorer_parent_directory();
-                    return false;
-                }
-                KeyCode::Enter => {
-                    self.open_selected_explorer_item();
-                    return false;
-                }
-                _ => {}
-            }
+        if self.is_tree_explorer_mode(self.state.focused)
+            && self.handle_tree_explorer_key(code, modifiers)
+        {
+            return false;
         }
 
         if self.forward_key_to_focused_pane(code, modifiers) {
@@ -375,6 +374,145 @@ impl App {
             return false;
         };
         session.last_command.trim().starts_with("tree")
+    }
+
+    fn handle_tree_explorer_key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
+        if self.explorer_create_mode.is_some() {
+            match code {
+                KeyCode::Esc => {
+                    self.cancel_explorer_create();
+                    return true;
+                }
+                KeyCode::Enter => {
+                    self.submit_explorer_create();
+                    return true;
+                }
+                KeyCode::Backspace => {
+                    self.explorer_create_name.pop();
+                    return true;
+                }
+                KeyCode::Char(value) if is_plain_text_input(modifiers) => {
+                    if is_valid_new_entry_char(value) {
+                        self.explorer_create_name.push(value);
+                    }
+                    return true;
+                }
+                _ => return true,
+            }
+        }
+
+        if self.explorer_new_prefix_pending {
+            match code {
+                KeyCode::Esc => {
+                    self.cancel_explorer_create();
+                    return true;
+                }
+                KeyCode::Char(value)
+                    if value.eq_ignore_ascii_case(&EXPLORER_CREATE_DIRECTORY_KEY) =>
+                {
+                    self.start_explorer_create(ExplorerCreateMode::Directory);
+                    return true;
+                }
+                KeyCode::Char(value) if value.eq_ignore_ascii_case(&EXPLORER_CREATE_FILE_KEY) => {
+                    self.start_explorer_create(ExplorerCreateMode::File);
+                    return true;
+                }
+                _ => {
+                    self.cancel_explorer_create();
+                    return true;
+                }
+            }
+        }
+
+        match code {
+            KeyCode::Char(value)
+                if modifiers.is_empty()
+                    && value.eq_ignore_ascii_case(&EXPLORER_CREATE_PREFIX_KEY) =>
+            {
+                self.explorer_new_prefix_pending = true;
+                self.status_message =
+                    "new> press d for directory, f for file (Esc cancel)".to_string();
+                true
+            }
+            KeyCode::Char('j') => {
+                self.move_explorer_selection(1);
+                true
+            }
+            KeyCode::Char('k') => {
+                self.move_explorer_selection(-1);
+                true
+            }
+            KeyCode::Esc => {
+                self.open_explorer_parent_directory();
+                true
+            }
+            KeyCode::Enter => {
+                self.open_selected_explorer_item();
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn start_explorer_create(&mut self, mode: ExplorerCreateMode) {
+        self.explorer_new_prefix_pending = false;
+        self.explorer_create_mode = Some(mode);
+        self.explorer_create_name.clear();
+        let target = self.explorer_create_target_directory();
+        self.status_message = format!(
+            "new {} in {}",
+            explorer_create_mode_label(mode),
+            target.display()
+        );
+    }
+
+    fn cancel_explorer_create(&mut self) {
+        self.explorer_new_prefix_pending = false;
+        self.explorer_create_mode = None;
+        self.explorer_create_name.clear();
+        self.status_message = "creation cancelled".to_string();
+    }
+
+    fn explorer_create_target_directory(&self) -> PathBuf {
+        let entries = build_explorer_entries(
+            &self.state.explorer_root,
+            MAX_EXPLORER_ITEMS,
+            &self.explorer_expanded,
+        );
+        if entries.is_empty() {
+            return self.state.explorer_root.clone();
+        }
+        let selected = self.explorer_selected.min(entries.len().saturating_sub(1));
+        let item = &entries[selected].item;
+        if item.is_dir {
+            return item.path.clone();
+        }
+        item.path
+            .parent()
+            .unwrap_or(self.state.explorer_root.as_path())
+            .to_path_buf()
+    }
+
+    fn submit_explorer_create(&mut self) {
+        let Some(mode) = self.explorer_create_mode else {
+            return;
+        };
+        let target_directory = self.explorer_create_target_directory();
+        match create_explorer_entry(&target_directory, mode, &self.explorer_create_name) {
+            Ok(path) => {
+                self.explorer_create_mode = None;
+                self.explorer_create_name.clear();
+                self.explorer_new_prefix_pending = false;
+                self.status_message = format!(
+                    "created {}: {}",
+                    explorer_create_mode_label(mode),
+                    path.display()
+                );
+            }
+            Err(error) => {
+                self.status_message = format!("create failed: {error}");
+            }
+        }
     }
 
     fn move_explorer_selection(&mut self, delta: isize) {
@@ -673,12 +811,20 @@ impl App {
         frame.render_widget(block, area);
 
         let lines = if self.is_tree_explorer_mode(pane_id) {
-            build_explorer_lines(
+            let mut explorer_lines = build_explorer_lines(
                 &self.state.explorer_root,
                 MAX_EXPLORER_ITEMS,
                 self.explorer_selected,
                 &self.explorer_expanded,
-            )
+            );
+            if let Some(prompt) = build_explorer_create_prompt(
+                self.explorer_new_prefix_pending,
+                self.explorer_create_mode,
+                &self.explorer_create_name,
+            ) {
+                explorer_lines.insert(1, prompt);
+            }
+            explorer_lines
         } else {
             session
                 .terminal
@@ -738,6 +884,7 @@ impl App {
             "Alt+Shift+Q : quit app",
             "Tree pane: j/k move selection, Esc goes up one folder",
             "Tree pane: Enter/click toggles folder or opens file in P2",
+            "Tree pane: n+d new directory, n+f new file, Esc cancels",
             "Mouse: native terminal selection/context menu",
             "Reference: docs/neovim-shortcuts-reference.md",
         ];
@@ -1044,6 +1191,63 @@ fn explorer_selection_at_position(
 
 fn explorer_parent_directory(path: &Path) -> Option<PathBuf> {
     path.parent().map(Path::to_path_buf)
+}
+
+fn is_plain_text_input(modifiers: KeyModifiers) -> bool {
+    modifiers.is_empty() || modifiers == KeyModifiers::SHIFT
+}
+
+fn is_valid_new_entry_char(character: char) -> bool {
+    !character.is_control() && character != '/'
+}
+
+fn explorer_create_mode_label(mode: ExplorerCreateMode) -> &'static str {
+    match mode {
+        ExplorerCreateMode::Directory => "directory",
+        ExplorerCreateMode::File => "file",
+    }
+}
+
+fn build_explorer_create_prompt(
+    prefix_pending: bool,
+    create_mode: Option<ExplorerCreateMode>,
+    create_name: &str,
+) -> Option<String> {
+    if let Some(mode) = create_mode {
+        return Some(format!(
+            "new {}: {}_ (Enter create, Esc cancel)",
+            explorer_create_mode_label(mode),
+            create_name
+        ));
+    }
+    if prefix_pending {
+        return Some("new> d:directory | f:file | Esc:cancel".to_string());
+    }
+    None
+}
+
+fn create_explorer_entry(root: &Path, mode: ExplorerCreateMode, name: &str) -> io::Result<PathBuf> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "name is empty"));
+    }
+    if trimmed.contains('/') {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "name cannot contain '/'",
+        ));
+    }
+    let path = root.join(trimmed);
+    match mode {
+        ExplorerCreateMode::Directory => fs::create_dir(&path)?,
+        ExplorerCreateMode::File => {
+            let _ = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&path)?;
+        }
+    }
+    Ok(path)
 }
 
 fn shell_quote(value: &str) -> String {
@@ -1492,6 +1696,39 @@ mod tests {
     }
 
     #[test]
+    fn build_explorer_create_prompt_reflects_pending_and_active_modes() {
+        assert_eq!(
+            build_explorer_create_prompt(true, None, ""),
+            Some("new> d:directory | f:file | Esc:cancel".to_string())
+        );
+        assert_eq!(
+            build_explorer_create_prompt(false, Some(ExplorerCreateMode::Directory), "src"),
+            Some("new directory: src_ (Enter create, Esc cancel)".to_string())
+        );
+        assert_eq!(build_explorer_create_prompt(false, None, ""), None);
+    }
+
+    #[test]
+    fn create_explorer_entry_creates_directory_and_file() {
+        let root = create_test_dir("explorer-create");
+        let directory = create_explorer_entry(&root, ExplorerCreateMode::Directory, "alpha")
+            .expect("directory should be created");
+        let file = create_explorer_entry(&root, ExplorerCreateMode::File, "beta.txt")
+            .expect("file should be created");
+        assert!(directory.is_dir());
+        assert!(file.is_file());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn create_explorer_entry_rejects_empty_and_separator_names() {
+        let root = create_test_dir("explorer-create-invalid");
+        assert!(create_explorer_entry(&root, ExplorerCreateMode::File, "  ").is_err());
+        assert!(create_explorer_entry(&root, ExplorerCreateMode::File, "a/b").is_err());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn shell_quote_escapes_single_quotes() {
         assert_eq!(shell_quote(""), "''");
         assert_eq!(shell_quote("plain"), "'plain'");
@@ -1739,6 +1976,9 @@ mod tests {
             show_shortcuts_help: false,
             explorer_selected: 0,
             explorer_expanded: BTreeSet::new(),
+            explorer_new_prefix_pending: false,
+            explorer_create_mode: None,
+            explorer_create_name: String::new(),
             drag_split_index: None,
         };
         app.state.focused = 1;
@@ -1772,6 +2012,9 @@ mod tests {
             show_shortcuts_help: false,
             explorer_selected: 0,
             explorer_expanded: BTreeSet::new(),
+            explorer_new_prefix_pending: false,
+            explorer_create_mode: None,
+            explorer_create_name: String::new(),
             drag_split_index: None,
         };
 
@@ -1828,6 +2071,9 @@ mod tests {
             show_shortcuts_help: false,
             explorer_selected: 0,
             explorer_expanded: BTreeSet::new(),
+            explorer_new_prefix_pending: false,
+            explorer_create_mode: None,
+            explorer_create_name: String::new(),
             drag_split_index: None,
         };
 

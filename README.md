@@ -98,6 +98,9 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 	- drag-resize is disabled while native terminal mouse behavior is active
 	- right-click uses terminal/system context menu
 	- `j` / `k` move selection up/down
+	- `n` then `d` starts new directory creation in selected folder context
+	- `n` then `f` starts new file creation in selected folder context
+	- while creating, type name then press `Enter`; press `Esc` to cancel
 	- `Esc` goes one folder up (parent directory)
 	- `Enter` or click toggles selected folder collapse/expand
 	- `Enter` or click on a file opens it in right `P2` pane using `nvim`
