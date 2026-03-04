@@ -33,7 +33,7 @@ use crate::{
 
 pub const POLL_TIMEOUT_MS: u64 = 100;
 pub const STATUS_TEXT: &str =
-    "Alt+Shift+V split-v | Alt+Shift+H split-h | Alt+Shift+N focus-next | Alt+Shift+P focus-prev | Alt+Shift+W close | Alt+Shift+M menu | Alt+Shift+R reset | Alt+Shift+: command | Alt+Shift+? help | Alt+Shift+Q quit";
+    "Alt+Shift+V split-v | Alt+Shift+H split-h | Alt+Shift+N focus-next | Alt+Shift+P focus-prev | Alt+Shift+W close | Alt+Shift+M menu | Alt+Shift+R reset | Alt+Shift+? help | Alt+Shift+Q quit";
 pub const DEFAULT_LEFT_COMMAND: &str = "tree";
 pub const DEFAULT_RIGHT_TOP_COMMAND: &str = "nvim";
 pub const DEFAULT_RIGHT_BOTTOM_COMMAND: &str = "";
@@ -58,7 +58,6 @@ pub struct App {
     panes: BTreeMap<PaneId, PaneSession>,
     output_tx: Sender<PaneOutput>,
     output_rx: Receiver<PaneOutput>,
-    is_command_mode: bool,
     last_area: Rect,
     status_message: String,
     show_shortcuts_help: bool,
@@ -100,7 +99,6 @@ struct PaneSession {
     child: Box<dyn portable_pty::Child + Send + Sync>,
     lines: VecDeque<String>,
     partial_line: String,
-    input_buffer: String,
     last_command: String,
 }
 
@@ -148,7 +146,6 @@ impl App {
             panes,
             output_tx,
             output_rx,
-            is_command_mode: false,
             last_area: Rect::new(0, 0, 0, 0),
             status_message: "ready".to_string(),
             show_shortcuts_help: false,
@@ -208,9 +205,6 @@ impl App {
                 if self.context_menu.is_some() {
                     return self.handle_context_menu_key(key.code);
                 }
-                if self.is_command_mode {
-                    return self.handle_command_input(key.code);
-                }
                 self.handle_normal_key(key.code, key.modifiers)
             }
             _ => false,
@@ -259,13 +253,6 @@ impl App {
         if is_alt_shift_char(code, modifiers, 'q') {
             return true;
         }
-        if is_alt_shift_command(code, modifiers) {
-            self.is_command_mode = true;
-            if let Some(session) = self.panes.get_mut(&self.state.focused) {
-                session.input_buffer.clear();
-            }
-            return false;
-        }
 
         if self.is_tree_explorer_mode(self.state.focused) {
             match code {
@@ -293,6 +280,7 @@ impl App {
     fn handle_mouse_event(&mut self, mouse: MouseEvent) -> bool {
         match mouse.kind {
             MouseEventKind::Down(MouseButton::Left) => {
+                self.focus_pane_at_position(mouse.column, mouse.row);
                 self.drag_split_index = self.find_split_boundary_index(mouse.column, mouse.row);
                 false
             }
@@ -307,6 +295,12 @@ impl App {
                 false
             }
             _ => false,
+        }
+    }
+
+    fn focus_pane_at_position(&mut self, column: u16, row: u16) {
+        if let Some(pane_id) = pane_id_at_position(&self.layout, self.last_area, column, row) {
+            self.state.focused = pane_id;
         }
     }
 
@@ -396,73 +390,6 @@ impl App {
                 return;
             }
             self.status_message = format!("opened in nvim tab: {}", item.name);
-        }
-    }
-
-    fn handle_command_input(&mut self, code: KeyCode) -> bool {
-        let Some(session) = self.panes.get_mut(&self.state.focused) else {
-            self.is_command_mode = false;
-            return false;
-        };
-        match code {
-            KeyCode::Esc => {
-                self.is_command_mode = false;
-                false
-            }
-            KeyCode::Backspace => {
-                session.input_buffer.pop();
-                false
-            }
-            KeyCode::Enter => {
-                self.is_command_mode = false;
-                let command = session.input_buffer.clone();
-                session.input_buffer.clear();
-                if let Some(app_cmd) = command.strip_prefix('!') {
-                    return self.execute_app_command(app_cmd);
-                }
-                if let Err(error) = write_line_to_pane(session, command.trim()) {
-                    self.status_message = format!("command failed: {error}");
-                }
-                false
-            }
-            KeyCode::Char(character) => {
-                session.input_buffer.push(character);
-                false
-            }
-            _ => false,
-        }
-    }
-
-    fn execute_app_command(&mut self, app_command: &str) -> bool {
-        let command = app_command.trim();
-        match command {
-            "q" | "quit" => true,
-            "split-h" => {
-                self.split_focused(SplitDirection::Horizontal);
-                false
-            }
-            "split-v" => {
-                self.split_focused(SplitDirection::Vertical);
-                false
-            }
-            "close" => {
-                self.close_focused_pane();
-                false
-            }
-            "reset" => {
-                if let Err(error) = self.reset_layout() {
-                    self.status_message = format!("reset failed: {error}");
-                }
-                false
-            }
-            "help" => {
-                self.status_message = "!split-h | !split-v | !close | !reset | !quit".to_string();
-                false
-            }
-            _ => {
-                self.status_message = format!("unknown app command: {command}");
-                false
-            }
         }
     }
 
@@ -707,21 +634,12 @@ impl App {
         } else {
             Style::default().fg(Color::Gray)
         };
-        let pane_title = if focused && self.is_command_mode {
-            format!(
-                "P{} {} [command] | cmd:{}",
-                session.pane_id,
-                command_preview(&session.last_command),
-                session.last_command
-            )
-        } else {
-            format!(
-                "P{} {} | cmd:{}",
-                session.pane_id,
-                command_preview(&session.last_command),
-                session.last_command
-            )
-        };
+        let pane_title = format!(
+            "P{} {} | cmd:{}",
+            session.pane_id,
+            command_preview(&session.last_command),
+            session.last_command
+        );
         let block = Block::default()
             .title(pane_title)
             .borders(Borders::ALL)
@@ -729,7 +647,7 @@ impl App {
         let inner = block.inner(area);
         frame.render_widget(block, area);
 
-        let mut lines = if self.is_tree_explorer_mode(pane_id) {
+        let lines = if self.is_tree_explorer_mode(pane_id) {
             build_explorer_lines(
                 &self.state.explorer_root,
                 MAX_EXPLORER_ITEMS,
@@ -742,9 +660,6 @@ impl App {
             }
             output
         };
-        if focused && self.is_command_mode {
-            lines.push(format!("> {}", session.input_buffer));
-        }
         let body = Paragraph::new(lines.join("\n")).wrap(Wrap { trim: false });
         frame.render_widget(body, inner);
     }
@@ -763,16 +678,8 @@ impl App {
             .map(|session| session.last_command.as_str())
             .unwrap_or("");
         let text = format!(
-            "{} | mode:{} | focused:P{} {} | {}",
-            STATUS_TEXT,
-            if self.is_command_mode {
-                "COMMAND"
-            } else {
-                "NORMAL"
-            },
-            self.state.focused,
-            focused_command,
-            self.status_message
+            "{} | focused:P{} {} | {}",
+            STATUS_TEXT, self.state.focused, focused_command, self.status_message
         );
         let widget = Paragraph::new(text).style(Style::default().fg(Color::Black).bg(Color::White));
         frame.render_widget(widget, status);
@@ -816,7 +723,6 @@ impl App {
             "Alt+Shift+W : close focused pane",
             "Alt+Shift+M : open pane actions menu",
             "Alt+Shift+R : reset layout",
-            "Alt+Shift+: : app command mode",
             "Alt+Shift+? : toggle this help",
             "Alt+Shift+Q : quit app",
             "Tree pane: j/k move selection, Enter opens",
@@ -884,6 +790,16 @@ fn contains_point(area: Rect, column: u16, row: u16) -> bool {
     column >= area.x && column < max_x && row >= area.y && row < max_y
 }
 
+fn pane_id_at_position(layout: &LayoutNode, area: Rect, column: u16, row: u16) -> Option<PaneId> {
+    let content = content_area(area);
+    let mut rects = Vec::new();
+    compute_layout_rects(layout, content, &mut rects);
+    rects
+        .into_iter()
+        .find(|(_, rect)| contains_point(*rect, column, row))
+        .map(|(pane_id, _)| pane_id)
+}
+
 fn content_area(area: Rect) -> Rect {
     let status_height = STATUS_HEIGHT.min(area.height.saturating_sub(1));
     Rect::new(
@@ -926,13 +842,6 @@ fn is_alt_shift_help(code: KeyCode, modifiers: KeyModifiers) -> bool {
         return false;
     }
     matches!(code, KeyCode::Char('?'))
-}
-
-fn is_alt_shift_command(code: KeyCode, modifiers: KeyModifiers) -> bool {
-    if !modifiers.contains(KeyModifiers::ALT) || !modifiers.contains(KeyModifiers::SHIFT) {
-        return false;
-    }
-    matches!(code, KeyCode::Char(':'))
 }
 
 fn build_explorer_items(root: &Path, max_items: usize) -> Vec<ExplorerItem> {
@@ -1044,7 +953,6 @@ fn create_pane_session(
         child,
         lines: VecDeque::new(),
         partial_line: String::new(),
-        input_buffer: String::new(),
         last_command: startup_command.to_string(),
     })
 }
@@ -1182,6 +1090,22 @@ mod tests {
     }
 
     #[test]
+    fn pane_id_at_position_maps_default_layout() {
+        let layout = default_layout_tree();
+        let area = Rect::new(0, 0, 120, 40);
+        assert_eq!(pane_id_at_position(&layout, area, 5, 5), Some(1));
+        assert_eq!(pane_id_at_position(&layout, area, 60, 5), Some(2));
+        assert_eq!(pane_id_at_position(&layout, area, 60, 35), Some(3));
+    }
+
+    #[test]
+    fn pane_id_at_position_ignores_status_bar_area() {
+        let layout = default_layout_tree();
+        let area = Rect::new(0, 0, 120, 40);
+        assert_eq!(pane_id_at_position(&layout, area, 10, 39), None);
+    }
+
+    #[test]
     fn content_area_reserves_status_line() {
         let area = Rect::new(0, 0, 100, 20);
         let content = content_area(area);
@@ -1211,12 +1135,10 @@ mod tests {
     }
 
     #[test]
-    fn alt_shift_helpers_match_expected_keys() {
+    fn alt_shift_help_matches_expected_keys() {
         let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
         assert!(is_alt_shift_help(KeyCode::Char('?'), modifiers));
         assert!(!is_alt_shift_help(KeyCode::Char('/'), modifiers));
-        assert!(is_alt_shift_command(KeyCode::Char(':'), modifiers));
-        assert!(!is_alt_shift_command(KeyCode::Char(';'), modifiers));
     }
 
     #[test]
