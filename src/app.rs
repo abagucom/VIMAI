@@ -120,11 +120,17 @@ impl App {
         let (output_tx, output_rx) = mpsc::channel::<PaneOutput>();
         let shell = resolve_shell();
 
-        let layout = persisted.layout.unwrap_or_else(default_layout_tree);
+        let mut layout = persisted.layout.unwrap_or_else(default_layout_tree);
         let mut pane_ids = Vec::new();
         collect_leaf_ids(&layout, &mut pane_ids);
         if pane_ids.is_empty() {
             pane_ids = vec![1];
+        }
+        if !pane_ids.contains(&1) {
+            layout = default_layout_tree();
+            pane_ids.clear();
+            collect_leaf_ids(&layout, &mut pane_ids);
+            self_heal_state_for_default_layout(&mut state, &mut next_id);
         }
 
         let mut panes = BTreeMap::new();
@@ -197,6 +203,9 @@ impl App {
                 false
             }
             Event::Mouse(mouse_event) => {
+                if mouse_event.modifiers.contains(KeyModifiers::SHIFT) {
+                    return false;
+                }
                 if let Some(quit) = self.handle_context_menu_mouse(mouse_event) {
                     return quit;
                 }
@@ -920,6 +929,12 @@ impl App {
     fn build_persisted_state(&self) -> PersistedState {
         self.state.to_persisted(self.layout.clone())
     }
+}
+
+fn self_heal_state_for_default_layout(state: &mut AppState, next_id: &mut PaneId) {
+    state.focused = 1;
+    state.next_pane_id = state.next_pane_id.max(4);
+    *next_id = (*next_id).max(4);
 }
 
 fn default_layout_tree() -> LayoutNode {

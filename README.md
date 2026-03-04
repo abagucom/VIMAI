@@ -80,6 +80,7 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 
 - Terminal UI with a bottom status bar and fully dynamic visible panes
 - Default startup layout: left 1/3, right side split top 2/3 + bottom 1/3
+- If persisted layout is missing explorer pane `P1`, startup self-heals to default layout so `P1 tree` is visible.
 - Unlimited visible panes via recursive splitting (no fixed pane count)
 - Keyboard controls:
 	- `Alt+Shift+V` split focused pane vertically
@@ -88,7 +89,7 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 	- `Alt+Shift+W` close focused pane (except last pane)
 	- `Alt+Shift+I` send interrupt (`Ctrl+c`) to focused pane
 	- `Alt+Shift+M` open pane actions menu
-	- `Alt+Shift+Z` toggle compact mode
+	- `Alt+Shift+Z` toggle compact mode (shows only the last few lines in each pane)
 	- `Alt+Shift+R` reset layout to default 3-pane structure
 	- `Alt+Shift+:` enter command mode
 	- `Alt+Shift+?` toggle shortcuts help overlay
@@ -106,6 +107,7 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 	- left-click focuses a pane
 	- left-click and drag split boundaries to resize panes
 	- right-click opens pane actions menu
+	- hold `Shift` + mouse drag/right-click for terminal-native selection/copy/paste menu passthrough
 - Tree pane behavior (when left pane command is `tree`):
 	- `j` / `k` move selection up/down
 	- `Enter` opens selected directory/file
