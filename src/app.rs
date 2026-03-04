@@ -53,6 +53,9 @@ pub const PANE_WIDTH_RESIZE_STEP: f32 = 0.05;
 pub const EXPLORER_CREATE_PREFIX_KEY: char = 'n';
 pub const EXPLORER_CREATE_DIRECTORY_KEY: char = 'd';
 pub const EXPLORER_CREATE_FILE_KEY: char = 'f';
+pub const EXPLORER_PANE_ID: PaneId = 1;
+pub const ERROR_POPUP_WIDTH: u16 = 64;
+pub const ERROR_POPUP_HEIGHT: u16 = 6;
 
 pub struct App {
     pub state: AppState,
@@ -71,6 +74,7 @@ pub struct App {
     explorer_new_prefix_pending: bool,
     explorer_create_mode: Option<ExplorerCreateMode>,
     explorer_create_name: String,
+    pane_error: Option<PaneError>,
     drag_split_index: Option<usize>,
 }
 
@@ -91,6 +95,12 @@ struct ExplorerEntry {
 enum ExplorerCreateMode {
     Directory,
     File,
+}
+
+#[derive(Clone)]
+struct PaneError {
+    pane_id: PaneId,
+    message: String,
 }
 
 pub struct PaneOutput {
@@ -161,6 +171,7 @@ impl App {
             explorer_new_prefix_pending: false,
             explorer_create_mode: None,
             explorer_create_name: String::new(),
+            pane_error: None,
             drag_split_index: None,
         })
     }
@@ -204,6 +215,10 @@ impl App {
             }
             Event::Mouse(mouse) => self.handle_mouse_event(mouse),
             Event::Key(key) if key.kind == KeyEventKind::Press => {
+                if self.pane_error.is_some() && matches!(key.code, KeyCode::Esc) {
+                    self.clear_pane_error();
+                    return false;
+                }
                 if self.show_shortcuts_help {
                     if matches!(key.code, KeyCode::Esc)
                         || is_alt_shift_help(key.code, key.modifiers)
@@ -458,12 +473,18 @@ impl App {
         self.explorer_new_prefix_pending = false;
         self.explorer_create_mode = Some(mode);
         self.explorer_create_name.clear();
-        let target = self.explorer_create_target_directory();
-        self.status_message = format!(
-            "new {} in {}",
-            explorer_create_mode_label(mode),
-            target.display()
-        );
+        match self.explorer_create_target_directory() {
+            Ok(target) => {
+                self.status_message = format!(
+                    "new {} in {}",
+                    explorer_create_mode_label(mode),
+                    target.display()
+                );
+            }
+            Err(error) => {
+                self.set_pane_error(EXPLORER_PANE_ID, format!("create failed: {error}"));
+            }
+        }
     }
 
     fn cancel_explorer_create(&mut self) {
@@ -471,38 +492,54 @@ impl App {
         self.explorer_create_mode = None;
         self.explorer_create_name.clear();
         self.status_message = "creation cancelled".to_string();
+        self.clear_pane_error();
     }
 
-    fn explorer_create_target_directory(&self) -> PathBuf {
+    fn explorer_create_target_directory(&self) -> io::Result<PathBuf> {
         let entries = build_explorer_entries(
             &self.state.explorer_root,
             MAX_EXPLORER_ITEMS,
             &self.explorer_expanded,
         );
         if entries.is_empty() {
-            return self.state.explorer_root.clone();
+            return Ok(self.state.explorer_root.clone());
         }
         let selected = self.explorer_selected.min(entries.len().saturating_sub(1));
         let item = &entries[selected].item;
         if item.is_dir {
-            return item.path.clone();
+            return Ok(item.path.clone());
         }
-        item.path
-            .parent()
-            .unwrap_or(self.state.explorer_root.as_path())
-            .to_path_buf()
+        let Some(parent) = item.path.parent() else {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "parent directory not found",
+            ));
+        };
+        Ok(parent.to_path_buf())
     }
 
     fn submit_explorer_create(&mut self) {
         let Some(mode) = self.explorer_create_mode else {
             return;
         };
-        let target_directory = self.explorer_create_target_directory();
+        if self.explorer_create_name.trim().is_empty() {
+            self.set_pane_error(EXPLORER_PANE_ID, "create failed: name is empty".to_string());
+            return;
+        }
+        let target_directory = match self.explorer_create_target_directory() {
+            Ok(path) => path,
+            Err(error) => {
+                self.set_pane_error(EXPLORER_PANE_ID, format!("create failed: {error}"));
+                return;
+            }
+        };
         match create_explorer_entry(&target_directory, mode, &self.explorer_create_name) {
             Ok(path) => {
+                self.reveal_explorer_path(&path);
                 self.explorer_create_mode = None;
                 self.explorer_create_name.clear();
                 self.explorer_new_prefix_pending = false;
+                self.clear_pane_error();
                 self.status_message = format!(
                     "created {}: {}",
                     explorer_create_mode_label(mode),
@@ -510,9 +547,45 @@ impl App {
                 );
             }
             Err(error) => {
-                self.status_message = format!("create failed: {error}");
+                self.set_pane_error(EXPLORER_PANE_ID, format!("create failed: {error}"));
             }
         }
+    }
+
+    fn reveal_explorer_path(&mut self, path: &Path) {
+        if !path.starts_with(&self.state.explorer_root) {
+            return;
+        }
+
+        let mut current = path.parent();
+        while let Some(parent) = current {
+            if parent == self.state.explorer_root {
+                break;
+            }
+            if !parent.starts_with(&self.state.explorer_root) {
+                break;
+            }
+            self.explorer_expanded.insert(parent.to_path_buf());
+            current = parent.parent();
+        }
+
+        let entries = build_explorer_entries(
+            &self.state.explorer_root,
+            MAX_EXPLORER_ITEMS,
+            &self.explorer_expanded,
+        );
+        if let Some(index) = entries.iter().position(|entry| entry.item.path == path) {
+            self.explorer_selected = index;
+        }
+    }
+
+    fn set_pane_error(&mut self, pane_id: PaneId, message: String) {
+        self.status_message = message.clone();
+        self.pane_error = Some(PaneError { pane_id, message });
+    }
+
+    fn clear_pane_error(&mut self) {
+        self.pane_error = None;
     }
 
     fn move_explorer_selection(&mut self, delta: isize) {
@@ -782,6 +855,7 @@ impl App {
 
         self.render_status(frame);
         self.render_shortcuts_help(frame);
+        self.render_pane_error(frame);
     }
 
     fn render_pane(
@@ -891,6 +965,36 @@ impl App {
         frame.render_widget(Paragraph::new(lines.join("\n")), inner);
     }
 
+    fn render_pane_error(&self, frame: &mut Frame<'_>) {
+        let Some(pane_error) = &self.pane_error else {
+            return;
+        };
+        let content = content_area(frame.area());
+        let mut rects = Vec::new();
+        compute_layout_rects(&self.layout, content, &mut rects);
+        let Some((_, pane_area)) = rects
+            .into_iter()
+            .find(|(pane_id, _)| *pane_id == pane_error.pane_id)
+        else {
+            return;
+        };
+
+        let popup = centered_rect_within(ERROR_POPUP_WIDTH, ERROR_POPUP_HEIGHT, pane_area);
+        let block = Block::default()
+            .title(format!("Error P{}", pane_error.pane_id))
+            .borders(Borders::ALL)
+            .border_style(Style::default().fg(Color::Red));
+        let inner = block.inner(popup);
+
+        frame.render_widget(Clear, popup);
+        frame.render_widget(block, popup);
+        frame.render_widget(
+            Paragraph::new(format!("{}\nEsc: close", pane_error.message))
+                .style(Style::default().fg(Color::Red)),
+            inner,
+        );
+    }
+
     fn build_persisted_state(&self) -> PersistedState {
         self.state.to_persisted(self.layout.clone())
     }
@@ -952,6 +1056,14 @@ fn content_area(area: Rect) -> Rect {
 }
 
 fn centered_rect(width: u16, height: u16, area: Rect) -> Rect {
+    let popup_width = width.min(area.width.saturating_sub(2));
+    let popup_height = height.min(area.height.saturating_sub(2));
+    let x = area.x + area.width.saturating_sub(popup_width) / 2;
+    let y = area.y + area.height.saturating_sub(popup_height) / 2;
+    Rect::new(x, y, popup_width, popup_height)
+}
+
+fn centered_rect_within(width: u16, height: u16, area: Rect) -> Rect {
     let popup_width = width.min(area.width.saturating_sub(2));
     let popup_height = height.min(area.height.saturating_sub(2));
     let x = area.x + area.width.saturating_sub(popup_width) / 2;
@@ -1418,6 +1530,7 @@ mod tests {
     use super::*;
     use std::{
         fs,
+        os::unix::fs::PermissionsExt,
         time::{SystemTime, UNIX_EPOCH},
     };
 
@@ -1455,6 +1568,7 @@ mod tests {
             explorer_new_prefix_pending: false,
             explorer_create_mode: None,
             explorer_create_name: String::new(),
+            pane_error: None,
             drag_split_index: None,
         };
         app.state.focused = 1;
@@ -1852,6 +1966,59 @@ mod tests {
     }
 
     #[test]
+    fn submit_explorer_create_with_empty_name_sets_pane_error() {
+        let root = create_test_dir("explorer-empty-name");
+        let mut app = create_test_app(&root);
+        app.explorer_create_mode = Some(ExplorerCreateMode::File);
+        app.explorer_create_name = "   ".to_string();
+
+        app.submit_explorer_create();
+
+        assert_eq!(app.explorer_create_mode, Some(ExplorerCreateMode::File));
+        assert_eq!(app.status_message, "create failed: name is empty");
+        assert!(app.pane_error.is_some());
+        assert_eq!(
+            app.pane_error
+                .as_ref()
+                .map(|value| value.pane_id)
+                .expect("pane error should exist"),
+            EXPLORER_PANE_ID
+        );
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn submit_explorer_create_permission_error_sets_pane_error() {
+        let root = create_test_dir("explorer-permission-error");
+        let locked = root.join("locked");
+        fs::create_dir_all(&locked).expect("locked dir should be created");
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o555))
+            .expect("permissions should be set");
+
+        let mut app = create_test_app(&locked);
+        app.explorer_create_mode = Some(ExplorerCreateMode::File);
+        app.explorer_create_name = "blocked.txt".to_string();
+
+        app.submit_explorer_create();
+
+        assert_eq!(app.explorer_create_mode, Some(ExplorerCreateMode::File));
+        assert!(app.status_message.starts_with("create failed:"));
+        assert!(app.pane_error.is_some());
+        assert_eq!(
+            app.pane_error
+                .as_ref()
+                .map(|value| value.pane_id)
+                .expect("pane error should exist"),
+            EXPLORER_PANE_ID
+        );
+
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755))
+            .expect("permissions should be restored");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn shell_quote_escapes_single_quotes() {
         assert_eq!(shell_quote(""), "''");
         assert_eq!(shell_quote("plain"), "'plain'");
@@ -2102,6 +2269,7 @@ mod tests {
             explorer_new_prefix_pending: false,
             explorer_create_mode: None,
             explorer_create_name: String::new(),
+            pane_error: None,
             drag_split_index: None,
         };
         app.state.focused = 1;
@@ -2138,6 +2306,7 @@ mod tests {
             explorer_new_prefix_pending: false,
             explorer_create_mode: None,
             explorer_create_name: String::new(),
+            pane_error: None,
             drag_split_index: None,
         };
 
@@ -2197,6 +2366,7 @@ mod tests {
             explorer_new_prefix_pending: false,
             explorer_create_mode: None,
             explorer_create_name: String::new(),
+            pane_error: None,
             drag_split_index: None,
         };
 
