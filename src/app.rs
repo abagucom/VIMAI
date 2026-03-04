@@ -3,12 +3,13 @@ use std::{
     fs, io,
     io::{Read, Write},
     path::{Path, PathBuf},
+    process::Command,
     sync::mpsc::{self, Receiver, Sender},
     thread,
     time::Duration,
 };
 
-use anyhow::Result;
+use anyhow::{anyhow, Result};
 use crossterm::{
     event::{
         self, DisableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton,
@@ -51,7 +52,6 @@ pub const MAX_EXPLORER_ITEMS: usize = 200;
 pub const HELP_POPUP_WIDTH: u16 = 72;
 pub const HELP_POPUP_HEIGHT: u16 = 14;
 pub const PANE_WIDTH_RESIZE_STEP: f32 = 0.05;
-pub const FILE_PREVIEW_MAX_LINES: usize = 300;
 
 pub struct App {
     pub state: AppState,
@@ -409,23 +409,11 @@ impl App {
                 format!("opened directory: {}", self.state.explorer_root.display());
             return;
         }
-        let open_command = build_file_preview_command(&item.path);
-        if let Some(session) = self.panes.get_mut(&EXPLORER_OPEN_TARGET_PANE_ID) {
-            if let Err(error) = write_line_to_pane(session, &open_command) {
-                self.status_message = format!("open failed: {error}");
-                return;
-            }
-            self.state.focused = EXPLORER_OPEN_TARGET_PANE_ID;
-            self.status_message = format!(
-                "opened preview in P{}: {}",
-                EXPLORER_OPEN_TARGET_PANE_ID, item.name
-            );
+        if let Err(error) = open_file_in_neovim(&item.path) {
+            self.status_message = format!("open failed: {error}");
             return;
         }
-        self.status_message = format!(
-            "open failed: target pane P{} not found",
-            EXPLORER_OPEN_TARGET_PANE_ID
-        );
+        self.status_message = format!("opened in nvim: {}", item.name);
     }
 
     fn split_focused(&mut self, direction: SplitDirection) {
@@ -775,7 +763,7 @@ impl App {
             "Alt+Shift+? : toggle this help",
             "Alt+Shift+Q : quit app",
             "Tree pane: j/k move selection, Esc goes up one folder",
-            "Tree pane: Enter opens file in P2 (nvim)",
+            "Tree pane: Enter opens file in nvim (returns on exit)",
             "Mouse: native terminal selection/context menu",
             "Reference: docs/neovim-shortcuts-reference.md",
         ];
@@ -1017,12 +1005,23 @@ fn shell_quote(value: &str) -> String {
     format!("'{}'", escaped)
 }
 
-fn build_file_preview_command(path: &Path) -> String {
+fn build_nvim_open_command(path: &Path) -> String {
     let quoted_path = shell_quote(path.to_string_lossy().as_ref());
-    format!(
-        "clear && printf 'FILE: %s\\n\\n' {quoted_path} && sed -n '1,{}p' {quoted_path}",
-        FILE_PREVIEW_MAX_LINES
-    )
+    format!("nvim -p {quoted_path}")
+}
+
+fn open_file_in_neovim(path: &Path) -> Result<()> {
+    let mut stdout = io::stdout();
+    disable_raw_mode()?;
+    execute!(stdout, LeaveAlternateScreen, DisableMouseCapture)?;
+    let status = Command::new("nvim").arg("-p").arg(path).status();
+    enable_raw_mode()?;
+    execute!(io::stdout(), EnterAlternateScreen)?;
+    let exit_status = status?;
+    if exit_status.success() {
+        return Ok(());
+    }
+    Err(anyhow!("nvim exited with status: {exit_status}"))
 }
 
 fn resolve_shell() -> String {
@@ -1089,17 +1088,6 @@ fn resize_session_to_rect(session: &mut PaneSession, pane_rect: Rect) -> Result<
         pixel_width: 0,
         pixel_height: 0,
     })?;
-    Ok(())
-}
-
-fn write_line_to_pane(session: &mut PaneSession, line: &str) -> Result<()> {
-    if line.is_empty() {
-        return Ok(());
-    }
-    session.writer.write_all(line.as_bytes())?;
-    session.writer.write_all(b"\n")?;
-    session.writer.flush()?;
-    session.last_command = line.to_string();
     Ok(())
 }
 
@@ -1396,14 +1384,14 @@ mod tests {
     }
 
     #[test]
-    fn build_file_preview_command_quotes_paths() {
+    fn build_nvim_open_command_quotes_paths() {
         assert_eq!(
-            build_file_preview_command(Path::new("/tmp/README.md")),
-            "clear && printf 'FILE: %s\\n\\n' '/tmp/README.md' && sed -n '1,300p' '/tmp/README.md'"
+            build_nvim_open_command(Path::new("/tmp/README.md")),
+            "nvim -p '/tmp/README.md'"
         );
         assert_eq!(
-            build_file_preview_command(Path::new("/tmp/a b.md")),
-            "clear && printf 'FILE: %s\\n\\n' '/tmp/a b.md' && sed -n '1,300p' '/tmp/a b.md'"
+            build_nvim_open_command(Path::new("/tmp/a b.md")),
+            "nvim -p '/tmp/a b.md'"
         );
     }
 
