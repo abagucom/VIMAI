@@ -118,6 +118,7 @@ struct PaneSession {
     lines: VecDeque<String>,
     partial_line: String,
     last_command: String,
+    input_buffer: String,
 }
 
 impl App {
@@ -199,6 +200,15 @@ impl App {
             self.last_area = Rect::new(0, 0, size.width, size.height);
             self.resize_pty_sessions()?;
             self.drain_output();
+            for session in self.panes.values_mut() {
+                if let Some(pid) = session.child.process_id() {
+                    if let Some(cmd) = get_foreground_command(pid) {
+                        if !cmd.starts_with("bash") && !cmd.starts_with("-bash") && !cmd.is_empty() {
+                            session.last_command = cmd;
+                        }
+                    }
+                }
+            }
             if self.cull_terminated_panes() {
                 should_quit = true;
             }
@@ -309,6 +319,27 @@ impl App {
         let Some(session) = self.panes.get_mut(&self.state.focused) else {
             return false;
         };
+
+        match code {
+            KeyCode::Char(c) if is_plain_text_input(modifiers) => {
+                session.input_buffer.push(c);
+            }
+            KeyCode::Backspace => {
+                session.input_buffer.pop();
+            }
+            KeyCode::Enter => {
+                let trimmed = session.input_buffer.trim();
+                if !trimmed.is_empty() {
+                    session.last_command = trimmed.to_string();
+                }
+                session.input_buffer.clear();
+            }
+            KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right | KeyCode::Esc => {
+                session.input_buffer.clear();
+            }
+            _ => {}
+        };
+
         if session.writer.write_all(&bytes).is_err() {
             self.status_message = io::Error::from(io::ErrorKind::BrokenPipe).to_string();
             return false;
@@ -1485,6 +1516,7 @@ fn create_pane_session(
         lines: VecDeque::new(),
         partial_line: String::new(),
         last_command: startup_command.to_string(),
+        input_buffer: String::new(),
     })
 }
 
@@ -2457,4 +2489,38 @@ mod tests {
         assert!(!handled);
         assert_eq!(app.drag_split_index, Some(5));
     }
+}
+
+
+fn get_foreground_command(shell_pid: u32) -> Option<String> {
+    let stat_path = format!("/proc/{}/stat", shell_pid);
+    let stat_content = std::fs::read_to_string(&stat_path).ok()?;
+    let parts: Vec<&str> = stat_content.split_whitespace().collect();
+    if parts.len() < 8 {
+        return None;
+    }
+
+    let pgrp = parts[4];
+    let tpgid = parts[7];
+
+    if pgrp == tpgid || tpgid == "-1" {
+        return None;
+    }
+
+    let cmdline_path = format!("/proc/{}/cmdline", tpgid);
+    let cmdline_content = std::fs::read(&cmdline_path).ok()?;
+
+    let mut cmd = String::new();
+    for &b in &cmdline_content {
+        if b == 0 {
+            cmd.push(' ');
+        } else {
+            cmd.push(b as char);
+        }
+    }
+    let cmd = cmd.trim().to_string();
+    if cmd.is_empty() {
+        return None;
+    }
+    Some(cmd)
 }
