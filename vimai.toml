@@ -1,0 +1,16 @@
+[commands]
+pane1_left = "tree"
+pane2_right_top = ""
+pane3_right_bottom = ""
+
+[shortcuts]
+split_vertical = "v"
+split_horizontal = "s"
+focus_next = "n"
+focus_previous = "p"
+close_pane = "w"
+reset_layout = "r"
+resize_increase = "l"
+resize_decrease = "h"
+quit = "q"
+help = "?"

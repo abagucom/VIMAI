@@ -1,3 +1,4 @@
+pub mod config;
 mod app;
 mod layout;
 mod state;

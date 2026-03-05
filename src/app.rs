@@ -33,11 +33,6 @@ use crate::{
 };
 
 pub const POLL_TIMEOUT_MS: u64 = 100;
-pub const STATUS_TEXT: &str =
-    "Alt+Shift+V split-v | Alt+Shift+S split-h | Alt+Shift+L wider | Alt+Shift+H narrower | Alt+Shift+N focus-next | Alt+Shift+P focus-prev | Alt+Shift+W close | Alt+Shift+R reset | Alt+Shift+? help | Alt+Shift+Q quit";
-pub const DEFAULT_LEFT_COMMAND: &str = "tree";
-pub const DEFAULT_RIGHT_TOP_COMMAND: &str = "";
-pub const DEFAULT_RIGHT_BOTTOM_COMMAND: &str = "";
 pub const EXPLORER_OPEN_TARGET_PANE_ID: PaneId = 2;
 pub const DEFAULT_SHELL: &str = "/bin/bash";
 pub const DEFAULT_COLS: u16 = 120;
@@ -58,6 +53,7 @@ pub const ERROR_POPUP_WIDTH: u16 = 64;
 pub const ERROR_POPUP_HEIGHT: u16 = 6;
 
 pub struct App {
+    pub config: crate::config::Config,
     pub state: AppState,
     state_path: PathBuf,
     cwd: PathBuf,
@@ -123,6 +119,8 @@ struct PaneSession {
 
 impl App {
     pub fn new(cwd: &Path) -> Result<Self> {
+        let config_path = cwd.join("vimai.toml");
+        let config = crate::config::Config::load_or_default(&config_path);
         let state_path = cwd.join(STATE_FILE_NAME);
         let persisted = read_persisted_state(&state_path).unwrap_or_default();
         let mut state = AppState::new(persisted.clone(), cwd);
@@ -146,11 +144,12 @@ impl App {
         let mut panes = BTreeMap::new();
         for pane_id in pane_ids.iter().copied() {
             next_id = next_id.max(pane_id.saturating_add(1));
+            let default_cmd = default_command_for_pane(pane_id, &config);
             let startup = persisted
                 .pane_commands
                 .get(&pane_id)
                 .map(|s| s.as_str())
-                .unwrap_or_else(|| default_command_for_pane(pane_id));
+                .unwrap_or_else(|| default_cmd.as_str());
             let session = create_pane_session(pane_id, &shell, startup, cwd, output_tx.clone())?;
             panes.insert(pane_id, session);
         }
@@ -161,6 +160,7 @@ impl App {
         state.next_pane_id = next_id;
 
         Ok(Self {
+            config,
             state,
             state_path,
             cwd: cwd.to_path_buf(),
@@ -244,7 +244,11 @@ impl App {
                 }
                 if self.show_shortcuts_help {
                     if matches!(key.code, KeyCode::Esc)
-                        || is_alt_shift_help(key.code, key.modifiers)
+                        || is_alt_shift_char(
+                            key.code,
+                            key.modifiers,
+                            self.config.shortcuts.help,
+                        )
                     {
                         self.show_shortcuts_help = false;
                     }
@@ -257,45 +261,45 @@ impl App {
     }
 
     fn handle_normal_key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
-        if is_alt_shift_help(code, modifiers) {
+        if is_alt_shift_char(code, modifiers, self.config.shortcuts.help) {
             self.show_shortcuts_help = !self.show_shortcuts_help;
             return false;
         }
-        if is_alt_shift_char(code, modifiers, 'v') {
+        if is_alt_shift_char(code, modifiers, self.config.shortcuts.split_vertical) {
             self.split_focused(SplitDirection::Vertical);
             return false;
         }
-        if is_alt_shift_char(code, modifiers, 's') {
+        if is_alt_shift_char(code, modifiers, self.config.shortcuts.split_horizontal) {
             self.split_focused(SplitDirection::Horizontal);
             return false;
         }
-        if is_alt_shift_char(code, modifiers, 'n') {
+        if is_alt_shift_char(code, modifiers, self.config.shortcuts.focus_next) {
             self.cycle_focus();
             return false;
         }
-        if is_alt_shift_char(code, modifiers, 'p') {
+        if is_alt_shift_char(code, modifiers, self.config.shortcuts.focus_previous) {
             self.cycle_focus_previous();
             return false;
         }
-        if is_alt_shift_char(code, modifiers, 'w') {
+        if is_alt_shift_char(code, modifiers, self.config.shortcuts.close_pane) {
             self.close_focused_pane();
             return false;
         }
-        if is_alt_shift_char(code, modifiers, 'r') {
+        if is_alt_shift_char(code, modifiers, self.config.shortcuts.reset_layout) {
             if let Err(error) = self.reset_layout() {
                 self.status_message = error.to_string();
             }
             return false;
         }
-        if is_alt_shift_resize_increase(code, modifiers) {
+        if is_alt_shift_char(code, modifiers, self.config.shortcuts.resize_increase) {
             self.resize_focused_pane_width(PANE_WIDTH_RESIZE_STEP);
             return false;
         }
-        if is_alt_shift_resize_decrease(code, modifiers) {
+        if is_alt_shift_char(code, modifiers, self.config.shortcuts.resize_decrease) {
             self.resize_focused_pane_width(-PANE_WIDTH_RESIZE_STEP);
             return false;
         }
-        if is_alt_shift_char(code, modifiers, 'q') {
+        if is_alt_shift_char(code, modifiers, self.config.shortcuts.quit) {
             return true;
         }
 
@@ -788,11 +792,11 @@ impl App {
 
         let mut panes = BTreeMap::new();
         for pane_id in [1, 2, 3] {
-            let startup = default_command_for_pane(pane_id);
+            let startup = default_command_for_pane(pane_id, &self.config);
             let session = create_pane_session(
                 pane_id,
                 &self.shell,
-                startup,
+                &startup,
                 &self.cwd,
                 self.output_tx.clone(),
             )?;
@@ -1007,9 +1011,23 @@ impl App {
             .get(&self.state.focused)
             .map(|session| session.last_command.as_str())
             .unwrap_or("");
+        let shortcuts = &self.config.shortcuts;
+        let controls = format!(
+            "Alt+Shift+{} split-v | Alt+Shift+{} split-h | Alt+Shift+{} wider | Alt+Shift+{} narrower | Alt+Shift+{} focus-next | Alt+Shift+{} focus-prev | Alt+Shift+{} close | Alt+Shift+{} reset | Alt+Shift+{} help | Alt+Shift+{} quit",
+            shortcuts.split_vertical,
+            shortcuts.split_horizontal,
+            shortcuts.resize_increase,
+            shortcuts.resize_decrease,
+            shortcuts.focus_next,
+            shortcuts.focus_previous,
+            shortcuts.close_pane,
+            shortcuts.reset_layout,
+            shortcuts.help,
+            shortcuts.quit
+        );
         let text = format!(
             "{} | focused:P{} {} | {}",
-            STATUS_TEXT, self.state.focused, focused_command, self.status_message
+            controls, self.state.focused, focused_command, self.status_message
         );
         let widget = Paragraph::new(text).style(Style::default().fg(Color::Black).bg(Color::White));
         frame.render_widget(widget, status);
@@ -1027,25 +1045,38 @@ impl App {
         let inner = block.inner(area);
         frame.render_widget(Clear, area);
         frame.render_widget(block, area);
-        let lines = [
-            "Alt+Shift+V : split vertically",
-            "Alt+Shift+S : split horizontally",
-            "Alt+Shift+N : focus next pane",
-            "Alt+Shift+P : focus previous pane",
-            "Alt+Shift+W : close focused pane",
-            "Alt+Shift+R : reset layout",
-            "Alt+Shift+L : increase focused pane width",
-            "Alt+Shift+H : decrease focused pane width",
-            "Alt+Shift+? : toggle this help",
-            "Alt+Shift+Q : quit app",
-            "Tree pane: j/k move selection up/down",
-            "Tree pane: Esc goes up one folder/cancel creation",
-            "Tree pane: Enter/click toggles folder or opens file in P2",
-            "Tree pane: n then d new directory, n then f new file",
-            "Tree pane: Backspace deletes char during creation",
-            "Mouse: drag split to resize, click to focus",
-            "Mouse: native terminal selection/context menu",
-            "Reference: docs/neovim-shortcuts-reference.md",
+        let shortcuts = &self.config.shortcuts;
+        let lines = vec![
+            format!("Alt+Shift+{} : split vertically", shortcuts.split_vertical),
+            format!(
+                "Alt+Shift+{} : split horizontally",
+                shortcuts.split_horizontal
+            ),
+            format!("Alt+Shift+{} : focus next pane", shortcuts.focus_next),
+            format!(
+                "Alt+Shift+{} : focus previous pane",
+                shortcuts.focus_previous
+            ),
+            format!("Alt+Shift+{} : close focused pane", shortcuts.close_pane),
+            format!("Alt+Shift+{} : reset layout", shortcuts.reset_layout),
+            format!(
+                "Alt+Shift+{} : increase focused pane width",
+                shortcuts.resize_increase
+            ),
+            format!(
+                "Alt+Shift+{} : decrease focused pane width",
+                shortcuts.resize_decrease
+            ),
+            format!("Alt+Shift+{} : toggle this help", shortcuts.help),
+            format!("Alt+Shift+{} : quit app", shortcuts.quit),
+            "Tree pane: j/k move selection up/down".to_string(),
+            "Tree pane: Esc goes up one folder/cancel creation".to_string(),
+            "Tree pane: Enter/click toggles folder or opens file in P2".to_string(),
+            "Tree pane: n then d new directory, n then f new file".to_string(),
+            "Tree pane: Backspace deletes char during creation".to_string(),
+            "Mouse: drag split to resize, click to focus".to_string(),
+            "Mouse: native terminal selection/context menu".to_string(),
+            "Reference: docs/neovim-shortcuts-reference.md".to_string(),
         ];
         frame.render_widget(Paragraph::new(lines.join("\n")), inner);
     }
@@ -1115,12 +1146,12 @@ fn default_layout_tree() -> LayoutNode {
     }
 }
 
-fn default_command_for_pane(pane_id: PaneId) -> &'static str {
+fn default_command_for_pane(pane_id: PaneId, config: &crate::config::Config) -> String {
     match pane_id {
-        1 => DEFAULT_LEFT_COMMAND,
-        2 => DEFAULT_RIGHT_TOP_COMMAND,
-        3 => DEFAULT_RIGHT_BOTTOM_COMMAND,
-        _ => "",
+        1 => config.commands.pane1_left.clone(),
+        2 => config.commands.pane2_right_top.clone(),
+        3 => config.commands.pane3_right_bottom.clone(),
+        _ => "".to_string(),
     }
 }
 
@@ -1183,30 +1214,6 @@ fn is_alt_shift_char(code: KeyCode, modifiers: KeyModifiers, character: char) ->
         KeyCode::Char(value) => value.eq_ignore_ascii_case(&character),
         _ => false,
     }
-}
-
-fn is_alt_shift_help(code: KeyCode, modifiers: KeyModifiers) -> bool {
-    if !modifiers.contains(KeyModifiers::ALT) {
-        return false;
-    }
-    if modifiers.contains(KeyModifiers::SHIFT) && matches!(code, KeyCode::Char('/')) {
-        return true;
-    }
-    matches!(code, KeyCode::Char('?'))
-}
-
-fn is_alt_shift_resize_increase(code: KeyCode, modifiers: KeyModifiers) -> bool {
-    if !modifiers.contains(KeyModifiers::ALT) || !modifiers.contains(KeyModifiers::SHIFT) {
-        return false;
-    }
-    matches!(code, KeyCode::Char(value) if value.eq_ignore_ascii_case(&'l'))
-}
-
-fn is_alt_shift_resize_decrease(code: KeyCode, modifiers: KeyModifiers) -> bool {
-    if !modifiers.contains(KeyModifiers::ALT) || !modifiers.contains(KeyModifiers::SHIFT) {
-        return false;
-    }
-    matches!(code, KeyCode::Char(value) if value.eq_ignore_ascii_case(&'h'))
 }
 
 fn layout_contains_pane(node: &LayoutNode, pane_id: PaneId) -> bool {
@@ -1643,6 +1650,7 @@ mod tests {
         let (_, output_rx) = mpsc::channel();
         let persisted = PersistedState::default();
         let mut app = App {
+            config: crate::config::Config::default(),
             state: AppState::new(persisted, root),
             state_path: PathBuf::new(),
             cwd: root.to_path_buf(),
@@ -1698,10 +1706,11 @@ mod tests {
 
     #[test]
     fn default_command_for_pane_maps_startup_commands() {
-        assert_eq!(default_command_for_pane(1), DEFAULT_LEFT_COMMAND);
-        assert_eq!(default_command_for_pane(2), DEFAULT_RIGHT_TOP_COMMAND);
-        assert_eq!(default_command_for_pane(3), DEFAULT_RIGHT_BOTTOM_COMMAND);
-        assert_eq!(default_command_for_pane(99), "");
+        let config = crate::config::Config::default();
+        assert_eq!(default_command_for_pane(1, &config), config.commands.pane1_left);
+        assert_eq!(default_command_for_pane(2, &config), config.commands.pane2_right_top);
+        assert_eq!(default_command_for_pane(3, &config), config.commands.pane3_right_bottom);
+        assert_eq!(default_command_for_pane(99, &config), "");
     }
 
     #[test]
@@ -1774,31 +1783,33 @@ mod tests {
     #[test]
     fn alt_shift_help_matches_expected_keys() {
         let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
-        assert!(is_alt_shift_help(KeyCode::Char('?'), modifiers));
-        assert!(!is_alt_shift_help(KeyCode::Char('/'), modifiers));
+        assert!(is_alt_shift_char(KeyCode::Char('?'), modifiers, '?'));
+        assert!(!is_alt_shift_char(KeyCode::Char('/'), modifiers, '?'));
     }
 
     #[test]
     fn alt_shift_resize_increase_matches_l_key_only() {
         let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
-        assert!(is_alt_shift_resize_increase(KeyCode::Char('L'), modifiers));
-        assert!(is_alt_shift_resize_increase(KeyCode::Char('l'), modifiers));
-        assert!(!is_alt_shift_resize_increase(KeyCode::Right, modifiers));
-        assert!(!is_alt_shift_resize_increase(
+        assert!(is_alt_shift_char(KeyCode::Char('L'), modifiers, 'l'));
+        assert!(is_alt_shift_char(KeyCode::Char('l'), modifiers, 'l'));
+        assert!(!is_alt_shift_char(KeyCode::Right, modifiers, 'l'));
+        assert!(!is_alt_shift_char(
             KeyCode::Char('l'),
-            KeyModifiers::ALT
+            KeyModifiers::ALT,
+            'l'
         ));
     }
 
     #[test]
     fn alt_shift_resize_decrease_matches_h_key_only() {
         let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
-        assert!(is_alt_shift_resize_decrease(KeyCode::Char('H'), modifiers));
-        assert!(is_alt_shift_resize_decrease(KeyCode::Char('h'), modifiers));
-        assert!(!is_alt_shift_resize_decrease(KeyCode::Left, modifiers));
-        assert!(!is_alt_shift_resize_decrease(
+        assert!(is_alt_shift_char(KeyCode::Char('H'), modifiers, 'h'));
+        assert!(is_alt_shift_char(KeyCode::Char('h'), modifiers, 'h'));
+        assert!(!is_alt_shift_char(KeyCode::Left, modifiers, 'h'));
+        assert!(!is_alt_shift_char(
             KeyCode::Char('h'),
-            KeyModifiers::ALT
+            KeyModifiers::ALT,
+            'h'
         ));
     }
 
@@ -2231,7 +2242,10 @@ mod tests {
 
     #[test]
     fn status_text_excludes_removed_menu_shortcut() {
-        assert!(!STATUS_TEXT.contains("Alt+Shift+M"));
+        let config = crate::config::Config::default();
+        assert_ne!(config.shortcuts.split_vertical, 'm');
+        assert_ne!(config.shortcuts.split_horizontal, 'm');
+        assert_ne!(config.shortcuts.help, 'm');
     }
 
     #[test]
@@ -2362,6 +2376,7 @@ mod tests {
         let (_, output_rx) = mpsc::channel();
         let persisted = PersistedState::default();
         let mut app = App {
+            config: crate::config::Config::default(),
             state: AppState::new(persisted, std::path::Path::new("/")),
             state_path: PathBuf::new(),
             cwd: PathBuf::new(),
@@ -2400,6 +2415,7 @@ mod tests {
         let (_, output_rx) = mpsc::channel();
         let persisted = PersistedState::default();
         let mut app = App {
+            config: crate::config::Config::default(),
             state: AppState::new(persisted, std::path::Path::new("/")),
             state_path: PathBuf::new(),
             cwd: PathBuf::new(),
@@ -2461,6 +2477,7 @@ mod tests {
         let (_, output_rx) = mpsc::channel();
         let persisted = PersistedState::default();
         let mut app = App {
+            config: crate::config::Config::default(),
             state: AppState::new(persisted, std::path::Path::new("/")),
             state_path: PathBuf::new(),
             cwd: PathBuf::new(),

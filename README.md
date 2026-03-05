@@ -45,6 +45,31 @@ cargo watch -q -c -x run
 cargo run
 ```
 
+## Config (`vimai.toml`)
+
+On first run, VIMAI creates a `vimai.toml` file in the project root. You can edit it to change default startup commands (including pane `P2`) and all app shortcuts.
+
+```toml
+[commands]
+pane1_left = "tree"
+pane2_right_top = "nvim"
+pane3_right_bottom = ""
+
+[shortcuts]
+split_vertical = "v"
+split_horizontal = "s"
+focus_next = "n"
+focus_previous = "p"
+close_pane = "w"
+reset_layout = "r"
+resize_increase = "l"
+resize_decrease = "h"
+quit = "q"
+help = "?"
+```
+
+All shortcuts use the `Alt+Shift+<key>` pattern in the app.
+
 ## Run (release)
 
 ```bash
