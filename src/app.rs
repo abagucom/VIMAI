@@ -730,6 +730,14 @@ impl App {
         self.layout = default_layout_tree();
         self.state.focused = 1;
         self.state.next_pane_id = 4;
+        self.state.explorer_root = self.cwd.clone();
+        self.explorer_selected = 0;
+        self.explorer_scroll = 0;
+        self.explorer_expanded.clear();
+        self.explorer_new_prefix_pending = false;
+        self.explorer_create_mode = None;
+        self.explorer_create_name.clear();
+        self.pane_error = None;
 
         let mut panes = BTreeMap::new();
         for pane_id in [1, 2, 3] {
