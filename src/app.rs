@@ -145,7 +145,11 @@ impl App {
         let mut panes = BTreeMap::new();
         for pane_id in pane_ids.iter().copied() {
             next_id = next_id.max(pane_id.saturating_add(1));
-            let startup = default_command_for_pane(pane_id);
+            let startup = persisted
+                .pane_commands
+                .get(&pane_id)
+                .map(|s| s.as_str())
+                .unwrap_or_else(|| default_command_for_pane(pane_id));
             let session = create_pane_session(pane_id, &shell, startup, cwd, output_tx.clone())?;
             panes.insert(pane_id, session);
         }
@@ -169,7 +173,11 @@ impl App {
             show_shortcuts_help: false,
             explorer_selected: 0,
             explorer_scroll: 0,
-            explorer_expanded: BTreeSet::new(),
+            explorer_expanded: persisted
+                .explorer_expanded
+                .into_iter()
+                .map(PathBuf::from)
+                .collect(),
             explorer_new_prefix_pending: false,
             explorer_create_mode: None,
             explorer_create_name: String::new(),
@@ -1007,7 +1015,16 @@ impl App {
     }
 
     fn build_persisted_state(&self) -> PersistedState {
-        self.state.to_persisted(self.layout.clone())
+        let mut pane_commands = BTreeMap::new();
+        for (id, session) in &self.panes {
+            pane_commands.insert(*id, session.last_command.clone());
+        }
+        let explorer_expanded = self
+            .explorer_expanded
+            .iter()
+            .map(|p| p.to_string_lossy().to_string())
+            .collect();
+        self.state.to_persisted(self.layout.clone(), pane_commands, explorer_expanded)
     }
 }
 
