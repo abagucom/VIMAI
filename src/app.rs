@@ -45,9 +45,6 @@ pub const MAX_EXPLORER_ITEMS: usize = 5000;
 pub const HELP_POPUP_WIDTH: u16 = 72;
 pub const HELP_POPUP_HEIGHT: u16 = 22;
 pub const PANE_WIDTH_RESIZE_STEP: f32 = 0.05;
-pub const EXPLORER_CREATE_PREFIX_KEY: char = 'n';
-pub const EXPLORER_CREATE_DIRECTORY_KEY: char = 'd';
-pub const EXPLORER_CREATE_FILE_KEY: char = 'f';
 pub const EXPLORER_PANE_ID: PaneId = 1;
 pub const ERROR_POPUP_WIDTH: u16 = 64;
 pub const ERROR_POPUP_HEIGHT: u16 = 6;
@@ -244,10 +241,10 @@ impl App {
                 }
                 if self.show_shortcuts_help {
                     if matches!(key.code, KeyCode::Esc)
-                        || is_alt_shift_char(
+                        || matches_key_combo(
                             key.code,
                             key.modifiers,
-                            self.config.shortcuts.help,
+                            &self.config.shortcuts.help,
                         )
                     {
                         self.show_shortcuts_help = false;
@@ -261,45 +258,45 @@ impl App {
     }
 
     fn handle_normal_key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
-        if is_alt_shift_char(code, modifiers, self.config.shortcuts.help) {
+        if matches_key_combo(code, modifiers, &self.config.shortcuts.help) {
             self.show_shortcuts_help = !self.show_shortcuts_help;
             return false;
         }
-        if is_alt_shift_char(code, modifiers, self.config.shortcuts.split_vertical) {
+        if matches_key_combo(code, modifiers, &self.config.shortcuts.split_vertical) {
             self.split_focused(SplitDirection::Vertical);
             return false;
         }
-        if is_alt_shift_char(code, modifiers, self.config.shortcuts.split_horizontal) {
+        if matches_key_combo(code, modifiers, &self.config.shortcuts.split_horizontal) {
             self.split_focused(SplitDirection::Horizontal);
             return false;
         }
-        if is_alt_shift_char(code, modifiers, self.config.shortcuts.focus_next) {
+        if matches_key_combo(code, modifiers, &self.config.shortcuts.focus_next) {
             self.cycle_focus();
             return false;
         }
-        if is_alt_shift_char(code, modifiers, self.config.shortcuts.focus_previous) {
+        if matches_key_combo(code, modifiers, &self.config.shortcuts.focus_previous) {
             self.cycle_focus_previous();
             return false;
         }
-        if is_alt_shift_char(code, modifiers, self.config.shortcuts.close_pane) {
+        if matches_key_combo(code, modifiers, &self.config.shortcuts.close_pane) {
             self.close_focused_pane();
             return false;
         }
-        if is_alt_shift_char(code, modifiers, self.config.shortcuts.reset_layout) {
+        if matches_key_combo(code, modifiers, &self.config.shortcuts.reset_layout) {
             if let Err(error) = self.reset_layout() {
                 self.status_message = error.to_string();
             }
             return false;
         }
-        if is_alt_shift_char(code, modifiers, self.config.shortcuts.resize_increase) {
+        if matches_key_combo(code, modifiers, &self.config.shortcuts.resize_increase) {
             self.resize_focused_pane_width(PANE_WIDTH_RESIZE_STEP);
             return false;
         }
-        if is_alt_shift_char(code, modifiers, self.config.shortcuts.resize_decrease) {
+        if matches_key_combo(code, modifiers, &self.config.shortcuts.resize_decrease) {
             self.resize_focused_pane_width(-PANE_WIDTH_RESIZE_STEP);
             return false;
         }
-        if is_alt_shift_char(code, modifiers, self.config.shortcuts.quit) {
+        if matches_key_combo(code, modifiers, &self.config.shortcuts.quit) {
             return true;
         }
 
@@ -465,55 +462,44 @@ impl App {
         }
 
         if self.explorer_new_prefix_pending {
-            match code {
-                KeyCode::Esc => {
-                    self.cancel_explorer_create();
-                    return true;
-                }
-                KeyCode::Char(value)
-                    if value.eq_ignore_ascii_case(&EXPLORER_CREATE_DIRECTORY_KEY) =>
-                {
-                    self.start_explorer_create(ExplorerCreateMode::Directory);
-                    return true;
-                }
-                KeyCode::Char(value) if value.eq_ignore_ascii_case(&EXPLORER_CREATE_FILE_KEY) => {
-                    self.start_explorer_create(ExplorerCreateMode::File);
-                    return true;
-                }
-                _ => {
-                    self.cancel_explorer_create();
-                    return true;
-                }
+            if matches_key_combo(code, modifiers, "esc") {
+                self.cancel_explorer_create();
+                return true;
             }
+            if matches_key_combo(code, modifiers, &self.config.shortcuts.tree_create_dir) {
+                self.start_explorer_create(ExplorerCreateMode::Directory);
+                return true;
+            }
+            if matches_key_combo(code, modifiers, &self.config.shortcuts.tree_create_file) {
+                self.start_explorer_create(ExplorerCreateMode::File);
+                return true;
+            }
+            self.cancel_explorer_create();
+            return true;
         }
 
-        match code {
-            KeyCode::Char(value)
-                if modifiers.is_empty()
-                    && value.eq_ignore_ascii_case(&EXPLORER_CREATE_PREFIX_KEY) =>
-            {
-                self.explorer_new_prefix_pending = true;
-                self.status_message = String::new();
-                true
-            }
-            KeyCode::Char('j') => {
-                self.move_explorer_selection(1);
-                true
-            }
-            KeyCode::Char('k') => {
-                self.move_explorer_selection(-1);
-                true
-            }
-            KeyCode::Esc => {
-                self.open_explorer_parent_directory();
-                true
-            }
-            KeyCode::Enter => {
-                self.open_selected_explorer_item();
-                true
-            }
-            _ => false,
+        if matches_key_combo(code, modifiers, &self.config.shortcuts.tree_create_dir_prefix) {
+            self.explorer_new_prefix_pending = true;
+            self.status_message = String::new();
+            return true;
         }
+        if matches_key_combo(code, modifiers, &self.config.shortcuts.tree_down) {
+            self.move_explorer_selection(1);
+            return true;
+        }
+        if matches_key_combo(code, modifiers, &self.config.shortcuts.tree_up) {
+            self.move_explorer_selection(-1);
+            return true;
+        }
+        if matches_key_combo(code, modifiers, &self.config.shortcuts.tree_parent) {
+            self.open_explorer_parent_directory();
+            return true;
+        }
+        if matches_key_combo(code, modifiers, &self.config.shortcuts.tree_open) {
+            self.open_selected_explorer_item();
+            return true;
+        }
+        false
     }
 
     fn start_explorer_create(&mut self, mode: ExplorerCreateMode) {
@@ -1013,7 +999,7 @@ impl App {
             .unwrap_or("");
         let shortcuts = &self.config.shortcuts;
         let controls = format!(
-            "Alt+Shift+{} split-v | Alt+Shift+{} split-h | Alt+Shift+{} wider | Alt+Shift+{} narrower | Alt+Shift+{} focus-next | Alt+Shift+{} focus-prev | Alt+Shift+{} close | Alt+Shift+{} reset | Alt+Shift+{} help | Alt+Shift+{} quit",
+            "{} split-v | {} split-h | {} wider | {} narrower | {} focus-next | {} focus-prev | {} close | {} reset | {} help | {} quit",
             shortcuts.split_vertical,
             shortcuts.split_horizontal,
             shortcuts.resize_increase,
@@ -1047,28 +1033,16 @@ impl App {
         frame.render_widget(block, area);
         let shortcuts = &self.config.shortcuts;
         let lines = vec![
-            format!("Alt+Shift+{} : split vertically", shortcuts.split_vertical),
-            format!(
-                "Alt+Shift+{} : split horizontally",
-                shortcuts.split_horizontal
-            ),
-            format!("Alt+Shift+{} : focus next pane", shortcuts.focus_next),
-            format!(
-                "Alt+Shift+{} : focus previous pane",
-                shortcuts.focus_previous
-            ),
-            format!("Alt+Shift+{} : close focused pane", shortcuts.close_pane),
-            format!("Alt+Shift+{} : reset layout", shortcuts.reset_layout),
-            format!(
-                "Alt+Shift+{} : increase focused pane width",
-                shortcuts.resize_increase
-            ),
-            format!(
-                "Alt+Shift+{} : decrease focused pane width",
-                shortcuts.resize_decrease
-            ),
-            format!("Alt+Shift+{} : toggle this help", shortcuts.help),
-            format!("Alt+Shift+{} : quit app", shortcuts.quit),
+            format!("{} : split vertically", shortcuts.split_vertical),
+            format!("{} : split horizontally", shortcuts.split_horizontal),
+            format!("{} : focus next pane", shortcuts.focus_next),
+            format!("{} : focus previous pane", shortcuts.focus_previous),
+            format!("{} : close focused pane", shortcuts.close_pane),
+            format!("{} : reset layout", shortcuts.reset_layout),
+            format!("{} : increase focused pane width", shortcuts.resize_increase),
+            format!("{} : decrease focused pane width", shortcuts.resize_decrease),
+            format!("{} : toggle this help", shortcuts.help),
+            format!("{} : quit app", shortcuts.quit),
             "Tree pane: j/k move selection up/down".to_string(),
             "Tree pane: Esc goes up one folder/cancel creation".to_string(),
             "Tree pane: Enter/click toggles folder or opens file in P2".to_string(),
@@ -1206,14 +1180,49 @@ fn command_preview(command: &str) -> String {
     first.chars().take(COMMAND_NAME_LEN).collect::<String>()
 }
 
-fn is_alt_shift_char(code: KeyCode, modifiers: KeyModifiers, character: char) -> bool {
-    if !modifiers.contains(KeyModifiers::ALT) || !modifiers.contains(KeyModifiers::SHIFT) {
-        return false;
+fn parse_key_combo(combo: &str) -> (KeyCode, KeyModifiers) {
+    let mut modifiers = KeyModifiers::empty();
+    let mut code = KeyCode::Null;
+
+    let parts: Vec<&str> = combo.split('+').collect();
+    for part in parts {
+        let part_lower = part.to_lowercase();
+        match part_lower.as_str() {
+            "ctrl" => modifiers.insert(KeyModifiers::CONTROL),
+            "alt" => modifiers.insert(KeyModifiers::ALT),
+            "shift" => modifiers.insert(KeyModifiers::SHIFT),
+            "enter" => code = KeyCode::Enter,
+            "esc" | "escape" => code = KeyCode::Esc,
+            "tab" => code = KeyCode::Tab,
+            "space" => code = KeyCode::Char(' '),
+            "up" => code = KeyCode::Up,
+            "down" => code = KeyCode::Down,
+            "left" => code = KeyCode::Left,
+            "right" => code = KeyCode::Right,
+            _ => {
+                if part.chars().count() == 1 {
+                    code = KeyCode::Char(part.chars().next().unwrap());
+                }
+            }
+        }
     }
-    match code {
-        KeyCode::Char(value) => value.eq_ignore_ascii_case(&character),
-        _ => false,
+    (code, modifiers)
+}
+
+fn matches_key_combo(code: KeyCode, modifiers: KeyModifiers, combo: &str) -> bool {
+    let (target_code, target_mods) = parse_key_combo(combo);
+    
+    let mut normalized_code = code;
+    let mut normalized_target = target_code;
+    
+    if let KeyCode::Char(c) = code {
+        normalized_code = KeyCode::Char(c.to_ascii_lowercase());
     }
+    if let KeyCode::Char(c) = target_code {
+        normalized_target = KeyCode::Char(c.to_ascii_lowercase());
+    }
+    
+    normalized_code == normalized_target && modifiers.contains(target_mods)
 }
 
 fn layout_contains_pane(node: &LayoutNode, pane_id: PaneId) -> bool {
@@ -1770,46 +1779,46 @@ mod tests {
     #[test]
     fn is_alt_shift_char_matches_case_insensitive() {
         let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
-        assert!(is_alt_shift_char(KeyCode::Char('V'), modifiers, 'v'));
-        assert!(is_alt_shift_char(KeyCode::Char('v'), modifiers, 'v'));
-        assert!(!is_alt_shift_char(KeyCode::Char('x'), modifiers, 'v'));
-        assert!(!is_alt_shift_char(
-            KeyCode::Char('v'),
+        assert!(matches_key_combo(KeyCode::Char('V'), modifiers, "alt+shift+v"));
+        assert!(matches_key_combo(KeyCode::Char("v"), modifiers, "alt+shift+v"));
+        assert!(!matches_key_combo(KeyCode::Char('x'), modifiers, "alt+shift+v"));
+        assert!(!matches_key_combo(
+            KeyCode::Char("v"),
             KeyModifiers::ALT,
-            'v'
+            "v"
         ));
     }
 
     #[test]
     fn alt_shift_help_matches_expected_keys() {
         let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
-        assert!(is_alt_shift_char(KeyCode::Char('?'), modifiers, '?'));
-        assert!(!is_alt_shift_char(KeyCode::Char('/'), modifiers, '?'));
+        assert!(matches_key_combo(KeyCode::Char("?"), modifiers, "alt+shift+?"));
+        assert!(!matches_key_combo(KeyCode::Char('/'), modifiers, "alt+shift+?"));
     }
 
     #[test]
     fn alt_shift_resize_increase_matches_l_key_only() {
         let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
-        assert!(is_alt_shift_char(KeyCode::Char('L'), modifiers, 'l'));
-        assert!(is_alt_shift_char(KeyCode::Char('l'), modifiers, 'l'));
-        assert!(!is_alt_shift_char(KeyCode::Right, modifiers, 'l'));
-        assert!(!is_alt_shift_char(
-            KeyCode::Char('l'),
+        assert!(matches_key_combo(KeyCode::Char('L'), modifiers, "alt+shift+l"));
+        assert!(matches_key_combo(KeyCode::Char("l"), modifiers, "alt+shift+l"));
+        assert!(!matches_key_combo(KeyCode::Right, modifiers, "l"));
+        assert!(!matches_key_combo(
+            KeyCode::Char("l"),
             KeyModifiers::ALT,
-            'l'
+            "l"
         ));
     }
 
     #[test]
     fn alt_shift_resize_decrease_matches_h_key_only() {
         let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
-        assert!(is_alt_shift_char(KeyCode::Char('H'), modifiers, 'h'));
-        assert!(is_alt_shift_char(KeyCode::Char('h'), modifiers, 'h'));
-        assert!(!is_alt_shift_char(KeyCode::Left, modifiers, 'h'));
-        assert!(!is_alt_shift_char(
-            KeyCode::Char('h'),
+        assert!(matches_key_combo(KeyCode::Char('H'), modifiers, "alt+shift+h"));
+        assert!(matches_key_combo(KeyCode::Char("h"), modifiers, "alt+shift+h"));
+        assert!(!matches_key_combo(KeyCode::Left, modifiers, "h"));
+        assert!(!matches_key_combo(
+            KeyCode::Char("h"),
             KeyModifiers::ALT,
-            'h'
+            "h"
         ));
     }
 
@@ -1846,10 +1855,10 @@ mod tests {
         let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
 
         assert!(!app.show_shortcuts_help);
-        assert!(!app.handle_normal_key(KeyCode::Char('?'), modifiers));
+        assert!(!app.handle_normal_key(KeyCode::Char("?"), modifiers));
         assert!(app.show_shortcuts_help);
 
-        assert!(!app.handle_normal_key(KeyCode::Char('?'), modifiers));
+        assert!(!app.handle_normal_key(KeyCode::Char("?"), modifiers));
         assert!(!app.show_shortcuts_help);
 
         assert!(app.handle_normal_key(KeyCode::Char('q'), modifiers));
@@ -1880,14 +1889,14 @@ mod tests {
             _ => panic!("expected root split"),
         };
 
-        assert!(!app.handle_normal_key(KeyCode::Char('l'), modifiers));
+        assert!(!app.handle_normal_key(KeyCode::Char("l"), modifiers));
         let grown = match app.layout {
             LayoutNode::Split { ratio, .. } => ratio,
             _ => panic!("expected root split"),
         };
         assert!(grown > before);
 
-        assert!(!app.handle_normal_key(KeyCode::Char('h'), modifiers));
+        assert!(!app.handle_normal_key(KeyCode::Char("h"), modifiers));
         let restored = match app.layout {
             LayoutNode::Split { ratio, .. } => ratio,
             _ => panic!("expected root split"),
@@ -1903,7 +1912,7 @@ mod tests {
         app.state.focused = 99;
         let expected_not_found = io::Error::from(io::ErrorKind::NotFound).to_string();
 
-        assert!(!app.handle_normal_key(KeyCode::Char('v'), modifiers));
+        assert!(!app.handle_normal_key(KeyCode::Char("v"), modifiers));
         assert_eq!(app.status_message, expected_not_found);
 
         assert!(!app.handle_normal_key(KeyCode::Char('s'), modifiers));
@@ -2243,9 +2252,9 @@ mod tests {
     #[test]
     fn status_text_excludes_removed_menu_shortcut() {
         let config = crate::config::Config::default();
-        assert_ne!(config.shortcuts.split_vertical, 'm');
-        assert_ne!(config.shortcuts.split_horizontal, 'm');
-        assert_ne!(config.shortcuts.help, 'm');
+        assert_ne!(config.shortcuts.split_vertical, "m");
+        assert_ne!(config.shortcuts.split_horizontal, "m");
+        assert_ne!(config.shortcuts.help, "m");
     }
 
     #[test]
