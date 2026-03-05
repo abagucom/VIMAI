@@ -46,7 +46,7 @@ pub const MAX_BUFFER_LINES: usize = 250;
 pub const MIN_PTY_COLS: u16 = 20;
 pub const MIN_PTY_ROWS: u16 = 5;
 pub const COMMAND_NAME_LEN: usize = 4;
-pub const MAX_EXPLORER_ITEMS: usize = 200;
+pub const MAX_EXPLORER_ITEMS: usize = 5000;
 pub const HELP_POPUP_WIDTH: u16 = 72;
 pub const HELP_POPUP_HEIGHT: u16 = 14;
 pub const PANE_WIDTH_RESIZE_STEP: f32 = 0.05;
@@ -70,6 +70,7 @@ pub struct App {
     status_message: String,
     show_shortcuts_help: bool,
     explorer_selected: usize,
+    explorer_scroll: usize,
     explorer_expanded: BTreeSet<PathBuf>,
     explorer_new_prefix_pending: bool,
     explorer_create_mode: Option<ExplorerCreateMode>,
@@ -167,6 +168,7 @@ impl App {
             status_message: String::new(),
             show_shortcuts_help: false,
             explorer_selected: 0,
+            explorer_scroll: 0,
             explorer_expanded: BTreeSet::new(),
             explorer_new_prefix_pending: false,
             explorer_create_mode: None,
@@ -642,6 +644,7 @@ impl App {
             &self.state.explorer_root,
             MAX_EXPLORER_ITEMS,
             &self.explorer_expanded,
+            self.explorer_scroll,
             column,
             row,
         ) else {
@@ -822,6 +825,26 @@ impl App {
         let mut rects = Vec::new();
         compute_layout_rects(&self.layout, content, &mut rects);
 
+        for &(pane_id, rect) in &rects {
+            if self.is_tree_explorer_mode(pane_id) {
+                let inner_height = Block::default().borders(Borders::ALL).inner(rect).height as usize;
+                let mut target_line = self.explorer_selected + 1;
+                if build_explorer_create_prompt(
+                    self.explorer_new_prefix_pending,
+                    self.explorer_create_mode,
+                    &self.explorer_create_name,
+                ).is_some() {
+                    target_line += 1;
+                }
+                let scrolloff = 2;
+                if target_line < self.explorer_scroll + scrolloff {
+                    self.explorer_scroll = target_line.saturating_sub(scrolloff);
+                } else if inner_height > 0 && target_line >= self.explorer_scroll + inner_height.saturating_sub(scrolloff) {
+                    self.explorer_scroll = target_line.saturating_sub(inner_height.saturating_sub(scrolloff + 1));
+                }
+            }
+        }
+
         for (pane_id, rect) in rects {
             if let Some(session) = self.panes.get(&pane_id) {
                 self.render_pane(frame, rect, pane_id, session);
@@ -883,7 +906,12 @@ impl App {
                 .map(|line| line.to_string())
                 .collect::<Vec<String>>()
         };
-        let body = Paragraph::new(lines.join("\n")).wrap(Wrap { trim: false });
+        let mut body = Paragraph::new(lines.join("\n"));
+        if self.is_tree_explorer_mode(pane_id) {
+            body = body.scroll((self.explorer_scroll as u16, 0));
+        } else {
+            body = body.wrap(Wrap { trim: false });
+        }
         frame.render_widget(body, inner);
     }
 
@@ -1244,6 +1272,7 @@ fn explorer_selection_at_position(
     root: &Path,
     max_items: usize,
     expanded: &BTreeSet<PathBuf>,
+    scroll: usize,
     column: u16,
     row: u16,
 ) -> Option<usize> {
@@ -1259,7 +1288,8 @@ fn explorer_selection_at_position(
         return None;
     }
 
-    let line_index = row.saturating_sub(inner.y) as usize;
+    let visual_line_index = row.saturating_sub(inner.y) as usize;
+    let line_index = visual_line_index + scroll;
     if line_index == 0 {
         return None;
     }
@@ -1529,6 +1559,7 @@ mod tests {
             status_message: String::new(),
             show_shortcuts_help: false,
             explorer_selected: 0,
+            explorer_scroll: 0,
             explorer_expanded: BTreeSet::new(),
             explorer_new_prefix_pending: false,
             explorer_create_mode: None,
@@ -2150,6 +2181,7 @@ mod tests {
                 &root,
                 MAX_EXPLORER_ITEMS,
                 &BTreeSet::new(),
+                0,
                 2,
                 1
             ),
@@ -2162,6 +2194,7 @@ mod tests {
                 &root,
                 MAX_EXPLORER_ITEMS,
                 &BTreeSet::new(),
+                0,
                 2,
                 2
             ),
@@ -2245,6 +2278,7 @@ mod tests {
             status_message: String::new(),
             show_shortcuts_help: false,
             explorer_selected: 0,
+            explorer_scroll: 0,
             explorer_expanded: BTreeSet::new(),
             explorer_new_prefix_pending: false,
             explorer_create_mode: None,
@@ -2282,6 +2316,7 @@ mod tests {
             status_message: String::new(),
             show_shortcuts_help: false,
             explorer_selected: 0,
+            explorer_scroll: 0,
             explorer_expanded: BTreeSet::new(),
             explorer_new_prefix_pending: false,
             explorer_create_mode: None,
@@ -2342,6 +2377,7 @@ mod tests {
             status_message: String::new(),
             show_shortcuts_help: false,
             explorer_selected: 0,
+            explorer_scroll: 0,
             explorer_expanded: BTreeSet::new(),
             explorer_new_prefix_pending: false,
             explorer_create_mode: None,

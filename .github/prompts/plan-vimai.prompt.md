@@ -44,3 +44,4 @@ You want Linux-first, terminal-native behavior with VS Code-like pane convention
 - Added pane-embedded Neovim rendering/input in `P2` via VT parsing and PTY key forwarding.
 - Removed pane action menu (`Alt+Shift+M`) and kept shortcut-only pane controls.
 - Added broader method-level tests for key encoding paths and helper edge cases.
+- Added tree explorer scrolling bounds tracking for entries extending past terminal view height.
