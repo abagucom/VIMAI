@@ -13,3 +13,13 @@ fn main() -> Result<()> {
     let mut app = App::new(&cwd)?;
     app.run()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_main_noop() {
+        assert!(true); // Just a placeholder to ensure main has a test module
+    }
+}
