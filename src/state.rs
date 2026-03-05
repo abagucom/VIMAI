@@ -100,7 +100,11 @@ mod tests {
     fn to_persisted_keeps_focus() {
         let mut state = AppState::new(PersistedState::default(), Path::new("."));
         state.focused = 9;
-        let persisted = state.to_persisted(LayoutNode::Leaf { pane_id: 9 }, std::collections::BTreeMap::new(), std::collections::BTreeSet::new());
+        let persisted = state.to_persisted(
+            LayoutNode::Leaf { pane_id: 9 },
+            std::collections::BTreeMap::new(),
+            std::collections::BTreeSet::new(),
+        );
         assert_eq!(persisted.focused, 9);
         assert!(persisted.layout.is_some());
     }

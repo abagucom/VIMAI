@@ -199,6 +199,9 @@ impl App {
             self.last_area = Rect::new(0, 0, size.width, size.height);
             self.resize_pty_sessions()?;
             self.drain_output();
+            if self.cull_terminated_panes() {
+                should_quit = true;
+            }
             terminal.draw(|frame| self.render(frame))?;
             if event::poll(Duration::from_millis(POLL_TIMEOUT_MS))? {
                 should_quit = self.handle_event(event::read()?);
@@ -693,6 +696,10 @@ impl App {
     }
 
     fn close_focused_pane(&mut self) {
+        self.close_pane_by_id(self.state.focused);
+    }
+
+    fn close_pane_by_id(&mut self, target: PaneId) {
         let mut ids = Vec::new();
         collect_leaf_ids(&self.layout, &mut ids);
         if ids.len() <= 1 {
@@ -700,7 +707,6 @@ impl App {
             return;
         }
 
-        let target = self.state.focused;
         if !remove_leaf(&mut self.layout, target) {
             self.status_message = io::Error::from(io::ErrorKind::NotFound).to_string();
             return;
@@ -712,10 +718,12 @@ impl App {
             let _ = session.child.wait();
         }
 
-        let mut remaining = Vec::new();
-        collect_leaf_ids(&self.layout, &mut remaining);
-        if let Some(next) = remaining.first().copied() {
-            self.state.focused = next;
+        if self.state.focused == target {
+            let mut remaining = Vec::new();
+            collect_leaf_ids(&self.layout, &mut remaining);
+            if let Some(next) = remaining.first().copied() {
+                self.state.focused = next;
+            }
         }
         self.status_message = String::new();
         let _ = self.resize_pty_sessions();
@@ -802,6 +810,24 @@ impl App {
         self.state.focused = ids[previous_index];
     }
 
+    fn cull_terminated_panes(&mut self) -> bool {
+        let mut to_close = Vec::new();
+        for (pane_id, session) in &mut self.panes {
+            if let Ok(Some(_)) = session.child.try_wait() {
+                to_close.push(*pane_id);
+            }
+        }
+        for pane_id in to_close {
+            let mut ids = Vec::new();
+            collect_leaf_ids(&self.layout, &mut ids);
+            if ids.len() <= 1 {
+                return true;
+            }
+            self.close_pane_by_id(pane_id);
+        }
+        false
+    }
+
     fn drain_output(&mut self) {
         while let Ok(output) = self.output_rx.try_recv() {
             if let Some(session) = self.panes.get_mut(&output.pane_id) {
@@ -843,20 +869,26 @@ impl App {
 
         for &(pane_id, rect) in &rects {
             if self.is_tree_explorer_mode(pane_id) {
-                let inner_height = Block::default().borders(Borders::ALL).inner(rect).height as usize;
+                let inner_height =
+                    Block::default().borders(Borders::ALL).inner(rect).height as usize;
                 let mut target_line = self.explorer_selected + 1;
                 if build_explorer_create_prompt(
                     self.explorer_new_prefix_pending,
                     self.explorer_create_mode,
                     &self.explorer_create_name,
-                ).is_some() {
+                )
+                .is_some()
+                {
                     target_line += 1;
                 }
                 let scrolloff = 2;
                 if target_line < self.explorer_scroll + scrolloff {
                     self.explorer_scroll = target_line.saturating_sub(scrolloff);
-                } else if inner_height > 0 && target_line >= self.explorer_scroll + inner_height.saturating_sub(scrolloff) {
-                    self.explorer_scroll = target_line.saturating_sub(inner_height.saturating_sub(scrolloff + 1));
+                } else if inner_height > 0
+                    && target_line >= self.explorer_scroll + inner_height.saturating_sub(scrolloff)
+                {
+                    self.explorer_scroll =
+                        target_line.saturating_sub(inner_height.saturating_sub(scrolloff + 1));
                 }
             }
         }
@@ -1024,7 +1056,8 @@ impl App {
             .iter()
             .map(|p| p.to_string_lossy().to_string())
             .collect();
-        self.state.to_persisted(self.layout.clone(), pane_commands, explorer_expanded)
+        self.state
+            .to_persisted(self.layout.clone(), pane_commands, explorer_expanded)
     }
 }
 
