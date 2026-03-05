@@ -1183,8 +1183,11 @@ fn is_alt_shift_char(code: KeyCode, modifiers: KeyModifiers, character: char) ->
 }
 
 fn is_alt_shift_help(code: KeyCode, modifiers: KeyModifiers) -> bool {
-    if !modifiers.contains(KeyModifiers::ALT) || !modifiers.contains(KeyModifiers::SHIFT) {
+    if !modifiers.contains(KeyModifiers::ALT) {
         return false;
+    }
+    if modifiers.contains(KeyModifiers::SHIFT) && matches!(code, KeyCode::Char('/')) {
+        return true;
     }
     matches!(code, KeyCode::Char('?'))
 }
