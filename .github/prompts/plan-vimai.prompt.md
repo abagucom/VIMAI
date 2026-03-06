@@ -70,3 +70,10 @@ To ensure Neovim runs natively and flawlessly inside VIMAI, the app must serve s
    - **Treesitter (Syntax Highlighting)**: Must allow Neovim to invoke system C compilers (`gcc` or `clang`) to compile syntax parsers on the fly.
    - **Telescope (Fuzzy Finding)**: Must allow Neovim to execute OS-level search binaries like `ripgrep` (`rg`) and `fd`.
 All shell environments, default terminal behaviors, and PTY processes must run as transparently as they would in Kitty, Alacritty, or GNOME Terminal, fully preserving the user's host environment and Neovim ecosystem.
+
+**Tabbed Panes Implementation Plan**
+- Update LayoutNode: Change Leaf to TabGroup { active: usize, panes: Vec<u32> } or add a new TabGroup variant.
+- Add New Commands and Settings: Update vimai.toml with shortcuts like new_tab, next_tab, previous_tab. Update src/config.rs to parse them.
+- Update Layout Mutations: Introduce add_tab(pane_id, target_group), and update close pane to remove the active tab vs removing the group.
+- Update Rendering: Add a tab bar rendering step (e.g. [ P1 tree ] [ P2 idle ]) to ratatui layout logic.
+- Persistence: Update PersistedState to correctly serialize and deserialize tab arrays and active indices.

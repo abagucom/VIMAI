@@ -21,6 +21,9 @@ pub struct CommandsConfig {
 pub struct ShortcutsConfig {
     pub split_vertical: String,
     pub split_horizontal: String,
+    pub new_tab: String,
+    pub next_tab: String,
+    pub prev_tab: String,
     pub focus_next: String,
     pub focus_previous: String,
     pub close_pane: String,
@@ -49,6 +52,9 @@ impl Default for Config {
             shortcuts: ShortcutsConfig {
                 split_vertical: "alt+shift+v".to_string(),
                 split_horizontal: "alt+shift+s".to_string(),
+                new_tab: "alt+shift+t".to_string(),
+                next_tab: "alt+shift+]".to_string(),
+                prev_tab: "alt+shift+[".to_string(),
                 focus_next: "alt+shift+n".to_string(),
                 focus_previous: "alt+shift+p".to_string(),
                 close_pane: "alt+shift+w".to_string(),

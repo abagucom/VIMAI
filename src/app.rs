@@ -293,6 +293,18 @@ impl App {
             self.split_focused(SplitDirection::Horizontal);
             return false;
         }
+        if matches_key_combo(code, modifiers, &self.config.shortcuts.new_tab) {
+            self.add_tab_focused();
+            return false;
+        }
+        if matches_key_combo(code, modifiers, &self.config.shortcuts.next_tab) {
+            self.cycle_tab_next();
+            return false;
+        }
+        if matches_key_combo(code, modifiers, &self.config.shortcuts.prev_tab) {
+            self.cycle_tab_prev();
+            return false;
+        }
         if matches_key_combo(code, modifiers, &self.config.shortcuts.focus_next) {
             self.cycle_focus();
             return false;
@@ -322,6 +334,7 @@ impl App {
         if matches_key_combo(code, modifiers, &self.config.shortcuts.quit) {
             return true;
         }
+        
 
         if self.is_tree_explorer_mode(self.state.focused)
             && self.handle_tree_explorer_key(code, modifiers)
@@ -464,21 +477,21 @@ impl App {
             match code {
                 KeyCode::Esc => {
                     self.cancel_explorer_create();
-                    return true;
+                    return false;
                 }
                 KeyCode::Enter => {
                     self.submit_explorer_create();
-                    return true;
+                    return false;
                 }
                 KeyCode::Backspace => {
                     self.explorer_create_name.pop();
-                    return true;
+                    return false;
                 }
                 KeyCode::Char(value) if is_plain_text_input(modifiers) => {
                     if is_valid_new_entry_char(value) {
                         self.explorer_create_name.push(value);
                     }
-                    return true;
+                    return false;
                 }
                 _ => return true,
             }
@@ -487,40 +500,40 @@ impl App {
         if self.explorer_new_prefix_pending {
             if matches_key_combo(code, modifiers, "esc") {
                 self.cancel_explorer_create();
-                return true;
+                return false;
             }
             if matches_key_combo(code, modifiers, &self.config.shortcuts.tree_create_dir) {
                 self.start_explorer_create(ExplorerCreateMode::Directory);
-                return true;
+                return false;
             }
             if matches_key_combo(code, modifiers, &self.config.shortcuts.tree_create_file) {
                 self.start_explorer_create(ExplorerCreateMode::File);
-                return true;
+                return false;
             }
             self.cancel_explorer_create();
-            return true;
+            return false;
         }
 
         if matches_key_combo(code, modifiers, &self.config.shortcuts.tree_create_dir_prefix) {
             self.explorer_new_prefix_pending = true;
             self.status_message = String::new();
-            return true;
+            return false;
         }
         if matches_key_combo(code, modifiers, &self.config.shortcuts.tree_down) {
             self.move_explorer_selection(1);
-            return true;
+            return false;
         }
         if matches_key_combo(code, modifiers, &self.config.shortcuts.tree_up) {
             self.move_explorer_selection(-1);
-            return true;
+            return false;
         }
         if matches_key_combo(code, modifiers, &self.config.shortcuts.tree_parent) {
             self.open_explorer_parent_directory();
-            return true;
+            return false;
         }
         if matches_key_combo(code, modifiers, &self.config.shortcuts.tree_open) {
             self.open_selected_explorer_item();
-            return true;
+            return false;
         }
         false
     }
@@ -739,6 +752,45 @@ impl App {
         }
     }
 
+
+    fn add_tab_focused(&mut self) {
+        let target = self.state.focused;
+        if !self.panes.contains_key(&target) {
+            self.status_message = std::io::Error::from(std::io::ErrorKind::NotFound).to_string();
+            return;
+        }
+        let new_pane_id = self.allocate_pane_id();
+        if !crate::layout::add_tab(&mut self.layout, target, new_pane_id) {
+            self.status_message = std::io::Error::from(std::io::ErrorKind::NotFound).to_string();
+            return;
+        }
+        let command = "/bin/bash".to_string();
+        match create_pane_session(new_pane_id, &command, &self.shell, &self.cwd, self.output_tx.clone()) {
+            Ok(session) => {
+                self.panes.insert(new_pane_id, session);
+                self.state.focused = new_pane_id;
+                let _ = self.resize_pty_sessions();
+            }
+            Err(e) => {
+                self.set_pane_error(new_pane_id, e.to_string());
+            }
+        }
+    }
+
+    fn cycle_tab_next(&mut self) {
+        if let Some(new_pane_id) = crate::layout::next_tab(&mut self.layout, self.state.focused) {
+            self.state.focused = new_pane_id;
+            let _ = self.resize_pty_sessions();
+        }
+    }
+
+    fn cycle_tab_prev(&mut self) {
+        if let Some(new_pane_id) = crate::layout::prev_tab(&mut self.layout, self.state.focused) {
+            self.state.focused = new_pane_id;
+            let _ = self.resize_pty_sessions();
+        }
+    }
+
     fn close_focused_pane(&mut self) {
         self.close_pane_by_id(self.state.focused);
     }
@@ -865,7 +917,7 @@ impl App {
             let mut ids = Vec::new();
             collect_leaf_ids(&self.layout, &mut ids);
             if ids.len() <= 1 {
-                return true;
+                return false;
             }
             self.close_pane_by_id(pane_id);
         }
@@ -1012,12 +1064,22 @@ impl App {
         } else {
             Style::default().fg(Color::Gray)
         };
-        let pane_title = format!(
-            "P{} {} | cmd:{}",
-            session.pane_id,
-            command_preview(&session.last_command),
-            session.last_command
-        );
+
+        let mut pane_title = String::new();
+        if let Some(tab_group) = crate::layout::get_tab_group(&self.layout, pane_id) {
+            for &t_id in tab_group {
+                let is_active = t_id == pane_id;
+                let active_marker = if is_active { "*" } else { "" };
+                let cmd_preview = if let Some(s) = self.panes.get(&t_id) {
+                    command_preview(&s.last_command)
+                } else {
+                    "idle".to_string()
+                };
+                pane_title.push_str(&format!("[ P{}{}{} ] ", t_id, active_marker, cmd_preview));
+            }
+        }
+        let pane_title = format!("{} | cmd:{}", pane_title.trim_end(), session.last_command);
+
         let block = Block::default()
             .title(pane_title)
             .borders(Borders::ALL)
@@ -1184,12 +1246,12 @@ fn default_layout_tree() -> LayoutNode {
     LayoutNode::Split {
         direction: SplitDirection::Vertical,
         ratio: 1.0 / 3.0,
-        first: Box::new(LayoutNode::Leaf { pane_id: 1 }),
+        first: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![1] }),
         second: Box::new(LayoutNode::Split {
             direction: SplitDirection::Horizontal,
             ratio: 2.0 / 3.0,
-            first: Box::new(LayoutNode::Leaf { pane_id: 2 }),
-            second: Box::new(LayoutNode::Leaf { pane_id: 3 }),
+            first: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![2] }),
+            second: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![3] }),
         }),
     }
 }
@@ -1319,9 +1381,9 @@ fn matches_key_combo(code: KeyCode, modifiers: KeyModifiers, combo: &str) -> boo
 
 fn layout_contains_pane(node: &LayoutNode, pane_id: PaneId) -> bool {
     match node {
-        LayoutNode::Leaf {
-            pane_id: current_pane_id,
-        } => *current_pane_id == pane_id,
+        LayoutNode::TabGroup {
+            panes: current_panes, active: _,
+        } => current_panes.contains(&pane_id),
         LayoutNode::Split { first, second, .. } => {
             layout_contains_pane(first, pane_id) || layout_contains_pane(second, pane_id)
         }
@@ -1330,7 +1392,7 @@ fn layout_contains_pane(node: &LayoutNode, pane_id: PaneId) -> bool {
 
 fn resize_focused_width_in_layout(node: &mut LayoutNode, pane_id: PaneId, step: f32) -> bool {
     match node {
-        LayoutNode::Leaf { .. } => false,
+        LayoutNode::TabGroup { .. } => false,
         LayoutNode::Split {
             direction,
             ratio,
@@ -1346,7 +1408,7 @@ fn resize_focused_width_in_layout(node: &mut LayoutNode, pane_id: PaneId, step: 
             if resize_focused_width_in_layout(first, pane_id, step)
                 || resize_focused_width_in_layout(second, pane_id, step)
             {
-                return true;
+                return false;
             }
 
             if *direction != SplitDirection::Vertical {
@@ -2051,7 +2113,7 @@ mod tests {
 
     #[test]
     fn resize_focused_width_in_layout_returns_false_without_vertical_split() {
-        let mut layout = LayoutNode::Leaf { pane_id: 1 };
+        let mut layout = LayoutNode::TabGroup { active: 0, panes: vec![1] };
         let changed = resize_focused_width_in_layout(&mut layout, 1, PANE_WIDTH_RESIZE_STEP);
         assert!(!changed);
     }
@@ -2587,7 +2649,7 @@ mod tests {
             state_path: PathBuf::new(),
             cwd: PathBuf::new(),
             shell: String::new(),
-            layout: LayoutNode::Leaf { pane_id: 1 },
+            layout: LayoutNode::TabGroup { active: 0, panes: vec![1] },
             panes: BTreeMap::new(),
             output_tx,
             output_rx,

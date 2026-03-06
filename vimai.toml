@@ -6,6 +6,9 @@ pane3_right_bottom = ""
 [shortcuts]
 split_vertical = "alt+shift+v"
 split_horizontal = "alt+shift+s"
+new_tab = "alt+shift+t"
+next_tab = "alt+shift+]"
+prev_tab = "alt+shift+["
 focus_next = "alt+shift+n"
 focus_previous = "alt+shift+p"
 close_pane = "alt+shift+w"
@@ -21,5 +24,5 @@ tree_parent = "esc"
 tree_create_dir_prefix = "n"
 tree_create_dir = "d"
 tree_create_file = "f"
+
 [extensions]
-test_python = "python3 test_extension.py"

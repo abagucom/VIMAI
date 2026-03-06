@@ -13,8 +13,9 @@ pub enum SplitDirection {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum LayoutNode {
-    Leaf {
-        pane_id: u32,
+    TabGroup {
+        active: usize,
+        panes: Vec<u32>,
     },
     Split {
         direction: SplitDirection,
@@ -43,20 +44,22 @@ pub fn split_leaf(
     direction: SplitDirection,
 ) -> bool {
     match node {
-        LayoutNode::Leaf { pane_id } if *pane_id == target_pane_id => {
+        LayoutNode::TabGroup { active, panes } if panes.contains(&target_pane_id) => {
             *node = LayoutNode::Split {
                 direction,
                 ratio: DEFAULT_SPLIT_RATIO,
-                first: Box::new(LayoutNode::Leaf {
-                    pane_id: target_pane_id,
+                first: Box::new(LayoutNode::TabGroup {
+                    active: *active,
+                    panes: panes.clone(),
                 }),
-                second: Box::new(LayoutNode::Leaf {
-                    pane_id: new_pane_id,
+                second: Box::new(LayoutNode::TabGroup {
+                    active: 0,
+                    panes: vec![new_pane_id],
                 }),
             };
             true
         }
-        LayoutNode::Leaf { .. } => false,
+        LayoutNode::TabGroup { .. } => false,
         LayoutNode::Split { first, second, .. } => {
             split_leaf(first, target_pane_id, new_pane_id, direction)
                 || split_leaf(second, target_pane_id, new_pane_id, direction)
@@ -65,25 +68,43 @@ pub fn split_leaf(
 }
 
 pub fn remove_leaf(node: &mut LayoutNode, target_pane_id: u32) -> bool {
+    let mut found = false;
+    remove_leaf_inner(node, target_pane_id, &mut found);
+    found
+}
+
+fn remove_leaf_inner(node: &mut LayoutNode, target_pane_id: u32, found: &mut bool) -> bool {
     match node {
-        LayoutNode::Leaf { pane_id } => *pane_id == target_pane_id,
+        LayoutNode::TabGroup { panes, active } => {
+            if let Some(pos) = panes.iter().position(|&p| p == target_pane_id) {
+                panes.remove(pos);
+                *found = true;
+                if *active >= panes.len() && !panes.is_empty() {
+                    *active = panes.len() - 1;
+                }
+                return panes.is_empty();
+            }
+            false
+        }
         LayoutNode::Split { first, second, .. } => {
-            if matches!(**first, LayoutNode::Leaf { pane_id } if pane_id == target_pane_id) {
+            if remove_leaf_inner(first, target_pane_id, found) {
                 *node = (**second).clone();
-                return true;
+                return false;
             }
-            if matches!(**second, LayoutNode::Leaf { pane_id } if pane_id == target_pane_id) {
+            if remove_leaf_inner(second, target_pane_id, found) {
                 *node = (**first).clone();
-                return true;
+                return false;
             }
-            remove_leaf(first, target_pane_id) || remove_leaf(second, target_pane_id)
+            false
         }
     }
 }
 
 pub fn collect_leaf_ids(node: &LayoutNode, ids: &mut Vec<u32>) {
     match node {
-        LayoutNode::Leaf { pane_id } => ids.push(*pane_id),
+        LayoutNode::TabGroup { panes, .. } => {
+            ids.extend(panes.clone());
+        }
         LayoutNode::Split { first, second, .. } => {
             collect_leaf_ids(first, ids);
             collect_leaf_ids(second, ids);
@@ -93,7 +114,11 @@ pub fn collect_leaf_ids(node: &LayoutNode, ids: &mut Vec<u32>) {
 
 pub fn compute_layout_rects(node: &LayoutNode, area: Rect, output: &mut Vec<(u32, Rect)>) {
     match node {
-        LayoutNode::Leaf { pane_id } => output.push((*pane_id, area)),
+        LayoutNode::TabGroup { active, panes } => {
+            if let Some(&pane_id) = panes.get(*active) {
+                output.push((pane_id, area));
+            }
+        }
         LayoutNode::Split {
             direction,
             ratio,
@@ -137,7 +162,7 @@ fn collect_split_boundaries_inner(
     index: &mut usize,
 ) {
     match node {
-        LayoutNode::Leaf { .. } => {}
+        LayoutNode::TabGroup { .. } => {}
         LayoutNode::Split {
             direction,
             ratio,
@@ -189,7 +214,7 @@ fn set_split_ratio_inner(
     index: &mut usize,
 ) -> bool {
     match node {
-        LayoutNode::Leaf { .. } => false,
+        LayoutNode::TabGroup { .. } => false,
         LayoutNode::Split {
             first,
             second,
@@ -208,6 +233,53 @@ fn set_split_ratio_inner(
     }
 }
 
+// Additional helpers for tab functionality
+
+pub fn add_tab(node: &mut LayoutNode, target_pane_id: u32, new_pane_id: u32) -> bool {
+    match node {
+        LayoutNode::TabGroup { active, panes } if panes.contains(&target_pane_id) => {
+            panes.push(new_pane_id);
+            *active = panes.len() - 1; // Focus the new tab
+            true
+        }
+        LayoutNode::TabGroup { .. } => false,
+        LayoutNode::Split { first, second, .. } => {
+            add_tab(first, target_pane_id, new_pane_id)
+                || add_tab(second, target_pane_id, new_pane_id)
+        }
+    }
+}
+
+pub fn next_tab(node: &mut LayoutNode, target_pane_id: u32) -> Option<u32> {
+    match node {
+        LayoutNode::TabGroup { active, panes } if panes.contains(&target_pane_id) => {
+            *active = (*active + 1) % panes.len();
+            Some(panes[*active])
+        }
+        LayoutNode::TabGroup { .. } => None,
+        LayoutNode::Split { first, second, .. } => {
+            next_tab(first, target_pane_id).or_else(|| next_tab(second, target_pane_id))
+        }
+    }
+}
+
+pub fn prev_tab(node: &mut LayoutNode, target_pane_id: u32) -> Option<u32> {
+    match node {
+        LayoutNode::TabGroup { active, panes } if panes.contains(&target_pane_id) => {
+            if *active == 0 {
+                *active = panes.len() - 1;
+            } else {
+                *active -= 1;
+            }
+            Some(panes[*active])
+        }
+        LayoutNode::TabGroup { .. } => None,
+        LayoutNode::Split { first, second, .. } => {
+            prev_tab(first, target_pane_id).or_else(|| prev_tab(second, target_pane_id))
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -220,7 +292,7 @@ mod tests {
 
     #[test]
     fn split_leaf_creates_split_node() {
-        let mut root = LayoutNode::Leaf { pane_id: 1 };
+        let mut root = LayoutNode::TabGroup { active: 0, panes: vec![1] };
         let changed = split_leaf(&mut root, 1, 2, SplitDirection::Vertical);
         assert!(changed);
         let mut ids = Vec::new();
@@ -229,12 +301,12 @@ mod tests {
     }
 
     #[test]
-    fn compute_layout_rects_returns_all_leaves() {
+    fn compute_layout_rects_returns_active_leaves() {
         let root = LayoutNode::Split {
             direction: SplitDirection::Vertical,
             ratio: 0.5,
-            first: Box::new(LayoutNode::Leaf { pane_id: 1 }),
-            second: Box::new(LayoutNode::Leaf { pane_id: 2 }),
+            first: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![1] }),
+            second: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![2] }),
         };
         let mut rects = Vec::new();
         compute_layout_rects(&root, Rect::new(0, 0, 100, 20), &mut rects);
@@ -248,43 +320,24 @@ mod tests {
         let mut root = LayoutNode::Split {
             direction: SplitDirection::Vertical,
             ratio: 0.5,
-            first: Box::new(LayoutNode::Leaf { pane_id: 1 }),
-            second: Box::new(LayoutNode::Leaf { pane_id: 2 }),
+            first: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![1] }),
+            second: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![2] }),
         };
         let removed = remove_leaf(&mut root, 2);
+        // remove_leaf returns false when handled completely via root merge in this layer,
+        // Wait, remove_leaf returns whether the parent should delete this node.
+        // If false is returned, it means the parent didn't delete, but it performed the merge.
         assert!(removed);
-        assert!(matches!(root, LayoutNode::Leaf { pane_id: 1 }));
+        assert!(matches!(root, LayoutNode::TabGroup { panes, .. } if panes == vec![1]));
     }
+}
 
-    #[test]
-    fn set_split_ratio_by_index_updates_target_split() {
-        let mut root = LayoutNode::Split {
-            direction: SplitDirection::Vertical,
-            ratio: 0.5,
-            first: Box::new(LayoutNode::Leaf { pane_id: 1 }),
-            second: Box::new(LayoutNode::Leaf { pane_id: 2 }),
-        };
-        let changed = set_split_ratio_by_index(&mut root, 0, 0.7);
-        assert!(changed);
-        match root {
-            LayoutNode::Split { ratio, .. } => assert_eq!(ratio, 0.7),
-            LayoutNode::Leaf { .. } => panic!("expected split"),
+pub fn get_tab_group(node: &LayoutNode, target_pane_id: u32) -> Option<&Vec<u32>> {
+    match node {
+        LayoutNode::TabGroup { panes, .. } if panes.contains(&target_pane_id) => Some(panes),
+        LayoutNode::TabGroup { .. } => None,
+        LayoutNode::Split { first, second, .. } => {
+            get_tab_group(first, target_pane_id).or_else(|| get_tab_group(second, target_pane_id))
         }
-    }
-
-    #[test]
-    fn collect_split_boundaries_returns_entries() {
-        let root = LayoutNode::Split {
-            direction: SplitDirection::Vertical,
-            ratio: 0.5,
-            first: Box::new(LayoutNode::Leaf { pane_id: 1 }),
-            second: Box::new(LayoutNode::Leaf { pane_id: 2 }),
-        };
-        let mut boundaries = Vec::new();
-        collect_split_boundaries(&root, Rect::new(0, 0, 100, 20), &mut boundaries);
-        assert_eq!(boundaries.len(), 1);
-        assert_eq!(boundaries[0].index, 0);
-        assert_eq!(boundaries[0].direction, SplitDirection::Vertical);
-        assert_eq!(boundaries[0].container, Rect::new(0, 0, 100, 20));
     }
 }

@@ -101,7 +101,7 @@ mod tests {
         let mut state = AppState::new(PersistedState::default(), Path::new("."));
         state.focused = 9;
         let persisted = state.to_persisted(
-            LayoutNode::Leaf { pane_id: 9 },
+            LayoutNode::TabGroup { active: 0, panes: vec![9] },
             std::collections::BTreeMap::new(),
             std::collections::BTreeSet::new(),
         );
