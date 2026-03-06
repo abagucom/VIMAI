@@ -1346,6 +1346,15 @@ fn parse_key_combo(combo: &str) -> (KeyCode, KeyModifiers) {
 }
 
 fn matches_key_combo(code: KeyCode, modifiers: KeyModifiers, combo: &str) -> bool {
+    let mut actual_mods = modifiers;
+    if let KeyCode::Char(c) = code {
+        // Terminals often consume the Shift key when producing uppercase letters or shift-punctuation.
+        // We reinstate it here so it matches the expected combo if the user typed "alt+shift+?".
+        if c.is_ascii_uppercase() || c == '?' || c == '{' || c == '}' || c == '+' || c == '|' {
+            actual_mods.insert(KeyModifiers::SHIFT);
+        }
+    }
+
     let (target_code, target_mods) = parse_key_combo(combo);
     
     let mut normalized_code = code;
@@ -1358,21 +1367,19 @@ fn matches_key_combo(code: KeyCode, modifiers: KeyModifiers, combo: &str) -> boo
         normalized_target = KeyCode::Char(c.to_ascii_lowercase());
     }
 
-    if normalized_code == KeyCode::Char('/') && modifiers.contains(KeyModifiers::SHIFT) && normalized_target == KeyCode::Char('?') {
+    if normalized_code == KeyCode::Char('/') && actual_mods.contains(KeyModifiers::SHIFT) && normalized_target == KeyCode::Char('?') {
         normalized_code = KeyCode::Char('?');
+    }
+    if normalized_code == KeyCode::Char('{') && actual_mods.contains(KeyModifiers::SHIFT) && normalized_target == KeyCode::Char('[') {
+        normalized_code = KeyCode::Char('[');
+    }
+    if normalized_code == KeyCode::Char('}') && actual_mods.contains(KeyModifiers::SHIFT) && normalized_target == KeyCode::Char(']') {
+        normalized_code = KeyCode::Char(']');
     }
     
     let is_match = normalized_code == normalized_target;
     
     if is_match {
-        let mut actual_mods = modifiers;
-        if let KeyCode::Char(c) = code {
-            // Terminals often consume the Shift key when producing uppercase letters or shift-punctuation.
-            // We reinstate it here so it matches the expected combo if the user typed "alt+shift+?".
-            if c.is_ascii_uppercase() || c == '?' {
-                actual_mods.insert(KeyModifiers::SHIFT);
-            }
-        }
         return actual_mods == target_mods;
     }
     
