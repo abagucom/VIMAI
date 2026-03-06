@@ -45,3 +45,8 @@ You want Linux-first, terminal-native behavior with VS Code-like pane convention
 - Removed pane action menu (`Alt+Shift+M`) and kept shortcut-only pane controls.
 - Added broader method-level tests for key encoding paths and helper edge cases.
 - Added tree explorer scrolling bounds tracking for entries extending past terminal view height.
+
+**Progress Update (2026-03-06)**
+- Rewrote shortcut processing system to support full keycombo strings dynamically via `crossterm` modifiers parsing.
+- App shortcuts and tree explorer navigation keys (`j`, `k`, `enter`, `esc`, etc.) are now fully configurable via `vimai.toml`.
+- Updated `P2` default command to `nvim -p`.
