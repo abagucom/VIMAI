@@ -50,3 +50,18 @@ You want Linux-first, terminal-native behavior with VS Code-like pane convention
 - Rewrote shortcut processing system to support full keycombo strings dynamically via `crossterm` modifiers parsing.
 - App shortcuts and tree explorer navigation keys (`j`, `k`, `enter`, `esc`, etc.) are now fully configurable via `vimai.toml`.
 - Updated `P2` default command to `nvim -p`.
+
+**Extension System Plan (Out-of-Process RPC)**
+- **Architecture**: Run extensions as separate background processes (like VSCode or Neovim RPC plugins). 
+- **Protocol**: JSON-RPC 2.0 over standard input/output streams between the core Rust TUI app and extension processes.
+- **Capability**: Allows extensions to be written in any language (Rust, Python, Node.js, etc.). Extensions can freely use their own REST API libraries (e.g., `reqwest` in Rust or `requests`/`aiohttp` in Python) natively in the background without freezing the main TUI thread.
+- **Integration**: The app will broadcast UI events (keys, mouse, pane focus) as JSON-RPC notifications and handle incoming JSON-RPC commands from extensions (e.g., `create_pane`, `write_pane_input`).
+
+**Neovim Full Compatibility Guarantee**
+To ensure Neovim runs natively and flawlessly inside VIMAI, the app must serve strictly as a transparent PTY host. It must never intercept, restrict, or interfere with:
+1. **Pure Lua/Vimscript Plugins**: Immediate compatibility with plugin managers (lazy.nvim, packer) downloading to `~/.local/share/nvim/site/pack` and running natively.
+2. **Heavy Extensions (LSPs, Telescope, Treesitter)** requiring external system dependencies:
+   - **LSP Servers (Code Autocomplete)**: Must allow Neovim to freely spawn background language servers (Node.js, pip/Python, Go, etc.).
+   - **Treesitter (Syntax Highlighting)**: Must allow Neovim to invoke system C compilers (`gcc` or `clang`) to compile syntax parsers on the fly.
+   - **Telescope (Fuzzy Finding)**: Must allow Neovim to execute OS-level search binaries like `ripgrep` (`rg`) and `fd`.
+All shell environments, default terminal behaviors, and PTY processes must run as transparently as they would in Kitty, Alacritty, or GNOME Terminal, fully preserving the user's host environment and Neovim ecosystem.
