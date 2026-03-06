@@ -764,8 +764,13 @@ impl App {
             self.status_message = std::io::Error::from(std::io::ErrorKind::NotFound).to_string();
             return;
         }
-        let command = "/bin/bash".to_string();
-        match create_pane_session(new_pane_id, &command, &self.shell, &self.cwd, self.output_tx.clone()) {
+        match create_pane_session(
+            new_pane_id,
+            &self.shell,
+            "",
+            &self.cwd,
+            self.output_tx.clone(),
+        ) {
             Ok(session) => {
                 self.panes.insert(new_pane_id, session);
                 self.state.focused = new_pane_id;
