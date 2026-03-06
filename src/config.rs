@@ -56,7 +56,7 @@ impl Default for Config {
                 resize_increase: "alt+shift+l".to_string(),
                 resize_decrease: "alt+shift+h".to_string(),
                 quit: "alt+shift+q".to_string(),
-                help: "alt+shift+?".to_string(),
+                help: "alt+shift+m".to_string(),
                 tree_up: "k".to_string(),
                 tree_down: "j".to_string(),
                 tree_open: "enter".to_string(),

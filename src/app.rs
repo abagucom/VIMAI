@@ -158,6 +158,7 @@ impl App {
         state.next_pane_id = next_id;
 
         Ok(Self {
+            extension_manager: crate::extensions::ExtensionManager::new(),
             config,
             state,
             state_path,
@@ -182,7 +183,8 @@ impl App {
             explorer_create_name: String::new(),
             pane_error: None,
             drag_split_index: None,
-            extension_manager: crate::extensions::ExtensionManager::new(),
+
+
         })
     }
 
@@ -1293,8 +1295,26 @@ fn matches_key_combo(code: KeyCode, modifiers: KeyModifiers, combo: &str) -> boo
     if let KeyCode::Char(c) = target_code {
         normalized_target = KeyCode::Char(c.to_ascii_lowercase());
     }
+
+    if normalized_code == KeyCode::Char('/') && modifiers.contains(KeyModifiers::SHIFT) && normalized_target == KeyCode::Char('?') {
+        normalized_code = KeyCode::Char('?');
+    }
     
-    normalized_code == normalized_target && modifiers.contains(target_mods)
+    let is_match = normalized_code == normalized_target;
+    
+    if is_match {
+        let mut actual_mods = modifiers;
+        if let KeyCode::Char(c) = code {
+            // Terminals often consume the Shift key when producing uppercase letters or shift-punctuation.
+            // We reinstate it here so it matches the expected combo if the user typed "alt+shift+?".
+            if c.is_ascii_uppercase() || c == '?' {
+                actual_mods.insert(KeyModifiers::SHIFT);
+            }
+        }
+        return actual_mods == target_mods;
+    }
+    
+    false
 }
 
 fn layout_contains_pane(node: &LayoutNode, pane_id: PaneId) -> bool {
@@ -1751,6 +1771,7 @@ mod tests {
             explorer_create_name: String::new(),
             pane_error: None,
             drag_split_index: None,
+            extension_manager: crate::extensions::ExtensionManager::new(),
         };
         app.state.focused = 1;
         app
@@ -1852,10 +1873,10 @@ mod tests {
     fn is_alt_shift_char_matches_case_insensitive() {
         let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
         assert!(matches_key_combo(KeyCode::Char('V'), modifiers, "alt+shift+v"));
-        assert!(matches_key_combo(KeyCode::Char("v"), modifiers, "alt+shift+v"));
+        assert!(matches_key_combo(KeyCode::Char('v'), modifiers, "alt+shift+v"));
         assert!(!matches_key_combo(KeyCode::Char('x'), modifiers, "alt+shift+v"));
         assert!(!matches_key_combo(
-            KeyCode::Char("v"),
+            KeyCode::Char('v'),
             KeyModifiers::ALT,
             "v"
         ));
@@ -1864,18 +1885,19 @@ mod tests {
     #[test]
     fn alt_shift_help_matches_expected_keys() {
         let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
-        assert!(matches_key_combo(KeyCode::Char("?"), modifiers, "alt+shift+?"));
-        assert!(!matches_key_combo(KeyCode::Char('/'), modifiers, "alt+shift+?"));
+        assert!(matches_key_combo(KeyCode::Char('M'), modifiers, "alt+shift+m"));
+        assert!(matches_key_combo(KeyCode::Char('m'), modifiers, "alt+shift+m"));
+        assert!(!matches_key_combo(KeyCode::Char('/'), modifiers, "alt+shift+m"));
     }
 
     #[test]
     fn alt_shift_resize_increase_matches_l_key_only() {
         let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
         assert!(matches_key_combo(KeyCode::Char('L'), modifiers, "alt+shift+l"));
-        assert!(matches_key_combo(KeyCode::Char("l"), modifiers, "alt+shift+l"));
+        assert!(matches_key_combo(KeyCode::Char('l'), modifiers, "alt+shift+l"));
         assert!(!matches_key_combo(KeyCode::Right, modifiers, "l"));
         assert!(!matches_key_combo(
-            KeyCode::Char("l"),
+            KeyCode::Char('l'),
             KeyModifiers::ALT,
             "l"
         ));
@@ -1885,10 +1907,10 @@ mod tests {
     fn alt_shift_resize_decrease_matches_h_key_only() {
         let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
         assert!(matches_key_combo(KeyCode::Char('H'), modifiers, "alt+shift+h"));
-        assert!(matches_key_combo(KeyCode::Char("h"), modifiers, "alt+shift+h"));
+        assert!(matches_key_combo(KeyCode::Char('h'), modifiers, "alt+shift+h"));
         assert!(!matches_key_combo(KeyCode::Left, modifiers, "h"));
         assert!(!matches_key_combo(
-            KeyCode::Char("h"),
+            KeyCode::Char('h'),
             KeyModifiers::ALT,
             "h"
         ));
@@ -1927,10 +1949,10 @@ mod tests {
         let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
 
         assert!(!app.show_shortcuts_help);
-        assert!(!app.handle_normal_key(KeyCode::Char("?"), modifiers));
+        assert!(!app.handle_normal_key(KeyCode::Char('m'), modifiers));
         assert!(app.show_shortcuts_help);
 
-        assert!(!app.handle_normal_key(KeyCode::Char("?"), modifiers));
+        assert!(!app.handle_normal_key(KeyCode::Char('M'), modifiers));
         assert!(!app.show_shortcuts_help);
 
         assert!(app.handle_normal_key(KeyCode::Char('q'), modifiers));
@@ -1961,14 +1983,14 @@ mod tests {
             _ => panic!("expected root split"),
         };
 
-        assert!(!app.handle_normal_key(KeyCode::Char("l"), modifiers));
+        assert!(!app.handle_normal_key(KeyCode::Char('l'), modifiers));
         let grown = match app.layout {
             LayoutNode::Split { ratio, .. } => ratio,
             _ => panic!("expected root split"),
         };
         assert!(grown > before);
 
-        assert!(!app.handle_normal_key(KeyCode::Char("h"), modifiers));
+        assert!(!app.handle_normal_key(KeyCode::Char('h'), modifiers));
         let restored = match app.layout {
             LayoutNode::Split { ratio, .. } => ratio,
             _ => panic!("expected root split"),
@@ -1984,7 +2006,7 @@ mod tests {
         app.state.focused = 99;
         let expected_not_found = io::Error::from(io::ErrorKind::NotFound).to_string();
 
-        assert!(!app.handle_normal_key(KeyCode::Char("v"), modifiers));
+        assert!(!app.handle_normal_key(KeyCode::Char('v'), modifiers));
         assert_eq!(app.status_message, expected_not_found);
 
         assert!(!app.handle_normal_key(KeyCode::Char('s'), modifiers));
@@ -2477,6 +2499,7 @@ mod tests {
             explorer_create_name: String::new(),
             pane_error: None,
             drag_split_index: None,
+            extension_manager: crate::extensions::ExtensionManager::new(),
         };
         app.state.focused = 1;
 
@@ -2516,6 +2539,7 @@ mod tests {
             explorer_create_name: String::new(),
             pane_error: None,
             drag_split_index: None,
+            extension_manager: crate::extensions::ExtensionManager::new(),
         };
 
         // Down click on vertical split boundary (x=33 for a 100 wide terminal default layout, ratio=1/3)
@@ -2578,6 +2602,7 @@ mod tests {
             explorer_create_name: String::new(),
             pane_error: None,
             drag_split_index: None,
+            extension_manager: crate::extensions::ExtensionManager::new(),
         };
 
         app.drag_split_index = Some(5); // Simulate active drag
