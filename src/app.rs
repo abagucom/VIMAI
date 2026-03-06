@@ -297,14 +297,6 @@ impl App {
             self.add_tab_focused();
             return false;
         }
-        if matches_key_combo(code, modifiers, &self.config.shortcuts.next_tab) {
-            self.cycle_tab_next();
-            return false;
-        }
-        if matches_key_combo(code, modifiers, &self.config.shortcuts.prev_tab) {
-            self.cycle_tab_prev();
-            return false;
-        }
         if matches_key_combo(code, modifiers, &self.config.shortcuts.focus_next) {
             self.cycle_focus();
             return false;
@@ -782,20 +774,6 @@ impl App {
         }
     }
 
-    fn cycle_tab_next(&mut self) {
-        if let Some(new_pane_id) = crate::layout::next_tab(&mut self.layout, self.state.focused) {
-            self.state.focused = new_pane_id;
-            let _ = self.resize_pty_sessions();
-        }
-    }
-
-    fn cycle_tab_prev(&mut self) {
-        if let Some(new_pane_id) = crate::layout::prev_tab(&mut self.layout, self.state.focused) {
-            self.state.focused = new_pane_id;
-            let _ = self.resize_pty_sessions();
-        }
-    }
-
     fn close_focused_pane(&mut self) {
         self.close_pane_by_id(self.state.focused);
     }
@@ -895,6 +873,7 @@ impl App {
             .unwrap_or(0);
         let next_index = (current_index + 1) % ids.len();
         self.state.focused = ids[next_index];
+        crate::layout::activate_tab(&mut self.layout, self.state.focused);
     }
 
     fn cycle_focus_previous(&mut self) {
@@ -909,6 +888,7 @@ impl App {
             .unwrap_or(0);
         let previous_index = (current_index + ids.len() - 1) % ids.len();
         self.state.focused = ids[previous_index];
+        crate::layout::activate_tab(&mut self.layout, self.state.focused);
     }
 
     fn cull_terminated_panes(&mut self) -> bool {

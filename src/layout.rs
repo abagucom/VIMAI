@@ -250,36 +250,6 @@ pub fn add_tab(node: &mut LayoutNode, target_pane_id: u32, new_pane_id: u32) -> 
     }
 }
 
-pub fn next_tab(node: &mut LayoutNode, target_pane_id: u32) -> Option<u32> {
-    match node {
-        LayoutNode::TabGroup { active, panes } if panes.contains(&target_pane_id) => {
-            *active = (*active + 1) % panes.len();
-            Some(panes[*active])
-        }
-        LayoutNode::TabGroup { .. } => None,
-        LayoutNode::Split { first, second, .. } => {
-            next_tab(first, target_pane_id).or_else(|| next_tab(second, target_pane_id))
-        }
-    }
-}
-
-pub fn prev_tab(node: &mut LayoutNode, target_pane_id: u32) -> Option<u32> {
-    match node {
-        LayoutNode::TabGroup { active, panes } if panes.contains(&target_pane_id) => {
-            if *active == 0 {
-                *active = panes.len() - 1;
-            } else {
-                *active -= 1;
-            }
-            Some(panes[*active])
-        }
-        LayoutNode::TabGroup { .. } => None,
-        LayoutNode::Split { first, second, .. } => {
-            prev_tab(first, target_pane_id).or_else(|| prev_tab(second, target_pane_id))
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -338,6 +308,21 @@ pub fn get_tab_group(node: &LayoutNode, target_pane_id: u32) -> Option<&Vec<u32>
         LayoutNode::TabGroup { .. } => None,
         LayoutNode::Split { first, second, .. } => {
             get_tab_group(first, target_pane_id).or_else(|| get_tab_group(second, target_pane_id))
+        }
+    }
+}
+
+pub fn activate_tab(node: &mut LayoutNode, target_pane_id: u32) -> bool {
+    match node {
+        LayoutNode::TabGroup { active, panes } => {
+            if let Some(index) = panes.iter().position(|&id| id == target_pane_id) {
+                *active = index;
+                return true;
+            }
+            false
+        }
+        LayoutNode::Split { first, second, .. } => {
+            activate_tab(first, target_pane_id) || activate_tab(second, target_pane_id)
         }
     }
 }
