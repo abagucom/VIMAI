@@ -70,6 +70,7 @@ pub struct App {
     explorer_create_name: String,
     pane_error: Option<PaneError>,
     drag_split_index: Option<usize>,
+    extension_manager: crate::extensions::ExtensionManager,
 }
 
 #[derive(Clone)]
@@ -181,10 +182,18 @@ impl App {
             explorer_create_name: String::new(),
             pane_error: None,
             drag_split_index: None,
+            extension_manager: crate::extensions::ExtensionManager::new(),
         })
     }
 
     pub fn run(&mut self) -> Result<()> {
+        let extensions = self.config.extensions.clone();
+        for (name, cmd) in extensions {
+            if let Err(e) = self.extension_manager.start_extension(&name, &cmd) {
+                self.status_message = format!("Extension failed: {}", e);
+            }
+        }
+
         enable_raw_mode()?;
         let mut stdout = io::stdout();
         execute!(stdout, EnterAlternateScreen)?;
@@ -209,6 +218,7 @@ impl App {
             if self.cull_terminated_panes() {
                 should_quit = true;
             }
+            self.process_extension_events();
             terminal.draw(|frame| self.render(frame))?;
             if event::poll(Duration::from_millis(POLL_TIMEOUT_MS))? {
                 should_quit = self.handle_event(event::read()?);
@@ -235,6 +245,17 @@ impl App {
             }
             Event::Mouse(mouse) => self.handle_mouse_event(mouse),
             Event::Key(key) if key.kind == KeyEventKind::Press => {
+                // Broadcast to extensions
+                let _ = self.extension_manager.broadcast_notification(&crate::rpc::RpcNotification {
+                    jsonrpc: "2.0".to_string(),
+                    method: "on_key_press".to_string(),
+                    params: Some(serde_json::json!({
+                        "code": format!("{:?}", key.code),
+                        "modifiers": format!("{:?}", key.modifiers),
+                        "focused_pane_id": self.state.focused,
+                    })),
+                });
+
                 if self.pane_error.is_some() && matches!(key.code, KeyCode::Esc) {
                     self.clear_pane_error();
                     return false;
@@ -856,6 +877,57 @@ impl App {
                 let stripped = strip_ansi_escapes::strip(&output.bytes);
                 let text = String::from_utf8_lossy(&stripped).to_string();
                 append_output(&mut session.lines, &mut session.partial_line, &text);
+                
+                let _ = self.extension_manager.broadcast_notification(&crate::rpc::RpcNotification {
+                    jsonrpc: "2.0".to_string(),
+                    method: "on_pane_output".to_string(),
+                    params: Some(serde_json::json!({
+                        "pane_id": output.pane_id,
+                        "text": text,
+                    })),
+                });
+            }
+        }
+    }
+
+    fn process_extension_events(&mut self) {
+        while let Ok(event) = self.extension_manager.rx.try_recv() {
+            match event.message {
+                crate::rpc::RpcMessage::Request(req) => {
+                    self.status_message = format!("Ext Req {}: {}", event.name, req.method);
+                }
+                crate::rpc::RpcMessage::Notification(notif) => {
+                    if notif.method == "vimai.pane.write" {
+                        if let Some(params) = notif.params {
+                            if let (Some(pane_id), Some(text)) = (
+                                params.get("pane_id").and_then(|v| v.as_u64()),
+                                params.get("text").and_then(|v| v.as_str()),
+                            ) {
+                                if let Some(session) = self.panes.get_mut(&(pane_id as u32)) {
+                                    let _ = write_line_to_pane(session, text);
+                                }
+                            }
+                        }
+                    } else if notif.method == "vimai.pane.split" {
+                        if let Some(params) = notif.params {
+                            if let Some(direction) = params.get("direction").and_then(|v| v.as_str()) {
+                                let dir = if direction == "horizontal" {
+                                    crate::layout::SplitDirection::Horizontal
+                                } else {
+                                    crate::layout::SplitDirection::Vertical
+                                };
+                                self.split_focused(dir);
+                            }
+                        }
+                    } else if notif.method == "vimai.show_status_message" {
+                        if let Some(params) = notif.params {
+                            if let Some(msg) = params.get("message").and_then(|v| v.as_str()) {
+                                self.status_message = msg.to_string();
+                            }
+                        }
+                    }
+                }
+                _ => {}
             }
         }
     }

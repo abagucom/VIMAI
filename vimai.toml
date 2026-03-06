@@ -21,3 +21,5 @@ tree_parent = "esc"
 tree_create_dir_prefix = "n"
 tree_create_dir = "d"
 tree_create_file = "f"
+[extensions]
+test_python = "python3 test_extension.py"

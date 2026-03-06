@@ -50,6 +50,11 @@ You want Linux-first, terminal-native behavior with VS Code-like pane convention
 - Rewrote shortcut processing system to support full keycombo strings dynamically via `crossterm` modifiers parsing.
 - App shortcuts and tree explorer navigation keys (`j`, `k`, `enter`, `esc`, etc.) are now fully configurable via `vimai.toml`.
 - Updated `P2` default command to `nvim -p`.
+- **Implemented Out-of-Process RPC Extension System**:
+  - Extensions run in backgound processes, communicating with VIMAI via JSON-RPC 2.0 over standard I/O.
+  - VIMAI exposes new config table `[extensions]` in `vimai.toml` to register executables (e.g. `test_ext = "python3 ext.py"`).
+  - Main app loop broadcasts notifications (`on_key_press`, `on_pane_output`) strictly non-blocking.
+  - Implemented initial Host handlers for extensions manipulating the UI: `vimai.pane.write`, `vimai.pane.split`, `vimai.show_status_message`.
 
 **Extension System Plan (Out-of-Process RPC)**
 - **Architecture**: Run extensions as separate background processes (like VSCode or Neovim RPC plugins). 

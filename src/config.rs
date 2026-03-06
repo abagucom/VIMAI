@@ -6,6 +6,8 @@ use std::path::Path;
 pub struct Config {
     pub commands: CommandsConfig,
     pub shortcuts: ShortcutsConfig,
+    #[serde(default)]
+    pub extensions: std::collections::HashMap<String, String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -63,6 +65,7 @@ impl Default for Config {
                 tree_create_dir: "d".to_string(),
                 tree_create_file: "f".to_string(),
             },
+            extensions: std::collections::HashMap::new(),
         }
     }
 }
