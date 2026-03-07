@@ -49,8 +49,11 @@ pub const HELP_POPUP_HEIGHT: u16 = 22;
 pub const PANE_WIDTH_RESIZE_STEP: f32 = 0.05;
 pub const ERROR_POPUP_WIDTH: u16 = 64;
 pub const ERROR_POPUP_HEIGHT: u16 = 6;
-pub const DEFAULT_NAV_RATIO: f32 = 0.15;
-pub const DEFAULT_SIDEBAR_RATIO: f32 = 0.25;
+pub const DEFAULT_NAV_RATIO: f32 = 0.1;
+pub const DEFAULT_LEFT_SIDEBAR_RATIO: f32 = 1.0 / 3.0;
+pub const DEFAULT_NAV_WITHIN_LEFT_RATIO: f32 = 0.3;
+pub const LEGACY_SIDEBAR_RATIO: f32 = 7.0 / 27.0;
+pub const LAYOUT_RATIO_TOLERANCE: f32 = 0.001;
 
 pub struct App {
     pub config: crate::config::Config,
@@ -138,7 +141,10 @@ impl App {
         if pane_ids.is_empty() {
             pane_ids = vec![NAV_PANE_ID, SIDEBAR_PANE_ID];
         }
-        if !pane_ids.contains(&NAV_PANE_ID) || !pane_ids.contains(&SIDEBAR_PANE_ID) {
+        if matches_legacy_default_layout(&layout)
+            || !pane_ids.contains(&NAV_PANE_ID)
+            || !pane_ids.contains(&SIDEBAR_PANE_ID)
+        {
             layout = default_layout_tree();
             pane_ids.clear();
             collect_leaf_ids(&layout, &mut pane_ids);
@@ -1519,31 +1525,133 @@ fn self_heal_state_for_default_layout(state: &mut AppState, next_id: &mut PaneId
 fn default_layout_tree() -> LayoutNode {
     LayoutNode::Split {
         direction: SplitDirection::Vertical,
-        ratio: DEFAULT_NAV_RATIO,
-        first: Box::new(LayoutNode::TabGroup {
-            active: 0,
-            panes: vec![NAV_PANE_ID],
-        }),
-        second: Box::new(LayoutNode::Split {
+        ratio: DEFAULT_LEFT_SIDEBAR_RATIO,
+        first: Box::new(LayoutNode::Split {
             direction: SplitDirection::Vertical,
-            ratio: DEFAULT_SIDEBAR_RATIO,
+            ratio: DEFAULT_NAV_WITHIN_LEFT_RATIO,
             first: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![NAV_PANE_ID],
+            }),
+            second: Box::new(LayoutNode::TabGroup {
                 active: 0,
                 panes: vec![SIDEBAR_PANE_ID],
             }),
-            second: Box::new(LayoutNode::Split {
-                direction: SplitDirection::Horizontal,
-                ratio: 2.0 / 3.0,
-                first: Box::new(LayoutNode::TabGroup {
-                    active: 0,
-                    panes: vec![EXPLORER_OPEN_TARGET_PANE_ID],
-                }),
-                second: Box::new(LayoutNode::TabGroup {
-                    active: 0,
-                    panes: vec![4],
-                }),
+        }),
+        second: Box::new(LayoutNode::Split {
+            direction: SplitDirection::Horizontal,
+            ratio: 2.0 / 3.0,
+            first: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![EXPLORER_OPEN_TARGET_PANE_ID],
+            }),
+            second: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![4],
             }),
         }),
+    }
+}
+
+fn matches_legacy_default_layout(layout: &LayoutNode) -> bool {
+    matches_legacy_four_pane_layout(layout) || matches_legacy_three_pane_layout(layout)
+}
+
+fn matches_legacy_four_pane_layout(layout: &LayoutNode) -> bool {
+    match layout {
+        LayoutNode::Split {
+            direction: SplitDirection::Vertical,
+            ratio,
+            first,
+            second,
+        } if (*ratio - DEFAULT_NAV_RATIO).abs() < LAYOUT_RATIO_TOLERANCE => {
+            matches!(
+                first.as_ref(),
+                LayoutNode::TabGroup {
+                    active: 0,
+                    panes,
+                } if panes == &vec![NAV_PANE_ID]
+            ) && matches!(
+                second.as_ref(),
+                LayoutNode::Split {
+                    direction: SplitDirection::Vertical,
+                    ratio,
+                    first,
+                    second,
+                } if (*ratio - LEGACY_SIDEBAR_RATIO).abs() < LAYOUT_RATIO_TOLERANCE
+                    && matches!(
+                        first.as_ref(),
+                        LayoutNode::TabGroup {
+                            active: 0,
+                            panes,
+                        } if panes == &vec![SIDEBAR_PANE_ID]
+                    )
+                    && matches!(
+                        second.as_ref(),
+                        LayoutNode::Split {
+                            direction: SplitDirection::Horizontal,
+                            first,
+                            second,
+                            ..
+                        } if matches!(
+                            first.as_ref(),
+                            LayoutNode::TabGroup {
+                                active: 0,
+                                panes,
+                            } if panes == &vec![EXPLORER_OPEN_TARGET_PANE_ID]
+                        ) && matches!(
+                            second.as_ref(),
+                            LayoutNode::TabGroup {
+                                active: 0,
+                                panes,
+                            } if panes == &vec![4]
+                        )
+                    )
+            )
+        }
+        _ => false,
+    }
+}
+
+fn matches_legacy_three_pane_layout(layout: &LayoutNode) -> bool {
+    match layout {
+        LayoutNode::Split {
+            direction: SplitDirection::Vertical,
+            ratio,
+            first,
+            second,
+        } if (*ratio - DEFAULT_LEFT_SIDEBAR_RATIO).abs() < LAYOUT_RATIO_TOLERANCE => {
+            matches!(
+                first.as_ref(),
+                LayoutNode::TabGroup {
+                    active: 0,
+                    panes,
+                } if panes == &vec![NAV_PANE_ID]
+            ) && matches!(
+                second.as_ref(),
+                LayoutNode::Split {
+                    direction: SplitDirection::Horizontal,
+                    ratio,
+                    first,
+                    second,
+                } if (*ratio - (2.0 / 3.0)).abs() < LAYOUT_RATIO_TOLERANCE
+                    && matches!(
+                        first.as_ref(),
+                        LayoutNode::TabGroup {
+                            active: 0,
+                            panes,
+                        } if panes == &vec![SIDEBAR_PANE_ID]
+                    )
+                    && matches!(
+                        second.as_ref(),
+                        LayoutNode::TabGroup {
+                            active: 0,
+                            panes,
+                        } if panes == &vec![EXPLORER_OPEN_TARGET_PANE_ID]
+                    )
+            )
+        }
+        _ => false,
     }
 }
 
@@ -2269,6 +2377,32 @@ mod tests {
     }
 
     #[test]
+    fn matches_legacy_default_layout_recognizes_three_pane_state_layout() {
+        let layout = LayoutNode::Split {
+            direction: SplitDirection::Vertical,
+            ratio: DEFAULT_LEFT_SIDEBAR_RATIO,
+            first: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![NAV_PANE_ID],
+            }),
+            second: Box::new(LayoutNode::Split {
+                direction: SplitDirection::Horizontal,
+                ratio: 2.0 / 3.0,
+                first: Box::new(LayoutNode::TabGroup {
+                    active: 0,
+                    panes: vec![SIDEBAR_PANE_ID],
+                }),
+                second: Box::new(LayoutNode::TabGroup {
+                    active: 0,
+                    panes: vec![EXPLORER_OPEN_TARGET_PANE_ID],
+                }),
+            }),
+        };
+
+        assert!(matches_legacy_default_layout(&layout));
+    }
+
+    #[test]
     fn default_command_for_pane_maps_startup_commands() {
         let config = crate::config::Config::default();
         assert_eq!(default_command_for_pane(1, &config), "");
@@ -2537,7 +2671,7 @@ mod tests {
     fn handle_normal_key_alt_shift_resize_shortcuts_adjust_root_ratio() {
         let mut app = create_test_app(Path::new("/"));
         let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
-        app.state.focused = NAV_PANE_ID;
+        app.state.focused = EXPLORER_OPEN_TARGET_PANE_ID;
 
         let before = match app.layout {
             LayoutNode::Split { ratio, .. } => ratio,
@@ -2549,7 +2683,7 @@ mod tests {
             LayoutNode::Split { ratio, .. } => ratio,
             _ => panic!("expected root split"),
         };
-        assert!(grown > before);
+        assert!(grown < before);
 
         assert!(!app.handle_normal_key(KeyCode::Char('h'), modifiers));
         let restored = match app.layout {
@@ -2580,8 +2714,15 @@ mod tests {
         let changed =
             resize_focused_width_in_layout(&mut layout, NAV_PANE_ID, PANE_WIDTH_RESIZE_STEP);
         assert!(changed);
-        if let LayoutNode::Split { ratio, .. } = layout {
-            assert!((ratio - (DEFAULT_NAV_RATIO + PANE_WIDTH_RESIZE_STEP)).abs() < 0.001);
+        if let LayoutNode::Split { first, .. } = layout {
+            if let LayoutNode::Split { ratio, .. } = *first {
+                assert!(
+                    (ratio - (DEFAULT_NAV_WITHIN_LEFT_RATIO + PANE_WIDTH_RESIZE_STEP)).abs()
+                        < 0.001
+                );
+            } else {
+                panic!("expected nested left split");
+            }
         } else {
             panic!("expected root split");
         }
@@ -2593,11 +2734,14 @@ mod tests {
         let changed =
             resize_focused_width_in_layout(&mut layout, SIDEBAR_PANE_ID, PANE_WIDTH_RESIZE_STEP);
         assert!(changed);
-        if let LayoutNode::Split { second, .. } = layout {
-            if let LayoutNode::Split { ratio, .. } = *second {
-                assert!((ratio - (DEFAULT_SIDEBAR_RATIO + PANE_WIDTH_RESIZE_STEP)).abs() < 0.001);
+        if let LayoutNode::Split { first, .. } = layout {
+            if let LayoutNode::Split { ratio, .. } = *first {
+                assert!(
+                    (ratio - (DEFAULT_NAV_WITHIN_LEFT_RATIO - PANE_WIDTH_RESIZE_STEP)).abs()
+                        < 0.001
+                );
             } else {
-                panic!("expected nested sidebar split");
+                panic!("expected nested left split");
             }
         } else {
             panic!("expected root split");
@@ -2610,10 +2754,16 @@ mod tests {
         let changed =
             resize_focused_width_in_layout(&mut layout, NAV_PANE_ID, -PANE_WIDTH_RESIZE_STEP);
         assert!(changed);
-        if let LayoutNode::Split { ratio, .. } = layout {
-            assert!(
-                (ratio - clamp_ratio(DEFAULT_NAV_RATIO - PANE_WIDTH_RESIZE_STEP)).abs() < 0.001
-            );
+        if let LayoutNode::Split { first, .. } = layout {
+            if let LayoutNode::Split { ratio, .. } = *first {
+                assert!(
+                    (ratio - clamp_ratio(DEFAULT_NAV_WITHIN_LEFT_RATIO - PANE_WIDTH_RESIZE_STEP))
+                        .abs()
+                        < 0.001
+                );
+            } else {
+                panic!("expected nested left split");
+            }
         } else {
             panic!("expected root split");
         }
@@ -2972,7 +3122,7 @@ mod tests {
                 MAX_EXPLORER_ITEMS,
                 &BTreeSet::new(),
                 0,
-                22,
+                18,
                 1
             ),
             None
@@ -2985,7 +3135,7 @@ mod tests {
                 MAX_EXPLORER_ITEMS,
                 &BTreeSet::new(),
                 0,
-                22,
+                18,
                 2
             ),
             Some(0)
@@ -3125,10 +3275,10 @@ mod tests {
             extension_manager: crate::extensions::ExtensionManager::new(),
         };
 
-        // Down click on the root split boundary between nav and the rest of the layout.
+        // Down click on the split boundary between nav and the adjacent left panel.
         app.handle_mouse_event(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
-            column: 15,
+            column: 10,
             row: 15,
             modifiers: KeyModifiers::NONE,
         });
@@ -3151,9 +3301,13 @@ mod tests {
         });
         assert!(app.drag_split_index.is_none());
 
-        // Check the root split ratio widened from the default nav ratio.
-        if let LayoutNode::Split { ratio, .. } = app.layout {
-            assert!(ratio > DEFAULT_NAV_RATIO);
+        // Check the nested left split ratio widened from the default nav ratio.
+        if let LayoutNode::Split { first, .. } = app.layout {
+            if let LayoutNode::Split { ratio, .. } = *first {
+                assert!(ratio > DEFAULT_NAV_WITHIN_LEFT_RATIO);
+            } else {
+                panic!("expected nested left split");
+            }
         } else {
             panic!("Root should be a split!");
         }
