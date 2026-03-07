@@ -3,7 +3,6 @@ pub mod config;
 pub mod extensions;
 mod layout;
 pub mod rpc;
-pub mod search;
 mod state;
 
 use std::env;

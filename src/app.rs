@@ -33,7 +33,9 @@ use crate::{
 };
 
 pub const POLL_TIMEOUT_MS: u64 = 100;
-pub const EXPLORER_OPEN_TARGET_PANE_ID: PaneId = 2;
+pub const NAV_PANE_ID: PaneId = 1;
+pub const SIDEBAR_PANE_ID: PaneId = 2;
+pub const EXPLORER_OPEN_TARGET_PANE_ID: PaneId = 3;
 pub const DEFAULT_SHELL: &str = "/bin/bash";
 pub const DEFAULT_COLS: u16 = 120;
 pub const DEFAULT_ROWS: u16 = 40;
@@ -45,10 +47,10 @@ pub const MAX_EXPLORER_ITEMS: usize = 5000;
 pub const HELP_POPUP_WIDTH: u16 = 72;
 pub const HELP_POPUP_HEIGHT: u16 = 22;
 pub const PANE_WIDTH_RESIZE_STEP: f32 = 0.05;
-pub const EXPLORER_PANE_ID: PaneId = 1;
 pub const ERROR_POPUP_WIDTH: u16 = 64;
 pub const ERROR_POPUP_HEIGHT: u16 = 6;
-pub const ACTIVITY_BAR_WIDTH: u16 = 5;
+pub const DEFAULT_NAV_RATIO: f32 = 0.15;
+pub const DEFAULT_SIDEBAR_RATIO: f32 = 0.25;
 
 pub struct App {
     pub config: crate::config::Config,
@@ -69,8 +71,9 @@ pub struct App {
     explorer_new_prefix_pending: bool,
     explorer_create_mode: Option<ExplorerCreateMode>,
     explorer_create_name: String,
-    sidebar_view: crate::search::SidebarView,
-    search_state: crate::search::SearchState,
+    nav_selected_view: crate::extensions::search::SidebarView,
+    sidebar_view: crate::extensions::search::SidebarView,
+    search_state: crate::extensions::search::SearchState,
     pane_error: Option<PaneError>,
     drag_split_index: Option<usize>,
     extension_manager: crate::extensions::ExtensionManager,
@@ -125,17 +128,17 @@ impl App {
         let state_path = cwd.join(STATE_FILE_NAME);
         let persisted = read_persisted_state(&state_path).unwrap_or_default();
         let mut state = AppState::new(persisted.clone(), cwd);
-        let mut next_id = state.next_pane_id.max(4);
         let (output_tx, output_rx) = mpsc::channel::<PaneOutput>();
         let shell = resolve_shell();
 
+        let mut next_id = state.next_pane_id.max(5);
         let mut layout = persisted.layout.unwrap_or_else(default_layout_tree);
         let mut pane_ids = Vec::new();
         collect_leaf_ids(&layout, &mut pane_ids);
         if pane_ids.is_empty() {
-            pane_ids = vec![1];
+            pane_ids = vec![NAV_PANE_ID, SIDEBAR_PANE_ID];
         }
-        if !pane_ids.contains(&1) {
+        if !pane_ids.contains(&NAV_PANE_ID) || !pane_ids.contains(&SIDEBAR_PANE_ID) {
             layout = default_layout_tree();
             pane_ids.clear();
             collect_leaf_ids(&layout, &mut pane_ids);
@@ -156,7 +159,7 @@ impl App {
         }
 
         if !panes.contains_key(&state.focused) {
-            state.focused = panes.keys().next().copied().unwrap_or(1);
+            state.focused = SIDEBAR_PANE_ID;
         }
         state.next_pane_id = next_id;
         crate::layout::activate_tab(&mut layout, state.focused);
@@ -185,8 +188,9 @@ impl App {
             explorer_new_prefix_pending: false,
             explorer_create_mode: None,
             explorer_create_name: String::new(),
+            nav_selected_view: persisted.sidebar_view,
             sidebar_view: persisted.sidebar_view,
-            search_state: crate::search::SearchState::default(),
+            search_state: crate::extensions::search::SearchState::default(),
             pane_error: None,
             drag_split_index: None,
         })
@@ -330,6 +334,11 @@ impl App {
             return true;
         }
 
+        if self.is_nav_panel_mode(self.state.focused) {
+            self.handle_nav_key(code, modifiers);
+            return false;
+        }
+
         if self.is_search_sidebar_mode(self.state.focused) {
             self.handle_search_key(code, modifiers);
             return false;
@@ -389,16 +398,12 @@ impl App {
     fn handle_mouse_event(&mut self, mouse: MouseEvent) -> bool {
         match mouse.kind {
             MouseEventKind::Down(MouseButton::Left) => {
-                if let Some(view) =
-                    activity_bar_selection_at_position(self.last_area, mouse.column, mouse.row)
-                {
-                    self.activate_sidebar_view(view);
-                    return false;
-                }
                 self.focus_pane_at_position(mouse.column, mouse.row);
                 self.drag_split_index = self.find_split_boundary_index(mouse.column, mouse.row);
                 if self.drag_split_index.is_none() {
-                    if self.is_search_sidebar_mode(self.state.focused) {
+                    if self.is_nav_panel_mode(self.state.focused) {
+                        self.open_nav_item_at_position(mouse.column, mouse.row);
+                    } else if self.is_search_sidebar_mode(self.state.focused) {
                         self.open_search_result_at_position(mouse.column, mouse.row);
                     } else if self.is_tree_explorer_mode(self.state.focused) {
                         self.open_explorer_item_at_position(mouse.column, mouse.row);
@@ -433,11 +438,7 @@ impl App {
             return None;
         }
         let mut boundaries = Vec::new();
-        collect_split_boundaries(
-            &self.layout,
-            workspace_content_area(self.last_area),
-            &mut boundaries,
-        );
+        collect_split_boundaries(&self.layout, content_area(self.last_area), &mut boundaries);
         boundaries
             .into_iter()
             .find(|boundary| contains_point(boundary.area, column, row))
@@ -449,11 +450,7 @@ impl App {
             return;
         }
         let mut boundaries = Vec::new();
-        collect_split_boundaries(
-            &self.layout,
-            workspace_content_area(self.last_area),
-            &mut boundaries,
-        );
+        collect_split_boundaries(&self.layout, content_area(self.last_area), &mut boundaries);
         let Some(boundary) = boundaries
             .into_iter()
             .find(|value| value.index == split_index)
@@ -478,11 +475,15 @@ impl App {
         }
     }
 
+    fn is_nav_panel_mode(&self, pane_id: PaneId) -> bool {
+        pane_id == NAV_PANE_ID
+    }
+
     fn is_tree_explorer_mode(&self, pane_id: PaneId) -> bool {
-        if self.sidebar_view != crate::search::SidebarView::Explorer {
+        if self.sidebar_view != crate::extensions::search::SidebarView::Explorer {
             return false;
         }
-        if pane_id != 1 {
+        if pane_id != SIDEBAR_PANE_ID {
             return false;
         }
         let Some(session) = self.panes.get(&pane_id) else {
@@ -492,7 +493,20 @@ impl App {
     }
 
     fn is_search_sidebar_mode(&self, pane_id: PaneId) -> bool {
-        pane_id == EXPLORER_PANE_ID && self.sidebar_view == crate::search::SidebarView::Search
+        pane_id == SIDEBAR_PANE_ID
+            && self.sidebar_view == crate::extensions::search::SidebarView::Search
+    }
+
+    fn handle_nav_key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
+        match code {
+            KeyCode::Up => self.move_nav_selection(-1),
+            KeyCode::Down => self.move_nav_selection(1),
+            KeyCode::Char('k') if modifiers.is_empty() => self.move_nav_selection(-1),
+            KeyCode::Char('j') if modifiers.is_empty() => self.move_nav_selection(1),
+            KeyCode::Enter => self.open_selected_nav_item(),
+            _ => {}
+        }
+        false
     }
 
     fn handle_tree_explorer_key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
@@ -569,7 +583,7 @@ impl App {
         match code {
             KeyCode::Esc => {
                 if self.search_state.query.trim().is_empty() {
-                    self.activate_sidebar_view(crate::search::SidebarView::Explorer);
+                    self.activate_sidebar_view(crate::extensions::search::SidebarView::Explorer);
                 } else {
                     self.search_state.query.clear();
                     self.search_state.clear_results();
@@ -594,16 +608,31 @@ impl App {
         false
     }
 
-    fn activate_sidebar_view(&mut self, view: crate::search::SidebarView) {
-        self.sidebar_view = view;
-        self.state.focused = EXPLORER_PANE_ID;
+    fn move_nav_selection(&mut self, delta: isize) {
+        let views = sidebar_views();
+        let current_index = views
+            .iter()
+            .position(|view| *view == self.nav_selected_view)
+            .unwrap_or(0) as isize;
+        let next_index = (current_index + delta).clamp(0, views.len().saturating_sub(1) as isize);
+        self.nav_selected_view = views[next_index as usize];
+    }
+
+    fn open_selected_nav_item(&mut self) {
+        self.activate_sidebar_view(self.nav_selected_view);
+        self.state.focused = SIDEBAR_PANE_ID;
         crate::layout::activate_tab(&mut self.layout, self.state.focused);
+    }
+
+    fn activate_sidebar_view(&mut self, view: crate::extensions::search::SidebarView) {
+        self.nav_selected_view = view;
+        self.sidebar_view = view;
         self.status_message = String::new();
         self.clear_pane_error();
     }
 
     fn refresh_search_results(&mut self) {
-        crate::search::refresh_search(&self.cwd, &mut self.search_state);
+        crate::extensions::search::refresh_search(&self.cwd, &mut self.search_state);
         if self.search_state.query.trim().is_empty() {
             self.status_message = String::new();
             return;
@@ -659,7 +688,7 @@ impl App {
         match self.explorer_create_target_directory() {
             Ok(_) => self.status_message = String::new(),
             Err(error) => {
-                self.set_pane_error(EXPLORER_PANE_ID, error.to_string());
+                self.set_pane_error(SIDEBAR_PANE_ID, error.to_string());
             }
         }
     }
@@ -699,7 +728,7 @@ impl App {
         let target_directory = match self.explorer_create_target_directory() {
             Ok(path) => path,
             Err(error) => {
-                self.set_pane_error(EXPLORER_PANE_ID, error.to_string());
+                self.set_pane_error(SIDEBAR_PANE_ID, error.to_string());
                 return;
             }
         };
@@ -713,7 +742,7 @@ impl App {
                 self.status_message = String::new();
             }
             Err(error) => {
-                self.set_pane_error(EXPLORER_PANE_ID, error.to_string());
+                self.set_pane_error(SIDEBAR_PANE_ID, error.to_string());
             }
         }
     }
@@ -852,6 +881,15 @@ impl App {
         self.open_selected_search_result();
     }
 
+    fn open_nav_item_at_position(&mut self, column: u16, row: u16) {
+        let Some(view) = nav_selection_at_position(&self.layout, self.last_area, column, row)
+        else {
+            return;
+        };
+        self.nav_selected_view = view;
+        self.open_selected_nav_item();
+    }
+
     fn split_focused(&mut self, direction: SplitDirection) {
         let target = self.state.focused;
         if !self.panes.contains_key(&target) {
@@ -982,8 +1020,8 @@ impl App {
         }
 
         self.layout = default_layout_tree();
-        self.state.focused = 1;
-        self.state.next_pane_id = 4;
+        self.state.focused = SIDEBAR_PANE_ID;
+        self.state.next_pane_id = 5;
         self.state.explorer_root = self.cwd.clone();
         self.explorer_selected = 0;
         self.explorer_scroll = 0;
@@ -991,12 +1029,13 @@ impl App {
         self.explorer_new_prefix_pending = false;
         self.explorer_create_mode = None;
         self.explorer_create_name.clear();
-        self.sidebar_view = crate::search::SidebarView::Explorer;
-        self.search_state = crate::search::SearchState::default();
+        self.nav_selected_view = crate::extensions::search::SidebarView::Explorer;
+        self.sidebar_view = crate::extensions::search::SidebarView::Explorer;
+        self.search_state = crate::extensions::search::SearchState::default();
         self.pane_error = None;
 
         let mut panes = BTreeMap::new();
-        for pane_id in [1, 2, 3] {
+        for pane_id in [NAV_PANE_ID, SIDEBAR_PANE_ID, 3, 4] {
             let startup = default_command_for_pane(pane_id, &self.config);
             let session = create_pane_session(
                 pane_id,
@@ -1149,11 +1188,7 @@ impl App {
             return Ok(());
         }
         let mut rects = Vec::new();
-        compute_layout_rects(
-            &self.layout,
-            workspace_content_area(self.last_area),
-            &mut rects,
-        );
+        compute_layout_rects(&self.layout, content_area(self.last_area), &mut rects);
         for (pane_id, rect) in rects {
             if let Some(session) = self.panes.get_mut(&pane_id) {
                 resize_session_to_rect(session, rect)?;
@@ -1164,11 +1199,9 @@ impl App {
 
     fn render(&mut self, frame: &mut Frame<'_>) {
         self.last_area = frame.area();
-        let content = workspace_content_area(frame.area());
+        let content = content_area(frame.area());
         let mut rects = Vec::new();
         compute_layout_rects(&self.layout, content, &mut rects);
-
-        self.render_activity_bar(frame);
 
         for &(pane_id, rect) in &rects {
             if self.is_tree_explorer_mode(pane_id) {
@@ -1200,7 +1233,7 @@ impl App {
                     self.search_state.scroll = 0;
                 } else {
                     let target_line =
-                        self.search_state.selected + crate::search::SEARCH_HEADER_LINES;
+                        self.search_state.selected + crate::extensions::search::SEARCH_HEADER_LINES;
                     let scrolloff = 1;
                     if target_line < self.search_state.scroll + scrolloff {
                         self.search_state.scroll = target_line.saturating_sub(scrolloff);
@@ -1245,7 +1278,9 @@ impl App {
             for &t_id in tab_group {
                 let is_active = t_id == pane_id;
                 let active_marker = if is_active { "*" } else { "" };
-                let cmd_preview = if self.is_search_sidebar_mode(t_id) {
+                let cmd_preview = if self.is_nav_panel_mode(t_id) {
+                    "nav".to_string()
+                } else if self.is_search_sidebar_mode(t_id) {
                     "srch".to_string()
                 } else if let Some(s) = self.panes.get(&t_id) {
                     command_preview(&s.last_command)
@@ -1255,7 +1290,9 @@ impl App {
                 pane_title.push_str(&format!("[ P{}{}{} ] ", t_id, active_marker, cmd_preview));
             }
         }
-        let pane_command = if self.is_search_sidebar_mode(pane_id) {
+        let pane_command = if self.is_nav_panel_mode(pane_id) {
+            format!("nav {}", sidebar_view_label(self.nav_selected_view))
+        } else if self.is_search_sidebar_mode(pane_id) {
             if self.search_state.query.trim().is_empty() {
                 "search".to_string()
             } else {
@@ -1273,8 +1310,10 @@ impl App {
         let inner = block.inner(area);
         frame.render_widget(block, area);
 
-        let lines = if self.is_search_sidebar_mode(pane_id) {
-            crate::search::build_search_lines(&self.search_state)
+        let lines = if self.is_nav_panel_mode(pane_id) {
+            build_nav_lines(self.nav_selected_view, self.sidebar_view)
+        } else if self.is_search_sidebar_mode(pane_id) {
+            crate::extensions::search::build_search_lines(&self.search_state)
         } else if self.is_tree_explorer_mode(pane_id) {
             let mut explorer_lines = build_explorer_lines(
                 &self.state.explorer_root,
@@ -1300,7 +1339,9 @@ impl App {
                 .collect::<Vec<String>>()
         };
         let mut body = Paragraph::new(lines.join("\n"));
-        if self.is_search_sidebar_mode(pane_id) {
+        if self.is_nav_panel_mode(pane_id) {
+            body = body.wrap(Wrap { trim: false });
+        } else if self.is_search_sidebar_mode(pane_id) {
             body = body.scroll((self.search_state.scroll as u16, 0));
         } else if self.is_tree_explorer_mode(pane_id) {
             body = body.scroll((self.explorer_scroll as u16, 0));
@@ -1308,33 +1349,6 @@ impl App {
             body = body.wrap(Wrap { trim: false });
         }
         frame.render_widget(body, inner);
-    }
-
-    fn render_activity_bar(&self, frame: &mut Frame<'_>) {
-        let area = activity_bar_area(frame.area());
-        let block = Block::default()
-            .title("Nav")
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(Color::DarkGray));
-        let inner = block.inner(area);
-        frame.render_widget(block, area);
-
-        let explorer_marker = if self.sidebar_view == crate::search::SidebarView::Explorer {
-            ">"
-        } else {
-            " "
-        };
-        let search_marker = if self.sidebar_view == crate::search::SidebarView::Search {
-            ">"
-        } else {
-            " "
-        };
-        let lines = vec![
-            format!("{explorer_marker} E"),
-            String::new(),
-            format!("{search_marker} S"),
-        ];
-        frame.render_widget(Paragraph::new(lines.join("\n")), inner);
     }
 
     fn render_status(&self, frame: &mut Frame<'_>) {
@@ -1406,13 +1420,13 @@ impl App {
             ),
             format!("{} : toggle this help", shortcuts.help),
             format!("{} : quit app", shortcuts.quit),
-            "Tree pane: j/k move selection up/down".to_string(),
+            "Nav pane: j/k move entries, Enter opens selected sidebar".to_string(),
+            "Sidebar pane: j/k move tree entries".to_string(),
             "Tree pane: Esc goes up one folder/cancel creation".to_string(),
-            "Tree pane: Enter/click toggles folder or opens file in P2".to_string(),
+            "Tree pane: Enter/click toggles folder or opens file in P3".to_string(),
             "Tree pane: n then d new directory, n then f new file".to_string(),
             "Tree pane: Backspace deletes char during creation".to_string(),
-            "Activity bar: click E for explorer, S for search".to_string(),
-            "Search: type to search, j/k or arrows move, Enter opens in P2".to_string(),
+            "Search: type to search, j/k or arrows move, Enter opens in P3".to_string(),
             "Mouse: drag split to resize, click to focus".to_string(),
             "Mouse: native terminal selection/context menu".to_string(),
             "Reference: docs/neovim-shortcuts-reference.md".to_string(),
@@ -1426,7 +1440,7 @@ impl App {
         };
         let content = content_area(frame.area());
         let mut rects = Vec::new();
-        compute_layout_rects(&self.layout, workspace_content_area(content), &mut rects);
+        compute_layout_rects(&self.layout, content, &mut rects);
         let Some((_, pane_area)) = rects
             .into_iter()
             .find(|(pane_id, _)| *pane_id == pane_error.pane_id)
@@ -1470,29 +1484,37 @@ impl App {
 }
 
 fn self_heal_state_for_default_layout(state: &mut AppState, next_id: &mut PaneId) {
-    state.focused = 1;
-    state.next_pane_id = state.next_pane_id.max(4);
-    *next_id = (*next_id).max(4);
+    state.focused = SIDEBAR_PANE_ID;
+    state.next_pane_id = state.next_pane_id.max(5);
+    *next_id = (*next_id).max(5);
 }
 
 fn default_layout_tree() -> LayoutNode {
     LayoutNode::Split {
         direction: SplitDirection::Vertical,
-        ratio: 1.0 / 3.0,
+        ratio: DEFAULT_NAV_RATIO,
         first: Box::new(LayoutNode::TabGroup {
             active: 0,
-            panes: vec![1],
+            panes: vec![NAV_PANE_ID],
         }),
         second: Box::new(LayoutNode::Split {
-            direction: SplitDirection::Horizontal,
-            ratio: 2.0 / 3.0,
+            direction: SplitDirection::Vertical,
+            ratio: DEFAULT_SIDEBAR_RATIO,
             first: Box::new(LayoutNode::TabGroup {
                 active: 0,
-                panes: vec![2],
+                panes: vec![SIDEBAR_PANE_ID],
             }),
-            second: Box::new(LayoutNode::TabGroup {
-                active: 0,
-                panes: vec![3],
+            second: Box::new(LayoutNode::Split {
+                direction: SplitDirection::Horizontal,
+                ratio: 2.0 / 3.0,
+                first: Box::new(LayoutNode::TabGroup {
+                    active: 0,
+                    panes: vec![EXPLORER_OPEN_TARGET_PANE_ID],
+                }),
+                second: Box::new(LayoutNode::TabGroup {
+                    active: 0,
+                    panes: vec![4],
+                }),
             }),
         }),
     }
@@ -1500,9 +1522,10 @@ fn default_layout_tree() -> LayoutNode {
 
 fn default_command_for_pane(pane_id: PaneId, config: &crate::config::Config) -> String {
     match pane_id {
-        1 => config.commands.pane1_left.clone(),
-        2 => config.commands.pane2_right_top.clone(),
-        3 => config.commands.pane3_right_bottom.clone(),
+        NAV_PANE_ID => String::new(),
+        SIDEBAR_PANE_ID => config.commands.pane1_left.clone(),
+        EXPLORER_OPEN_TARGET_PANE_ID => config.commands.pane2_right_top.clone(),
+        4 => config.commands.pane3_right_bottom.clone(),
         _ => "".to_string(),
     }
 }
@@ -1514,34 +1537,13 @@ fn contains_point(area: Rect, column: u16, row: u16) -> bool {
 }
 
 fn pane_id_at_position(layout: &LayoutNode, area: Rect, column: u16, row: u16) -> Option<PaneId> {
-    let content = workspace_content_area(area);
+    let content = content_area(area);
     let mut rects = Vec::new();
     compute_layout_rects(layout, content, &mut rects);
     rects
         .into_iter()
         .find(|(_, rect)| contains_point(*rect, column, row))
         .map(|(pane_id, _)| pane_id)
-}
-
-fn workspace_content_area(area: Rect) -> Rect {
-    let content = content_area(area);
-    let bar_width = ACTIVITY_BAR_WIDTH.min(content.width);
-    Rect::new(
-        content.x.saturating_add(bar_width),
-        content.y,
-        content.width.saturating_sub(bar_width),
-        content.height,
-    )
-}
-
-fn activity_bar_area(area: Rect) -> Rect {
-    let content = content_area(area);
-    Rect::new(
-        content.x,
-        content.y,
-        ACTIVITY_BAR_WIDTH.min(content.width),
-        content.height,
-    )
 }
 
 fn content_area(area: Rect) -> Rect {
@@ -1570,29 +1572,57 @@ fn centered_rect_within(width: u16, height: u16, area: Rect) -> Rect {
     Rect::new(x, y, popup_width, popup_height)
 }
 
-fn activity_bar_selection_at_position(
+fn build_nav_lines(
+    selected: crate::extensions::search::SidebarView,
+    active: crate::extensions::search::SidebarView,
+) -> Vec<String> {
+    sidebar_views()
+        .iter()
+        .map(|view| {
+            let selected_marker = if *view == selected { ">" } else { " " };
+            let active_marker = if *view == active { "*" } else { " " };
+            format!(
+                "{selected_marker}{active_marker} {}",
+                sidebar_view_label(*view)
+            )
+        })
+        .collect()
+}
+
+fn nav_selection_at_position(
+    layout: &LayoutNode,
     area: Rect,
     column: u16,
     row: u16,
-) -> Option<crate::search::SidebarView> {
-    let inner = Block::default()
-        .borders(Borders::ALL)
-        .inner(activity_bar_area(area));
+) -> Option<crate::extensions::search::SidebarView> {
+    let content = content_area(area);
+    let mut rects = Vec::new();
+    compute_layout_rects(layout, content, &mut rects);
+    let pane_rect = rects
+        .into_iter()
+        .find(|(pane_id, _)| *pane_id == NAV_PANE_ID)
+        .map(|(_, rect)| rect)?;
+    let inner = Block::default().borders(Borders::ALL).inner(pane_rect);
     if !contains_point(inner, column, row) {
         return None;
     }
 
-    match row.saturating_sub(inner.y) {
-        0 => Some(crate::search::SidebarView::Explorer),
-        2 => Some(crate::search::SidebarView::Search),
-        _ => None,
-    }
+    sidebar_views()
+        .get(row.saturating_sub(inner.y) as usize)
+        .copied()
 }
 
-fn sidebar_view_label(view: crate::search::SidebarView) -> &'static str {
+fn sidebar_views() -> [crate::extensions::search::SidebarView; 2] {
+    [
+        crate::extensions::search::SidebarView::Explorer,
+        crate::extensions::search::SidebarView::Search,
+    ]
+}
+
+fn sidebar_view_label(view: crate::extensions::search::SidebarView) -> &'static str {
     match view {
-        crate::search::SidebarView::Explorer => "explorer",
-        crate::search::SidebarView::Search => "search",
+        crate::extensions::search::SidebarView::Explorer => "explorer",
+        crate::extensions::search::SidebarView::Search => "search",
     }
 }
 
@@ -1714,7 +1744,7 @@ fn resize_focused_width_in_layout(node: &mut LayoutNode, pane_id: PaneId, step: 
             if resize_focused_width_in_layout(first, pane_id, step)
                 || resize_focused_width_in_layout(second, pane_id, step)
             {
-                return false;
+                return true;
             }
 
             if *direction != SplitDirection::Vertical {
@@ -1847,12 +1877,12 @@ fn explorer_selection_at_position(
     column: u16,
     row: u16,
 ) -> Option<usize> {
-    let content = workspace_content_area(area);
+    let content = content_area(area);
     let mut rects = Vec::new();
     compute_layout_rects(layout, content, &mut rects);
     let pane_rect = rects
         .into_iter()
-        .find(|(pane_id, _)| *pane_id == 1)
+        .find(|(pane_id, _)| *pane_id == SIDEBAR_PANE_ID)
         .map(|(_, rect)| rect)?;
     let inner = Block::default().borders(Borders::ALL).inner(pane_rect);
     if !contains_point(inner, column, row) {
@@ -1885,12 +1915,12 @@ fn search_selection_at_position(
     column: u16,
     row: u16,
 ) -> Option<usize> {
-    let content = workspace_content_area(area);
+    let content = content_area(area);
     let mut rects = Vec::new();
     compute_layout_rects(layout, content, &mut rects);
     let pane_rect = rects
         .into_iter()
-        .find(|(pane_id, _)| *pane_id == EXPLORER_PANE_ID)
+        .find(|(pane_id, _)| *pane_id == SIDEBAR_PANE_ID)
         .map(|(_, rect)| rect)?;
     let inner = Block::default().borders(Borders::ALL).inner(pane_rect);
     if !contains_point(inner, column, row) {
@@ -1899,7 +1929,7 @@ fn search_selection_at_position(
 
     let visual_line_index = row.saturating_sub(inner.y) as usize;
     let line_index = visual_line_index + scroll;
-    crate::search::search_selection_from_line(line_index, result_count)
+    crate::extensions::search::search_selection_from_line(line_index, result_count)
 }
 
 fn explorer_parent_directory(path: &Path) -> Option<PathBuf> {
@@ -2167,13 +2197,14 @@ mod tests {
             explorer_new_prefix_pending: false,
             explorer_create_mode: None,
             explorer_create_name: String::new(),
-            sidebar_view: crate::search::SidebarView::Explorer,
-            search_state: crate::search::SearchState::default(),
+            nav_selected_view: crate::extensions::search::SidebarView::Explorer,
+            sidebar_view: crate::extensions::search::SidebarView::Explorer,
+            search_state: crate::extensions::search::SearchState::default(),
             pane_error: None,
             drag_split_index: None,
             extension_manager: crate::extensions::ExtensionManager::new(),
         };
-        app.state.focused = 1;
+        app.state.focused = SIDEBAR_PANE_ID;
         app
     }
 
@@ -2199,26 +2230,27 @@ mod tests {
     }
 
     #[test]
-    fn default_layout_contains_three_panes() {
+    fn default_layout_contains_four_panes() {
         let mut ids = Vec::new();
         let layout = default_layout_tree();
         collect_leaf_ids(&layout, &mut ids);
-        assert_eq!(ids, vec![1, 2, 3]);
+        assert_eq!(ids, vec![1, 2, 3, 4]);
     }
 
     #[test]
     fn default_command_for_pane_maps_startup_commands() {
         let config = crate::config::Config::default();
+        assert_eq!(default_command_for_pane(1, &config), "");
         assert_eq!(
-            default_command_for_pane(1, &config),
+            default_command_for_pane(2, &config),
             config.commands.pane1_left
         );
         assert_eq!(
-            default_command_for_pane(2, &config),
+            default_command_for_pane(3, &config),
             config.commands.pane2_right_top
         );
         assert_eq!(
-            default_command_for_pane(3, &config),
+            default_command_for_pane(4, &config),
             config.commands.pane3_right_bottom
         );
         assert_eq!(default_command_for_pane(99, &config), "");
@@ -2226,7 +2258,7 @@ mod tests {
 
     #[test]
     fn explorer_open_target_pane_is_p2() {
-        assert_eq!(EXPLORER_OPEN_TARGET_PANE_ID, 2);
+        assert_eq!(EXPLORER_OPEN_TARGET_PANE_ID, 3);
     }
 
     #[test]
@@ -2243,8 +2275,9 @@ mod tests {
         let layout = default_layout_tree();
         let area = Rect::new(0, 0, 120, 40);
         assert_eq!(pane_id_at_position(&layout, area, 5, 5), Some(1));
-        assert_eq!(pane_id_at_position(&layout, area, 60, 5), Some(2));
-        assert_eq!(pane_id_at_position(&layout, area, 60, 35), Some(3));
+        assert_eq!(pane_id_at_position(&layout, area, 24, 5), Some(2));
+        assert_eq!(pane_id_at_position(&layout, area, 70, 5), Some(3));
+        assert_eq!(pane_id_at_position(&layout, area, 70, 35), Some(4));
     }
 
     #[test]
@@ -2259,13 +2292,7 @@ mod tests {
         let layout = default_layout_tree();
         let area = Rect::new(0, 0, 120, 40);
         let right_pane = pane_id_at_position(&layout, area, 90, 8);
-        assert_eq!(right_pane, Some(2));
-    }
-
-    #[test]
-    fn workspace_content_area_reserves_activity_bar_width() {
-        let area = Rect::new(0, 0, 100, 20);
-        assert_eq!(workspace_content_area(area), Rect::new(5, 0, 95, 19));
+        assert_eq!(right_pane, Some(3));
     }
 
     #[test]
@@ -2376,7 +2403,7 @@ mod tests {
         let mut app = create_test_app(Path::new("/"));
         let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
 
-        app.state.focused = 1;
+        app.state.focused = NAV_PANE_ID;
         assert!(!app.handle_normal_key(KeyCode::Char('n'), modifiers));
         assert_eq!(app.state.focused, 2);
 
@@ -2423,7 +2450,7 @@ mod tests {
 
         let mut ids = Vec::new();
         collect_leaf_ids(&app.layout, &mut ids);
-        assert_eq!(ids, vec![1, 3]);
+        assert_eq!(ids, vec![1, 3, 4]);
         assert_eq!(app.state.focused, 1);
     }
 
@@ -2431,7 +2458,7 @@ mod tests {
     fn handle_normal_key_alt_shift_resize_shortcuts_adjust_root_ratio() {
         let mut app = create_test_app(Path::new("/"));
         let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
-        app.state.focused = 1;
+        app.state.focused = NAV_PANE_ID;
 
         let before = match app.layout {
             LayoutNode::Split { ratio, .. } => ratio,
@@ -2471,10 +2498,11 @@ mod tests {
     #[test]
     fn resize_focused_width_in_layout_grows_left_pane_with_greater_shortcut() {
         let mut layout = default_layout_tree();
-        let changed = resize_focused_width_in_layout(&mut layout, 1, PANE_WIDTH_RESIZE_STEP);
+        let changed =
+            resize_focused_width_in_layout(&mut layout, NAV_PANE_ID, PANE_WIDTH_RESIZE_STEP);
         assert!(changed);
         if let LayoutNode::Split { ratio, .. } = layout {
-            assert!((ratio - (1.0 / 3.0 + PANE_WIDTH_RESIZE_STEP)).abs() < 0.001);
+            assert!((ratio - (DEFAULT_NAV_RATIO + PANE_WIDTH_RESIZE_STEP)).abs() < 0.001);
         } else {
             panic!("expected root split");
         }
@@ -2483,10 +2511,15 @@ mod tests {
     #[test]
     fn resize_focused_width_in_layout_grows_right_pane_with_greater_shortcut() {
         let mut layout = default_layout_tree();
-        let changed = resize_focused_width_in_layout(&mut layout, 2, PANE_WIDTH_RESIZE_STEP);
+        let changed =
+            resize_focused_width_in_layout(&mut layout, SIDEBAR_PANE_ID, PANE_WIDTH_RESIZE_STEP);
         assert!(changed);
-        if let LayoutNode::Split { ratio, .. } = layout {
-            assert!((ratio - (1.0 / 3.0 - PANE_WIDTH_RESIZE_STEP)).abs() < 0.001);
+        if let LayoutNode::Split { second, .. } = layout {
+            if let LayoutNode::Split { ratio, .. } = *second {
+                assert!((ratio - (DEFAULT_SIDEBAR_RATIO + PANE_WIDTH_RESIZE_STEP)).abs() < 0.001);
+            } else {
+                panic!("expected nested sidebar split");
+            }
         } else {
             panic!("expected root split");
         }
@@ -2495,10 +2528,13 @@ mod tests {
     #[test]
     fn resize_focused_width_in_layout_shrinks_left_pane_with_less_shortcut() {
         let mut layout = default_layout_tree();
-        let changed = resize_focused_width_in_layout(&mut layout, 1, -PANE_WIDTH_RESIZE_STEP);
+        let changed =
+            resize_focused_width_in_layout(&mut layout, NAV_PANE_ID, -PANE_WIDTH_RESIZE_STEP);
         assert!(changed);
         if let LayoutNode::Split { ratio, .. } = layout {
-            assert!((ratio - (1.0 / 3.0 - PANE_WIDTH_RESIZE_STEP)).abs() < 0.001);
+            assert!(
+                (ratio - clamp_ratio(DEFAULT_NAV_RATIO - PANE_WIDTH_RESIZE_STEP)).abs() < 0.001
+            );
         } else {
             panic!("expected root split");
         }
@@ -2647,7 +2683,7 @@ mod tests {
                 .as_ref()
                 .map(|value| value.pane_id)
                 .expect("pane error should exist"),
-            EXPLORER_PANE_ID
+            SIDEBAR_PANE_ID
         );
         assert_eq!(
             app.pane_error
@@ -2682,7 +2718,7 @@ mod tests {
                 .as_ref()
                 .map(|value| value.pane_id)
                 .expect("pane error should exist"),
-            EXPLORER_PANE_ID
+            SIDEBAR_PANE_ID
         );
         assert_eq!(
             app.pane_error
@@ -2857,7 +2893,7 @@ mod tests {
                 MAX_EXPLORER_ITEMS,
                 &BTreeSet::new(),
                 0,
-                7,
+                22,
                 1
             ),
             None
@@ -2870,7 +2906,7 @@ mod tests {
                 MAX_EXPLORER_ITEMS,
                 &BTreeSet::new(),
                 0,
-                7,
+                22,
                 2
             ),
             Some(0)
@@ -2930,9 +2966,9 @@ mod tests {
         );
         let mut next_id = 1;
         self_heal_state_for_default_layout(&mut state, &mut next_id);
-        assert_eq!(state.focused, 1);
-        assert_eq!(state.next_pane_id, 4);
-        assert_eq!(next_id, 4);
+        assert_eq!(state.focused, SIDEBAR_PANE_ID);
+        assert_eq!(state.next_pane_id, 5);
+        assert_eq!(next_id, 5);
     }
 
     #[test]
@@ -2959,22 +2995,23 @@ mod tests {
             explorer_new_prefix_pending: false,
             explorer_create_mode: None,
             explorer_create_name: String::new(),
-            sidebar_view: crate::search::SidebarView::Explorer,
-            search_state: crate::search::SearchState::default(),
+            nav_selected_view: crate::extensions::search::SidebarView::Explorer,
+            sidebar_view: crate::extensions::search::SidebarView::Explorer,
+            search_state: crate::extensions::search::SearchState::default(),
             pane_error: None,
             drag_split_index: None,
             extension_manager: crate::extensions::ExtensionManager::new(),
         };
-        app.state.focused = 1;
+        app.state.focused = NAV_PANE_ID;
 
-        // Click right side to focus pane 2
+        // Click main editor area to focus pane 3
         app.handle_mouse_event(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: 75,
             row: 10,
             modifiers: KeyModifiers::NONE,
         });
-        assert_eq!(app.state.focused, 2);
+        assert_eq!(app.state.focused, EXPLORER_OPEN_TARGET_PANE_ID);
     }
 
     #[test]
@@ -3001,42 +3038,43 @@ mod tests {
             explorer_new_prefix_pending: false,
             explorer_create_mode: None,
             explorer_create_name: String::new(),
-            sidebar_view: crate::search::SidebarView::Explorer,
-            search_state: crate::search::SearchState::default(),
+            nav_selected_view: crate::extensions::search::SidebarView::Explorer,
+            sidebar_view: crate::extensions::search::SidebarView::Explorer,
+            search_state: crate::extensions::search::SearchState::default(),
             pane_error: None,
             drag_split_index: None,
             extension_manager: crate::extensions::ExtensionManager::new(),
         };
 
-        // Down click on vertical split boundary after reserving the activity bar.
+        // Down click on the root split boundary between nav and the rest of the layout.
         app.handle_mouse_event(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
-            column: 37,
+            column: 15,
             row: 15,
             modifiers: KeyModifiers::NONE,
         });
         assert!(app.drag_split_index.is_some());
 
-        // Drag it left to 25
+        // Drag it right to widen the nav pane.
         app.handle_mouse_event(MouseEvent {
             kind: MouseEventKind::Drag(MouseButton::Left),
-            column: 25,
+            column: 20,
             row: 15,
             modifiers: KeyModifiers::NONE,
         });
 
-        // Up click to finish
+        // Up click to finish.
         app.handle_mouse_event(MouseEvent {
             kind: MouseEventKind::Up(MouseButton::Left),
-            column: 25,
+            column: 20,
             row: 15,
             modifiers: KeyModifiers::NONE,
         });
         assert!(app.drag_split_index.is_none());
 
-        // Check layout changed roughly to 25% (0.25)
+        // Check the root split ratio widened from the default nav ratio.
         if let LayoutNode::Split { ratio, .. } = app.layout {
-            assert!((ratio - 0.25).abs() < 0.05); // Approximated
+            assert!(ratio > DEFAULT_NAV_RATIO);
         } else {
             panic!("Root should be a split!");
         }
@@ -3069,8 +3107,9 @@ mod tests {
             explorer_new_prefix_pending: false,
             explorer_create_mode: None,
             explorer_create_name: String::new(),
-            sidebar_view: crate::search::SidebarView::Explorer,
-            search_state: crate::search::SearchState::default(),
+            nav_selected_view: crate::extensions::search::SidebarView::Explorer,
+            sidebar_view: crate::extensions::search::SidebarView::Explorer,
+            search_state: crate::extensions::search::SearchState::default(),
             pane_error: None,
             drag_split_index: None,
             extension_manager: crate::extensions::ExtensionManager::new(),
@@ -3091,17 +3130,21 @@ mod tests {
     }
 
     #[test]
-    fn activity_bar_click_switches_to_search_sidebar() {
+    fn nav_panel_click_switches_to_search_sidebar() {
         let mut app = create_test_app(Path::new("/"));
+        app.state.focused = NAV_PANE_ID;
         app.handle_mouse_event(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
-            column: 1,
-            row: 3,
+            column: 2,
+            row: 2,
             modifiers: KeyModifiers::NONE,
         });
 
-        assert_eq!(app.sidebar_view, crate::search::SidebarView::Search);
-        assert_eq!(app.state.focused, EXPLORER_PANE_ID);
+        assert_eq!(
+            app.sidebar_view,
+            crate::extensions::search::SidebarView::Search
+        );
+        assert_eq!(app.state.focused, SIDEBAR_PANE_ID);
     }
 
     #[test]
@@ -3109,14 +3152,34 @@ mod tests {
         let root = create_test_dir("search-sidebar-typing");
         fs::write(root.join("main.rs"), "fn app_main() {}\n").expect("fixture should exist");
         let mut app = create_test_app(&root);
-        app.sidebar_view = crate::search::SidebarView::Search;
-        app.state.focused = EXPLORER_PANE_ID;
+        app.sidebar_view = crate::extensions::search::SidebarView::Search;
+        app.nav_selected_view = crate::extensions::search::SidebarView::Search;
+        app.state.focused = SIDEBAR_PANE_ID;
 
         assert!(!app.handle_normal_key(KeyCode::Char('a'), KeyModifiers::NONE));
         assert_eq!(app.search_state.query, "a");
         assert!(!app.search_state.results.is_empty());
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn nav_panel_jk_and_enter_activate_search_sidebar() {
+        let mut app = create_test_app(Path::new("/"));
+        app.state.focused = NAV_PANE_ID;
+
+        assert!(!app.handle_normal_key(KeyCode::Char('j'), KeyModifiers::NONE));
+        assert_eq!(
+            app.nav_selected_view,
+            crate::extensions::search::SidebarView::Search
+        );
+
+        assert!(!app.handle_normal_key(KeyCode::Enter, KeyModifiers::NONE));
+        assert_eq!(
+            app.sidebar_view,
+            crate::extensions::search::SidebarView::Search
+        );
+        assert_eq!(app.state.focused, SIDEBAR_PANE_ID);
     }
 }
 

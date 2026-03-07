@@ -6,6 +6,9 @@ use std::thread;
 
 use crate::rpc::RpcMessage;
 
+#[path = "../extensions/search.rs"]
+pub mod search;
+
 pub struct ExtensionEvent {
     pub name: String,
     pub message: RpcMessage,

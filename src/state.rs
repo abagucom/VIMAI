@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::extensions::search::SidebarView;
 use crate::layout::LayoutNode;
-use crate::search::SidebarView;
 
 pub const STATUS_HEIGHT: u16 = 1;
 pub const STATE_FILE_NAME: &str = ".vimai-state.json";
@@ -31,9 +31,9 @@ pub struct PersistedState {
 impl Default for PersistedState {
     fn default() -> Self {
         Self {
-            next_pane_id: 4,
+            next_pane_id: 5,
             explorer_root: None,
-            focused: 1,
+            focused: 2,
             layout: None,
             pane_commands: std::collections::BTreeMap::new(),
             explorer_expanded: std::collections::BTreeSet::new(),
@@ -88,8 +88,8 @@ mod tests {
     #[test]
     fn default_state_has_seed_values() {
         let state = AppState::new(PersistedState::default(), Path::new("."));
-        assert_eq!(state.focused, 1);
-        assert_eq!(state.next_pane_id, 4);
+        assert_eq!(state.focused, 2);
+        assert_eq!(state.next_pane_id, 5);
     }
 
     #[test]
