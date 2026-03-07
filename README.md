@@ -82,7 +82,7 @@ tree_create_file = ["f"]
 load_state_file = true
 ```
 
-Each shortcut entry accepts one or more bindings, so you can assign both Vim-style keys and arrow keys to the same action.
+Each shortcut entry accepts one or more bindings, so you can assign both Vim-style keys and arrow keys to the same action. Bindings can be either single combos like `ctrl+\\` or multi-step chords like `ctrl+k ctrl+right`.
 
 Set `state.load_state_file = false` to start with a fresh layout on every launch and skip reading or writing `.vimai-state.json`.
 

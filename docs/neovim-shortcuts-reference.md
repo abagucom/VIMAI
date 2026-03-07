@@ -45,6 +45,7 @@ When pane command is `tree` (left pane default):
 ## Config format
 
 - Shortcut entries in `vimai.toml` accept arrays, for example `tree_down = ["j", "down"]`
+- Multi-step chords are written as space-separated combos, for example `focus_next = ["ctrl+k ctrl+right"]`
 - Nav pane bindings are configurable via `nav_up`, `nav_down`, and `nav_open`
 
 ## Mouse context menu

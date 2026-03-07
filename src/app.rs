@@ -51,9 +51,15 @@ pub const ERROR_POPUP_WIDTH: u16 = 64;
 pub const ERROR_POPUP_HEIGHT: u16 = 6;
 pub const DEFAULT_NAV_RATIO: f32 = 0.1;
 pub const DEFAULT_LEFT_SIDEBAR_RATIO: f32 = 1.0 / 3.0;
-pub const DEFAULT_NAV_WITHIN_LEFT_RATIO: f32 = 0.15;
+pub const DEFAULT_NAV_WITHIN_LEFT_RATIO: f32 = 0.2;
 pub const LEGACY_SIDEBAR_RATIO: f32 = 7.0 / 27.0;
 pub const LAYOUT_RATIO_TOLERANCE: f32 = 0.001;
+
+#[derive(Clone, Copy)]
+struct KeyComboEvent {
+    code: KeyCode,
+    modifiers: KeyModifiers,
+}
 
 pub struct App {
     pub config: crate::config::Config,
@@ -79,6 +85,7 @@ pub struct App {
     search_state: crate::extensions::search::SearchState,
     pane_error: Option<PaneError>,
     drag_split_index: Option<usize>,
+    pending_shortcut: Vec<KeyComboEvent>,
     extension_manager: crate::extensions::ExtensionManager,
 }
 
@@ -203,6 +210,7 @@ impl App {
             search_state: crate::extensions::search::SearchState::default(),
             pane_error: None,
             drag_split_index: None,
+            pending_shortcut: Vec::new(),
         })
     }
 
@@ -265,10 +273,14 @@ impl App {
     fn handle_event(&mut self, event_value: Event) -> bool {
         match event_value {
             Event::Resize(_, _) => {
+                self.pending_shortcut.clear();
                 let _ = self.resize_pty_sessions();
                 false
             }
-            Event::Mouse(mouse) => self.handle_mouse_event(mouse),
+            Event::Mouse(mouse) => {
+                self.pending_shortcut.clear();
+                self.handle_mouse_event(mouse)
+            }
             Event::Key(key) if key.kind == KeyEventKind::Press => {
                 // Broadcast to extensions
                 let _ =
@@ -284,18 +296,20 @@ impl App {
                         });
 
                 if self.pane_error.is_some() && matches!(key.code, KeyCode::Esc) {
+                    self.pending_shortcut.clear();
                     self.clear_pane_error();
                     return false;
                 }
                 if self.show_shortcuts_help {
-                    if matches!(key.code, KeyCode::Esc)
-                        || matches_shortcut_bindings(
-                            key.code,
-                            key.modifiers,
-                            &self.config.shortcuts.help,
-                        )
-                    {
+                    if matches!(key.code, KeyCode::Esc) {
+                        self.pending_shortcut.clear();
                         self.show_shortcuts_help = false;
+                        return false;
+                    }
+                    if let Some(should_quit) =
+                        self.handle_global_shortcut_key(key.code, key.modifiers)
+                    {
+                        return should_quit;
                     }
                     return false;
                 }
@@ -306,50 +320,8 @@ impl App {
     }
 
     fn handle_normal_key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
-        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.help) {
-            self.show_shortcuts_help = !self.show_shortcuts_help;
-            return false;
-        }
-        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.split_vertical) {
-            self.split_focused(SplitDirection::Vertical);
-            return false;
-        }
-        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.split_horizontal) {
-            self.split_focused(SplitDirection::Horizontal);
-            return false;
-        }
-        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.new_tab) {
-            self.add_tab_focused();
-            return false;
-        }
-        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.focus_next) {
-            self.cycle_focus();
-            return false;
-        }
-        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.focus_previous) {
-            self.cycle_focus_previous();
-            return false;
-        }
-        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.close_pane) {
-            self.close_focused_pane();
-            return false;
-        }
-        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.reset_layout) {
-            if let Err(error) = self.reset_layout() {
-                self.status_message = error.to_string();
-            }
-            return false;
-        }
-        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.resize_increase) {
-            self.resize_focused_pane_width(PANE_WIDTH_RESIZE_STEP);
-            return false;
-        }
-        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.resize_decrease) {
-            self.resize_focused_pane_width(-PANE_WIDTH_RESIZE_STEP);
-            return false;
-        }
-        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.quit) {
-            return true;
+        if let Some(should_quit) = self.handle_global_shortcut_key(code, modifiers) {
+            return should_quit;
         }
 
         if self.is_nav_panel_mode(self.state.focused) {
@@ -1078,6 +1050,7 @@ impl App {
         self.sidebar_view = crate::extensions::search::SidebarView::Explorer;
         self.search_state = crate::extensions::search::SearchState::default();
         self.pane_error = None;
+        self.pending_shortcut.clear();
 
         let mut panes = BTreeMap::new();
         for pane_id in [NAV_PANE_ID, SIDEBAR_PANE_ID, 3, 4] {
@@ -1540,6 +1513,107 @@ impl App {
             self.sidebar_view,
         )
     }
+
+    fn handle_global_shortcut_key(
+        &mut self,
+        code: KeyCode,
+        modifiers: KeyModifiers,
+    ) -> Option<bool> {
+        let key = KeyComboEvent { code, modifiers };
+
+        if !self.pending_shortcut.is_empty() {
+            let mut candidate = self.pending_shortcut.clone();
+            candidate.push(key);
+            if let Some(should_quit) = self.execute_global_shortcut(&candidate) {
+                self.pending_shortcut.clear();
+                return Some(should_quit);
+            }
+            if self.global_shortcut_has_prefix(&candidate) {
+                self.pending_shortcut = candidate;
+                return Some(false);
+            }
+            self.pending_shortcut.clear();
+        }
+
+        let sequence = [key];
+        if let Some(should_quit) = self.execute_global_shortcut(&sequence) {
+            return Some(should_quit);
+        }
+        if self.global_shortcut_has_prefix(&sequence) {
+            self.pending_shortcut = vec![key];
+            return Some(false);
+        }
+        None
+    }
+
+    fn execute_global_shortcut(&mut self, sequence: &[KeyComboEvent]) -> Option<bool> {
+        if matches_shortcut_sequence(sequence, &self.config.shortcuts.help) {
+            self.show_shortcuts_help = !self.show_shortcuts_help;
+            return Some(false);
+        }
+        if matches_shortcut_sequence(sequence, &self.config.shortcuts.split_vertical) {
+            self.split_focused(SplitDirection::Vertical);
+            return Some(false);
+        }
+        if matches_shortcut_sequence(sequence, &self.config.shortcuts.split_horizontal) {
+            self.split_focused(SplitDirection::Horizontal);
+            return Some(false);
+        }
+        if matches_shortcut_sequence(sequence, &self.config.shortcuts.new_tab) {
+            self.add_tab_focused();
+            return Some(false);
+        }
+        if matches_shortcut_sequence(sequence, &self.config.shortcuts.focus_next) {
+            self.cycle_focus();
+            return Some(false);
+        }
+        if matches_shortcut_sequence(sequence, &self.config.shortcuts.focus_previous) {
+            self.cycle_focus_previous();
+            return Some(false);
+        }
+        if matches_shortcut_sequence(sequence, &self.config.shortcuts.close_pane) {
+            self.close_focused_pane();
+            return Some(false);
+        }
+        if matches_shortcut_sequence(sequence, &self.config.shortcuts.reset_layout) {
+            if let Err(error) = self.reset_layout() {
+                self.status_message = error.to_string();
+            }
+            return Some(false);
+        }
+        if matches_shortcut_sequence(sequence, &self.config.shortcuts.resize_increase) {
+            self.resize_focused_pane_width(PANE_WIDTH_RESIZE_STEP);
+            return Some(false);
+        }
+        if matches_shortcut_sequence(sequence, &self.config.shortcuts.resize_decrease) {
+            self.resize_focused_pane_width(-PANE_WIDTH_RESIZE_STEP);
+            return Some(false);
+        }
+        if matches_shortcut_sequence(sequence, &self.config.shortcuts.quit) {
+            return Some(true);
+        }
+        None
+    }
+
+    fn global_shortcut_has_prefix(&self, sequence: &[KeyComboEvent]) -> bool {
+        let bindings = [
+            &self.config.shortcuts.help,
+            &self.config.shortcuts.split_vertical,
+            &self.config.shortcuts.split_horizontal,
+            &self.config.shortcuts.new_tab,
+            &self.config.shortcuts.focus_next,
+            &self.config.shortcuts.focus_previous,
+            &self.config.shortcuts.close_pane,
+            &self.config.shortcuts.reset_layout,
+            &self.config.shortcuts.resize_increase,
+            &self.config.shortcuts.resize_decrease,
+            &self.config.shortcuts.quit,
+        ];
+
+        bindings
+            .into_iter()
+            .any(|binding| shortcut_bindings_have_prefix(sequence, binding))
+    }
 }
 
 fn self_heal_state_for_default_layout(state: &mut AppState, next_id: &mut PaneId) {
@@ -1829,6 +1903,13 @@ fn parse_key_combo(combo: &str) -> (KeyCode, KeyModifiers) {
     (code, modifiers)
 }
 
+fn parse_shortcut_sequence(binding: &str) -> Vec<&str> {
+    binding
+        .split_whitespace()
+        .filter(|part| !part.is_empty())
+        .collect()
+}
+
 fn matches_key_combo(code: KeyCode, modifiers: KeyModifiers, combo: &str) -> bool {
     let mut actual_mods = modifiers;
     if let KeyCode::Char(c) = code {
@@ -1877,6 +1958,42 @@ fn matches_key_combo(code: KeyCode, modifiers: KeyModifiers, combo: &str) -> boo
     }
 
     false
+}
+
+fn shortcut_sequence_matches_binding(sequence: &[KeyComboEvent], binding: &str) -> bool {
+    let steps = parse_shortcut_sequence(binding);
+    sequence.len() == steps.len()
+        && sequence
+            .iter()
+            .zip(steps)
+            .all(|(event, step)| matches_key_combo(event.code, event.modifiers, step))
+}
+
+fn shortcut_sequence_prefix_matches_binding(sequence: &[KeyComboEvent], binding: &str) -> bool {
+    let steps = parse_shortcut_sequence(binding);
+    sequence.len() < steps.len()
+        && sequence
+            .iter()
+            .zip(steps)
+            .all(|(event, step)| matches_key_combo(event.code, event.modifiers, step))
+}
+
+fn matches_shortcut_sequence(
+    sequence: &[KeyComboEvent],
+    bindings: &crate::config::ShortcutBindings,
+) -> bool {
+    bindings
+        .iter()
+        .any(|binding| shortcut_sequence_matches_binding(sequence, binding))
+}
+
+fn shortcut_bindings_have_prefix(
+    sequence: &[KeyComboEvent],
+    bindings: &crate::config::ShortcutBindings,
+) -> bool {
+    bindings
+        .iter()
+        .any(|binding| shortcut_sequence_prefix_matches_binding(sequence, binding))
 }
 
 fn matches_shortcut_bindings(
@@ -2395,6 +2512,7 @@ mod tests {
             search_state: crate::extensions::search::SearchState::default(),
             pane_error: None,
             drag_split_index: None,
+            pending_shortcut: Vec::new(),
             extension_manager: crate::extensions::ExtensionManager::new(),
         };
         app.state.focused = SIDEBAR_PANE_ID;
@@ -2531,140 +2649,129 @@ mod tests {
     }
 
     #[test]
-    fn is_alt_shift_char_matches_case_insensitive() {
-        let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
-        assert!(matches_key_combo(
-            KeyCode::Char('V'),
-            modifiers,
-            "alt+shift+v"
-        ));
-        assert!(matches_key_combo(
-            KeyCode::Char('v'),
-            modifiers,
-            "alt+shift+v"
-        ));
+    fn ctrl_backslash_matches_expected_modifiers() {
+        let modifiers = KeyModifiers::CONTROL;
+        assert!(matches_key_combo(KeyCode::Char('\\'), modifiers, "ctrl+\\"));
+        assert!(!matches_key_combo(KeyCode::Char('x'), modifiers, "ctrl+\\"));
         assert!(!matches_key_combo(
-            KeyCode::Char('x'),
-            modifiers,
-            "alt+shift+v"
-        ));
-        assert!(!matches_key_combo(
-            KeyCode::Char('v'),
-            KeyModifiers::ALT,
-            "v"
+            KeyCode::Char('\\'),
+            KeyModifiers::empty(),
+            "ctrl+\\"
         ));
     }
 
     #[test]
-    fn alt_shift_help_matches_expected_keys() {
-        let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
-        assert!(matches_key_combo(
-            KeyCode::Char('M'),
-            modifiers,
-            "alt+shift+m"
-        ));
-        assert!(matches_key_combo(
-            KeyCode::Char('m'),
-            modifiers,
-            "alt+shift+m"
-        ));
-        assert!(!matches_key_combo(
-            KeyCode::Char('/'),
-            modifiers,
-            "alt+shift+m"
-        ));
+    fn ctrl_k_chord_prefix_matches_expected_keys() {
+        let shortcut = &crate::config::Config::default().shortcuts.help;
+        let prefix = [KeyComboEvent {
+            code: KeyCode::Char('k'),
+            modifiers: KeyModifiers::CONTROL,
+        }];
+
+        assert!(shortcut_bindings_have_prefix(&prefix, shortcut));
+        assert!(!matches_shortcut_sequence(&prefix, shortcut));
     }
 
     #[test]
-    fn alt_shift_resize_increase_matches_l_key_only() {
-        let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
-        assert!(matches_key_combo(
-            KeyCode::Char('L'),
-            modifiers,
-            "alt+shift+l"
-        ));
-        assert!(matches_key_combo(
-            KeyCode::Char('l'),
-            modifiers,
-            "alt+shift+l"
-        ));
-        assert!(!matches_key_combo(KeyCode::Right, modifiers, "l"));
-        assert!(!matches_key_combo(
-            KeyCode::Char('l'),
-            KeyModifiers::ALT,
-            "l"
-        ));
+    fn ctrl_k_help_chord_matches_expected_keys() {
+        let shortcut = &crate::config::Config::default().shortcuts.help;
+        let sequence = [
+            KeyComboEvent {
+                code: KeyCode::Char('k'),
+                modifiers: KeyModifiers::CONTROL,
+            },
+            KeyComboEvent {
+                code: KeyCode::Char('s'),
+                modifiers: KeyModifiers::CONTROL,
+            },
+        ];
+
+        assert!(matches_shortcut_sequence(&sequence, shortcut));
     }
 
     #[test]
-    fn alt_shift_resize_decrease_matches_h_key_only() {
-        let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
-        assert!(matches_key_combo(
-            KeyCode::Char('H'),
-            modifiers,
-            "alt+shift+h"
-        ));
-        assert!(matches_key_combo(
-            KeyCode::Char('h'),
-            modifiers,
-            "alt+shift+h"
-        ));
-        assert!(!matches_key_combo(KeyCode::Left, modifiers, "h"));
-        assert!(!matches_key_combo(
-            KeyCode::Char('h'),
-            KeyModifiers::ALT,
-            "h"
-        ));
+    fn ctrl_k_resize_chords_match_brackets_only() {
+        let shortcut = &crate::config::Config::default().shortcuts.resize_increase;
+        let matching = [
+            KeyComboEvent {
+                code: KeyCode::Char('k'),
+                modifiers: KeyModifiers::CONTROL,
+            },
+            KeyComboEvent {
+                code: KeyCode::Char(']'),
+                modifiers: KeyModifiers::CONTROL,
+            },
+        ];
+        let non_matching = [
+            KeyComboEvent {
+                code: KeyCode::Char('k'),
+                modifiers: KeyModifiers::CONTROL,
+            },
+            KeyComboEvent {
+                code: KeyCode::Right,
+                modifiers: KeyModifiers::CONTROL,
+            },
+        ];
+
+        assert!(matches_shortcut_sequence(&matching, shortcut));
+        assert!(!matches_shortcut_sequence(&non_matching, shortcut));
     }
 
     #[test]
-    fn handle_normal_key_alt_shift_focus_shortcuts_cycle_both_directions() {
+    fn handle_normal_key_ctrl_k_focus_shortcuts_cycle_both_directions() {
         let mut app = create_test_app(Path::new("/"));
-        let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
+        let modifiers = KeyModifiers::CONTROL;
 
         app.state.focused = NAV_PANE_ID;
-        assert!(!app.handle_normal_key(KeyCode::Char('n'), modifiers));
+        assert!(!app.handle_normal_key(KeyCode::Char('k'), modifiers));
+        assert!(!app.handle_normal_key(KeyCode::Right, modifiers));
         assert_eq!(app.state.focused, 2);
 
-        assert!(!app.handle_normal_key(KeyCode::Char('p'), modifiers));
+        assert!(!app.handle_normal_key(KeyCode::Char('k'), modifiers));
+        assert!(!app.handle_normal_key(KeyCode::Left, modifiers));
         assert_eq!(app.state.focused, 1);
     }
 
     #[test]
-    fn handle_normal_key_alt_shift_previous_works_during_explorer_create_mode() {
+    fn handle_normal_key_ctrl_k_previous_works_during_explorer_create_mode() {
         let mut app = create_test_app(Path::new("/"));
-        let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
+        let modifiers = KeyModifiers::CONTROL;
 
         app.state.focused = 2;
         app.explorer_create_mode = Some(ExplorerCreateMode::File);
         app.explorer_create_name = "draft.txt".to_string();
 
-        assert!(!app.handle_normal_key(KeyCode::Char('p'), modifiers));
+        assert!(!app.handle_normal_key(KeyCode::Char('k'), modifiers));
+        assert!(!app.handle_normal_key(KeyCode::Left, modifiers));
         assert_eq!(app.state.focused, 1);
         assert_eq!(app.explorer_create_mode, Some(ExplorerCreateMode::File));
     }
 
     #[test]
-    fn handle_normal_key_alt_shift_help_toggles_and_quit_returns_true() {
+    fn handle_normal_key_ctrl_k_help_toggles_and_quit_returns_true() {
         let mut app = create_test_app(Path::new("/"));
-        let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
+        let modifiers = KeyModifiers::CONTROL;
 
         assert!(!app.show_shortcuts_help);
-        assert!(!app.handle_normal_key(KeyCode::Char('m'), modifiers));
+        assert!(!app.handle_normal_key(KeyCode::Char('k'), modifiers));
+        assert!(!app.handle_normal_key(KeyCode::Char('s'), modifiers));
         assert!(app.show_shortcuts_help);
 
-        assert!(!app.handle_normal_key(KeyCode::Char('M'), modifiers));
+        assert!(!app.handle_normal_key(KeyCode::Char('k'), modifiers));
+        assert!(!app.handle_normal_key(KeyCode::Char('s'), modifiers));
         assert!(!app.show_shortcuts_help);
 
+        assert!(!app.handle_normal_key(KeyCode::Char('k'), modifiers));
         assert!(app.handle_normal_key(KeyCode::Char('q'), modifiers));
     }
 
     #[test]
-    fn handle_normal_key_alt_shift_close_removes_focused_leaf() {
+    fn handle_normal_key_ctrl_k_close_removes_focused_leaf() {
         let mut app = create_test_app(Path::new("/"));
-        let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
+        let modifiers = KeyModifiers::CONTROL;
 
         app.state.focused = EXPLORER_OPEN_TARGET_PANE_ID;
+        assert!(!app.handle_normal_key(KeyCode::Char('k'), modifiers));
         assert!(!app.handle_normal_key(KeyCode::Char('w'), modifiers));
 
         let mut ids = Vec::new();
@@ -2674,12 +2781,13 @@ mod tests {
     }
 
     #[test]
-    fn handle_normal_key_alt_shift_close_keeps_nav_pane_visible() {
+    fn handle_normal_key_ctrl_k_close_keeps_nav_pane_visible() {
         let mut app = create_test_app(Path::new("/"));
-        let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
+        let modifiers = KeyModifiers::CONTROL;
         let expected_unsupported = io::Error::from(io::ErrorKind::Unsupported).to_string();
 
         app.state.focused = NAV_PANE_ID;
+        assert!(!app.handle_normal_key(KeyCode::Char('k'), modifiers));
         assert!(!app.handle_normal_key(KeyCode::Char('w'), modifiers));
 
         let mut ids = Vec::new();
@@ -2690,12 +2798,13 @@ mod tests {
     }
 
     #[test]
-    fn handle_normal_key_alt_shift_new_tab_keeps_nav_pane_visible() {
+    fn handle_normal_key_ctrl_k_new_tab_keeps_nav_pane_visible() {
         let mut app = create_test_app(Path::new("/"));
-        let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
+        let modifiers = KeyModifiers::CONTROL;
         let expected_unsupported = io::Error::from(io::ErrorKind::Unsupported).to_string();
 
         app.state.focused = NAV_PANE_ID;
+        assert!(!app.handle_normal_key(KeyCode::Char('k'), modifiers));
         assert!(!app.handle_normal_key(KeyCode::Char('t'), modifiers));
 
         let mut ids = Vec::new();
@@ -2706,12 +2815,13 @@ mod tests {
     }
 
     #[test]
-    fn handle_normal_key_alt_shift_close_keeps_sidebar_pane_visible() {
+    fn handle_normal_key_ctrl_k_close_keeps_sidebar_pane_visible() {
         let mut app = create_test_app(Path::new("/"));
-        let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
+        let modifiers = KeyModifiers::CONTROL;
         let expected_unsupported = io::Error::from(io::ErrorKind::Unsupported).to_string();
 
         app.state.focused = SIDEBAR_PANE_ID;
+        assert!(!app.handle_normal_key(KeyCode::Char('k'), modifiers));
         assert!(!app.handle_normal_key(KeyCode::Char('w'), modifiers));
 
         let mut ids = Vec::new();
@@ -2722,9 +2832,9 @@ mod tests {
     }
 
     #[test]
-    fn handle_normal_key_alt_shift_resize_shortcuts_adjust_root_ratio() {
+    fn handle_normal_key_ctrl_k_resize_shortcuts_adjust_root_ratio() {
         let mut app = create_test_app(Path::new("/"));
-        let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
+        let modifiers = KeyModifiers::CONTROL;
         app.state.focused = EXPLORER_OPEN_TARGET_PANE_ID;
 
         let before = match app.layout {
@@ -2732,14 +2842,16 @@ mod tests {
             _ => panic!("expected root split"),
         };
 
-        assert!(!app.handle_normal_key(KeyCode::Char('l'), modifiers));
+        assert!(!app.handle_normal_key(KeyCode::Char('k'), modifiers));
+        assert!(!app.handle_normal_key(KeyCode::Char(']'), modifiers));
         let grown = match app.layout {
             LayoutNode::Split { ratio, .. } => ratio,
             _ => panic!("expected root split"),
         };
         assert!(grown < before);
 
-        assert!(!app.handle_normal_key(KeyCode::Char('h'), modifiers));
+        assert!(!app.handle_normal_key(KeyCode::Char('k'), modifiers));
+        assert!(!app.handle_normal_key(KeyCode::Char('['), modifiers));
         let restored = match app.layout {
             LayoutNode::Split { ratio, .. } => ratio,
             _ => panic!("expected root split"),
@@ -2748,17 +2860,17 @@ mod tests {
     }
 
     #[test]
-    fn handle_normal_key_alt_shift_split_shortcuts_keep_signal_when_no_pane_exists() {
+    fn handle_normal_key_vscode_split_shortcuts_keep_signal_when_no_pane_exists() {
         let mut app = create_test_app(Path::new("/"));
-        let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
         app.panes.clear();
         app.state.focused = 99;
         let expected_not_found = io::Error::from(io::ErrorKind::NotFound).to_string();
 
-        assert!(!app.handle_normal_key(KeyCode::Char('v'), modifiers));
+        assert!(!app.handle_normal_key(KeyCode::Char('\\'), KeyModifiers::CONTROL));
         assert_eq!(app.status_message, expected_not_found);
 
-        assert!(!app.handle_normal_key(KeyCode::Char('s'), modifiers));
+        assert!(!app.handle_normal_key(KeyCode::Char('k'), KeyModifiers::CONTROL));
+        assert!(!app.handle_normal_key(KeyCode::Down, KeyModifiers::CONTROL));
         assert_eq!(app.status_message, expected_not_found);
     }
 
@@ -3321,6 +3433,7 @@ mod tests {
             search_state: crate::extensions::search::SearchState::default(),
             pane_error: None,
             drag_split_index: None,
+            pending_shortcut: Vec::new(),
             extension_manager: crate::extensions::ExtensionManager::new(),
         };
         app.state.focused = NAV_PANE_ID;
@@ -3364,6 +3477,7 @@ mod tests {
             search_state: crate::extensions::search::SearchState::default(),
             pane_error: None,
             drag_split_index: None,
+            pending_shortcut: Vec::new(),
             extension_manager: crate::extensions::ExtensionManager::new(),
         };
 
@@ -3441,6 +3555,7 @@ mod tests {
             search_state: crate::extensions::search::SearchState::default(),
             pane_error: None,
             drag_split_index: None,
+            pending_shortcut: Vec::new(),
             extension_manager: crate::extensions::ExtensionManager::new(),
         };
 
