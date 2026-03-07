@@ -149,11 +149,15 @@ impl App {
         for pane_id in pane_ids.iter().copied() {
             next_id = next_id.max(pane_id.saturating_add(1));
             let default_cmd = default_command_for_pane(pane_id, &config);
-            let startup = persisted
-                .pane_commands
-                .get(&pane_id)
-                .map(|s| s.as_str())
-                .unwrap_or_else(|| default_cmd.as_str());
+            let startup = if self_managed_pane(pane_id) {
+                default_cmd.as_str()
+            } else {
+                persisted
+                    .pane_commands
+                    .get(&pane_id)
+                    .map(|s| s.as_str())
+                    .unwrap_or_else(|| default_cmd.as_str())
+            };
             let session = create_pane_session(pane_id, &shell, startup, cwd, output_tx.clone())?;
             panes.insert(pane_id, session);
         }
@@ -627,6 +631,7 @@ impl App {
     fn activate_sidebar_view(&mut self, view: crate::extensions::search::SidebarView) {
         self.nav_selected_view = view;
         self.sidebar_view = view;
+        self.restore_sidebar_mode();
         self.status_message = String::new();
         self.clear_pane_error();
     }
@@ -923,6 +928,10 @@ impl App {
 
     fn add_tab_focused(&mut self) {
         let target = self.state.focused;
+        if self.is_persistent_pane(target) {
+            self.status_message = io::Error::from(io::ErrorKind::Unsupported).to_string();
+            return;
+        }
         if !self.panes.contains_key(&target) {
             self.status_message = std::io::Error::from(std::io::ErrorKind::NotFound).to_string();
             return;
@@ -956,6 +965,10 @@ impl App {
     }
 
     fn close_pane_by_id(&mut self, target: PaneId) {
+        if self.is_persistent_pane(target) {
+            self.status_message = io::Error::from(io::ErrorKind::Unsupported).to_string();
+            return;
+        }
         let mut ids = Vec::new();
         crate::layout::collect_leaf_ids(&self.layout, &mut ids);
         if ids.len() <= 1 {
@@ -1009,6 +1022,20 @@ impl App {
         let pane_id = self.state.next_pane_id.max(1);
         self.state.next_pane_id = pane_id.saturating_add(1);
         pane_id
+    }
+
+    fn is_persistent_pane(&self, pane_id: PaneId) -> bool {
+        self_managed_pane(pane_id)
+    }
+
+    fn restore_sidebar_mode(&mut self) {
+        let Some(session) = self.panes.get_mut(&SIDEBAR_PANE_ID) else {
+            return;
+        };
+
+        if self.sidebar_view == crate::extensions::search::SidebarView::Explorer {
+            session.last_command = default_command_for_pane(SIDEBAR_PANE_ID, &self.config);
+        }
     }
 
     fn reset_layout(&mut self) -> Result<()> {
@@ -1528,6 +1555,10 @@ fn default_command_for_pane(pane_id: PaneId, config: &crate::config::Config) -> 
         4 => config.commands.pane3_right_bottom.clone(),
         _ => "".to_string(),
     }
+}
+
+fn self_managed_pane(pane_id: PaneId) -> bool {
+    pane_id == NAV_PANE_ID || pane_id == SIDEBAR_PANE_ID
 }
 
 fn contains_point(area: Rect, column: u16, row: u16) -> bool {
@@ -2445,13 +2476,61 @@ mod tests {
         let mut app = create_test_app(Path::new("/"));
         let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
 
-        app.state.focused = 2;
+        app.state.focused = EXPLORER_OPEN_TARGET_PANE_ID;
         assert!(!app.handle_normal_key(KeyCode::Char('w'), modifiers));
 
         let mut ids = Vec::new();
         collect_leaf_ids(&app.layout, &mut ids);
-        assert_eq!(ids, vec![1, 3, 4]);
+        assert_eq!(ids, vec![1, 2, 4]);
         assert_eq!(app.state.focused, 1);
+    }
+
+    #[test]
+    fn handle_normal_key_alt_shift_close_keeps_nav_pane_visible() {
+        let mut app = create_test_app(Path::new("/"));
+        let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
+        let expected_unsupported = io::Error::from(io::ErrorKind::Unsupported).to_string();
+
+        app.state.focused = NAV_PANE_ID;
+        assert!(!app.handle_normal_key(KeyCode::Char('w'), modifiers));
+
+        let mut ids = Vec::new();
+        collect_leaf_ids(&app.layout, &mut ids);
+        assert_eq!(ids, vec![1, 2, 3, 4]);
+        assert_eq!(app.status_message, expected_unsupported);
+        assert_eq!(app.state.focused, NAV_PANE_ID);
+    }
+
+    #[test]
+    fn handle_normal_key_alt_shift_new_tab_keeps_nav_pane_visible() {
+        let mut app = create_test_app(Path::new("/"));
+        let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
+        let expected_unsupported = io::Error::from(io::ErrorKind::Unsupported).to_string();
+
+        app.state.focused = NAV_PANE_ID;
+        assert!(!app.handle_normal_key(KeyCode::Char('t'), modifiers));
+
+        let mut ids = Vec::new();
+        collect_leaf_ids(&app.layout, &mut ids);
+        assert_eq!(ids, vec![1, 2, 3, 4]);
+        assert_eq!(app.status_message, expected_unsupported);
+        assert_eq!(app.state.focused, NAV_PANE_ID);
+    }
+
+    #[test]
+    fn handle_normal_key_alt_shift_close_keeps_sidebar_pane_visible() {
+        let mut app = create_test_app(Path::new("/"));
+        let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
+        let expected_unsupported = io::Error::from(io::ErrorKind::Unsupported).to_string();
+
+        app.state.focused = SIDEBAR_PANE_ID;
+        assert!(!app.handle_normal_key(KeyCode::Char('w'), modifiers));
+
+        let mut ids = Vec::new();
+        collect_leaf_ids(&app.layout, &mut ids);
+        assert_eq!(ids, vec![1, 2, 3, 4]);
+        assert_eq!(app.status_message, expected_unsupported);
+        assert_eq!(app.state.focused, SIDEBAR_PANE_ID);
     }
 
     #[test]
@@ -3180,6 +3259,25 @@ mod tests {
             crate::extensions::search::SidebarView::Search
         );
         assert_eq!(app.state.focused, SIDEBAR_PANE_ID);
+    }
+
+    #[test]
+    fn nav_panel_enter_on_explorer_restores_explorer_sidebar() {
+        let mut app = create_test_app(Path::new("/"));
+        app.sidebar_view = crate::extensions::search::SidebarView::Search;
+        app.nav_selected_view = crate::extensions::search::SidebarView::Explorer;
+        app.state.focused = NAV_PANE_ID;
+
+        assert!(!app.handle_normal_key(KeyCode::Enter, KeyModifiers::NONE));
+        assert_eq!(
+            app.sidebar_view,
+            crate::extensions::search::SidebarView::Explorer
+        );
+        assert_eq!(app.state.focused, SIDEBAR_PANE_ID);
+        assert_eq!(
+            app.nav_selected_view,
+            crate::extensions::search::SidebarView::Explorer
+        );
     }
 }
 
