@@ -34,7 +34,7 @@ Or use one command setup:
 To run the app with automatic hot-reloading on file changes:
 
 ```bash
-cargo watch -q -c -x run
+cargo watch -q -c -s 'cargo run; kill $PPID'
 ```
 
 *(Requires `cargo-watch`: run `cargo install cargo-watch` if not installed)*
