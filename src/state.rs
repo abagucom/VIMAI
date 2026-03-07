@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::layout::LayoutNode;
+use crate::search::SidebarView;
 
 pub const STATUS_HEIGHT: u16 = 1;
 pub const STATE_FILE_NAME: &str = ".vimai-state.json";
@@ -23,6 +24,8 @@ pub struct PersistedState {
     pub pane_commands: std::collections::BTreeMap<PaneId, String>,
     #[serde(default)]
     pub explorer_expanded: std::collections::BTreeSet<String>,
+    #[serde(default)]
+    pub sidebar_view: SidebarView,
 }
 
 impl Default for PersistedState {
@@ -34,6 +37,7 @@ impl Default for PersistedState {
             layout: None,
             pane_commands: std::collections::BTreeMap::new(),
             explorer_expanded: std::collections::BTreeSet::new(),
+            sidebar_view: SidebarView::Explorer,
         }
     }
 }
@@ -63,6 +67,7 @@ impl AppState {
         layout: LayoutNode,
         pane_commands: std::collections::BTreeMap<PaneId, String>,
         explorer_expanded: std::collections::BTreeSet<String>,
+        sidebar_view: SidebarView,
     ) -> PersistedState {
         PersistedState {
             next_pane_id: self.next_pane_id,
@@ -71,6 +76,7 @@ impl AppState {
             layout: Some(layout),
             pane_commands,
             explorer_expanded,
+            sidebar_view,
         }
     }
 }
@@ -101,9 +107,13 @@ mod tests {
         let mut state = AppState::new(PersistedState::default(), Path::new("."));
         state.focused = 9;
         let persisted = state.to_persisted(
-            LayoutNode::TabGroup { active: 0, panes: vec![9] },
+            LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![9],
+            },
             std::collections::BTreeMap::new(),
             std::collections::BTreeSet::new(),
+            SidebarView::Explorer,
         );
         assert_eq!(persisted.focused, 9);
         assert!(persisted.layout.is_some());

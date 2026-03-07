@@ -1,8 +1,9 @@
+mod app;
 pub mod config;
 pub mod extensions;
-pub mod rpc;
-mod app;
 mod layout;
+pub mod rpc;
+pub mod search;
 mod state;
 
 use std::env;

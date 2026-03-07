@@ -64,10 +64,8 @@ impl ExtensionManager {
             }
         });
 
-        self.extensions.insert(
-            name.to_string(),
-            ExtensionProcess { child, stdin },
-        );
+        self.extensions
+            .insert(name.to_string(), ExtensionProcess { child, stdin });
 
         Ok(())
     }

@@ -48,6 +48,7 @@ pub const PANE_WIDTH_RESIZE_STEP: f32 = 0.05;
 pub const EXPLORER_PANE_ID: PaneId = 1;
 pub const ERROR_POPUP_WIDTH: u16 = 64;
 pub const ERROR_POPUP_HEIGHT: u16 = 6;
+pub const ACTIVITY_BAR_WIDTH: u16 = 5;
 
 pub struct App {
     pub config: crate::config::Config,
@@ -68,6 +69,8 @@ pub struct App {
     explorer_new_prefix_pending: bool,
     explorer_create_mode: Option<ExplorerCreateMode>,
     explorer_create_name: String,
+    sidebar_view: crate::search::SidebarView,
+    search_state: crate::search::SearchState,
     pane_error: Option<PaneError>,
     drag_split_index: Option<usize>,
     extension_manager: crate::extensions::ExtensionManager,
@@ -182,10 +185,10 @@ impl App {
             explorer_new_prefix_pending: false,
             explorer_create_mode: None,
             explorer_create_name: String::new(),
+            sidebar_view: persisted.sidebar_view,
+            search_state: crate::search::SearchState::default(),
             pane_error: None,
             drag_split_index: None,
-
-
         })
     }
 
@@ -212,7 +215,8 @@ impl App {
             for session in self.panes.values_mut() {
                 if let Some(pid) = session.child.process_id() {
                     if let Some(cmd) = get_foreground_command(pid) {
-                        if !cmd.starts_with("bash") && !cmd.starts_with("-bash") && !cmd.is_empty() {
+                        if !cmd.starts_with("bash") && !cmd.starts_with("-bash") && !cmd.is_empty()
+                        {
                             session.last_command = cmd;
                         }
                     }
@@ -249,15 +253,17 @@ impl App {
             Event::Mouse(mouse) => self.handle_mouse_event(mouse),
             Event::Key(key) if key.kind == KeyEventKind::Press => {
                 // Broadcast to extensions
-                let _ = self.extension_manager.broadcast_notification(&crate::rpc::RpcNotification {
-                    jsonrpc: "2.0".to_string(),
-                    method: "on_key_press".to_string(),
-                    params: Some(serde_json::json!({
-                        "code": format!("{:?}", key.code),
-                        "modifiers": format!("{:?}", key.modifiers),
-                        "focused_pane_id": self.state.focused,
-                    })),
-                });
+                let _ =
+                    self.extension_manager
+                        .broadcast_notification(&crate::rpc::RpcNotification {
+                            jsonrpc: "2.0".to_string(),
+                            method: "on_key_press".to_string(),
+                            params: Some(serde_json::json!({
+                                "code": format!("{:?}", key.code),
+                                "modifiers": format!("{:?}", key.modifiers),
+                                "focused_pane_id": self.state.focused,
+                            })),
+                        });
 
                 if self.pane_error.is_some() && matches!(key.code, KeyCode::Esc) {
                     self.clear_pane_error();
@@ -265,11 +271,7 @@ impl App {
                 }
                 if self.show_shortcuts_help {
                     if matches!(key.code, KeyCode::Esc)
-                        || matches_key_combo(
-                            key.code,
-                            key.modifiers,
-                            &self.config.shortcuts.help,
-                        )
+                        || matches_key_combo(key.code, key.modifiers, &self.config.shortcuts.help)
                     {
                         self.show_shortcuts_help = false;
                     }
@@ -327,11 +329,14 @@ impl App {
         if matches_key_combo(code, modifiers, &self.config.shortcuts.quit) {
             return true;
         }
-        
 
-        if self.is_tree_explorer_mode(self.state.focused)
-            && self.handle_tree_explorer_key(code, modifiers)
-        {
+        if self.is_search_sidebar_mode(self.state.focused) {
+            self.handle_search_key(code, modifiers);
+            return false;
+        }
+
+        if self.is_tree_explorer_mode(self.state.focused) {
+            self.handle_tree_explorer_key(code, modifiers);
             return false;
         }
 
@@ -384,11 +389,20 @@ impl App {
     fn handle_mouse_event(&mut self, mouse: MouseEvent) -> bool {
         match mouse.kind {
             MouseEventKind::Down(MouseButton::Left) => {
+                if let Some(view) =
+                    activity_bar_selection_at_position(self.last_area, mouse.column, mouse.row)
+                {
+                    self.activate_sidebar_view(view);
+                    return false;
+                }
                 self.focus_pane_at_position(mouse.column, mouse.row);
                 self.drag_split_index = self.find_split_boundary_index(mouse.column, mouse.row);
-                if self.drag_split_index.is_none() && self.is_tree_explorer_mode(self.state.focused)
-                {
-                    self.open_explorer_item_at_position(mouse.column, mouse.row);
+                if self.drag_split_index.is_none() {
+                    if self.is_search_sidebar_mode(self.state.focused) {
+                        self.open_search_result_at_position(mouse.column, mouse.row);
+                    } else if self.is_tree_explorer_mode(self.state.focused) {
+                        self.open_explorer_item_at_position(mouse.column, mouse.row);
+                    }
                 }
                 false
             }
@@ -419,7 +433,11 @@ impl App {
             return None;
         }
         let mut boundaries = Vec::new();
-        collect_split_boundaries(&self.layout, content_area(self.last_area), &mut boundaries);
+        collect_split_boundaries(
+            &self.layout,
+            workspace_content_area(self.last_area),
+            &mut boundaries,
+        );
         boundaries
             .into_iter()
             .find(|boundary| contains_point(boundary.area, column, row))
@@ -431,7 +449,11 @@ impl App {
             return;
         }
         let mut boundaries = Vec::new();
-        collect_split_boundaries(&self.layout, content_area(self.last_area), &mut boundaries);
+        collect_split_boundaries(
+            &self.layout,
+            workspace_content_area(self.last_area),
+            &mut boundaries,
+        );
         let Some(boundary) = boundaries
             .into_iter()
             .find(|value| value.index == split_index)
@@ -457,6 +479,9 @@ impl App {
     }
 
     fn is_tree_explorer_mode(&self, pane_id: PaneId) -> bool {
+        if self.sidebar_view != crate::search::SidebarView::Explorer {
+            return false;
+        }
         if pane_id != 1 {
             return false;
         }
@@ -464,6 +489,10 @@ impl App {
             return false;
         };
         session.last_command.trim().starts_with("tree")
+    }
+
+    fn is_search_sidebar_mode(&self, pane_id: PaneId) -> bool {
+        pane_id == EXPLORER_PANE_ID && self.sidebar_view == crate::search::SidebarView::Search
     }
 
     fn handle_tree_explorer_key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
@@ -508,7 +537,11 @@ impl App {
             return false;
         }
 
-        if matches_key_combo(code, modifiers, &self.config.shortcuts.tree_create_dir_prefix) {
+        if matches_key_combo(
+            code,
+            modifiers,
+            &self.config.shortcuts.tree_create_dir_prefix,
+        ) {
             self.explorer_new_prefix_pending = true;
             self.status_message = String::new();
             return false;
@@ -530,6 +563,93 @@ impl App {
             return false;
         }
         false
+    }
+
+    fn handle_search_key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
+        match code {
+            KeyCode::Esc => {
+                if self.search_state.query.trim().is_empty() {
+                    self.activate_sidebar_view(crate::search::SidebarView::Explorer);
+                } else {
+                    self.search_state.query.clear();
+                    self.search_state.clear_results();
+                    self.status_message = String::new();
+                }
+            }
+            KeyCode::Enter => self.open_selected_search_result(),
+            KeyCode::Up => self.move_search_selection(-1),
+            KeyCode::Down => self.move_search_selection(1),
+            KeyCode::Char('k') if modifiers.is_empty() => self.move_search_selection(-1),
+            KeyCode::Char('j') if modifiers.is_empty() => self.move_search_selection(1),
+            KeyCode::Backspace => {
+                self.search_state.query.pop();
+                self.refresh_search_results();
+            }
+            KeyCode::Char(value) if is_plain_text_input(modifiers) && !value.is_control() => {
+                self.search_state.query.push(value);
+                self.refresh_search_results();
+            }
+            _ => {}
+        }
+        false
+    }
+
+    fn activate_sidebar_view(&mut self, view: crate::search::SidebarView) {
+        self.sidebar_view = view;
+        self.state.focused = EXPLORER_PANE_ID;
+        crate::layout::activate_tab(&mut self.layout, self.state.focused);
+        self.status_message = String::new();
+        self.clear_pane_error();
+    }
+
+    fn refresh_search_results(&mut self) {
+        crate::search::refresh_search(&self.cwd, &mut self.search_state);
+        if self.search_state.query.trim().is_empty() {
+            self.status_message = String::new();
+            return;
+        }
+
+        self.status_message = format!(
+            "search: {} result(s) for '{}'",
+            self.search_state.results.len(),
+            self.search_state.query.trim()
+        );
+    }
+
+    fn move_search_selection(&mut self, delta: isize) {
+        if self.search_state.results.is_empty() {
+            self.search_state.selected = 0;
+            return;
+        }
+        let max_index = self.search_state.results.len().saturating_sub(1) as isize;
+        self.search_state.selected =
+            (self.search_state.selected as isize + delta).clamp(0, max_index) as usize;
+    }
+
+    fn open_selected_search_result(&mut self) {
+        if self.search_state.results.is_empty() {
+            self.status_message = io::Error::from(io::ErrorKind::NotFound).to_string();
+            return;
+        }
+
+        let selected = self
+            .search_state
+            .selected
+            .min(self.search_state.results.len().saturating_sub(1));
+        let result = &self.search_state.results[selected];
+        let open_command = build_nvim_open_command_at_line(&result.path, result.line_number);
+        if let Some(session) = self.panes.get_mut(&EXPLORER_OPEN_TARGET_PANE_ID) {
+            if let Err(error) = write_line_to_pane(session, &open_command) {
+                self.status_message = error.to_string();
+                return;
+            }
+            self.state.focused = EXPLORER_OPEN_TARGET_PANE_ID;
+            crate::layout::activate_tab(&mut self.layout, self.state.focused);
+            self.status_message = format!("opened {}:{}", result.relative_path, result.line_number);
+            return;
+        }
+
+        self.status_message = io::Error::from(io::ErrorKind::NotFound).to_string();
     }
 
     fn start_explorer_create(&mut self, mode: ExplorerCreateMode) {
@@ -717,6 +837,21 @@ impl App {
         self.open_selected_explorer_item();
     }
 
+    fn open_search_result_at_position(&mut self, column: u16, row: u16) {
+        let Some(selection) = search_selection_at_position(
+            &self.layout,
+            self.last_area,
+            self.search_state.scroll,
+            self.search_state.results.len(),
+            column,
+            row,
+        ) else {
+            return;
+        };
+        self.search_state.selected = selection;
+        self.open_selected_search_result();
+    }
+
     fn split_focused(&mut self, direction: SplitDirection) {
         let target = self.state.focused;
         if !self.panes.contains_key(&target) {
@@ -747,7 +882,6 @@ impl App {
             }
         }
     }
-
 
     fn add_tab_focused(&mut self) {
         let target = self.state.focused;
@@ -857,6 +991,8 @@ impl App {
         self.explorer_new_prefix_pending = false;
         self.explorer_create_mode = None;
         self.explorer_create_name.clear();
+        self.sidebar_view = crate::search::SidebarView::Explorer;
+        self.search_state = crate::search::SearchState::default();
         self.pane_error = None;
 
         let mut panes = BTreeMap::new();
@@ -941,15 +1077,17 @@ impl App {
                 let stripped = strip_ansi_escapes::strip(&output.bytes);
                 let text = String::from_utf8_lossy(&stripped).to_string();
                 append_output(&mut session.lines, &mut session.partial_line, &text);
-                
-                let _ = self.extension_manager.broadcast_notification(&crate::rpc::RpcNotification {
-                    jsonrpc: "2.0".to_string(),
-                    method: "on_pane_output".to_string(),
-                    params: Some(serde_json::json!({
-                        "pane_id": output.pane_id,
-                        "text": text,
-                    })),
-                });
+
+                let _ =
+                    self.extension_manager
+                        .broadcast_notification(&crate::rpc::RpcNotification {
+                            jsonrpc: "2.0".to_string(),
+                            method: "on_pane_output".to_string(),
+                            params: Some(serde_json::json!({
+                                "pane_id": output.pane_id,
+                                "text": text,
+                            })),
+                        });
             }
         }
     }
@@ -974,7 +1112,9 @@ impl App {
                         }
                     } else if notif.method == "vimai.pane.split" {
                         if let Some(params) = notif.params {
-                            if let Some(direction) = params.get("direction").and_then(|v| v.as_str()) {
+                            if let Some(direction) =
+                                params.get("direction").and_then(|v| v.as_str())
+                            {
                                 let dir = if direction == "horizontal" {
                                     crate::layout::SplitDirection::Horizontal
                                 } else {
@@ -1009,7 +1149,11 @@ impl App {
             return Ok(());
         }
         let mut rects = Vec::new();
-        compute_layout_rects(&self.layout, content_area(self.last_area), &mut rects);
+        compute_layout_rects(
+            &self.layout,
+            workspace_content_area(self.last_area),
+            &mut rects,
+        );
         for (pane_id, rect) in rects {
             if let Some(session) = self.panes.get_mut(&pane_id) {
                 resize_session_to_rect(session, rect)?;
@@ -1020,9 +1164,11 @@ impl App {
 
     fn render(&mut self, frame: &mut Frame<'_>) {
         self.last_area = frame.area();
-        let content = content_area(frame.area());
+        let content = workspace_content_area(frame.area());
         let mut rects = Vec::new();
         compute_layout_rects(&self.layout, content, &mut rects);
+
+        self.render_activity_bar(frame);
 
         for &(pane_id, rect) in &rects {
             if self.is_tree_explorer_mode(pane_id) {
@@ -1046,6 +1192,25 @@ impl App {
                 {
                     self.explorer_scroll =
                         target_line.saturating_sub(inner_height.saturating_sub(scrolloff + 1));
+                }
+            } else if self.is_search_sidebar_mode(pane_id) {
+                let inner_height =
+                    Block::default().borders(Borders::ALL).inner(rect).height as usize;
+                if self.search_state.results.is_empty() {
+                    self.search_state.scroll = 0;
+                } else {
+                    let target_line =
+                        self.search_state.selected + crate::search::SEARCH_HEADER_LINES;
+                    let scrolloff = 1;
+                    if target_line < self.search_state.scroll + scrolloff {
+                        self.search_state.scroll = target_line.saturating_sub(scrolloff);
+                    } else if inner_height > 0
+                        && target_line
+                            >= self.search_state.scroll + inner_height.saturating_sub(scrolloff)
+                    {
+                        self.search_state.scroll =
+                            target_line.saturating_sub(inner_height.saturating_sub(scrolloff + 1));
+                    }
                 }
             }
         }
@@ -1080,7 +1245,9 @@ impl App {
             for &t_id in tab_group {
                 let is_active = t_id == pane_id;
                 let active_marker = if is_active { "*" } else { "" };
-                let cmd_preview = if let Some(s) = self.panes.get(&t_id) {
+                let cmd_preview = if self.is_search_sidebar_mode(t_id) {
+                    "srch".to_string()
+                } else if let Some(s) = self.panes.get(&t_id) {
                     command_preview(&s.last_command)
                 } else {
                     "idle".to_string()
@@ -1088,7 +1255,16 @@ impl App {
                 pane_title.push_str(&format!("[ P{}{}{} ] ", t_id, active_marker, cmd_preview));
             }
         }
-        let pane_title = format!("{} | cmd:{}", pane_title.trim_end(), session.last_command);
+        let pane_command = if self.is_search_sidebar_mode(pane_id) {
+            if self.search_state.query.trim().is_empty() {
+                "search".to_string()
+            } else {
+                format!("search {}", self.search_state.query.trim())
+            }
+        } else {
+            session.last_command.clone()
+        };
+        let pane_title = format!("{} | cmd:{}", pane_title.trim_end(), pane_command);
 
         let block = Block::default()
             .title(pane_title)
@@ -1097,7 +1273,9 @@ impl App {
         let inner = block.inner(area);
         frame.render_widget(block, area);
 
-        let lines = if self.is_tree_explorer_mode(pane_id) {
+        let lines = if self.is_search_sidebar_mode(pane_id) {
+            crate::search::build_search_lines(&self.search_state)
+        } else if self.is_tree_explorer_mode(pane_id) {
             let mut explorer_lines = build_explorer_lines(
                 &self.state.explorer_root,
                 MAX_EXPLORER_ITEMS,
@@ -1122,12 +1300,41 @@ impl App {
                 .collect::<Vec<String>>()
         };
         let mut body = Paragraph::new(lines.join("\n"));
-        if self.is_tree_explorer_mode(pane_id) {
+        if self.is_search_sidebar_mode(pane_id) {
+            body = body.scroll((self.search_state.scroll as u16, 0));
+        } else if self.is_tree_explorer_mode(pane_id) {
             body = body.scroll((self.explorer_scroll as u16, 0));
         } else {
             body = body.wrap(Wrap { trim: false });
         }
         frame.render_widget(body, inner);
+    }
+
+    fn render_activity_bar(&self, frame: &mut Frame<'_>) {
+        let area = activity_bar_area(frame.area());
+        let block = Block::default()
+            .title("Nav")
+            .borders(Borders::ALL)
+            .border_style(Style::default().fg(Color::DarkGray));
+        let inner = block.inner(area);
+        frame.render_widget(block, area);
+
+        let explorer_marker = if self.sidebar_view == crate::search::SidebarView::Explorer {
+            ">"
+        } else {
+            " "
+        };
+        let search_marker = if self.sidebar_view == crate::search::SidebarView::Search {
+            ">"
+        } else {
+            " "
+        };
+        let lines = vec![
+            format!("{explorer_marker} E"),
+            String::new(),
+            format!("{search_marker} S"),
+        ];
+        frame.render_widget(Paragraph::new(lines.join("\n")), inner);
     }
 
     fn render_status(&self, frame: &mut Frame<'_>) {
@@ -1158,8 +1365,12 @@ impl App {
             shortcuts.quit
         );
         let text = format!(
-            "{} | focused:P{} {} | {}",
-            controls, self.state.focused, focused_command, self.status_message
+            "{} | sidebar:{} | focused:P{} {} | {}",
+            controls,
+            sidebar_view_label(self.sidebar_view),
+            self.state.focused,
+            focused_command,
+            self.status_message
         );
         let widget = Paragraph::new(text).style(Style::default().fg(Color::Black).bg(Color::White));
         frame.render_widget(widget, status);
@@ -1185,8 +1396,14 @@ impl App {
             format!("{} : focus previous pane", shortcuts.focus_previous),
             format!("{} : close focused pane", shortcuts.close_pane),
             format!("{} : reset layout", shortcuts.reset_layout),
-            format!("{} : increase focused pane width", shortcuts.resize_increase),
-            format!("{} : decrease focused pane width", shortcuts.resize_decrease),
+            format!(
+                "{} : increase focused pane width",
+                shortcuts.resize_increase
+            ),
+            format!(
+                "{} : decrease focused pane width",
+                shortcuts.resize_decrease
+            ),
             format!("{} : toggle this help", shortcuts.help),
             format!("{} : quit app", shortcuts.quit),
             "Tree pane: j/k move selection up/down".to_string(),
@@ -1194,6 +1411,8 @@ impl App {
             "Tree pane: Enter/click toggles folder or opens file in P2".to_string(),
             "Tree pane: n then d new directory, n then f new file".to_string(),
             "Tree pane: Backspace deletes char during creation".to_string(),
+            "Activity bar: click E for explorer, S for search".to_string(),
+            "Search: type to search, j/k or arrows move, Enter opens in P2".to_string(),
             "Mouse: drag split to resize, click to focus".to_string(),
             "Mouse: native terminal selection/context menu".to_string(),
             "Reference: docs/neovim-shortcuts-reference.md".to_string(),
@@ -1207,7 +1426,7 @@ impl App {
         };
         let content = content_area(frame.area());
         let mut rects = Vec::new();
-        compute_layout_rects(&self.layout, content, &mut rects);
+        compute_layout_rects(&self.layout, workspace_content_area(content), &mut rects);
         let Some((_, pane_area)) = rects
             .into_iter()
             .find(|(pane_id, _)| *pane_id == pane_error.pane_id)
@@ -1241,8 +1460,12 @@ impl App {
             .iter()
             .map(|p| p.to_string_lossy().to_string())
             .collect();
-        self.state
-            .to_persisted(self.layout.clone(), pane_commands, explorer_expanded)
+        self.state.to_persisted(
+            self.layout.clone(),
+            pane_commands,
+            explorer_expanded,
+            self.sidebar_view,
+        )
     }
 }
 
@@ -1256,12 +1479,21 @@ fn default_layout_tree() -> LayoutNode {
     LayoutNode::Split {
         direction: SplitDirection::Vertical,
         ratio: 1.0 / 3.0,
-        first: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![1] }),
+        first: Box::new(LayoutNode::TabGroup {
+            active: 0,
+            panes: vec![1],
+        }),
         second: Box::new(LayoutNode::Split {
             direction: SplitDirection::Horizontal,
             ratio: 2.0 / 3.0,
-            first: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![2] }),
-            second: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![3] }),
+            first: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![2],
+            }),
+            second: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![3],
+            }),
         }),
     }
 }
@@ -1282,13 +1514,34 @@ fn contains_point(area: Rect, column: u16, row: u16) -> bool {
 }
 
 fn pane_id_at_position(layout: &LayoutNode, area: Rect, column: u16, row: u16) -> Option<PaneId> {
-    let content = content_area(area);
+    let content = workspace_content_area(area);
     let mut rects = Vec::new();
     compute_layout_rects(layout, content, &mut rects);
     rects
         .into_iter()
         .find(|(_, rect)| contains_point(*rect, column, row))
         .map(|(pane_id, _)| pane_id)
+}
+
+fn workspace_content_area(area: Rect) -> Rect {
+    let content = content_area(area);
+    let bar_width = ACTIVITY_BAR_WIDTH.min(content.width);
+    Rect::new(
+        content.x.saturating_add(bar_width),
+        content.y,
+        content.width.saturating_sub(bar_width),
+        content.height,
+    )
+}
+
+fn activity_bar_area(area: Rect) -> Rect {
+    let content = content_area(area);
+    Rect::new(
+        content.x,
+        content.y,
+        ACTIVITY_BAR_WIDTH.min(content.width),
+        content.height,
+    )
 }
 
 fn content_area(area: Rect) -> Rect {
@@ -1315,6 +1568,32 @@ fn centered_rect_within(width: u16, height: u16, area: Rect) -> Rect {
     let x = area.x + area.width.saturating_sub(popup_width) / 2;
     let y = area.y + area.height.saturating_sub(popup_height) / 2;
     Rect::new(x, y, popup_width, popup_height)
+}
+
+fn activity_bar_selection_at_position(
+    area: Rect,
+    column: u16,
+    row: u16,
+) -> Option<crate::search::SidebarView> {
+    let inner = Block::default()
+        .borders(Borders::ALL)
+        .inner(activity_bar_area(area));
+    if !contains_point(inner, column, row) {
+        return None;
+    }
+
+    match row.saturating_sub(inner.y) {
+        0 => Some(crate::search::SidebarView::Explorer),
+        2 => Some(crate::search::SidebarView::Search),
+        _ => None,
+    }
+}
+
+fn sidebar_view_label(view: crate::search::SidebarView) -> &'static str {
+    match view {
+        crate::search::SidebarView::Explorer => "explorer",
+        crate::search::SidebarView::Search => "search",
+    }
 }
 
 fn command_preview(command: &str) -> String {
@@ -1366,10 +1645,10 @@ fn matches_key_combo(code: KeyCode, modifiers: KeyModifiers, combo: &str) -> boo
     }
 
     let (target_code, target_mods) = parse_key_combo(combo);
-    
+
     let mut normalized_code = code;
     let mut normalized_target = target_code;
-    
+
     if let KeyCode::Char(c) = code {
         normalized_code = KeyCode::Char(c.to_ascii_lowercase());
     }
@@ -1377,29 +1656,39 @@ fn matches_key_combo(code: KeyCode, modifiers: KeyModifiers, combo: &str) -> boo
         normalized_target = KeyCode::Char(c.to_ascii_lowercase());
     }
 
-    if normalized_code == KeyCode::Char('/') && actual_mods.contains(KeyModifiers::SHIFT) && normalized_target == KeyCode::Char('?') {
+    if normalized_code == KeyCode::Char('/')
+        && actual_mods.contains(KeyModifiers::SHIFT)
+        && normalized_target == KeyCode::Char('?')
+    {
         normalized_code = KeyCode::Char('?');
     }
-    if normalized_code == KeyCode::Char('{') && actual_mods.contains(KeyModifiers::SHIFT) && normalized_target == KeyCode::Char('[') {
+    if normalized_code == KeyCode::Char('{')
+        && actual_mods.contains(KeyModifiers::SHIFT)
+        && normalized_target == KeyCode::Char('[')
+    {
         normalized_code = KeyCode::Char('[');
     }
-    if normalized_code == KeyCode::Char('}') && actual_mods.contains(KeyModifiers::SHIFT) && normalized_target == KeyCode::Char(']') {
+    if normalized_code == KeyCode::Char('}')
+        && actual_mods.contains(KeyModifiers::SHIFT)
+        && normalized_target == KeyCode::Char(']')
+    {
         normalized_code = KeyCode::Char(']');
     }
-    
+
     let is_match = normalized_code == normalized_target;
-    
+
     if is_match {
         return actual_mods == target_mods;
     }
-    
+
     false
 }
 
 fn layout_contains_pane(node: &LayoutNode, pane_id: PaneId) -> bool {
     match node {
         LayoutNode::TabGroup {
-            panes: current_panes, active: _,
+            panes: current_panes,
+            active: _,
         } => current_panes.contains(&pane_id),
         LayoutNode::Split { first, second, .. } => {
             layout_contains_pane(first, pane_id) || layout_contains_pane(second, pane_id)
@@ -1558,7 +1847,7 @@ fn explorer_selection_at_position(
     column: u16,
     row: u16,
 ) -> Option<usize> {
-    let content = content_area(area);
+    let content = workspace_content_area(area);
     let mut rects = Vec::new();
     compute_layout_rects(layout, content, &mut rects);
     let pane_rect = rects
@@ -1586,6 +1875,31 @@ fn explorer_selection_at_position(
         return None;
     }
     Some(selected)
+}
+
+fn search_selection_at_position(
+    layout: &LayoutNode,
+    area: Rect,
+    scroll: usize,
+    result_count: usize,
+    column: u16,
+    row: u16,
+) -> Option<usize> {
+    let content = workspace_content_area(area);
+    let mut rects = Vec::new();
+    compute_layout_rects(layout, content, &mut rects);
+    let pane_rect = rects
+        .into_iter()
+        .find(|(pane_id, _)| *pane_id == EXPLORER_PANE_ID)
+        .map(|(_, rect)| rect)?;
+    let inner = Block::default().borders(Borders::ALL).inner(pane_rect);
+    if !contains_point(inner, column, row) {
+        return None;
+    }
+
+    let visual_line_index = row.saturating_sub(inner.y) as usize;
+    let line_index = visual_line_index + scroll;
+    crate::search::search_selection_from_line(line_index, result_count)
 }
 
 fn explorer_parent_directory(path: &Path) -> Option<PathBuf> {
@@ -1650,6 +1964,11 @@ fn shell_quote(value: &str) -> String {
 fn build_nvim_open_command(path: &Path) -> String {
     let quoted_path = shell_quote(path.to_string_lossy().as_ref());
     format!("nvim -p {quoted_path}")
+}
+
+fn build_nvim_open_command_at_line(path: &Path, line_number: usize) -> String {
+    let quoted_path = shell_quote(path.to_string_lossy().as_ref());
+    format!("nvim +{line_number} -p {quoted_path}")
 }
 
 fn resolve_shell() -> String {
@@ -1848,6 +2167,8 @@ mod tests {
             explorer_new_prefix_pending: false,
             explorer_create_mode: None,
             explorer_create_name: String::new(),
+            sidebar_view: crate::search::SidebarView::Explorer,
+            search_state: crate::search::SearchState::default(),
             pane_error: None,
             drag_split_index: None,
             extension_manager: crate::extensions::ExtensionManager::new(),
@@ -1888,9 +2209,18 @@ mod tests {
     #[test]
     fn default_command_for_pane_maps_startup_commands() {
         let config = crate::config::Config::default();
-        assert_eq!(default_command_for_pane(1, &config), config.commands.pane1_left);
-        assert_eq!(default_command_for_pane(2, &config), config.commands.pane2_right_top);
-        assert_eq!(default_command_for_pane(3, &config), config.commands.pane3_right_bottom);
+        assert_eq!(
+            default_command_for_pane(1, &config),
+            config.commands.pane1_left
+        );
+        assert_eq!(
+            default_command_for_pane(2, &config),
+            config.commands.pane2_right_top
+        );
+        assert_eq!(
+            default_command_for_pane(3, &config),
+            config.commands.pane3_right_bottom
+        );
         assert_eq!(default_command_for_pane(99, &config), "");
     }
 
@@ -1933,6 +2263,12 @@ mod tests {
     }
 
     #[test]
+    fn workspace_content_area_reserves_activity_bar_width() {
+        let area = Rect::new(0, 0, 100, 20);
+        assert_eq!(workspace_content_area(area), Rect::new(5, 0, 95, 19));
+    }
+
+    #[test]
     fn content_area_reserves_status_line() {
         let area = Rect::new(0, 0, 100, 20);
         let content = content_area(area);
@@ -1951,9 +2287,21 @@ mod tests {
     #[test]
     fn is_alt_shift_char_matches_case_insensitive() {
         let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
-        assert!(matches_key_combo(KeyCode::Char('V'), modifiers, "alt+shift+v"));
-        assert!(matches_key_combo(KeyCode::Char('v'), modifiers, "alt+shift+v"));
-        assert!(!matches_key_combo(KeyCode::Char('x'), modifiers, "alt+shift+v"));
+        assert!(matches_key_combo(
+            KeyCode::Char('V'),
+            modifiers,
+            "alt+shift+v"
+        ));
+        assert!(matches_key_combo(
+            KeyCode::Char('v'),
+            modifiers,
+            "alt+shift+v"
+        ));
+        assert!(!matches_key_combo(
+            KeyCode::Char('x'),
+            modifiers,
+            "alt+shift+v"
+        ));
         assert!(!matches_key_combo(
             KeyCode::Char('v'),
             KeyModifiers::ALT,
@@ -1964,16 +2312,36 @@ mod tests {
     #[test]
     fn alt_shift_help_matches_expected_keys() {
         let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
-        assert!(matches_key_combo(KeyCode::Char('M'), modifiers, "alt+shift+m"));
-        assert!(matches_key_combo(KeyCode::Char('m'), modifiers, "alt+shift+m"));
-        assert!(!matches_key_combo(KeyCode::Char('/'), modifiers, "alt+shift+m"));
+        assert!(matches_key_combo(
+            KeyCode::Char('M'),
+            modifiers,
+            "alt+shift+m"
+        ));
+        assert!(matches_key_combo(
+            KeyCode::Char('m'),
+            modifiers,
+            "alt+shift+m"
+        ));
+        assert!(!matches_key_combo(
+            KeyCode::Char('/'),
+            modifiers,
+            "alt+shift+m"
+        ));
     }
 
     #[test]
     fn alt_shift_resize_increase_matches_l_key_only() {
         let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
-        assert!(matches_key_combo(KeyCode::Char('L'), modifiers, "alt+shift+l"));
-        assert!(matches_key_combo(KeyCode::Char('l'), modifiers, "alt+shift+l"));
+        assert!(matches_key_combo(
+            KeyCode::Char('L'),
+            modifiers,
+            "alt+shift+l"
+        ));
+        assert!(matches_key_combo(
+            KeyCode::Char('l'),
+            modifiers,
+            "alt+shift+l"
+        ));
         assert!(!matches_key_combo(KeyCode::Right, modifiers, "l"));
         assert!(!matches_key_combo(
             KeyCode::Char('l'),
@@ -1985,8 +2353,16 @@ mod tests {
     #[test]
     fn alt_shift_resize_decrease_matches_h_key_only() {
         let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
-        assert!(matches_key_combo(KeyCode::Char('H'), modifiers, "alt+shift+h"));
-        assert!(matches_key_combo(KeyCode::Char('h'), modifiers, "alt+shift+h"));
+        assert!(matches_key_combo(
+            KeyCode::Char('H'),
+            modifiers,
+            "alt+shift+h"
+        ));
+        assert!(matches_key_combo(
+            KeyCode::Char('h'),
+            modifiers,
+            "alt+shift+h"
+        ));
         assert!(!matches_key_combo(KeyCode::Left, modifiers, "h"));
         assert!(!matches_key_combo(
             KeyCode::Char('h'),
@@ -2130,7 +2506,10 @@ mod tests {
 
     #[test]
     fn resize_focused_width_in_layout_returns_false_without_vertical_split() {
-        let mut layout = LayoutNode::TabGroup { active: 0, panes: vec![1] };
+        let mut layout = LayoutNode::TabGroup {
+            active: 0,
+            panes: vec![1],
+        };
         let changed = resize_focused_width_in_layout(&mut layout, 1, PANE_WIDTH_RESIZE_STEP);
         assert!(!changed);
     }
@@ -2335,6 +2714,10 @@ mod tests {
             build_nvim_open_command(Path::new("/tmp/a b.md")),
             "nvim -p '/tmp/a b.md'"
         );
+        assert_eq!(
+            build_nvim_open_command_at_line(Path::new("/tmp/main.rs"), 42),
+            "nvim +42 -p '/tmp/main.rs'"
+        );
     }
 
     #[test]
@@ -2474,7 +2857,7 @@ mod tests {
                 MAX_EXPLORER_ITEMS,
                 &BTreeSet::new(),
                 0,
-                2,
+                7,
                 1
             ),
             None
@@ -2487,7 +2870,7 @@ mod tests {
                 MAX_EXPLORER_ITEMS,
                 &BTreeSet::new(),
                 0,
-                2,
+                7,
                 2
             ),
             Some(0)
@@ -2576,6 +2959,8 @@ mod tests {
             explorer_new_prefix_pending: false,
             explorer_create_mode: None,
             explorer_create_name: String::new(),
+            sidebar_view: crate::search::SidebarView::Explorer,
+            search_state: crate::search::SearchState::default(),
             pane_error: None,
             drag_split_index: None,
             extension_manager: crate::extensions::ExtensionManager::new(),
@@ -2616,15 +3001,17 @@ mod tests {
             explorer_new_prefix_pending: false,
             explorer_create_mode: None,
             explorer_create_name: String::new(),
+            sidebar_view: crate::search::SidebarView::Explorer,
+            search_state: crate::search::SearchState::default(),
             pane_error: None,
             drag_split_index: None,
             extension_manager: crate::extensions::ExtensionManager::new(),
         };
 
-        // Down click on vertical split boundary (x=33 for a 100 wide terminal default layout, ratio=1/3)
+        // Down click on vertical split boundary after reserving the activity bar.
         app.handle_mouse_event(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
-            column: 33,
+            column: 37,
             row: 15,
             modifiers: KeyModifiers::NONE,
         });
@@ -2666,7 +3053,10 @@ mod tests {
             state_path: PathBuf::new(),
             cwd: PathBuf::new(),
             shell: String::new(),
-            layout: LayoutNode::TabGroup { active: 0, panes: vec![1] },
+            layout: LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![1],
+            },
             panes: BTreeMap::new(),
             output_tx,
             output_rx,
@@ -2679,6 +3069,8 @@ mod tests {
             explorer_new_prefix_pending: false,
             explorer_create_mode: None,
             explorer_create_name: String::new(),
+            sidebar_view: crate::search::SidebarView::Explorer,
+            search_state: crate::search::SearchState::default(),
             pane_error: None,
             drag_split_index: None,
             extension_manager: crate::extensions::ExtensionManager::new(),
@@ -2697,8 +3089,36 @@ mod tests {
         assert!(!handled);
         assert_eq!(app.drag_split_index, Some(5));
     }
-}
 
+    #[test]
+    fn activity_bar_click_switches_to_search_sidebar() {
+        let mut app = create_test_app(Path::new("/"));
+        app.handle_mouse_event(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 1,
+            row: 3,
+            modifiers: KeyModifiers::NONE,
+        });
+
+        assert_eq!(app.sidebar_view, crate::search::SidebarView::Search);
+        assert_eq!(app.state.focused, EXPLORER_PANE_ID);
+    }
+
+    #[test]
+    fn search_sidebar_typing_populates_results() {
+        let root = create_test_dir("search-sidebar-typing");
+        fs::write(root.join("main.rs"), "fn app_main() {}\n").expect("fixture should exist");
+        let mut app = create_test_app(&root);
+        app.sidebar_view = crate::search::SidebarView::Search;
+        app.state.focused = EXPLORER_PANE_ID;
+
+        assert!(!app.handle_normal_key(KeyCode::Char('a'), KeyModifiers::NONE));
+        assert_eq!(app.search_state.query, "a");
+        assert!(!app.search_state.results.is_empty());
+
+        let _ = fs::remove_dir_all(&root);
+    }
+}
 
 fn get_foreground_command(shell_pid: u32) -> Option<String> {
     let stat_path = format!("/proc/{}/stat", shell_pid);

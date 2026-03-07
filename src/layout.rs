@@ -264,7 +264,10 @@ mod tests {
 
     #[test]
     fn split_leaf_creates_split_node() {
-        let mut root = LayoutNode::TabGroup { active: 0, panes: vec![1] };
+        let mut root = LayoutNode::TabGroup {
+            active: 0,
+            panes: vec![1],
+        };
         let changed = split_leaf(&mut root, 1, 2, SplitDirection::Vertical);
         assert!(changed);
         let mut ids = Vec::new();
@@ -277,8 +280,14 @@ mod tests {
         let root = LayoutNode::Split {
             direction: SplitDirection::Vertical,
             ratio: 0.5,
-            first: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![1] }),
-            second: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![2] }),
+            first: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![1],
+            }),
+            second: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![2],
+            }),
         };
         let mut rects = Vec::new();
         compute_layout_rects(&root, Rect::new(0, 0, 100, 20), &mut rects);
@@ -292,8 +301,14 @@ mod tests {
         let mut root = LayoutNode::Split {
             direction: SplitDirection::Vertical,
             ratio: 0.5,
-            first: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![1] }),
-            second: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![2] }),
+            first: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![1],
+            }),
+            second: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![2],
+            }),
         };
         let removed = remove_leaf(&mut root, 2);
         // remove_leaf returns false when handled completely via root merge in this layer,
