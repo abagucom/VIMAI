@@ -34,12 +34,18 @@ Use **Alt+Shift** combinations for app-level actions:
 
 When pane command is `tree` (left pane default):
 
-- `j` / `k` move selection
-- `Enter` opens selected item
+- `j` / `k` / `Up` / `Down` move selection
+- `Enter` / `Right` opens selected item
+- `Esc` / `Left` moves to the parent directory
 - `n` then `d` starts new directory creation
 - `n` then `f` starts new file creation
 - While creating: type the name, `Enter` creates, `Esc` cancels
 - Opening a file runs `nvim -p <file>` in `P2`
+
+## Config format
+
+- Shortcut entries in `vimai.toml` accept arrays, for example `tree_down = ["j", "down"]`
+- Nav pane bindings are configurable via `nav_up`, `nav_down`, and `nav_open`
 
 ## Mouse context menu
 

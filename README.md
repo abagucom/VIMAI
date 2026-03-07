@@ -52,23 +52,34 @@ On first run, VIMAI creates a `vimai.toml` file in the project root. You can edi
 ```toml
 [commands]
 pane1_left = "tree"
-pane2_right_top = "nvim"
+pane2_right_top = "nvim -p"
 pane3_right_bottom = ""
 
 [shortcuts]
-split_vertical = "v"
-split_horizontal = "s"
-focus_next = "n"
-focus_previous = "p"
-close_pane = "w"
-reset_layout = "r"
-resize_increase = "l"
-resize_decrease = "h"
-quit = "q"
-help = "?"
+split_vertical = ["alt+shift+v"]
+split_horizontal = ["alt+shift+s"]
+new_tab = ["alt+shift+t"]
+focus_next = ["alt+shift+n"]
+focus_previous = ["alt+shift+p"]
+close_pane = ["alt+shift+w"]
+reset_layout = ["alt+shift+r"]
+resize_increase = ["alt+shift+l"]
+resize_decrease = ["alt+shift+h"]
+quit = ["alt+shift+q"]
+help = ["alt+shift+m"]
+nav_up = ["k", "up"]
+nav_down = ["j", "down"]
+nav_open = ["enter", "right"]
+tree_up = ["k", "up"]
+tree_down = ["j", "down"]
+tree_open = ["enter", "right"]
+tree_parent = ["esc", "left"]
+tree_create_dir_prefix = ["n"]
+tree_create_dir = ["d"]
+tree_create_file = ["f"]
 ```
 
-All shortcuts use the `Alt+Shift+<key>` pattern in the app.
+Each shortcut entry accepts one or more bindings, so you can assign both Vim-style keys and arrow keys to the same action.
 
 ## Run (release)
 
@@ -123,11 +134,12 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 	- drag-resize is disabled while native terminal mouse behavior is active
 	- right-click uses terminal/system context menu
 	- `j` / `k` move selection up/down
+	- `Up` / `Down` also move selection up/down in nav and tree panes
 	- `n` then `d` starts new directory creation in selected folder context
 	- `n` then `f` starts new file creation in selected folder context
 	- while creating, type name then press `Enter`; press `Esc` to cancel
-	- `Esc` goes one folder up (parent directory)
-	- `Enter` or click toggles selected folder collapse/expand
+	- `Esc` or `Left` goes one folder up (parent directory)
+	- `Enter`, `Right`, or click toggles selected folder collapse/expand
 	- `Enter` or click on a file opens it in right `P2` pane using `nvim`
 - Pane title format: `P<id> <cmd-prefix> | cmd:<last-command>`
 - Layout tree, focused pane, and explorer root persist between runs in `.vimai-state.json`

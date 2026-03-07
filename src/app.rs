@@ -285,7 +285,11 @@ impl App {
                 }
                 if self.show_shortcuts_help {
                     if matches!(key.code, KeyCode::Esc)
-                        || matches_key_combo(key.code, key.modifiers, &self.config.shortcuts.help)
+                        || matches_shortcut_bindings(
+                            key.code,
+                            key.modifiers,
+                            &self.config.shortcuts.help,
+                        )
                     {
                         self.show_shortcuts_help = false;
                     }
@@ -298,49 +302,49 @@ impl App {
     }
 
     fn handle_normal_key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
-        if matches_key_combo(code, modifiers, &self.config.shortcuts.help) {
+        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.help) {
             self.show_shortcuts_help = !self.show_shortcuts_help;
             return false;
         }
-        if matches_key_combo(code, modifiers, &self.config.shortcuts.split_vertical) {
+        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.split_vertical) {
             self.split_focused(SplitDirection::Vertical);
             return false;
         }
-        if matches_key_combo(code, modifiers, &self.config.shortcuts.split_horizontal) {
+        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.split_horizontal) {
             self.split_focused(SplitDirection::Horizontal);
             return false;
         }
-        if matches_key_combo(code, modifiers, &self.config.shortcuts.new_tab) {
+        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.new_tab) {
             self.add_tab_focused();
             return false;
         }
-        if matches_key_combo(code, modifiers, &self.config.shortcuts.focus_next) {
+        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.focus_next) {
             self.cycle_focus();
             return false;
         }
-        if matches_key_combo(code, modifiers, &self.config.shortcuts.focus_previous) {
+        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.focus_previous) {
             self.cycle_focus_previous();
             return false;
         }
-        if matches_key_combo(code, modifiers, &self.config.shortcuts.close_pane) {
+        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.close_pane) {
             self.close_focused_pane();
             return false;
         }
-        if matches_key_combo(code, modifiers, &self.config.shortcuts.reset_layout) {
+        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.reset_layout) {
             if let Err(error) = self.reset_layout() {
                 self.status_message = error.to_string();
             }
             return false;
         }
-        if matches_key_combo(code, modifiers, &self.config.shortcuts.resize_increase) {
+        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.resize_increase) {
             self.resize_focused_pane_width(PANE_WIDTH_RESIZE_STEP);
             return false;
         }
-        if matches_key_combo(code, modifiers, &self.config.shortcuts.resize_decrease) {
+        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.resize_decrease) {
             self.resize_focused_pane_width(-PANE_WIDTH_RESIZE_STEP);
             return false;
         }
-        if matches_key_combo(code, modifiers, &self.config.shortcuts.quit) {
+        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.quit) {
             return true;
         }
 
@@ -508,13 +512,17 @@ impl App {
     }
 
     fn handle_nav_key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
-        match code {
-            KeyCode::Up => self.move_nav_selection(-1),
-            KeyCode::Down => self.move_nav_selection(1),
-            KeyCode::Char('k') if modifiers.is_empty() => self.move_nav_selection(-1),
-            KeyCode::Char('j') if modifiers.is_empty() => self.move_nav_selection(1),
-            KeyCode::Enter => self.open_selected_nav_item(),
-            _ => {}
+        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_up) {
+            self.move_nav_selection(-1);
+            return false;
+        }
+        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_down) {
+            self.move_nav_selection(1);
+            return false;
+        }
+        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_open) {
+            self.open_selected_nav_item();
+            return false;
         }
         false
     }
@@ -549,11 +557,11 @@ impl App {
                 self.cancel_explorer_create();
                 return false;
             }
-            if matches_key_combo(code, modifiers, &self.config.shortcuts.tree_create_dir) {
+            if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.tree_create_dir) {
                 self.start_explorer_create(ExplorerCreateMode::Directory);
                 return false;
             }
-            if matches_key_combo(code, modifiers, &self.config.shortcuts.tree_create_file) {
+            if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.tree_create_file) {
                 self.start_explorer_create(ExplorerCreateMode::File);
                 return false;
             }
@@ -561,7 +569,7 @@ impl App {
             return false;
         }
 
-        if matches_key_combo(
+        if matches_shortcut_bindings(
             code,
             modifiers,
             &self.config.shortcuts.tree_create_dir_prefix,
@@ -570,19 +578,19 @@ impl App {
             self.status_message = String::new();
             return false;
         }
-        if matches_key_combo(code, modifiers, &self.config.shortcuts.tree_down) {
+        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.tree_down) {
             self.move_explorer_selection(1);
             return false;
         }
-        if matches_key_combo(code, modifiers, &self.config.shortcuts.tree_up) {
+        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.tree_up) {
             self.move_explorer_selection(-1);
             return false;
         }
-        if matches_key_combo(code, modifiers, &self.config.shortcuts.tree_parent) {
+        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.tree_parent) {
             self.open_explorer_parent_directory();
             return false;
         }
-        if matches_key_combo(code, modifiers, &self.config.shortcuts.tree_open) {
+        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.tree_open) {
             self.open_selected_explorer_item();
             return false;
         }
@@ -1400,16 +1408,16 @@ impl App {
         let shortcuts = &self.config.shortcuts;
         let controls = format!(
             "{} split-v | {} split-h | {} wider | {} narrower | {} focus-next | {} focus-prev | {} close | {} reset | {} help | {} quit",
-            shortcuts.split_vertical,
-            shortcuts.split_horizontal,
-            shortcuts.resize_increase,
-            shortcuts.resize_decrease,
-            shortcuts.focus_next,
-            shortcuts.focus_previous,
-            shortcuts.close_pane,
-            shortcuts.reset_layout,
-            shortcuts.help,
-            shortcuts.quit
+            &shortcuts.split_vertical,
+            &shortcuts.split_horizontal,
+            &shortcuts.resize_increase,
+            &shortcuts.resize_decrease,
+            &shortcuts.focus_next,
+            &shortcuts.focus_previous,
+            &shortcuts.close_pane,
+            &shortcuts.reset_layout,
+            &shortcuts.help,
+            &shortcuts.quit
         );
         let text = format!(
             "{} | sidebar:{} | focused:P{} {} | {}",
@@ -1437,27 +1445,41 @@ impl App {
         frame.render_widget(block, area);
         let shortcuts = &self.config.shortcuts;
         let lines = vec![
-            format!("{} : split vertically", shortcuts.split_vertical),
-            format!("{} : split horizontally", shortcuts.split_horizontal),
-            format!("{} : focus next pane", shortcuts.focus_next),
-            format!("{} : focus previous pane", shortcuts.focus_previous),
-            format!("{} : close focused pane", shortcuts.close_pane),
-            format!("{} : reset layout", shortcuts.reset_layout),
+            format!("{} : split vertically", &shortcuts.split_vertical),
+            format!("{} : split horizontally", &shortcuts.split_horizontal),
+            format!("{} : focus next pane", &shortcuts.focus_next),
+            format!("{} : focus previous pane", &shortcuts.focus_previous),
+            format!("{} : close focused pane", &shortcuts.close_pane),
+            format!("{} : reset layout", &shortcuts.reset_layout),
             format!(
                 "{} : increase focused pane width",
-                shortcuts.resize_increase
+                &shortcuts.resize_increase
             ),
             format!(
                 "{} : decrease focused pane width",
-                shortcuts.resize_decrease
+                &shortcuts.resize_decrease
             ),
-            format!("{} : toggle this help", shortcuts.help),
-            format!("{} : quit app", shortcuts.quit),
-            "Nav pane: j/k move entries, Enter opens selected sidebar".to_string(),
-            "Sidebar pane: j/k move tree entries".to_string(),
-            "Tree pane: Esc goes up one folder/cancel creation".to_string(),
-            "Tree pane: Enter/click toggles folder or opens file in P3".to_string(),
-            "Tree pane: n then d new directory, n then f new file".to_string(),
+            format!("{} : toggle this help", &shortcuts.help),
+            format!("{} : quit app", &shortcuts.quit),
+            format!(
+                "Nav pane: {} up | {} down | {} opens selected sidebar",
+                &shortcuts.nav_up, &shortcuts.nav_down, &shortcuts.nav_open
+            ),
+            format!(
+                "Tree pane: {} up | {} down",
+                &shortcuts.tree_up, &shortcuts.tree_down
+            ),
+            format!(
+                "Tree pane: {} parent/cancel | {} open/toggle",
+                &shortcuts.tree_parent, &shortcuts.tree_open
+            ),
+            format!(
+                "Tree pane: {} then {} new directory, {} then {} new file",
+                &shortcuts.tree_create_dir_prefix,
+                &shortcuts.tree_create_dir,
+                &shortcuts.tree_create_dir_prefix,
+                &shortcuts.tree_create_file
+            ),
             "Tree pane: Backspace deletes char during creation".to_string(),
             "Search: type to search, j/k or arrows move, Enter opens in P3".to_string(),
             "Mouse: drag split to resize, click to focus".to_string(),
@@ -1851,6 +1873,16 @@ fn matches_key_combo(code: KeyCode, modifiers: KeyModifiers, combo: &str) -> boo
     }
 
     false
+}
+
+fn matches_shortcut_bindings(
+    code: KeyCode,
+    modifiers: KeyModifiers,
+    bindings: &crate::config::ShortcutBindings,
+) -> bool {
+    bindings
+        .iter()
+        .any(|binding| matches_key_combo(code, modifiers, binding))
 }
 
 fn layout_contains_pane(node: &LayoutNode, pane_id: PaneId) -> bool {
@@ -3073,9 +3105,17 @@ mod tests {
     #[test]
     fn status_text_excludes_removed_menu_shortcut() {
         let config = crate::config::Config::default();
-        assert_ne!(config.shortcuts.split_vertical, "m");
-        assert_ne!(config.shortcuts.split_horizontal, "m");
-        assert_ne!(config.shortcuts.help, "m");
+        assert!(!config
+            .shortcuts
+            .split_vertical
+            .iter()
+            .any(|binding| binding == "m"));
+        assert!(!config
+            .shortcuts
+            .split_horizontal
+            .iter()
+            .any(|binding| binding == "m"));
+        assert!(!config.shortcuts.help.iter().any(|binding| binding == "m"));
     }
 
     #[test]
@@ -3413,6 +3453,56 @@ mod tests {
             crate::extensions::search::SidebarView::Search
         );
         assert_eq!(app.state.focused, SIDEBAR_PANE_ID);
+    }
+
+    #[test]
+    fn nav_panel_uses_configured_arrow_and_open_shortcuts() {
+        let mut app = create_test_app(Path::new("/"));
+        app.config.shortcuts.nav_down = crate::config::ShortcutBindings::new(&["down"]);
+        app.config.shortcuts.nav_open = crate::config::ShortcutBindings::new(&["right"]);
+        app.state.focused = NAV_PANE_ID;
+
+        assert!(!app.handle_normal_key(KeyCode::Down, KeyModifiers::NONE));
+        assert_eq!(
+            app.nav_selected_view,
+            crate::extensions::search::SidebarView::Search
+        );
+
+        assert!(!app.handle_normal_key(KeyCode::Right, KeyModifiers::NONE));
+        assert_eq!(
+            app.sidebar_view,
+            crate::extensions::search::SidebarView::Search
+        );
+        assert_eq!(app.state.focused, SIDEBAR_PANE_ID);
+    }
+
+    #[test]
+    fn tree_arrow_shortcuts_move_open_and_go_to_parent() {
+        let root = create_test_dir("tree-arrow-shortcuts");
+        let folder = root.join("folder");
+        fs::create_dir_all(&folder).expect("folder should be created");
+        fs::write(root.join("alpha.txt"), "a").expect("alpha should exist");
+        fs::write(root.join("beta.txt"), "b").expect("beta should exist");
+
+        let mut app = create_test_app(&root);
+        app.state.focused = SIDEBAR_PANE_ID;
+        app.explorer_selected = 1;
+
+        assert!(!app.handle_tree_explorer_key(KeyCode::Up, KeyModifiers::NONE));
+        assert_eq!(app.explorer_selected, 0);
+
+        assert!(!app.handle_tree_explorer_key(KeyCode::Down, KeyModifiers::NONE));
+        assert_eq!(app.explorer_selected, 1);
+
+        app.explorer_selected = 0;
+        assert!(!app.handle_tree_explorer_key(KeyCode::Right, KeyModifiers::NONE));
+        assert!(app.explorer_expanded.contains(&folder));
+
+        app.state.explorer_root = folder.clone();
+        assert!(!app.handle_tree_explorer_key(KeyCode::Left, KeyModifiers::NONE));
+        assert_eq!(app.state.explorer_root, root);
+
+        let _ = fs::remove_dir_all(&app.state.explorer_root);
     }
 
     #[test]
