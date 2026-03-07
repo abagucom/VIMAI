@@ -16,7 +16,7 @@ pub struct Config {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(default)]
 pub struct StateConfig {
-    pub load_files: bool,
+    pub load_state_file: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -139,7 +139,9 @@ impl Default for ShortcutsConfig {
 
 impl Default for StateConfig {
     fn default() -> Self {
-        Self { load_files: true }
+        Self {
+            load_state_file: true,
+        }
     }
 }
 
@@ -232,7 +234,7 @@ mod tests {
             config.shortcuts.nav_open.0,
             vec!["enter".to_string(), "right".to_string()]
         );
-        assert!(config.state.load_files);
+        assert!(config.state.load_state_file);
     }
 
     #[test]
@@ -240,11 +242,11 @@ mod tests {
         let config: Config = toml::from_str(
             r#"
                 [state]
-                load_files = false
+                load_state_file = false
             "#,
         )
         .expect("state config should parse");
 
-        assert!(!config.state.load_files);
+        assert!(!config.state.load_state_file);
     }
 }

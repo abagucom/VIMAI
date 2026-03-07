@@ -79,12 +79,12 @@ tree_create_dir = ["d"]
 tree_create_file = ["f"]
 
 [state]
-load_files = true
+load_state_file = true
 ```
 
 Each shortcut entry accepts one or more bindings, so you can assign both Vim-style keys and arrow keys to the same action.
 
-Set `state.load_files = false` to start with a fresh layout on every launch and skip reading or writing `.vimai-state.json`.
+Set `state.load_state_file = false` to start with a fresh layout on every launch and skip reading or writing `.vimai-state.json`.
 
 ## Run (release)
 
@@ -147,5 +147,5 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 	- `Enter`, `Right`, or click toggles selected folder collapse/expand
 	- `Enter` or click on a file opens it in right `P2` pane using `nvim`
 - Pane title format: `P<id> <cmd-prefix> | cmd:<last-command>`
-- Layout tree, focused pane, and explorer root persist between runs in `.vimai-state.json` when `state.load_files = true`
+- Layout tree, focused pane, and explorer root persist between runs in `.vimai-state.json` when `state.load_state_file = true`
 - Tree pane behavior (when left pane command is `tree`):

@@ -129,7 +129,7 @@ impl App {
         let config_path = cwd.join("vimai.toml");
         let config = crate::config::Config::load_or_default(&config_path);
         let state_path = cwd.join(STATE_FILE_NAME);
-        let persisted = load_persisted_state_for_config(&state_path, config.state.load_files);
+        let persisted = load_persisted_state_for_config(&state_path, config.state.load_state_file);
         let mut state = AppState::new(persisted.clone(), cwd);
         let (output_tx, output_rx) = mpsc::channel::<PaneOutput>();
         let shell = resolve_shell();
@@ -250,7 +250,7 @@ impl App {
         write_persisted_state_for_config(
             &self.state_path,
             &self.build_persisted_state(),
-            self.config.state.load_files,
+            self.config.state.load_state_file,
         )?;
         disable_raw_mode()?;
         execute!(
@@ -2321,8 +2321,8 @@ fn read_persisted_state(path: &Path) -> Option<PersistedState> {
     serde_json::from_str::<PersistedState>(&file_content).ok()
 }
 
-fn load_persisted_state_for_config(path: &Path, load_files: bool) -> PersistedState {
-    if !load_files {
+fn load_persisted_state_for_config(path: &Path, load_state_file: bool) -> PersistedState {
+    if !load_state_file {
         return PersistedState::default();
     }
     read_persisted_state(path).unwrap_or_default()
@@ -2337,9 +2337,9 @@ fn write_persisted_state(path: &Path, state: &PersistedState) -> Result<()> {
 fn write_persisted_state_for_config(
     path: &Path,
     state: &PersistedState,
-    load_files: bool,
+    load_state_file: bool,
 ) -> Result<()> {
-    if !load_files {
+    if !load_state_file {
         return Ok(());
     }
     write_persisted_state(path, state)
