@@ -79,7 +79,9 @@ fn remove_leaf_inner(node: &mut LayoutNode, target_pane_id: u32, found: &mut boo
             if let Some(pos) = panes.iter().position(|&p| p == target_pane_id) {
                 panes.remove(pos);
                 *found = true;
-                if *active >= panes.len() && !panes.is_empty() {
+                if pos < *active {
+                    *active -= 1;
+                } else if *active >= panes.len() && !panes.is_empty() {
                     *active = panes.len() - 1;
                 }
                 return panes.is_empty();
@@ -299,6 +301,19 @@ mod tests {
         // If false is returned, it means the parent didn't delete, but it performed the merge.
         assert!(removed);
         assert!(matches!(root, LayoutNode::TabGroup { panes, .. } if panes == vec![1]));
+    }
+
+    #[test]
+    fn remove_leaf_keeps_remaining_active_tab_selected() {
+        let mut root = LayoutNode::TabGroup {
+            active: 2,
+            panes: vec![10, 11, 12],
+        };
+
+        let removed = remove_leaf(&mut root, 10);
+
+        assert!(removed);
+        assert!(matches!(root, LayoutNode::TabGroup { active: 1, panes } if panes == vec![11, 12]));
     }
 }
 

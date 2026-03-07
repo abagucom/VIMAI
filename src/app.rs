@@ -26,7 +26,7 @@ use ratatui::{
 
 use crate::{
     layout::{
-        clamp_ratio, collect_leaf_ids, collect_split_boundaries, compute_layout_rects, remove_leaf,
+        clamp_ratio, collect_leaf_ids, collect_split_boundaries, compute_layout_rects,
         set_split_ratio_by_index, split_leaf, LayoutNode, SplitDirection,
     },
     state::{AppState, PaneId, PersistedState, STATE_FILE_NAME, STATUS_HEIGHT},
@@ -156,6 +156,7 @@ impl App {
             state.focused = panes.keys().next().copied().unwrap_or(1);
         }
         state.next_pane_id = next_id;
+        crate::layout::activate_tab(&mut layout, state.focused);
 
         Ok(Self {
             extension_manager: crate::extensions::ExtensionManager::new(),
@@ -409,6 +410,7 @@ impl App {
     fn focus_pane_at_position(&mut self, column: u16, row: u16) {
         if let Some(pane_id) = pane_id_at_position(&self.layout, self.last_area, column, row) {
             self.state.focused = pane_id;
+            crate::layout::activate_tab(&mut self.layout, self.state.focused);
         }
     }
 
@@ -686,6 +688,7 @@ impl App {
                 return;
             }
             self.state.focused = EXPLORER_OPEN_TARGET_PANE_ID;
+            crate::layout::activate_tab(&mut self.layout, self.state.focused);
             self.status_message = String::new();
             return;
         }
@@ -735,6 +738,7 @@ impl App {
             Ok(session) => {
                 self.panes.insert(new_pane_id, session);
                 self.state.focused = new_pane_id;
+                crate::layout::activate_tab(&mut self.layout, self.state.focused);
                 self.status_message = String::new();
                 let _ = self.resize_pty_sessions();
             }
@@ -766,6 +770,7 @@ impl App {
             Ok(session) => {
                 self.panes.insert(new_pane_id, session);
                 self.state.focused = new_pane_id;
+                crate::layout::activate_tab(&mut self.layout, self.state.focused);
                 let _ = self.resize_pty_sessions();
             }
             Err(e) => {
@@ -780,13 +785,28 @@ impl App {
 
     fn close_pane_by_id(&mut self, target: PaneId) {
         let mut ids = Vec::new();
-        collect_leaf_ids(&self.layout, &mut ids);
+        crate::layout::collect_leaf_ids(&self.layout, &mut ids);
         if ids.len() <= 1 {
             self.status_message = io::Error::from(io::ErrorKind::Unsupported).to_string();
             return;
         }
 
-        if !remove_leaf(&mut self.layout, target) {
+        let mut next_focus = None;
+        if self.state.focused == target {
+            if let Some(panes) = crate::layout::get_tab_group(&self.layout, target) {
+                if let Some(pos) = panes.iter().position(|&p| p == target) {
+                    if panes.len() > 1 {
+                        if pos > 0 {
+                            next_focus = Some(panes[pos - 1]);
+                        } else {
+                            next_focus = Some(panes[pos + 1]);
+                        }
+                    }
+                }
+            }
+        }
+
+        if !crate::layout::remove_leaf(&mut self.layout, target) {
             self.status_message = io::Error::from(io::ErrorKind::NotFound).to_string();
             return;
         }
@@ -798,11 +818,16 @@ impl App {
         }
 
         if self.state.focused == target {
-            let mut remaining = Vec::new();
-            collect_leaf_ids(&self.layout, &mut remaining);
-            if let Some(next) = remaining.first().copied() {
+            if let Some(next) = next_focus {
                 self.state.focused = next;
+            } else {
+                let mut remaining = Vec::new();
+                crate::layout::collect_leaf_ids(&self.layout, &mut remaining);
+                if let Some(next) = remaining.first().copied() {
+                    self.state.focused = next;
+                }
             }
+            crate::layout::activate_tab(&mut self.layout, self.state.focused);
         }
         self.status_message = String::new();
         let _ = self.resize_pty_sessions();
@@ -900,9 +925,9 @@ impl App {
         }
         for pane_id in to_close {
             let mut ids = Vec::new();
-            collect_leaf_ids(&self.layout, &mut ids);
+            crate::layout::collect_leaf_ids(&self.layout, &mut ids);
             if ids.len() <= 1 {
-                return false;
+                return true;
             }
             self.close_pane_by_id(pane_id);
         }
