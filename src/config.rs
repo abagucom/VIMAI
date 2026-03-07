@@ -8,8 +8,15 @@ use std::path::Path;
 pub struct Config {
     pub commands: CommandsConfig,
     pub shortcuts: ShortcutsConfig,
+    pub state: StateConfig,
     #[serde(default)]
     pub extensions: std::collections::HashMap<String, String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(default)]
+pub struct StateConfig {
+    pub load_files: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -130,11 +137,18 @@ impl Default for ShortcutsConfig {
     }
 }
 
+impl Default for StateConfig {
+    fn default() -> Self {
+        Self { load_files: true }
+    }
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
             commands: CommandsConfig::default(),
             shortcuts: ShortcutsConfig::default(),
+            state: StateConfig::default(),
             extensions: std::collections::HashMap::new(),
         }
     }
@@ -218,5 +232,19 @@ mod tests {
             config.shortcuts.nav_open.0,
             vec!["enter".to_string(), "right".to_string()]
         );
+        assert!(config.state.load_files);
+    }
+
+    #[test]
+    fn config_parses_state_loading_toggle() {
+        let config: Config = toml::from_str(
+            r#"
+                [state]
+                load_files = false
+            "#,
+        )
+        .expect("state config should parse");
+
+        assert!(!config.state.load_files);
     }
 }

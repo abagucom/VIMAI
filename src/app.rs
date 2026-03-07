@@ -51,7 +51,7 @@ pub const ERROR_POPUP_WIDTH: u16 = 64;
 pub const ERROR_POPUP_HEIGHT: u16 = 6;
 pub const DEFAULT_NAV_RATIO: f32 = 0.1;
 pub const DEFAULT_LEFT_SIDEBAR_RATIO: f32 = 1.0 / 3.0;
-pub const DEFAULT_NAV_WITHIN_LEFT_RATIO: f32 = 0.3;
+pub const DEFAULT_NAV_WITHIN_LEFT_RATIO: f32 = 0.15;
 pub const LEGACY_SIDEBAR_RATIO: f32 = 7.0 / 27.0;
 pub const LAYOUT_RATIO_TOLERANCE: f32 = 0.001;
 
@@ -129,7 +129,7 @@ impl App {
         let config_path = cwd.join("vimai.toml");
         let config = crate::config::Config::load_or_default(&config_path);
         let state_path = cwd.join(STATE_FILE_NAME);
-        let persisted = read_persisted_state(&state_path).unwrap_or_default();
+        let persisted = load_persisted_state_for_config(&state_path, config.state.load_files);
         let mut state = AppState::new(persisted.clone(), cwd);
         let (output_tx, output_rx) = mpsc::channel::<PaneOutput>();
         let shell = resolve_shell();
@@ -247,7 +247,11 @@ impl App {
         }
 
         self.shutdown_panes();
-        write_persisted_state(&self.state_path, &self.build_persisted_state())?;
+        write_persisted_state_for_config(
+            &self.state_path,
+            &self.build_persisted_state(),
+            self.config.state.load_files,
+        )?;
         disable_raw_mode()?;
         execute!(
             terminal.backend_mut(),
@@ -2317,10 +2321,28 @@ fn read_persisted_state(path: &Path) -> Option<PersistedState> {
     serde_json::from_str::<PersistedState>(&file_content).ok()
 }
 
+fn load_persisted_state_for_config(path: &Path, load_files: bool) -> PersistedState {
+    if !load_files {
+        return PersistedState::default();
+    }
+    read_persisted_state(path).unwrap_or_default()
+}
+
 fn write_persisted_state(path: &Path, state: &PersistedState) -> Result<()> {
     let json = serde_json::to_string_pretty(state)?;
     fs::write(path, json)?;
     Ok(())
+}
+
+fn write_persisted_state_for_config(
+    path: &Path,
+    state: &PersistedState,
+    load_files: bool,
+) -> Result<()> {
+    if !load_files {
+        return Ok(());
+    }
+    write_persisted_state(path, state)
 }
 
 #[cfg(test)]
@@ -3194,6 +3216,23 @@ mod tests {
     }
 
     #[test]
+    fn load_persisted_state_for_config_skips_files_when_disabled() {
+        let root = create_test_dir("persisted-disabled-load");
+        let state_path = root.join("state.json");
+        let state = PersistedState {
+            focused: 9,
+            ..PersistedState::default()
+        };
+
+        write_persisted_state(&state_path, &state).expect("state should be written");
+
+        let loaded = load_persisted_state_for_config(&state_path, false);
+        assert_eq!(loaded, PersistedState::default());
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn append_output_ignores_carriage_return_and_caps_buffer() {
         let mut lines = VecDeque::new();
         let mut partial_line = String::new();
@@ -3218,6 +3257,19 @@ mod tests {
         let loaded = read_persisted_state(&state_path).expect("state should load");
         assert_eq!(loaded.next_pane_id, state.next_pane_id);
         assert_eq!(loaded.focused, state.focused);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn write_persisted_state_for_config_skips_files_when_disabled() {
+        let root = create_test_dir("persisted-disabled-write");
+        let state_path = root.join("state.json");
+
+        write_persisted_state_for_config(&state_path, &PersistedState::default(), false)
+            .expect("disabled state writing should succeed");
+
+        assert!(!state_path.exists());
 
         let _ = fs::remove_dir_all(&root);
     }
@@ -3315,10 +3367,14 @@ mod tests {
             extension_manager: crate::extensions::ExtensionManager::new(),
         };
 
+        let boundary_column = (0..app.last_area.width)
+            .find(|column| app.find_split_boundary_index(*column, 15).is_some())
+            .expect("default layout should expose a draggable split boundary");
+
         // Down click on the split boundary between nav and the adjacent left panel.
         app.handle_mouse_event(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
-            column: 10,
+            column: boundary_column,
             row: 15,
             modifiers: KeyModifiers::NONE,
         });

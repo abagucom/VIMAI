@@ -26,4 +26,7 @@ tree_create_dir_prefix = ["n"]
 tree_create_dir = ["d"]
 tree_create_file = ["f"]
 
+[state]
+load_files = false
+
 [extensions]
