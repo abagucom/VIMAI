@@ -1,13 +1,24 @@
-use std::collections::HashMap;
+use std::any::Any;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, BufReader, Write};
-use std::process::{Child, Command, Stdio};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 
-use crate::rpc::RpcMessage;
+use crossterm::event::{KeyCode, KeyModifiers};
+use ratatui::{layout::Rect, prelude::Position, text::Line};
+use serde_json::Value;
 
+use crate::{config::ShortcutsConfig, rpc::RpcMessage};
+
+#[path = "../extensions/explorer.rs"]
+pub mod explorer;
 #[path = "../extensions/search.rs"]
 pub mod search;
+
+pub const DEFAULT_SIDEBAR_EXTENSION_ID: &str = "explorer";
+pub const SEARCH_SIDEBAR_EXTENSION_ID: &str = "search";
 
 pub struct ExtensionEvent {
     pub name: String,
@@ -21,8 +32,490 @@ pub struct ExtensionManager {
 }
 
 struct ExtensionProcess {
-    child: Child,
     stdin: std::process::ChildStdin,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SidebarEffect {
+    OpenFile {
+        path: PathBuf,
+        line_number: Option<usize>,
+    },
+    SetStatus(Option<String>),
+    SetError(Option<String>),
+}
+
+pub(crate) enum SidebarCommand {
+    ActivateView(String),
+    OpenFile {
+        path: PathBuf,
+        line_number: Option<usize>,
+    },
+    SetStatus(String),
+    ClearStatus,
+    SetError(String),
+    ClearError,
+}
+
+pub(crate) trait SidebarExtension {
+    fn id(&self) -> &'static str;
+
+    fn label(&self) -> &'static str;
+
+    fn command_label(&self) -> String;
+
+    fn render_lines(&self) -> Vec<Line<'static>>;
+
+    fn scroll(&self) -> usize {
+        0
+    }
+
+    fn update_viewport(&mut self, _inner_height: usize) {}
+
+    fn cursor_position(&self, _inner: Rect) -> Option<Position> {
+        None
+    }
+
+    fn help_lines(&self, _shortcuts: &ShortcutsConfig) -> Vec<String> {
+        Vec::new()
+    }
+
+    fn handle_key(
+        &mut self,
+        code: KeyCode,
+        modifiers: KeyModifiers,
+        shortcuts: &ShortcutsConfig,
+    ) -> Vec<SidebarCommand>;
+
+    fn handle_click(&mut self, inner: Rect, column: u16, row: u16) -> Vec<SidebarCommand>;
+
+    fn on_activated(&mut self) -> Vec<SidebarCommand> {
+        vec![SidebarCommand::ClearStatus, SidebarCommand::ClearError]
+    }
+
+    fn persist_state(&self) -> Option<Value> {
+        None
+    }
+
+    fn restore_state(&mut self, cwd: &Path, state: Option<&Value>);
+
+    fn as_any(&self) -> &dyn Any;
+
+    fn as_any_mut(&mut self) -> &mut dyn Any;
+}
+
+pub struct SidebarHost {
+    active_view: String,
+    nav_selected_view: String,
+    view_order: Vec<String>,
+    views: BTreeMap<String, Box<dyn SidebarExtension>>,
+}
+
+impl SidebarHost {
+    pub fn new(cwd: &Path, persisted: &crate::state::PersistedState) -> Self {
+        let mut host = Self {
+            active_view: normalize_sidebar_view_id(&persisted.sidebar_active_view),
+            nav_selected_view: normalize_sidebar_view_id(&persisted.sidebar_active_view),
+            view_order: Vec::new(),
+            views: BTreeMap::new(),
+        };
+
+        host.register(Box::new(explorer::ExplorerSidebar::new(
+            cwd,
+            persisted
+                .sidebar_extension_state
+                .get(DEFAULT_SIDEBAR_EXTENSION_ID),
+            persisted.explorer_root.as_deref(),
+            &persisted.explorer_expanded,
+        )));
+        host.register(Box::new(search::SearchSidebar::new(
+            cwd,
+            persisted
+                .sidebar_extension_state
+                .get(SEARCH_SIDEBAR_EXTENSION_ID),
+        )));
+
+        if !host.views.contains_key(&host.active_view) {
+            host.active_view = DEFAULT_SIDEBAR_EXTENSION_ID.to_string();
+        }
+        host.nav_selected_view = host.active_view.clone();
+        host
+    }
+
+    fn register(&mut self, extension: Box<dyn SidebarExtension>) {
+        let id = extension.id().to_string();
+        if !self.view_order.iter().any(|value| value == &id) {
+            self.view_order.push(id.clone());
+        }
+        self.views.insert(id, extension);
+    }
+
+    pub fn reset(&mut self, cwd: &Path) {
+        for extension in self.views.values_mut() {
+            extension.restore_state(cwd, None);
+        }
+        self.active_view = DEFAULT_SIDEBAR_EXTENSION_ID.to_string();
+        self.nav_selected_view = self.active_view.clone();
+    }
+
+    pub fn active_view_id(&self) -> &str {
+        &self.active_view
+    }
+
+    pub fn nav_selected_view_id(&self) -> &str {
+        &self.nav_selected_view
+    }
+
+    pub fn active_label(&self) -> &str {
+        self.current_extension()
+            .map(|extension| extension.label())
+            .unwrap_or(DEFAULT_SIDEBAR_EXTENSION_ID)
+    }
+
+    pub fn nav_command_label(&self) -> String {
+        let label = self
+            .views
+            .get(&self.nav_selected_view)
+            .map(|extension| extension.label())
+            .unwrap_or(DEFAULT_SIDEBAR_EXTENSION_ID);
+        format!("nav {label}")
+    }
+
+    pub fn active_command_label(&self) -> String {
+        self.current_extension()
+            .map(|extension| extension.command_label())
+            .unwrap_or_else(|| DEFAULT_SIDEBAR_EXTENSION_ID.to_string())
+    }
+
+    pub fn nav_lines(&self) -> Vec<String> {
+        self.view_order
+            .iter()
+            .filter_map(|view_id| {
+                self.views.get(view_id).map(|extension| {
+                    let selected_marker = if view_id == &self.nav_selected_view {
+                        ">"
+                    } else {
+                        " "
+                    };
+                    let active_marker = if view_id == &self.active_view {
+                        "*"
+                    } else {
+                        " "
+                    };
+                    format!("{selected_marker}{active_marker} {}", extension.label())
+                })
+            })
+            .collect()
+    }
+
+    pub fn active_lines(&self) -> Vec<Line<'static>> {
+        self.current_extension()
+            .map(|extension| extension.render_lines())
+            .unwrap_or_default()
+    }
+
+    pub fn active_scroll(&self) -> usize {
+        self.current_extension()
+            .map(|extension| extension.scroll())
+            .unwrap_or(0)
+    }
+
+    pub fn update_active_viewport(&mut self, inner_height: usize) {
+        if let Some(extension) = self.current_extension_mut() {
+            extension.update_viewport(inner_height);
+        }
+    }
+
+    pub fn active_cursor_position(&self, inner: Rect) -> Option<Position> {
+        self.current_extension()
+            .and_then(|extension| extension.cursor_position(inner))
+    }
+
+    pub fn help_lines(&self, shortcuts: &ShortcutsConfig) -> Vec<String> {
+        let mut lines = vec![format!(
+            "Nav pane: {} up | {} down | {} opens selected sidebar",
+            &shortcuts.nav_up, &shortcuts.nav_down, &shortcuts.nav_open
+        )];
+        for view_id in &self.view_order {
+            if let Some(extension) = self.views.get(view_id) {
+                lines.extend(extension.help_lines(shortcuts));
+            }
+        }
+        lines
+    }
+
+    pub fn handle_nav_key(
+        &mut self,
+        code: KeyCode,
+        modifiers: KeyModifiers,
+        shortcuts: &ShortcutsConfig,
+    ) -> Vec<SidebarEffect> {
+        if matches_shortcut_bindings(code, modifiers, &shortcuts.nav_up) {
+            self.move_nav_selection(-1);
+            return Vec::new();
+        }
+        if matches_shortcut_bindings(code, modifiers, &shortcuts.nav_down) {
+            self.move_nav_selection(1);
+            return Vec::new();
+        }
+        if matches_shortcut_bindings(code, modifiers, &shortcuts.nav_open) {
+            return self.activate_selected_view();
+        }
+        Vec::new()
+    }
+
+    pub fn handle_active_key(
+        &mut self,
+        code: KeyCode,
+        modifiers: KeyModifiers,
+        shortcuts: &ShortcutsConfig,
+    ) -> Vec<SidebarEffect> {
+        let Some(extension) = self.current_extension_mut() else {
+            return Vec::new();
+        };
+        let commands = extension.handle_key(code, modifiers, shortcuts);
+        self.resolve_commands(commands)
+    }
+
+    pub fn handle_nav_click(&mut self, inner: Rect, column: u16, row: u16) -> Vec<SidebarEffect> {
+        if !contains_point(inner, column, row) {
+            return Vec::new();
+        }
+
+        let selected = row.saturating_sub(inner.y) as usize;
+        if let Some(view_id) = self.view_order.get(selected) {
+            self.nav_selected_view = view_id.clone();
+            return self.activate_selected_view();
+        }
+        Vec::new()
+    }
+
+    pub fn handle_active_click(
+        &mut self,
+        inner: Rect,
+        column: u16,
+        row: u16,
+    ) -> Vec<SidebarEffect> {
+        let Some(extension) = self.current_extension_mut() else {
+            return Vec::new();
+        };
+        let commands = extension.handle_click(inner, column, row);
+        self.resolve_commands(commands)
+    }
+
+    pub fn persisted_active_view(&self) -> String {
+        self.active_view.clone()
+    }
+
+    pub fn persisted_extension_state(&self) -> BTreeMap<String, Value> {
+        self.view_order
+            .iter()
+            .filter_map(|view_id| {
+                self.views.get(view_id).and_then(|extension| {
+                    extension
+                        .persist_state()
+                        .map(|state| (view_id.clone(), state))
+                })
+            })
+            .collect()
+    }
+
+    pub fn extension<T: 'static>(&self, id: &str) -> Option<&T> {
+        self.views
+            .get(id)
+            .and_then(|extension| extension.as_any().downcast_ref::<T>())
+    }
+
+    pub fn extension_mut<T: 'static>(&mut self, id: &str) -> Option<&mut T> {
+        self.views
+            .get_mut(id)
+            .and_then(|extension| extension.as_any_mut().downcast_mut::<T>())
+    }
+
+    fn move_nav_selection(&mut self, delta: isize) {
+        if self.view_order.is_empty() {
+            return;
+        }
+
+        let current_index = self
+            .view_order
+            .iter()
+            .position(|view_id| view_id == &self.nav_selected_view)
+            .unwrap_or(0) as isize;
+        let next_index = (current_index + delta)
+            .clamp(0, self.view_order.len().saturating_sub(1) as isize)
+            as usize;
+        self.nav_selected_view = self.view_order[next_index].clone();
+    }
+
+    fn activate_selected_view(&mut self) -> Vec<SidebarEffect> {
+        let view_id = self.nav_selected_view.clone();
+        self.activate_view(&view_id)
+    }
+
+    fn activate_view(&mut self, view_id: &str) -> Vec<SidebarEffect> {
+        if !self.views.contains_key(view_id) {
+            return Vec::new();
+        }
+
+        self.active_view = view_id.to_string();
+        self.nav_selected_view = self.active_view.clone();
+
+        let Some(extension) = self.current_extension_mut() else {
+            return Vec::new();
+        };
+        let commands = extension.on_activated();
+        self.resolve_commands(commands)
+    }
+
+    fn resolve_commands(&mut self, commands: Vec<SidebarCommand>) -> Vec<SidebarEffect> {
+        let mut effects = Vec::new();
+        let mut pending = commands;
+
+        while let Some(command) = pending.pop() {
+            match command {
+                SidebarCommand::ActivateView(view_id) => {
+                    let mut activation_effects = self.activate_view(&view_id);
+                    pending.extend(activation_effects.drain(..).map(sidebar_effect_to_command));
+                }
+                SidebarCommand::OpenFile { path, line_number } => {
+                    effects.push(SidebarEffect::OpenFile { path, line_number });
+                }
+                SidebarCommand::SetStatus(message) => {
+                    effects.push(SidebarEffect::SetStatus(Some(message)));
+                }
+                SidebarCommand::ClearStatus => effects.push(SidebarEffect::SetStatus(None)),
+                SidebarCommand::SetError(message) => {
+                    effects.push(SidebarEffect::SetError(Some(message)));
+                }
+                SidebarCommand::ClearError => effects.push(SidebarEffect::SetError(None)),
+            }
+        }
+
+        effects
+    }
+
+    fn current_extension(&self) -> Option<&dyn SidebarExtension> {
+        self.views.get(&self.active_view).map(Box::as_ref)
+    }
+
+    fn current_extension_mut(&mut self) -> Option<&mut (dyn SidebarExtension + '_)> {
+        match self.views.get_mut(&self.active_view) {
+            Some(extension) => Some(extension.as_mut()),
+            None => None,
+        }
+    }
+}
+
+fn sidebar_effect_to_command(effect: SidebarEffect) -> SidebarCommand {
+    match effect {
+        SidebarEffect::OpenFile { path, line_number } => {
+            SidebarCommand::OpenFile { path, line_number }
+        }
+        SidebarEffect::SetStatus(message) => match message {
+            Some(message) => SidebarCommand::SetStatus(message),
+            None => SidebarCommand::ClearStatus,
+        },
+        SidebarEffect::SetError(message) => match message {
+            Some(message) => SidebarCommand::SetError(message),
+            None => SidebarCommand::ClearError,
+        },
+    }
+}
+
+fn normalize_sidebar_view_id(value: &str) -> String {
+    let normalized = value.trim().to_ascii_lowercase();
+    match normalized.as_str() {
+        "explorer" => DEFAULT_SIDEBAR_EXTENSION_ID.to_string(),
+        "search" => SEARCH_SIDEBAR_EXTENSION_ID.to_string(),
+        _ if normalized.is_empty() => DEFAULT_SIDEBAR_EXTENSION_ID.to_string(),
+        _ => normalized,
+    }
+}
+
+fn parse_key_combo(combo: &str) -> (KeyCode, KeyModifiers) {
+    let mut modifiers = KeyModifiers::empty();
+    let mut code = KeyCode::Null;
+
+    for part in combo.split('+') {
+        match part.to_ascii_lowercase().as_str() {
+            "ctrl" => modifiers.insert(KeyModifiers::CONTROL),
+            "alt" => modifiers.insert(KeyModifiers::ALT),
+            "shift" => modifiers.insert(KeyModifiers::SHIFT),
+            "enter" => code = KeyCode::Enter,
+            "esc" | "escape" => code = KeyCode::Esc,
+            "tab" => code = KeyCode::Tab,
+            "space" => code = KeyCode::Char(' '),
+            "up" => code = KeyCode::Up,
+            "down" => code = KeyCode::Down,
+            "left" => code = KeyCode::Left,
+            "right" => code = KeyCode::Right,
+            _ if part.chars().count() == 1 => code = KeyCode::Char(part.chars().next().unwrap()),
+            _ => {}
+        }
+    }
+    (code, modifiers)
+}
+
+fn matches_key_combo(code: KeyCode, modifiers: KeyModifiers, combo: &str) -> bool {
+    let mut actual_modifiers = modifiers;
+    if let KeyCode::Char(character) = code {
+        if character.is_ascii_uppercase()
+            || character == '?'
+            || character == '{'
+            || character == '}'
+            || character == '+'
+            || character == '|'
+        {
+            actual_modifiers.insert(KeyModifiers::SHIFT);
+        }
+    }
+
+    let (target_code, target_modifiers) = parse_key_combo(combo);
+    let normalize = |value: KeyCode| match value {
+        KeyCode::Char(character) => KeyCode::Char(character.to_ascii_lowercase()),
+        _ => value,
+    };
+
+    normalize(code) == normalize(target_code) && actual_modifiers == target_modifiers
+}
+
+fn matches_shortcut_bindings(
+    code: KeyCode,
+    modifiers: KeyModifiers,
+    bindings: &crate::config::ShortcutBindings,
+) -> bool {
+    bindings
+        .iter()
+        .any(|binding| matches_key_combo(code, modifiers, binding))
+}
+
+pub(crate) fn contains_point(area: Rect, column: u16, row: u16) -> bool {
+    let max_x = area.x.saturating_add(area.width);
+    let max_y = area.y.saturating_add(area.height);
+    column >= area.x && column < max_x && row >= area.y && row < max_y
+}
+
+pub(crate) fn cursor_position_in_area(
+    area: Rect,
+    column: usize,
+    row: usize,
+    scroll: usize,
+) -> Option<Position> {
+    if area.width == 0 || area.height == 0 || row < scroll {
+        return None;
+    }
+
+    let visible_row = row - scroll;
+    if visible_row >= area.height as usize {
+        return None;
+    }
+
+    let max_column = area.width.saturating_sub(1) as usize;
+    Some(Position::new(
+        area.x.saturating_add(column.min(max_column) as u16),
+        area.y.saturating_add(visible_row as u16),
+    ))
 }
 
 impl ExtensionManager {
@@ -68,7 +561,7 @@ impl ExtensionManager {
         });
 
         self.extensions
-            .insert(name.to_string(), ExtensionProcess { child, stdin });
+            .insert(name.to_string(), ExtensionProcess { stdin });
 
         Ok(())
     }

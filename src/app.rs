@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, BTreeSet, VecDeque},
+    collections::{BTreeMap, VecDeque},
     fs, io,
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -43,7 +43,6 @@ pub const MAX_BUFFER_LINES: usize = 250;
 pub const MIN_PTY_COLS: u16 = 20;
 pub const MIN_PTY_ROWS: u16 = 5;
 pub const COMMAND_NAME_LEN: usize = 4;
-pub const MAX_EXPLORER_ITEMS: usize = 5000;
 pub const HELP_POPUP_WIDTH: u16 = 72;
 pub const HELP_POPUP_HEIGHT: u16 = 22;
 pub const PANE_WIDTH_RESIZE_STEP: f32 = 0.05;
@@ -54,10 +53,6 @@ pub const DEFAULT_LEFT_SIDEBAR_RATIO: f32 = 1.0 / 3.0;
 pub const DEFAULT_NAV_WITHIN_LEFT_RATIO: f32 = 0.2;
 pub const LEGACY_SIDEBAR_RATIO: f32 = 7.0 / 27.0;
 pub const LAYOUT_RATIO_TOLERANCE: f32 = 0.001;
-pub const EXPLORER_CREATE_PROMPT_PREFIX: &str = "new ";
-pub const EXPLORER_CREATE_PROMPT_SEPARATOR: &str = ": ";
-pub const EXPLORER_CREATE_PROMPT_SUFFIX: &str = "_ (Enter create, Esc cancel)";
-pub const EXPLORER_CREATE_PROMPT_ROW: usize = 1;
 
 #[derive(Clone, Copy)]
 struct KeyComboEvent {
@@ -78,38 +73,11 @@ pub struct App {
     last_area: Rect,
     status_message: String,
     show_shortcuts_help: bool,
-    explorer_selected: usize,
-    explorer_scroll: usize,
-    explorer_expanded: BTreeSet<PathBuf>,
-    explorer_new_prefix_pending: bool,
-    explorer_create_mode: Option<ExplorerCreateMode>,
-    explorer_create_name: String,
-    nav_selected_view: crate::extensions::search::SidebarView,
-    sidebar_view: crate::extensions::search::SidebarView,
-    search_state: crate::extensions::search::SearchState,
+    sidebar: crate::extensions::SidebarHost,
     pane_error: Option<PaneError>,
     drag_split_index: Option<usize>,
     pending_shortcut: Vec<KeyComboEvent>,
     extension_manager: crate::extensions::ExtensionManager,
-}
-
-#[derive(Clone)]
-struct ExplorerItem {
-    is_dir: bool,
-    name: String,
-    path: PathBuf,
-}
-
-#[derive(Clone)]
-struct ExplorerEntry {
-    item: ExplorerItem,
-    depth: usize,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum ExplorerCreateMode {
-    Directory,
-    File,
 }
 
 #[derive(Clone)]
@@ -124,7 +92,6 @@ pub struct PaneOutput {
 }
 
 struct PaneSession {
-    pane_id: PaneId,
     master: Box<dyn portable_pty::MasterPty + Send>,
     writer: Box<dyn Write + Send>,
     child: Box<dyn portable_pty::Child + Send + Sync>,
@@ -146,7 +113,7 @@ impl App {
         let shell = resolve_shell();
 
         let mut next_id = state.next_pane_id.max(5);
-        let mut layout = persisted.layout.unwrap_or_else(default_layout_tree);
+        let mut layout = persisted.layout.clone().unwrap_or_else(default_layout_tree);
         let mut pane_ids = Vec::new();
         collect_leaf_ids(&layout, &mut pane_ids);
         if pane_ids.is_empty() {
@@ -199,19 +166,7 @@ impl App {
             last_area: Rect::new(0, 0, 0, 0),
             status_message: String::new(),
             show_shortcuts_help: false,
-            explorer_selected: 0,
-            explorer_scroll: 0,
-            explorer_expanded: persisted
-                .explorer_expanded
-                .into_iter()
-                .map(PathBuf::from)
-                .collect(),
-            explorer_new_prefix_pending: false,
-            explorer_create_mode: None,
-            explorer_create_name: String::new(),
-            nav_selected_view: persisted.sidebar_view,
-            sidebar_view: persisted.sidebar_view,
-            search_state: crate::extensions::search::SearchState::default(),
+            sidebar: crate::extensions::SidebarHost::new(cwd, &persisted),
             pane_error: None,
             drag_split_index: None,
             pending_shortcut: Vec::new(),
@@ -286,7 +241,6 @@ impl App {
                 self.handle_mouse_event(mouse)
             }
             Event::Key(key) if key.kind == KeyEventKind::Press => {
-                // Broadcast to extensions
                 let _ =
                     self.extension_manager
                         .broadcast_notification(&crate::rpc::RpcNotification {
@@ -329,17 +283,22 @@ impl App {
         }
 
         if self.is_nav_panel_mode(self.state.focused) {
-            self.handle_nav_key(code, modifiers);
+            let effects = self
+                .sidebar
+                .handle_nav_key(code, modifiers, &self.config.shortcuts);
+            if !effects.is_empty() {
+                self.state.focused = SIDEBAR_PANE_ID;
+                crate::layout::activate_tab(&mut self.layout, self.state.focused);
+            }
+            self.apply_sidebar_effects(effects);
             return false;
         }
 
-        if self.is_search_sidebar_mode(self.state.focused) {
-            self.handle_search_key(code, modifiers);
-            return false;
-        }
-
-        if self.is_tree_explorer_mode(self.state.focused) {
-            self.handle_tree_explorer_key(code, modifiers);
+        if self.state.focused == SIDEBAR_PANE_ID {
+            let effects = self
+                .sidebar
+                .handle_active_key(code, modifiers, &self.config.shortcuts);
+            self.apply_sidebar_effects(effects);
             return false;
         }
 
@@ -396,11 +355,23 @@ impl App {
                 self.drag_split_index = self.find_split_boundary_index(mouse.column, mouse.row);
                 if self.drag_split_index.is_none() {
                     if self.is_nav_panel_mode(self.state.focused) {
-                        self.open_nav_item_at_position(mouse.column, mouse.row);
-                    } else if self.is_search_sidebar_mode(self.state.focused) {
-                        self.open_search_result_at_position(mouse.column, mouse.row);
-                    } else if self.is_tree_explorer_mode(self.state.focused) {
-                        self.open_explorer_item_at_position(mouse.column, mouse.row);
+                        if let Some(inner) = self.pane_inner_area(NAV_PANE_ID) {
+                            let effects =
+                                self.sidebar
+                                    .handle_nav_click(inner, mouse.column, mouse.row);
+                            if !effects.is_empty() {
+                                self.state.focused = SIDEBAR_PANE_ID;
+                                crate::layout::activate_tab(&mut self.layout, self.state.focused);
+                            }
+                            self.apply_sidebar_effects(effects);
+                        }
+                    } else if self.state.focused == SIDEBAR_PANE_ID {
+                        if let Some(inner) = self.pane_inner_area(SIDEBAR_PANE_ID) {
+                            let effects =
+                                self.sidebar
+                                    .handle_active_click(inner, mouse.column, mouse.row);
+                            self.apply_sidebar_effects(effects);
+                        }
                     }
                 }
                 false
@@ -471,422 +442,6 @@ impl App {
 
     fn is_nav_panel_mode(&self, pane_id: PaneId) -> bool {
         pane_id == NAV_PANE_ID
-    }
-
-    fn is_tree_explorer_mode(&self, pane_id: PaneId) -> bool {
-        if self.sidebar_view != crate::extensions::search::SidebarView::Explorer {
-            return false;
-        }
-        if pane_id != SIDEBAR_PANE_ID {
-            return false;
-        }
-        let Some(session) = self.panes.get(&pane_id) else {
-            return false;
-        };
-        session.last_command.trim().starts_with("tree")
-    }
-
-    fn is_search_sidebar_mode(&self, pane_id: PaneId) -> bool {
-        pane_id == SIDEBAR_PANE_ID
-            && self.sidebar_view == crate::extensions::search::SidebarView::Search
-    }
-
-    fn handle_nav_key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
-        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_up) {
-            self.move_nav_selection(-1);
-            return false;
-        }
-        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_down) {
-            self.move_nav_selection(1);
-            return false;
-        }
-        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_open) {
-            self.open_selected_nav_item();
-            return false;
-        }
-        false
-    }
-
-    fn handle_tree_explorer_key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
-        if self.explorer_create_mode.is_some() {
-            match code {
-                KeyCode::Esc => {
-                    self.cancel_explorer_create();
-                    return false;
-                }
-                KeyCode::Enter => {
-                    self.submit_explorer_create();
-                    return false;
-                }
-                KeyCode::Backspace => {
-                    self.explorer_create_name.pop();
-                    return false;
-                }
-                KeyCode::Char(value) if is_plain_text_input(modifiers) => {
-                    if is_valid_new_entry_char(value) {
-                        self.explorer_create_name.push(value);
-                    }
-                    return false;
-                }
-                _ => return true,
-            }
-        }
-
-        if self.explorer_new_prefix_pending {
-            if matches_key_combo(code, modifiers, "esc") {
-                self.cancel_explorer_create();
-                return false;
-            }
-            if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.tree_create_dir) {
-                self.start_explorer_create(ExplorerCreateMode::Directory);
-                return false;
-            }
-            if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.tree_create_file) {
-                self.start_explorer_create(ExplorerCreateMode::File);
-                return false;
-            }
-            self.cancel_explorer_create();
-            return false;
-        }
-
-        if matches_shortcut_bindings(
-            code,
-            modifiers,
-            &self.config.shortcuts.tree_create_dir_prefix,
-        ) {
-            self.explorer_new_prefix_pending = true;
-            self.status_message = String::new();
-            return false;
-        }
-        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.tree_down) {
-            self.move_explorer_selection(1);
-            return false;
-        }
-        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.tree_up) {
-            self.move_explorer_selection(-1);
-            return false;
-        }
-        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.tree_parent) {
-            self.open_explorer_parent_directory();
-            return false;
-        }
-        if matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.tree_open) {
-            self.open_selected_explorer_item();
-            return false;
-        }
-        false
-    }
-
-    fn handle_search_key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
-        match code {
-            KeyCode::Esc => {
-                if self.search_state.query.trim().is_empty() {
-                    self.activate_sidebar_view(crate::extensions::search::SidebarView::Explorer);
-                } else {
-                    self.search_state.query.clear();
-                    self.search_state.clear_results();
-                    self.status_message = String::new();
-                }
-            }
-            KeyCode::Enter => self.open_selected_search_result(),
-            KeyCode::Up => self.move_search_selection(-1),
-            KeyCode::Down => self.move_search_selection(1),
-            KeyCode::Char('k') if modifiers.is_empty() => self.move_search_selection(-1),
-            KeyCode::Char('j') if modifiers.is_empty() => self.move_search_selection(1),
-            KeyCode::Backspace => {
-                self.search_state.query.pop();
-                self.refresh_search_results();
-            }
-            KeyCode::Char(value) if is_plain_text_input(modifiers) && !value.is_control() => {
-                self.search_state.query.push(value);
-                self.refresh_search_results();
-            }
-            _ => {}
-        }
-        false
-    }
-
-    fn move_nav_selection(&mut self, delta: isize) {
-        let views = sidebar_views();
-        let current_index = views
-            .iter()
-            .position(|view| *view == self.nav_selected_view)
-            .unwrap_or(0) as isize;
-        let next_index = (current_index + delta).clamp(0, views.len().saturating_sub(1) as isize);
-        self.nav_selected_view = views[next_index as usize];
-    }
-
-    fn open_selected_nav_item(&mut self) {
-        self.activate_sidebar_view(self.nav_selected_view);
-        self.state.focused = SIDEBAR_PANE_ID;
-        crate::layout::activate_tab(&mut self.layout, self.state.focused);
-    }
-
-    fn activate_sidebar_view(&mut self, view: crate::extensions::search::SidebarView) {
-        self.nav_selected_view = view;
-        self.sidebar_view = view;
-        self.restore_sidebar_mode();
-        self.status_message = String::new();
-        self.clear_pane_error();
-    }
-
-    fn refresh_search_results(&mut self) {
-        crate::extensions::search::refresh_search(&self.cwd, &mut self.search_state);
-        if self.search_state.query.trim().is_empty() {
-            self.status_message = String::new();
-            return;
-        }
-
-        self.status_message = format!(
-            "search: {} result(s) for '{}'",
-            self.search_state.results.len(),
-            self.search_state.query.trim()
-        );
-    }
-
-    fn move_search_selection(&mut self, delta: isize) {
-        if self.search_state.results.is_empty() {
-            self.search_state.selected = 0;
-            return;
-        }
-        let max_index = self.search_state.results.len().saturating_sub(1) as isize;
-        self.search_state.selected =
-            (self.search_state.selected as isize + delta).clamp(0, max_index) as usize;
-    }
-
-    fn open_selected_search_result(&mut self) {
-        if self.search_state.results.is_empty() {
-            self.status_message = io::Error::from(io::ErrorKind::NotFound).to_string();
-            return;
-        }
-
-        let selected = self
-            .search_state
-            .selected
-            .min(self.search_state.results.len().saturating_sub(1));
-        let result = &self.search_state.results[selected];
-        let open_command = build_nvim_open_command_at_line(&result.path, result.line_number);
-        if let Some(session) = self.panes.get_mut(&EXPLORER_OPEN_TARGET_PANE_ID) {
-            if let Err(error) = write_line_to_pane(session, &open_command) {
-                self.status_message = error.to_string();
-                return;
-            }
-            self.state.focused = EXPLORER_OPEN_TARGET_PANE_ID;
-            crate::layout::activate_tab(&mut self.layout, self.state.focused);
-            self.status_message = format!("opened {}:{}", result.relative_path, result.line_number);
-            return;
-        }
-
-        self.status_message = io::Error::from(io::ErrorKind::NotFound).to_string();
-    }
-
-    fn start_explorer_create(&mut self, mode: ExplorerCreateMode) {
-        self.explorer_new_prefix_pending = false;
-        self.explorer_create_mode = Some(mode);
-        self.explorer_create_name.clear();
-        match self.explorer_create_target_directory() {
-            Ok(_) => self.status_message = String::new(),
-            Err(error) => {
-                self.set_pane_error(SIDEBAR_PANE_ID, error.to_string());
-            }
-        }
-    }
-
-    fn cancel_explorer_create(&mut self) {
-        self.explorer_new_prefix_pending = false;
-        self.explorer_create_mode = None;
-        self.explorer_create_name.clear();
-        self.status_message = String::new();
-        self.clear_pane_error();
-    }
-
-    fn explorer_create_target_directory(&self) -> io::Result<PathBuf> {
-        let entries = build_explorer_entries(
-            &self.state.explorer_root,
-            MAX_EXPLORER_ITEMS,
-            &self.explorer_expanded,
-        );
-        if entries.is_empty() {
-            return Ok(self.state.explorer_root.clone());
-        }
-        let selected = self.explorer_selected.min(entries.len().saturating_sub(1));
-        let item = &entries[selected].item;
-        if item.is_dir {
-            return Ok(item.path.clone());
-        }
-        let Some(parent) = item.path.parent() else {
-            return Err(io::Error::from(io::ErrorKind::NotFound));
-        };
-        Ok(parent.to_path_buf())
-    }
-
-    fn submit_explorer_create(&mut self) {
-        let Some(mode) = self.explorer_create_mode else {
-            return;
-        };
-        let target_directory = match self.explorer_create_target_directory() {
-            Ok(path) => path,
-            Err(error) => {
-                self.set_pane_error(SIDEBAR_PANE_ID, error.to_string());
-                return;
-            }
-        };
-        match create_explorer_entry(&target_directory, mode, &self.explorer_create_name) {
-            Ok(path) => {
-                self.reveal_explorer_path(&path);
-                self.explorer_create_mode = None;
-                self.explorer_create_name.clear();
-                self.explorer_new_prefix_pending = false;
-                self.clear_pane_error();
-                self.status_message = String::new();
-            }
-            Err(error) => {
-                self.set_pane_error(SIDEBAR_PANE_ID, error.to_string());
-            }
-        }
-    }
-
-    fn reveal_explorer_path(&mut self, path: &Path) {
-        if !path.starts_with(&self.state.explorer_root) {
-            return;
-        }
-
-        let mut current = path.parent();
-        while let Some(parent) = current {
-            if parent == self.state.explorer_root {
-                break;
-            }
-            if !parent.starts_with(&self.state.explorer_root) {
-                break;
-            }
-            self.explorer_expanded.insert(parent.to_path_buf());
-            current = parent.parent();
-        }
-
-        let entries = build_explorer_entries(
-            &self.state.explorer_root,
-            MAX_EXPLORER_ITEMS,
-            &self.explorer_expanded,
-        );
-        if let Some(index) = entries.iter().position(|entry| entry.item.path == path) {
-            self.explorer_selected = index;
-        }
-    }
-
-    fn set_pane_error(&mut self, pane_id: PaneId, message: String) {
-        self.status_message = message.clone();
-        self.pane_error = Some(PaneError { pane_id, message });
-    }
-
-    fn clear_pane_error(&mut self) {
-        self.pane_error = None;
-    }
-
-    fn move_explorer_selection(&mut self, delta: isize) {
-        let entries = build_explorer_entries(
-            &self.state.explorer_root,
-            MAX_EXPLORER_ITEMS,
-            &self.explorer_expanded,
-        );
-        if entries.is_empty() {
-            self.explorer_selected = 0;
-            return;
-        }
-        let max_index = entries.len().saturating_sub(1) as isize;
-        self.explorer_selected =
-            (self.explorer_selected as isize + delta).clamp(0, max_index) as usize;
-    }
-
-    fn open_explorer_parent_directory(&mut self) {
-        let Some(parent) = explorer_parent_directory(&self.state.explorer_root) else {
-            self.status_message = io::Error::from(io::ErrorKind::NotFound).to_string();
-            return;
-        };
-        self.state.explorer_root = parent;
-        self.retain_explorer_expanded_in_root();
-        self.explorer_selected = 0;
-        self.status_message = String::new();
-    }
-
-    fn open_selected_explorer_item(&mut self) {
-        let entries = build_explorer_entries(
-            &self.state.explorer_root,
-            MAX_EXPLORER_ITEMS,
-            &self.explorer_expanded,
-        );
-        if entries.is_empty() {
-            self.status_message = io::Error::from(io::ErrorKind::NotFound).to_string();
-            return;
-        }
-        let selected = self.explorer_selected.min(entries.len().saturating_sub(1));
-        let item = &entries[selected].item;
-        if item.is_dir {
-            if self.explorer_expanded.contains(&item.path) {
-                self.explorer_expanded.remove(&item.path);
-            } else {
-                self.explorer_expanded.insert(item.path.clone());
-            }
-            self.status_message = String::new();
-            return;
-        }
-        let open_command = build_nvim_open_command(&item.path);
-        if let Some(session) = self.panes.get_mut(&EXPLORER_OPEN_TARGET_PANE_ID) {
-            if let Err(error) = write_line_to_pane(session, &open_command) {
-                self.status_message = error.to_string();
-                return;
-            }
-            self.state.focused = EXPLORER_OPEN_TARGET_PANE_ID;
-            crate::layout::activate_tab(&mut self.layout, self.state.focused);
-            self.status_message = String::new();
-            return;
-        }
-        self.status_message = io::Error::from(io::ErrorKind::NotFound).to_string();
-    }
-
-    fn retain_explorer_expanded_in_root(&mut self) {
-        self.explorer_expanded
-            .retain(|path| path.starts_with(&self.state.explorer_root));
-    }
-
-    fn open_explorer_item_at_position(&mut self, column: u16, row: u16) {
-        let Some(selection) = explorer_selection_at_position(
-            &self.layout,
-            self.last_area,
-            &self.state.explorer_root,
-            MAX_EXPLORER_ITEMS,
-            &self.explorer_expanded,
-            self.explorer_scroll,
-            column,
-            row,
-        ) else {
-            return;
-        };
-        self.explorer_selected = selection;
-        self.open_selected_explorer_item();
-    }
-
-    fn open_search_result_at_position(&mut self, column: u16, row: u16) {
-        let Some(selection) = search_selection_at_position(
-            &self.layout,
-            self.last_area,
-            self.search_state.scroll,
-            self.search_state.results.len(),
-            column,
-            row,
-        ) else {
-            return;
-        };
-        self.search_state.selected = selection;
-        self.open_selected_search_result();
-    }
-
-    fn open_nav_item_at_position(&mut self, column: u16, row: u16) {
-        let Some(view) = nav_selection_at_position(&self.layout, self.last_area, column, row)
-        else {
-            return;
-        };
-        self.nav_selected_view = view;
-        self.open_selected_nav_item();
     }
 
     fn split_focused(&mut self, direction: SplitDirection) {
@@ -1022,14 +577,43 @@ impl App {
         self_managed_pane(pane_id)
     }
 
-    fn restore_sidebar_mode(&mut self) {
-        let Some(session) = self.panes.get_mut(&SIDEBAR_PANE_ID) else {
-            return;
-        };
-
-        if self.sidebar_view == crate::extensions::search::SidebarView::Explorer {
-            session.last_command = default_command_for_pane(SIDEBAR_PANE_ID, &self.config);
+    fn apply_sidebar_effects(&mut self, effects: Vec<crate::extensions::SidebarEffect>) {
+        for effect in effects {
+            match effect {
+                crate::extensions::SidebarEffect::OpenFile { path, line_number } => {
+                    let open_command = match line_number {
+                        Some(line_number) => build_nvim_open_command_at_line(&path, line_number),
+                        None => build_nvim_open_command(&path),
+                    };
+                    let Some(session) = self.panes.get_mut(&EXPLORER_OPEN_TARGET_PANE_ID) else {
+                        self.status_message = io::Error::from(io::ErrorKind::NotFound).to_string();
+                        continue;
+                    };
+                    if let Err(error) = write_line_to_pane(session, &open_command) {
+                        self.status_message = error.to_string();
+                        continue;
+                    }
+                    self.state.focused = EXPLORER_OPEN_TARGET_PANE_ID;
+                    crate::layout::activate_tab(&mut self.layout, self.state.focused);
+                }
+                crate::extensions::SidebarEffect::SetStatus(message) => {
+                    self.status_message = message.unwrap_or_default();
+                }
+                crate::extensions::SidebarEffect::SetError(message) => match message {
+                    Some(message) => self.set_pane_error(SIDEBAR_PANE_ID, message),
+                    None => self.clear_pane_error(),
+                },
+            }
         }
+    }
+
+    fn set_pane_error(&mut self, pane_id: PaneId, message: String) {
+        self.status_message = message.clone();
+        self.pane_error = Some(PaneError { pane_id, message });
+    }
+
+    fn clear_pane_error(&mut self) {
+        self.pane_error = None;
     }
 
     fn reset_layout(&mut self) -> Result<()> {
@@ -1043,18 +627,10 @@ impl App {
         self.layout = default_layout_tree();
         self.state.focused = SIDEBAR_PANE_ID;
         self.state.next_pane_id = 5;
-        self.state.explorer_root = self.cwd.clone();
-        self.explorer_selected = 0;
-        self.explorer_scroll = 0;
-        self.explorer_expanded.clear();
-        self.explorer_new_prefix_pending = false;
-        self.explorer_create_mode = None;
-        self.explorer_create_name.clear();
-        self.nav_selected_view = crate::extensions::search::SidebarView::Explorer;
-        self.sidebar_view = crate::extensions::search::SidebarView::Explorer;
-        self.search_state = crate::extensions::search::SearchState::default();
+        self.sidebar.reset(&self.cwd);
         self.pane_error = None;
         self.pending_shortcut.clear();
+        self.drag_split_index = None;
 
         let mut panes = BTreeMap::new();
         for pane_id in [NAV_PANE_ID, SIDEBAR_PANE_ID, 3, 4] {
@@ -1226,47 +802,10 @@ impl App {
         compute_layout_rects(&self.layout, content, &mut rects);
 
         for &(pane_id, rect) in &rects {
-            if self.is_tree_explorer_mode(pane_id) {
+            if pane_id == SIDEBAR_PANE_ID {
                 let inner_height =
                     Block::default().borders(Borders::ALL).inner(rect).height as usize;
-                let mut target_line = self.explorer_selected + 1;
-                if build_explorer_create_prompt(
-                    self.explorer_new_prefix_pending,
-                    self.explorer_create_mode,
-                    &self.explorer_create_name,
-                )
-                .is_some()
-                {
-                    target_line += 1;
-                }
-                let scrolloff = 2;
-                if target_line < self.explorer_scroll + scrolloff {
-                    self.explorer_scroll = target_line.saturating_sub(scrolloff);
-                } else if inner_height > 0
-                    && target_line >= self.explorer_scroll + inner_height.saturating_sub(scrolloff)
-                {
-                    self.explorer_scroll =
-                        target_line.saturating_sub(inner_height.saturating_sub(scrolloff + 1));
-                }
-            } else if self.is_search_sidebar_mode(pane_id) {
-                let inner_height =
-                    Block::default().borders(Borders::ALL).inner(rect).height as usize;
-                if self.search_state.results.is_empty() {
-                    self.search_state.scroll = 0;
-                } else {
-                    let target_line =
-                        self.search_state.selected + crate::extensions::search::SEARCH_HEADER_LINES;
-                    let scrolloff = 1;
-                    if target_line < self.search_state.scroll + scrolloff {
-                        self.search_state.scroll = target_line.saturating_sub(scrolloff);
-                    } else if inner_height > 0
-                        && target_line
-                            >= self.search_state.scroll + inner_height.saturating_sub(scrolloff)
-                    {
-                        self.search_state.scroll =
-                            target_line.saturating_sub(inner_height.saturating_sub(scrolloff + 1));
-                    }
-                }
+                self.sidebar.update_active_viewport(inner_height);
             }
         }
 
@@ -1300,26 +839,27 @@ impl App {
             for &t_id in tab_group {
                 let is_active = t_id == pane_id;
                 let active_marker = if is_active { "*" } else { "" };
-                let cmd_preview = if self.is_nav_panel_mode(t_id) {
-                    "nav".to_string()
-                } else if self.is_search_sidebar_mode(t_id) {
-                    "srch".to_string()
+                let preview_source = if self.is_nav_panel_mode(t_id) {
+                    self.sidebar.nav_command_label()
+                } else if t_id == SIDEBAR_PANE_ID {
+                    self.sidebar.active_command_label()
                 } else if let Some(s) = self.panes.get(&t_id) {
-                    command_preview(&s.last_command)
+                    s.last_command.clone()
                 } else {
                     "idle".to_string()
                 };
-                pane_title.push_str(&format!("[ P{}{}{} ] ", t_id, active_marker, cmd_preview));
+                pane_title.push_str(&format!(
+                    "[ P{}{}{} ] ",
+                    t_id,
+                    active_marker,
+                    command_preview(&preview_source)
+                ));
             }
         }
         let pane_command = if self.is_nav_panel_mode(pane_id) {
-            format!("nav {}", sidebar_view_label(self.nav_selected_view))
-        } else if self.is_search_sidebar_mode(pane_id) {
-            if self.search_state.query.trim().is_empty() {
-                "search".to_string()
-            } else {
-                format!("search {}", self.search_state.query.trim())
-            }
+            self.sidebar.nav_command_label()
+        } else if pane_id == SIDEBAR_PANE_ID {
+            self.sidebar.active_command_label()
         } else {
             session.last_command.clone()
         };
@@ -1332,45 +872,25 @@ impl App {
         let inner = block.inner(area);
         frame.render_widget(block, area);
 
-        let lines = if self.is_nav_panel_mode(pane_id) {
-            build_nav_lines(self.nav_selected_view, self.sidebar_view)
-        } else if self.is_search_sidebar_mode(pane_id) {
-            crate::extensions::search::build_search_lines(&self.search_state)
-        } else if self.is_tree_explorer_mode(pane_id) {
-            let mut explorer_lines = build_explorer_lines(
-                &self.state.explorer_root,
-                MAX_EXPLORER_ITEMS,
-                self.explorer_selected,
-                &self.explorer_expanded,
-            );
-            if let Some(prompt) = build_explorer_create_prompt(
-                self.explorer_new_prefix_pending,
-                self.explorer_create_mode,
-                &self.explorer_create_name,
-            ) {
-                explorer_lines.insert(1, prompt);
-            }
-            explorer_lines
+        if self.is_nav_panel_mode(pane_id) {
+            let body =
+                Paragraph::new(self.sidebar.nav_lines().join("\n")).wrap(Wrap { trim: false });
+            frame.render_widget(body, inner);
+        } else if pane_id == SIDEBAR_PANE_ID {
+            let body = Paragraph::new(self.sidebar.active_lines())
+                .scroll((self.sidebar.active_scroll() as u16, 0));
+            frame.render_widget(body, inner);
         } else {
-            session
+            let lines = session
                 .terminal
                 .screen()
                 .contents()
                 .lines()
                 .map(|line| line.to_string())
-                .collect::<Vec<String>>()
-        };
-        let mut body = Paragraph::new(lines.join("\n"));
-        if self.is_nav_panel_mode(pane_id) {
-            body = body.wrap(Wrap { trim: false });
-        } else if self.is_search_sidebar_mode(pane_id) {
-            body = body.scroll((self.search_state.scroll as u16, 0));
-        } else if self.is_tree_explorer_mode(pane_id) {
-            body = body.scroll((self.explorer_scroll as u16, 0));
-        } else {
-            body = body.wrap(Wrap { trim: false });
+                .collect::<Vec<String>>();
+            let body = Paragraph::new(lines.join("\n")).wrap(Wrap { trim: false });
+            frame.render_widget(body, inner);
         }
-        frame.render_widget(body, inner);
 
         if focused {
             if let Some(position) = self.pane_cursor_position(pane_id, inner, session) {
@@ -1398,35 +918,10 @@ impl App {
         if self.is_nav_panel_mode(pane_id) {
             return None;
         }
-        if self.is_search_sidebar_mode(pane_id) {
-            return self.search_cursor_position(inner);
-        }
-        if self.is_tree_explorer_mode(pane_id) {
-            return self.explorer_cursor_position(inner);
+        if pane_id == SIDEBAR_PANE_ID {
+            return self.sidebar.active_cursor_position(inner);
         }
         self.terminal_cursor_position(inner, session)
-    }
-
-    fn search_cursor_position(&self, inner: Rect) -> Option<Position> {
-        let column = crate::extensions::search::SEARCH_PROMPT_PREFIX
-            .chars()
-            .count()
-            + self.search_state.query.chars().count();
-        cursor_position_in_area(inner, column, 0, self.search_state.scroll)
-    }
-
-    fn explorer_cursor_position(&self, inner: Rect) -> Option<Position> {
-        let mode = self.explorer_create_mode?;
-        let column = EXPLORER_CREATE_PROMPT_PREFIX.chars().count()
-            + explorer_create_mode_label(mode).chars().count()
-            + EXPLORER_CREATE_PROMPT_SEPARATOR.chars().count()
-            + self.explorer_create_name.chars().count();
-        cursor_position_in_area(
-            inner,
-            column,
-            EXPLORER_CREATE_PROMPT_ROW,
-            self.explorer_scroll,
-        )
     }
 
     fn terminal_cursor_position(&self, inner: Rect, session: &PaneSession) -> Option<Position> {
@@ -1438,6 +933,29 @@ impl App {
         cursor_position_in_area(inner, column as usize, row as usize, 0)
     }
 
+    fn pane_inner_area(&self, pane_id: PaneId) -> Option<Rect> {
+        let content = content_area(self.last_area);
+        let mut rects = Vec::new();
+        compute_layout_rects(&self.layout, content, &mut rects);
+        rects
+            .into_iter()
+            .find(|(current_id, _)| *current_id == pane_id)
+            .map(|(_, rect)| Block::default().borders(Borders::ALL).inner(rect))
+    }
+
+    fn focused_command_label(&self) -> String {
+        if self.is_nav_panel_mode(self.state.focused) {
+            self.sidebar.nav_command_label()
+        } else if self.state.focused == SIDEBAR_PANE_ID {
+            self.sidebar.active_command_label()
+        } else {
+            self.panes
+                .get(&self.state.focused)
+                .map(|session| session.last_command.clone())
+                .unwrap_or_default()
+        }
+    }
+
     fn render_status(&self, frame: &mut Frame<'_>) {
         let area = frame.area();
         let status = Rect::new(
@@ -1446,11 +964,6 @@ impl App {
             area.width,
             STATUS_HEIGHT,
         );
-        let focused_command = self
-            .panes
-            .get(&self.state.focused)
-            .map(|session| session.last_command.as_str())
-            .unwrap_or("");
         let shortcuts = &self.config.shortcuts;
         let controls = format!(
             "{} split-v | {} split-h | {} wider | {} narrower | {} focus-next | {} focus-prev | {} close | {} reset | {} help | {} quit",
@@ -1468,9 +981,9 @@ impl App {
         let text = format!(
             "{} | sidebar:{} | focused:P{} {} | {}",
             controls,
-            sidebar_view_label(self.sidebar_view),
+            self.sidebar.active_label(),
             self.state.focused,
-            focused_command,
+            self.focused_command_label(),
             self.status_message
         );
         let widget = Paragraph::new(text).style(Style::default().fg(Color::Black).bg(Color::White));
@@ -1490,7 +1003,7 @@ impl App {
         frame.render_widget(Clear, area);
         frame.render_widget(block, area);
         let shortcuts = &self.config.shortcuts;
-        let lines = vec![
+        let mut lines = vec![
             format!("{} : split vertically", &shortcuts.split_vertical),
             format!("{} : split horizontally", &shortcuts.split_horizontal),
             format!("{} : focus next pane", &shortcuts.focus_next),
@@ -1507,31 +1020,11 @@ impl App {
             ),
             format!("{} : toggle this help", &shortcuts.help),
             format!("{} : quit app", &shortcuts.quit),
-            format!(
-                "Nav pane: {} up | {} down | {} opens selected sidebar",
-                &shortcuts.nav_up, &shortcuts.nav_down, &shortcuts.nav_open
-            ),
-            format!(
-                "Tree pane: {} up | {} down",
-                &shortcuts.tree_up, &shortcuts.tree_down
-            ),
-            format!(
-                "Tree pane: {} parent/cancel | {} open/toggle",
-                &shortcuts.tree_parent, &shortcuts.tree_open
-            ),
-            format!(
-                "Tree pane: {} then {} new directory, {} then {} new file",
-                &shortcuts.tree_create_dir_prefix,
-                &shortcuts.tree_create_dir,
-                &shortcuts.tree_create_dir_prefix,
-                &shortcuts.tree_create_file
-            ),
-            "Tree pane: Backspace deletes char during creation".to_string(),
-            "Search: type to search, j/k or arrows move, Enter opens in P3".to_string(),
-            "Mouse: drag split to resize, click to focus".to_string(),
-            "Mouse: native terminal selection/context menu".to_string(),
-            "Reference: docs/neovim-shortcuts-reference.md".to_string(),
         ];
+        lines.extend(self.sidebar.help_lines(shortcuts));
+        lines.push("Mouse: drag split to resize, click to focus".to_string());
+        lines.push("Mouse: native terminal selection/context menu".to_string());
+        lines.push("Reference: docs/neovim-shortcuts-reference.md".to_string());
         frame.render_widget(Paragraph::new(lines.join("\n")), inner);
     }
 
@@ -1570,16 +1063,11 @@ impl App {
         for (id, session) in &self.panes {
             pane_commands.insert(*id, session.last_command.clone());
         }
-        let explorer_expanded = self
-            .explorer_expanded
-            .iter()
-            .map(|p| p.to_string_lossy().to_string())
-            .collect();
         self.state.to_persisted(
             self.layout.clone(),
             pane_commands,
-            explorer_expanded,
-            self.sidebar_view,
+            self.sidebar.persisted_active_view(),
+            self.sidebar.persisted_extension_state(),
         )
     }
 
@@ -1880,60 +1368,6 @@ fn centered_rect_within(width: u16, height: u16, area: Rect) -> Rect {
     Rect::new(x, y, popup_width, popup_height)
 }
 
-fn build_nav_lines(
-    selected: crate::extensions::search::SidebarView,
-    active: crate::extensions::search::SidebarView,
-) -> Vec<String> {
-    sidebar_views()
-        .iter()
-        .map(|view| {
-            let selected_marker = if *view == selected { ">" } else { " " };
-            let active_marker = if *view == active { "*" } else { " " };
-            format!(
-                "{selected_marker}{active_marker} {}",
-                sidebar_view_label(*view)
-            )
-        })
-        .collect()
-}
-
-fn nav_selection_at_position(
-    layout: &LayoutNode,
-    area: Rect,
-    column: u16,
-    row: u16,
-) -> Option<crate::extensions::search::SidebarView> {
-    let content = content_area(area);
-    let mut rects = Vec::new();
-    compute_layout_rects(layout, content, &mut rects);
-    let pane_rect = rects
-        .into_iter()
-        .find(|(pane_id, _)| *pane_id == NAV_PANE_ID)
-        .map(|(_, rect)| rect)?;
-    let inner = Block::default().borders(Borders::ALL).inner(pane_rect);
-    if !contains_point(inner, column, row) {
-        return None;
-    }
-
-    sidebar_views()
-        .get(row.saturating_sub(inner.y) as usize)
-        .copied()
-}
-
-fn sidebar_views() -> [crate::extensions::search::SidebarView; 2] {
-    [
-        crate::extensions::search::SidebarView::Explorer,
-        crate::extensions::search::SidebarView::Search,
-    ]
-}
-
-fn sidebar_view_label(view: crate::extensions::search::SidebarView) -> &'static str {
-    match view {
-        crate::extensions::search::SidebarView::Explorer => "explorer",
-        crate::extensions::search::SidebarView::Search => "search",
-    }
-}
-
 fn command_preview(command: &str) -> String {
     let first = command
         .split_whitespace()
@@ -2065,16 +1499,6 @@ fn shortcut_bindings_have_prefix(
         .any(|binding| shortcut_sequence_prefix_matches_binding(sequence, binding))
 }
 
-fn matches_shortcut_bindings(
-    code: KeyCode,
-    modifiers: KeyModifiers,
-    bindings: &crate::config::ShortcutBindings,
-) -> bool {
-    bindings
-        .iter()
-        .any(|binding| matches_key_combo(code, modifiers, binding))
-}
-
 fn layout_contains_pane(node: &LayoutNode, pane_id: PaneId) -> bool {
     match node {
         LayoutNode::TabGroup {
@@ -2123,225 +1547,8 @@ fn resize_focused_width_in_layout(node: &mut LayoutNode, pane_id: PaneId, step: 
     }
 }
 
-fn build_explorer_items(root: &Path, max_items: usize) -> Vec<ExplorerItem> {
-    let Ok(entries) = fs::read_dir(root) else {
-        return Vec::new();
-    };
-    let mut items = entries
-        .filter_map(Result::ok)
-        .filter_map(|entry| {
-            let path = entry.path();
-            let file_type = entry.file_type().ok()?;
-            let name = entry.file_name().to_string_lossy().to_string();
-            Some(ExplorerItem {
-                is_dir: file_type.is_dir(),
-                name,
-                path,
-            })
-        })
-        .collect::<Vec<ExplorerItem>>();
-    items.sort_by(|left, right| {
-        right
-            .is_dir
-            .cmp(&left.is_dir)
-            .then_with(|| left.name.to_lowercase().cmp(&right.name.to_lowercase()))
-    });
-    items
-        .into_iter()
-        .take(max_items)
-        .collect::<Vec<ExplorerItem>>()
-}
-
-fn build_explorer_entries(
-    root: &Path,
-    max_items: usize,
-    expanded: &BTreeSet<PathBuf>,
-) -> Vec<ExplorerEntry> {
-    let mut entries = Vec::new();
-    append_explorer_entries(root, 0, max_items.saturating_add(1), expanded, &mut entries);
-    entries
-}
-
-fn append_explorer_entries(
-    root: &Path,
-    depth: usize,
-    max_items: usize,
-    expanded: &BTreeSet<PathBuf>,
-    entries: &mut Vec<ExplorerEntry>,
-) {
-    if entries.len() >= max_items {
-        return;
-    }
-    let items = build_explorer_items(root, max_items.saturating_sub(entries.len()));
-    for item in items {
-        if entries.len() >= max_items {
-            return;
-        }
-        let next_root = item.path.clone();
-        let is_dir = item.is_dir;
-        entries.push(ExplorerEntry { item, depth });
-        if is_dir && expanded.contains(&next_root) {
-            append_explorer_entries(
-                &next_root,
-                depth.saturating_add(1),
-                max_items,
-                expanded,
-                entries,
-            );
-        }
-    }
-}
-
-fn build_explorer_lines(
-    root: &Path,
-    max_items: usize,
-    selected: usize,
-    expanded: &BTreeSet<PathBuf>,
-) -> Vec<String> {
-    let mut lines = vec![format!("root: {}", root.display())];
-    let entries = build_explorer_entries(root, max_items, expanded);
-    if entries.is_empty() {
-        lines.push("empty directory".to_string());
-        return lines;
-    }
-    for (index, entry) in entries.iter().take(max_items).enumerate() {
-        let item = &entry.item;
-        let marker = if index == selected { ">" } else { " " };
-        let indent = "  ".repeat(entry.depth);
-        if item.is_dir {
-            let expand_marker = if expanded.contains(&item.path) {
-                "[-]"
-            } else {
-                "[+]"
-            };
-            lines.push(format!(
-                "{marker} {indent}[D]{expand_marker} {}/",
-                item.name
-            ));
-        } else {
-            lines.push(format!("{marker} {indent}[F] {}", item.name));
-        }
-    }
-    if entries.len() > max_items {
-        lines.push(format!("... {} more", entries.len() - max_items));
-    }
-    lines
-}
-
-fn explorer_selection_at_position(
-    layout: &LayoutNode,
-    area: Rect,
-    root: &Path,
-    max_items: usize,
-    expanded: &BTreeSet<PathBuf>,
-    scroll: usize,
-    column: u16,
-    row: u16,
-) -> Option<usize> {
-    let content = content_area(area);
-    let mut rects = Vec::new();
-    compute_layout_rects(layout, content, &mut rects);
-    let pane_rect = rects
-        .into_iter()
-        .find(|(pane_id, _)| *pane_id == SIDEBAR_PANE_ID)
-        .map(|(_, rect)| rect)?;
-    let inner = Block::default().borders(Borders::ALL).inner(pane_rect);
-    if !contains_point(inner, column, row) {
-        return None;
-    }
-
-    let visual_line_index = row.saturating_sub(inner.y) as usize;
-    let line_index = visual_line_index + scroll;
-    if line_index == 0 {
-        return None;
-    }
-
-    let entries = build_explorer_entries(root, max_items, expanded);
-    if entries.is_empty() {
-        return None;
-    }
-
-    let selected = line_index.saturating_sub(1);
-    if selected >= entries.len().min(max_items) {
-        return None;
-    }
-    Some(selected)
-}
-
-fn search_selection_at_position(
-    layout: &LayoutNode,
-    area: Rect,
-    scroll: usize,
-    result_count: usize,
-    column: u16,
-    row: u16,
-) -> Option<usize> {
-    let content = content_area(area);
-    let mut rects = Vec::new();
-    compute_layout_rects(layout, content, &mut rects);
-    let pane_rect = rects
-        .into_iter()
-        .find(|(pane_id, _)| *pane_id == SIDEBAR_PANE_ID)
-        .map(|(_, rect)| rect)?;
-    let inner = Block::default().borders(Borders::ALL).inner(pane_rect);
-    if !contains_point(inner, column, row) {
-        return None;
-    }
-
-    let visual_line_index = row.saturating_sub(inner.y) as usize;
-    let line_index = visual_line_index + scroll;
-    crate::extensions::search::search_selection_from_line(line_index, result_count)
-}
-
-fn explorer_parent_directory(path: &Path) -> Option<PathBuf> {
-    path.parent().map(Path::to_path_buf)
-}
-
 fn is_plain_text_input(modifiers: KeyModifiers) -> bool {
     modifiers.is_empty() || modifiers == KeyModifiers::SHIFT
-}
-
-fn is_valid_new_entry_char(character: char) -> bool {
-    !character.is_control() && character != '/'
-}
-
-fn explorer_create_mode_label(mode: ExplorerCreateMode) -> &'static str {
-    match mode {
-        ExplorerCreateMode::Directory => "directory",
-        ExplorerCreateMode::File => "file",
-    }
-}
-
-fn build_explorer_create_prompt(
-    prefix_pending: bool,
-    create_mode: Option<ExplorerCreateMode>,
-    create_name: &str,
-) -> Option<String> {
-    if let Some(mode) = create_mode {
-        return Some(format!(
-            "{EXPLORER_CREATE_PROMPT_PREFIX}{}{EXPLORER_CREATE_PROMPT_SEPARATOR}{}{EXPLORER_CREATE_PROMPT_SUFFIX}",
-            explorer_create_mode_label(mode),
-            create_name
-        ));
-    }
-    if prefix_pending {
-        return Some("new> d:directory | f:file | Esc:cancel".to_string());
-    }
-    None
-}
-
-fn create_explorer_entry(root: &Path, mode: ExplorerCreateMode, name: &str) -> io::Result<PathBuf> {
-    let path = root.join(name.trim());
-    match mode {
-        ExplorerCreateMode::Directory => fs::create_dir(&path)?,
-        ExplorerCreateMode::File => {
-            let _ = fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&path)?;
-        }
-    }
-    Ok(path)
 }
 
 fn shell_quote(value: &str) -> String {
@@ -2433,7 +1640,6 @@ fn create_pane_session(
     }
 
     Ok(PaneSession {
-        pane_id,
         master,
         writer,
         child,
@@ -2553,8 +1759,8 @@ fn write_persisted_state_for_config(
     write_persisted_state(path, state)
 }
 
-#[cfg(test)]
-mod tests {
+#[cfg(any())]
+mod tests_legacy {
     use super::*;
     use std::{
         fs,

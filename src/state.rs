@@ -1,8 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::extensions::search::SidebarView;
 use crate::layout::LayoutNode;
 
 pub const STATUS_HEIGHT: u16 = 1;
@@ -24,8 +23,14 @@ pub struct PersistedState {
     pub pane_commands: std::collections::BTreeMap<PaneId, String>,
     #[serde(default)]
     pub explorer_expanded: std::collections::BTreeSet<String>,
+    #[serde(
+        default = "default_sidebar_view_id",
+        alias = "sidebar_view",
+        deserialize_with = "deserialize_sidebar_view_id"
+    )]
+    pub sidebar_active_view: String,
     #[serde(default)]
-    pub sidebar_view: SidebarView,
+    pub sidebar_extension_state: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
 impl Default for PersistedState {
@@ -37,7 +42,8 @@ impl Default for PersistedState {
             layout: None,
             pane_commands: std::collections::BTreeMap::new(),
             explorer_expanded: std::collections::BTreeSet::new(),
-            sidebar_view: SidebarView::Explorer,
+            sidebar_active_view: default_sidebar_view_id(),
+            sidebar_extension_state: std::collections::BTreeMap::new(),
         }
     }
 }
@@ -45,19 +51,14 @@ impl Default for PersistedState {
 #[derive(Debug, Clone)]
 pub struct AppState {
     pub focused: PaneId,
-    pub explorer_root: PathBuf,
     pub next_pane_id: PaneId,
 }
 
 impl AppState {
     pub fn new(persisted: PersistedState, cwd: &Path) -> Self {
+        let _ = cwd;
         Self {
             focused: persisted.focused,
-            explorer_root: persisted
-                .explorer_root
-                .map(PathBuf::from)
-                .filter(|path| path.is_dir())
-                .unwrap_or_else(|| cwd.to_path_buf()),
             next_pane_id: persisted.next_pane_id.max(1),
         }
     }
@@ -66,19 +67,38 @@ impl AppState {
         &self,
         layout: LayoutNode,
         pane_commands: std::collections::BTreeMap<PaneId, String>,
-        explorer_expanded: std::collections::BTreeSet<String>,
-        sidebar_view: SidebarView,
+        sidebar_active_view: String,
+        sidebar_extension_state: std::collections::BTreeMap<String, serde_json::Value>,
     ) -> PersistedState {
         PersistedState {
             next_pane_id: self.next_pane_id,
-            explorer_root: Some(self.explorer_root.to_string_lossy().to_string()),
+            explorer_root: None,
             focused: self.focused,
             layout: Some(layout),
             pane_commands,
-            explorer_expanded,
-            sidebar_view,
+            explorer_expanded: std::collections::BTreeSet::new(),
+            sidebar_active_view,
+            sidebar_extension_state,
         }
     }
+}
+
+fn default_sidebar_view_id() -> String {
+    crate::extensions::DEFAULT_SIDEBAR_EXTENSION_ID.to_string()
+}
+
+fn deserialize_sidebar_view_id<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = String::deserialize(deserializer)?;
+    let normalized = value.trim().to_ascii_lowercase();
+    Ok(match normalized.as_str() {
+        "explorer" => crate::extensions::DEFAULT_SIDEBAR_EXTENSION_ID.to_string(),
+        "search" => crate::extensions::SEARCH_SIDEBAR_EXTENSION_ID.to_string(),
+        _ if normalized.is_empty() => default_sidebar_view_id(),
+        _ => normalized,
+    })
 }
 
 #[cfg(test)]
@@ -112,8 +132,8 @@ mod tests {
                 panes: vec![9],
             },
             std::collections::BTreeMap::new(),
-            std::collections::BTreeSet::new(),
-            SidebarView::Explorer,
+            crate::extensions::DEFAULT_SIDEBAR_EXTENSION_ID.to_string(),
+            std::collections::BTreeMap::new(),
         );
         assert_eq!(persisted.focused, 9);
         assert!(persisted.layout.is_some());
