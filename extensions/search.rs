@@ -9,6 +9,7 @@ pub const SEARCH_MAX_RESULTS: usize = 300;
 pub const SEARCH_MAX_FILE_BYTES: u64 = 1024 * 1024;
 pub const SEARCH_HEADER_LINES: usize = 2;
 pub const SEARCH_EXCLUDED_DIR_NAMES: [&str; 2] = [".git", "target"];
+pub const SEARCH_PROMPT_PREFIX: &str = "search: ";
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub enum SidebarView {
@@ -70,7 +71,7 @@ pub fn search_workspace(root: &Path, query: &str, max_results: usize) -> Vec<Sea
 }
 
 pub fn build_search_lines(state: &SearchState) -> Vec<String> {
-    let mut lines = vec![format!("search: {}_", state.query)];
+    let mut lines = vec![format!("{SEARCH_PROMPT_PREFIX}{}_", state.query)];
     if state.query.trim().is_empty() {
         lines.push("Type to search workspace".to_string());
         return lines;

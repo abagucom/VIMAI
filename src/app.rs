@@ -54,6 +54,10 @@ pub const DEFAULT_LEFT_SIDEBAR_RATIO: f32 = 1.0 / 3.0;
 pub const DEFAULT_NAV_WITHIN_LEFT_RATIO: f32 = 0.2;
 pub const LEGACY_SIDEBAR_RATIO: f32 = 7.0 / 27.0;
 pub const LAYOUT_RATIO_TOLERANCE: f32 = 0.001;
+pub const EXPLORER_CREATE_PROMPT_PREFIX: &str = "new ";
+pub const EXPLORER_CREATE_PROMPT_SEPARATOR: &str = ": ";
+pub const EXPLORER_CREATE_PROMPT_SUFFIX: &str = "_ (Enter create, Esc cancel)";
+pub const EXPLORER_CREATE_PROMPT_ROW: usize = 1;
 
 #[derive(Clone, Copy)]
 struct KeyComboEvent {
@@ -1367,6 +1371,71 @@ impl App {
             body = body.wrap(Wrap { trim: false });
         }
         frame.render_widget(body, inner);
+
+        if focused {
+            if let Some(position) = self.pane_cursor_position(pane_id, inner, session) {
+                frame.set_cursor_position(position);
+            }
+        }
+    }
+
+    fn pane_cursor_position(
+        &self,
+        pane_id: PaneId,
+        inner: Rect,
+        session: &PaneSession,
+    ) -> Option<Position> {
+        if inner.width == 0 || inner.height == 0 || self.show_shortcuts_help {
+            return None;
+        }
+        if self
+            .pane_error
+            .as_ref()
+            .is_some_and(|pane_error| pane_error.pane_id == pane_id)
+        {
+            return None;
+        }
+        if self.is_nav_panel_mode(pane_id) {
+            return None;
+        }
+        if self.is_search_sidebar_mode(pane_id) {
+            return self.search_cursor_position(inner);
+        }
+        if self.is_tree_explorer_mode(pane_id) {
+            return self.explorer_cursor_position(inner);
+        }
+        self.terminal_cursor_position(inner, session)
+    }
+
+    fn search_cursor_position(&self, inner: Rect) -> Option<Position> {
+        let column = crate::extensions::search::SEARCH_PROMPT_PREFIX
+            .chars()
+            .count()
+            + self.search_state.query.chars().count();
+        cursor_position_in_area(inner, column, 0, self.search_state.scroll)
+    }
+
+    fn explorer_cursor_position(&self, inner: Rect) -> Option<Position> {
+        let mode = self.explorer_create_mode?;
+        let column = EXPLORER_CREATE_PROMPT_PREFIX.chars().count()
+            + explorer_create_mode_label(mode).chars().count()
+            + EXPLORER_CREATE_PROMPT_SEPARATOR.chars().count()
+            + self.explorer_create_name.chars().count();
+        cursor_position_in_area(
+            inner,
+            column,
+            EXPLORER_CREATE_PROMPT_ROW,
+            self.explorer_scroll,
+        )
+    }
+
+    fn terminal_cursor_position(&self, inner: Rect, session: &PaneSession) -> Option<Position> {
+        let screen = session.terminal.screen();
+        if screen.hide_cursor() {
+            return None;
+        }
+        let (row, column) = screen.cursor_position();
+        cursor_position_in_area(inner, column as usize, row as usize, 0)
     }
 
     fn render_status(&self, frame: &mut Frame<'_>) {
@@ -2250,7 +2319,7 @@ fn build_explorer_create_prompt(
 ) -> Option<String> {
     if let Some(mode) = create_mode {
         return Some(format!(
-            "new {}: {}_ (Enter create, Esc cancel)",
+            "{EXPLORER_CREATE_PROMPT_PREFIX}{}{EXPLORER_CREATE_PROMPT_SEPARATOR}{}{EXPLORER_CREATE_PROMPT_SUFFIX}",
             explorer_create_mode_label(mode),
             create_name
         ));
@@ -2281,6 +2350,28 @@ fn shell_quote(value: &str) -> String {
     }
     let escaped = value.replace('\'', "'\\''");
     format!("'{}'", escaped)
+}
+
+fn cursor_position_in_area(
+    area: Rect,
+    column: usize,
+    row: usize,
+    scroll: usize,
+) -> Option<Position> {
+    if area.width == 0 || area.height == 0 || row < scroll {
+        return None;
+    }
+
+    let visible_row = row - scroll;
+    if visible_row >= area.height as usize {
+        return None;
+    }
+
+    let max_column = area.width.saturating_sub(1) as usize;
+    Some(Position::new(
+        area.x.saturating_add(column.min(max_column) as u16),
+        area.y.saturating_add(visible_row as u16),
+    ))
 }
 
 fn build_nvim_open_command(path: &Path) -> String {
@@ -3039,6 +3130,44 @@ mod tests {
             Some("new directory: src_ (Enter create, Esc cancel)".to_string())
         );
         assert_eq!(build_explorer_create_prompt(false, None, ""), None);
+    }
+
+    #[test]
+    fn cursor_position_in_area_clamps_column_and_applies_scroll() {
+        let area = Rect::new(10, 4, 5, 3);
+
+        assert_eq!(
+            cursor_position_in_area(area, 9, 2, 1),
+            Some(Position::new(14, 5))
+        );
+        assert_eq!(cursor_position_in_area(area, 0, 0, 1), None);
+        assert_eq!(cursor_position_in_area(area, 0, 4, 0), None);
+    }
+
+    #[test]
+    fn search_cursor_position_tracks_end_of_query() {
+        let mut app = create_test_app(Path::new("/"));
+        app.sidebar_view = crate::extensions::search::SidebarView::Search;
+        app.search_state.query = "main".to_string();
+
+        let position = app
+            .search_cursor_position(Rect::new(5, 3, 20, 4))
+            .expect("search cursor should be visible");
+
+        assert_eq!(position, Position::new(17, 3));
+    }
+
+    #[test]
+    fn explorer_cursor_position_tracks_create_name() {
+        let mut app = create_test_app(Path::new("/"));
+        app.explorer_create_mode = Some(ExplorerCreateMode::File);
+        app.explorer_create_name = "draft.txt".to_string();
+
+        let position = app
+            .explorer_cursor_position(Rect::new(5, 3, 30, 6))
+            .expect("explorer cursor should be visible");
+
+        assert_eq!(position, Position::new(24, 4));
     }
 
     #[test]
