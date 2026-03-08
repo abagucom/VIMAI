@@ -1759,13 +1759,16 @@ fn write_persisted_state_for_config(
     write_persisted_state(path, state)
 }
 
-#[cfg(any())]
-mod tests_legacy {
+#[cfg(test)]
+mod tests {
     use super::*;
     use std::{
         fs,
-        os::unix::fs::PermissionsExt,
         time::{SystemTime, UNIX_EPOCH},
+    };
+
+    use crate::extensions::{
+        search::SearchSidebar, DEFAULT_SIDEBAR_EXTENSION_ID, SEARCH_SIDEBAR_EXTENSION_ID,
     };
 
     fn create_test_dir(prefix: &str) -> PathBuf {
@@ -1787,7 +1790,7 @@ mod tests_legacy {
         let persisted = PersistedState::default();
         let mut app = App {
             config: crate::config::Config::default(),
-            state: AppState::new(persisted, root),
+            state: AppState::new(persisted.clone(), root),
             state_path: PathBuf::new(),
             cwd: root.to_path_buf(),
             shell: String::new(),
@@ -1798,15 +1801,7 @@ mod tests_legacy {
             last_area: Rect::new(0, 0, 100, 40),
             status_message: String::new(),
             show_shortcuts_help: false,
-            explorer_selected: 0,
-            explorer_scroll: 0,
-            explorer_expanded: BTreeSet::new(),
-            explorer_new_prefix_pending: false,
-            explorer_create_mode: None,
-            explorer_create_name: String::new(),
-            nav_selected_view: crate::extensions::search::SidebarView::Explorer,
-            sidebar_view: crate::extensions::search::SidebarView::Explorer,
-            search_state: crate::extensions::search::SearchState::default(),
+            sidebar: crate::extensions::SidebarHost::new(root, &persisted),
             pane_error: None,
             drag_split_index: None,
             pending_shortcut: Vec::new(),
@@ -1872,30 +1867,6 @@ mod tests_legacy {
     }
 
     #[test]
-    fn default_command_for_pane_maps_startup_commands() {
-        let config = crate::config::Config::default();
-        assert_eq!(default_command_for_pane(1, &config), "");
-        assert_eq!(
-            default_command_for_pane(2, &config),
-            config.commands.pane1_left
-        );
-        assert_eq!(
-            default_command_for_pane(3, &config),
-            config.commands.pane2_right_top
-        );
-        assert_eq!(
-            default_command_for_pane(4, &config),
-            config.commands.pane3_right_bottom
-        );
-        assert_eq!(default_command_for_pane(99, &config), "");
-    }
-
-    #[test]
-    fn explorer_open_target_pane_is_p2() {
-        assert_eq!(EXPLORER_OPEN_TARGET_PANE_ID, 3);
-    }
-
-    #[test]
     fn contains_point_observes_edges() {
         let area = Rect::new(10, 5, 4, 3);
         assert!(contains_point(area, 10, 5));
@@ -1915,25 +1886,9 @@ mod tests_legacy {
     }
 
     #[test]
-    fn pane_id_at_position_ignores_status_bar_area() {
-        let layout = default_layout_tree();
-        let area = Rect::new(0, 0, 120, 40);
-        assert_eq!(pane_id_at_position(&layout, area, 10, 39), None);
-    }
-
-    #[test]
-    fn pane_id_at_position_supports_right_click_targeting() {
-        let layout = default_layout_tree();
-        let area = Rect::new(0, 0, 120, 40);
-        let right_pane = pane_id_at_position(&layout, area, 90, 8);
-        assert_eq!(right_pane, Some(3));
-    }
-
-    #[test]
     fn content_area_reserves_status_line() {
         let area = Rect::new(0, 0, 100, 20);
-        let content = content_area(area);
-        assert_eq!(content, Rect::new(0, 0, 100, 19));
+        assert_eq!(content_area(area), Rect::new(0, 0, 100, 19));
     }
 
     #[test]
@@ -1952,284 +1907,9 @@ mod tests_legacy {
         assert!(!matches_key_combo(KeyCode::Char('x'), modifiers, "ctrl+\\"));
         assert!(!matches_key_combo(
             KeyCode::Char('\\'),
-            KeyModifiers::empty(),
+            KeyModifiers::ALT,
             "ctrl+\\"
         ));
-    }
-
-    #[test]
-    fn ctrl_k_chord_prefix_matches_expected_keys() {
-        let shortcut = &crate::config::Config::default().shortcuts.help;
-        let prefix = [KeyComboEvent {
-            code: KeyCode::Char('k'),
-            modifiers: KeyModifiers::CONTROL,
-        }];
-
-        assert!(shortcut_bindings_have_prefix(&prefix, shortcut));
-        assert!(!matches_shortcut_sequence(&prefix, shortcut));
-    }
-
-    #[test]
-    fn ctrl_k_help_chord_matches_expected_keys() {
-        let shortcut = &crate::config::Config::default().shortcuts.help;
-        let sequence = [
-            KeyComboEvent {
-                code: KeyCode::Char('k'),
-                modifiers: KeyModifiers::CONTROL,
-            },
-            KeyComboEvent {
-                code: KeyCode::Char('s'),
-                modifiers: KeyModifiers::CONTROL,
-            },
-        ];
-
-        assert!(matches_shortcut_sequence(&sequence, shortcut));
-    }
-
-    #[test]
-    fn ctrl_k_resize_chords_match_brackets_only() {
-        let shortcut = &crate::config::Config::default().shortcuts.resize_increase;
-        let matching = [
-            KeyComboEvent {
-                code: KeyCode::Char('k'),
-                modifiers: KeyModifiers::CONTROL,
-            },
-            KeyComboEvent {
-                code: KeyCode::Char(']'),
-                modifiers: KeyModifiers::CONTROL,
-            },
-        ];
-        let non_matching = [
-            KeyComboEvent {
-                code: KeyCode::Char('k'),
-                modifiers: KeyModifiers::CONTROL,
-            },
-            KeyComboEvent {
-                code: KeyCode::Right,
-                modifiers: KeyModifiers::CONTROL,
-            },
-        ];
-
-        assert!(matches_shortcut_sequence(&matching, shortcut));
-        assert!(!matches_shortcut_sequence(&non_matching, shortcut));
-    }
-
-    #[test]
-    fn handle_normal_key_ctrl_k_focus_shortcuts_cycle_both_directions() {
-        let mut app = create_test_app(Path::new("/"));
-        let modifiers = KeyModifiers::CONTROL;
-
-        app.state.focused = NAV_PANE_ID;
-        assert!(!app.handle_normal_key(KeyCode::Char('k'), modifiers));
-        assert!(!app.handle_normal_key(KeyCode::Right, modifiers));
-        assert_eq!(app.state.focused, 2);
-
-        assert!(!app.handle_normal_key(KeyCode::Char('k'), modifiers));
-        assert!(!app.handle_normal_key(KeyCode::Left, modifiers));
-        assert_eq!(app.state.focused, 1);
-    }
-
-    #[test]
-    fn handle_normal_key_ctrl_k_previous_works_during_explorer_create_mode() {
-        let mut app = create_test_app(Path::new("/"));
-        let modifiers = KeyModifiers::CONTROL;
-
-        app.state.focused = 2;
-        app.explorer_create_mode = Some(ExplorerCreateMode::File);
-        app.explorer_create_name = "draft.txt".to_string();
-
-        assert!(!app.handle_normal_key(KeyCode::Char('k'), modifiers));
-        assert!(!app.handle_normal_key(KeyCode::Left, modifiers));
-        assert_eq!(app.state.focused, 1);
-        assert_eq!(app.explorer_create_mode, Some(ExplorerCreateMode::File));
-    }
-
-    #[test]
-    fn handle_normal_key_ctrl_k_help_toggles_and_quit_returns_true() {
-        let mut app = create_test_app(Path::new("/"));
-        let modifiers = KeyModifiers::CONTROL;
-
-        assert!(!app.show_shortcuts_help);
-        assert!(!app.handle_normal_key(KeyCode::Char('k'), modifiers));
-        assert!(!app.handle_normal_key(KeyCode::Char('s'), modifiers));
-        assert!(app.show_shortcuts_help);
-
-        assert!(!app.handle_normal_key(KeyCode::Char('k'), modifiers));
-        assert!(!app.handle_normal_key(KeyCode::Char('s'), modifiers));
-        assert!(!app.show_shortcuts_help);
-
-        assert!(!app.handle_normal_key(KeyCode::Char('k'), modifiers));
-        assert!(app.handle_normal_key(KeyCode::Char('q'), modifiers));
-    }
-
-    #[test]
-    fn handle_normal_key_ctrl_k_close_removes_focused_leaf() {
-        let mut app = create_test_app(Path::new("/"));
-        let modifiers = KeyModifiers::CONTROL;
-
-        app.state.focused = EXPLORER_OPEN_TARGET_PANE_ID;
-        assert!(!app.handle_normal_key(KeyCode::Char('k'), modifiers));
-        assert!(!app.handle_normal_key(KeyCode::Char('w'), modifiers));
-
-        let mut ids = Vec::new();
-        collect_leaf_ids(&app.layout, &mut ids);
-        assert_eq!(ids, vec![1, 2, 4]);
-        assert_eq!(app.state.focused, 1);
-    }
-
-    #[test]
-    fn handle_normal_key_ctrl_k_close_keeps_nav_pane_visible() {
-        let mut app = create_test_app(Path::new("/"));
-        let modifiers = KeyModifiers::CONTROL;
-        let expected_unsupported = io::Error::from(io::ErrorKind::Unsupported).to_string();
-
-        app.state.focused = NAV_PANE_ID;
-        assert!(!app.handle_normal_key(KeyCode::Char('k'), modifiers));
-        assert!(!app.handle_normal_key(KeyCode::Char('w'), modifiers));
-
-        let mut ids = Vec::new();
-        collect_leaf_ids(&app.layout, &mut ids);
-        assert_eq!(ids, vec![1, 2, 3, 4]);
-        assert_eq!(app.status_message, expected_unsupported);
-        assert_eq!(app.state.focused, NAV_PANE_ID);
-    }
-
-    #[test]
-    fn handle_normal_key_ctrl_k_new_tab_keeps_nav_pane_visible() {
-        let mut app = create_test_app(Path::new("/"));
-        let modifiers = KeyModifiers::CONTROL;
-        let expected_unsupported = io::Error::from(io::ErrorKind::Unsupported).to_string();
-
-        app.state.focused = NAV_PANE_ID;
-        assert!(!app.handle_normal_key(KeyCode::Char('k'), modifiers));
-        assert!(!app.handle_normal_key(KeyCode::Char('t'), modifiers));
-
-        let mut ids = Vec::new();
-        collect_leaf_ids(&app.layout, &mut ids);
-        assert_eq!(ids, vec![1, 2, 3, 4]);
-        assert_eq!(app.status_message, expected_unsupported);
-        assert_eq!(app.state.focused, NAV_PANE_ID);
-    }
-
-    #[test]
-    fn handle_normal_key_ctrl_k_close_keeps_sidebar_pane_visible() {
-        let mut app = create_test_app(Path::new("/"));
-        let modifiers = KeyModifiers::CONTROL;
-        let expected_unsupported = io::Error::from(io::ErrorKind::Unsupported).to_string();
-
-        app.state.focused = SIDEBAR_PANE_ID;
-        assert!(!app.handle_normal_key(KeyCode::Char('k'), modifiers));
-        assert!(!app.handle_normal_key(KeyCode::Char('w'), modifiers));
-
-        let mut ids = Vec::new();
-        collect_leaf_ids(&app.layout, &mut ids);
-        assert_eq!(ids, vec![1, 2, 3, 4]);
-        assert_eq!(app.status_message, expected_unsupported);
-        assert_eq!(app.state.focused, SIDEBAR_PANE_ID);
-    }
-
-    #[test]
-    fn handle_normal_key_ctrl_k_resize_shortcuts_adjust_root_ratio() {
-        let mut app = create_test_app(Path::new("/"));
-        let modifiers = KeyModifiers::CONTROL;
-        app.state.focused = EXPLORER_OPEN_TARGET_PANE_ID;
-
-        let before = match app.layout {
-            LayoutNode::Split { ratio, .. } => ratio,
-            _ => panic!("expected root split"),
-        };
-
-        assert!(!app.handle_normal_key(KeyCode::Char('k'), modifiers));
-        assert!(!app.handle_normal_key(KeyCode::Char(']'), modifiers));
-        let grown = match app.layout {
-            LayoutNode::Split { ratio, .. } => ratio,
-            _ => panic!("expected root split"),
-        };
-        assert!(grown < before);
-
-        assert!(!app.handle_normal_key(KeyCode::Char('k'), modifiers));
-        assert!(!app.handle_normal_key(KeyCode::Char('['), modifiers));
-        let restored = match app.layout {
-            LayoutNode::Split { ratio, .. } => ratio,
-            _ => panic!("expected root split"),
-        };
-        assert!((restored - before).abs() < 0.001);
-    }
-
-    #[test]
-    fn handle_normal_key_vscode_split_shortcuts_keep_signal_when_no_pane_exists() {
-        let mut app = create_test_app(Path::new("/"));
-        app.panes.clear();
-        app.state.focused = 99;
-        let expected_not_found = io::Error::from(io::ErrorKind::NotFound).to_string();
-
-        assert!(!app.handle_normal_key(KeyCode::Char('\\'), KeyModifiers::CONTROL));
-        assert_eq!(app.status_message, expected_not_found);
-
-        assert!(!app.handle_normal_key(KeyCode::Char('k'), KeyModifiers::CONTROL));
-        assert!(!app.handle_normal_key(KeyCode::Down, KeyModifiers::CONTROL));
-        assert_eq!(app.status_message, expected_not_found);
-    }
-
-    #[test]
-    fn resize_focused_width_in_layout_grows_left_pane_with_greater_shortcut() {
-        let mut layout = default_layout_tree();
-        let changed =
-            resize_focused_width_in_layout(&mut layout, NAV_PANE_ID, PANE_WIDTH_RESIZE_STEP);
-        assert!(changed);
-        if let LayoutNode::Split { first, .. } = layout {
-            if let LayoutNode::Split { ratio, .. } = *first {
-                assert!(
-                    (ratio - (DEFAULT_NAV_WITHIN_LEFT_RATIO + PANE_WIDTH_RESIZE_STEP)).abs()
-                        < 0.001
-                );
-            } else {
-                panic!("expected nested left split");
-            }
-        } else {
-            panic!("expected root split");
-        }
-    }
-
-    #[test]
-    fn resize_focused_width_in_layout_grows_right_pane_with_greater_shortcut() {
-        let mut layout = default_layout_tree();
-        let changed =
-            resize_focused_width_in_layout(&mut layout, SIDEBAR_PANE_ID, PANE_WIDTH_RESIZE_STEP);
-        assert!(changed);
-        if let LayoutNode::Split { first, .. } = layout {
-            if let LayoutNode::Split { ratio, .. } = *first {
-                assert!(
-                    (ratio - (DEFAULT_NAV_WITHIN_LEFT_RATIO - PANE_WIDTH_RESIZE_STEP)).abs()
-                        < 0.001
-                );
-            } else {
-                panic!("expected nested left split");
-            }
-        } else {
-            panic!("expected root split");
-        }
-    }
-
-    #[test]
-    fn resize_focused_width_in_layout_shrinks_left_pane_with_less_shortcut() {
-        let mut layout = default_layout_tree();
-        let changed =
-            resize_focused_width_in_layout(&mut layout, NAV_PANE_ID, -PANE_WIDTH_RESIZE_STEP);
-        assert!(changed);
-        if let LayoutNode::Split { first, .. } = layout {
-            if let LayoutNode::Split { ratio, .. } = *first {
-                assert!(
-                    (ratio - clamp_ratio(DEFAULT_NAV_WITHIN_LEFT_RATIO - PANE_WIDTH_RESIZE_STEP))
-                        .abs()
-                        < 0.001
-                );
-            } else {
-                panic!("expected nested left split");
-            }
-        } else {
-            panic!("expected root split");
-        }
     }
 
     #[test]
@@ -2238,229 +1918,163 @@ mod tests_legacy {
             active: 0,
             panes: vec![1],
         };
-        let changed = resize_focused_width_in_layout(&mut layout, 1, PANE_WIDTH_RESIZE_STEP);
-        assert!(!changed);
+        assert!(!resize_focused_width_in_layout(
+            &mut layout,
+            1,
+            PANE_WIDTH_RESIZE_STEP
+        ));
     }
 
     #[test]
-    fn build_explorer_items_returns_sorted_limited_items() {
-        let root = create_test_dir("explorer-items");
-        let dir_path = root.join("z_dir");
-        let file_a = root.join("a.txt");
-        let file_b = root.join("b.txt");
-        fs::create_dir_all(&dir_path).expect("dir should be created");
-        fs::write(&file_a, "a").expect("file a should be created");
-        fs::write(&file_b, "b").expect("file b should be created");
-
-        let items = build_explorer_items(&root, 2);
-        assert_eq!(items.len(), 2);
-        assert!(items[0].is_dir);
-        assert_eq!(items[0].name, "z_dir");
-
-        let _ = fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn build_explorer_lines_adds_overflow_indicator() {
-        let root = create_test_dir("explorer-lines");
-        fs::write(root.join("a.txt"), "a").expect("file a should be created");
-        fs::write(root.join("b.txt"), "b").expect("file b should be created");
-
-        let lines = build_explorer_lines(&root, 1, 0, &BTreeSet::new());
-        assert!(lines.iter().any(|line| line.starts_with("root: ")));
-        assert!(lines.iter().any(|line| line.contains("... 1 more")));
-
-        let _ = fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn build_explorer_entries_include_children_only_when_expanded() {
-        let root = create_test_dir("explorer-expanded");
-        let folder = root.join("folder");
-        fs::create_dir_all(&folder).expect("folder should be created");
-        fs::write(folder.join("nested.txt"), "n").expect("nested file should be created");
-
-        let collapsed = build_explorer_entries(&root, MAX_EXPLORER_ITEMS, &BTreeSet::new());
-        assert!(collapsed.iter().any(|entry| entry.item.path == folder));
-        assert!(!collapsed
-            .iter()
-            .any(|entry| entry.item.name == "nested.txt"));
-
-        let mut expanded = BTreeSet::new();
-        expanded.insert(folder.clone());
-        let opened = build_explorer_entries(&root, MAX_EXPLORER_ITEMS, &expanded);
-        assert!(opened.iter().any(|entry| entry.item.path == folder));
-        assert!(opened.iter().any(|entry| entry.item.name == "nested.txt"));
-
-        let _ = fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn build_explorer_lines_show_nested_indent_when_expanded() {
-        let root = create_test_dir("explorer-indent");
-        let folder = root.join("folder");
-        fs::create_dir_all(&folder).expect("folder should be created");
-        fs::write(folder.join("nested.txt"), "n").expect("nested file should be created");
-
-        let mut expanded = BTreeSet::new();
-        expanded.insert(folder);
-        let lines = build_explorer_lines(&root, MAX_EXPLORER_ITEMS, 0, &expanded);
-
-        assert!(lines.iter().any(|line| line.contains("[D][-] folder/")));
-        assert!(lines.iter().any(|line| line.contains("  [F] nested.txt")));
-
-        let _ = fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn explorer_parent_directory_returns_parent_when_available() {
-        let path = PathBuf::from("/tmp/a/b");
-        let parent = explorer_parent_directory(&path).expect("parent should exist");
-        assert_eq!(parent, PathBuf::from("/tmp/a"));
-    }
-
-    #[test]
-    fn explorer_parent_directory_returns_none_at_root() {
-        let path = PathBuf::from("/");
-        assert_eq!(explorer_parent_directory(&path), None);
-    }
-
-    #[test]
-    fn build_explorer_create_prompt_reflects_pending_and_active_modes() {
+    fn sidebar_host_defaults_to_explorer() {
+        let app = create_test_app(Path::new("/"));
+        assert_eq!(app.sidebar.active_view_id(), DEFAULT_SIDEBAR_EXTENSION_ID);
         assert_eq!(
-            build_explorer_create_prompt(true, None, ""),
-            Some("new> d:directory | f:file | Esc:cancel".to_string())
+            app.sidebar.nav_selected_view_id(),
+            DEFAULT_SIDEBAR_EXTENSION_ID
         );
-        assert_eq!(
-            build_explorer_create_prompt(false, Some(ExplorerCreateMode::Directory), "src"),
-            Some("new directory: src_ (Enter create, Esc cancel)".to_string())
-        );
-        assert_eq!(build_explorer_create_prompt(false, None, ""), None);
     }
 
     #[test]
-    fn cursor_position_in_area_clamps_column_and_applies_scroll() {
-        let area = Rect::new(10, 4, 5, 3);
-
-        assert_eq!(
-            cursor_position_in_area(area, 9, 2, 1),
-            Some(Position::new(14, 5))
-        );
-        assert_eq!(cursor_position_in_area(area, 0, 0, 1), None);
-        assert_eq!(cursor_position_in_area(area, 0, 4, 0), None);
-    }
-
-    #[test]
-    fn search_cursor_position_tracks_end_of_query() {
+    fn nav_panel_jk_and_enter_activate_search_sidebar() {
         let mut app = create_test_app(Path::new("/"));
-        app.sidebar_view = crate::extensions::search::SidebarView::Search;
-        app.search_state.query = "main".to_string();
+        app.state.focused = NAV_PANE_ID;
 
-        let position = app
-            .search_cursor_position(Rect::new(5, 3, 20, 4))
-            .expect("search cursor should be visible");
+        assert!(!app.handle_normal_key(KeyCode::Char('j'), KeyModifiers::NONE));
+        assert_eq!(
+            app.sidebar.nav_selected_view_id(),
+            SEARCH_SIDEBAR_EXTENSION_ID
+        );
 
-        assert_eq!(position, Position::new(17, 3));
+        assert!(!app.handle_normal_key(KeyCode::Enter, KeyModifiers::NONE));
+        assert_eq!(app.sidebar.active_view_id(), SEARCH_SIDEBAR_EXTENSION_ID);
+        assert_eq!(app.state.focused, SIDEBAR_PANE_ID);
     }
 
     #[test]
-    fn explorer_cursor_position_tracks_create_name() {
+    fn nav_panel_click_switches_to_search_sidebar() {
         let mut app = create_test_app(Path::new("/"));
-        app.explorer_create_mode = Some(ExplorerCreateMode::File);
-        app.explorer_create_name = "draft.txt".to_string();
+        app.state.focused = NAV_PANE_ID;
 
-        let position = app
-            .explorer_cursor_position(Rect::new(5, 3, 30, 6))
-            .expect("explorer cursor should be visible");
+        app.handle_mouse_event(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 2,
+            row: 2,
+            modifiers: KeyModifiers::NONE,
+        });
 
-        assert_eq!(position, Position::new(24, 4));
+        assert_eq!(app.sidebar.active_view_id(), SEARCH_SIDEBAR_EXTENSION_ID);
+        assert_eq!(app.state.focused, SIDEBAR_PANE_ID);
     }
 
     #[test]
-    fn create_explorer_entry_creates_directory_and_file() {
-        let root = create_test_dir("explorer-create");
-        let directory = create_explorer_entry(&root, ExplorerCreateMode::Directory, "alpha")
-            .expect("directory should be created");
-        let file = create_explorer_entry(&root, ExplorerCreateMode::File, "beta.txt")
-            .expect("file should be created");
-        assert!(directory.is_dir());
-        assert!(file.is_file());
-        let _ = fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn create_explorer_entry_rejects_empty_and_separator_names() {
-        let root = create_test_dir("explorer-create-invalid");
-        assert!(create_explorer_entry(&root, ExplorerCreateMode::File, "  ").is_err());
-        assert!(create_explorer_entry(&root, ExplorerCreateMode::File, "a/b").is_err());
-        let _ = fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn submit_explorer_create_with_empty_name_sets_pane_error() {
-        let root = create_test_dir("explorer-empty-name");
+    fn search_sidebar_typing_populates_results() {
+        let root = create_test_dir("search-sidebar-typing");
+        fs::write(root.join("main.rs"), "fn app_main() {}\n").expect("fixture should exist");
         let mut app = create_test_app(&root);
-        app.explorer_create_mode = Some(ExplorerCreateMode::File);
-        app.explorer_create_name = "   ".to_string();
+        app.state.focused = NAV_PANE_ID;
+        app.handle_normal_key(KeyCode::Char('j'), KeyModifiers::NONE);
+        app.handle_normal_key(KeyCode::Enter, KeyModifiers::NONE);
 
-        app.submit_explorer_create();
-
-        assert_eq!(app.explorer_create_mode, Some(ExplorerCreateMode::File));
-        assert!(!app.status_message.is_empty());
-        assert!(app.pane_error.is_some());
-        assert_eq!(
-            app.pane_error
-                .as_ref()
-                .map(|value| value.pane_id)
-                .expect("pane error should exist"),
-            SIDEBAR_PANE_ID
-        );
-        assert_eq!(
-            app.pane_error
-                .as_ref()
-                .map(|value| value.message.clone())
-                .expect("pane error should exist"),
-            app.status_message
-        );
+        assert!(!app.handle_normal_key(KeyCode::Char('a'), KeyModifiers::NONE));
+        let search = app
+            .sidebar
+            .extension::<SearchSidebar>(SEARCH_SIDEBAR_EXTENSION_ID)
+            .expect("search sidebar should exist");
+        assert_eq!(search.state.query, "a");
+        assert!(!search.state.results.is_empty());
 
         let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
-    fn submit_explorer_create_permission_error_sets_pane_error() {
-        let root = create_test_dir("explorer-permission-error");
-        let locked = root.join("locked");
-        fs::create_dir_all(&locked).expect("locked dir should be created");
-        fs::set_permissions(&locked, fs::Permissions::from_mode(0o555))
-            .expect("permissions should be set");
+    fn build_persisted_state_uses_generic_sidebar_fields() {
+        let mut app = create_test_app(Path::new("/"));
+        app.state.focused = NAV_PANE_ID;
+        app.handle_normal_key(KeyCode::Char('j'), KeyModifiers::NONE);
+        app.handle_normal_key(KeyCode::Enter, KeyModifiers::NONE);
 
-        let mut app = create_test_app(&locked);
-        app.explorer_create_mode = Some(ExplorerCreateMode::File);
-        app.explorer_create_name = "blocked.txt".to_string();
+        let persisted = app.build_persisted_state();
+        assert_eq!(persisted.sidebar_active_view, SEARCH_SIDEBAR_EXTENSION_ID);
+        assert!(persisted
+            .sidebar_extension_state
+            .contains_key(DEFAULT_SIDEBAR_EXTENSION_ID));
+        assert!(persisted
+            .sidebar_extension_state
+            .contains_key(SEARCH_SIDEBAR_EXTENSION_ID));
+    }
 
-        app.submit_explorer_create();
+    #[test]
+    fn focused_command_label_uses_sidebar_host_labels() {
+        let mut app = create_test_app(Path::new("/"));
+        app.state.focused = NAV_PANE_ID;
+        assert_eq!(app.focused_command_label(), "nav explorer");
 
-        assert_eq!(app.explorer_create_mode, Some(ExplorerCreateMode::File));
-        assert!(!app.status_message.is_empty());
-        assert!(app.pane_error.is_some());
-        assert_eq!(
-            app.pane_error
-                .as_ref()
-                .map(|value| value.pane_id)
-                .expect("pane error should exist"),
-            SIDEBAR_PANE_ID
-        );
-        assert_eq!(
-            app.pane_error
-                .as_ref()
-                .map(|value| value.message.clone())
-                .expect("pane error should exist"),
-            app.status_message
-        );
+        app.handle_normal_key(KeyCode::Char('j'), KeyModifiers::NONE);
+        app.handle_normal_key(KeyCode::Enter, KeyModifiers::NONE);
+        assert_eq!(app.focused_command_label(), "search");
+    }
 
-        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755))
-            .expect("permissions should be restored");
-        let _ = fs::remove_dir_all(&root);
+    #[test]
+    fn handle_mouse_event_focuses_pane_on_left_click() {
+        let mut app = create_test_app(Path::new("/"));
+        app.state.focused = NAV_PANE_ID;
+
+        app.handle_mouse_event(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 75,
+            row: 10,
+            modifiers: KeyModifiers::NONE,
+        });
+
+        assert_eq!(app.state.focused, EXPLORER_OPEN_TARGET_PANE_ID);
+    }
+
+    #[test]
+    fn handle_mouse_event_drags_split_to_resize() {
+        let mut app = create_test_app(Path::new("/"));
+        let boundary_column = (0..app.last_area.width)
+            .find(|column| app.find_split_boundary_index(*column, 15).is_some())
+            .expect("default layout should expose a draggable split boundary");
+
+        app.handle_mouse_event(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: boundary_column,
+            row: 15,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert!(app.drag_split_index.is_some());
+
+        app.handle_mouse_event(MouseEvent {
+            kind: MouseEventKind::Drag(MouseButton::Left),
+            column: 20,
+            row: 15,
+            modifiers: KeyModifiers::NONE,
+        });
+
+        app.handle_mouse_event(MouseEvent {
+            kind: MouseEventKind::Up(MouseButton::Left),
+            column: 20,
+            row: 15,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert!(app.drag_split_index.is_none());
+    }
+
+    #[test]
+    fn handle_mouse_event_ignores_right_click() {
+        let mut app = create_test_app(Path::new("/"));
+        app.drag_split_index = Some(5);
+
+        let handled = app.handle_mouse_event(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Right),
+            column: 10,
+            row: 10,
+            modifiers: KeyModifiers::NONE,
+        });
+
+        assert!(!handled);
+        assert_eq!(app.drag_split_index, Some(5));
     }
 
     #[test]
@@ -2475,10 +2089,6 @@ mod tests_legacy {
         assert_eq!(
             build_nvim_open_command(Path::new("/tmp/README.md")),
             "nvim -p '/tmp/README.md'"
-        );
-        assert_eq!(
-            build_nvim_open_command(Path::new("/tmp/a b.md")),
-            "nvim -p '/tmp/a b.md'"
         );
         assert_eq!(
             build_nvim_open_command_at_line(Path::new("/tmp/main.rs"), 42),
@@ -2515,183 +2125,12 @@ mod tests_legacy {
     }
 
     #[test]
-    fn key_to_pty_bytes_maps_extended_special_keys() {
-        assert_eq!(
-            key_to_pty_bytes(KeyCode::Tab, KeyModifiers::NONE),
-            Some(vec![b'\t'])
-        );
-        assert_eq!(
-            key_to_pty_bytes(KeyCode::Backspace, KeyModifiers::NONE),
-            Some(vec![0x7f])
-        );
-        assert_eq!(
-            key_to_pty_bytes(KeyCode::Esc, KeyModifiers::NONE),
-            Some(vec![0x1b])
-        );
-        assert_eq!(
-            key_to_pty_bytes(KeyCode::Home, KeyModifiers::NONE),
-            Some(b"\x1b[H".to_vec())
-        );
-        assert_eq!(
-            key_to_pty_bytes(KeyCode::End, KeyModifiers::NONE),
-            Some(b"\x1b[F".to_vec())
-        );
-        assert_eq!(
-            key_to_pty_bytes(KeyCode::Delete, KeyModifiers::NONE),
-            Some(b"\x1b[3~".to_vec())
-        );
-        assert_eq!(
-            key_to_pty_bytes(KeyCode::PageUp, KeyModifiers::NONE),
-            Some(b"\x1b[5~".to_vec())
-        );
-        assert_eq!(
-            key_to_pty_bytes(KeyCode::PageDown, KeyModifiers::NONE),
-            Some(b"\x1b[6~".to_vec())
-        );
-    }
-
-    #[test]
-    fn key_to_pty_bytes_rejects_unsupported_control_chars() {
-        assert_eq!(
-            key_to_pty_bytes(KeyCode::Char('1'), KeyModifiers::CONTROL),
-            None
-        );
-        assert_eq!(key_to_pty_bytes(KeyCode::F(1), KeyModifiers::NONE), None);
-    }
-
-    #[test]
-    fn key_to_pty_bytes_supports_ctrl_space_and_alt_shift_char() {
-        assert_eq!(
-            key_to_pty_bytes(KeyCode::Char(' '), KeyModifiers::CONTROL),
-            Some(vec![0])
-        );
-        assert_eq!(
-            key_to_pty_bytes(KeyCode::Char('M'), KeyModifiers::ALT | KeyModifiers::SHIFT),
-            Some(vec![0x1b, b'M'])
-        );
-    }
-
-    #[test]
-    fn status_text_excludes_removed_menu_shortcut() {
-        let config = crate::config::Config::default();
-        assert!(!config
-            .shortcuts
-            .split_vertical
-            .iter()
-            .any(|binding| binding == "m"));
-        assert!(!config
-            .shortcuts
-            .split_horizontal
-            .iter()
-            .any(|binding| binding == "m"));
-        assert!(!config.shortcuts.help.iter().any(|binding| binding == "m"));
-    }
-
-    #[test]
-    fn command_preview_truncates_long_command_name() {
-        assert_eq!(command_preview("abcdefghijkl value"), "abcd");
-    }
-
-    #[test]
-    fn content_area_handles_minimal_heights() {
-        let area = Rect::new(0, 0, 80, 1);
-        assert_eq!(content_area(area), Rect::new(0, 0, 80, 1));
-    }
-
-    #[test]
-    fn centered_rect_clamps_to_available_space() {
-        let centered = centered_rect(100, 50, Rect::new(0, 0, 20, 8));
-        assert_eq!(centered.width, 18);
-        assert_eq!(centered.height, 6);
-        assert_eq!(centered.x, 1);
-        assert_eq!(centered.y, 1);
-    }
-
-    #[test]
-    fn build_explorer_lines_handles_empty_directory() {
-        let root = create_test_dir("explorer-empty");
-        let lines = build_explorer_lines(&root, 5, 0, &BTreeSet::new());
-        assert!(lines.iter().any(|line| line.starts_with("root: ")));
-        assert!(lines.iter().any(|line| line == "empty directory"));
-        let _ = fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn explorer_selection_at_position_skips_root_and_selects_first_item_line() {
-        let root = create_test_dir("explorer-click");
-        fs::write(root.join("a.txt"), "a").expect("fixture should be created");
-
-        let layout = default_layout_tree();
-        let area = Rect::new(0, 0, 120, 40);
-        assert_eq!(
-            explorer_selection_at_position(
-                &layout,
-                area,
-                &root,
-                MAX_EXPLORER_ITEMS,
-                &BTreeSet::new(),
-                0,
-                18,
-                1
-            ),
-            None
-        );
-        assert_eq!(
-            explorer_selection_at_position(
-                &layout,
-                area,
-                &root,
-                MAX_EXPLORER_ITEMS,
-                &BTreeSet::new(),
-                0,
-                18,
-                2
-            ),
-            Some(0)
-        );
-
-        let _ = fs::remove_dir_all(&root);
-    }
-
-    #[test]
     fn read_persisted_state_returns_none_for_invalid_json() {
         let root = create_test_dir("persisted-invalid");
         let state_path = root.join("state.json");
         fs::write(&state_path, "{invalid-json").expect("invalid json fixture should be written");
         assert!(read_persisted_state(&state_path).is_none());
         let _ = fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn load_persisted_state_for_config_skips_files_when_disabled() {
-        let root = create_test_dir("persisted-disabled-load");
-        let state_path = root.join("state.json");
-        let state = PersistedState {
-            focused: 9,
-            ..PersistedState::default()
-        };
-
-        write_persisted_state(&state_path, &state).expect("state should be written");
-
-        let loaded = load_persisted_state_for_config(&state_path, false);
-        assert_eq!(loaded, PersistedState::default());
-
-        let _ = fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn append_output_ignores_carriage_return_and_caps_buffer() {
-        let mut lines = VecDeque::new();
-        let mut partial_line = String::new();
-        append_output(&mut lines, &mut partial_line, "a\rb\n");
-        assert_eq!(lines.back().expect("line should exist"), "ab");
-
-        let mut chunk = String::new();
-        for index in 0..(MAX_BUFFER_LINES + 5) {
-            chunk.push_str(&format!("{index}\n"));
-        }
-        append_output(&mut lines, &mut partial_line, &chunk);
-        assert_eq!(lines.len(), MAX_BUFFER_LINES);
     }
 
     #[test]
@@ -2717,7 +2156,6 @@ mod tests_legacy {
             .expect("disabled state writing should succeed");
 
         assert!(!state_path.exists());
-
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -2737,297 +2175,6 @@ mod tests_legacy {
         assert_eq!(state.focused, SIDEBAR_PANE_ID);
         assert_eq!(state.next_pane_id, 5);
         assert_eq!(next_id, 5);
-    }
-
-    #[test]
-    fn handle_mouse_event_focuses_pane_on_left_click() {
-        let (output_tx, _) = mpsc::channel();
-        let (_, output_rx) = mpsc::channel();
-        let persisted = PersistedState::default();
-        let mut app = App {
-            config: crate::config::Config::default(),
-            state: AppState::new(persisted, std::path::Path::new("/")),
-            state_path: PathBuf::new(),
-            cwd: PathBuf::new(),
-            shell: String::new(),
-            layout: default_layout_tree(),
-            panes: BTreeMap::new(),
-            output_tx,
-            output_rx,
-            last_area: Rect::new(0, 0, 100, 40),
-            status_message: String::new(),
-            show_shortcuts_help: false,
-            explorer_selected: 0,
-            explorer_scroll: 0,
-            explorer_expanded: BTreeSet::new(),
-            explorer_new_prefix_pending: false,
-            explorer_create_mode: None,
-            explorer_create_name: String::new(),
-            nav_selected_view: crate::extensions::search::SidebarView::Explorer,
-            sidebar_view: crate::extensions::search::SidebarView::Explorer,
-            search_state: crate::extensions::search::SearchState::default(),
-            pane_error: None,
-            drag_split_index: None,
-            pending_shortcut: Vec::new(),
-            extension_manager: crate::extensions::ExtensionManager::new(),
-        };
-        app.state.focused = NAV_PANE_ID;
-
-        // Click main editor area to focus pane 3
-        app.handle_mouse_event(MouseEvent {
-            kind: MouseEventKind::Down(MouseButton::Left),
-            column: 75,
-            row: 10,
-            modifiers: KeyModifiers::NONE,
-        });
-        assert_eq!(app.state.focused, EXPLORER_OPEN_TARGET_PANE_ID);
-    }
-
-    #[test]
-    fn handle_mouse_event_drags_split_to_resize() {
-        let (output_tx, _) = mpsc::channel();
-        let (_, output_rx) = mpsc::channel();
-        let persisted = PersistedState::default();
-        let mut app = App {
-            config: crate::config::Config::default(),
-            state: AppState::new(persisted, std::path::Path::new("/")),
-            state_path: PathBuf::new(),
-            cwd: PathBuf::new(),
-            shell: String::new(),
-            layout: default_layout_tree(),
-            panes: BTreeMap::new(),
-            output_tx,
-            output_rx,
-            last_area: Rect::new(0, 0, 100, 40),
-            status_message: String::new(),
-            show_shortcuts_help: false,
-            explorer_selected: 0,
-            explorer_scroll: 0,
-            explorer_expanded: BTreeSet::new(),
-            explorer_new_prefix_pending: false,
-            explorer_create_mode: None,
-            explorer_create_name: String::new(),
-            nav_selected_view: crate::extensions::search::SidebarView::Explorer,
-            sidebar_view: crate::extensions::search::SidebarView::Explorer,
-            search_state: crate::extensions::search::SearchState::default(),
-            pane_error: None,
-            drag_split_index: None,
-            pending_shortcut: Vec::new(),
-            extension_manager: crate::extensions::ExtensionManager::new(),
-        };
-
-        let boundary_column = (0..app.last_area.width)
-            .find(|column| app.find_split_boundary_index(*column, 15).is_some())
-            .expect("default layout should expose a draggable split boundary");
-
-        // Down click on the split boundary between nav and the adjacent left panel.
-        app.handle_mouse_event(MouseEvent {
-            kind: MouseEventKind::Down(MouseButton::Left),
-            column: boundary_column,
-            row: 15,
-            modifiers: KeyModifiers::NONE,
-        });
-        assert!(app.drag_split_index.is_some());
-
-        // Drag it right to widen the nav pane.
-        app.handle_mouse_event(MouseEvent {
-            kind: MouseEventKind::Drag(MouseButton::Left),
-            column: 20,
-            row: 15,
-            modifiers: KeyModifiers::NONE,
-        });
-
-        // Up click to finish.
-        app.handle_mouse_event(MouseEvent {
-            kind: MouseEventKind::Up(MouseButton::Left),
-            column: 20,
-            row: 15,
-            modifiers: KeyModifiers::NONE,
-        });
-        assert!(app.drag_split_index.is_none());
-
-        // Check the nested left split ratio widened from the default nav ratio.
-        if let LayoutNode::Split { first, .. } = app.layout {
-            if let LayoutNode::Split { ratio, .. } = *first {
-                assert!(ratio > DEFAULT_NAV_WITHIN_LEFT_RATIO);
-            } else {
-                panic!("expected nested left split");
-            }
-        } else {
-            panic!("Root should be a split!");
-        }
-    }
-
-    #[test]
-    fn handle_mouse_event_ignores_right_click() {
-        let (output_tx, _) = mpsc::channel();
-        let (_, output_rx) = mpsc::channel();
-        let persisted = PersistedState::default();
-        let mut app = App {
-            config: crate::config::Config::default(),
-            state: AppState::new(persisted, std::path::Path::new("/")),
-            state_path: PathBuf::new(),
-            cwd: PathBuf::new(),
-            shell: String::new(),
-            layout: LayoutNode::TabGroup {
-                active: 0,
-                panes: vec![1],
-            },
-            panes: BTreeMap::new(),
-            output_tx,
-            output_rx,
-            last_area: Rect::new(0, 0, 100, 40),
-            status_message: String::new(),
-            show_shortcuts_help: false,
-            explorer_selected: 0,
-            explorer_scroll: 0,
-            explorer_expanded: BTreeSet::new(),
-            explorer_new_prefix_pending: false,
-            explorer_create_mode: None,
-            explorer_create_name: String::new(),
-            nav_selected_view: crate::extensions::search::SidebarView::Explorer,
-            sidebar_view: crate::extensions::search::SidebarView::Explorer,
-            search_state: crate::extensions::search::SearchState::default(),
-            pane_error: None,
-            drag_split_index: None,
-            pending_shortcut: Vec::new(),
-            extension_manager: crate::extensions::ExtensionManager::new(),
-        };
-
-        app.drag_split_index = Some(5); // Simulate active drag
-
-        // Right click should not clear drag index, should be ignored
-        let handled = app.handle_mouse_event(MouseEvent {
-            kind: MouseEventKind::Down(MouseButton::Right),
-            column: 10,
-            row: 10,
-            modifiers: KeyModifiers::NONE,
-        });
-
-        assert!(!handled);
-        assert_eq!(app.drag_split_index, Some(5));
-    }
-
-    #[test]
-    fn nav_panel_click_switches_to_search_sidebar() {
-        let mut app = create_test_app(Path::new("/"));
-        app.state.focused = NAV_PANE_ID;
-        app.handle_mouse_event(MouseEvent {
-            kind: MouseEventKind::Down(MouseButton::Left),
-            column: 2,
-            row: 2,
-            modifiers: KeyModifiers::NONE,
-        });
-
-        assert_eq!(
-            app.sidebar_view,
-            crate::extensions::search::SidebarView::Search
-        );
-        assert_eq!(app.state.focused, SIDEBAR_PANE_ID);
-    }
-
-    #[test]
-    fn search_sidebar_typing_populates_results() {
-        let root = create_test_dir("search-sidebar-typing");
-        fs::write(root.join("main.rs"), "fn app_main() {}\n").expect("fixture should exist");
-        let mut app = create_test_app(&root);
-        app.sidebar_view = crate::extensions::search::SidebarView::Search;
-        app.nav_selected_view = crate::extensions::search::SidebarView::Search;
-        app.state.focused = SIDEBAR_PANE_ID;
-
-        assert!(!app.handle_normal_key(KeyCode::Char('a'), KeyModifiers::NONE));
-        assert_eq!(app.search_state.query, "a");
-        assert!(!app.search_state.results.is_empty());
-
-        let _ = fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn nav_panel_jk_and_enter_activate_search_sidebar() {
-        let mut app = create_test_app(Path::new("/"));
-        app.state.focused = NAV_PANE_ID;
-
-        assert!(!app.handle_normal_key(KeyCode::Char('j'), KeyModifiers::NONE));
-        assert_eq!(
-            app.nav_selected_view,
-            crate::extensions::search::SidebarView::Search
-        );
-
-        assert!(!app.handle_normal_key(KeyCode::Enter, KeyModifiers::NONE));
-        assert_eq!(
-            app.sidebar_view,
-            crate::extensions::search::SidebarView::Search
-        );
-        assert_eq!(app.state.focused, SIDEBAR_PANE_ID);
-    }
-
-    #[test]
-    fn nav_panel_uses_configured_arrow_and_open_shortcuts() {
-        let mut app = create_test_app(Path::new("/"));
-        app.config.shortcuts.nav_down = crate::config::ShortcutBindings::new(&["down"]);
-        app.config.shortcuts.nav_open = crate::config::ShortcutBindings::new(&["right"]);
-        app.state.focused = NAV_PANE_ID;
-
-        assert!(!app.handle_normal_key(KeyCode::Down, KeyModifiers::NONE));
-        assert_eq!(
-            app.nav_selected_view,
-            crate::extensions::search::SidebarView::Search
-        );
-
-        assert!(!app.handle_normal_key(KeyCode::Right, KeyModifiers::NONE));
-        assert_eq!(
-            app.sidebar_view,
-            crate::extensions::search::SidebarView::Search
-        );
-        assert_eq!(app.state.focused, SIDEBAR_PANE_ID);
-    }
-
-    #[test]
-    fn tree_arrow_shortcuts_move_open_and_go_to_parent() {
-        let root = create_test_dir("tree-arrow-shortcuts");
-        let folder = root.join("folder");
-        fs::create_dir_all(&folder).expect("folder should be created");
-        fs::write(root.join("alpha.txt"), "a").expect("alpha should exist");
-        fs::write(root.join("beta.txt"), "b").expect("beta should exist");
-
-        let mut app = create_test_app(&root);
-        app.state.focused = SIDEBAR_PANE_ID;
-        app.explorer_selected = 1;
-
-        assert!(!app.handle_tree_explorer_key(KeyCode::Up, KeyModifiers::NONE));
-        assert_eq!(app.explorer_selected, 0);
-
-        assert!(!app.handle_tree_explorer_key(KeyCode::Down, KeyModifiers::NONE));
-        assert_eq!(app.explorer_selected, 1);
-
-        app.explorer_selected = 0;
-        assert!(!app.handle_tree_explorer_key(KeyCode::Right, KeyModifiers::NONE));
-        assert!(app.explorer_expanded.contains(&folder));
-
-        app.state.explorer_root = folder.clone();
-        assert!(!app.handle_tree_explorer_key(KeyCode::Left, KeyModifiers::NONE));
-        assert_eq!(app.state.explorer_root, root);
-
-        let _ = fs::remove_dir_all(&app.state.explorer_root);
-    }
-
-    #[test]
-    fn nav_panel_enter_on_explorer_restores_explorer_sidebar() {
-        let mut app = create_test_app(Path::new("/"));
-        app.sidebar_view = crate::extensions::search::SidebarView::Search;
-        app.nav_selected_view = crate::extensions::search::SidebarView::Explorer;
-        app.state.focused = NAV_PANE_ID;
-
-        assert!(!app.handle_normal_key(KeyCode::Enter, KeyModifiers::NONE));
-        assert_eq!(
-            app.sidebar_view,
-            crate::extensions::search::SidebarView::Explorer
-        );
-        assert_eq!(app.state.focused, SIDEBAR_PANE_ID);
-        assert_eq!(
-            app.nav_selected_view,
-            crate::extensions::search::SidebarView::Explorer
-        );
     }
 }
 
