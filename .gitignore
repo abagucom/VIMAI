@@ -3,3 +3,4 @@ temp
 .vimai-temp
 .vimai-state.json
 Cargo.lock
+__pycache__
