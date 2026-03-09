@@ -86,6 +86,10 @@ Each shortcut entry accepts one or more bindings, so you can assign both Vim-sty
 
 Set `state.load_state_file = false` to start with a fresh layout on every launch and skip reading or writing `.vimai-state.json`.
 
+## Sidebar extensions
+
+Rust sidebar extensions are auto-discovered from the `extensions/` directory at build time. To add a new built-in extension, add a new `.rs` file there and expose a `create_extension(cwd, persisted)` factory that returns `Box<dyn SidebarExtension>`, plus a `SIDEBAR_NAV_ORDER` constant to control where it appears in the nav list.
+
 ## Run (release)
 
 ```bash

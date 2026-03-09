@@ -12,13 +12,7 @@ use serde_json::Value;
 
 use crate::{config::ShortcutsConfig, rpc::RpcMessage};
 
-#[path = "../extensions/explorer.rs"]
-pub mod explorer;
-#[path = "../extensions/search.rs"]
-pub mod search;
-
-pub const DEFAULT_SIDEBAR_EXTENSION_ID: &str = "explorer";
-pub const SEARCH_SIDEBAR_EXTENSION_ID: &str = "search";
+include!(concat!(env!("OUT_DIR"), "/generated_extensions.rs"));
 
 pub struct ExtensionEvent {
     pub name: String,
@@ -120,25 +114,14 @@ impl SidebarHost {
             views: BTreeMap::new(),
         };
 
-        host.register(Box::new(explorer::ExplorerSidebar::new(
-            cwd,
-            persisted
-                .sidebar_extension_state
-                .get(DEFAULT_SIDEBAR_EXTENSION_ID),
-            persisted.explorer_root.as_deref(),
-            &persisted.explorer_expanded,
-        )));
-        host.register(Box::new(search::SearchSidebar::new(
-            cwd,
-            persisted
-                .sidebar_extension_state
-                .get(SEARCH_SIDEBAR_EXTENSION_ID),
-        )));
+        register_generated_extensions(&mut host, cwd, persisted);
 
         if !host.views.contains_key(&host.active_view) {
-            host.active_view = DEFAULT_SIDEBAR_EXTENSION_ID.to_string();
+            host.active_view = host.view_order.first().cloned().unwrap_or_default();
         }
-        host.nav_selected_view = host.active_view.clone();
+        if !host.views.contains_key(&host.nav_selected_view) {
+            host.nav_selected_view = host.active_view.clone();
+        }
         host
     }
 
@@ -154,7 +137,7 @@ impl SidebarHost {
         for extension in self.views.values_mut() {
             extension.restore_state(cwd, None);
         }
-        self.active_view = DEFAULT_SIDEBAR_EXTENSION_ID.to_string();
+        self.active_view = self.view_order.first().cloned().unwrap_or_default();
         self.nav_selected_view = self.active_view.clone();
     }
 
@@ -169,7 +152,13 @@ impl SidebarHost {
     pub fn active_label(&self) -> &str {
         self.current_extension()
             .map(|extension| extension.label())
-            .unwrap_or(DEFAULT_SIDEBAR_EXTENSION_ID)
+            .or_else(|| {
+                self.view_order
+                    .first()
+                    .and_then(|view_id| self.views.get(view_id))
+                    .map(|extension| extension.label())
+            })
+            .unwrap_or("")
     }
 
     pub fn nav_command_label(&self) -> String {
@@ -177,14 +166,26 @@ impl SidebarHost {
             .views
             .get(&self.nav_selected_view)
             .map(|extension| extension.label())
-            .unwrap_or(DEFAULT_SIDEBAR_EXTENSION_ID);
+            .or_else(|| {
+                self.view_order
+                    .first()
+                    .and_then(|view_id| self.views.get(view_id))
+                    .map(|extension| extension.label())
+            })
+            .unwrap_or("");
         format!("nav {label}")
     }
 
     pub fn active_command_label(&self) -> String {
         self.current_extension()
             .map(|extension| extension.command_label())
-            .unwrap_or_else(|| DEFAULT_SIDEBAR_EXTENSION_ID.to_string())
+            .or_else(|| {
+                self.view_order
+                    .first()
+                    .and_then(|view_id| self.views.get(view_id))
+                    .map(|extension| extension.command_label())
+            })
+            .unwrap_or_default()
     }
 
     pub fn nav_lines(&self) -> Vec<String> {
@@ -426,9 +427,7 @@ fn sidebar_effect_to_command(effect: SidebarEffect) -> SidebarCommand {
 fn normalize_sidebar_view_id(value: &str) -> String {
     let normalized = value.trim().to_ascii_lowercase();
     match normalized.as_str() {
-        "explorer" => DEFAULT_SIDEBAR_EXTENSION_ID.to_string(),
-        "search" => SEARCH_SIDEBAR_EXTENSION_ID.to_string(),
-        _ if normalized.is_empty() => DEFAULT_SIDEBAR_EXTENSION_ID.to_string(),
+        "" => String::new(),
         _ => normalized,
     }
 }

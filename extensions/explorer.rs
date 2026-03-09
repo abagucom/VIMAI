@@ -10,11 +10,11 @@ use ratatui::{layout::Rect, prelude::Position, text::Line};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{
-    contains_point, cursor_position_in_area, SidebarCommand, SidebarExtension,
-    DEFAULT_SIDEBAR_EXTENSION_ID,
-};
+use super::{contains_point, cursor_position_in_area, SidebarCommand, SidebarExtension};
 use crate::config::ShortcutsConfig;
+
+pub const EXPLORER_SIDEBAR_EXTENSION_ID: &str = "explorer";
+pub const SIDEBAR_NAV_ORDER: usize = 0;
 
 pub const MAX_EXPLORER_ITEMS: usize = 5000;
 pub const EXPLORER_CREATE_PROMPT_PREFIX: &str = "new ";
@@ -56,6 +56,20 @@ pub struct ExplorerSidebar {
     pub(crate) new_prefix_pending: bool,
     pub(crate) create_mode: Option<ExplorerCreateMode>,
     pub(crate) create_name: String,
+}
+
+pub(crate) fn create_extension(
+    cwd: &Path,
+    persisted: &crate::state::PersistedState,
+) -> Box<dyn SidebarExtension> {
+    Box::new(ExplorerSidebar::new(
+        cwd,
+        persisted
+            .sidebar_extension_state
+            .get(EXPLORER_SIDEBAR_EXTENSION_ID),
+        persisted.explorer_root.as_deref(),
+        &persisted.explorer_expanded,
+    ))
 }
 
 impl ExplorerSidebar {
@@ -221,7 +235,7 @@ impl ExplorerSidebar {
 
 impl SidebarExtension for ExplorerSidebar {
     fn id(&self) -> &'static str {
-        DEFAULT_SIDEBAR_EXTENSION_ID
+        EXPLORER_SIDEBAR_EXTENSION_ID
     }
 
     fn label(&self) -> &'static str {

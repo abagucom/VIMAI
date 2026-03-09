@@ -14,10 +14,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{
-    contains_point, cursor_position_in_area, SidebarCommand, SidebarExtension,
-    DEFAULT_SIDEBAR_EXTENSION_ID, SEARCH_SIDEBAR_EXTENSION_ID,
+    contains_point, cursor_position_in_area, explorer::EXPLORER_SIDEBAR_EXTENSION_ID,
+    SidebarCommand, SidebarExtension,
 };
 use crate::config::ShortcutsConfig;
+
+pub const SEARCH_SIDEBAR_EXTENSION_ID: &str = "search";
+pub const SIDEBAR_NAV_ORDER: usize = 10;
 
 pub const SEARCH_MAX_RESULTS: usize = 300;
 pub const SEARCH_MAX_FILE_BYTES: u64 = 1024 * 1024;
@@ -52,6 +55,18 @@ struct PersistedSearchState {
 pub struct SearchSidebar {
     cwd: PathBuf,
     pub(crate) state: SearchState,
+}
+
+pub(crate) fn create_extension(
+    cwd: &Path,
+    persisted: &crate::state::PersistedState,
+) -> Box<dyn SidebarExtension> {
+    Box::new(SearchSidebar::new(
+        cwd,
+        persisted
+            .sidebar_extension_state
+            .get(SEARCH_SIDEBAR_EXTENSION_ID),
+    ))
 }
 
 impl SearchSidebar {
@@ -173,7 +188,7 @@ impl SidebarExtension for SearchSidebar {
             KeyCode::Esc => {
                 if self.state.query.trim().is_empty() {
                     vec![SidebarCommand::ActivateView(
-                        DEFAULT_SIDEBAR_EXTENSION_ID.to_string(),
+                        EXPLORER_SIDEBAR_EXTENSION_ID.to_string(),
                     )]
                 } else {
                     self.state.query.clear();

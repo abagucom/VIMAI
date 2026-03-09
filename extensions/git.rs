@@ -14,6 +14,7 @@ use super::{contains_point, cursor_position_in_area, SidebarCommand, SidebarExte
 use crate::config::ShortcutsConfig;
 
 pub const GIT_SIDEBAR_EXTENSION_ID: &str = "git";
+pub const SIDEBAR_NAV_ORDER: usize = 20;
 
 const GIT_BINARY: &str = "git";
 const GIT_TITLE: &str = "Git";
@@ -170,6 +171,18 @@ pub struct GitSidebar {
     scroll: usize,
     prompt: Option<GitPromptState>,
     diff_preview: Option<GitDiffPreview>,
+}
+
+pub(crate) fn create_extension(
+    cwd: &Path,
+    persisted: &crate::state::PersistedState,
+) -> Box<dyn SidebarExtension> {
+    Box::new(GitSidebar::new(
+        cwd,
+        persisted
+            .sidebar_extension_state
+            .get(GIT_SIDEBAR_EXTENSION_ID),
+    ))
 }
 
 impl GitSidebar {

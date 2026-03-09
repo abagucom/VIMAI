@@ -84,7 +84,7 @@ impl AppState {
 }
 
 fn default_sidebar_view_id() -> String {
-    crate::extensions::DEFAULT_SIDEBAR_EXTENSION_ID.to_string()
+    String::new()
 }
 
 fn deserialize_sidebar_view_id<'de, D>(deserializer: D) -> Result<String, D::Error>
@@ -93,11 +93,10 @@ where
 {
     let value = String::deserialize(deserializer)?;
     let normalized = value.trim().to_ascii_lowercase();
-    Ok(match normalized.as_str() {
-        "explorer" => crate::extensions::DEFAULT_SIDEBAR_EXTENSION_ID.to_string(),
-        "search" => crate::extensions::SEARCH_SIDEBAR_EXTENSION_ID.to_string(),
-        _ if normalized.is_empty() => default_sidebar_view_id(),
-        _ => normalized,
+    Ok(if normalized.is_empty() {
+        default_sidebar_view_id()
+    } else {
+        normalized
     })
 }
 
@@ -132,7 +131,7 @@ mod tests {
                 panes: vec![9],
             },
             std::collections::BTreeMap::new(),
-            crate::extensions::DEFAULT_SIDEBAR_EXTENSION_ID.to_string(),
+            String::new(),
             std::collections::BTreeMap::new(),
         );
         assert_eq!(persisted.focused, 9);

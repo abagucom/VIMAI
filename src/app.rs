@@ -1768,7 +1768,8 @@ mod tests {
     };
 
     use crate::extensions::{
-        search::SearchSidebar, DEFAULT_SIDEBAR_EXTENSION_ID, SEARCH_SIDEBAR_EXTENSION_ID,
+        explorer::EXPLORER_SIDEBAR_EXTENSION_ID,
+        search::{SearchSidebar, SEARCH_SIDEBAR_EXTENSION_ID},
     };
 
     fn create_test_dir(prefix: &str) -> PathBuf {
@@ -1928,10 +1929,10 @@ mod tests {
     #[test]
     fn sidebar_host_defaults_to_explorer() {
         let app = create_test_app(Path::new("/"));
-        assert_eq!(app.sidebar.active_view_id(), DEFAULT_SIDEBAR_EXTENSION_ID);
+        assert_eq!(app.sidebar.active_view_id(), EXPLORER_SIDEBAR_EXTENSION_ID);
         assert_eq!(
             app.sidebar.nav_selected_view_id(),
-            DEFAULT_SIDEBAR_EXTENSION_ID
+            EXPLORER_SIDEBAR_EXTENSION_ID
         );
     }
 
@@ -1998,7 +1999,7 @@ mod tests {
         assert_eq!(persisted.sidebar_active_view, SEARCH_SIDEBAR_EXTENSION_ID);
         assert!(persisted
             .sidebar_extension_state
-            .contains_key(DEFAULT_SIDEBAR_EXTENSION_ID));
+            .contains_key(EXPLORER_SIDEBAR_EXTENSION_ID));
         assert!(persisted
             .sidebar_extension_state
             .contains_key(SEARCH_SIDEBAR_EXTENSION_ID));
