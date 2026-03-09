@@ -539,7 +539,7 @@ impl CoderSidebar {
         } else {
             self.transcript.len()
         };
-        5 + attachment_rows + transcript_rows + 1
+        6 + attachment_rows + transcript_rows
     }
 }
 
@@ -582,7 +582,6 @@ impl SidebarExtension for CoderSidebar {
                 lines.push(Line::from(line.clone()));
             }
         }
-        lines.push(Line::from(CODER_EMPTY_LINE));
         lines.push(Line::from(format!("{CODER_PROMPT_PREFIX}{}_", self.draft)));
         lines
     }
@@ -849,15 +848,7 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         let handle = thread::spawn(move || {
             let (mut stream, _) = listener.accept().expect("connection should arrive");
-            let mut request = Vec::new();
-            stream
-                .read_to_end(&mut request)
-                .expect("request should be readable");
-            let request_text = String::from_utf8_lossy(&request).to_string();
-            let body = request_text
-                .split_once(CODER_RESPONSE_SEPARATOR)
-                .map(|(_, value)| value.to_string())
-                .expect("request should contain a body");
+            let body = read_http_request_body(&mut stream);
             tx.send(body.clone()).expect("request body should be captured");
             let response_body = format!("timestamp\n{body}");
             let response = format!(
@@ -897,6 +888,50 @@ mod tests {
                 .expect("response should be written");
         });
         (format!("http://{CODER_ENDPOINT_HOST}:{port}/page"), handle)
+    }
+
+    fn read_http_request_body(stream: &mut TcpStream) -> String {
+        let mut request = Vec::new();
+        let mut chunk = [0_u8; 1024];
+        let separator = CODER_RESPONSE_SEPARATOR.as_bytes();
+        let mut header_end = None;
+        let mut content_length = None;
+
+        loop {
+            let bytes_read = stream.read(&mut chunk).expect("request should be readable");
+            if bytes_read == 0 {
+                break;
+            }
+            request.extend_from_slice(&chunk[..bytes_read]);
+
+            if header_end.is_none() {
+                header_end = request
+                    .windows(separator.len())
+                    .position(|window| window == separator)
+                    .map(|index| index + separator.len());
+
+                if let Some(end_index) = header_end {
+                    let headers = String::from_utf8_lossy(&request[..end_index - separator.len()]);
+                    content_length = headers.lines().find_map(|line| {
+                        let lower = line.to_ascii_lowercase();
+                        lower
+                            .strip_prefix("content-length:")
+                            .and_then(|value| value.trim().parse::<usize>().ok())
+                    });
+                }
+            }
+
+            if let (Some(end_index), Some(expected_length)) = (header_end, content_length) {
+                if request.len() >= end_index + expected_length {
+                    return String::from_utf8_lossy(
+                        &request[end_index..end_index + expected_length],
+                    )
+                    .to_string();
+                }
+            }
+        }
+
+        String::new()
     }
 
     #[test]
@@ -1014,5 +1049,16 @@ mod tests {
     fn replace_exactly_once_rejects_multiple_matches() {
         let result = replace_exactly_once("same same", "same", "updated");
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn render_lines_keeps_prompt_directly_after_transcript() {
+        let root = create_test_dir();
+        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default());
+        sidebar.transcript.push_back("response> ok".to_string());
+
+        let lines = sidebar.render_lines();
+        assert_eq!(lines[lines.len() - 2].to_string(), "response> ok");
+        assert_eq!(lines.last().expect("prompt line should exist").to_string(), "aicoder> _");
     }
 }
