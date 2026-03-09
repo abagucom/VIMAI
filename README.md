@@ -151,6 +151,10 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 	- `j` / `k` or arrows move between git actions and changed files
 	- `Enter` runs the selected git action
 	- `Enter` on an unstaged file stages it; `Enter` on a staged file unstages it
+	- `Right` or `o` opens the selected changed file in the editor pane
+	- `d` toggles an inline diff preview for the selected changed file
+	- local branches are listed in the sidebar; `Enter` switches to the selected branch
+	- `new branch` opens an inline prompt and creates the branch with checkout
 	- clone and clone-recursive prompts accept `<repo-url> [directory]`
 	- commit opens an inline commit-message prompt before running `git commit -m`
 	- fetch, pull, push, stage-all, unstage-all, and refresh are available from the sidebar

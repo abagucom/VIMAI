@@ -21,8 +21,12 @@ const GIT_NO_REPOSITORY_LINE: &str = "No git repository detected in the current 
 const GIT_ACTIONS_HEADER: &str = "Actions";
 const GIT_STAGED_HEADER: &str = "Staged (Enter unstages)";
 const GIT_UNSTAGED_HEADER: &str = "Changes (Enter stages)";
+const GIT_BRANCHES_HEADER: &str = "Branches (Enter switches)";
+const GIT_DIFF_HEADER: &str = "Diff Preview";
 const GIT_EMPTY_STAGED: &str = "  No staged changes";
 const GIT_EMPTY_UNSTAGED: &str = "  Working tree clean";
+const GIT_EMPTY_BRANCHES: &str = "  No local branches";
+const GIT_EMPTY_DIFF: &str = "  No diff preview selected";
 const GIT_REFRESH_LABEL: &str = "refresh status";
 const GIT_FETCH_LABEL: &str = "fetch";
 const GIT_PULL_LABEL: &str = "pull --ff-only";
@@ -30,14 +34,17 @@ const GIT_PUSH_LABEL: &str = "push";
 const GIT_STAGE_ALL_LABEL: &str = "stage all";
 const GIT_UNSTAGE_ALL_LABEL: &str = "unstage all";
 const GIT_COMMIT_LABEL: &str = "commit";
+const GIT_NEW_BRANCH_LABEL: &str = "new branch";
 const GIT_CLONE_LABEL: &str = "clone";
 const GIT_CLONE_RECURSIVE_LABEL: &str = "clone --recursive";
 const GIT_COMMIT_PROMPT_PREFIX: &str = "commit message: ";
 const GIT_CLONE_PROMPT_PREFIX: &str = "clone target: ";
+const GIT_BRANCH_PROMPT_PREFIX: &str = "new branch: ";
 const GIT_PROMPT_HINT: &str = "_";
 const GIT_BRANCH_PREFIX: &str = "branch: ";
 const GIT_REPO_PREFIX: &str = "repo: ";
 const GIT_WORKSPACE_PREFIX: &str = "workspace: ";
+const GIT_OPEN_SUCCESS_PREFIX: &str = "git: opened ";
 const GIT_DETACHED_BRANCH: &str = "detached";
 const GIT_NO_COMMITS_YET_PREFIX: &str = "No commits yet on ";
 const GIT_BRANCH_LINE_PREFIX: &str = "## ";
@@ -48,6 +55,7 @@ const GIT_STATUS_SUCCESS_PREFIX: &str = "git: ";
 const GIT_REPOSITORY_MISSING_STATUS: &str = "git: no repository in current workspace";
 const GIT_COMMIT_REQUIRED_MESSAGE: &str = "git: commit requires at least one staged change";
 const GIT_COMMIT_MESSAGE_REQUIRED: &str = "commit message is required";
+const GIT_BRANCH_NAME_REQUIRED: &str = "branch name is required";
 const GIT_CLONE_USAGE_MESSAGE: &str = "clone expects '<repo-url> [directory]'";
 const GIT_CLONE_SUCCESS_MESSAGE: &str = "git clone complete";
 const GIT_FETCH_SUCCESS_MESSAGE: &str = "git fetch complete";
@@ -57,11 +65,18 @@ const GIT_STAGE_SUCCESS_MESSAGE: &str = "git add complete";
 const GIT_UNSTAGE_SUCCESS_MESSAGE: &str = "git reset complete";
 const GIT_REFRESH_SUCCESS_MESSAGE: &str = "git status refreshed";
 const GIT_COMMIT_SUCCESS_MESSAGE: &str = "git commit complete";
+const GIT_CHECKOUT_SUCCESS_MESSAGE: &str = "git checkout complete";
+const GIT_BRANCH_CREATE_SUCCESS_MESSAGE: &str = "git branch created";
 const GIT_ADD_ARG: &str = "add";
 const GIT_ALL_ARG: &str = "--all";
-const GIT_BRANCH_ARG: &str = "--branch";
+const GIT_BRANCH_ARG: &str = "branch";
+const GIT_BRANCH_STATUS_ARG: &str = "--branch";
+const GIT_BRANCHES_FORMAT_ARG: &str = "--format=%(refname:short)";
+const GIT_CACHED_ARG: &str = "--cached";
+const GIT_CHECKOUT_ARG: &str = "checkout";
 const GIT_CLONE_ARG: &str = "clone";
 const GIT_COMMIT_ARG: &str = "commit";
+const GIT_DIFF_ARG: &str = "diff";
 const GIT_FETCH_ARG: &str = "fetch";
 const GIT_FF_ONLY_ARG: &str = "--ff-only";
 const GIT_HEAD_ARG: &str = "HEAD";
@@ -76,6 +91,8 @@ const GIT_RESET_ARG: &str = "reset";
 const GIT_REV_PARSE_ARG: &str = "rev-parse";
 const GIT_SHOW_TOPLEVEL_ARG: &str = "--show-toplevel";
 const GIT_STATUS_ARG: &str = "status";
+const GIT_SWITCH_CREATE_ARG: &str = "-b";
+const GIT_DIFF_MAX_LINES: usize = 16;
 const GIT_SELECTED_MARKER: &str = ">";
 const GIT_UNSELECTED_MARKER: &str = " ";
 const GIT_SCROLL_OFFSET: usize = 1;
@@ -90,6 +107,7 @@ enum GitAction {
     StageAll,
     UnstageAll,
     Commit,
+    NewBranch,
     Clone,
     CloneRecursive,
 }
@@ -97,6 +115,7 @@ enum GitAction {
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum GitSelectableItem {
     Action(GitAction),
+    Branch(String),
     StagedFile(String),
     UnstagedFile(String),
 }
@@ -104,6 +123,7 @@ enum GitSelectableItem {
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum GitPromptKind {
     CommitMessage,
+    BranchName,
     Clone { recursive: bool },
 }
 
@@ -125,8 +145,15 @@ struct GitRepositoryState {
     branch: String,
     ahead: usize,
     behind: usize,
+    branches: Vec<String>,
     staged: Vec<GitFileStatus>,
     unstaged: Vec<GitFileStatus>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct GitDiffPreview {
+    title: String,
+    lines: Vec<String>,
 }
 
 #[derive(Default)]
@@ -142,6 +169,7 @@ pub struct GitSidebar {
     selected: usize,
     scroll: usize,
     prompt: Option<GitPromptState>,
+    diff_preview: Option<GitDiffPreview>,
 }
 
 impl GitSidebar {
@@ -152,6 +180,7 @@ impl GitSidebar {
             selected: 0,
             scroll: 0,
             prompt: None,
+            diff_preview: None,
         };
         sidebar.restore_state(cwd, persisted);
         sidebar
@@ -176,6 +205,7 @@ impl GitSidebar {
         let selected = self.selected.min(view.items.len().saturating_sub(1));
         match view.items[selected].clone() {
             GitSelectableItem::Action(action) => self.execute_action(action),
+            GitSelectableItem::Branch(branch) => self.checkout_branch(&branch),
             GitSelectableItem::StagedFile(path) => self.unstage_path(&path),
             GitSelectableItem::UnstagedFile(path) => self.stage_path(&path),
         }
@@ -212,6 +242,13 @@ impl GitSidebar {
                 });
                 vec![SidebarCommand::ClearError, SidebarCommand::ClearStatus]
             }
+            GitAction::NewBranch => {
+                self.prompt = Some(GitPromptState {
+                    kind: GitPromptKind::BranchName,
+                    value: String::new(),
+                });
+                vec![SidebarCommand::ClearError, SidebarCommand::ClearStatus]
+            }
             GitAction::Clone => self.start_clone_prompt(false),
             GitAction::CloneRecursive => self.start_clone_prompt(true),
         }
@@ -237,7 +274,70 @@ impl GitSidebar {
 
         match prompt.kind {
             GitPromptKind::CommitMessage => self.commit_changes(&prompt.value),
+            GitPromptKind::BranchName => self.create_branch(&prompt.value),
             GitPromptKind::Clone { recursive } => self.clone_repository(&prompt.value, recursive),
+        }
+    }
+
+    fn open_selected_file(&mut self) -> Vec<SidebarCommand> {
+        let view = self.build_view();
+        if view.items.is_empty() {
+            return Vec::new();
+        }
+
+        let selected = self.selected.min(view.items.len().saturating_sub(1));
+        let relative_path = match &view.items[selected] {
+            GitSelectableItem::StagedFile(path) | GitSelectableItem::UnstagedFile(path) => path,
+            _ => return Vec::new(),
+        };
+        let Some(repo_root) = self.repo.as_ref().map(|repo| repo.repo_root.clone()) else {
+            return Vec::new();
+        };
+        let path = repo_root.join(relative_path);
+        vec![
+            SidebarCommand::OpenFile {
+                path,
+                line_number: None,
+            },
+            SidebarCommand::SetStatus(format!("{GIT_OPEN_SUCCESS_PREFIX}{relative_path}")),
+        ]
+    }
+
+    fn toggle_selected_diff_preview(&mut self) -> Vec<SidebarCommand> {
+        let view = self.build_view();
+        if view.items.is_empty() {
+            return Vec::new();
+        }
+
+        let selected = self.selected.min(view.items.len().saturating_sub(1));
+        let (relative_path, staged) = match &view.items[selected] {
+            GitSelectableItem::StagedFile(path) => (path.clone(), true),
+            GitSelectableItem::UnstagedFile(path) => (path.clone(), false),
+            _ => return Vec::new(),
+        };
+
+        if self
+            .diff_preview
+            .as_ref()
+            .is_some_and(|preview| preview.title.contains(&relative_path))
+        {
+            self.diff_preview = None;
+            return vec![SidebarCommand::SetStatus(format!(
+                "{GIT_STATUS_SUCCESS_PREFIX}diff preview hidden"
+            ))];
+        }
+
+        let Some(repo_root) = self.repo.as_ref().map(|repo| repo.repo_root.clone()) else {
+            return Vec::new();
+        };
+        match load_diff_preview(&repo_root, &relative_path, staged) {
+            Ok(preview) => {
+                self.diff_preview = Some(preview);
+                vec![SidebarCommand::SetStatus(format!(
+                    "{GIT_STATUS_SUCCESS_PREFIX}diff preview ready for {relative_path}"
+                ))]
+            }
+            Err(error) => vec![SidebarCommand::SetError(error.to_string())],
         }
     }
 
@@ -265,6 +365,41 @@ impl GitSidebar {
             }
             Err(error) => vec![SidebarCommand::SetError(error.to_string())],
         }
+    }
+
+    fn create_branch(&mut self, branch_name: &str) -> Vec<SidebarCommand> {
+        let trimmed = branch_name.trim();
+        if trimmed.is_empty() {
+            self.prompt = Some(GitPromptState {
+                kind: GitPromptKind::BranchName,
+                value: String::new(),
+            });
+            return vec![SidebarCommand::SetError(
+                GIT_BRANCH_NAME_REQUIRED.to_string(),
+            )];
+        }
+
+        self.run_repo_command(
+            [GIT_CHECKOUT_ARG, GIT_SWITCH_CREATE_ARG, trimmed],
+            GIT_BRANCH_CREATE_SUCCESS_MESSAGE,
+        )
+    }
+
+    fn checkout_branch(&mut self, branch_name: &str) -> Vec<SidebarCommand> {
+        if self
+            .repo
+            .as_ref()
+            .is_some_and(|repo| repo.branch == branch_name)
+        {
+            return vec![SidebarCommand::SetStatus(format!(
+                "{GIT_STATUS_SUCCESS_PREFIX}already on {branch_name}"
+            ))];
+        }
+
+        self.run_repo_command(
+            [GIT_CHECKOUT_ARG, branch_name],
+            GIT_CHECKOUT_SUCCESS_MESSAGE,
+        )
     }
 
     fn clone_repository(&mut self, value: &str, recursive: bool) -> Vec<SidebarCommand> {
@@ -346,6 +481,7 @@ impl GitSidebar {
                 self.repo = repo;
                 self.prompt = None;
                 self.scroll = 0;
+                self.diff_preview = None;
                 self.clamp_selection();
                 let status_message = message.unwrap_or_else(|| self.default_status_message());
                 vec![
@@ -405,6 +541,24 @@ impl GitSidebar {
                     self.selected == index,
                 );
             }
+            view.push_text(GIT_BRANCHES_HEADER);
+            if repo.branches.is_empty() {
+                view.push_text(GIT_EMPTY_BRANCHES);
+            } else {
+                for branch in &repo.branches {
+                    let index = view.items.len();
+                    let label = if branch == &repo.branch {
+                        format!("* {branch}")
+                    } else {
+                        branch.clone()
+                    };
+                    view.push_selectable(
+                        GitSelectableItem::Branch(branch.clone()),
+                        label,
+                        self.selected == index,
+                    );
+                }
+            }
             view.push_text(GIT_STAGED_HEADER);
             if repo.staged.is_empty() {
                 view.push_text(GIT_EMPTY_STAGED);
@@ -443,6 +597,17 @@ impl GitSidebar {
                     self.selected == index,
                 );
             }
+        }
+
+        view.push_text(GIT_DIFF_HEADER);
+        match &self.diff_preview {
+            Some(preview) => {
+                view.push_text(format!("  {}", preview.title));
+                for line in &preview.lines {
+                    view.push_text(format!("  {line}"));
+                }
+            }
+            None => view.push_text(GIT_EMPTY_DIFF),
         }
 
         view
@@ -507,6 +672,9 @@ impl SidebarExtension for GitSidebar {
         vec![
             "Git: j/k or arrows move, Enter runs the selected action".to_string(),
             "Git: Enter on changed files stages or unstages them".to_string(),
+            "Git: Right or o opens the selected changed file".to_string(),
+            "Git: d toggles a diff preview for the selected changed file".to_string(),
+            "Git: Enter on a branch switches to it; new branch opens an inline prompt".to_string(),
             "Git: clone prompt accepts '<repo-url> [directory]'".to_string(),
         ]
     }
@@ -554,6 +722,9 @@ impl SidebarExtension for GitSidebar {
                 self.move_selection(1);
                 Vec::new()
             }
+            KeyCode::Right => self.open_selected_file(),
+            KeyCode::Char('o') if modifiers.is_empty() => self.open_selected_file(),
+            KeyCode::Char('d') if modifiers.is_empty() => self.toggle_selected_diff_preview(),
             KeyCode::Enter => self.activate_selected_item(),
             _ => Vec::new(),
         }
@@ -584,6 +755,7 @@ impl SidebarExtension for GitSidebar {
         self.selected = 0;
         self.scroll = 0;
         self.prompt = None;
+        self.diff_preview = None;
         self.clamp_selection();
     }
 
@@ -624,7 +796,7 @@ impl GitView {
     }
 }
 
-fn repo_actions() -> [GitAction; 7] {
+fn repo_actions() -> [GitAction; 8] {
     [
         GitAction::Refresh,
         GitAction::Fetch,
@@ -633,6 +805,7 @@ fn repo_actions() -> [GitAction; 7] {
         GitAction::StageAll,
         GitAction::UnstageAll,
         GitAction::Commit,
+        GitAction::NewBranch,
     ]
 }
 
@@ -653,6 +826,7 @@ fn action_label(action: GitAction) -> &'static str {
         GitAction::StageAll => GIT_STAGE_ALL_LABEL,
         GitAction::UnstageAll => GIT_UNSTAGE_ALL_LABEL,
         GitAction::Commit => GIT_COMMIT_LABEL,
+        GitAction::NewBranch => GIT_NEW_BRANCH_LABEL,
         GitAction::Clone => GIT_CLONE_LABEL,
         GitAction::CloneRecursive => GIT_CLONE_RECURSIVE_LABEL,
     }
@@ -661,6 +835,7 @@ fn action_label(action: GitAction) -> &'static str {
 fn prompt_prefix(kind: &GitPromptKind) -> &'static str {
     match kind {
         GitPromptKind::CommitMessage => GIT_COMMIT_PROMPT_PREFIX,
+        GitPromptKind::BranchName => GIT_BRANCH_PROMPT_PREFIX,
         GitPromptKind::Clone { .. } => GIT_CLONE_PROMPT_PREFIX,
     }
 }
@@ -713,15 +888,21 @@ fn load_git_repository_state(cwd: &Path) -> io::Result<Option<GitRepositoryState
     };
     let status_output = run_git_capture(
         &repo_root,
-        [GIT_STATUS_ARG, GIT_PORCELAIN_ARG, GIT_BRANCH_ARG],
+        [GIT_STATUS_ARG, GIT_PORCELAIN_ARG, GIT_BRANCH_STATUS_ARG],
     )?;
-    Ok(Some(parse_git_status(&repo_root, &status_output)))
+    let branches_output = run_git_capture(&repo_root, [GIT_BRANCH_ARG, GIT_BRANCHES_FORMAT_ARG])?;
+    Ok(Some(parse_git_status(
+        &repo_root,
+        &status_output,
+        &branches_output,
+    )))
 }
 
-fn parse_git_status(repo_root: &Path, output: &str) -> GitRepositoryState {
+fn parse_git_status(repo_root: &Path, output: &str, branches_output: &str) -> GitRepositoryState {
     let mut branch = GIT_DETACHED_BRANCH.to_string();
     let mut ahead = 0usize;
     let mut behind = 0usize;
+    let branches = parse_branches(branches_output);
     let mut staged = Vec::new();
     let mut unstaged = Vec::new();
 
@@ -757,9 +938,19 @@ fn parse_git_status(repo_root: &Path, output: &str) -> GitRepositoryState {
         branch,
         ahead,
         behind,
+        branches,
         staged,
         unstaged,
     }
+}
+
+fn parse_branches(output: &str) -> Vec<String> {
+    output
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(ToString::to_string)
+        .collect()
 }
 
 fn parse_branch_name(metadata: &str) -> String {
@@ -806,6 +997,45 @@ fn parse_status_path(value: &str) -> String {
         .unwrap_or(value)
         .trim_matches('"')
         .to_string()
+}
+
+fn load_diff_preview(
+    repo_root: &Path,
+    relative_path: &str,
+    staged: bool,
+) -> io::Result<GitDiffPreview> {
+    let args = if staged {
+        vec![
+            OsString::from(GIT_DIFF_ARG),
+            OsString::from(GIT_CACHED_ARG),
+            OsString::from(GIT_PATH_SEPARATOR_ARG),
+            OsString::from(relative_path),
+        ]
+    } else {
+        vec![
+            OsString::from(GIT_DIFF_ARG),
+            OsString::from(GIT_PATH_SEPARATOR_ARG),
+            OsString::from(relative_path),
+        ]
+    };
+    let output = run_git_capture(repo_root, args)?;
+    let mut lines = output
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .take(GIT_DIFF_MAX_LINES)
+        .map(ToString::to_string)
+        .collect::<Vec<String>>();
+    if lines.is_empty() {
+        lines.push("(no diff output)".to_string());
+    }
+    Ok(GitDiffPreview {
+        title: format!(
+            "{} {}",
+            if staged { "staged" } else { "worktree" },
+            relative_path
+        ),
+        lines,
+    })
 }
 
 fn run_git_capture<I, S>(cwd: &Path, args: I) -> io::Result<String>
@@ -855,6 +1085,7 @@ mod tests {
     const GIT_LOG_ARG: &str = "log";
     const GIT_LOG_ONELINE_ARG: &str = "--oneline";
     const GIT_LOG_LIMIT_ARG: &str = "-1";
+    const GIT_REV_PARSE_HEAD_ARG: &str = "--abbrev-ref";
     const GIT_USER_EMAIL_KEY: &str = "user.email";
     const GIT_USER_NAME_KEY: &str = "user.name";
     const TEST_EMAIL: &str = "vimai@example.com";
@@ -905,15 +1136,110 @@ mod tests {
         let parsed = parse_git_status(
             repo_root,
             "## main...origin/main [ahead 2, behind 1]\nM  src/app.rs\n M README.md\n?? extensions/git.rs\n",
+            "main\nfeature\n",
         );
 
         assert_eq!(parsed.branch, "main");
         assert_eq!(parsed.ahead, 2);
         assert_eq!(parsed.behind, 1);
+        assert_eq!(
+            parsed.branches,
+            vec!["main".to_string(), "feature".to_string()]
+        );
         assert_eq!(parsed.staged.len(), 1);
         assert_eq!(parsed.unstaged.len(), 2);
         assert_eq!(parsed.staged[0].relative_path, "src/app.rs");
         assert_eq!(parsed.unstaged[1].relative_path, "extensions/git.rs");
+    }
+
+    #[test]
+    fn git_sidebar_opens_file_and_toggles_diff_preview() {
+        let root = create_test_repo("git-open-diff");
+        fs::write(
+            root.join("main.rs"),
+            "fn main() {\n    println!(\"hi\");\n}\n",
+        )
+        .expect("fixture should be written");
+
+        let mut sidebar = GitSidebar::new(&root, None);
+        let unstaged_index = sidebar
+            .build_view()
+            .items
+            .iter()
+            .position(
+                |item| matches!(item, GitSelectableItem::UnstagedFile(path) if path == "main.rs"),
+            )
+            .expect("unstaged file should exist");
+        sidebar.selected = unstaged_index;
+
+        let open_effects = sidebar.open_selected_file();
+        assert!(open_effects.iter().any(|effect| matches!(
+            effect,
+            SidebarCommand::OpenFile { path, line_number: None } if path.ends_with("main.rs")
+        )));
+
+        let preview_effects = sidebar.toggle_selected_diff_preview();
+        assert!(preview_effects.iter().any(|effect| matches!(
+            effect,
+            SidebarCommand::SetStatus(message) if message.contains("diff preview ready")
+        )));
+        assert!(sidebar.diff_preview.is_some());
+
+        let hide_effects = sidebar.toggle_selected_diff_preview();
+        assert!(hide_effects.iter().any(|effect| matches!(
+            effect,
+            SidebarCommand::SetStatus(message) if message.contains("diff preview hidden")
+        )));
+        assert!(sidebar.diff_preview.is_none());
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn git_sidebar_creates_and_switches_branches() {
+        let root = create_test_repo("git-branch-actions");
+        fs::write(root.join("main.rs"), "fn main() {}\n").expect("fixture should be written");
+        run_git_capture(&root, [GIT_ADD_ARG, GIT_ALL_ARG]).expect("git add should succeed");
+        run_git_capture(&root, [GIT_COMMIT_ARG, GIT_MESSAGE_ARG, TEST_MESSAGE])
+            .expect("git commit should succeed");
+
+        let mut sidebar = GitSidebar::new(&root, None);
+        let original_branch = sidebar
+            .repo
+            .as_ref()
+            .map(|repo| repo.branch.clone())
+            .expect("repository branch should be available");
+        let create_effects = sidebar.execute_action(GitAction::NewBranch);
+        assert!(create_effects
+            .iter()
+            .any(|effect| matches!(effect, SidebarCommand::ClearStatus)));
+        if let Some(prompt) = &mut sidebar.prompt {
+            prompt.value = "feature/test".to_string();
+        }
+        let _ = sidebar.submit_prompt();
+
+        assert_eq!(
+            sidebar.repo.as_ref().map(|repo| repo.branch.as_str()),
+            Some("feature/test")
+        );
+        assert!(sidebar
+            .repo
+            .as_ref()
+            .is_some_and(|repo| repo.branches.iter().any(|branch| branch == "feature/test")));
+
+        let branch_effects = sidebar.checkout_branch(&original_branch);
+        assert!(branch_effects
+            .iter()
+            .any(|effect| matches!(effect, SidebarCommand::SetStatus(message) if message.contains(GIT_STATUS_SUCCESS_PREFIX))));
+
+        let head = run_git_capture(
+            &root,
+            [GIT_REV_PARSE_ARG, GIT_REV_PARSE_HEAD_ARG, GIT_HEAD_ARG],
+        )
+        .expect("git rev-parse should succeed");
+        assert_eq!(head.trim(), original_branch);
+
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
