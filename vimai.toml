@@ -30,3 +30,4 @@ tree_create_file = ["f"]
 load_state_file = true
 
 [extensions]
+answering_machine = "python3 extensions/answering_machine_extension.py"

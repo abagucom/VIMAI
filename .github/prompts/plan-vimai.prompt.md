@@ -61,6 +61,7 @@ You want Linux-first, terminal-native behavior with VS Code-like pane convention
 - **Protocol**: JSON-RPC 2.0 over standard input/output streams between the core Rust TUI app and extension processes.
 - **Capability**: Allows extensions to be written in any language (Rust, Python, Node.js, etc.). Extensions can freely use their own REST API libraries (e.g., `reqwest` in Rust or `requests`/`aiohttp` in Python) natively in the background without freezing the main TUI thread.
 - **Integration**: The app will broadcast UI events (keys, mouse, pane focus) as JSON-RPC notifications and handle incoming JSON-RPC commands from extensions (e.g., `create_pane`, `write_pane_input`).
+- **Placement Rule**: All extension implementations, including out-of-process extensions in Python or other languages, must be created under `extensions/` only.
 
 **Neovim Full Compatibility Guarantee**
 To ensure Neovim runs natively and flawlessly inside VIMAI, the app must serve strictly as a transparent PTY host. It must never intercept, restrict, or interfere with:

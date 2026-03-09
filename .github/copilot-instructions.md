@@ -15,6 +15,7 @@
    - Never use while true or infinite loops, there must be a condition in the loop.
    - When file becomes more than 500 lines, split it into multiple files. For example, if you have a file called app.rs which has more than 500 lines, split it into multiple files like appController.rs, appService.rs, appUtils.rs etc.
    - Never write to root level directories like /tmp, /dev/null for intermediate tasks, always use "temp" directory in the project itself.
+   - Any extension implementation must live in the `extensions/` directory only. Do not create extensions under `scripts/` or any other folder.
 
 ## Debugging & Error Handling
 1. **Log Everything**: Use logs instead of comments to explain code flow. Log variable values and command outputs extensively.

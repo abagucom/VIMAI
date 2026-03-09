@@ -80,15 +80,30 @@ tree_create_file = ["f"]
 
 [state]
 load_state_file = true
+
+[extensions]
+answering_machine = "python3 extensions/answering_machine_extension.py"
 ```
 
 Each shortcut entry accepts one or more bindings, so you can assign both Vim-style keys and arrow keys to the same action. Bindings can be either single combos like `ctrl+\\` or multi-step chords like `ctrl+k ctrl+right`.
 
 Set `state.load_state_file = false` to start with a fresh layout on every launch and skip reading or writing `.vimai-state.json`.
 
-## Sidebar extensions
+All extensions must be created under the `extensions/` directory only, including out-of-process extensions written in Python or other languages.
+
+The default config also starts an answering-machine extension from `extensions/answering_machine_extension.py` on `http://127.0.0.1:8787/answering-machine`. Any `POST` to that endpoint returns the current timestamp on the first line and the original request body immediately after it.
+
+Example:
+
+```bash
+curl -X POST http://127.0.0.1:8787/answering-machine -d $'hello\nworld'
+```
+
+## Extensions
 
 Rust sidebar extensions are auto-discovered from the `extensions/` directory at build time. To add a new built-in extension, add a new `.rs` file there and expose a `create_extension(cwd, persisted)` factory that returns `Box<dyn SidebarExtension>`, plus a `SIDEBAR_NAV_ORDER` constant to control where it appears in the nav list.
+
+Out-of-process extensions should also live in the same `extensions/` directory and can be started from the `[extensions]` table in `vimai.toml`.
 
 ## Run (release)
 
