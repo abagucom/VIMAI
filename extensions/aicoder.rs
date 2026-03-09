@@ -31,6 +31,7 @@ const CODER_ATTACH_COMMAND: &str = "/attach ";
 const CODER_DETACH_COMMAND: &str = "/detach ";
 const CODER_DETACH_ALL_COMMAND: &str = "/detach all";
 const CODER_READ_COMMAND: &str = "/read ";
+const CODER_FETCH_COMMAND: &str = "/fetch ";
 const CODER_RUN_COMMAND: &str = "/run ";
 const CODER_CREATE_COMMAND: &str = "/create ";
 const CODER_MODIFY_COMMAND: &str = "/modify ";
@@ -38,11 +39,12 @@ const CODER_CLEAR_COMMAND: &str = "/clear";
 const CODER_HELP_COMMAND: &str = "/help";
 const CODER_COMMAND_SEPARATOR: &str = " :: ";
 const CODER_EMPTY_LINE: &str = "";
-const CODER_EMPTY_TRANSCRIPT: &str = "Send text or use /attach, /read, /run, /create, /modify";
+const CODER_EMPTY_TRANSCRIPT: &str = "Send text or use /attach, /read, /fetch, /run, /create, /modify";
 const CODER_ATTACHMENT_HEADER: &str = "attachments:";
-const CODER_COMMANDS_HINT: &str = "Commands: /attach /detach /read /run /create /modify /clear";
+const CODER_COMMANDS_HINT: &str = "Commands: /attach /detach /read /fetch /run /create /modify /clear";
 const CODER_CREATE_HINT: &str = "/create path :: content";
 const CODER_MODIFY_HINT: &str = "/modify path :: find :: replace";
+const CODER_FETCH_HINT: &str = "/fetch https://example.com";
 const CODER_HELP_HINT: &str = "Text input sends a request to answering_machine with attached file contents.";
 const CODER_REQUEST_PREFIX: &str = "request> ";
 const CODER_RESPONSE_PREFIX: &str = "response> ";
@@ -54,6 +56,7 @@ const CODER_TEXT_ATTACHMENTS_HEADER: &str = "attachments:";
 const CODER_TOOL_ACTION_HEADER: &str = "tool:";
 const CODER_TOOL_PATH_HEADER: &str = "path:";
 const CODER_TOOL_COMMAND_HEADER: &str = "command:";
+const CODER_TOOL_URL_HEADER: &str = "url:";
 const CODER_TOOL_EXIT_STATUS_HEADER: &str = "exit_status:";
 const CODER_TOOL_STDOUT_HEADER: &str = "stdout:";
 const CODER_TOOL_STDERR_HEADER: &str = "stderr:";
@@ -66,6 +69,7 @@ const CODER_DETACHED_ALL_STATUS: &str = "aicoder: detached all files";
 const CODER_CREATED_STATUS_PREFIX: &str = "aicoder: created ";
 const CODER_MODIFIED_STATUS_PREFIX: &str = "aicoder: modified ";
 const CODER_READ_STATUS_PREFIX: &str = "aicoder: read ";
+const CODER_FETCH_STATUS_PREFIX: &str = "aicoder: fetched ";
 const CODER_RUN_STATUS_PREFIX: &str = "aicoder: command finished: ";
 const CODER_CLEARED_STATUS: &str = "aicoder: transcript cleared";
 const CODER_READY_STATUS: &str = "aicoder: ready";
@@ -79,9 +83,10 @@ const CODER_CREATE_USAGE_ERROR: &str = "aicoder: usage /create path :: content";
 const CODER_MODIFY_USAGE_ERROR: &str = "aicoder: usage /modify path :: find :: replace";
 const CODER_RUN_USAGE_ERROR: &str = "aicoder: usage /run command";
 const CODER_READ_USAGE_ERROR: &str = "aicoder: usage /read path";
+const CODER_FETCH_USAGE_ERROR: &str = "aicoder: usage /fetch url";
 const CODER_ATTACH_USAGE_ERROR: &str = "aicoder: usage /attach path";
 const CODER_DETACH_USAGE_ERROR: &str = "aicoder: usage /detach path | /detach all";
-const CODER_HELP_STATUS: &str = "aicoder: /attach path | /detach path | /read path | /run cmd | /create path :: content | /modify path :: find :: replace";
+const CODER_HELP_STATUS: &str = "aicoder: /attach path | /detach path | /read path | /fetch url | /run cmd | /create path :: content | /modify path :: find :: replace";
 const CODER_TRANSCRIPT_TRUNCATED_SUFFIX: &str = "...[truncated]";
 const CODER_RESPONSE_SEPARATOR: &str = "\r\n\r\n";
 const CODER_HTTP_VERSION: &str = "HTTP/1.1";
@@ -209,6 +214,9 @@ impl CoderSidebar {
         if let Some(argument) = input.strip_prefix(CODER_READ_COMMAND) {
             return self.read_file_request(argument);
         }
+        if let Some(argument) = input.strip_prefix(CODER_FETCH_COMMAND) {
+            return self.fetch_url_request(argument);
+        }
         if let Some(argument) = input.strip_prefix(CODER_RUN_COMMAND) {
             return self.run_command_request(argument);
         }
@@ -326,6 +334,28 @@ impl CoderSidebar {
                 execution.exit_code
             )));
         }
+        commands
+    }
+
+    fn fetch_url_request(&mut self, argument: &str) -> Vec<SidebarCommand> {
+        let trimmed = argument.trim();
+        if trimmed.is_empty() {
+            return vec![SidebarCommand::SetError(CODER_FETCH_USAGE_ERROR.to_string())];
+        }
+
+        let content = match fetch_url(trimmed) {
+            Ok(content) => content,
+            Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
+        };
+        let request_body = format!(
+            "{CODER_TOOL_ACTION_HEADER} fetch_url\n{CODER_TOOL_URL_HEADER} {trimmed}\n{CODER_TOOL_CONTENT_HEADER}\n{}",
+            truncate_text(&content, CODER_MAX_EMBEDDED_CHARS)
+        );
+        let summary = format!("{CODER_TOOL_PREFIX}fetch {trimmed}");
+        let mut commands = self.send_remote_request(&summary, &request_body);
+        commands.push(SidebarCommand::SetStatus(format!(
+            "{CODER_FETCH_STATUS_PREFIX}{trimmed}"
+        )));
         commands
     }
 
@@ -578,6 +608,7 @@ impl SidebarExtension for CoderSidebar {
     fn help_lines(&self, _shortcuts: &ShortcutsConfig) -> Vec<String> {
         vec![
             format!("{CODER_HELP_PREFIX}{CODER_HELP_HINT}"),
+            format!("{CODER_HELP_PREFIX}{CODER_FETCH_HINT}"),
             format!("{CODER_HELP_PREFIX}{CODER_CREATE_HINT}"),
             format!("{CODER_HELP_PREFIX}{CODER_MODIFY_HINT}"),
         ]
@@ -703,6 +734,26 @@ fn parse_http_response(response_bytes: &[u8]) -> io::Result<String> {
     Ok(body.to_string())
 }
 
+fn fetch_url(url: &str) -> io::Result<String> {
+    let response = ureq::get(url)
+        .timeout(Duration::from_millis(CODER_REQUEST_TIMEOUT_MS))
+        .call()
+        .map_err(map_ureq_error)?;
+    response
+        .into_string()
+        .map_err(|error| io::Error::new(io::ErrorKind::Other, error.to_string()))
+}
+
+fn map_ureq_error(error: ureq::Error) -> io::Error {
+    match error {
+        ureq::Error::Status(code, response) => io::Error::new(
+            io::ErrorKind::Other,
+            format!("aicoder: fetch failed with HTTP {code} for {}", response.get_url()),
+        ),
+        ureq::Error::Transport(transport) => io::Error::new(io::ErrorKind::Other, transport.to_string()),
+    }
+}
+
 fn truncate_text(value: &str, limit: usize) -> String {
     if value.chars().count() <= limit {
         return value.to_string();
@@ -779,6 +830,7 @@ mod tests {
     const TEST_MODIFY_OLD: &str = "before";
     const TEST_MODIFY_NEW: &str = "after";
     const TEST_CREATE_CONTENT: &str = "line one\\nline two";
+    const TEST_FETCH_BODY: &str = "fetch body";
     const TEST_RUN_COMMAND: &str = "printf 'ok'";
 
     fn create_test_dir() -> PathBuf {
@@ -826,6 +878,25 @@ mod tests {
             rx,
             handle,
         )
+    }
+
+    fn start_fetch_server() -> (String, thread::JoinHandle<()>) {
+        let listener = TcpListener::bind((CODER_ENDPOINT_HOST, 0)).expect("listener should bind");
+        let port = listener.local_addr().expect("local addr should exist").port();
+        let handle = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("connection should arrive");
+            let mut request = [0_u8; 1024];
+            let _ = stream.read(&mut request).expect("request should be readable");
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                TEST_FETCH_BODY.len(),
+                TEST_FETCH_BODY
+            );
+            stream
+                .write_all(response.as_bytes())
+                .expect("response should be written");
+        });
+        (format!("http://{CODER_ENDPOINT_HOST}:{port}/page"), handle)
     }
 
     #[test]
@@ -918,6 +989,25 @@ mod tests {
         handle.join().expect("server should join");
         assert!(request_body.contains("run_command"));
         assert!(request_body.contains("ok"));
+    }
+
+    #[test]
+    fn fetch_request_sends_page_contents() {
+        let root = create_test_dir();
+        let (endpoint, rx, handle) = start_test_server();
+        let (url, fetch_handle) = start_fetch_server();
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint);
+
+        let effects = sidebar.fetch_url_request(&url);
+        assert!(effects
+            .iter()
+            .any(|effect| matches!(effect, SidebarCommand::SetStatus(message) if message.contains(&url))));
+
+        let request_body = rx.recv().expect("request body should be received");
+        handle.join().expect("server should join");
+        fetch_handle.join().expect("fetch server should join");
+        assert!(request_body.contains("fetch_url"));
+        assert!(request_body.contains(TEST_FETCH_BODY));
     }
 
     #[test]

@@ -108,6 +108,7 @@ The built-in `aicoder` sidebar acts like a local copilot front-end for the answe
 - `/attach path` attaches a workspace file to the next text request.
 - `/detach path` or `/detach all` removes attachments.
 - `/read path` reads a workspace file and sends the result to the answering-machine endpoint.
+- `/fetch url` fetches a URL and sends the fetched text to the answering-machine endpoint.
 - `/run command` runs a shell command in the workspace and sends stdout/stderr to the answering-machine endpoint.
 - `/create path :: content` creates a file. Use escaped `\n` for multi-line content.
 - `/modify path :: find :: replace` performs one exact replacement in a file. Use escaped `\n` for multi-line text.
@@ -193,5 +194,5 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 - aicoder sidebar behavior:
 	- plain text sends a request body to the answering-machine endpoint
 	- attached files are embedded into the next text request from the workspace only
-	- `/read`, `/run`, `/create`, and `/modify` execute locally, then send a structured tool result to the answering-machine endpoint
+	- `/read`, `/fetch`, `/run`, `/create`, and `/modify` execute locally, then send a structured tool result to the answering-machine endpoint
 	- `/create` and `/modify` accept `\n` escapes for multi-line content on the single-line prompt
