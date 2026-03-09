@@ -1,0 +1,174 @@
+use std::{
+    any::Any,
+    net::{SocketAddr, TcpStream},
+    path::Path,
+    time::Duration,
+};
+
+use crossterm::event::{KeyCode, KeyModifiers};
+use ratatui::{layout::Rect, text::Line};
+use serde_json::Value;
+
+use super::{SidebarCommand, SidebarExtension};
+use crate::config::ShortcutsConfig;
+
+pub const ANSWERING_MACHINE_SIDEBAR_EXTENSION_ID: &str = "answering-machine";
+pub const SIDEBAR_NAV_ORDER: usize = 30;
+
+const ANSWERING_MACHINE_LABEL: &str = "answering";
+const ANSWERING_MACHINE_TITLE: &str = "Answering Machine";
+const ANSWERING_MACHINE_HOST: &str = "127.0.0.1";
+const ANSWERING_MACHINE_PORT: u16 = 8787;
+const ANSWERING_MACHINE_PATH: &str = "/answering-machine";
+const ANSWERING_MACHINE_METHOD: &str = "POST";
+const ANSWERING_MACHINE_REFRESH_HINT: &str = "Enter or r refreshes endpoint status";
+const ANSWERING_MACHINE_BODY_HINT: &str = "Response: first line is current time, next lines echo request body";
+const ANSWERING_MACHINE_ONLINE_PREFIX: &str = "answering-machine: online at ";
+const ANSWERING_MACHINE_OFFLINE_PREFIX: &str = "answering-machine: offline at ";
+const ANSWERING_MACHINE_COMMAND_PREFIX: &str = "answering ";
+const ANSWERING_MACHINE_STATUS_LABEL: &str = "status: ";
+const ANSWERING_MACHINE_STATUS_ONLINE: &str = "online";
+const ANSWERING_MACHINE_STATUS_OFFLINE: &str = "offline";
+const ANSWERING_MACHINE_TIMEOUT_MS: u64 = 100;
+
+pub struct AnsweringMachineSidebar {
+    status: String,
+}
+
+pub(crate) fn create_extension(
+    _cwd: &Path,
+    _persisted: &crate::state::PersistedState,
+) -> Box<dyn SidebarExtension> {
+    Box::new(AnsweringMachineSidebar::new())
+}
+
+impl AnsweringMachineSidebar {
+    pub fn new() -> Self {
+        Self {
+            status: ANSWERING_MACHINE_STATUS_OFFLINE.to_string(),
+        }
+    }
+
+    fn endpoint_url(&self) -> String {
+        format!(
+            "http://{ANSWERING_MACHINE_HOST}:{ANSWERING_MACHINE_PORT}{ANSWERING_MACHINE_PATH}"
+        )
+    }
+
+    fn refresh_status(&mut self) -> String {
+        self.status = if endpoint_is_online() {
+            ANSWERING_MACHINE_STATUS_ONLINE.to_string()
+        } else {
+            ANSWERING_MACHINE_STATUS_OFFLINE.to_string()
+        };
+
+        let prefix = if self.status == ANSWERING_MACHINE_STATUS_ONLINE {
+            ANSWERING_MACHINE_ONLINE_PREFIX
+        } else {
+            ANSWERING_MACHINE_OFFLINE_PREFIX
+        };
+        format!("{prefix}{}", self.endpoint_url())
+    }
+}
+
+impl SidebarExtension for AnsweringMachineSidebar {
+    fn id(&self) -> &'static str {
+        ANSWERING_MACHINE_SIDEBAR_EXTENSION_ID
+    }
+
+    fn label(&self) -> &'static str {
+        ANSWERING_MACHINE_LABEL
+    }
+
+    fn command_label(&self) -> String {
+        format!("{ANSWERING_MACHINE_COMMAND_PREFIX}{}", self.status)
+    }
+
+    fn render_lines(&self) -> Vec<Line<'static>> {
+        vec![
+            Line::from(ANSWERING_MACHINE_TITLE),
+            Line::from(format!("endpoint: {}", self.endpoint_url())),
+            Line::from(format!("method: {ANSWERING_MACHINE_METHOD}")),
+            Line::from(format!(
+                "{ANSWERING_MACHINE_STATUS_LABEL}{}",
+                self.status
+            )),
+            Line::from(ANSWERING_MACHINE_BODY_HINT),
+            Line::from(ANSWERING_MACHINE_REFRESH_HINT),
+        ]
+    }
+
+    fn help_lines(&self, _shortcuts: &ShortcutsConfig) -> Vec<String> {
+        vec![ANSWERING_MACHINE_REFRESH_HINT.to_string()]
+    }
+
+    fn handle_key(
+        &mut self,
+        code: KeyCode,
+        modifiers: KeyModifiers,
+        _shortcuts: &ShortcutsConfig,
+    ) -> Vec<SidebarCommand> {
+        match (code, modifiers) {
+            (KeyCode::Enter, _) | (KeyCode::Char('r'), KeyModifiers::NONE) => {
+                vec![SidebarCommand::SetStatus(self.refresh_status())]
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn handle_click(&mut self, inner: Rect, column: u16, row: u16) -> Vec<SidebarCommand> {
+        let max_x = inner.x.saturating_add(inner.width);
+        let max_y = inner.y.saturating_add(inner.height);
+        if column < inner.x || column >= max_x || row < inner.y || row >= max_y {
+            return Vec::new();
+        }
+        vec![SidebarCommand::SetStatus(self.refresh_status())]
+    }
+
+    fn on_activated(&mut self) -> Vec<SidebarCommand> {
+        vec![
+            SidebarCommand::ClearError,
+            SidebarCommand::SetStatus(self.refresh_status()),
+        ]
+    }
+
+    fn restore_state(&mut self, _cwd: &Path, _state: Option<&Value>) {}
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    fn as_any_mut(&mut self) -> &mut dyn Any {
+        self
+    }
+}
+
+fn endpoint_is_online() -> bool {
+    TcpStream::connect_timeout(
+        &SocketAddr::from(([127, 0, 0, 1], ANSWERING_MACHINE_PORT)),
+        Duration::from_millis(ANSWERING_MACHINE_TIMEOUT_MS),
+    )
+    .is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn command_label_includes_status_prefix() {
+        let sidebar = AnsweringMachineSidebar::new();
+        assert_eq!(sidebar.command_label(), "answering offline");
+    }
+
+    #[test]
+    fn render_lines_show_endpoint_details() {
+        let sidebar = AnsweringMachineSidebar::new();
+        let lines = sidebar.render_lines();
+
+        assert_eq!(lines[0].to_string(), ANSWERING_MACHINE_TITLE);
+        assert!(lines[1].to_string().contains(ANSWERING_MACHINE_PATH));
+        assert!(lines[2].to_string().contains(ANSWERING_MACHINE_METHOD));
+        assert!(lines[3].to_string().contains(ANSWERING_MACHINE_STATUS_OFFLINE));
+    }
+}
