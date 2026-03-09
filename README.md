@@ -121,6 +121,7 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 
 - Terminal UI with a bottom status bar and fully dynamic visible panes
 - Default startup layout: left 1/3, right side split top 2/3 + bottom 1/3
+- Sidebar extensions: explorer, search, and git
 - If persisted layout is missing explorer pane `P1`, startup self-heals to default layout so `P1 tree` is visible.
 - Unlimited visible panes via recursive splitting (no fixed pane count)
 - Keyboard controls:
@@ -146,6 +147,13 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 	- `Esc` or `Left` goes one folder up (parent directory)
 	- `Enter`, `Right`, or click toggles selected folder collapse/expand
 	- `Enter` or click on a file opens it in right `P2` pane using `nvim`
+	- git sidebar behavior:
+	- `j` / `k` or arrows move between git actions and changed files
+	- `Enter` runs the selected git action
+	- `Enter` on an unstaged file stages it; `Enter` on a staged file unstages it
+	- clone and clone-recursive prompts accept `<repo-url> [directory]`
+	- commit opens an inline commit-message prompt before running `git commit -m`
+	- fetch, pull, push, stage-all, unstage-all, and refresh are available from the sidebar
 - Pane title format: `P<id> <cmd-prefix> | cmd:<last-command>`
 - Layout tree, focused pane, and explorer root persist between runs in `.vimai-state.json` when `state.load_state_file = true`
 - Tree pane behavior (when left pane command is `tree`):
