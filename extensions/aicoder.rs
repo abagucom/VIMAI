@@ -17,13 +17,13 @@ use serde_json::Value;
 use super::{cursor_position_in_area, SidebarCommand, SidebarExtension};
 use crate::config::ShortcutsConfig;
 
-pub const CODER_SIDEBAR_EXTENSION_ID: &str = "coder";
+pub const CODER_SIDEBAR_EXTENSION_ID: &str = "aicoder";
 pub const SIDEBAR_NAV_ORDER: usize = 40;
 
-const CODER_LABEL: &str = "coder";
-const CODER_TITLE: &str = "Coder";
-const CODER_COMMAND_PREFIX: &str = "coder";
-const CODER_PROMPT_PREFIX: &str = "coder> ";
+const CODER_LABEL: &str = "aicoder";
+const CODER_TITLE: &str = "Aicoder";
+const CODER_COMMAND_PREFIX: &str = "aicoder";
+const CODER_PROMPT_PREFIX: &str = "aicoder> ";
 const CODER_ENDPOINT_HOST: &str = "127.0.0.1";
 const CODER_ENDPOINT_PATH: &str = "/answering-machine";
 const CODER_HTTP_METHOD: &str = "POST";
@@ -47,8 +47,8 @@ const CODER_HELP_HINT: &str = "Text input sends a request to answering_machine w
 const CODER_REQUEST_PREFIX: &str = "request> ";
 const CODER_RESPONSE_PREFIX: &str = "response> ";
 const CODER_TOOL_PREFIX: &str = "tool> ";
-const CODER_HELP_PREFIX: &str = "coder: ";
-const CODER_ERROR_PREFIX: &str = "coder: ";
+const CODER_HELP_PREFIX: &str = "aicoder: ";
+const CODER_ERROR_PREFIX: &str = "aicoder: ";
 const CODER_TEXT_REQUEST_HEADER: &str = "request:";
 const CODER_TEXT_ATTACHMENTS_HEADER: &str = "attachments:";
 const CODER_TOOL_ACTION_HEADER: &str = "tool:";
@@ -60,28 +60,28 @@ const CODER_TOOL_STDERR_HEADER: &str = "stderr:";
 const CODER_TOOL_CONTENT_HEADER: &str = "content:";
 const CODER_TOOL_FIND_HEADER: &str = "find:";
 const CODER_TOOL_REPLACE_HEADER: &str = "replace:";
-const CODER_ATTACHED_STATUS_PREFIX: &str = "coder: attached ";
-const CODER_DETACHED_STATUS_PREFIX: &str = "coder: detached ";
-const CODER_DETACHED_ALL_STATUS: &str = "coder: detached all files";
-const CODER_CREATED_STATUS_PREFIX: &str = "coder: created ";
-const CODER_MODIFIED_STATUS_PREFIX: &str = "coder: modified ";
-const CODER_READ_STATUS_PREFIX: &str = "coder: read ";
-const CODER_RUN_STATUS_PREFIX: &str = "coder: command finished: ";
-const CODER_CLEARED_STATUS: &str = "coder: transcript cleared";
-const CODER_READY_STATUS: &str = "coder: ready";
+const CODER_ATTACHED_STATUS_PREFIX: &str = "aicoder: attached ";
+const CODER_DETACHED_STATUS_PREFIX: &str = "aicoder: detached ";
+const CODER_DETACHED_ALL_STATUS: &str = "aicoder: detached all files";
+const CODER_CREATED_STATUS_PREFIX: &str = "aicoder: created ";
+const CODER_MODIFIED_STATUS_PREFIX: &str = "aicoder: modified ";
+const CODER_READ_STATUS_PREFIX: &str = "aicoder: read ";
+const CODER_RUN_STATUS_PREFIX: &str = "aicoder: command finished: ";
+const CODER_CLEARED_STATUS: &str = "aicoder: transcript cleared";
+const CODER_READY_STATUS: &str = "aicoder: ready";
 const CODER_MODIFY_NOT_FOUND: &str = "modify text must match exactly once";
-const CODER_EMPTY_INPUT_ERROR: &str = "coder: input is empty";
-const CODER_UNKNOWN_COMMAND_ERROR: &str = "coder: unknown command";
-const CODER_EMPTY_PATH_ERROR: &str = "coder: path is required";
-const CODER_OUTSIDE_WORKSPACE_ERROR: &str = "coder: path must stay inside the workspace";
-const CODER_PARENT_DIR_ERROR: &str = "coder: parent directory traversal is not allowed";
-const CODER_CREATE_USAGE_ERROR: &str = "coder: usage /create path :: content";
-const CODER_MODIFY_USAGE_ERROR: &str = "coder: usage /modify path :: find :: replace";
-const CODER_RUN_USAGE_ERROR: &str = "coder: usage /run command";
-const CODER_READ_USAGE_ERROR: &str = "coder: usage /read path";
-const CODER_ATTACH_USAGE_ERROR: &str = "coder: usage /attach path";
-const CODER_DETACH_USAGE_ERROR: &str = "coder: usage /detach path | /detach all";
-const CODER_HELP_STATUS: &str = "coder: /attach path | /detach path | /read path | /run cmd | /create path :: content | /modify path :: find :: replace";
+const CODER_EMPTY_INPUT_ERROR: &str = "aicoder: input is empty";
+const CODER_UNKNOWN_COMMAND_ERROR: &str = "aicoder: unknown command";
+const CODER_EMPTY_PATH_ERROR: &str = "aicoder: path is required";
+const CODER_OUTSIDE_WORKSPACE_ERROR: &str = "aicoder: path must stay inside the workspace";
+const CODER_PARENT_DIR_ERROR: &str = "aicoder: parent directory traversal is not allowed";
+const CODER_CREATE_USAGE_ERROR: &str = "aicoder: usage /create path :: content";
+const CODER_MODIFY_USAGE_ERROR: &str = "aicoder: usage /modify path :: find :: replace";
+const CODER_RUN_USAGE_ERROR: &str = "aicoder: usage /run command";
+const CODER_READ_USAGE_ERROR: &str = "aicoder: usage /read path";
+const CODER_ATTACH_USAGE_ERROR: &str = "aicoder: usage /attach path";
+const CODER_DETACH_USAGE_ERROR: &str = "aicoder: usage /detach path | /detach all";
+const CODER_HELP_STATUS: &str = "aicoder: /attach path | /detach path | /read path | /run cmd | /create path :: content | /modify path :: find :: replace";
 const CODER_TRANSCRIPT_TRUNCATED_SUFFIX: &str = "...[truncated]";
 const CODER_RESPONSE_SEPARATOR: &str = "\r\n\r\n";
 const CODER_HTTP_VERSION: &str = "HTTP/1.1";
@@ -694,7 +694,7 @@ fn post_to_answering_machine(endpoint: &CoderEndpoint, body: &str) -> io::Result
 fn parse_http_response(response_bytes: &[u8]) -> io::Result<String> {
     let response_text = String::from_utf8_lossy(response_bytes);
     let Some((headers, body)) = response_text.split_once(CODER_RESPONSE_SEPARATOR) else {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "coder: invalid HTTP response"));
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "aicoder: invalid HTTP response"));
     };
     let status_line = headers.lines().next().unwrap_or_default();
     if !status_line.contains(" 200 ") {
@@ -770,7 +770,7 @@ mod tests {
         time::{SystemTime, UNIX_EPOCH},
     };
 
-    const TEST_DIR_PREFIX: &str = "coder-sidebar-test";
+    const TEST_DIR_PREFIX: &str = "aicoder-sidebar-test";
     const TEST_FILE_NAME: &str = "note.txt";
     const TEST_CREATE_FILE_NAME: &str = "created.txt";
     const TEST_MODIFY_FILE_NAME: &str = "modify.txt";

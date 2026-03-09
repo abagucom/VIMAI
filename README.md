@@ -103,7 +103,7 @@ curl -X POST http://127.0.0.1:8787/answering-machine -d $'hello\nworld'
 
 Rust sidebar extensions are auto-discovered from the `extensions/` directory at build time. To add a new built-in extension, add a new `.rs` file there and expose a `create_extension(cwd, persisted)` factory that returns `Box<dyn SidebarExtension>`, plus a `SIDEBAR_NAV_ORDER` constant to control where it appears in the nav list.
 
-The built-in `coder` sidebar acts like a local copilot front-end for the answering-machine endpoint. Plain text sends a request to `http://127.0.0.1:8787/answering-machine`. It also supports command-style tool actions inside the sidebar:
+The built-in `aicoder` sidebar acts like a local copilot front-end for the answering-machine endpoint. Plain text sends a request to `http://127.0.0.1:8787/answering-machine`. It also supports command-style tool actions inside the sidebar:
 
 - `/attach path` attaches a workspace file to the next text request.
 - `/detach path` or `/detach all` removes attachments.
@@ -111,7 +111,7 @@ The built-in `coder` sidebar acts like a local copilot front-end for the answeri
 - `/run command` runs a shell command in the workspace and sends stdout/stderr to the answering-machine endpoint.
 - `/create path :: content` creates a file. Use escaped `\n` for multi-line content.
 - `/modify path :: find :: replace` performs one exact replacement in a file. Use escaped `\n` for multi-line text.
-- `/clear` clears the coder transcript.
+- `/clear` clears the aicoder transcript.
 
 Out-of-process extensions should also live in the same `extensions/` directory and can be started from the `[extensions]` table in `vimai.toml`.
 
@@ -150,7 +150,7 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 
 - Terminal UI with a bottom status bar and fully dynamic visible panes
 - Default startup layout: left 1/3, right side split top 2/3 + bottom 1/3
-- Sidebar extensions: explorer, search, git, answering, and coder
+- Sidebar extensions: explorer, search, git, answering, and aicoder
 - If persisted layout is missing explorer pane `P1`, startup self-heals to default layout so `P1 tree` is visible.
 - Unlimited visible panes via recursive splitting (no fixed pane count)
 - Keyboard controls:
@@ -190,7 +190,7 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 - Pane title format: `P<id> <cmd-prefix> | cmd:<last-command>`
 - Layout tree, focused pane, and explorer root persist between runs in `.vimai-state.json` when `state.load_state_file = true`
 - Tree pane behavior (when left pane command is `tree`):
-- coder sidebar behavior:
+- aicoder sidebar behavior:
 	- plain text sends a request body to the answering-machine endpoint
 	- attached files are embedded into the next text request from the workspace only
 	- `/read`, `/run`, `/create`, and `/modify` execute locally, then send a structured tool result to the answering-machine endpoint
