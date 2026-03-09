@@ -1,0 +1,928 @@
+use std::{
+    any::Any,
+    collections::VecDeque,
+    fs, io,
+    io::{Read, Write},
+    net::{SocketAddr, TcpStream},
+    path::{Path, PathBuf},
+    process::Command,
+    time::Duration,
+};
+
+use crossterm::event::{KeyCode, KeyModifiers};
+use ratatui::{layout::Rect, prelude::Position, text::Line};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::{cursor_position_in_area, SidebarCommand, SidebarExtension};
+use crate::config::ShortcutsConfig;
+
+pub const CODER_SIDEBAR_EXTENSION_ID: &str = "coder";
+pub const SIDEBAR_NAV_ORDER: usize = 40;
+
+const CODER_LABEL: &str = "coder";
+const CODER_TITLE: &str = "Coder";
+const CODER_COMMAND_PREFIX: &str = "coder";
+const CODER_PROMPT_PREFIX: &str = "coder> ";
+const CODER_ENDPOINT_HOST: &str = "127.0.0.1";
+const CODER_ENDPOINT_PATH: &str = "/answering-machine";
+const CODER_HTTP_METHOD: &str = "POST";
+const CODER_ATTACH_COMMAND: &str = "/attach ";
+const CODER_DETACH_COMMAND: &str = "/detach ";
+const CODER_DETACH_ALL_COMMAND: &str = "/detach all";
+const CODER_READ_COMMAND: &str = "/read ";
+const CODER_RUN_COMMAND: &str = "/run ";
+const CODER_CREATE_COMMAND: &str = "/create ";
+const CODER_MODIFY_COMMAND: &str = "/modify ";
+const CODER_CLEAR_COMMAND: &str = "/clear";
+const CODER_HELP_COMMAND: &str = "/help";
+const CODER_COMMAND_SEPARATOR: &str = " :: ";
+const CODER_EMPTY_LINE: &str = "";
+const CODER_EMPTY_TRANSCRIPT: &str = "Send text or use /attach, /read, /run, /create, /modify";
+const CODER_ATTACHMENT_HEADER: &str = "attachments:";
+const CODER_COMMANDS_HINT: &str = "Commands: /attach /detach /read /run /create /modify /clear";
+const CODER_CREATE_HINT: &str = "/create path :: content";
+const CODER_MODIFY_HINT: &str = "/modify path :: find :: replace";
+const CODER_HELP_HINT: &str = "Text input sends a request to answering_machine with attached file contents.";
+const CODER_REQUEST_PREFIX: &str = "request> ";
+const CODER_RESPONSE_PREFIX: &str = "response> ";
+const CODER_TOOL_PREFIX: &str = "tool> ";
+const CODER_HELP_PREFIX: &str = "coder: ";
+const CODER_ERROR_PREFIX: &str = "coder: ";
+const CODER_TEXT_REQUEST_HEADER: &str = "request:";
+const CODER_TEXT_ATTACHMENTS_HEADER: &str = "attachments:";
+const CODER_TOOL_ACTION_HEADER: &str = "tool:";
+const CODER_TOOL_PATH_HEADER: &str = "path:";
+const CODER_TOOL_COMMAND_HEADER: &str = "command:";
+const CODER_TOOL_EXIT_STATUS_HEADER: &str = "exit_status:";
+const CODER_TOOL_STDOUT_HEADER: &str = "stdout:";
+const CODER_TOOL_STDERR_HEADER: &str = "stderr:";
+const CODER_TOOL_CONTENT_HEADER: &str = "content:";
+const CODER_TOOL_FIND_HEADER: &str = "find:";
+const CODER_TOOL_REPLACE_HEADER: &str = "replace:";
+const CODER_ATTACHED_STATUS_PREFIX: &str = "coder: attached ";
+const CODER_DETACHED_STATUS_PREFIX: &str = "coder: detached ";
+const CODER_DETACHED_ALL_STATUS: &str = "coder: detached all files";
+const CODER_CREATED_STATUS_PREFIX: &str = "coder: created ";
+const CODER_MODIFIED_STATUS_PREFIX: &str = "coder: modified ";
+const CODER_READ_STATUS_PREFIX: &str = "coder: read ";
+const CODER_RUN_STATUS_PREFIX: &str = "coder: command finished: ";
+const CODER_CLEARED_STATUS: &str = "coder: transcript cleared";
+const CODER_READY_STATUS: &str = "coder: ready";
+const CODER_MODIFY_NOT_FOUND: &str = "modify text must match exactly once";
+const CODER_EMPTY_INPUT_ERROR: &str = "coder: input is empty";
+const CODER_UNKNOWN_COMMAND_ERROR: &str = "coder: unknown command";
+const CODER_EMPTY_PATH_ERROR: &str = "coder: path is required";
+const CODER_OUTSIDE_WORKSPACE_ERROR: &str = "coder: path must stay inside the workspace";
+const CODER_PARENT_DIR_ERROR: &str = "coder: parent directory traversal is not allowed";
+const CODER_CREATE_USAGE_ERROR: &str = "coder: usage /create path :: content";
+const CODER_MODIFY_USAGE_ERROR: &str = "coder: usage /modify path :: find :: replace";
+const CODER_RUN_USAGE_ERROR: &str = "coder: usage /run command";
+const CODER_READ_USAGE_ERROR: &str = "coder: usage /read path";
+const CODER_ATTACH_USAGE_ERROR: &str = "coder: usage /attach path";
+const CODER_DETACH_USAGE_ERROR: &str = "coder: usage /detach path | /detach all";
+const CODER_HELP_STATUS: &str = "coder: /attach path | /detach path | /read path | /run cmd | /create path :: content | /modify path :: find :: replace";
+const CODER_TRANSCRIPT_TRUNCATED_SUFFIX: &str = "...[truncated]";
+const CODER_RESPONSE_SEPARATOR: &str = "\r\n\r\n";
+const CODER_HTTP_VERSION: &str = "HTTP/1.1";
+const CODER_CONTENT_TYPE: &str = "text/plain; charset=utf-8";
+const CODER_CONNECTION_CLOSE: &str = "close";
+const CODER_DEFAULT_SHELL: &str = "/bin/bash";
+const CODER_HOST_HEADER: &str = "Host";
+const CODER_CONTENT_TYPE_HEADER: &str = "Content-Type";
+const CODER_CONTENT_LENGTH_HEADER: &str = "Content-Length";
+const CODER_CONNECTION_HEADER: &str = "Connection";
+const CODER_NEWLINE: &str = "\n";
+const CODER_CARRIAGE_NEWLINE: &str = "\r\n";
+const CODER_FILE_SECTION_PREFIX: &str = "--- ";
+const CODER_FILE_SECTION_SUFFIX: &str = " ---";
+const CODER_ESCAPED_NEWLINE: char = 'n';
+const CODER_ESCAPED_TAB: char = 't';
+const CODER_ESCAPED_BACKSLASH: char = '\\';
+const CODER_MAX_TRANSCRIPT_LINES: usize = 240;
+const CODER_MAX_EMBEDDED_CHARS: usize = 4000;
+const CODER_REQUEST_TIMEOUT_MS: u64 = 1200;
+const CODER_DEFAULT_PORT: u16 = 8787;
+const CODER_SCROLL_OFFSET: usize = 1;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CoderEndpoint {
+    host: String,
+    port: u16,
+    path: String,
+}
+
+#[derive(Debug, Clone)]
+struct CommandExecution {
+    exit_code: i32,
+    stdout: String,
+    stderr: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+struct PersistedCoderState {
+    #[serde(default)]
+    draft: String,
+    #[serde(default)]
+    attachments: Vec<String>,
+}
+
+pub struct CoderSidebar {
+    cwd: PathBuf,
+    endpoint: CoderEndpoint,
+    draft: String,
+    attachments: Vec<PathBuf>,
+    transcript: VecDeque<String>,
+    scroll: usize,
+}
+
+pub(crate) fn create_extension(
+    cwd: &Path,
+    persisted: &crate::state::PersistedState,
+) -> Box<dyn SidebarExtension> {
+    Box::new(CoderSidebar::new(
+        cwd,
+        persisted.sidebar_extension_state.get(CODER_SIDEBAR_EXTENSION_ID),
+        CoderEndpoint::default(),
+    ))
+}
+
+impl Default for CoderEndpoint {
+    fn default() -> Self {
+        Self {
+            host: CODER_ENDPOINT_HOST.to_string(),
+            port: CODER_DEFAULT_PORT,
+            path: normalize_endpoint_path(CODER_ENDPOINT_PATH),
+        }
+    }
+}
+
+impl CoderEndpoint {
+    fn socket_addr(&self) -> io::Result<SocketAddr> {
+        format!("{}:{}", self.host, self.port)
+            .parse()
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))
+    }
+
+    fn url(&self) -> String {
+        format!("http://{}:{}{}", self.host, self.port, self.path)
+    }
+}
+
+impl CoderSidebar {
+    fn new(cwd: &Path, persisted: Option<&Value>, endpoint: CoderEndpoint) -> Self {
+        let mut sidebar = Self {
+            cwd: cwd.to_path_buf(),
+            endpoint,
+            draft: String::new(),
+            attachments: Vec::new(),
+            transcript: VecDeque::new(),
+            scroll: 0,
+        };
+        sidebar.restore_state(cwd, persisted);
+        sidebar
+    }
+
+    fn submit_input(&mut self) -> Vec<SidebarCommand> {
+        let input = self.draft.trim().to_string();
+        if input.is_empty() {
+            return vec![SidebarCommand::SetError(CODER_EMPTY_INPUT_ERROR.to_string())];
+        }
+
+        self.draft.clear();
+        if input.starts_with('/') {
+            return self.handle_slash_command(&input);
+        }
+        self.send_text_request(&input)
+    }
+
+    fn handle_slash_command(&mut self, input: &str) -> Vec<SidebarCommand> {
+        if let Some(argument) = input.strip_prefix(CODER_ATTACH_COMMAND) {
+            return self.attach_file(argument);
+        }
+        if input == CODER_DETACH_ALL_COMMAND {
+            return self.detach_all_files();
+        }
+        if let Some(argument) = input.strip_prefix(CODER_DETACH_COMMAND) {
+            return self.detach_file(argument);
+        }
+        if let Some(argument) = input.strip_prefix(CODER_READ_COMMAND) {
+            return self.read_file_request(argument);
+        }
+        if let Some(argument) = input.strip_prefix(CODER_RUN_COMMAND) {
+            return self.run_command_request(argument);
+        }
+        if let Some(argument) = input.strip_prefix(CODER_CREATE_COMMAND) {
+            return self.create_file_request(argument);
+        }
+        if let Some(argument) = input.strip_prefix(CODER_MODIFY_COMMAND) {
+            return self.modify_file_request(argument);
+        }
+        if input == CODER_CLEAR_COMMAND {
+            return self.clear_transcript();
+        }
+        if input == CODER_HELP_COMMAND {
+            return vec![SidebarCommand::SetStatus(CODER_HELP_STATUS.to_string())];
+        }
+        vec![SidebarCommand::SetError(CODER_UNKNOWN_COMMAND_ERROR.to_string())]
+    }
+
+    fn send_text_request(&mut self, request: &str) -> Vec<SidebarCommand> {
+        let payload = match self.build_text_request_payload(request) {
+            Ok(payload) => payload,
+            Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
+        };
+        let summary = format!("{CODER_TEXT_REQUEST_HEADER} {request}");
+        self.send_remote_request(&summary, &payload)
+    }
+
+    fn attach_file(&mut self, argument: &str) -> Vec<SidebarCommand> {
+        let path = match self.resolve_workspace_path(argument, CODER_ATTACH_USAGE_ERROR) {
+            Ok(path) => path,
+            Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
+        };
+        if !path.is_file() {
+            return vec![SidebarCommand::SetError(io::Error::from(io::ErrorKind::NotFound).to_string())];
+        }
+        if !self.attachments.iter().any(|candidate| candidate == &path) {
+            self.attachments.push(path.clone());
+        }
+        vec![SidebarCommand::SetStatus(format!(
+            "{CODER_ATTACHED_STATUS_PREFIX}{}",
+            self.display_path(&path)
+        ))]
+    }
+
+    fn detach_file(&mut self, argument: &str) -> Vec<SidebarCommand> {
+        let trimmed = argument.trim();
+        if trimmed.is_empty() {
+            return vec![SidebarCommand::SetError(CODER_DETACH_USAGE_ERROR.to_string())];
+        }
+        let path = match self.resolve_workspace_path(trimmed, CODER_DETACH_USAGE_ERROR) {
+            Ok(path) => path,
+            Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
+        };
+        self.attachments.retain(|candidate| candidate != &path);
+        vec![SidebarCommand::SetStatus(format!(
+            "{CODER_DETACHED_STATUS_PREFIX}{}",
+            self.display_path(&path)
+        ))]
+    }
+
+    fn detach_all_files(&mut self) -> Vec<SidebarCommand> {
+        self.attachments.clear();
+        vec![SidebarCommand::SetStatus(CODER_DETACHED_ALL_STATUS.to_string())]
+    }
+
+    fn read_file_request(&mut self, argument: &str) -> Vec<SidebarCommand> {
+        let path = match self.resolve_workspace_path(argument, CODER_READ_USAGE_ERROR) {
+            Ok(path) => path,
+            Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
+        };
+        let content = match fs::read_to_string(&path) {
+            Ok(content) => content,
+            Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
+        };
+        let clipped_content = truncate_text(&content, CODER_MAX_EMBEDDED_CHARS);
+        let request_body = format!(
+            "{CODER_TOOL_ACTION_HEADER} read_file\n{CODER_TOOL_PATH_HEADER} {}\n{CODER_TOOL_CONTENT_HEADER}\n{}",
+            self.display_path(&path),
+            clipped_content
+        );
+        let summary = format!("{CODER_TOOL_PREFIX}read {}", self.display_path(&path));
+        let mut commands = self.send_remote_request(&summary, &request_body);
+        commands.push(SidebarCommand::SetStatus(format!(
+            "{CODER_READ_STATUS_PREFIX}{}",
+            self.display_path(&path)
+        )));
+        commands
+    }
+
+    fn run_command_request(&mut self, argument: &str) -> Vec<SidebarCommand> {
+        let trimmed = argument.trim();
+        if trimmed.is_empty() {
+            return vec![SidebarCommand::SetError(CODER_RUN_USAGE_ERROR.to_string())];
+        }
+
+        let execution = match self.run_command(trimmed) {
+            Ok(execution) => execution,
+            Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
+        };
+        let request_body = format!(
+            "{CODER_TOOL_ACTION_HEADER} run_command\n{CODER_TOOL_COMMAND_HEADER} {trimmed}\n{CODER_TOOL_EXIT_STATUS_HEADER} {}\n{CODER_TOOL_STDOUT_HEADER}\n{}\n{CODER_TOOL_STDERR_HEADER}\n{}",
+            execution.exit_code,
+            truncate_text(&execution.stdout, CODER_MAX_EMBEDDED_CHARS),
+            truncate_text(&execution.stderr, CODER_MAX_EMBEDDED_CHARS)
+        );
+        let summary = format!("{CODER_TOOL_PREFIX}run {trimmed}");
+        let mut commands = self.send_remote_request(&summary, &request_body);
+        if execution.exit_code == 0 {
+            commands.push(SidebarCommand::SetStatus(format!(
+                "{CODER_RUN_STATUS_PREFIX}{trimmed}"
+            )));
+        } else {
+            commands.push(SidebarCommand::SetError(format!(
+                "{CODER_ERROR_PREFIX}command failed with exit code {}",
+                execution.exit_code
+            )));
+        }
+        commands
+    }
+
+    fn create_file_request(&mut self, argument: &str) -> Vec<SidebarCommand> {
+        let mut parts = argument.splitn(2, CODER_COMMAND_SEPARATOR);
+        let Some(path_part) = parts.next() else {
+            return vec![SidebarCommand::SetError(CODER_CREATE_USAGE_ERROR.to_string())];
+        };
+        let Some(content_part) = parts.next() else {
+            return vec![SidebarCommand::SetError(CODER_CREATE_USAGE_ERROR.to_string())];
+        };
+        let path = match self.resolve_workspace_path(path_part, CODER_CREATE_USAGE_ERROR) {
+            Ok(path) => path,
+            Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
+        };
+        let content = decode_escaped_text(content_part.trim());
+        let write_result = write_file_with_parents(&path, &content);
+        if let Err(error) = write_result {
+            return vec![SidebarCommand::SetError(error.to_string())];
+        }
+
+        let request_body = format!(
+            "{CODER_TOOL_ACTION_HEADER} create_file\n{CODER_TOOL_PATH_HEADER} {}\n{CODER_TOOL_CONTENT_HEADER}\n{}",
+            self.display_path(&path),
+            truncate_text(&content, CODER_MAX_EMBEDDED_CHARS)
+        );
+        let summary = format!("{CODER_TOOL_PREFIX}create {}", self.display_path(&path));
+        let mut commands = self.send_remote_request(&summary, &request_body);
+        commands.push(SidebarCommand::SetStatus(format!(
+            "{CODER_CREATED_STATUS_PREFIX}{}",
+            self.display_path(&path)
+        )));
+        commands
+    }
+
+    fn modify_file_request(&mut self, argument: &str) -> Vec<SidebarCommand> {
+        let mut parts = argument.splitn(3, CODER_COMMAND_SEPARATOR);
+        let Some(path_part) = parts.next() else {
+            return vec![SidebarCommand::SetError(CODER_MODIFY_USAGE_ERROR.to_string())];
+        };
+        let Some(find_part) = parts.next() else {
+            return vec![SidebarCommand::SetError(CODER_MODIFY_USAGE_ERROR.to_string())];
+        };
+        let Some(replace_part) = parts.next() else {
+            return vec![SidebarCommand::SetError(CODER_MODIFY_USAGE_ERROR.to_string())];
+        };
+        let path = match self.resolve_workspace_path(path_part, CODER_MODIFY_USAGE_ERROR) {
+            Ok(path) => path,
+            Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
+        };
+
+        let find_text = decode_escaped_text(find_part.trim());
+        let replace_text = decode_escaped_text(replace_part.trim());
+        let original = match fs::read_to_string(&path) {
+            Ok(content) => content,
+            Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
+        };
+        let updated = match replace_exactly_once(&original, &find_text, &replace_text) {
+            Ok(content) => content,
+            Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
+        };
+        if let Err(error) = fs::write(&path, updated) {
+            return vec![SidebarCommand::SetError(error.to_string())];
+        }
+
+        let request_body = format!(
+            "{CODER_TOOL_ACTION_HEADER} modify_file\n{CODER_TOOL_PATH_HEADER} {}\n{CODER_TOOL_FIND_HEADER}\n{}\n{CODER_TOOL_REPLACE_HEADER}\n{}",
+            self.display_path(&path),
+            truncate_text(&find_text, CODER_MAX_EMBEDDED_CHARS),
+            truncate_text(&replace_text, CODER_MAX_EMBEDDED_CHARS)
+        );
+        let summary = format!("{CODER_TOOL_PREFIX}modify {}", self.display_path(&path));
+        let mut commands = self.send_remote_request(&summary, &request_body);
+        commands.push(SidebarCommand::SetStatus(format!(
+            "{CODER_MODIFIED_STATUS_PREFIX}{}",
+            self.display_path(&path)
+        )));
+        commands
+    }
+
+    fn clear_transcript(&mut self) -> Vec<SidebarCommand> {
+        self.transcript.clear();
+        self.scroll = 0;
+        vec![SidebarCommand::SetStatus(CODER_CLEARED_STATUS.to_string())]
+    }
+
+    fn build_text_request_payload(&self, request: &str) -> io::Result<String> {
+        let mut sections = vec![format!("{CODER_TEXT_REQUEST_HEADER} {request}")];
+        if !self.attachments.is_empty() {
+            let mut attachments_section = vec![CODER_TEXT_ATTACHMENTS_HEADER.to_string()];
+            for attachment in &self.attachments {
+                let content = fs::read_to_string(attachment)?;
+                attachments_section.push(format!(
+                    "{CODER_FILE_SECTION_PREFIX}{}{CODER_FILE_SECTION_SUFFIX}",
+                    self.display_path(attachment)
+                ));
+                attachments_section.push(truncate_text(&content, CODER_MAX_EMBEDDED_CHARS));
+            }
+            sections.push(attachments_section.join(CODER_NEWLINE));
+        }
+        Ok(sections.join(format!("{CODER_NEWLINE}{CODER_NEWLINE}").as_str()))
+    }
+
+    fn send_remote_request(&mut self, summary: &str, request_body: &str) -> Vec<SidebarCommand> {
+        self.push_transcript(CODER_REQUEST_PREFIX, summary);
+        match post_to_answering_machine(&self.endpoint, request_body) {
+            Ok(response) => {
+                self.push_transcript(CODER_RESPONSE_PREFIX, &truncate_text(&response, CODER_MAX_EMBEDDED_CHARS));
+                vec![SidebarCommand::ClearError]
+            }
+            Err(error) => {
+                self.push_transcript(CODER_RESPONSE_PREFIX, &error.to_string());
+                vec![SidebarCommand::SetError(error.to_string())]
+            }
+        }
+    }
+
+    fn run_command(&self, command_text: &str) -> io::Result<CommandExecution> {
+        let output = Command::new(CODER_DEFAULT_SHELL)
+            .arg("-lc")
+            .arg(command_text)
+            .current_dir(&self.cwd)
+            .output()?;
+        Ok(CommandExecution {
+            exit_code: output.status.code().unwrap_or_default(),
+            stdout: String::from_utf8_lossy(&output.stdout).to_string(),
+            stderr: String::from_utf8_lossy(&output.stderr).to_string(),
+        })
+    }
+
+    fn resolve_workspace_path(&self, raw_path: &str, usage_message: &str) -> io::Result<PathBuf> {
+        let trimmed = raw_path.trim();
+        if trimmed.is_empty() {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, usage_message));
+        }
+        let input_path = Path::new(trimmed);
+        if !input_path.is_absolute() && input_path.components().any(|component| matches!(component, std::path::Component::ParentDir)) {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, CODER_PARENT_DIR_ERROR));
+        }
+        let resolved = if input_path.is_absolute() {
+            input_path.to_path_buf()
+        } else {
+            self.cwd.join(input_path)
+        };
+        if !resolved.starts_with(&self.cwd) {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, CODER_OUTSIDE_WORKSPACE_ERROR));
+        }
+        Ok(resolved)
+    }
+
+    fn display_path(&self, path: &Path) -> String {
+        path.strip_prefix(&self.cwd)
+            .map(|relative| relative.to_string_lossy().to_string())
+            .unwrap_or_else(|_| path.to_string_lossy().to_string())
+    }
+
+    fn push_transcript(&mut self, prefix: &str, body: &str) {
+        for (index, line) in body.lines().enumerate() {
+            if index == 0 {
+                self.transcript.push_back(format!("{prefix}{line}"));
+            } else {
+                self.transcript.push_back(line.to_string());
+            }
+        }
+        if body.is_empty() {
+            self.transcript.push_back(prefix.to_string());
+        }
+        while self.transcript.len() > CODER_MAX_TRANSCRIPT_LINES {
+            self.transcript.pop_front();
+        }
+    }
+
+    fn prompt_row(&self) -> usize {
+        let attachment_rows = if self.attachments.is_empty() {
+            0
+        } else {
+            self.attachments.len() + 1
+        };
+        let transcript_rows = if self.transcript.is_empty() {
+            1
+        } else {
+            self.transcript.len()
+        };
+        5 + attachment_rows + transcript_rows + 1
+    }
+}
+
+impl SidebarExtension for CoderSidebar {
+    fn id(&self) -> &'static str {
+        CODER_SIDEBAR_EXTENSION_ID
+    }
+
+    fn label(&self) -> &'static str {
+        CODER_LABEL
+    }
+
+    fn command_label(&self) -> String {
+        if self.attachments.is_empty() {
+            CODER_COMMAND_PREFIX.to_string()
+        } else {
+            format!("{CODER_COMMAND_PREFIX} +{}", self.attachments.len())
+        }
+    }
+
+    fn render_lines(&self) -> Vec<Line<'static>> {
+        let mut lines = vec![
+            Line::from(CODER_TITLE),
+            Line::from(format!("endpoint: {}", self.endpoint.url())),
+            Line::from(format!("method: {CODER_HTTP_METHOD}")),
+            Line::from(CODER_COMMANDS_HINT),
+            Line::from(CODER_HELP_HINT),
+        ];
+        if !self.attachments.is_empty() {
+            lines.push(Line::from(CODER_ATTACHMENT_HEADER));
+            for attachment in &self.attachments {
+                lines.push(Line::from(format!("- {}", self.display_path(attachment))));
+            }
+        }
+        lines.push(Line::from(CODER_EMPTY_LINE));
+        if self.transcript.is_empty() {
+            lines.push(Line::from(CODER_EMPTY_TRANSCRIPT));
+        } else {
+            for line in &self.transcript {
+                lines.push(Line::from(line.clone()));
+            }
+        }
+        lines.push(Line::from(CODER_EMPTY_LINE));
+        lines.push(Line::from(format!("{CODER_PROMPT_PREFIX}{}_", self.draft)));
+        lines
+    }
+
+    fn scroll(&self) -> usize {
+        self.scroll
+    }
+
+    fn update_viewport(&mut self, inner_height: usize) {
+        let target_line = self.prompt_row();
+        if target_line < self.scroll + CODER_SCROLL_OFFSET {
+            self.scroll = target_line.saturating_sub(CODER_SCROLL_OFFSET);
+        } else if inner_height > 0 && target_line >= self.scroll + inner_height.saturating_sub(CODER_SCROLL_OFFSET) {
+            self.scroll = target_line.saturating_sub(inner_height.saturating_sub(CODER_SCROLL_OFFSET + 1));
+        }
+    }
+
+    fn cursor_position(&self, inner: Rect) -> Option<Position> {
+        let column = CODER_PROMPT_PREFIX.chars().count() + self.draft.chars().count();
+        cursor_position_in_area(inner, column, self.prompt_row(), self.scroll)
+    }
+
+    fn help_lines(&self, _shortcuts: &ShortcutsConfig) -> Vec<String> {
+        vec![
+            format!("{CODER_HELP_PREFIX}{CODER_HELP_HINT}"),
+            format!("{CODER_HELP_PREFIX}{CODER_CREATE_HINT}"),
+            format!("{CODER_HELP_PREFIX}{CODER_MODIFY_HINT}"),
+        ]
+    }
+
+    fn handle_key(
+        &mut self,
+        code: KeyCode,
+        modifiers: KeyModifiers,
+        _shortcuts: &ShortcutsConfig,
+    ) -> Vec<SidebarCommand> {
+        match code {
+            KeyCode::Enter => self.submit_input(),
+            KeyCode::Esc => {
+                self.draft.clear();
+                vec![SidebarCommand::ClearError, SidebarCommand::SetStatus(CODER_READY_STATUS.to_string())]
+            }
+            KeyCode::Backspace => {
+                self.draft.pop();
+                Vec::new()
+            }
+            KeyCode::Char(character) if is_plain_text_input(modifiers) && !character.is_control() => {
+                self.draft.push(character);
+                Vec::new()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn handle_click(&mut self, _inner: Rect, _column: u16, _row: u16) -> Vec<SidebarCommand> {
+        Vec::new()
+    }
+
+    fn on_activated(&mut self) -> Vec<SidebarCommand> {
+        vec![SidebarCommand::ClearError, SidebarCommand::SetStatus(CODER_READY_STATUS.to_string())]
+    }
+
+    fn persist_state(&self) -> Option<Value> {
+        serde_json::to_value(PersistedCoderState {
+            draft: self.draft.clone(),
+            attachments: self
+                .attachments
+                .iter()
+                .map(|path| self.display_path(path))
+                .collect(),
+        })
+        .ok()
+    }
+
+    fn restore_state(&mut self, cwd: &Path, state: Option<&Value>) {
+        self.cwd = cwd.to_path_buf();
+        self.draft.clear();
+        self.attachments.clear();
+        self.transcript.clear();
+        self.scroll = 0;
+        let Some(value) = state else {
+            return;
+        };
+        let Ok(persisted) = serde_json::from_value::<PersistedCoderState>(value.clone()) else {
+            return;
+        };
+        self.draft = persisted.draft;
+        self.attachments = persisted
+            .attachments
+            .into_iter()
+            .filter_map(|path| self.resolve_workspace_path(&path, CODER_ATTACH_USAGE_ERROR).ok())
+            .filter(|path| path.is_file())
+            .collect();
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    fn as_any_mut(&mut self) -> &mut dyn Any {
+        self
+    }
+}
+
+fn normalize_endpoint_path(path: &str) -> String {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        CODER_ENDPOINT_PATH.to_string()
+    } else if trimmed.starts_with('/') {
+        trimmed.to_string()
+    } else {
+        format!("/{trimmed}")
+    }
+}
+
+fn post_to_answering_machine(endpoint: &CoderEndpoint, body: &str) -> io::Result<String> {
+    let mut stream = TcpStream::connect_timeout(
+        &endpoint.socket_addr()?,
+        Duration::from_millis(CODER_REQUEST_TIMEOUT_MS),
+    )?;
+    stream.set_read_timeout(Some(Duration::from_millis(CODER_REQUEST_TIMEOUT_MS)))?;
+    stream.set_write_timeout(Some(Duration::from_millis(CODER_REQUEST_TIMEOUT_MS)))?;
+
+    let request = format!(
+        "{CODER_HTTP_METHOD} {} {CODER_HTTP_VERSION}{CODER_CARRIAGE_NEWLINE}{CODER_HOST_HEADER}: {}{CODER_CARRIAGE_NEWLINE}{CODER_CONTENT_TYPE_HEADER}: {CODER_CONTENT_TYPE}{CODER_CARRIAGE_NEWLINE}{CODER_CONTENT_LENGTH_HEADER}: {}{CODER_CARRIAGE_NEWLINE}{CODER_CONNECTION_HEADER}: {CODER_CONNECTION_CLOSE}{CODER_CARRIAGE_NEWLINE}{CODER_CARRIAGE_NEWLINE}{}",
+        endpoint.path,
+        endpoint.host,
+        body.len(),
+        body
+    );
+    stream.write_all(request.as_bytes())?;
+    stream.flush()?;
+
+    let mut response_bytes = Vec::new();
+    stream.read_to_end(&mut response_bytes)?;
+    parse_http_response(&response_bytes)
+}
+
+fn parse_http_response(response_bytes: &[u8]) -> io::Result<String> {
+    let response_text = String::from_utf8_lossy(response_bytes);
+    let Some((headers, body)) = response_text.split_once(CODER_RESPONSE_SEPARATOR) else {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "coder: invalid HTTP response"));
+    };
+    let status_line = headers.lines().next().unwrap_or_default();
+    if !status_line.contains(" 200 ") {
+        return Err(io::Error::new(io::ErrorKind::Other, status_line.to_string()));
+    }
+    Ok(body.to_string())
+}
+
+fn truncate_text(value: &str, limit: usize) -> String {
+    if value.chars().count() <= limit {
+        return value.to_string();
+    }
+    value.chars().take(limit).collect::<String>() + CODER_TRANSCRIPT_TRUNCATED_SUFFIX
+}
+
+fn decode_escaped_text(value: &str) -> String {
+    let mut output = String::new();
+    let mut escaping = false;
+    for character in value.chars() {
+        if escaping {
+            match character {
+                CODER_ESCAPED_NEWLINE => output.push('\n'),
+                CODER_ESCAPED_TAB => output.push('\t'),
+                CODER_ESCAPED_BACKSLASH => output.push('\\'),
+                _ => {
+                    output.push('\\');
+                    output.push(character);
+                }
+            }
+            escaping = false;
+        } else if character == '\\' {
+            escaping = true;
+        } else {
+            output.push(character);
+        }
+    }
+    if escaping {
+        output.push('\\');
+    }
+    output
+}
+
+fn write_file_with_parents(path: &Path, content: &str) -> io::Result<()> {
+    let Some(parent) = path.parent() else {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, CODER_EMPTY_PATH_ERROR));
+    };
+    fs::create_dir_all(parent)?;
+    fs::write(path, content)
+}
+
+fn replace_exactly_once(original: &str, find_text: &str, replace_text: &str) -> io::Result<String> {
+    if find_text.is_empty() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, CODER_MODIFY_USAGE_ERROR));
+    }
+    let matches = original.match_indices(find_text).collect::<Vec<(usize, &str)>>();
+    if matches.len() != 1 {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, CODER_MODIFY_NOT_FOUND));
+    }
+    Ok(original.replacen(find_text, replace_text, 1))
+}
+
+fn is_plain_text_input(modifiers: KeyModifiers) -> bool {
+    modifiers.is_empty() || modifiers == KeyModifiers::SHIFT
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        net::TcpListener,
+        sync::mpsc,
+        thread,
+        time::{SystemTime, UNIX_EPOCH},
+    };
+
+    const TEST_DIR_PREFIX: &str = "coder-sidebar-test";
+    const TEST_FILE_NAME: &str = "note.txt";
+    const TEST_CREATE_FILE_NAME: &str = "created.txt";
+    const TEST_MODIFY_FILE_NAME: &str = "modify.txt";
+    const TEST_REQUEST_TEXT: &str = "summarize this";
+    const TEST_ATTACHMENT_TEXT: &str = "hello from attachment";
+    const TEST_MODIFY_OLD: &str = "before";
+    const TEST_MODIFY_NEW: &str = "after";
+    const TEST_CREATE_CONTENT: &str = "line one\\nline two";
+    const TEST_RUN_COMMAND: &str = "printf 'ok'";
+
+    fn create_test_dir() -> PathBuf {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system time should be valid")
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("{TEST_DIR_PREFIX}-{unique}"));
+        fs::create_dir_all(&dir).expect("test dir should be created");
+        dir
+    }
+
+    fn start_test_server() -> (CoderEndpoint, mpsc::Receiver<String>, thread::JoinHandle<()>) {
+        let listener = TcpListener::bind((CODER_ENDPOINT_HOST, 0)).expect("listener should bind");
+        let port = listener.local_addr().expect("local addr should exist").port();
+        let (tx, rx) = mpsc::channel();
+        let handle = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("connection should arrive");
+            let mut request = Vec::new();
+            stream
+                .read_to_end(&mut request)
+                .expect("request should be readable");
+            let request_text = String::from_utf8_lossy(&request).to_string();
+            let body = request_text
+                .split_once(CODER_RESPONSE_SEPARATOR)
+                .map(|(_, value)| value.to_string())
+                .expect("request should contain a body");
+            tx.send(body.clone()).expect("request body should be captured");
+            let response_body = format!("timestamp\n{body}");
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                response_body.len(),
+                response_body
+            );
+            stream
+                .write_all(response.as_bytes())
+                .expect("response should be written");
+        });
+        (
+            CoderEndpoint {
+                host: CODER_ENDPOINT_HOST.to_string(),
+                port,
+                path: CODER_ENDPOINT_PATH.to_string(),
+            },
+            rx,
+            handle,
+        )
+    }
+
+    #[test]
+    fn text_request_sends_attachment_contents() {
+        let root = create_test_dir();
+        let attachment = root.join(TEST_FILE_NAME);
+        fs::write(&attachment, TEST_ATTACHMENT_TEXT).expect("attachment should exist");
+        let (endpoint, rx, handle) = start_test_server();
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint);
+
+        let effects = sidebar.attach_file(TEST_FILE_NAME);
+        assert!(effects
+            .iter()
+            .any(|effect| matches!(effect, SidebarCommand::SetStatus(message) if message.contains(TEST_FILE_NAME))));
+
+        let effects = sidebar.send_text_request(TEST_REQUEST_TEXT);
+        assert!(effects
+            .iter()
+            .any(|effect| matches!(effect, SidebarCommand::ClearError)));
+
+        let request_body = rx.recv().expect("request body should be received");
+        handle.join().expect("server should join");
+        assert!(request_body.contains(TEST_REQUEST_TEXT));
+        assert!(request_body.contains(TEST_ATTACHMENT_TEXT));
+        assert!(sidebar
+            .transcript
+            .iter()
+            .any(|line| line.contains(CODER_RESPONSE_PREFIX)));
+    }
+
+    #[test]
+    fn create_command_writes_file() {
+        let root = create_test_dir();
+        let (endpoint, rx, handle) = start_test_server();
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint);
+
+        let effects = sidebar.create_file_request(&format!(
+            "{TEST_CREATE_FILE_NAME}{CODER_COMMAND_SEPARATOR}{TEST_CREATE_CONTENT}"
+        ));
+        assert!(effects
+            .iter()
+            .any(|effect| matches!(effect, SidebarCommand::SetStatus(message) if message.contains(TEST_CREATE_FILE_NAME))));
+        assert_eq!(
+            fs::read_to_string(root.join(TEST_CREATE_FILE_NAME)).expect("created file should be readable"),
+            "line one\nline two"
+        );
+
+        let request_body = rx.recv().expect("request body should be received");
+        handle.join().expect("server should join");
+        assert!(request_body.contains("create_file"));
+    }
+
+    #[test]
+    fn modify_command_replaces_text_once() {
+        let root = create_test_dir();
+        let target = root.join(TEST_MODIFY_FILE_NAME);
+        fs::write(&target, TEST_MODIFY_OLD).expect("target file should exist");
+        let (endpoint, rx, handle) = start_test_server();
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint);
+
+        let command = format!(
+            "{TEST_MODIFY_FILE_NAME}{CODER_COMMAND_SEPARATOR}{TEST_MODIFY_OLD}{CODER_COMMAND_SEPARATOR}{TEST_MODIFY_NEW}"
+        );
+        let effects = sidebar.modify_file_request(&command);
+        assert!(effects
+            .iter()
+            .any(|effect| matches!(effect, SidebarCommand::SetStatus(message) if message.contains(TEST_MODIFY_FILE_NAME))));
+        assert_eq!(
+            fs::read_to_string(&target).expect("modified file should be readable"),
+            TEST_MODIFY_NEW
+        );
+
+        let request_body = rx.recv().expect("request body should be received");
+        handle.join().expect("server should join");
+        assert!(request_body.contains("modify_file"));
+    }
+
+    #[test]
+    fn run_command_request_captures_stdout() {
+        let root = create_test_dir();
+        let (endpoint, rx, handle) = start_test_server();
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint);
+
+        let effects = sidebar.run_command_request(TEST_RUN_COMMAND);
+        assert!(effects
+            .iter()
+            .any(|effect| matches!(effect, SidebarCommand::SetStatus(message) if message.contains(TEST_RUN_COMMAND))));
+
+        let request_body = rx.recv().expect("request body should be received");
+        handle.join().expect("server should join");
+        assert!(request_body.contains("run_command"));
+        assert!(request_body.contains("ok"));
+    }
+
+    #[test]
+    fn replace_exactly_once_rejects_multiple_matches() {
+        let result = replace_exactly_once("same same", "same", "updated");
+        assert!(result.is_err());
+    }
+}
