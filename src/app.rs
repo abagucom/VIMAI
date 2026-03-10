@@ -81,6 +81,7 @@ pub struct App {
     drag_split_index: Option<usize>,
     pending_shortcut: Vec<KeyComboEvent>,
     extension_manager: crate::extensions::ExtensionManager,
+    last_output_selected: Option<String>,
 }
 
 #[derive(Clone)]
@@ -200,6 +201,7 @@ impl App {
             pane_error: None,
             drag_split_index: None,
             pending_shortcut: Vec::new(),
+            last_output_selected: None,
         };
 
         // If pane 6 exists in the default layout, start it tailing the
@@ -249,6 +251,17 @@ impl App {
                 should_quit = true;
             }
             self.process_extension_events();
+            // If the selected extension in the Output sidebar changed,
+            // update p6 immediately so it follows the newly selected
+            // extension's log without requiring any keypress.
+            if let Some(current_sel) = self.output_sidebar.get_selected_id() {
+                if self.last_output_selected.as_deref() != Some(current_sel.as_str()) {
+                    self.update_tail_panes_for_selected(&current_sel);
+                    self.last_output_selected = Some(current_sel);
+                }
+            } else if self.last_output_selected.is_some() {
+                self.last_output_selected = None;
+            }
             terminal.draw(|frame| self.render(frame))?;
             if event::poll(Duration::from_millis(POLL_TIMEOUT_MS))? {
                 should_quit = self.handle_event(event::read()?);
@@ -2026,6 +2039,7 @@ mod tests {
             drag_split_index: None,
             pending_shortcut: Vec::new(),
             extension_manager: crate::extensions::ExtensionManager::new(),
+            last_output_selected: None,
         };
         app.state.focused = SIDEBAR_PANE_ID;
         app
