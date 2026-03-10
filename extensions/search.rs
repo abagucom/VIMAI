@@ -114,6 +114,11 @@ impl SearchSidebar {
                         let mut replaced_line = String::new();
                         let mut last = 0;
                         for (start, end) in matches {
+                            // Defensive check: ensure indices are valid for this line
+                            if start > new_line.len() || end > new_line.len() || start > end || last > start {
+                                // skip invalid match
+                                continue;
+                            }
                             replaced_line.push_str(&new_line[last..start]);
                             let matched = &new_line[start..end];
                             let rep = if preserve_case {
@@ -159,19 +164,46 @@ impl SearchSidebar {
     fn find_matches(line: &str, query: &str, whole_word: bool, case_sensitive: bool) -> Vec<(usize, usize)> {
         let mut matches = Vec::new();
         if query.is_empty() { return matches; }
-        let (haystack, needle) = if case_sensitive {
-            (line.to_string(), query.to_string())
-        } else {
-            (line.to_lowercase(), query.to_lowercase())
-        };
-        let mut offset = 0;
-        while let Some(pos) = haystack[offset..].find(&needle) {
-            let start = offset + pos;
-            let end = start + needle.len();
-            if !whole_word || Self::is_whole_word(&line, start, end) {
-                matches.push((start, end));
+        if case_sensitive {
+            let haystack = line;
+            let needle = query;
+            let mut offset = 0;
+            while let Some(pos) = haystack[offset..].find(needle) {
+                let start = offset + pos;
+                let end = start + needle.len();
+                if !whole_word || Self::is_whole_word(&line, start, end) {
+                    matches.push((start, end));
+                }
+                offset = end;
             }
-            offset = end;
+        } else {
+            // Case-insensitive search: build a lowered-char mapping back to original
+            let (preview_chars, original_starts, original_ends) = lowercase_char_mapping(line);
+            let needle_chars: Vec<char> = query.to_lowercase().chars().collect();
+            if needle_chars.is_empty() {
+                return matches;
+            }
+            let mut idx = 0usize;
+            while idx + needle_chars.len() <= preview_chars.len() {
+                let mut found = None;
+                for i in idx..=preview_chars.len().saturating_sub(needle_chars.len()) {
+                    if preview_chars[i..i + needle_chars.len()] == needle_chars[..] {
+                        found = Some(i);
+                        break;
+                    }
+                }
+                let match_start = match found {
+                    Some(i) => i,
+                    None => break,
+                };
+                let match_end = match_start + needle_chars.len();
+                let original_start = original_starts[match_start];
+                let original_end = original_ends[match_end - 1];
+                if !whole_word || Self::is_whole_word(&line, original_start, original_end) {
+                    matches.push((original_start, original_end));
+                }
+                idx = match_end;
+            }
         }
         matches
     }
