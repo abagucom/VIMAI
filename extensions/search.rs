@@ -24,7 +24,7 @@ pub const SIDEBAR_NAV_ORDER: usize = 10;
 
 pub const SEARCH_MAX_RESULTS: usize = 300;
 pub const SEARCH_MAX_FILE_BYTES: u64 = 1024 * 1024;
-pub const SEARCH_HEADER_LINES: usize = 2;
+pub const SEARCH_HEADER_LINES: usize = 6;
 pub const SEARCH_EXCLUDED_DIR_NAMES: [&str; 2] = [".git", "target"];
 pub const SEARCH_PROMPT_PREFIX: &str = "search: ";
 
@@ -67,6 +67,8 @@ struct PersistedSearchState {
 pub struct SearchSidebar {
     cwd: PathBuf,
     pub(crate) state: SearchState,
+    // keyboard focus index: 0=query, 1=whole, 2=case, 3=preserve, 4=search, 5=replace, 6=replace_all, 7=replacement
+    focus: usize,
 }
 
 pub(crate) fn create_extension(
@@ -200,6 +202,7 @@ impl SearchSidebar {
         let mut sidebar = Self {
             cwd: cwd.to_path_buf(),
             state: SearchState::default(),
+            focus: 0,
         };
         sidebar.restore_state(cwd, persisted);
         sidebar
@@ -296,8 +299,25 @@ impl SidebarExtension for SearchSidebar {
     }
 
     fn cursor_position(&self, inner: Rect) -> Option<ratatui::prelude::Position> {
-        let column = SEARCH_PROMPT_PREFIX.chars().count() + self.state.query.chars().count();
-        cursor_position_in_area(inner, column, 0, self.state.scroll)
+        // Determine cursor column/row based on keyboard focus
+        let (column, row) = match self.focus {
+            0 => (
+                SEARCH_PROMPT_PREFIX.chars().count() + self.state.query.chars().count(),
+                0,
+            ),
+            1 => (0, 1),
+            2 => (0, 2),
+            3 => (0, 3),
+            4 => {
+                // Search action on actions line: place cursor at start of actions line
+                (0, 4)
+            }
+            5 => (7, 4), // rough column inside actions line for Replace
+            6 => (17, 4), // rough column for Replace All
+            7 => ("replace: ".chars().count() + self.state.replacement.chars().count(), 5),
+            _ => (0, 0),
+        };
+        cursor_position_in_area(inner, column, row, self.state.scroll)
     }
 
     fn help_lines(&self, _shortcuts: &ShortcutsConfig) -> Vec<String> {
@@ -323,7 +343,7 @@ impl SidebarExtension for SearchSidebar {
                     vec![SidebarCommand::ClearStatus]
                 }
             }
-            KeyCode::Enter => self.open_selected_result(),
+            // Enter handling moved below to act on focused element
             KeyCode::Up => {
                 self.move_selection(-1);
                 Vec::new()
@@ -342,7 +362,8 @@ impl SidebarExtension for SearchSidebar {
             }
             // Note: button actions are handled via clicks; remove keyboard toggles
             KeyCode::Backspace => {
-                if !self.state.replacement.is_empty() {
+                // Edit based on focus: query (0) or replacement (7)
+                if self.focus == 7 {
                     self.state.replacement.pop();
                     Vec::new()
                 } else {
@@ -350,16 +371,48 @@ impl SidebarExtension for SearchSidebar {
                     self.refresh_results()
                 }
             }
+            KeyCode::Tab => {
+                // cycle focus forward
+                self.focus = (self.focus + 1) % 8;
+                Vec::new()
+            }
+            KeyCode::BackTab => {
+                // cycle focus backward
+                self.focus = (self.focus + 8 - 1) % 8;
+                Vec::new()
+            }
             KeyCode::Char(value) if is_plain_text_input(modifiers) && !value.is_control() => {
-                if !self.state.replacement.is_empty() || value == '=' {
-                    // Entering replacement text (or '=' to start entering)
-                    if value != '=' {
-                        self.state.replacement.push(value);
-                    }
+                if self.focus == 7 {
+                    // replacement input
+                    self.state.replacement.push(value);
                     Vec::new()
                 } else {
+                    // query input
                     self.state.query.push(value);
                     self.refresh_results()
+                }
+            }
+            KeyCode::Enter => {
+                // Act based on focus
+                match self.focus {
+                    0 => self.open_selected_result(),
+                    1 => {
+                        self.state.whole_word = !self.state.whole_word;
+                        self.refresh_results()
+                    }
+                    2 => {
+                        self.state.case_sensitive = !self.state.case_sensitive;
+                        self.refresh_results()
+                    }
+                    3 => {
+                        self.state.preserve_case = !self.state.preserve_case;
+                        Vec::new()
+                    }
+                    4 => self.refresh_results(),
+                    5 => self.replace_selected(false),
+                    6 => self.replace_selected(true),
+                    7 => Vec::new(),
+                    _ => Vec::new(),
                 }
             }
             _ => Vec::new(),
@@ -373,43 +426,56 @@ impl SidebarExtension for SearchSidebar {
 
         let visual_line = row.saturating_sub(inner.y) as usize + self.state.scroll;
 
-        // Buttons are at visual line 1 (prompt is 0)
+        // Buttons/toggles are now on separate lines for better wrapping.
+        // visual_line 1 -> Whole word
         if visual_line == 1 {
+            self.focus = 1;
+            self.state.whole_word = !self.state.whole_word;
+            return self.refresh_results();
+        }
+
+        // visual_line 2 -> Case sensitive
+        if visual_line == 2 {
+            self.focus = 2;
+            self.state.case_sensitive = !self.state.case_sensitive;
+            return self.refresh_results();
+        }
+
+        // visual_line 3 -> Preserve case
+        if visual_line == 3 {
+            self.focus = 3;
+            self.state.preserve_case = !self.state.preserve_case;
+            return Vec::new();
+        }
+
+        // visual_line 4 -> Actions line: compute which action token was clicked
+        if visual_line == 4 {
             let col = column.saturating_sub(inner.x) as usize;
-            let buttons = format!(
-                "[Whole:{}] [Case:{}] [Preserve:{}]    [Search] [Replace] [Replace All]",
-                if self.state.whole_word { "ON" } else { "off" },
-                if self.state.case_sensitive { "ON" } else { "off" },
-                if self.state.preserve_case { "ON" } else { "off" },
-            );
-            // find ranges of each button
+            // Build the actions line and find token ranges
+            let actions_line = "[Search] [Replace] [Replace all]".to_string();
             let mut idx = 0usize;
-            let mut actions = Vec::new();
-            for token in buttons.split_whitespace() {
+            let mut tokens: Vec<(String, usize, usize)> = Vec::new();
+            for token in actions_line.split_whitespace() {
                 let start = idx;
                 idx += token.chars().count();
-                actions.push((token.to_string(), start, idx));
-                // account for the spaces between tokens
-                idx += 1;
+                tokens.push((token.to_string(), start, idx));
+                idx += 1; // space
             }
-            for (token, start, end) in actions {
+            for (i, (_token, start, end)) in tokens.into_iter().enumerate() {
                 if col >= start && col < end {
-                    match token.as_str() {
-                        t if t.starts_with("[Whole") => {
-                            self.state.whole_word = !self.state.whole_word;
+                    match i {
+                        0 => {
+                            self.focus = 4;
                             return self.refresh_results();
                         }
-                        t if t.starts_with("[Case") => {
-                            self.state.case_sensitive = !self.state.case_sensitive;
-                            return self.refresh_results();
+                        1 => {
+                            self.focus = 5;
+                            return self.replace_selected(false);
                         }
-                        t if t.starts_with("[Preserve") => {
-                            self.state.preserve_case = !self.state.preserve_case;
-                            return Vec::new();
+                        2 => {
+                            self.focus = 6;
+                            return self.replace_selected(true);
                         }
-                        "[Search]" => return self.refresh_results(),
-                        "[Replace]" => return self.replace_selected(false),
-                        "[Replace" => return self.replace_selected(true),
                         _ => return Vec::new(),
                     }
                 }
@@ -516,23 +582,26 @@ pub fn search_workspace(root: &Path, query: &str, max_results: usize) -> Vec<Sea
 }
 
 pub fn build_search_lines(state: &SearchState) -> Vec<Line<'static>> {
-    let mut lines = vec![Line::from(format!(
-        "{SEARCH_PROMPT_PREFIX}{}_",
-        state.query
-    ))];
-    // Buttons line
+    let mut lines = Vec::new();
+    // Prompt line
+    lines.push(Line::from(format!("{SEARCH_PROMPT_PREFIX}{}_", state.query)));
+    // Toggle lines (one per line to avoid wrapping issues)
     lines.push(Line::from(format!(
-        "[Whole:{}] [Case:{}] [Preserve:{}]    [Search] [Replace] [Replace All]",
-        if state.whole_word { "ON" } else { "off" },
-        if state.case_sensitive { "ON" } else { "off" },
-        if state.preserve_case { "ON" } else { "off" },
+        "Whole word: {}",
+        if state.whole_word { "ON" } else { "off" }
     )));
-
-    // Show replacement and options (editable)
     lines.push(Line::from(format!(
-        "replace: {}",
-        state.replacement,
+        "Case sensitive: {}",
+        if state.case_sensitive { "ON" } else { "off" }
     )));
+    lines.push(Line::from(format!(
+        "Preserve case: {}",
+        if state.preserve_case { "ON" } else { "off" }
+    )));
+    // Actions line (search/replace)
+    lines.push(Line::from("[Search] [Replace] [Replace all]"));
+    // Replacement editable line
+    lines.push(Line::from(format!("replace: {}", state.replacement)));
 
     if state.query.trim().is_empty() {
         lines.push(Line::from("Type to search workspace"));
@@ -829,12 +898,12 @@ mod tests {
 
         let lines = build_search_lines(&state);
         assert_eq!(lines[0].to_string(), "search: app_");
-        assert!(lines[3].to_string().contains("1 results"));
-        assert!(lines[4].to_string().contains("src/app.rs:10:4"));
+        assert!(lines[6].to_string().contains("1 results"));
+        assert!(lines[7].to_string().contains("src/app.rs:10:4"));
 
         state.query.clear();
         let empty_lines = build_search_lines(&state);
-        assert_eq!(empty_lines[3].to_string(), "Type to search workspace");
+        assert_eq!(empty_lines[6].to_string(), "Type to search workspace");
     }
 
     #[test]
@@ -858,7 +927,7 @@ mod tests {
         };
 
         let lines = build_search_lines(&state);
-        let highlighted_line = &lines[4];
+        let highlighted_line = &lines[7];
         let highlighted_spans = highlighted_line
             .spans
             .iter()
@@ -937,8 +1006,8 @@ mod tests {
     #[test]
     fn search_selection_from_line_skips_header_lines() {
         assert_eq!(search_selection_from_line(0, 10), None);
-        assert_eq!(search_selection_from_line(1, 10), None);
-        assert_eq!(search_selection_from_line(2, 10), Some(0));
-        assert_eq!(search_selection_from_line(4, 2), None);
+        assert_eq!(search_selection_from_line(5, 10), None);
+        assert_eq!(search_selection_from_line(6, 10), Some(0));
+        assert_eq!(search_selection_from_line(8, 2), None);
     }
 }
