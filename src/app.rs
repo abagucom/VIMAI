@@ -115,7 +115,7 @@ impl App {
         let (output_tx, output_rx) = mpsc::channel::<PaneOutput>();
         let shell = resolve_shell();
 
-        let mut next_id = state.next_pane_id.max(5);
+        let mut next_id = state.next_pane_id.max(6);
         let mut layout = persisted.layout.clone().unwrap_or_else(default_layout_tree);
         let mut pane_ids = Vec::new();
         collect_leaf_ids(&layout, &mut pane_ids);
@@ -375,10 +375,11 @@ impl App {
                         }
                     }
                     if !has_tail {
-                        // Split vertically to create a new pane for logs.
-                        self.split_focused(SplitDirection::Vertical);
+                        // Create a tail pane specifically for OUTPUT_PANE_ID.
+                        self.create_tail_pane_for(&id);
+                    } else {
+                        self.update_tail_panes_for_selected(&id);
                     }
-                    self.update_tail_panes_for_selected(&id);
                 }
             return false;
         }
@@ -490,9 +491,10 @@ impl App {
                                     }
                                 }
                                 if !has_tail {
-                                    self.split_focused(SplitDirection::Vertical);
+                                    self.create_tail_pane_for(&id);
+                                } else {
+                                    self.update_tail_panes_for_selected(&id);
                                 }
-                                self.update_tail_panes_for_selected(&id);
                             }
                         }
                     }
@@ -738,6 +740,29 @@ impl App {
                 if let Err(e) = write_line_to_pane(session, &cmd) {
                     self.status_message = format!("failed to update tail pane {}: {}", pane_id, e);
                 }
+            }
+        }
+    }
+
+    fn create_tail_pane_for(&mut self, id: &str) {
+        // Create a new pane by splitting the dedicated OUTPUT_PANE_ID vertically
+        // and start it with a live tail of the specified extension log.
+        let new_pane_id = self.allocate_pane_id();
+        if !split_leaf(&mut self.layout, OUTPUT_PANE_ID, new_pane_id, SplitDirection::Vertical) {
+            self.status_message = io::Error::from(io::ErrorKind::NotFound).to_string();
+            return;
+        }
+        let startup = format!("bash -lc 'mkdir -p temp; touch temp/{id}.log; tail -n +1 -F temp/{id}.log'", id = id);
+        match create_pane_session(new_pane_id, &self.shell, &startup, &self.cwd, self.output_tx.clone()) {
+            Ok(session) => {
+                self.panes.insert(new_pane_id, session);
+                self.state.focused = new_pane_id;
+                crate::layout::activate_tab(&mut self.layout, self.state.focused);
+                self.status_message = String::new();
+                let _ = self.resize_pty_sessions();
+            }
+            Err(error) => {
+                self.status_message = error.to_string();
             }
         }
     }
@@ -1332,8 +1357,8 @@ impl App {
 
 fn self_heal_state_for_default_layout(state: &mut AppState, next_id: &mut PaneId) {
     state.focused = SIDEBAR_PANE_ID;
-    state.next_pane_id = state.next_pane_id.max(5);
-    *next_id = (*next_id).max(5);
+    state.next_pane_id = state.next_pane_id.max(6);
+    *next_id = (*next_id).max(6);
 }
 
 fn default_layout_tree() -> LayoutNode {
@@ -1359,9 +1384,25 @@ fn default_layout_tree() -> LayoutNode {
                 active: 0,
                 panes: vec![EXPLORER_OPEN_TARGET_PANE_ID],
             }),
-            second: Box::new(LayoutNode::TabGroup {
-                active: 0,
-                panes: vec![4, OUTPUT_PANE_ID],
+            second: Box::new(LayoutNode::Split {
+                direction: SplitDirection::Vertical,
+                ratio: 0.5,
+                first: Box::new(LayoutNode::TabGroup {
+                    active: 0,
+                    panes: vec![4],
+                }),
+                second: Box::new(LayoutNode::Split {
+                    direction: SplitDirection::Vertical,
+                    ratio: 0.5,
+                    first: Box::new(LayoutNode::TabGroup {
+                        active: 0,
+                        panes: vec![OUTPUT_PANE_ID],
+                    }),
+                    second: Box::new(LayoutNode::TabGroup {
+                        active: 0,
+                        panes: vec![6],
+                    }),
+                }),
             }),
         }),
     }
@@ -2002,8 +2043,9 @@ mod tests {
         let mut ids = Vec::new();
         let layout = default_layout_tree();
         collect_leaf_ids(&layout, &mut ids);
-        // Layout now includes an Output pane alongside pane 4.
-        assert_eq!(ids, vec![1, 2, 3, 4, 5]);
+        // Layout now includes an Output pane alongside pane 4 and a dedicated
+        // buffered log pane (p6) to the right of the Output pane.
+        assert_eq!(ids, vec![1, 2, 3, 4, 5, 6]);
     }
 
     #[test]
@@ -2339,8 +2381,8 @@ mod tests {
         let mut next_id = 1;
         self_heal_state_for_default_layout(&mut state, &mut next_id);
         assert_eq!(state.focused, SIDEBAR_PANE_ID);
-        assert_eq!(state.next_pane_id, 5);
-        assert_eq!(next_id, 5);
+        assert_eq!(state.next_pane_id, 6);
+        assert_eq!(next_id, 6);
     }
 }
 
