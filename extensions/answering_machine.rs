@@ -36,6 +36,7 @@ const ANSWERING_MACHINE_STATUS_OFFLINE: &str = "offline";
 
 pub struct AnsweringMachineSidebar {
     status: String,
+    input_buffer: String,
 }
 
 pub(crate) fn create_extension(
@@ -49,6 +50,7 @@ impl AnsweringMachineSidebar {
     pub fn new() -> Self {
         Self {
             status: ANSWERING_MACHINE_STATUS_OFFLINE.to_string(),
+            input_buffer: String::new(),
         }
     }
 
@@ -112,11 +114,15 @@ impl SidebarExtension for AnsweringMachineSidebar {
             )),
             Line::from(ANSWERING_MACHINE_BODY_HINT),
             Line::from(ANSWERING_MACHINE_REFRESH_HINT),
+            Line::from(format!("Request: {}", self.input_buffer)),
         ]
     }
 
     fn help_lines(&self, _shortcuts: &ShortcutsConfig) -> Vec<String> {
-        vec![ANSWERING_MACHINE_REFRESH_HINT.to_string()]
+        vec![
+            ANSWERING_MACHINE_REFRESH_HINT.to_string(),
+            "Type to compose request, Enter to send".to_string(),
+        ]
     }
 
     fn handle_key(
@@ -125,16 +131,43 @@ impl SidebarExtension for AnsweringMachineSidebar {
         modifiers: KeyModifiers,
         _shortcuts: &ShortcutsConfig,
     ) -> Vec<SidebarCommand> {
+        // Plain text input when typing (no modifiers) and handle Enter to send.
         match (code, modifiers) {
-            (KeyCode::Enter, _) | (KeyCode::Char('r'), KeyModifiers::NONE) => {
+            (KeyCode::Enter, _) => {
+                // ensure server is running or try to start
+                if !endpoint_is_online() {
+                    let _ = start_inproc_answering_machine();
+                    thread::sleep(Duration::from_millis(150));
+                }
+                if endpoint_is_online() {
+                    let body = if self.input_buffer.is_empty() {
+                        b"\n".to_vec()
+                    } else {
+                        let mut v = self.input_buffer.clone().into_bytes();
+                        v.push(b'\n');
+                        v
+                    };
+                    match send_test_request(&body) {
+                        Ok(resp) => {
+                            self.input_buffer.clear();
+                            vec![SidebarCommand::SetStatus(format!("response: {}", resp))]
+                        }
+                        Err(err) => vec![SidebarCommand::SetError(err)],
+                    }
+                } else {
+                    vec![SidebarCommand::SetError("endpoint offline".to_string())]
+                }
+            }
+            (KeyCode::Backspace, _) => {
+                self.input_buffer.pop();
+                Vec::new()
+            }
+            (KeyCode::Char('r'), KeyModifiers::NONE) => {
                 vec![SidebarCommand::SetStatus(self.refresh_status())]
             }
-            (KeyCode::Char('s'), KeyModifiers::NONE) => {
-                // send a small test POST request to the endpoint
-                match send_test_request(b"ping\n") {
-                    Ok(resp) => vec![SidebarCommand::SetStatus(format!("response: {}", resp))],
-                    Err(err) => vec![SidebarCommand::SetError(err)],
-                }
+            (KeyCode::Char(c), KeyModifiers::NONE) => {
+                self.input_buffer.push(c);
+                Vec::new()
             }
             _ => Vec::new(),
         }
