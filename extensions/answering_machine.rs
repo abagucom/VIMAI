@@ -1,6 +1,7 @@
 use std::{
     any::Any,
     io::{BufRead, BufReader, Read, Write},
+    fs::OpenOptions,
     net::{TcpListener, TcpStream, ToSocketAddrs},
     path::Path,
     thread,
@@ -61,24 +62,11 @@ impl AnsweringMachineSidebar {
     }
 
     fn refresh_status(&mut self) -> String {
-        // If the endpoint is offline, try to start the bundled python server
-        // using the project-local launcher. This allows the app to auto-start
-        // the answering-machine without manual python commands.
+        // Only check whether an endpoint exists; do not start inproc here.
         if endpoint_is_online() {
             self.status = ANSWERING_MACHINE_STATUS_ONLINE.to_string();
         } else {
-            // Try to start a small in-process answering-machine listener.
-            // If the port is already in use, the start will fail and we'll
-            // just treat the endpoint as offline.
-            if start_inproc_answering_machine() {
-                // allow the listener a short moment to start
-                thread::sleep(Duration::from_millis(150));
-            }
-            self.status = if endpoint_is_online() {
-                ANSWERING_MACHINE_STATUS_ONLINE.to_string()
-            } else {
-                ANSWERING_MACHINE_STATUS_OFFLINE.to_string()
-            };
+            self.status = ANSWERING_MACHINE_STATUS_OFFLINE.to_string();
         }
 
         let prefix = if self.status == ANSWERING_MACHINE_STATUS_ONLINE {
@@ -134,29 +122,42 @@ impl SidebarExtension for AnsweringMachineSidebar {
         // Plain text input when typing (no modifiers) and handle Enter to send.
         match (code, modifiers) {
             (KeyCode::Enter, _) => {
-                // ensure server is running or try to start
-                if !endpoint_is_online() {
-                    let _ = start_inproc_answering_machine();
-                    thread::sleep(Duration::from_millis(150));
-                }
-                if endpoint_is_online() {
-                    let body = if self.input_buffer.is_empty() {
-                        b"\n".to_vec()
-                    } else {
-                        let mut v = self.input_buffer.clone().into_bytes();
-                        v.push(b'\n');
-                        v
-                    };
-                    match send_test_request(&body) {
-                        Ok(resp) => {
-                            self.input_buffer.clear();
-                            vec![SidebarCommand::SetStatus(format!("response: {}", resp))]
-                        }
-                        Err(err) => vec![SidebarCommand::SetError(err)],
-                    }
+                // Immediately show sending status so user sees feedback.
+                let mut commands = vec![SidebarCommand::SetStatus("sending...".to_string())];
+
+                // Try sending to any existing endpoint first.
+                let body = if self.input_buffer.is_empty() {
+                    b"\n".to_vec()
                 } else {
-                    vec![SidebarCommand::SetError("endpoint offline".to_string())]
+                    let mut v = self.input_buffer.clone().into_bytes();
+                    v.push(b'\n');
+                    v
+                };
+
+                match send_test_request(&body) {
+                    Ok(resp) => {
+                        self.input_buffer.clear();
+                        commands.push(SidebarCommand::SetStatus(format!("response: {}", resp)));
+                    }
+                    Err(err) => {
+                        // If the existing process isn't responsive, try to start an inproc server
+                        log_event(&format!("send failed: {} - attempting inproc start", err));
+                        if start_inproc_answering_machine() {
+                            log_event("started inproc answering-machine");
+                            thread::sleep(Duration::from_millis(300));
+                            match send_test_request(&body) {
+                                Ok(resp2) => {
+                                    self.input_buffer.clear();
+                                    commands.push(SidebarCommand::SetStatus(format!("response: {}", resp2)));
+                                }
+                                Err(err2) => commands.push(SidebarCommand::SetError(err2)),
+                            }
+                        } else {
+                            commands.push(SidebarCommand::SetError(err));
+                        }
+                    }
                 }
+                commands
             }
             (KeyCode::Backspace, _) => {
                 self.input_buffer.pop();
@@ -241,6 +242,20 @@ fn start_inproc_answering_machine() -> bool {
     }
 }
 
+fn log_event(message: &str) {
+    let _ = (|| {
+        let dir = Path::new("temp");
+        if !dir.exists() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let path = dir.join("answering_machine.log");
+        let mut f = OpenOptions::new().create(true).append(true).open(path)?;
+        let ts = Utc::now().to_rfc3339();
+        writeln!(f, "{} {}", ts, message)?;
+        Ok::<(), std::io::Error>(())
+    })();
+}
+
 fn handle_connection(stream: &mut TcpStream) -> std::io::Result<()> {
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut request_line = String::new();
@@ -311,13 +326,19 @@ fn handle_connection(stream: &mut TcpStream) -> std::io::Result<()> {
 
 fn send_test_request(body: &[u8]) -> Result<String, String> {
     let url = format!("http://{}:{}{}", ANSWERING_MACHINE_HOST, ANSWERING_MACHINE_PORT, ANSWERING_MACHINE_PATH);
+    let body_text = String::from_utf8_lossy(body).to_string();
+    log_event(&format!("REQUEST -> {} {}", url, body_text));
     let agent = ureq::agent();
     match agent.post(&url).set("Content-Type", "text/plain; charset=utf-8").send_bytes(body) {
         Ok(resp) => {
             let txt = resp.into_string().unwrap_or_default();
+            log_event(&format!("RESPONSE <- {} {}", url, txt));
             Ok(txt)
         }
-        Err(e) => Err(format!("request failed: {}", e)),
+        Err(e) => {
+            log_event(&format!("ERROR   <- {} {}", url, e));
+            Err(format!("request failed: {}", e))
+        }
     }
 }
 
@@ -334,6 +355,19 @@ fn port_in_use() -> bool {
 mod tests {
     use super::*;
     use std::net::TcpListener;
+
+    #[test]
+    fn inproc_server_handles_post_and_echoes_body() {
+        // Try to start in-process server; if port already in use we'll still
+        // attempt to send a request to verify behavior.
+        let _started = start_inproc_answering_machine();
+        // give server some time to start when we started it
+        std::thread::sleep(std::time::Duration::from_millis(300));
+
+        let body = b"integration-test\n";
+        let resp = send_test_request(body).expect("request should succeed");
+        assert!(resp.contains("integration-test"));
+    }
 
     #[test]
     fn command_label_includes_status_prefix() {
