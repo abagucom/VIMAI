@@ -1,6 +1,6 @@
 use std::{
     any::Any,
-    net::{SocketAddr, TcpListener, TcpStream},
+    net::{SocketAddr, TcpListener, TcpStream, ToSocketAddrs},
     path::Path,
     time::Duration,
 };
@@ -144,16 +144,33 @@ impl SidebarExtension for AnsweringMachineSidebar {
 }
 
 fn endpoint_is_online() -> bool {
-    TcpStream::connect_timeout(
-        &SocketAddr::from(([127, 0, 0, 1], ANSWERING_MACHINE_PORT)),
-        Duration::from_millis(ANSWERING_MACHINE_TIMEOUT_MS),
-    )
-    .is_ok()
+    // Resolve the configured host and try each resolved socket address with a short timeout.
+    if let Ok(addrs) = (ANSWERING_MACHINE_HOST, ANSWERING_MACHINE_PORT).to_socket_addrs() {
+        for addr in addrs {
+            if TcpStream::connect_timeout(&addr, Duration::from_millis(ANSWERING_MACHINE_TIMEOUT_MS)).is_ok() {
+                return true;
+            }
+        }
+    }
+
+    // Fallback: explicitly try common loopback addresses (IPv4 and IPv6) in case
+    // name resolution didn't return expected addresses.
+    let v4 = SocketAddr::from(([127, 0, 0, 1], ANSWERING_MACHINE_PORT));
+    if TcpStream::connect_timeout(&v4, Duration::from_millis(ANSWERING_MACHINE_TIMEOUT_MS)).is_ok() {
+        return true;
+    }
+    let v6 = SocketAddr::from(([0, 0, 0, 0, 0, 0, 0, 1], ANSWERING_MACHINE_PORT));
+    if TcpStream::connect_timeout(&v6, Duration::from_millis(ANSWERING_MACHINE_TIMEOUT_MS)).is_ok() {
+        return true;
+    }
+
+    false
 }
 
 /// Returns true when the answering machine port is already bound by some process.
 /// This can be used before attempting to start a new answering-machine server
 /// to avoid port conflicts.
+#[cfg(test)]
 fn port_in_use() -> bool {
     // Try to bind; if binding fails the address is already in use (or unavailable).
     TcpListener::bind((ANSWERING_MACHINE_HOST, ANSWERING_MACHINE_PORT)).is_err()

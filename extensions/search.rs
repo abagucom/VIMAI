@@ -175,7 +175,10 @@ impl SearchSidebar {
     }
 
     fn is_whole_word(line: &str, start: usize, end: usize) -> bool {
-        let is_boundary = |c: Option<char>| c.is_none_or(|ch| !ch.is_alphanumeric() && ch != '_');
+        let is_boundary = |c: Option<char>| match c {
+            None => true,
+            Some(ch) => !ch.is_alphanumeric() && ch != '_',
+        };
         is_boundary(line[..start].chars().next_back()) && is_boundary(line[end..].chars().next())
     }
 
@@ -337,31 +340,7 @@ impl SidebarExtension for SearchSidebar {
                 self.move_selection(1);
                 Vec::new()
             }
-            KeyCode::Char('w') if modifiers.contains(KeyModifiers::CONTROL) => {
-                self.state.whole_word = !self.state.whole_word;
-                self.refresh_results()
-            }
-            KeyCode::Char('c') if modifiers.contains(KeyModifiers::CONTROL) => {
-                self.state.case_sensitive = !self.state.case_sensitive;
-                self.refresh_results()
-            }
-            KeyCode::Char('p') if modifiers.contains(KeyModifiers::CONTROL) => {
-                self.state.preserve_case = !self.state.preserve_case;
-                Vec::new()
-            }
-            KeyCode::Char('e') if modifiers.contains(KeyModifiers::CONTROL) => {
-                // Focus replacement input: clear and start entering replacement
-                self.state.replacement.clear();
-                Vec::new()
-            }
-            KeyCode::Char('r') if modifiers.contains(KeyModifiers::CONTROL) => {
-                // Replace selected
-                self.replace_selected(false)
-            }
-            KeyCode::Char('a') if modifiers.contains(KeyModifiers::CONTROL) => {
-                // Replace all
-                self.replace_selected(true)
-            }
+            // Note: button actions are handled via clicks; remove keyboard toggles
             KeyCode::Backspace => {
                 if !self.state.replacement.is_empty() {
                     self.state.replacement.pop();
@@ -388,6 +367,65 @@ impl SidebarExtension for SearchSidebar {
     }
 
     fn handle_click(&mut self, inner: Rect, column: u16, row: u16) -> Vec<SidebarCommand> {
+        if !contains_point(inner, column, row) {
+            return Vec::new();
+        }
+
+        let visual_line = row.saturating_sub(inner.y) as usize + self.state.scroll;
+
+        // Buttons are at visual line 1 (prompt is 0)
+        if visual_line == 1 {
+            let col = column.saturating_sub(inner.x) as usize;
+            let buttons = format!(
+                "[Whole:{}] [Case:{}] [Preserve:{}]    [Search] [Replace] [Replace All]",
+                if self.state.whole_word { "ON" } else { "off" },
+                if self.state.case_sensitive { "ON" } else { "off" },
+                if self.state.preserve_case { "ON" } else { "off" },
+            );
+            // find ranges of each button
+            let mut idx = 0usize;
+            let mut actions = Vec::new();
+            for token in buttons.split_whitespace() {
+                let start = idx;
+                idx += token.chars().count();
+                actions.push((token.to_string(), start, idx));
+                // account for the spaces between tokens
+                idx += 1;
+            }
+            for (token, start, end) in actions {
+                if col >= start && col < end {
+                    match token.as_str() {
+                        t if t.starts_with("[Whole") => {
+                            self.state.whole_word = !self.state.whole_word;
+                            return self.refresh_results();
+                        }
+                        t if t.starts_with("[Case") => {
+                            self.state.case_sensitive = !self.state.case_sensitive;
+                            return self.refresh_results();
+                        }
+                        t if t.starts_with("[Preserve") => {
+                            self.state.preserve_case = !self.state.preserve_case;
+                            return Vec::new();
+                        }
+                        "[Search]" => return self.refresh_results(),
+                        "[Replace]" => return self.replace_selected(false),
+                        "[Replace" => return self.replace_selected(true),
+                        _ => return Vec::new(),
+                    }
+                }
+            }
+            return Vec::new();
+        }
+
+        // Replacement line is visual line 2
+        if visual_line == 2 {
+            // focus replacement: start editing replacement (we use '=' to enter replacement)
+            // We'll just clear replacement so next typed chars append to it.
+            self.state.replacement.clear();
+            return Vec::new();
+        }
+
+        // Otherwise, map to results area
         let Some(selection) = search_selection_at_position(
             inner,
             self.state.scroll,
@@ -482,15 +520,20 @@ pub fn build_search_lines(state: &SearchState) -> Vec<Line<'static>> {
         "{SEARCH_PROMPT_PREFIX}{}_",
         state.query
     ))];
-    // Show replacement and options
+    // Buttons line
     lines.push(Line::from(format!(
-        "replace: {}  [Ctrl-w] Whole: {}  [Ctrl-c] Case: {}  [Ctrl-p] Preserve: {}",
-        state.replacement,
+        "[Whole:{}] [Case:{}] [Preserve:{}]    [Search] [Replace] [Replace All]",
         if state.whole_word { "ON" } else { "off" },
         if state.case_sensitive { "ON" } else { "off" },
         if state.preserve_case { "ON" } else { "off" },
     )));
-    
+
+    // Show replacement and options (editable)
+    lines.push(Line::from(format!(
+        "replace: {}",
+        state.replacement,
+    )));
+
     if state.query.trim().is_empty() {
         lines.push(Line::from("Type to search workspace"));
         return lines;
@@ -538,15 +581,26 @@ fn highlight_query_matches(preview: &str, query: &str) -> Vec<Span<'static>> {
         return vec![Span::raw(preview.to_string())];
     }
 
-    let (preview_lower, original_starts, original_ends) = lowercase_byte_mapping(preview);
-    let query_lower = query.to_lowercase();
+    let (preview_chars, original_starts, original_ends) = lowercase_char_mapping(preview);
+    let query_chars: Vec<char> = query.to_lowercase().chars().collect();
     let mut spans = Vec::new();
     let mut current_lower_index = 0usize;
     let mut current_original_index = 0usize;
 
-    while let Some(relative_match_index) = preview_lower[current_lower_index..].find(&query_lower) {
-        let match_start = current_lower_index + relative_match_index;
-        let match_end = match_start + query_lower.len();
+    while current_lower_index + query_chars.len() <= preview_chars.len() {
+        // Find next match by scanning for the query char slice
+        let mut found = None;
+        for i in current_lower_index..=preview_chars.len().saturating_sub(query_chars.len()) {
+            if preview_chars[i..i + query_chars.len()] == query_chars[..] {
+                found = Some(i);
+                break;
+            }
+        }
+        let match_start = match found {
+            Some(i) => i,
+            None => break,
+        };
+        let match_end = match_start + query_chars.len();
         let original_match_start = original_starts[match_start];
         let original_match_end = original_ends[match_end.saturating_sub(1)];
 
@@ -577,22 +631,22 @@ fn highlight_query_matches(preview: &str, query: &str) -> Vec<Span<'static>> {
     spans
 }
 
-fn lowercase_byte_mapping(value: &str) -> (String, Vec<usize>, Vec<usize>) {
-    let mut lowered = String::new();
+fn lowercase_char_mapping(value: &str) -> (Vec<char>, Vec<usize>, Vec<usize>) {
+    let mut lowered_chars = Vec::new();
     let mut original_starts = Vec::new();
     let mut original_ends = Vec::new();
 
     for (start, character) in value.char_indices() {
         let end = start + character.len_utf8();
         let lowered_character = character.to_lowercase().to_string();
-        for _ in 0..lowered_character.len() {
+        for ch in lowered_character.chars() {
+            lowered_chars.push(ch);
             original_starts.push(start);
             original_ends.push(end);
         }
-        lowered.push_str(&lowered_character);
     }
 
-    (lowered, original_starts, original_ends)
+    (lowered_chars, original_starts, original_ends)
 }
 
 fn search_selection_at_position(
@@ -775,12 +829,12 @@ mod tests {
 
         let lines = build_search_lines(&state);
         assert_eq!(lines[0].to_string(), "search: app_");
-        assert!(lines[2].to_string().contains("1 results"));
-        assert!(lines[3].to_string().contains("src/app.rs:10:4"));
+        assert!(lines[3].to_string().contains("1 results"));
+        assert!(lines[4].to_string().contains("src/app.rs:10:4"));
 
         state.query.clear();
         let empty_lines = build_search_lines(&state);
-        assert_eq!(empty_lines[2].to_string(), "Type to search workspace");
+        assert_eq!(empty_lines[3].to_string(), "Type to search workspace");
     }
 
     #[test]
@@ -804,7 +858,7 @@ mod tests {
         };
 
         let lines = build_search_lines(&state);
-        let highlighted_line = &lines[3];
+        let highlighted_line = &lines[4];
         let highlighted_spans = highlighted_line
             .spans
             .iter()
