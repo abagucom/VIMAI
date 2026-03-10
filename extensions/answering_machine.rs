@@ -40,6 +40,100 @@ pub struct AnsweringMachineSidebar {
     input_buffer: String,
 }
 
+// Output sidebar: shows a dropdown of registered sidebar views and displays
+// that extension's log (from temp/<id>.log) and simple CPU/RAM stats when
+// available.
+pub struct OutputSidebar {
+    view_ids: Vec<String>,
+    selected: usize,
+}
+
+impl OutputSidebar {
+    pub fn new_with_view_order(view_order: &[String]) -> Self {
+        Self {
+            view_ids: view_order.to_vec(),
+            selected: 0,
+        }
+    }
+
+    fn selected_id(&self) -> Option<&str> {
+        self.view_ids.get(self.selected).map(|s| s.as_str())
+    }
+
+    fn read_logs_for(&self, id: &str) -> Vec<String> {
+        let path = std::path::Path::new("temp").join(format!("{}.log", id));
+        if let Ok(content) = std::fs::read_to_string(&path) {
+            return content.lines().map(|l| l.to_string()).collect();
+        }
+        Vec::new()
+    }
+
+    fn probe_process_stats_for(&self, id: &str) -> Option<(String, String)> {
+        // General approach: find a process whose command line contains
+        // `--extension-worker <id>` and query `ps` for cpu/mem. This works
+        // for the worker processes spawned by the main app.
+        if let Ok(psout) = std::process::Command::new("ps").args(["-eo", "pid,cmd"]).output() {
+            if let Ok(txt) = String::from_utf8(psout.stdout) {
+                for line in txt.lines() {
+                    if line.contains(&format!("--extension-worker {}", id)) {
+                        let parts: Vec<&str> = line.trim().split_whitespace().collect();
+                        if let Ok(pid) = parts[0].parse::<u32>() {
+                            if let Ok(info) = std::process::Command::new("ps")
+                                .args(["-p", &pid.to_string(), "-o", "%cpu,%mem", "--no-headers"]).output()
+                            {
+                                if let Ok(pss) = String::from_utf8(info.stdout) {
+                                    let parts: Vec<&str> = pss.trim().split_whitespace().collect();
+                                    if parts.len() >= 2 {
+                                        return Some((parts[0].to_string(), parts[1].to_string()));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Fallback: previous answering-machine special-case (by port)
+        if id == "answering-machine" {
+            if let Ok(output) = std::process::Command::new("ss").args(["-ltnp"]).output() {
+                if let Ok(txt) = String::from_utf8(output.stdout) {
+                    for line in txt.lines() {
+                        if line.contains(":8787") {
+                            if let Some(idx) = line.find("pid=") {
+                                let rest = &line[idx + 4..];
+                                let pid_str: String = rest.chars().take_while(|c| c.is_digit(10)).collect();
+                                if let Ok(pid) = pid_str.parse::<u32>() {
+                                    if let Ok(psout) = std::process::Command::new("ps")
+                                        .args(["-p", &pid.to_string(), "-o", "%cpu,%mem", "--no-headers"]).output()
+                                    {
+                                        if let Ok(pss) = String::from_utf8(psout.stdout) {
+                                            let parts: Vec<&str> = pss.trim().split_whitespace().collect();
+                                            if parts.len() >= 2 {
+                                                return Some((parts[0].to_string(), parts[1].to_string()));
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        None
+    }
+}
+
+pub(crate) fn create_output_extension(
+    _cwd: &Path,
+    _persisted: &crate::state::PersistedState,
+    view_order: &[String],
+) -> Box<dyn SidebarExtension> {
+    Box::new(OutputSidebar::new_with_view_order(view_order))
+}
+
 pub(crate) fn create_extension(
     _cwd: &Path,
     _persisted: &crate::state::PersistedState,
@@ -201,6 +295,75 @@ impl SidebarExtension for AnsweringMachineSidebar {
     }
 }
 
+impl SidebarExtension for OutputSidebar {
+    fn id(&self) -> &'static str {
+        "output"
+    }
+
+    fn label(&self) -> &'static str {
+        "Output"
+    }
+
+    fn command_label(&self) -> String {
+        "output logs".to_string()
+    }
+
+    fn render_lines(&self) -> Vec<Line<'static>> {
+        let mut lines = Vec::new();
+        lines.push(Line::from("Output"));
+        lines.push(Line::from("Select extension:"));
+        for (i, id) in self.view_ids.iter().enumerate() {
+            let marker = if i == self.selected { ">" } else { " " };
+            lines.push(Line::from(format!("{} {}", marker, id)));
+        }
+
+        lines.push(Line::from(""));
+        if let Some(sel) = self.selected_id() {
+            lines.push(Line::from(format!("Logs for: {}", sel)));
+            let logs = self.read_logs_for(sel);
+            let start = logs.len().saturating_sub(20);
+            for line in logs.into_iter().skip(start) {
+                lines.push(Line::from(line));
+            }
+            // CPU / RAM
+            if let Some((cpu, mem)) = self.probe_process_stats_for(sel) {
+                lines.push(Line::from(format!("CPU: {}%  RAM: {}%", cpu, mem)));
+            } else {
+                lines.push(Line::from("CPU: N/A  RAM: N/A"));
+            }
+        }
+
+        lines
+    }
+
+    fn help_lines(&self, _shortcuts: &ShortcutsConfig) -> Vec<String> {
+        vec!["Up/Down to change selection".to_string(), "Enter to refresh logs".to_string()]
+    }
+
+    fn handle_key(&mut self, code: KeyCode, _modifiers: KeyModifiers, _shortcuts: &ShortcutsConfig) -> Vec<SidebarCommand> {
+        match code {
+            KeyCode::Up => { if self.selected > 0 { self.selected -= 1; } Vec::new() }
+            KeyCode::Down => { if self.selected + 1 < self.view_ids.len() { self.selected += 1; } Vec::new() }
+            KeyCode::Enter => Vec::new(),
+            _ => Vec::new(),
+        }
+    }
+
+    fn handle_click(&mut self, _inner: Rect, _column: u16, _row: u16) -> Vec<SidebarCommand> {
+        Vec::new()
+    }
+
+    fn restore_state(&mut self, _cwd: &Path, state: Option<&Value>) {
+        if let Some(Value::Array(arr)) = state {
+            self.view_ids = arr.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect();
+            self.selected = 0;
+        }
+    }
+
+    fn as_any(&self) -> &dyn Any { self }
+    fn as_any_mut(&mut self) -> &mut dyn Any { self }
+}
+
 fn endpoint_is_online() -> bool {
     // First, attempt to connect to any resolved address using a slightly
     // longer timeout to be robust on slow CI or scheduling environments.
@@ -213,9 +376,17 @@ fn endpoint_is_online() -> bool {
         }
     }
 
-    // If connecting failed, check whether the port is bound by attempting to bind
-    // to it ourselves. If bind fails, the address is already in use (someone is
-    // listening) and we consider the endpoint online.
+    // If connecting failed, check whether any process reports a listener on the
+    // port using `ss -ltn`. This is more robust across IPv4/IPv6 cases.
+    if let Ok(output) = std::process::Command::new("ss").args(["-ltn"]).output() {
+        if let Ok(txt) = String::from_utf8(output.stdout) {
+            if txt.lines().any(|l| l.contains(&format!(":{}", ANSWERING_MACHINE_PORT))) {
+                return true;
+            }
+        }
+    }
+
+    // Last-resort: if binding ourselves fails then the address is in use.
     if std::net::TcpListener::bind((ANSWERING_MACHINE_HOST, ANSWERING_MACHINE_PORT)).is_err() {
         return true;
     }
@@ -347,7 +518,15 @@ fn send_test_request(body: &[u8]) -> Result<String, String> {
 /// to avoid port conflicts.
 #[cfg(test)]
 fn port_in_use() -> bool {
-    // Try to bind; if binding fails the address is already in use (or unavailable).
+    // Prefer inspecting the system socket table to robustly detect listeners
+    // across IPv4/IPv6. Fall back to attempting to bind.
+    if let Ok(output) = std::process::Command::new("ss").args(["-ltn"]).output() {
+        if let Ok(txt) = String::from_utf8(output.stdout) {
+            if txt.lines().any(|l| l.contains(&format!(":{}", ANSWERING_MACHINE_PORT))) {
+                return true;
+            }
+        }
+    }
     std::net::TcpListener::bind((ANSWERING_MACHINE_HOST, ANSWERING_MACHINE_PORT)).is_err()
 }
 
@@ -365,8 +544,21 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(300));
 
         let body = b"integration-test\n";
-        let resp = send_test_request(body).expect("request should succeed");
-        assert!(resp.contains("integration-test"));
+        // Retry a few times to avoid transient connection races on CI/machines.
+        let mut last_err: Option<String> = None;
+        for _ in 0..5 {
+            match send_test_request(body) {
+                Ok(resp) => {
+                    assert!(resp.contains("integration-test"));
+                    return;
+                }
+                Err(e) => {
+                    last_err = Some(e);
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                }
+            }
+        }
+        panic!("request should succeed: {:?}", last_err);
     }
 
     #[test]

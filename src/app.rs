@@ -36,6 +36,7 @@ pub const POLL_TIMEOUT_MS: u64 = 100;
 pub const NAV_PANE_ID: PaneId = 1;
 pub const SIDEBAR_PANE_ID: PaneId = 2;
 pub const EXPLORER_OPEN_TARGET_PANE_ID: PaneId = 3;
+pub const OUTPUT_PANE_ID: PaneId = 5;
 pub const DEFAULT_SHELL: &str = "/bin/bash";
 pub const DEFAULT_COLS: u16 = 120;
 pub const DEFAULT_ROWS: u16 = 40;
@@ -152,8 +153,30 @@ impl App {
         state.next_pane_id = next_id;
         crate::layout::activate_tab(&mut layout, state.focused);
 
+        // Create extension manager and sidebar, then start lightweight
+        // worker processes for each registered sidebar view so we have
+        // a distinct OS process to query for CPU/RAM stats.
+        let mut extension_manager = crate::extensions::ExtensionManager::new();
+        let sidebar = crate::extensions::SidebarHost::new(cwd, &persisted);
+
+        // Start a worker process for each view id. The worker is the same
+        // executable run with `--extension-worker <id>`; it's lightweight
+        // and keeps the process alive so we can query cpu/mem for the id.
+        if let Ok(exe) = std::env::current_exe() {
+            // Avoid spawning worker processes while running cargo test (the
+            // Rust test harness sets `RUST_TEST_THREADS`); only spawn workers
+            // in normal runs.
+            if std::env::var("RUST_TEST_THREADS").is_err() {
+                let view_ids = sidebar.view_ids();
+                for id in &view_ids {
+                    let cmd = format!("{} --extension-worker {}", exe.display(), id);
+                    let _ = extension_manager.start_extension(id, &cmd);
+                }
+            }
+        }
+
         Ok(Self {
-            extension_manager: crate::extensions::ExtensionManager::new(),
+            extension_manager,
             config,
             state,
             state_path,
@@ -166,7 +189,7 @@ impl App {
             last_area: Rect::new(0, 0, 0, 0),
             status_message: String::new(),
             show_shortcuts_help: false,
-            sidebar: crate::extensions::SidebarHost::new(cwd, &persisted),
+            sidebar,
             pane_error: None,
             drag_split_index: None,
             pending_shortcut: Vec::new(),
@@ -1204,7 +1227,7 @@ fn default_layout_tree() -> LayoutNode {
             }),
             second: Box::new(LayoutNode::TabGroup {
                 active: 0,
-                panes: vec![4],
+                panes: vec![4, OUTPUT_PANE_ID],
             }),
         }),
     }
@@ -1318,6 +1341,12 @@ fn default_command_for_pane(pane_id: PaneId, config: &crate::config::Config) -> 
         SIDEBAR_PANE_ID => config.commands.pane1_left.clone(),
         EXPLORER_OPEN_TARGET_PANE_ID => config.commands.pane2_right_top.clone(),
         4 => config.commands.pane3_right_bottom.clone(),
+        OUTPUT_PANE_ID => {
+            // Show the answering machine log in the Output pane. Use a shell
+            // tail so the pane updates live. If `tail` isn't available this
+            // will fall back to an idle shell.
+            "bash -lc 'mkdir -p temp; touch temp/answering_machine.log; tail -n +1 -F temp/answering_machine.log'".to_string()
+        }
         _ => "".to_string(),
     }
 }
@@ -1838,7 +1867,8 @@ mod tests {
         let mut ids = Vec::new();
         let layout = default_layout_tree();
         collect_leaf_ids(&layout, &mut ids);
-        assert_eq!(ids, vec![1, 2, 3, 4]);
+        // Layout now includes an Output pane alongside pane 4.
+        assert_eq!(ids, vec![1, 2, 3, 4, 5]);
     }
 
     #[test]

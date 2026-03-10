@@ -26,7 +26,7 @@ pub struct ExtensionManager {
 }
 
 struct ExtensionProcess {
-    stdin: std::process::ChildStdin,
+    child: std::process::Child,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -115,6 +115,13 @@ impl SidebarHost {
         };
 
         register_generated_extensions(&mut host, cwd, persisted);
+
+        // Register the Output extension which provides logs and metrics for
+        // other extensions. Provide it a snapshot of the current view order
+        // so it can populate its dropdown.
+        let snapshot = host.view_order.clone();
+        let output_ext = crate::extensions::answering_machine::create_output_extension(cwd, persisted, &snapshot);
+        host.register(output_ext);
 
         if !host.views.contains_key(&host.active_view) {
             host.active_view = host.view_order.first().cloned().unwrap_or_default();
@@ -319,6 +326,11 @@ impl SidebarHost {
                 })
             })
             .collect()
+    }
+
+    // Return a snapshot of registered view ids in order.
+    pub fn view_ids(&self) -> Vec<String> {
+        self.view_order.clone()
     }
 
     pub fn extension<T: 'static>(&self, id: &str) -> Option<&T> {
@@ -539,7 +551,6 @@ impl ExtensionManager {
             .stdout(Stdio::piped())
             .spawn()?;
 
-        let stdin = child.stdin.take().unwrap();
         let stdout = child.stdout.take().unwrap();
 
         let tx = self.tx.clone();
@@ -560,7 +571,7 @@ impl ExtensionManager {
         });
 
         self.extensions
-            .insert(name.to_string(), ExtensionProcess { stdin });
+            .insert(name.to_string(), ExtensionProcess { child });
 
         Ok(())
     }
@@ -569,8 +580,10 @@ impl ExtensionManager {
         if let Ok(json) = serde_json::to_string(notification) {
             let msg = format!("{}\n", json);
             for ext in self.extensions.values_mut() {
-                let _ = ext.stdin.write_all(msg.as_bytes());
-                let _ = ext.stdin.flush();
+                if let Some(stdin) = ext.child.stdin.as_mut() {
+                    let _ = stdin.write_all(msg.as_bytes());
+                    let _ = stdin.flush();
+                }
             }
         }
     }
