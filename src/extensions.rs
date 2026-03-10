@@ -116,12 +116,10 @@ impl SidebarHost {
 
         register_generated_extensions(&mut host, cwd, persisted);
 
-        // Register the Output extension which provides logs and metrics for
-        // other extensions. Provide it a snapshot of the current view order
-        // so it can populate its dropdown.
-        let snapshot = host.view_order.clone();
-        let output_ext = crate::extensions::answering_machine::create_output_extension(cwd, persisted, &snapshot);
-        host.register(output_ext);
+        // NOTE: Output is rendered in its own pane (OUTPUT_PANE_ID) and
+        // should not be registered as a sidebar view. Previously this
+        // caused the Output label to appear in panel P1; omit registration
+        // here so Output only exists as a dedicated pane/tab.
 
         if !host.views.contains_key(&host.active_view) {
             host.active_view = host.view_order.first().cloned().unwrap_or_default();

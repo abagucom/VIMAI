@@ -31,6 +31,7 @@ use crate::{
     },
     state::{AppState, PaneId, PersistedState, STATE_FILE_NAME, STATUS_HEIGHT},
 };
+use crate::extensions::SidebarExtension;
 
 pub const POLL_TIMEOUT_MS: u64 = 100;
 pub const NAV_PANE_ID: PaneId = 1;
@@ -75,6 +76,7 @@ pub struct App {
     status_message: String,
     show_shortcuts_help: bool,
     sidebar: crate::extensions::SidebarHost,
+    output_sidebar: crate::extensions::answering_machine::OutputSidebar,
     pane_error: Option<PaneError>,
     drag_split_index: Option<usize>,
     pending_shortcut: Vec<KeyComboEvent>,
@@ -175,6 +177,10 @@ impl App {
             }
         }
 
+        // Create the native Output view (not registered in the sidebar nav)
+        // so it can be rendered in pane 5 and receive key/mouse events.
+        let output_sidebar = crate::extensions::answering_machine::OutputSidebar::new_with_view_order(&sidebar.view_ids());
+
         Ok(Self {
             extension_manager,
             config,
@@ -190,6 +196,7 @@ impl App {
             status_message: String::new(),
             show_shortcuts_help: false,
             sidebar,
+            output_sidebar,
             pane_error: None,
             drag_split_index: None,
             pending_shortcut: Vec::new(),
@@ -325,6 +332,38 @@ impl App {
             return false;
         }
 
+        if self.state.focused == OUTPUT_PANE_ID {
+            let commands = self
+                .output_sidebar
+                .handle_key(code, modifiers, &self.config.shortcuts);
+            // translate SidebarCommand -> SidebarEffect and apply
+            let mut effects = Vec::new();
+            for cmd in commands {
+                match cmd {
+                    crate::extensions::SidebarCommand::OpenFile { path, line_number } => {
+                        effects.push(crate::extensions::SidebarEffect::OpenFile { path, line_number });
+                    }
+                    crate::extensions::SidebarCommand::SetStatus(msg) => {
+                        effects.push(crate::extensions::SidebarEffect::SetStatus(Some(msg)));
+                    }
+                    crate::extensions::SidebarCommand::ClearStatus => {
+                        effects.push(crate::extensions::SidebarEffect::SetStatus(None));
+                    }
+                    crate::extensions::SidebarCommand::SetError(msg) => {
+                        effects.push(crate::extensions::SidebarEffect::SetError(Some(msg)));
+                    }
+                    crate::extensions::SidebarCommand::ClearError => {
+                        effects.push(crate::extensions::SidebarEffect::SetError(None));
+                    }
+                    crate::extensions::SidebarCommand::ActivateView(_) => {}
+                }
+            }
+            if !effects.is_empty() {
+                self.apply_sidebar_effects(effects);
+            }
+            return false;
+        }
+
         if self.forward_key_to_focused_pane(code, modifiers) {
             return false;
         }
@@ -394,6 +433,34 @@ impl App {
                                 self.sidebar
                                     .handle_active_click(inner, mouse.column, mouse.row);
                             self.apply_sidebar_effects(effects);
+                        }
+                    } else if self.state.focused == OUTPUT_PANE_ID {
+                        if let Some(inner) = self.pane_inner_area(OUTPUT_PANE_ID) {
+                            let commands = self.output_sidebar.handle_click(inner, mouse.column, mouse.row);
+                            let mut effects = Vec::new();
+                            for cmd in commands {
+                                match cmd {
+                                    crate::extensions::SidebarCommand::OpenFile { path, line_number } => {
+                                        effects.push(crate::extensions::SidebarEffect::OpenFile { path, line_number });
+                                    }
+                                    crate::extensions::SidebarCommand::SetStatus(msg) => {
+                                        effects.push(crate::extensions::SidebarEffect::SetStatus(Some(msg)));
+                                    }
+                                    crate::extensions::SidebarCommand::ClearStatus => {
+                                        effects.push(crate::extensions::SidebarEffect::SetStatus(None));
+                                    }
+                                    crate::extensions::SidebarCommand::SetError(msg) => {
+                                        effects.push(crate::extensions::SidebarEffect::SetError(Some(msg)));
+                                    }
+                                    crate::extensions::SidebarCommand::ClearError => {
+                                        effects.push(crate::extensions::SidebarEffect::SetError(None));
+                                    }
+                                    crate::extensions::SidebarCommand::ActivateView(_) => {}
+                                }
+                            }
+                            if !effects.is_empty() {
+                                self.apply_sidebar_effects(effects);
+                            }
                         }
                     }
                 }
@@ -833,6 +900,28 @@ impl App {
         }
 
         for (pane_id, rect) in rects {
+            if pane_id == OUTPUT_PANE_ID {
+                // Render native Output view
+                let focused = pane_id == self.state.focused;
+                let border_style = if focused {
+                    Style::default().fg(Color::Cyan)
+                } else {
+                    Style::default().fg(Color::Gray)
+                };
+
+                let pane_title = format!("[ P{} ] Output", pane_id);
+                let block = Block::default()
+                    .title(pane_title)
+                    .borders(Borders::ALL)
+                    .border_style(border_style);
+                let inner = block.inner(rect);
+                frame.render_widget(block, rect);
+
+                let body = Paragraph::new(self.output_sidebar.render_lines()).wrap(Wrap { trim: false });
+                frame.render_widget(body, inner);
+                continue;
+            }
+
             if let Some(session) = self.panes.get(&pane_id) {
                 self.render_pane(frame, rect, pane_id, session);
             }
@@ -1832,6 +1921,7 @@ mod tests {
             status_message: String::new(),
             show_shortcuts_help: false,
             sidebar: crate::extensions::SidebarHost::new(root, &persisted),
+            output_sidebar: crate::extensions::answering_machine::OutputSidebar::new_with_view_order(&crate::extensions::SidebarHost::new(root, &persisted).view_ids()),
             pane_error: None,
             drag_split_index: None,
             pending_shortcut: Vec::new(),

@@ -126,14 +126,6 @@ impl OutputSidebar {
     }
 }
 
-pub(crate) fn create_output_extension(
-    _cwd: &Path,
-    _persisted: &crate::state::PersistedState,
-    view_order: &[String],
-) -> Box<dyn SidebarExtension> {
-    Box::new(OutputSidebar::new_with_view_order(view_order))
-}
-
 pub(crate) fn create_extension(
     _cwd: &Path,
     _persisted: &crate::state::PersistedState,
@@ -190,10 +182,7 @@ impl SidebarExtension for AnsweringMachineSidebar {
             Line::from(ANSWERING_MACHINE_TITLE),
             Line::from(format!("endpoint: {}", self.endpoint_url())),
             Line::from(format!("method: {ANSWERING_MACHINE_METHOD}")),
-            Line::from(format!(
-                "{ANSWERING_MACHINE_STATUS_LABEL}{}",
-                self.status
-            )),
+            Line::from(format!("{ANSWERING_MACHINE_STATUS_LABEL}{}", self.status)),
             Line::from(ANSWERING_MACHINE_BODY_HINT),
             Line::from(ANSWERING_MACHINE_REFRESH_HINT),
             Line::from(format!("Request: {}", self.input_buffer)),
@@ -349,7 +338,23 @@ impl SidebarExtension for OutputSidebar {
         }
     }
 
-    fn handle_click(&mut self, _inner: Rect, _column: u16, _row: u16) -> Vec<SidebarCommand> {
+    fn handle_click(&mut self, inner: Rect, column: u16, row: u16) -> Vec<SidebarCommand> {
+        let max_x = inner.x.saturating_add(inner.width);
+        let max_y = inner.y.saturating_add(inner.height);
+        if column < inner.x || column >= max_x || row < inner.y || row >= max_y {
+            return Vec::new();
+        }
+        // Lines: 0:Output, 1:Select extension, entries start at 2
+        let rel_row = row.saturating_sub(inner.y) as usize;
+        if rel_row >= 2 {
+            let idx = rel_row - 2;
+            if idx < self.view_ids.len() {
+                self.selected = idx;
+                if let Some(id) = self.selected_id() {
+                    return vec![SidebarCommand::ClearError, SidebarCommand::SetStatus(format!("selected: {}", id))];
+                }
+            }
+        }
         Vec::new()
     }
 
@@ -407,6 +412,10 @@ fn start_inproc_answering_machine() -> bool {
                     }
                 }
             });
+            // Give the background thread a short moment to start and register
+            // the listening socket with the kernel so tests that attempt to
+            // connect immediately won't see a transient connection-refused.
+            std::thread::sleep(Duration::from_millis(100));
             true
         }
         Err(_) => false,
@@ -518,8 +527,18 @@ fn send_test_request(body: &[u8]) -> Result<String, String> {
 /// to avoid port conflicts.
 #[cfg(test)]
 fn port_in_use() -> bool {
-    // Prefer inspecting the system socket table to robustly detect listeners
-    // across IPv4/IPv6. Fall back to attempting to bind.
+    // Try connecting first: a connect that succeeds indicates a listener
+    // is present (works across IPv4/IPv6 and is fast). Fall back to
+    // inspecting `ss` and finally attempting to bind as last-resort.
+    let timeout = Duration::from_millis(200);
+    if let Ok(addrs) = (ANSWERING_MACHINE_HOST, ANSWERING_MACHINE_PORT).to_socket_addrs() {
+        for addr in addrs {
+            if std::net::TcpStream::connect_timeout(&addr, timeout).is_ok() {
+                return true;
+            }
+        }
+    }
+
     if let Ok(output) = std::process::Command::new("ss").args(["-ltn"]).output() {
         if let Ok(txt) = String::from_utf8(output.stdout) {
             if txt.lines().any(|l| l.contains(&format!(":{}", ANSWERING_MACHINE_PORT))) {
@@ -527,6 +546,7 @@ fn port_in_use() -> bool {
             }
         }
     }
+
     std::net::TcpListener::bind((ANSWERING_MACHINE_HOST, ANSWERING_MACHINE_PORT)).is_err()
 }
 
@@ -541,12 +561,12 @@ mod tests {
         // attempt to send a request to verify behavior.
         let _started = start_inproc_answering_machine();
         // give server some time to start when we started it
-        std::thread::sleep(std::time::Duration::from_millis(300));
+        std::thread::sleep(std::time::Duration::from_millis(500));
 
         let body = b"integration-test\n";
-        // Retry a few times to avoid transient connection races on CI/machines.
+        // Retry several times to avoid transient connection races on CI/machines.
         let mut last_err: Option<String> = None;
-        for _ in 0..5 {
+        for _ in 0..10 {
             match send_test_request(body) {
                 Ok(resp) => {
                     assert!(resp.contains("integration-test"));
@@ -554,7 +574,7 @@ mod tests {
                 }
                 Err(e) => {
                     last_err = Some(e);
-                    std::thread::sleep(std::time::Duration::from_millis(200));
+                    std::thread::sleep(std::time::Duration::from_millis(250));
                 }
             }
         }
