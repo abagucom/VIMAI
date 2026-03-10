@@ -1,9 +1,13 @@
 use std::{
     any::Any,
-    net::{TcpStream, ToSocketAddrs},
+    io::{BufRead, BufReader, Read, Write},
+    net::{TcpListener, TcpStream, ToSocketAddrs},
     path::Path,
+    thread,
     time::Duration,
 };
+use chrono::Utc;
+use ureq;
 
 use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::{layout::Rect, text::Line};
@@ -61,22 +65,13 @@ impl AnsweringMachineSidebar {
         if endpoint_is_online() {
             self.status = ANSWERING_MACHINE_STATUS_ONLINE.to_string();
         } else {
-            // Attempt to start launcher (best-effort, ignore failures).
-            let launcher = std::path::Path::new("extensions/start_answering_machine.py");
-            if launcher.exists() {
-                let _ = std::process::Command::new(std::env::var("PYTHON" ).unwrap_or_else(|_| "python3".to_string()))
-                    .arg(launcher)
-                    .arg("--host")
-                    .arg(ANSWERING_MACHINE_HOST)
-                    .arg("--port")
-                    .arg(ANSWERING_MACHINE_PORT.to_string())
-                    .arg("--path")
-                    .arg(ANSWERING_MACHINE_PATH)
-                    .spawn();
-                // Give the process a short moment to bind the port.
-                std::thread::sleep(std::time::Duration::from_millis(150));
+            // Try to start a small in-process answering-machine listener.
+            // If the port is already in use, the start will fail and we'll
+            // just treat the endpoint as offline.
+            if start_inproc_answering_machine() {
+                // allow the listener a short moment to start
+                thread::sleep(Duration::from_millis(150));
             }
-
             self.status = if endpoint_is_online() {
                 ANSWERING_MACHINE_STATUS_ONLINE.to_string()
             } else {
@@ -134,6 +129,13 @@ impl SidebarExtension for AnsweringMachineSidebar {
             (KeyCode::Enter, _) | (KeyCode::Char('r'), KeyModifiers::NONE) => {
                 vec![SidebarCommand::SetStatus(self.refresh_status())]
             }
+            (KeyCode::Char('s'), KeyModifiers::NONE) => {
+                // send a small test POST request to the endpoint
+                match send_test_request(b"ping\n") {
+                    Ok(resp) => vec![SidebarCommand::SetStatus(format!("response: {}", resp))],
+                    Err(err) => vec![SidebarCommand::SetError(err)],
+                }
+            }
             _ => Vec::new(),
         }
     }
@@ -185,6 +187,105 @@ fn endpoint_is_online() -> bool {
     }
 
     false
+}
+
+fn start_inproc_answering_machine() -> bool {
+    // Attempt to bind the answering-machine port; if successful, spawn a
+    // background thread serving a minimal HTTP handler. Returns true when
+    // the listener was started by this process.
+    match TcpListener::bind((ANSWERING_MACHINE_HOST, ANSWERING_MACHINE_PORT)) {
+        Ok(listener) => {
+            thread::spawn(move || {
+                for stream in listener.incoming() {
+                    if let Ok(mut s) = stream {
+                        let _ = handle_connection(&mut s);
+                    }
+                }
+            });
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+fn handle_connection(stream: &mut TcpStream) -> std::io::Result<()> {
+    let mut reader = BufReader::new(stream.try_clone()?);
+    let mut request_line = String::new();
+    reader.read_line(&mut request_line)?;
+    if request_line.is_empty() {
+        return Ok(());
+    }
+    let parts: Vec<&str> = request_line.trim_end().split_whitespace().collect();
+    if parts.len() < 2 {
+        return Ok(());
+    }
+    let method = parts[0];
+    let path = parts[1];
+
+    // read headers
+    let mut content_length: usize = 0;
+    loop {
+        let mut header = String::new();
+        reader.read_line(&mut header)?;
+        let header = header.trim_end();
+        if header.is_empty() {
+            break;
+        }
+        if let Some(colon) = header.find(':') {
+            let name = header[..colon].trim().to_ascii_lowercase();
+            let value = header[colon + 1..].trim();
+            if name == "content-length" {
+                if let Ok(n) = value.parse::<usize>() {
+                    content_length = n;
+                }
+            }
+        }
+    }
+
+    let mut body = vec![0u8; content_length];
+    if content_length > 0 {
+        reader.read_exact(&mut body)?;
+    }
+
+    let timestamp = Utc::now().to_rfc3339();
+    let mut response_body = Vec::new();
+    response_body.extend_from_slice(timestamp.as_bytes());
+    response_body.push(b'\n');
+    response_body.extend_from_slice(&body);
+
+    if method != "POST" {
+        let resp = b"HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\n\r\n";
+        stream.write_all(resp)?;
+        stream.flush()?;
+        return Ok(());
+    }
+    if path != ANSWERING_MACHINE_PATH {
+        let resp = b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n";
+        stream.write_all(resp)?;
+        stream.flush()?;
+        return Ok(());
+    }
+
+    let header = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\n\r\n",
+        response_body.len()
+    );
+    stream.write_all(header.as_bytes())?;
+    stream.write_all(&response_body)?;
+    stream.flush()?;
+    Ok(())
+}
+
+fn send_test_request(body: &[u8]) -> Result<String, String> {
+    let url = format!("http://{}:{}{}", ANSWERING_MACHINE_HOST, ANSWERING_MACHINE_PORT, ANSWERING_MACHINE_PATH);
+    let agent = ureq::agent();
+    match agent.post(&url).set("Content-Type", "text/plain; charset=utf-8").send_bytes(body) {
+        Ok(resp) => {
+            let txt = resp.into_string().unwrap_or_default();
+            Ok(txt)
+        }
+        Err(e) => Err(format!("request failed: {}", e)),
+    }
 }
 
 /// Returns true when the answering machine port is already bound by some process.

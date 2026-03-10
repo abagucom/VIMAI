@@ -82,7 +82,7 @@ tree_create_file = ["f"]
 load_state_file = true
 
 [extensions]
-answering_machine = "python3 extensions/answering_machine_extension.py"
+
 ```
 
 Each shortcut entry accepts one or more bindings, so you can assign both Vim-style keys and arrow keys to the same action. Bindings can be either single combos like `ctrl+\\` or multi-step chords like `ctrl+k ctrl+right`.
@@ -91,7 +91,7 @@ Set `state.load_state_file = false` to start with a fresh layout on every launch
 
 All extensions must be created under the `extensions/` directory only, including out-of-process extensions written in Python or other languages.
 
-The default config also starts an answering-machine extension from `extensions/answering_machine_extension.py` on `http://127.0.0.1:8787/answering-machine`. Any `POST` to that endpoint returns the current timestamp on the first line and the original request body immediately after it.
+The app embeds a small answering-machine HTTP endpoint at `http://127.0.0.1:8787/answering-machine` that is started automatically when a sidebar requests it. Any `POST` to that endpoint returns the current timestamp on the first line and the original request body immediately after it.
 
 Example:
 
