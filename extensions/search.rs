@@ -24,7 +24,7 @@ pub const SIDEBAR_NAV_ORDER: usize = 10;
 
 pub const SEARCH_MAX_RESULTS: usize = 300;
 pub const SEARCH_MAX_FILE_BYTES: u64 = 1024 * 1024;
-pub const SEARCH_HEADER_LINES: usize = 8;
+pub const SEARCH_HEADER_LINES: usize = 6;
 pub const SEARCH_EXCLUDED_DIR_NAMES: [&str; 2] = [".git", "target"];
 pub const SEARCH_PROMPT_PREFIX: &str = "search: ";
 
@@ -67,7 +67,7 @@ struct PersistedSearchState {
 pub struct SearchSidebar {
     cwd: PathBuf,
     pub(crate) state: SearchState,
-    // keyboard focus index: 0=query, 1=whole, 2=case, 3=preserve, 4=search, 5=replace, 6=replace_all, 7=replacement
+    // keyboard focus index: 0=whole, 1=case, 2=preserve, 3=search prompt, 4=actions (replace/replace all), 5=replacement
     focus: usize,
 }
 
@@ -308,10 +308,8 @@ impl SidebarExtension for SearchSidebar {
                 SEARCH_PROMPT_PREFIX.chars().count() + self.state.query.chars().count(),
                 3,
             ), // search prompt
-            4 => (0, 4), // [Search]
-            5 => (0, 5), // [Replace]
-            6 => (0, 6), // [Replace all]
-            7 => ("replace: ".chars().count() + self.state.replacement.chars().count(), 7),
+            4 => (0, 4), // actions (replace / replace all)
+            5 => ("replace: ".chars().count() + self.state.replacement.chars().count(), 5),
             _ => (0, 0),
         };
         cursor_position_in_area(inner, column, row, self.state.scroll)
@@ -408,8 +406,8 @@ impl SidebarExtension for SearchSidebar {
             }
             // Note: button actions are handled via clicks; remove keyboard toggles
             KeyCode::Backspace => {
-                // Edit based on focus: query (3) or replacement (7)
-                if self.focus == 7 {
+                // Edit based on focus: query (3) or replacement (5)
+                if self.focus == 5 {
                     self.state.replacement.pop();
                     Vec::new()
                 } else {
@@ -419,16 +417,16 @@ impl SidebarExtension for SearchSidebar {
             }
             KeyCode::Tab => {
                 // cycle focus forward
-                self.focus = (self.focus + 1) % 8;
+                self.focus = (self.focus + 1) % SEARCH_HEADER_LINES;
                 Vec::new()
             }
             KeyCode::BackTab => {
                 // cycle focus backward
-                self.focus = (self.focus + 8 - 1) % 8;
+                self.focus = (self.focus + SEARCH_HEADER_LINES - 1) % SEARCH_HEADER_LINES;
                 Vec::new()
             }
             KeyCode::Char(value) if is_plain_text_input(modifiers) && !value.is_control() => {
-                if self.focus == 7 {
+                if self.focus == 5 {
                     // replacement input
                     self.state.replacement.push(value);
                     Vec::new()
@@ -454,10 +452,8 @@ impl SidebarExtension for SearchSidebar {
                         Vec::new()
                     }
                     3 => self.open_selected_result(), // Enter on prompt opens selected
-                    4 => self.refresh_results(),     // [Search]
-                    5 => self.replace_selected(false),
-                    6 => self.replace_selected(true),
-                    7 => Vec::new(),
+                    4 => self.replace_selected(false), // actions: default to Replace on Enter
+                    5 => Vec::new(),
                     _ => Vec::new(),
                 }
             }
@@ -499,27 +495,23 @@ impl SidebarExtension for SearchSidebar {
             return Vec::new();
         }
 
-        // visual_line 4 -> [Search]
+        // visual_line 4 -> actions line: [Replace] [Replace all]
         if visual_line == 4 {
             self.focus = 4;
-            return self.refresh_results();
+            // determine which token was clicked based on column
+            let local_col = column.saturating_sub(inner.x) as usize;
+            let token = "[Replace] [Replace all]";
+            let token1_len = "[Replace]".chars().count();
+            if local_col < token1_len {
+                return self.replace_selected(false);
+            } else {
+                return self.replace_selected(true);
+            }
         }
 
-        // visual_line 5 -> [Replace]
+        // visual_line 5 -> replacement line
         if visual_line == 5 {
             self.focus = 5;
-            return self.replace_selected(false);
-        }
-
-        // visual_line 6 -> [Replace all]
-        if visual_line == 6 {
-            self.focus = 6;
-            return self.replace_selected(true);
-        }
-
-        // visual_line 7 -> replacement line
-        if visual_line == 7 {
-            self.focus = 7;
             return Vec::new();
         }
 
@@ -630,15 +622,12 @@ pub fn build_search_lines(state: &SearchState) -> Vec<Line<'static>> {
     )));
     // Prompt line (search)
     lines.push(Line::from(format!("{SEARCH_PROMPT_PREFIX}{}_", state.query)));
-    // Actions lines (each on its own line)
-    lines.push(Line::from("[Search]"));
-    lines.push(Line::from("[Replace]"));
-    lines.push(Line::from("[Replace all]"));
+    // Actions line: Replace and Replace all on same line
+    lines.push(Line::from("[Replace] [Replace all]"));
     // Replacement editable line
     lines.push(Line::from(format!("replace: {}", state.replacement)));
 
     if state.query.trim().is_empty() {
-        lines.push(Line::from("Type to search workspace"));
         return lines;
     }
     
@@ -933,12 +922,12 @@ mod tests {
         let lines = build_search_lines(&state);
         // toggles at top, prompt is at index 3
         assert_eq!(lines[3].to_string(), "search: app_");
-        assert!(lines[8].to_string().contains("1 results"));
-        assert!(lines[9].to_string().contains("src/app.rs:10:4"));
+        assert!(lines[6].to_string().contains("1 results"));
+        assert!(lines[7].to_string().contains("src/app.rs:10:4"));
 
         state.query.clear();
         let empty_lines = build_search_lines(&state);
-        assert_eq!(empty_lines[8].to_string(), "Type to search workspace");
+        assert_eq!(empty_lines.len(), SEARCH_HEADER_LINES);
     }
 
     #[test]
@@ -962,7 +951,7 @@ mod tests {
         };
 
         let lines = build_search_lines(&state);
-        let highlighted_line = &lines[9];
+        let highlighted_line = &lines[7];
         let highlighted_spans = highlighted_line
             .spans
             .iter()
@@ -1041,8 +1030,8 @@ mod tests {
     #[test]
     fn search_selection_from_line_skips_header_lines() {
         assert_eq!(search_selection_from_line(0, 10), None);
-        assert_eq!(search_selection_from_line(7, 10), None);
-        assert_eq!(search_selection_from_line(8, 10), Some(0));
-        assert_eq!(search_selection_from_line(10, 2), None);
+        assert_eq!(search_selection_from_line(5, 10), None);
+        assert_eq!(search_selection_from_line(6, 10), Some(0));
+        assert_eq!(search_selection_from_line(8, 2), None);
     }
 }
