@@ -758,10 +758,19 @@ impl App {
     }
 
     fn update_tail_panes_for_selected(&mut self, id: &str) {
-        // Find any pane whose last_command looks like a tail of temp/*.log
+        // If p6 exists, restart it first so the pane is cleared and a
+        // fresh tail process is begun.
+        if self.panes.contains_key(&6) {
+            if let Err(e) = self.restart_pane_with_tail(6, id) {
+                self.status_message = format!("failed to restart p6: {}", e);
+            }
+        }
+
+        // Update any other panes that were tailing logs by sending an
+        // exec tail command into their shells.
+        let cmd = format!("exec tail -n +1 -F temp/{}.log", id);
         for (pane_id, session) in self.panes.iter_mut() {
-            if *pane_id == 6 || session.last_command.contains("tail -n +1 -F temp/") {
-                let cmd = format!("exec tail -n +1 -F temp/{}.log", id);
+            if *pane_id != 6 && session.last_command.contains("tail -n +1 -F temp/") {
                 if let Err(e) = write_line_to_pane(session, &cmd) {
                     self.status_message = format!("failed to update tail pane {}: {}", pane_id, e);
                 } else {
@@ -769,6 +778,21 @@ impl App {
                 }
             }
         }
+    }
+
+    fn restart_pane_with_tail(&mut self, pane_id: PaneId, id: &str) -> Result<()> {
+        // Remove the existing session for the pane and replace it with
+        // a fresh session running the tail command for the given id.
+        if let Some(mut old) = self.panes.remove(&pane_id) {
+            let _ = old.writer.flush();
+            let _ = old.child.kill();
+            let _ = old.child.wait();
+        }
+        let startup = format!("bash -lc 'mkdir -p temp; touch temp/{id}.log; tail -n +1 -F temp/{id}.log'", id = id);
+        let mut session = create_pane_session(pane_id, &self.shell, &startup, &self.cwd, self.output_tx.clone())?;
+        session.last_command = startup.clone();
+        self.panes.insert(pane_id, session);
+        Ok(())
     }
 
     fn create_tail_pane_for(&mut self, id: &str) {
