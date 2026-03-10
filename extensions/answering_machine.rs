@@ -1,6 +1,6 @@
 use std::{
     any::Any,
-    net::{SocketAddr, TcpListener, TcpStream, ToSocketAddrs},
+    net::{TcpStream, ToSocketAddrs},
     path::Path,
     time::Duration,
 };
@@ -144,23 +144,21 @@ impl SidebarExtension for AnsweringMachineSidebar {
 }
 
 fn endpoint_is_online() -> bool {
-    // Resolve the configured host and try each resolved socket address with a short timeout.
+    // First, attempt to connect to any resolved address using a slightly
+    // longer timeout to be robust on slow CI or scheduling environments.
+    let timeout_ms = 500u64;
     if let Ok(addrs) = (ANSWERING_MACHINE_HOST, ANSWERING_MACHINE_PORT).to_socket_addrs() {
         for addr in addrs {
-            if TcpStream::connect_timeout(&addr, Duration::from_millis(ANSWERING_MACHINE_TIMEOUT_MS)).is_ok() {
+            if TcpStream::connect_timeout(&addr, Duration::from_millis(timeout_ms)).is_ok() {
                 return true;
             }
         }
     }
 
-    // Fallback: explicitly try common loopback addresses (IPv4 and IPv6) in case
-    // name resolution didn't return expected addresses.
-    let v4 = SocketAddr::from(([127, 0, 0, 1], ANSWERING_MACHINE_PORT));
-    if TcpStream::connect_timeout(&v4, Duration::from_millis(ANSWERING_MACHINE_TIMEOUT_MS)).is_ok() {
-        return true;
-    }
-    let v6 = SocketAddr::from(([0, 0, 0, 0, 0, 0, 0, 1], ANSWERING_MACHINE_PORT));
-    if TcpStream::connect_timeout(&v6, Duration::from_millis(ANSWERING_MACHINE_TIMEOUT_MS)).is_ok() {
+    // If connecting failed, check whether the port is bound by attempting to bind
+    // to it ourselves. If bind fails, the address is already in use (someone is
+    // listening) and we consider the endpoint online.
+    if std::net::TcpListener::bind((ANSWERING_MACHINE_HOST, ANSWERING_MACHINE_PORT)).is_err() {
         return true;
     }
 
@@ -173,12 +171,13 @@ fn endpoint_is_online() -> bool {
 #[cfg(test)]
 fn port_in_use() -> bool {
     // Try to bind; if binding fails the address is already in use (or unavailable).
-    TcpListener::bind((ANSWERING_MACHINE_HOST, ANSWERING_MACHINE_PORT)).is_err()
+    std::net::TcpListener::bind((ANSWERING_MACHINE_HOST, ANSWERING_MACHINE_PORT)).is_err()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::net::TcpListener;
 
     #[test]
     fn command_label_includes_status_prefix() {

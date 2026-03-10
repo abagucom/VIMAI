@@ -273,7 +273,7 @@ impl SidebarExtension for SearchSidebar {
     }
 
     fn render_lines(&self) -> Vec<Line<'static>> {
-        build_search_lines(&self.state)
+        build_search_lines_with_focus(&self.state, Some(self.focus))
     }
 
     fn scroll(&self) -> usize {
@@ -500,7 +500,6 @@ impl SidebarExtension for SearchSidebar {
             self.focus = 4;
             // determine which token was clicked based on column
             let local_col = column.saturating_sub(inner.x) as usize;
-            let token = "[Replace] [Replace all]";
             let token1_len = "[Replace]".chars().count();
             if local_col < token1_len {
                 return self.replace_selected(false);
@@ -587,10 +586,156 @@ pub fn refresh_search(root: &Path, state: &mut SearchState) {
         return;
     }
 
-    state.results = search_workspace(root, &query, SEARCH_MAX_RESULTS);
+    state.results = search_workspace_with_options(
+        root,
+        &query,
+        SEARCH_MAX_RESULTS,
+        state.case_sensitive,
+        state.whole_word,
+    );
     state.selected = state.selected.min(state.results.len().saturating_sub(1));
     state.scroll = 0;
     state.searched = true;
+}
+
+pub fn search_workspace_with_options(
+    root: &Path,
+    query: &str,
+    max_results: usize,
+    case_sensitive: bool,
+    whole_word: bool,
+) -> Vec<SearchMatch> {
+    let trimmed = query.trim();
+    if trimmed.is_empty() || max_results == 0 {
+        return Vec::new();
+    }
+
+    let needle = if case_sensitive {
+        trimmed.to_string()
+    } else {
+        trimmed.to_lowercase()
+    };
+    let mut results = Vec::new();
+    visit_directory_with_options(root, root, &needle, max_results, case_sensitive, whole_word, &mut results);
+    results
+}
+
+fn visit_directory_with_options(
+    root: &Path,
+    current: &Path,
+    needle: &str,
+    max_results: usize,
+    case_sensitive: bool,
+    whole_word: bool,
+    results: &mut Vec<SearchMatch>,
+) {
+    if results.len() >= max_results {
+        return;
+    }
+
+    let Ok(entries) = fs::read_dir(current) else {
+        return;
+    };
+
+    let mut paths = entries
+        .filter_map(|entry| entry.ok().map(|value| value.path()))
+        .collect::<Vec<PathBuf>>();
+    paths.sort();
+
+    for path in paths {
+        if results.len() >= max_results {
+            return;
+        }
+
+        if path.is_dir() {
+            let Some(name) = path.file_name().and_then(|value| value.to_str()) else {
+                continue;
+            };
+            if should_skip_directory(name) {
+                continue;
+            }
+            visit_directory_with_options(root, &path, needle, max_results, case_sensitive, whole_word, results);
+            continue;
+        }
+
+        visit_file_with_options(root, &path, needle, max_results, case_sensitive, whole_word, results);
+    }
+}
+
+fn visit_file_with_options(
+    root: &Path,
+    path: &Path,
+    needle: &str,
+    max_results: usize,
+    case_sensitive: bool,
+    whole_word: bool,
+    results: &mut Vec<SearchMatch>,
+) {
+    let Ok(metadata) = fs::metadata(path) else {
+        return;
+    };
+    if metadata.len() > SEARCH_MAX_FILE_BYTES {
+        return;
+    }
+
+    let Ok(content) = fs::read_to_string(path) else {
+        return;
+    };
+    let relative_path = path
+        .strip_prefix(root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .to_string();
+
+    for (line_index, line) in content.lines().enumerate() {
+        if results.len() >= max_results {
+            return;
+        }
+
+        // Find a matching span in the line according to case sensitivity
+        let opt_match = if case_sensitive {
+            if let Some(start) = line.find(needle) {
+                let end = start + needle.len();
+                Some((start, end))
+            } else {
+                None
+            }
+        } else {
+            // Use lowered-char mapping to find a case-insensitive match and map
+            // back to original byte indices safely.
+            let (preview_chars, original_starts, original_ends) = lowercase_char_mapping(line);
+            let needle_chars: Vec<char> = needle.chars().collect();
+            let mut found = None;
+            for i in 0..=preview_chars.len().saturating_sub(needle_chars.len()) {
+                if preview_chars[i..i + needle_chars.len()] == needle_chars[..] {
+                    found = Some(i);
+                    break;
+                }
+            }
+            if let Some(idx) = found {
+                let start = original_starts[idx];
+                let end = original_ends[idx + needle_chars.len() - 1];
+                Some((start, end))
+            } else {
+                None
+            }
+        };
+
+        let Some((start, end)) = opt_match else { continue };
+
+        if whole_word && !SearchSidebar::is_whole_word(line, start, end) {
+            continue;
+        }
+
+        let preview = line.trim();
+        results.push(SearchMatch {
+            path: path.to_path_buf(),
+            relative_path: relative_path.clone(),
+            line_number: line_index + 1,
+            column: start + 1,
+            preview: preview.to_string(),
+        });
+    }
 }
 
 pub fn search_workspace(root: &Path, query: &str, max_results: usize) -> Vec<SearchMatch> {
@@ -606,20 +751,45 @@ pub fn search_workspace(root: &Path, query: &str, max_results: usize) -> Vec<Sea
 }
 
 pub fn build_search_lines(state: &SearchState) -> Vec<Line<'static>> {
+    build_search_lines_with_focus(state, None)
+}
+
+pub fn build_search_lines_with_focus(
+    state: &SearchState,
+    focus: Option<usize>,
+) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
     // Toggle lines (one per line) at the top
-    lines.push(Line::from(format!(
-        "Whole word: {}",
-        if state.whole_word { "ON" } else { "off" }
-    )));
-    lines.push(Line::from(format!(
-        "Case sensitive: {}",
-        if state.case_sensitive { "ON" } else { "off" }
-    )));
-    lines.push(Line::from(format!(
-        "Preserve case: {}",
-        if state.preserve_case { "ON" } else { "off" }
-    )));
+    let whole = format!("Whole word: {}", if state.whole_word { "ON" } else { "off" });
+    if focus == Some(0) {
+        lines.push(Line::from(vec![Span::styled(
+            whole,
+            Style::default().fg(Color::Yellow).add_modifier(Modifier::REVERSED),
+        )]));
+    } else {
+        lines.push(Line::from(whole));
+    }
+
+    let case = format!("Case sensitive: {}", if state.case_sensitive { "ON" } else { "off" });
+    if focus == Some(1) {
+        lines.push(Line::from(vec![Span::styled(
+            case,
+            Style::default().fg(Color::Yellow).add_modifier(Modifier::REVERSED),
+        )]));
+    } else {
+        lines.push(Line::from(case));
+    }
+
+    let preserve = format!("Preserve case: {}", if state.preserve_case { "ON" } else { "off" });
+    if focus == Some(2) {
+        lines.push(Line::from(vec![Span::styled(
+            preserve,
+            Style::default().fg(Color::Yellow).add_modifier(Modifier::REVERSED),
+        )]));
+    } else {
+        lines.push(Line::from(preserve));
+    }
+
     // Prompt line (search)
     lines.push(Line::from(format!("{SEARCH_PROMPT_PREFIX}{}_", state.query)));
     // Actions line: Replace and Replace all on same line
@@ -630,15 +800,12 @@ pub fn build_search_lines(state: &SearchState) -> Vec<Line<'static>> {
     if state.query.trim().is_empty() {
         return lines;
     }
-    
+
     if state.results.is_empty() {
-        lines.push(Line::from(format!(
-            "No results for '{}'.",
-            state.query.trim()
-        )));
+        lines.push(Line::from(format!("No results for '{}'.", state.query.trim())));
         return lines;
     }
-    
+
     lines.push(Line::from(format!("{} results", state.results.len())));
     for (index, result) in state.results.iter().enumerate() {
         let marker = if index == state.selected { ">" } else { " " };
