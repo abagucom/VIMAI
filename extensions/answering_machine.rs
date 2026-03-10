@@ -29,7 +29,6 @@ const ANSWERING_MACHINE_COMMAND_PREFIX: &str = "answering ";
 const ANSWERING_MACHINE_STATUS_LABEL: &str = "status: ";
 const ANSWERING_MACHINE_STATUS_ONLINE: &str = "online";
 const ANSWERING_MACHINE_STATUS_OFFLINE: &str = "offline";
-const ANSWERING_MACHINE_TIMEOUT_MS: u64 = 100;
 
 pub struct AnsweringMachineSidebar {
     status: String,
