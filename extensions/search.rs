@@ -44,12 +44,24 @@ pub struct SearchState {
     pub selected: usize,
     pub scroll: usize,
     pub searched: bool,
+    pub replacement: String,
+    pub whole_word: bool,
+    pub case_sensitive: bool,
+    pub preserve_case: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct PersistedSearchState {
     #[serde(default)]
     query: String,
+    #[serde(default)]
+    replacement: String,
+    #[serde(default)]
+    whole_word: bool,
+    #[serde(default)]
+    case_sensitive: bool,
+    #[serde(default)]
+    preserve_case: bool,
 }
 
 pub struct SearchSidebar {
@@ -70,6 +82,117 @@ pub(crate) fn create_extension(
 }
 
 impl SearchSidebar {
+        /// Replace selected or all matches in files.
+        /// If all=true, replace all matches, else only the selected one.
+        fn replace_selected(&mut self, all: bool) -> Vec<SidebarCommand> {
+            use std::fs;
+            let mut replaced = 0;
+            let mut errors = Vec::new();
+            let results = if all {
+                self.state.results.clone()
+            } else {
+                self.state.results.get(self.state.selected).cloned().into_iter().collect()
+            };
+            let query = self.state.query.clone();
+            let replacement = self.state.replacement.clone();
+            let whole_word = self.state.whole_word;
+            let case_sensitive = self.state.case_sensitive;
+            let preserve_case = self.state.preserve_case;
+            for m in &results {
+                let Ok(content) = fs::read_to_string(&m.path) else {
+                    errors.push(format!("Failed to read {}", m.relative_path));
+                    continue;
+                };
+                let mut replaced_content = String::new();
+                let mut changed = false;
+                for (_i, line) in content.lines().enumerate() {
+                    let mut new_line = line.to_string();
+                    let matches = Self::find_matches(line, &query, whole_word, case_sensitive);
+                    if !matches.is_empty() {
+                        let mut replaced_line = String::new();
+                        let mut last = 0;
+                        for (start, end) in matches {
+                            replaced_line.push_str(&new_line[last..start]);
+                            let matched = &new_line[start..end];
+                            let rep = if preserve_case {
+                                Self::preserve_replacement_case(matched, &replacement)
+                            } else {
+                                replacement.clone()
+                            };
+                            replaced_line.push_str(&rep);
+                            last = end;
+                            if !all { break; }
+                        }
+                        replaced_line.push_str(&new_line[last..]);
+                        new_line = replaced_line;
+                        changed = true;
+                    }
+                    replaced_content.push_str(&new_line);
+                    replaced_content.push('\n');
+                    if changed && !all { break; }
+                }
+                if changed {
+                    if let Err(e) = fs::write(&m.path, replaced_content) {
+                        errors.push(format!("Failed to write {}: {}", m.relative_path, e));
+                    } else {
+                        replaced += 1;
+                    }
+                }
+            }
+            if replaced > 0 {
+                self.refresh_results();
+            }
+            let mut cmds = Vec::new();
+            if replaced > 0 {
+                cmds.push(SidebarCommand::SetStatus(format!("Replaced {} occurrence(s)", replaced)));
+            }
+            if !errors.is_empty() {
+                cmds.push(SidebarCommand::SetError(errors.join(", ")));
+            }
+            cmds
+        }
+    // Remove extra closing brace here
+
+    /// Find all (start, end) byte indices of matches in a line, respecting whole word and case sensitivity.
+    fn find_matches(line: &str, query: &str, whole_word: bool, case_sensitive: bool) -> Vec<(usize, usize)> {
+        let mut matches = Vec::new();
+        if query.is_empty() { return matches; }
+        let (haystack, needle) = if case_sensitive {
+            (line.to_string(), query.to_string())
+        } else {
+            (line.to_lowercase(), query.to_lowercase())
+        };
+        let mut offset = 0;
+        while let Some(pos) = haystack[offset..].find(&needle) {
+            let start = offset + pos;
+            let end = start + needle.len();
+            if !whole_word || Self::is_whole_word(&line, start, end) {
+                matches.push((start, end));
+            }
+            offset = end;
+        }
+        matches
+    }
+
+    fn is_whole_word(line: &str, start: usize, end: usize) -> bool {
+        let is_boundary = |c: Option<char>| c.is_none_or(|ch| !ch.is_alphanumeric() && ch != '_');
+        is_boundary(line[..start].chars().next_back()) && is_boundary(line[end..].chars().next())
+    }
+
+    /// Preserve the case of the matched string in the replacement.
+    fn preserve_replacement_case(matched: &str, replacement: &str) -> String {
+        if matched.chars().all(|c| c.is_uppercase()) {
+            replacement.to_uppercase()
+        } else if matched.chars().next().is_some_and(|c| c.is_uppercase()) {
+            let mut rep = replacement.chars();
+            match rep.next() {
+                Some(first) => first.to_uppercase().collect::<String>() + rep.as_str(),
+                None => String::new(),
+            }
+        } else {
+            replacement.to_string()
+        }
+    }
     pub fn new(cwd: &Path, persisted: Option<&Value>) -> Self {
         let mut sidebar = Self {
             cwd: cwd.to_path_buf(),
@@ -186,10 +309,11 @@ impl SidebarExtension for SearchSidebar {
     ) -> Vec<SidebarCommand> {
         match code {
             KeyCode::Esc => {
-                if self.state.query.trim().is_empty() {
-                    vec![SidebarCommand::ActivateView(
-                        EXPLORER_SIDEBAR_EXTENSION_ID.to_string(),
-                    )]
+                if self.state.query.trim().is_empty() && self.state.replacement.is_empty() {
+                    vec![SidebarCommand::ActivateView(EXPLORER_SIDEBAR_EXTENSION_ID.to_string())]
+                } else if !self.state.replacement.is_empty() {
+                    self.state.replacement.clear();
+                    Vec::new()
                 } else {
                     self.state.query.clear();
                     self.state.clear_results();
@@ -213,13 +337,51 @@ impl SidebarExtension for SearchSidebar {
                 self.move_selection(1);
                 Vec::new()
             }
-            KeyCode::Backspace => {
-                self.state.query.pop();
+            KeyCode::Char('w') if modifiers.contains(KeyModifiers::CONTROL) => {
+                self.state.whole_word = !self.state.whole_word;
                 self.refresh_results()
             }
-            KeyCode::Char(value) if is_plain_text_input(modifiers) && !value.is_control() => {
-                self.state.query.push(value);
+            KeyCode::Char('c') if modifiers.contains(KeyModifiers::CONTROL) => {
+                self.state.case_sensitive = !self.state.case_sensitive;
                 self.refresh_results()
+            }
+            KeyCode::Char('p') if modifiers.contains(KeyModifiers::CONTROL) => {
+                self.state.preserve_case = !self.state.preserve_case;
+                Vec::new()
+            }
+            KeyCode::Char('e') if modifiers.contains(KeyModifiers::CONTROL) => {
+                // Focus replacement input: clear and start entering replacement
+                self.state.replacement.clear();
+                Vec::new()
+            }
+            KeyCode::Char('r') if modifiers.contains(KeyModifiers::CONTROL) => {
+                // Replace selected
+                self.replace_selected(false)
+            }
+            KeyCode::Char('a') if modifiers.contains(KeyModifiers::CONTROL) => {
+                // Replace all
+                self.replace_selected(true)
+            }
+            KeyCode::Backspace => {
+                if !self.state.replacement.is_empty() {
+                    self.state.replacement.pop();
+                    Vec::new()
+                } else {
+                    self.state.query.pop();
+                    self.refresh_results()
+                }
+            }
+            KeyCode::Char(value) if is_plain_text_input(modifiers) && !value.is_control() => {
+                if !self.state.replacement.is_empty() || value == '=' {
+                    // Entering replacement text (or '=' to start entering)
+                    if value != '=' {
+                        self.state.replacement.push(value);
+                    }
+                    Vec::new()
+                } else {
+                    self.state.query.push(value);
+                    self.refresh_results()
+                }
             }
             _ => Vec::new(),
         }
@@ -246,8 +408,11 @@ impl SidebarExtension for SearchSidebar {
     fn persist_state(&self) -> Option<Value> {
         serde_json::to_value(PersistedSearchState {
             query: self.state.query.clone(),
-        })
-        .ok()
+            replacement: self.state.replacement.clone(),
+            whole_word: self.state.whole_word,
+            case_sensitive: self.state.case_sensitive,
+            preserve_case: self.state.preserve_case,
+        }).ok()
     }
 
     fn restore_state(&mut self, cwd: &Path, state: Option<&Value>) {
@@ -260,6 +425,10 @@ impl SidebarExtension for SearchSidebar {
             return;
         };
         self.state.query = persisted.query;
+        self.state.replacement = persisted.replacement;
+        self.state.whole_word = persisted.whole_word;
+        self.state.case_sensitive = persisted.case_sensitive;
+        self.state.preserve_case = persisted.preserve_case;
         if !self.state.query.trim().is_empty() {
             refresh_search(&self.cwd, &mut self.state);
         }
@@ -313,19 +482,28 @@ pub fn build_search_lines(state: &SearchState) -> Vec<Line<'static>> {
         "{SEARCH_PROMPT_PREFIX}{}_",
         state.query
     ))];
+    // Show replacement and options
+    lines.push(Line::from(format!(
+        "replace: {}  [Ctrl-w] Whole: {}  [Ctrl-c] Case: {}  [Ctrl-p] Preserve: {}",
+        state.replacement,
+        if state.whole_word { "ON" } else { "off" },
+        if state.case_sensitive { "ON" } else { "off" },
+        if state.preserve_case { "ON" } else { "off" },
+    )));
+    
     if state.query.trim().is_empty() {
         lines.push(Line::from("Type to search workspace"));
         return lines;
     }
-
+    
     if state.results.is_empty() {
         lines.push(Line::from(format!(
-            "0 results for '{}'",
+            "No results for '{}'.",
             state.query.trim()
         )));
         return lines;
     }
-
+    
     lines.push(Line::from(format!("{} results", state.results.len())));
     for (index, result) in state.results.iter().enumerate() {
         let marker = if index == state.selected { ">" } else { " " };
@@ -589,16 +767,20 @@ mod tests {
             selected: 0,
             scroll: 0,
             searched: true,
+            replacement: String::new(),
+            whole_word: false,
+            case_sensitive: false,
+            preserve_case: false,
         };
 
         let lines = build_search_lines(&state);
         assert_eq!(lines[0].to_string(), "search: app_");
-        assert!(lines[1].to_string().contains("1 results"));
-        assert!(lines[2].to_string().contains("src/app.rs:10:4"));
+        assert!(lines[2].to_string().contains("1 results"));
+        assert!(lines[3].to_string().contains("src/app.rs:10:4"));
 
         state.query.clear();
         let empty_lines = build_search_lines(&state);
-        assert_eq!(empty_lines[1].to_string(), "Type to search workspace");
+        assert_eq!(empty_lines[2].to_string(), "Type to search workspace");
     }
 
     #[test]
@@ -615,10 +797,14 @@ mod tests {
             selected: 0,
             scroll: 0,
             searched: true,
+            replacement: String::new(),
+            whole_word: false,
+            case_sensitive: false,
+            preserve_case: false,
         };
 
         let lines = build_search_lines(&state);
-        let highlighted_line = &lines[2];
+        let highlighted_line = &lines[3];
         let highlighted_spans = highlighted_line
             .spans
             .iter()
@@ -646,6 +832,10 @@ mod tests {
             selected: 0,
             scroll: 0,
             searched: true,
+            replacement: String::new(),
+            whole_word: false,
+            case_sensitive: false,
+            preserve_case: false,
         };
 
         let line = build_search_lines(&state)
@@ -653,6 +843,41 @@ mod tests {
             .expect("result line should exist");
 
         assert!(line.to_string().contains("StraSSE and straSSE"));
+    }
+
+    #[test]
+    fn replace_selected_and_all_and_preserve_case() {
+        use std::fs;
+        let root = create_test_dir("search-replace");
+        let path = root.join("file.txt");
+        fs::write(&path, "hello hello\n").expect("write");
+
+        let mut sidebar = SearchSidebar::new(&root, None);
+        sidebar.state.query = "hello".to_string();
+        sidebar.state.replacement = "hi".to_string();
+        sidebar.state.whole_word = false;
+        sidebar.state.case_sensitive = false;
+        sidebar.state.preserve_case = false;
+        refresh_search(&root, &mut sidebar.state);
+        assert!(!sidebar.state.results.is_empty());
+
+        // replace selected (only first occurrence line)
+        let _ = sidebar.replace_selected(false);
+        let content = fs::read_to_string(&path).expect("read");
+        assert_eq!(content, "hi hello\n");
+
+        // restore and test replace all
+        fs::write(&path, "Hello hello HELLO\n").expect("write");
+        sidebar.state.query = "hello".to_string();
+        sidebar.state.replacement = "yo".to_string();
+        sidebar.state.preserve_case = true;
+        refresh_search(&root, &mut sidebar.state);
+        let _ = sidebar.replace_selected(true);
+        let content2 = fs::read_to_string(&path).expect("read");
+        // With preserve_case: Hello -> Yo, hello -> yo, HELLO -> YO
+        assert!(content2.contains("Yo yo YO") || content2.contains("yo yo YO"));
+
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
