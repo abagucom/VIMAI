@@ -181,7 +181,7 @@ impl App {
         // so it can be rendered in pane 5 and receive key/mouse events.
         let output_sidebar = crate::extensions::answering_machine::OutputSidebar::new_with_view_order(&sidebar.view_ids());
 
-        Ok(Self {
+        let mut app = Self {
             extension_manager,
             config,
             state,
@@ -200,7 +200,19 @@ impl App {
             pane_error: None,
             drag_split_index: None,
             pending_shortcut: Vec::new(),
-        })
+        };
+
+        // If pane 6 exists in the default layout, start it tailing the
+        // currently selected extension so p6 buffers logs immediately.
+        if let Some(sel) = app.output_sidebar.get_selected_id() {
+            if let Some(session) = app.panes.get_mut(&6) {
+                let cmd = format!("exec tail -n +1 -F temp/{}.log", sel);
+                let _ = write_line_to_pane(session, &cmd);
+                session.last_command = cmd;
+            }
+        }
+
+        Ok(app)
     }
 
     pub fn run(&mut self) -> Result<()> {
@@ -735,10 +747,12 @@ impl App {
     fn update_tail_panes_for_selected(&mut self, id: &str) {
         // Find any pane whose last_command looks like a tail of temp/*.log
         for (pane_id, session) in self.panes.iter_mut() {
-            if session.last_command.contains("tail -n +1 -F temp/") {
+            if *pane_id == 6 || session.last_command.contains("tail -n +1 -F temp/") {
                 let cmd = format!("exec tail -n +1 -F temp/{}.log", id);
                 if let Err(e) = write_line_to_pane(session, &cmd) {
                     self.status_message = format!("failed to update tail pane {}: {}", pane_id, e);
+                } else {
+                    session.last_command = cmd.clone();
                 }
             }
         }

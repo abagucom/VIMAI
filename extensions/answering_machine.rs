@@ -60,6 +60,10 @@ impl OutputSidebar {
         self.view_ids.get(self.selected).map(|s| s.as_str())
     }
 
+    pub fn get_selected_id(&self) -> Option<String> {
+        self.view_ids.get(self.selected).cloned()
+    }
+
     fn read_logs_for(&self, id: &str) -> Vec<String> {
         let path = std::path::Path::new("temp").join(format!("{}.log", id));
         if let Ok(content) = std::fs::read_to_string(&path) {
