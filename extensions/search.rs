@@ -183,26 +183,28 @@ impl SearchSidebar {
             if needle_chars.is_empty() {
                 return matches;
             }
-            let mut idx = 0usize;
-            while idx + needle_chars.len() <= preview_chars.len() {
-                let mut found = None;
-                for i in idx..=preview_chars.len().saturating_sub(needle_chars.len()) {
-                    if preview_chars[i..i + needle_chars.len()] == needle_chars[..] {
-                        found = Some(i);
-                        break;
+            if preview_chars.len() >= needle_chars.len() {
+                let mut idx = 0usize;
+                while idx + needle_chars.len() <= preview_chars.len() {
+                    let mut found = None;
+                    for i in idx..=preview_chars.len() - needle_chars.len() {
+                        if preview_chars[i..i + needle_chars.len()] == needle_chars[..] {
+                            found = Some(i);
+                            break;
+                        }
                     }
+                    let match_start = match found {
+                        Some(i) => i,
+                        None => break,
+                    };
+                    let match_end = match_start + needle_chars.len();
+                    let original_start = original_starts[match_start];
+                    let original_end = original_ends[match_end - 1];
+                    if !whole_word || Self::is_whole_word(&line, original_start, original_end) {
+                        matches.push((original_start, original_end));
+                    }
+                    idx = match_end;
                 }
-                let match_start = match found {
-                    Some(i) => i,
-                    None => break,
-                };
-                let match_end = match_start + needle_chars.len();
-                let original_start = original_starts[match_start];
-                let original_end = original_ends[match_end - 1];
-                if !whole_word || Self::is_whole_word(&line, original_start, original_end) {
-                    matches.push((original_start, original_end));
-                }
-                idx = match_end;
             }
         }
         matches
@@ -738,10 +740,12 @@ fn visit_file_with_options(
             let (preview_chars, original_starts, original_ends) = lowercase_char_mapping(line);
             let needle_chars: Vec<char> = needle.chars().collect();
             let mut found = None;
-            for i in 0..=preview_chars.len().saturating_sub(needle_chars.len()) {
-                if preview_chars[i..i + needle_chars.len()] == needle_chars[..] {
-                    found = Some(i);
-                    break;
+            if preview_chars.len() >= needle_chars.len() {
+                for i in 0..=preview_chars.len() - needle_chars.len() {
+                    if preview_chars[i..i + needle_chars.len()] == needle_chars[..] {
+                        found = Some(i);
+                        break;
+                    }
                 }
             }
             if let Some(idx) = found {
