@@ -55,11 +55,34 @@ impl AnsweringMachineSidebar {
     }
 
     fn refresh_status(&mut self) -> String {
-        self.status = if endpoint_is_online() {
-            ANSWERING_MACHINE_STATUS_ONLINE.to_string()
+        // If the endpoint is offline, try to start the bundled python server
+        // using the project-local launcher. This allows the app to auto-start
+        // the answering-machine without manual python commands.
+        if endpoint_is_online() {
+            self.status = ANSWERING_MACHINE_STATUS_ONLINE.to_string();
         } else {
-            ANSWERING_MACHINE_STATUS_OFFLINE.to_string()
-        };
+            // Attempt to start launcher (best-effort, ignore failures).
+            let launcher = std::path::Path::new("extensions/start_answering_machine.py");
+            if launcher.exists() {
+                let _ = std::process::Command::new(std::env::var("PYTHON" ).unwrap_or_else(|_| "python3".to_string()))
+                    .arg(launcher)
+                    .arg("--host")
+                    .arg(ANSWERING_MACHINE_HOST)
+                    .arg("--port")
+                    .arg(ANSWERING_MACHINE_PORT.to_string())
+                    .arg("--path")
+                    .arg(ANSWERING_MACHINE_PATH)
+                    .spawn();
+                // Give the process a short moment to bind the port.
+                std::thread::sleep(std::time::Duration::from_millis(150));
+            }
+
+            self.status = if endpoint_is_online() {
+                ANSWERING_MACHINE_STATUS_ONLINE.to_string()
+            } else {
+                ANSWERING_MACHINE_STATUS_OFFLINE.to_string()
+            };
+        }
 
         let prefix = if self.status == ANSWERING_MACHINE_STATUS_ONLINE {
             ANSWERING_MACHINE_ONLINE_PREFIX
