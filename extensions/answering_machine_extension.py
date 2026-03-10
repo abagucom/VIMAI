@@ -3,6 +3,7 @@ import json
 import signal
 import sys
 import threading
+import socket
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -94,8 +95,23 @@ def create_server(host: str, port: int, path: str) -> ThreadingHTTPServer:
 def main() -> int:
     args = parse_args()
     endpoint_path = normalized_path(args.path)
+    # Check whether something is already listening on the target host:port.
+    try:
+        with socket.create_connection((args.host, args.port), timeout=0.1):
+            notify_status(
+                f"answering-machine already listening on http://{args.host}:{args.port}{endpoint_path}"
+            )
+            return 0
+    except (ConnectionRefusedError, socket.timeout, OSError):
+        # No process is listening, continue to start our server.
+        pass
+
     threading.Thread(target=drain_stdin, daemon=True).start()
-    server = create_server(args.host, args.port, endpoint_path)
+    try:
+        server = create_server(args.host, args.port, endpoint_path)
+    except OSError as e:
+        notify_status(f"failed to bind {args.host}:{args.port} - {e}")
+        return 1
 
     def shutdown_server(*_args: object) -> None:
         server.shutdown()
