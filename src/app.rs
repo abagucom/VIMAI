@@ -338,6 +338,7 @@ impl App {
                 .handle_key(code, modifiers, &self.config.shortcuts);
             // translate SidebarCommand -> SidebarEffect and apply
             let mut effects = Vec::new();
+                let mut activate_views: Vec<String> = Vec::new();
             for cmd in commands {
                 match cmd {
                     crate::extensions::SidebarCommand::OpenFile { path, line_number } => {
@@ -354,13 +355,31 @@ impl App {
                     }
                     crate::extensions::SidebarCommand::ClearError => {
                         effects.push(crate::extensions::SidebarEffect::SetError(None));
-                    }
-                    crate::extensions::SidebarCommand::ActivateView(_) => {}
+                        }
+                        crate::extensions::SidebarCommand::ActivateView(id) => { activate_views.push(id); }
                 }
             }
             if !effects.is_empty() {
                 self.apply_sidebar_effects(effects);
             }
+                // If no tail pane exists yet, create one by splitting the
+                // Output pane vertically so users immediately get a
+                // buffered, full-log view (p6). Then update any tail panes
+                // to follow the selected id.
+                for id in activate_views {
+                    let mut has_tail = false;
+                    for session in self.panes.values() {
+                        if session.last_command.contains("tail -n +1 -F temp/") {
+                            has_tail = true;
+                            break;
+                        }
+                    }
+                    if !has_tail {
+                        // Split vertically to create a new pane for logs.
+                        self.split_focused(SplitDirection::Vertical);
+                    }
+                    self.update_tail_panes_for_selected(&id);
+                }
             return false;
         }
 
@@ -438,6 +457,7 @@ impl App {
                         if let Some(inner) = self.pane_inner_area(OUTPUT_PANE_ID) {
                             let commands = self.output_sidebar.handle_click(inner, mouse.column, mouse.row);
                             let mut effects = Vec::new();
+                            let mut activate_views: Vec<String> = Vec::new();
                             for cmd in commands {
                                 match cmd {
                                     crate::extensions::SidebarCommand::OpenFile { path, line_number } => {
@@ -455,11 +475,24 @@ impl App {
                                     crate::extensions::SidebarCommand::ClearError => {
                                         effects.push(crate::extensions::SidebarEffect::SetError(None));
                                     }
-                                    crate::extensions::SidebarCommand::ActivateView(_) => {}
+                                    crate::extensions::SidebarCommand::ActivateView(id) => { activate_views.push(id); }
                                 }
                             }
                             if !effects.is_empty() {
                                 self.apply_sidebar_effects(effects);
+                            }
+                            for id in activate_views {
+                                let mut has_tail = false;
+                                for session in self.panes.values() {
+                                    if session.last_command.contains("tail -n +1 -F temp/") {
+                                        has_tail = true;
+                                        break;
+                                    }
+                                }
+                                if !has_tail {
+                                    self.split_focused(SplitDirection::Vertical);
+                                }
+                                self.update_tail_panes_for_selected(&id);
                             }
                         }
                     }
@@ -693,6 +726,18 @@ impl App {
                     Some(message) => self.set_pane_error(SIDEBAR_PANE_ID, message),
                     None => self.clear_pane_error(),
                 },
+            }
+        }
+    }
+
+    fn update_tail_panes_for_selected(&mut self, id: &str) {
+        // Find any pane whose last_command looks like a tail of temp/*.log
+        for (pane_id, session) in self.panes.iter_mut() {
+            if session.last_command.contains("tail -n +1 -F temp/") {
+                let cmd = format!("exec tail -n +1 -F temp/{}.log", id);
+                if let Err(e) = write_line_to_pane(session, &cmd) {
+                    self.status_message = format!("failed to update tail pane {}: {}", pane_id, e);
+                }
             }
         }
     }
