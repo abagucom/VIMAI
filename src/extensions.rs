@@ -543,6 +543,15 @@ impl ExtensionManager {
         }
     }
 
+    /// Inject an extension event into the manager's event queue. Useful for
+    /// testing or synthetic events driven by the host application.
+    pub fn inject_event(&self, name: &str, message: ExtensionEventMessage) {
+        let _ = self.tx.send(ExtensionEvent {
+            name: name.to_string(),
+            message,
+        });
+    }
+
     pub fn start_extension(&mut self, name: &str, command_str: &str) -> anyhow::Result<()> {
         let parts: Vec<&str> = command_str.split_whitespace().collect();
         if parts.is_empty() {

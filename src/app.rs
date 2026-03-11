@@ -74,6 +74,7 @@ pub struct App {
     output_rx: Receiver<PaneOutput>,
     last_area: Rect,
     status_message: String,
+    last_test_tick: std::time::Instant,
     show_shortcuts_help: bool,
     sidebar: crate::extensions::SidebarHost,
     output_sidebar: crate::extensions::answering_machine::OutputSidebar,
@@ -195,6 +196,7 @@ impl App {
             output_rx,
             last_area: Rect::new(0, 0, 0, 0),
             status_message: String::new(),
+            last_test_tick: std::time::Instant::now(),
             show_shortcuts_help: false,
             sidebar,
             output_sidebar,
@@ -204,13 +206,17 @@ impl App {
             last_output_selected: None,
         };
 
-        // If pane 6 exists in the default layout, start it tailing the
-        // currently selected extension so p6 buffers logs immediately.
+        // If pane 6 exists in the default layout, initialize it as a
+        // buffered log pane so it shows the selected extension's logs
+        // immediately without spawning a `tail` child.
         if let Some(sel) = app.output_sidebar.get_selected_id() {
             if let Some(session) = app.panes.get_mut(&6) {
-                let cmd = format!("exec tail -n +1 -F temp/{}.log", sel);
-                let _ = write_line_to_pane(session, &cmd);
-                session.last_command = cmd;
+                session.last_command = format!("buffer-log:{}", sel);
+                // preload existing log lines
+                let path = std::path::Path::new("temp").join(format!("{}.log", sel));
+                if let Ok(content) = std::fs::read_to_string(&path) {
+                    session.lines = content.lines().map(|l| l.to_string()).collect();
+                }
             }
         }
 
@@ -265,6 +271,16 @@ impl App {
             terminal.draw(|frame| self.render(frame))?;
             if event::poll(Duration::from_millis(POLL_TIMEOUT_MS))? {
                 should_quit = self.handle_event(event::read()?);
+            }
+
+            // Periodically send a synthetic test stdout line for `aicoder`.
+            // This helps demonstrate streaming into the buffered pane (p6).
+            if self.last_test_tick.elapsed() >= Duration::from_secs(1) {
+                self.last_test_tick = std::time::Instant::now();
+                let ts = chrono::Utc::now().to_rfc3339();
+                let line = format!("test-ping {}", ts);
+                self.extension_manager
+                    .inject_event("aicoder", crate::extensions::ExtensionEventMessage::Stdout(line));
             }
         }
 
@@ -768,13 +784,14 @@ impl App {
 
         // Update any other panes that were tailing logs by sending an
         // exec tail command into their shells.
-        let cmd = format!("exec tail -n +1 -F temp/{}.log", id);
-        for (pane_id, session) in self.panes.iter_mut() {
-            if *pane_id != 6 && session.last_command.contains("tail -n +1 -F temp/") {
-                if let Err(e) = write_line_to_pane(session, &cmd) {
-                    self.status_message = format!("failed to update tail pane {}: {}", pane_id, e);
-                } else {
-                    session.last_command = cmd.clone();
+        for (_pane_id, session) in self.panes.iter_mut() {
+            if session.last_command.starts_with("buffer-log:") {
+                // switch buffer id and clear existing buffered lines
+                session.last_command = format!("buffer-log:{}", id);
+                session.lines.clear();
+                let path = std::path::Path::new("temp").join(format!("{}.log", id));
+                if let Ok(content) = std::fs::read_to_string(&path) {
+                    session.lines = content.lines().map(|l| l.to_string()).collect();
                 }
             }
         }
@@ -788,9 +805,13 @@ impl App {
             let _ = old.child.kill();
             let _ = old.child.wait();
         }
-        let startup = format!("bash -lc 'mkdir -p temp; touch temp/{id}.log; tail -n +1 -F temp/{id}.log'", id = id);
-        let mut session = create_pane_session(pane_id, &self.shell, &startup, &self.cwd, self.output_tx.clone())?;
-        session.last_command = startup.clone();
+        // Create a fresh buffered session rather than launching `tail`.
+        let mut session = create_pane_session(pane_id, &self.shell, "", &self.cwd, self.output_tx.clone())?;
+        session.last_command = format!("buffer-log:{}", id);
+        let path = std::path::Path::new("temp").join(format!("{}.log", id));
+        if let Ok(content) = std::fs::read_to_string(&path) {
+            session.lines = content.lines().map(|l| l.to_string()).collect();
+        }
         self.panes.insert(pane_id, session);
         Ok(())
     }
@@ -803,9 +824,17 @@ impl App {
             self.status_message = io::Error::from(io::ErrorKind::NotFound).to_string();
             return;
         }
-        let startup = format!("bash -lc 'mkdir -p temp; touch temp/{id}.log; tail -n +1 -F temp/{id}.log'", id = id);
-        match create_pane_session(new_pane_id, &self.shell, &startup, &self.cwd, self.output_tx.clone()) {
-            Ok(session) => {
+        // Instead of launching a `tail` child, create an empty shell session
+        // and mark it as a buffered log pane that will be updated from
+        // extension stdout/stderr events.
+        match create_pane_session(new_pane_id, &self.shell, "", &self.cwd, self.output_tx.clone()) {
+            Ok(mut session) => {
+                session.last_command = format!("buffer-log:{}", id);
+                // preload existing log lines
+                let path = std::path::Path::new("temp").join(format!("{}.log", id));
+                if let Ok(content) = std::fs::read_to_string(&path) {
+                    session.lines = content.lines().map(|l| l.to_string()).collect();
+                }
                 self.panes.insert(new_pane_id, session);
                 self.state.focused = new_pane_id;
                 crate::layout::activate_tab(&mut self.layout, self.state.focused);
@@ -984,13 +1013,17 @@ impl App {
                 },
                 crate::extensions::ExtensionEventMessage::Stdout(text)
                 | crate::extensions::ExtensionEventMessage::Stderr(text) => {
-                    // Append raw text lines to any pane session that is
-                    // tailing this extension's log. We detect tailing panes by
-                    // looking for the temp/<name>.log in their last_command.
-                    let needle = format!("temp/{}.log", event.name);
+                    // Append raw text lines to any buffered pane session that
+                    // is following this extension's logs. We support both
+                    // legacy `temp/<id>.log` last_command values and the new
+                    // `buffer-log:<id>` marker.
+                    let needle_path = format!("temp/{}.log", event.name);
+                    let needle_buffer = format!("buffer-log:{}", event.name);
                     for session in self.panes.values_mut() {
-                        if session.last_command.contains(&needle) {
-                            // treat as a single line; append and trim buffer
+                        if session.last_command.contains(&needle_path)
+                            || session.last_command == needle_buffer
+                            || session.last_command.starts_with(&format!("buffer-log:")) && session.last_command == needle_buffer
+                        {
                             session.lines.push_back(text.clone());
                             while session.lines.len() > MAX_BUFFER_LINES {
                                 session.lines.pop_front();
@@ -1132,15 +1165,36 @@ impl App {
                 .scroll((self.sidebar.active_scroll() as u16, 0));
             frame.render_widget(body, inner);
         } else {
-            let lines = session
-                .terminal
-                .screen()
-                .contents()
-                .lines()
-                .map(|line| line.to_string())
-                .collect::<Vec<String>>();
-            let body = Paragraph::new(lines.join("\n")).wrap(Wrap { trim: false });
-            frame.render_widget(body, inner);
+            if session.last_command.starts_with("buffer-log:") {
+                use ratatui::text::Span;
+                use ratatui::text::Line as RLine;
+                let lines: Vec<RLine> = session
+                    .lines
+                    .iter()
+                    .map(|l| {
+                        if l.starts_with("[stderr] ") {
+                            RLine::from(vec![Span::styled(
+                                l.trim_start_matches("[stderr] ").to_string(),
+                                Style::default().fg(Color::Red),
+                            )])
+                        } else {
+                            RLine::from(l.clone())
+                        }
+                    })
+                    .collect();
+                let body = Paragraph::new(lines).wrap(Wrap { trim: false });
+                frame.render_widget(body, inner);
+            } else {
+                let lines = session
+                    .terminal
+                    .screen()
+                    .contents()
+                    .lines()
+                    .map(|line| line.to_string())
+                    .collect::<Vec<String>>();
+                let body = Paragraph::new(lines.join("\n")).wrap(Wrap { trim: false });
+                frame.render_widget(body, inner);
+            }
         }
 
         if focused {
@@ -2074,6 +2128,7 @@ mod tests {
             output_rx,
             last_area: Rect::new(0, 0, 100, 40),
             status_message: String::new(),
+            last_test_tick: std::time::Instant::now(),
             show_shortcuts_help: false,
             sidebar: crate::extensions::SidebarHost::new(root, &persisted),
             output_sidebar: crate::extensions::answering_machine::OutputSidebar::new_with_view_order(&crate::extensions::SidebarHost::new(root, &persisted).view_ids()),
