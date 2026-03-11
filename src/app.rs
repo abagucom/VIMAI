@@ -1115,7 +1115,7 @@ impl App {
                     Style::default().fg(Color::Gray)
                 };
 
-                let pane_title = format!("[ T{} ] Output", pane_id);
+                let pane_title = format!("[ W{} ] Output", pane_id);
                 let block = Block::default()
                     .title(pane_title)
                     .borders(Borders::ALL)
@@ -1152,7 +1152,7 @@ impl App {
             Style::default().fg(Color::Gray)
         };
 
-        let mut pane_title = String::new();
+        let mut pane_title = format!("[ W{} ] ", pane_id);
         if let Some(tab_group) = crate::layout::get_tab_group(&self.layout, pane_id) {
             for &t_id in tab_group {
                 let is_active = t_id == pane_id;
@@ -1328,8 +1328,8 @@ impl App {
             &shortcuts.help,
             &shortcuts.quit
         );
-        let text = format!(
-            "{} | sidebar:{} | focused:P{} {} | {}",
+            let text = format!(
+            "{} | sidebar:{} | focused:W{} {} | {}",
             controls,
             self.sidebar.active_label(),
             self.state.focused,
