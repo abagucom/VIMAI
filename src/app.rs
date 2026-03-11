@@ -105,6 +105,7 @@ struct PaneSession {
     partial_line: String,
     last_command: String,
     input_buffer: String,
+    scroll: usize,
 }
 
 impl App {
@@ -216,6 +217,7 @@ impl App {
                 let path = std::path::Path::new("temp").join(format!("{}.log", sel));
                 if let Ok(content) = std::fs::read_to_string(&path) {
                     session.lines = content.lines().map(|l| l.to_string()).collect();
+                    session.scroll = 0;
                 }
             }
         }
@@ -439,6 +441,35 @@ impl App {
         let Some(session) = self.panes.get_mut(&self.state.focused) else {
             return false;
         };
+
+        // If this pane is a buffered log pane, handle simple scrolling
+        // keys locally (Up/Down arrows and j/k) instead of forwarding
+        // them to the pty.
+        if session.last_command.starts_with("buffer-log:") {
+            match code {
+                KeyCode::Up => {
+                    session.scroll = session.scroll.saturating_add(1);
+                    return true;
+                }
+                KeyCode::Down => {
+                    if session.scroll > 0 {
+                        session.scroll = session.scroll.saturating_sub(1);
+                    }
+                    return true;
+                }
+                KeyCode::Char('k') => {
+                    session.scroll = session.scroll.saturating_add(1);
+                    return true;
+                }
+                KeyCode::Char('j') => {
+                    if session.scroll > 0 {
+                        session.scroll = session.scroll.saturating_sub(1);
+                    }
+                    return true;
+                }
+                _ => {}
+            }
+        }
 
         match code {
             KeyCode::Char(c) if is_plain_text_input(modifiers) => {
@@ -789,6 +820,7 @@ impl App {
                 // switch buffer id and clear existing buffered lines
                 session.last_command = format!("buffer-log:{}", id);
                 session.lines.clear();
+                session.scroll = 0;
                 let path = std::path::Path::new("temp").join(format!("{}.log", id));
                 if let Ok(content) = std::fs::read_to_string(&path) {
                     session.lines = content.lines().map(|l| l.to_string()).collect();
@@ -811,6 +843,7 @@ impl App {
         let path = std::path::Path::new("temp").join(format!("{}.log", id));
         if let Ok(content) = std::fs::read_to_string(&path) {
             session.lines = content.lines().map(|l| l.to_string()).collect();
+            session.scroll = 0;
         }
         self.panes.insert(pane_id, session);
         Ok(())
@@ -834,6 +867,7 @@ impl App {
                 let path = std::path::Path::new("temp").join(format!("{}.log", id));
                 if let Ok(content) = std::fs::read_to_string(&path) {
                     session.lines = content.lines().map(|l| l.to_string()).collect();
+                    session.scroll = 0;
                 }
                 self.panes.insert(new_pane_id, session);
                 self.state.focused = new_pane_id;
@@ -1165,12 +1199,23 @@ impl App {
                 .scroll((self.sidebar.active_scroll() as u16, 0));
             frame.render_widget(body, inner);
         } else {
-            if session.last_command.starts_with("buffer-log:") {
+                if session.last_command.starts_with("buffer-log:") {
                 use ratatui::text::Span;
                 use ratatui::text::Line as RLine;
-                let lines: Vec<RLine> = session
-                    .lines
-                    .iter()
+                // Compute visible slice based on inner height and scroll.
+                let total = session.lines.len();
+                let height = inner.height.saturating_sub(0) as usize;
+                let visible = height.max(1);
+                let start_idx = if total <= visible {
+                    0usize
+                } else {
+                    let max_scroll = total.saturating_sub(visible);
+                    let scroll = session.scroll.min(max_scroll);
+                    total.saturating_sub(visible).saturating_sub(scroll)
+                };
+                let end_idx = (start_idx + visible).min(total);
+                let lines_iter = session.lines.iter().skip(start_idx).take(end_idx - start_idx);
+                let lines: Vec<RLine> = lines_iter
                     .map(|l| {
                         if l.starts_with("[stderr] ") {
                             RLine::from(vec![Span::styled(
@@ -1975,6 +2020,7 @@ fn create_pane_session(
         partial_line: String::new(),
         last_command: startup_command.to_string(),
         input_buffer: String::new(),
+        scroll: 0,
     })
 }
 

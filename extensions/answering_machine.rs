@@ -409,6 +409,7 @@ fn start_inproc_answering_machine() -> bool {
     // the listener was started by this process.
     match TcpListener::bind((ANSWERING_MACHINE_HOST, ANSWERING_MACHINE_PORT)) {
         Ok(listener) => {
+            // Spawn server thread to handle incoming connections.
             thread::spawn(move || {
                 for stream in listener.incoming() {
                     if let Ok(mut s) = stream {
@@ -416,10 +417,27 @@ fn start_inproc_answering_machine() -> bool {
                     }
                 }
             });
-            // Give the background thread a short moment to start and register
-            // the listening socket with the kernel so tests that attempt to
-            // connect immediately won't see a transient connection-refused.
-            std::thread::sleep(Duration::from_millis(100));
+
+            // Instead of a fixed sleep, poll for readiness by attempting a
+            // short connect to the bound address. This avoids transient
+            // races on CI where a tiny delay can cause a connect to fail.
+            let addr = format!("{}:{}", ANSWERING_MACHINE_HOST, ANSWERING_MACHINE_PORT);
+            let start = std::time::Instant::now();
+            let timeout = Duration::from_millis(500);
+            while start.elapsed() < timeout {
+                if let Ok(mut addrs) = (ANSWERING_MACHINE_HOST, ANSWERING_MACHINE_PORT).to_socket_addrs() {
+                    if let Some(a) = addrs.next() {
+                        if std::net::TcpStream::connect_timeout(&a, Duration::from_millis(100)).is_ok() {
+                            return true;
+                        }
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+
+            // Best-effort: return true because we successfully bound the
+            // listener even if quick connect attempts didn't succeed.
+            log_event(&format!("inproc answering-machine bound at {} (post-wait)", addr));
             true
         }
         Err(_) => false,
