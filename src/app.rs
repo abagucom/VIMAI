@@ -1107,25 +1107,50 @@ impl App {
 
         for (pane_id, rect) in rects {
             if pane_id == OUTPUT_PANE_ID {
-                // Render native Output view
-                let focused = pane_id == self.state.focused;
-                let border_style = if focused {
-                    Style::default().fg(Color::Cyan)
-                } else {
-                    Style::default().fg(Color::Gray)
-                };
+                // Render native Output view (include tab labels like other panes)
+                    let focused = pane_id == self.state.focused;
+                    let border_style = if focused {
+                        Style::default().fg(Color::Cyan)
+                    } else {
+                        Style::default().fg(Color::Gray)
+                    };
 
-                let pane_title = format!("[ W{} ] Output", pane_id);
-                let block = Block::default()
-                    .title(pane_title)
-                    .borders(Borders::ALL)
-                    .border_style(border_style);
-                let inner = block.inner(rect);
-                frame.render_widget(block, rect);
+                    // Build pane title with per-window tab numbering
+                    let mut pane_title = format!("[ W{} ] ", pane_id);
+                    if let Some(tab_group) = crate::layout::get_tab_group(&self.layout, pane_id) {
+                        for (i, &t_id) in tab_group.iter().enumerate() {
+                            let display_index = i + 1;
+                            let is_active = t_id == pane_id;
+                            let active_marker = if is_active { "*" } else { "" };
+                            let preview_source = if self.is_nav_panel_mode(t_id) {
+                                self.sidebar.nav_command_label()
+                            } else if t_id == SIDEBAR_PANE_ID {
+                                self.sidebar.active_command_label()
+                            } else if let Some(s) = self.panes.get(&t_id) {
+                                s.last_command.clone()
+                            } else {
+                                "idle".to_string()
+                            };
+                            pane_title.push_str(&format!(
+                                "[ T{}{}{} ] ",
+                                display_index,
+                                active_marker,
+                                command_preview(&preview_source)
+                            ));
+                        }
+                    }
+                    let pane_title = format!("{} | cmd:Output", pane_title.trim_end());
 
-                let body = Paragraph::new(self.output_sidebar.render_lines()).wrap(Wrap { trim: false });
-                frame.render_widget(body, inner);
-                continue;
+                    let block = Block::default()
+                        .title(pane_title)
+                        .borders(Borders::ALL)
+                        .border_style(border_style);
+                    let inner = block.inner(rect);
+                    frame.render_widget(block, rect);
+
+                    let body = Paragraph::new(self.output_sidebar.render_lines()).wrap(Wrap { trim: false });
+                    frame.render_widget(body, inner);
+                    continue;
             }
 
             if let Some(session) = self.panes.get(&pane_id) {
