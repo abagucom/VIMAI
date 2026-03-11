@@ -70,6 +70,10 @@ impl OutputSidebar {
         self.scroll = v;
     }
 
+    pub fn view_count(&self) -> usize {
+        self.view_ids.len()
+    }
+
     fn selected_id(&self) -> Option<&str> {
         self.view_ids.get(self.selected).map(|s| s.as_str())
     }

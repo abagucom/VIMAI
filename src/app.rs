@@ -1153,11 +1153,20 @@ impl App {
                     let total = all_lines.len();
                     let height = inner.height.saturating_sub(0) as usize;
                     let visible = height.max(1);
-                    // Ensure scroll makes `selected` visible
-                    if self.output_sidebar.selected_index() < self.output_sidebar.scroll() {
-                        self.output_sidebar.set_scroll(self.output_sidebar.selected_index());
-                    } else if self.output_sidebar.selected_index() >= self.output_sidebar.scroll() + visible {
-                        self.output_sidebar.set_scroll(self.output_sidebar.selected_index().saturating_sub(visible - 1));
+                    // Ensure scroll makes `selected` visible. `render_lines()` adds
+                    // two header lines before the view entries, so map the selected
+                    // view index to the corresponding line index.
+                    let header_lines = 2usize;
+                    let selected_line = if self.output_sidebar.view_count() == 0 {
+                        0usize
+                    } else {
+                        header_lines + self.output_sidebar.selected_index()
+                    };
+                    if selected_line < self.output_sidebar.scroll() {
+                        self.output_sidebar.set_scroll(selected_line);
+                    } else if selected_line >= self.output_sidebar.scroll() + visible {
+                        self.output_sidebar
+                            .set_scroll(selected_line.saturating_sub(visible - 1));
                     }
                     // Clamp scroll to valid range
                     if total <= visible {
