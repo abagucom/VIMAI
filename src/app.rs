@@ -1154,7 +1154,8 @@ impl App {
 
         let mut pane_title = format!("[ W{} ] ", pane_id);
         if let Some(tab_group) = crate::layout::get_tab_group(&self.layout, pane_id) {
-            for &t_id in tab_group {
+            for (i, &t_id) in tab_group.iter().enumerate() {
+                let display_index = i + 1; // per-window tab numbering starts at 1
                 let is_active = t_id == pane_id;
                 let active_marker = if is_active { "*" } else { "" };
                 let preview_source = if self.is_nav_panel_mode(t_id) {
@@ -1168,7 +1169,7 @@ impl App {
                 };
                 pane_title.push_str(&format!(
                     "[ T{}{}{} ] ",
-                    t_id,
+                    display_index,
                     active_marker,
                     command_preview(&preview_source)
                 ));

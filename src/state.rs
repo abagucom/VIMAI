@@ -8,6 +8,8 @@ pub const STATUS_HEIGHT: u16 = 1;
 pub const STATE_FILE_NAME: &str = ".vimai-state.json";
 
 pub type PaneId = u32;
+// Backwards-compatible alias while we transition internal names from "pane" -> "window".
+pub type WindowId = PaneId;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PersistedState {
