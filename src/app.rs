@@ -1177,7 +1177,46 @@ impl App {
             Style::default().fg(Color::Gray)
         };
 
-        let mut pane_title = format!("[ W{} ] ", pane_id);
+        // Determine a representative window id for this pane so related tabs
+        // displayed side-by-side can share the same window label (e.g., W5).
+        fn contains(node: &LayoutNode, target: PaneId) -> bool {
+            match node {
+                LayoutNode::TabGroup { panes, .. } => panes.contains(&target),
+                LayoutNode::Split { first, second, .. } => {
+                    contains(first, target) || contains(second, target)
+                }
+            }
+        }
+
+        fn representative(node: &LayoutNode, target: PaneId) -> Option<PaneId> {
+            match node {
+                LayoutNode::TabGroup { panes, .. } => {
+                    if panes.contains(&target) {
+                        Some(panes[0])
+                    } else {
+                        None
+                    }
+                }
+                LayoutNode::Split { first, second, .. } => {
+                    let in_first = contains(first, target);
+                    let in_second = contains(second, target);
+                    if in_first && in_second {
+                        let mut ids = Vec::new();
+                        crate::layout::collect_leaf_ids(node, &mut ids);
+                        ids.into_iter().next()
+                    } else if in_first {
+                        representative(first, target)
+                    } else if in_second {
+                        representative(second, target)
+                    } else {
+                        None
+                    }
+                }
+            }
+        }
+
+        let window_rep = representative(&self.layout, pane_id).unwrap_or(pane_id);
+        let mut pane_title = format!("[ W{} ] ", window_rep);
         if let Some(tab_group) = crate::layout::get_tab_group(&self.layout, pane_id) {
             for (i, &t_id) in tab_group.iter().enumerate() {
                 let display_index = i + 1; // per-window tab numbering starts at 1
@@ -1586,8 +1625,9 @@ fn default_layout_tree() -> LayoutNode {
                     panes: vec![4],
                 }),
                 second: Box::new(LayoutNode::Split {
-                    direction: SplitDirection::Vertical,
-                    ratio: 0.5,
+                    // Display both output tabs side-by-side within a single logical window
+                    direction: SplitDirection::Horizontal,
+                    ratio: 1.0 / 3.0,
                     first: Box::new(LayoutNode::TabGroup {
                         active: 0,
                         panes: vec![OUTPUT_PANE_ID],

@@ -423,11 +423,12 @@ fn start_inproc_answering_machine() -> bool {
             // races on CI where a tiny delay can cause a connect to fail.
             let addr = format!("{}:{}", ANSWERING_MACHINE_HOST, ANSWERING_MACHINE_PORT);
             let start = std::time::Instant::now();
-            let timeout = Duration::from_millis(500);
+            // Increase polling timeout to be robust on slower CI or loaded machines.
+            let timeout = Duration::from_millis(1500);
             while start.elapsed() < timeout {
                 if let Ok(mut addrs) = (ANSWERING_MACHINE_HOST, ANSWERING_MACHINE_PORT).to_socket_addrs() {
                     if let Some(a) = addrs.next() {
-                        if std::net::TcpStream::connect_timeout(&a, Duration::from_millis(100)).is_ok() {
+                        if std::net::TcpStream::connect_timeout(&a, Duration::from_millis(200)).is_ok() {
                             return true;
                         }
                     }

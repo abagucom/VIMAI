@@ -151,7 +151,7 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 
 - Terminal UI with a bottom status bar and fully dynamic visible panes
 - Default startup layout: left 1/3, right side split top 2/3 + bottom 1/3
- - Default Output area: two related views shown side-by-side by default (window `W5` and buffered log `W6`).
+ - Default Output area: single logical window `W5` containing two visible tabs side-by-side: `T1` (primary Output, left, 1/3 width) and `T2` (buffered log, right, 2/3 width).
 - Sidebar extensions: explorer, search, git, answering, and aicoder
 - If persisted layout is missing explorer window `W1`, startup self-heals to default layout so `W1 tree` is visible.
 - Unlimited visible panes via recursive splitting (no fixed pane count)
@@ -189,9 +189,8 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 	- clone and clone-recursive prompts accept `<repo-url> [directory]`
 	- commit opens an inline commit-message prompt before running `git commit -m`
 	- fetch, pull, push, stage-all, unstage-all, and refresh are available from the sidebar
-- Window title format: `W<id> <cmd-prefix> | cmd:<last-command>`
-	- Tab labels in pane headers use a `T` prefix (for tab previews, e.g. `T5`) while window identifiers in status and commands use `W` (e.g. `W5`).
-	- Tab labels in pane headers use a `T` prefix (for tab previews, e.g. `T5`) while pane identifiers in status and commands use `P` (e.g. `P5`).
+ - Window title format: `W<id> <cmd-prefix> | cmd:<last-command>`
+ - 	- Tab labels in pane headers use a `T` prefix (for tab previews, e.g. `T2`) while window identifiers in status and commands use `W` (e.g. `W5`).
 - Layout tree, focused pane, and explorer root persist between runs in `.vimai-state.json` when `state.load_state_file = true`
 - Tree pane behavior (when left pane command is `tree`):
 - aicoder sidebar behavior:
