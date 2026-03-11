@@ -943,43 +943,61 @@ impl App {
     fn process_extension_events(&mut self) {
         while let Ok(event) = self.extension_manager.rx.try_recv() {
             match event.message {
-                crate::rpc::RpcMessage::Request(req) => {
-                    self.status_message = format!("Ext Req {}: {}", event.name, req.method);
-                }
-                crate::rpc::RpcMessage::Notification(notif) => {
-                    if notif.method == "vimai.pane.write" {
-                        if let Some(params) = notif.params {
-                            if let (Some(pane_id), Some(text)) = (
-                                params.get("pane_id").and_then(|v| v.as_u64()),
-                                params.get("text").and_then(|v| v.as_str()),
-                            ) {
-                                if let Some(session) = self.panes.get_mut(&(pane_id as u32)) {
-                                    let _ = write_line_to_pane(session, text);
+                crate::extensions::ExtensionEventMessage::Rpc(msg) => match msg {
+                    crate::rpc::RpcMessage::Request(req) => {
+                        self.status_message = format!("Ext Req {}: {}", event.name, req.method);
+                    }
+                    crate::rpc::RpcMessage::Notification(notif) => {
+                        if notif.method == "vimai.pane.write" {
+                            if let Some(params) = notif.params {
+                                if let (Some(pane_id), Some(text)) = (
+                                    params.get("pane_id").and_then(|v| v.as_u64()),
+                                    params.get("text").and_then(|v| v.as_str()),
+                                ) {
+                                    if let Some(session) = self.panes.get_mut(&(pane_id as u32)) {
+                                        let _ = write_line_to_pane(session, text);
+                                    }
+                                }
+                            }
+                        } else if notif.method == "vimai.pane.split" {
+                            if let Some(params) = notif.params {
+                                if let Some(direction) =
+                                    params.get("direction").and_then(|v| v.as_str())
+                                {
+                                    let dir = if direction == "horizontal" {
+                                        crate::layout::SplitDirection::Horizontal
+                                    } else {
+                                        crate::layout::SplitDirection::Vertical
+                                    };
+                                    self.split_focused(dir);
+                                }
+                            }
+                        } else if notif.method == "vimai.show_status_message" {
+                            if let Some(params) = notif.params {
+                                if let Some(msg) = params.get("message").and_then(|v| v.as_str()) {
+                                    self.status_message = msg.to_string();
                                 }
                             }
                         }
-                    } else if notif.method == "vimai.pane.split" {
-                        if let Some(params) = notif.params {
-                            if let Some(direction) =
-                                params.get("direction").and_then(|v| v.as_str())
-                            {
-                                let dir = if direction == "horizontal" {
-                                    crate::layout::SplitDirection::Horizontal
-                                } else {
-                                    crate::layout::SplitDirection::Vertical
-                                };
-                                self.split_focused(dir);
-                            }
-                        }
-                    } else if notif.method == "vimai.show_status_message" {
-                        if let Some(params) = notif.params {
-                            if let Some(msg) = params.get("message").and_then(|v| v.as_str()) {
-                                self.status_message = msg.to_string();
+                    }
+                    _ => {}
+                },
+                crate::extensions::ExtensionEventMessage::Stdout(text)
+                | crate::extensions::ExtensionEventMessage::Stderr(text) => {
+                    // Append raw text lines to any pane session that is
+                    // tailing this extension's log. We detect tailing panes by
+                    // looking for the temp/<name>.log in their last_command.
+                    let needle = format!("temp/{}.log", event.name);
+                    for session in self.panes.values_mut() {
+                        if session.last_command.contains(&needle) {
+                            // treat as a single line; append and trim buffer
+                            session.lines.push_back(text.clone());
+                            while session.lines.len() > MAX_BUFFER_LINES {
+                                session.lines.pop_front();
                             }
                         }
                     }
                 }
-                _ => {}
             }
         }
     }

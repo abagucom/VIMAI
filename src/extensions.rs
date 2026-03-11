@@ -14,9 +14,15 @@ use crate::{config::ShortcutsConfig, rpc::RpcMessage};
 
 include!(concat!(env!("OUT_DIR"), "/generated_extensions.rs"));
 
+pub enum ExtensionEventMessage {
+    Rpc(crate::rpc::RpcMessage),
+    Stdout(String),
+    Stderr(String),
+}
+
 pub struct ExtensionEvent {
     pub name: String,
-    pub message: RpcMessage,
+    pub message: ExtensionEventMessage,
 }
 
 pub struct ExtensionManager {
@@ -543,33 +549,72 @@ impl ExtensionManager {
             return Err(anyhow::anyhow!("Empty command string"));
         }
 
-        let mut child = Command::new(parts[0])
-            .args(&parts[1..])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()?;
 
-        let stdout = child.stdout.take().unwrap();
+            let mut child = Command::new(parts[0])
+                .args(&parts[1..])
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()?;
 
-        let tx = self.tx.clone();
-        let name_clone = name.to_string();
+            // Capture and forward stdout lines. If a line is valid JSON RPC, send
+            // it as Rpc; otherwise send as raw Stdout. Also append to temp/<name>.log
+            if let Some(stdout) = child.stdout.take() {
+                let tx = self.tx.clone();
+                let name_clone = name.to_string();
+                let log_name = name.to_string();
+                thread::spawn(move || {
+                    let reader = BufReader::new(stdout);
+                    let mut log_file = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(std::path::Path::new("temp").join(format!("{}.log", log_name)))
+                        .ok();
+                    for line in reader.lines().flatten() {
+                        if let Ok(msg) = serde_json::from_str::<RpcMessage>(&line) {
+                            let _ = tx.send(ExtensionEvent {
+                                name: name_clone.clone(),
+                                message: ExtensionEventMessage::Rpc(msg),
+                            });
+                        } else {
+                            let _ = tx.send(ExtensionEvent {
+                                name: name_clone.clone(),
+                                message: ExtensionEventMessage::Stdout(line.clone()),
+                            });
+                        }
+                        if let Some(file) = log_file.as_mut() {
+                            let _ = writeln!(file, "{}", line);
+                        }
+                    }
+                });
+            }
 
-        thread::spawn(move || {
-            let reader = BufReader::new(stdout);
-            for line in reader.lines() {
-                if let Ok(line_str) = line {
-                    if let Ok(msg) = serde_json::from_str::<RpcMessage>(&line_str) {
+            // Capture stderr similarly and mark as Stderr
+            if let Some(stderr) = child.stderr.take() {
+                let tx = self.tx.clone();
+                let name_clone = name.to_string();
+                let log_name = name.to_string();
+                thread::spawn(move || {
+                    let reader = BufReader::new(stderr);
+                    let mut log_file = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(std::path::Path::new("temp").join(format!("{}.log", log_name)))
+                        .ok();
+                    for line in reader.lines().flatten() {
                         let _ = tx.send(ExtensionEvent {
                             name: name_clone.clone(),
-                            message: msg,
+                            message: ExtensionEventMessage::Stderr(line.clone()),
                         });
+                        if let Some(file) = log_file.as_mut() {
+                            let _ = writeln!(file, "[stderr] {}", line);
+                        }
                     }
-                }
+                });
             }
-        });
 
-        self.extensions
-            .insert(name.to_string(), ExtensionProcess { child });
+            self.extensions
+                .insert(name.to_string(), ExtensionProcess { child });
 
         Ok(())
     }
