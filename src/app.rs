@@ -1115,7 +1115,7 @@ impl App {
                     Style::default().fg(Color::Gray)
                 };
 
-                let pane_title = format!("[ P{} ] Output", pane_id);
+                let pane_title = format!("[ T{} ] Output", pane_id);
                 let block = Block::default()
                     .title(pane_title)
                     .borders(Borders::ALL)
@@ -1167,7 +1167,7 @@ impl App {
                     "idle".to_string()
                 };
                 pane_title.push_str(&format!(
-                    "[ P{}{}{} ] ",
+                    "[ T{}{}{} ] ",
                     t_id,
                     active_marker,
                     command_preview(&preview_source)

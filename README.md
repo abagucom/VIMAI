@@ -151,6 +151,7 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 
 - Terminal UI with a bottom status bar and fully dynamic visible panes
 - Default startup layout: left 1/3, right side split top 2/3 + bottom 1/3
+ - Default Output area: two related views shown side-by-side by default (pane `P5` and buffered log `P6`).
 - Sidebar extensions: explorer, search, git, answering, and aicoder
 - If persisted layout is missing explorer pane `P1`, startup self-heals to default layout so `P1 tree` is visible.
 - Unlimited visible panes via recursive splitting (no fixed pane count)
@@ -189,6 +190,7 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 	- commit opens an inline commit-message prompt before running `git commit -m`
 	- fetch, pull, push, stage-all, unstage-all, and refresh are available from the sidebar
 - Pane title format: `P<id> <cmd-prefix> | cmd:<last-command>`
+	- Tab labels in pane headers use a `T` prefix (for tab previews, e.g. `T5`) while pane identifiers in status and commands use `P` (e.g. `P5`).
 - Layout tree, focused pane, and explorer root persist between runs in `.vimai-state.json` when `state.load_state_file = true`
 - Tree pane behavior (when left pane command is `tree`):
 - aicoder sidebar behavior:
