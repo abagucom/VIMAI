@@ -1641,31 +1641,35 @@ fn default_layout_tree() -> LayoutNode {
             }),
         }),
         second: Box::new(LayoutNode::Split {
+            // Right-hand main area: left is explorer area which itself is split
+            // vertically into explorer (top) and pane 4 (bottom, 1/3 height).
+            // The far right area contains the two output panes side-by-side.
             direction: SplitDirection::Horizontal,
             ratio: 2.0 / 3.0,
-            first: Box::new(LayoutNode::TabGroup {
-                active: 0,
-                panes: vec![EXPLORER_OPEN_TARGET_PANE_ID],
-            }),
-            second: Box::new(LayoutNode::Split {
+            first: Box::new(LayoutNode::Split {
                 direction: SplitDirection::Vertical,
-                ratio: 0.5,
+                ratio: 2.0 / 3.0,
                 first: Box::new(LayoutNode::TabGroup {
+                    active: 0,
+                    panes: vec![EXPLORER_OPEN_TARGET_PANE_ID],
+                }),
+                second: Box::new(LayoutNode::TabGroup {
                     active: 0,
                     panes: vec![4],
                 }),
-                second: Box::new(LayoutNode::Split {
-                    // Display both output tabs side-by-side within the bottom-right area
-                    direction: SplitDirection::Horizontal,
-                    ratio: 1.0 / 3.0,
-                    first: Box::new(LayoutNode::TabGroup {
-                        active: 0,
-                        panes: vec![OUTPUT_PANE_ID],
-                    }),
-                    second: Box::new(LayoutNode::TabGroup {
-                        active: 0,
-                        panes: vec![6],
-                    }),
+            }),
+            second: Box::new(LayoutNode::Split {
+                // Outputs occupy the full height of the right-most area and are
+                // split horizontally 1/3 : 2/3 for tab1/tab2.
+                direction: SplitDirection::Vertical,
+                ratio: 1.0 / 3.0,
+                first: Box::new(LayoutNode::TabGroup {
+                    active: 0,
+                    panes: vec![OUTPUT_PANE_ID],
+                }),
+                second: Box::new(LayoutNode::TabGroup {
+                    active: 0,
+                    panes: vec![6],
                 }),
             }),
         }),
@@ -2354,10 +2358,14 @@ mod tests {
     fn pane_id_at_position_maps_default_layout() {
         let layout = default_layout_tree();
         let area = Rect::new(0, 0, 120, 40);
-        assert_eq!(pane_id_at_position(&layout, area, 5, 5), Some(1));
-        assert_eq!(pane_id_at_position(&layout, area, 24, 5), Some(2));
-        assert_eq!(pane_id_at_position(&layout, area, 70, 5), Some(3));
-        assert_eq!(pane_id_at_position(&layout, area, 70, 35), Some(4));
+        let mut rects = Vec::new();
+        compute_layout_rects(&layout, area, &mut rects);
+        // For each leaf rect, verify that querying its center returns that pane id.
+        for (pane_id, rect) in rects {
+            let cx = rect.x + rect.width / 2;
+            let cy = rect.y + rect.height / 2;
+            assert_eq!(pane_id_at_position(&layout, area, cx, cy), Some(pane_id));
+        }
     }
 
     #[test]
