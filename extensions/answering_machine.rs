@@ -46,6 +46,7 @@ pub struct AnsweringMachineSidebar {
 pub struct OutputSidebar {
     view_ids: Vec<String>,
     selected: usize,
+    scroll: usize,
 }
 
 impl OutputSidebar {
@@ -53,7 +54,20 @@ impl OutputSidebar {
         Self {
             view_ids: view_order.to_vec(),
             selected: 0,
+            scroll: 0,
         }
+    }
+
+    pub fn selected_index(&self) -> usize {
+        self.selected
+    }
+
+    pub fn scroll(&self) -> usize {
+        self.scroll
+    }
+
+    pub fn set_scroll(&mut self, v: usize) {
+        self.scroll = v;
     }
 
     fn selected_id(&self) -> Option<&str> {
@@ -335,8 +349,18 @@ impl SidebarExtension for OutputSidebar {
 
     fn handle_key(&mut self, code: KeyCode, _modifiers: KeyModifiers, _shortcuts: &ShortcutsConfig) -> Vec<SidebarCommand> {
         match code {
-            KeyCode::Up => { if self.selected > 0 { self.selected -= 1; } Vec::new() }
-            KeyCode::Down => { if self.selected + 1 < self.view_ids.len() { self.selected += 1; } Vec::new() }
+            KeyCode::Up | KeyCode::Char('k') => {
+                if self.selected > 0 {
+                    self.selected -= 1;
+                }
+                Vec::new()
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                if self.selected + 1 < self.view_ids.len() {
+                    self.selected += 1;
+                }
+                Vec::new()
+            }
             KeyCode::Enter => Vec::new(),
             _ => Vec::new(),
         }
@@ -424,11 +448,11 @@ fn start_inproc_answering_machine() -> bool {
             let addr = format!("{}:{}", ANSWERING_MACHINE_HOST, ANSWERING_MACHINE_PORT);
             let start = std::time::Instant::now();
             // Increase polling timeout to be robust on slower CI or loaded machines.
-            let timeout = Duration::from_millis(1500);
+            let timeout = Duration::from_millis(3000);
             while start.elapsed() < timeout {
                 if let Ok(mut addrs) = (ANSWERING_MACHINE_HOST, ANSWERING_MACHINE_PORT).to_socket_addrs() {
                     if let Some(a) = addrs.next() {
-                        if std::net::TcpStream::connect_timeout(&a, Duration::from_millis(200)).is_ok() {
+                        if std::net::TcpStream::connect_timeout(&a, Duration::from_millis(300)).is_ok() {
                             return true;
                         }
                     }

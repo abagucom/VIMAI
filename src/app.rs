@@ -1148,7 +1148,28 @@ impl App {
                     let inner = block.inner(rect);
                     frame.render_widget(block, rect);
 
-                    let body = Paragraph::new(self.output_sidebar.render_lines()).wrap(Wrap { trim: false });
+                    // Render output sidebar lines but slice them to the visible height
+                    let all_lines = self.output_sidebar.render_lines();
+                    let total = all_lines.len();
+                    let height = inner.height.saturating_sub(0) as usize;
+                    let visible = height.max(1);
+                    // Ensure scroll makes `selected` visible
+                    if self.output_sidebar.selected_index() < self.output_sidebar.scroll() {
+                        self.output_sidebar.set_scroll(self.output_sidebar.selected_index());
+                    } else if self.output_sidebar.selected_index() >= self.output_sidebar.scroll() + visible {
+                        self.output_sidebar.set_scroll(self.output_sidebar.selected_index().saturating_sub(visible - 1));
+                    }
+                    // Clamp scroll to valid range
+                    if total <= visible {
+                        self.output_sidebar.set_scroll(0);
+                    } else if self.output_sidebar.scroll() > total.saturating_sub(visible) {
+                        self.output_sidebar.set_scroll(total.saturating_sub(visible));
+                    }
+
+                    let start = self.output_sidebar.scroll();
+                    let end = (start + visible).min(total);
+                    let slice = all_lines.into_iter().skip(start).take(end - start).collect::<Vec<_>>();
+                    let body = Paragraph::new(slice).wrap(Wrap { trim: false });
                     frame.render_widget(body, inner);
                     continue;
             }
@@ -1625,7 +1646,7 @@ fn default_layout_tree() -> LayoutNode {
                     panes: vec![4],
                 }),
                 second: Box::new(LayoutNode::Split {
-                    // Display both output tabs side-by-side within a single logical window
+                    // Display both output tabs side-by-side within the bottom-right area
                     direction: SplitDirection::Horizontal,
                     ratio: 1.0 / 3.0,
                     first: Box::new(LayoutNode::TabGroup {
