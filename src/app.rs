@@ -164,16 +164,27 @@ impl App {
         let mut extension_manager = crate::extensions::ExtensionManager::new();
         let sidebar = crate::extensions::SidebarHost::new(cwd, &persisted);
 
-        // Start a worker process for each view id. The worker is the same
+        // Ensure answering-machine is running if port not reachable, and
+        // start a worker process for each view id. The worker is the same
         // executable run with `--extension-worker <id>`; it's lightweight
         // and keeps the process alive so we can query cpu/mem for the id.
+        // Also ensure a temp log file exists for every view so the Output
+        // pane can follow logs immediately.
         if let Ok(exe) = std::env::current_exe() {
             // Avoid spawning worker processes while running cargo test (the
             // Rust test harness sets `RUST_TEST_THREADS`); only spawn workers
             // in normal runs.
             if std::env::var("RUST_TEST_THREADS").is_err() {
                 let view_ids = sidebar.view_ids();
+                // Ensure the answering-machine is running when possible.
+                let _ = crate::extensions::answering_machine::ensure_inproc_running();
+                // Ensure temp log files exist so Output pane can read them.
+                let _ = std::fs::create_dir_all("temp");
                 for id in &view_ids {
+                    let _ = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(std::path::Path::new("temp").join(format!("{}.log", id)));
                     let cmd = format!("{} --extension-worker {}", exe.display(), id);
                     let _ = extension_manager.start_extension(id, &cmd);
                 }
@@ -226,6 +237,8 @@ impl App {
     }
 
     pub fn run(&mut self) -> Result<()> {
+        // Keep OutputSidebar view order in sync with registered sidebar
+        // views so the logs list reflects new/removed extensions.
         let extensions = self.config.extensions.clone();
         for (name, cmd) in extensions {
             if let Err(e) = self.extension_manager.start_extension(&name, &cmd) {
@@ -241,6 +254,11 @@ impl App {
         let mut should_quit = false;
 
         while !should_quit {
+            // Sync view order from SidebarHost into the OutputSidebar so
+            // selecting extensions in window 5 can immediately affect
+            // window 6.
+            let view_ids = self.sidebar.view_ids();
+            self.output_sidebar.set_view_order(&view_ids);
             let size = terminal.size()?;
             self.last_area = Rect::new(0, 0, size.width, size.height);
             self.resize_pty_sessions()?;

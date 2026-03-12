@@ -82,6 +82,13 @@ impl OutputSidebar {
         self.view_ids.get(self.selected).cloned()
     }
 
+    pub fn set_view_order(&mut self, view_order: &[String]) {
+        self.view_ids = view_order.to_vec();
+        if self.selected >= self.view_ids.len() {
+            self.selected = 0;
+        }
+    }
+
     fn read_logs_for(&self, id: &str) -> Vec<String> {
         let path = std::path::Path::new("temp").join(format!("{}.log", id));
         if let Ok(content) = std::fs::read_to_string(&path) {
@@ -485,6 +492,15 @@ fn log_event(message: &str) {
         writeln!(f, "{} {}", ts, message)?;
         Ok::<(), std::io::Error>(())
     })();
+}
+
+// Public helper to ensure the in-process answering machine is running.
+// Returns true when the server is running or was started by this call.
+pub fn ensure_inproc_running() -> bool {
+    if endpoint_is_online() {
+        return true;
+    }
+    start_inproc_answering_machine()
 }
 
 fn handle_connection(stream: &mut TcpStream) -> std::io::Result<()> {
