@@ -1660,9 +1660,9 @@ fn default_layout_tree() -> LayoutNode {
             }),
             second: Box::new(LayoutNode::Split {
                 // Outputs occupy the full height of the right-most area and are
-                // split horizontally 1/3 : 2/3 for tab1/tab2.
+                // split vertically 1/4 : 3/4 for tab1/tab2.
                 direction: SplitDirection::Vertical,
-                ratio: 1.0 / 3.0,
+                ratio: 1.0 / 4.0,
                 first: Box::new(LayoutNode::TabGroup {
                     active: 0,
                     panes: vec![OUTPUT_PANE_ID],
