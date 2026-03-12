@@ -359,7 +359,10 @@ impl App {
             let effects = self
                 .sidebar
                 .handle_nav_key(code, modifiers, &self.config.shortcuts);
-            if !effects.is_empty() {
+            // Only switch focus to the sidebar pane if the nav action produced
+            // an OpenFile effect (explicit open). Movement (up/down) should
+            // update the active view without changing focus.
+            if effects.iter().any(|e| matches!(e, crate::extensions::SidebarEffect::OpenFile { .. })) {
                 self.state.focused = SIDEBAR_PANE_ID;
                 crate::layout::activate_tab(&mut self.layout, self.state.focused);
             }

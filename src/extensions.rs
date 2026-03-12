@@ -264,11 +264,11 @@ impl SidebarHost {
     ) -> Vec<SidebarEffect> {
         if matches_shortcut_bindings(code, modifiers, &shortcuts.nav_up) {
             self.move_nav_selection(-1);
-            return Vec::new();
+            return self.activate_selected_view();
         }
         if matches_shortcut_bindings(code, modifiers, &shortcuts.nav_down) {
             self.move_nav_selection(1);
-            return Vec::new();
+            return self.activate_selected_view();
         }
         if matches_shortcut_bindings(code, modifiers, &shortcuts.nav_open) {
             return self.activate_selected_view();
