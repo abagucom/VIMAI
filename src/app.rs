@@ -139,17 +139,40 @@ impl App {
         for pane_id in pane_ids.iter().copied() {
             next_id = next_id.max(pane_id.saturating_add(1));
             let default_cmd = default_command_for_pane(pane_id, &config);
-            let startup = if self_managed_pane(pane_id) {
-                default_cmd.as_str()
+            // Prefer persisted command for non-self-managed panes, but
+            // explicitly avoid starting a live tail in the OUTPUT pane so
+            // logs are not duplicated there.
+            let startup_owned = if pane_id == OUTPUT_PANE_ID {
+                String::new()
+            } else if self_managed_pane(pane_id) {
+                default_cmd.to_string()
             } else {
                 persisted
                     .pane_commands
                     .get(&pane_id)
-                    .map(|s| s.as_str())
-                    .unwrap_or_else(|| default_cmd.as_str())
+                    .cloned()
+                    .unwrap_or_else(|| default_cmd.to_string())
             };
+            let startup = startup_owned.as_str();
             let session = create_pane_session(pane_id, &shell, startup, cwd, output_tx.clone())?;
             panes.insert(pane_id, session);
+        }
+
+        // Safety: if the default layout or persisted layout somehow omitted
+        // the dedicated buffered log pane (p6), create it now by splitting
+        // the OUTPUT_PANE_ID so users always have a place for extension logs.
+        if !panes.contains_key(&6) {
+            if split_leaf(&mut layout, OUTPUT_PANE_ID, 6, SplitDirection::Vertical) {
+                let default_cmd = default_command_for_pane(6, &config);
+                let startup = persisted
+                    .pane_commands
+                    .get(&6)
+                    .map(|s| s.as_str())
+                    .unwrap_or_else(|| default_cmd.as_str());
+                if let Ok(session) = create_pane_session(6, &shell, startup, cwd, output_tx.clone()) {
+                    panes.insert(6, session);
+                }
+            }
         }
 
         if !panes.contains_key(&state.focused) {
@@ -921,14 +944,17 @@ impl App {
 
         self.layout = default_layout_tree();
         self.state.focused = SIDEBAR_PANE_ID;
-        self.state.next_pane_id = 5;
+        // Ensure next pane id is beyond our default panes (1..=6)
+        self.state.next_pane_id = 7;
         self.sidebar.reset(&self.cwd);
         self.pane_error = None;
         self.pending_shortcut.clear();
         self.drag_split_index = None;
 
         let mut panes = BTreeMap::new();
-        for pane_id in [NAV_PANE_ID, SIDEBAR_PANE_ID, 3, 4] {
+        // Create the full set of default panes (1..6) so window 6 is present
+        // after a reset and window 5 starts as an idle shell (no tail).
+        for pane_id in [NAV_PANE_ID, SIDEBAR_PANE_ID, EXPLORER_OPEN_TARGET_PANE_ID, 4, OUTPUT_PANE_ID, 6] {
             let startup = default_command_for_pane(pane_id, &self.config);
             let session = create_pane_session(
                 pane_id,
