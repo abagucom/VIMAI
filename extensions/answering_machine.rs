@@ -448,7 +448,17 @@ fn start_inproc_answering_machine() -> bool {
             thread::spawn(move || {
                 for stream in listener.incoming() {
                     if let Ok(mut s) = stream {
-                        let _ = handle_connection(&mut s);
+                        if let Ok(peer) = s.peer_addr() {
+                            log_event(&format!("accepted connection from {}", peer));
+                        } else {
+                            log_event("accepted connection (peer unknown)");
+                        }
+                        // Handle each connection and log any errors.
+                        if let Err(e) = handle_connection(&mut s) {
+                            log_event(&format!("connection handler error: {}", e));
+                        } else {
+                            log_event("connection handled successfully");
+                        }
                     }
                 }
             });
@@ -486,7 +496,9 @@ fn log_event(message: &str) {
         if !dir.exists() {
             std::fs::create_dir_all(dir)?;
         }
-        let path = dir.join("answering_machine.log");
+        // Use the extension id style with hyphen so the Output pane
+        // (which follows `temp/<view_id>.log`) can display these logs.
+        let path = dir.join("answering-machine.log");
         let mut f = OpenOptions::new().create(true).append(true).open(path)?;
         let ts = Utc::now().to_rfc3339();
         writeln!(f, "{} {}", ts, message)?;
