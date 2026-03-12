@@ -1806,10 +1806,11 @@ fn default_command_for_pane(pane_id: PaneId, config: &crate::config::Config) -> 
         EXPLORER_OPEN_TARGET_PANE_ID => config.commands.pane2_right_top.clone(),
         4 => config.commands.pane3_right_bottom.clone(),
         OUTPUT_PANE_ID => {
-            // Show the answering machine log in the Output pane. Use a shell
-            // tail so the pane updates live. If `tail` isn't available this
-            // will fall back to an idle shell.
-            "bash -lc 'mkdir -p temp; touch temp/answering-machine.log; tail -n +1 -F temp/answering-machine.log'".to_string()
+            // Don't run a live `tail` in the Output pane (W5). The Output
+            // pane renders the `OutputSidebar` UI; dedicated log buffers
+            // (e.g. p6) follow extension logs. Leaving this empty starts a
+            // regular shell session so logs won't be duplicated in W5.
+            "".to_string()
         }
         _ => "".to_string(),
     }
