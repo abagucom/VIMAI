@@ -185,6 +185,7 @@ impl CoderSidebar {
             scroll: 0,
         };
         sidebar.restore_state(cwd, persisted);
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "initialized");
         sidebar
     }
 
@@ -460,13 +461,16 @@ impl CoderSidebar {
     }
 
     fn send_remote_request(&mut self, summary: &str, request_body: &str) -> Vec<SidebarCommand> {
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("request -> {}", summary));
         self.push_transcript(CODER_REQUEST_PREFIX, summary);
         match post_to_answering_machine(&self.endpoint, request_body) {
             Ok(response) => {
+                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("response <- {}", truncate_text(&response, CODER_MAX_EMBEDDED_CHARS)));
                 self.push_transcript(CODER_RESPONSE_PREFIX, &truncate_text(&response, CODER_MAX_EMBEDDED_CHARS));
                 vec![SidebarCommand::ClearError]
             }
             Err(error) => {
+                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("error <- {}", error));
                 self.push_transcript(CODER_RESPONSE_PREFIX, &error.to_string());
                 vec![SidebarCommand::SetError(error.to_string())]
             }

@@ -75,12 +75,14 @@ pub(crate) fn create_extension(
     cwd: &Path,
     persisted: &crate::state::PersistedState,
 ) -> Box<dyn SidebarExtension> {
-    Box::new(SearchSidebar::new(
+    let mut s = SearchSidebar::new(
         cwd,
         persisted
             .sidebar_extension_state
             .get(SEARCH_SIDEBAR_EXTENSION_ID),
-    ))
+    );
+    crate::extensions::extension_log(SEARCH_SIDEBAR_EXTENSION_ID, "initialized");
+    Box::new(s)
 }
 
 impl SearchSidebar {
@@ -359,6 +361,7 @@ impl SidebarExtension for SearchSidebar {
         modifiers: KeyModifiers,
         _shortcuts: &ShortcutsConfig,
     ) -> Vec<SidebarCommand> {
+        crate::extensions::extension_log(SEARCH_SIDEBAR_EXTENSION_ID, &format!("handle_key: {:?} {:?}", code, modifiers));
         match code {
             KeyCode::Esc => {
                 if self.state.query.trim().is_empty() && self.state.replacement.is_empty() {

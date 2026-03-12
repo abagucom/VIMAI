@@ -111,6 +111,22 @@ pub struct SidebarHost {
     views: BTreeMap<String, Box<dyn SidebarExtension>>,
 }
 
+/// Write a timestamped log message to `temp/<id>.log` so the Output pane
+/// and buffered log panes can follow extension-specific logs.
+pub fn extension_log(id: &str, message: &str) {
+    let _ = (|| {
+        let dir = std::path::Path::new("temp");
+        if !dir.exists() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let path = dir.join(format!("{}.log", id));
+        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path)?;
+        let ts = chrono::Utc::now().to_rfc3339();
+        writeln!(f, "{} {}", ts, message)?;
+        Ok::<(), std::io::Error>(())
+    })();
+}
+
 impl SidebarHost {
     pub fn new(cwd: &Path, persisted: &crate::state::PersistedState) -> Self {
         let mut host = Self {

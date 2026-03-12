@@ -177,12 +177,14 @@ pub(crate) fn create_extension(
     cwd: &Path,
     persisted: &crate::state::PersistedState,
 ) -> Box<dyn SidebarExtension> {
-    Box::new(GitSidebar::new(
+    let mut s = GitSidebar::new(
         cwd,
         persisted
             .sidebar_extension_state
             .get(GIT_SIDEBAR_EXTENSION_ID),
-    ))
+    );
+    crate::extensions::extension_log(GIT_SIDEBAR_EXTENSION_ID, "initialized");
+    Box::new(s)
 }
 
 impl GitSidebar {
@@ -698,6 +700,7 @@ impl SidebarExtension for GitSidebar {
         modifiers: KeyModifiers,
         _shortcuts: &ShortcutsConfig,
     ) -> Vec<SidebarCommand> {
+        crate::extensions::extension_log(GIT_SIDEBAR_EXTENSION_ID, &format!("handle_key: {:?} {:?}", code, modifiers));
         if self.prompt.is_some() {
             return match code {
                 KeyCode::Esc => self.cancel_prompt(),

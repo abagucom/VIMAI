@@ -519,11 +519,14 @@ fn handle_connection(stream: &mut TcpStream) -> std::io::Result<()> {
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut request_line = String::new();
     reader.read_line(&mut request_line)?;
+    log_event(&format!("raw request-line: {}", request_line.trim_end()));
     if request_line.is_empty() {
+        log_event("empty request-line, closing connection");
         return Ok(());
     }
     let parts: Vec<&str> = request_line.trim_end().split_whitespace().collect();
     if parts.len() < 2 {
+        log_event(&format!("malformed request-line: {}", request_line.trim_end()));
         return Ok(());
     }
     let method = parts[0];
@@ -531,6 +534,7 @@ fn handle_connection(stream: &mut TcpStream) -> std::io::Result<()> {
 
     // read headers
     let mut content_length: usize = 0;
+    let mut headers_collected: Vec<String> = Vec::new();
     loop {
         let mut header = String::new();
         reader.read_line(&mut header)?;
@@ -538,6 +542,7 @@ fn handle_connection(stream: &mut TcpStream) -> std::io::Result<()> {
         if header.is_empty() {
             break;
         }
+        headers_collected.push(header.to_string());
         if let Some(colon) = header.find(':') {
             let name = header[..colon].trim().to_ascii_lowercase();
             let value = header[colon + 1..].trim();
@@ -548,10 +553,17 @@ fn handle_connection(stream: &mut TcpStream) -> std::io::Result<()> {
             }
         }
     }
+    if !headers_collected.is_empty() {
+        log_event(&format!("headers:\n{}", headers_collected.join("\n")));
+    }
 
     let mut body = vec![0u8; content_length];
     if content_length > 0 {
         reader.read_exact(&mut body)?;
+        let body_text = String::from_utf8_lossy(&body).to_string();
+        log_event(&format!("body ({} bytes): {}", content_length, body_text));
+    } else {
+        log_event("no request body");
     }
 
     let timestamp = Utc::now().to_rfc3339();
@@ -559,14 +571,17 @@ fn handle_connection(stream: &mut TcpStream) -> std::io::Result<()> {
     response_body.extend_from_slice(timestamp.as_bytes());
     response_body.push(b'\n');
     response_body.extend_from_slice(&body);
+    log_event(&format!("prepared response ({} bytes)", response_body.len()));
 
     if method != "POST" {
+        log_event(&format!("unsupported method: {}", method));
         let resp = b"HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\n\r\n";
         stream.write_all(resp)?;
         stream.flush()?;
         return Ok(());
     }
     if path != ANSWERING_MACHINE_PATH {
+        log_event(&format!("not found path: {}", path));
         let resp = b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n";
         stream.write_all(resp)?;
         stream.flush()?;
@@ -580,6 +595,7 @@ fn handle_connection(stream: &mut TcpStream) -> std::io::Result<()> {
     stream.write_all(header.as_bytes())?;
     stream.write_all(&response_body)?;
     stream.flush()?;
+    log_event(&format!("sent response header and body to client ({} bytes)", response_body.len()));
     Ok(())
 }
 

@@ -1809,7 +1809,7 @@ fn default_command_for_pane(pane_id: PaneId, config: &crate::config::Config) -> 
             // Show the answering machine log in the Output pane. Use a shell
             // tail so the pane updates live. If `tail` isn't available this
             // will fall back to an idle shell.
-            "bash -lc 'mkdir -p temp; touch temp/answering_machine.log; tail -n +1 -F temp/answering_machine.log'".to_string()
+            "bash -lc 'mkdir -p temp; touch temp/answering-machine.log; tail -n +1 -F temp/answering-machine.log'".to_string()
         }
         _ => "".to_string(),
     }

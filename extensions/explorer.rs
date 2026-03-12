@@ -62,14 +62,16 @@ pub(crate) fn create_extension(
     cwd: &Path,
     persisted: &crate::state::PersistedState,
 ) -> Box<dyn SidebarExtension> {
-    Box::new(ExplorerSidebar::new(
+    let mut s = ExplorerSidebar::new(
         cwd,
         persisted
             .sidebar_extension_state
             .get(EXPLORER_SIDEBAR_EXTENSION_ID),
         persisted.explorer_root.as_deref(),
         &persisted.explorer_expanded,
-    ))
+    );
+    crate::extensions::extension_log(EXPLORER_SIDEBAR_EXTENSION_ID, "initialized");
+    Box::new(s)
 }
 
 impl ExplorerSidebar {
@@ -327,6 +329,7 @@ impl SidebarExtension for ExplorerSidebar {
         modifiers: KeyModifiers,
         shortcuts: &ShortcutsConfig,
     ) -> Vec<SidebarCommand> {
+        crate::extensions::extension_log(EXPLORER_SIDEBAR_EXTENSION_ID, &format!("handle_key: {:?} {:?}", code, modifiers));
         if self.create_mode.is_some() {
             return match code {
                 KeyCode::Esc => self.cancel_create(),
