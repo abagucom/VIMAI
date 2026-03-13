@@ -420,6 +420,37 @@ impl App {
         }
 
         if self.state.focused == OUTPUT_PANE_ID {
+            // Treat navigation keys in W5 like the Nav pane: move the
+            // `nav_selected_view` and apply any resulting effects. This
+            // lets Up/Down/j/k behave the same as when focused on pane 1.
+            if matches!(code, KeyCode::Up | KeyCode::Down | KeyCode::Char('j') | KeyCode::Char('k') | KeyCode::Enter) {
+                let effects = self
+                    .sidebar
+                    .handle_nav_key(code, modifiers, &self.config.shortcuts);
+                // Only switch focus to the sidebar pane if an OpenFile effect
+                // was produced (explicit open). Movement should not change focus.
+                if effects.iter().any(|e| matches!(e, crate::extensions::SidebarEffect::OpenFile { .. })) {
+                    self.state.focused = SIDEBAR_PANE_ID;
+                    crate::layout::activate_tab(&mut self.layout, self.state.focused);
+                }
+                self.apply_sidebar_effects(effects);
+                // Mirror the nav selection into the OutputSidebar selection
+                // so W6 and other output views follow the same selected id.
+                let sel = self.sidebar.nav_selected_view_id().to_string();
+                self.output_sidebar.set_selected_by_id(&sel);
+                // Ensure W5's session scroll makes the selected line visible.
+                if let Some(session) = self.panes.get_mut(&OUTPUT_PANE_ID) {
+                    if let Some(pos) = self
+                        .output_sidebar
+                        .get_selected_id()
+                        .and_then(|id| self.sidebar.view_ids().iter().position(|v| v == &id))
+                    {
+                        session.scroll = pos;
+                    }
+                }
+                return false;
+            }
+
             let commands = self
                 .output_sidebar
                 .handle_key(code, modifiers, &self.config.shortcuts);
@@ -1154,39 +1185,41 @@ impl App {
 
         for (pane_id, rect) in rects {
             if pane_id == OUTPUT_PANE_ID {
-                // Render native Output view (include tab labels like other panes)
-                    let focused = pane_id == self.state.focused;
-                    let border_style = if focused {
-                        Style::default().fg(Color::Cyan)
-                    } else {
-                        Style::default().fg(Color::Gray)
-                    };
+                // Display the same contents as the Nav pane (pane 1).
+                // This prevents logs from appearing in W5 and keeps it
+                // visually identical to W1.
+                let focused = pane_id == self.state.focused;
+                let border_style = if focused {
+                    Style::default().fg(Color::Cyan)
+                } else {
+                    Style::default().fg(Color::Gray)
+                };
 
-                    // Build pane title with per-window tab numbering
-                    let mut pane_title = format!("[ W{} ] ", pane_id);
-                    if let Some(tab_group) = crate::layout::get_tab_group(&self.layout, pane_id) {
-                        for (i, &t_id) in tab_group.iter().enumerate() {
-                            let display_index = i + 1;
-                            let is_active = t_id == pane_id;
-                            let active_marker = if is_active { "*" } else { "" };
-                            let preview_source = if self.is_nav_panel_mode(t_id) {
-                                self.sidebar.nav_command_label()
-                            } else if t_id == SIDEBAR_PANE_ID {
-                                self.sidebar.active_command_label()
-                            } else if let Some(s) = self.panes.get(&t_id) {
-                                s.last_command.clone()
-                            } else {
-                                "idle".to_string()
-                            };
-                            pane_title.push_str(&format!(
-                                "[ T{}{}{} ] ",
-                                display_index,
-                                active_marker,
-                                command_preview(&preview_source)
-                            ));
-                        }
+                // Build pane title with per-window tab numbering
+                let mut pane_title = format!("[ W{} ] ", pane_id);
+                if let Some(tab_group) = crate::layout::get_tab_group(&self.layout, pane_id) {
+                    for (i, &t_id) in tab_group.iter().enumerate() {
+                        let display_index = i + 1;
+                        let is_active = t_id == pane_id;
+                        let active_marker = if is_active { "*" } else { "" };
+                        let preview_source = if self.is_nav_panel_mode(t_id) {
+                            self.sidebar.nav_command_label()
+                        } else if t_id == SIDEBAR_PANE_ID {
+                            self.sidebar.active_command_label()
+                        } else if let Some(s) = self.panes.get(&t_id) {
+                            s.last_command.clone()
+                        } else {
+                            "idle".to_string()
+                        };
+                        pane_title.push_str(&format!(
+                            "[ T{}{}{} ] ",
+                            display_index,
+                            active_marker,
+                            command_preview(&preview_source)
+                        ));
                     }
-                    let pane_title = format!("{} | cmd:Output", pane_title.trim_end());
+                }
+                let pane_title = format!("{} | cmd:{}", pane_title.trim_end(), self.sidebar.nav_command_label());
 
                     let block = Block::default()
                         .title(pane_title)
@@ -1195,39 +1228,23 @@ impl App {
                     let inner = block.inner(rect);
                     frame.render_widget(block, rect);
 
-                    // Render output sidebar lines but slice them to the visible height
-                    let all_lines = self.output_sidebar.render_lines();
+                    // Render nav lines but allow per-pane scrolling using the
+                    // pane session's `scroll` field so W5 scrolls independently
+                    // from W1.
+                    let all_lines = self.sidebar.nav_lines();
                     let total = all_lines.len();
                     let height = inner.height.saturating_sub(0) as usize;
                     let visible = height.max(1);
-                    // Ensure scroll makes `selected` visible. `render_lines()` adds
-                    // two header lines before the view entries, so map the selected
-                    // view index to the corresponding line index.
-                    let header_lines = 2usize;
-                    let selected_line = if self.output_sidebar.view_count() == 0 {
-                        0usize
+                    let start = if let Some(session) = self.panes.get(&pane_id) {
+                        session.scroll.min(total.saturating_sub(visible))
                     } else {
-                        header_lines + self.output_sidebar.selected_index()
+                        0usize
                     };
-                    if selected_line < self.output_sidebar.scroll() {
-                        self.output_sidebar.set_scroll(selected_line);
-                    } else if selected_line >= self.output_sidebar.scroll() + visible {
-                        self.output_sidebar
-                            .set_scroll(selected_line.saturating_sub(visible - 1));
-                    }
-                    // Clamp scroll to valid range
-                    if total <= visible {
-                        self.output_sidebar.set_scroll(0);
-                    } else if self.output_sidebar.scroll() > total.saturating_sub(visible) {
-                        self.output_sidebar.set_scroll(total.saturating_sub(visible));
-                    }
-
-                    let start = self.output_sidebar.scroll();
                     let end = (start + visible).min(total);
                     let slice = all_lines.into_iter().skip(start).take(end - start).collect::<Vec<_>>();
-                    let body = Paragraph::new(slice).wrap(Wrap { trim: false });
+                    let body = Paragraph::new(slice.join("\n")).wrap(Wrap { trim: false });
                     frame.render_widget(body, inner);
-                    continue;
+                continue;
             }
 
             if let Some(session) = self.panes.get(&pane_id) {

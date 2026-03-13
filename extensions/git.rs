@@ -177,7 +177,7 @@ pub(crate) fn create_extension(
     cwd: &Path,
     persisted: &crate::state::PersistedState,
 ) -> Box<dyn SidebarExtension> {
-    let mut s = GitSidebar::new(
+    let s = GitSidebar::new(
         cwd,
         persisted
             .sidebar_extension_state

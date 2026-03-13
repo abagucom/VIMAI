@@ -89,6 +89,12 @@ impl OutputSidebar {
         }
     }
 
+    pub fn set_selected_by_id(&mut self, id: &str) {
+        if let Some(pos) = self.view_ids.iter().position(|v| v == id) {
+            self.selected = pos;
+        }
+    }
+
     fn read_logs_for(&self, id: &str) -> Vec<String> {
         let path = std::path::Path::new("temp").join(format!("{}.log", id));
         if let Ok(content) = std::fs::read_to_string(&path) {

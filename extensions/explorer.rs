@@ -62,7 +62,7 @@ pub(crate) fn create_extension(
     cwd: &Path,
     persisted: &crate::state::PersistedState,
 ) -> Box<dyn SidebarExtension> {
-    let mut s = ExplorerSidebar::new(
+    let s = ExplorerSidebar::new(
         cwd,
         persisted
             .sidebar_extension_state
