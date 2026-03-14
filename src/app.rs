@@ -282,6 +282,30 @@ impl App {
             // window 6.
             let view_ids = self.sidebar.view_ids();
             self.output_sidebar.set_view_order(&view_ids);
+            // Demo mode: simulate navigation in Output (W5) and Nav (W1)
+            if std::env::var("VIMAI_DEMO_UNLINKED").is_ok() {
+                let _ = std::fs::create_dir_all("temp");
+                // focus output and simulate Down presses
+                self.state.focused = OUTPUT_PANE_ID;
+                for _ in 0..3 {
+                    let _ = self.handle_normal_key(KeyCode::Down, KeyModifiers::NONE);
+                }
+                let nav_after_output = self.sidebar.nav_selected_view_id().to_string();
+                let out_sel = self.output_sidebar.get_selected_id().unwrap_or_default();
+                crate::extensions::extension_log("trace", &format!("after_output_nav: nav={} output={}", nav_after_output, out_sel));
+
+                // focus nav and simulate Down presses
+                self.state.focused = NAV_PANE_ID;
+                for _ in 0..2 {
+                    let _ = self.handle_normal_key(KeyCode::Down, KeyModifiers::NONE);
+                }
+                let nav_after_nav = self.sidebar.nav_selected_view_id().to_string();
+                let out_sel_after_nav = self.output_sidebar.get_selected_id().unwrap_or_default();
+                crate::extensions::extension_log("trace", &format!("after_nav_nav: nav={} output={}", nav_after_nav, out_sel_after_nav));
+
+                crate::extensions::extension_log("trace", "demo_complete");
+                should_quit = true;
+            }
             let size = terminal.size()?;
             self.last_area = Rect::new(0, 0, size.width, size.height);
             self.resize_pty_sessions()?;
