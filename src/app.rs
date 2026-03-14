@@ -444,43 +444,14 @@ impl App {
         }
 
         if self.state.focused == OUTPUT_PANE_ID {
-            // Treat navigation keys in W5 like the Nav pane: move the
-            // `nav_selected_view` and apply any resulting effects. This
-            // lets Up/Down/j/k behave the same as when focused on pane 1.
-            if matches!(code, KeyCode::Up | KeyCode::Down | KeyCode::Char('j') | KeyCode::Char('k') | KeyCode::Enter) {
-                let effects = self
-                    .sidebar
-                    .handle_nav_key(code, modifiers, &self.config.shortcuts);
-                // Only switch focus to the sidebar pane if an OpenFile effect
-                // was produced (explicit open). Movement should not change focus.
-                if effects.iter().any(|e| matches!(e, crate::extensions::SidebarEffect::OpenFile { .. })) {
-                    self.state.focused = SIDEBAR_PANE_ID;
-                    crate::layout::activate_tab(&mut self.layout, self.state.focused);
-                }
-                self.apply_sidebar_effects(effects);
-                // Mirror the nav selection into the OutputSidebar selection
-                // so W6 and other output views follow the same selected id.
-                let sel = self.sidebar.nav_selected_view_id().to_string();
-                self.output_sidebar.set_selected_by_id(&sel);
-                // Ensure W5's session scroll makes the selected line visible.
-                if let Some(session) = self.panes.get_mut(&OUTPUT_PANE_ID) {
-                    if let Some(pos) = self
-                        .output_sidebar
-                        .get_selected_id()
-                        .and_then(|id| self.sidebar.view_ids().iter().position(|v| v == &id))
-                    {
-                        session.scroll = pos;
-                    }
-                }
-                return false;
-            }
-
+            // Let the OutputSidebar handle its own navigation and commands
+            // so window 5 navigates independently from the main Nav pane.
             let commands = self
                 .output_sidebar
                 .handle_key(code, modifiers, &self.config.shortcuts);
             // translate SidebarCommand -> SidebarEffect and apply
             let mut effects = Vec::new();
-                let mut activate_views: Vec<String> = Vec::new();
+            let mut activate_views: Vec<String> = Vec::new();
             for cmd in commands {
                 match cmd {
                     crate::extensions::SidebarCommand::OpenFile { path, line_number } => {
@@ -497,32 +468,32 @@ impl App {
                     }
                     crate::extensions::SidebarCommand::ClearError => {
                         effects.push(crate::extensions::SidebarEffect::SetError(None));
-                        }
-                        crate::extensions::SidebarCommand::ActivateView(id) => { activate_views.push(id); }
+                    }
+                    crate::extensions::SidebarCommand::ActivateView(id) => { activate_views.push(id); }
                 }
             }
             if !effects.is_empty() {
                 self.apply_sidebar_effects(effects);
             }
-                // If no tail pane exists yet, create one by splitting the
-                // Output pane vertically so users immediately get a
-                // buffered, full-log view (p6). Then update any tail panes
-                // to follow the selected id.
-                for id in activate_views {
-                    let mut has_tail = false;
-                    for session in self.panes.values() {
-                        if session.last_command.contains("tail -n +1 -F temp/") {
-                            has_tail = true;
-                            break;
-                        }
-                    }
-                    if !has_tail {
-                        // Create a tail pane specifically for OUTPUT_PANE_ID.
-                        self.create_tail_pane_for(&id);
-                    } else {
-                        self.update_tail_panes_for_selected(&id);
+            // If no tail pane exists yet, create one by splitting the
+            // Output pane vertically so users immediately get a
+            // buffered, full-log view (p6). Then update any tail panes
+            // to follow the selected id.
+            for id in activate_views {
+                let mut has_tail = false;
+                for session in self.panes.values() {
+                    if session.last_command.contains("tail -n +1 -F temp/") {
+                        has_tail = true;
+                        break;
                     }
                 }
+                if !has_tail {
+                    // Create a tail pane specifically for OUTPUT_PANE_ID.
+                    self.create_tail_pane_for(&id);
+                } else {
+                    self.update_tail_panes_for_selected(&id);
+                }
+            }
             return false;
         }
 
@@ -1209,9 +1180,8 @@ impl App {
 
         for (pane_id, rect) in rects {
             if pane_id == OUTPUT_PANE_ID {
-                // Display the same contents as the Nav pane (pane 1).
-                // This prevents logs from appearing in W5 and keeps it
-                // visually identical to W1.
+                // Render the OutputSidebar contents independently from the
+                // main Nav pane so selections are not linked.
                 let focused = pane_id == self.state.focused;
                 let border_style = if focused {
                     Style::default().fg(Color::Cyan)
@@ -1243,31 +1213,30 @@ impl App {
                         ));
                     }
                 }
-                let pane_title = format!("{} | cmd:{}", pane_title.trim_end(), self.sidebar.nav_command_label());
+                let pane_title = format!("{} | cmd:{}", pane_title.trim_end(), self.output_sidebar.command_label());
 
-                    let block = Block::default()
-                        .title(pane_title)
-                        .borders(Borders::ALL)
-                        .border_style(border_style);
-                    let inner = block.inner(rect);
-                    frame.render_widget(block, rect);
+                let block = Block::default()
+                    .title(pane_title)
+                    .borders(Borders::ALL)
+                    .border_style(border_style);
+                let inner = block.inner(rect);
+                frame.render_widget(block, rect);
 
-                    // Render nav lines but allow per-pane scrolling using the
-                    // pane session's `scroll` field so W5 scrolls independently
-                    // from W1.
-                    let all_lines = self.sidebar.nav_lines();
-                    let total = all_lines.len();
-                    let height = inner.height.saturating_sub(0) as usize;
-                    let visible = height.max(1);
-                    let start = if let Some(session) = self.panes.get(&pane_id) {
-                        session.scroll.min(total.saturating_sub(visible))
-                    } else {
-                        0usize
-                    };
-                    let end = (start + visible).min(total);
-                    let slice = all_lines.into_iter().skip(start).take(end - start).collect::<Vec<_>>();
-                    let body = Paragraph::new(slice.join("\n")).wrap(Wrap { trim: false });
-                    frame.render_widget(body, inner);
+                // Render OutputSidebar list (no logs) so W5 only shows the
+                // selectable extension list; actual logs belong in W6.
+                let all_lines = self.output_sidebar.list_lines();
+                let total = all_lines.len();
+                let height = inner.height.saturating_sub(0) as usize;
+                let visible = height.max(1);
+                let start = if let Some(session) = self.panes.get(&pane_id) {
+                    session.scroll.min(total.saturating_sub(visible))
+                } else {
+                    0usize
+                };
+                let end = (start + visible).min(total);
+                let slice = all_lines.into_iter().skip(start).take(end - start).collect::<Vec<_>>();
+                let body = Paragraph::new(slice.join("\n")).wrap(Wrap { trim: false });
+                frame.render_widget(body, inner);
                 continue;
             }
 

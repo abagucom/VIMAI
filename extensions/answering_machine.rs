@@ -89,6 +89,18 @@ impl OutputSidebar {
         }
     }
 
+    /// Return a simple list view (no logs) for display in the Output pane header.
+    pub fn list_lines(&self) -> Vec<String> {
+        let mut lines = Vec::new();
+        lines.push("Output".to_string());
+        lines.push("Select extension:".to_string());
+        for (i, id) in self.view_ids.iter().enumerate() {
+            let marker = if i == self.selected { ">" } else { " " };
+            lines.push(format!("{} {}", marker, id));
+        }
+        lines
+    }
+
     pub fn set_selected_by_id(&mut self, id: &str) {
         if let Some(pos) = self.view_ids.iter().position(|v| v == id) {
             self.selected = pos;
