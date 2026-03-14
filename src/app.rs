@@ -2500,6 +2500,21 @@ mod tests {
     }
 
     #[test]
+    fn output_navigation_does_not_change_nav_selection() {
+        let mut app = create_test_app(Path::new("/"));
+        // ensure nav has an initial selection
+        let before = app.sidebar.nav_selected_view_id().to_string();
+        // focus window 5 (Output)
+        app.state.focused = OUTPUT_PANE_ID;
+        // simulate pressing 'j' and 'k' in the output pane
+        assert!(!app.handle_normal_key(KeyCode::Char('j'), KeyModifiers::NONE));
+        assert!(!app.handle_normal_key(KeyCode::Char('k'), KeyModifiers::NONE));
+        // nav selection should remain unchanged
+        let after = app.sidebar.nav_selected_view_id().to_string();
+        assert_eq!(before, after);
+    }
+
+    #[test]
     fn nav_panel_click_switches_to_search_sidebar() {
         let mut app = create_test_app(Path::new("/"));
         app.state.focused = NAV_PANE_ID;
