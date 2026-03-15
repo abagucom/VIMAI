@@ -860,8 +860,7 @@ impl App {
                         self.status_message = error.to_string();
                         continue;
                     }
-                    self.state.focused = EXPLORER_OPEN_TARGET_PANE_ID;
-                    crate::layout::activate_tab(&mut self.layout, self.state.focused);
+                    // Do NOT change focus to EXPLORER_OPEN_TARGET_PANE_ID here.
                 }
                 crate::extensions::SidebarEffect::SetStatus(message) => {
                     self.status_message = message.unwrap_or_default();
@@ -2113,12 +2112,14 @@ fn cursor_position_in_area(
 
 fn build_nvim_open_command(path: &Path) -> String {
     let quoted_path = shell_quote(path.to_string_lossy().as_ref());
-    format!("nvim -p {quoted_path}")
+    // Send :e {file} to running nvim instance
+    format!(":e {quoted_path}")
 }
 
 fn build_nvim_open_command_at_line(path: &Path, line_number: usize) -> String {
     let quoted_path = shell_quote(path.to_string_lossy().as_ref());
-    format!("nvim +{line_number} -p {quoted_path}")
+    // Send :{line_number} | e {file} to running nvim instance
+    format!(":{line_number} | e {quoted_path}")
 }
 
 fn resolve_shell() -> String {

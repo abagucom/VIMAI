@@ -367,10 +367,34 @@ impl SidebarExtension for ExplorerSidebar {
         }
         if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_down) {
             self.move_selection(1);
+            // Auto-open file if selected item is a file
+            let entries = build_explorer_entries(&self.root, MAX_EXPLORER_ITEMS, &self.expanded);
+            if !entries.is_empty() {
+                let selected = self.selected.min(entries.len().saturating_sub(1));
+                let item = &entries[selected].item;
+                if !item.is_dir {
+                    return vec![SidebarCommand::OpenFile {
+                        path: item.path.clone(),
+                        line_number: None,
+                    }, SidebarCommand::ClearStatus];
+                }
+            }
             return Vec::new();
         }
         if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_up) {
             self.move_selection(-1);
+            // Auto-open file if selected item is a file
+            let entries = build_explorer_entries(&self.root, MAX_EXPLORER_ITEMS, &self.expanded);
+            if !entries.is_empty() {
+                let selected = self.selected.min(entries.len().saturating_sub(1));
+                let item = &entries[selected].item;
+                if !item.is_dir {
+                    return vec![SidebarCommand::OpenFile {
+                        path: item.path.clone(),
+                        line_number: None,
+                    }, SidebarCommand::ClearStatus];
+                }
+            }
             return Vec::new();
         }
         if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_parent) {
