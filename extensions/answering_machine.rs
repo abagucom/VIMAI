@@ -38,6 +38,7 @@ const ANSWERING_MACHINE_STATUS_OFFLINE: &str = "offline";
 pub struct AnsweringMachineSidebar {
     status: String,
     input_buffer: String,
+    last_response: Option<String>,
 }
 
 // Output sidebar: shows a dropdown of registered sidebar views and displays
@@ -185,6 +186,7 @@ impl AnsweringMachineSidebar {
         Self {
             status: ANSWERING_MACHINE_STATUS_OFFLINE.to_string(),
             input_buffer: String::new(),
+            last_response: None,
         }
     }
 
@@ -225,7 +227,7 @@ impl SidebarExtension for AnsweringMachineSidebar {
     }
 
     fn render_lines(&self) -> Vec<Line<'static>> {
-        vec![
+        let mut lines = vec![
             Line::from(ANSWERING_MACHINE_TITLE),
             Line::from(format!("endpoint: {}", self.endpoint_url())),
             Line::from(format!("method: {ANSWERING_MACHINE_METHOD}")),
@@ -233,7 +235,14 @@ impl SidebarExtension for AnsweringMachineSidebar {
             Line::from(ANSWERING_MACHINE_BODY_HINT),
             Line::from(ANSWERING_MACHINE_REFRESH_HINT),
             Line::from(format!("Request: {}", self.input_buffer)),
-        ]
+        ];
+        if let Some(resp) = &self.last_response {
+            lines.push(Line::from("--- Response ---"));
+            for l in resp.lines() {
+                lines.push(Line::from(l.to_string()));
+            }
+        }
+        lines
     }
 
     fn help_lines(&self, _shortcuts: &ShortcutsConfig) -> Vec<String> {
@@ -267,7 +276,8 @@ impl SidebarExtension for AnsweringMachineSidebar {
                 match send_test_request(&body) {
                     Ok(resp) => {
                         self.input_buffer.clear();
-                        commands.push(SidebarCommand::SetStatus(format!("response: {}", resp)));
+                        self.last_response = Some(resp);
+                        commands.push(SidebarCommand::SetStatus("response received".to_string()));
                     }
                     Err(err) => {
                         // If the existing process isn't responsive, try to start an inproc server
@@ -278,7 +288,8 @@ impl SidebarExtension for AnsweringMachineSidebar {
                             match send_test_request(&body) {
                                 Ok(resp2) => {
                                     self.input_buffer.clear();
-                                    commands.push(SidebarCommand::SetStatus(format!("response: {}", resp2)));
+                                    self.last_response = Some(resp2);
+                                    commands.push(SidebarCommand::SetStatus("response received".to_string()));
                                 }
                                 Err(err2) => commands.push(SidebarCommand::SetError(err2)),
                             }
