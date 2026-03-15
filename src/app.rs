@@ -1,3 +1,58 @@
+// For direct process panes (like nvim in explorer-open)
+fn create_pane_session_direct(
+    pane_id: PaneId,
+    command_line: &str,
+    cwd: &Path,
+    output_tx: Sender<PaneOutput>,
+) -> Result<PaneSession> {
+    let pty_system = NativePtySystem::default();
+    let pair = pty_system.openpty(PtySize {
+        rows: DEFAULT_ROWS,
+        cols: DEFAULT_COLS,
+        pixel_width: 0,
+        pixel_height: 0,
+    })?;
+    // Split command_line into program and args
+    let mut parts = shell_words::split(command_line)?;
+    let program = parts.remove(0);
+    let mut command = CommandBuilder::new(program);
+    command.cwd(cwd);
+    for arg in parts {
+        command.arg(arg);
+    }
+    let child = pair.slave.spawn_command(command)?;
+    let master = pair.master;
+    let mut reader = master.try_clone_reader()?;
+    let writer = master.take_writer()?;
+    thread::spawn(move || {
+        let mut bytes = [0u8; 4096];
+        while let Ok(read_size) = reader.read(&mut bytes) {
+            if read_size == 0 {
+                break;
+            }
+            if output_tx
+                .send(PaneOutput {
+                    pane_id,
+                    bytes: bytes[..read_size].to_vec(),
+                })
+                .is_err()
+            {
+                break;
+            }
+        }
+    });
+    Ok(PaneSession {
+        master,
+        writer,
+        child,
+        terminal: vt100::Parser::new(DEFAULT_ROWS, DEFAULT_COLS, 0),
+        lines: VecDeque::new(),
+        partial_line: String::new(),
+        last_command: command_line.to_string(),
+        input_buffer: String::new(),
+        scroll: 0,
+    })
+}
 use std::{
     collections::{BTreeMap, VecDeque},
     fs, io,
@@ -847,18 +902,23 @@ impl App {
     fn apply_sidebar_effects(&mut self, effects: Vec<crate::extensions::SidebarEffect>) {
         for effect in effects {
             match effect {
-                crate::extensions::SidebarEffect::OpenFile { path, line_number } => {
-                    let open_command = match line_number {
-                        Some(line_number) => build_nvim_open_command_at_line(&path, line_number),
-                        None => build_nvim_open_command(&path),
-                    };
-                    let Some(session) = self.panes.get_mut(&EXPLORER_OPEN_TARGET_PANE_ID) else {
-                        self.status_message = io::Error::from(io::ErrorKind::NotFound).to_string();
-                        continue;
-                    };
-                    if let Err(error) = write_line_to_pane(session, &open_command) {
-                        self.status_message = error.to_string();
-                        continue;
+                crate::extensions::SidebarEffect::OpenFile { path, line_number: _ } => {
+                    // Always restart nvim with the selected file in window 3
+                    let nvim_cmd = format!("nvim {}", shell_quote(path.to_string_lossy().as_ref()));
+                    // Kill the current nvim process in the target pane
+                    if let Some(mut session) = self.panes.remove(&EXPLORER_OPEN_TARGET_PANE_ID) {
+                        let _ = session.writer.flush();
+                        let _ = session.child.kill();
+                        let _ = session.child.wait();
+                    }
+                    // Start a new nvim process with the selected file (directly, not via shell)
+                    match create_pane_session_direct(EXPLORER_OPEN_TARGET_PANE_ID, &nvim_cmd, &self.cwd, self.output_tx.clone()) {
+                        Ok(new_session) => {
+                            self.panes.insert(EXPLORER_OPEN_TARGET_PANE_ID, new_session);
+                        }
+                        Err(error) => {
+                            self.status_message = error.to_string();
+                        }
                     }
                     // Do NOT change focus to EXPLORER_OPEN_TARGET_PANE_ID here.
                 }
@@ -2110,17 +2170,6 @@ fn cursor_position_in_area(
     ))
 }
 
-fn build_nvim_open_command(path: &Path) -> String {
-    let quoted_path = shell_quote(path.to_string_lossy().as_ref());
-    // Send :e {file} to running nvim instance
-    format!(":e {quoted_path}")
-}
-
-fn build_nvim_open_command_at_line(path: &Path, line_number: usize) -> String {
-    let quoted_path = shell_quote(path.to_string_lossy().as_ref());
-    // Send :{line_number} | e {file} to running nvim instance
-    format!(":{line_number} | e {quoted_path}")
-}
 
 fn resolve_shell() -> String {
     std::env::var("SHELL").unwrap_or_else(|_| DEFAULT_SHELL.to_string())
