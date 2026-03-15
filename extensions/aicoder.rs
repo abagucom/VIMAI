@@ -446,8 +446,10 @@ impl CoderSidebar {
     fn build_text_request_payload(&self, request: &str) -> io::Result<String> {
         let mut sections = vec![format!("{CODER_TEXT_REQUEST_HEADER} {request}")];
         if !self.attachments.is_empty() {
+            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("Building payload with {} attachments", self.attachments.len()));
             let mut attachments_section = vec![CODER_TEXT_ATTACHMENTS_HEADER.to_string()];
             for attachment in &self.attachments {
+                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("Attachment: {}", self.display_path(attachment)));
                 let content = fs::read_to_string(attachment)?;
                 attachments_section.push(format!(
                     "{CODER_FILE_SECTION_PREFIX}{}{CODER_FILE_SECTION_SUFFIX}",
@@ -457,11 +459,14 @@ impl CoderSidebar {
             }
             sections.push(attachments_section.join(CODER_NEWLINE));
         }
-        Ok(sections.join(format!("{CODER_NEWLINE}{CODER_NEWLINE}").as_str()))
+        let payload = sections.join(format!("{CODER_NEWLINE}{CODER_NEWLINE}").as_str());
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("Request payload: {}", payload));
+        Ok(payload)
     }
 
     fn send_remote_request(&mut self, summary: &str, request_body: &str) -> Vec<SidebarCommand> {
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("request -> {}", summary));
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("request body: {}", request_body));
         self.push_transcript(CODER_REQUEST_PREFIX, summary);
         match post_to_answering_machine(&self.endpoint, request_body) {
             Ok(response) => {

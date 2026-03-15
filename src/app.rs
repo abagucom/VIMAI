@@ -395,15 +395,7 @@ impl App {
                 should_quit = self.handle_event(event::read()?);
             }
 
-            // Periodically send a synthetic test stdout line for `aicoder`.
-            // This helps demonstrate streaming into the buffered pane (p6).
-            if self.last_test_tick.elapsed() >= Duration::from_secs(1) {
-                self.last_test_tick = std::time::Instant::now();
-                let ts = chrono::Utc::now().to_rfc3339();
-                let line = format!("test-ping {}", ts);
-                self.extension_manager
-                    .inject_event("aicoder", crate::extensions::ExtensionEventMessage::Stdout(line));
-            }
+            // Removed test-ping synthetic output injection for aicoder.
         }
 
         self.shutdown_panes();
