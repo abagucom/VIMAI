@@ -234,8 +234,12 @@ impl SidebarExtension for AnsweringMachineSidebar {
             Line::from(format!("{ANSWERING_MACHINE_STATUS_LABEL}{}", self.status)),
             Line::from(ANSWERING_MACHINE_BODY_HINT),
             Line::from(ANSWERING_MACHINE_REFRESH_HINT),
-            Line::from(format!("Request: {}", self.input_buffer)),
         ];
+        // Show input buffer with a visible cursor
+        let cursor = "|";
+        let mut input_with_cursor = self.input_buffer.clone();
+        input_with_cursor.push_str(cursor);
+        lines.push(Line::from(format!("Request: {}", input_with_cursor)));
         if let Some(resp) = &self.last_response {
             lines.push(Line::from("--- Response ---"));
             for l in resp.lines() {
