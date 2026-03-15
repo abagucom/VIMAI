@@ -247,12 +247,30 @@ impl CoderSidebar {
 
     fn attach_file(&mut self, argument: &str) -> Vec<SidebarCommand> {
         let path = match self.resolve_workspace_path(argument, CODER_ATTACH_USAGE_ERROR) {
-            Ok(path) => path,
+            Ok(path) => {
+                if path.is_file() {
+                    path
+                } else {
+                    // Try to find the file recursively in the workspace
+                    let mut found = None;
+                    if let Ok(entries) = walkdir::WalkDir::new(&self.cwd).into_iter().collect::<Result<Vec<_>, _>>() {
+                        for entry in entries {
+                            let f = entry.path();
+                            if f.file_name().map(|n| n == argument.trim()).unwrap_or(false) && f.is_file() {
+                                found = Some(f.to_path_buf());
+                                break;
+                            }
+                        }
+                    }
+                    if let Some(found_path) = found {
+                        found_path
+                    } else {
+                        return vec![SidebarCommand::SetError(io::Error::from(io::ErrorKind::NotFound).to_string())];
+                    }
+                }
+            },
             Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
         };
-        if !path.is_file() {
-            return vec![SidebarCommand::SetError(io::Error::from(io::ErrorKind::NotFound).to_string())];
-        }
         if !self.attachments.iter().any(|candidate| candidate == &path) {
             self.attachments.push(path.clone());
         }
@@ -821,6 +839,68 @@ fn is_plain_text_input(modifiers: KeyModifiers) -> bool {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn test_attach_filename_searches_recursively_and_includes_content() {
+        let root = create_test_dir();
+        let src_dir = root.join("src");
+        std::fs::create_dir_all(&src_dir).expect("src dir should be created");
+        let attachment = src_dir.join("app.rs");
+        fs::write(&attachment, TEST_ATTACHMENT_TEXT).expect("attachment should exist");
+        let (endpoint, rx, handle) = start_test_server();
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint.clone());
+
+        // Attach using command (should find src/app.rs)
+        let effects = sidebar.handle_slash_command("/attach app.rs");
+        assert!(effects.iter().any(|effect| matches!(effect, SidebarCommand::SetStatus(message) if message.contains("app.rs"))));
+
+        // Now send a prompt, should include attachment content
+        let effects = sidebar.send_text_request("hi");
+        assert!(effects.iter().any(|effect| matches!(effect, SidebarCommand::ClearError)));
+        let request_body = rx.recv().expect("request body should be received");
+        handle.join().expect("server should join");
+        assert!(request_body.contains("hi"));
+        assert!(request_body.contains(TEST_ATTACHMENT_TEXT), "Attachment content should be included");
+    }
+
+        #[test]
+        fn test_attach_command_adds_attachment_and_includes_content() {
+            let root = create_test_dir();
+            let attachment = root.join(TEST_FILE_NAME);
+            fs::write(&attachment, TEST_ATTACHMENT_TEXT).expect("attachment should exist");
+            let (endpoint, rx, handle) = start_test_server();
+            let mut sidebar = CoderSidebar::new(&root, None, endpoint.clone());
+
+            // Attach using command
+            let effects = sidebar.handle_slash_command(&format!("/attach {}", TEST_FILE_NAME));
+            assert!(effects.iter().any(|effect| matches!(effect, SidebarCommand::SetStatus(message) if message.contains(TEST_FILE_NAME))));
+
+            // Now send a prompt, should include attachment content
+            let effects = sidebar.send_text_request(TEST_REQUEST_TEXT);
+            assert!(effects.iter().any(|effect| matches!(effect, SidebarCommand::ClearError)));
+            let request_body = rx.recv().expect("request body should be received");
+            handle.join().expect("server should join");
+            assert!(request_body.contains(TEST_REQUEST_TEXT));
+            assert!(request_body.contains(TEST_ATTACHMENT_TEXT));
+        }
+
+        #[test]
+        fn test_attach_in_text_does_not_attach() {
+            let root = create_test_dir();
+            let attachment = root.join(TEST_FILE_NAME);
+            fs::write(&attachment, TEST_ATTACHMENT_TEXT).expect("attachment should exist");
+            let (endpoint, rx, handle) = start_test_server();
+            let mut sidebar = CoderSidebar::new(&root, None, endpoint.clone());
+
+            // Send a prompt that includes '/attach app.rs' as text, not as a command
+            let prompt = format!("test /attach {}", TEST_FILE_NAME);
+            let effects = sidebar.send_text_request(&prompt);
+            assert!(effects.iter().any(|effect| matches!(effect, SidebarCommand::ClearError)));
+            let request_body = rx.recv().expect("request body should be received");
+            handle.join().expect("server should join");
+            assert!(request_body.contains(&prompt));
+            assert!(!request_body.contains(TEST_ATTACHMENT_TEXT), "Attachment content should NOT be included");
+        }
     use super::*;
     use std::{
         net::TcpListener,
