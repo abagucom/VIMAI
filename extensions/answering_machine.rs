@@ -669,6 +669,24 @@ mod tests {
     use std::net::TcpListener;
 
     #[test]
+    fn answering_machine_endpoint_echoes_post_body() {
+        // Ensure the in-process answering machine is running
+        let _ = super::ensure_inproc_running();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+
+        let test_body = b"copilot-test\nsecond-line";
+        let response = super::send_test_request(test_body).expect("Failed to send test request");
+
+        let mut lines = response.lines();
+        let ts = lines.next().expect("Missing timestamp");
+        assert!(!ts.is_empty(), "Timestamp is empty");
+        let body: Vec<_> = lines.collect();
+        let expected_lossy = String::from_utf8_lossy(test_body);
+        let expected: Vec<_> = expected_lossy.lines().collect();
+        assert_eq!(body, expected, "Response body does not match request body");
+    }
+
+    #[test]
     fn inproc_server_handles_post_and_echoes_body() {
         // Try to start in-process server; if port already in use we'll still
         // attempt to send a request to verify behavior.
