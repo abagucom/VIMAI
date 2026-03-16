@@ -74,7 +74,6 @@ const CODER_RUN_STATUS_PREFIX: &str = "aicoder: command finished: ";
 const CODER_CLEARED_STATUS: &str = "aicoder: transcript cleared";
 const CODER_READY_STATUS: &str = "aicoder: ready";
 const CODER_MODIFY_NOT_FOUND: &str = "modify text must match exactly once";
-const CODER_EMPTY_INPUT_ERROR: &str = "aicoder: input is empty";
 const CODER_UNKNOWN_COMMAND_ERROR: &str = "aicoder: unknown command";
 const CODER_EMPTY_PATH_ERROR: &str = "aicoder: path is required";
 const CODER_OUTSIDE_WORKSPACE_ERROR: &str = "aicoder: path must stay inside the workspace";
@@ -87,7 +86,6 @@ const CODER_FETCH_USAGE_ERROR: &str = "aicoder: usage /fetch url";
 const CODER_ATTACH_USAGE_ERROR: &str = "aicoder: usage /attach path";
 const CODER_DETACH_USAGE_ERROR: &str = "aicoder: usage /detach path | /detach all";
 const CODER_HELP_STATUS: &str = "aicoder: /attach path | /detach path | /read path | /fetch url | /run cmd | /create path :: content | /modify path :: find :: replace";
-const CODER_TRANSCRIPT_TRUNCATED_SUFFIX: &str = "...[truncated]";
 const CODER_RESPONSE_SEPARATOR: &str = "\r\n\r\n";
 const CODER_HTTP_VERSION: &str = "HTTP/1.1";
 const CODER_CONTENT_TYPE: &str = "text/plain; charset=utf-8";
@@ -105,7 +103,6 @@ const CODER_ESCAPED_NEWLINE: char = 'n';
 const CODER_ESCAPED_TAB: char = 't';
 const CODER_ESCAPED_BACKSLASH: char = '\\';
 const CODER_MAX_TRANSCRIPT_LINES: usize = 240;
-const CODER_MAX_EMBEDDED_CHARS: usize = 4000;
 const CODER_REQUEST_TIMEOUT_MS: u64 = 1200;
 const CODER_DEFAULT_PORT: u16 = 8787;
 const CODER_SCROLL_OFFSET: usize = 1;
@@ -192,7 +189,7 @@ impl CoderSidebar {
     fn submit_input(&mut self) -> Vec<SidebarCommand> {
         let input = self.draft.trim().to_string();
         if input.is_empty() {
-            return vec![SidebarCommand::SetError(CODER_EMPTY_INPUT_ERROR.to_string())];
+            return Vec::new();
         }
 
         self.draft.clear();
@@ -310,11 +307,10 @@ impl CoderSidebar {
             Ok(content) => content,
             Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
         };
-        let clipped_content = truncate_text(&content, CODER_MAX_EMBEDDED_CHARS);
         let request_body = format!(
             "{CODER_TOOL_ACTION_HEADER} read_file\n{CODER_TOOL_PATH_HEADER} {}\n{CODER_TOOL_CONTENT_HEADER}\n{}",
             self.display_path(&path),
-            clipped_content
+            content
         );
         let summary = format!("{CODER_TOOL_PREFIX}read {}", self.display_path(&path));
         let mut commands = self.send_remote_request(&summary, &request_body);
@@ -338,8 +334,8 @@ impl CoderSidebar {
         let request_body = format!(
             "{CODER_TOOL_ACTION_HEADER} run_command\n{CODER_TOOL_COMMAND_HEADER} {trimmed}\n{CODER_TOOL_EXIT_STATUS_HEADER} {}\n{CODER_TOOL_STDOUT_HEADER}\n{}\n{CODER_TOOL_STDERR_HEADER}\n{}",
             execution.exit_code,
-            truncate_text(&execution.stdout, CODER_MAX_EMBEDDED_CHARS),
-            truncate_text(&execution.stderr, CODER_MAX_EMBEDDED_CHARS)
+            execution.stdout,
+            execution.stderr
         );
         let summary = format!("{CODER_TOOL_PREFIX}run {trimmed}");
         let mut commands = self.send_remote_request(&summary, &request_body);
@@ -368,7 +364,7 @@ impl CoderSidebar {
         };
         let request_body = format!(
             "{CODER_TOOL_ACTION_HEADER} fetch_url\n{CODER_TOOL_URL_HEADER} {trimmed}\n{CODER_TOOL_CONTENT_HEADER}\n{}",
-            truncate_text(&content, CODER_MAX_EMBEDDED_CHARS)
+            content
         );
         let summary = format!("{CODER_TOOL_PREFIX}fetch {trimmed}");
         let mut commands = self.send_remote_request(&summary, &request_body);
@@ -399,7 +395,7 @@ impl CoderSidebar {
         let request_body = format!(
             "{CODER_TOOL_ACTION_HEADER} create_file\n{CODER_TOOL_PATH_HEADER} {}\n{CODER_TOOL_CONTENT_HEADER}\n{}",
             self.display_path(&path),
-            truncate_text(&content, CODER_MAX_EMBEDDED_CHARS)
+            content
         );
         let summary = format!("{CODER_TOOL_PREFIX}create {}", self.display_path(&path));
         let mut commands = self.send_remote_request(&summary, &request_body);
@@ -443,8 +439,8 @@ impl CoderSidebar {
         let request_body = format!(
             "{CODER_TOOL_ACTION_HEADER} modify_file\n{CODER_TOOL_PATH_HEADER} {}\n{CODER_TOOL_FIND_HEADER}\n{}\n{CODER_TOOL_REPLACE_HEADER}\n{}",
             self.display_path(&path),
-            truncate_text(&find_text, CODER_MAX_EMBEDDED_CHARS),
-            truncate_text(&replace_text, CODER_MAX_EMBEDDED_CHARS)
+            find_text,
+            replace_text
         );
         let summary = format!("{CODER_TOOL_PREFIX}modify {}", self.display_path(&path));
         let mut commands = self.send_remote_request(&summary, &request_body);
@@ -473,7 +469,7 @@ impl CoderSidebar {
                     "{CODER_FILE_SECTION_PREFIX}{}{CODER_FILE_SECTION_SUFFIX}",
                     self.display_path(attachment)
                 ));
-                attachments_section.push(truncate_text(&content, CODER_MAX_EMBEDDED_CHARS));
+                attachments_section.push(content);
             }
             sections.push(attachments_section.join(CODER_NEWLINE));
         }
@@ -488,8 +484,8 @@ impl CoderSidebar {
         self.push_transcript(CODER_REQUEST_PREFIX, summary);
         match post_to_answering_machine(&self.endpoint, request_body) {
             Ok(response) => {
-                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("response <- {}", truncate_text(&response, CODER_MAX_EMBEDDED_CHARS)));
-                self.push_transcript(CODER_RESPONSE_PREFIX, &truncate_text(&response, CODER_MAX_EMBEDDED_CHARS));
+                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("response <- {}", response));
+                self.push_transcript(CODER_RESPONSE_PREFIX, &response);
                 vec![SidebarCommand::ClearError]
             }
             Err(error) => {
@@ -656,6 +652,21 @@ impl SidebarExtension for CoderSidebar {
                 self.draft.pop();
                 Vec::new()
             }
+            KeyCode::Char('j') | KeyCode::Down => {
+                // Scroll down (if not at end)
+                let max_scroll = self.transcript.len().saturating_sub(1);
+                if self.scroll < max_scroll {
+                    self.scroll += 1;
+                }
+                Vec::new()
+            }
+            KeyCode::Char('k') | KeyCode::Up => {
+                // Scroll up (if not at top)
+                if self.scroll > 0 {
+                    self.scroll -= 1;
+                }
+                Vec::new()
+            }
             KeyCode::Char(character) if is_plain_text_input(modifiers) && !character.is_control() => {
                 self.draft.push(character);
                 Vec::new()
@@ -755,7 +766,7 @@ fn parse_http_response(response_bytes: &[u8]) -> io::Result<String> {
     };
     let status_line = headers.lines().next().unwrap_or_default();
     if !status_line.contains(" 200 ") {
-        return Err(io::Error::new(io::ErrorKind::Other, status_line.to_string()));
+        return Err(io::Error::other(status_line.to_string()));
     }
     Ok(body.to_string())
 }
@@ -767,25 +778,18 @@ fn fetch_url(url: &str) -> io::Result<String> {
         .map_err(map_ureq_error)?;
     response
         .into_string()
-        .map_err(|error| io::Error::new(io::ErrorKind::Other, error.to_string()))
+        .map_err(|error| io::Error::other(error.to_string()))
 }
 
 fn map_ureq_error(error: ureq::Error) -> io::Error {
     match error {
-        ureq::Error::Status(code, response) => io::Error::new(
-            io::ErrorKind::Other,
+        ureq::Error::Status(code, response) => io::Error::other(
             format!("aicoder: fetch failed with HTTP {code} for {}", response.get_url()),
         ),
-        ureq::Error::Transport(transport) => io::Error::new(io::ErrorKind::Other, transport.to_string()),
+        ureq::Error::Transport(transport) => io::Error::other(transport.to_string()),
     }
 }
 
-fn truncate_text(value: &str, limit: usize) -> String {
-    if value.chars().count() <= limit {
-        return value.to_string();
-    }
-    value.chars().take(limit).collect::<String>() + CODER_TRANSCRIPT_TRUNCATED_SUFFIX
-}
 
 fn decode_escaped_text(value: &str) -> String {
     let mut output = String::new();

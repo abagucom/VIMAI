@@ -3,7 +3,7 @@ use std::fmt;
 use std::fs;
 use std::path::Path;
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
 pub struct Config {
     pub commands: CommandsConfig,
@@ -145,16 +145,7 @@ impl Default for StateConfig {
     }
 }
 
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            commands: CommandsConfig::default(),
-            shortcuts: ShortcutsConfig::default(),
-            state: StateConfig::default(),
-            extensions: std::collections::HashMap::new(),
-        }
-    }
-}
+
 
 impl Config {
     pub fn load_or_default(path: &Path) -> Self {

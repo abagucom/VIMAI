@@ -216,15 +216,17 @@ impl App {
         // the dedicated buffered log pane (p6), create it now by splitting
         // the OUTPUT_PANE_ID so users always have a place for extension logs.
         if !panes.contains_key(&6) {
-            if split_leaf(&mut layout, OUTPUT_PANE_ID, 6, SplitDirection::Vertical) {
-                let default_cmd = default_command_for_pane(6, &config);
-                let startup = persisted
-                    .pane_commands
-                    .get(&6)
-                    .map(|s| s.as_str())
-                    .unwrap_or_else(|| default_cmd.as_str());
-                if let Ok(session) = create_pane_session(6, &shell, startup, cwd, output_tx.clone()) {
-                    panes.insert(6, session);
+            if let std::collections::btree_map::Entry::Vacant(e) = panes.entry(6) {
+                if split_leaf(&mut layout, OUTPUT_PANE_ID, 6, SplitDirection::Vertical) {
+                    let default_cmd = default_command_for_pane(6, &config);
+                    let startup = persisted
+                        .pane_commands
+                        .get(&6)
+                        .map(|s| s.as_str())
+                        .unwrap_or_else(|| default_cmd.as_str());
+                    if let Ok(session) = create_pane_session(6, &shell, startup, cwd, output_tx.clone()) {
+                        e.insert(session);
+                    }
                 }
             }
         }
@@ -424,17 +426,16 @@ impl App {
                 self.handle_mouse_event(mouse)
             }
             Event::Key(key) if key.kind == KeyEventKind::Press => {
-                let _ =
-                    self.extension_manager
-                        .broadcast_notification(&crate::rpc::RpcNotification {
-                            jsonrpc: "2.0".to_string(),
-                            method: "on_key_press".to_string(),
-                            params: Some(serde_json::json!({
-                                "code": format!("{:?}", key.code),
-                                "modifiers": format!("{:?}", key.modifiers),
-                                "focused_pane_id": self.state.focused,
-                            })),
-                        });
+                self.extension_manager
+                    .broadcast_notification(&crate::rpc::RpcNotification {
+                        jsonrpc: "2.0".to_string(),
+                        method: "on_key_press".to_string(),
+                        params: Some(serde_json::json!({
+                            "code": format!("{:?}", key.code),
+                            "modifiers": format!("{:?}", key.modifiers),
+                            "focused_pane_id": self.state.focused,
+                        })),
+                    });
 
                 if self.pane_error.is_some() && matches!(key.code, KeyCode::Esc) {
                     self.pending_shortcut.clear();
@@ -1111,16 +1112,15 @@ impl App {
                 let text = String::from_utf8_lossy(&stripped).to_string();
                 append_output(&mut session.lines, &mut session.partial_line, &text);
 
-                let _ =
-                    self.extension_manager
-                        .broadcast_notification(&crate::rpc::RpcNotification {
-                            jsonrpc: "2.0".to_string(),
-                            method: "on_pane_output".to_string(),
-                            params: Some(serde_json::json!({
-                                "pane_id": output.pane_id,
-                                "text": text,
-                            })),
-                        });
+                self.extension_manager
+                    .broadcast_notification(&crate::rpc::RpcNotification {
+                        jsonrpc: "2.0".to_string(),
+                        method: "on_pane_output".to_string(),
+                        params: Some(serde_json::json!({
+                            "pane_id": output.pane_id,
+                            "text": text,
+                        })),
+                    });
             }
         }
     }
@@ -1178,7 +1178,6 @@ impl App {
                     for session in self.panes.values_mut() {
                         if session.last_command.contains(&needle_path)
                             || session.last_command == needle_buffer
-                            || session.last_command.starts_with(&format!("buffer-log:")) && session.last_command == needle_buffer
                         {
                             session.lines.push_back(text.clone());
                             while session.lines.len() > MAX_BUFFER_LINES {
@@ -1399,48 +1398,46 @@ impl App {
             let body = Paragraph::new(self.sidebar.active_lines())
                 .scroll((self.sidebar.active_scroll() as u16, 0));
             frame.render_widget(body, inner);
-        } else {
-                if session.last_command.starts_with("buffer-log:") {
-                use ratatui::text::Span;
-                use ratatui::text::Line as RLine;
-                // Compute visible slice based on inner height and scroll.
-                let total = session.lines.len();
-                let height = inner.height.saturating_sub(0) as usize;
-                let visible = height.max(1);
-                let start_idx = if total <= visible {
-                    0usize
-                } else {
-                    let max_scroll = total.saturating_sub(visible);
-                    let scroll = session.scroll.min(max_scroll);
-                    total.saturating_sub(visible).saturating_sub(scroll)
-                };
-                let end_idx = (start_idx + visible).min(total);
-                let lines_iter = session.lines.iter().skip(start_idx).take(end_idx - start_idx);
-                let lines: Vec<RLine> = lines_iter
-                    .map(|l| {
-                        if l.starts_with("[stderr] ") {
-                            RLine::from(vec![Span::styled(
-                                l.trim_start_matches("[stderr] ").to_string(),
-                                Style::default().fg(Color::Red),
-                            )])
-                        } else {
-                            RLine::from(l.clone())
-                        }
-                    })
-                    .collect();
-                let body = Paragraph::new(lines).wrap(Wrap { trim: false });
-                frame.render_widget(body, inner);
+        } else if session.last_command.starts_with("buffer-log:") {
+            use ratatui::text::Span;
+            use ratatui::text::Line as RLine;
+            // Compute visible slice based on inner height and scroll.
+            let total = session.lines.len();
+            let height = inner.height.saturating_sub(0) as usize;
+            let visible = height.max(1);
+            let start_idx = if total <= visible {
+                0usize
             } else {
-                let lines = session
-                    .terminal
-                    .screen()
-                    .contents()
-                    .lines()
-                    .map(|line| line.to_string())
-                    .collect::<Vec<String>>();
-                let body = Paragraph::new(lines.join("\n")).wrap(Wrap { trim: false });
-                frame.render_widget(body, inner);
-            }
+                let max_scroll = total.saturating_sub(visible);
+                let scroll = session.scroll.min(max_scroll);
+                total.saturating_sub(visible).saturating_sub(scroll)
+            };
+            let end_idx = (start_idx + visible).min(total);
+            let lines_iter = session.lines.iter().skip(start_idx).take(end_idx - start_idx);
+            let lines: Vec<RLine> = lines_iter
+                .map(|l| {
+                    if l.starts_with("[stderr] ") {
+                        RLine::from(vec![Span::styled(
+                            l.trim_start_matches("[stderr] ").to_string(),
+                            Style::default().fg(Color::Red),
+                        )])
+                    } else {
+                        RLine::from(l.clone())
+                    }
+                })
+                .collect();
+            let body = Paragraph::new(lines).wrap(Wrap { trim: false });
+            frame.render_widget(body, inner);
+        } else {
+            let lines = session
+                .terminal
+                .screen()
+                .contents()
+                .lines()
+                .map(|line| line.to_string())
+                .collect::<Vec<String>>();
+            let body = Paragraph::new(lines.join("\n")).wrap(Wrap { trim: false });
+            frame.render_widget(body, inner);
         }
 
         if focused {
