@@ -187,16 +187,25 @@ impl CoderSidebar {
     }
 
     fn submit_input(&mut self) -> Vec<SidebarCommand> {
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[submit_input] called, draft: '{:?}'", self.draft));
         let input = self.draft.trim().to_string();
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[submit_input] after trim, input: '{:?}'", input));
         if input.is_empty() {
+            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[submit_input] input is empty after trim, returning early");
             return Vec::new();
         }
 
         self.draft.clear();
         if input.starts_with('/') {
-            return self.handle_slash_command(&input);
+            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[submit_input] slash command detected: {:?}", input));
+            let result = self.handle_slash_command(&input);
+            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[submit_input] handle_slash_command result: {:?}", result));
+            return result;
         }
-        self.send_text_request(&input)
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[submit_input] sending text request: {:?}", input));
+        let result = self.send_text_request(&input);
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[submit_input] send_text_request result: {:?}", result));
+        result
     }
 
     fn handle_slash_command(&mut self, input: &str) -> Vec<SidebarCommand> {
@@ -234,12 +243,19 @@ impl CoderSidebar {
     }
 
     fn send_text_request(&mut self, request: &str) -> Vec<SidebarCommand> {
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("Preparing to send text request: {request}"));
         let payload = match self.build_text_request_payload(request) {
             Ok(payload) => payload,
-            Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
+            Err(error) => {
+                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("Failed to build payload: {}", error));
+                return vec![SidebarCommand::SetError(error.to_string())];
+            }
         };
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("Payload: {}", payload));
         let summary = format!("{CODER_TEXT_REQUEST_HEADER} {request}");
-        self.send_remote_request(&summary, &payload)
+        let result = self.send_remote_request(&summary, &payload);
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("send_remote_request result: {:?}", result));
+        result
     }
 
     fn attach_file(&mut self, argument: &str) -> Vec<SidebarCommand> {
@@ -271,6 +287,8 @@ impl CoderSidebar {
         if !self.attachments.iter().any(|candidate| candidate == &path) {
             self.attachments.push(path.clone());
         }
+        // Only add a status line to the transcript, not file contents
+        self.push_transcript(CODER_ATTACHED_STATUS_PREFIX, &self.display_path(&path));
         vec![SidebarCommand::SetStatus(format!(
             "{CODER_ATTACHED_STATUS_PREFIX}{}",
             self.display_path(&path)
@@ -481,8 +499,9 @@ impl CoderSidebar {
     fn send_remote_request(&mut self, summary: &str, request_body: &str) -> Vec<SidebarCommand> {
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("request -> {}", summary));
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("request body: {}", request_body));
+        // Only add the prompt/summary, not the full request body (which may include file contents)
         self.push_transcript(CODER_REQUEST_PREFIX, summary);
-        match post_to_answering_machine(&self.endpoint, request_body) {
+        let result = match post_to_answering_machine(&self.endpoint, request_body) {
             Ok(response) => {
                 crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("response <- {}", response));
                 self.push_transcript(CODER_RESPONSE_PREFIX, &response);
@@ -493,7 +512,9 @@ impl CoderSidebar {
                 self.push_transcript(CODER_RESPONSE_PREFIX, &error.to_string());
                 vec![SidebarCommand::SetError(error.to_string())]
             }
-        }
+        };
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("Transcript after send_remote_request: {:?}", self.transcript));
+        result
     }
 
     fn run_command(&self, command_text: &str) -> io::Result<CommandExecution> {

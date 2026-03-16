@@ -1,3 +1,8 @@
+impl Default for AnsweringMachineSidebar {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 use std::{
     any::Any,
     io::{BufRead, BufReader, Read, Write},
@@ -124,13 +129,13 @@ impl OutputSidebar {
             if let Ok(txt) = String::from_utf8(psout.stdout) {
                 for line in txt.lines() {
                     if line.contains(&format!("--extension-worker {}", id)) {
-                        let parts: Vec<&str> = line.trim().split_whitespace().collect();
+                        let parts: Vec<&str> = line.split_whitespace().collect();
                         if let Ok(pid) = parts[0].parse::<u32>() {
                             if let Ok(info) = std::process::Command::new("ps")
                                 .args(["-p", &pid.to_string(), "-o", "%cpu,%mem", "--no-headers"]).output()
                             {
                                 if let Ok(pss) = String::from_utf8(info.stdout) {
-                                    let parts: Vec<&str> = pss.trim().split_whitespace().collect();
+                                    let parts: Vec<&str> = pss.split_whitespace().collect();
                                     if parts.len() >= 2 {
                                         return Some((parts[0].to_string(), parts[1].to_string()));
                                     }
@@ -150,13 +155,13 @@ impl OutputSidebar {
                         if line.contains(":8787") {
                             if let Some(idx) = line.find("pid=") {
                                 let rest = &line[idx + 4..];
-                                let pid_str: String = rest.chars().take_while(|c| c.is_digit(10)).collect();
+                                let pid_str: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
                                 if let Ok(pid) = pid_str.parse::<u32>() {
                                     if let Ok(psout) = std::process::Command::new("ps")
                                         .args(["-p", &pid.to_string(), "-o", "%cpu,%mem", "--no-headers"]).output()
                                     {
                                         if let Ok(pss) = String::from_utf8(psout.stdout) {
-                                            let parts: Vec<&str> = pss.trim().split_whitespace().collect();
+                                            let parts: Vec<&str> = pss.split_whitespace().collect();
                                             if parts.len() >= 2 {
                                                 return Some((parts[0].to_string(), parts[1].to_string()));
                                             }
@@ -479,21 +484,20 @@ fn start_inproc_answering_machine() -> bool {
         Ok(listener) => {
             // Spawn server thread to handle incoming connections.
             thread::spawn(move || {
-                for stream in listener.incoming() {
-                    if let Ok(mut s) = stream {
-                        if let Ok(peer) = s.peer_addr() {
-                            log_event(&format!("accepted connection from {}", peer));
-                        } else {
-                            log_event("accepted connection (peer unknown)");
-                        }
-                        // Handle each connection and log any errors.
-                        if let Err(e) = handle_connection(&mut s) {
-                            log_event(&format!("connection handler error: {}", e));
-                        } else {
-                            log_event("connection handled successfully");
-                        }
+                for mut s in listener.incoming().map_while(Result::ok) {
+                    if let Ok(peer) = s.peer_addr() {
+                        log_event(&format!("accepted connection from {}", peer));
+                    } else {
+                        log_event("accepted connection (peer unknown)");
+                    }
+                    // Handle each connection and log any errors.
+                    if let Err(e) = handle_connection(&mut s) {
+                        log_event(&format!("connection handler error: {}", e));
+                    } else {
+                        log_event("connection handled successfully");
                     }
                 }
+            // Default implementation for AnsweringMachineSidebar at module root
             });
 
             // Instead of a fixed sleep, poll for readiness by attempting a
@@ -557,7 +561,7 @@ fn handle_connection(stream: &mut TcpStream) -> std::io::Result<()> {
         log_event("empty request-line, closing connection");
         return Ok(());
     }
-    let parts: Vec<&str> = request_line.trim_end().split_whitespace().collect();
+    let parts: Vec<&str> = request_line.split_whitespace().collect();
     if parts.len() < 2 {
         log_event(&format!("malformed request-line: {}", request_line.trim_end()));
         return Ok(());

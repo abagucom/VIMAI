@@ -109,7 +109,7 @@ impl SearchSidebar {
                 };
                 let mut replaced_content = String::new();
                 let mut changed = false;
-                for (_i, line) in content.lines().enumerate() {
+                for line in content.lines() {
                     let mut new_line = line.to_string();
                     let matches = Self::find_matches(line, &query, whole_word, case_sensitive);
                     if !matches.is_empty() {
@@ -173,7 +173,7 @@ impl SearchSidebar {
             while let Some(pos) = haystack[offset..].find(needle) {
                 let start = offset + pos;
                 let end = start + needle.len();
-                if !whole_word || Self::is_whole_word(&line, start, end) {
+                if !whole_word || Self::is_whole_word(line, start, end) {
                     matches.push((start, end));
                 }
                 offset = end;
@@ -202,7 +202,7 @@ impl SearchSidebar {
                     let match_end = match_start + needle_chars.len();
                     let original_start = original_starts[match_start];
                     let original_end = original_ends[match_end - 1];
-                    if !whole_word || Self::is_whole_word(&line, original_start, original_end) {
+                    if !whole_word || Self::is_whole_word(line, original_start, original_end) {
                         matches.push((original_start, original_end));
                     }
                     idx = match_end;
@@ -382,15 +382,13 @@ impl SidebarExtension for SearchSidebar {
                     if self.focus > 0 {
                         self.focus -= 1;
                     }
-                    return Vec::new();
+                    Vec::new()
+                } else if self.state.selected == 0 {
+                    self.focus = SEARCH_HEADER_LINES - 1;
+                    Vec::new()
                 } else {
-                    // in results: move selection up; if at top, move focus back to header
-                    if self.state.selected == 0 {
-                        self.focus = SEARCH_HEADER_LINES - 1;
-                        return Vec::new();
-                    }
                     self.move_selection(-1);
-                    return Vec::new();
+                    Vec::new()
                 }
             }
             KeyCode::Down => {
@@ -398,15 +396,15 @@ impl SidebarExtension for SearchSidebar {
                     // move focus down; if at last header, jump into results
                     if self.focus + 1 < SEARCH_HEADER_LINES {
                         self.focus += 1;
-                        return Vec::new();
+                        Vec::new()
                     } else {
                         // enter results area
                         self.focus = SEARCH_HEADER_LINES;
-                        return Vec::new();
+                        Vec::new()
                     }
                 } else {
                     self.move_selection(1);
-                    return Vec::new();
+                    Vec::new()
                 }
             }
             KeyCode::Char('k') if modifiers.is_empty() => {
@@ -416,14 +414,12 @@ impl SidebarExtension for SearchSidebar {
                         self.focus -= 1;
                     }
                     Vec::new()
+                } else if self.state.selected == 0 {
+                    self.focus = SEARCH_HEADER_LINES - 1;
+                    Vec::new()
                 } else {
-                    if self.state.selected == 0 {
-                        self.focus = SEARCH_HEADER_LINES - 1;
-                        Vec::new()
-                    } else {
-                        self.move_selection(-1);
-                        Vec::new()
-                    }
+                    self.move_selection(-1);
+                    Vec::new()
                 }
             }
             KeyCode::Char('j') if modifiers.is_empty() => {
@@ -433,6 +429,7 @@ impl SidebarExtension for SearchSidebar {
                         self.focus += 1;
                         Vec::new()
                     } else {
+                        // enter results area
                         self.focus = SEARCH_HEADER_LINES;
                         Vec::new()
                     }

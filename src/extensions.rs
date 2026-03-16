@@ -1,3 +1,8 @@
+impl Default for ExtensionManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 use std::any::Any;
 use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, BufReader, Write};
@@ -45,6 +50,7 @@ pub enum SidebarEffect {
     SetError(Option<String>),
 }
 
+#[derive(Debug)]
 pub(crate) enum SidebarCommand {
     ActivateView(String),
     OpenFile {
@@ -595,7 +601,7 @@ impl ExtensionManager {
                         .append(true)
                         .open(std::path::Path::new("temp").join(format!("{}.log", log_name)))
                         .ok();
-                    for line in reader.lines().flatten() {
+                    for line in reader.lines().map_while(Result::ok) {
                         if let Ok(msg) = serde_json::from_str::<RpcMessage>(&line) {
                             let _ = tx.send(ExtensionEvent {
                                 name: name_clone.clone(),
@@ -626,7 +632,7 @@ impl ExtensionManager {
                         .append(true)
                         .open(std::path::Path::new("temp").join(format!("{}.log", log_name)))
                         .ok();
-                    for line in reader.lines().flatten() {
+                    for line in reader.lines().map_while(Result::ok) {
                         let _ = tx.send(ExtensionEvent {
                             name: name_clone.clone(),
                             message: ExtensionEventMessage::Stderr(line.clone()),
