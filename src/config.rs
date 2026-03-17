@@ -30,6 +30,7 @@ pub struct CommandsConfig {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(default)]
 pub struct ShortcutsConfig {
+    pub base_shortcut: String,
     pub split_vertical: ShortcutBindings,
     pub split_horizontal: ShortcutBindings,
     pub new_tab: ShortcutBindings,
@@ -111,18 +112,20 @@ impl Default for CommandsConfig {
 
 impl Default for ShortcutsConfig {
     fn default() -> Self {
+        let base = "${base_shortcut}".to_string();
         Self {
-            split_vertical: ShortcutBindings::new(&["alt+shift+v"]),
-            split_horizontal: ShortcutBindings::new(&["alt+shift+s"]),
-            new_tab: ShortcutBindings::new(&["alt+shift+t"]),
-            focus_next: ShortcutBindings::new(&["alt+shift+n"]),
-            focus_previous: ShortcutBindings::new(&["alt+shift+p"]),
-            close_pane: ShortcutBindings::new(&["alt+shift+w"]),
-            reset_layout: ShortcutBindings::new(&["alt+shift+r"]),
-            resize_increase: ShortcutBindings::new(&["alt+shift+l"]),
-            resize_decrease: ShortcutBindings::new(&["alt+shift+h"]),
-            quit: ShortcutBindings::new(&["alt+shift+q"]),
-            help: ShortcutBindings::new(&["alt+shift+m"]),
+            base_shortcut: base.clone(),
+            split_vertical: ShortcutBindings(vec![format!("{}+v", base)]),
+            split_horizontal: ShortcutBindings(vec![format!("{}+s", base)]),
+            new_tab: ShortcutBindings(vec![format!("{}+t", base)]),
+            focus_next: ShortcutBindings(vec![format!("{}+n", base)]),
+            focus_previous: ShortcutBindings(vec![format!("{}+p", base)]),
+            close_pane: ShortcutBindings(vec![format!("{}+w", base)]),
+            reset_layout: ShortcutBindings(vec![format!("{}+r", base)]),
+            resize_increase: ShortcutBindings(vec![format!("{}+l", base)]),
+            resize_decrease: ShortcutBindings(vec![format!("{}+h", base)]),
+            quit: ShortcutBindings(vec![format!("{}+q", base)]),
+            help: ShortcutBindings(vec![format!("{}+m", base)]),
             nav_up: ShortcutBindings::new(&["k", "up"]),
             nav_down: ShortcutBindings::new(&["j", "down"]),
             nav_open: ShortcutBindings::new(&["enter", "right"]),
@@ -195,17 +198,17 @@ mod tests {
                 pane3_right_bottom = ""
 
                 [shortcuts]
-                split_vertical = "alt+shift+v"
-                split_horizontal = "alt+shift+s"
-                new_tab = "alt+shift+t"
-                focus_next = "alt+shift+n"
-                focus_previous = "alt+shift+p"
-                close_pane = "alt+shift+w"
-                reset_layout = "alt+shift+r"
-                resize_increase = "alt+shift+l"
-                resize_decrease = "alt+shift+h"
-                quit = "alt+shift+q"
-                help = "alt+shift+m"
+                split_vertical = "${base_shortcut}+v"
+                split_horizontal = "${base_shortcut}+s"
+                new_tab = "${base_shortcut}+t"
+                focus_next = "${base_shortcut}+n"
+                focus_previous = "${base_shortcut}+p"
+                close_pane = "${base_shortcut}+w"
+                reset_layout = "${base_shortcut}+r"
+                resize_increase = "${base_shortcut}+l"
+                resize_decrease = "${base_shortcut}+h"
+                quit = "${base_shortcut}+q"
+                help = "${base_shortcut}+m"
                 tree_up = "k"
                 tree_down = "j"
                 tree_open = "enter"

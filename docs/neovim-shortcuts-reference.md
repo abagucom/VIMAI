@@ -17,18 +17,18 @@ This file defines default Neovim keyspaces we avoid intercepting at the app laye
 
 ## Approved app keymap (non-colliding with default Neovim)
 
-Use **Alt+Shift** combinations for app-level actions:
+Use the configured `base_shortcut` (default: Alt+Shift) combinations for app-level actions:
 
-- `Alt+Shift+V` split vertical
-- `Alt+Shift+S` split horizontal
-- `Alt+Shift+L` increase focused pane width by 5%
-- `Alt+Shift+H` decrease focused pane width by 5%
-- `Alt+Shift+N` focus next pane
-- `Alt+Shift+P` focus previous pane
-- `Alt+Shift+W` close focused pane
-- `Alt+Shift+R` reset layout
-- `Alt+Shift+?` shortcuts help overlay
-- `Alt+Shift+Q` quit app
+- `${base_shortcut}+V` split vertical
+- `${base_shortcut}+S` split horizontal
+- `${base_shortcut}+L` increase focused pane width by 5%
+- `${base_shortcut}+H` decrease focused pane width by 5%
+- `${base_shortcut}+N` focus next pane
+- `${base_shortcut}+P` focus previous pane
+- `${base_shortcut}+W` close focused pane
+- `${base_shortcut}+R` reset layout
+- `${base_shortcut}+?` shortcuts help overlay
+- `${base_shortcut}+Q` quit app
 
 ## Tree pane behavior
 

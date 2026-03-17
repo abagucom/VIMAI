@@ -10,7 +10,7 @@ You want Linux-first, terminal-native behavior with VS Code-like pane convention
 5. Add left tree/explorer pane actions in TUI: vim-style navigation (`j`/`k`), click/Enter open behavior, directory traversal, and file-open action that launches `nvim -p <file>` in the same pane.
 6. Add command visibility controls: show current running command in pane header/status and pane identity (`P<number> <cmd-prefix>`). Tabs in headers will be labeled with a `T` prefix (e.g. `T5`) while pane identifiers use `P`.
 7. Add persistence: save/restore layout tree, focused window id, explorer root, and next window id across restarts; if persisted layout is missing explorer window `W1`, self-heal to default layout so `W1 tree` is visible on startup.
-8. Add reset-layout action with dedicated shortcut and command (`Alt+Shift+R` / `!reset`): restore default layout and persist reset state.
+8. Add reset-layout action with dedicated shortcut and command (`${base_shortcut}+R` / `!reset`): restore default layout and persist reset state.
 9. Enforce input policy: app-level shortcuts must not collide with default Vim shortcuts; keep a dedicated reference file at `docs/neovim-shortcuts-reference.md` and only use approved non-colliding keymap (current: `Alt+Shift+...` actions). Support split-boundary drag resize with mouse capture and split-ratio updates.
 10. Package Linux CLI/TUI build and update docs in [README.md](../../README.md): prerequisites, run flow, terminal compatibility, and mouse-mode requirements.
 11. Add broad tests for dynamic layout tree operations (split/remove/rect mapping), pane-id progression, command prefix naming, reset behavior, mouse boundary utilities, key helper parsing/encoding, explorer item/line builders, and state persistence helpers.
@@ -20,12 +20,12 @@ You want Linux-first, terminal-native behavior with VS Code-like pane convention
 - Split repeatedly from any pane and confirm each split creates a new visible pane.
 - Verify titles use pane number + command prefix (`P<number> <cmd-prefix>`) and tab previews use `T` (e.g. `T5`).
 - Confirm the default Output area shows two related views side-by-side (window `W5` and buffered log `W6`).
-- Confirm approved shortcuts from `docs/neovim-shortcuts-reference.md` work (`Alt+Shift+V/H/N/P/W/R/:/?/Q`) and do not conflict with default Vim single-key motions/operators.
+- Confirm approved shortcuts from `docs/neovim-shortcuts-reference.md` work (use `${base_shortcut}`, e.g. `${base_shortcut}+V`) and do not conflict with default Vim single-key motions/operators.
 - In tree window, confirm `j`/`k` navigation, click/Enter open behavior, and file-open into `nvim -p` in window `W2`.
 - Drag any split boundary with mouse and confirm live pane resize + PTY reflow.
 - Drag any split boundary with mouse and confirm live pane resize + PTY reflow.
 - Confirm terminal-native text selection and copy/paste context options still work when not resizing.
-- Use reset layout (`Alt+Shift+R` and `!reset`) and confirm default geometry restores and persists after restart.
+- Use reset layout (`${base_shortcut}+R` and `!reset`) and confirm default geometry restores and persists after restart.
 - Restart app and confirm dynamic layout tree/focused pane/explorer root restore correctly.
 - Run Linux packaging smoke test and verify PTY execution works after install.
 
@@ -37,8 +37,8 @@ You want Linux-first, terminal-native behavior with VS Code-like pane convention
 **Progress Update (2026-03-04)**
 - Implemented unlimited visible dynamic panes via recursive split tree.
 - Added pane identity naming in headers (`P<number> <cmd-prefix>`).
-- Added reset layout command/shortcut (`!reset` / `Alt+Shift+R`).
-- Standardized app shortcuts on `Alt+Shift` combinations to avoid Vim default shortcut collisions.
+- Added reset layout command/shortcut (`!reset` / `${base_shortcut}+R`).
+- Standardized app shortcuts on the configured `base_shortcut` combinations to avoid Vim default shortcut collisions.
 - Restored split-boundary drag resize via mouse events and dynamic split-ratio updates.
 - Expanded method-level regression tests across app helper functions and persistence utilities.
 - Added dedicated Neovim collision reference file: `docs/neovim-shortcuts-reference.md`.

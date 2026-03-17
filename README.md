@@ -134,8 +134,8 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 
 - Launch app and confirm default 3-pane starting geometry + status bar:
 	- `cargo run`
-- Split focused panes repeatedly (`Alt+Shift+V` / `Alt+Shift+S`) and confirm each split creates a new visible pane.
-- Press `Alt+Shift+?` and confirm shortcuts overlay appears/closes.
+- Split focused panes repeatedly (use the configured `base_shortcut`, default `Alt+Shift`, e.g. `Alt+Shift+V` / `Alt+Shift+S`) and confirm each split creates a new visible pane.
+- Press `${base_shortcut}+?` and confirm shortcuts overlay appears/closes.
 - Drag any split boundary with mouse and confirm panes resize live.
 - Right-click and confirm terminal-native context behavior remains available when not dragging splits.
 - Confirm pane titles show pane number and command prefix (example: `P7 nvim`).
@@ -156,16 +156,16 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 - If persisted layout is missing explorer window `W1`, startup self-heals to default layout so `W1 tree` is visible.
 - Unlimited visible panes via recursive splitting (no fixed pane count)
 - Keyboard controls:
-	- `Alt+Shift+V` split focused pane vertically
-	- `Alt+Shift+S` split focused pane horizontally
-	- `Alt+Shift+L` increase focused pane width by 5%
-	- `Alt+Shift+H` decrease focused pane width by 5%
-	- `Alt+Shift+N` focus next pane
-	- `Alt+Shift+P` focus previous pane
-	- `Alt+Shift+W` close focused pane (except last pane)
-	- `Alt+Shift+R` reset layout to default 3-pane structure
-	- `Alt+Shift+?` toggle shortcuts help overlay
-	- `Alt+Shift+Q` quit app
+	- `${base_shortcut}+V` split focused pane vertically
+	- `${base_shortcut}+S` split focused pane horizontally
+	- `${base_shortcut}+L` increase focused pane width by 5%
+	- `${base_shortcut}+H` decrease focused pane width by 5%
+	- `${base_shortcut}+N` focus next pane
+	- `${base_shortcut}+P` focus previous pane
+	- `${base_shortcut}+W` close focused pane (except last pane)
+	- `${base_shortcut}+R` reset layout to default 3-pane structure
+	- `${base_shortcut}+?` toggle shortcuts help overlay
+	- `${base_shortcut}+Q` quit app
 - Shortcut policy is documented in [docs/neovim-shortcuts-reference.md](docs/neovim-shortcuts-reference.md) and avoids default Neovim keyspace collisions.
 	- terminal-native text selection, cut/copy/paste context options, and right-click behavior (like normal terminal apps)
 	- drag-resize is disabled while native terminal mouse behavior is active

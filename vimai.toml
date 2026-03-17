@@ -4,6 +4,7 @@ pane2_right_top = "nvim -p"
 pane3_right_bottom = ""
 
 [shortcuts]
+base_shortcut = "alt+shift"
 split_vertical = ["alt+shift+v"]
 split_horizontal = ["alt+shift+s"]
 new_tab = ["alt+shift+t"]

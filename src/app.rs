@@ -1993,7 +1993,7 @@ fn matches_key_combo(code: KeyCode, modifiers: KeyModifiers, combo: &str) -> boo
     let mut actual_mods = modifiers;
     if let KeyCode::Char(c) = code {
         // Terminals often consume the Shift key when producing uppercase letters or shift-punctuation.
-        // We reinstate it here so it matches the expected combo if the user typed "alt+shift+?".
+        // We reinstate it here so it matches the expected combo if the user typed "${base_shortcut}+?".
         if c.is_ascii_uppercase() || c == '?' || c == '{' || c == '}' || c == '+' || c == '|' {
             actual_mods.insert(KeyModifiers::SHIFT);
         }
