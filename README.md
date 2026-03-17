@@ -134,13 +134,13 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 
 - Launch app and confirm default 3-pane starting geometry + status bar:
 	- `cargo run`
-- Split focused panes repeatedly (use the configured `base_shortcut`, default `Alt+Shift`, e.g. `Alt+Shift+V` / `Alt+Shift+S`) and confirm each split creates a new visible pane.
+ - Split focused panes repeatedly (use the configured `base_shortcut`, default `${base_shortcut}`, e.g. `${base_shortcut}+V` / `${base_shortcut}+S`) and confirm each split creates a new visible pane.
 - Press `${base_shortcut}+?` and confirm shortcuts overlay appears/closes.
 - Drag any split boundary with mouse and confirm panes resize live.
 - Right-click and confirm terminal-native context behavior remains available when not dragging splits.
 - Confirm pane titles show pane number and command prefix (example: `P7 nvim`).
 - Restart app and confirm focused pane, layout tree, compact mode, and explorer root persist.
-- Press `Alt+Shift+R` to reset layout and confirm default 3-pane layout returns.
+ - Press `${base_shortcut}+R` to reset layout and confirm default 3-pane layout returns.
 
 ## Terminal compatibility
 

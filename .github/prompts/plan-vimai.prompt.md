@@ -11,7 +11,7 @@ You want Linux-first, terminal-native behavior with VS Code-like pane convention
 6. Add command visibility controls: show current running command in pane header/status and pane identity (`P<number> <cmd-prefix>`). Tabs in headers will be labeled with a `T` prefix (e.g. `T5`) while pane identifiers use `P`.
 7. Add persistence: save/restore layout tree, focused window id, explorer root, and next window id across restarts; if persisted layout is missing explorer window `W1`, self-heal to default layout so `W1 tree` is visible on startup.
 8. Add reset-layout action with dedicated shortcut and command (`${base_shortcut}+R` / `!reset`): restore default layout and persist reset state.
-9. Enforce input policy: app-level shortcuts must not collide with default Vim shortcuts; keep a dedicated reference file at `docs/neovim-shortcuts-reference.md` and only use approved non-colliding keymap (current: `Alt+Shift+...` actions). Support split-boundary drag resize with mouse capture and split-ratio updates.
+ 9. Enforce input policy: app-level shortcuts must not collide with default Vim shortcuts; keep a dedicated reference file at `docs/neovim-shortcuts-reference.md` and only use approved non-colliding keymap (current: `${base_shortcut}+...` actions). Support split-boundary drag resize with mouse capture and split-ratio updates.
 10. Package Linux CLI/TUI build and update docs in [README.md](../../README.md): prerequisites, run flow, terminal compatibility, and mouse-mode requirements.
 11. Add broad tests for dynamic layout tree operations (split/remove/rect mapping), pane-id progression, command prefix naming, reset behavior, mouse boundary utilities, key helper parsing/encoding, explorer item/line builders, and state persistence helpers.
 
@@ -43,7 +43,7 @@ You want Linux-first, terminal-native behavior with VS Code-like pane convention
 - Expanded method-level regression tests across app helper functions and persistence utilities.
 - Added dedicated Neovim collision reference file: `docs/neovim-shortcuts-reference.md`.
 - Added pane-embedded Neovim rendering/input in `P2` via VT parsing and PTY key forwarding.
-- Removed pane action menu (`Alt+Shift+M`) and kept shortcut-only pane controls.
+- Removed pane action menu (`${base_shortcut}+M`) and kept shortcut-only pane controls.
 - Added broader method-level tests for key encoding paths and helper edge cases.
 - Added tree explorer scrolling bounds tracking for entries extending past terminal view height.
 

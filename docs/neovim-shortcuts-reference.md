@@ -17,7 +17,7 @@ This file defines default Neovim keyspaces we avoid intercepting at the app laye
 
 ## Approved app keymap (non-colliding with default Neovim)
 
-Use the configured `base_shortcut` (default: Alt+Shift) combinations for app-level actions:
+ - Use the configured `base_shortcut` (default: ${base_shortcut}) combinations for app-level actions:
 
 - `${base_shortcut}+V` split vertical
 - `${base_shortcut}+S` split horizontal
