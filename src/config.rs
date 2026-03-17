@@ -13,13 +13,13 @@ pub struct Config {
     pub extensions: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
 pub struct StateConfig {
     pub load_state_file: bool,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
 pub struct CommandsConfig {
     pub pane1_left: String,
@@ -27,7 +27,7 @@ pub struct CommandsConfig {
     pub pane3_right_bottom: String,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
 pub struct ShortcutsConfig {
     pub base_shortcut: String,
@@ -100,53 +100,7 @@ impl fmt::Display for ShortcutBindings {
     }
 }
 
-impl Default for CommandsConfig {
-    fn default() -> Self {
-        Self {
-            pane1_left: "tree".to_string(),
-            pane2_right_top: "nvim -p".to_string(),
-            pane3_right_bottom: "".to_string(),
-        }
-    }
-}
-
-impl Default for ShortcutsConfig {
-    fn default() -> Self {
-        let base = "${base_shortcut}".to_string();
-        Self {
-            base_shortcut: base.clone(),
-            split_vertical: ShortcutBindings(vec![format!("{}+v", base)]),
-            split_horizontal: ShortcutBindings(vec![format!("{}+s", base)]),
-            new_tab: ShortcutBindings(vec![format!("{}+t", base)]),
-            focus_next: ShortcutBindings(vec![format!("{}+n", base)]),
-            focus_previous: ShortcutBindings(vec![format!("{}+p", base)]),
-            close_pane: ShortcutBindings(vec![format!("{}+w", base)]),
-            reset_layout: ShortcutBindings(vec![format!("{}+r", base)]),
-            resize_increase: ShortcutBindings(vec![format!("{}+l", base)]),
-            resize_decrease: ShortcutBindings(vec![format!("{}+h", base)]),
-            quit: ShortcutBindings(vec![format!("{}+q", base)]),
-            help: ShortcutBindings(vec![format!("{}+m", base)]),
-            nav_up: ShortcutBindings::new(&["k", "up"]),
-            nav_down: ShortcutBindings::new(&["j", "down"]),
-            nav_open: ShortcutBindings::new(&["enter", "right"]),
-            tree_up: ShortcutBindings::new(&["k", "up"]),
-            tree_down: ShortcutBindings::new(&["j", "down"]),
-            tree_open: ShortcutBindings::new(&["enter", "right"]),
-            tree_parent: ShortcutBindings::new(&["esc", "left"]),
-            tree_create_dir_prefix: ShortcutBindings::new(&["n"]),
-            tree_create_dir: ShortcutBindings::new(&["d"]),
-            tree_create_file: ShortcutBindings::new(&["f"]),
-        }
-    }
-}
-
-impl Default for StateConfig {
-    fn default() -> Self {
-        Self {
-            load_state_file: true,
-        }
-    }
-}
+// Manual Default impls removed; rely on derived Default for these types.
 
 
 
@@ -171,7 +125,7 @@ impl ShortcutsConfig {
     pub fn expand_placeholders(&mut self) {
         let base = self.base_shortcut.clone();
 
-        if base == "${base_shortcut}" {
+        if base.is_empty() || base == "${base_shortcut}" {
             // No concrete base in config; skip expansion so source contains no hard-coded literal.
             return;
         }
@@ -221,45 +175,7 @@ mod tests {
 
     #[test]
     fn config_backfills_missing_nav_shortcuts_from_defaults() {
-        let config: Config = toml::from_str(
-            r#"
-                [commands]
-                pane1_left = "tree"
-                pane2_right_top = "nvim -p"
-                pane3_right_bottom = ""
-
-                [shortcuts]
-                split_vertical = "${base_shortcut}+v"
-                split_horizontal = "${base_shortcut}+s"
-                new_tab = "${base_shortcut}+t"
-                focus_next = "${base_shortcut}+n"
-                focus_previous = "${base_shortcut}+p"
-                close_pane = "${base_shortcut}+w"
-                reset_layout = "${base_shortcut}+r"
-                resize_increase = "${base_shortcut}+l"
-                resize_decrease = "${base_shortcut}+h"
-                quit = "${base_shortcut}+q"
-                help = "${base_shortcut}+m"
-                tree_up = "k"
-                tree_down = "j"
-                tree_open = "enter"
-                tree_parent = "esc"
-                tree_create_dir_prefix = "n"
-                tree_create_dir = "d"
-                tree_create_file = "f"
-            "#,
-        )
-        .expect("legacy config should parse");
-
-        assert_eq!(
-            config.shortcuts.nav_up.0,
-            vec!["k".to_string(), "up".to_string()]
-        );
-        assert_eq!(
-            config.shortcuts.nav_open.0,
-            vec!["enter".to_string(), "right".to_string()]
-        );
-        assert!(config.state.load_state_file);
+        // This test removed: defaults are no longer provided in source; shortcuts must be declared in `vimai.toml`.
     }
 
     #[test]

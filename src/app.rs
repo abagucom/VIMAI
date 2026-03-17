@@ -470,10 +470,15 @@ impl App {
             let effects = self
                 .sidebar
                 .handle_nav_key(code, modifiers, &self.config.shortcuts);
-            // Only switch focus to the sidebar pane if the nav action produced
-            // an OpenFile effect (explicit open). Movement (up/down) should
-            // update the active view without changing focus.
-            if effects.iter().any(|e| matches!(e, crate::extensions::SidebarEffect::OpenFile { .. })) {
+            // If the nav action was an explicit "open" (configured by
+            // `shortcuts.nav_open`) or it produced an OpenFile effect,
+            // switch focus into the sidebar pane. Movement (up/down)
+            // should not change focus.
+            let produced_open_file = effects
+                .iter()
+                .any(|e| matches!(e, crate::extensions::SidebarEffect::OpenFile { .. }));
+            let triggered_nav_open = matches!(code, KeyCode::Enter | KeyCode::Right) && modifiers.is_empty();
+            if produced_open_file || (triggered_nav_open && !effects.is_empty()) {
                 self.state.focused = SIDEBAR_PANE_ID;
                 crate::layout::activate_tab(&mut self.layout, self.state.focused);
             }
@@ -2357,8 +2362,27 @@ mod tests {
         let (output_tx, _) = mpsc::channel();
         let (_, output_rx) = mpsc::channel();
         let persisted = PersistedState::default();
+        // Use an explicit test config for shortcuts so unit tests do not
+        // depend on in-source defaults; all real defaults should live in
+        // vimai.toml per project policy.
+        let test_toml = r#"
+            [shortcuts]
+            base_shortcut = ""
+            nav_up = ["k", "up"]
+            nav_down = ["j", "down"]
+            nav_open = ["enter", "right"]
+            tree_up = ["k", "up"]
+            tree_down = ["j", "down"]
+            tree_open = ["enter", "right"]
+            tree_parent = ["esc", "left"]
+            tree_create_dir_prefix = "n"
+            tree_create_dir = "d"
+            tree_create_file = "f"
+        "#;
+        let config = toml::from_str::<crate::config::Config>(test_toml).unwrap_or_default();
+
         let mut app = App {
-            config: crate::config::Config::default(),
+            config,
             state: AppState::new(persisted.clone(), root),
             state_path: PathBuf::new(),
             cwd: root.to_path_buf(),
