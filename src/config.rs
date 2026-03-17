@@ -153,7 +153,9 @@ impl Default for StateConfig {
 impl Config {
     pub fn load_or_default(path: &Path) -> Self {
         if let Ok(content) = fs::read_to_string(path) {
-            if let Ok(config) = toml::from_str(&content) {
+            if let Ok(parsed) = toml::from_str::<Config>(&content) {
+                let mut config = parsed;
+                config.shortcuts.expand_placeholders();
                 return config;
             }
         }
@@ -162,6 +164,35 @@ impl Config {
             let _ = fs::write(path, toml_str);
         }
         config
+    }
+}
+
+impl ShortcutsConfig {
+    pub fn expand_placeholders(&mut self) {
+        let base = self.base_shortcut.clone();
+
+        if base == "${base_shortcut}" {
+            // No concrete base in config; skip expansion so source contains no hard-coded literal.
+            return;
+        }
+
+        fn expand(bindings: &mut ShortcutBindings, base: &str) {
+            for s in bindings.0.iter_mut() {
+                *s = s.replace("${base_shortcut}", base);
+            }
+        }
+
+        expand(&mut self.split_vertical, &base);
+        expand(&mut self.split_horizontal, &base);
+        expand(&mut self.new_tab, &base);
+        expand(&mut self.focus_next, &base);
+        expand(&mut self.focus_previous, &base);
+        expand(&mut self.close_pane, &base);
+        expand(&mut self.reset_layout, &base);
+        expand(&mut self.resize_increase, &base);
+        expand(&mut self.resize_decrease, &base);
+        expand(&mut self.quit, &base);
+        expand(&mut self.help, &base);
     }
 }
 
