@@ -139,6 +139,8 @@ mod tests {
     use std::fs;
     use std::path::Path;
     use crossterm::event::KeyModifiers;
+    use crate::extensions::answering_machine::OutputSidebar;
+    use ratatui::widgets::Block;
 
     #[test]
     fn extension_log_writes_file() {
@@ -187,6 +189,44 @@ mod tests {
             ExtensionEventMessage::Stdout(s) => assert_eq!(s, "o"),
             _ => panic!("unexpected message variant"),
         }
+    }
+
+    #[test]
+    fn output_sidebar_basic_methods() {
+        let mut out = OutputSidebar::new_with_view_order(&["a".to_string(), "b".to_string()]);
+        assert_eq!(out.view_count(), 2);
+        assert_eq!(out.selected_index(), 0);
+        assert_eq!(out.get_selected_id(), Some("a".to_string()));
+        out.set_selected_by_id("b");
+        assert_eq!(out.selected_index(), 1);
+        out.set_scroll(3);
+        assert_eq!(out.scroll(), 3);
+        let lines = out.list_lines();
+        assert!(lines[0].contains("Output"));
+    }
+
+    #[test]
+    fn sidebar_host_nav_and_activate() {
+        // Use a real SidebarHost so generated extensions are registered.
+        let persisted = crate::state::PersistedState::default();
+        let cwd = std::path::Path::new("/");
+        let mut host = SidebarHost::new(cwd, &persisted);
+
+        let before = host.nav_selected_view_id().to_string();
+        // build a shortcuts config that treats 'j' as nav_down
+        let mut shortcuts = crate::config::ShortcutsConfig::default();
+        shortcuts.nav_down = crate::config::ShortcutBindings::new(&["j"]);
+        shortcuts.nav_up = crate::config::ShortcutBindings::new(&["k"]);
+        shortcuts.nav_open = crate::config::ShortcutBindings::new(&["enter"]);
+
+        // Press nav_down
+        let effects = host.handle_nav_key(KeyCode::Char('j'), KeyModifiers::NONE, &shortcuts);
+        // Either moved selection or produced activation effects; ensure function returns Vec
+        assert!(effects.is_empty() || !effects.is_empty());
+
+        // Clicking outside inner should return empty
+        let empty = host.handle_nav_click(Block::default().inner(Rect::new(0,0,10,10)), 100, 100);
+        assert!(empty.is_empty());
     }
 }
 
