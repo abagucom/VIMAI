@@ -2785,6 +2785,80 @@ mod tests {
         assert_eq!(state.next_pane_id, 6);
         assert_eq!(next_id, 6);
     }
+
+    #[test]
+    fn parse_key_combo_parses_modifiers_and_char() {
+        let (code, mods) = parse_key_combo("ctrl+a");
+        assert_eq!(code, KeyCode::Char('a'));
+        assert!(mods.contains(KeyModifiers::CONTROL));
+
+        let (code2, mods2) = parse_key_combo("shift+?");
+        assert_eq!(code2, KeyCode::Char('?'));
+        assert!(mods2.contains(KeyModifiers::SHIFT));
+    }
+
+    #[test]
+    fn parse_shortcut_sequence_splits_steps() {
+        let steps = parse_shortcut_sequence("ctrl+x  y");
+        assert_eq!(steps, vec!["ctrl+x", "y"]);
+    }
+
+    #[test]
+    fn shortcut_sequence_matching_and_prefix() {
+        // exact match
+        let seq = [
+            KeyComboEvent { code: KeyCode::Char('x'), modifiers: KeyModifiers::CONTROL },
+            KeyComboEvent { code: KeyCode::Char('y'), modifiers: KeyModifiers::NONE },
+        ];
+        assert!(shortcut_sequence_matches_binding(&seq, "ctrl+x y"));
+
+        // prefix match
+        let prefix = [KeyComboEvent { code: KeyCode::Char('x'), modifiers: KeyModifiers::CONTROL }];
+        assert!(shortcut_sequence_prefix_matches_binding(&prefix, "ctrl+x y"));
+    }
+
+    #[test]
+    fn matches_shortcut_sequence_and_bindings_prefix_helpers() {
+        let bindings = crate::config::ShortcutBindings::new(&["ctrl+x y", "a"]);
+        let seq = [
+            KeyComboEvent { code: KeyCode::Char('x'), modifiers: KeyModifiers::CONTROL },
+            KeyComboEvent { code: KeyCode::Char('y'), modifiers: KeyModifiers::NONE },
+        ];
+        assert!(matches_shortcut_sequence(&seq, &bindings));
+
+        let prefix = [KeyComboEvent { code: KeyCode::Char('x'), modifiers: KeyModifiers::CONTROL }];
+        assert!(shortcut_bindings_have_prefix(&prefix, &bindings));
+    }
+
+    #[test]
+    fn is_plain_text_input_behaviour() {
+        assert!(is_plain_text_input(KeyModifiers::NONE));
+        assert!(is_plain_text_input(KeyModifiers::SHIFT));
+        assert!(!is_plain_text_input(KeyModifiers::CONTROL));
+    }
+
+    #[test]
+    fn cursor_position_in_area_basic_cases() {
+        let area = Rect::new(10, 5, 4, 3);
+        // row < scroll -> None
+        assert!(cursor_position_in_area(area, 0, 0, 1).is_none());
+        // visible row >= height -> None
+        assert!(cursor_position_in_area(area, 0, 3, 0).is_none());
+        // valid position
+        let pos = cursor_position_in_area(area, 1, 1, 0).expect("should have position");
+        assert_eq!(pos, Position::new(area.x + 1, area.y + 1));
+    }
+
+    #[test]
+    fn layout_contains_pane_checks_recursive() {
+        let tab = LayoutNode::TabGroup { active: 0, panes: vec![1, 2] };
+        assert!(layout_contains_pane(&tab, 1));
+        assert!(!layout_contains_pane(&tab, 3));
+
+        let split = LayoutNode::Split { direction: SplitDirection::Vertical, ratio: 0.5, first: Box::new(tab), second: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![3] }) };
+        assert!(layout_contains_pane(&split, 3));
+        assert!(layout_contains_pane(&split, 2));
+    }
 }
 
 fn get_foreground_command(shell_pid: u32) -> Option<String> {

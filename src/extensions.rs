@@ -133,6 +133,63 @@ pub fn extension_log(id: &str, message: &str) {
     })();
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::path::Path;
+    use crossterm::event::KeyModifiers;
+
+    #[test]
+    fn extension_log_writes_file() {
+        let id = "test-ext-log";
+        let path = Path::new("temp").join(format!("{}.log", id));
+        let _ = fs::remove_file(&path);
+        extension_log(id, "hello world");
+        let content = fs::read_to_string(&path).expect("log file should exist");
+        assert!(content.contains("hello world"));
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn normalize_sidebar_view_id_trims_and_lowercases() {
+        assert_eq!(normalize_sidebar_view_id("  AbC "), "abc");
+        assert_eq!(normalize_sidebar_view_id(""), "");
+    }
+
+    #[test]
+    fn parse_and_match_key_combo_behaviour() {
+        let (code, mods) = parse_key_combo("ctrl+\\");
+        assert_eq!(code, KeyCode::Char('\\'));
+        assert!(mods.contains(KeyModifiers::CONTROL));
+
+        assert!(matches_key_combo(KeyCode::Char('x'), KeyModifiers::ALT, "alt+x"));
+        // Uppercase implies SHIFT and should match a binding that includes SHIFT
+        assert!(matches_key_combo(KeyCode::Char('X'), KeyModifiers::NONE, "shift+x"));
+    }
+
+    #[test]
+    fn contains_and_cursor_position_helpers() {
+        let area = Rect::new(0, 0, 10, 4);
+        assert!(contains_point(area, 0, 0));
+        assert!(!contains_point(area, 10, 0));
+        let pos = cursor_position_in_area(area, 3, 1, 0).expect("should return pos");
+        assert_eq!(pos, Position::new(3, 1));
+    }
+
+    #[test]
+    fn inject_event_places_event_on_queue() {
+        let mgr = ExtensionManager::new();
+        mgr.inject_event("x", ExtensionEventMessage::Stdout("o".to_string()));
+        let ev = mgr.rx.try_recv().expect("event should be received");
+        assert_eq!(ev.name, "x");
+        match ev.message {
+            ExtensionEventMessage::Stdout(s) => assert_eq!(s, "o"),
+            _ => panic!("unexpected message variant"),
+        }
+    }
+}
+
 impl SidebarHost {
     pub fn new(cwd: &Path, persisted: &crate::state::PersistedState) -> Self {
         let mut host = Self {

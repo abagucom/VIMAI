@@ -43,3 +43,37 @@ pub struct RpcNotification {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub params: Option<Value>,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn rpc_request_and_notification_serialize_deserialize() {
+        let req = RpcRequest {
+            jsonrpc: "2.0".to_string(),
+            id: json!(1),
+            method: "m".to_string(),
+            params: Some(json!({"a":1})),
+        };
+        let s = serde_json::to_string(&req).expect("serialize");
+        let parsed: RpcMessage = serde_json::from_str(&s).expect("deserialize");
+        match parsed {
+            RpcMessage::Request(r) => assert_eq!(r.method, "m"),
+            _ => panic!("expected request"),
+        }
+
+        let notif = RpcNotification {
+            jsonrpc: "2.0".to_string(),
+            method: "n".to_string(),
+            params: Some(json!({"b":2})),
+        };
+        let s2 = serde_json::to_string(&notif).expect("serialize notif");
+        let parsed2: RpcMessage = serde_json::from_str(&s2).expect("deserialize notif");
+        match parsed2 {
+            RpcMessage::Notification(n) => assert_eq!(n.method, "n"),
+            _ => panic!("expected notification"),
+        }
+    }
+}
