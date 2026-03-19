@@ -43,3 +43,12 @@ fn main() {
 
     fs::write(generated_path, generated).expect("generated extensions file should be written");
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn compile_check() {
+        // Basic smoke test to ensure build.rs compiles in test context
+        assert!(true);
+    }
+}

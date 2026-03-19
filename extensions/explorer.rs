@@ -691,3 +691,57 @@ fn matches_shortcut_bindings(
         .iter()
         .any(|binding| matches_key_combo(code, modifiers, binding))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{fs, time::{SystemTime, UNIX_EPOCH}};
+    use std::collections::BTreeSet;
+    use std::path::PathBuf;
+
+    fn create_temp_dir(prefix: &str) -> PathBuf {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("time error")
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("{prefix}-{now}"));
+        let _ = fs::create_dir_all(&dir);
+        dir
+    }
+
+    #[test]
+    fn is_valid_new_entry_char_behavior() {
+        assert!(is_valid_new_entry_char('a'));
+        assert!(!is_valid_new_entry_char('/'));
+        assert!(!is_valid_new_entry_char('\n'));
+    }
+
+    #[test]
+    fn build_explorer_create_prompt_behaviour() {
+        assert_eq!(
+            build_explorer_create_prompt(true, None, "name"),
+            Some("new> d:directory | f:file | Esc:cancel".to_string())
+        );
+        assert!(build_explorer_create_prompt(false, Some(ExplorerCreateMode::File), "abc").is_some());
+    }
+
+    #[test]
+    fn explorer_selection_at_position_outside_returns_none() {
+        let inner = ratatui::layout::Rect::new(0, 0, 10, 4);
+        let empty = BTreeSet::new();
+        assert_eq!(
+            explorer_selection_at_position(inner, Path::new("."), MAX_EXPLORER_ITEMS, &empty, 0, 100, 100),
+            None
+        );
+    }
+
+    #[test]
+    fn build_explorer_lines_empty_dir() {
+        let dir = create_temp_dir("explorer-empty");
+        let expanded = BTreeSet::new();
+        let lines = build_explorer_lines(&dir, 10, 0, &expanded);
+        assert!(lines.len() >= 1);
+        // cleanup
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
