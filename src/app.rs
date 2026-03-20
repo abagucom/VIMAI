@@ -534,48 +534,6 @@ impl App {
                             }
                             return false;
                         }
-                // File open popup handling
-                if self.show_file_open_popup {
-                    match code {
-                        KeyCode::Esc => {
-                            self.show_file_open_popup = false;
-                            return false;
-                        }
-                        KeyCode::Char(c) if is_plain_text_input(modifiers) => {
-                            self.file_open_input.push(c);
-                            self.update_file_open_results();
-                            self.file_open_selected = 0;
-                            return false;
-                        }
-                        KeyCode::Backspace => {
-                            self.file_open_input.pop();
-                            self.update_file_open_results();
-                            self.file_open_selected = 0;
-                            return false;
-                        }
-                        KeyCode::Up | KeyCode::Char('k') => {
-                            if self.file_open_selected > 0 {
-                                self.file_open_selected -= 1;
-                            }
-                            return false;
-                        }
-                        KeyCode::Down | KeyCode::Char('j') => {
-                            if self.file_open_selected + 1 < self.file_open_results.len() {
-                                self.file_open_selected += 1;
-                            }
-                            return false;
-                        }
-                        KeyCode::Enter => {
-                            if let Some(path) = self.file_open_results.get(self.file_open_selected) {
-                                self.open_file_from_popup(path);
-                                self.show_file_open_popup = false;
-                            }
-                            return false;
-                        }
-                        _ => {}
-                    }
-                    return false;
-                }
         if let Some(should_quit) = self.handle_global_shortcut_key(code, modifiers) {
             return should_quit;
         }
@@ -1772,11 +1730,11 @@ impl App {
     }
 
     fn execute_global_shortcut(&mut self, sequence: &[KeyComboEvent]) -> Option<bool> {
-                // File open popup shortcut
-                if matches_shortcut_sequence(sequence, &self.config.shortcuts.open_file_popup) {
-                    self.file_search_popup.show();
-                    return Some(false);
-                }
+        // File search popup shortcut
+        if matches_shortcut_sequence(sequence, &self.config.shortcuts.file_search_popup) {
+            self.file_search_popup.show();
+            return Some(false);
+        }
         if matches_shortcut_sequence(sequence, &self.config.shortcuts.help) {
             self.show_shortcuts_help = !self.show_shortcuts_help;
             return Some(false);

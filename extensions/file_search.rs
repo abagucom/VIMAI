@@ -1,7 +1,21 @@
+pub const SIDEBAR_NAV_ORDER: usize = 100; // Arbitrary order, adjust as needed
+
+pub fn create_extension(cwd: std::path::PathBuf, _persisted: &crate::state::PersistedState) -> Box<dyn crate::extensions::SidebarExtension> {
+    Box::new(FileSearchPopup::new(cwd))
+}
+
+fn centered_rect(width: u16, height: u16, area: ratatui::prelude::Rect) -> ratatui::prelude::Rect {
+    let popup_width = width.min(area.width.saturating_sub(2));
+    let popup_height = height.min(area.height.saturating_sub(2));
+    let x = area.x + area.width.saturating_sub(popup_width) / 2;
+    let y = area.y + area.height.saturating_sub(popup_height) / 2;
+    ratatui::prelude::Rect::new(x, y, popup_width, popup_height)
+}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ratatui::prelude::*;
+    use crossterm::event::{KeyCode, KeyModifiers};
+    use ratatui::widgets::Wrap;
     use std::fs;
     use std::env;
     use std::path::PathBuf;
@@ -70,16 +84,7 @@ mod tests {
         assert!(path.unwrap().contains("a.txt"));
     }
 
-    #[test]
-    fn render_does_not_panic() {
-        let mut popup = FileSearchPopup::new(test_cwd());
-        popup.show();
-        // Dummy frame
-        struct DummyFrame;
-        impl ratatui::prelude::Frame<'_> for DummyFrame {}
-        // Should not panic
-        // popup.render(&mut DummyFrame); // Uncomment if DummyFrame is implemented
-    }
+    // render_does_not_panic test omitted: ratatui Frame cannot be easily mocked
 }
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
@@ -136,34 +141,33 @@ impl FileSearchPopup {
         self.results = results;
     }
 
-    pub fn handle_input(&mut self, code: ratatui::prelude::KeyCode, modifiers: ratatui::prelude::KeyModifiers) -> Option<String> {
-        use ratatui::prelude::KeyCode;
+    pub fn handle_input(&mut self, code: crossterm::event::KeyCode, modifiers: crossterm::event::KeyModifiers) -> Option<String> {
         if !self.visible { return None; }
         match code {
-            KeyCode::Esc => {
+            crossterm::event::KeyCode::Esc => {
                 self.hide();
             }
-            KeyCode::Char(c) if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
+            crossterm::event::KeyCode::Char(c) if modifiers.is_empty() || modifiers == crossterm::event::KeyModifiers::SHIFT => {
                 self.input.push(c);
                 self.update_results();
                 self.selected = 0;
             }
-            KeyCode::Backspace => {
+            crossterm::event::KeyCode::Backspace => {
                 self.input.pop();
                 self.update_results();
                 self.selected = 0;
             }
-            KeyCode::Up | KeyCode::Char('k') => {
+            crossterm::event::KeyCode::Up | crossterm::event::KeyCode::Char('k') => {
                 if self.selected > 0 {
                     self.selected -= 1;
                 }
             }
-            KeyCode::Down | KeyCode::Char('j') => {
+            crossterm::event::KeyCode::Down | crossterm::event::KeyCode::Char('j') => {
                 if self.selected + 1 < self.results.len() {
                     self.selected += 1;
                 }
             }
-            KeyCode::Enter => {
+            crossterm::event::KeyCode::Enter => {
                 if let Some(path) = self.results.get(self.selected) {
                     self.hide();
                     return Some(path.clone());
@@ -177,7 +181,7 @@ impl FileSearchPopup {
     pub fn render(&self, frame: &mut Frame<'_>) {
         if !self.visible { return; }
         let area = frame.area();
-        let popup = super::centered_rect(72, 22, area);
+        let popup = centered_rect(72, 22, area);
         let block = Block::default()
             .title("Open File")
             .borders(Borders::ALL)

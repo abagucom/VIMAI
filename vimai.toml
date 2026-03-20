@@ -26,7 +26,7 @@ tree_parent = ["esc", "left"]
 tree_create_dir_prefix = ["n"]
 tree_create_dir = ["d"]
 tree_create_file = ["f"]
-open_file_popup = ["${base_shortcut}+e"]
+file_search_popup = ["${base_shortcut}+e"]
 
 [state]
 load_state_file = false
