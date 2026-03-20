@@ -51,7 +51,7 @@ pub enum SidebarEffect {
 }
 
 #[derive(Debug)]
-pub(crate) enum SidebarCommand {
+pub enum SidebarCommand {
     ActivateView(String),
     OpenFile {
         path: PathBuf,
@@ -63,7 +63,7 @@ pub(crate) enum SidebarCommand {
     ClearError,
 }
 
-pub(crate) trait SidebarExtension {
+pub trait SidebarExtension {
     fn id(&self) -> &'static str;
 
     fn label(&self) -> &'static str;
@@ -212,7 +212,7 @@ mod tests {
         let cwd = std::path::Path::new("/");
         let mut host = SidebarHost::new(cwd, &persisted);
 
-        let before = host.nav_selected_view_id().to_string();
+        let _before = host.nav_selected_view_id().to_string();
         // build a shortcuts config that treats 'j' as nav_down
         let mut shortcuts = crate::config::ShortcutsConfig::default();
         shortcuts.nav_down = crate::config::ShortcutBindings::new(&["j"]);

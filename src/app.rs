@@ -185,9 +185,7 @@ impl App {
         }
     }
 
-    fn render_file_open_popup(&self, frame: &mut Frame<'_>) {
-        self.file_search_popup.render(frame);
-    }
+
     pub fn new(cwd: &Path) -> Result<Self> {
         let config_path = cwd.join("vimai.toml");
         let config = crate::config::Config::load_or_default(&config_path);

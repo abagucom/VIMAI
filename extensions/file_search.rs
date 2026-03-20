@@ -1,3 +1,4 @@
+use ratatui::widgets::Wrap;
 use crate::config::ShortcutsConfig;
 use crate::extensions::{SidebarCommand};
 use ratatui::{layout::Rect, text::Line};
@@ -83,7 +84,7 @@ fn centered_rect(width: u16, height: u16, area: ratatui::prelude::Rect) -> ratat
 mod tests {
     use super::*;
     use crossterm::event::{KeyCode, KeyModifiers};
-    use ratatui::widgets::Wrap;
+
     use std::fs;
     use std::env;
     use std::path::PathBuf;
@@ -155,7 +156,7 @@ mod tests {
     // render_does_not_panic test omitted: ratatui Frame cannot be easily mocked
 }
 use std::path::PathBuf;
-use ratatui::widgets::Wrap;
+
 use walkdir::WalkDir;
 use ratatui::{prelude::*, widgets::{Block, Borders, Clear, Paragraph}};
 
