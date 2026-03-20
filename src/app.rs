@@ -137,10 +137,7 @@ pub struct App {
     pending_shortcut: Vec<KeyComboEvent>,
     extension_manager: crate::extensions::ExtensionManager,
     last_output_selected: Option<String>,
-    show_file_open_popup: bool,
-    file_open_input: String,
-    file_open_results: Vec<String>,
-    file_open_selected: usize,
+    file_search_popup: crate::extensions::file_search::FileSearchPopup,
 }
 
 #[derive(Clone)]
@@ -361,10 +358,7 @@ impl App {
             drag_split_index: None,
             pending_shortcut: Vec::new(),
             last_output_selected: None,
-            show_file_open_popup: false,
-            file_open_input: String::new(),
-            file_open_results: Vec::new(),
-            file_open_selected: 0,
+            file_search_popup: crate::extensions::file_search::FileSearchPopup::new(cwd.to_path_buf()),
         };
 
         // If pane 6 exists in the default layout, initialize it as a
@@ -533,6 +527,13 @@ impl App {
     }
 
     fn handle_normal_key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
+                        // File open popup handling via extension
+                        if self.file_search_popup.visible {
+                            if let Some(path) = self.file_search_popup.handle_input(code, modifiers) {
+                                self.open_file_from_popup(&path);
+                            }
+                            return false;
+                        }
                 // File open popup handling
                 if self.show_file_open_popup {
                     match code {
@@ -1413,9 +1414,7 @@ impl App {
 
         self.render_status(frame);
         self.render_shortcuts_help(frame);
-        if self.show_file_open_popup {
-            self.render_file_open_popup(frame);
-        }
+        self.file_search_popup.render(frame);
         self.render_pane_error(frame);
     }
 
@@ -1775,10 +1774,7 @@ impl App {
     fn execute_global_shortcut(&mut self, sequence: &[KeyComboEvent]) -> Option<bool> {
                 // File open popup shortcut
                 if matches_shortcut_sequence(sequence, &self.config.shortcuts.open_file_popup) {
-                    self.show_file_open_popup = true;
-                    self.file_open_input.clear();
-                    self.file_open_results.clear();
-                    self.file_open_selected = 0;
+                    self.file_search_popup.show();
                     return Some(false);
                 }
         if matches_shortcut_sequence(sequence, &self.config.shortcuts.help) {
