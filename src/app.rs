@@ -137,6 +137,10 @@ pub struct App {
     pending_shortcut: Vec<KeyComboEvent>,
     extension_manager: crate::extensions::ExtensionManager,
     last_output_selected: Option<String>,
+    show_file_open_popup: bool,
+    file_open_input: String,
+    file_open_results: Vec<String>,
+    file_open_selected: usize,
 }
 
 #[derive(Clone)]
@@ -163,6 +167,69 @@ struct PaneSession {
 }
 
 impl App {
+
+    fn update_file_open_results(&mut self) {
+        // List all files under cwd recursively, filter by fuzzy match
+        let mut results = Vec::new();
+        let input = self.file_open_input.to_lowercase();
+        if input.is_empty() {
+            self.file_open_results.clear();
+            return;
+        }
+        let walker = walkdir::WalkDir::new(&self.cwd).into_iter();
+        for entry in walker.filter_map(Result::ok) {
+            if entry.file_type().is_file() {
+                let path_str = entry.path().strip_prefix(&self.cwd).unwrap_or(entry.path()).to_string_lossy();
+                let path_lc = path_str.to_lowercase();
+                if path_lc.contains(&input) {
+                    results.push(path_str.to_string());
+                }
+            }
+        }
+        results.sort();
+        self.file_open_results = results;
+    }
+
+    fn open_file_from_popup(&mut self, rel_path: &str) {
+        let abs_path = self.cwd.join(rel_path);
+        let nvim_cmd = format!("nvim {}", shell_quote(abs_path.to_string_lossy().as_ref()));
+        if let Some(mut session) = self.panes.remove(&EXPLORER_OPEN_TARGET_PANE_ID) {
+            let _ = session.writer.flush();
+            let _ = session.child.kill();
+            let _ = session.child.wait();
+        }
+        match create_pane_session_direct(EXPLORER_OPEN_TARGET_PANE_ID, &nvim_cmd, &self.cwd, self.output_tx.clone()) {
+            Ok(new_session) => {
+                self.panes.insert(EXPLORER_OPEN_TARGET_PANE_ID, new_session);
+            }
+            Err(error) => {
+                self.status_message = error.to_string();
+            }
+        }
+    }
+
+        fn render_file_open_popup(&self, frame: &mut Frame<'_>) {
+            let area = centered_rect(HELP_POPUP_WIDTH, HELP_POPUP_HEIGHT, frame.area());
+            let block = Block::default()
+                .title("Open File")
+                .borders(Borders::ALL)
+                .border_style(Style::default().fg(Color::Cyan));
+            let inner = block.inner(area);
+            frame.render_widget(Clear, area);
+            frame.render_widget(block, area);
+
+            let mut lines = vec![format!("Filename: {}", self.file_open_input)];
+            if self.file_open_results.is_empty() {
+                lines.push("No matches found".to_string());
+            } else {
+                for (i, path) in self.file_open_results.iter().enumerate() {
+                    let sel = if i == self.file_open_selected { ">" } else { " " };
+                    lines.push(format!("{} {}", sel, path));
+                }
+            }
+            lines.push("\nType to search, j/k or arrows to navigate, Enter to open, Esc to cancel".to_string());
+            frame.render_widget(Paragraph::new(lines.join("\n")).wrap(Wrap { trim: false }), inner);
+        }
     pub fn new(cwd: &Path) -> Result<Self> {
         let config_path = cwd.join("vimai.toml");
         let config = crate::config::Config::load_or_default(&config_path);
@@ -294,6 +361,10 @@ impl App {
             drag_split_index: None,
             pending_shortcut: Vec::new(),
             last_output_selected: None,
+            show_file_open_popup: false,
+            file_open_input: String::new(),
+            file_open_results: Vec::new(),
+            file_open_selected: 0,
         };
 
         // If pane 6 exists in the default layout, initialize it as a
@@ -462,6 +533,48 @@ impl App {
     }
 
     fn handle_normal_key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
+                // File open popup handling
+                if self.show_file_open_popup {
+                    match code {
+                        KeyCode::Esc => {
+                            self.show_file_open_popup = false;
+                            return false;
+                        }
+                        KeyCode::Char(c) if is_plain_text_input(modifiers) => {
+                            self.file_open_input.push(c);
+                            self.update_file_open_results();
+                            self.file_open_selected = 0;
+                            return false;
+                        }
+                        KeyCode::Backspace => {
+                            self.file_open_input.pop();
+                            self.update_file_open_results();
+                            self.file_open_selected = 0;
+                            return false;
+                        }
+                        KeyCode::Up | KeyCode::Char('k') => {
+                            if self.file_open_selected > 0 {
+                                self.file_open_selected -= 1;
+                            }
+                            return false;
+                        }
+                        KeyCode::Down | KeyCode::Char('j') => {
+                            if self.file_open_selected + 1 < self.file_open_results.len() {
+                                self.file_open_selected += 1;
+                            }
+                            return false;
+                        }
+                        KeyCode::Enter => {
+                            if let Some(path) = self.file_open_results.get(self.file_open_selected) {
+                                self.open_file_from_popup(path);
+                                self.show_file_open_popup = false;
+                            }
+                            return false;
+                        }
+                        _ => {}
+                    }
+                    return false;
+                }
         if let Some(should_quit) = self.handle_global_shortcut_key(code, modifiers) {
             return should_quit;
         }
@@ -1300,6 +1413,9 @@ impl App {
 
         self.render_status(frame);
         self.render_shortcuts_help(frame);
+        if self.show_file_open_popup {
+            self.render_file_open_popup(frame);
+        }
         self.render_pane_error(frame);
     }
 
@@ -1657,6 +1773,14 @@ impl App {
     }
 
     fn execute_global_shortcut(&mut self, sequence: &[KeyComboEvent]) -> Option<bool> {
+                // File open popup shortcut
+                if matches_shortcut_sequence(sequence, &self.config.shortcuts.open_file_popup) {
+                    self.show_file_open_popup = true;
+                    self.file_open_input.clear();
+                    self.file_open_results.clear();
+                    self.file_open_selected = 0;
+                    return Some(false);
+                }
         if matches_shortcut_sequence(sequence, &self.config.shortcuts.help) {
             self.show_shortcuts_help = !self.show_shortcuts_help;
             return Some(false);
