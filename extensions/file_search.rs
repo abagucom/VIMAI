@@ -1,3 +1,4 @@
+impl crate::extensions::SidebarExtension for FileSearchPopup {}
 pub const SIDEBAR_NAV_ORDER: usize = 100; // Arbitrary order, adjust as needed
 
 pub fn create_extension(cwd: std::path::PathBuf, _persisted: &crate::state::PersistedState) -> Box<dyn crate::extensions::SidebarExtension> {
@@ -86,7 +87,8 @@ mod tests {
 
     // render_does_not_panic test omitted: ratatui Frame cannot be easily mocked
 }
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+use ratatui::widgets::Wrap;
 use walkdir::WalkDir;
 use ratatui::{prelude::*, widgets::{Block, Borders, Clear, Paragraph}};
 
@@ -169,8 +171,9 @@ impl FileSearchPopup {
             }
             crossterm::event::KeyCode::Enter => {
                 if let Some(path) = self.results.get(self.selected) {
+                    let path_clone = path.clone();
                     self.hide();
-                    return Some(path.clone());
+                    return Some(path_clone);
                 }
             }
             _ => {}
