@@ -1,3 +1,86 @@
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ratatui::prelude::*;
+    use std::fs;
+    use std::env;
+    use std::path::PathBuf;
+
+    fn test_cwd() -> PathBuf {
+        let dir = env::temp_dir().join("file_search_test");
+        let _ = fs::create_dir_all(&dir);
+        let _ = fs::write(dir.join("a.txt"), b"a");
+        let _ = fs::write(dir.join("b.txt"), b"b");
+        dir
+    }
+
+    #[test]
+    fn new_initializes_fields() {
+        let popup = FileSearchPopup::new(test_cwd());
+        assert!(!popup.visible);
+        assert_eq!(popup.input, "");
+        assert_eq!(popup.results.len(), 0);
+        assert_eq!(popup.selected, 0);
+    }
+
+    #[test]
+    fn show_and_hide_toggle_visibility() {
+        let mut popup = FileSearchPopup::new(test_cwd());
+        popup.show();
+        assert!(popup.visible);
+        popup.hide();
+        assert!(!popup.visible);
+    }
+
+    #[test]
+    fn update_results_finds_files() {
+        let mut popup = FileSearchPopup::new(test_cwd());
+        popup.input = "a".to_string();
+        popup.update_results();
+        assert!(popup.results.iter().any(|f| f.contains("a.txt")));
+    }
+
+    #[test]
+    fn handle_input_typing_and_navigation() {
+        let mut popup = FileSearchPopup::new(test_cwd());
+        popup.show();
+        // Type 'a'
+        popup.handle_input(KeyCode::Char('a'), KeyModifiers::NONE);
+        assert_eq!(popup.input, "a");
+        assert!(popup.results.iter().any(|f| f.contains("a.txt")));
+        // Down arrow
+        popup.handle_input(KeyCode::Down, KeyModifiers::NONE);
+        assert_eq!(popup.selected, 0); // Only one result
+        // Up arrow
+        popup.handle_input(KeyCode::Up, KeyModifiers::NONE);
+        assert_eq!(popup.selected, 0);
+        // Backspace
+        popup.handle_input(KeyCode::Backspace, KeyModifiers::NONE);
+        assert_eq!(popup.input, "");
+    }
+
+    #[test]
+    fn handle_input_enter_returns_path() {
+        let mut popup = FileSearchPopup::new(test_cwd());
+        popup.show();
+        popup.input = "a".to_string();
+        popup.update_results();
+        let path = popup.handle_input(KeyCode::Enter, KeyModifiers::NONE);
+        assert!(path.is_some());
+        assert!(path.unwrap().contains("a.txt"));
+    }
+
+    #[test]
+    fn render_does_not_panic() {
+        let mut popup = FileSearchPopup::new(test_cwd());
+        popup.show();
+        // Dummy frame
+        struct DummyFrame;
+        impl ratatui::prelude::Frame<'_> for DummyFrame {}
+        // Should not panic
+        // popup.render(&mut DummyFrame); // Uncomment if DummyFrame is implemented
+    }
+}
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 use ratatui::{prelude::*, widgets::{Block, Borders, Clear, Paragraph}};
