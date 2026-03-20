@@ -52,6 +52,7 @@ pub struct ShortcutsConfig {
     pub tree_create_dir_prefix: ShortcutBindings,
     pub tree_create_dir: ShortcutBindings,
     pub tree_create_file: ShortcutBindings,
+    pub file_search_popup: ShortcutBindings,
 }
 
 #[derive(Debug, Serialize, Clone, Default, Eq, PartialEq)]

@@ -165,27 +165,7 @@ struct PaneSession {
 
 impl App {
 
-    fn update_file_open_results(&mut self) {
-        // List all files under cwd recursively, filter by fuzzy match
-        let mut results = Vec::new();
-        let input = self.file_open_input.to_lowercase();
-        if input.is_empty() {
-            self.file_open_results.clear();
-            return;
-        }
-        let walker = walkdir::WalkDir::new(&self.cwd).into_iter();
-        for entry in walker.filter_map(Result::ok) {
-            if entry.file_type().is_file() {
-                let path_str = entry.path().strip_prefix(&self.cwd).unwrap_or(entry.path()).to_string_lossy();
-                let path_lc = path_str.to_lowercase();
-                if path_lc.contains(&input) {
-                    results.push(path_str.to_string());
-                }
-            }
-        }
-        results.sort();
-        self.file_open_results = results;
-    }
+    // Removed: update_file_open_results (now handled by file_search_popup)
 
     fn open_file_from_popup(&mut self, rel_path: &str) {
         let abs_path = self.cwd.join(rel_path);
@@ -205,28 +185,9 @@ impl App {
         }
     }
 
-        fn render_file_open_popup(&self, frame: &mut Frame<'_>) {
-            let area = centered_rect(HELP_POPUP_WIDTH, HELP_POPUP_HEIGHT, frame.area());
-            let block = Block::default()
-                .title("Open File")
-                .borders(Borders::ALL)
-                .border_style(Style::default().fg(Color::Cyan));
-            let inner = block.inner(area);
-            frame.render_widget(Clear, area);
-            frame.render_widget(block, area);
-
-            let mut lines = vec![format!("Filename: {}", self.file_open_input)];
-            if self.file_open_results.is_empty() {
-                lines.push("No matches found".to_string());
-            } else {
-                for (i, path) in self.file_open_results.iter().enumerate() {
-                    let sel = if i == self.file_open_selected { ">" } else { " " };
-                    lines.push(format!("{} {}", sel, path));
-                }
-            }
-            lines.push("\nType to search, j/k or arrows to navigate, Enter to open, Esc to cancel".to_string());
-            frame.render_widget(Paragraph::new(lines.join("\n")).wrap(Wrap { trim: false }), inner);
-        }
+    fn render_file_open_popup(&self, frame: &mut Frame<'_>) {
+        self.file_search_popup.render(frame);
+    }
     pub fn new(cwd: &Path) -> Result<Self> {
         let config_path = cwd.join("vimai.toml");
         let config = crate::config::Config::load_or_default(&config_path);
@@ -2479,6 +2440,7 @@ mod tests {
             pending_shortcut: Vec::new(),
             extension_manager: crate::extensions::ExtensionManager::new(),
             last_output_selected: None,
+            file_search_popup: crate::extensions::file_search::FileSearchPopup::new(root.to_path_buf()),
         };
         app.state.focused = SIDEBAR_PANE_ID;
         app

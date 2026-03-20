@@ -1,8 +1,75 @@
-impl crate::extensions::SidebarExtension for FileSearchPopup {}
+use crate::config::ShortcutsConfig;
+use crate::extensions::{SidebarCommand};
+use ratatui::{layout::Rect, text::Line};
+use serde_json::Value;
+use std::any::Any;
+use std::path::Path;
+
+impl crate::extensions::SidebarExtension for FileSearchPopup {
+    fn id(&self) -> &'static str {
+        "file_search"
+    }
+
+    fn label(&self) -> &'static str {
+        "File Search"
+    }
+
+    fn command_label(&self) -> String {
+        "Open File Search".to_string()
+    }
+
+    fn render_lines(&self) -> Vec<Line<'static>> {
+        let mut lines = vec![Line::raw(format!("Filename: {}", self.input))];
+        for (i, path) in self.results.iter().take(15).enumerate() {
+            if i == self.selected {
+                lines.push(Line::raw(format!("> {}", path)));
+            } else {
+                lines.push(Line::raw(format!("  {}", path)));
+            }
+        }
+        lines
+    }
+
+    fn handle_key(
+        &mut self,
+        code: crossterm::event::KeyCode,
+        modifiers: crossterm::event::KeyModifiers,
+        _shortcuts: &ShortcutsConfig,
+    ) -> Vec<SidebarCommand> {
+        if let Some(path) = self.handle_input(code, modifiers) {
+            return vec![SidebarCommand::OpenFile { path: std::path::PathBuf::from(path), line_number: None }];
+        }
+        vec![]
+    }
+
+    fn handle_click(&mut self, _inner: Rect, _column: u16, row: u16) -> Vec<SidebarCommand> {
+        if (row as usize) < self.results.len() {
+            self.selected = row as usize;
+            if let Some(path) = self.results.get(self.selected) {
+                let path_buf = std::path::PathBuf::from(path.clone());
+                self.hide();
+                return vec![SidebarCommand::OpenFile { path: path_buf, line_number: None }];
+            }
+        }
+        vec![]
+    }
+
+    fn restore_state(&mut self, _cwd: &Path, _state: Option<&Value>) {
+        // No-op for now
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    fn as_any_mut(&mut self) -> &mut dyn Any {
+        self
+    }
+}
 pub const SIDEBAR_NAV_ORDER: usize = 100; // Arbitrary order, adjust as needed
 
-pub fn create_extension(cwd: std::path::PathBuf, _persisted: &crate::state::PersistedState) -> Box<dyn crate::extensions::SidebarExtension> {
-    Box::new(FileSearchPopup::new(cwd))
+pub fn create_extension(cwd: &std::path::Path, _persisted: &crate::state::PersistedState) -> Box<dyn crate::extensions::SidebarExtension> {
+    Box::new(FileSearchPopup::new(cwd.to_path_buf()))
 }
 
 fn centered_rect(width: u16, height: u16, area: ratatui::prelude::Rect) -> ratatui::prelude::Rect {
