@@ -1563,12 +1563,15 @@ impl App {
             &shortcuts.help,
             &shortcuts.quit
         );
-            let text = format!(
-            "{} | sidebar:{} | focused:W{} {} | {}",
+        let focused_pane = self.state.focused;
+        let focused_cmd = self.panes.get(&focused_pane).map(|s| s.last_command.clone()).unwrap_or_else(|| "<none>".to_string());
+        let text = format!(
+            "{} | sidebar:{} | focused:W{} {} | Cmd: {} | {}",
             controls,
             self.sidebar.active_label(),
-            self.state.focused,
+            focused_pane,
             self.focused_command_label(),
+            focused_cmd,
             self.status_message
         );
         let widget = Paragraph::new(text).style(Style::default().fg(Color::Black).bg(Color::White));
@@ -2211,6 +2214,7 @@ fn create_pane_session(
     cwd: &Path,
     output_tx: Sender<PaneOutput>,
 ) -> Result<PaneSession> {
+    println!("[DEBUG] Spawning command for pane: {} | Cmd: {}", pane_id, startup_command);
     let pty_system = NativePtySystem::default();
     let pair = pty_system.openpty(PtySize {
         rows: DEFAULT_ROWS,
