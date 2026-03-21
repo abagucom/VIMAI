@@ -198,3 +198,5 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 	- attached files are embedded into the next text request from the workspace only
 	- `/read`, `/fetch`, `/run`, `/create`, and `/modify` execute locally, then send a structured tool result to the answering-machine endpoint
 	- `/create` and `/modify` accept `\n` escapes for multi-line content on the single-line prompt
+
+## Tests
