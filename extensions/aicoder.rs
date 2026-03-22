@@ -2,8 +2,6 @@ use std::{
     any::Any,
     collections::VecDeque,
     fs, io,
-    io::{Read, Write},
-    net::{SocketAddr, TcpStream},
     path::{Path, PathBuf},
     process::Command,
     time::Duration,
@@ -86,17 +84,9 @@ const CODER_FETCH_USAGE_ERROR: &str = "aicoder: usage /fetch url";
 const CODER_ATTACH_USAGE_ERROR: &str = "aicoder: usage /attach path";
 const CODER_DETACH_USAGE_ERROR: &str = "aicoder: usage /detach path | /detach all";
 const CODER_HELP_STATUS: &str = "aicoder: /attach path | /detach path | /read path | /fetch url | /run cmd | /create path :: content | /modify path :: find :: replace";
-const CODER_RESPONSE_SEPARATOR: &str = "\r\n\r\n";
-const CODER_HTTP_VERSION: &str = "HTTP/1.1";
 const CODER_CONTENT_TYPE: &str = "text/plain; charset=utf-8";
-const CODER_CONNECTION_CLOSE: &str = "close";
 const CODER_DEFAULT_SHELL: &str = "/bin/bash";
-const CODER_HOST_HEADER: &str = "Host";
-const CODER_CONTENT_TYPE_HEADER: &str = "Content-Type";
-const CODER_CONTENT_LENGTH_HEADER: &str = "Content-Length";
-const CODER_CONNECTION_HEADER: &str = "Connection";
 const CODER_NEWLINE: &str = "\n";
-const CODER_CARRIAGE_NEWLINE: &str = "\r\n";
 const CODER_FILE_SECTION_PREFIX: &str = "--- ";
 const CODER_FILE_SECTION_SUFFIX: &str = " ---";
 const CODER_ESCAPED_NEWLINE: char = 'n';
@@ -205,12 +195,6 @@ impl CoderEndpoint {
         }
 
         endpoint
-    }
-
-    fn socket_addr(&self) -> io::Result<SocketAddr> {
-        format!("{}:{}", self.host, self.port)
-            .parse()
-            .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))
     }
 
     fn url(&self) -> String {
