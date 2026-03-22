@@ -2214,7 +2214,6 @@ fn create_pane_session(
     cwd: &Path,
     output_tx: Sender<PaneOutput>,
 ) -> Result<PaneSession> {
-    println!("[DEBUG] Spawning command for pane: {} | Cmd: {}", pane_id, startup_command);
     let pty_system = NativePtySystem::default();
     let pair = pty_system.openpty(PtySize {
         rows: DEFAULT_ROWS,

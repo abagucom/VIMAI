@@ -148,6 +148,17 @@ impl ShortcutsConfig {
         expand(&mut self.resize_decrease, &base);
         expand(&mut self.quit, &base);
         expand(&mut self.help, &base);
+        expand(&mut self.nav_up, &base);
+        expand(&mut self.nav_down, &base);
+        expand(&mut self.nav_open, &base);
+        expand(&mut self.tree_up, &base);
+        expand(&mut self.tree_down, &base);
+        expand(&mut self.tree_open, &base);
+        expand(&mut self.tree_parent, &base);
+        expand(&mut self.tree_create_dir_prefix, &base);
+        expand(&mut self.tree_create_dir, &base);
+        expand(&mut self.tree_create_file, &base);
+        expand(&mut self.file_search_popup, &base);
     }
 }
 
