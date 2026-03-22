@@ -630,28 +630,6 @@ impl CoderSidebar {
         }
         self.scroll = usize::MAX;
     }
-
-    fn prompt_row(&self) -> usize {
-        let attachment_rows = if self.attachments.is_empty() {
-            0
-        } else {
-            self.attachments.len() + 1
-        };
-        let transcript_rows = if self.transcript.is_empty() && self.streaming_response.is_empty() {
-            1
-        } else {
-            let mut count = self.transcript.len();
-            if !self.streaming_response.is_empty() {
-                let mut p = self.streaming_response.split('\n').count();
-                if self.streaming_response.ends_with('\n') {
-                    p = p.saturating_sub(1);
-                }
-                count += p;
-            }
-            count
-        };
-        6 + attachment_rows + transcript_rows
-    }
 }
 
 impl SidebarExtension for CoderSidebar {
@@ -671,26 +649,27 @@ impl SidebarExtension for CoderSidebar {
         }
     }
 
-    fn render_lines(&self) -> Vec<Line<'static>> {
-        let mut lines = vec![
-            Line::from(CODER_TITLE),
-            Line::from(format!("endpoint: {}", self.endpoint.url())),
-            Line::from(format!("method: {CODER_HTTP_METHOD}")),
-            Line::from(CODER_COMMANDS_HINT),
-            Line::from(CODER_HELP_HINT),
+    fn render_lines(&self, inner_width: u16) -> Vec<Line<'static>> {
+        let width = inner_width.max(1) as usize;
+        let mut raw_lines = vec![
+            CODER_TITLE.to_string(),
+            format!("endpoint: {}", self.endpoint.url()),
+            format!("method: {CODER_HTTP_METHOD}"),
+            CODER_COMMANDS_HINT.to_string(),
+            CODER_HELP_HINT.to_string(),
         ];
         if !self.attachments.is_empty() {
-            lines.push(Line::from(CODER_ATTACHMENT_HEADER));
+            raw_lines.push(CODER_ATTACHMENT_HEADER.to_string());
             for attachment in &self.attachments {
-                lines.push(Line::from(format!("- {}", self.display_path(attachment))));
+                raw_lines.push(format!("- {}", self.display_path(attachment)));
             }
         }
-        lines.push(Line::from(CODER_EMPTY_LINE));
+        raw_lines.push(CODER_EMPTY_LINE.to_string());
         if self.transcript.is_empty() && self.streaming_response.is_empty() {
-            lines.push(Line::from(CODER_EMPTY_TRANSCRIPT));
+            raw_lines.push(CODER_EMPTY_TRANSCRIPT.to_string());
         } else {
             for line in &self.transcript {
-                lines.push(Line::from(line.clone()));
+                raw_lines.push(line.clone());
             }
             if !self.streaming_response.is_empty() {
                 let mut parts: Vec<&str> = self.streaming_response.split('\n').collect();
@@ -699,14 +678,21 @@ impl SidebarExtension for CoderSidebar {
                 }
                 for (i, part) in parts.iter().enumerate() {
                     if i == 0 {
-                        lines.push(Line::from(format!("{CODER_RESPONSE_PREFIX}{part}")));
+                        raw_lines.push(format!("{CODER_RESPONSE_PREFIX}{part}"));
                     } else {
-                        lines.push(Line::from(part.to_string()));
+                        raw_lines.push(part.to_string());
                     }
                 }
             }
         }
-        lines.push(Line::from(format!("{CODER_PROMPT_PREFIX}{}_", self.draft)));
+        raw_lines.push(format!("{CODER_PROMPT_PREFIX}{}_", self.draft));
+
+        let mut lines = Vec::new();
+        for raw in raw_lines {
+            for wrapped in wrap_text_to_lines(&raw, width) {
+                lines.push(Line::from(wrapped));
+            }
+        }
         lines
     }
 
@@ -714,8 +700,11 @@ impl SidebarExtension for CoderSidebar {
         self.scroll
     }
 
-    fn update_viewport(&mut self, inner_height: usize) {
-        let old_target_line = self.prompt_row();
+    fn update_viewport(&mut self, inner: Rect) {
+        let inner_height = inner.height as usize;
+        let inner_width = inner.width;
+        let lines = self.render_lines(inner_width);
+        let old_target_line = lines.len().saturating_sub(1);
         let old_max_scroll = old_target_line.saturating_sub(inner_height.saturating_sub(CODER_SCROLL_OFFSET));
         let is_at_bottom = self.scroll >= old_max_scroll;
 
@@ -741,10 +730,11 @@ impl SidebarExtension for CoderSidebar {
         let current_scroll = self.scroll;
 
         if disconnected {
-            let pre_commit_target_line = self.prompt_row();
+            let pre_commit_target_line = self.render_lines(inner_width).len().saturating_sub(1);
             self.commit_streaming_response();
             if !is_at_bottom {
-                let new_target_line = self.prompt_row();
+                let new_lines = self.render_lines(inner_width);
+                let new_target_line = new_lines.len().saturating_sub(1);
                 let dropped_lines = pre_commit_target_line.saturating_sub(new_target_line);
                 self.scroll = current_scroll.saturating_sub(dropped_lines);
             }
@@ -754,14 +744,17 @@ impl SidebarExtension for CoderSidebar {
             }
         }
 
-        let target_line = self.prompt_row();
+        let current_lines = self.render_lines(inner_width);
+        let target_line = current_lines.len().saturating_sub(1);
         let max_scroll = target_line.saturating_sub(inner_height.saturating_sub(CODER_SCROLL_OFFSET));
         self.scroll = self.scroll.min(max_scroll);
     }
 
     fn cursor_position(&self, inner: Rect) -> Option<Position> {
-        let column = CODER_PROMPT_PREFIX.chars().count() + self.draft.chars().count();
-        cursor_position_in_area(inner, column, self.prompt_row(), self.scroll)
+        let lines = self.render_lines(inner.width);
+        let row = lines.len().saturating_sub(1);
+        let column = lines.last().map(|l| l.width()).unwrap_or(1).saturating_sub(1);
+        cursor_position_in_area(inner, column, row, self.scroll)
     }
 
     fn help_lines(&self, _shortcuts: &ShortcutsConfig) -> Vec<String> {
@@ -1327,8 +1320,53 @@ mod tests {
         let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new());
         sidebar.transcript.push_back("response> ok".to_string());
 
-        let lines = sidebar.render_lines();
+        let lines = sidebar.render_lines(80);
         assert_eq!(lines[lines.len() - 2].to_string(), "response> ok");
         assert_eq!(lines.last().expect("prompt line should exist").to_string(), "aicoder> _");
     }
+}
+
+fn wrap_text_to_lines(text: &str, width: usize) -> Vec<String> {
+    if width == 0 { return vec![text.to_string()]; }
+    if text.is_empty() { return vec![String::new()]; }
+    
+    let mut lines = Vec::new();
+    let mut current_line = String::new();
+    let mut current_len = 0;
+    
+    for word in text.split_inclusive(char::is_whitespace) {
+        let w_len = word.chars().count();
+        if current_len + w_len > width {
+            if current_len > 0 {
+                lines.push(current_line);
+                current_len = 0;
+            }
+            if w_len > width {
+                let mut chunk = String::new();
+                for ch in word.chars() {
+                    if current_len == width {
+                        lines.push(chunk);
+                        chunk = String::new();
+                        current_len = 0;
+                    }
+                    chunk.push(ch);
+                    current_len += 1;
+                }
+                current_line = chunk;
+            } else {
+                current_line = word.to_string();
+                current_len = w_len;
+            }
+        } else {
+            current_line.push_str(word);
+            current_len += w_len;
+        }
+    }
+    if !current_line.is_empty() {
+        lines.push(current_line);
+    }
+    if lines.is_empty() {
+        lines.push(String::new());
+    }
+    lines
 }

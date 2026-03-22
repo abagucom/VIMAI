@@ -231,7 +231,7 @@ impl SidebarExtension for AnsweringMachineSidebar {
         format!("{ANSWERING_MACHINE_COMMAND_PREFIX}{}", self.status)
     }
 
-    fn render_lines(&self) -> Vec<Line<'static>> {
+    fn render_lines(&self, _inner_width: u16) -> Vec<Line<'static>> {
         let mut lines = vec![
             Line::from(ANSWERING_MACHINE_TITLE),
             Line::from(format!("endpoint: {}", self.endpoint_url())),
@@ -364,7 +364,7 @@ impl SidebarExtension for OutputSidebar {
         "output logs".to_string()
     }
 
-    fn render_lines(&self) -> Vec<Line<'static>> {
+    fn render_lines(&self, _inner_width: u16) -> Vec<Line<'static>> {
         let mut lines = Vec::new();
         lines.push(Line::from("Output"));
         lines.push(Line::from("Select extension:"));
@@ -740,7 +740,7 @@ mod tests {
     #[test]
     fn render_lines_show_endpoint_details() {
         let sidebar = AnsweringMachineSidebar::new();
-        let lines = sidebar.render_lines();
+        let lines = sidebar.render_lines(80);
 
         assert_eq!(lines[0].to_string(), ANSWERING_MACHINE_TITLE);
         assert!(lines[1].to_string().contains(ANSWERING_MACHINE_PATH));

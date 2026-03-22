@@ -248,7 +248,7 @@ impl SidebarExtension for ExplorerSidebar {
         "explorer".to_string()
     }
 
-    fn render_lines(&self) -> Vec<Line<'static>> {
+    fn render_lines(&self, _inner_width: u16) -> Vec<Line<'static>> {
         let mut lines = build_explorer_lines(
             &self.root,
             MAX_EXPLORER_ITEMS,
@@ -272,7 +272,8 @@ impl SidebarExtension for ExplorerSidebar {
         self.scroll
     }
 
-    fn update_viewport(&mut self, inner_height: usize) {
+    fn update_viewport(&mut self, inner: Rect) {
+        let inner_height = inner.height as usize;
         let mut target_line = self.selected + 1;
         if build_explorer_create_prompt(
             self.new_prefix_pending,

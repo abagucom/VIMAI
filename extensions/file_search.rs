@@ -19,7 +19,7 @@ impl crate::extensions::SidebarExtension for FileSearchPopup {
         "Open File Search".to_string()
     }
 
-    fn render_lines(&self) -> Vec<Line<'static>> {
+    fn render_lines(&self, _inner_width: u16) -> Vec<Line<'static>> {
         let mut lines = vec![Line::raw(format!("Filename: {}", self.input))];
         for (i, path) in self.results.iter().take(15).enumerate() {
             if i == self.selected {

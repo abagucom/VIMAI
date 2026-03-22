@@ -308,7 +308,7 @@ impl SidebarExtension for SearchSidebar {
         }
     }
 
-    fn render_lines(&self) -> Vec<Line<'static>> {
+    fn render_lines(&self, _inner_width: u16) -> Vec<Line<'static>> {
         build_search_lines_with_focus(&self.state, Some(self.focus))
     }
 
@@ -316,7 +316,9 @@ impl SidebarExtension for SearchSidebar {
         self.state.scroll
     }
 
-    fn update_viewport(&mut self, inner_height: usize) {
+    fn update_viewport(&mut self, inner: Rect) {
+        let inner_height = inner.height as usize;
+        let _scrolloff = 2;
         if self.state.results.is_empty() {
             self.state.scroll = 0;
             return;

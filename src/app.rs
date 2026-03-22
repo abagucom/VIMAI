@@ -1256,9 +1256,8 @@ impl App {
 
         for &(pane_id, rect) in &rects {
             if pane_id == SIDEBAR_PANE_ID {
-                let inner_height =
-                    Block::default().borders(Borders::ALL).inner(rect).height as usize;
-                self.sidebar.update_active_viewport(inner_height);
+                let inner = Block::default().borders(Borders::ALL).inner(rect);
+                self.sidebar.update_active_viewport(inner);
             }
         }
 
@@ -1432,7 +1431,7 @@ impl App {
                 Paragraph::new(self.sidebar.nav_lines().join("\n")).wrap(Wrap { trim: false });
             frame.render_widget(body, inner);
         } else if pane_id == SIDEBAR_PANE_ID {
-            let body = Paragraph::new(self.sidebar.active_lines())
+            let body = Paragraph::new(self.sidebar.active_lines(inner.width))
                 .wrap(Wrap { trim: false })
                 .scroll((self.sidebar.active_scroll() as u16, 0));
             frame.render_widget(body, inner);

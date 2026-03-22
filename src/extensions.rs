@@ -70,13 +70,13 @@ pub trait SidebarExtension {
 
     fn command_label(&self) -> String;
 
-    fn render_lines(&self) -> Vec<Line<'static>>;
+    fn render_lines(&self, inner_width: u16) -> Vec<Line<'static>>;
 
     fn scroll(&self) -> usize {
         0
     }
 
-    fn update_viewport(&mut self, _inner_height: usize) {}
+    fn update_viewport(&mut self, _inner: Rect) {}
 
     fn cursor_position(&self, _inner: Rect) -> Option<Position> {
         None
@@ -339,9 +339,9 @@ impl SidebarHost {
             .collect()
     }
 
-    pub fn active_lines(&self) -> Vec<Line<'static>> {
+    pub fn active_lines(&self, width: u16) -> Vec<Line<'static>> {
         self.current_extension()
-            .map(|extension| extension.render_lines())
+            .map(|extension| extension.render_lines(width))
             .unwrap_or_default()
     }
 
@@ -351,9 +351,9 @@ impl SidebarHost {
             .unwrap_or(0)
     }
 
-    pub fn update_active_viewport(&mut self, inner_height: usize) {
+    pub fn update_active_viewport(&mut self, inner: Rect) {
         if let Some(extension) = self.current_extension_mut() {
-            extension.update_viewport(inner_height);
+            extension.update_viewport(inner);
         }
     }
 

@@ -645,7 +645,7 @@ impl SidebarExtension for GitSidebar {
         }
     }
 
-    fn render_lines(&self) -> Vec<Line<'static>> {
+    fn render_lines(&self, _inner_width: u16) -> Vec<Line<'static>> {
         self.build_view().lines
     }
 
@@ -653,7 +653,8 @@ impl SidebarExtension for GitSidebar {
         self.scroll
     }
 
-    fn update_viewport(&mut self, inner_height: usize) {
+    fn update_viewport(&mut self, inner: Rect) {
+        let inner_height = inner.height as usize;
         let view = self.build_view();
         if view.items.is_empty() {
             self.scroll = 0;
@@ -1262,7 +1263,7 @@ mod tests {
     fn build_view_shows_clone_actions_outside_repository() {
         let root = create_non_repo_test_dir("git-view-outside-repo");
         let sidebar = GitSidebar::new(&root, None);
-        let lines = sidebar.render_lines();
+        let lines = sidebar.render_lines(80);
 
         assert!(lines
             .iter()
