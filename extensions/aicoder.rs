@@ -129,6 +129,11 @@ pub struct CoderSidebar {
     scroll: usize,
     rx: Option<std::sync::mpsc::Receiver<String>>,
     streaming_response: String,
+    provider_open: bool,
+    model_open: bool,
+    available_models: Vec<String>,
+    selected_model_idx: usize,
+    models_rx: Option<std::sync::mpsc::Receiver<Vec<String>>>,
 }
 
 pub(crate) fn create_extension(
@@ -204,6 +209,24 @@ impl CoderEndpoint {
 
 impl CoderSidebar {
     fn new(cwd: &Path, persisted: Option<&Value>, endpoint: CoderEndpoint, model: String) -> Self {
+        let (models_tx, models_rx) = std::sync::mpsc::channel();
+        let fetch_endpoint = endpoint.clone();
+        std::thread::spawn(move || {
+            let fetch_url = format!("http://{}:{}/api/tags", fetch_endpoint.host, fetch_endpoint.port);
+            if let Ok(response) = ureq::get(&fetch_url).timeout(std::time::Duration::from_secs(5)).call() {
+                if let Ok(json_str) = response.into_string() {
+                    if let Ok(json) = serde_json::from_str::<serde_json::Value>(&json_str) {
+                        if let Some(models) = json.get("models").and_then(|m| m.as_array()) {
+                            let model_names: Vec<String> = models.iter()
+                                .filter_map(|m| m.get("name").and_then(|n| n.as_str()).map(|s| s.to_string()))
+                                .collect();
+                            let _ = models_tx.send(model_names);
+                        }
+                    }
+                }
+            }
+        });
+
         let mut sidebar = Self {
             cwd: cwd.to_path_buf(),
             endpoint,
@@ -214,6 +237,11 @@ impl CoderSidebar {
             scroll: 0,
             rx: None,
             streaming_response: String::new(),
+            provider_open: false,
+            model_open: false,
+            available_models: Vec::new(),
+            selected_model_idx: 0,
+            models_rx: Some(models_rx),
         };
         sidebar.restore_state(cwd, persisted);
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "initialized");
@@ -651,13 +679,33 @@ impl SidebarExtension for CoderSidebar {
 
     fn render_lines(&self, inner_width: u16) -> Vec<Line<'static>> {
         let width = inner_width.max(1) as usize;
-        let mut raw_lines = vec![
-            CODER_TITLE.to_string(),
-            format!("endpoint: {}", self.endpoint.url()),
-            format!("method: {CODER_HTTP_METHOD}"),
-            CODER_COMMANDS_HINT.to_string(),
-            CODER_HELP_HINT.to_string(),
-        ];
+        let mut raw_lines = vec![CODER_TITLE.to_string()];
+        
+        if self.provider_open {
+            raw_lines.push("[-] Provider: Ollama (ctrl+p)".to_string());
+            raw_lines.push("  > Ollama".to_string());
+        } else {
+            raw_lines.push("[+] Provider: Ollama (ctrl+p)".to_string());
+        }
+
+        if self.model_open {
+            raw_lines.push(format!("[-] Model: {} (ctrl+m)", self.model));
+            if self.available_models.is_empty() {
+                raw_lines.push("  (Loading models...)".to_string());
+            } else {
+                for (i, m) in self.available_models.iter().enumerate() {
+                    let prefix = if i == self.selected_model_idx { "  > " } else { "    " };
+                    raw_lines.push(format!("{prefix}{m}"));
+                }
+            }
+        } else {
+            raw_lines.push(format!("[+] Model: {} (ctrl+m)", self.model));
+        }
+
+        raw_lines.push(format!("endpoint: {}", self.endpoint.url()));
+        raw_lines.push(format!("method: {CODER_HTTP_METHOD}"));
+        raw_lines.push(CODER_COMMANDS_HINT.to_string());
+        raw_lines.push(CODER_HELP_HINT.to_string());
         if !self.attachments.is_empty() {
             raw_lines.push(CODER_ATTACHMENT_HEADER.to_string());
             for attachment in &self.attachments {
@@ -701,6 +749,16 @@ impl SidebarExtension for CoderSidebar {
     }
 
     fn update_viewport(&mut self, inner: Rect) {
+        if let Some(rx) = &self.models_rx {
+            if let Ok(models) = rx.try_recv() {
+                self.available_models = models;
+                if let Some(idx) = self.available_models.iter().position(|m| m == &self.model) {
+                    self.selected_model_idx = idx;
+                }
+                self.models_rx = None;
+            }
+        }
+
         let inner_height = inner.height as usize;
         let inner_width = inner.width;
         let lines = self.render_lines(inner_width);
@@ -773,13 +831,69 @@ impl SidebarExtension for CoderSidebar {
         _shortcuts: &ShortcutsConfig,
     ) -> Vec<SidebarCommand> {
         match code {
-            KeyCode::Enter => self.submit_input(),
+            KeyCode::Enter => {
+                if self.model_open {
+                    if let Some(m) = self.available_models.get(self.selected_model_idx) {
+                        self.model = m.clone();
+                    }
+                    self.model_open = false;
+                    return Vec::new();
+                }
+                if self.provider_open {
+                    self.provider_open = false;
+                    return Vec::new();
+                }
+                self.submit_input()
+            }
             KeyCode::Esc => {
+                if self.model_open || self.provider_open {
+                    self.model_open = false;
+                    self.provider_open = false;
+                    return vec![SidebarCommand::ClearError, SidebarCommand::SetStatus(CODER_READY_STATUS.to_string())];
+                }
                 self.draft.clear();
                 vec![SidebarCommand::ClearError, SidebarCommand::SetStatus(CODER_READY_STATUS.to_string())]
             }
             KeyCode::Backspace => {
                 self.draft.pop();
+                Vec::new()
+            }
+            KeyCode::Down | KeyCode::Char('j') if self.model_open => {
+                self.selected_model_idx = (self.selected_model_idx + 1).min(self.available_models.len().saturating_sub(1));
+                Vec::new()
+            }
+            KeyCode::Up | KeyCode::Char('k') if self.model_open => {
+                self.selected_model_idx = self.selected_model_idx.saturating_sub(1);
+                Vec::new()
+            }
+            KeyCode::Char('p') | KeyCode::Char('P') if modifiers.contains(KeyModifiers::CONTROL) => {
+                self.provider_open = !self.provider_open;
+                if self.provider_open { self.model_open = false; }
+                Vec::new()
+            }
+            KeyCode::Char('m') | KeyCode::Char('M') if modifiers.contains(KeyModifiers::CONTROL) => {
+                self.model_open = !self.model_open;
+                if self.model_open { self.provider_open = false; }
+                if self.available_models.is_empty() {
+                    let (models_tx, models_rx) = std::sync::mpsc::channel();
+                    let fetch_endpoint = self.endpoint.clone();
+                    std::thread::spawn(move || {
+                        let fetch_url = format!("http://{}:{}/api/tags", fetch_endpoint.host, fetch_endpoint.port);
+                        if let Ok(response) = ureq::get(&fetch_url).timeout(std::time::Duration::from_secs(5)).call() {
+                            if let Ok(json_str) = response.into_string() {
+                                if let Ok(json) = serde_json::from_str::<serde_json::Value>(&json_str) {
+                                    if let Some(models) = json.get("models").and_then(|m| m.as_array()) {
+                                        let model_names: Vec<String> = models.iter()
+                                            .filter_map(|m| m.get("name").and_then(|n| n.as_str()).map(|s| s.to_string()))
+                                            .collect();
+                                        let _ = models_tx.send(model_names);
+                                    }
+                                }
+                            }
+                        }
+                    });
+                    self.models_rx = Some(models_rx);
+                }
                 Vec::new()
             }
             KeyCode::Down | KeyCode::Char('j') if code == KeyCode::Down || (modifiers.contains(KeyModifiers::CONTROL) || self.draft.is_empty()) => {
@@ -1077,12 +1191,14 @@ mod tests {
         }
     use super::*;
     use std::{
-        net::TcpListener,
+        net::{TcpListener, TcpStream},
+        io::{Read, Write},
         sync::mpsc,
         thread,
         time::{SystemTime, UNIX_EPOCH},
     };
 
+    const CODER_RESPONSE_SEPARATOR: &str = "\r\n\r\n";
     const TEST_DIR_PREFIX: &str = "aicoder-sidebar-test";
     const TEST_FILE_NAME: &str = "note.txt";
     const TEST_CREATE_FILE_NAME: &str = "created.txt";
