@@ -18,6 +18,7 @@ pub struct Config {
 #[serde(default)]
 pub struct AicoderConfig {
     pub endpoint: String,
+    pub model: String,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]

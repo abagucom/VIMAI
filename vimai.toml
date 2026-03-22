@@ -34,5 +34,5 @@ load_state_file = false
 [extensions]
 
 [aicoder]
-endpoint = "http://127.0.0.1:8787/answering-machine"
-endpoint_backup = "http://127.0.0.1:8787/answering-machine"
+endpoint = "http://127.0.0.1:11434/api/generate"
+model = "qwen3.5:0.8b"

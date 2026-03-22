@@ -103,7 +103,7 @@ const CODER_ESCAPED_NEWLINE: char = 'n';
 const CODER_ESCAPED_TAB: char = 't';
 const CODER_ESCAPED_BACKSLASH: char = '\\';
 const CODER_MAX_TRANSCRIPT_LINES: usize = 240;
-const CODER_REQUEST_TIMEOUT_MS: u64 = 1200;
+const CODER_REQUEST_TIMEOUT_MS: u64 = 60000;
 const CODER_DEFAULT_PORT: u16 = 8787;
 const CODER_SCROLL_OFFSET: usize = 1;
 
@@ -132,6 +132,7 @@ struct PersistedCoderState {
 pub struct CoderSidebar {
     cwd: PathBuf,
     endpoint: CoderEndpoint,
+    model: String,
     draft: String,
     attachments: Vec<PathBuf>,
     transcript: VecDeque<String>,
@@ -150,6 +151,7 @@ pub(crate) fn create_extension(
         cwd,
         persisted.sidebar_extension_state.get(CODER_SIDEBAR_EXTENSION_ID),
         endpoint,
+        config.aicoder.model,
     ))
 }
 
@@ -215,10 +217,11 @@ impl CoderEndpoint {
 }
 
 impl CoderSidebar {
-    fn new(cwd: &Path, persisted: Option<&Value>, endpoint: CoderEndpoint) -> Self {
+    fn new(cwd: &Path, persisted: Option<&Value>, endpoint: CoderEndpoint, model: String) -> Self {
         let mut sidebar = Self {
             cwd: cwd.to_path_buf(),
             endpoint,
+            model,
             draft: String::new(),
             attachments: Vec::new(),
             transcript: VecDeque::new(),
@@ -544,7 +547,7 @@ impl CoderSidebar {
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("request body: {}", request_body));
         // Only add the prompt/summary, not the full request body (which may include file contents)
         self.push_transcript(CODER_REQUEST_PREFIX, summary);
-        let result = match post_to_answering_machine(&self.endpoint, request_body) {
+        let result = match post_to_answering_machine(&self.endpoint, &self.model, request_body) {
             Ok(response) => {
                 crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("response <- {}", response));
                 self.push_transcript(CODER_RESPONSE_PREFIX, &response);
@@ -800,7 +803,7 @@ fn normalize_endpoint_path(path: &str) -> String {
     }
 }
 
-fn post_to_answering_machine(endpoint: &CoderEndpoint, body: &str) -> io::Result<String> {
+fn post_to_answering_machine(endpoint: &CoderEndpoint, model: &str, body: &str) -> io::Result<String> {
     let mut stream = TcpStream::connect_timeout(
         &endpoint.socket_addr()?,
         Duration::from_millis(CODER_REQUEST_TIMEOUT_MS),
@@ -808,12 +811,30 @@ fn post_to_answering_machine(endpoint: &CoderEndpoint, body: &str) -> io::Result
     stream.set_read_timeout(Some(Duration::from_millis(CODER_REQUEST_TIMEOUT_MS)))?;
     stream.set_write_timeout(Some(Duration::from_millis(CODER_REQUEST_TIMEOUT_MS)))?;
 
+    let payload = if !model.is_empty() {
+        serde_json::json!({
+            "model": model,
+            "prompt": body,
+            "stream": false
+        })
+        .to_string()
+    } else {
+        body.to_string()
+    };
+
+    let content_type = if !model.is_empty() {
+        "application/json"
+    } else {
+        CODER_CONTENT_TYPE
+    };
+
     let request = format!(
-        "{CODER_HTTP_METHOD} {} {CODER_HTTP_VERSION}{CODER_CARRIAGE_NEWLINE}{CODER_HOST_HEADER}: {}{CODER_CARRIAGE_NEWLINE}{CODER_CONTENT_TYPE_HEADER}: {CODER_CONTENT_TYPE}{CODER_CARRIAGE_NEWLINE}{CODER_CONTENT_LENGTH_HEADER}: {}{CODER_CARRIAGE_NEWLINE}{CODER_CONNECTION_HEADER}: {CODER_CONNECTION_CLOSE}{CODER_CARRIAGE_NEWLINE}{CODER_CARRIAGE_NEWLINE}{}",
+        "{CODER_HTTP_METHOD} {} {CODER_HTTP_VERSION}{CODER_CARRIAGE_NEWLINE}{CODER_HOST_HEADER}: {}{CODER_CARRIAGE_NEWLINE}{CODER_CONTENT_TYPE_HEADER}: {}{CODER_CARRIAGE_NEWLINE}{CODER_CONTENT_LENGTH_HEADER}: {}{CODER_CARRIAGE_NEWLINE}{CODER_CONNECTION_HEADER}: {CODER_CONNECTION_CLOSE}{CODER_CARRIAGE_NEWLINE}{CODER_CARRIAGE_NEWLINE}{}",
         endpoint.path,
         endpoint.host,
-        body.len(),
-        body
+        content_type,
+        payload.len(),
+        payload
     );
     stream.write_all(request.as_bytes())?;
     stream.flush()?;
@@ -832,6 +853,21 @@ fn parse_http_response(response_bytes: &[u8]) -> io::Result<String> {
     if !status_line.contains(" 200 ") {
         return Err(io::Error::other(status_line.to_string()));
     }
+    
+    // Attempt to parse JSON response for Ollama
+    if let Ok(json) = serde_json::from_str::<Value>(body) {
+        if let Some(resp) = json.get("response").and_then(|v| v.as_str()) {
+            return Ok(resp.to_string());
+        }
+        if let Some(choices) = json.get("choices").and_then(|v| v.as_array()) {
+            if let Some(first) = choices.first() {
+                if let Some(content) = first.get("message").and_then(|m| m.get("content")).and_then(|c| c.as_str()) {
+                    return Ok(content.to_string());
+                }
+            }
+        }
+    }
+    
     Ok(body.to_string())
 }
 
@@ -916,7 +952,7 @@ mod tests {
         let attachment = src_dir.join("app.rs");
         fs::write(&attachment, TEST_ATTACHMENT_TEXT).expect("attachment should exist");
         let (endpoint, rx, handle) = start_test_server();
-        let mut sidebar = CoderSidebar::new(&root, None, endpoint.clone());
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint.clone(), String::new());
 
         // Attach using command (should find src/app.rs)
         let effects = sidebar.handle_slash_command("/attach app.rs");
@@ -937,7 +973,7 @@ mod tests {
             let attachment = root.join(TEST_FILE_NAME);
             fs::write(&attachment, TEST_ATTACHMENT_TEXT).expect("attachment should exist");
             let (endpoint, rx, handle) = start_test_server();
-            let mut sidebar = CoderSidebar::new(&root, None, endpoint.clone());
+            let mut sidebar = CoderSidebar::new(&root, None, endpoint.clone(), String::new());
 
             // Attach using command
             let effects = sidebar.handle_slash_command(&format!("/attach {}", TEST_FILE_NAME));
@@ -958,7 +994,7 @@ mod tests {
             let attachment = root.join(TEST_FILE_NAME);
             fs::write(&attachment, TEST_ATTACHMENT_TEXT).expect("attachment should exist");
             let (endpoint, rx, handle) = start_test_server();
-            let mut sidebar = CoderSidebar::new(&root, None, endpoint.clone());
+            let mut sidebar = CoderSidebar::new(&root, None, endpoint.clone(), String::new());
 
             // Send a prompt that includes '/attach app.rs' as text, not as a command
             let prompt = format!("test /attach {}", TEST_FILE_NAME);
@@ -1097,7 +1133,7 @@ mod tests {
         let attachment = root.join(TEST_FILE_NAME);
         fs::write(&attachment, TEST_ATTACHMENT_TEXT).expect("attachment should exist");
         let (endpoint, rx, handle) = start_test_server();
-        let mut sidebar = CoderSidebar::new(&root, None, endpoint);
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new());
 
         let effects = sidebar.attach_file(TEST_FILE_NAME);
         assert!(effects
@@ -1123,7 +1159,7 @@ mod tests {
     fn create_command_writes_file() {
         let root = create_test_dir();
         let (endpoint, rx, handle) = start_test_server();
-        let mut sidebar = CoderSidebar::new(&root, None, endpoint);
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new());
 
         let effects = sidebar.create_file_request(&format!(
             "{TEST_CREATE_FILE_NAME}{CODER_COMMAND_SEPARATOR}{TEST_CREATE_CONTENT}"
@@ -1147,7 +1183,7 @@ mod tests {
         let target = root.join(TEST_MODIFY_FILE_NAME);
         fs::write(&target, TEST_MODIFY_OLD).expect("target file should exist");
         let (endpoint, rx, handle) = start_test_server();
-        let mut sidebar = CoderSidebar::new(&root, None, endpoint);
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new());
 
         let command = format!(
             "{TEST_MODIFY_FILE_NAME}{CODER_COMMAND_SEPARATOR}{TEST_MODIFY_OLD}{CODER_COMMAND_SEPARATOR}{TEST_MODIFY_NEW}"
@@ -1170,7 +1206,7 @@ mod tests {
     fn run_command_request_captures_stdout() {
         let root = create_test_dir();
         let (endpoint, rx, handle) = start_test_server();
-        let mut sidebar = CoderSidebar::new(&root, None, endpoint);
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new());
 
         let effects = sidebar.run_command_request(TEST_RUN_COMMAND);
         assert!(effects
@@ -1188,7 +1224,7 @@ mod tests {
         let root = create_test_dir();
         let (endpoint, rx, handle) = start_test_server();
         let (url, fetch_handle) = start_fetch_server();
-        let mut sidebar = CoderSidebar::new(&root, None, endpoint);
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new());
 
         let effects = sidebar.fetch_url_request(&url);
         assert!(effects
@@ -1211,7 +1247,7 @@ mod tests {
     #[test]
     fn render_lines_keeps_prompt_directly_after_transcript() {
         let root = create_test_dir();
-        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default());
+        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new());
         sidebar.transcript.push_back("response> ok".to_string());
 
         let lines = sidebar.render_lines();
