@@ -616,6 +616,7 @@ impl CoderSidebar {
         while self.transcript.len() > CODER_MAX_TRANSCRIPT_LINES {
             self.transcript.pop_front();
         }
+        self.scroll = usize::MAX;
     }
 
     fn prompt_row(&self) -> usize {
@@ -682,11 +683,8 @@ impl SidebarExtension for CoderSidebar {
 
     fn update_viewport(&mut self, inner_height: usize) {
         let target_line = self.prompt_row();
-        if target_line < self.scroll + CODER_SCROLL_OFFSET {
-            self.scroll = target_line.saturating_sub(CODER_SCROLL_OFFSET);
-        } else if inner_height > 0 && target_line >= self.scroll + inner_height.saturating_sub(CODER_SCROLL_OFFSET) {
-            self.scroll = target_line.saturating_sub(inner_height.saturating_sub(CODER_SCROLL_OFFSET + 1));
-        }
+        let max_scroll = target_line.saturating_sub(inner_height.saturating_sub(CODER_SCROLL_OFFSET));
+        self.scroll = self.scroll.min(max_scroll);
     }
 
     fn cursor_position(&self, inner: Rect) -> Option<Position> {
@@ -719,19 +717,14 @@ impl SidebarExtension for CoderSidebar {
                 self.draft.pop();
                 Vec::new()
             }
-            KeyCode::Char('j') | KeyCode::Down => {
-                // Scroll down (if not at end)
-                let max_scroll = self.transcript.len().saturating_sub(1);
-                if self.scroll < max_scroll {
-                    self.scroll += 1;
-                }
+            KeyCode::Down | KeyCode::Char('j') if code == KeyCode::Down || (modifiers.contains(KeyModifiers::CONTROL) || self.draft.is_empty()) => {
+                // Scroll down
+                self.scroll = self.scroll.saturating_add(1);
                 Vec::new()
             }
-            KeyCode::Char('k') | KeyCode::Up => {
-                // Scroll up (if not at top)
-                if self.scroll > 0 {
-                    self.scroll -= 1;
-                }
+            KeyCode::Up | KeyCode::Char('k') if code == KeyCode::Up || (modifiers.contains(KeyModifiers::CONTROL) || self.draft.is_empty()) => {
+                // Scroll up
+                self.scroll = self.scroll.saturating_sub(1);
                 Vec::new()
             }
             KeyCode::Char(character) if is_plain_text_input(modifiers) && !character.is_control() => {
