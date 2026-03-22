@@ -35,3 +35,4 @@ load_state_file = false
 
 [aicoder]
 endpoint = "http://127.0.0.1:8787/answering-machine"
+endpoint_backup = "http://127.0.0.1:8787/answering-machine"
