@@ -31,6 +31,18 @@ impl crate::extensions::SidebarExtension for FileSearchPopup {
         lines
     }
 
+    fn cursor_position(&self, inner: Rect) -> Option<ratatui::prelude::Position> {
+        let text_len = 10 + self.input.chars().count() as u16;
+        let inner_width = inner.width.max(1);
+        let cursor_x = inner.x + (text_len % inner_width);
+        let cursor_y = inner.y + (text_len / inner_width);
+        if cursor_y < inner.y + inner.height {
+            Some(ratatui::prelude::Position::new(cursor_x, cursor_y))
+        } else {
+            None
+        }
+    }
+
     fn handle_key(
         &mut self,
         code: crossterm::event::KeyCode,
