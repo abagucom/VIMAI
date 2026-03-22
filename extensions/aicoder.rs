@@ -876,22 +876,45 @@ fn post_to_answering_machine_stream(endpoint: &CoderEndpoint, model: &str, body:
         Ok(response) => {
             let reader = std::io::BufReader::new(response.into_reader());
             use std::io::BufRead;
+            let mut in_thought_block = false;
             for line_result in reader.lines() {
                 let Ok(line) = line_result else { break; };
                 if line.is_empty() { continue; }
                 if !model.is_empty() {
                     if let Ok(json) = serde_json::from_str::<serde_json::Value>(&line) {
-                        if let Some(resp) = json.get("response").and_then(|v| v.as_str()) {
-                            if tx.send(resp.to_string()).is_err() { break; }
-                        } else if let Some(choices) = json.get("choices").and_then(|v| v.as_array()) {
-                            if let Some(first) = choices.first() {
-                                if let Some(content) = first.get("message").and_then(|m| m.get("content")).and_then(|c| c.as_str()) {
-                                    if tx.send(content.to_string()).is_err() { break; }
-                                }
+                        let mut output = String::new();
+                        
+                        let thinking_text = json.get("thinking").and_then(|v| v.as_str())
+                            .or_else(|| json.get("message").and_then(|m| m.get("thinking")).and_then(|t| t.as_str()))
+                            .or_else(|| json.get("choices").and_then(|v| v.as_array()).and_then(|c| c.first()).and_then(|f| f.get("delta").or_else(|| f.get("message"))).and_then(|m| m.get("reasoning_content")).and_then(|r| r.as_str()));
+                            
+                        let content_text = json.get("response").and_then(|v| v.as_str())
+                            .or_else(|| json.get("message").and_then(|m| m.get("content")).and_then(|c| c.as_str()))
+                            .or_else(|| json.get("choices").and_then(|v| v.as_array()).and_then(|c| c.first()).and_then(|f| f.get("delta").or_else(|| f.get("message"))).and_then(|m| m.get("content")).and_then(|c| c.as_str()));
+
+                        if let Some(t) = thinking_text {
+                            if !t.is_empty() && !in_thought_block {
+                                in_thought_block = true;
+                                output.push_str("<think>\n");
                             }
-                        } else if let Some(error) = json.get("error").and_then(|v| v.as_str()) {
+                            output.push_str(t);
+                        }
+                        
+                        if let Some(c) = content_text {
+                            if !c.is_empty() && in_thought_block {
+                                in_thought_block = false;
+                                output.push_str("\n</think>\n");
+                            }
+                            output.push_str(c);
+                        }
+
+                        if let Some(error) = json.get("error").and_then(|v| v.as_str()) {
                             let _ = tx.send(format!("Error: {}", error));
                             break;
+                        }
+
+                        if !output.is_empty() {
+                            if tx.send(output).is_err() { break; }
                         }
                     } else {
                         // Unparseable JSON?
@@ -900,6 +923,9 @@ fn post_to_answering_machine_stream(endpoint: &CoderEndpoint, model: &str, body:
                 } else {
                     if tx.send(format!("{}\n", line)).is_err() { break; }
                 }
+            }
+            if in_thought_block {
+                let _ = tx.send("\n</think>\n".to_string());
             }
         }
         Err(e) => {
