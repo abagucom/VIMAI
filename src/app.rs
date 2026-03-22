@@ -1433,6 +1433,7 @@ impl App {
             frame.render_widget(body, inner);
         } else if pane_id == SIDEBAR_PANE_ID {
             let body = Paragraph::new(self.sidebar.active_lines())
+                .wrap(Wrap { trim: false })
                 .scroll((self.sidebar.active_scroll() as u16, 0));
             frame.render_widget(body, inner);
         } else if session.last_command.starts_with("buffer-log:") {
