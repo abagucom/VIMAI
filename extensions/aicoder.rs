@@ -142,10 +142,14 @@ pub(crate) fn create_extension(
     cwd: &Path,
     persisted: &crate::state::PersistedState,
 ) -> Box<dyn SidebarExtension> {
+    let config_path = cwd.join("vimai.toml");
+    let config = crate::config::Config::load_or_default(&config_path);
+    let endpoint = CoderEndpoint::from_url(&config.aicoder.endpoint);
+
     Box::new(CoderSidebar::new(
         cwd,
         persisted.sidebar_extension_state.get(CODER_SIDEBAR_EXTENSION_ID),
-        CoderEndpoint::default(),
+        endpoint,
     ))
 }
 
@@ -160,6 +164,45 @@ impl Default for CoderEndpoint {
 }
 
 impl CoderEndpoint {
+    fn from_url(url: &str) -> Self {
+        let mut endpoint = Self::default();
+        if url.trim().is_empty() {
+            return endpoint;
+        }
+
+        let without_scheme = url.strip_prefix("http://")
+            .or_else(|| url.strip_prefix("https://"))
+            .unwrap_or(url);
+
+        let (host_port, path) = if let Some(idx) = without_scheme.find('/') {
+            (&without_scheme[..idx], &without_scheme[idx..])
+        } else {
+            (without_scheme, "")
+        };
+
+        if !path.is_empty() {
+            endpoint.path = normalize_endpoint_path(path);
+        } else {
+            endpoint.path = normalize_endpoint_path("");
+        }
+
+        if let Some(idx) = host_port.find(':') {
+            endpoint.host = host_port[..idx].to_string();
+            if let Ok(p) = host_port[idx + 1..].parse::<u16>() {
+                endpoint.port = p;
+            }
+        } else if !host_port.is_empty() {
+            endpoint.host = host_port.to_string();
+            if url.starts_with("https://") {
+                endpoint.port = 443;
+            } else {
+                endpoint.port = 80;
+            }
+        }
+
+        endpoint
+    }
+
     fn socket_addr(&self) -> io::Result<SocketAddr> {
         format!("{}:{}", self.host, self.port)
             .parse()

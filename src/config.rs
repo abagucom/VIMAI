@@ -9,8 +9,15 @@ pub struct Config {
     pub commands: CommandsConfig,
     pub shortcuts: ShortcutsConfig,
     pub state: StateConfig,
+    pub aicoder: AicoderConfig,
     #[serde(default)]
     pub extensions: std::collections::HashMap<String, String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct AicoderConfig {
+    pub endpoint: String,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
