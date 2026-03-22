@@ -715,6 +715,10 @@ impl SidebarExtension for CoderSidebar {
     }
 
     fn update_viewport(&mut self, inner_height: usize) {
+        let old_target_line = self.prompt_row();
+        let old_max_scroll = old_target_line.saturating_sub(inner_height.saturating_sub(CODER_SCROLL_OFFSET));
+        let is_at_bottom = self.scroll >= old_max_scroll;
+
         let mut disconnected = false;
         let mut updated = false;
         if let Some(rx) = &self.rx {
@@ -733,11 +737,21 @@ impl SidebarExtension for CoderSidebar {
                 }
             }
         }
+        
+        let current_scroll = self.scroll;
+
         if disconnected {
+            let pre_commit_target_line = self.prompt_row();
             self.commit_streaming_response();
-        }
-        if updated {
-            self.scroll = usize::MAX;
+            if !is_at_bottom {
+                let new_target_line = self.prompt_row();
+                let dropped_lines = pre_commit_target_line.saturating_sub(new_target_line);
+                self.scroll = current_scroll.saturating_sub(dropped_lines);
+            }
+        } else if updated {
+            if is_at_bottom {
+                self.scroll = usize::MAX;
+            }
         }
 
         let target_line = self.prompt_row();
