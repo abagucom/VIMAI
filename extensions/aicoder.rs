@@ -137,6 +137,8 @@ pub struct CoderSidebar {
     attachments: Vec<PathBuf>,
     transcript: VecDeque<String>,
     scroll: usize,
+    rx: Option<std::sync::mpsc::Receiver<String>>,
+    streaming_response: String,
 }
 
 pub(crate) fn create_extension(
@@ -226,6 +228,8 @@ impl CoderSidebar {
             attachments: Vec::new(),
             transcript: VecDeque::new(),
             scroll: 0,
+            rx: None,
+            streaming_response: String::new(),
         };
         sidebar.restore_state(cwd, persisted);
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "initialized");
@@ -233,6 +237,7 @@ impl CoderSidebar {
     }
 
     fn submit_input(&mut self) -> Vec<SidebarCommand> {
+        self.commit_streaming_response();
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[submit_input] called, draft: '{:?}'", self.draft));
         let input = self.draft.trim().to_string();
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[submit_input] after trim, input: '{:?}'", input));
@@ -252,6 +257,26 @@ impl CoderSidebar {
         let result = self.send_text_request(&input);
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[submit_input] send_text_request result: {:?}", result));
         result
+    }
+
+    fn commit_streaming_response(&mut self) {
+        let mut disconnected = false;
+        if let Some(rx) = &self.rx {
+            while let Ok(chunk) = rx.try_recv() {
+                self.streaming_response.push_str(&chunk);
+            }
+            if rx.try_recv() == Err(std::sync::mpsc::TryRecvError::Disconnected) {
+                disconnected = true;
+            }
+        }
+        
+        if !self.streaming_response.is_empty() {
+            let resp = std::mem::take(&mut self.streaming_response);
+            self.push_transcript(CODER_RESPONSE_PREFIX, &resp);
+        }
+        if disconnected || self.rx.is_none() {
+            self.rx = None;
+        }
     }
 
     fn handle_slash_command(&mut self, input: &str) -> Vec<SidebarCommand> {
@@ -545,22 +570,25 @@ impl CoderSidebar {
     fn send_remote_request(&mut self, summary: &str, request_body: &str) -> Vec<SidebarCommand> {
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("request -> {}", summary));
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("request body: {}", request_body));
+        
+        self.commit_streaming_response();
         // Only add the prompt/summary, not the full request body (which may include file contents)
         self.push_transcript(CODER_REQUEST_PREFIX, summary);
-        let result = match post_to_answering_machine(&self.endpoint, &self.model, request_body) {
-            Ok(response) => {
-                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("response <- {}", response));
-                self.push_transcript(CODER_RESPONSE_PREFIX, &response);
-                vec![SidebarCommand::ClearError]
-            }
-            Err(error) => {
-                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("error <- {}", error));
-                self.push_transcript(CODER_RESPONSE_PREFIX, &error.to_string());
-                vec![SidebarCommand::SetError(error.to_string())]
-            }
-        };
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("Transcript after send_remote_request: {:?}", self.transcript));
-        result
+        
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.rx = Some(rx);
+        self.streaming_response.clear();
+        
+        let endpoint = self.endpoint.clone();
+        let model = self.model.clone();
+        let body = request_body.to_string();
+        
+        std::thread::spawn(move || {
+            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "starting streaming request");
+            post_to_answering_machine_stream(&endpoint, &model, &body, tx);
+        });
+        
+        vec![SidebarCommand::ClearError]
     }
 
     fn run_command(&self, command_text: &str) -> io::Result<CommandExecution> {
@@ -625,10 +653,18 @@ impl CoderSidebar {
         } else {
             self.attachments.len() + 1
         };
-        let transcript_rows = if self.transcript.is_empty() {
+        let transcript_rows = if self.transcript.is_empty() && self.streaming_response.is_empty() {
             1
         } else {
-            self.transcript.len()
+            let mut count = self.transcript.len();
+            if !self.streaming_response.is_empty() {
+                let mut p = self.streaming_response.split('\n').count();
+                if self.streaming_response.ends_with('\n') {
+                    p = p.saturating_sub(1);
+                }
+                count += p;
+            }
+            count
         };
         6 + attachment_rows + transcript_rows
     }
@@ -666,11 +702,24 @@ impl SidebarExtension for CoderSidebar {
             }
         }
         lines.push(Line::from(CODER_EMPTY_LINE));
-        if self.transcript.is_empty() {
+        if self.transcript.is_empty() && self.streaming_response.is_empty() {
             lines.push(Line::from(CODER_EMPTY_TRANSCRIPT));
         } else {
             for line in &self.transcript {
                 lines.push(Line::from(line.clone()));
+            }
+            if !self.streaming_response.is_empty() {
+                let mut parts: Vec<&str> = self.streaming_response.split('\n').collect();
+                if self.streaming_response.ends_with('\n') {
+                    parts.pop();
+                }
+                for (i, part) in parts.iter().enumerate() {
+                    if i == 0 {
+                        lines.push(Line::from(format!("{CODER_RESPONSE_PREFIX}{part}")));
+                    } else {
+                        lines.push(Line::from(part.to_string()));
+                    }
+                }
             }
         }
         lines.push(Line::from(format!("{CODER_PROMPT_PREFIX}{}_", self.draft)));
@@ -682,6 +731,31 @@ impl SidebarExtension for CoderSidebar {
     }
 
     fn update_viewport(&mut self, inner_height: usize) {
+        let mut disconnected = false;
+        let mut updated = false;
+        if let Some(rx) = &self.rx {
+            loop {
+                match rx.try_recv() {
+                    Ok(chunk) => {
+                        self.streaming_response.push_str(&chunk);
+                        updated = true;
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        disconnected = true;
+                        updated = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if disconnected {
+            self.commit_streaming_response();
+        }
+        if updated {
+            self.scroll = usize::MAX;
+        }
+
         let target_line = self.prompt_row();
         let max_scroll = target_line.saturating_sub(inner_height.saturating_sub(CODER_SCROLL_OFFSET));
         self.scroll = self.scroll.min(max_scroll);
@@ -796,72 +870,58 @@ fn normalize_endpoint_path(path: &str) -> String {
     }
 }
 
-fn post_to_answering_machine(endpoint: &CoderEndpoint, model: &str, body: &str) -> io::Result<String> {
-    let mut stream = TcpStream::connect_timeout(
-        &endpoint.socket_addr()?,
-        Duration::from_millis(CODER_REQUEST_TIMEOUT_MS),
-    )?;
-    stream.set_read_timeout(Some(Duration::from_millis(CODER_REQUEST_TIMEOUT_MS)))?;
-    stream.set_write_timeout(Some(Duration::from_millis(CODER_REQUEST_TIMEOUT_MS)))?;
-
+fn post_to_answering_machine_stream(endpoint: &CoderEndpoint, model: &str, body: &str, tx: std::sync::mpsc::Sender<String>) {
+    let url = endpoint.url();
     let payload = if !model.is_empty() {
         serde_json::json!({
             "model": model,
             "prompt": body,
-            "stream": false
+            "stream": true
         })
         .to_string()
     } else {
         body.to_string()
     };
-
-    let content_type = if !model.is_empty() {
-        "application/json"
-    } else {
-        CODER_CONTENT_TYPE
-    };
-
-    let request = format!(
-        "{CODER_HTTP_METHOD} {} {CODER_HTTP_VERSION}{CODER_CARRIAGE_NEWLINE}{CODER_HOST_HEADER}: {}{CODER_CARRIAGE_NEWLINE}{CODER_CONTENT_TYPE_HEADER}: {}{CODER_CARRIAGE_NEWLINE}{CODER_CONTENT_LENGTH_HEADER}: {}{CODER_CARRIAGE_NEWLINE}{CODER_CONNECTION_HEADER}: {CODER_CONNECTION_CLOSE}{CODER_CARRIAGE_NEWLINE}{CODER_CARRIAGE_NEWLINE}{}",
-        endpoint.path,
-        endpoint.host,
-        content_type,
-        payload.len(),
-        payload
-    );
-    stream.write_all(request.as_bytes())?;
-    stream.flush()?;
-
-    let mut response_bytes = Vec::new();
-    stream.read_to_end(&mut response_bytes)?;
-    parse_http_response(&response_bytes)
-}
-
-fn parse_http_response(response_bytes: &[u8]) -> io::Result<String> {
-    let response_text = String::from_utf8_lossy(response_bytes);
-    let Some((headers, body)) = response_text.split_once(CODER_RESPONSE_SEPARATOR) else {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "aicoder: invalid HTTP response"));
-    };
-    let status_line = headers.lines().next().unwrap_or_default();
-    if !status_line.contains(" 200 ") {
-        return Err(io::Error::other(status_line.to_string()));
-    }
     
-    // Attempt to parse JSON response for Ollama
-    if let Ok(json) = serde_json::from_str::<Value>(body) {
-        if let Some(resp) = json.get("response").and_then(|v| v.as_str()) {
-            return Ok(resp.to_string());
-        }
-        if let Some(choices) = json.get("choices").and_then(|v| v.as_array()) {
-            if let Some(first) = choices.first() {
-                if let Some(content) = first.get("message").and_then(|m| m.get("content")).and_then(|c| c.as_str()) {
-                    return Ok(content.to_string());
+    let content_type = if !model.is_empty() { "application/json" } else { CODER_CONTENT_TYPE };
+    let request = ureq::post(&url)
+        .set("Content-Type", content_type)
+        .timeout(Duration::from_secs(300));
+        
+    match request.send_string(&payload) {
+        Ok(response) => {
+            let reader = std::io::BufReader::new(response.into_reader());
+            use std::io::BufRead;
+            for line_result in reader.lines() {
+                let Ok(line) = line_result else { break; };
+                if line.is_empty() { continue; }
+                if !model.is_empty() {
+                    if let Ok(json) = serde_json::from_str::<serde_json::Value>(&line) {
+                        if let Some(resp) = json.get("response").and_then(|v| v.as_str()) {
+                            if tx.send(resp.to_string()).is_err() { break; }
+                        } else if let Some(choices) = json.get("choices").and_then(|v| v.as_array()) {
+                            if let Some(first) = choices.first() {
+                                if let Some(content) = first.get("message").and_then(|m| m.get("content")).and_then(|c| c.as_str()) {
+                                    if tx.send(content.to_string()).is_err() { break; }
+                                }
+                            }
+                        } else if let Some(error) = json.get("error").and_then(|v| v.as_str()) {
+                            let _ = tx.send(format!("Error: {}", error));
+                            break;
+                        }
+                    } else {
+                        // Unparseable JSON?
+                        if tx.send(format!("{}\n", line)).is_err() { break; }
+                    }
+                } else {
+                    if tx.send(format!("{}\n", line)).is_err() { break; }
                 }
             }
         }
+        Err(e) => {
+            let _ = tx.send(format!("error <- {}", e));
+        }
     }
-    
-    Ok(body.to_string())
 }
 
 fn fetch_url(url: &str) -> io::Result<String> {
