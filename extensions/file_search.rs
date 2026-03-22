@@ -212,7 +212,6 @@ impl FileSearchPopup {
     }
 
     pub fn handle_input(&mut self, code: crossterm::event::KeyCode, modifiers: crossterm::event::KeyModifiers) -> Option<String> {
-        if !self.visible { return None; }
         match code {
             crossterm::event::KeyCode::Esc => {
                 self.hide();
