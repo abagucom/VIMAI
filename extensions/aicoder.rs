@@ -685,7 +685,7 @@ impl SidebarExtension for CoderSidebar {
                 }
             }
         }
-        raw_lines.push(format!("{CODER_PROMPT_PREFIX}{}_", self.draft));
+        raw_lines.push(format!("{CODER_PROMPT_PREFIX}{}", self.draft));
 
         let mut lines = Vec::new();
         for raw in raw_lines {
@@ -753,7 +753,7 @@ impl SidebarExtension for CoderSidebar {
     fn cursor_position(&self, inner: Rect) -> Option<Position> {
         let lines = self.render_lines(inner.width);
         let row = lines.len().saturating_sub(1);
-        let column = lines.last().map(|l| l.width()).unwrap_or(1).saturating_sub(1);
+        let column = lines.last().map(|l| l.width()).unwrap_or(0);
         cursor_position_in_area(inner, column, row, self.scroll)
     }
 
@@ -1322,7 +1322,7 @@ mod tests {
 
         let lines = sidebar.render_lines(80);
         assert_eq!(lines[lines.len() - 2].to_string(), "response> ok");
-        assert_eq!(lines.last().expect("prompt line should exist").to_string(), "aicoder> _");
+        assert_eq!(lines.last().expect("prompt line should exist").to_string(), "aicoder> ");
     }
 }
 
