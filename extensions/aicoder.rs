@@ -793,27 +793,6 @@ impl SidebarExtension for CoderSidebar {
         let width = inner_width.max(1) as usize;
         let mut raw_lines = vec![CODER_TITLE.to_string()];
         
-        if self.provider_open {
-            raw_lines.push("[-] Provider: Ollama".to_string());
-            raw_lines.push("  > Ollama".to_string());
-        } else {
-            raw_lines.push("[+] Provider: Ollama".to_string());
-        }
-
-        if self.model_open {
-            raw_lines.push(format!("[-] Model: {}", self.model));
-            if self.available_models.is_empty() {
-                raw_lines.push("  (Loading models...)".to_string());
-            } else {
-                for (i, m) in self.available_models.iter().enumerate() {
-                    let prefix = if i == self.selected_model_idx { "  > " } else { "    " };
-                    raw_lines.push(format!("{prefix}{m}"));
-                }
-            }
-        } else {
-            raw_lines.push(format!("[+] Model: {}", self.model));
-        }
-
         raw_lines.push(format!("endpoint: {}", self.endpoint.url()));
         raw_lines.push(format!("method: {CODER_HTTP_METHOD}"));
         raw_lines.push(CODER_COMMANDS_HINT.to_string());
@@ -845,6 +824,27 @@ impl SidebarExtension for CoderSidebar {
                 }
             }
         }
+        raw_lines.push(CODER_EMPTY_LINE.to_string());
+
+        let provider_label = if self.provider_open { "[-] Provider" } else { "[+] Provider" };
+        let model_label = if self.model_open { "[-] Model" } else { "[+] Model" };
+        raw_lines.push(format!("{}: Ollama | {}: {}", provider_label, model_label, self.model));
+
+        if self.provider_open {
+            raw_lines.push("  > Ollama".to_string());
+        }
+
+        if self.model_open {
+            if self.available_models.is_empty() {
+                raw_lines.push("  (Loading models...)".to_string());
+            } else {
+                for (i, m) in self.available_models.iter().enumerate() {
+                    let prefix = if i == self.selected_model_idx { "  > " } else { "    " };
+                    raw_lines.push(format!("{prefix}{m}"));
+                }
+            }
+        }
+
         raw_lines.push(format!("{CODER_PROMPT_PREFIX}{}", self.draft));
 
         let mut lines = Vec::new();
@@ -981,6 +981,23 @@ impl SidebarExtension for CoderSidebar {
 
                 if line_text.starts_with(CODER_PROMPT_PREFIX) {
                     return self.submit_input();
+                }
+
+                if line_text.contains("Provider:") && line_text.contains("Model:") {
+                    // Combined line - check cursor_col to see which one to toggle.
+                    if let Some(model_start) = line_text.find("Model:") {
+                        if self.cursor_col < model_start {
+                            self.provider_open = !self.provider_open;
+                            if self.provider_open { self.model_open = false; }
+                        } else {
+                            self.model_open = !self.model_open;
+                            if self.model_open {
+                                self.provider_open = false;
+                                self.fetch_models_async();
+                            }
+                        }
+                        return Vec::new();
+                    }
                 }
 
                 if line_text.contains("Provider:") {
