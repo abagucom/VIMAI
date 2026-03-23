@@ -136,6 +136,8 @@ pub struct CoderSidebar {
     cursor_line: usize,
     /// Column offset within the cursor line.
     cursor_col: usize,
+    /// Last known viewport width.
+    last_inner_width: usize,
     /// Last known viewport height (updated each frame in update_viewport).
     last_inner_height: usize,
     rx: Option<std::sync::mpsc::Receiver<String>>,
@@ -248,6 +250,7 @@ impl CoderSidebar {
             scroll: 0,
             cursor_line: 0,
             cursor_col: 0,
+            last_inner_width: 80,
             last_inner_height: 24,
             rx: None,
             streaming_response: String::new(),
@@ -739,21 +742,26 @@ impl CoderSidebar {
     /// Move the cursor by `delta` lines (positive = down, negative = up),
     /// keeping `scroll` in sync so the cursor stays visible.
     fn move_cursor_vertical(&mut self, delta: isize, inner_height: usize) {
-        // Cap the sentinel usize::MAX to isize::MAX before arithmetic so we
-        // never overflow the cast.
-        let safe_line = self.cursor_line.min(isize::MAX as usize);
-        let new_line = (safe_line as isize).saturating_add(delta);
-        self.cursor_line = new_line.max(0) as usize;
-        // cursor_col stays; it will be clamped to line width in cursor_position.
-        // Adjust scroll to keep cursor visible.
         if inner_height == 0 {
             return;
         }
-        // Also cap scroll to avoid usize::MAX arithmetic hazards.
-        let safe_scroll = self.scroll.min(isize::MAX as usize);
-        if self.cursor_line < safe_scroll {
+
+        // We MUST snap the cursor to the real line count before moving, 
+        // especially if we have a sentinel like usize::MAX from push_transcript.
+        let lines = self.render_lines(self.last_inner_width as u16);
+        let total = lines.len();
+        if total == 0 {
+            return;
+        }
+
+        let start_line = self.cursor_line.min(total.saturating_sub(1));
+        let new_line = (start_line as isize).saturating_add(delta);
+        self.cursor_line = (new_line.max(0) as usize).min(total.saturating_sub(1));
+
+        // Adjust scroll to keep cursor visible.
+        if self.cursor_line < self.scroll {
             self.scroll = self.cursor_line;
-        } else if self.cursor_line >= safe_scroll.saturating_add(inner_height) {
+        } else if self.cursor_line >= self.scroll + inner_height {
             self.scroll = self.cursor_line.saturating_sub(inner_height - 1);
         }
     }
@@ -864,9 +872,11 @@ impl SidebarExtension for CoderSidebar {
         }
 
         let inner_height = inner.height as usize;
+        let inner_width = inner.width as usize;
         self.last_inner_height = inner_height.max(1);
-        let inner_width = inner.width;
-        let lines = self.render_lines(inner_width);
+        self.last_inner_width = inner_width.max(1);
+
+        let lines = self.render_lines(inner.width);
         let old_target_line = lines.len().saturating_sub(1);
         let old_max_scroll = old_target_line.saturating_sub(inner_height.saturating_sub(CODER_SCROLL_OFFSET));
         let is_at_bottom = self.scroll >= old_max_scroll;
@@ -893,10 +903,10 @@ impl SidebarExtension for CoderSidebar {
         let current_scroll = self.scroll;
 
         if disconnected {
-            let pre_commit_target_line = self.render_lines(inner_width).len().saturating_sub(1);
+            let pre_commit_target_line = self.render_lines(inner.width).len().saturating_sub(1);
             self.commit_streaming_response();
             if !is_at_bottom {
-                let new_lines = self.render_lines(inner_width);
+                let new_lines = self.render_lines(inner.width);
                 let new_target_line = new_lines.len().saturating_sub(1);
                 let dropped_lines = pre_commit_target_line.saturating_sub(new_target_line);
                 self.scroll = current_scroll.saturating_sub(dropped_lines);
@@ -907,7 +917,7 @@ impl SidebarExtension for CoderSidebar {
             }
         }
 
-        let current_lines = self.render_lines(inner_width);
+        let current_lines = self.render_lines(inner.width);
         let target_line = current_lines.len().saturating_sub(1);
         let max_scroll = target_line.saturating_sub(inner_height.saturating_sub(CODER_SCROLL_OFFSET));
         self.scroll = self.scroll.min(max_scroll);
@@ -965,6 +975,41 @@ impl SidebarExtension for CoderSidebar {
     ) -> Vec<SidebarCommand> {
         match code {
             KeyCode::Enter => {
+                let lines = self.render_lines(self.last_inner_width as u16);
+                let line_idx = self.cursor_line.min(lines.len().saturating_sub(1));
+                let line_text = lines[line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
+
+                if line_text.starts_with(CODER_PROMPT_PREFIX) {
+                    return self.submit_input();
+                }
+
+                if line_text.contains("Provider:") {
+                    self.provider_open = !self.provider_open;
+                    if self.provider_open { self.model_open = false; }
+                    return Vec::new();
+                }
+
+                if line_text.contains("Model:") {
+                    self.model_open = !self.model_open;
+                    if self.model_open {
+                        self.provider_open = false;
+                        self.fetch_models_async();
+                    }
+                    return Vec::new();
+                }
+
+                if self.model_open && !self.available_models.is_empty() {
+                    let trimmed = line_text.trim();
+                    let candidate = trimmed.trim_start_matches(|c| c == ' ' || c == '>').trim();
+                    if let Some(idx) = self.available_models.iter().position(|m| m == candidate) {
+                        self.selected_model_idx = idx;
+                        self.model = self.available_models[idx].clone();
+                        self.model_open = false;
+                        let msg = format!("{CODER_MODEL_SWITCHED_PREFIX}{}", self.model);
+                        return vec![SidebarCommand::SetStatus(msg)];
+                    }
+                }
+
                 if self.model_open {
                     if let Some(m) = self.available_models.get(self.selected_model_idx) {
                         self.model = m.clone();
@@ -991,14 +1036,6 @@ impl SidebarExtension for CoderSidebar {
                 self.draft.pop();
                 Vec::new()
             }
-            KeyCode::Down | KeyCode::Char('j') if self.model_open => {
-                self.selected_model_idx = (self.selected_model_idx + 1).min(self.available_models.len().saturating_sub(1));
-                Vec::new()
-            }
-            KeyCode::Up | KeyCode::Char('k') if self.model_open => {
-                self.selected_model_idx = self.selected_model_idx.saturating_sub(1);
-                Vec::new()
-            }
             KeyCode::Char('p') | KeyCode::Char('P') if modifiers.contains(KeyModifiers::CONTROL) => {
                 self.provider_open = !self.provider_open;
                 if self.provider_open { self.model_open = false; }
@@ -1022,12 +1059,36 @@ impl SidebarExtension for CoderSidebar {
                 // Move cursor down one line; scroll adjusts to keep it visible.
                 let h = self.last_inner_height;
                 self.move_cursor_vertical(1, h);
+
+                // If in model picker, update selected_model_idx to follow cursor
+                if self.model_open && !self.available_models.is_empty() {
+                    let lines = self.render_lines(self.last_inner_width as u16);
+                    let line_idx = self.cursor_line.min(lines.len().saturating_sub(1));
+                    let line_text = lines[line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
+                    let trimmed = line_text.trim();
+                    let candidate = trimmed.trim_start_matches(|c| c == ' ' || c == '>').trim();
+                    if let Some(idx) = self.available_models.iter().position(|m| m == candidate) {
+                        self.selected_model_idx = idx;
+                    }
+                }
                 Vec::new()
             }
             KeyCode::Up | KeyCode::Char('k') if code == KeyCode::Up || modifiers.contains(KeyModifiers::CONTROL) || self.draft.is_empty() => {
                 // Move cursor up one line.
                 let h = self.last_inner_height;
                 self.move_cursor_vertical(-1, h);
+
+                // If in model picker, update selected_model_idx to follow cursor
+                if self.model_open && !self.available_models.is_empty() {
+                    let lines = self.render_lines(self.last_inner_width as u16);
+                    let line_idx = self.cursor_line.min(lines.len().saturating_sub(1));
+                    let line_text = lines[line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
+                    let trimmed = line_text.trim();
+                    let candidate = trimmed.trim_start_matches(|c| c == ' ' || c == '>').trim();
+                    if let Some(idx) = self.available_models.iter().position(|m| m == candidate) {
+                        self.selected_model_idx = idx;
+                    }
+                }
                 Vec::new()
             }
             KeyCode::Right if self.draft.is_empty() => {
