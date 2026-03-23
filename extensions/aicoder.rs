@@ -767,8 +767,18 @@ impl CoderSidebar {
     }
 
     fn move_cursor_horizontal(&mut self, delta: isize) {
+        let lines = self.render_lines(self.last_inner_width as u16);
+        let idx = self.cursor_line.min(lines.len().saturating_sub(1));
+        let line_text = lines[idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
+        
+        let min_col = if line_text.starts_with(CODER_PROMPT_PREFIX) {
+            CODER_PROMPT_PREFIX.len()
+        } else {
+            0
+        };
+
         let new_col = (self.cursor_col as isize).saturating_add(delta);
-        self.cursor_col = new_col.max(0) as usize;
+        self.cursor_col = (new_col.max(min_col as isize) as usize).min(lines[idx].width());
     }
 }
 
@@ -934,12 +944,19 @@ impl SidebarExtension for CoderSidebar {
         }
         let inner_height = inner.height as usize;
 
-        // Clamp cursor_line to valid range.
         let line_idx = self.cursor_line.min(total.saturating_sub(1));
+        let line_text = lines[line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
 
-        // Clamp cursor_col to the width of the current line.
+        // For the prompt line, don't allow the cursor to go into the "aicoder> " prefix.
+        let min_col = if line_text.starts_with(CODER_PROMPT_PREFIX) {
+            CODER_PROMPT_PREFIX.len()
+        } else {
+            0
+        };
+
+        // Clamp cursor_col to the width of the current line and the prefix.
         let line_width = lines[line_idx].width();
-        let col = self.cursor_col.min(line_width);
+        let col = self.cursor_col.clamp(min_col, line_width);
 
         // Clamp scroll so cursor_line is always visible.
         let scroll = if line_idx < self.scroll {
