@@ -35,15 +35,20 @@ const CODER_CREATE_COMMAND: &str = "/create ";
 const CODER_MODIFY_COMMAND: &str = "/modify ";
 const CODER_CLEAR_COMMAND: &str = "/clear";
 const CODER_HELP_COMMAND: &str = "/help";
+const CODER_MODEL_COMMAND: &str = "/model ";
+const CODER_MODELS_COMMAND: &str = "/models";
 const CODER_COMMAND_SEPARATOR: &str = " :: ";
 const CODER_EMPTY_LINE: &str = "";
 const CODER_EMPTY_TRANSCRIPT: &str = "Send text or use /attach, /read, /fetch, /run, /create, /modify";
 const CODER_ATTACHMENT_HEADER: &str = "attachments:";
-const CODER_COMMANDS_HINT: &str = "Commands: /attach /detach /read /fetch /run /create /modify /clear";
+const CODER_COMMANDS_HINT: &str = "Commands: /attach /detach /read /fetch /run /create /modify /model /models /clear";
 const CODER_CREATE_HINT: &str = "/create path :: content";
 const CODER_MODIFY_HINT: &str = "/modify path :: find :: replace";
 const CODER_FETCH_HINT: &str = "/fetch https://example.com";
-const CODER_HELP_HINT: &str = "Text input sends a request to answering_machine with attached file contents.";
+const CODER_HELP_HINT: &str = "Text input sends a request to answering_machine. ctrl+o: model picker, ctrl+p: provider.";
+const CODER_MODEL_USAGE_ERROR: &str = "aicoder: usage /model <name>";
+const CODER_MODEL_NOT_FOUND_ERROR: &str = "aicoder: model not found (use /models to list)";
+const CODER_MODEL_SWITCHED_PREFIX: &str = "aicoder: model switched to ";
 const CODER_REQUEST_PREFIX: &str = "request> ";
 const CODER_RESPONSE_PREFIX: &str = "response> ";
 const CODER_TOOL_PREFIX: &str = "tool> ";
@@ -322,6 +327,12 @@ impl CoderSidebar {
         if input == CODER_HELP_COMMAND {
             return vec![SidebarCommand::SetStatus(CODER_HELP_STATUS.to_string())];
         }
+        if let Some(argument) = input.strip_prefix(CODER_MODEL_COMMAND) {
+            return self.switch_model(argument);
+        }
+        if input == CODER_MODELS_COMMAND {
+            return self.list_models();
+        }
         vec![SidebarCommand::SetError(CODER_UNKNOWN_COMMAND_ERROR.to_string())]
     }
 
@@ -558,6 +569,60 @@ impl CoderSidebar {
         vec![SidebarCommand::SetStatus(CODER_CLEARED_STATUS.to_string())]
     }
 
+    fn switch_model(&mut self, argument: &str) -> Vec<SidebarCommand> {
+        let name = argument.trim();
+        if name.is_empty() {
+            return vec![SidebarCommand::SetError(CODER_MODEL_USAGE_ERROR.to_string())];
+        }
+        // Accept the name even if available_models hasn't loaded yet;
+        // verify against the list only when we have it.
+        if !self.available_models.is_empty() && !self.available_models.iter().any(|m| m == name) {
+            return vec![SidebarCommand::SetError(CODER_MODEL_NOT_FOUND_ERROR.to_string())];
+        }
+        self.model = name.to_string();
+        if let Some(idx) = self.available_models.iter().position(|m| m == name) {
+            self.selected_model_idx = idx;
+        }
+        let msg = format!("{CODER_MODEL_SWITCHED_PREFIX}{name}");
+        self.push_transcript(CODER_HELP_PREFIX, &format!("model switched to {name}"));
+        vec![SidebarCommand::SetStatus(msg)]
+    }
+
+    fn list_models(&mut self) -> Vec<SidebarCommand> {
+        if self.available_models.is_empty() {
+            self.push_transcript(CODER_HELP_PREFIX, "no models loaded yet — try ctrl+m to open the picker");
+        } else {
+            let current = self.model.clone();
+            let lines: Vec<String> = self.available_models.iter().map(|m| {
+                if m == &current { format!("* {m} (active)") } else { format!("  {m}") }
+            }).collect();
+            let body = lines.join("\n");
+            self.push_transcript(CODER_HELP_PREFIX, &format!("available models:\n{body}"));
+        }
+        Vec::new()
+    }
+
+    fn fetch_models_async(&mut self) {
+        let (models_tx, models_rx) = std::sync::mpsc::channel();
+        let fetch_endpoint = self.endpoint.clone();
+        std::thread::spawn(move || {
+            let fetch_url = format!("http://{}:{}/api/tags", fetch_endpoint.host, fetch_endpoint.port);
+            if let Ok(response) = ureq::get(&fetch_url).timeout(std::time::Duration::from_secs(5)).call() {
+                if let Ok(json_str) = response.into_string() {
+                    if let Ok(json) = serde_json::from_str::<serde_json::Value>(&json_str) {
+                        if let Some(models) = json.get("models").and_then(|m| m.as_array()) {
+                            let model_names: Vec<String> = models.iter()
+                                .filter_map(|m| m.get("name").and_then(|n| n.as_str()).map(|s| s.to_string()))
+                                .collect();
+                            let _ = models_tx.send(model_names);
+                        }
+                    }
+                }
+            }
+        });
+        self.models_rx = Some(models_rx);
+    }
+
     fn build_text_request_payload(&self, request: &str) -> io::Result<String> {
         let mut sections = vec![format!("{CODER_TEXT_REQUEST_HEADER} {request}")];
         if !self.attachments.is_empty() {
@@ -689,7 +754,7 @@ impl SidebarExtension for CoderSidebar {
         }
 
         if self.model_open {
-            raw_lines.push(format!("[-] Model: {} (ctrl+m)", self.model));
+            raw_lines.push(format!("[-] Model: {} (ctrl+o)", self.model));
             if self.available_models.is_empty() {
                 raw_lines.push("  (Loading models...)".to_string());
             } else {
@@ -699,7 +764,7 @@ impl SidebarExtension for CoderSidebar {
                 }
             }
         } else {
-            raw_lines.push(format!("[+] Model: {} (ctrl+m)", self.model));
+            raw_lines.push(format!("[+] Model: {} (ctrl+o)", self.model));
         }
 
         raw_lines.push(format!("endpoint: {}", self.endpoint.url()));
@@ -871,29 +936,18 @@ impl SidebarExtension for CoderSidebar {
                 if self.provider_open { self.model_open = false; }
                 Vec::new()
             }
-            KeyCode::Char('m') | KeyCode::Char('M') if modifiers.contains(KeyModifiers::CONTROL) => {
+            KeyCode::Char('o') | KeyCode::Char('O') if modifiers.contains(KeyModifiers::CONTROL) => {
                 self.model_open = !self.model_open;
-                if self.model_open { self.provider_open = false; }
-                if self.available_models.is_empty() {
-                    let (models_tx, models_rx) = std::sync::mpsc::channel();
-                    let fetch_endpoint = self.endpoint.clone();
-                    std::thread::spawn(move || {
-                        let fetch_url = format!("http://{}:{}/api/tags", fetch_endpoint.host, fetch_endpoint.port);
-                        if let Ok(response) = ureq::get(&fetch_url).timeout(std::time::Duration::from_secs(5)).call() {
-                            if let Ok(json_str) = response.into_string() {
-                                if let Ok(json) = serde_json::from_str::<serde_json::Value>(&json_str) {
-                                    if let Some(models) = json.get("models").and_then(|m| m.as_array()) {
-                                        let model_names: Vec<String> = models.iter()
-                                            .filter_map(|m| m.get("name").and_then(|n| n.as_str()).map(|s| s.to_string()))
-                                            .collect();
-                                        let _ = models_tx.send(model_names);
-                                    }
-                                }
-                            }
-                        }
-                    });
-                    self.models_rx = Some(models_rx);
+                if self.model_open {
+                    self.provider_open = false;
+                    // Always refresh the model list when opening the picker
+                    self.fetch_models_async();
                 }
+                Vec::new()
+            }
+            KeyCode::Char('r') | KeyCode::Char('R') if modifiers.contains(KeyModifiers::CONTROL) && self.model_open => {
+                // Refresh model list while picker is open
+                self.fetch_models_async();
                 Vec::new()
             }
             KeyCode::Down | KeyCode::Char('j') if code == KeyCode::Down || (modifiers.contains(KeyModifiers::CONTROL) || self.draft.is_empty()) => {
@@ -914,7 +968,29 @@ impl SidebarExtension for CoderSidebar {
         }
     }
 
-    fn handle_click(&mut self, _inner: Rect, _column: u16, _row: u16) -> Vec<SidebarCommand> {
+    fn handle_click(&mut self, inner: Rect, _column: u16, row: u16) -> Vec<SidebarCommand> {
+        if !self.model_open || self.available_models.is_empty() {
+            return Vec::new();
+        }
+        // Figure out which rendered line was clicked, accounting for scroll
+        let lines = self.render_lines(inner.width);
+        let clicked_line_idx = (row as usize)
+            .saturating_sub(inner.y as usize)
+            .saturating_add(self.scroll);
+        if clicked_line_idx >= lines.len() {
+            return Vec::new();
+        }
+        let line_text = lines[clicked_line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
+        // Model list items start with "  > " (selected) or "    " (not selected)
+        let trimmed = line_text.trim();
+        let candidate = trimmed.trim_start_matches('>')  .trim();
+        if let Some(idx) = self.available_models.iter().position(|m| m == candidate) {
+            self.selected_model_idx = idx;
+            self.model = self.available_models[idx].clone();
+            self.model_open = false;
+            let msg = format!("{CODER_MODEL_SWITCHED_PREFIX}{}", self.model);
+            return vec![SidebarCommand::SetStatus(msg)];
+        }
         Vec::new()
     }
 
