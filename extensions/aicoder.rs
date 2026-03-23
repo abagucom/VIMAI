@@ -12,8 +12,9 @@ use ratatui::{layout::Rect, prelude::Position, text::Line};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{cursor_position_in_area, SidebarCommand, SidebarExtension};
+use super::{SidebarCommand, SidebarExtension};
 use crate::config::ShortcutsConfig;
+use tui_markdown;
 
 pub const CODER_SIDEBAR_EXTENSION_ID: &str = "aicoder";
 pub const SIDEBAR_NAV_ORDER: usize = 40;
@@ -145,6 +146,7 @@ pub struct CoderSidebar {
     provider_open: bool,
     model_open: bool,
     available_models: Vec<String>,
+    markdown_parsed: bool,
     selected_model_idx: usize,
     models_rx: Option<std::sync::mpsc::Receiver<Vec<String>>>,
 }
@@ -257,6 +259,7 @@ impl CoderSidebar {
             provider_open: false,
             model_open: false,
             available_models: Vec::new(),
+            markdown_parsed: true,
             selected_model_idx: 0,
             models_rx: Some(models_rx),
         };
@@ -801,24 +804,28 @@ impl SidebarExtension for CoderSidebar {
 
     fn render_lines(&self, inner_width: u16) -> Vec<Line<'static>> {
         let width = inner_width.max(1) as usize;
-        let mut raw_lines = vec![CODER_TITLE.to_string()];
-        
-        raw_lines.push(format!("endpoint: {}", self.endpoint.url()));
-        raw_lines.push(format!("method: {CODER_HTTP_METHOD}"));
-        raw_lines.push(CODER_COMMANDS_HINT.to_string());
-        raw_lines.push(CODER_HELP_HINT.to_string());
+        let wrap_width = width;
+
+        // Collect UI chrome lines (never parsed)
+        let mut chrome_lines: Vec<String> = vec![CODER_TITLE.to_string()];
+        chrome_lines.push(format!("endpoint: {}", self.endpoint.url()));
+        chrome_lines.push(format!("method: {CODER_HTTP_METHOD}"));
+        chrome_lines.push(CODER_COMMANDS_HINT.to_string());
+        chrome_lines.push(CODER_HELP_HINT.to_string());
         if !self.attachments.is_empty() {
-            raw_lines.push(CODER_ATTACHMENT_HEADER.to_string());
+            chrome_lines.push(CODER_ATTACHMENT_HEADER.to_string());
             for attachment in &self.attachments {
-                raw_lines.push(format!("- {}", self.display_path(attachment)));
+                chrome_lines.push(format!("- {}", self.display_path(attachment)));
             }
         }
-        raw_lines.push(CODER_EMPTY_LINE.to_string());
+
+        // Collect AI content lines (parsed when markdown_parsed is true)
+        let mut content_lines: Vec<String> = Vec::new();
         if self.transcript.is_empty() && self.streaming_response.is_empty() {
-            raw_lines.push(CODER_EMPTY_TRANSCRIPT.to_string());
+            content_lines.push(CODER_EMPTY_TRANSCRIPT.to_string());
         } else {
             for line in &self.transcript {
-                raw_lines.push(line.clone());
+                content_lines.push(line.clone());
             }
             if !self.streaming_response.is_empty() {
                 let mut parts: Vec<&str> = self.streaming_response.split('\n').collect();
@@ -827,44 +834,114 @@ impl SidebarExtension for CoderSidebar {
                 }
                 for (i, part) in parts.iter().enumerate() {
                     if i == 0 {
-                        raw_lines.push(format!("{CODER_RESPONSE_PREFIX}{part}"));
+                        content_lines.push(format!("{CODER_RESPONSE_PREFIX}{part}"));
                     } else {
-                        raw_lines.push(part.to_string());
+                        content_lines.push(part.to_string());
                     }
                 }
             }
         }
-        raw_lines.push(CODER_EMPTY_LINE.to_string());
 
+        // Config / picker lines (never parsed)
+        let mut footer_lines: Vec<String> = Vec::new();
+        footer_lines.push(CODER_EMPTY_LINE.to_string());
         let provider_label = if self.provider_open { "[-] Provider" } else { "[+] Provider" };
         let model_label = if self.model_open { "[-] Model" } else { "[+] Model" };
-        raw_lines.push(format!("{}: Ollama | {}: {}", provider_label, model_label, self.model));
-
+        let view_label = if self.markdown_parsed { "View: [Parsed]" } else { "View: [Raw]" };
+        footer_lines.push(format!("{}: Ollama | {}: {} | {}", provider_label, model_label, self.model, view_label));
         if self.provider_open {
-            raw_lines.push("  > Ollama".to_string());
+            footer_lines.push("  > Ollama".to_string());
         }
-
         if self.model_open {
             if self.available_models.is_empty() {
-                raw_lines.push("  (Loading models...)".to_string());
+                footer_lines.push("  (Loading models...)".to_string());
             } else {
                 for (i, m) in self.available_models.iter().enumerate() {
                     let prefix = if i == self.selected_model_idx { "  > " } else { "    " };
-                    raw_lines.push(format!("{prefix}{m}"));
+                    footer_lines.push(format!("{prefix}{m}"));
+                }
+            }
+        }
+        footer_lines.push(format!("{CODER_PROMPT_PREFIX}{}", self.draft));
+
+        let mut lines: Vec<Line<'static>> = Vec::new();
+
+        // Render chrome (no parsing)
+        for raw in chrome_lines {
+            for wrapped in wrap_text_to_lines(&raw, wrap_width) {
+                lines.push(Line::from(wrapped));
+            }
+        }
+
+        // Render empty line separator
+        lines.push(Line::from(""));
+
+        // Render content (with optional library-based markdown parsing)
+        for raw in content_lines {
+            if self.markdown_parsed {
+                let mut style = ratatui::style::Style::default();
+                let mut display_text: String;
+
+                // Strip 'response> ' prefix temporarily for parsing logic
+                let is_response = raw.starts_with(CODER_RESPONSE_PREFIX);
+                let p_raw = if is_response { &raw[CODER_RESPONSE_PREFIX.len()..] } else { &raw };
+
+                if p_raw.contains("<think>") {
+                    display_text = p_raw.replace("<think>", "[thinking]");
+                    style = style.fg(ratatui::style::Color::DarkGray).add_modifier(ratatui::style::Modifier::ITALIC);
+                } else if p_raw.contains("</think>") {
+                    display_text = p_raw.replace("</think>", "[end thinking]");
+                    style = style.fg(ratatui::style::Color::DarkGray).add_modifier(ratatui::style::Modifier::ITALIC);
+                } else {
+                    display_text = p_raw.to_string();
+                }
+
+                // Collect parsed spans from tui-markdown
+                let parsed = tui_markdown::from_str(&display_text);
+                for (i, line) in parsed.lines.into_iter().enumerate() {
+                    let mut our_spans = Vec::new();
+                    
+                    // Re-prefix or indent for responses
+                    if i == 0 && is_response {
+                        our_spans.push(ratatui::text::Span::from(CODER_RESPONSE_PREFIX));
+                    } else if is_response {
+                        our_spans.push(ratatui::text::Span::from("          "));
+                    }
+
+                    for s in line.spans {
+                        // Bridge the type gap by reconstructing the span as a plain span for now
+                        // to avoid the Style type mismatch between crates.
+                        our_spans.push(ratatui::text::Span::from(s.content.to_string()));
+                    }
+                    
+                    let l = Line::from(our_spans);
+                    for wrapped in wrap_text_to_lines(&l.to_string(), wrap_width) {
+                         // Attempt to carry style if simple
+                         if l.spans.len() == 1 {
+                            lines.push(Line::from(vec![ratatui::text::Span::styled(wrapped, l.spans[0].style)]));
+                         } else {
+                            lines.push(Line::from(wrapped));
+                         }
+                    }
+                }
+            } else {
+                // Raw mode — no transformation at all
+                for wrapped in wrap_text_to_lines(&raw, wrap_width) {
+                    lines.push(Line::from(wrapped));
                 }
             }
         }
 
-        raw_lines.push(format!("{CODER_PROMPT_PREFIX}{}", self.draft));
-
-        let mut lines = Vec::new();
-        for raw in raw_lines {
-            for wrapped in wrap_text_to_lines(&raw, width) {
+        // Render footer (no parsing)
+        for raw in footer_lines {
+            for wrapped in wrap_text_to_lines(&raw, wrap_width) {
                 lines.push(Line::from(wrapped));
             }
         }
+
         lines
     }
+
 
     fn scroll(&self) -> usize {
         self.scroll
@@ -1000,31 +1077,38 @@ impl SidebarExtension for CoderSidebar {
                     return self.submit_input();
                 }
 
-                if line_text.contains("Provider:") && line_text.contains("Model:") {
-                    // Use the pipe symbol as the boundary for toggle logic.
-                    // Everything to the right of the pipe (including the [+] before Model)
-                    // will toggle the model picker.
-                    let split_at = line_text.find('|').unwrap_or_else(|| line_text.find("Model:").unwrap_or(0));
-                    if self.cursor_col < split_at {
-                        self.provider_open = !self.provider_open;
-                        if self.provider_open { self.model_open = false; }
-                    } else {
-                        self.model_open = !self.model_open;
-                        if self.model_open {
-                            self.provider_open = false;
-                            self.fetch_models_async();
+                if line_text.contains("Provider:") && line_text.contains("Model:") && (line_text.contains("View:") || line_text.contains("Markdown")) {
+                    // Check for the three sections split by pipe
+                    let parts: Vec<&str> = line_text.split('|').collect();
+                    if parts.len() >= 3 {
+                        let provider_segment_end = parts[0].len();
+                        let model_segment_end = provider_segment_end + 1 + parts[1].len();
+
+                        if self.cursor_col < provider_segment_end {
+                            self.provider_open = !self.provider_open;
+                            if self.provider_open { self.model_open = false; }
+                        } else if self.cursor_col < model_segment_end {
+                            self.model_open = !self.model_open;
+                            if self.model_open {
+                                self.provider_open = false;
+                                self.fetch_models_async();
+                            }
+                        } else {
+                            self.markdown_parsed = !self.markdown_parsed;
                         }
+                        return Vec::new();
                     }
-                    return Vec::new();
                 }
 
-                if line_text.contains("Provider:") {
+
+
+                if line_text.contains("Provider:") && !line_text.contains("Model:") {
                     self.provider_open = !self.provider_open;
                     if self.provider_open { self.model_open = false; }
                     return Vec::new();
                 }
 
-                if line_text.contains("Model:") {
+                if line_text.contains("Model:") && !line_text.contains("Provider:") {
                     self.model_open = !self.model_open;
                     if self.model_open {
                         self.provider_open = false;
@@ -1032,6 +1116,13 @@ impl SidebarExtension for CoderSidebar {
                     }
                     return Vec::new();
                 }
+
+                if line_text.contains("View:") || line_text.contains("Markdown") {
+                    self.markdown_parsed = !self.markdown_parsed;
+                    return Vec::new();
+                }
+
+
 
                 if self.model_open && !self.available_models.is_empty() {
                     let trimmed = line_text.trim();
@@ -1128,10 +1219,11 @@ impl SidebarExtension for CoderSidebar {
         }
     }
 
-    fn handle_click(&mut self, inner: Rect, _column: u16, row: u16) -> Vec<SidebarCommand> {
-        if !self.model_open || self.available_models.is_empty() {
+    fn handle_click(&mut self, inner: Rect, column: u16, row: u16) -> Vec<SidebarCommand> {
+        if inner.width == 0 || inner.height == 0 {
             return Vec::new();
         }
+
         // Figure out which rendered line was clicked, accounting for scroll
         let lines = self.render_lines(inner.width);
         let clicked_line_idx = (row as usize)
@@ -1141,17 +1233,69 @@ impl SidebarExtension for CoderSidebar {
             return Vec::new();
         }
         let line_text = lines[clicked_line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
-        // Model list items start with "  > " (selected) or "    " (not selected)
+
+        // Handle the 3-way toggle line (Provider | Model | View)
+        if line_text.contains("Provider:") && line_text.contains("Model:") && (line_text.contains("View:") || line_text.contains("Markdown")) {
+            let local_col = (column as usize).saturating_sub(inner.x as usize);
+            let parts: Vec<&str> = line_text.split('|').collect();
+            if parts.len() >= 3 {
+                let provider_segment_end = parts[0].len();
+                let model_segment_end = provider_segment_end + 1 + parts[1].len();
+
+                if local_col < provider_segment_end {
+                    self.provider_open = !self.provider_open;
+                    if self.provider_open { self.model_open = false; }
+                } else if local_col < model_segment_end {
+                    self.model_open = !self.model_open;
+                    if self.model_open {
+                        self.provider_open = false;
+                        self.fetch_models_async();
+                    }
+                } else {
+                    self.markdown_parsed = !self.markdown_parsed;
+                }
+                return Vec::new();
+            }
+        }
+
+
+        if line_text.contains("Provider:") && !line_text.contains("Model:") {
+            self.provider_open = !self.provider_open;
+            if self.provider_open { self.model_open = false; }
+            return Vec::new();
+        }
+
+        if line_text.contains("Model:") && !line_text.contains("Provider:") {
+            self.model_open = !self.model_open;
+            if self.model_open {
+                self.provider_open = false;
+                self.fetch_models_async();
+            }
+            return Vec::new();
+        }
+
+        if line_text.contains("View:") || line_text.contains("Markdown") {
+            self.markdown_parsed = !self.markdown_parsed;
+            return Vec::new();
+        }
+
+
+
+
+        // Model list items
         let trimmed = line_text.trim();
-        let candidate = trimmed.trim_start_matches('>')  .trim();
+        let candidate = trimmed.trim_start_matches(|c| c == ' ' || c == '>').trim();
         if let Some(idx) = self.available_models.iter().position(|m| m == candidate) {
-            self.selected_model_idx = idx;
-            self.model = self.available_models[idx].clone();
-            self.model_open = false;
-            let msg = format!("{CODER_MODEL_SWITCHED_PREFIX}{}", self.model);
-            return vec![SidebarCommand::SetStatus(msg)];
+            if self.model_open {
+                self.selected_model_idx = idx;
+                self.model = self.available_models[idx].clone();
+                self.model_open = false;
+                let msg = format!("{CODER_MODEL_SWITCHED_PREFIX}{}", self.model);
+                return vec![SidebarCommand::SetStatus(msg)];
+            }
         }
         Vec::new()
+
     }
 
     fn on_activated(&mut self) -> Vec<SidebarCommand> {
