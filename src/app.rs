@@ -2143,27 +2143,61 @@ fn resize_focused_width_in_layout(node: &mut LayoutNode, pane_id: PaneId, step: 
         } => {
             let first_contains = layout_contains_pane(first, pane_id);
             let second_contains = layout_contains_pane(second, pane_id);
-            if !first_contains && !second_contains {
-                return false;
-            }
 
-            if resize_focused_width_in_layout(first, pane_id, step)
-                || resize_focused_width_in_layout(second, pane_id, step)
-            {
-                return true;
+            if first_contains {
+                if resize_focused_width_in_layout(first, pane_id, step) {
+                    return true;
+                }
+                if *direction == SplitDirection::Vertical {
+                    let old_ratio = *ratio;
+                    let next_ratio = clamp_ratio(old_ratio + step);
+                    if next_ratio != old_ratio {
+                        *ratio = next_ratio;
+                        // Everything to the left of pane_id in 'first' should stay fixed.
+                        let growth_factor = next_ratio / old_ratio;
+                        compensate_left_side_fixed(first, pane_id, growth_factor);
+                        return true;
+                    }
+                }
+            } else if second_contains {
+                if resize_focused_width_in_layout(second, pane_id, step) {
+                    return true;
+                }
             }
+            false
+        }
+    }
+}
 
-            if *direction != SplitDirection::Vertical {
-                return false;
+fn compensate_left_side_fixed(node: &mut LayoutNode, pane_id: PaneId, growth_factor: f32) {
+    if (growth_factor - 1.0).abs() < 1e-6 {
+        return;
+    }
+    if let LayoutNode::Split {
+        direction,
+        ratio,
+        first,
+        second,
+    } = node
+    {
+        if *direction == SplitDirection::Vertical {
+            if layout_contains_pane(second, pane_id) {
+                let old_ratio = *ratio;
+                let next_ratio = clamp_ratio(old_ratio / growth_factor);
+                *ratio = next_ratio;
+                // 'second' receives all the growth from its parent group expansion.
+                // factor = (New_Width_Second) / (Old_Width_Second)
+                // = (W_group * growth * (1 - new_ratio)) / (W_group * (1 - old_ratio))
+                let second_growth = growth_factor * (1.0 - next_ratio) / (1.0 - old_ratio);
+                compensate_left_side_fixed(second, pane_id, second_growth);
+            } else if layout_contains_pane(first, pane_id) {
+                // pane_id is in 'first'. The left side of 'node' is already fixed by parent.
+                compensate_left_side_fixed(first, pane_id, growth_factor);
             }
-
-            let next_ratio = if first_contains {
-                *ratio + step
-            } else {
-                *ratio - step
-            };
-            *ratio = clamp_ratio(next_ratio);
-            true
+        } else {
+            // Horizontal split: width is distributed equally to growth_factor.
+            compensate_left_side_fixed(first, pane_id, growth_factor);
+            compensate_left_side_fixed(second, pane_id, growth_factor);
         }
     }
 }
@@ -2565,6 +2599,56 @@ mod tests {
             1,
             PANE_WIDTH_RESIZE_STEP
         ));
+    }
+
+    #[test]
+    fn resize_focused_width_in_layout_only_resizes_first_child() {
+        let mut layout = LayoutNode::Split {
+            direction: SplitDirection::Vertical,
+            ratio: 0.5,
+            first: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![1],
+            }),
+            second: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![2],
+            }),
+        };
+
+        // Resizing first child should succeed
+        assert!(resize_focused_width_in_layout(
+            &mut layout,
+            1,
+            PANE_WIDTH_RESIZE_STEP
+        ));
+        if let LayoutNode::Split { ratio, .. } = layout {
+            assert!(ratio > 0.5);
+        } else {
+            panic!("Expected split");
+        }
+
+        // Resizing second child should fail (to avoid moving its left border)
+        let mut layout2 = LayoutNode::Split {
+            direction: SplitDirection::Vertical,
+            ratio: 0.5,
+            first: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![1],
+            }),
+            second: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![2],
+            }),
+        };
+        assert!(!resize_focused_width_in_layout(
+            &mut layout2,
+            2,
+            PANE_WIDTH_RESIZE_STEP
+        ));
+        if let LayoutNode::Split { ratio, .. } = layout2 {
+            assert_eq!(ratio, 0.5);
+        }
     }
 
     #[test]
