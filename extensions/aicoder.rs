@@ -45,7 +45,7 @@ const CODER_COMMANDS_HINT: &str = "Commands: /attach /detach /read /fetch /run /
 const CODER_CREATE_HINT: &str = "/create path :: content";
 const CODER_MODIFY_HINT: &str = "/modify path :: find :: replace";
 const CODER_FETCH_HINT: &str = "/fetch https://example.com";
-const CODER_HELP_HINT: &str = "Text input sends a request to answering_machine. ctrl+o: model picker, ctrl+p: provider.";
+const CODER_HELP_HINT: &str = "Text input sends a request to answering_machine. Use Up/Down and Enter to navigate and toggle sections.";
 const CODER_MODEL_USAGE_ERROR: &str = "aicoder: usage /model <name>";
 const CODER_MODEL_NOT_FOUND_ERROR: &str = "aicoder: model not found (use /models to list)";
 const CODER_MODEL_SWITCHED_PREFIX: &str = "aicoder: model switched to ";
@@ -794,14 +794,14 @@ impl SidebarExtension for CoderSidebar {
         let mut raw_lines = vec![CODER_TITLE.to_string()];
         
         if self.provider_open {
-            raw_lines.push("[-] Provider: Ollama (ctrl+p)".to_string());
+            raw_lines.push("[-] Provider: Ollama".to_string());
             raw_lines.push("  > Ollama".to_string());
         } else {
-            raw_lines.push("[+] Provider: Ollama (ctrl+p)".to_string());
+            raw_lines.push("[+] Provider: Ollama".to_string());
         }
 
         if self.model_open {
-            raw_lines.push(format!("[-] Model: {} (ctrl+o)", self.model));
+            raw_lines.push(format!("[-] Model: {}", self.model));
             if self.available_models.is_empty() {
                 raw_lines.push("  (Loading models...)".to_string());
             } else {
@@ -811,7 +811,7 @@ impl SidebarExtension for CoderSidebar {
                 }
             }
         } else {
-            raw_lines.push(format!("[+] Model: {} (ctrl+o)", self.model));
+            raw_lines.push(format!("[+] Model: {}", self.model));
         }
 
         raw_lines.push(format!("endpoint: {}", self.endpoint.url()));
@@ -1034,20 +1034,6 @@ impl SidebarExtension for CoderSidebar {
             }
             KeyCode::Backspace => {
                 self.draft.pop();
-                Vec::new()
-            }
-            KeyCode::Char('p') | KeyCode::Char('P') if modifiers.contains(KeyModifiers::CONTROL) => {
-                self.provider_open = !self.provider_open;
-                if self.provider_open { self.model_open = false; }
-                Vec::new()
-            }
-            KeyCode::Char('o') | KeyCode::Char('O') if modifiers.contains(KeyModifiers::CONTROL) => {
-                self.model_open = !self.model_open;
-                if self.model_open {
-                    self.provider_open = false;
-                    // Always refresh the model list when opening the picker
-                    self.fetch_models_async();
-                }
                 Vec::new()
             }
             KeyCode::Char('r') | KeyCode::Char('R') if modifiers.contains(KeyModifiers::CONTROL) && self.model_open => {
