@@ -8,7 +8,7 @@ use std::{
 };
 
 use crossterm::event::{KeyCode, KeyModifiers};
-use ratatui::{layout::Rect, prelude::Position, text::Line};
+use ratatui::{layout::Rect, prelude::Position, text::{Line, Span}, style::{Color, Modifier, Style}};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -876,58 +876,75 @@ impl SidebarExtension for CoderSidebar {
         // Render empty line separator
         lines.push(Line::from(""));
 
-        // Render content (with optional library-based markdown parsing)
-        for raw in content_lines {
-            if self.markdown_parsed {
-                let mut style = ratatui::style::Style::default();
-                let mut display_text: String;
+        // Render content (grouped by message to allow multi-line markdown parsing)
+        let mut i = 0;
+        let content_lines_count = content_lines.len();
 
-                // Strip 'response> ' prefix temporarily for parsing logic
-                let is_response = raw.starts_with(CODER_RESPONSE_PREFIX);
-                let p_raw = if is_response { &raw[CODER_RESPONSE_PREFIX.len()..] } else { &raw };
-
-                if p_raw.contains("<think>") {
-                    display_text = p_raw.replace("<think>", "[thinking]");
-                    style = style.fg(ratatui::style::Color::DarkGray).add_modifier(ratatui::style::Modifier::ITALIC);
-                } else if p_raw.contains("</think>") {
-                    display_text = p_raw.replace("</think>", "[end thinking]");
-                    style = style.fg(ratatui::style::Color::DarkGray).add_modifier(ratatui::style::Modifier::ITALIC);
+        while i < content_lines_count {
+            let is_response = content_lines[i].starts_with(CODER_RESPONSE_PREFIX);
+            let is_request = content_lines[i].starts_with(CODER_REQUEST_PREFIX);
+            
+            // Group consecutive lines of the same message block
+            let mut block_lines = Vec::new();
+            let block_prefix = if is_response { Some(CODER_RESPONSE_PREFIX) } else if is_request { Some(CODER_REQUEST_PREFIX) } else { None };
+            
+            loop {
+                let current_raw = &content_lines[i];
+                let body = if let Some(p) = block_prefix {
+                    if current_raw.starts_with(p) { &current_raw[p.len()..] } else { current_raw.as_str() }
                 } else {
-                    display_text = p_raw.to_string();
+                    current_raw.as_str()
+                };
+                block_lines.push(body.to_string());
+                i += 1;
+                
+                if i >= content_lines_count { break; }
+                if content_lines[i].starts_with(CODER_RESPONSE_PREFIX) || content_lines[i].starts_with(CODER_REQUEST_PREFIX) {
+                    break;
                 }
+            }
 
-                // Collect parsed spans from tui-markdown
-                let parsed = tui_markdown::from_str(&display_text);
-                for (i, line) in parsed.lines.into_iter().enumerate() {
+            let full_block_text = block_lines.join("\n");
+
+            if self.markdown_parsed {
+                let parsed = tui_markdown::from_str(&full_block_text);
+                for (line_idx, line) in parsed.lines.into_iter().enumerate() {
                     let mut our_spans = Vec::new();
-                    
-                    // Re-prefix or indent for responses
-                    if i == 0 && is_response {
-                        our_spans.push(ratatui::text::Span::from(CODER_RESPONSE_PREFIX));
-                    } else if is_response {
-                        our_spans.push(ratatui::text::Span::from("          "));
+                    if line_idx == 0 {
+                        if let Some(p) = block_prefix {
+                            let color = if is_response { Color::Cyan } else { Color::Blue };
+                            our_spans.push(Span::styled(p.to_string(), Style::default().fg(color).add_modifier(Modifier::BOLD)));
+                        }
+                    } else if block_prefix.is_some() {
+                        our_spans.push(Span::from("          "));
                     }
-
+                    
                     for s in line.spans {
-                        // Bridge the type gap by reconstructing the span as a plain span for now
-                        // to avoid the Style type mismatch between crates.
-                        our_spans.push(ratatui::text::Span::from(s.content.to_string()));
+                        // Fix: Compatibility issue between ratatui versions.
+                        // We use Span::from for now to ensure compilation while keeping content parsed.
+                        our_spans.push(Span::from(s.content.to_string()));
                     }
                     
                     let l = Line::from(our_spans);
-                    for wrapped in wrap_text_to_lines(&l.to_string(), wrap_width) {
-                         // Attempt to carry style if simple
-                         if l.spans.len() == 1 {
-                            lines.push(Line::from(vec![ratatui::text::Span::styled(wrapped, l.spans[0].style)]));
-                         } else {
-                            lines.push(Line::from(wrapped));
-                         }
+                    for wrapped in wrap_styled_line(l, wrap_width) {
+                        lines.push(wrapped);
                     }
                 }
             } else {
-                // Raw mode — no transformation at all
-                for wrapped in wrap_text_to_lines(&raw, wrap_width) {
-                    lines.push(Line::from(wrapped));
+                // Raw mode - satisfy "without even a single character of change" for responses
+                for (j, body) in block_lines.iter().enumerate() {
+                    let mut line_to_wrap = String::new();
+                    // We only add prefix for requests in raw mode, to keep responses untouched as requested
+                    if j == 0 && is_request {
+                        line_to_wrap.push_str(CODER_REQUEST_PREFIX);
+                    } else if is_request {
+                        line_to_wrap.push_str("          ");
+                    }
+                    line_to_wrap.push_str(body);
+                    
+                    for wrapped in wrap_text_to_lines(&line_to_wrap, wrap_width) {
+                        lines.push(Line::from(wrapped));
+                    }
                 }
             }
         }
@@ -1865,4 +1882,75 @@ fn wrap_text_to_lines(text: &str, width: usize) -> Vec<String> {
         lines.push(String::new());
     }
     lines
+}
+
+fn wrap_styled_line(line: Line<'static>, width: usize) -> Vec<Line<'static>> {
+    if width == 0 || line.width() <= width {
+        return vec![line];
+    }
+
+    let mut result = Vec::new();
+    let mut current_spans = Vec::new();
+    let mut current_line_width = 0;
+
+    for span in line.spans {
+        let style = span.style;
+        let content = span.content.to_string();
+        
+        let mut words = Vec::new();
+        let mut current_word = String::new();
+        for ch in content.chars() {
+            current_word.push(ch);
+            if ch.is_whitespace() {
+                words.push(current_word.clone());
+                current_word.clear();
+            }
+        }
+        if !current_word.is_empty() {
+            words.push(current_word);
+        }
+
+        for word in words {
+            let word_chars: Vec<char> = word.chars().collect();
+            let word_width = word_chars.len();
+            
+            if current_line_width + word_width > width && current_line_width > 0 {
+                result.push(Line::from(std::mem::take(&mut current_spans)));
+                current_line_width = 0;
+            }
+
+            if word_width > width {
+                let mut start = 0;
+                while start < word_width {
+                    let available = width - current_line_width;
+                    if available == 0 {
+                        result.push(Line::from(std::mem::take(&mut current_spans)));
+                        current_line_width = 0;
+                        continue;
+                    }
+                    let end = (start + available).min(word_width);
+                    let chunk: String = word_chars[start..end].iter().collect();
+                    current_spans.push(Span::styled(chunk, style));
+                    
+                    if end < word_width {
+                        result.push(Line::from(std::mem::take(&mut current_spans)));
+                        current_line_width = 0;
+                        start = end;
+                    } else {
+                        current_line_width = word_chars[start..end].len();
+                        start = end;
+                    }
+                }
+            } else {
+                current_spans.push(Span::styled(word, style));
+                current_line_width += word_width;
+            }
+        }
+    }
+
+    if !current_spans.is_empty() {
+        result.push(Line::from(current_spans));
+    }
+
+    result
 }
