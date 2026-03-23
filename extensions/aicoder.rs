@@ -984,20 +984,21 @@ impl SidebarExtension for CoderSidebar {
                 }
 
                 if line_text.contains("Provider:") && line_text.contains("Model:") {
-                    // Combined line - check cursor_col to see which one to toggle.
-                    if let Some(model_start) = line_text.find("Model:") {
-                        if self.cursor_col < model_start {
-                            self.provider_open = !self.provider_open;
-                            if self.provider_open { self.model_open = false; }
-                        } else {
-                            self.model_open = !self.model_open;
-                            if self.model_open {
-                                self.provider_open = false;
-                                self.fetch_models_async();
-                            }
+                    // Use the pipe symbol as the boundary for toggle logic.
+                    // Everything to the right of the pipe (including the [+] before Model)
+                    // will toggle the model picker.
+                    let split_at = line_text.find('|').unwrap_or_else(|| line_text.find("Model:").unwrap_or(0));
+                    if self.cursor_col < split_at {
+                        self.provider_open = !self.provider_open;
+                        if self.provider_open { self.model_open = false; }
+                    } else {
+                        self.model_open = !self.model_open;
+                        if self.model_open {
+                            self.provider_open = false;
+                            self.fetch_models_async();
                         }
-                        return Vec::new();
                     }
+                    return Vec::new();
                 }
 
                 if line_text.contains("Provider:") {
