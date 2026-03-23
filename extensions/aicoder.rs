@@ -132,6 +132,12 @@ pub struct CoderSidebar {
     attachments: Vec<PathBuf>,
     transcript: VecDeque<String>,
     scroll: usize,
+    /// Absolute index into render_lines() for the visible cursor row.
+    cursor_line: usize,
+    /// Column offset within the cursor line.
+    cursor_col: usize,
+    /// Last known viewport height (updated each frame in update_viewport).
+    last_inner_height: usize,
     rx: Option<std::sync::mpsc::Receiver<String>>,
     streaming_response: String,
     provider_open: bool,
@@ -240,6 +246,9 @@ impl CoderSidebar {
             attachments: Vec::new(),
             transcript: VecDeque::new(),
             scroll: 0,
+            cursor_line: 0,
+            cursor_col: 0,
+            last_inner_height: 24,
             rx: None,
             streaming_response: String::new(),
             provider_open: false,
@@ -722,6 +731,36 @@ impl CoderSidebar {
             self.transcript.pop_front();
         }
         self.scroll = usize::MAX;
+        // Move cursor to the last line (prompt) after new content arrives.
+        self.cursor_line = usize::MAX;
+        self.cursor_col = 0;
+    }
+
+    /// Move the cursor by `delta` lines (positive = down, negative = up),
+    /// keeping `scroll` in sync so the cursor stays visible.
+    fn move_cursor_vertical(&mut self, delta: isize, inner_height: usize) {
+        // Cap the sentinel usize::MAX to isize::MAX before arithmetic so we
+        // never overflow the cast.
+        let safe_line = self.cursor_line.min(isize::MAX as usize);
+        let new_line = (safe_line as isize).saturating_add(delta);
+        self.cursor_line = new_line.max(0) as usize;
+        // cursor_col stays; it will be clamped to line width in cursor_position.
+        // Adjust scroll to keep cursor visible.
+        if inner_height == 0 {
+            return;
+        }
+        // Also cap scroll to avoid usize::MAX arithmetic hazards.
+        let safe_scroll = self.scroll.min(isize::MAX as usize);
+        if self.cursor_line < safe_scroll {
+            self.scroll = self.cursor_line;
+        } else if self.cursor_line >= safe_scroll.saturating_add(inner_height) {
+            self.scroll = self.cursor_line.saturating_sub(inner_height - 1);
+        }
+    }
+
+    fn move_cursor_horizontal(&mut self, delta: isize) {
+        let new_col = (self.cursor_col as isize).saturating_add(delta);
+        self.cursor_col = new_col.max(0) as usize;
     }
 }
 
@@ -825,6 +864,7 @@ impl SidebarExtension for CoderSidebar {
         }
 
         let inner_height = inner.height as usize;
+        self.last_inner_height = inner_height.max(1);
         let inner_width = inner.width;
         let lines = self.render_lines(inner_width);
         let old_target_line = lines.len().saturating_sub(1);
@@ -874,10 +914,38 @@ impl SidebarExtension for CoderSidebar {
     }
 
     fn cursor_position(&self, inner: Rect) -> Option<Position> {
+        if inner.width == 0 || inner.height == 0 {
+            return None;
+        }
         let lines = self.render_lines(inner.width);
-        let row = lines.len().saturating_sub(1);
-        let column = lines.last().map(|l| l.width()).unwrap_or(0);
-        cursor_position_in_area(inner, column, row, self.scroll)
+        let total = lines.len();
+        if total == 0 {
+            return None;
+        }
+        let inner_height = inner.height as usize;
+
+        // Clamp cursor_line to valid range.
+        let line_idx = self.cursor_line.min(total.saturating_sub(1));
+
+        // Clamp cursor_col to the width of the current line.
+        let line_width = lines[line_idx].width();
+        let col = self.cursor_col.min(line_width);
+
+        // Clamp scroll so cursor_line is always visible.
+        let scroll = if line_idx < self.scroll {
+            line_idx
+        } else if line_idx >= self.scroll + inner_height {
+            line_idx.saturating_sub(inner_height - 1)
+        } else {
+            self.scroll
+        };
+
+        let visible_row = line_idx.saturating_sub(scroll);
+
+        Some(Position::new(
+            inner.x.saturating_add(col.min(inner.width.saturating_sub(1) as usize) as u16),
+            inner.y.saturating_add(visible_row as u16),
+        ))
     }
 
     fn help_lines(&self, _shortcuts: &ShortcutsConfig) -> Vec<String> {
@@ -950,14 +1018,24 @@ impl SidebarExtension for CoderSidebar {
                 self.fetch_models_async();
                 Vec::new()
             }
-            KeyCode::Down | KeyCode::Char('j') if code == KeyCode::Down || (modifiers.contains(KeyModifiers::CONTROL) || self.draft.is_empty()) => {
-                // Scroll down
-                self.scroll = self.scroll.saturating_add(1);
+            KeyCode::Down | KeyCode::Char('j') if code == KeyCode::Down || modifiers.contains(KeyModifiers::CONTROL) || self.draft.is_empty() => {
+                // Move cursor down one line; scroll adjusts to keep it visible.
+                let h = self.last_inner_height;
+                self.move_cursor_vertical(1, h);
                 Vec::new()
             }
-            KeyCode::Up | KeyCode::Char('k') if code == KeyCode::Up || (modifiers.contains(KeyModifiers::CONTROL) || self.draft.is_empty()) => {
-                // Scroll up
-                self.scroll = self.scroll.saturating_sub(1);
+            KeyCode::Up | KeyCode::Char('k') if code == KeyCode::Up || modifiers.contains(KeyModifiers::CONTROL) || self.draft.is_empty() => {
+                // Move cursor up one line.
+                let h = self.last_inner_height;
+                self.move_cursor_vertical(-1, h);
+                Vec::new()
+            }
+            KeyCode::Right if self.draft.is_empty() => {
+                self.move_cursor_horizontal(1);
+                Vec::new()
+            }
+            KeyCode::Left if self.draft.is_empty() => {
+                self.move_cursor_horizontal(-1);
                 Vec::new()
             }
             KeyCode::Char(character) if is_plain_text_input(modifiers) && !character.is_control() => {
