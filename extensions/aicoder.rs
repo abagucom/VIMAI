@@ -150,6 +150,12 @@ pub struct CoderSidebar {
     selected_model_idx: usize,
     models_rx: Option<std::sync::mpsc::Receiver<Vec<String>>>,
     spinner_frame: usize,
+    open_files: Vec<PathBuf>,
+    at_symbol_open: bool,
+    at_symbol_query: String,
+    at_symbol_results: Vec<String>,
+    at_symbol_selected_idx: usize,
+    at_symbol_scroll: usize,
 }
 
 pub(crate) fn create_extension(
@@ -264,6 +270,12 @@ impl CoderSidebar {
             selected_model_idx: 0,
             models_rx: Some(models_rx),
             spinner_frame: 0,
+            open_files: Vec::new(),
+            at_symbol_open: false,
+            at_symbol_query: String::new(),
+            at_symbol_results: Vec::new(),
+            at_symbol_selected_idx: 0,
+            at_symbol_scroll: 0,
         };
         sidebar.restore_state(cwd, persisted);
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "initialized");
@@ -641,7 +653,7 @@ impl CoderSidebar {
     }
 
     fn build_text_request_payload(&self, request: &str) -> io::Result<String> {
-        let mut sections = vec![request.to_string()];
+        let mut sections = vec![format!("{} {}", CODER_TEXT_REQUEST_HEADER, request)];
         if !self.attachments.is_empty() {
             crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("Building payload with {} attachments", self.attachments.len()));
             let mut attachments_section = vec![CODER_TEXT_ATTACHMENTS_HEADER.to_string()];
@@ -785,6 +797,48 @@ impl CoderSidebar {
         let new_col = (self.cursor_col as isize).saturating_add(delta);
         self.cursor_col = (new_col.max(min_col as isize) as usize).min(lines[idx].width());
     }
+
+    pub fn set_open_files(&mut self, files: Vec<PathBuf>) {
+        self.open_files = files;
+    }
+
+    fn update_at_symbol_results(&mut self) {
+        let mut results = Vec::new();
+        results.push("All open files".to_string());
+        
+        let query_lc = self.at_symbol_query.to_lowercase();
+        
+        // Add open files that match
+        for f in &self.open_files {
+            let path_str = self.display_path(f);
+            if path_str.to_lowercase().contains(&query_lc) {
+                if !results.contains(&path_str) {
+                    results.push(path_str);
+                }
+            }
+        }
+
+        // Recursive search in workspace (limited to avoid lag)
+        let mut count = 0;
+        let walker = walkdir::WalkDir::new(&self.cwd).into_iter();
+        for entry in walker.filter_map(Result::ok) {
+            if entry.file_type().is_file() {
+                let path = entry.path().strip_prefix(&self.cwd).unwrap_or(entry.path());
+                let path_str = path.to_string_lossy().to_string();
+                if path_str.to_lowercase().contains(&query_lc) {
+                    if !results.contains(&path_str) {
+                        results.push(path_str);
+                        count += 1;
+                    }
+                }
+            }
+            if count > 50 { break; } 
+        }
+        self.at_symbol_results = results;
+        if self.at_symbol_selected_idx >= self.at_symbol_results.len() {
+            self.at_symbol_selected_idx = self.at_symbol_results.len().saturating_sub(1);
+        }
+    }
 }
 
 impl SidebarExtension for CoderSidebar {
@@ -869,7 +923,27 @@ impl SidebarExtension for CoderSidebar {
                 }
             }
         }
-        footer_lines.push(format!("{CODER_PROMPT_PREFIX}{}", self.draft));
+        if self.at_symbol_open {
+            footer_lines.push("--- Attach File (@) ---".to_string());
+            let visible_results = self.at_symbol_results.iter()
+                .skip(self.at_symbol_scroll)
+                .take(10);
+            for (i, res) in visible_results.enumerate() {
+                let idx = i + self.at_symbol_scroll;
+                let marker = if idx == self.at_symbol_selected_idx { "> " } else { "  " };
+                footer_lines.push(format!("{}{}", marker, res));
+            }
+            if self.at_symbol_results.len() > 10 + self.at_symbol_scroll {
+                footer_lines.push(format!("... {} more", self.at_symbol_results.len() - 10 - self.at_symbol_scroll));
+            }
+            footer_lines.push(CODER_EMPTY_LINE.to_string());
+        }
+        let prompt_line = if self.at_symbol_open {
+            format!("{CODER_PROMPT_PREFIX}{}@{}", self.draft, self.at_symbol_query)
+        } else {
+            format!("{CODER_PROMPT_PREFIX}{}", self.draft)
+        };
+        footer_lines.push(prompt_line);
 
         let mut lines: Vec<Line<'static>> = Vec::new();
 
@@ -1108,6 +1182,26 @@ impl SidebarExtension for CoderSidebar {
     ) -> Vec<SidebarCommand> {
         match code {
             KeyCode::Enter => {
+                if self.at_symbol_open {
+                    let mut commands = Vec::new();
+                    let selected = self.at_symbol_results.get(self.at_symbol_selected_idx).cloned();
+                    if let Some(selected) = selected {
+                        if selected == "All open files" {
+                            let open_paths: Vec<String> = self.open_files.iter().map(|f| self.display_path(f)).collect();
+                            for path_str in open_paths {
+                                commands.extend(self.attach_file(&path_str));
+                            }
+                        } else {
+                            commands.extend(self.attach_file(&selected));
+                        }
+                    }
+                    self.at_symbol_open = false;
+                    self.at_symbol_query.clear();
+                    self.cursor_line = usize::MAX;
+                    self.cursor_col = CODER_PROMPT_PREFIX.len() + self.draft.chars().count();
+                    return commands;
+                }
+
                 let lines = self.render_lines(self.last_inner_width as u16);
                 let line_idx = self.cursor_line.min(lines.len().saturating_sub(1));
                 let line_text = lines[line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
@@ -1139,8 +1233,6 @@ impl SidebarExtension for CoderSidebar {
                     }
                 }
 
-
-
                 if line_text.contains("Provider:") && !line_text.contains("Model:") {
                     self.provider_open = !self.provider_open;
                     if self.provider_open { self.model_open = false; }
@@ -1160,8 +1252,6 @@ impl SidebarExtension for CoderSidebar {
                     self.markdown_parsed = !self.markdown_parsed;
                     return Vec::new();
                 }
-
-
 
                 if self.model_open && !self.available_models.is_empty() {
                     let trimmed = line_text.trim();
@@ -1189,6 +1279,11 @@ impl SidebarExtension for CoderSidebar {
                 self.submit_input()
             }
             KeyCode::Esc => {
+                if self.at_symbol_open {
+                    self.at_symbol_open = false;
+                    self.at_symbol_query.clear();
+                    return Vec::new();
+                }
                 if self.model_open || self.provider_open {
                     self.model_open = false;
                     self.provider_open = false;
@@ -1198,9 +1293,18 @@ impl SidebarExtension for CoderSidebar {
                 vec![SidebarCommand::ClearError, SidebarCommand::SetStatus(CODER_READY_STATUS.to_string())]
             }
             KeyCode::Backspace => {
-                self.draft.pop();
+                if self.at_symbol_open {
+                    if self.at_symbol_query.is_empty() {
+                        self.at_symbol_open = false;
+                    } else {
+                        self.at_symbol_query.pop();
+                        self.update_at_symbol_results();
+                    }
+                } else {
+                    self.draft.pop();
+                }
                 self.cursor_line = usize::MAX;
-                self.cursor_col = CODER_PROMPT_PREFIX.len() + self.draft.chars().count();
+                self.cursor_col = CODER_PROMPT_PREFIX.len() + self.draft.chars().count() + if self.at_symbol_open { self.at_symbol_query.chars().count() + 1 } else { 0 };
                 self.scroll = usize::MAX;
                 Vec::new()
             }
@@ -1209,38 +1313,56 @@ impl SidebarExtension for CoderSidebar {
                 self.fetch_models_async();
                 Vec::new()
             }
-            KeyCode::Down | KeyCode::Char('j') if code == KeyCode::Down || modifiers.contains(KeyModifiers::CONTROL) || self.draft.is_empty() => {
-                // Move cursor down one line; scroll adjusts to keep it visible.
-                let h = self.last_inner_height;
-                self.move_cursor_vertical(1, h);
+            KeyCode::Down | KeyCode::Char('j') if self.at_symbol_open || code == KeyCode::Down || modifiers.contains(KeyModifiers::CONTROL) || self.draft.is_empty() => {
+                if self.at_symbol_open {
+                    if self.at_symbol_selected_idx + 1 < self.at_symbol_results.len() {
+                        self.at_symbol_selected_idx += 1;
+                        if self.at_symbol_selected_idx >= self.at_symbol_scroll + 10 {
+                            self.at_symbol_scroll = self.at_symbol_selected_idx - 9;
+                        }
+                    }
+                } else {
+                    // Move cursor down one line; scroll adjusts to keep it visible.
+                    let h = self.last_inner_height;
+                    self.move_cursor_vertical(1, h);
 
-                // If in model picker, update selected_model_idx to follow cursor
-                if self.model_open && !self.available_models.is_empty() {
-                    let lines = self.render_lines(self.last_inner_width as u16);
-                    let line_idx = self.cursor_line.min(lines.len().saturating_sub(1));
-                    let line_text = lines[line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
-                    let trimmed = line_text.trim();
-                    let candidate = trimmed.trim_start_matches(|c| c == ' ' || c == '>').trim();
-                    if let Some(idx) = self.available_models.iter().position(|m| m == candidate) {
-                        self.selected_model_idx = idx;
+                    // If in model picker, update selected_model_idx to follow cursor
+                    if self.model_open && !self.available_models.is_empty() {
+                        let lines = self.render_lines(self.last_inner_width as u16);
+                        let line_idx = self.cursor_line.min(lines.len().saturating_sub(1));
+                        let line_text = lines[line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
+                        let trimmed = line_text.trim();
+                        let candidate = trimmed.trim_start_matches(|c| c == ' ' || c == '>').trim();
+                        if let Some(idx) = self.available_models.iter().position(|m| m == candidate) {
+                            self.selected_model_idx = idx;
+                        }
                     }
                 }
                 Vec::new()
             }
-            KeyCode::Up | KeyCode::Char('k') if code == KeyCode::Up || modifiers.contains(KeyModifiers::CONTROL) || self.draft.is_empty() => {
-                // Move cursor up one line.
-                let h = self.last_inner_height;
-                self.move_cursor_vertical(-1, h);
+            KeyCode::Up | KeyCode::Char('k') if self.at_symbol_open || code == KeyCode::Up || modifiers.contains(KeyModifiers::CONTROL) || self.draft.is_empty() => {
+                if self.at_symbol_open {
+                    if self.at_symbol_selected_idx > 0 {
+                        self.at_symbol_selected_idx -= 1;
+                        if self.at_symbol_selected_idx < self.at_symbol_scroll {
+                            self.at_symbol_scroll = self.at_symbol_selected_idx;
+                        }
+                    }
+                } else {
+                    // Move cursor up one line.
+                    let h = self.last_inner_height;
+                    self.move_cursor_vertical(-1, h);
 
-                // If in model picker, update selected_model_idx to follow cursor
-                if self.model_open && !self.available_models.is_empty() {
-                    let lines = self.render_lines(self.last_inner_width as u16);
-                    let line_idx = self.cursor_line.min(lines.len().saturating_sub(1));
-                    let line_text = lines[line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
-                    let trimmed = line_text.trim();
-                    let candidate = trimmed.trim_start_matches(|c| c == ' ' || c == '>').trim();
-                    if let Some(idx) = self.available_models.iter().position(|m| m == candidate) {
-                        self.selected_model_idx = idx;
+                    // If in model picker, update selected_model_idx to follow cursor
+                    if self.model_open && !self.available_models.is_empty() {
+                        let lines = self.render_lines(self.last_inner_width as u16);
+                        let line_idx = self.cursor_line.min(lines.len().saturating_sub(1));
+                        let line_text = lines[line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
+                        let trimmed = line_text.trim();
+                        let candidate = trimmed.trim_start_matches(|c| c == ' ' || c == '>').trim();
+                        if let Some(idx) = self.available_models.iter().position(|m| m == candidate) {
+                            self.selected_model_idx = idx;
+                        }
                     }
                 }
                 Vec::new()
@@ -1264,9 +1386,25 @@ impl SidebarExtension for CoderSidebar {
                 Vec::new()
             }
             KeyCode::Char(character) if is_plain_text_input(modifiers) && !character.is_control() => {
-                self.draft.push(character);
+                if self.at_symbol_open {
+                    if character == ' ' {
+                        self.at_symbol_open = false;
+                        self.draft.push(character);
+                    } else {
+                        self.at_symbol_query.push(character);
+                        self.update_at_symbol_results();
+                    }
+                } else if character == '@' {
+                    self.at_symbol_open = true;
+                    self.at_symbol_query.clear();
+                    self.at_symbol_selected_idx = 0;
+                    self.at_symbol_scroll = 0;
+                    self.update_at_symbol_results();
+                } else {
+                    self.draft.push(character);
+                }
                 self.cursor_line = usize::MAX;
-                self.cursor_col = CODER_PROMPT_PREFIX.len() + self.draft.chars().count();
+                self.cursor_col = CODER_PROMPT_PREFIX.len() + self.draft.chars().count() + if self.at_symbol_open { self.at_symbol_query.chars().count() + 1 } else { 0 };
                 self.scroll = usize::MAX;
                 Vec::new()
             }

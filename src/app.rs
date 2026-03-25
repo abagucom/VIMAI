@@ -138,6 +138,7 @@ pub struct App {
     extension_manager: crate::extensions::ExtensionManager,
     last_output_selected: Option<String>,
     file_search_popup: crate::extensions::file_search::FileSearchPopup,
+    pub open_files: std::collections::BTreeSet<PathBuf>,
 }
 
 #[derive(Clone)]
@@ -318,6 +319,7 @@ impl App {
             pending_shortcut: Vec::new(),
             last_output_selected: None,
             file_search_popup: crate::extensions::file_search::FileSearchPopup::new(cwd.to_path_buf()),
+            open_files: std::collections::BTreeSet::new(),
         };
 
         // If pane 6 exists in the default layout, initialize it as a
@@ -930,6 +932,7 @@ impl App {
         for effect in effects {
             match effect {
                 crate::extensions::SidebarEffect::OpenFile { path, line_number: _ } => {
+                    self.open_files.insert(path.clone());
                     // Always restart nvim with the selected file in window 3
                     let nvim_cmd = format!("nvim {}", shell_quote(path.to_string_lossy().as_ref()));
                     // Kill the current nvim process in the target pane
@@ -948,6 +951,11 @@ impl App {
                         }
                     }
                     // Do NOT change focus to EXPLORER_OPEN_TARGET_PANE_ID here.
+
+                    // Update aicoder with the new open files list
+                    if let Some(aicoder) = self.sidebar.extension_mut::<crate::extensions::aicoder::CoderSidebar>(crate::extensions::aicoder::CODER_SIDEBAR_EXTENSION_ID) {
+                        aicoder.set_open_files(self.open_files.iter().cloned().collect());
+                    }
                 }
                 crate::extensions::SidebarEffect::SetStatus(message) => {
                     self.status_message = message.unwrap_or_default();
