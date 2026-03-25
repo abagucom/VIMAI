@@ -1511,6 +1511,26 @@ impl App {
         if self.is_nav_panel_mode(pane_id) {
             return None;
         }
+        if session.last_command.starts_with("buffer-log:") {
+            let total = session.lines.len();
+            if total == 0 { return None; }
+            let height = inner.height as usize;
+            let visible = height.max(1);
+            
+            // Replicate log scroll logic from render_pane
+            let start_idx = if total <= visible {
+                0usize
+            } else {
+                let max_scroll = total.saturating_sub(visible);
+                let scroll = session.scroll.min(max_scroll);
+                total.saturating_sub(visible).saturating_sub(scroll)
+            };
+            
+            let last_line_idx = total.saturating_sub(1);
+            let row_offset = (last_line_idx as i64) - (start_idx as i64);
+            let visible_row = row_offset.clamp(0, (visible as i64) - 1) as u16;
+            return Some(Position::new(inner.x, inner.y + visible_row));
+        }
         if pane_id == SIDEBAR_PANE_ID {
             return self.sidebar.active_cursor_position(inner);
         }
@@ -2307,8 +2327,8 @@ fn create_pane_session(
 }
 
 fn resize_session_to_rect(session: &mut PaneSession, pane_rect: Rect) -> Result<()> {
-    let cols = pane_rect.width.saturating_sub(2).max(MIN_PTY_COLS);
-    let rows = pane_rect.height.saturating_sub(2).max(MIN_PTY_ROWS);
+    let cols = pane_rect.width.saturating_sub(2).max(1);
+    let rows = pane_rect.height.saturating_sub(2).max(1);
     session.terminal.set_size(rows, cols);
     session.master.resize(PtySize {
         rows,
