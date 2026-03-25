@@ -1000,26 +1000,46 @@ impl SidebarExtension for CoderSidebar {
 
             if self.markdown_parsed {
                 let parsed = tui_markdown::from_str(&full_block_text);
-                for (line_idx, line) in parsed.lines.into_iter().enumerate() {
-                    let mut our_spans = Vec::new();
-                    if line_idx == 0 {
-                        if let Some(p) = block_prefix {
-                            let color = if is_response { Color::Cyan } else { Color::Blue };
-                            our_spans.push(Span::styled(p.to_string(), Style::default().fg(color).add_modifier(Modifier::BOLD)));
+                
+                // If the parser returned no lines but the input was non-empty,
+                // we must fallback to basic line-by-line rendering to ensure content survives.
+                if parsed.lines.is_empty() && !full_block_text.is_empty() {
+                    for (j, body) in block_lines.iter().enumerate() {
+                        let mut our_spans = Vec::new();
+                        if j == 0 {
+                            if let Some(p) = block_prefix {
+                                let color = if is_response { Color::Cyan } else { Color::Blue };
+                                our_spans.push(Span::styled(p.to_string(), Style::default().fg(color).add_modifier(Modifier::BOLD)));
+                            }
+                        } else if block_prefix.is_some() {
+                             our_spans.push(Span::from("          "));
                         }
-                    } else if block_prefix.is_some() {
-                        our_spans.push(Span::from("          "));
+                        our_spans.push(Span::from(body.to_string()));
+                        let l = Line::from(our_spans);
+                        for wrapped in wrap_styled_line(l, wrap_width) {
+                            lines.push(wrapped);
+                        }
                     }
-                    
-                    for s in line.spans {
-                        // Fix: Compatibility issue between ratatui versions.
-                        // We use Span::from for now to ensure compilation while keeping content parsed.
-                        our_spans.push(Span::from(s.content.to_string()));
-                    }
-                    
-                    let l = Line::from(our_spans);
-                    for wrapped in wrap_styled_line(l, wrap_width) {
-                        lines.push(wrapped);
+                } else {
+                    for (line_idx, line) in parsed.lines.into_iter().enumerate() {
+                        let mut our_spans = Vec::new();
+                        if line_idx == 0 {
+                            if let Some(p) = block_prefix {
+                                let color = if is_response { Color::Cyan } else { Color::Blue };
+                                our_spans.push(Span::styled(p.to_string(), Style::default().fg(color).add_modifier(Modifier::BOLD)));
+                            }
+                        } else if block_prefix.is_some() {
+                            our_spans.push(Span::from("          "));
+                        }
+                        
+                        for s in line.spans {
+                            our_spans.push(Span::from(s.content.to_string()));
+                        }
+                        
+                        let l = Line::from(our_spans);
+                        for wrapped in wrap_styled_line(l, wrap_width) {
+                            lines.push(wrapped);
+                        }
                     }
                 }
             } else {
