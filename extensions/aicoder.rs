@@ -55,7 +55,6 @@ const CODER_RESPONSE_PREFIX: &str = "response> ";
 const CODER_TOOL_PREFIX: &str = "tool> ";
 const CODER_HELP_PREFIX: &str = "aicoder: ";
 const CODER_ERROR_PREFIX: &str = "aicoder: ";
-const CODER_TEXT_REQUEST_HEADER: &str = "request:";
 const CODER_TEXT_ATTACHMENTS_HEADER: &str = "attachments:";
 const CODER_TOOL_ACTION_HEADER: &str = "tool:";
 const CODER_TOOL_PATH_HEADER: &str = "path:";
@@ -284,11 +283,10 @@ impl CoderSidebar {
 
     fn submit_input(&mut self) -> Vec<SidebarCommand> {
         self.commit_streaming_response();
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[submit_input] called, draft: '{:?}'", self.draft));
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[submit_input] entering, draft: {:?}", self.draft));
         let input = self.draft.trim().to_string();
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[submit_input] after trim, input: '{:?}'", input));
         if input.is_empty() {
-            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[submit_input] input is empty after trim, returning early");
+            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[submit_input] empty input after trim, returning Vec::new()");
             return Vec::new();
         }
 
@@ -296,12 +294,10 @@ impl CoderSidebar {
         if input.starts_with('/') {
             crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[submit_input] slash command detected: {:?}", input));
             let result = self.handle_slash_command(&input);
-            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[submit_input] handle_slash_command result: {:?}", result));
             return result;
         }
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[submit_input] sending text request: {:?}", input));
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[submit_input] normal text request: {:?}", input));
         let result = self.send_text_request(&input);
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[submit_input] send_text_request result: {:?}", result));
         result
     }
 
@@ -309,15 +305,18 @@ impl CoderSidebar {
         let mut disconnected = false;
         if let Some(rx) = &self.rx {
             while let Ok(chunk) = rx.try_recv() {
+                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[commit_streaming_response] received chunk: {:?}", chunk));
                 self.streaming_response.push_str(&chunk);
             }
             if rx.try_recv() == Err(std::sync::mpsc::TryRecvError::Disconnected) {
+                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[commit_streaming_response] stream disconnected");
                 disconnected = true;
             }
         }
         
         if !self.streaming_response.is_empty() {
             let resp = std::mem::take(&mut self.streaming_response);
+            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[commit_streaming_response] committing response: {:?}", resp));
             self.push_transcript(CODER_RESPONSE_PREFIX, &resp);
         }
         if disconnected || self.rx.is_none() {
@@ -326,6 +325,7 @@ impl CoderSidebar {
     }
 
     fn handle_slash_command(&mut self, input: &str) -> Vec<SidebarCommand> {
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[handle_slash_command] input: {:?}", input));
         if let Some(argument) = input.strip_prefix(CODER_ATTACH_COMMAND) {
             return self.attach_file(argument);
         }
@@ -382,6 +382,7 @@ impl CoderSidebar {
     }
 
     fn attach_file(&mut self, argument: &str) -> Vec<SidebarCommand> {
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[attach_file] argument: {:?}", argument));
         let path = match self.resolve_workspace_path(argument, CODER_ATTACH_USAGE_ERROR) {
             Ok(path) => {
                 if path.is_file() {
@@ -399,16 +400,24 @@ impl CoderSidebar {
                         }
                     }
                     if let Some(found_path) = found {
+                        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[attach_file] recursively found: {:?}", found_path));
                         found_path
                     } else {
+                        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[attach_file] not found: {:?}", argument));
                         return vec![SidebarCommand::SetError(io::Error::from(io::ErrorKind::NotFound).to_string())];
                     }
                 }
             },
-            Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
+            Err(error) => {
+                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[attach_file] error resolving path: {}", error));
+                return vec![SidebarCommand::SetError(error.to_string())];
+            }
         };
         if !self.attachments.iter().any(|candidate| candidate == &path) {
+            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[attach_file] adding to attachments: {:?}", path));
             self.attachments.push(path.clone());
+        } else {
+            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[attach_file] already attached: {:?}", path));
         }
         // Only add a status line to the transcript, not file contents
         self.push_transcript(CODER_ATTACHED_STATUS_PREFIX, &self.display_path(&path));
@@ -419,14 +428,19 @@ impl CoderSidebar {
     }
 
     fn detach_file(&mut self, argument: &str) -> Vec<SidebarCommand> {
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[detach_file] argument: {:?}", argument));
         let trimmed = argument.trim();
         if trimmed.is_empty() {
             return vec![SidebarCommand::SetError(CODER_DETACH_USAGE_ERROR.to_string())];
         }
         let path = match self.resolve_workspace_path(trimmed, CODER_DETACH_USAGE_ERROR) {
             Ok(path) => path,
-            Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
+            Err(error) => {
+                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[detach_file] error resolving path: {}", error));
+                return vec![SidebarCommand::SetError(error.to_string())];
+            }
         };
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[detach_file] removing: {:?}", path));
         self.attachments.retain(|candidate| candidate != &path);
         vec![SidebarCommand::SetStatus(format!(
             "{CODER_DETACHED_STATUS_PREFIX}{}",
@@ -435,11 +449,13 @@ impl CoderSidebar {
     }
 
     fn detach_all_files(&mut self) -> Vec<SidebarCommand> {
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[detach_all_files] clearing all attachments");
         self.attachments.clear();
         vec![SidebarCommand::SetStatus(CODER_DETACHED_ALL_STATUS.to_string())]
     }
 
     fn read_file_request(&mut self, argument: &str) -> Vec<SidebarCommand> {
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[read_file_request] argument: {:?}", argument));
         let path = match self.resolve_workspace_path(argument, CODER_READ_USAGE_ERROR) {
             Ok(path) => path,
             Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
@@ -463,6 +479,7 @@ impl CoderSidebar {
     }
 
     fn run_command_request(&mut self, argument: &str) -> Vec<SidebarCommand> {
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[run_command_request] argument: {:?}", argument));
         let trimmed = argument.trim();
         if trimmed.is_empty() {
             return vec![SidebarCommand::SetError(CODER_RUN_USAGE_ERROR.to_string())];
@@ -494,6 +511,7 @@ impl CoderSidebar {
     }
 
     fn fetch_url_request(&mut self, argument: &str) -> Vec<SidebarCommand> {
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[fetch_url_request] argument: {:?}", argument));
         let trimmed = argument.trim();
         if trimmed.is_empty() {
             return vec![SidebarCommand::SetError(CODER_FETCH_USAGE_ERROR.to_string())];
@@ -516,6 +534,7 @@ impl CoderSidebar {
     }
 
     fn create_file_request(&mut self, argument: &str) -> Vec<SidebarCommand> {
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[create_file_request] argument: {:?}", argument));
         let mut parts = argument.splitn(2, CODER_COMMAND_SEPARATOR);
         let Some(path_part) = parts.next() else {
             return vec![SidebarCommand::SetError(CODER_CREATE_USAGE_ERROR.to_string())];
@@ -548,6 +567,7 @@ impl CoderSidebar {
     }
 
     fn modify_file_request(&mut self, argument: &str) -> Vec<SidebarCommand> {
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[modify_file_request] argument: {:?}", argument));
         let mut parts = argument.splitn(3, CODER_COMMAND_SEPARATOR);
         let Some(path_part) = parts.next() else {
             return vec![SidebarCommand::SetError(CODER_MODIFY_USAGE_ERROR.to_string())];
@@ -600,18 +620,21 @@ impl CoderSidebar {
 
     fn switch_model(&mut self, argument: &str) -> Vec<SidebarCommand> {
         let name = argument.trim();
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[switch_model] argument: {:?}", name));
         if name.is_empty() {
             return vec![SidebarCommand::SetError(CODER_MODEL_USAGE_ERROR.to_string())];
         }
         // Accept the name even if available_models hasn't loaded yet;
         // verify against the list only when we have it.
         if !self.available_models.is_empty() && !self.available_models.iter().any(|m| m == name) {
+            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[switch_model] model not found: {:?}", name));
             return vec![SidebarCommand::SetError(CODER_MODEL_NOT_FOUND_ERROR.to_string())];
         }
         self.model = name.to_string();
         if let Some(idx) = self.available_models.iter().position(|m| m == name) {
             self.selected_model_idx = idx;
         }
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[switch_model] switched to: {:?}", self.model));
         let msg = format!("{CODER_MODEL_SWITCHED_PREFIX}{name}");
         self.push_transcript(CODER_HELP_PREFIX, &format!("model switched to {name}"));
         vec![SidebarCommand::SetStatus(msg)]
@@ -632,10 +655,12 @@ impl CoderSidebar {
     }
 
     fn fetch_models_async(&mut self) {
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[fetch_models_async] spawning thread to fetch tags");
         let (models_tx, models_rx) = std::sync::mpsc::channel();
         let fetch_endpoint = self.endpoint.clone();
         std::thread::spawn(move || {
             let fetch_url = format!("http://{}:{}/api/tags", fetch_endpoint.host, fetch_endpoint.port);
+            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[fetch_models_async] fetching from: {}", fetch_url));
             if let Ok(response) = ureq::get(&fetch_url).timeout(std::time::Duration::from_secs(5)).call() {
                 if let Ok(json_str) = response.into_string() {
                     if let Ok(json) = serde_json::from_str::<serde_json::Value>(&json_str) {
@@ -643,17 +668,20 @@ impl CoderSidebar {
                             let model_names: Vec<String> = models.iter()
                                 .filter_map(|m| m.get("name").and_then(|n| n.as_str()).map(|s| s.to_string()))
                                 .collect();
+                            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[fetch_models_async] found {} models", model_names.len()));
                             let _ = models_tx.send(model_names);
                         }
                     }
                 }
+            } else {
+                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[fetch_models_async] request failed");
             }
         });
         self.models_rx = Some(models_rx);
     }
 
     fn build_text_request_payload(&self, request: &str) -> io::Result<String> {
-        let mut sections = vec![format!("{} {}", CODER_TEXT_REQUEST_HEADER, request)];
+        let mut sections = vec![request.to_string()];
         if !self.attachments.is_empty() {
             crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("Building payload with {} attachments", self.attachments.len()));
             let mut attachments_section = vec![CODER_TEXT_ATTACHMENTS_HEADER.to_string()];
@@ -669,7 +697,7 @@ impl CoderSidebar {
             sections.push(attachments_section.join(CODER_NEWLINE));
         }
         let payload = sections.join(format!("{CODER_NEWLINE}{CODER_NEWLINE}").as_str());
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("Request payload: {}", payload));
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[build_text_request_payload] generated payload (first 100 chars): {:?}", payload.chars().take(100).collect::<String>()));
         Ok(payload)
     }
 
@@ -689,8 +717,9 @@ impl CoderSidebar {
         let model = self.model.clone();
         let body = request_body.to_string();
         
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[send_remote_request] spawning thread for endpoint: {}, model: {}", endpoint.url(), model));
         std::thread::spawn(move || {
-            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "starting streaming request");
+            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[send_remote_request] stream thread started");
             post_to_answering_machine_stream(&endpoint, &model, &body, tx);
         });
         
@@ -725,8 +754,10 @@ impl CoderSidebar {
             self.cwd.join(input_path)
         };
         if !resolved.starts_with(&self.cwd) {
+            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[resolve_workspace_path] OUTSIDE WORKSPACE: {:?} (cwd: {:?})", resolved, self.cwd));
             return Err(io::Error::new(io::ErrorKind::InvalidInput, CODER_OUTSIDE_WORKSPACE_ERROR));
         }
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[resolve_workspace_path] resolved: {:?}", resolved));
         Ok(resolved)
     }
 
@@ -747,6 +778,7 @@ impl CoderSidebar {
         if body.is_empty() {
             self.transcript.push_back(prefix.to_string());
         }
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[push_transcript] prefix: {:?}, lines added: {}", prefix, body.lines().count()));
         while self.transcript.len() > CODER_MAX_TRANSCRIPT_LINES {
             self.transcript.pop_front();
         }
@@ -1168,6 +1200,7 @@ impl SidebarExtension for CoderSidebar {
         modifiers: KeyModifiers,
         _shortcuts: &ShortcutsConfig,
     ) -> Vec<SidebarCommand> {
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[handle_key] code: {:?}, modifiers: {:?}", code, modifiers));
         match code {
             KeyCode::Enter => {
                 if self.at_symbol_open {
@@ -1401,6 +1434,7 @@ impl SidebarExtension for CoderSidebar {
     }
 
     fn handle_click(&mut self, inner: Rect, column: u16, row: u16) -> Vec<SidebarCommand> {
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[handle_click] x: {}, y: {}", column, row));
         if inner.width == 0 || inner.height == 0 {
             return Vec::new();
         }
@@ -1480,6 +1514,7 @@ impl SidebarExtension for CoderSidebar {
     }
 
     fn on_activated(&mut self) -> Vec<SidebarCommand> {
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[on_activated] extension became active");
         vec![SidebarCommand::ClearError, SidebarCommand::SetStatus(CODER_READY_STATUS.to_string())]
     }
 
@@ -1496,6 +1531,7 @@ impl SidebarExtension for CoderSidebar {
     }
 
     fn restore_state(&mut self, cwd: &Path, state: Option<&Value>) {
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[restore_state] cwd: {:?}, state present: {}", cwd, state.is_some()));
         self.cwd = cwd.to_path_buf();
         self.draft.clear();
         self.attachments.clear();
@@ -1505,6 +1541,7 @@ impl SidebarExtension for CoderSidebar {
             return;
         };
         let Ok(persisted) = serde_json::from_value::<PersistedCoderState>(value.clone()) else {
+            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[restore_state] failed to deserialize state");
             return;
         };
         self.draft = persisted.draft;
@@ -1514,6 +1551,7 @@ impl SidebarExtension for CoderSidebar {
             .filter_map(|path| self.resolve_workspace_path(&path, CODER_ATTACH_USAGE_ERROR).ok())
             .filter(|path| path.is_file())
             .collect();
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[restore_state] restored draft ({} chars) and {} attachments", self.draft.len(), self.attachments.len()));
     }
 
     fn as_any(&self) -> &dyn Any {
@@ -1550,12 +1588,14 @@ fn post_to_answering_machine_stream(endpoint: &CoderEndpoint, model: &str, body:
     };
     
     let content_type = if !model.is_empty() { "application/json" } else { CODER_CONTENT_TYPE };
+    crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_answering_machine_stream] POST url: {}, content-type: {}", url, content_type));
     let request = ureq::post(&url)
         .set("Content-Type", content_type)
         .timeout(Duration::from_secs(300));
         
     match request.send_string(&payload) {
         Ok(response) => {
+            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_answering_machine_stream] response status: {}", response.status()));
             let reader = std::io::BufReader::new(response.into_reader());
             use std::io::BufRead;
             let mut in_thought_block = false;
@@ -1596,6 +1636,7 @@ fn post_to_answering_machine_stream(endpoint: &CoderEndpoint, model: &str, body:
                         }
 
                         if !output.is_empty() {
+                            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_answering_machine_stream] sending chunk to channel: {:?}", output));
                             if tx.send(output).is_err() { break; }
                         }
                     } else {
