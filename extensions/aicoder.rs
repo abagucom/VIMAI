@@ -149,6 +149,7 @@ pub struct CoderSidebar {
     markdown_parsed: bool,
     selected_model_idx: usize,
     models_rx: Option<std::sync::mpsc::Receiver<Vec<String>>>,
+    spinner_frame: usize,
 }
 
 pub(crate) fn create_extension(
@@ -262,6 +263,7 @@ impl CoderSidebar {
             markdown_parsed: true,
             selected_model_idx: 0,
             models_rx: Some(models_rx),
+            spinner_frame: 0,
         };
         sidebar.restore_state(cwd, persisted);
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "initialized");
@@ -361,7 +363,7 @@ impl CoderSidebar {
             }
         };
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("Payload: {}", payload));
-        let summary = format!("{CODER_TEXT_REQUEST_HEADER} {request}");
+        let summary = request.to_string();
         let result = self.send_remote_request(&summary, &payload);
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("send_remote_request result: {:?}", result));
         result
@@ -639,7 +641,7 @@ impl CoderSidebar {
     }
 
     fn build_text_request_payload(&self, request: &str) -> io::Result<String> {
-        let mut sections = vec![format!("{CODER_TEXT_REQUEST_HEADER} {request}")];
+        let mut sections = vec![request.to_string()];
         if !self.attachments.is_empty() {
             crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("Building payload with {} attachments", self.attachments.len()));
             let mut attachments_section = vec![CODER_TEXT_ATTACHMENTS_HEADER.to_string()];
@@ -827,6 +829,11 @@ impl SidebarExtension for CoderSidebar {
             for line in &self.transcript {
                 content_lines.push(line.clone());
             }
+            if self.rx.is_some() && self.streaming_response.is_empty() {
+                let spinner = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+                let frame = spinner[self.spinner_frame % spinner.len()];
+                content_lines.push(format!("SPINNER_FRAME: {} AI is thinking...", frame));
+            }
             if !self.streaming_response.is_empty() {
                 let mut parts: Vec<&str> = self.streaming_response.split('\n').collect();
                 if self.streaming_response.ends_with('\n') {
@@ -883,6 +890,17 @@ impl SidebarExtension for CoderSidebar {
         while i < content_lines_count {
             let is_response = content_lines[i].starts_with(CODER_RESPONSE_PREFIX);
             let is_request = content_lines[i].starts_with(CODER_REQUEST_PREFIX);
+            let is_spinner = content_lines[i].starts_with("SPINNER_FRAME: ");
+
+            if is_spinner {
+                let text = &content_lines[i]["SPINNER_FRAME: ".len()..];
+                lines.push(Line::from(vec![
+                    Span::styled(text[..1].to_string(), Style::default().fg(Color::Yellow)),
+                    Span::styled(text[1..].to_string(), Style::default().fg(Color::DarkGray).add_modifier(Modifier::ITALIC)),
+                ]));
+                i += 1;
+                continue;
+            }
             
             // Group consecutive lines of the same message block
             let mut block_lines = Vec::new();
@@ -1002,6 +1020,10 @@ impl SidebarExtension for CoderSidebar {
                     }
                 }
             }
+        }
+        
+        if self.rx.is_some() && self.streaming_response.is_empty() {
+            self.spinner_frame = self.spinner_frame.wrapping_add(1);
         }
         
         let current_scroll = self.scroll;
