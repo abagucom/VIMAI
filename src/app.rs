@@ -1313,10 +1313,9 @@ impl App {
                 let inner = block.inner(rect);
                 frame.render_widget(block, rect);
 
-                // Render OutputSidebar list (no logs) so W5 only shows the
-                // selectable extension list; actual logs belong in W6.
+                // Render OutputSidebar list (no logs) ...
                 let all_lines = self.output_sidebar.list_lines();
-                let total = all_lines.len();
+                let total = all_lines.len() + 1; // Add 1 for padding
                 let height = inner.height.saturating_sub(0) as usize;
                 let visible = height.max(1);
                 let start = if let Some(session) = self.panes.get(&pane_id) {
@@ -1325,7 +1324,11 @@ impl App {
                     0usize
                 };
                 let end = (start + visible).min(total);
-                let slice = all_lines.into_iter().skip(start).take(end - start).collect::<Vec<_>>();
+                let slice = all_lines.into_iter()
+                    .chain(std::iter::once("".to_string())) // Padding
+                    .skip(start)
+                    .take(end - start)
+                    .collect::<Vec<_>>();
                 let body = Paragraph::new(slice.join("\n")).wrap(Wrap { trim: false });
                 frame.render_widget(body, inner);
                 continue;
@@ -1446,10 +1449,30 @@ impl App {
         } else if session.last_command.starts_with("buffer-log:") {
             use ratatui::text::Span;
             use ratatui::text::Line as RLine;
-            // Compute visible slice based on inner height and scroll.
-            let total = session.lines.len();
-            let height = inner.height.saturating_sub(0) as usize;
+
+            // 1. Manually wrap lines to calculate true height in rows
+            let mut all_rows_styled: Vec<RLine> = Vec::new();
+            for l in session.lines.iter() {
+                let wrapped = wrap_text_to_lines(l, inner.width as usize);
+                for w in wrapped {
+                    if l.starts_with("[stderr] ") {
+                         all_rows_styled.push(RLine::from(vec![Span::styled(
+                            w.trim_start_matches("[stderr] ").to_string(),
+                            Style::default().fg(Color::Red),
+                        )]));
+                    } else {
+                        all_rows_styled.push(RLine::from(w));
+                    }
+                }
+            }
+            // Add padding lines
+            all_rows_styled.push(RLine::from(""));
+            all_rows_styled.push(RLine::from(""));
+
+            let total = all_rows_styled.len();
+            let height = inner.height as usize;
             let visible = height.max(1);
+            
             let start_idx = if total <= visible {
                 0usize
             } else {
@@ -1458,20 +1481,13 @@ impl App {
                 total.saturating_sub(visible).saturating_sub(scroll)
             };
             let end_idx = (start_idx + visible).min(total);
-            let lines_iter = session.lines.iter().skip(start_idx).take(end_idx - start_idx);
-            let lines: Vec<RLine> = lines_iter
-                .map(|l| {
-                    if l.starts_with("[stderr] ") {
-                        RLine::from(vec![Span::styled(
-                            l.trim_start_matches("[stderr] ").to_string(),
-                            Style::default().fg(Color::Red),
-                        )])
-                    } else {
-                        RLine::from(l.clone())
-                    }
-                })
-                .collect();
-            let body = Paragraph::new(lines).wrap(Wrap { trim: false });
+            
+            let rows_to_show = all_rows_styled.into_iter()
+                .skip(start_idx)
+                .take(end_idx - start_idx)
+                .collect::<Vec<_>>();
+                
+            let body = Paragraph::new(rows_to_show).wrap(Wrap { trim: false });
             frame.render_widget(body, inner);
         } else {
             let lines = session
@@ -1512,21 +1528,25 @@ impl App {
             return None;
         }
         if session.last_command.starts_with("buffer-log:") {
-            let total = session.lines.len();
-            if total == 0 { return None; }
+            let mut total_rows = 0;
+            for l in session.lines.iter() {
+                total_rows += wrap_text_to_lines(l, inner.width as usize).len();
+            }
+            total_rows += 2; // Match the +2 padding in render
+            
             let height = inner.height as usize;
             let visible = height.max(1);
             
             // Replicate log scroll logic from render_pane
-            let start_idx = if total <= visible {
+            let start_idx = if total_rows <= visible {
                 0usize
             } else {
-                let max_scroll = total.saturating_sub(visible);
+                let max_scroll = total_rows.saturating_sub(visible);
                 let scroll = session.scroll.min(max_scroll);
-                total.saturating_sub(visible).saturating_sub(scroll)
+                total_rows.saturating_sub(visible).saturating_sub(scroll)
             };
             
-            let last_line_idx = total.saturating_sub(1);
+            let last_line_idx = total_rows.saturating_sub(1);
             let row_offset = (last_line_idx as i64) - (start_idx as i64);
             let visible_row = row_offset.clamp(0, (visible as i64) - 1) as u16;
             return Some(Position::new(inner.x, inner.y + visible_row));
@@ -3045,4 +3065,49 @@ fn get_foreground_command(shell_pid: u32) -> Option<String> {
         return None;
     }
     Some(cmd)
+}
+
+fn wrap_text_to_lines(text: &str, width: usize) -> Vec<String> {
+    if width == 0 { return vec![text.to_string()]; }
+    if text.is_empty() { return vec![String::new()]; }
+    
+    let mut lines = Vec::new();
+    let mut current_line = String::new();
+    let mut current_len = 0;
+    
+    for word in text.split_inclusive(char::is_whitespace) {
+        let w_len = word.chars().count();
+        if current_len + w_len > width {
+            if current_len > 0 {
+                lines.push(current_line);
+                current_line = String::new();
+                current_len = 0;
+            }
+            if w_len > width {
+                let mut chunk = String::new();
+                let mut chunk_len = 0;
+                for ch in word.chars() {
+                    if chunk_len == width {
+                        lines.push(chunk);
+                        chunk = String::new();
+                        chunk_len = 0;
+                    }
+                    chunk.push(ch);
+                    chunk_len += 1;
+                }
+                current_line = chunk;
+                current_len = chunk_len;
+            } else {
+                current_line = word.to_string();
+                current_len = w_len;
+            }
+        } else {
+            current_line.push_str(word);
+            current_len += w_len;
+        }
+    }
+    if !current_line.is_empty() {
+        lines.push(current_line);
+    }
+    lines
 }

@@ -100,7 +100,7 @@ const CODER_ESCAPED_BACKSLASH: char = '\\';
 const CODER_MAX_TRANSCRIPT_LINES: usize = 240;
 const CODER_REQUEST_TIMEOUT_MS: u64 = 60000;
 const CODER_DEFAULT_PORT: u16 = 8787;
-const CODER_SCROLL_OFFSET: usize = 0;
+const CODER_SCROLL_OFFSET: usize = 1;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct CoderEndpoint {
@@ -1067,6 +1067,8 @@ impl SidebarExtension for CoderSidebar {
             format!("{CODER_PROMPT_PREFIX}{}", self.draft)
         };
         footer_lines.push(prompt_line);
+        footer_lines.push(CODER_EMPTY_LINE.to_string());
+        footer_lines.push(CODER_EMPTY_LINE.to_string());
 
         for raw in footer_lines {
             for wrapped in wrap_text_to_lines(&raw, wrap_width) {
@@ -1122,7 +1124,7 @@ impl SidebarExtension for CoderSidebar {
         if total == 0 { return; }
 
         let target_line = self.cursor_line.min(total.saturating_sub(1));
-        let max_scroll = total.saturating_sub(inner_height.saturating_sub(CODER_SCROLL_OFFSET));
+        let max_scroll = total.saturating_sub(inner_height);
 
         // 3. Update scroll based on cursor intent
         if self.cursor_line == usize::MAX {
