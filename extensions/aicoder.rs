@@ -250,8 +250,8 @@ impl CoderSidebar {
             attachments: Vec::new(),
             transcript: VecDeque::new(),
             scroll: 0,
-            cursor_line: 0,
-            cursor_col: 0,
+            cursor_line: usize::MAX,
+            cursor_col: usize::MAX,
             last_inner_width: 80,
             last_inner_height: 24,
             rx: None,
@@ -739,7 +739,7 @@ impl CoderSidebar {
         self.scroll = usize::MAX;
         // Move cursor to the last line (prompt) after new content arrives.
         self.cursor_line = usize::MAX;
-        self.cursor_col = 0;
+        self.cursor_col = usize::MAX;
     }
 
     /// Move the cursor by `delta` lines (positive = down, negative = up),
@@ -1177,6 +1177,9 @@ impl SidebarExtension for CoderSidebar {
             }
             KeyCode::Backspace => {
                 self.draft.pop();
+                self.cursor_line = usize::MAX;
+                self.cursor_col = CODER_PROMPT_PREFIX.len() + self.draft.chars().count();
+                self.scroll = usize::MAX;
                 Vec::new()
             }
             KeyCode::Char('r') | KeyCode::Char('R') if modifiers.contains(KeyModifiers::CONTROL) && self.model_open => {
@@ -1220,16 +1223,19 @@ impl SidebarExtension for CoderSidebar {
                 }
                 Vec::new()
             }
-            KeyCode::Right if self.draft.is_empty() => {
+            KeyCode::Right => {
                 self.move_cursor_horizontal(1);
                 Vec::new()
             }
-            KeyCode::Left if self.draft.is_empty() => {
+            KeyCode::Left => {
                 self.move_cursor_horizontal(-1);
                 Vec::new()
             }
             KeyCode::Char(character) if is_plain_text_input(modifiers) && !character.is_control() => {
                 self.draft.push(character);
+                self.cursor_line = usize::MAX;
+                self.cursor_col = CODER_PROMPT_PREFIX.len() + self.draft.chars().count();
+                self.scroll = usize::MAX;
                 Vec::new()
             }
             _ => Vec::new(),
