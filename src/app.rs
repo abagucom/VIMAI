@@ -585,8 +585,8 @@ impl App {
         };
 
         // If this pane is a buffered log pane, handle simple scrolling
-        // keys locally (Up/Down arrows and j/k) instead of forwarding
-        // them to the pty.
+        // keys locally (Up/Down arrows, j/k, PageUp/PageDown) instead of 
+        // forwarding them to the pty.
         if session.last_command.starts_with("buffer-log:") {
             match code {
                 KeyCode::Up => {
@@ -609,8 +609,25 @@ impl App {
                     }
                     return true;
                 }
+                KeyCode::PageUp => {
+                    session.scroll = session.scroll.saturating_add(20);
+                    return true;
+                }
+                KeyCode::PageDown => {
+                    if session.scroll > 20 {
+                        session.scroll = session.scroll.saturating_sub(20);
+                    } else {
+                        session.scroll = 0;
+                    }
+                    return true;
+                }
                 _ => {}
             }
+        }
+
+        // Window 6 Tab 1 (Pane 6) is read-only.
+        if self.state.focused == 6 {
+            return true; 
         }
 
         match code {
