@@ -51,12 +51,13 @@ fn create_pane_session_direct(
         last_command: command_line.to_string(),
         input_buffer: String::new(),
         scroll: 0,
+        log_cache: None,
     })
 }
 use std::{
     collections::{BTreeMap, VecDeque},
     fs, io,
-    io::{Read, Write},
+    io::{Read, Write, Seek, SeekFrom},
     path::{Path, PathBuf},
     sync::mpsc::{self, Receiver, Sender},
     thread,
@@ -96,7 +97,7 @@ pub const OUTPUT_PANE_ID: PaneId = 5;
 pub const DEFAULT_SHELL: &str = "/bin/bash";
 pub const DEFAULT_COLS: u16 = 120;
 pub const DEFAULT_ROWS: u16 = 40;
-pub const MAX_BUFFER_LINES: usize = 250;
+pub const MAX_BUFFER_LINES: usize = 2000;
 pub const MIN_PTY_COLS: u16 = 1;
 pub const MIN_PTY_ROWS: u16 = 1;
 pub const COMMAND_NAME_LEN: usize = 4;
@@ -162,6 +163,7 @@ struct PaneSession {
     last_command: String,
     input_buffer: String,
     scroll: usize,
+    log_cache: Option<(u16, Vec<Line<'static>>)>,
 }
 
 impl App {
@@ -416,6 +418,43 @@ impl App {
             } else if self.last_output_selected.is_some() {
                 self.last_output_selected = None;
             }
+
+            // Pre-calculate viewport updates and log caches for visible panes
+            // before drawing to avoid mutable borrow conflicts in render.
+            let content = content_area(self.last_area);
+            let mut rects = Vec::new();
+            compute_layout_rects(&self.layout, content, &mut rects);
+            for (pane_id, rect) in &rects {
+                if *pane_id == SIDEBAR_PANE_ID {
+                    let inner = Block::default().borders(Borders::ALL).inner(*rect);
+                    self.sidebar.update_active_viewport(inner);
+                }
+                if let Some(session) = self.panes.get_mut(pane_id) {
+                    if session.last_command.starts_with("buffer-log:") {
+                         let width = rect.width.saturating_sub(2).max(1);
+                         if session.log_cache.as_ref().map(|(w, _)| *w != width).unwrap_or(true) {
+                             let mut all_rows: Vec<Line<'static>> = Vec::new();
+                             for l in session.lines.iter() {
+                                 let wrapped = wrap_text_to_lines(l, width as usize);
+                                 for w in wrapped {
+                                     if l.starts_with("[stderr] ") {
+                                          all_rows.push(Line::from(vec![ratatui::text::Span::styled(
+                                             w.trim_start_matches("[stderr] ").to_string(),
+                                             Style::default().fg(Color::Red),
+                                         )]));
+                                     } else {
+                                         all_rows.push(Line::from(w));
+                                     }
+                                 }
+                             }
+                             all_rows.push(Line::from(""));
+                             all_rows.push(Line::from(""));
+                             session.log_cache = Some((width, all_rows));
+                         }
+                    }
+                }
+            }
+
             terminal.draw(|frame| self.render(frame))?;
             if event::poll(Duration::from_millis(POLL_TIMEOUT_MS))? {
                 should_quit = self.handle_event(event::read()?);
@@ -1001,10 +1040,9 @@ impl App {
                 session.last_command = format!("buffer-log:{}", id);
                 session.lines.clear();
                 session.scroll = 0;
+                session.log_cache = None;
                 let path = std::path::Path::new("temp").join(format!("{}.log", id));
-                if let Ok(content) = std::fs::read_to_string(&path) {
-                    session.lines = content.lines().map(|l| l.to_string()).collect();
-                }
+                session.lines = read_last_n_lines_from_file(&path, MAX_BUFFER_LINES);
             }
         }
     }
@@ -1020,11 +1058,10 @@ impl App {
         // Create a fresh buffered session rather than launching `tail`.
         let mut session = create_pane_session(pane_id, &self.shell, "", &self.cwd, self.output_tx.clone())?;
         session.last_command = format!("buffer-log:{}", id);
+        session.log_cache = None;
         let path = std::path::Path::new("temp").join(format!("{}.log", id));
-        if let Ok(content) = std::fs::read_to_string(&path) {
-            session.lines = content.lines().map(|l| l.to_string()).collect();
-            session.scroll = 0;
-        }
+        session.lines = read_last_n_lines_from_file(&path, MAX_BUFFER_LINES);
+        session.scroll = 0;
         self.panes.insert(pane_id, session);
         Ok(())
     }
@@ -1208,6 +1245,7 @@ impl App {
                             || session.last_command == needle_buffer
                         {
                             session.lines.push_back(text.clone());
+                            session.log_cache = None;
                             while session.lines.len() > MAX_BUFFER_LINES {
                                 session.lines.pop_front();
                             }
@@ -1240,18 +1278,10 @@ impl App {
         Ok(())
     }
 
-    fn render(&mut self, frame: &mut Frame<'_>) {
-        self.last_area = frame.area();
+    fn render(&self, frame: &mut Frame<'_>) {
         let content = content_area(frame.area());
         let mut rects = Vec::new();
         compute_layout_rects(&self.layout, content, &mut rects);
-
-        for &(pane_id, rect) in &rects {
-            if pane_id == SIDEBAR_PANE_ID {
-                let inner = Block::default().borders(Borders::ALL).inner(rect);
-                self.sidebar.update_active_viewport(inner);
-            }
-        }
 
         for (pane_id, rect) in rects {
             if pane_id == OUTPUT_PANE_ID {
@@ -1431,27 +1461,15 @@ impl App {
                 .scroll((self.sidebar.active_scroll() as u16, 0));
             frame.render_widget(body, inner);
         } else if session.last_command.starts_with("buffer-log:") {
-            use ratatui::text::Span;
-            use ratatui::text::Line as RLine;
 
-            // 1. Manually wrap lines to calculate true height in rows
-            let mut all_rows_styled: Vec<RLine> = Vec::new();
-            for l in session.lines.iter() {
-                let wrapped = wrap_text_to_lines(l, inner.width as usize);
-                for w in wrapped {
-                    if l.starts_with("[stderr] ") {
-                         all_rows_styled.push(RLine::from(vec![Span::styled(
-                            w.trim_start_matches("[stderr] ").to_string(),
-                            Style::default().fg(Color::Red),
-                        )]));
-                    } else {
-                        all_rows_styled.push(RLine::from(w));
-                    }
-                }
-            }
-            // Add padding lines
-            all_rows_styled.push(RLine::from(""));
-            all_rows_styled.push(RLine::from(""));
+            // Re-wrap and cache if width changed or cache is missing
+            // (Cache is now pre-updated in the run loop to avoid mutable borrow conflicts)
+            let all_rows_styled = if let Some((_, rows)) = &session.log_cache {
+                rows
+            } else {
+                // Fallback (should not happen normally as run() pre-updates it)
+                return;
+            };
 
             let total = all_rows_styled.len();
             let height = inner.height as usize;
@@ -1466,9 +1484,10 @@ impl App {
             };
             let end_idx = (start_idx + visible).min(total);
             
-            let rows_to_show = all_rows_styled.into_iter()
+            let rows_to_show = all_rows_styled.iter()
                 .skip(start_idx)
                 .take(end_idx - start_idx)
+                .cloned()
                 .collect::<Vec<_>>();
                 
             let body = Paragraph::new(rows_to_show).wrap(Wrap { trim: false });
@@ -2327,6 +2346,7 @@ fn create_pane_session(
         last_command: startup_command.to_string(),
         input_buffer: String::new(),
         scroll: 0,
+        log_cache: None,
     })
 }
 
@@ -3090,6 +3110,45 @@ fn wrap_text_to_lines(text: &str, width: usize) -> Vec<String> {
     }
     if !current_line.is_empty() {
         lines.push(current_line);
+    }
+    lines
+}
+
+fn read_last_n_lines_from_file(path: &Path, n: usize) -> VecDeque<String> {
+    use std::io::{BufRead, BufReader};
+    let file = match fs::File::open(path) {
+        Ok(f) => f,
+        Err(_) => return VecDeque::new(),
+    };
+    let metadata = match file.metadata() {
+        Ok(m) => m,
+        Err(_) => return VecDeque::new(),
+    };
+    let size = metadata.len();
+    
+    // If file is reasonably small, just read all. 
+    // Otherwise seek to near the end.
+    let mut file = file;
+    if size > 1_000_000 { // > 1MB
+        let _ = file.seek(SeekFrom::End(-1_000_000));
+    }
+    
+    let reader = BufReader::new(file);
+    let mut lines = VecDeque::new();
+    // Skip the first potential partial line if we seeked
+    let iter = if size > 1_000_000 {
+        Box::new(reader.lines().skip(1)) as Box<dyn Iterator<Item = _>>
+    } else {
+        Box::new(reader.lines()) as Box<dyn Iterator<Item = _>>
+    };
+
+    for line in iter {
+        if let Ok(l) = line {
+            lines.push_back(l);
+            if lines.len() > n {
+                lines.pop_front();
+            }
+        }
     }
     lines
 }
