@@ -1097,17 +1097,17 @@ impl SidebarExtension for CoderSidebar {
         self.last_inner_height = inner_height.max(1);
         self.last_inner_width = inner_width.max(1);
 
-        // 1. Drain data FIRST so rendering includes latest updates
-        let mut disconnected = false;
+        // 1. Drain data
         let mut updated = false;
         if let Some(rx) = &self.rx {
             while let Ok(chunk) = rx.try_recv() {
+                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[update_viewport] received chunk: {:?}", chunk));
                 self.streaming_response.push_str(&chunk);
                 updated = true;
             }
-            // Check for disconnection AFTER draining
             if self.rx.as_ref().map_or(false, |r| r.try_recv() == Err(std::sync::mpsc::TryRecvError::Disconnected)) {
-                disconnected = true;
+                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[update_viewport] stream disconnected");
+                self.commit_streaming_response();
                 updated = true;
             }
         }
@@ -1118,28 +1118,28 @@ impl SidebarExtension for CoderSidebar {
 
         // 2. Render once to determine geometry
         let lines = self.render_lines(inner.width);
-        let target_line = lines.len().saturating_sub(1);
-        let max_scroll = target_line.saturating_sub(inner_height.saturating_sub(CODER_SCROLL_OFFSET));
-        let is_at_bottom = self.scroll >= max_scroll;
+        let total = lines.len();
+        if total == 0 { return; }
 
-        if disconnected {
-            self.commit_streaming_response();
-            // Re-render once if data was committed to update self.scroll properly
-            let new_lines = self.render_lines(inner.width);
-            let new_target_line = new_lines.len().saturating_sub(1);
-            let new_max_scroll = new_target_line.saturating_sub(inner_height.saturating_sub(CODER_SCROLL_OFFSET));
-            if is_at_bottom {
-                self.scroll = new_max_scroll;
-            } else {
-                let dropped_lines = target_line.saturating_sub(new_target_line);
-                self.scroll = self.scroll.saturating_sub(dropped_lines).min(new_max_scroll);
-            }
-        } else if updated {
-            if is_at_bottom {
-                self.scroll = max_scroll;
-            }
+        let target_line = self.cursor_line.min(total.saturating_sub(1));
+        let max_scroll = total.saturating_sub(inner_height.saturating_sub(CODER_SCROLL_OFFSET));
+
+        // 3. Update scroll based on cursor intent
+        if self.cursor_line == usize::MAX {
+            // Stick to the very bottom
+            self.scroll = max_scroll;
         } else {
+            // Respect manual scroll/cursor position
+            if target_line < self.scroll {
+                self.scroll = target_line;
+            } else if target_line >= self.scroll + inner_height {
+                self.scroll = target_line.saturating_sub(inner_height - 1);
+            }
             self.scroll = self.scroll.min(max_scroll);
+        }
+        
+        if updated {
+            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[update_viewport] updated: {}, total lines: {}, current scroll: {}", updated, total, self.scroll));
         }
     }
 
