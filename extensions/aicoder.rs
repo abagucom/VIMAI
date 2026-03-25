@@ -1042,9 +1042,14 @@ impl SidebarExtension for CoderSidebar {
             if self.rx.is_some() && self.streaming_response.is_empty() {
                 let spinner = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
                 let frame = spinner[self.spinner_frame % spinner.len()];
+                let thinking_text = if self.options.get("thinking").and_then(|v| v.as_bool()).unwrap_or(true) {
+                    "AI is thinking..."
+                } else {
+                    "AI is processing..."
+                };
                 lines.push(Line::from(vec![
                     Span::styled(format!("{frame} "), Style::default().fg(Color::Yellow)),
-                    Span::styled("AI is thinking...", Style::default().fg(Color::DarkGray).add_modifier(Modifier::ITALIC)),
+                    Span::styled(thinking_text, Style::default().fg(Color::DarkGray).add_modifier(Modifier::ITALIC)),
                 ]));
             }
 
