@@ -1245,6 +1245,16 @@ impl SidebarExtension for CoderSidebar {
                 }
                 Vec::new()
             }
+            KeyCode::PageDown | KeyCode::Char('f') | KeyCode::Char('F') if code == KeyCode::PageDown || (modifiers.contains(KeyModifiers::CONTROL)) => {
+                let h = self.last_inner_height;
+                self.move_cursor_vertical(h as isize, h);
+                Vec::new()
+            }
+            KeyCode::PageUp | KeyCode::Char('b') | KeyCode::Char('B') if code == KeyCode::PageUp || (modifiers.contains(KeyModifiers::CONTROL)) => {
+                let h = self.last_inner_height;
+                self.move_cursor_vertical(-(h as isize), h);
+                Vec::new()
+            }
             KeyCode::Right => {
                 self.move_cursor_horizontal(1);
                 Vec::new()

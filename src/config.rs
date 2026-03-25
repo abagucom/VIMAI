@@ -52,6 +52,8 @@ pub struct ShortcutsConfig {
     pub help: ShortcutBindings,
     pub nav_up: ShortcutBindings,
     pub nav_down: ShortcutBindings,
+    pub nav_page_up: ShortcutBindings,
+    pub nav_page_down: ShortcutBindings,
     pub nav_open: ShortcutBindings,
     pub tree_up: ShortcutBindings,
     pub tree_down: ShortcutBindings,
@@ -158,6 +160,8 @@ impl ShortcutsConfig {
         expand(&mut self.help, &base);
         expand(&mut self.nav_up, &base);
         expand(&mut self.nav_down, &base);
+        expand(&mut self.nav_page_up, &base);
+        expand(&mut self.nav_page_down, &base);
         expand(&mut self.nav_open, &base);
         expand(&mut self.tree_up, &base);
         expand(&mut self.tree_down, &base);

@@ -389,6 +389,14 @@ impl SidebarHost {
             self.move_nav_selection(1);
             return self.activate_selected_view();
         }
+        if matches_shortcut_bindings(code, modifiers, &shortcuts.nav_page_up) {
+            self.move_nav_selection(-5);
+            return self.activate_selected_view();
+        }
+        if matches_shortcut_bindings(code, modifiers, &shortcuts.nav_page_down) {
+            self.move_nav_selection(5);
+            return self.activate_selected_view();
+        }
         if matches_shortcut_bindings(code, modifiers, &shortcuts.nav_open) {
             return self.activate_selected_view();
         }
@@ -584,6 +592,8 @@ fn parse_key_combo(combo: &str) -> (KeyCode, KeyModifiers) {
             "down" => code = KeyCode::Down,
             "left" => code = KeyCode::Left,
             "right" => code = KeyCode::Right,
+            "pagedown" => code = KeyCode::PageDown,
+            "pageup" => code = KeyCode::PageUp,
             _ if part.chars().count() == 1 => code = KeyCode::Char(part.chars().next().unwrap()),
             _ => {}
         }
