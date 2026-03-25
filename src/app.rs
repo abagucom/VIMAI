@@ -97,8 +97,8 @@ pub const DEFAULT_SHELL: &str = "/bin/bash";
 pub const DEFAULT_COLS: u16 = 120;
 pub const DEFAULT_ROWS: u16 = 40;
 pub const MAX_BUFFER_LINES: usize = 250;
-pub const MIN_PTY_COLS: u16 = 20;
-pub const MIN_PTY_ROWS: u16 = 5;
+pub const MIN_PTY_COLS: u16 = 1;
+pub const MIN_PTY_ROWS: u16 = 1;
 pub const COMMAND_NAME_LEN: usize = 4;
 pub const HELP_POPUP_WIDTH: u16 = 72;
 pub const HELP_POPUP_HEIGHT: u16 = 22;
@@ -564,19 +564,7 @@ impl App {
             // buffered, full-log view (p6). Then update any tail panes
             // to follow the selected id.
             for id in activate_views {
-                let mut has_tail = false;
-                for session in self.panes.values() {
-                    if session.last_command.contains("tail -n +1 -F temp/") {
-                        has_tail = true;
-                        break;
-                    }
-                }
-                if !has_tail {
-                    // Create a tail pane specifically for OUTPUT_PANE_ID.
-                    self.create_tail_pane_for(&id);
-                } else {
-                    self.update_tail_panes_for_selected(&id);
-                }
+                self.activate_extension_log_view(&id);
             }
             return false;
         }
@@ -709,18 +697,7 @@ impl App {
                                 self.apply_sidebar_effects(effects);
                             }
                             for id in activate_views {
-                                let mut has_tail = false;
-                                for session in self.panes.values() {
-                                    if session.last_command.contains("tail -n +1 -F temp/") {
-                                        has_tail = true;
-                                        break;
-                                    }
-                                }
-                                if !has_tail {
-                                    self.create_tail_pane_for(&id);
-                                } else {
-                                    self.update_tail_panes_for_selected(&id);
-                                }
+                                self.activate_extension_log_view(&id);
                             }
                         }
                     }
@@ -968,6 +945,28 @@ impl App {
         }
     }
 
+    fn activate_extension_log_view(&mut self, id: &str) {
+        let mut tail_pane_id = None;
+        for (pane_id, session) in &self.panes {
+            if session.last_command.contains("tail -n +1 -F temp/") || session.last_command.starts_with("buffer-log:") {
+                tail_pane_id = Some(*pane_id);
+                break;
+            }
+        }
+        if let Some(pane_id) = tail_pane_id {
+            self.update_tail_panes_for_selected(id);
+            self.state.focused = pane_id;
+        } else {
+            let new_id = self.allocate_pane_id();
+            if split_leaf(&mut self.layout, OUTPUT_PANE_ID, new_id, SplitDirection::Vertical) {
+                 if self.restart_pane_with_tail(new_id, id).is_ok() {
+                     self.state.focused = new_id;
+                 }
+            }
+        }
+        crate::layout::activate_tab(&mut self.layout, self.state.focused);
+    }
+
     fn update_tail_panes_for_selected(&mut self, id: &str) {
         // If p6 exists, restart it first so the pane is cleared and a
         // fresh tail process is begun.
@@ -1011,38 +1010,6 @@ impl App {
         }
         self.panes.insert(pane_id, session);
         Ok(())
-    }
-
-    fn create_tail_pane_for(&mut self, id: &str) {
-        // Create a new pane by splitting the dedicated OUTPUT_PANE_ID vertically
-        // and start it with a live tail of the specified extension log.
-        let new_pane_id = self.allocate_pane_id();
-        if !split_leaf(&mut self.layout, OUTPUT_PANE_ID, new_pane_id, SplitDirection::Vertical) {
-            self.status_message = io::Error::from(io::ErrorKind::NotFound).to_string();
-            return;
-        }
-        // Instead of launching a `tail` child, create an empty shell session
-        // and mark it as a buffered log pane that will be updated from
-        // extension stdout/stderr events.
-        match create_pane_session(new_pane_id, &self.shell, "", &self.cwd, self.output_tx.clone()) {
-            Ok(mut session) => {
-                session.last_command = format!("buffer-log:{}", id);
-                // preload existing log lines
-                let path = std::path::Path::new("temp").join(format!("{}.log", id));
-                if let Ok(content) = std::fs::read_to_string(&path) {
-                    session.lines = content.lines().map(|l| l.to_string()).collect();
-                    session.scroll = 0;
-                }
-                self.panes.insert(new_pane_id, session);
-                self.state.focused = new_pane_id;
-                crate::layout::activate_tab(&mut self.layout, self.state.focused);
-                self.status_message = String::new();
-                let _ = self.resize_pty_sessions();
-            }
-            Err(error) => {
-                self.status_message = error.to_string();
-            }
-        }
     }
 
     fn set_pane_error(&mut self, pane_id: PaneId, message: String) {
@@ -3080,8 +3047,6 @@ fn wrap_text_to_lines(text: &str, width: usize) -> Vec<String> {
         if current_len + w_len > width {
             if current_len > 0 {
                 lines.push(current_line);
-                current_line = String::new();
-                current_len = 0;
             }
             if w_len > width {
                 let mut chunk = String::new();

@@ -100,7 +100,6 @@ const CODER_ESCAPED_BACKSLASH: char = '\\';
 const CODER_MAX_TRANSCRIPT_LINES: usize = 240;
 const CODER_REQUEST_TIMEOUT_MS: u64 = 60000;
 const CODER_DEFAULT_PORT: u16 = 8787;
-const CODER_SCROLL_OFFSET: usize = 1;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct CoderEndpoint {

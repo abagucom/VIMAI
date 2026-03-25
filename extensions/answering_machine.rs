@@ -410,7 +410,13 @@ impl SidebarExtension for OutputSidebar {
                 }
                 Vec::new()
             }
-            KeyCode::Enter => Vec::new(),
+            KeyCode::Enter => {
+                if let Some(id) = self.selected_id() {
+                    vec![SidebarCommand::ActivateView(id.to_string())]
+                } else {
+                    Vec::new()
+                }
+            }
             _ => Vec::new(),
         }
     }
@@ -428,7 +434,11 @@ impl SidebarExtension for OutputSidebar {
             if idx < self.view_ids.len() {
                 self.selected = idx;
                 if let Some(id) = self.selected_id() {
-                    return vec![SidebarCommand::ClearError, SidebarCommand::SetStatus(format!("selected: {}", id))];
+                    return vec![
+                        SidebarCommand::ClearError,
+                        SidebarCommand::SetStatus(format!("selected: {}", id)),
+                        SidebarCommand::ActivateView(id.to_string()),
+                    ];
                 }
             }
         }
