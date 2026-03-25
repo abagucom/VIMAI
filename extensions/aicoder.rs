@@ -1002,22 +1002,20 @@ impl SidebarExtension for CoderSidebar {
                 let parsed = tui_markdown::from_str(&full_block_text);
                 
                 // If the parser returned no lines but the input was non-empty,
-                // we must fallback to basic line-by-line rendering to ensure content survives.
+                // we fall back to raw rendering for this block.
                 if parsed.lines.is_empty() && !full_block_text.is_empty() {
                     for (j, body) in block_lines.iter().enumerate() {
-                        let mut our_spans = Vec::new();
-                        if j == 0 {
-                            if let Some(p) = block_prefix {
-                                let color = if is_response { Color::Cyan } else { Color::Blue };
-                                our_spans.push(Span::styled(p.to_string(), Style::default().fg(color).add_modifier(Modifier::BOLD)));
-                            }
-                        } else if block_prefix.is_some() {
-                             our_spans.push(Span::from("          "));
+                        let mut line_to_wrap = String::new();
+                        // Mirror raw mode: only prefix requests, keep responses untouched
+                        if j == 0 && is_request {
+                            line_to_wrap.push_str(CODER_REQUEST_PREFIX);
+                        } else if is_request {
+                            line_to_wrap.push_str("          ");
                         }
-                        our_spans.push(Span::from(body.to_string()));
-                        let l = Line::from(our_spans);
-                        for wrapped in wrap_styled_line(l, wrap_width) {
-                            lines.push(wrapped);
+                        line_to_wrap.push_str(body);
+                        
+                        for wrapped in wrap_text_to_lines(&line_to_wrap, wrap_width) {
+                            lines.push(Line::from(wrapped));
                         }
                     }
                 } else {
