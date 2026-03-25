@@ -121,6 +121,8 @@ struct PersistedCoderState {
     draft: String,
     #[serde(default)]
     attachments: Vec<String>,
+    #[serde(default)]
+    options: serde_json::Map<String, Value>,
 }
 
 pub struct CoderSidebar {
@@ -143,9 +145,12 @@ pub struct CoderSidebar {
     streaming_response: String,
     provider_open: bool,
     model_open: bool,
+    options_open: bool,
     available_models: Vec<String>,
     markdown_parsed: bool,
     selected_model_idx: usize,
+    selected_option_idx: usize,
+    options: serde_json::Map<String, Value>,
     models_rx: Option<std::sync::mpsc::Receiver<Vec<String>>>,
     spinner_frame: usize,
     open_files: Vec<PathBuf>,
@@ -263,9 +268,21 @@ impl CoderSidebar {
             streaming_response: String::new(),
             provider_open: false,
             model_open: false,
+            options_open: false,
             available_models: Vec::new(),
             markdown_parsed: true,
             selected_model_idx: 0,
+            selected_option_idx: 0,
+            options: {
+                let mut m = serde_json::Map::new();
+                m.insert("num_ctx".to_string(), Value::Number(2048.into()));
+                m.insert("temperature".to_string(), Value::Number(serde_json::Number::from_f64(0.7).unwrap()));
+                m.insert("top_p".to_string(), Value::Number(serde_json::Number::from_f64(0.9).unwrap()));
+                m.insert("top_k".to_string(), Value::Number(40.into()));
+                m.insert("repeat_penalty".to_string(), Value::Number(serde_json::Number::from_f64(1.1).unwrap()));
+                m.insert("thinking".to_string(), Value::Bool(true));
+                m
+            },
             models_rx: Some(models_rx),
             spinner_frame: 0,
             open_files: Vec::new(),
@@ -633,10 +650,23 @@ impl CoderSidebar {
         if let Some(idx) = self.available_models.iter().position(|m| m == name) {
             self.selected_model_idx = idx;
         }
+        self.update_model_specific_options();
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[switch_model] switched to: {:?}", self.model));
         let msg = format!("{CODER_MODEL_SWITCHED_PREFIX}{name}");
         self.push_transcript(CODER_HELP_PREFIX, &format!("model switched to {name}"));
         vec![SidebarCommand::SetStatus(msg)]
+    }
+
+    fn update_model_specific_options(&mut self) {
+        let model_lc = self.model.to_lowercase();
+        // DeepSeek-R1, reasoning models, etc.
+        if model_lc.contains("deepseek") || model_lc.contains("r1") || model_lc.contains("reasoning") {
+            if !self.options.contains_key("thinking") {
+                self.options.insert("thinking".to_string(), Value::Bool(true));
+            }
+        } else {
+            self.options.remove("thinking");
+        }
     }
 
     fn list_models(&mut self) -> Vec<SidebarCommand> {
@@ -715,11 +745,12 @@ impl CoderSidebar {
         let endpoint = self.endpoint.clone();
         let model = self.model.clone();
         let body = request_body.to_string();
+        let options = self.options.clone();
         
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[send_remote_request] spawning thread for endpoint: {}, model: {}", endpoint.url(), model));
         std::thread::spawn(move || {
             crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[send_remote_request] stream thread started");
-            post_to_answering_machine_stream(&endpoint, &model, &body, tx);
+            post_to_answering_machine_stream(&endpoint, &model, &body, options, tx);
         });
         
         vec![SidebarCommand::ClearError]
@@ -1029,8 +1060,9 @@ impl SidebarExtension for CoderSidebar {
         footer_lines.push(CODER_EMPTY_LINE.to_string());
         let provider_label = if self.provider_open { "[-] Provider" } else { "[+] Provider" };
         let model_label = if self.model_open { "[-] Model" } else { "[+] Model" };
+        let options_label = if self.options_open { "[-] Options" } else { "[+] Options" };
         let view_label = if self.markdown_parsed { "View: [Parsed]" } else { "View: [Raw]" };
-        footer_lines.push(format!("{}: Ollama | {}: {} | {}", provider_label, model_label, self.model, view_label));
+        footer_lines.push(format!("{}: Ollama | {}: {} | {}: [Details] | {}", provider_label, model_label, self.model, options_label, view_label));
         if self.provider_open {
             footer_lines.push("  > Ollama".to_string());
         }
@@ -1041,6 +1073,16 @@ impl SidebarExtension for CoderSidebar {
                 for (i, m) in self.available_models.iter().enumerate() {
                     let prefix = if i == self.selected_model_idx { "  > " } else { "    " };
                     footer_lines.push(format!("{prefix}{m}"));
+                }
+            }
+        }
+        if self.options_open {
+            if self.options.is_empty() {
+                footer_lines.push("  (No options available)".to_string());
+            } else {
+                for (i, (k, v)) in self.options.iter().enumerate() {
+                    let prefix = if i == self.selected_option_idx { "  > " } else { "    " };
+                    footer_lines.push(format!("{prefix}{k}: {v}"));
                 }
             }
         }
@@ -1231,21 +1273,29 @@ impl SidebarExtension for CoderSidebar {
                     return self.submit_input();
                 }
 
-                if line_text.contains("Provider:") && line_text.contains("Model:") && (line_text.contains("View:") || line_text.contains("Markdown")) {
-                    // Check for the three sections split by pipe
+                if line_text.contains("Provider:") && line_text.contains("Model:") && line_text.contains("Options:") && (line_text.contains("View:") || line_text.contains("Markdown")) {
+                    // Check for the segments split by pipe
                     let parts: Vec<&str> = line_text.split('|').collect();
-                    if parts.len() >= 3 {
+                    if parts.len() >= 4 {
                         let provider_segment_end = parts[0].len();
                         let model_segment_end = provider_segment_end + 1 + parts[1].len();
+                        let options_segment_end = model_segment_end + 1 + parts[2].len();
 
                         if self.cursor_col < provider_segment_end {
                             self.provider_open = !self.provider_open;
-                            if self.provider_open { self.model_open = false; }
+                            if self.provider_open { self.model_open = false; self.options_open = false; }
                         } else if self.cursor_col < model_segment_end {
                             self.model_open = !self.model_open;
                             if self.model_open {
                                 self.provider_open = false;
+                                self.options_open = false;
                                 self.fetch_models_async();
+                            }
+                        } else if self.cursor_col < options_segment_end {
+                            self.options_open = !self.options_open;
+                            if self.options_open {
+                                self.provider_open = false;
+                                self.model_open = false;
                             }
                         } else {
                             self.markdown_parsed = !self.markdown_parsed;
@@ -1269,8 +1319,53 @@ impl SidebarExtension for CoderSidebar {
                     return Vec::new();
                 }
 
+                if line_text.contains("Options:") && !line_text.contains("Provider:") {
+                    self.options_open = !self.options_open;
+                    if self.options_open {
+                        self.provider_open = false;
+                        self.model_open = false;
+                    }
+                    return Vec::new();
+                }
+
                 if line_text.contains("View:") || line_text.contains("Markdown") {
                     self.markdown_parsed = !self.markdown_parsed;
+                    return Vec::new();
+                }
+
+                if self.options_open && !self.options.is_empty() {
+                    let mut keys: Vec<String> = self.options.keys().cloned().collect();
+                    keys.sort();
+                    if let Some(key) = keys.get(self.selected_option_idx) {
+                        if let Some(val) = self.options.get_mut(key) {
+                            match val {
+                                Value::Bool(b) => *val = Value::Bool(!*b),
+                                Value::Number(n) => {
+                                    if key == "temperature" || key == "top_p" || key == "repeat_penalty" {
+                                        let current = n.as_f64().unwrap_or(0.7);
+                                        let step = if key == "repeat_penalty" { 0.1 } else { 0.1 };
+                                        let mut next = current + step;
+                                        if key == "temperature" || key == "top_p" {
+                                            if next > 1.0 { next = 0.0; }
+                                        } else if key == "repeat_penalty" {
+                                            if next > 2.0 { next = 0.0; }
+                                        }
+                                        *val = Value::Number(serde_json::Number::from_f64((next * 10.0).round() / 10.0).unwrap());
+                                    } else if key == "num_ctx" || key == "top_k" {
+                                        let current = n.as_i64().unwrap_or(2048);
+                                        if key == "num_ctx" {
+                                            let next = if current >= 32768 { 512 } else { current * 2 };
+                                            *val = Value::Number(next.into());
+                                        } else if key == "top_k" {
+                                            let next = if current >= 100 { 0 } else { current + 10 };
+                                            *val = Value::Number(next.into());
+                                        }
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
                     return Vec::new();
                 }
 
@@ -1280,6 +1375,7 @@ impl SidebarExtension for CoderSidebar {
                     if let Some(idx) = self.available_models.iter().position(|m| m == candidate) {
                         self.selected_model_idx = idx;
                         self.model = self.available_models[idx].clone();
+                        self.update_model_specific_options();
                         self.model_open = false;
                         let msg = format!("{CODER_MODEL_SWITCHED_PREFIX}{}", self.model);
                         return vec![SidebarCommand::SetStatus(msg)];
@@ -1291,6 +1387,10 @@ impl SidebarExtension for CoderSidebar {
                         self.model = m.clone();
                     }
                     self.model_open = false;
+                    return Vec::new();
+                }
+                if self.options_open {
+                    self.options_open = false;
                     return Vec::new();
                 }
                 if self.provider_open {
@@ -1305,9 +1405,10 @@ impl SidebarExtension for CoderSidebar {
                     self.at_symbol_query.clear();
                     return Vec::new();
                 }
-                if self.model_open || self.provider_open {
+                if self.model_open || self.provider_open || self.options_open {
                     self.model_open = false;
                     self.provider_open = false;
+                    self.options_open = false;
                     return vec![SidebarCommand::ClearError, SidebarCommand::SetStatus(CODER_READY_STATUS.to_string())];
                 }
                 self.draft.clear();
@@ -1358,6 +1459,20 @@ impl SidebarExtension for CoderSidebar {
                             self.selected_model_idx = idx;
                         }
                     }
+
+                    // If in options picker, update selected_option_idx to follow cursor
+                    if self.options_open && !self.options.is_empty() {
+                        let lines = self.render_lines(self.last_inner_width as u16);
+                        let line_idx = self.cursor_line.min(lines.len().saturating_sub(1));
+                        let line_text = lines[line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
+                        let trimmed = line_text.trim();
+                        let candidate = trimmed.split(':').next().unwrap_or("").trim_start_matches(|c| c == ' ' || c == '>').trim();
+                        let mut keys: Vec<String> = self.options.keys().cloned().collect();
+                        keys.sort();
+                        if let Some(idx) = keys.iter().position(|k| k == candidate) {
+                            self.selected_option_idx = idx;
+                        }
+                    }
                 }
                 Vec::new()
             }
@@ -1383,6 +1498,20 @@ impl SidebarExtension for CoderSidebar {
                         let candidate = trimmed.trim_start_matches(|c| c == ' ' || c == '>').trim();
                         if let Some(idx) = self.available_models.iter().position(|m| m == candidate) {
                             self.selected_model_idx = idx;
+                        }
+                    }
+
+                    // If in options picker, update selected_option_idx to follow cursor
+                    if self.options_open && !self.options.is_empty() {
+                        let lines = self.render_lines(self.last_inner_width as u16);
+                        let line_idx = self.cursor_line.min(lines.len().saturating_sub(1));
+                        let line_text = lines[line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
+                        let trimmed = line_text.trim();
+                        let candidate = trimmed.split(':').next().unwrap_or("").trim_start_matches(|c| c == ' ' || c == '>').trim();
+                        let mut keys: Vec<String> = self.options.keys().cloned().collect();
+                        keys.sort();
+                        if let Some(idx) = keys.iter().position(|k| k == candidate) {
+                            self.selected_option_idx = idx;
                         }
                     }
                 }
@@ -1449,22 +1578,30 @@ impl SidebarExtension for CoderSidebar {
         }
         let line_text = lines[clicked_line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
 
-        // Handle the 3-way toggle line (Provider | Model | View)
-        if line_text.contains("Provider:") && line_text.contains("Model:") && (line_text.contains("View:") || line_text.contains("Markdown")) {
+        // Handle the 4-way toggle line (Provider | Model | Options | View)
+        if line_text.contains("Provider:") && line_text.contains("Model:") && line_text.contains("Options:") && (line_text.contains("View:") || line_text.contains("Markdown")) {
             let local_col = (column as usize).saturating_sub(inner.x as usize);
             let parts: Vec<&str> = line_text.split('|').collect();
-            if parts.len() >= 3 {
+            if parts.len() >= 4 {
                 let provider_segment_end = parts[0].len();
                 let model_segment_end = provider_segment_end + 1 + parts[1].len();
+                let options_segment_end = model_segment_end + 1 + parts[2].len();
 
                 if local_col < provider_segment_end {
                     self.provider_open = !self.provider_open;
-                    if self.provider_open { self.model_open = false; }
+                    if self.provider_open { self.model_open = false; self.options_open = false; }
                 } else if local_col < model_segment_end {
                     self.model_open = !self.model_open;
                     if self.model_open {
                         self.provider_open = false;
+                        self.options_open = false;
                         self.fetch_models_async();
+                    }
+                } else if local_col < options_segment_end {
+                    self.options_open = !self.options_open;
+                    if self.options_open {
+                        self.provider_open = false;
+                        self.model_open = false;
                     }
                 } else {
                     self.markdown_parsed = !self.markdown_parsed;
@@ -1489,6 +1626,15 @@ impl SidebarExtension for CoderSidebar {
             return Vec::new();
         }
 
+        if line_text.contains("Options:") && !line_text.contains("Provider:") {
+            self.options_open = !self.options_open;
+            if self.options_open {
+                self.provider_open = false;
+                self.model_open = false;
+            }
+            return Vec::new();
+        }
+
         if line_text.contains("View:") || line_text.contains("Markdown") {
             self.markdown_parsed = !self.markdown_parsed;
             return Vec::new();
@@ -1509,6 +1655,46 @@ impl SidebarExtension for CoderSidebar {
                 return vec![SidebarCommand::SetStatus(msg)];
             }
         }
+
+        // Options list items
+        let candidate_key = trimmed.split(':').next().unwrap_or("").trim_start_matches(|c| c == ' ' || c == '>').trim();
+        let mut keys: Vec<String> = self.options.keys().cloned().collect();
+        keys.sort();
+        if let Some(idx) = keys.iter().position(|k| k == candidate_key) {
+            if self.options_open {
+                self.selected_option_idx = idx;
+                let key = &keys[idx];
+                if let Some(val) = self.options.get_mut(key) {
+                    match val {
+                        Value::Bool(b) => *val = Value::Bool(!*b),
+                        Value::Number(n) => {
+                            if key == "temperature" || key == "top_p" || key == "repeat_penalty" {
+                                let current = n.as_f64().unwrap_or(0.7);
+                                let step = if key == "repeat_penalty" { 0.1 } else { 0.1 };
+                                let mut next = current + step;
+                                if key == "temperature" || key == "top_p" {
+                                    if next > 1.0 { next = 0.0; }
+                                } else if key == "repeat_penalty" {
+                                    if next > 2.0 { next = 0.0; }
+                                }
+                                *val = Value::Number(serde_json::Number::from_f64((next * 10.0).round() / 10.0).unwrap());
+                            } else if key == "num_ctx" || key == "top_k" {
+                                let current = n.as_i64().unwrap_or(2048);
+                                if key == "num_ctx" {
+                                    let next = if current >= 32768 { 512 } else { current * 2 };
+                                    *val = Value::Number(next.into());
+                                } else if key == "top_k" {
+                                    let next = if current >= 100 { 0 } else { current + 10 };
+                                    *val = Value::Number(next.into());
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                return Vec::new();
+            }
+        }
         Vec::new()
 
     }
@@ -1526,6 +1712,7 @@ impl SidebarExtension for CoderSidebar {
                 .iter()
                 .map(|path| self.display_path(path))
                 .collect(),
+            options: self.options.clone(),
         })
         .ok()
     }
@@ -1545,6 +1732,10 @@ impl SidebarExtension for CoderSidebar {
             return;
         };
         self.draft = persisted.draft;
+        if !persisted.options.is_empty() {
+            self.options = persisted.options;
+        }
+        self.update_model_specific_options();
         self.attachments = persisted
             .attachments
             .into_iter()
@@ -1574,15 +1765,18 @@ fn normalize_endpoint_path(path: &str) -> String {
     }
 }
 
-fn post_to_answering_machine_stream(endpoint: &CoderEndpoint, model: &str, body: &str, tx: std::sync::mpsc::Sender<String>) {
+fn post_to_answering_machine_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options: serde_json::Map<String, Value>, tx: std::sync::mpsc::Sender<String>) {
     let url = endpoint.url();
     let payload = if !model.is_empty() {
-        serde_json::json!({
+        let mut request_json = serde_json::json!({
             "model": model,
             "prompt": body,
             "stream": true
-        })
-        .to_string()
+        });
+        if let Some(obj) = request_json.as_object_mut() {
+            obj.insert("options".to_string(), Value::Object(options.clone()));
+        }
+        request_json.to_string()
     } else {
         body.to_string()
     };
@@ -1615,11 +1809,14 @@ fn post_to_answering_machine_stream(endpoint: &CoderEndpoint, model: &str, body:
                             .or_else(|| json.get("choices").and_then(|v| v.as_array()).and_then(|c| c.first()).and_then(|f| f.get("delta").or_else(|| f.get("message"))).and_then(|m| m.get("content")).and_then(|c| c.as_str()));
 
                         if let Some(t) = thinking_text {
-                            if !t.is_empty() && !in_thought_block {
-                                in_thought_block = true;
-                                output.push_str("<think>\n");
+                            let show_thinking = options.get("thinking").and_then(|v| v.as_bool()).unwrap_or(true);
+                            if show_thinking {
+                                if !t.is_empty() && !in_thought_block {
+                                    in_thought_block = true;
+                                    output.push_str("<think>\n");
+                                }
+                                output.push_str(t);
                             }
-                            output.push_str(t);
                         }
                         
                         if let Some(c) = content_text {
