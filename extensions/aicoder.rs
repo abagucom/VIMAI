@@ -839,6 +839,66 @@ impl CoderSidebar {
             self.at_symbol_selected_idx = self.at_symbol_results.len().saturating_sub(1);
         }
     }
+
+    fn render_block(
+        &self,
+        lines: &mut Vec<Line<'static>>,
+        block_lines: &[&str],
+        block_prefix: Option<&str>,
+        is_response: bool,
+        is_request: bool,
+        wrap_width: usize,
+    ) {
+        let full_block_text = block_lines.join("\n");
+        if self.markdown_parsed {
+            let parsed = tui_markdown::from_str(&full_block_text);
+            if parsed.lines.is_empty() && !full_block_text.is_empty() {
+                self.render_raw_block(lines, block_lines, is_request, wrap_width);
+            } else {
+                for (line_idx, line) in parsed.lines.into_iter().enumerate() {
+                    let mut our_spans = Vec::new();
+                    if line_idx == 0 {
+                        if let Some(p) = block_prefix {
+                            let color = if is_response { Color::Cyan } else { Color::Blue };
+                            our_spans.push(Span::styled(p.to_string(), Style::default().fg(color).add_modifier(Modifier::BOLD)));
+                        }
+                    } else if block_prefix.is_some() {
+                        our_spans.push(Span::from("          "));
+                    }
+                    for s in line.spans {
+                        our_spans.push(Span::from(s.content.to_string()));
+                    }
+                    let l = Line::from(our_spans);
+                    for wrapped in wrap_styled_line(l, wrap_width) {
+                        lines.push(wrapped);
+                    }
+                }
+            }
+        } else {
+            self.render_raw_block(lines, block_lines, is_request, wrap_width);
+        }
+    }
+
+    fn render_raw_block(
+        &self,
+        lines: &mut Vec<Line<'static>>,
+        block_lines: &[&str],
+        is_request: bool,
+        wrap_width: usize,
+    ) {
+        for (j, body) in block_lines.iter().enumerate() {
+            let mut line_to_wrap = String::new();
+            if j == 0 && is_request {
+                line_to_wrap.push_str(CODER_REQUEST_PREFIX);
+            } else if is_request {
+                line_to_wrap.push_str("          ");
+            }
+            line_to_wrap.push_str(body);
+            for wrapped in wrap_text_to_lines(&line_to_wrap, wrap_width) {
+                lines.push(Line::from(wrapped));
+            }
+        }
+    }
 }
 
 impl SidebarExtension for CoderSidebar {
@@ -875,31 +935,62 @@ impl SidebarExtension for CoderSidebar {
             }
         }
 
-        // Collect AI content lines (parsed when markdown_parsed is true)
-        let mut content_lines: Vec<String> = Vec::new();
-        if self.transcript.is_empty() && self.streaming_response.is_empty() {
-            content_lines.push(CODER_EMPTY_TRANSCRIPT.to_string());
-        } else {
-            for line in &self.transcript {
-                content_lines.push(line.clone());
+        let mut lines = Vec::new();
+        
+        // Render chrome
+        for raw in chrome_lines {
+            for wrapped in wrap_text_to_lines(&raw, wrap_width) {
+                lines.push(Line::from(wrapped));
             }
+        }
+        lines.push(Line::from(""));
+
+        // Render AI content or empty message
+        if self.transcript.is_empty() && self.streaming_response.is_empty() {
+            for wrapped in wrap_text_to_lines(CODER_EMPTY_TRANSCRIPT, wrap_width) {
+                lines.push(Line::from(wrapped));
+            }
+        } else {
+            // Render transcript blocks
+            let mut i = 0;
+            let transcript_len = self.transcript.len();
+            while i < transcript_len {
+                let is_response = self.transcript[i].starts_with(CODER_RESPONSE_PREFIX);
+                let is_request = self.transcript[i].starts_with(CODER_REQUEST_PREFIX);
+                let block_prefix = if is_response { Some(CODER_RESPONSE_PREFIX) } else if is_request { Some(CODER_REQUEST_PREFIX) } else { None };
+                
+                let mut block_lines = Vec::new();
+                loop {
+                    let current_raw = &self.transcript[i];
+                    let body = if let Some(p) = block_prefix {
+                        if current_raw.starts_with(p) { &current_raw[p.len()..] } else { current_raw.as_str() }
+                    } else {
+                        current_raw.as_str()
+                    };
+                    block_lines.push(body);
+                    i += 1;
+                    if i >= transcript_len { break; }
+                    if self.transcript[i].starts_with(CODER_RESPONSE_PREFIX) || self.transcript[i].starts_with(CODER_REQUEST_PREFIX) {
+                        break;
+                    }
+                }
+                self.render_block(&mut lines, &block_lines, block_prefix, is_response, is_request, wrap_width);
+            }
+
+            // Render spinner
             if self.rx.is_some() && self.streaming_response.is_empty() {
                 let spinner = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
                 let frame = spinner[self.spinner_frame % spinner.len()];
-                content_lines.push(format!("SPINNER_FRAME: {} AI is thinking...", frame));
+                lines.push(Line::from(vec![
+                    Span::styled(format!("{frame} "), Style::default().fg(Color::Yellow)),
+                    Span::styled("AI is thinking...", Style::default().fg(Color::DarkGray).add_modifier(Modifier::ITALIC)),
+                ]));
             }
+
+            // Render active streaming
             if !self.streaming_response.is_empty() {
-                let mut parts: Vec<&str> = self.streaming_response.split('\n').collect();
-                if self.streaming_response.ends_with('\n') {
-                    parts.pop();
-                }
-                for (i, part) in parts.iter().enumerate() {
-                    if i == 0 {
-                        content_lines.push(format!("{CODER_RESPONSE_PREFIX}{part}"));
-                    } else {
-                        content_lines.push(part.to_string());
-                    }
-                }
+                let block_lines: Vec<&str> = self.streaming_response.lines().collect();
+                self.render_block(&mut lines, &block_lines, Some(CODER_RESPONSE_PREFIX), true, false, wrap_width);
             }
         }
 
@@ -945,127 +1036,11 @@ impl SidebarExtension for CoderSidebar {
         };
         footer_lines.push(prompt_line);
 
-        let mut lines: Vec<Line<'static>> = Vec::new();
-
-        // Render chrome (no parsing)
-        for raw in chrome_lines {
-            for wrapped in wrap_text_to_lines(&raw, wrap_width) {
-                lines.push(Line::from(wrapped));
-            }
-        }
-
-        // Render empty line separator
-        lines.push(Line::from(""));
-
-        // Render content (grouped by message to allow multi-line markdown parsing)
-        let mut i = 0;
-        let content_lines_count = content_lines.len();
-
-        while i < content_lines_count {
-            let is_response = content_lines[i].starts_with(CODER_RESPONSE_PREFIX);
-            let is_request = content_lines[i].starts_with(CODER_REQUEST_PREFIX);
-            let is_spinner = content_lines[i].starts_with("SPINNER_FRAME: ");
-
-            if is_spinner {
-                let text = &content_lines[i]["SPINNER_FRAME: ".len()..];
-                lines.push(Line::from(vec![
-                    Span::styled(text[..1].to_string(), Style::default().fg(Color::Yellow)),
-                    Span::styled(text[1..].to_string(), Style::default().fg(Color::DarkGray).add_modifier(Modifier::ITALIC)),
-                ]));
-                i += 1;
-                continue;
-            }
-            
-            // Group consecutive lines of the same message block
-            let mut block_lines = Vec::new();
-            let block_prefix = if is_response { Some(CODER_RESPONSE_PREFIX) } else if is_request { Some(CODER_REQUEST_PREFIX) } else { None };
-            
-            loop {
-                let current_raw = &content_lines[i];
-                let body = if let Some(p) = block_prefix {
-                    if current_raw.starts_with(p) { &current_raw[p.len()..] } else { current_raw.as_str() }
-                } else {
-                    current_raw.as_str()
-                };
-                block_lines.push(body.to_string());
-                i += 1;
-                
-                if i >= content_lines_count { break; }
-                if content_lines[i].starts_with(CODER_RESPONSE_PREFIX) || content_lines[i].starts_with(CODER_REQUEST_PREFIX) {
-                    break;
-                }
-            }
-
-            let full_block_text = block_lines.join("\n");
-
-            if self.markdown_parsed {
-                let parsed = tui_markdown::from_str(&full_block_text);
-                
-                // If the parser returned no lines but the input was non-empty,
-                // we fall back to raw rendering for this block.
-                if parsed.lines.is_empty() && !full_block_text.is_empty() {
-                    for (j, body) in block_lines.iter().enumerate() {
-                        let mut line_to_wrap = String::new();
-                        // Mirror raw mode: only prefix requests, keep responses untouched
-                        if j == 0 && is_request {
-                            line_to_wrap.push_str(CODER_REQUEST_PREFIX);
-                        } else if is_request {
-                            line_to_wrap.push_str("          ");
-                        }
-                        line_to_wrap.push_str(body);
-                        
-                        for wrapped in wrap_text_to_lines(&line_to_wrap, wrap_width) {
-                            lines.push(Line::from(wrapped));
-                        }
-                    }
-                } else {
-                    for (line_idx, line) in parsed.lines.into_iter().enumerate() {
-                        let mut our_spans = Vec::new();
-                        if line_idx == 0 {
-                            if let Some(p) = block_prefix {
-                                let color = if is_response { Color::Cyan } else { Color::Blue };
-                                our_spans.push(Span::styled(p.to_string(), Style::default().fg(color).add_modifier(Modifier::BOLD)));
-                            }
-                        } else if block_prefix.is_some() {
-                            our_spans.push(Span::from("          "));
-                        }
-                        
-                        for s in line.spans {
-                            our_spans.push(Span::from(s.content.to_string()));
-                        }
-                        
-                        let l = Line::from(our_spans);
-                        for wrapped in wrap_styled_line(l, wrap_width) {
-                            lines.push(wrapped);
-                        }
-                    }
-                }
-            } else {
-                // Raw mode - satisfy "without even a single character of change" for responses
-                for (j, body) in block_lines.iter().enumerate() {
-                    let mut line_to_wrap = String::new();
-                    // We only add prefix for requests in raw mode, to keep responses untouched as requested
-                    if j == 0 && is_request {
-                        line_to_wrap.push_str(CODER_REQUEST_PREFIX);
-                    } else if is_request {
-                        line_to_wrap.push_str("          ");
-                    }
-                    line_to_wrap.push_str(body);
-                    
-                    for wrapped in wrap_text_to_lines(&line_to_wrap, wrap_width) {
-                        lines.push(Line::from(wrapped));
-                    }
-                }
-            }
-        }
-
-        // Render footer (no parsing)
         for raw in footer_lines {
             for wrapped in wrap_text_to_lines(&raw, wrap_width) {
                 lines.push(Line::from(wrapped));
             }
         }
-
         lines
     }
 
@@ -1090,55 +1065,50 @@ impl SidebarExtension for CoderSidebar {
         self.last_inner_height = inner_height.max(1);
         self.last_inner_width = inner_width.max(1);
 
-        let lines = self.render_lines(inner.width);
-        let old_target_line = lines.len().saturating_sub(1);
-        let old_max_scroll = old_target_line.saturating_sub(inner_height.saturating_sub(CODER_SCROLL_OFFSET));
-        let is_at_bottom = self.scroll >= old_max_scroll;
-
+        // 1. Drain data FIRST so rendering includes latest updates
         let mut disconnected = false;
         let mut updated = false;
         if let Some(rx) = &self.rx {
-            loop {
-                match rx.try_recv() {
-                    Ok(chunk) => {
-                        self.streaming_response.push_str(&chunk);
-                        updated = true;
-                    }
-                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
-                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                        disconnected = true;
-                        updated = true;
-                        break;
-                    }
-                }
+            while let Ok(chunk) = rx.try_recv() {
+                self.streaming_response.push_str(&chunk);
+                updated = true;
+            }
+            // Check for disconnection AFTER draining
+            if self.rx.as_ref().map_or(false, |r| r.try_recv() == Err(std::sync::mpsc::TryRecvError::Disconnected)) {
+                disconnected = true;
+                updated = true;
             }
         }
         
         if self.rx.is_some() && self.streaming_response.is_empty() {
             self.spinner_frame = self.spinner_frame.wrapping_add(1);
         }
-        
-        let current_scroll = self.scroll;
+
+        // 2. Render once to determine geometry
+        let lines = self.render_lines(inner.width);
+        let target_line = lines.len().saturating_sub(1);
+        let max_scroll = target_line.saturating_sub(inner_height.saturating_sub(CODER_SCROLL_OFFSET));
+        let is_at_bottom = self.scroll >= max_scroll;
 
         if disconnected {
-            let pre_commit_target_line = self.render_lines(inner.width).len().saturating_sub(1);
             self.commit_streaming_response();
-            if !is_at_bottom {
-                let new_lines = self.render_lines(inner.width);
-                let new_target_line = new_lines.len().saturating_sub(1);
-                let dropped_lines = pre_commit_target_line.saturating_sub(new_target_line);
-                self.scroll = current_scroll.saturating_sub(dropped_lines);
+            // Re-render once if data was committed to update self.scroll properly
+            let new_lines = self.render_lines(inner.width);
+            let new_target_line = new_lines.len().saturating_sub(1);
+            let new_max_scroll = new_target_line.saturating_sub(inner_height.saturating_sub(CODER_SCROLL_OFFSET));
+            if is_at_bottom {
+                self.scroll = new_max_scroll;
+            } else {
+                let dropped_lines = target_line.saturating_sub(new_target_line);
+                self.scroll = self.scroll.saturating_sub(dropped_lines).min(new_max_scroll);
             }
         } else if updated {
             if is_at_bottom {
-                self.scroll = usize::MAX;
+                self.scroll = max_scroll;
             }
+        } else {
+            self.scroll = self.scroll.min(max_scroll);
         }
-
-        let current_lines = self.render_lines(inner.width);
-        let target_line = current_lines.len().saturating_sub(1);
-        let max_scroll = target_line.saturating_sub(inner_height.saturating_sub(CODER_SCROLL_OFFSET));
-        self.scroll = self.scroll.min(max_scroll);
     }
 
     fn cursor_position(&self, inner: Rect) -> Option<Position> {
