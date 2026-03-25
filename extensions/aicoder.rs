@@ -801,10 +801,9 @@ impl CoderSidebar {
         if total == 0 {
             return;
         }
-
-        let start_line = self.cursor_line.min(total.saturating_sub(1));
+        let start_line = self.cursor_line.min(total.saturating_sub(3));
         let new_line = (start_line as isize).saturating_add(delta);
-        self.cursor_line = (new_line.max(0) as usize).min(total.saturating_sub(1));
+        self.cursor_line = (new_line.max(0) as usize).min(total.saturating_sub(3));
 
         // Adjust scroll to keep cursor visible.
         if self.cursor_line < self.scroll {
@@ -1122,7 +1121,7 @@ impl SidebarExtension for CoderSidebar {
         let total = lines.len();
         if total == 0 { return; }
 
-        let target_line = self.cursor_line.min(total.saturating_sub(1));
+        let target_line = self.cursor_line.min(total.saturating_sub(3));
         let max_scroll = total.saturating_sub(inner_height);
 
         // 3. Update scroll based on cursor intent
@@ -1155,7 +1154,7 @@ impl SidebarExtension for CoderSidebar {
         }
         let inner_height = inner.height as usize;
 
-        let line_idx = self.cursor_line.min(total.saturating_sub(1));
+        let line_idx = self.cursor_line.min(total.saturating_sub(3));
         let line_text = lines[line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
 
         // For the prompt line, don't allow the cursor to go into the "aicoder> " prefix.

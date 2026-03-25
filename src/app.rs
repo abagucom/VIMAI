@@ -449,6 +449,7 @@ impl App {
                              }
                              all_rows.push(Line::from(""));
                              all_rows.push(Line::from(""));
+                             all_rows.push(Line::from(""));
                              session.log_cache = Some((width, all_rows));
                          }
                     }
@@ -1535,7 +1536,7 @@ impl App {
             for l in session.lines.iter() {
                 total_rows += wrap_text_to_lines(l, inner.width as usize).len();
             }
-            total_rows += 2; // Match the +2 padding in render
+            total_rows += 3; // Match the +3 padding in render
             
             let height = inner.height as usize;
             let visible = height.max(1);
@@ -1549,7 +1550,7 @@ impl App {
                 total_rows.saturating_sub(visible).saturating_sub(scroll)
             };
             
-            let last_line_idx = total_rows.saturating_sub(1);
+            let last_line_idx = total_rows.saturating_sub(3);
             let row_offset = (last_line_idx as i64) - (start_idx as i64);
             let visible_row = row_offset.clamp(0, (visible as i64) - 1) as u16;
             return Some(Position::new(inner.x, inner.y + visible_row));
