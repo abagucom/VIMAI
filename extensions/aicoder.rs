@@ -1066,7 +1066,7 @@ impl SidebarExtension for CoderSidebar {
         let provider_label = if self.provider_open { "[-] Provider" } else { "[+] Provider" };
         let model_label = if self.model_open { "[-] Model" } else { "[+] Model" };
         let options_label = if self.options_open { "[-] Options" } else { "[+] Options" };
-        let view_label = if self.markdown_parsed { "View: [Parsed]" } else { "View: [Raw]" };
+        let view_label = if self.markdown_parsed { "[-] View: [Parsed]" } else { "[+] View: [Raw]" };
         footer_lines.push(format!("{}: Ollama | {}: {} | {}: [Details] | {}", provider_label, model_label, self.model, options_label, view_label));
         if self.provider_open {
             footer_lines.push("  > Ollama".to_string());
@@ -1278,64 +1278,37 @@ impl SidebarExtension for CoderSidebar {
                     return self.submit_input();
                 }
 
-                if line_text.contains("Provider:") && line_text.contains("Model:") && line_text.contains("Options:") && (line_text.contains("View:") || line_text.contains("Markdown")) {
-                    // Check for the segments split by pipe
-                    let parts: Vec<&str> = line_text.split('|').collect();
-                    if parts.len() >= 4 {
-                        let provider_segment_end = parts[0].len();
-                        let model_segment_end = provider_segment_end + 1 + parts[1].len();
-                        let options_segment_end = model_segment_end + 1 + parts[2].len();
-
-                        if self.cursor_col < provider_segment_end {
-                            self.provider_open = !self.provider_open;
-                            if self.provider_open { self.model_open = false; self.options_open = false; }
-                        } else if self.cursor_col < model_segment_end {
-                            self.model_open = !self.model_open;
-                            if self.model_open {
-                                self.provider_open = false;
-                                self.options_open = false;
-                                self.fetch_models_async();
+                if line_text.contains("Provider:") || line_text.contains("Model:") || line_text.contains("Options:") || line_text.contains("View:") || line_text.contains("Markdown") {
+                    let mut current_pos = 0;
+                    for part in line_text.split('|') {
+                        let part_len = part.len();
+                        if self.cursor_col >= current_pos && self.cursor_col < current_pos + part_len {
+                            if part.contains("Provider:") {
+                                self.provider_open = !self.provider_open;
+                                if self.provider_open { self.model_open = false; self.options_open = false; }
+                                return Vec::new();
+                            } else if part.contains("Model:") {
+                                self.model_open = !self.model_open;
+                                if self.model_open {
+                                    self.provider_open = false;
+                                    self.options_open = false;
+                                    self.fetch_models_async();
+                                }
+                                return Vec::new();
+                            } else if part.contains("Options:") {
+                                self.options_open = !self.options_open;
+                                if self.options_open {
+                                    self.provider_open = false;
+                                    self.model_open = false;
+                                }
+                                return Vec::new();
+                            } else if part.contains("View:") || part.contains("Markdown") {
+                                self.markdown_parsed = !self.markdown_parsed;
+                                return Vec::new();
                             }
-                        } else if self.cursor_col < options_segment_end {
-                            self.options_open = !self.options_open;
-                            if self.options_open {
-                                self.provider_open = false;
-                                self.model_open = false;
-                            }
-                        } else {
-                            self.markdown_parsed = !self.markdown_parsed;
                         }
-                        return Vec::new();
+                        current_pos += part_len + 1; // +1 for the |
                     }
-                }
-
-                if line_text.contains("Provider:") && !line_text.contains("Model:") {
-                    self.provider_open = !self.provider_open;
-                    if self.provider_open { self.model_open = false; }
-                    return Vec::new();
-                }
-
-                if line_text.contains("Model:") && !line_text.contains("Provider:") {
-                    self.model_open = !self.model_open;
-                    if self.model_open {
-                        self.provider_open = false;
-                        self.fetch_models_async();
-                    }
-                    return Vec::new();
-                }
-
-                if line_text.contains("Options:") && !line_text.contains("Provider:") {
-                    self.options_open = !self.options_open;
-                    if self.options_open {
-                        self.provider_open = false;
-                        self.model_open = false;
-                    }
-                    return Vec::new();
-                }
-
-                if line_text.contains("View:") || line_text.contains("Markdown") {
-                    self.markdown_parsed = !self.markdown_parsed;
-                    return Vec::new();
                 }
 
                 if self.options_open && !self.options.is_empty() {
@@ -1584,65 +1557,38 @@ impl SidebarExtension for CoderSidebar {
         let line_text = lines[clicked_line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
 
         // Handle the 4-way toggle line (Provider | Model | Options | View)
-        if line_text.contains("Provider:") && line_text.contains("Model:") && line_text.contains("Options:") && (line_text.contains("View:") || line_text.contains("Markdown")) {
+        if line_text.contains("Provider:") || line_text.contains("Model:") || line_text.contains("Options:") || line_text.contains("View:") || line_text.contains("Markdown") {
             let local_col = (column as usize).saturating_sub(inner.x as usize);
-            let parts: Vec<&str> = line_text.split('|').collect();
-            if parts.len() >= 4 {
-                let provider_segment_end = parts[0].len();
-                let model_segment_end = provider_segment_end + 1 + parts[1].len();
-                let options_segment_end = model_segment_end + 1 + parts[2].len();
-
-                if local_col < provider_segment_end {
-                    self.provider_open = !self.provider_open;
-                    if self.provider_open { self.model_open = false; self.options_open = false; }
-                } else if local_col < model_segment_end {
-                    self.model_open = !self.model_open;
-                    if self.model_open {
-                        self.provider_open = false;
-                        self.options_open = false;
-                        self.fetch_models_async();
+            let mut current_pos = 0;
+            for part in line_text.split('|') {
+                let part_len = part.len();
+                if local_col >= current_pos && local_col < current_pos + part_len {
+                    if part.contains("Provider:") {
+                        self.provider_open = !self.provider_open;
+                        if self.provider_open { self.model_open = false; self.options_open = false; }
+                        return Vec::new();
+                    } else if part.contains("Model:") {
+                        self.model_open = !self.model_open;
+                        if self.model_open {
+                            self.provider_open = false;
+                            self.options_open = false;
+                            self.fetch_models_async();
+                        }
+                        return Vec::new();
+                    } else if part.contains("Options:") {
+                        self.options_open = !self.options_open;
+                        if self.options_open {
+                            self.provider_open = false;
+                            self.model_open = false;
+                        }
+                        return Vec::new();
+                    } else if part.contains("View:") || part.contains("Markdown") {
+                        self.markdown_parsed = !self.markdown_parsed;
+                        return Vec::new();
                     }
-                } else if local_col < options_segment_end {
-                    self.options_open = !self.options_open;
-                    if self.options_open {
-                        self.provider_open = false;
-                        self.model_open = false;
-                    }
-                } else {
-                    self.markdown_parsed = !self.markdown_parsed;
                 }
-                return Vec::new();
+                current_pos += part_len + 1; // +1 for the |
             }
-        }
-
-
-        if line_text.contains("Provider:") && !line_text.contains("Model:") {
-            self.provider_open = !self.provider_open;
-            if self.provider_open { self.model_open = false; }
-            return Vec::new();
-        }
-
-        if line_text.contains("Model:") && !line_text.contains("Provider:") {
-            self.model_open = !self.model_open;
-            if self.model_open {
-                self.provider_open = false;
-                self.fetch_models_async();
-            }
-            return Vec::new();
-        }
-
-        if line_text.contains("Options:") && !line_text.contains("Provider:") {
-            self.options_open = !self.options_open;
-            if self.options_open {
-                self.provider_open = false;
-                self.model_open = false;
-            }
-            return Vec::new();
-        }
-
-        if line_text.contains("View:") || line_text.contains("Markdown") {
-            self.markdown_parsed = !self.markdown_parsed;
-            return Vec::new();
         }
 
 
