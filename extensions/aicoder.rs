@@ -1293,7 +1293,7 @@ impl SidebarExtension for CoderSidebar {
                 if line_text.contains("Provider:") || line_text.contains("Model:") || line_text.contains("Options:") || line_text.contains("View:") || line_text.contains("Markdown") {
                     let mut current_pos = 0;
                     for part in line_text.split('|') {
-                        let part_len = part.len();
+                        let part_len = part.chars().count();
                         if self.cursor_col >= current_pos && self.cursor_col < current_pos + part_len {
                             if part.contains("Provider:") {
                                 self.provider_open = !self.provider_open;
@@ -1316,6 +1316,16 @@ impl SidebarExtension for CoderSidebar {
                                 return Vec::new();
                             } else if part.contains("View:") || part.contains("Markdown") {
                                 self.markdown_parsed = !self.markdown_parsed;
+                                // After toggle, ensure cursor is clamped to new line text
+                                let new_lines = self.render_lines(self.last_inner_width as u16);
+                                let new_line_text = new_lines[line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
+                                let mut max_col = new_lines[line_idx].width();
+                                if (new_line_text.contains("[Parsed]") || new_line_text.contains("[Raw]")) && new_line_text.contains("View:") {
+                                    if let Some(pos) = new_line_text.rfind(']') {
+                                        max_col = new_line_text[..pos].chars().count();
+                                    }
+                                }
+                                self.cursor_col = self.cursor_col.min(max_col);
                                 return Vec::new();
                             }
                         }
