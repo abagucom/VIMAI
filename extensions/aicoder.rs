@@ -30,7 +30,6 @@ const CODER_READ_COMMAND: &str = "/read ";
 const CODER_FETCH_COMMAND: &str = "/fetch ";
 const CODER_RUN_COMMAND: &str = "/run ";
 const CODER_HELP_COMMAND: &str = "/help";
-const CODER_COMMAND_SEPARATOR: &str = " :: ";
 const CODER_EMPTY_LINE: &str = "";
 const CODER_EMPTY_TRANSCRIPT: &str = "Send text or use /read, /fetch, /run";
 const CODER_ATTACHMENT_HEADER: &str = "attachments:";
@@ -51,36 +50,24 @@ const CODER_TOOL_EXIT_STATUS_HEADER: &str = "exit_status:";
 const CODER_TOOL_STDOUT_HEADER: &str = "stdout:";
 const CODER_TOOL_STDERR_HEADER: &str = "stderr:";
 const CODER_TOOL_CONTENT_HEADER: &str = "content:";
-const CODER_TOOL_FIND_HEADER: &str = "find:";
-const CODER_TOOL_REPLACE_HEADER: &str = "replace:";
 const CODER_ATTACHED_STATUS_PREFIX: &str = "aicoder: attached ";
-const CODER_DETACHED_STATUS_PREFIX: &str = "aicoder: detached ";
-const CODER_DETACHED_ALL_STATUS: &str = "aicoder: detached all files";
-const CODER_CREATED_STATUS_PREFIX: &str = "aicoder: created ";
-const CODER_MODIFIED_STATUS_PREFIX: &str = "aicoder: modified ";
 const CODER_READ_STATUS_PREFIX: &str = "aicoder: read ";
 const CODER_FETCH_STATUS_PREFIX: &str = "aicoder: fetched ";
 const CODER_RUN_STATUS_PREFIX: &str = "aicoder: command finished: ";
 const CODER_READY_STATUS: &str = "aicoder: ready";
-const CODER_MODIFY_NOT_FOUND: &str = "modify text must match exactly once";
 const CODER_UNKNOWN_COMMAND_ERROR: &str = "aicoder: unknown command";
-const CODER_EMPTY_PATH_ERROR: &str = "aicoder: path is required";
 const CODER_PARENT_DIR_ERROR: &str = "aicoder: parent directory traversal is not allowed";
 const CODER_OUTSIDE_WORKSPACE_ERROR: &str = "aicoder: path must stay inside the workspace";
 const CODER_RUN_USAGE_ERROR: &str = "aicoder: usage /run command";
 const CODER_READ_USAGE_ERROR: &str = "aicoder: usage /read path";
 const CODER_FETCH_USAGE_ERROR: &str = "aicoder: usage /fetch url";
 const CODER_ATTACH_ERROR: &str = "aicoder: failed to attach path";
-const CODER_DETACH_ERROR: &str = "aicoder: failed to detach path";
 const CODER_HELP_STATUS: &str = "aicoder: @ attach/browse | /read path | /fetch url | /run cmd";
 const CODER_CONTENT_TYPE: &str = "text/plain; charset=utf-8";
 const CODER_DEFAULT_SHELL: &str = "/bin/bash";
 const CODER_NEWLINE: &str = "\n";
 const CODER_FILE_SECTION_PREFIX: &str = "--- ";
 const CODER_FILE_SECTION_SUFFIX: &str = " ---";
-const CODER_ESCAPED_NEWLINE: char = 'n';
-const CODER_ESCAPED_TAB: char = 't';
-const CODER_ESCAPED_BACKSLASH: char = '\\';
 const CODER_MAX_TRANSCRIPT_LINES: usize = 240;
 const CODER_REQUEST_TIMEOUT_MS: u64 = 60000;
 const CODER_DEFAULT_PORT: u16 = 8787;
@@ -411,33 +398,6 @@ impl CoderSidebar {
             "{CODER_ATTACHED_STATUS_PREFIX}{}",
             self.display_path(&path)
         ))]
-    }
-
-    fn detach_file(&mut self, argument: &str) -> Vec<SidebarCommand> {
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[detach_file] argument: {:?}", argument));
-        let trimmed = argument.trim();
-        if trimmed.is_empty() {
-            return vec![SidebarCommand::SetError(CODER_DETACH_ERROR.to_string())];
-        }
-        let path = match self.resolve_workspace_path(trimmed, CODER_DETACH_ERROR) {
-            Ok(path) => path,
-            Err(error) => {
-                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[detach_file] error resolving path: {}", error));
-                return vec![SidebarCommand::SetError(error.to_string())];
-            }
-        };
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[detach_file] removing: {:?}", path));
-        self.attachments.retain(|candidate| candidate != &path);
-        vec![SidebarCommand::SetStatus(format!(
-            "{CODER_DETACHED_STATUS_PREFIX}{}",
-            self.display_path(&path)
-        ))]
-    }
-
-    fn detach_all_files(&mut self) -> Vec<SidebarCommand> {
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[detach_all_files] clearing all attachments");
-        self.attachments.clear();
-        vec![SidebarCommand::SetStatus(CODER_DETACHED_ALL_STATUS.to_string())]
     }
 
     fn read_file_request(&mut self, argument: &str) -> Vec<SidebarCommand> {
@@ -1881,52 +1841,6 @@ fn map_ureq_error(error: ureq::Error) -> io::Error {
     }
 }
 
-
-fn decode_escaped_text(value: &str) -> String {
-    let mut output = String::new();
-    let mut escaping = false;
-    for character in value.chars() {
-        if escaping {
-            match character {
-                CODER_ESCAPED_NEWLINE => output.push('\n'),
-                CODER_ESCAPED_TAB => output.push('\t'),
-                CODER_ESCAPED_BACKSLASH => output.push('\\'),
-                _ => {
-                    output.push('\\');
-                    output.push(character);
-                }
-            }
-            escaping = false;
-        } else if character == '\\' {
-            escaping = true;
-        } else {
-            output.push(character);
-        }
-    }
-    if escaping {
-        output.push('\\');
-    }
-    output
-}
-
-fn write_file_with_parents(path: &Path, content: &str) -> io::Result<()> {
-    let Some(parent) = path.parent() else {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, CODER_EMPTY_PATH_ERROR));
-    };
-    fs::create_dir_all(parent)?;
-    fs::write(path, content)
-}
-
-fn replace_exactly_once(original: &str, find_text: &str, replace_text: &str) -> io::Result<String> {
-    if find_text.is_empty() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "find text cannot be empty"));
-    }
-    let matches = original.match_indices(find_text).collect::<Vec<(usize, &str)>>();
-    if matches.len() != 1 {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, CODER_MODIFY_NOT_FOUND));
-    }
-    Ok(original.replacen(find_text, replace_text, 1))
-}
 
 fn is_plain_text_input(modifiers: KeyModifiers) -> bool {
     modifiers.is_empty() || modifiers == KeyModifiers::SHIFT
