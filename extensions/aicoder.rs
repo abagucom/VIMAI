@@ -1208,6 +1208,7 @@ impl SidebarExtension for CoderSidebar {
                             if let Some(path) = selected.path {
                                 let path_str = self.display_path(&path);
                                 commands.extend(self.attach_file(&path_str));
+                                self.draft.push_str(&selected.display_name);
                             }
                             self.at_symbol_open = false;
                             self.at_symbol_query.clear();
@@ -1478,7 +1479,30 @@ impl SidebarExtension for CoderSidebar {
                 if self.at_symbol_open {
                     if character == ' ' {
                         self.at_symbol_open = false;
+                        let mut commands = Vec::new();
+                        if !self.at_symbol_query.is_empty() {
+                            let top_entry = self.at_symbol_results.first().cloned();
+                            if let Some(entry) = top_entry {
+                                if !entry.is_dir && entry.display_name != "All open files" && entry.path.is_some() {
+                                    if let Some(path) = &entry.path {
+                                        let path_str = self.display_path(path);
+                                        commands.extend(self.attach_file(&path_str));
+                                        self.draft.push_str(&entry.display_name);
+                                    }
+                                } else {
+                                    self.draft.push('@');
+                                    self.draft.push_str(&self.at_symbol_query);
+                                }
+                            } else {
+                                self.draft.push('@');
+                                self.draft.push_str(&self.at_symbol_query);
+                            }
+                        } else {
+                            self.draft.push('@');
+                        }
                         self.draft.push(character);
+                        self.at_symbol_query.clear();
+                        return commands;
                     } else {
                         self.at_symbol_query.push(character);
                         self.update_at_symbol_results();
@@ -1535,6 +1559,7 @@ impl SidebarExtension for CoderSidebar {
 
         // Handle File Attachment (@) list items
         if self.at_symbol_open {
+            let mut clicked_entry = None;
             for (idx, entry) in self.at_symbol_results.iter().enumerate() {
                 let indent = "  ".repeat(entry.depth);
                 let full_expected = if entry.display_name == "All open files" && entry.path.is_none() {
@@ -1549,35 +1574,41 @@ impl SidebarExtension for CoderSidebar {
                 };
 
                 if line_text.contains(&full_expected) {
-                    self.at_symbol_selected_idx = idx;
-                    if entry.is_dir {
-                        if let Some(path) = &entry.path {
-                            if self.at_symbol_expanded.contains(path) {
-                                self.at_symbol_expanded.remove(path);
-                            } else {
-                                self.at_symbol_expanded.insert(path.clone());
-                            }
-                            self.update_at_symbol_results();
+                    clicked_entry = Some((idx, entry.clone()));
+                    break;
+                }
+            }
+
+            if let Some((idx, entry)) = clicked_entry {
+                self.at_symbol_selected_idx = idx;
+                if entry.is_dir {
+                    if let Some(path) = &entry.path {
+                        if self.at_symbol_expanded.contains(path) {
+                            self.at_symbol_expanded.remove(path);
+                        } else {
+                            self.at_symbol_expanded.insert(path.clone());
                         }
-                    } else {
-                        let mut commands = Vec::new();
-                        if entry.display_name == "All open files" && entry.path.is_none() {
-                            let open_paths: Vec<String> = self.open_files.iter().map(|f| self.display_path(f)).collect();
-                            for path_str in open_paths {
-                                commands.extend(self.attach_file(&path_str));
-                            }
-                        } else if let Some(path) = &entry.path {
-                            let path_str = self.display_path(path);
+                        self.update_at_symbol_results();
+                    }
+                } else {
+                    let mut commands = Vec::new();
+                    if entry.display_name == "All open files" && entry.path.is_none() {
+                        let open_paths: Vec<String> = self.open_files.iter().map(|f| self.display_path(f)).collect();
+                        for path_str in open_paths {
                             commands.extend(self.attach_file(&path_str));
                         }
-                        self.at_symbol_open = false;
-                        self.at_symbol_query.clear();
-                        self.cursor_line = usize::MAX;
-                        self.cursor_col = CODER_PROMPT_PREFIX.len() + self.draft.chars().count();
-                        return commands;
+                    } else if let Some(path) = &entry.path {
+                        let path_str = self.display_path(path);
+                        commands.extend(self.attach_file(&path_str));
+                        self.draft.push_str(&entry.display_name);
                     }
-                    return Vec::new();
+                    self.at_symbol_open = false;
+                    self.at_symbol_query.clear();
+                    self.cursor_line = usize::MAX;
+                    self.cursor_col = CODER_PROMPT_PREFIX.len() + self.draft.chars().count();
+                    return commands;
                 }
+                return Vec::new();
             }
         }
 
