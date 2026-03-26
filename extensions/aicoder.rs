@@ -810,7 +810,7 @@ impl CoderSidebar {
         if self.markdown_parsed {
             let parsed = tui_markdown::from_str(&full_block_text);
             if parsed.lines.is_empty() && !full_block_text.is_empty() {
-                self.render_raw_block(lines, block_lines, is_request, wrap_width);
+                self.render_raw_block(lines, block_lines, block_prefix, is_request, wrap_width);
             } else {
                 for (line_idx, line) in parsed.lines.into_iter().enumerate() {
                     let mut our_spans = Vec::new();
@@ -832,7 +832,7 @@ impl CoderSidebar {
                 }
             }
         } else {
-            self.render_raw_block(lines, block_lines, is_request, wrap_width);
+            self.render_raw_block(lines, block_lines, block_prefix, is_request, wrap_width);
         }
     }
 
@@ -840,15 +840,22 @@ impl CoderSidebar {
         &self,
         lines: &mut Vec<Line<'static>>,
         block_lines: &[&str],
+        block_prefix: Option<&str>,
         is_request: bool,
         wrap_width: usize,
     ) {
         for (j, body) in block_lines.iter().enumerate() {
             let mut line_to_wrap = String::new();
-            if j == 0 && is_request {
-                line_to_wrap.push_str(CODER_REQUEST_PREFIX);
-            } else if is_request {
-                line_to_wrap.push_str("          ");
+            if j == 0 {
+                if is_request {
+                    line_to_wrap.push_str(CODER_REQUEST_PREFIX);
+                } else if let Some(p) = block_prefix {
+                    line_to_wrap.push_str(p);
+                }
+            } else {
+                if is_request || block_prefix.is_some() {
+                    line_to_wrap.push_str("          ");
+                }
             }
             line_to_wrap.push_str(body);
             for wrapped in wrap_text_to_lines(&line_to_wrap, wrap_width) {
@@ -1052,17 +1059,26 @@ impl SidebarExtension for CoderSidebar {
 
         // 1. Drain data
         let mut updated = false;
+        let mut disconnected = false;
         if let Some(rx) = &self.rx {
             while let Ok(chunk) = rx.try_recv() {
                 crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[update_viewport] received chunk: {:?}", chunk));
                 self.streaming_response.push_str(&chunk);
                 updated = true;
             }
-            if self.rx.as_ref().map_or(false, |r| r.try_recv() == Err(std::sync::mpsc::TryRecvError::Disconnected)) {
-                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[update_viewport] stream disconnected");
-                self.commit_streaming_response();
-                updated = true;
+            // Use try_recv once more to check for disconnection
+            match rx.try_recv() {
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[update_viewport] stream disconnected");
+                    disconnected = true;
+                    updated = true;
+                }
+                _ => {}
             }
+        }
+        
+        if disconnected {
+            self.commit_streaming_response();
         }
         
         if self.rx.is_some() && self.streaming_response.is_empty() {
@@ -1779,6 +1795,8 @@ fn post_to_answering_machine_stream(endpoint: &CoderEndpoint, model: &str, body:
             let reader = std::io::BufReader::new(response.into_reader());
             use std::io::BufRead;
             let mut in_thought_block = false;
+            let show_thinking = options.get("thinking").and_then(|v| v.as_bool()).unwrap_or(true);
+            
             for line_result in reader.lines() {
                 let Ok(line) = line_result else { break; };
                 crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_answering_machine_stream] received raw line: {:?}", line));
@@ -1789,19 +1807,22 @@ fn post_to_answering_machine_stream(endpoint: &CoderEndpoint, model: &str, body:
                         
                         let thinking_text = json.get("thinking").and_then(|v| v.as_str())
                             .or_else(|| json.get("message").and_then(|m| m.get("thinking")).and_then(|t| t.as_str()))
-                            .or_else(|| json.get("choices").and_then(|v| v.as_array()).and_then(|c| c.first()).and_then(|f| f.get("delta").or_else(|| f.get("message"))).and_then(|m| m.get("reasoning_content")).and_then(|r| r.as_str()));
+                            .or_else(|| json.get("choices").and_then(|v| v.as_array()).and_then(|c| c.first()).and_then(|f| f.get("delta").or_else(|| f.get("message"))).and_then(|m| m.get("reasoning_content")).and_then(|r| r.as_str()))
+                            .or_else(|| json.get("reasoning_content").and_then(|v| v.as_str())); // Add another common field
                             
                         let content_text = json.get("response").and_then(|v| v.as_str())
                             .or_else(|| json.get("message").and_then(|m| m.get("content")).and_then(|c| c.as_str()))
-                            .or_else(|| json.get("choices").and_then(|v| v.as_array()).and_then(|c| c.first()).and_then(|f| f.get("delta").or_else(|| f.get("message"))).and_then(|m| m.get("content")).and_then(|c| c.as_str()));
+                            .or_else(|| json.get("choices").and_then(|v| v.as_array()).and_then(|c| c.first()).and_then(|f| f.get("delta").or_else(|| f.get("message"))).and_then(|m| m.get("content")).and_then(|c| c.as_str()))
+                            .or_else(|| json.get("content").and_then(|v| v.as_str())); // Standard Ollama/OpenAI
 
                         if let Some(t) = thinking_text {
-                            let show_thinking = options.get("thinking").and_then(|v| v.as_bool()).unwrap_or(true);
-                            if show_thinking {
-                                if !t.is_empty() && !in_thought_block {
-                                    in_thought_block = true;
+                            if !t.is_empty() && !in_thought_block {
+                                in_thought_block = true;
+                                if show_thinking {
                                     output.push_str("<think>\n");
                                 }
+                            }
+                            if show_thinking {
                                 output.push_str(t);
                             }
                         }
@@ -1809,7 +1830,9 @@ fn post_to_answering_machine_stream(endpoint: &CoderEndpoint, model: &str, body:
                         if let Some(c) = content_text {
                             if !c.is_empty() && in_thought_block {
                                 in_thought_block = false;
-                                output.push_str("\n</think>\n");
+                                if show_thinking {
+                                    output.push_str("\n</think>\n");
+                                }
                             }
                             output.push_str(c);
                         }
@@ -1831,7 +1854,7 @@ fn post_to_answering_machine_stream(endpoint: &CoderEndpoint, model: &str, body:
                     if tx.send(format!("{}\n", line)).is_err() { break; }
                 }
             }
-            if in_thought_block {
+            if in_thought_block && show_thinking {
                 let _ = tx.send("\n</think>\n".to_string());
             }
         }
