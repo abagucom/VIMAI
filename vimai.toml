@@ -29,6 +29,11 @@ tree_create_dir_prefix = ["n"]
 tree_create_dir = ["d"]
 tree_create_file = ["f"]
 file_search_popup = ["${base_shortcut}+e"]
+log_clear = ["gg d G", "d G", ": % d"]
+log_top = ["g g"]
+log_bottom = ["G"]
+aicoder_attach = ["@"]
+aicoder_refresh = ["ctrl+r"]
 
 [state]
 load_state_file = false

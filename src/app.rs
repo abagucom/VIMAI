@@ -665,13 +665,13 @@ impl App {
                 }
                 KeyCode::Char(c) => {
                     session.input_buffer.push(c);
-                    if session.input_buffer == "gg" {
+                    if self.config.shortcuts.log_top.iter().any(|b| b.replace(" ", "") == session.input_buffer) {
                         session.scroll = 1000000; // Scroll to top
                         session.input_buffer.clear();
-                    } else if session.input_buffer == "G" {
+                    } else if self.config.shortcuts.log_bottom.iter().any(|b| b.replace(" ", "") == session.input_buffer) {
                         session.scroll = 0; // Scroll to bottom
                         session.input_buffer.clear();
-                    } else if session.input_buffer == "ggdG" || session.input_buffer == "dG" || session.input_buffer == ":%d" {
+                    } else if self.config.shortcuts.log_clear.iter().any(|b| b.replace(" ", "") == session.input_buffer) {
                         self.clear_pane_logs(self.state.focused);
                         session.input_buffer.clear();
                     } else if session.input_buffer.len() > 10 {
@@ -2111,7 +2111,7 @@ fn command_preview(command: &str) -> String {
     first.chars().take(COMMAND_NAME_LEN).collect::<String>()
 }
 
-fn parse_key_combo(combo: &str) -> (KeyCode, KeyModifiers) {
+pub fn parse_key_combo(combo: &str) -> (KeyCode, KeyModifiers) {
     let mut modifiers = KeyModifiers::empty();
     let mut code = KeyCode::Null;
 
@@ -2147,7 +2147,7 @@ fn parse_shortcut_sequence(binding: &str) -> Vec<&str> {
         .collect()
 }
 
-fn matches_key_combo(code: KeyCode, modifiers: KeyModifiers, combo: &str) -> bool {
+pub fn matches_key_combo(code: KeyCode, modifiers: KeyModifiers, combo: &str) -> bool {
     let mut actual_mods = modifiers;
     if let KeyCode::Char(c) = code {
         // Terminals often consume the Shift key when producing uppercase letters or shift-punctuation.

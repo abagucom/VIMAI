@@ -81,6 +81,11 @@ pub struct ShortcutsConfig {
     pub tree_create_dir: ShortcutBindings,
     pub tree_create_file: ShortcutBindings,
     pub file_search_popup: ShortcutBindings,
+    pub log_clear: ShortcutBindings,
+    pub log_top: ShortcutBindings,
+    pub log_bottom: ShortcutBindings,
+    pub aicoder_attach: ShortcutBindings,
+    pub aicoder_refresh: ShortcutBindings,
 }
 
 #[derive(Debug, Serialize, Clone, Default, Eq, PartialEq)]
@@ -189,6 +194,11 @@ impl ShortcutsConfig {
         expand(&mut self.tree_create_dir, &base);
         expand(&mut self.tree_create_file, &base);
         expand(&mut self.file_search_popup, &base);
+        expand(&mut self.log_clear, &base);
+        expand(&mut self.log_top, &base);
+        expand(&mut self.log_bottom, &base);
+        expand(&mut self.aicoder_attach, &base);
+        expand(&mut self.aicoder_refresh, &base);
     }
 }
 
