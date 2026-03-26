@@ -729,8 +729,10 @@ impl App {
                     if mouse.row == rect.y {
                         if let Some(session) = self.panes.get(&self.state.focused) {
                             if session.last_command.starts_with("buffer-log:") {
-                                // [Clear (ggdG)] button is at area.x + 2 to area.x + 18
-                                if mouse.column >= rect.x + 2 && mouse.column <= rect.x + 18 {
+                                let clear_hint = self.config.shortcuts.log_clear.0.first().map(|s| s.replace(" ", "")).unwrap_or_else(|| "ggdG".to_string());
+                                let hint_width = clear_hint.len() as u16 + 3; // " (" + hint + ")"
+                                let button_width = 8 + hint_width; // " [Clear" + hint_width + "]"
+                                if mouse.column >= rect.x + 2 && mouse.column <= rect.x + 2 + button_width {
                                     self.clear_pane_logs(self.state.focused);
                                     return false;
                                 }
@@ -1501,7 +1503,8 @@ impl App {
 
         let mut title_spans = vec![];
         if session.last_command.starts_with("buffer-log:") {
-            title_spans.push(Span::styled(" [Clear (ggdG)] ", Style::default().fg(Color::Yellow).bg(Color::DarkGray)));
+            let clear_hint = self.config.shortcuts.log_clear.0.first().map(|s| s.replace(" ", "")).unwrap_or_else(|| "ggdG".to_string());
+            title_spans.push(Span::styled(format!(" [Clear ({})] ", clear_hint), Style::default().fg(Color::Yellow).bg(Color::DarkGray)));
             title_spans.push(Span::raw(" "));
         }
         title_spans.push(Span::raw(format!("{} | cmd:{}", pane_title.trim_end(), pane_command)));

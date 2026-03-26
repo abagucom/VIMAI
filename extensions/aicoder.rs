@@ -14,6 +14,7 @@ use serde_json::Value;
 
 use super::{SidebarCommand, SidebarExtension};
 use crate::config::ShortcutsConfig;
+use crate::app::matches_key_combo;
 use tui_markdown;
 
 pub const CODER_SIDEBAR_EXTENSION_ID: &str = "aicoder";
@@ -1364,12 +1365,20 @@ impl SidebarExtension for CoderSidebar {
                 self.scroll = usize::MAX;
                 Vec::new()
             }
-            KeyCode::Char('r') | KeyCode::Char('R') if modifiers.contains(KeyModifiers::CONTROL) && self.model_open => {
+            KeyCode::Char(character) if _shortcuts.aicoder_attach.iter().any(|b| matches_key_combo(code, modifiers, b)) && !self.at_symbol_open => {
+                 self.at_symbol_open = true;
+                 self.at_symbol_query.clear();
+                 self.at_symbol_selected_idx = 0;
+                 self.at_symbol_scroll = 0;
+                 self.update_at_symbol_results();
+                 Vec::new()
+            }
+            _ if _shortcuts.aicoder_refresh.iter().any(|b| matches_key_combo(code, modifiers, b)) && self.model_open => {
                 // Refresh model list while picker is open
                 self.fetch_models_async();
                 Vec::new()
             }
-            KeyCode::Down | KeyCode::Char('j') if self.at_symbol_open || code == KeyCode::Down || modifiers.contains(KeyModifiers::CONTROL) || self.draft.is_empty() => {
+            _ if _shortcuts.nav_down.iter().any(|b| matches_key_combo(code, modifiers, b)) && (self.at_symbol_open || modifiers.contains(KeyModifiers::CONTROL) || self.draft.is_empty()) => {
                 if self.at_symbol_open {
                     if self.at_symbol_selected_idx + 1 < self.at_symbol_results.len() {
                         self.at_symbol_selected_idx += 1;
@@ -1410,7 +1419,7 @@ impl SidebarExtension for CoderSidebar {
                 }
                 Vec::new()
             }
-            KeyCode::Up | KeyCode::Char('k') if self.at_symbol_open || code == KeyCode::Up || modifiers.contains(KeyModifiers::CONTROL) || self.draft.is_empty() => {
+            _ if _shortcuts.nav_up.iter().any(|b| matches_key_combo(code, modifiers, b)) && (self.at_symbol_open || modifiers.contains(KeyModifiers::CONTROL) || self.draft.is_empty()) => {
                 if self.at_symbol_open {
                     if self.at_symbol_selected_idx > 0 {
                         self.at_symbol_selected_idx -= 1;
@@ -1451,12 +1460,12 @@ impl SidebarExtension for CoderSidebar {
                 }
                 Vec::new()
             }
-            KeyCode::PageDown | KeyCode::Char('f') | KeyCode::Char('F') if code == KeyCode::PageDown || (modifiers.contains(KeyModifiers::CONTROL)) => {
+            _ if _shortcuts.nav_page_down.iter().any(|b| matches_key_combo(code, modifiers, b)) && (modifiers.contains(KeyModifiers::CONTROL) || code == KeyCode::PageDown) => {
                 let h = self.last_inner_height;
                 self.move_cursor_vertical(h as isize, h);
                 Vec::new()
             }
-            KeyCode::PageUp | KeyCode::Char('b') | KeyCode::Char('B') if code == KeyCode::PageUp || (modifiers.contains(KeyModifiers::CONTROL)) => {
+            _ if _shortcuts.nav_page_up.iter().any(|b| matches_key_combo(code, modifiers, b)) && (modifiers.contains(KeyModifiers::CONTROL) || code == KeyCode::PageUp) => {
                 let h = self.last_inner_height;
                 self.move_cursor_vertical(-(h as isize), h);
                 Vec::new()
@@ -1501,12 +1510,6 @@ impl SidebarExtension for CoderSidebar {
                         self.at_symbol_query.push(character);
                         self.update_at_symbol_results();
                     }
-                } else if character == '@' {
-                    self.at_symbol_open = true;
-                    self.at_symbol_query.clear();
-                    self.at_symbol_selected_idx = 0;
-                    self.at_symbol_scroll = 0;
-                    self.update_at_symbol_results();
                 } else {
                     self.draft.push(character);
                 }
