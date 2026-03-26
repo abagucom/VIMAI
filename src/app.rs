@@ -618,70 +618,89 @@ impl App {
         let Some(bytes) = key_to_pty_bytes(code, modifiers) else {
             return false;
         };
+
+        let mut should_clear = false;
+        let mut handled_in_log_mode = false;
+
+        if let Some(session) = self.panes.get_mut(&self.state.focused) {
+            // 1. Check for buffered log pane shortcuts
+            if session.last_command.starts_with("buffer-log:") {
+                match code {
+                    KeyCode::Up => {
+                        session.scroll = session.scroll.saturating_add(1);
+                        return true;
+                    }
+                    KeyCode::Down => {
+                        if session.scroll > 0 {
+                            session.scroll = session.scroll.saturating_sub(1);
+                        }
+                        return true;
+                    }
+                    KeyCode::Char('k') => {
+                        session.scroll = session.scroll.saturating_add(1);
+                        return true;
+                    }
+                    KeyCode::Char('j') => {
+                        if session.scroll > 0 {
+                            session.scroll = session.scroll.saturating_sub(1);
+                        }
+                        return true;
+                    }
+                    KeyCode::PageUp => {
+                        session.scroll = session.scroll.saturating_add(20);
+                        return true;
+                    }
+                    KeyCode::PageDown => {
+                        if session.scroll > 20 {
+                            session.scroll = session.scroll.saturating_sub(20);
+                        } else {
+                            session.scroll = 0;
+                        }
+                        return true;
+                    }
+                    KeyCode::Char('l') if modifiers.contains(KeyModifiers::CONTROL) => {
+                        should_clear = true;
+                        handled_in_log_mode = true;
+                    }
+                    KeyCode::Char(c) => {
+                        session.input_buffer.push(c);
+                        if self.config.shortcuts.log_top.iter().any(|b| b.replace(" ", "") == session.input_buffer) {
+                            session.scroll = 1000000; // Scroll to top
+                            session.input_buffer.clear();
+                        } else if self.config.shortcuts.log_bottom.iter().any(|b| b.replace(" ", "") == session.input_buffer) {
+                            session.scroll = 0; // Scroll to bottom
+                            session.input_buffer.clear();
+                        } else if self.config.shortcuts.log_clear.iter().any(|b| b.replace(" ", "") == session.input_buffer) {
+                            should_clear = true;
+                            session.input_buffer.clear();
+                        } else if session.input_buffer.len() > 10 {
+                            session.input_buffer.clear();
+                        }
+                        handled_in_log_mode = true;
+                    }
+                    _ => {}
+                }
+                
+                if handled_in_log_mode {
+                    // fall through if should_clear, else return true
+                    if !should_clear {
+                        return true;
+                    }
+                } else {
+                    return true;
+                }
+            }
+        }
+
+        if should_clear {
+            self.clear_pane_logs(self.state.focused);
+            return true;
+        }
+
+        // 2. Normal Pane Handling
         let Some(session) = self.panes.get_mut(&self.state.focused) else {
             return false;
         };
-
-        // If this pane is a buffered log pane, handle simple scrolling
-        // keys locally (Up/Down arrows, j/k, PageUp/PageDown) instead of 
-        // forwarding them to the pty.
-        if session.last_command.starts_with("buffer-log:") {
-            match code {
-                KeyCode::Up => {
-                    session.scroll = session.scroll.saturating_add(1);
-                    return true;
-                }
-                KeyCode::Down => {
-                    if session.scroll > 0 {
-                        session.scroll = session.scroll.saturating_sub(1);
-                    }
-                    return true;
-                }
-                KeyCode::Char('k') => {
-                    session.scroll = session.scroll.saturating_add(1);
-                    return true;
-                }
-                KeyCode::Char('j') => {
-                    if session.scroll > 0 {
-                        session.scroll = session.scroll.saturating_sub(1);
-                    }
-                    return true;
-                }
-                KeyCode::PageUp => {
-                    session.scroll = session.scroll.saturating_add(20);
-                    return true;
-                }
-                KeyCode::PageDown => {
-                    if session.scroll > 20 {
-                        session.scroll = session.scroll.saturating_sub(20);
-                    } else {
-                        session.scroll = 0;
-                    }
-                    return true;
-                }
-                KeyCode::Char('l') if modifiers.contains(KeyModifiers::CONTROL) => {
-                    self.clear_pane_logs(self.state.focused);
-                    return true;
-                }
-                KeyCode::Char(c) => {
-                    session.input_buffer.push(c);
-                    if self.config.shortcuts.log_top.iter().any(|b| b.replace(" ", "") == session.input_buffer) {
-                        session.scroll = 1000000; // Scroll to top
-                        session.input_buffer.clear();
-                    } else if self.config.shortcuts.log_bottom.iter().any(|b| b.replace(" ", "") == session.input_buffer) {
-                        session.scroll = 0; // Scroll to bottom
-                        session.input_buffer.clear();
-                    } else if self.config.shortcuts.log_clear.iter().any(|b| b.replace(" ", "") == session.input_buffer) {
-                        self.clear_pane_logs(self.state.focused);
-                        session.input_buffer.clear();
-                    } else if session.input_buffer.len() > 10 {
-                        session.input_buffer.clear();
-                    }
-                    return true;
-                }
-                _ => {}
-            }
-        }
 
         // Window 6 Tab 1 (Pane 6) is read-only.
         if self.state.focused == 6 {
@@ -709,11 +728,11 @@ impl App {
         };
 
         if session.writer.write_all(&bytes).is_err() {
-            self.status_message = io::Error::from(io::ErrorKind::BrokenPipe).to_string();
+            self.status_message = format!("Write error: {}", io::Error::from(io::ErrorKind::BrokenPipe));
             return false;
         }
         if session.writer.flush().is_err() {
-            self.status_message = io::Error::from(io::ErrorKind::BrokenPipe).to_string();
+            self.status_message = format!("Flush error: {}", io::Error::from(io::ErrorKind::BrokenPipe));
             return false;
         }
         true
