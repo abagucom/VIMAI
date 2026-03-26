@@ -23,6 +23,8 @@ pub struct AicoderConfig {
     pub default_thinking: bool,
     #[serde(default = "default_token_count_val")]
     pub token_count: String,
+    #[serde(default = "default_no_of_parallel_requests_val")]
+    pub no_of_parallel_requests: usize,
 }
 
 fn default_thinking_val() -> bool {
@@ -31,6 +33,10 @@ fn default_thinking_val() -> bool {
 
 fn default_token_count_val() -> String {
     "2048".to_string()
+}
+
+fn default_no_of_parallel_requests_val() -> usize {
+    1
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
