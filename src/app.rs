@@ -659,6 +659,26 @@ impl App {
                     }
                     return true;
                 }
+                KeyCode::Char('l') if modifiers.contains(KeyModifiers::CONTROL) => {
+                    self.clear_pane_logs(self.state.focused);
+                    return true;
+                }
+                KeyCode::Char(c) => {
+                    session.input_buffer.push(c);
+                    if session.input_buffer == "gg" {
+                        session.scroll = 1000000; // Scroll to top
+                        session.input_buffer.clear();
+                    } else if session.input_buffer == "G" {
+                        session.scroll = 0; // Scroll to bottom
+                        session.input_buffer.clear();
+                    } else if session.input_buffer == "ggdG" || session.input_buffer == "dG" || session.input_buffer == ":%d" {
+                        self.clear_pane_logs(self.state.focused);
+                        session.input_buffer.clear();
+                    } else if session.input_buffer.len() > 10 {
+                        session.input_buffer.clear();
+                    }
+                    return true;
+                }
                 _ => {}
             }
         }
@@ -703,6 +723,22 @@ impl App {
         match mouse.kind {
             MouseEventKind::Down(MouseButton::Left) => {
                 self.focus_pane_at_position(mouse.column, mouse.row);
+                
+                // Check if [Clear] button was clicked in the title bar of a log pane
+                if let Some(rect) = self.pane_rect(self.state.focused) {
+                    if mouse.row == rect.y {
+                        if let Some(session) = self.panes.get(&self.state.focused) {
+                            if session.last_command.starts_with("buffer-log:") {
+                                // [Clear (ggdG)] button is at area.x + 2 to area.x + 18
+                                if mouse.column >= rect.x + 2 && mouse.column <= rect.x + 18 {
+                                    self.clear_pane_logs(self.state.focused);
+                                    return false;
+                                }
+                            }
+                        }
+                    }
+                }
+
                 self.drag_split_index = self.find_split_boundary_index(mouse.column, mouse.row);
                 if self.drag_split_index.is_none() {
                     if self.is_nav_panel_mode(self.state.focused) {
@@ -1074,6 +1110,27 @@ impl App {
         self.pane_error = None;
     }
 
+    fn clear_pane_logs(&mut self, pane_id: PaneId) {
+        if let Some(session) = self.panes.get_mut(&pane_id) {
+            if session.last_command.starts_with("buffer-log:") {
+                let extension_id = session.last_command.trim_start_matches("buffer-log:");
+                let path = std::path::Path::new("temp").join(format!("{}.log", extension_id));
+                let _ = std::fs::write(&path, ""); // Truncate the log file
+                session.lines.clear();
+                session.log_cache = None;
+                session.scroll = 0;
+                self.status_message = format!("Cleared logs for {}", extension_id);
+            }
+        }
+    }
+
+    fn pane_rect(&self, pane_id: PaneId) -> Option<Rect> {
+        let content = content_area(self.last_area);
+        let mut rects = Vec::new();
+        compute_layout_rects(&self.layout, content, &mut rects);
+        rects.into_iter().find(|(id, _)| *id == pane_id).map(|(_, r)| r)
+    }
+
     fn reset_layout(&mut self) -> Result<()> {
         let mut old_panes = std::mem::take(&mut self.panes);
         for session in old_panes.values_mut() {
@@ -1441,10 +1498,16 @@ impl App {
         } else {
             session.last_command.clone()
         };
-        let pane_title = format!("{} | cmd:{}", pane_title.trim_end(), pane_command);
+
+        let mut title_spans = vec![];
+        if session.last_command.starts_with("buffer-log:") {
+            title_spans.push(Span::styled(" [Clear (ggdG)] ", Style::default().fg(Color::Yellow).bg(Color::DarkGray)));
+            title_spans.push(Span::raw(" "));
+        }
+        title_spans.push(Span::raw(format!("{} | cmd:{}", pane_title.trim_end(), pane_command)));
 
         let block = Block::default()
-            .title(pane_title)
+            .title(Line::from(title_spans))
             .borders(Borders::ALL)
             .border_style(border_style);
         let inner = block.inner(area);
