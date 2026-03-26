@@ -855,8 +855,15 @@ impl CoderSidebar {
             0
         };
 
+        let mut max_col = lines[idx].width();
+        if (line_text.contains("[Parsed]") || line_text.contains("[Raw]")) && line_text.contains("View:") {
+            if let Some(pos) = line_text.rfind(']') {
+                max_col = line_text[..pos].chars().count();
+            }
+        }
+
         let new_col = (self.cursor_col as isize).saturating_add(delta);
-        self.cursor_col = (new_col.max(min_col as isize) as usize).min(lines[idx].width());
+        self.cursor_col = (new_col.max(min_col as isize) as usize).min(max_col);
     }
 
     pub fn set_open_files(&mut self, files: Vec<PathBuf>) {
@@ -1212,8 +1219,13 @@ impl SidebarExtension for CoderSidebar {
         };
 
         // Clamp cursor_col to the width of the current line and the prefix.
-        let line_width = lines[line_idx].width();
-        let col = self.cursor_col.clamp(min_col, line_width);
+        let mut max_col = lines[line_idx].width();
+        if (line_text.contains("[Parsed]") || line_text.contains("[Raw]")) && line_text.contains("View:") {
+            if let Some(pos) = line_text.rfind(']') {
+                max_col = line_text[..pos].chars().count();
+            }
+        }
+        let col = self.cursor_col.clamp(min_col, max_col);
 
         // Clamp scroll so cursor_line is always visible.
         let scroll = if line_idx < self.scroll {
@@ -1558,13 +1570,28 @@ impl SidebarExtension for CoderSidebar {
             return Vec::new();
         }
         let line_text = lines[clicked_line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
+        // Update cursor position on click
+        self.cursor_line = clicked_line_idx;
+        let mut local_col = (column as usize).saturating_sub(inner.x as usize);
+        let min_col = if line_text.starts_with(CODER_PROMPT_PREFIX) {
+            CODER_PROMPT_PREFIX.len()
+        } else {
+            0
+        };
+        let mut max_col = lines[clicked_line_idx].width();
+        if (line_text.contains("[Parsed]") || line_text.contains("[Raw]")) && line_text.contains("View:") {
+            if let Some(pos) = line_text.rfind(']') {
+                max_col = line_text[..pos].chars().count();
+            }
+        }
+        local_col = local_col.clamp(min_col, max_col);
+        self.cursor_col = local_col;
 
         // Handle the 4-way toggle line (Provider | Model | Options | View)
         if line_text.contains("Provider:") || line_text.contains("Model:") || line_text.contains("Options:") || line_text.contains("View:") || line_text.contains("Markdown") {
-            let local_col = (column as usize).saturating_sub(inner.x as usize);
             let mut current_pos = 0;
             for part in line_text.split('|') {
-                let part_len = part.len();
+                let part_len = part.chars().count();
                 if local_col >= current_pos && local_col < current_pos + part_len {
                     if part.contains("Provider:") {
                         self.provider_open = !self.provider_open;
