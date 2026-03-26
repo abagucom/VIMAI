@@ -1,6 +1,6 @@
 use std::{
     any::Any,
-    collections::VecDeque,
+    collections::{BTreeSet, VecDeque},
     fs, io,
     path::{Path, PathBuf},
     process::Command,
@@ -125,6 +125,14 @@ struct PersistedCoderState {
     options: serde_json::Map<String, Value>,
 }
 
+#[derive(Clone, Debug)]
+struct AtSymbolEntry {
+    path: Option<PathBuf>, // None for "All open files"
+    is_dir: bool,
+    display_name: String,
+    depth: usize,
+}
+
 pub struct CoderSidebar {
     cwd: PathBuf,
     endpoint: CoderEndpoint,
@@ -156,9 +164,10 @@ pub struct CoderSidebar {
     open_files: Vec<PathBuf>,
     at_symbol_open: bool,
     at_symbol_query: String,
-    at_symbol_results: Vec<String>,
+    at_symbol_results: Vec<AtSymbolEntry>,
     at_symbol_selected_idx: usize,
     at_symbol_scroll: usize,
+    at_symbol_expanded: BTreeSet<PathBuf>,
 }
 
 pub(crate) fn create_extension(
@@ -291,6 +300,7 @@ impl CoderSidebar {
             at_symbol_results: Vec::new(),
             at_symbol_selected_idx: 0,
             at_symbol_scroll: 0,
+            at_symbol_expanded: BTreeSet::new(),
         };
         sidebar.restore_state(cwd, persisted);
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "initialized");
@@ -872,39 +882,94 @@ impl CoderSidebar {
 
     fn update_at_symbol_results(&mut self) {
         let mut results = Vec::new();
-        results.push("All open files".to_string());
-        
-        let query_lc = self.at_symbol_query.to_lowercase();
-        
-        // Add open files that match
-        for f in &self.open_files {
-            let path_str = self.display_path(f);
-            if path_str.to_lowercase().contains(&query_lc) {
-                if !results.contains(&path_str) {
-                    results.push(path_str);
-                }
-            }
-        }
+        let query_lc = self.at_symbol_query.trim().to_lowercase();
 
-        // Recursive search in workspace (limited to avoid lag)
-        let mut count = 0;
-        let walker = walkdir::WalkDir::new(&self.cwd).into_iter();
-        for entry in walker.filter_map(Result::ok) {
-            if entry.file_type().is_file() {
-                let path = entry.path().strip_prefix(&self.cwd).unwrap_or(entry.path());
-                let path_str = path.to_string_lossy().to_string();
+        if query_lc.is_empty() {
+             // Browser mode (folder view)
+             results.push(AtSymbolEntry {
+                 path: None,
+                 is_dir: false,
+                 display_name: "All open files".to_string(),
+                 depth: 0,
+             });
+
+             // Add folders/files from cwd recursively if expanded
+             let cwd = self.cwd.clone();
+             self.append_at_symbol_entries(&cwd, 0, &mut results);
+        } else {
+            // Search mode (flat list)
+            // 1. Open files matching query
+            for f in &self.open_files {
+                let path_str = self.display_path(f);
                 if path_str.to_lowercase().contains(&query_lc) {
-                    if !results.contains(&path_str) {
-                        results.push(path_str);
-                        count += 1;
+                    if !results.iter().any(|r: &AtSymbolEntry| r.display_name == path_str) {
+                         results.push(AtSymbolEntry {
+                            path: Some(f.clone()),
+                            is_dir: false,
+                            display_name: path_str,
+                            depth: 0,
+                        });
                     }
                 }
             }
-            if count > 50 { break; } 
+
+            // 2. Recursive search in workspace
+            let mut count = 0;
+            let walker = walkdir::WalkDir::new(&self.cwd).into_iter();
+            for entry in walker.filter_map(Result::ok) {
+                if entry.file_type().is_file() {
+                    let path = entry.path().strip_prefix(&self.cwd).unwrap_or(entry.path());
+                    let path_str = path.to_string_lossy().to_string();
+                    if path_str.to_lowercase().contains(&query_lc) {
+                        if !results.iter().any(|r: &AtSymbolEntry| r.display_name == path_str) {
+                            results.push(AtSymbolEntry {
+                                path: Some(entry.path().to_path_buf()),
+                                is_dir: false,
+                                display_name: path_str,
+                                depth: 0,
+                            });
+                            count += 1;
+                        }
+                    }
+                }
+                if count > 500 { break; } 
+            }
         }
+
         self.at_symbol_results = results;
         if self.at_symbol_selected_idx >= self.at_symbol_results.len() {
             self.at_symbol_selected_idx = self.at_symbol_results.len().saturating_sub(1);
+        }
+    }
+
+    fn append_at_symbol_entries(&self, root: &Path, depth: usize, results: &mut Vec<AtSymbolEntry>) {
+        if results.len() >= 500 { return; }
+        
+        let Ok(entries) = fs::read_dir(root) else { return; };
+        let mut items: Vec<_> = entries.filter_map(Result::ok).collect();
+        items.sort_by(|a, b| {
+            let a_is_dir = a.file_type().map(|ft| ft.is_dir()).unwrap_or(false);
+            let b_is_dir = b.file_type().map(|ft| ft.is_dir()).unwrap_or(false);
+            b_is_dir.cmp(&a_is_dir).then_with(|| a.file_name().cmp(&b.file_name()))
+        });
+
+        for entry in items {
+            let path = entry.path();
+            let file_type = entry.file_type().ok();
+            let is_dir = file_type.as_ref().map(|ft| ft.is_dir()).unwrap_or(false);
+            let name = entry.file_name().to_string_lossy().to_string();
+            
+            results.push(AtSymbolEntry {
+                path: Some(path.clone()),
+                is_dir,
+                display_name: name,
+                depth,
+            });
+
+            if is_dir && self.at_symbol_expanded.contains(&path) {
+                self.append_at_symbol_entries(&path, depth + 1, results);
+            }
+            if results.len() >= 500 { break; }
         }
     }
 
@@ -1103,10 +1168,20 @@ impl SidebarExtension for CoderSidebar {
             let visible_results = self.at_symbol_results.iter()
                 .skip(self.at_symbol_scroll)
                 .take(10);
-            for (i, res) in visible_results.enumerate() {
+            for (i, entry) in visible_results.enumerate() {
                 let idx = i + self.at_symbol_scroll;
                 let marker = if idx == self.at_symbol_selected_idx { "> " } else { "  " };
-                footer_lines.push(format!("{}{}", marker, res));
+                let indent = "  ".repeat(entry.depth);
+                if entry.display_name == "All open files" && entry.path.is_none() {
+                    footer_lines.push(format!("{}{}{}", marker, indent, entry.display_name));
+                } else if entry.is_dir {
+                    let expand_marker = if let Some(path) = &entry.path {
+                        if self.at_symbol_expanded.contains(path) { "[-]" } else { "[+]" }
+                    } else { "[+]" };
+                    footer_lines.push(format!("{}{}[D]{} {}/", marker, indent, expand_marker, entry.display_name));
+                } else {
+                    footer_lines.push(format!("{}{}[F] {}", marker, indent, entry.display_name));
+                }
             }
             if self.at_symbol_results.len() > 10 + self.at_symbol_scroll {
                 footer_lines.push(format!("... {} more", self.at_symbol_results.len() - 10 - self.at_symbol_scroll));
@@ -1266,19 +1341,36 @@ impl SidebarExtension for CoderSidebar {
                     let mut commands = Vec::new();
                     let selected = self.at_symbol_results.get(self.at_symbol_selected_idx).cloned();
                     if let Some(selected) = selected {
-                        if selected == "All open files" {
+                        if selected.display_name == "All open files" && selected.path.is_none() {
                             let open_paths: Vec<String> = self.open_files.iter().map(|f| self.display_path(f)).collect();
                             for path_str in open_paths {
                                 commands.extend(self.attach_file(&path_str));
                             }
+                            self.at_symbol_open = false;
+                            self.at_symbol_query.clear();
+                            self.cursor_line = usize::MAX;
+                            self.cursor_col = CODER_PROMPT_PREFIX.len() + self.draft.chars().count();
+                        } else if selected.is_dir {
+                            if let Some(path) = selected.path {
+                                if self.at_symbol_expanded.contains(&path) {
+                                    self.at_symbol_expanded.remove(&path);
+                                } else {
+                                    self.at_symbol_expanded.insert(path);
+                                }
+                                self.update_at_symbol_results();
+                            }
+                            return Vec::new();
                         } else {
-                            commands.extend(self.attach_file(&selected));
+                            if let Some(path) = selected.path {
+                                let path_str = self.display_path(&path);
+                                commands.extend(self.attach_file(&path_str));
+                            }
+                            self.at_symbol_open = false;
+                            self.at_symbol_query.clear();
+                            self.cursor_line = usize::MAX;
+                            self.cursor_col = CODER_PROMPT_PREFIX.len() + self.draft.chars().count();
                         }
                     }
-                    self.at_symbol_open = false;
-                    self.at_symbol_query.clear();
-                    self.cursor_line = usize::MAX;
-                    self.cursor_col = CODER_PROMPT_PREFIX.len() + self.draft.chars().count();
                     return commands;
                 }
 
@@ -1596,6 +1688,54 @@ impl SidebarExtension for CoderSidebar {
         }
         local_col = local_col.clamp(min_col, max_col);
         self.cursor_col = local_col;
+
+        // Handle File Attachment (@) list items
+        if self.at_symbol_open {
+            for (idx, entry) in self.at_symbol_results.iter().enumerate() {
+                let indent = "  ".repeat(entry.depth);
+                let full_expected = if entry.display_name == "All open files" && entry.path.is_none() {
+                    format!("{}{}", indent, entry.display_name)
+                } else if entry.is_dir {
+                    let expand_marker = if let Some(path) = &entry.path {
+                        if self.at_symbol_expanded.contains(path) { "[-]" } else { "[+]" }
+                    } else { "[+]" };
+                    format!("{}[D]{} {}/", indent, expand_marker, entry.display_name)
+                } else {
+                    format!("{}[F] {}", indent, entry.display_name)
+                };
+
+                if line_text.contains(&full_expected) {
+                    self.at_symbol_selected_idx = idx;
+                    if entry.is_dir {
+                        if let Some(path) = &entry.path {
+                            if self.at_symbol_expanded.contains(path) {
+                                self.at_symbol_expanded.remove(path);
+                            } else {
+                                self.at_symbol_expanded.insert(path.clone());
+                            }
+                            self.update_at_symbol_results();
+                        }
+                    } else {
+                        let mut commands = Vec::new();
+                        if entry.display_name == "All open files" && entry.path.is_none() {
+                            let open_paths: Vec<String> = self.open_files.iter().map(|f| self.display_path(f)).collect();
+                            for path_str in open_paths {
+                                commands.extend(self.attach_file(&path_str));
+                            }
+                        } else if let Some(path) = &entry.path {
+                            let path_str = self.display_path(path);
+                            commands.extend(self.attach_file(&path_str));
+                        }
+                        self.at_symbol_open = false;
+                        self.at_symbol_query.clear();
+                        self.cursor_line = usize::MAX;
+                        self.cursor_col = CODER_PROMPT_PREFIX.len() + self.draft.chars().count();
+                        return commands;
+                    }
+                    return Vec::new();
+                }
+            }
+        }
 
         // Handle the 4-way toggle line (Provider | Model | Options | View)
         if line_text.contains("Provider:") || line_text.contains("Model:") || line_text.contains("Options:") || line_text.contains("View:") || line_text.contains("Markdown") {
