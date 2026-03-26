@@ -564,8 +564,9 @@ impl CoderSidebar {
             crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[send_remote_request] blocking parallel request");
             return vec![SidebarCommand::SetError("Please wait for the current request to complete.".to_string())];
         }
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("request -> {}", summary));
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("request body: {}", request_body));
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("--- NEW REQUEST ---"));
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("request summary: {}", summary));
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("request body (raw):\n{}", request_body));
         
         self.commit_streaming_response();
         // Only add the prompt/summary, not the full request body (which may include file contents)
@@ -1767,7 +1768,7 @@ fn post_to_answering_machine_stream(endpoint: &CoderEndpoint, model: &str, body:
     };
     
     let content_type = if !model.is_empty() { "application/json" } else { CODER_CONTENT_TYPE };
-    crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_answering_machine_stream] POST url: {}, content-type: {}", url, content_type));
+    crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_answering_machine_stream] POST url: {}, content-type: {}, payload:\n{}", url, content_type, payload));
     let request = ureq::post(&url)
         .set("Content-Type", content_type)
         .timeout(Duration::from_secs(300));
@@ -1780,6 +1781,7 @@ fn post_to_answering_machine_stream(endpoint: &CoderEndpoint, model: &str, body:
             let mut in_thought_block = false;
             for line_result in reader.lines() {
                 let Ok(line) = line_result else { break; };
+                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_answering_machine_stream] received raw line: {:?}", line));
                 if line.is_empty() { continue; }
                 if !model.is_empty() {
                     if let Ok(json) = serde_json::from_str::<serde_json::Value>(&line) {
