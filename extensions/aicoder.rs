@@ -26,29 +26,16 @@ const CODER_PROMPT_PREFIX: &str = "aicoder> ";
 const CODER_ENDPOINT_HOST: &str = "127.0.0.1";
 const CODER_ENDPOINT_PATH: &str = "/answering-machine";
 const CODER_HTTP_METHOD: &str = "POST";
-const CODER_ATTACH_COMMAND: &str = "/attach ";
-const CODER_DETACH_COMMAND: &str = "/detach ";
-const CODER_DETACH_ALL_COMMAND: &str = "/detach all";
 const CODER_READ_COMMAND: &str = "/read ";
 const CODER_FETCH_COMMAND: &str = "/fetch ";
 const CODER_RUN_COMMAND: &str = "/run ";
-const CODER_CREATE_COMMAND: &str = "/create ";
-const CODER_MODIFY_COMMAND: &str = "/modify ";
-const CODER_CLEAR_COMMAND: &str = "/clear";
 const CODER_HELP_COMMAND: &str = "/help";
-const CODER_MODEL_COMMAND: &str = "/model ";
-const CODER_MODELS_COMMAND: &str = "/models";
 const CODER_COMMAND_SEPARATOR: &str = " :: ";
 const CODER_EMPTY_LINE: &str = "";
-const CODER_EMPTY_TRANSCRIPT: &str = "Send text or use /attach, /read, /fetch, /run, /create, /modify";
+const CODER_EMPTY_TRANSCRIPT: &str = "Send text or use /read, /fetch, /run";
 const CODER_ATTACHMENT_HEADER: &str = "attachments:";
-const CODER_COMMANDS_HINT: &str = "Commands: /attach /detach /read /fetch /run /create /modify /model /models /clear";
-const CODER_CREATE_HINT: &str = "/create path :: content";
-const CODER_MODIFY_HINT: &str = "/modify path :: find :: replace";
-const CODER_FETCH_HINT: &str = "/fetch https://example.com";
+const CODER_COMMANDS_HINT: &str = "Commands: /read /fetch /run /help";
 const CODER_HELP_HINT: &str = "Text input sends a request to answering_machine. Use Up/Down and Enter to navigate and toggle sections.";
-const CODER_MODEL_USAGE_ERROR: &str = "aicoder: usage /model <name>";
-const CODER_MODEL_NOT_FOUND_ERROR: &str = "aicoder: model not found (use /models to list)";
 const CODER_MODEL_SWITCHED_PREFIX: &str = "aicoder: model switched to ";
 const CODER_REQUEST_PREFIX: &str = "request> ";
 const CODER_RESPONSE_PREFIX: &str = "response> ";
@@ -74,21 +61,18 @@ const CODER_MODIFIED_STATUS_PREFIX: &str = "aicoder: modified ";
 const CODER_READ_STATUS_PREFIX: &str = "aicoder: read ";
 const CODER_FETCH_STATUS_PREFIX: &str = "aicoder: fetched ";
 const CODER_RUN_STATUS_PREFIX: &str = "aicoder: command finished: ";
-const CODER_CLEARED_STATUS: &str = "aicoder: transcript cleared";
 const CODER_READY_STATUS: &str = "aicoder: ready";
 const CODER_MODIFY_NOT_FOUND: &str = "modify text must match exactly once";
 const CODER_UNKNOWN_COMMAND_ERROR: &str = "aicoder: unknown command";
 const CODER_EMPTY_PATH_ERROR: &str = "aicoder: path is required";
-const CODER_OUTSIDE_WORKSPACE_ERROR: &str = "aicoder: path must stay inside the workspace";
 const CODER_PARENT_DIR_ERROR: &str = "aicoder: parent directory traversal is not allowed";
-const CODER_CREATE_USAGE_ERROR: &str = "aicoder: usage /create path :: content";
-const CODER_MODIFY_USAGE_ERROR: &str = "aicoder: usage /modify path :: find :: replace";
+const CODER_OUTSIDE_WORKSPACE_ERROR: &str = "aicoder: path must stay inside the workspace";
 const CODER_RUN_USAGE_ERROR: &str = "aicoder: usage /run command";
 const CODER_READ_USAGE_ERROR: &str = "aicoder: usage /read path";
 const CODER_FETCH_USAGE_ERROR: &str = "aicoder: usage /fetch url";
-const CODER_ATTACH_USAGE_ERROR: &str = "aicoder: usage /attach path";
-const CODER_DETACH_USAGE_ERROR: &str = "aicoder: usage /detach path | /detach all";
-const CODER_HELP_STATUS: &str = "aicoder: /attach path | /detach path | /read path | /fetch url | /run cmd | /create path :: content | /modify path :: find :: replace";
+const CODER_ATTACH_ERROR: &str = "aicoder: failed to attach path";
+const CODER_DETACH_ERROR: &str = "aicoder: failed to detach path";
+const CODER_HELP_STATUS: &str = "aicoder: @ attach/browse | /read path | /fetch url | /run cmd";
 const CODER_CONTENT_TYPE: &str = "text/plain; charset=utf-8";
 const CODER_DEFAULT_SHELL: &str = "/bin/bash";
 const CODER_NEWLINE: &str = "\n";
@@ -352,15 +336,6 @@ impl CoderSidebar {
 
     fn handle_slash_command(&mut self, input: &str) -> Vec<SidebarCommand> {
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[handle_slash_command] input: {:?}", input));
-        if let Some(argument) = input.strip_prefix(CODER_ATTACH_COMMAND) {
-            return self.attach_file(argument);
-        }
-        if input == CODER_DETACH_ALL_COMMAND {
-            return self.detach_all_files();
-        }
-        if let Some(argument) = input.strip_prefix(CODER_DETACH_COMMAND) {
-            return self.detach_file(argument);
-        }
         if let Some(argument) = input.strip_prefix(CODER_READ_COMMAND) {
             return self.read_file_request(argument);
         }
@@ -370,23 +345,8 @@ impl CoderSidebar {
         if let Some(argument) = input.strip_prefix(CODER_RUN_COMMAND) {
             return self.run_command_request(argument);
         }
-        if let Some(argument) = input.strip_prefix(CODER_CREATE_COMMAND) {
-            return self.create_file_request(argument);
-        }
-        if let Some(argument) = input.strip_prefix(CODER_MODIFY_COMMAND) {
-            return self.modify_file_request(argument);
-        }
-        if input == CODER_CLEAR_COMMAND {
-            return self.clear_transcript();
-        }
         if input == CODER_HELP_COMMAND {
             return vec![SidebarCommand::SetStatus(CODER_HELP_STATUS.to_string())];
-        }
-        if let Some(argument) = input.strip_prefix(CODER_MODEL_COMMAND) {
-            return self.switch_model(argument);
-        }
-        if input == CODER_MODELS_COMMAND {
-            return self.list_models();
         }
         vec![SidebarCommand::SetError(CODER_UNKNOWN_COMMAND_ERROR.to_string())]
     }
@@ -409,7 +369,7 @@ impl CoderSidebar {
 
     fn attach_file(&mut self, argument: &str) -> Vec<SidebarCommand> {
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[attach_file] argument: {:?}", argument));
-        let path = match self.resolve_workspace_path(argument, CODER_ATTACH_USAGE_ERROR) {
+        let path = match self.resolve_workspace_path(argument, CODER_ATTACH_ERROR) {
             Ok(path) => {
                 if path.is_file() {
                     path
@@ -457,9 +417,9 @@ impl CoderSidebar {
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[detach_file] argument: {:?}", argument));
         let trimmed = argument.trim();
         if trimmed.is_empty() {
-            return vec![SidebarCommand::SetError(CODER_DETACH_USAGE_ERROR.to_string())];
+            return vec![SidebarCommand::SetError(CODER_DETACH_ERROR.to_string())];
         }
-        let path = match self.resolve_workspace_path(trimmed, CODER_DETACH_USAGE_ERROR) {
+        let path = match self.resolve_workspace_path(trimmed, CODER_DETACH_ERROR) {
             Ok(path) => path,
             Err(error) => {
                 crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[detach_file] error resolving path: {}", error));
@@ -559,113 +519,11 @@ impl CoderSidebar {
         commands
     }
 
-    fn create_file_request(&mut self, argument: &str) -> Vec<SidebarCommand> {
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[create_file_request] argument: {:?}", argument));
-        let mut parts = argument.splitn(2, CODER_COMMAND_SEPARATOR);
-        let Some(path_part) = parts.next() else {
-            return vec![SidebarCommand::SetError(CODER_CREATE_USAGE_ERROR.to_string())];
-        };
-        let Some(content_part) = parts.next() else {
-            return vec![SidebarCommand::SetError(CODER_CREATE_USAGE_ERROR.to_string())];
-        };
-        let path = match self.resolve_workspace_path(path_part, CODER_CREATE_USAGE_ERROR) {
-            Ok(path) => path,
-            Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
-        };
-        let content = decode_escaped_text(content_part.trim());
-        let write_result = write_file_with_parents(&path, &content);
-        if let Err(error) = write_result {
-            return vec![SidebarCommand::SetError(error.to_string())];
-        }
 
-        let request_body = format!(
-            "{CODER_TOOL_ACTION_HEADER} create_file\n{CODER_TOOL_PATH_HEADER} {}\n{CODER_TOOL_CONTENT_HEADER}\n{}",
-            self.display_path(&path),
-            content
-        );
-        let summary = format!("{CODER_TOOL_PREFIX}create {}", self.display_path(&path));
-        let mut commands = self.send_remote_request(&summary, &request_body);
-        commands.push(SidebarCommand::SetStatus(format!(
-            "{CODER_CREATED_STATUS_PREFIX}{}",
-            self.display_path(&path)
-        )));
-        commands
-    }
 
-    fn modify_file_request(&mut self, argument: &str) -> Vec<SidebarCommand> {
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[modify_file_request] argument: {:?}", argument));
-        let mut parts = argument.splitn(3, CODER_COMMAND_SEPARATOR);
-        let Some(path_part) = parts.next() else {
-            return vec![SidebarCommand::SetError(CODER_MODIFY_USAGE_ERROR.to_string())];
-        };
-        let Some(find_part) = parts.next() else {
-            return vec![SidebarCommand::SetError(CODER_MODIFY_USAGE_ERROR.to_string())];
-        };
-        let Some(replace_part) = parts.next() else {
-            return vec![SidebarCommand::SetError(CODER_MODIFY_USAGE_ERROR.to_string())];
-        };
-        let path = match self.resolve_workspace_path(path_part, CODER_MODIFY_USAGE_ERROR) {
-            Ok(path) => path,
-            Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
-        };
 
-        let find_text = decode_escaped_text(find_part.trim());
-        let replace_text = decode_escaped_text(replace_part.trim());
-        let original = match fs::read_to_string(&path) {
-            Ok(content) => content,
-            Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
-        };
-        let updated = match replace_exactly_once(&original, &find_text, &replace_text) {
-            Ok(content) => content,
-            Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
-        };
-        if let Err(error) = fs::write(&path, updated) {
-            return vec![SidebarCommand::SetError(error.to_string())];
-        }
 
-        let request_body = format!(
-            "{CODER_TOOL_ACTION_HEADER} modify_file\n{CODER_TOOL_PATH_HEADER} {}\n{CODER_TOOL_FIND_HEADER}\n{}\n{CODER_TOOL_REPLACE_HEADER}\n{}",
-            self.display_path(&path),
-            find_text,
-            replace_text
-        );
-        let summary = format!("{CODER_TOOL_PREFIX}modify {}", self.display_path(&path));
-        let mut commands = self.send_remote_request(&summary, &request_body);
-        commands.push(SidebarCommand::SetStatus(format!(
-            "{CODER_MODIFIED_STATUS_PREFIX}{}",
-            self.display_path(&path)
-        )));
-        commands
-    }
 
-    fn clear_transcript(&mut self) -> Vec<SidebarCommand> {
-        self.transcript.clear();
-        self.scroll = 0;
-        vec![SidebarCommand::SetStatus(CODER_CLEARED_STATUS.to_string())]
-    }
-
-    fn switch_model(&mut self, argument: &str) -> Vec<SidebarCommand> {
-        let name = argument.trim();
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[switch_model] argument: {:?}", name));
-        if name.is_empty() {
-            return vec![SidebarCommand::SetError(CODER_MODEL_USAGE_ERROR.to_string())];
-        }
-        // Accept the name even if available_models hasn't loaded yet;
-        // verify against the list only when we have it.
-        if !self.available_models.is_empty() && !self.available_models.iter().any(|m| m == name) {
-            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[switch_model] model not found: {:?}", name));
-            return vec![SidebarCommand::SetError(CODER_MODEL_NOT_FOUND_ERROR.to_string())];
-        }
-        self.model = name.to_string();
-        if let Some(idx) = self.available_models.iter().position(|m| m == name) {
-            self.selected_model_idx = idx;
-        }
-        self.update_model_specific_options();
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[switch_model] switched to: {:?}", self.model));
-        let msg = format!("{CODER_MODEL_SWITCHED_PREFIX}{name}");
-        self.push_transcript(CODER_HELP_PREFIX, &format!("model switched to {name}"));
-        vec![SidebarCommand::SetStatus(msg)]
-    }
 
     fn update_model_specific_options(&mut self) {
         let model_lc = self.model.to_lowercase();
@@ -679,19 +537,7 @@ impl CoderSidebar {
         }
     }
 
-    fn list_models(&mut self) -> Vec<SidebarCommand> {
-        if self.available_models.is_empty() {
-            self.push_transcript(CODER_HELP_PREFIX, "no models loaded yet — try ctrl+m to open the picker");
-        } else {
-            let current = self.model.clone();
-            let lines: Vec<String> = self.available_models.iter().map(|m| {
-                if m == &current { format!("* {m} (active)") } else { format!("  {m}") }
-            }).collect();
-            let body = lines.join("\n");
-            self.push_transcript(CODER_HELP_PREFIX, &format!("available models:\n{body}"));
-        }
-        Vec::new()
-    }
+
 
     fn fetch_models_async(&mut self) {
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[fetch_models_async] spawning thread to fetch tags");
@@ -1322,9 +1168,7 @@ impl SidebarExtension for CoderSidebar {
     fn help_lines(&self, _shortcuts: &ShortcutsConfig) -> Vec<String> {
         vec![
             format!("{CODER_HELP_PREFIX}{CODER_HELP_HINT}"),
-            format!("{CODER_HELP_PREFIX}{CODER_FETCH_HINT}"),
-            format!("{CODER_HELP_PREFIX}{CODER_CREATE_HINT}"),
-            format!("{CODER_HELP_PREFIX}{CODER_MODIFY_HINT}"),
+            format!("{CODER_HELP_PREFIX}Use @ to search/browse and attach files."),
         ]
     }
 
@@ -1781,7 +1625,9 @@ impl SidebarExtension for CoderSidebar {
             if self.model_open {
                 self.selected_model_idx = idx;
                 self.model = self.available_models[idx].clone();
+                self.selected_model_idx = idx;
                 self.model_open = false;
+                self.update_model_specific_options();
                 let msg = format!("{CODER_MODEL_SWITCHED_PREFIX}{}", self.model);
                 return vec![SidebarCommand::SetStatus(msg)];
             }
@@ -1870,7 +1716,7 @@ impl SidebarExtension for CoderSidebar {
         self.attachments = persisted
             .attachments
             .into_iter()
-            .filter_map(|path| self.resolve_workspace_path(&path, CODER_ATTACH_USAGE_ERROR).ok())
+            .filter_map(|path| self.resolve_workspace_path(&path, CODER_ATTACH_ERROR).ok())
             .filter(|path| path.is_file())
             .collect();
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[restore_state] restored draft ({} chars) and {} attachments", self.draft.len(), self.attachments.len()));
@@ -2042,7 +1888,7 @@ fn write_file_with_parents(path: &Path, content: &str) -> io::Result<()> {
 
 fn replace_exactly_once(original: &str, find_text: &str, replace_text: &str) -> io::Result<String> {
     if find_text.is_empty() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, CODER_MODIFY_USAGE_ERROR));
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "find text cannot be empty"));
     }
     let matches = original.match_indices(find_text).collect::<Vec<(usize, &str)>>();
     if matches.len() != 1 {
@@ -2068,8 +1914,8 @@ mod tests {
         let (endpoint, rx, handle) = start_test_server();
         let mut sidebar = CoderSidebar::new(&root, None, endpoint.clone(), String::new());
 
-        // Attach using command (should find src/app.rs)
-        let effects = sidebar.handle_slash_command("/attach app.rs");
+        // Attach using internal method (should find src/app.rs)
+        let effects = sidebar.attach_file("app.rs");
         assert!(effects.iter().any(|effect| matches!(effect, SidebarCommand::SetStatus(message) if message.contains("app.rs"))));
 
         // Now send a prompt, should include attachment content
@@ -2089,8 +1935,8 @@ mod tests {
             let (endpoint, rx, handle) = start_test_server();
             let mut sidebar = CoderSidebar::new(&root, None, endpoint.clone(), String::new());
 
-            // Attach using command
-            let effects = sidebar.handle_slash_command(&format!("/attach {}", TEST_FILE_NAME));
+            // Attach using internal method
+            let effects = sidebar.attach_file(TEST_FILE_NAME);
             assert!(effects.iter().any(|effect| matches!(effect, SidebarCommand::SetStatus(message) if message.contains(TEST_FILE_NAME))));
 
             // Now send a prompt, should include attachment content
