@@ -32,8 +32,6 @@ file_search_popup = ["${base_shortcut}+e"]
 log_clear = ["gg d G", "d G", ": % d"]
 log_top = ["g g"]
 log_bottom = ["G"]
-aicoder_attach = ["@"]
-aicoder_refresh = ["ctrl+r"]
 
 [state]
 load_state_file = false
@@ -46,3 +44,5 @@ model = "qwen3.5:0.8b"
 default_thinking = false
 token_count = "lowest"
 no_of_parallel_requests = 1
+attach_shortcut = ["@"]
+refresh_shortcut = ["ctrl+r"]

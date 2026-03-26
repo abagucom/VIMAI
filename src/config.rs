@@ -25,6 +25,8 @@ pub struct AicoderConfig {
     pub token_count: String,
     #[serde(default = "default_no_of_parallel_requests_val")]
     pub no_of_parallel_requests: usize,
+    pub attach_shortcut: ShortcutBindings,
+    pub refresh_shortcut: ShortcutBindings,
 }
 
 fn default_thinking_val() -> bool {
@@ -84,8 +86,6 @@ pub struct ShortcutsConfig {
     pub log_clear: ShortcutBindings,
     pub log_top: ShortcutBindings,
     pub log_bottom: ShortcutBindings,
-    pub aicoder_attach: ShortcutBindings,
-    pub aicoder_refresh: ShortcutBindings,
 }
 
 #[derive(Debug, Serialize, Clone, Default, Eq, PartialEq)]
@@ -144,6 +144,7 @@ impl Config {
             if let Ok(parsed) = toml::from_str::<Config>(&content) {
                 let mut config = parsed;
                 config.shortcuts.expand_placeholders();
+                config.aicoder.expand_placeholders(&config.shortcuts.base_shortcut);
                 return config;
             }
         }
@@ -152,6 +153,23 @@ impl Config {
             let _ = fs::write(path, toml_str);
         }
         config
+    }
+}
+
+impl AicoderConfig {
+    pub fn expand_placeholders(&mut self, base: &str) {
+        if base.is_empty() || base == "${base_shortcut}" {
+            return;
+        }
+
+        fn expand(bindings: &mut ShortcutBindings, base: &str) {
+            for s in bindings.0.iter_mut() {
+                *s = s.replace("${base_shortcut}", base);
+            }
+        }
+
+        expand(&mut self.attach_shortcut, base);
+        expand(&mut self.refresh_shortcut, base);
     }
 }
 
@@ -197,8 +215,6 @@ impl ShortcutsConfig {
         expand(&mut self.log_clear, &base);
         expand(&mut self.log_top, &base);
         expand(&mut self.log_bottom, &base);
-        expand(&mut self.aicoder_attach, &base);
-        expand(&mut self.aicoder_refresh, &base);
     }
 }
 

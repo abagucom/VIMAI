@@ -141,6 +141,8 @@ pub struct CoderSidebar {
     at_symbol_scroll: usize,
     at_symbol_expanded: BTreeSet<PathBuf>,
     no_of_parallel_requests: usize,
+    attach_shortcut: crate::config::ShortcutBindings,
+    refresh_shortcut: crate::config::ShortcutBindings,
 }
 
 pub(crate) fn create_extension(
@@ -159,6 +161,8 @@ pub(crate) fn create_extension(
         config.aicoder.default_thinking,
         config.aicoder.token_count,
         config.aicoder.no_of_parallel_requests,
+        config.aicoder.attach_shortcut,
+        config.aicoder.refresh_shortcut,
     ))
 }
 
@@ -218,7 +222,7 @@ impl CoderEndpoint {
 }
 
 impl CoderSidebar {
-    fn new(cwd: &Path, persisted: Option<&Value>, endpoint: CoderEndpoint, model: String, default_thinking: bool, token_count: String, no_of_parallel_requests: usize) -> Self {
+    fn new(cwd: &Path, persisted: Option<&Value>, endpoint: CoderEndpoint, model: String, default_thinking: bool, token_count: String, no_of_parallel_requests: usize, attach_shortcut: crate::config::ShortcutBindings, refresh_shortcut: crate::config::ShortcutBindings) -> Self {
         let (models_tx, models_rx) = std::sync::mpsc::channel();
         let fetch_endpoint = endpoint.clone();
         std::thread::spawn(move || {
@@ -283,6 +287,8 @@ impl CoderSidebar {
             at_symbol_scroll: 0,
             at_symbol_expanded: BTreeSet::new(),
             no_of_parallel_requests,
+            attach_shortcut,
+            refresh_shortcut,
         };
         sidebar.restore_state(cwd, persisted);
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "initialized");
@@ -1365,7 +1371,7 @@ impl SidebarExtension for CoderSidebar {
                 self.scroll = usize::MAX;
                 Vec::new()
             }
-            KeyCode::Char(character) if _shortcuts.aicoder_attach.iter().any(|b| matches_key_combo(code, modifiers, b)) && !self.at_symbol_open => {
+            _ if self.attach_shortcut.iter().any(|b| matches_key_combo(code, modifiers, b)) && !self.at_symbol_open => {
                  self.at_symbol_open = true;
                  self.at_symbol_query.clear();
                  self.at_symbol_selected_idx = 0;
@@ -1373,7 +1379,7 @@ impl SidebarExtension for CoderSidebar {
                  self.update_at_symbol_results();
                  Vec::new()
             }
-            _ if _shortcuts.aicoder_refresh.iter().any(|b| matches_key_combo(code, modifiers, b)) && self.model_open => {
+            _ if self.refresh_shortcut.iter().any(|b| matches_key_combo(code, modifiers, b)) && self.model_open => {
                 // Refresh model list while picker is open
                 self.fetch_models_async();
                 Vec::new()
