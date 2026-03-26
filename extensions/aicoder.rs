@@ -154,6 +154,8 @@ pub(crate) fn create_extension(
         persisted.sidebar_extension_state.get(CODER_SIDEBAR_EXTENSION_ID),
         endpoint,
         config.aicoder.model,
+        config.aicoder.default_thinking,
+        config.aicoder.token_count,
     ))
 }
 
@@ -213,7 +215,7 @@ impl CoderEndpoint {
 }
 
 impl CoderSidebar {
-    fn new(cwd: &Path, persisted: Option<&Value>, endpoint: CoderEndpoint, model: String) -> Self {
+    fn new(cwd: &Path, persisted: Option<&Value>, endpoint: CoderEndpoint, model: String, default_thinking: bool, token_count: String) -> Self {
         let (models_tx, models_rx) = std::sync::mpsc::channel();
         let fetch_endpoint = endpoint.clone();
         std::thread::spawn(move || {
@@ -255,12 +257,17 @@ impl CoderSidebar {
             selected_option_idx: 0,
             options: {
                 let mut m = serde_json::Map::new();
-                m.insert("num_ctx".to_string(), Value::Number(2048.into()));
+                let ctx = if token_count == "lowest" {
+                    512
+                } else {
+                    token_count.parse::<i64>().unwrap_or(2048)
+                };
+                m.insert("num_ctx".to_string(), Value::Number(ctx.into()));
                 m.insert("temperature".to_string(), Value::Number(serde_json::Number::from_f64(0.7).unwrap()));
                 m.insert("top_p".to_string(), Value::Number(serde_json::Number::from_f64(0.9).unwrap()));
                 m.insert("top_k".to_string(), Value::Number(40.into()));
                 m.insert("repeat_penalty".to_string(), Value::Number(serde_json::Number::from_f64(1.1).unwrap()));
-                m.insert("thinking".to_string(), Value::Bool(true));
+                m.insert("thinking".to_string(), Value::Bool(default_thinking));
                 m
             },
             models_rx: Some(models_rx),
@@ -288,13 +295,16 @@ impl CoderSidebar {
         }
 
         self.draft.clear();
-        if input.starts_with('/') {
+        let result = if input.starts_with('/') {
             crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[submit_input] slash command detected: {:?}", input));
-            let result = self.handle_slash_command(&input);
-            return result;
-        }
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[submit_input] normal text request: {:?}", input));
-        let result = self.send_text_request(&input);
+            self.handle_slash_command(&input)
+        } else {
+            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[submit_input] normal text request: {:?}", input));
+            self.send_text_request(&input)
+        };
+
+        // One-shot attachments: clear after any submission
+        self.attachments.clear();
         result
     }
 
@@ -1857,7 +1867,7 @@ mod tests {
         let attachment = src_dir.join("app.rs");
         fs::write(&attachment, TEST_ATTACHMENT_TEXT).expect("attachment should exist");
         let (endpoint, rx, handle) = start_test_server();
-        let mut sidebar = CoderSidebar::new(&root, None, endpoint.clone(), String::new());
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint.clone(), String::new(), true, "2048".to_string());
 
         // Attach using internal method (should find src/app.rs)
         let effects = sidebar.attach_file("app.rs");
@@ -1878,7 +1888,7 @@ mod tests {
             let attachment = root.join(TEST_FILE_NAME);
             fs::write(&attachment, TEST_ATTACHMENT_TEXT).expect("attachment should exist");
             let (endpoint, rx, handle) = start_test_server();
-            let mut sidebar = CoderSidebar::new(&root, None, endpoint.clone(), String::new());
+            let mut sidebar = CoderSidebar::new(&root, None, endpoint.clone(), String::new(), true, "2048".to_string());
 
             // Attach using internal method
             let effects = sidebar.attach_file(TEST_FILE_NAME);
@@ -1899,7 +1909,7 @@ mod tests {
             let attachment = root.join(TEST_FILE_NAME);
             fs::write(&attachment, TEST_ATTACHMENT_TEXT).expect("attachment should exist");
             let (endpoint, rx, handle) = start_test_server();
-            let mut sidebar = CoderSidebar::new(&root, None, endpoint.clone(), String::new());
+            let mut sidebar = CoderSidebar::new(&root, None, endpoint.clone(), String::new(), true, "2048".to_string());
 
             // Send a prompt that includes '/attach app.rs' as text, not as a command
             let prompt = format!("test /attach {}", TEST_FILE_NAME);
@@ -2040,7 +2050,7 @@ mod tests {
         let attachment = root.join(TEST_FILE_NAME);
         fs::write(&attachment, TEST_ATTACHMENT_TEXT).expect("attachment should exist");
         let (endpoint, rx, handle) = start_test_server();
-        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new());
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new(), true, "2048".to_string());
 
         let effects = sidebar.attach_file(TEST_FILE_NAME);
         assert!(effects
@@ -2066,7 +2076,7 @@ mod tests {
     fn create_command_writes_file() {
         let root = create_test_dir();
         let (endpoint, rx, handle) = start_test_server();
-        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new());
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new(), true, "2048".to_string());
 
         let effects = sidebar.create_file_request(&format!(
             "{TEST_CREATE_FILE_NAME}{CODER_COMMAND_SEPARATOR}{TEST_CREATE_CONTENT}"
@@ -2090,7 +2100,7 @@ mod tests {
         let target = root.join(TEST_MODIFY_FILE_NAME);
         fs::write(&target, TEST_MODIFY_OLD).expect("target file should exist");
         let (endpoint, rx, handle) = start_test_server();
-        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new());
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new(), true, "2048".to_string());
 
         let command = format!(
             "{TEST_MODIFY_FILE_NAME}{CODER_COMMAND_SEPARATOR}{TEST_MODIFY_OLD}{CODER_COMMAND_SEPARATOR}{TEST_MODIFY_NEW}"
@@ -2113,7 +2123,7 @@ mod tests {
     fn run_command_request_captures_stdout() {
         let root = create_test_dir();
         let (endpoint, rx, handle) = start_test_server();
-        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new());
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new(), true, "2048".to_string());
 
         let effects = sidebar.run_command_request(TEST_RUN_COMMAND);
         assert!(effects
@@ -2131,7 +2141,7 @@ mod tests {
         let root = create_test_dir();
         let (endpoint, rx, handle) = start_test_server();
         let (url, fetch_handle) = start_fetch_server();
-        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new());
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new(), true, "2048".to_string());
 
         let effects = sidebar.fetch_url_request(&url);
         assert!(effects
@@ -2154,7 +2164,7 @@ mod tests {
     #[test]
     fn render_lines_keeps_prompt_directly_after_transcript() {
         let root = create_test_dir();
-        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new());
+        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string());
         sidebar.transcript.push_back("response> ok".to_string());
 
         let lines = sidebar.render_lines(80);

@@ -19,6 +19,18 @@ pub struct Config {
 pub struct AicoderConfig {
     pub endpoint: String,
     pub model: String,
+    #[serde(default = "default_thinking_val")]
+    pub default_thinking: bool,
+    #[serde(default = "default_token_count_val")]
+    pub token_count: String,
+}
+
+fn default_thinking_val() -> bool {
+    true
+}
+
+fn default_token_count_val() -> String {
+    "2048".to_string()
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]

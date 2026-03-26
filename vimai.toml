@@ -38,3 +38,5 @@ load_state_file = false
 [aicoder]
 endpoint = "http://127.0.0.1:11434/api/generate"
 model = "qwen3.5:0.8b"
+default_thinking = false
+token_count = "lowest"
