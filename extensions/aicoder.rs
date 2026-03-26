@@ -846,7 +846,7 @@ impl CoderSidebar {
 
     fn move_cursor_horizontal(&mut self, delta: isize) {
         let lines = self.render_lines(self.last_inner_width as u16);
-        let idx = self.cursor_line.min(lines.len().saturating_sub(1));
+        let idx = self.cursor_line.min(lines.len().saturating_sub(3));
         let line_text = lines[idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
         
         let min_col = if line_text.starts_with(CODER_PROMPT_PREFIX) {
@@ -1271,10 +1271,10 @@ impl SidebarExtension for CoderSidebar {
                 }
 
                 let lines = self.render_lines(self.last_inner_width as u16);
-                let line_idx = self.cursor_line.min(lines.len().saturating_sub(1));
+                let line_idx = self.cursor_line.min(lines.len().saturating_sub(3));
                 let line_text = lines[line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
 
-                if line_text.starts_with(CODER_PROMPT_PREFIX) {
+                if self.cursor_line == usize::MAX || line_text.starts_with(CODER_PROMPT_PREFIX) {
                     return self.submit_input();
                 }
 
@@ -1312,9 +1312,12 @@ impl SidebarExtension for CoderSidebar {
                 }
 
                 if self.options_open && !self.options.is_empty() {
+                    let trimmed = line_text.trim();
+                    let candidate_key = trimmed.split(':').next().unwrap_or("").trim_start_matches(|c| c == ' ' || c == '>').trim();
                     let mut keys: Vec<String> = self.options.keys().cloned().collect();
                     keys.sort();
-                    if let Some(key) = keys.get(self.selected_option_idx) {
+                    if let Some(idx) = keys.iter().position(|k| k == candidate_key) {
+                        let key = &keys[idx];
                         if let Some(val) = self.options.get_mut(key) {
                             match val {
                                 Value::Bool(b) => *val = Value::Bool(!*b),
@@ -1343,8 +1346,8 @@ impl SidebarExtension for CoderSidebar {
                                 _ => {}
                             }
                         }
+                        return Vec::new();
                     }
-                    return Vec::new();
                 }
 
                 if self.model_open && !self.available_models.is_empty() {
@@ -1429,7 +1432,7 @@ impl SidebarExtension for CoderSidebar {
                     // If in model picker, update selected_model_idx to follow cursor
                     if self.model_open && !self.available_models.is_empty() {
                         let lines = self.render_lines(self.last_inner_width as u16);
-                        let line_idx = self.cursor_line.min(lines.len().saturating_sub(1));
+                        let line_idx = self.cursor_line.min(lines.len().saturating_sub(3));
                         let line_text = lines[line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
                         let trimmed = line_text.trim();
                         let candidate = trimmed.trim_start_matches(|c| c == ' ' || c == '>').trim();
@@ -1441,7 +1444,7 @@ impl SidebarExtension for CoderSidebar {
                     // If in options picker, update selected_option_idx to follow cursor
                     if self.options_open && !self.options.is_empty() {
                         let lines = self.render_lines(self.last_inner_width as u16);
-                        let line_idx = self.cursor_line.min(lines.len().saturating_sub(1));
+                        let line_idx = self.cursor_line.min(lines.len().saturating_sub(3));
                         let line_text = lines[line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
                         let trimmed = line_text.trim();
                         let candidate = trimmed.split(':').next().unwrap_or("").trim_start_matches(|c| c == ' ' || c == '>').trim();
@@ -1470,7 +1473,7 @@ impl SidebarExtension for CoderSidebar {
                     // If in model picker, update selected_model_idx to follow cursor
                     if self.model_open && !self.available_models.is_empty() {
                         let lines = self.render_lines(self.last_inner_width as u16);
-                        let line_idx = self.cursor_line.min(lines.len().saturating_sub(1));
+                        let line_idx = self.cursor_line.min(lines.len().saturating_sub(3));
                         let line_text = lines[line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
                         let trimmed = line_text.trim();
                         let candidate = trimmed.trim_start_matches(|c| c == ' ' || c == '>').trim();
@@ -1482,7 +1485,7 @@ impl SidebarExtension for CoderSidebar {
                     // If in options picker, update selected_option_idx to follow cursor
                     if self.options_open && !self.options.is_empty() {
                         let lines = self.render_lines(self.last_inner_width as u16);
-                        let line_idx = self.cursor_line.min(lines.len().saturating_sub(1));
+                        let line_idx = self.cursor_line.min(lines.len().saturating_sub(3));
                         let line_text = lines[line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
                         let trimmed = line_text.trim();
                         let candidate = trimmed.split(':').next().unwrap_or("").trim_start_matches(|c| c == ' ' || c == '>').trim();
