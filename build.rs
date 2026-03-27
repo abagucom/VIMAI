@@ -9,32 +9,38 @@ fn main() {
 
     println!("cargo:rerun-if-changed={}", extensions_dir.display());
 
-    let mut modules = fs::read_dir(&extensions_dir)
+    let mut entries = fs::read_dir(&extensions_dir)
         .expect("extensions dir should be readable")
-        .filter_map(|entry| entry.ok().map(|value| value.path()))
-        .filter(|path| path.extension().is_some_and(|extension| extension == "rs"))
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.path())
         .collect::<Vec<PathBuf>>();
-    modules.sort();
+    entries.sort();
+
+    let mut modules = Vec::new();
+    for path in entries {
+        if path.is_file() && path.extension().is_some_and(|ext| ext == "rs") {
+            let name = path.file_stem().and_then(|s| s.to_str()).expect("module name should be valid utf-8").to_string();
+            modules.push((name, path));
+        } else if path.is_dir() {
+            let mod_rs = path.join("mod.rs");
+            if mod_rs.exists() {
+                let name = path.file_name().and_then(|s| s.to_str()).expect("module name should be valid utf-8").to_string();
+                modules.push((name, mod_rs));
+            }
+        }
+    }
 
     let mut generated = String::new();
-    for module_path in &modules {
+    for (module_name, module_path) in &modules {
         println!("cargo:rerun-if-changed={}", module_path.display());
-        let module_name = module_path
-            .file_stem()
-            .and_then(|value| value.to_str())
-            .expect("module name should be valid utf-8");
-        let module_path = module_path.to_string_lossy().replace('\\', "\\\\");
+        let module_path_str = module_path.to_string_lossy().replace('\\', "\\\\");
         generated.push_str(&format!(
-            "#[path = \"{module_path}\"]\npub mod {module_name};\n"
+            "#[path = \"{module_path_str}\"]\npub mod {module_name};\n"
         ));
     }
 
     generated.push_str("\npub(crate) fn register_generated_extensions(\n    host: &mut SidebarHost,\n    cwd: &Path,\n    persisted: &crate::state::PersistedState,\n) {\n    let mut extensions = vec![\n");
-    for module_path in &modules {
-        let module_name = module_path
-            .file_stem()
-            .and_then(|value| value.to_str())
-            .expect("module name should be valid utf-8");
+    for (module_name, _) in &modules {
         generated.push_str(&format!(
             "        ({module_name}::SIDEBAR_NAV_ORDER, {module_name}::create_extension(cwd, persisted)),\n"
         ));
