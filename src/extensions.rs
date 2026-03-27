@@ -127,7 +127,7 @@ pub fn extension_log(id: &str, message: &str) {
         }
         let path = dir.join(format!("{}.log", id));
         let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path)?;
-        let ts = chrono::Utc::now().to_rfc3339();
+        let ts = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
         writeln!(f, "{} {}", ts, message)?;
         Ok::<(), std::io::Error>(())
     })();
