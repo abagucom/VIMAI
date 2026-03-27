@@ -661,6 +661,7 @@ impl CoderSidebar {
             
             let full_payload = format!("{}{}", final_history_block, body);
             let total_tokens = crate::extensions::history_memory::estimate_tokens(&full_payload);
+            INPUT_TOKENS_TOTAL.store(total_tokens, Ordering::Relaxed);
             
             let mut request_body_with_history = full_payload;
             
@@ -1957,6 +1958,9 @@ fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options:
                         }
 
                         if let Some(t) = thinking_text {
+                            if !t.is_empty() {
+                                OUTPUT_TOKENS_TOTAL.fetch_add(crate::extensions::history_memory::estimate_tokens(t), Ordering::Relaxed);
+                            }
                             if !t.is_empty() && !in_thought_block {
                                 in_thought_block = true;
                                 if show_thinking {
@@ -1972,6 +1976,9 @@ fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options:
                         }
                         
                         if let Some(c) = content_text {
+                            if !c.is_empty() {
+                                OUTPUT_TOKENS_TOTAL.fetch_add(crate::extensions::history_memory::estimate_tokens(c), Ordering::Relaxed);
+                            }
                             if !c.is_empty() && in_thought_block {
                                 in_thought_block = false;
                                 if show_thinking {
