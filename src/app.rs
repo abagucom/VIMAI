@@ -647,15 +647,11 @@ impl App {
                     }
                     return true;
                 }
-                if crate::extensions::matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_left) {
-                    if self.state.focused == 6 {
-                        self.state.focused = OUTPUT_PANE_ID;
-                        crate::layout::activate_tab(&mut self.layout, self.state.focused);
-                        return true;
-                    }
-                }
                 if crate::extensions::matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_right) {
-                     // already in 6, or if in 5 it focuses 6 via output_sidebar
+                    // Do nothing for now, or implement horizontal scroll if needed
+                }
+                if crate::extensions::matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_left) {
+                    // Do nothing for now
                 }
 
                 match code {
