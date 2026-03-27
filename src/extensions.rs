@@ -117,8 +117,6 @@ pub struct SidebarHost {
     views: BTreeMap<String, Box<dyn SidebarExtension>>,
 }
 
-
-
 pub fn extension_log(id: &str, message: &str) {
     let _ = (|| {
         let dir = std::path::Path::new("temp");
@@ -691,7 +689,6 @@ impl ExtensionManager {
             return Err(anyhow::anyhow!("Empty command string"));
         }
 
-
             let mut child = Command::new(parts[0])
                 .args(&parts[1..])
                 .stdin(Stdio::piped())
@@ -773,7 +770,6 @@ impl ExtensionManager {
         }
     }
 }
-
 
 pub struct OutputSidebar {
     view_ids: Vec<String>,

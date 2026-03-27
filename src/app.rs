@@ -192,7 +192,6 @@ impl App {
         }
     }
 
-
     pub fn new(cwd: &Path) -> Result<Self> {
         let config_path = cwd.join("vimai.toml");
         let config = crate::config::Config::load_or_default(&config_path);
@@ -2449,7 +2448,6 @@ fn cursor_position_in_area(
         area.y.saturating_add(visible_row as u16),
     ))
 }
-
 
 fn resolve_shell() -> String {
     std::env::var("SHELL").unwrap_or_else(|_| DEFAULT_SHELL.to_string())

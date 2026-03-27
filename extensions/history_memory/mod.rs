@@ -16,7 +16,6 @@ pub struct HistoryStore {
     pub items: Vec<(String, String)>, 
 }
 
-
 pub static GLOBAL_HISTORY: OnceLock<Arc<RwLock<HistoryStore>>> = OnceLock::new();
 
 pub fn get_global_history() -> Arc<RwLock<HistoryStore>> {

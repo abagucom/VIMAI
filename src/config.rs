@@ -155,10 +155,6 @@ impl fmt::Display for ShortcutBindings {
     }
 }
 
-
-
-
-
 impl Config {
     pub fn load_or_default(path: &Path) -> Self {
         if let Ok(content) = fs::read_to_string(path) {

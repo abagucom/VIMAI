@@ -235,8 +235,6 @@ fn set_split_ratio_inner(
     }
 }
 
-
-
 pub fn add_tab(node: &mut LayoutNode, target_pane_id: u32, new_pane_id: u32) -> bool {
     match node {
         LayoutNode::TabGroup { active, panes } if panes.contains(&target_pane_id) => {

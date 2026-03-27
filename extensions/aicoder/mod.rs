@@ -528,12 +528,6 @@ impl CoderSidebar {
         commands
     }
 
-
-
-
-
-
-
     fn update_model_specific_options(&mut self) {
         let model_lc = self.model.to_lowercase();
         
@@ -545,8 +539,6 @@ impl CoderSidebar {
             self.options.remove("thinking");
         }
     }
-
-
 
     fn fetch_models_async(&mut self) {
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[fetch_models_async] spawning thread to fetch tags");
@@ -1133,7 +1125,6 @@ impl SidebarExtension for CoderSidebar {
         }
         lines
     }
-
 
     fn scroll(&self) -> usize {
         self.scroll
@@ -1742,9 +1733,6 @@ impl SidebarExtension for CoderSidebar {
             }
         }
 
-
-
-
         
         let trimmed = line_text.trim();
         let candidate = trimmed.trim_start_matches(|c| c == ' ' || c == '>').trim();
@@ -2034,7 +2022,6 @@ fn map_ureq_error(error: ureq::Error) -> io::Error {
         ureq::Error::Transport(transport) => io::Error::other(transport.to_string()),
     }
 }
-
 
 fn is_plain_text_input(modifiers: KeyModifiers) -> bool {
     modifiers.is_empty() || modifiers == KeyModifiers::SHIFT
