@@ -709,15 +709,43 @@ impl App {
                     }
                     KeyCode::Char(c) => {
                         session.input_buffer.push(c);
-                        if self.config.shortcuts.log_top.iter().any(|b| b.replace(" ", "") == session.input_buffer) {
-                            session.scroll = 1000000; // Scroll to top
-                            session.input_buffer.clear();
-                        } else if self.config.shortcuts.log_bottom.iter().any(|b| b.replace(" ", "") == session.input_buffer) {
-                            session.scroll = 0; // Scroll to bottom
-                            session.input_buffer.clear();
-                        } else if self.config.shortcuts.log_clear.iter().any(|b| b.replace(" ", "") == session.input_buffer) {
+                        // Prefix-aware shortcut matching: handle progressive sequences like 'gg' then 'dG'
+                        // and prevent shorter matches from clearing prefixes of longer ones.
+                        let buffer_str = session.input_buffer.as_str();
+                        let mut matched = false;
+
+                        // Check match and prefix status for each shortcut type
+                        let is_match = |bindings: &crate::config::ShortcutBindings| {
+                            bindings.iter().any(|b| b.replace(" ", "") == buffer_str)
+                        };
+                        let is_potential_prefix = |bindings: &crate::config::ShortcutBindings| {
+                            bindings.iter().any(|b| {
+                                let norm = b.replace(" ", "");
+                                norm.starts_with(buffer_str) && norm.len() > buffer_str.len()
+                            })
+                        };
+
+                        if is_match(&self.config.shortcuts.log_clear) {
                             should_clear = true;
-                            session.input_buffer.clear();
+                            matched = true;
+                        } else if is_match(&self.config.shortcuts.log_top) {
+                            session.scroll = 1000000; // Scroll to top
+                            matched = true;
+                        } else if is_match(&self.config.shortcuts.log_bottom) {
+                            session.scroll = 0; // Scroll to bottom
+                            matched = true;
+                        }
+                        
+                        if matched {
+                            // If this match is a prefix for any POSSIBLE longer shortcut in ANY category,
+                            // keep the buffer so we can match the longer one as more chars arrive.
+                            let has_longer = is_potential_prefix(&self.config.shortcuts.log_clear)
+                                || is_potential_prefix(&self.config.shortcuts.log_top)
+                                || is_potential_prefix(&self.config.shortcuts.log_bottom);
+                            
+                            if !has_longer {
+                                session.input_buffer.clear();
+                            }
                         } else if session.input_buffer.len() > 10 {
                             session.input_buffer.clear();
                         }
