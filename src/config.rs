@@ -71,6 +71,8 @@ pub struct CommandsConfig {
     pub pane1_left: String,
     pub pane2_right_top: String,
     pub pane3_right_bottom: String,
+    pub sidebar_default: String,
+    pub output_default: String,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]

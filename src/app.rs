@@ -270,7 +270,7 @@ impl App {
         
         
         let mut extension_manager = crate::extensions::ExtensionManager::new();
-        let sidebar = crate::extensions::SidebarHost::new(cwd, &persisted);
+        let sidebar = crate::extensions::SidebarHost::new(cwd, &persisted, &config);
 
         
         
@@ -299,7 +299,7 @@ impl App {
 
         
         
-        let output_sidebar = crate::extensions::OutputSidebar::new_with_view_order(&sidebar.view_ids());
+        let output_sidebar = crate::extensions::OutputSidebar::new_with_view_order(&sidebar.view_ids(), Some(&config.commands.output_default));
 
         let mut app = Self {
             extension_manager,
@@ -2684,14 +2684,15 @@ mod tests {
             last_area: Rect::new(0, 0, 100, 40),
             status_message: String::new(),
             show_shortcuts_help: false,
-            sidebar: crate::extensions::SidebarHost::new(root, &persisted),
-            output_sidebar: crate::extensions::OutputSidebar::new_with_view_order(&[]),
+            sidebar: crate::extensions::SidebarHost::new(root, &persisted, &config),
+            output_sidebar: crate::extensions::OutputSidebar::new_with_view_order(&[], None),
             pane_error: None,
             drag_split_index: None,
             pending_shortcut: Vec::new(),
             extension_manager: crate::extensions::ExtensionManager::new(),
             last_output_selected: None,
             file_search_popup: crate::extensions::file_search::FileSearchPopup::new(root.to_path_buf()),
+            open_files: std::collections::BTreeSet::new(),
         };
         app.state.focused = SIDEBAR_PANE_ID;
         app

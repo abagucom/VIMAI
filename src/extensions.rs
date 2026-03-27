@@ -191,7 +191,7 @@ mod tests {
 
     #[test]
     fn output_sidebar_basic_methods() {
-        let mut out = OutputSidebar::new_with_view_order(&["a".to_string(), "b".to_string()]);
+        let mut out = OutputSidebar::new_with_view_order(&["a".to_string(), "b".to_string()], None);
         assert_eq!(out.view_count(), 2);
         assert_eq!(out.selected_index(), 0);
         assert_eq!(out.get_selected_id(), Some("a".to_string()));
@@ -208,7 +208,8 @@ mod tests {
         
         let persisted = crate::state::PersistedState::default();
         let cwd = std::path::Path::new("/");
-        let mut host = SidebarHost::new(cwd, &persisted);
+        let config = crate::config::Config::default();
+        let mut host = SidebarHost::new(cwd, &persisted, &config);
 
         let _before = host.nav_selected_view_id().to_string();
         
@@ -229,7 +230,7 @@ mod tests {
 }
 
 impl SidebarHost {
-    pub fn new(cwd: &Path, persisted: &crate::state::PersistedState) -> Self {
+    pub fn new(cwd: &Path, persisted: &crate::state::PersistedState, config: &crate::config::Config) -> Self {
         let mut host = Self {
             active_view: normalize_sidebar_view_id(&persisted.sidebar_active_view),
             nav_selected_view: normalize_sidebar_view_id(&persisted.sidebar_active_view),
@@ -239,15 +240,14 @@ impl SidebarHost {
 
         register_generated_extensions(&mut host, cwd, persisted);
 
-        
-        
-        
-        
+        if host.active_view.is_empty() {
+            host.active_view = normalize_sidebar_view_id(&config.commands.sidebar_default);
+        }
 
         if !host.views.contains_key(&host.active_view) {
             host.active_view = host.view_order.first().cloned().unwrap_or_default();
         }
-        if !host.views.contains_key(&host.nav_selected_view) {
+        if !host.views.contains_key(&host.nav_selected_view) || host.nav_selected_view.is_empty() {
             host.nav_selected_view = host.active_view.clone();
         }
         host
@@ -778,10 +778,16 @@ pub struct OutputSidebar {
 }
 
 impl OutputSidebar {
-    pub fn new_with_view_order(view_order: &[String]) -> Self {
+    pub fn new_with_view_order(view_order: &[String], default_id: Option<&str>) -> Self {
+        let mut selected = 0;
+        if let Some(id) = default_id {
+            if let Some(pos) = view_order.iter().position(|v| v == id) {
+                selected = pos;
+            }
+        }
         Self {
             view_ids: view_order.to_vec(),
-            selected: 0,
+            selected,
             scroll: 0,
         }
     }

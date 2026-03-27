@@ -2,6 +2,8 @@
 pane1_left = "tree"
 pane2_right_top = "nvim -p"
 pane3_right_bottom = ""
+sidebar_default = "aicoder"
+output_default = "aicoder"
 
 [shortcuts]
 base_shortcut = "alt+shift"
