@@ -64,7 +64,7 @@ use std::{
     path::{Path, PathBuf},
     sync::mpsc::{self, Receiver, Sender},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use anyhow::Result;
@@ -141,6 +141,7 @@ pub struct App {
     last_output_selected: Option<String>,
     file_search_popup: crate::extensions::file_search::FileSearchPopup,
     pub open_files: std::collections::BTreeSet<PathBuf>,
+    pub last_log_poll: Instant,
 }
 
 #[derive(Clone)]
@@ -323,6 +324,7 @@ impl App {
             last_output_selected: None,
             file_search_popup: crate::extensions::file_search::FileSearchPopup::new(cwd.to_path_buf()),
             open_files: std::collections::BTreeSet::new(),
+            last_log_poll: Instant::now(),
         };
 
         
@@ -408,6 +410,11 @@ impl App {
                 should_quit = true;
             }
             self.process_extension_events();
+            
+            if self.last_log_poll.elapsed() >= Duration::from_secs(1) {
+                self.poll_log_files();
+                self.last_log_poll = Instant::now();
+            }
             
             
             
@@ -1399,6 +1406,27 @@ impl App {
                             while session.lines.len() > MAX_BUFFER_LINES {
                                 session.lines.pop_front();
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn poll_log_files(&mut self) {
+        for session in self.panes.values_mut() {
+            if session.last_command.starts_with("buffer-log:") {
+                let id = &session.last_command["buffer-log:".len()..];
+                let path = std::path::Path::new("temp").join(format!("{}.log", id));
+                if let Ok(content) = std::fs::read_to_string(&path) {
+                    let new_lines: VecDeque<String> = content.lines().map(|l| l.to_string()).collect();
+                    
+                    
+                    if session.lines.len() != new_lines.len() || (new_lines.back() != session.lines.back() && !new_lines.is_empty()) {
+                        session.lines = new_lines;
+                        session.log_cache = None;
+                        while session.lines.len() > MAX_BUFFER_LINES {
+                            session.lines.pop_front();
                         }
                     }
                 }
@@ -2693,6 +2721,7 @@ mod tests {
             last_output_selected: None,
             file_search_popup: crate::extensions::file_search::FileSearchPopup::new(root.to_path_buf()),
             open_files: std::collections::BTreeSet::new(),
+            last_log_poll: Instant::now(),
         };
         app.state.focused = SIDEBAR_PANE_ID;
         app
