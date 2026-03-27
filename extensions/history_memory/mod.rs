@@ -25,14 +25,14 @@ pub fn get_global_history() -> Arc<RwLock<HistoryStore>> {
 }
 
 pub(crate) struct HistoryMemoryExtension {
-    cwd: PathBuf,
+    _cwd: PathBuf,
     scroll: usize,
 }
 
 impl HistoryMemoryExtension {
     pub fn new(cwd: &Path) -> Self {
         Self {
-            cwd: cwd.to_path_buf(),
+            _cwd: cwd.to_path_buf(),
             scroll: 0,
         }
     }

@@ -4,6 +4,7 @@ use std::{
     fs, io,
     path::{Path, PathBuf},
     process::Command,
+    sync::atomic::{AtomicUsize, Ordering},
     time::Duration,
 };
 
@@ -25,6 +26,15 @@ const CODER_TITLE: &str = "Aicoder";
 const CODER_COMMAND_PREFIX: &str = "aicoder";
 const CODER_PROMPT_PREFIX: &str = "aicoder> ";
 const CODER_ENDPOINT_HOST: &str = "127.0.0.1";
+
+static INPUT_TOKENS_TOTAL: AtomicUsize = AtomicUsize::new(0);
+static OUTPUT_TOKENS_TOTAL: AtomicUsize = AtomicUsize::new(0);
+
+fn aicoder_log(message: &str) {
+    let in_tokens = INPUT_TOKENS_TOTAL.load(Ordering::Relaxed);
+    let out_tokens = OUTPUT_TOKENS_TOTAL.load(Ordering::Relaxed);
+    crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[Token In: {}, Out: {}] {}", in_tokens, out_tokens, message));
+}
 const CODER_ENDPOINT_PATH: &str = "/ai";
 const CODER_HTTP_METHOD: &str = "POST";
 const CODER_READ_COMMAND: &str = "/read ";
@@ -302,25 +312,25 @@ impl CoderSidebar {
             summary_percent,
         };
         sidebar.restore_state(cwd, persisted);
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "initialized");
+        aicoder_log("initialized");
         sidebar
     }
 
     fn submit_input(&mut self) -> Vec<SidebarCommand> {
         self.commit_streaming_response();
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[submit_input] entering, draft: {:?}", self.draft));
+        aicoder_log(&format!("[submit_input] entering, draft: {:?}", self.draft));
         let input = self.draft.trim().to_string();
         if input.is_empty() {
-            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[submit_input] empty input after trim, returning Vec::new()");
+            aicoder_log("[submit_input] empty input after trim, returning Vec::new()");
             return Vec::new();
         }
 
         self.draft.clear();
         let result = if input.starts_with('/') {
-            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[submit_input] slash command detected: {:?}", input));
+            aicoder_log(&format!("[submit_input] slash command detected: {:?}", input));
             self.handle_slash_command(&input)
         } else {
-            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[submit_input] normal text request: {:?}", input));
+            aicoder_log(&format!("[submit_input] normal text request: {:?}", input));
             self.send_text_request(&input)
         };
 
@@ -335,11 +345,11 @@ impl CoderSidebar {
             loop {
                 match rx.try_recv() {
                     Ok(chunk) => {
-                        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[commit_streaming_response] received chunk: {:?}", chunk));
+                        aicoder_log(&format!("[commit_streaming_response] received chunk: {:?}", chunk));
                         self.streaming_response.push_str(&chunk);
                     }
                     Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[commit_streaming_response] stream disconnected");
+                        aicoder_log("[commit_streaming_response] stream disconnected");
                         disconnected = true;
                         break;
                     }
@@ -350,17 +360,21 @@ impl CoderSidebar {
         
         if !self.streaming_response.is_empty() {
             let mut resp = std::mem::take(&mut self.streaming_response);
-            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[commit_streaming_response] full buffer taken (len={}): {:?}", resp.len(), resp));
+            aicoder_log(&format!("[commit_streaming_response] full buffer taken (len={}): {:?}", resp.len(), resp));
             if resp.starts_with("SUMMARY_UPDATE:") {
                 if let Some(idx) = resp.find("\nBODY:") {
                     let summary = resp["SUMMARY_UPDATE:".len()..idx].to_string();
                     crate::extensions::history_memory::update_summary(summary.clone());
                     resp = resp[idx + "\nBODY:".len()..].to_string();
-                    crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[commit_streaming_response] updated summary memory via history_memory extension: {} chars", summary.len()));
+                    aicoder_log(&format!("[commit_streaming_response] updated summary memory via history_memory extension: {} chars", summary.len()));
                 }
             }
-            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[commit_streaming_response] final response to push: {:?}", resp));
-            self.push_transcript(CODER_RESPONSE_PREFIX, &resp);
+            let in_toks = INPUT_TOKENS_TOTAL.load(Ordering::Relaxed);
+            let out_toks = OUTPUT_TOKENS_TOTAL.load(Ordering::Relaxed);
+            let final_resp = format!("{}\n\n[Tokens: In={}, Out={}]", resp, in_toks, out_toks);
+            
+            aicoder_log(&format!("[commit_streaming_response] final response to push: {:?}", final_resp));
+            self.push_transcript(CODER_RESPONSE_PREFIX, &final_resp);
             if let Some(req) = self.last_request_payload.take() {
                 crate::extensions::history_memory::update_history(req, resp.clone());
             }
@@ -371,7 +385,7 @@ impl CoderSidebar {
     }
 
     fn handle_slash_command(&mut self, input: &str) -> Vec<SidebarCommand> {
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[handle_slash_command] input: {:?}", input));
+        aicoder_log(&format!("[handle_slash_command] input: {:?}", input));
         if let Some(argument) = input.strip_prefix(CODER_READ_COMMAND) {
             return self.read_file_request(argument);
         }
@@ -388,23 +402,23 @@ impl CoderSidebar {
     }
 
     fn send_text_request(&mut self, request: &str) -> Vec<SidebarCommand> {
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("Preparing to send text request: {request}"));
+        aicoder_log(&format!("Preparing to send text request: {request}"));
         let payload = match self.build_text_request_payload(request) {
             Ok(payload) => payload,
             Err(error) => {
-                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("Failed to build payload: {}", error));
+                aicoder_log(&format!("Failed to build payload: {}", error));
                 return vec![SidebarCommand::SetError(error.to_string())];
             }
         };
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("Payload: {}", payload));
+        aicoder_log(&format!("Payload: {}", payload));
         let summary = request.to_string();
         let result = self.send_remote_request(&summary, &payload);
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("send_remote_request result: {:?}", result));
+        aicoder_log(&format!("send_remote_request result: {:?}", result));
         result
     }
 
     fn attach_file(&mut self, argument: &str) -> Vec<SidebarCommand> {
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[attach_file] argument: {:?}", argument));
+        aicoder_log(&format!("[attach_file] argument: {:?}", argument));
         let path = match self.resolve_workspace_path(argument, CODER_ATTACH_ERROR) {
             Ok(path) => {
                 if path.is_file() {
@@ -422,24 +436,24 @@ impl CoderSidebar {
                         }
                     }
                     if let Some(found_path) = found {
-                        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[attach_file] recursively found: {:?}", found_path));
+                        aicoder_log(&format!("[attach_file] recursively found: {:?}", found_path));
                         found_path
                     } else {
-                        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[attach_file] not found: {:?}", argument));
+                        aicoder_log(&format!("[attach_file] not found: {:?}", argument));
                         return vec![SidebarCommand::SetError(io::Error::from(io::ErrorKind::NotFound).to_string())];
                     }
                 }
             },
             Err(error) => {
-                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[attach_file] error resolving path: {}", error));
+                aicoder_log(&format!("[attach_file] error resolving path: {}", error));
                 return vec![SidebarCommand::SetError(error.to_string())];
             }
         };
         if !self.attachments.iter().any(|candidate| candidate == &path) {
-            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[attach_file] adding to attachments: {:?}", path));
+            aicoder_log(&format!("[attach_file] adding to attachments: {:?}", path));
             self.attachments.push(path.clone());
         } else {
-            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[attach_file] already attached: {:?}", path));
+            aicoder_log(&format!("[attach_file] already attached: {:?}", path));
         }
         
         self.push_transcript(CODER_ATTACHED_STATUS_PREFIX, &self.display_path(&path));
@@ -450,7 +464,7 @@ impl CoderSidebar {
     }
 
     fn read_file_request(&mut self, argument: &str) -> Vec<SidebarCommand> {
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[read_file_request] argument: {:?}", argument));
+        aicoder_log(&format!("[read_file_request] argument: {:?}", argument));
         let path = match self.resolve_workspace_path(argument, CODER_READ_USAGE_ERROR) {
             Ok(path) => path,
             Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
@@ -474,7 +488,7 @@ impl CoderSidebar {
     }
 
     fn run_command_request(&mut self, argument: &str) -> Vec<SidebarCommand> {
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[run_command_request] argument: {:?}", argument));
+        aicoder_log(&format!("[run_command_request] argument: {:?}", argument));
         let trimmed = argument.trim();
         if trimmed.is_empty() {
             return vec![SidebarCommand::SetError(CODER_RUN_USAGE_ERROR.to_string())];
@@ -506,7 +520,7 @@ impl CoderSidebar {
     }
 
     fn fetch_url_request(&mut self, argument: &str) -> Vec<SidebarCommand> {
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[fetch_url_request] argument: {:?}", argument));
+        aicoder_log(&format!("[fetch_url_request] argument: {:?}", argument));
         let trimmed = argument.trim();
         if trimmed.is_empty() {
             return vec![SidebarCommand::SetError(CODER_FETCH_USAGE_ERROR.to_string())];
@@ -541,12 +555,12 @@ impl CoderSidebar {
     }
 
     fn fetch_models_async(&mut self) {
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[fetch_models_async] spawning thread to fetch tags");
+        aicoder_log("[fetch_models_async] spawning thread to fetch tags");
         let (models_tx, models_rx) = std::sync::mpsc::channel();
         let fetch_endpoint = self.endpoint.clone();
         std::thread::spawn(move || {
             let fetch_url = format!("http://{}:{}/api/tags", fetch_endpoint.host, fetch_endpoint.port);
-            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[fetch_models_async] fetching from: {}", fetch_url));
+            aicoder_log(&format!("[fetch_models_async] fetching from: {}", fetch_url));
             if let Ok(response) = ureq::get(&fetch_url).timeout(std::time::Duration::from_secs(5)).call() {
                 if let Ok(json_str) = response.into_string() {
                     if let Ok(json) = serde_json::from_str::<serde_json::Value>(&json_str) {
@@ -554,13 +568,13 @@ impl CoderSidebar {
                             let model_names: Vec<String> = models.iter()
                                 .filter_map(|m| m.get("name").and_then(|n| n.as_str()).map(|s| s.to_string()))
                                 .collect();
-                            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[fetch_models_async] found {} models", model_names.len()));
+                            aicoder_log(&format!("[fetch_models_async] found {} models", model_names.len()));
                             let _ = models_tx.send(model_names);
                         }
                     }
                 }
             } else {
-                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[fetch_models_async] request failed");
+                aicoder_log("[fetch_models_async] request failed");
             }
         });
         self.models_rx = Some(models_rx);
@@ -569,10 +583,10 @@ impl CoderSidebar {
     fn build_text_request_payload(&self, request: &str) -> io::Result<String> {
         let mut sections = vec![request.to_string()];
         if !self.attachments.is_empty() {
-            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("Building payload with {} attachments", self.attachments.len()));
+            aicoder_log(&format!("Building payload with {} attachments", self.attachments.len()));
             let mut attachments_section = vec![CODER_TEXT_ATTACHMENTS_HEADER.to_string()];
             for attachment in &self.attachments {
-                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("Attachment: {}", self.display_path(attachment)));
+                aicoder_log(&format!("Attachment: {}", self.display_path(attachment)));
                 let content = fs::read_to_string(attachment)?;
                 attachments_section.push(format!(
                     "{CODER_FILE_SECTION_PREFIX}{}{CODER_FILE_SECTION_SUFFIX}",
@@ -583,20 +597,23 @@ impl CoderSidebar {
             sections.push(attachments_section.join(CODER_NEWLINE));
         }
         let payload = sections.join(format!("{CODER_NEWLINE}{CODER_NEWLINE}").as_str());
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[build_text_request_payload] generated payload (first 100 chars): {:?}", payload.chars().take(100).collect::<String>()));
+        aicoder_log(&format!("[build_text_request_payload] generated payload (first 100 chars): {:?}", payload.chars().take(100).collect::<String>()));
         Ok(payload)
     }
 
     fn send_remote_request(&mut self, summary: &str, request_body: &str) -> Vec<SidebarCommand> {
         if self.no_of_parallel_requests == 1 && self.rx.is_some() {
-            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[send_remote_request] blocking parallel request");
+            aicoder_log("[send_remote_request] blocking parallel request");
             return vec![SidebarCommand::SetError("Please wait for the current request to complete.".to_string())];
         }
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("--- NEW REQUEST ---"));
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("request summary: {}", summary));
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("request full body: {}", request_body));
+        aicoder_log(&format!("--- NEW REQUEST ---"));
+        aicoder_log(&format!("request summary: {}", summary));
+        aicoder_log(&format!("request full body: {}", request_body));
         
         self.commit_streaming_response();
+        
+        INPUT_TOKENS_TOTAL.store(0, Ordering::Relaxed);
+        OUTPUT_TOKENS_TOTAL.store(0, Ordering::Relaxed);
         
         self.push_transcript(CODER_REQUEST_PREFIX, summary);
         self.last_request_payload = Some(request_body.to_string());
@@ -616,9 +633,9 @@ impl CoderSidebar {
         let buffer_pct = self.output_buffer_percent;
         let summary_pct = self.summary_percent;
         
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[send_remote_request] spawning thread for endpoint: {}, model: {}", endpoint.url(), model));
+        aicoder_log(&format!("[send_remote_request] spawning thread for endpoint: {}, model: {}", endpoint.url(), model));
         std::thread::spawn(move || {
-            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[send_remote_request] stream thread started");
+            aicoder_log("[send_remote_request] stream thread started");
             
             let num_ctx = options.get("num_ctx").and_then(|v| v.as_i64()).unwrap_or(2048) as usize;
             let output_buffer = (num_ctx as f64 * buffer_pct) as usize;
@@ -634,7 +651,7 @@ impl CoderSidebar {
             }
             
             for (idx, (req, resp)) in history.iter().enumerate() {
-                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[send_remote_request] history item {}: req_len={}, resp_len={}", idx, req.len(), resp.len()));
+                aicoder_log(&format!("[send_remote_request] history item {}: req_len={}, resp_len={}", idx, req.len(), resp.len()));
                 final_history_block.push_str("User: ");
                 final_history_block.push_str(req);
                 final_history_block.push_str("\nAssistant: ");
@@ -648,7 +665,7 @@ impl CoderSidebar {
             let mut request_body_with_history = full_payload;
             
             if total_tokens >= trigger {
-                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[send_remote_request] Context trigger hit ({} tokens >= {}), summarising history...", total_tokens, trigger));
+                aicoder_log(&format!("[send_remote_request] Context trigger hit ({} tokens >= {}), summarising history...", total_tokens, trigger));
                 
                 let summary_prompt = format!(
                     "Summarize the following conversation history concisely in under {} tokens, focusing on key decisions and facts:\n\n{}",
@@ -657,7 +674,7 @@ impl CoderSidebar {
                 );
                 
                 if let Ok(new_summary) = post_to_ai_sync(&endpoint, &model, &summary_prompt, options.clone()) {
-                    crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[send_remote_request] New summary generated");
+                    aicoder_log("[send_remote_request] New summary generated");
                     
                     let _ = tx.send(format!("SUMMARY_UPDATE:{}\nBODY:", new_summary));
                     request_body_with_history = format!("Conversation Summary:\n{}\n\nUser: {}", new_summary, body);
@@ -700,10 +717,10 @@ impl CoderSidebar {
             self.cwd.join(input_path)
         };
         if !resolved.starts_with(&self.cwd) {
-            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[resolve_workspace_path] OUTSIDE WORKSPACE: {:?} (cwd: {:?})", resolved, self.cwd));
+            aicoder_log(&format!("[resolve_workspace_path] OUTSIDE WORKSPACE: {:?} (cwd: {:?})", resolved, self.cwd));
             return Err(io::Error::new(io::ErrorKind::InvalidInput, CODER_OUTSIDE_WORKSPACE_ERROR));
         }
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[resolve_workspace_path] resolved: {:?}", resolved));
+        aicoder_log(&format!("[resolve_workspace_path] resolved: {:?}", resolved));
         Ok(resolved)
     }
 
@@ -714,21 +731,21 @@ impl CoderSidebar {
     }
 
     fn push_transcript(&mut self, prefix: &str, body: &str) {
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[push_transcript] prefix: {:?}, full body: {:?}", prefix, body));
+        aicoder_log(&format!("[push_transcript] prefix: {:?}, full body: {:?}", prefix, body));
         for (index, line) in body.lines().enumerate() {
             if index == 0 {
                 self.transcript.push_back(format!("{prefix}{line}"));
-                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[push_transcript] pushed line 0: {:?}", format!("{prefix}{line}")));
+                aicoder_log(&format!("[push_transcript] pushed line 0: {:?}", format!("{prefix}{line}")));
             } else {
                 self.transcript.push_back(line.to_string());
-                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[push_transcript] pushed subsequent line: {:?}", line.to_string()));
+                aicoder_log(&format!("[push_transcript] pushed subsequent line: {:?}", line.to_string()));
             }
         }
         if body.is_empty() {
             self.transcript.push_back(prefix.to_string());
-            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[push_transcript] pushed empty body prefix: {:?}", prefix.to_string()));
+            aicoder_log(&format!("[push_transcript] pushed empty body prefix: {:?}", prefix.to_string()));
         }
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[push_transcript] total transcript len: {}", self.transcript.len()));
+        aicoder_log(&format!("[push_transcript] total transcript len: {}", self.transcript.len()));
         while self.transcript.len() > CODER_MAX_TRANSCRIPT_LINES {
             self.transcript.pop_front();
         }
@@ -1060,7 +1077,9 @@ impl SidebarExtension for CoderSidebar {
         let model_label = if self.model_open { "[-] Model" } else { "[+] Model" };
         let options_label = if self.options_open { "[-] Options" } else { "[+] Options" };
         let view_label = if self.markdown_parsed { "[-] View: [Parsed]" } else { "[+] View: [Raw]" };
-        footer_lines.push(format!("{}: Ollama | {}: {} | {}: [Details] | {}", provider_label, model_label, self.model, options_label, view_label));
+        let in_toks = INPUT_TOKENS_TOTAL.load(Ordering::Relaxed);
+        let out_toks = OUTPUT_TOKENS_TOTAL.load(Ordering::Relaxed);
+        footer_lines.push(format!("{}: Ollama | {}: {} | Tokens: In {}, Out {} | {}: [Details] | {}", provider_label, model_label, self.model, in_toks, out_toks, options_label, view_label));
         if self.provider_open {
             footer_lines.push("  > Ollama".to_string());
         }
@@ -1154,15 +1173,15 @@ impl SidebarExtension for CoderSidebar {
                 match rx.try_recv() {
                     Ok(chunk) => {
                         if !chunk.is_empty() {
-                            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[update_viewport] received chunk: {:?}", chunk));
+                            aicoder_log(&format!("[update_viewport] received chunk: {:?}", chunk));
                             self.streaming_response.push_str(&chunk);
                         } else {
-                            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[update_viewport] received empty chunk (ping)");
+                            aicoder_log("[update_viewport] received empty chunk (ping)");
                         }
                         updated = true;
                     }
                     Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[update_viewport] stream disconnected");
+                        aicoder_log("[update_viewport] stream disconnected");
                         disconnected = true;
                         updated = true;
                         break;
@@ -1203,7 +1222,7 @@ impl SidebarExtension for CoderSidebar {
         }
         
         if updated {
-            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[update_viewport] updated: {}, total lines: {}, current scroll: {}", updated, total, self.scroll));
+            aicoder_log(&format!("[update_viewport] updated: {}, total lines: {}, current scroll: {}", updated, total, self.scroll));
         }
     }
 
@@ -1267,7 +1286,7 @@ impl SidebarExtension for CoderSidebar {
         modifiers: KeyModifiers,
         _shortcuts: &ShortcutsConfig,
     ) -> Vec<SidebarCommand> {
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[handle_key] code: {:?}, modifiers: {:?}", code, modifiers));
+        aicoder_log(&format!("[handle_key] code: {:?}, modifiers: {:?}", code, modifiers));
         match code {
             KeyCode::Enter => {
                 if self.at_symbol_open {
@@ -1617,7 +1636,7 @@ impl SidebarExtension for CoderSidebar {
     }
 
     fn handle_click(&mut self, inner: Rect, column: u16, row: u16) -> Vec<SidebarCommand> {
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[handle_click] x: {}, y: {}", column, row));
+        aicoder_log(&format!("[handle_click] x: {}, y: {}", column, row));
         if inner.width == 0 || inner.height == 0 {
             return Vec::new();
         }
@@ -1796,7 +1815,7 @@ impl SidebarExtension for CoderSidebar {
     }
 
     fn on_activated(&mut self) -> Vec<SidebarCommand> {
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[on_activated] extension became active");
+        aicoder_log("[on_activated] extension became active");
         vec![SidebarCommand::ClearError, SidebarCommand::SetStatus(CODER_READY_STATUS.to_string())]
     }
 
@@ -1814,7 +1833,7 @@ impl SidebarExtension for CoderSidebar {
     }
 
     fn restore_state(&mut self, cwd: &Path, state: Option<&Value>) {
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[restore_state] cwd: {:?}, state present: {}", cwd, state.is_some()));
+        aicoder_log(&format!("[restore_state] cwd: {:?}, state present: {}", cwd, state.is_some()));
         self.cwd = cwd.to_path_buf();
         self.draft.clear();
         self.attachments.clear();
@@ -1824,7 +1843,7 @@ impl SidebarExtension for CoderSidebar {
             return;
         };
         let Ok(persisted) = serde_json::from_value::<PersistedCoderState>(value.clone()) else {
-            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[restore_state] failed to deserialize state");
+            aicoder_log("[restore_state] failed to deserialize state");
             return;
         };
         self.draft = persisted.draft;
@@ -1838,7 +1857,7 @@ impl SidebarExtension for CoderSidebar {
             .filter_map(|path| self.resolve_workspace_path(&path, CODER_ATTACH_ERROR).ok())
             .filter(|path| path.is_file())
             .collect();
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[restore_state] restored draft ({} chars) and {} attachments", self.draft.len(), self.attachments.len()));
+        aicoder_log(&format!("[restore_state] restored draft ({} chars) and {} attachments", self.draft.len(), self.attachments.len()));
     }
 
     fn as_any(&self) -> &dyn Any {
@@ -1878,14 +1897,14 @@ fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options:
     };
     
     let content_type = if !model.is_empty() { "application/json" } else { CODER_CONTENT_TYPE };
-    crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_ai_stream] POST url: {}, content-type: {}, payload:\n{}", url, content_type, payload));
+    aicoder_log(&format!("[post_to_ai_stream] POST url: {}, content-type: {}, payload:\n{}", url, content_type, payload));
     let request = ureq::post(&url)
         .set("Content-Type", content_type)
         .timeout(Duration::from_secs(300));
         
     match request.send_string(&payload) {
         Ok(response) => {
-            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_ai_stream] response status: {}", response.status()));
+            aicoder_log(&format!("[post_to_ai_stream] response status: {}", response.status()));
             let reader = std::io::BufReader::new(response.into_reader());
             use std::io::BufRead;
             let mut in_thought_block = false;
@@ -1893,7 +1912,7 @@ fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options:
             
             for line_result in reader.lines() {
                 let Ok(line) = line_result else { break; };
-                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_ai_stream] received raw line: {:?}", line));
+                aicoder_log(&format!("[post_to_ai_stream] received raw line: {:?}", line));
                 if line.is_empty() { continue; }
                 if !model.is_empty() {
                     if let Ok(json) = serde_json::from_str::<serde_json::Value>(&line) {
@@ -1913,6 +1932,29 @@ fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options:
                             .or_else(|| json.get("message").and_then(|m| m.get("response")).and_then(|c| c.as_str()))
                             .or_else(|| json.get("text").and_then(|v| v.as_str()))
                             .or_else(|| json.get("message").and_then(|m| m.get("text")).and_then(|c| c.as_str()));
+
+                        if let Some(in_tokens) = json.get("prompt_eval_count").and_then(|v| v.as_u64()) {
+                            INPUT_TOKENS_TOTAL.store(in_tokens as usize, Ordering::Relaxed);
+                        }
+                        if let Some(out_tokens) = json.get("eval_count").and_then(|v| v.as_u64()) {
+                            OUTPUT_TOKENS_TOTAL.store(out_tokens as usize, Ordering::Relaxed);
+                        }
+                        if let Some(usage) = json.get("usage") {
+                            if let Some(in_tokens) = usage.get("prompt_tokens").and_then(|v| v.as_u64()) {
+                                INPUT_TOKENS_TOTAL.store(in_tokens as usize, Ordering::Relaxed);
+                            }
+                            if let Some(out_tokens) = usage.get("completion_tokens").and_then(|v| v.as_u64()) {
+                                OUTPUT_TOKENS_TOTAL.store(out_tokens as usize, Ordering::Relaxed);
+                            }
+                        }
+                        if let Some(usage) = json.get("usageMetadata") {
+                            if let Some(in_tokens) = usage.get("promptTokenCount").and_then(|v| v.as_u64()) {
+                                INPUT_TOKENS_TOTAL.store(in_tokens as usize, Ordering::Relaxed);
+                            }
+                            if let Some(out_tokens) = usage.get("candidatesTokenCount").and_then(|v| v.as_u64()) {
+                                OUTPUT_TOKENS_TOTAL.store(out_tokens as usize, Ordering::Relaxed);
+                            }
+                        }
 
                         if let Some(t) = thinking_text {
                             if !t.is_empty() && !in_thought_block {
@@ -1946,13 +1988,13 @@ fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options:
 
                         let mut keys: Vec<String> = json.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
                         keys.sort();
-                        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_ai_stream] JSON keys: {:?}", keys));
+                        aicoder_log(&format!("[post_to_ai_stream] JSON keys: {:?}", keys));
 
                         if !output.is_empty() {
-                            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_ai_stream] extracted output from JSON (len={}): {:?}", output.len(), output));
-                            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_ai_stream] sending chunk to channel: {:?}", output));
+                            aicoder_log(&format!("[post_to_ai_stream] extracted output from JSON (len={}): {:?}", output.len(), output));
+                            aicoder_log(&format!("[post_to_ai_stream] sending chunk to channel: {:?}", output));
                             if let Err(e) = tx.send(output) {
-                                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_ai_stream] FAILED to send to channel: {}", e));
+                                aicoder_log(&format!("[post_to_ai_stream] FAILED to send to channel: {}", e));
                                 break;
                             }
                         } else {
@@ -1997,6 +2039,29 @@ fn post_to_ai_sync(endpoint: &CoderEndpoint, model: &str, prompt: &str, options:
         
     let json_str = response.into_string()?;
     let json: Value = serde_json::from_str(&json_str)?;
+
+    if let Some(in_tokens) = json.get("prompt_eval_count").and_then(|v| v.as_u64()) {
+        INPUT_TOKENS_TOTAL.store(in_tokens as usize, Ordering::Relaxed);
+    }
+    if let Some(out_tokens) = json.get("eval_count").and_then(|v| v.as_u64()) {
+        OUTPUT_TOKENS_TOTAL.store(out_tokens as usize, Ordering::Relaxed);
+    }
+    if let Some(usage) = json.get("usage") {
+        if let Some(in_tokens) = usage.get("prompt_tokens").and_then(|v| v.as_u64()) {
+            INPUT_TOKENS_TOTAL.store(in_tokens as usize, Ordering::Relaxed);
+        }
+        if let Some(out_tokens) = usage.get("completion_tokens").and_then(|v| v.as_u64()) {
+            OUTPUT_TOKENS_TOTAL.store(out_tokens as usize, Ordering::Relaxed);
+        }
+    }
+    if let Some(usage) = json.get("usageMetadata") {
+        if let Some(in_tokens) = usage.get("promptTokenCount").and_then(|v| v.as_u64()) {
+            INPUT_TOKENS_TOTAL.store(in_tokens as usize, Ordering::Relaxed);
+        }
+        if let Some(out_tokens) = usage.get("candidatesTokenCount").and_then(|v| v.as_u64()) {
+            OUTPUT_TOKENS_TOTAL.store(out_tokens as usize, Ordering::Relaxed);
+        }
+    }
     
     let content = json.get("response").and_then(|v| v.as_str())
         .or_else(|| json.get("message").and_then(|m| m.get("content")).and_then(|c| c.as_str()))
