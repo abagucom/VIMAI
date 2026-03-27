@@ -95,10 +95,6 @@ struct PersistedCoderState {
     attachments: Vec<String>,
     #[serde(default)]
     options: serde_json::Map<String, Value>,
-    #[serde(default)]
-    summary_memory: Option<String>,
-    #[serde(default)]
-    full_history: Vec<(String, String)>,
 }
 
 #[derive(Clone, Debug)]
@@ -147,8 +143,6 @@ pub struct CoderSidebar {
     no_of_parallel_requests: usize,
     attach_shortcut: crate::config::ShortcutBindings,
     refresh_shortcut: crate::config::ShortcutBindings,
-    summary_memory: Option<String>,
-    full_history: Vec<(String, String)>, // (User, Assistant)
     last_request_payload: Option<String>,
     summary_trigger_percent: f64,
     output_buffer_percent: f64,
@@ -302,8 +296,6 @@ impl CoderSidebar {
             no_of_parallel_requests,
             attach_shortcut,
             refresh_shortcut,
-            summary_memory: None,
-            full_history: Vec::new(),
             last_request_payload: None,
             summary_trigger_percent,
             output_buffer_percent,
@@ -355,15 +347,15 @@ impl CoderSidebar {
             if resp.starts_with("SUMMARY_UPDATE:") {
                 if let Some(idx) = resp.find("\nBODY:") {
                     let summary = resp["SUMMARY_UPDATE:".len()..idx].to_string();
-                    self.summary_memory = Some(summary.clone());
+                    crate::extensions::history_memory::update_summary(summary.clone());
                     resp = resp[idx + "\nBODY:".len()..].to_string();
-                    crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[commit_streaming_response] updated summary memory: {} chars", summary.len()));
+                    crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[commit_streaming_response] updated summary memory via history_memory extension: {} chars", summary.len()));
                 }
             }
             crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[commit_streaming_response] committing response: {:?}", resp));
             self.push_transcript(CODER_RESPONSE_PREFIX, &resp);
             if let Some(req) = self.last_request_payload.take() {
-                self.full_history.push((req, resp));
+                crate::extensions::history_memory::update_history(req, resp.clone());
             }
         }
         if disconnected || self.rx.is_none() {
@@ -618,9 +610,8 @@ impl CoderSidebar {
         let body = request_body.to_string();
         let options = self.options.clone();
         
-        // History and Summary Memory
-        let history = self.full_history.clone();
-        let current_summary = self.summary_memory.clone();
+        // History and Summary Info
+        let (current_summary, history) = crate::extensions::history_memory::get_history_content();
         let trigger_pct = self.summary_trigger_percent;
         let buffer_pct = self.output_buffer_percent;
         let summary_pct = self.summary_percent;
@@ -651,7 +642,7 @@ impl CoderSidebar {
             }
             
             let full_payload = format!("{}{}", final_history_block, body);
-            let total_tokens = estimate_tokens(&full_payload);
+            let total_tokens = crate::extensions::history_memory::estimate_tokens(&full_payload);
             
             let mut request_body_with_history = full_payload;
             
@@ -1807,8 +1798,6 @@ impl SidebarExtension for CoderSidebar {
                 .map(|path| self.display_path(path))
                 .collect(),
             options: self.options.clone(),
-            summary_memory: self.summary_memory.clone(),
-            full_history: self.full_history.clone(),
         })
         .ok()
     }
@@ -1831,8 +1820,6 @@ impl SidebarExtension for CoderSidebar {
         if !persisted.options.is_empty() {
             self.options = persisted.options;
         }
-        self.summary_memory = persisted.summary_memory;
-        self.full_history = persisted.full_history;
         self.update_model_specific_options();
         self.attachments = persisted
             .attachments
@@ -2010,14 +1997,6 @@ fn map_ureq_error(error: ureq::Error) -> io::Error {
 
 fn is_plain_text_input(modifiers: KeyModifiers) -> bool {
     modifiers.is_empty() || modifiers == KeyModifiers::SHIFT
-}
-
-fn estimate_tokens(text: &str) -> usize {
-    // Basic heuristic: ~4 characters per token
-    // We add a small buffer by using 3.5 instead of 4 if we want to be safe, 
-    // but 4 is a common average.
-    let char_count = text.chars().count();
-    (char_count + 3) / 4 // Round up
 }
 
 #[cfg(test)]
@@ -2338,10 +2317,10 @@ mod tests {
 
     #[test]
     fn test_estimate_tokens() {
-        assert_eq!(estimate_tokens(""), 0);
-        assert_eq!(estimate_tokens("abcd"), 1);
-        assert_eq!(estimate_tokens("abcde"), 2);
-        assert_eq!(estimate_tokens("a".repeat(400)), 100);
+        assert_eq!(crate::extensions::history_memory::estimate_tokens(""), 0);
+        assert_eq!(crate::extensions::history_memory::estimate_tokens("abcd"), 1);
+        assert_eq!(crate::extensions::history_memory::estimate_tokens("abcde"), 2);
+        assert_eq!(crate::extensions::history_memory::estimate_tokens("a".repeat(400)), 100);
     }
 
     #[test]
