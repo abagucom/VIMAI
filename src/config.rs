@@ -86,8 +86,10 @@ pub struct ShortcutsConfig {
     pub focus_previous: ShortcutBindings,
     pub close_pane: ShortcutBindings,
     pub reset_layout: ShortcutBindings,
-    pub resize_increase: ShortcutBindings,
-    pub resize_decrease: ShortcutBindings,
+    pub resize_width_increase: ShortcutBindings,
+    pub resize_width_decrease: ShortcutBindings,
+    pub resize_height_increase: ShortcutBindings,
+    pub resize_height_decrease: ShortcutBindings,
     pub quit: ShortcutBindings,
     pub help: ShortcutBindings,
     pub nav_up: ShortcutBindings,
@@ -214,8 +216,10 @@ impl ShortcutsConfig {
         expand(&mut self.focus_previous, &base);
         expand(&mut self.close_pane, &base);
         expand(&mut self.reset_layout, &base);
-        expand(&mut self.resize_increase, &base);
-        expand(&mut self.resize_decrease, &base);
+        expand(&mut self.resize_width_increase, &base);
+        expand(&mut self.resize_width_decrease, &base);
+        expand(&mut self.resize_height_increase, &base);
+        expand(&mut self.resize_height_decrease, &base);
         expand(&mut self.quit, &base);
         expand(&mut self.help, &base);
         expand(&mut self.nav_up, &base);

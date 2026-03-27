@@ -105,6 +105,7 @@ pub const COMMAND_NAME_LEN: usize = 4;
 pub const HELP_POPUP_WIDTH: u16 = 72;
 pub const HELP_POPUP_HEIGHT: u16 = 22;
 pub const PANE_WIDTH_RESIZE_STEP: f32 = 0.05;
+pub const PANE_HEIGHT_RESIZE_STEP: f32 = 0.05;
 pub const ERROR_POPUP_WIDTH: u16 = 64;
 pub const ERROR_POPUP_HEIGHT: u16 = 6;
 pub const DEFAULT_NAV_RATIO: f32 = 0.1;
@@ -1278,6 +1279,15 @@ impl App {
         }
     }
 
+    fn resize_focused_pane_height(&mut self, step: f32) {
+        if resize_focused_height_in_layout(&mut self.layout, self.state.focused, step) {
+            self.status_message = String::new();
+            let _ = self.resize_pty_sessions();
+        } else {
+            self.status_message = io::Error::from(io::ErrorKind::Unsupported).to_string();
+        }
+    }
+
     fn cycle_focus(&mut self) {
         let mut ids = Vec::new();
         collect_leaf_ids(&self.layout, &mut ids);
@@ -1792,11 +1802,13 @@ impl App {
         );
         let shortcuts = &self.config.shortcuts;
         let controls = format!(
-            "{} split-v | {} split-h | {} wider | {} narrower | {} focus-next | {} focus-prev | {} close | {} reset | {} help | {} quit",
+            "{} split-v | {} split-h | {} wider | {} narrower | {} taller | {} shorter | {} focus-next | {} focus-prev | {} close | {} reset | {} help | {} quit",
             &shortcuts.split_vertical,
             &shortcuts.split_horizontal,
-            &shortcuts.resize_increase,
-            &shortcuts.resize_decrease,
+            &shortcuts.resize_width_increase,
+            &shortcuts.resize_width_decrease,
+            &shortcuts.resize_height_increase,
+            &shortcuts.resize_height_decrease,
             &shortcuts.focus_next,
             &shortcuts.focus_previous,
             &shortcuts.close_pane,
@@ -1841,11 +1853,19 @@ impl App {
             format!("{} : reset layout", &shortcuts.reset_layout),
             format!(
                 "{} : increase focused pane width",
-                &shortcuts.resize_increase
+                &shortcuts.resize_width_increase
             ),
             format!(
                 "{} : decrease focused pane width",
-                &shortcuts.resize_decrease
+                &shortcuts.resize_width_decrease
+            ),
+            format!(
+                "{} : increase focused pane height",
+                &shortcuts.resize_height_increase
+            ),
+            format!(
+                "{} : decrease focused pane height",
+                &shortcuts.resize_height_decrease
             ),
             format!("{} : toggle this help", &shortcuts.help),
             format!("{} : quit app", &shortcuts.quit),
@@ -1972,12 +1992,20 @@ impl App {
             }
             return Some(false);
         }
-        if matches_shortcut_sequence(sequence, &self.config.shortcuts.resize_increase) {
+        if matches_shortcut_sequence(sequence, &self.config.shortcuts.resize_width_increase) {
             self.resize_focused_pane_width(PANE_WIDTH_RESIZE_STEP);
             return Some(false);
         }
-        if matches_shortcut_sequence(sequence, &self.config.shortcuts.resize_decrease) {
+        if matches_shortcut_sequence(sequence, &self.config.shortcuts.resize_width_decrease) {
             self.resize_focused_pane_width(-PANE_WIDTH_RESIZE_STEP);
+            return Some(false);
+        }
+        if matches_shortcut_sequence(sequence, &self.config.shortcuts.resize_height_increase) {
+            self.resize_focused_pane_height(PANE_HEIGHT_RESIZE_STEP);
+            return Some(false);
+        }
+        if matches_shortcut_sequence(sequence, &self.config.shortcuts.resize_height_decrease) {
+            self.resize_focused_pane_height(-PANE_HEIGHT_RESIZE_STEP);
             return Some(false);
         }
         if matches_shortcut_sequence(sequence, &self.config.shortcuts.quit) {
@@ -1996,8 +2024,10 @@ impl App {
             &self.config.shortcuts.focus_previous,
             &self.config.shortcuts.close_pane,
             &self.config.shortcuts.reset_layout,
-            &self.config.shortcuts.resize_increase,
-            &self.config.shortcuts.resize_decrease,
+            &self.config.shortcuts.resize_width_increase,
+            &self.config.shortcuts.resize_width_decrease,
+            &self.config.shortcuts.resize_height_increase,
+            &self.config.shortcuts.resize_height_decrease,
             &self.config.shortcuts.quit,
         ];
 
@@ -2404,6 +2434,69 @@ fn resize_focused_width_in_layout(node: &mut LayoutNode, pane_id: PaneId, step: 
                 if resize_focused_width_in_layout(second, pane_id, step) {
                     return true;
                 }
+                if *direction == SplitDirection::Vertical {
+                    let old_ratio = *ratio;
+                    let next_ratio = clamp_ratio(old_ratio - step);
+                    if next_ratio != old_ratio {
+                        *ratio = next_ratio;
+                        
+                        let old_second_ratio = 1.0 - old_ratio;
+                        let next_second_ratio = 1.0 - next_ratio;
+                        let growth_factor = next_second_ratio / old_second_ratio;
+                        compensate_left_side_fixed(second, pane_id, growth_factor);
+                        return true;
+                    }
+                }
+            }
+            false
+        }
+    }
+}
+
+fn resize_focused_height_in_layout(node: &mut LayoutNode, pane_id: PaneId, step: f32) -> bool {
+    match node {
+        LayoutNode::TabGroup { .. } => false,
+        LayoutNode::Split {
+            direction,
+            ratio,
+            first,
+            second,
+        } => {
+            let first_contains = layout_contains_pane(first, pane_id);
+            let second_contains = layout_contains_pane(second, pane_id);
+
+            if first_contains {
+                if resize_focused_height_in_layout(first, pane_id, step) {
+                    return true;
+                }
+                if *direction == SplitDirection::Horizontal {
+                    let old_ratio = *ratio;
+                    let next_ratio = clamp_ratio(old_ratio + step);
+                    if next_ratio != old_ratio {
+                        *ratio = next_ratio;
+                        
+                        let growth_factor = next_ratio / old_ratio;
+                        compensate_top_side_fixed(first, pane_id, growth_factor);
+                        return true;
+                    }
+                }
+            } else if second_contains {
+                if resize_focused_height_in_layout(second, pane_id, step) {
+                    return true;
+                }
+                if *direction == SplitDirection::Horizontal {
+                    let old_ratio = *ratio;
+                    let next_ratio = clamp_ratio(old_ratio - step);
+                    if next_ratio != old_ratio {
+                        *ratio = next_ratio;
+                        
+                        let old_second_ratio = 1.0 - old_ratio;
+                        let next_second_ratio = 1.0 - next_ratio;
+                        let growth_factor = next_second_ratio / old_second_ratio;
+                        compensate_top_side_fixed(second, pane_id, growth_factor);
+                        return true;
+                    }
+                }
             }
             false
         }
@@ -2439,6 +2532,34 @@ fn compensate_left_side_fixed(node: &mut LayoutNode, pane_id: PaneId, growth_fac
             
             compensate_left_side_fixed(first, pane_id, growth_factor);
             compensate_left_side_fixed(second, pane_id, growth_factor);
+        }
+    }
+}
+
+fn compensate_top_side_fixed(node: &mut LayoutNode, pane_id: PaneId, growth_factor: f32) {
+    if (growth_factor - 1.0).abs() < 1e-6 {
+        return;
+    }
+    if let LayoutNode::Split {
+        direction,
+        ratio,
+        first,
+        second,
+    } = node
+    {
+        if *direction == SplitDirection::Horizontal {
+            if layout_contains_pane(second, pane_id) {
+                let old_ratio = *ratio;
+                let next_ratio = clamp_ratio(old_ratio / growth_factor);
+                *ratio = next_ratio;
+                let second_growth = growth_factor * (1.0 - next_ratio) / (1.0 - old_ratio);
+                compensate_top_side_fixed(second, pane_id, second_growth);
+            } else if layout_contains_pane(first, pane_id) {
+                compensate_top_side_fixed(first, pane_id, growth_factor);
+            }
+        } else {
+            compensate_top_side_fixed(first, pane_id, growth_factor);
+            compensate_top_side_fixed(second, pane_id, growth_factor);
         }
     }
 }
@@ -2782,6 +2903,63 @@ mod tests {
         };
 
         assert!(matches_legacy_default_layout(&layout));
+    }
+
+    #[test]
+    fn resize_focused_height_in_layout_only_resizes_first_child() {
+        let mut layout = LayoutNode::Split {
+            direction: SplitDirection::Horizontal,
+            ratio: 0.5,
+            first: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![1],
+            }),
+            second: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![2],
+            }),
+        };
+
+        
+        assert!(resize_focused_height_in_layout(
+            &mut layout,
+            1,
+            PANE_HEIGHT_RESIZE_STEP
+        ));
+        if let LayoutNode::Split { ratio, .. } = layout {
+            assert!(ratio > 0.5);
+        } else {
+            panic!("Expected split");
+        }
+    }
+
+    #[test]
+    fn resize_focused_height_in_layout_resizes_second_child() {
+        let mut layout = LayoutNode::Split {
+            direction: SplitDirection::Horizontal,
+            ratio: 0.5,
+            first: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![1],
+            }),
+            second: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![2],
+            }),
+        };
+
+        
+        assert!(resize_focused_height_in_layout(
+            &mut layout,
+            2,
+            PANE_HEIGHT_RESIZE_STEP
+        ));
+        if let LayoutNode::Split { ratio, .. } = layout {
+            
+            assert!(ratio < 0.5);
+        } else {
+            panic!("Expected split");
+        }
     }
 
     #[test]
