@@ -1153,8 +1153,12 @@ impl SidebarExtension for CoderSidebar {
             loop {
                 match rx.try_recv() {
                     Ok(chunk) => {
-                        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[update_viewport] received chunk: {:?}", chunk));
-                        self.streaming_response.push_str(&chunk);
+                        if !chunk.is_empty() {
+                            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[update_viewport] received chunk: {:?}", chunk));
+                            self.streaming_response.push_str(&chunk);
+                        } else {
+                            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[update_viewport] received empty chunk (ping)");
+                        }
                         updated = true;
                     }
                     Err(std::sync::mpsc::TryRecvError::Disconnected) => {
@@ -1953,7 +1957,7 @@ fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options:
                             }
                         } else {
                             
-                            let _ = tx.send("".to_string());
+                            if tx.send("".to_string()).is_err() { break; }
                         }
                     } else {
                         
