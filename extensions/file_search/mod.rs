@@ -12,11 +12,11 @@ impl crate::extensions::SidebarExtension for FileSearchPopup {
     }
 
     fn label(&self) -> &'static str {
-        "File Search"
+        "file_search"
     }
 
     fn command_label(&self) -> String {
-        "Open File Search".to_string()
+        "Open file_search".to_string()
     }
 
     fn render_lines(&self, _inner_width: u16) -> Vec<Line<'static>> {
