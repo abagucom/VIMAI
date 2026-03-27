@@ -54,7 +54,7 @@ fn main() {
 mod tests {
     #[test]
     fn compile_check() {
-        // Basic smoke test to ensure build.rs compiles in test context
+        
         assert!(true);
     }
 }

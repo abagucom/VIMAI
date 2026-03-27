@@ -8,15 +8,15 @@ use std::sync::{Arc, RwLock, OnceLock};
 use super::{SidebarCommand, SidebarExtension};
 
 pub const SIDEBAR_EXTENSION_ID: &str = "history_memory";
-pub const SIDEBAR_NAV_ORDER: usize = 99; // Put it at the end
+pub const SIDEBAR_NAV_ORDER: usize = 99; 
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct HistoryStore {
     pub summary: Option<String>,
-    pub items: Vec<(String, String)>, // (User, Assistant)
+    pub items: Vec<(String, String)>, 
 }
 
-/// Global history for all extensions (or just aicoder for now)
+
 pub static GLOBAL_HISTORY: OnceLock<Arc<RwLock<HistoryStore>>> = OnceLock::new();
 
 pub fn get_global_history() -> Arc<RwLock<HistoryStore>> {
@@ -54,7 +54,7 @@ impl SidebarExtension for HistoryMemoryExtension {
     }
 
     fn label(&self) -> &'static str {
-        "History Info"
+        "history_memory"
     }
 
     fn command_label(&self) -> String {
@@ -156,7 +156,7 @@ impl SidebarExtension for HistoryMemoryExtension {
 
 pub fn estimate_tokens(text: &str) -> usize {
     let char_count = text.chars().count();
-    (char_count + 3) / 4 // Round up
+    (char_count + 3) / 4 
 }
 
 pub fn update_history(req: String, resp: String) {

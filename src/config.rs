@@ -155,7 +155,7 @@ impl fmt::Display for ShortcutBindings {
     }
 }
 
-// Manual Default impls removed; rely on derived Default for these types.
+
 
 
 
@@ -199,7 +199,7 @@ impl ShortcutsConfig {
         let base = self.base_shortcut.clone();
 
         if base.is_empty() || base == "${base_shortcut}" {
-            // No concrete base in config; skip expansion so source contains no hard-coded literal.
+            
             return;
         }
 
@@ -267,7 +267,7 @@ mod tests {
 
     #[test]
     fn config_backfills_missing_nav_shortcuts_from_defaults() {
-        // This test removed: defaults are no longer provided in source; shortcuts must be declared in `vimai.toml`.
+        
     }
 
     #[test]

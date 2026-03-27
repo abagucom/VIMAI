@@ -235,13 +235,13 @@ fn set_split_ratio_inner(
     }
 }
 
-// Additional helpers for tab functionality
+
 
 pub fn add_tab(node: &mut LayoutNode, target_pane_id: u32, new_pane_id: u32) -> bool {
     match node {
         LayoutNode::TabGroup { active, panes } if panes.contains(&target_pane_id) => {
             panes.push(new_pane_id);
-            *active = panes.len() - 1; // Focus the new tab
+            *active = panes.len() - 1; 
             true
         }
         LayoutNode::TabGroup { .. } => false,
@@ -311,9 +311,9 @@ mod tests {
             }),
         };
         let removed = remove_leaf(&mut root, 2);
-        // remove_leaf returns false when handled completely via root merge in this layer,
-        // Wait, remove_leaf returns whether the parent should delete this node.
-        // If false is returned, it means the parent didn't delete, but it performed the merge.
+        
+        
+        
         assert!(removed);
         assert!(matches!(root, LayoutNode::TabGroup { panes, .. } if panes == vec![1]));
     }

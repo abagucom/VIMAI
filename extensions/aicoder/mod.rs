@@ -99,7 +99,7 @@ struct PersistedCoderState {
 
 #[derive(Clone, Debug)]
 struct AtSymbolEntry {
-    path: Option<PathBuf>, // None for "All open files"
+    path: Option<PathBuf>, 
     is_dir: bool,
     display_name: String,
     depth: usize,
@@ -113,13 +113,13 @@ pub struct CoderSidebar {
     attachments: Vec<PathBuf>,
     transcript: VecDeque<String>,
     scroll: usize,
-    /// Absolute index into render_lines() for the visible cursor row.
+    
     cursor_line: usize,
-    /// Column offset within the cursor line.
+    
     cursor_col: usize,
-    /// Last known viewport width.
+    
     last_inner_width: usize,
-    /// Last known viewport height (updated each frame in update_viewport).
+    
     last_inner_height: usize,
     rx: Option<std::sync::mpsc::Receiver<String>>,
     streaming_response: String,
@@ -324,7 +324,7 @@ impl CoderSidebar {
             self.send_text_request(&input)
         };
 
-        // One-shot attachments: clear after any submission
+        
         self.attachments.clear();
         result
     }
@@ -410,7 +410,7 @@ impl CoderSidebar {
                 if path.is_file() {
                     path
                 } else {
-                    // Try to find the file recursively in the workspace
+                    
                     let mut found = None;
                     if let Ok(entries) = walkdir::WalkDir::new(&self.cwd).into_iter().collect::<Result<Vec<_>, _>>() {
                         for entry in entries {
@@ -441,7 +441,7 @@ impl CoderSidebar {
         } else {
             crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[attach_file] already attached: {:?}", path));
         }
-        // Only add a status line to the transcript, not file contents
+        
         self.push_transcript(CODER_ATTACHED_STATUS_PREFIX, &self.display_path(&path));
         vec![SidebarCommand::SetStatus(format!(
             "{CODER_ATTACHED_STATUS_PREFIX}{}",
@@ -536,7 +536,7 @@ impl CoderSidebar {
 
     fn update_model_specific_options(&mut self) {
         let model_lc = self.model.to_lowercase();
-        // DeepSeek-R1, reasoning models, etc.
+        
         if model_lc.contains("deepseek") || model_lc.contains("r1") || model_lc.contains("reasoning") || model_lc.contains("qwen") || model_lc.contains("thought") || model_lc.contains("think") {
             if !self.options.contains_key("thinking") {
                 self.options.insert("thinking".to_string(), Value::Bool(true));
@@ -605,7 +605,7 @@ impl CoderSidebar {
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("request full body: {}", request_body));
         
         self.commit_streaming_response();
-        // Only add the prompt/summary, not the full request body (which may include file contents)
+        
         self.push_transcript(CODER_REQUEST_PREFIX, summary);
         self.last_request_payload = Some(request_body.to_string());
         
@@ -618,7 +618,7 @@ impl CoderSidebar {
         let body = request_body.to_string();
         let options = self.options.clone();
         
-        // History and Summary Info
+        
         let (current_summary, history) = crate::extensions::history_memory::get_history_content();
         let trigger_pct = self.summary_trigger_percent;
         let buffer_pct = self.output_buffer_percent;
@@ -657,7 +657,7 @@ impl CoderSidebar {
             
             if total_tokens >= trigger {
                 crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[send_remote_request] Context trigger hit ({} tokens >= {}), summarising history...", total_tokens, trigger));
-                // Summarize history
+                
                 let summary_prompt = format!(
                     "Summarize the following conversation history concisely in under {} tokens, focusing on key decisions and facts:\n\n{}",
                     summary_size,
@@ -666,7 +666,7 @@ impl CoderSidebar {
                 
                 if let Ok(new_summary) = post_to_ai_sync(&endpoint, &model, &summary_prompt, options.clone()) {
                     crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[send_remote_request] New summary generated");
-                    // Prepend new summary to the first chunk of the stream so the main thread can capture it
+                    
                     let _ = tx.send(format!("SUMMARY_UPDATE:{}\nBODY:", new_summary));
                     request_body_with_history = format!("Conversation Summary:\n{}\n\nUser: {}", new_summary, body);
                 }
@@ -678,7 +678,7 @@ impl CoderSidebar {
         vec![SidebarCommand::ClearError]
     }
 
-    // Helper function moved to the end of the file
+    
 
     fn run_command(&self, command_text: &str) -> io::Result<CommandExecution> {
         let output = Command::new(CODER_DEFAULT_SHELL)
@@ -741,20 +741,20 @@ impl CoderSidebar {
             self.transcript.pop_front();
         }
         self.scroll = usize::MAX;
-        // Move cursor to the last line (prompt) after new content arrives.
+        
         self.cursor_line = usize::MAX;
         self.cursor_col = usize::MAX;
     }
 
-    /// Move the cursor by `delta` lines (positive = down, negative = up),
-    /// keeping `scroll` in sync so the cursor stays visible.
+    
+    
     fn move_cursor_vertical(&mut self, delta: isize, inner_height: usize) {
         if inner_height == 0 {
             return;
         }
 
-        // We MUST snap the cursor to the real line count before moving, 
-        // especially if we have a sentinel like usize::MAX from push_transcript.
+        
+        
         let lines = self.render_lines(self.last_inner_width as u16);
         let total = lines.len();
         if total == 0 {
@@ -764,7 +764,7 @@ impl CoderSidebar {
         let new_line = (start_line as isize).saturating_add(delta);
         self.cursor_line = (new_line.max(0) as usize).min(total.saturating_sub(3));
 
-        // Adjust scroll to keep cursor visible.
+        
         if self.cursor_line < self.scroll {
             self.scroll = self.cursor_line;
         } else if self.cursor_line >= self.scroll + inner_height {
@@ -803,7 +803,7 @@ impl CoderSidebar {
         let query_lc = self.at_symbol_query.trim().to_lowercase();
 
         if query_lc.is_empty() {
-             // Browser mode (folder view)
+             
              results.push(AtSymbolEntry {
                  path: None,
                  is_dir: false,
@@ -811,12 +811,12 @@ impl CoderSidebar {
                  depth: 0,
              });
 
-             // Add folders/files from cwd recursively if expanded
+             
              let cwd = self.cwd.clone();
              self.append_at_symbol_entries(&cwd, 0, &mut results);
         } else {
-            // Search mode (flat list)
-            // 1. Open files matching query
+            
+            
             for f in &self.open_files {
                 let path_str = self.display_path(f);
                 if path_str.to_lowercase().contains(&query_lc) {
@@ -831,7 +831,7 @@ impl CoderSidebar {
                 }
             }
 
-            // 2. Recursive search in workspace
+            
             let mut count = 0;
             let walker = walkdir::WalkDir::new(&self.cwd).into_iter();
             for entry in walker.filter_map(Result::ok) {
@@ -984,7 +984,7 @@ impl SidebarExtension for CoderSidebar {
         let width = inner_width.max(1) as usize;
         let wrap_width = width;
 
-        // Collect UI chrome lines (never parsed)
+        
         let mut chrome_lines: Vec<String> = vec![CODER_TITLE.to_string()];
         chrome_lines.push(format!("endpoint: {}", self.endpoint.url()));
         chrome_lines.push(format!("method: {CODER_HTTP_METHOD}"));
@@ -999,7 +999,7 @@ impl SidebarExtension for CoderSidebar {
 
         let mut lines = Vec::new();
         
-        // Render chrome
+        
         for raw in chrome_lines {
             for wrapped in wrap_text_to_lines(&raw, wrap_width) {
                 lines.push(Line::from(wrapped));
@@ -1007,13 +1007,13 @@ impl SidebarExtension for CoderSidebar {
         }
         lines.push(Line::from(""));
 
-        // Render AI content or empty message
+        
         if self.transcript.is_empty() && self.streaming_response.is_empty() {
             for wrapped in wrap_text_to_lines(CODER_EMPTY_TRANSCRIPT, wrap_width) {
                 lines.push(Line::from(wrapped));
             }
         } else {
-            // Render transcript blocks
+            
             let mut i = 0;
             let transcript_len = self.transcript.len();
             while i < transcript_len {
@@ -1039,7 +1039,7 @@ impl SidebarExtension for CoderSidebar {
                 self.render_block(&mut lines, &block_lines, block_prefix, is_response, is_request, wrap_width);
             }
 
-            // Render spinner
+            
             if self.rx.is_some() && self.streaming_response.is_empty() {
                 let spinner = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
                 let frame = spinner[self.spinner_frame % spinner.len()];
@@ -1054,14 +1054,14 @@ impl SidebarExtension for CoderSidebar {
                 ]));
             }
 
-            // Render active streaming
+            
             if !self.streaming_response.is_empty() {
                 let block_lines: Vec<&str> = self.streaming_response.lines().collect();
                 self.render_block(&mut lines, &block_lines, Some(CODER_RESPONSE_PREFIX), true, false, wrap_width);
             }
         }
 
-        // Config / picker lines (never parsed)
+        
         let mut footer_lines: Vec<String> = Vec::new();
         footer_lines.push(CODER_EMPTY_LINE.to_string());
         let provider_label = if self.provider_open { "[-] Provider" } else { "[+] Provider" };
@@ -1155,7 +1155,7 @@ impl SidebarExtension for CoderSidebar {
         self.last_inner_height = inner_height.max(1);
         self.last_inner_width = inner_width.max(1);
 
-        // 1. Drain data
+        
         let mut updated = false;
         let mut disconnected = false;
         if let Some(rx) = &self.rx {
@@ -1185,7 +1185,7 @@ impl SidebarExtension for CoderSidebar {
             self.spinner_frame = self.spinner_frame.wrapping_add(1);
         }
 
-        // 2. Render once to determine geometry
+        
         let lines = self.render_lines(inner.width);
         let total = lines.len();
         if total == 0 { return; }
@@ -1193,12 +1193,12 @@ impl SidebarExtension for CoderSidebar {
         let target_line = self.cursor_line.min(total.saturating_sub(3));
         let max_scroll = total.saturating_sub(inner_height);
 
-        // 3. Update scroll based on cursor intent
+        
         if self.cursor_line == usize::MAX {
-            // Stick to the very bottom
+            
             self.scroll = max_scroll;
         } else {
-            // Respect manual scroll/cursor position
+            
             if target_line < self.scroll {
                 self.scroll = target_line;
             } else if target_line >= self.scroll + inner_height {
@@ -1226,14 +1226,14 @@ impl SidebarExtension for CoderSidebar {
         let line_idx = self.cursor_line.min(total.saturating_sub(3));
         let line_text = lines[line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
 
-        // For the prompt line, don't allow the cursor to go into the "aicoder> " prefix.
+        
         let min_col = if line_text.starts_with(CODER_PROMPT_PREFIX) {
             CODER_PROMPT_PREFIX.len()
         } else {
             0
         };
 
-        // Clamp cursor_col to the width of the current line and the prefix.
+        
         let mut max_col = lines[line_idx].width();
         if (line_text.contains("[Parsed]") || line_text.contains("[Raw]")) && line_text.contains("View:") {
             if let Some(pos) = line_text.rfind(']') {
@@ -1242,7 +1242,7 @@ impl SidebarExtension for CoderSidebar {
         }
         let col = self.cursor_col.clamp(min_col, max_col);
 
-        // Clamp scroll so cursor_line is always visible.
+        
         let scroll = if line_idx < self.scroll {
             line_idx
         } else if line_idx >= self.scroll + inner_height {
@@ -1347,7 +1347,7 @@ impl SidebarExtension for CoderSidebar {
                                 return Vec::new();
                             } else if part.contains("View:") || part.contains("Markdown") {
                                 self.markdown_parsed = !self.markdown_parsed;
-                                // After toggle, ensure cursor is clamped to new line text
+                                
                                 let new_lines = self.render_lines(self.last_inner_width as u16);
                                 let new_line_text = new_lines[line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
                                 let mut max_col = new_lines[line_idx].width();
@@ -1360,7 +1360,7 @@ impl SidebarExtension for CoderSidebar {
                                 return Vec::new();
                             }
                         }
-                        current_pos += part_len + 1; // +1 for the |
+                        current_pos += part_len + 1; 
                     }
                 }
 
@@ -1473,7 +1473,7 @@ impl SidebarExtension for CoderSidebar {
                  Vec::new()
             }
             _ if self.refresh_shortcut.iter().any(|b| matches_key_combo(code, modifiers, b)) && self.model_open => {
-                // Refresh model list while picker is open
+                
                 self.fetch_models_async();
                 Vec::new()
             }
@@ -1486,11 +1486,11 @@ impl SidebarExtension for CoderSidebar {
                         }
                     }
                 } else {
-                    // Move cursor down one line; scroll adjusts to keep it visible.
+                    
                     let h = self.last_inner_height;
                     self.move_cursor_vertical(1, h);
 
-                    // If in model picker, update selected_model_idx to follow cursor
+                    
                     if self.model_open && !self.available_models.is_empty() {
                         let lines = self.render_lines(self.last_inner_width as u16);
                         let line_idx = self.cursor_line.min(lines.len().saturating_sub(3));
@@ -1502,7 +1502,7 @@ impl SidebarExtension for CoderSidebar {
                         }
                     }
 
-                    // If in options picker, update selected_option_idx to follow cursor
+                    
                     if self.options_open && !self.options.is_empty() {
                         let lines = self.render_lines(self.last_inner_width as u16);
                         let line_idx = self.cursor_line.min(lines.len().saturating_sub(3));
@@ -1527,11 +1527,11 @@ impl SidebarExtension for CoderSidebar {
                         }
                     }
                 } else {
-                    // Move cursor up one line.
+                    
                     let h = self.last_inner_height;
                     self.move_cursor_vertical(-1, h);
 
-                    // If in model picker, update selected_model_idx to follow cursor
+                    
                     if self.model_open && !self.available_models.is_empty() {
                         let lines = self.render_lines(self.last_inner_width as u16);
                         let line_idx = self.cursor_line.min(lines.len().saturating_sub(3));
@@ -1543,7 +1543,7 @@ impl SidebarExtension for CoderSidebar {
                         }
                     }
 
-                    // If in options picker, update selected_option_idx to follow cursor
+                    
                     if self.options_open && !self.options.is_empty() {
                         let lines = self.render_lines(self.last_inner_width as u16);
                         let line_idx = self.cursor_line.min(lines.len().saturating_sub(3));
@@ -1627,7 +1627,7 @@ impl SidebarExtension for CoderSidebar {
             return Vec::new();
         }
 
-        // Figure out which rendered line was clicked, accounting for scroll
+        
         let lines = self.render_lines(inner.width);
         let clicked_line_idx = (row as usize)
             .saturating_sub(inner.y as usize)
@@ -1636,7 +1636,7 @@ impl SidebarExtension for CoderSidebar {
             return Vec::new();
         }
         let line_text = lines[clicked_line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
-        // Update cursor position on click
+        
         self.cursor_line = clicked_line_idx;
         let mut local_col = (column as usize).saturating_sub(inner.x as usize);
         let min_col = if line_text.starts_with(CODER_PROMPT_PREFIX) {
@@ -1653,7 +1653,7 @@ impl SidebarExtension for CoderSidebar {
         local_col = local_col.clamp(min_col, max_col);
         self.cursor_col = local_col;
 
-        // Handle File Attachment (@) list items
+        
         if self.at_symbol_open {
             let mut clicked_entry = None;
             for (idx, entry) in self.at_symbol_results.iter().enumerate() {
@@ -1708,7 +1708,7 @@ impl SidebarExtension for CoderSidebar {
             }
         }
 
-        // Handle the 4-way toggle line (Provider | Model | Options | View)
+        
         if line_text.contains("Provider:") || line_text.contains("Model:") || line_text.contains("Options:") || line_text.contains("View:") || line_text.contains("Markdown") {
             let mut current_pos = 0;
             for part in line_text.split('|') {
@@ -1738,14 +1738,14 @@ impl SidebarExtension for CoderSidebar {
                         return Vec::new();
                     }
                 }
-                current_pos += part_len + 1; // +1 for the |
+                current_pos += part_len + 1; 
             }
         }
 
 
 
 
-        // Model list items
+        
         let trimmed = line_text.trim();
         let candidate = trimmed.trim_start_matches(|c| c == ' ' || c == '>').trim();
         if let Some(idx) = self.available_models.iter().position(|m| m == candidate) {
@@ -1760,7 +1760,7 @@ impl SidebarExtension for CoderSidebar {
             }
         }
 
-        // Options list items
+        
         let candidate_key = trimmed.split(':').next().unwrap_or("").trim_start_matches(|c| c == ' ' || c == '>').trim();
         let mut keys: Vec<String> = self.options.keys().cloned().collect();
         keys.sort();
@@ -1932,7 +1932,7 @@ fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options:
                             if show_thinking {
                                 output.push_str(t);
                             } else {
-                                // Even if we don't show thinking, we send a tiny pulse to keep the UI's spinner alive
+                                
                                 if tx.send("".to_string()).is_err() { break; }
                             }
                         }
@@ -1964,11 +1964,11 @@ fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options:
                                 break;
                             }
                         } else {
-                            // If output is empty, we still send a pulse to keep the main thread informed (it won't push to transcript)
+                            
                             let _ = tx.send("".to_string());
                         }
                     } else {
-                        // Unparseable JSON?
+                        
                         if tx.send(format!("{}\n", line)).is_err() { break; }
                     }
                 } else {
@@ -2053,11 +2053,11 @@ mod tests {
         let (endpoint, rx, handle) = start_test_server();
         let mut sidebar = CoderSidebar::new(&root, None, endpoint.clone(), String::new(), true, "2048".to_string(), 1);
 
-        // Attach using internal method (should find src/app.rs)
+        
         let effects = sidebar.attach_file("app.rs");
         assert!(effects.iter().any(|effect| matches!(effect, SidebarCommand::SetStatus(message) if message.contains("app.rs"))));
 
-        // Now send a prompt, should include attachment content
+        
         let effects = sidebar.send_text_request("hi");
         assert!(effects.iter().any(|effect| matches!(effect, SidebarCommand::ClearError)));
         let request_body = rx.recv().expect("request body should be received");
@@ -2074,11 +2074,11 @@ mod tests {
             let (endpoint, rx, handle) = start_test_server();
             let mut sidebar = CoderSidebar::new(&root, None, endpoint.clone(), String::new(), true, "2048".to_string(), 1);
 
-            // Attach using internal method
+            
             let effects = sidebar.attach_file(TEST_FILE_NAME);
             assert!(effects.iter().any(|effect| matches!(effect, SidebarCommand::SetStatus(message) if message.contains(TEST_FILE_NAME))));
 
-            // Now send a prompt, should include attachment content
+            
             let effects = sidebar.send_text_request(TEST_REQUEST_TEXT);
             assert!(effects.iter().any(|effect| matches!(effect, SidebarCommand::ClearError)));
             let request_body = rx.recv().expect("request body should be received");
@@ -2095,7 +2095,7 @@ mod tests {
             let (endpoint, rx, handle) = start_test_server();
             let mut sidebar = CoderSidebar::new(&root, None, endpoint.clone(), String::new(), true, "2048".to_string(), 1);
 
-            // Send a prompt that includes '/attach app.rs' as text, not as a command
+            
             let prompt = format!("test /attach {}", TEST_FILE_NAME);
             let effects = sidebar.send_text_request(&prompt);
             assert!(effects.iter().any(|effect| matches!(effect, SidebarCommand::ClearError)));
@@ -2367,19 +2367,19 @@ mod tests {
     #[test]
     fn test_trigger_logic_calculation() {
         let num_ctx = 2048;
-        let output_buffer = (num_ctx as f64 * 0.5) as usize; // 1024
-        let max_input = num_ctx.saturating_sub(output_buffer); // 1024
-        let trigger = (num_ctx as f64 * 0.8) as usize; // 1638
-        let summary_size = (num_ctx as f64 * 0.2) as usize; // 409
+        let output_buffer = (num_ctx as f64 * 0.5) as usize; 
+        let max_input = num_ctx.saturating_sub(output_buffer); 
+        let trigger = (num_ctx as f64 * 0.8) as usize; 
+        let summary_size = (num_ctx as f64 * 0.2) as usize; 
         
         assert_eq!(output_buffer, 1024);
         assert_eq!(max_input, 1024);
         assert_eq!(trigger, 1638);
         assert_eq!(summary_size, 409);
         
-        // Note: In our current implementation, trigger (1638) is > max_input (1024).
-        // This means it will almost always trigger if we are close to max_input.
-        // This confirms our logic is conservative.
+        
+        
+        
     }
 }
 

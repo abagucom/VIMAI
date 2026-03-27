@@ -117,8 +117,8 @@ pub struct SidebarHost {
     views: BTreeMap<String, Box<dyn SidebarExtension>>,
 }
 
-/// Write a timestamped log message to `temp/<id>.log` so the Output pane
-/// and buffered log panes can follow extension-specific logs.
+
+
 pub fn extension_log(id: &str, message: &str) {
     let _ = (|| {
         let dir = std::path::Path::new("temp");
@@ -166,7 +166,7 @@ mod tests {
         assert!(mods.contains(KeyModifiers::CONTROL));
 
         assert!(matches_key_combo(KeyCode::Char('x'), KeyModifiers::ALT, "alt+x"));
-        // Uppercase implies SHIFT and should match a binding that includes SHIFT
+        
         assert!(matches_key_combo(KeyCode::Char('X'), KeyModifiers::NONE, "shift+x"));
     }
 
@@ -207,24 +207,24 @@ mod tests {
 
     #[test]
     fn sidebar_host_nav_and_activate() {
-        // Use a real SidebarHost so generated extensions are registered.
+        
         let persisted = crate::state::PersistedState::default();
         let cwd = std::path::Path::new("/");
         let mut host = SidebarHost::new(cwd, &persisted);
 
         let _before = host.nav_selected_view_id().to_string();
-        // build a shortcuts config that treats 'j' as nav_down
+        
         let mut shortcuts = crate::config::ShortcutsConfig::default();
         shortcuts.nav_down = crate::config::ShortcutBindings::new(&["j"]);
         shortcuts.nav_up = crate::config::ShortcutBindings::new(&["k"]);
         shortcuts.nav_open = crate::config::ShortcutBindings::new(&["enter"]);
 
-        // Press nav_down
+        
         let effects = host.handle_nav_key(KeyCode::Char('j'), KeyModifiers::NONE, &shortcuts);
-        // Either moved selection or produced activation effects; ensure function returns Vec
+        
         assert!(effects.is_empty() || !effects.is_empty());
 
-        // Clicking outside inner should return empty
+        
         let empty = host.handle_nav_click(Block::default().inner(Rect::new(0,0,10,10)), 100, 100);
         assert!(empty.is_empty());
     }
@@ -241,10 +241,10 @@ impl SidebarHost {
 
         register_generated_extensions(&mut host, cwd, persisted);
 
-        // NOTE: Output is rendered in its own pane (OUTPUT_PANE_ID) and
-        // should not be registered as a sidebar view. Previously this
-        // caused the Output label to appear in panel P1; omit registration
-        // here so Output only exists as a dedicated pane/tab.
+        
+        
+        
+        
 
         if !host.views.contains_key(&host.active_view) {
             host.active_view = host.view_order.first().cloned().unwrap_or_default();
@@ -459,7 +459,7 @@ impl SidebarHost {
             .collect()
     }
 
-    // Return a snapshot of registered view ids in order.
+    
     pub fn view_ids(&self) -> Vec<String> {
         self.view_order.clone()
     }
@@ -676,8 +676,8 @@ impl ExtensionManager {
         }
     }
 
-    /// Inject an extension event into the manager's event queue. Useful for
-    /// testing or synthetic events driven by the host application.
+    
+    
     pub fn inject_event(&self, name: &str, message: ExtensionEventMessage) {
         let _ = self.tx.send(ExtensionEvent {
             name: name.to_string(),
@@ -699,8 +699,8 @@ impl ExtensionManager {
                 .stderr(Stdio::piped())
                 .spawn()?;
 
-            // Capture and forward stdout lines. If a line is valid JSON RPC, send
-            // it as Rpc; otherwise send as raw Stdout. Also append to temp/<name>.log
+            
+            
             if let Some(stdout) = child.stdout.take() {
                 let tx = self.tx.clone();
                 let name_clone = name.to_string();
@@ -731,7 +731,7 @@ impl ExtensionManager {
                 });
             }
 
-            // Capture stderr similarly and mark as Stderr
+            
             if let Some(stderr) = child.stderr.take() {
                 let tx = self.tx.clone();
                 let name_clone = name.to_string();
@@ -774,7 +774,7 @@ impl ExtensionManager {
     }
 }
 
-// Global Output sidebar managed by the host application.
+
 pub struct OutputSidebar {
     view_ids: Vec<String>,
     selected: usize,
@@ -821,7 +821,7 @@ impl OutputSidebar {
         }
     }
 
-    /// Return a simple list view (no logs) for display in the Output pane header.
+    
     pub fn list_lines(&self) -> Vec<String> {
         let mut lines = Vec::new();
         lines.push("Output".to_string());

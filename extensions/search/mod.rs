@@ -67,7 +67,7 @@ struct PersistedSearchState {
 pub struct SearchSidebar {
     cwd: PathBuf,
     pub(crate) state: SearchState,
-    // keyboard focus index: 0=whole, 1=case, 2=preserve, 3=search prompt, 4=actions (replace/replace all), 5=replacement
+    
     focus: usize,
 }
 
@@ -86,8 +86,8 @@ pub(crate) fn create_extension(
 }
 
 impl SearchSidebar {
-        /// Replace selected or all matches in files.
-        /// If all=true, replace all matches, else only the selected one.
+        
+        
         fn replace_selected(&mut self, all: bool) -> Vec<SidebarCommand> {
             use std::fs;
             let mut replaced = 0;
@@ -116,9 +116,9 @@ impl SearchSidebar {
                         let mut replaced_line = String::new();
                         let mut last = 0;
                         for (start, end) in matches {
-                            // Defensive check: ensure indices are valid for this line
+                            
                             if start > new_line.len() || end > new_line.len() || start > end || last > start {
-                                // skip invalid match
+                                
                                 continue;
                             }
                             replaced_line.push_str(&new_line[last..start]);
@@ -160,9 +160,9 @@ impl SearchSidebar {
             }
             cmds
         }
-    // Remove extra closing brace here
+    
 
-    /// Find all (start, end) byte indices of matches in a line, respecting whole word and case sensitivity.
+    
     fn find_matches(line: &str, query: &str, whole_word: bool, case_sensitive: bool) -> Vec<(usize, usize)> {
         let mut matches = Vec::new();
         if query.is_empty() { return matches; }
@@ -179,7 +179,7 @@ impl SearchSidebar {
                 offset = end;
             }
         } else {
-            // Case-insensitive search: build a lowered-char mapping back to original
+            
             let (preview_chars, original_starts, original_ends) = lowercase_char_mapping(line);
             let needle_chars: Vec<char> = query.to_lowercase().chars().collect();
             if needle_chars.is_empty() {
@@ -220,7 +220,7 @@ impl SearchSidebar {
         is_boundary(line[..start].chars().next_back()) && is_boundary(line[end..].chars().next())
     }
 
-    /// Preserve the case of the matched string in the replacement.
+    
     fn preserve_replacement_case(matched: &str, replacement: &str) -> String {
         if matched.chars().all(|c| c.is_uppercase()) {
             replacement.to_uppercase()
@@ -238,7 +238,7 @@ impl SearchSidebar {
         let mut sidebar = Self {
             cwd: cwd.to_path_buf(),
             state: SearchState::default(),
-            focus: 3, // default focus on search prompt
+            focus: 3, 
         };
         sidebar.restore_state(cwd, persisted);
         sidebar
@@ -337,16 +337,16 @@ impl SidebarExtension for SearchSidebar {
     }
 
     fn cursor_position(&self, inner: Rect) -> Option<ratatui::prelude::Position> {
-        // Determine cursor column/row based on keyboard focus
+        
         let (column, row) = match self.focus {
-            0 => (0, 0), // Whole word
-            1 => (0, 1), // Case sensitive
-            2 => (0, 2), // Preserve case
+            0 => (0, 0), 
+            1 => (0, 1), 
+            2 => (0, 2), 
             3 => (
                 SEARCH_PROMPT_PREFIX.chars().count() + self.state.query.chars().count(),
                 3,
-            ), // search prompt
-            4 => (0, 4), // actions (replace / replace all)
+            ), 
+            4 => (0, 4), 
             5 => ("replace: ".chars().count() + self.state.replacement.chars().count(), 5),
             _ => (0, 0),
         };
@@ -377,9 +377,9 @@ impl SidebarExtension for SearchSidebar {
                     vec![SidebarCommand::ClearStatus]
                 }
             }
-            // Enter handling moved below to act on focused element
+            
             KeyCode::Up => {
-                // Navigate header (0..SEARCH_HEADER_LINES-1) or move within results
+                
                 if self.focus < SEARCH_HEADER_LINES {
                     if self.focus > 0 {
                         self.focus -= 1;
@@ -395,12 +395,12 @@ impl SidebarExtension for SearchSidebar {
             }
             KeyCode::Down => {
                 if self.focus < SEARCH_HEADER_LINES {
-                    // move focus down; if at last header, jump into results
+                    
                     if self.focus + 1 < SEARCH_HEADER_LINES {
                         self.focus += 1;
                         Vec::new()
                     } else {
-                        // enter results area
+                        
                         self.focus = SEARCH_HEADER_LINES;
                         Vec::new()
                     }
@@ -410,7 +410,7 @@ impl SidebarExtension for SearchSidebar {
                 }
             }
             KeyCode::Char('k') if modifiers.is_empty() => {
-                // behave like Up
+                
                 if self.focus < SEARCH_HEADER_LINES {
                     if self.focus > 0 {
                         self.focus -= 1;
@@ -425,13 +425,13 @@ impl SidebarExtension for SearchSidebar {
                 }
             }
             KeyCode::Char('j') if modifiers.is_empty() => {
-                // behave like Down
+                
                 if self.focus < SEARCH_HEADER_LINES {
                     if self.focus + 1 < SEARCH_HEADER_LINES {
                         self.focus += 1;
                         Vec::new()
                     } else {
-                        // enter results area
+                        
                         self.focus = SEARCH_HEADER_LINES;
                         Vec::new()
                     }
@@ -440,9 +440,9 @@ impl SidebarExtension for SearchSidebar {
                     Vec::new()
                 }
             }
-            // Note: button actions are handled via clicks; remove keyboard toggles
+            
             KeyCode::Backspace => {
-                // Edit based on focus: query (3) or replacement (5)
+                
                 if self.focus == 5 {
                     self.state.replacement.pop();
                     Vec::new()
@@ -452,28 +452,28 @@ impl SidebarExtension for SearchSidebar {
                 }
             }
             KeyCode::Tab => {
-                // cycle focus forward
+                
                 self.focus = (self.focus + 1) % SEARCH_HEADER_LINES;
                 Vec::new()
             }
             KeyCode::BackTab => {
-                // cycle focus backward
+                
                 self.focus = (self.focus + SEARCH_HEADER_LINES - 1) % SEARCH_HEADER_LINES;
                 Vec::new()
             }
             KeyCode::Char(value) if is_plain_text_input(modifiers) && !value.is_control() => {
                 if self.focus == 5 {
-                    // replacement input
+                    
                     self.state.replacement.push(value);
                     Vec::new()
                 } else {
-                    // query input (focus 3)
+                    
                     self.state.query.push(value);
                     self.refresh_results()
                 }
             }
             KeyCode::Enter => {
-                // Act based on focus: toggles/actions/prompt/replacement
+                
                 match self.focus {
                     0 => {
                         self.state.whole_word = !self.state.whole_word;
@@ -487,8 +487,8 @@ impl SidebarExtension for SearchSidebar {
                         self.state.preserve_case = !self.state.preserve_case;
                         Vec::new()
                     }
-                    3 => self.open_selected_result(), // Enter on prompt opens selected
-                    4 => self.replace_selected(false), // actions: default to Replace on Enter
+                    3 => self.open_selected_result(), 
+                    4 => self.replace_selected(false), 
                     5 => Vec::new(),
                     _ => Vec::new(),
                 }
@@ -504,37 +504,37 @@ impl SidebarExtension for SearchSidebar {
 
         let visual_line = row.saturating_sub(inner.y) as usize + self.state.scroll;
 
-        // visual_line 0 -> Whole word
+        
         if visual_line == 0 {
             self.focus = 0;
             self.state.whole_word = !self.state.whole_word;
             return self.refresh_results();
         }
 
-        // visual_line 1 -> Case sensitive
+        
         if visual_line == 1 {
             self.focus = 1;
             self.state.case_sensitive = !self.state.case_sensitive;
             return self.refresh_results();
         }
 
-        // visual_line 2 -> Preserve case
+        
         if visual_line == 2 {
             self.focus = 2;
             self.state.preserve_case = !self.state.preserve_case;
             return Vec::new();
         }
 
-        // visual_line 3 -> Prompt (focus search)
+        
         if visual_line == 3 {
             self.focus = 3;
             return Vec::new();
         }
 
-        // visual_line 4 -> actions line: [Replace] [Replace all]
+        
         if visual_line == 4 {
             self.focus = 4;
-            // determine which token was clicked based on column
+            
             let local_col = column.saturating_sub(inner.x) as usize;
             let token1_len = "[Replace]".chars().count();
             if local_col < token1_len {
@@ -544,13 +544,13 @@ impl SidebarExtension for SearchSidebar {
             }
         }
 
-        // visual_line 5 -> replacement line
+        
         if visual_line == 5 {
             self.focus = 5;
             return Vec::new();
         }
 
-        // Otherwise, map to results area
+        
         let Some(selection) = search_selection_at_position(
             inner,
             self.state.scroll,
@@ -728,7 +728,7 @@ fn visit_file_with_options(
             return;
         }
 
-        // Find a matching span in the line according to case sensitivity
+        
         let opt_match = if case_sensitive {
             if let Some(start) = line.find(needle) {
                 let end = start + needle.len();
@@ -737,8 +737,8 @@ fn visit_file_with_options(
                 None
             }
         } else {
-            // Use lowered-char mapping to find a case-insensitive match and map
-            // back to original byte indices safely.
+            
+            
             let (preview_chars, original_starts, original_ends) = lowercase_char_mapping(line);
             let needle_chars: Vec<char> = needle.chars().collect();
             let mut found = None;
@@ -797,7 +797,7 @@ pub fn build_search_lines_with_focus(
     focus: Option<usize>,
 ) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
-    // Toggle lines (one per line) at the top
+    
     let whole = format!("Whole word: {}", if state.whole_word { "ON" } else { "off" });
     if focus == Some(0) {
         lines.push(Line::from(vec![Span::styled(
@@ -828,11 +828,11 @@ pub fn build_search_lines_with_focus(
         lines.push(Line::from(preserve));
     }
 
-    // Prompt line (search)
+    
     lines.push(Line::from(format!("{SEARCH_PROMPT_PREFIX}{}_", state.query)));
-    // Actions line: Replace and Replace all on same line
+    
     lines.push(Line::from("[Replace] [Replace all]"));
-    // Replacement editable line
+    
     lines.push(Line::from(format!("replace: {}", state.replacement)));
 
     if state.query.trim().is_empty() {
@@ -885,7 +885,7 @@ fn highlight_query_matches(preview: &str, query: &str) -> Vec<Span<'static>> {
     let mut current_original_index = 0usize;
 
     while current_lower_index + query_chars.len() <= preview_chars.len() {
-        // Find next match by scanning for the query char slice
+        
         let mut found = None;
         for i in current_lower_index..=preview_chars.len().saturating_sub(query_chars.len()) {
             if preview_chars[i..i + query_chars.len()] == query_chars[..] {
@@ -1125,7 +1125,7 @@ mod tests {
         };
 
         let lines = build_search_lines(&state);
-        // toggles at top, prompt is at index 3
+        
         assert_eq!(lines[3].to_string(), "search: app_");
         assert!(lines[6].to_string().contains("1 results"));
         assert!(lines[7].to_string().contains("src/app.rs:10:4"));
@@ -1213,12 +1213,12 @@ mod tests {
         refresh_search(&root, &mut sidebar.state);
         assert!(!sidebar.state.results.is_empty());
 
-        // replace selected (only first occurrence line)
+        
         let _ = sidebar.replace_selected(false);
         let content = fs::read_to_string(&path).expect("read");
         assert_eq!(content, "hi hello\n");
 
-        // restore and test replace all
+        
         fs::write(&path, "Hello hello HELLO\n").expect("write");
         sidebar.state.query = "hello".to_string();
         sidebar.state.replacement = "yo".to_string();
@@ -1226,7 +1226,7 @@ mod tests {
         refresh_search(&root, &mut sidebar.state);
         let _ = sidebar.replace_selected(true);
         let content2 = fs::read_to_string(&path).expect("read");
-        // With preserve_case: Hello -> Yo, hello -> yo, HELLO -> YO
+        
         assert!(content2.contains("Yo yo YO") || content2.contains("yo yo YO"));
 
         let _ = fs::remove_dir_all(&root);

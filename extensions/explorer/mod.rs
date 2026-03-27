@@ -368,7 +368,7 @@ impl SidebarExtension for ExplorerSidebar {
         }
         if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_down) {
             self.move_selection(1);
-            // Auto-open file if selected item is a file
+            
             let entries = build_explorer_entries(&self.root, MAX_EXPLORER_ITEMS, &self.expanded);
             if !entries.is_empty() {
                 let selected = self.selected.min(entries.len().saturating_sub(1));
@@ -384,7 +384,7 @@ impl SidebarExtension for ExplorerSidebar {
         }
         if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_up) {
             self.move_selection(-1);
-            // Auto-open file if selected item is a file
+            
             let entries = build_explorer_entries(&self.root, MAX_EXPLORER_ITEMS, &self.expanded);
             if !entries.is_empty() {
                 let selected = self.selected.min(entries.len().saturating_sub(1));
@@ -697,7 +697,7 @@ mod tests {
         let expanded = BTreeSet::new();
         let lines = build_explorer_lines(&dir, 10, 0, &expanded);
         assert!(lines.len() >= 1);
-        // cleanup
+        
         let _ = fs::remove_dir_all(&dir);
     }
 }

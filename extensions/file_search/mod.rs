@@ -68,7 +68,7 @@ impl crate::extensions::SidebarExtension for FileSearchPopup {
     }
 
     fn restore_state(&mut self, _cwd: &Path, _state: Option<&Value>) {
-        // No-op for now
+        
     }
 
     fn as_any(&self) -> &dyn Any {
@@ -79,7 +79,7 @@ impl crate::extensions::SidebarExtension for FileSearchPopup {
         self
     }
 }
-pub const SIDEBAR_NAV_ORDER: usize = 100; // Arbitrary order, adjust as needed
+pub const SIDEBAR_NAV_ORDER: usize = 100; 
 
 pub fn create_extension(cwd: &std::path::Path, _persisted: &crate::state::PersistedState) -> Box<dyn crate::extensions::SidebarExtension> {
     Box::new(FileSearchPopup::new(cwd.to_path_buf()))
@@ -139,17 +139,17 @@ mod tests {
     fn handle_input_typing_and_navigation() {
         let mut popup = FileSearchPopup::new(test_cwd());
         popup.show();
-        // Type 'a'
+        
         popup.handle_input(KeyCode::Char('a'), KeyModifiers::NONE);
         assert_eq!(popup.input, "a");
         assert!(popup.results.iter().any(|f| f.contains("a.txt")));
-        // Down arrow
+        
         popup.handle_input(KeyCode::Down, KeyModifiers::NONE);
-        assert_eq!(popup.selected, 0); // Only one result
-        // Up arrow
+        assert_eq!(popup.selected, 0); 
+        
         popup.handle_input(KeyCode::Up, KeyModifiers::NONE);
         assert_eq!(popup.selected, 0);
-        // Backspace
+        
         popup.handle_input(KeyCode::Backspace, KeyModifiers::NONE);
         assert_eq!(popup.input, "");
     }
@@ -165,7 +165,7 @@ mod tests {
         assert!(path.unwrap().contains("a.txt"));
     }
 
-    // render_does_not_panic test omitted: ratatui Frame cannot be easily mocked
+    
 }
 use std::path::PathBuf;
 
@@ -281,13 +281,13 @@ impl FileSearchPopup {
         }
         frame.render_widget(Paragraph::new(lines.join("\n")).wrap(Wrap { trim: false }), inner);
 
-        // Position the cursor at the end of the input string, handling potential line wraps.
+        
         let text_len = 10 + self.input.chars().count() as u16;
         let inner_width = inner.width.max(1);
         let cursor_x = inner.x + (text_len % inner_width);
         let cursor_y = inner.y + (text_len / inner_width);
         
-        // Ensure the cursor doesn't go below the bottom of the inner area if it wraps too many times
+        
         if cursor_y < inner.y + inner.height {
             frame.set_cursor_position(Position::new(cursor_x, cursor_y));
         }
