@@ -49,3 +49,6 @@ token_count = "lowest"
 no_of_parallel_requests = 1
 attach_shortcut = ["@"]
 refresh_shortcut = ["ctrl+r"]
+summary_trigger_percent = 0.8 # Threshold to trigger summarization (80% of context)
+output_buffer_percent = 0.5  # Reserved space for LLM response (50% of context)
+summary_percent = 0.2         # Desired length of the summary (20% of context)

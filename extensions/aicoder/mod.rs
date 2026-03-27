@@ -150,6 +150,9 @@ pub struct CoderSidebar {
     summary_memory: Option<String>,
     full_history: Vec<(String, String)>, // (User, Assistant)
     last_request_payload: Option<String>,
+    summary_trigger_percent: f64,
+    output_buffer_percent: f64,
+    summary_percent: f64,
 }
 
 pub(crate) fn create_extension(
@@ -170,6 +173,9 @@ pub(crate) fn create_extension(
         config.aicoder.no_of_parallel_requests,
         config.aicoder.attach_shortcut,
         config.aicoder.refresh_shortcut,
+        config.aicoder.summary_trigger_percent,
+        config.aicoder.output_buffer_percent,
+        config.aicoder.summary_percent,
     ))
 }
 
@@ -229,7 +235,7 @@ impl CoderEndpoint {
 }
 
 impl CoderSidebar {
-    fn new(cwd: &Path, persisted: Option<&Value>, endpoint: CoderEndpoint, model: String, default_thinking: bool, token_count: String, no_of_parallel_requests: usize, attach_shortcut: crate::config::ShortcutBindings, refresh_shortcut: crate::config::ShortcutBindings) -> Self {
+    fn new(cwd: &Path, persisted: Option<&Value>, endpoint: CoderEndpoint, model: String, default_thinking: bool, token_count: String, no_of_parallel_requests: usize, attach_shortcut: crate::config::ShortcutBindings, refresh_shortcut: crate::config::ShortcutBindings, summary_trigger_percent: f64, output_buffer_percent: f64, summary_percent: f64) -> Self {
         let (models_tx, models_rx) = std::sync::mpsc::channel();
         let fetch_endpoint = endpoint.clone();
         std::thread::spawn(move || {
@@ -299,6 +305,9 @@ impl CoderSidebar {
             summary_memory: None,
             full_history: Vec::new(),
             last_request_payload: None,
+            summary_trigger_percent,
+            output_buffer_percent,
+            summary_percent,
         };
         sidebar.restore_state(cwd, persisted);
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "initialized");
@@ -612,16 +621,19 @@ impl CoderSidebar {
         // History and Summary Memory
         let history = self.full_history.clone();
         let current_summary = self.summary_memory.clone();
+        let trigger_pct = self.summary_trigger_percent;
+        let buffer_pct = self.output_buffer_percent;
+        let summary_pct = self.summary_percent;
         
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[send_remote_request] spawning thread for endpoint: {}, model: {}", endpoint.url(), model));
         std::thread::spawn(move || {
             crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[send_remote_request] stream thread started");
             
             let num_ctx = options.get("num_ctx").and_then(|v| v.as_i64()).unwrap_or(2048) as usize;
-            let output_buffer = (num_ctx as f64 * 0.5) as usize;
+            let output_buffer = (num_ctx as f64 * buffer_pct) as usize;
             let _max_input = num_ctx.saturating_sub(output_buffer);
-            let trigger = (num_ctx as f64 * 0.8) as usize;
-            let summary_size = (num_ctx as f64 * 0.2) as usize;
+            let trigger = (num_ctx as f64 * trigger_pct) as usize;
+            let summary_size = (num_ctx as f64 * summary_pct) as usize;
             
             let mut final_history_block = String::new();
             if let Some(s) = &current_summary {

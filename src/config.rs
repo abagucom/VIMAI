@@ -27,6 +27,12 @@ pub struct AicoderConfig {
     pub no_of_parallel_requests: usize,
     pub attach_shortcut: ShortcutBindings,
     pub refresh_shortcut: ShortcutBindings,
+    #[serde(default = "default_summary_trigger_percent")]
+    pub summary_trigger_percent: f64,
+    #[serde(default = "default_output_buffer_percent")]
+    pub output_buffer_percent: f64,
+    #[serde(default = "default_summary_percent")]
+    pub summary_percent: f64,
 }
 
 fn default_thinking_val() -> bool {
@@ -39,6 +45,18 @@ fn default_token_count_val() -> String {
 
 fn default_no_of_parallel_requests_val() -> usize {
     1
+}
+
+fn default_summary_trigger_percent() -> f64 {
+    0.8
+}
+
+fn default_output_buffer_percent() -> f64 {
+    0.5
+}
+
+fn default_summary_percent() -> f64 {
+    0.2
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
