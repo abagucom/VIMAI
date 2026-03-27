@@ -1684,7 +1684,7 @@ impl App {
             
             let last_line_idx = total_rows.saturating_sub(3);
             let row_offset = (last_line_idx as i64) - (start_idx as i64);
-            let visible_row = row_offset.clamp(0, (visible as i64) - 1) as u16;
+            let _visible_row = row_offset.clamp(0, (visible as i64) - 1) as u16;
             
             // Allow cursor to move horizontally and vertically within bounds
             let cx = (session.cursor_x as u16).saturating_sub(session.horizontal_scroll as u16).min(inner.width.saturating_sub(1));

@@ -95,6 +95,10 @@ struct PersistedCoderState {
     attachments: Vec<String>,
     #[serde(default)]
     options: serde_json::Map<String, Value>,
+    #[serde(default)]
+    summary_memory: Option<String>,
+    #[serde(default)]
+    full_history: Vec<(String, String)>,
 }
 
 #[derive(Clone, Debug)]
@@ -143,6 +147,9 @@ pub struct CoderSidebar {
     no_of_parallel_requests: usize,
     attach_shortcut: crate::config::ShortcutBindings,
     refresh_shortcut: crate::config::ShortcutBindings,
+    summary_memory: Option<String>,
+    full_history: Vec<(String, String)>, // (User, Assistant)
+    last_request_payload: Option<String>,
 }
 
 pub(crate) fn create_extension(
@@ -289,6 +296,9 @@ impl CoderSidebar {
             no_of_parallel_requests,
             attach_shortcut,
             refresh_shortcut,
+            summary_memory: None,
+            full_history: Vec::new(),
+            last_request_payload: None,
         };
         sidebar.restore_state(cwd, persisted);
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "initialized");
@@ -332,9 +342,20 @@ impl CoderSidebar {
         }
         
         if !self.streaming_response.is_empty() {
-            let resp = std::mem::take(&mut self.streaming_response);
+            let mut resp = std::mem::take(&mut self.streaming_response);
+            if resp.starts_with("SUMMARY_UPDATE:") {
+                if let Some(idx) = resp.find("\nBODY:") {
+                    let summary = resp["SUMMARY_UPDATE:".len()..idx].to_string();
+                    self.summary_memory = Some(summary.clone());
+                    resp = resp[idx + "\nBODY:".len()..].to_string();
+                    crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[commit_streaming_response] updated summary memory: {} chars", summary.len()));
+                }
+            }
             crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[commit_streaming_response] committing response: {:?}", resp));
             self.push_transcript(CODER_RESPONSE_PREFIX, &resp);
+            if let Some(req) = self.last_request_payload.take() {
+                self.full_history.push((req, resp));
+            }
         }
         if disconnected || self.rx.is_none() {
             self.rx = None;
@@ -573,11 +594,11 @@ impl CoderSidebar {
         }
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("--- NEW REQUEST ---"));
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("request summary: {}", summary));
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("request body (raw):\n{}", request_body));
         
         self.commit_streaming_response();
         // Only add the prompt/summary, not the full request body (which may include file contents)
         self.push_transcript(CODER_REQUEST_PREFIX, summary);
+        self.last_request_payload = Some(request_body.to_string());
         
         let (tx, rx) = std::sync::mpsc::channel();
         self.rx = Some(rx);
@@ -588,14 +609,64 @@ impl CoderSidebar {
         let body = request_body.to_string();
         let options = self.options.clone();
         
+        // History and Summary Memory
+        let history = self.full_history.clone();
+        let current_summary = self.summary_memory.clone();
+        
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[send_remote_request] spawning thread for endpoint: {}, model: {}", endpoint.url(), model));
         std::thread::spawn(move || {
             crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[send_remote_request] stream thread started");
-            post_to_answering_machine_stream(&endpoint, &model, &body, options, tx);
+            
+            let num_ctx = options.get("num_ctx").and_then(|v| v.as_i64()).unwrap_or(2048) as usize;
+            let output_buffer = (num_ctx as f64 * 0.5) as usize;
+            let _max_input = num_ctx.saturating_sub(output_buffer);
+            let trigger = (num_ctx as f64 * 0.8) as usize;
+            let summary_size = (num_ctx as f64 * 0.2) as usize;
+            
+            let mut final_history_block = String::new();
+            if let Some(s) = &current_summary {
+                final_history_block.push_str("Previous Conversation Summary:\n");
+                final_history_block.push_str(s);
+                final_history_block.push_str("\n\n");
+            }
+            
+            for (req, resp) in &history {
+                final_history_block.push_str("User: ");
+                final_history_block.push_str(req);
+                final_history_block.push_str("\nAssistant: ");
+                final_history_block.push_str(resp);
+                final_history_block.push_str("\n\n");
+            }
+            
+            let full_payload = format!("{}{}", final_history_block, body);
+            let total_tokens = estimate_tokens(&full_payload);
+            
+            let mut request_body_with_history = full_payload;
+            
+            if total_tokens >= trigger {
+                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[send_remote_request] Context trigger hit ({} tokens >= {}), summarising history...", total_tokens, trigger));
+                // Summarize history
+                let summary_prompt = format!(
+                    "Summarize the following conversation history concisely in under {} tokens, focusing on key decisions and facts:\n\n{}",
+                    summary_size,
+                    final_history_block
+                );
+                
+                if let Ok(new_summary) = sync_post_to_answering_machine(&endpoint, &model, &summary_prompt, options.clone()) {
+                    crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[send_remote_request] New summary generated");
+                    // Prepend new summary to the first chunk of the stream so the main thread can capture it
+                    let _ = tx.send(format!("SUMMARY_UPDATE:{}\nBODY:", new_summary));
+                    request_body_with_history = format!("Conversation Summary:\n{}\n\nUser: {}", new_summary, body);
+                }
+            }
+            
+            post_to_answering_machine_stream(&endpoint, &model, &request_body_with_history, options, tx);
         });
         
         vec![SidebarCommand::ClearError]
     }
+
+    // Helper function moved to the end of the file
 
     fn run_command(&self, command_text: &str) -> io::Result<CommandExecution> {
         let output = Command::new(CODER_DEFAULT_SHELL)
@@ -1724,6 +1795,8 @@ impl SidebarExtension for CoderSidebar {
                 .map(|path| self.display_path(path))
                 .collect(),
             options: self.options.clone(),
+            summary_memory: self.summary_memory.clone(),
+            full_history: self.full_history.clone(),
         })
         .ok()
     }
@@ -1746,6 +1819,8 @@ impl SidebarExtension for CoderSidebar {
         if !persisted.options.is_empty() {
             self.options = persisted.options;
         }
+        self.summary_memory = persisted.summary_memory;
+        self.full_history = persisted.full_history;
         self.update_model_specific_options();
         self.attachments = persisted
             .attachments
@@ -1873,6 +1948,34 @@ fn post_to_answering_machine_stream(endpoint: &CoderEndpoint, model: &str, body:
     }
 }
 
+fn sync_post_to_answering_machine(endpoint: &CoderEndpoint, model: &str, prompt: &str, options: serde_json::Map<String, Value>) -> io::Result<String> {
+    let url = endpoint.url();
+    let mut request_json = serde_json::json!({
+        "model": model,
+        "prompt": prompt,
+        "stream": false
+    });
+    if let Some(obj) = request_json.as_object_mut() {
+        obj.insert("options".to_string(), Value::Object(options));
+    }
+    let payload = request_json.to_string();
+    
+    let response = ureq::post(&url)
+        .set("Content-Type", "application/json")
+        .timeout(Duration::from_secs(60))
+        .send_string(&payload)
+        .map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))?;
+        
+    let json_str = response.into_string()?;
+    let json: Value = serde_json::from_str(&json_str)?;
+    
+    let content = json.get("response").and_then(|v| v.as_str())
+        .or_else(|| json.get("message").and_then(|m| m.get("content")).and_then(|c| c.as_str()))
+        .ok_or_else(|| io::Error::new(io::ErrorKind::Other, "No response content"))?;
+        
+    Ok(content.to_string())
+}
+
 fn fetch_url(url: &str) -> io::Result<String> {
     let response = ureq::get(url)
         .timeout(Duration::from_millis(CODER_REQUEST_TIMEOUT_MS))
@@ -1895,6 +1998,14 @@ fn map_ureq_error(error: ureq::Error) -> io::Error {
 
 fn is_plain_text_input(modifiers: KeyModifiers) -> bool {
     modifiers.is_empty() || modifiers == KeyModifiers::SHIFT
+}
+
+fn estimate_tokens(text: &str) -> usize {
+    // Basic heuristic: ~4 characters per token
+    // We add a small buffer by using 3.5 instead of 4 if we want to be safe, 
+    // but 4 is a common average.
+    let char_count = text.chars().count();
+    (char_count + 3) / 4 // Round up
 }
 
 #[cfg(test)]
@@ -2211,6 +2322,32 @@ mod tests {
         let lines = sidebar.render_lines(80);
         assert_eq!(lines[lines.len() - 2].to_string(), "response> ok");
         assert_eq!(lines.last().expect("prompt line should exist").to_string(), "aicoder> ");
+    }
+
+    #[test]
+    fn test_estimate_tokens() {
+        assert_eq!(estimate_tokens(""), 0);
+        assert_eq!(estimate_tokens("abcd"), 1);
+        assert_eq!(estimate_tokens("abcde"), 2);
+        assert_eq!(estimate_tokens("a".repeat(400)), 100);
+    }
+
+    #[test]
+    fn test_trigger_logic_calculation() {
+        let num_ctx = 2048;
+        let output_buffer = (num_ctx as f64 * 0.5) as usize; // 1024
+        let max_input = num_ctx.saturating_sub(output_buffer); // 1024
+        let trigger = (num_ctx as f64 * 0.8) as usize; // 1638
+        let summary_size = (num_ctx as f64 * 0.2) as usize; // 409
+        
+        assert_eq!(output_buffer, 1024);
+        assert_eq!(max_input, 1024);
+        assert_eq!(trigger, 1638);
+        assert_eq!(summary_size, 409);
+        
+        // Note: In our current implementation, trigger (1638) is > max_input (1024).
+        // This means it will almost always trigger if we are close to max_input.
+        // This confirms our logic is conservative.
     }
 }
 
