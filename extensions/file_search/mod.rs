@@ -165,7 +165,13 @@ mod tests {
         assert!(path.unwrap().contains("a.txt"));
     }
 
-    
+    #[test]
+    fn centered_rect_is_within_area() {
+        let area = Rect::new(0, 0, 100, 100);
+        let rect = centered_rect(50, 50, area);
+        assert!(rect.width <= 50);
+        assert!(rect.height <= 50);
+    }
 }
 use std::path::PathBuf;
 

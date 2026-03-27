@@ -175,3 +175,25 @@ pub fn get_history_content() -> (Option<String>, Vec<(String, String)>) {
     let store = store_ref.read().unwrap();
     (store.summary.clone(), store.items.clone())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn estimate_tokens_basics() {
+        assert_eq!(estimate_tokens("hello"), 2); 
+        assert_eq!(estimate_tokens(""), 0);
+    }
+
+    #[test]
+    fn history_store_serialization() {
+        let mut store = HistoryStore::default();
+        store.summary = Some("summary".to_string());
+        store.items.push(("q".to_string(), "a".to_string()));
+        let val = serde_json::to_value(&store).unwrap();
+        let store2: HistoryStore = serde_json::from_value(val).unwrap();
+        assert_eq!(store2.summary, Some("summary".to_string()));
+        assert_eq!(store2.items.len(), 1);
+    }
+}

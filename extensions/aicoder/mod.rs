@@ -2485,3 +2485,37 @@ fn wrap_styled_line(line: Line<'static>, width: usize) -> Vec<Line<'static>> {
 
     result
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn coder_endpoint_from_url_basics() {
+        let ep = CoderEndpoint::from_url("http://localhost:11434/api/generate");
+        assert_eq!(ep.host, "localhost");
+        assert_eq!(ep.port, 11434);
+        assert_eq!(ep.path, "/api/generate");
+
+        let ep2 = CoderEndpoint::from_url("127.0.0.1:8787");
+        assert_eq!(ep2.host, "127.0.0.1");
+        assert_eq!(ep2.port, 8787);
+        assert_eq!(ep2.path, "/ai"); 
+    }
+
+    #[test]
+    fn normalize_endpoint_path_behaviour() {
+        assert_eq!(normalize_endpoint_path("/api/v1"), "/api/v1");
+        let path = "api/v1/";
+        assert_eq!(normalize_endpoint_path(path), "/api/v1");
+        assert_eq!(normalize_endpoint_path(""), "/ai");
+    }
+
+    #[test]
+    fn wrap_text_to_lines_behaviour() {
+        let lines = wrap_text_to_lines("hello world", 5);
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0], "hello ");
+        assert_eq!(lines[1], "world");
+    }
+}

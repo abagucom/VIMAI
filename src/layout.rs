@@ -328,6 +328,73 @@ mod tests {
         assert!(removed);
         assert!(matches!(root, LayoutNode::TabGroup { active: 1, panes } if panes == vec![11, 12]));
     }
+
+    #[test]
+    fn collect_split_boundaries_returns_one_for_simple_split() {
+        let root = LayoutNode::Split {
+            direction: SplitDirection::Vertical,
+            ratio: 0.5,
+            first: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![1] }),
+            second: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![2] }),
+        };
+        let mut boundaries = Vec::new();
+        collect_split_boundaries(&root, Rect::new(0, 0, 100, 20), &mut boundaries);
+        assert_eq!(boundaries.len(), 1);
+        assert_eq!(boundaries[0].index, 0);
+        assert_eq!(boundaries[0].direction, SplitDirection::Vertical);
+    }
+
+    #[test]
+    fn set_split_ratio_by_index_updates_target() {
+        let mut root = LayoutNode::Split {
+            direction: SplitDirection::Vertical,
+            ratio: 0.5,
+            first: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![1] }),
+            second: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![2] }),
+        };
+        let updated = set_split_ratio_by_index(&mut root, 0, 0.3);
+        assert!(updated);
+        match root {
+            LayoutNode::Split { ratio, .. } => assert!((ratio - 0.3).abs() < 0.0001),
+            _ => panic!("Expected split node"),
+        }
+    }
+
+    #[test]
+    fn add_tab_adds_to_correct_group() {
+        let mut root = LayoutNode::TabGroup { active: 0, panes: vec![1] };
+        assert!(add_tab(&mut root, 1, 3));
+        match root {
+            LayoutNode::TabGroup { active, panes } => {
+                assert_eq!(panes, vec![1, 3]);
+                assert_eq!(active, 1);
+            }
+            _ => panic!("Expected tab group"),
+        }
+    }
+
+    #[test]
+    fn get_tab_group_finds_panes() {
+        let root = LayoutNode::Split {
+            direction: SplitDirection::Vertical,
+            ratio: 0.5,
+            first: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![1, 2] }),
+            second: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![3] }),
+        };
+        assert_eq!(get_tab_group(&root, 1), Some(&vec![1, 2]));
+        assert_eq!(get_tab_group(&root, 3), Some(&vec![3]));
+        assert_eq!(get_tab_group(&root, 4), None);
+    }
+
+    #[test]
+    fn activate_tab_updates_active_index() {
+        let mut root = LayoutNode::TabGroup { active: 0, panes: vec![1, 2] };
+        assert!(activate_tab(&mut root, 2));
+        match root {
+            LayoutNode::TabGroup { active, .. } => assert_eq!(active, 1),
+            _ => panic!("Expected tab group"),
+        }
+    }
 }
 
 pub fn get_tab_group(node: &LayoutNode, target_pane_id: u32) -> Option<&Vec<u32>> {

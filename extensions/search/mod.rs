@@ -1171,6 +1171,26 @@ mod tests {
     }
 
     #[test]
+    fn find_matches_behaviour() {
+        let line = "Hello world, hello again";
+        let matches = SearchSidebar::find_matches(line, "hello", false, false);
+        assert_eq!(matches.len(), 2);
+        assert_eq!(matches[0], (0, 5));
+        assert_eq!(matches[1], (13, 18));
+        
+        let matches_cs = SearchSidebar::find_matches(line, "hello", false, true);
+        assert_eq!(matches_cs.len(), 1);
+        assert_eq!(matches_cs[0], (13, 18));
+    }
+
+    #[test]
+    fn preserve_replacement_case_behaviour() {
+        assert_eq!(SearchSidebar::preserve_replacement_case("HELLO", "world"), "WORLD");
+        assert_eq!(SearchSidebar::preserve_replacement_case("Hello", "world"), "World");
+        assert_eq!(SearchSidebar::preserve_replacement_case("hello", "world"), "world");
+    }
+
+    #[test]
     fn build_search_lines_highlights_unicode_preview_without_panicking() {
         let state = SearchState {
             query: "strasse".to_string(),

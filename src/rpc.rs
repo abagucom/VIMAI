@@ -75,5 +75,18 @@ mod tests {
             RpcMessage::Notification(n) => assert_eq!(n.method, "n"),
             _ => panic!("expected notification"),
         }
+
+        let resp = RpcResponse {
+            jsonrpc: "2.0".to_string(),
+            id: json!(1),
+            result: Some(json!("ok")),
+            error: None,
+        };
+        let s3 = serde_json::to_string(&resp).expect("serialize resp");
+        let parsed3: RpcMessage = serde_json::from_str(&s3).expect("deserialize resp");
+        match parsed3 {
+            RpcMessage::Response(r) => assert_eq!(r.result, Some(json!("ok"))),
+            _ => panic!("expected response"),
+        }
     }
 }

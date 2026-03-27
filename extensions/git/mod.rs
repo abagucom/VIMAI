@@ -1342,4 +1342,22 @@ mod tests {
         let _ = fs::remove_dir_all(&source);
         let _ = fs::remove_dir_all(&workspace);
     }
+
+    #[test]
+    fn git_sidebar_default_status_message_basics() {
+        let root = PathBuf::from("/tmp/dummy-git");
+        let mut sidebar = GitSidebar::new(&root, None);
+        assert_eq!(sidebar.default_status_message(), GIT_REPOSITORY_MISSING_STATUS);
+        
+        sidebar.repo = Some(GitRepositoryState {
+            repo_root: root,
+            branch: "main".to_string(),
+            ahead: 0,
+            behind: 0,
+            branches: vec!["main".to_string()],
+            staged: vec![],
+            unstaged: vec![],
+        });
+        assert!(sidebar.default_status_message().contains("main"));
+    }
 }

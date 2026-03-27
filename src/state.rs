@@ -140,4 +140,23 @@ mod tests {
         assert_eq!(persisted.focused, 9);
         assert!(persisted.layout.is_some());
     }
+
+    #[test]
+    fn default_sidebar_view_id_is_empty() {
+        assert_eq!(default_sidebar_view_id(), "");
+    }
+
+    #[test]
+    fn deserialize_sidebar_view_id_normalizes() {
+        use serde_json::json;
+        let cases = [
+            (json!("AICODER"), "aicoder"),
+            (json!("  "), ""),
+            (json!("Explorer"), "explorer"),
+        ];
+        for (input, expected) in cases {
+            let deserialized: String = deserialize_sidebar_view_id(input).unwrap();
+            assert_eq!(deserialized, expected);
+        }
+    }
 }

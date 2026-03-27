@@ -280,4 +280,44 @@ mod tests {
 
         assert!(!config.state.load_state_file);
     }
+
+    #[test]
+    fn shortcut_bindings_helpers() {
+        let sb = ShortcutBindings::new(&["ctrl+a", "b"]);
+        assert_eq!(sb.0, vec!["ctrl+a".to_string(), "b".to_string()]);
+        assert_eq!(sb.iter().collect::<Vec<_>>(), vec!["ctrl+a", "b"]);
+        assert_eq!(format!("{}", sb), "ctrl+a / b");
+    }
+
+    #[test]
+    fn expand_placeholders_works() {
+        let mut shortcuts = ShortcutsConfig::default();
+        shortcuts.base_shortcut = "ctrl+a".to_string();
+        shortcuts.split_vertical = ShortcutBindings::new(&["${base_shortcut} v"]);
+        shortcuts.expand_placeholders();
+        assert_eq!(shortcuts.split_vertical.0, vec!["ctrl+a v".to_string()]);
+
+        let mut aicoder = AicoderConfig::default();
+        aicoder.attach_shortcut = ShortcutBindings::new(&["${base_shortcut} a"]);
+        aicoder.expand_placeholders("ctrl+a");
+        assert_eq!(aicoder.attach_shortcut.0, vec!["ctrl+a a".to_string()]);
+    }
+
+    #[test]
+    fn config_load_or_default_creates_file() {
+        let temp = std::env::temp_dir().join("vimai_test_config.toml");
+        if temp.exists() { let _ = fs::remove_file(&temp); }
+        let config = Config::load_or_default(&temp);
+        assert!(temp.exists());
+        assert_eq!(config.aicoder.endpoint, "");
+        let _ = fs::remove_file(&temp);
+    }
+
+    #[test]
+    fn default_values_check() {
+        assert_eq!(default_thinking_val(), true);
+        assert_eq!(default_token_count_val(), "2048");
+        assert_eq!(default_no_of_parallel_requests_val(), 1);
+        assert_eq!(default_summary_trigger_percent(), 0.8);
+    }
 }

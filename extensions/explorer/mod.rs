@@ -700,4 +700,42 @@ mod tests {
         
         let _ = fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn explorer_sidebar_navigation_basics() {
+        let dir = create_temp_dir("explorer-nav");
+        let mut sidebar = ExplorerSidebar::new(&dir, None, None, &BTreeSet::new());
+        assert_eq!(sidebar.selected, 0);
+        sidebar.move_selection(1);
+        assert_eq!(sidebar.selected, 0); 
+        let _ = fs::create_dir(dir.join("a"));
+        let _ = fs::create_dir(dir.join("b"));
+        sidebar.move_selection(1);
+        assert_eq!(sidebar.selected, 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn explorer_create_entry_works() {
+        let dir = create_temp_dir("explorer-create");
+        let res = create_explorer_entry(&dir, ExplorerCreateMode::Directory, "new_dir");
+        assert!(res.is_ok());
+        assert!(dir.join("new_dir").is_dir());
+        let res2 = create_explorer_entry(&dir, ExplorerCreateMode::File, "new_file");
+        assert!(res2.is_ok());
+        assert!(dir.join("new_file").is_file());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn explorer_sidebar_state_persistence() {
+        let dir = create_temp_dir("explorer-persist");
+        let mut sidebar = ExplorerSidebar::new(&dir, None, None, &BTreeSet::new());
+        sidebar.expanded.insert(dir.join("a"));
+        let state = sidebar.persist_state().expect("should persist");
+        let mut sidebar2 = ExplorerSidebar::new(&dir, None, None, &BTreeSet::new());
+        sidebar2.restore_state(&dir, Some(&state));
+        assert!(sidebar2.expanded.contains(&dir.join("a")));
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

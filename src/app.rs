@@ -3230,6 +3230,28 @@ mod tests {
         assert!(layout_contains_pane(&split, 3));
         assert!(layout_contains_pane(&split, 2));
     }
+
+    #[test]
+    fn wrap_text_to_lines_basic_behaviour() {
+        let text = "hello world this is a test";
+        let lines = wrap_text_to_lines(text, 10);
+        assert_eq!(lines.len(), 3);
+        assert_eq!(lines[0], "hello ");
+        assert_eq!(lines[1], "world ");
+        assert_eq!(lines[2], "this is a test");
+    }
+
+    #[test]
+    fn read_last_n_lines_from_file_basics() {
+        let path = Path::new("temp").join("test_read.log");
+        let _ = fs::write(&path, "1\n2\n3\n4\n5\n");
+        let lines = read_last_n_lines_from_file(&path, 3);
+        assert_eq!(lines.len(), 3);
+        assert_eq!(lines[0], "3");
+        assert_eq!(lines[1], "4");
+        assert_eq!(lines[2], "5");
+        let _ = fs::remove_file(&path);
+    }
 }
 
 fn get_foreground_command(shell_pid: u32) -> Option<String> {
