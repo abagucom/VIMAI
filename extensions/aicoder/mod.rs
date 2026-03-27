@@ -350,6 +350,7 @@ impl CoderSidebar {
         
         if !self.streaming_response.is_empty() {
             let mut resp = std::mem::take(&mut self.streaming_response);
+            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[commit_streaming_response] full buffer taken (len={}): {:?}", resp.len(), resp));
             if resp.starts_with("SUMMARY_UPDATE:") {
                 if let Some(idx) = resp.find("\nBODY:") {
                     let summary = resp["SUMMARY_UPDATE:".len()..idx].to_string();
@@ -358,7 +359,7 @@ impl CoderSidebar {
                     crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[commit_streaming_response] updated summary memory via history_memory extension: {} chars", summary.len()));
                 }
             }
-            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[commit_streaming_response] committing response: {:?}", resp));
+            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[commit_streaming_response] final response to push: {:?}", resp));
             self.push_transcript(CODER_RESPONSE_PREFIX, &resp);
             if let Some(req) = self.last_request_payload.take() {
                 crate::extensions::history_memory::update_history(req, resp.clone());
@@ -536,7 +537,7 @@ impl CoderSidebar {
     fn update_model_specific_options(&mut self) {
         let model_lc = self.model.to_lowercase();
         // DeepSeek-R1, reasoning models, etc.
-        if model_lc.contains("deepseek") || model_lc.contains("r1") || model_lc.contains("reasoning") {
+        if model_lc.contains("deepseek") || model_lc.contains("r1") || model_lc.contains("reasoning") || model_lc.contains("qwen") || model_lc.contains("thought") || model_lc.contains("think") {
             if !self.options.contains_key("thinking") {
                 self.options.insert("thinking".to_string(), Value::Bool(true));
             }
@@ -601,6 +602,7 @@ impl CoderSidebar {
         }
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("--- NEW REQUEST ---"));
         crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("request summary: {}", summary));
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("request full body: {}", request_body));
         
         self.commit_streaming_response();
         // Only add the prompt/summary, not the full request body (which may include file contents)
@@ -639,7 +641,8 @@ impl CoderSidebar {
                 final_history_block.push_str("\n\n");
             }
             
-            for (req, resp) in &history {
+            for (idx, (req, resp)) in history.iter().enumerate() {
+                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[send_remote_request] history item {}: req_len={}, resp_len={}", idx, req.len(), resp.len()));
                 final_history_block.push_str("User: ");
                 final_history_block.push_str(req);
                 final_history_block.push_str("\nAssistant: ");
@@ -719,17 +722,21 @@ impl CoderSidebar {
     }
 
     fn push_transcript(&mut self, prefix: &str, body: &str) {
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[push_transcript] prefix: {:?}, full body: {:?}", prefix, body));
         for (index, line) in body.lines().enumerate() {
             if index == 0 {
                 self.transcript.push_back(format!("{prefix}{line}"));
+                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[push_transcript] pushed line 0: {:?}", format!("{prefix}{line}")));
             } else {
                 self.transcript.push_back(line.to_string());
+                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[push_transcript] pushed subsequent line: {:?}", line.to_string()));
             }
         }
         if body.is_empty() {
             self.transcript.push_back(prefix.to_string());
+            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[push_transcript] pushed empty body prefix: {:?}", prefix.to_string()));
         }
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[push_transcript] prefix: {:?}, lines added: {}", prefix, body.lines().count()));
+        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[push_transcript] total transcript len: {}", self.transcript.len()));
         while self.transcript.len() > CODER_MAX_TRANSCRIPT_LINES {
             self.transcript.pop_front();
         }
@@ -909,7 +916,6 @@ impl CoderSidebar {
                     } else if block_prefix.is_some() {
                         our_spans.push(Span::from("          "));
                     }
-                    crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[render_block] line {} spans: {}", line_idx, line.spans.len()));
                     for s in line.spans {
                         our_spans.push(Span::from(s.content.to_string()));
                     }
@@ -1000,7 +1006,6 @@ impl SidebarExtension for CoderSidebar {
             }
         }
         lines.push(Line::from(""));
-        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[render_lines] transcript len: {}, streaming len: {}", self.transcript.len(), self.streaming_response.len()));
 
         // Render AI content or empty message
         if self.transcript.is_empty() && self.streaming_response.is_empty() {
@@ -1905,12 +1910,17 @@ fn post_to_answering_machine_stream(endpoint: &CoderEndpoint, model: &str, body:
                         let thinking_text = json.get("thinking").and_then(|v| v.as_str())
                             .or_else(|| json.get("message").and_then(|m| m.get("thinking")).and_then(|t| t.as_str()))
                             .or_else(|| json.get("choices").and_then(|v| v.as_array()).and_then(|c| c.first()).and_then(|f| f.get("delta").or_else(|| f.get("message"))).and_then(|m| m.get("reasoning_content")).and_then(|r| r.as_str()))
-                            .or_else(|| json.get("reasoning_content").and_then(|v| v.as_str())); // Add another common field
+                            .or_else(|| json.get("choices").and_then(|v| v.as_array()).and_then(|c| c.first()).and_then(|f| f.get("delta").or_else(|| f.get("message"))).and_then(|m| m.get("reasoning")).and_then(|r| r.as_str()))
+                            .or_else(|| json.get("reasoning_content").and_then(|v| v.as_str()))
+                            .or_else(|| json.get("reasoning").and_then(|v| v.as_str())); 
                             
                         let content_text = json.get("response").and_then(|v| v.as_str())
                             .or_else(|| json.get("message").and_then(|m| m.get("content")).and_then(|c| c.as_str()))
                             .or_else(|| json.get("choices").and_then(|v| v.as_array()).and_then(|c| c.first()).and_then(|f| f.get("delta").or_else(|| f.get("message"))).and_then(|m| m.get("content")).and_then(|c| c.as_str()))
-                            .or_else(|| json.get("content").and_then(|v| v.as_str())); // Standard Ollama/OpenAI
+                            .or_else(|| json.get("content").and_then(|v| v.as_str()))
+                            .or_else(|| json.get("message").and_then(|m| m.get("response")).and_then(|c| c.as_str()))
+                            .or_else(|| json.get("text").and_then(|v| v.as_str()))
+                            .or_else(|| json.get("message").and_then(|m| m.get("text")).and_then(|c| c.as_str()));
 
                         if let Some(t) = thinking_text {
                             if !t.is_empty() && !in_thought_block {
@@ -1923,8 +1933,7 @@ fn post_to_answering_machine_stream(endpoint: &CoderEndpoint, model: &str, body:
                                 output.push_str(t);
                             } else {
                                 // Even if we don't show thinking, we send a tiny pulse to keep the UI's spinner alive
-                                // but we make it an empty-ish string that won't append visible text.
-                                // Wait, actually just sending something to the channel is enough to bypass the "Done" check
+                                if tx.send("".to_string()).is_err() { break; }
                             }
                         }
                         
@@ -1943,9 +1952,20 @@ fn post_to_answering_machine_stream(endpoint: &CoderEndpoint, model: &str, body:
                             break;
                         }
 
+                        let mut keys: Vec<String> = json.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
+                        keys.sort();
+                        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_answering_machine_stream] JSON keys: {:?}", keys));
+
                         if !output.is_empty() {
+                            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_answering_machine_stream] extracted output from JSON (len={}): {:?}", output.len(), output));
                             crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_answering_machine_stream] sending chunk to channel: {:?}", output));
-                            if tx.send(output).is_err() { break; }
+                            if let Err(e) = tx.send(output) {
+                                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_answering_machine_stream] FAILED to send to channel: {}", e));
+                                break;
+                            }
+                        } else {
+                            // If output is empty, we still send a pulse to keep the main thread informed (it won't push to transcript)
+                            let _ = tx.send("".to_string());
                         }
                     } else {
                         // Unparseable JSON?
@@ -1988,7 +2008,10 @@ fn sync_post_to_answering_machine(endpoint: &CoderEndpoint, model: &str, prompt:
     
     let content = json.get("response").and_then(|v| v.as_str())
         .or_else(|| json.get("message").and_then(|m| m.get("content")).and_then(|c| c.as_str()))
-        .ok_or_else(|| io::Error::new(io::ErrorKind::Other, "No response content"))?;
+        .or_else(|| json.get("content").and_then(|v| v.as_str()))
+        .or_else(|| json.get("thinking").and_then(|v| v.as_str()))
+        .or_else(|| json.get("reasoning_content").and_then(|v| v.as_str()))
+        .ok_or_else(|| io::Error::new(io::ErrorKind::Other, format!("No response content in sync reply. Available keys: {:?}", json.as_object().map(|o| o.keys().collect::<Vec<_>>()))))?;
         
     Ok(content.to_string())
 }
