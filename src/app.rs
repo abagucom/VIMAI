@@ -285,8 +285,6 @@ impl App {
             // in normal runs.
             if std::env::var("RUST_TEST_THREADS").is_err() {
                 let view_ids = sidebar.view_ids();
-                // Ensure the answering-machine is running when possible.
-                let _ = crate::extensions::answering_machine::ensure_inproc_running();
                 // Ensure temp log files exist so Output pane can read them.
                 let _ = std::fs::create_dir_all("temp");
                 for id in &view_ids {

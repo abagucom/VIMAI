@@ -25,7 +25,7 @@ const CODER_TITLE: &str = "Aicoder";
 const CODER_COMMAND_PREFIX: &str = "aicoder";
 const CODER_PROMPT_PREFIX: &str = "aicoder> ";
 const CODER_ENDPOINT_HOST: &str = "127.0.0.1";
-const CODER_ENDPOINT_PATH: &str = "/answering-machine";
+const CODER_ENDPOINT_PATH: &str = "/ai";
 const CODER_HTTP_METHOD: &str = "POST";
 const CODER_READ_COMMAND: &str = "/read ";
 const CODER_FETCH_COMMAND: &str = "/fetch ";
@@ -35,7 +35,7 @@ const CODER_EMPTY_LINE: &str = "";
 const CODER_EMPTY_TRANSCRIPT: &str = "Send text or use /read, /fetch, /run";
 const CODER_ATTACHMENT_HEADER: &str = "attachments:";
 const CODER_COMMANDS_HINT: &str = "Commands: /read /fetch /run /help";
-const CODER_HELP_HINT: &str = "Text input sends a request to answering_machine. Use Up/Down and Enter to navigate and toggle sections.";
+const CODER_HELP_HINT: &str = "Text input sends a request to the AI. Use Up/Down and Enter to navigate and toggle sections.";
 const CODER_MODEL_SWITCHED_PREFIX: &str = "aicoder: model switched to ";
 const CODER_REQUEST_PREFIX: &str = "request> ";
 const CODER_RESPONSE_PREFIX: &str = "response> ";
@@ -664,7 +664,7 @@ impl CoderSidebar {
                     final_history_block
                 );
                 
-                if let Ok(new_summary) = sync_post_to_answering_machine(&endpoint, &model, &summary_prompt, options.clone()) {
+                if let Ok(new_summary) = post_to_ai_sync(&endpoint, &model, &summary_prompt, options.clone()) {
                     crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, "[send_remote_request] New summary generated");
                     // Prepend new summary to the first chunk of the stream so the main thread can capture it
                     let _ = tx.send(format!("SUMMARY_UPDATE:{}\nBODY:", new_summary));
@@ -672,7 +672,7 @@ impl CoderSidebar {
                 }
             }
             
-            post_to_answering_machine_stream(&endpoint, &model, &request_body_with_history, options, tx);
+            post_to_ai_stream(&endpoint, &model, &request_body_with_history, options, tx);
         });
         
         vec![SidebarCommand::ClearError]
@@ -1869,7 +1869,7 @@ fn normalize_endpoint_path(path: &str) -> String {
     }
 }
 
-fn post_to_answering_machine_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options: serde_json::Map<String, Value>, tx: std::sync::mpsc::Sender<String>) {
+fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options: serde_json::Map<String, Value>, tx: std::sync::mpsc::Sender<String>) {
     let url = endpoint.url();
     let payload = if !model.is_empty() {
         let mut request_json = serde_json::json!({
@@ -1886,14 +1886,14 @@ fn post_to_answering_machine_stream(endpoint: &CoderEndpoint, model: &str, body:
     };
     
     let content_type = if !model.is_empty() { "application/json" } else { CODER_CONTENT_TYPE };
-    crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_answering_machine_stream] POST url: {}, content-type: {}, payload:\n{}", url, content_type, payload));
+    crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_ai_stream] POST url: {}, content-type: {}, payload:\n{}", url, content_type, payload));
     let request = ureq::post(&url)
         .set("Content-Type", content_type)
         .timeout(Duration::from_secs(300));
         
     match request.send_string(&payload) {
         Ok(response) => {
-            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_answering_machine_stream] response status: {}", response.status()));
+            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_ai_stream] response status: {}", response.status()));
             let reader = std::io::BufReader::new(response.into_reader());
             use std::io::BufRead;
             let mut in_thought_block = false;
@@ -1901,7 +1901,7 @@ fn post_to_answering_machine_stream(endpoint: &CoderEndpoint, model: &str, body:
             
             for line_result in reader.lines() {
                 let Ok(line) = line_result else { break; };
-                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_answering_machine_stream] received raw line: {:?}", line));
+                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_ai_stream] received raw line: {:?}", line));
                 if line.is_empty() { continue; }
                 if !model.is_empty() {
                     if let Ok(json) = serde_json::from_str::<serde_json::Value>(&line) {
@@ -1954,13 +1954,13 @@ fn post_to_answering_machine_stream(endpoint: &CoderEndpoint, model: &str, body:
 
                         let mut keys: Vec<String> = json.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
                         keys.sort();
-                        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_answering_machine_stream] JSON keys: {:?}", keys));
+                        crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_ai_stream] JSON keys: {:?}", keys));
 
                         if !output.is_empty() {
-                            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_answering_machine_stream] extracted output from JSON (len={}): {:?}", output.len(), output));
-                            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_answering_machine_stream] sending chunk to channel: {:?}", output));
+                            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_ai_stream] extracted output from JSON (len={}): {:?}", output.len(), output));
+                            crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_ai_stream] sending chunk to channel: {:?}", output));
                             if let Err(e) = tx.send(output) {
-                                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_answering_machine_stream] FAILED to send to channel: {}", e));
+                                crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[post_to_ai_stream] FAILED to send to channel: {}", e));
                                 break;
                             }
                         } else {
@@ -1985,7 +1985,7 @@ fn post_to_answering_machine_stream(endpoint: &CoderEndpoint, model: &str, body:
     }
 }
 
-fn sync_post_to_answering_machine(endpoint: &CoderEndpoint, model: &str, prompt: &str, options: serde_json::Map<String, Value>) -> io::Result<String> {
+fn post_to_ai_sync(endpoint: &CoderEndpoint, model: &str, prompt: &str, options: serde_json::Map<String, Value>) -> io::Result<String> {
     let url = endpoint.url();
     let mut request_json = serde_json::json!({
         "model": model,
