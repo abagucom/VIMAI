@@ -51,6 +51,9 @@ fn create_pane_session_direct(
         last_command: command_line.to_string(),
         input_buffer: String::new(),
         scroll: 0,
+        horizontal_scroll: 0,
+        cursor_x: 0,
+        cursor_y: 0,
         log_cache: None,
     })
 }
@@ -161,6 +164,9 @@ struct PaneSession {
     last_command: String,
     input_buffer: String,
     scroll: usize,
+    horizontal_scroll: usize,
+    cursor_x: usize,
+    cursor_y: usize,
     log_cache: Option<(u16, Vec<Line<'static>>)>,
 }
 
@@ -626,6 +632,7 @@ impl App {
             // 1. Check for buffered log pane shortcuts
             if session.last_command.starts_with("buffer-log:") {
                 if crate::extensions::matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_up) {
+                    session.cursor_y = session.cursor_y.saturating_add(1);
                     session.scroll = session.scroll.saturating_add(1);
                     return true;
                 }
@@ -633,10 +640,12 @@ impl App {
                     if session.scroll > 0 {
                         session.scroll = session.scroll.saturating_sub(1);
                     }
+                    session.cursor_y = session.cursor_y.saturating_sub(1);
                     return true;
                 }
                 if crate::extensions::matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_page_up) {
                     session.scroll = session.scroll.saturating_add(20);
+                    session.cursor_y = session.cursor_y.saturating_add(20);
                     return true;
                 }
                 if crate::extensions::matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_page_down) {
@@ -645,13 +654,24 @@ impl App {
                     } else {
                         session.scroll = 0;
                     }
+                    session.cursor_y = session.cursor_y.saturating_sub(20);
                     return true;
                 }
                 if crate::extensions::matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_right) {
-                    // Do nothing for now, or implement horizontal scroll if needed
+                    session.cursor_x = session.cursor_x.saturating_add(1);
+                    // If cursor goes off screen, scroll
+                    if session.cursor_x >= 20 { // Simple heuristic for now
+                         session.horizontal_scroll = session.horizontal_scroll.saturating_add(1);
+                    }
+                    return true;
                 }
                 if crate::extensions::matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_left) {
-                    // Do nothing for now
+                    if session.cursor_x > 0 {
+                        session.cursor_x = session.cursor_x.saturating_sub(1);
+                    } else {
+                        session.horizontal_scroll = session.horizontal_scroll.saturating_sub(1);
+                    }
+                    return true;
                 }
 
                 match code {
@@ -1115,6 +1135,9 @@ impl App {
         let path = std::path::Path::new("temp").join(format!("{}.log", id));
         session.lines = read_last_n_lines_from_file(&path, MAX_BUFFER_LINES);
         session.scroll = 0;
+        session.horizontal_scroll = 0;
+        session.cursor_x = 0;
+        session.cursor_y = 0;
         self.panes.insert(pane_id, session);
         Ok(())
     }
@@ -1571,7 +1594,8 @@ impl App {
                 .cloned()
                 .collect::<Vec<_>>();
                 
-            let body = Paragraph::new(rows_to_show).wrap(Wrap { trim: false });
+            let body = Paragraph::new(rows_to_show)
+                .scroll((0, session.horizontal_scroll as u16));
             frame.render_widget(body, inner);
         } else {
             let lines = session
@@ -1633,7 +1657,11 @@ impl App {
             let last_line_idx = total_rows.saturating_sub(3);
             let row_offset = (last_line_idx as i64) - (start_idx as i64);
             let visible_row = row_offset.clamp(0, (visible as i64) - 1) as u16;
-            return Some(Position::new(inner.x, inner.y + visible_row));
+            
+            // Allow cursor to move horizontally and vertically within bounds
+            let cx = (session.cursor_x as u16).min(inner.width.saturating_sub(1));
+            let cy = (inner.height.saturating_sub(1)).saturating_sub(session.cursor_y as u16 % inner.height);
+            return Some(Position::new(inner.x + cx, inner.y + cy));
         }
         if pane_id == SIDEBAR_PANE_ID {
             return self.sidebar.active_cursor_position(inner);
@@ -2427,6 +2455,9 @@ fn create_pane_session(
         last_command: startup_command.to_string(),
         input_buffer: String::new(),
         scroll: 0,
+        horizontal_scroll: 0,
+        cursor_x: 0,
+        cursor_y: 0,
         log_cache: None,
     })
 }
