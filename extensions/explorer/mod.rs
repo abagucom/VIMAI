@@ -642,55 +642,10 @@ fn create_explorer_entry(root: &Path, mode: ExplorerCreateMode, name: &str) -> i
     Ok(path)
 }
 
-fn is_plain_text_input(modifiers: KeyModifiers) -> bool {
-    modifiers.is_empty() || modifiers == KeyModifiers::SHIFT
-}
+use crate::extensions::{is_plain_text_input, matches_key_combo, matches_shortcut_bindings};
 
 fn is_valid_new_entry_char(character: char) -> bool {
     !character.is_control() && character != '/'
-}
-
-fn parse_key_combo(combo: &str) -> (KeyCode, KeyModifiers) {
-    let mut modifiers = KeyModifiers::empty();
-    let mut code = KeyCode::Null;
-
-    for part in combo.split('+') {
-        match part.to_ascii_lowercase().as_str() {
-            "ctrl" => modifiers.insert(KeyModifiers::CONTROL),
-            "alt" => modifiers.insert(KeyModifiers::ALT),
-            "shift" => modifiers.insert(KeyModifiers::SHIFT),
-            "enter" => code = KeyCode::Enter,
-            "esc" | "escape" => code = KeyCode::Esc,
-            "tab" => code = KeyCode::Tab,
-            "space" => code = KeyCode::Char(' '),
-            "up" => code = KeyCode::Up,
-            "down" => code = KeyCode::Down,
-            "left" => code = KeyCode::Left,
-            "right" => code = KeyCode::Right,
-            _ if part.chars().count() == 1 => code = KeyCode::Char(part.chars().next().unwrap()),
-            _ => {}
-        }
-    }
-    (code, modifiers)
-}
-
-fn matches_key_combo(code: KeyCode, modifiers: KeyModifiers, combo: &str) -> bool {
-    let (target_code, target_mods) = parse_key_combo(combo);
-    let normalize = |value: KeyCode| match value {
-        KeyCode::Char(character) => KeyCode::Char(character.to_ascii_lowercase()),
-        _ => value,
-    };
-    normalize(code) == normalize(target_code) && modifiers == target_mods
-}
-
-fn matches_shortcut_bindings(
-    code: KeyCode,
-    modifiers: KeyModifiers,
-    bindings: &crate::config::ShortcutBindings,
-) -> bool {
-    bindings
-        .iter()
-        .any(|binding| matches_key_combo(code, modifiers, binding))
 }
 
 #[cfg(test)]

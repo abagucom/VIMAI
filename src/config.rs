@@ -75,6 +75,8 @@ pub struct ShortcutsConfig {
     pub nav_page_up: ShortcutBindings,
     pub nav_page_down: ShortcutBindings,
     pub nav_open: ShortcutBindings,
+    pub nav_left: ShortcutBindings,
+    pub nav_right: ShortcutBindings,
     pub tree_up: ShortcutBindings,
     pub tree_down: ShortcutBindings,
     pub tree_open: ShortcutBindings,
@@ -86,6 +88,7 @@ pub struct ShortcutsConfig {
     pub log_clear: ShortcutBindings,
     pub log_top: ShortcutBindings,
     pub log_bottom: ShortcutBindings,
+    pub output_open: ShortcutBindings,
 }
 
 #[derive(Debug, Serialize, Clone, Default, Eq, PartialEq)]
@@ -204,6 +207,8 @@ impl ShortcutsConfig {
         expand(&mut self.nav_page_up, &base);
         expand(&mut self.nav_page_down, &base);
         expand(&mut self.nav_open, &base);
+        expand(&mut self.nav_left, &base);
+        expand(&mut self.nav_right, &base);
         expand(&mut self.tree_up, &base);
         expand(&mut self.tree_down, &base);
         expand(&mut self.tree_open, &base);
@@ -215,6 +220,7 @@ impl ShortcutsConfig {
         expand(&mut self.log_clear, &base);
         expand(&mut self.log_top, &base);
         expand(&mut self.log_bottom, &base);
+        expand(&mut self.output_open, &base);
     }
 }
 

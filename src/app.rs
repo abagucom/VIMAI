@@ -130,7 +130,7 @@ pub struct App {
     status_message: String,
     show_shortcuts_help: bool,
     sidebar: crate::extensions::SidebarHost,
-    output_sidebar: crate::extensions::answering_machine::OutputSidebar,
+    output_sidebar: crate::extensions::OutputSidebar,
     pane_error: Option<PaneError>,
     drag_split_index: Option<usize>,
     pending_shortcut: Vec<KeyComboEvent>,
@@ -296,7 +296,7 @@ impl App {
 
         // Create the native Output view (not registered in the sidebar nav)
         // so it can be rendered in pane 5 and receive key/mouse events.
-        let output_sidebar = crate::extensions::answering_machine::OutputSidebar::new_with_view_order(&sidebar.view_ids());
+        let output_sidebar = crate::extensions::OutputSidebar::new_with_view_order(&sidebar.view_ids());
 
         let mut app = Self {
             extension_manager,
@@ -625,39 +625,40 @@ impl App {
         if let Some(session) = self.panes.get_mut(&self.state.focused) {
             // 1. Check for buffered log pane shortcuts
             if session.last_command.starts_with("buffer-log:") {
+                if crate::extensions::matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_up) {
+                    session.scroll = session.scroll.saturating_add(1);
+                    return true;
+                }
+                if crate::extensions::matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_down) {
+                    if session.scroll > 0 {
+                        session.scroll = session.scroll.saturating_sub(1);
+                    }
+                    return true;
+                }
+                if crate::extensions::matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_page_up) {
+                    session.scroll = session.scroll.saturating_add(20);
+                    return true;
+                }
+                if crate::extensions::matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_page_down) {
+                    if session.scroll > 20 {
+                        session.scroll = session.scroll.saturating_sub(20);
+                    } else {
+                        session.scroll = 0;
+                    }
+                    return true;
+                }
+                if crate::extensions::matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_left) {
+                    if self.state.focused == 6 {
+                        self.state.focused = OUTPUT_PANE_ID;
+                        crate::layout::activate_tab(&mut self.layout, self.state.focused);
+                        return true;
+                    }
+                }
+                if crate::extensions::matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_right) {
+                     // already in 6, or if in 5 it focuses 6 via output_sidebar
+                }
+
                 match code {
-                    KeyCode::Up => {
-                        session.scroll = session.scroll.saturating_add(1);
-                        return true;
-                    }
-                    KeyCode::Down => {
-                        if session.scroll > 0 {
-                            session.scroll = session.scroll.saturating_sub(1);
-                        }
-                        return true;
-                    }
-                    KeyCode::Char('k') => {
-                        session.scroll = session.scroll.saturating_add(1);
-                        return true;
-                    }
-                    KeyCode::Char('j') => {
-                        if session.scroll > 0 {
-                            session.scroll = session.scroll.saturating_sub(1);
-                        }
-                        return true;
-                    }
-                    KeyCode::PageUp => {
-                        session.scroll = session.scroll.saturating_add(20);
-                        return true;
-                    }
-                    KeyCode::PageDown => {
-                        if session.scroll > 20 {
-                            session.scroll = session.scroll.saturating_sub(20);
-                        } else {
-                            session.scroll = 0;
-                        }
-                        return true;
-                    }
                     KeyCode::Char('l') if modifiers.contains(KeyModifiers::CONTROL) => {
                         should_clear = true;
                         handled_in_log_mode = true;
@@ -2605,7 +2606,7 @@ mod tests {
             status_message: String::new(),
             show_shortcuts_help: false,
             sidebar: crate::extensions::SidebarHost::new(root, &persisted),
-            output_sidebar: crate::extensions::answering_machine::OutputSidebar::new_with_view_order(&crate::extensions::SidebarHost::new(root, &persisted).view_ids()),
+            output_sidebar: crate::extensions::OutputSidebar::new_with_view_order(&[]),
             pane_error: None,
             drag_split_index: None,
             pending_shortcut: Vec::new(),
