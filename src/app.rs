@@ -632,15 +632,20 @@ impl App {
             // 1. Check for buffered log pane shortcuts
             if session.last_command.starts_with("buffer-log:") {
                 if crate::extensions::matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_up) {
+                    let height = 20; // Assume a default height if real height not known; renderer will fix up
                     session.cursor_y = session.cursor_y.saturating_add(1);
-                    session.scroll = session.scroll.saturating_add(1);
+                    if session.cursor_y >= session.scroll + height - 2 {
+                         session.scroll = session.scroll.saturating_add(1);
+                    }
                     return true;
                 }
                 if crate::extensions::matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_down) {
-                    if session.scroll > 0 {
-                        session.scroll = session.scroll.saturating_sub(1);
+                    if session.cursor_y > 0 {
+                        session.cursor_y -= 1;
+                        if session.cursor_y < session.scroll {
+                            session.scroll = session.cursor_y;
+                        }
                     }
-                    session.cursor_y = session.cursor_y.saturating_sub(1);
                     return true;
                 }
                 if crate::extensions::matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_page_up) {
@@ -658,18 +663,41 @@ impl App {
                     return true;
                 }
                 if crate::extensions::matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_right) {
-                    session.cursor_x = session.cursor_x.saturating_add(1);
-                    // If cursor goes off screen, scroll
-                    if session.cursor_x >= 20 { // Simple heuristic for now
-                         session.horizontal_scroll = session.horizontal_scroll.saturating_add(1);
+                    let total_lines = session.lines.len();
+                    let current_line_idx = total_lines.saturating_sub(1 + session.cursor_y);
+                    let line_len = session.lines.get(current_line_idx).map(|l| l.len()).unwrap_or(0);
+                    
+                    if session.cursor_x >= line_len {
+                        // At end of line, wrap to next line (towards bottom)
+                        if session.cursor_y > 0 {
+                            session.cursor_y -= 1;
+                            if session.scroll > 0 { session.scroll -= 1; }
+                            session.cursor_x = 0;
+                            session.horizontal_scroll = 0;
+                        }
+                    } else {
+                        session.cursor_x += 1;
+                        if session.cursor_x >= 20 { // Heuristic: scroll if past col 20
+                             session.horizontal_scroll = session.horizontal_scroll.saturating_add(1);
+                        }
                     }
                     return true;
                 }
                 if crate::extensions::matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_left) {
                     if session.cursor_x > 0 {
-                        session.cursor_x = session.cursor_x.saturating_sub(1);
+                        session.cursor_x -= 1;
+                        if session.cursor_x < session.horizontal_scroll {
+                            session.horizontal_scroll = session.cursor_x;
+                        }
                     } else {
-                        session.horizontal_scroll = session.horizontal_scroll.saturating_sub(1);
+                        // At start of line, wrap to previous line (towards top)
+                        let total_lines = session.lines.len();
+                        if session.cursor_y + 1 < total_lines {
+                            session.cursor_y += 1;
+                            session.scroll += 1;
+                            let prev_line_idx = total_lines.saturating_sub(1 + session.cursor_y);
+                            session.cursor_x = session.lines.get(prev_line_idx).map(|l| l.len()).unwrap_or(0);
+                        }
                     }
                     return true;
                 }
@@ -1659,8 +1687,8 @@ impl App {
             let visible_row = row_offset.clamp(0, (visible as i64) - 1) as u16;
             
             // Allow cursor to move horizontally and vertically within bounds
-            let cx = (session.cursor_x as u16).min(inner.width.saturating_sub(1));
-            let cy = (inner.height.saturating_sub(1)).saturating_sub(session.cursor_y as u16 % inner.height);
+            let cx = (session.cursor_x as u16).saturating_sub(session.horizontal_scroll as u16).min(inner.width.saturating_sub(1));
+            let cy = (inner.height.saturating_sub(1)).saturating_sub(session.cursor_y.saturating_sub(session.scroll) as u16).min(inner.height.saturating_sub(1));
             return Some(Position::new(inner.x + cx, inner.y + cy));
         }
         if pane_id == SIDEBAR_PANE_ID {
