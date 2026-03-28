@@ -239,7 +239,7 @@ impl CoderEndpoint {
 }
 
 impl CoderSidebar {
-    fn new(cwd: &Path, persisted: Option<&Value>, endpoint: CoderEndpoint, model: String, default_thinking: bool, token_count: String, no_of_parallel_requests: usize, attach_shortcut: crate::config::ShortcutBindings, refresh_shortcut: crate::config::ShortcutBindings, summary_trigger_percent: f64, output_buffer_percent: f64, summary_percent: f64) -> Self {
+    fn new(cwd: &Path, persisted: Option<&Value>, endpoint: CoderEndpoint, model: String, _default_thinking: bool, token_count: String, no_of_parallel_requests: usize, attach_shortcut: crate::config::ShortcutBindings, refresh_shortcut: crate::config::ShortcutBindings, summary_trigger_percent: f64, output_buffer_percent: f64, summary_percent: f64) -> Self {
         let (models_tx, models_rx) = std::sync::mpsc::channel();
         let fetch_endpoint = endpoint.clone();
         std::thread::spawn(move || {
@@ -291,7 +291,6 @@ impl CoderSidebar {
                 m.insert("top_p".to_string(), Value::Number(serde_json::Number::from_f64(0.9).unwrap()));
                 m.insert("top_k".to_string(), Value::Number(40.into()));
                 m.insert("repeat_penalty".to_string(), Value::Number(serde_json::Number::from_f64(1.1).unwrap()));
-                m.insert("thinking".to_string(), Value::Bool(default_thinking));
                 m
             },
             models_rx: Some(models_rx),
@@ -312,6 +311,7 @@ impl CoderSidebar {
             summary_percent,
         };
         sidebar.restore_state(cwd, persisted);
+        sidebar.update_model_specific_options();
         aicoder_log("initialized");
         sidebar
     }
@@ -358,7 +358,10 @@ impl CoderSidebar {
             }
         }
         
-        if !self.streaming_response.is_empty() {
+        let in_toks = INPUT_TOKENS_TOTAL.load(Ordering::Relaxed);
+        let out_toks = OUTPUT_TOKENS_TOTAL.load(Ordering::Relaxed);
+
+        if !self.streaming_response.is_empty() || out_toks > 0 {
             let mut resp = std::mem::take(&mut self.streaming_response);
             aicoder_log(&format!("[commit_streaming_response] full buffer taken (len={}): {:?}", resp.len(), resp));
             if resp.starts_with("SUMMARY_UPDATE:") {
@@ -369,9 +372,12 @@ impl CoderSidebar {
                     aicoder_log(&format!("[commit_streaming_response] updated summary memory via history_memory extension: {} chars", summary.len()));
                 }
             }
-            let in_toks = INPUT_TOKENS_TOTAL.load(Ordering::Relaxed);
-            let out_toks = OUTPUT_TOKENS_TOTAL.load(Ordering::Relaxed);
-            let final_resp = format!("{}\n\n[Tokens: In={}, Out={}]", resp, in_toks, out_toks);
+            
+            let final_resp = if resp.is_empty() && out_toks > 0 {
+                format!("[AI response was hidden or empty]\n\n[Tokens: In={}, Out={}]", in_toks, out_toks)
+            } else {
+                format!("{}\n\n[Tokens: In={}, Out={}]", resp, in_toks, out_toks)
+            };
             
             aicoder_log(&format!("[commit_streaming_response] final response to push: {:?}", final_resp));
             self.push_transcript(CODER_RESPONSE_PREFIX, &final_resp);
@@ -545,7 +551,9 @@ impl CoderSidebar {
     fn update_model_specific_options(&mut self) {
         let model_lc = self.model.to_lowercase();
         
-        if model_lc.contains("deepseek") || model_lc.contains("r1") || model_lc.contains("reasoning") || model_lc.contains("qwen") || model_lc.contains("thought") || model_lc.contains("think") {
+        let is_reasoning_model = model_lc.contains("deepseek") || model_lc.contains("r1") || model_lc.contains("reasoning") || model_lc.contains("qwen") || model_lc.contains("thought") || model_lc.contains("think");
+
+        if is_reasoning_model {
             if !self.options.contains_key("thinking") {
                 self.options.insert("thinking".to_string(), Value::Bool(true));
             }
@@ -926,10 +934,17 @@ impl CoderSidebar {
                     } else if block_prefix.is_some() {
                         our_spans.push(Span::from("          "));
                     }
+                    
                     for s in line.spans {
-                        our_spans.push(Span::from(s.content.to_string()));
+                        let content = s.content.to_string();
+                        if is_response {
+                            our_spans.push(Span::styled(content, Style::default().fg(Color::Reset)));
+                        } else {
+                            our_spans.push(Span::from(content));
+                        }
                     }
-                    if our_spans.is_empty() {
+                    
+                    if our_spans.is_empty() || (our_spans.len() == 1 && our_spans[0].content.trim().is_empty() && block_prefix.is_none()) {
                         lines.push(Line::from(""));
                     } else {
                         let l = Line::from(our_spans);
@@ -1971,14 +1986,11 @@ fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options:
                             if !t.is_empty() && !in_thought_block {
                                 in_thought_block = true;
                                 if show_thinking {
-                                    output.push_str("<think>\n");
+                                    output.push_str("> **AI Thinking:**\n> ");
                                 }
                             }
                             if show_thinking {
                                 output.push_str(t);
-                            } else {
-                                
-                                if tx.send("".to_string()).is_err() { break; }
                             }
                         }
                         
@@ -1989,7 +2001,7 @@ fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options:
                             if !c.is_empty() && in_thought_block {
                                 in_thought_block = false;
                                 if show_thinking {
-                                    output.push_str("\n</think>\n");
+                                    output.push_str("\n\n");
                                 }
                             }
                             output.push_str(c);
@@ -2011,9 +2023,6 @@ fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options:
                                 aicoder_log(&format!("[post_to_ai_stream] FAILED to send to channel: {}", e));
                                 break;
                             }
-                        } else {
-                            
-                            if tx.send("".to_string()).is_err() { break; }
                         }
                     } else {
                         
@@ -2024,7 +2033,7 @@ fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options:
                 }
             }
             if in_thought_block && show_thinking {
-                let _ = tx.send("\n</think>\n".to_string());
+                let _ = tx.send("\n\n".to_string());
             }
         }
         Err(e) => {
