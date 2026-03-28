@@ -377,13 +377,8 @@ impl CoderSidebar {
                 }
             }
             
-            let final_resp = if resp.is_empty() && out_toks > 0 {
-                format!("[AI response was hidden or empty]\n\n[Tokens: In={}, Out={}]", in_toks, out_toks)
-            } else {
-                format!("{}\n\n[Tokens: In={}, Out={}]", resp, in_toks, out_toks)
-            };
-            
-            aicoder_log(&format!("[commit_streaming_response] final response to push: {:?}", final_resp));
+            let final_resp = format!("{}\n\n[Tokens: In={}, Out={}]", resp, in_toks, out_toks);
+aicoder_log(&format!("[commit_streaming_response] final response to push: {:?}", final_resp));
             self.push_transcript(CODER_RESPONSE_PREFIX, &final_resp);
             if let Some(req) = self.last_request_payload.take() {
                 crate::extensions::history_memory::update_history(req, resp.clone());
@@ -1977,10 +1972,7 @@ fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options:
                             }
                         }
 
-                        if json.get("done").and_then(|v| v.as_bool()).unwrap_or(false) {
-                            aicoder_log("[post_to_ai_stream] received done: true, breaking loop");
-                            break;
-                        }
+                        let is_done = json.get("done").and_then(|v| v.as_bool()).unwrap_or(false);
 
                         if let Some(t) = thinking_text {
                             if !t.is_empty() {
@@ -2026,6 +2018,11 @@ fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options:
                                 aicoder_log(&format!("[post_to_ai_stream] FAILED to send to channel: {}", e));
                                 break;
                             }
+                        }
+
+                        if is_done {
+                            aicoder_log("[post_to_ai_stream] received done: true, breaking loop");
+                            break;
                         }
                     } else {
                         
