@@ -22,10 +22,10 @@ fn main() {
             let name = path.file_stem().and_then(|s| s.to_str()).expect("module name should be valid utf-8").to_string();
             modules.push((name, path));
         } else if path.is_dir() {
-            let mod_rs = path.join("mod.rs");
-            if mod_rs.exists() {
-                let name = path.file_name().and_then(|s| s.to_str()).expect("module name should be valid utf-8").to_string();
-                modules.push((name, mod_rs));
+            let name = path.file_name().and_then(|s| s.to_str()).expect("module name should be valid utf-8").to_string();
+            let entry_rs = path.join(format!("{}.rs", name));
+            if entry_rs.exists() {
+                modules.push((name, entry_rs));
             }
         }
     }
