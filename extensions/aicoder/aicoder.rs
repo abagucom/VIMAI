@@ -319,13 +319,14 @@ impl CoderSidebar {
     }
 
     fn submit_input(&mut self) -> Vec<SidebarCommand> {
-        self.commit_streaming_response();
         aicoder_log(&format!("[submit_input] entering, draft: {:?}", self.draft));
         let input = self.draft.trim().to_string();
         if input.is_empty() {
             aicoder_log("[submit_input] empty input after trim, returning Vec::new()");
             return Vec::new();
         }
+
+        self.commit_streaming_response();
 
         self.draft.clear();
         let result = if input.starts_with('/') {
@@ -362,8 +363,9 @@ impl CoderSidebar {
         
         let in_toks = INPUT_TOKENS_TOTAL.load(Ordering::Relaxed);
         let out_toks = OUTPUT_TOKENS_TOTAL.load(Ordering::Relaxed);
+        let is_active = self.rx.is_some();
 
-        if !self.streaming_response.is_empty() || out_toks > 0 {
+        if !self.streaming_response.is_empty() || (is_active && out_toks > 0) {
             let mut resp = std::mem::take(&mut self.streaming_response);
             aicoder_log(&format!("[commit_streaming_response] full buffer taken (len={}): {:?}", resp.len(), resp));
             if resp.starts_with("SUMMARY_UPDATE:") {
