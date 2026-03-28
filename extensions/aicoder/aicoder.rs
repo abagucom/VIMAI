@@ -1306,7 +1306,6 @@ impl SidebarExtension for CoderSidebar {
         modifiers: KeyModifiers,
         _shortcuts: &ShortcutsConfig,
     ) -> Vec<SidebarCommand> {
-        aicoder_log(&format!("[handle_key] code: {:?}, modifiers: {:?}", code, modifiers));
         match code {
             KeyCode::Enter => {
                 if self.at_symbol_open {
