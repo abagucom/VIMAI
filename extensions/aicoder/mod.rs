@@ -1053,15 +1053,17 @@ impl SidebarExtension for CoderSidebar {
             if self.rx.is_some() && self.streaming_response.is_empty() {
                 let spinner = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
                 let frame = spinner[self.spinner_frame % spinner.len()];
-                let thinking_text = if self.options.get("thinking").and_then(|v| v.as_bool()).unwrap_or(true) {
-                    "AI is thinking..."
+                let show_thinking = self.options.get("thinking").and_then(|v| v.as_bool()).unwrap_or(true);
+                let out_toks = OUTPUT_TOKENS_TOTAL.load(Ordering::Relaxed);
+                
+                let thinking_text = if !show_thinking && out_toks > 0 {
+                    format!("{} AI is reasoning ({} tokens hidden)...", frame, out_toks)
+                } else if show_thinking {
+                    format!("{} AI is thinking...", frame)
                 } else {
-                    "AI is processing..."
+                    format!("{} AI is processing...", frame)
                 };
-                lines.push(Line::from(vec![
-                    Span::styled(format!("{frame} "), Style::default().fg(Color::White)),
-                    Span::styled(thinking_text, Style::default().fg(Color::White).add_modifier(Modifier::ITALIC)),
-                ]));
+                lines.push(Line::from(vec![Span::styled(thinking_text, Style::default().fg(Color::Yellow))]));
             }
 
             
@@ -1955,6 +1957,11 @@ fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options:
                             if let Some(out_tokens) = usage.get("candidatesTokenCount").and_then(|v| v.as_u64()) {
                                 OUTPUT_TOKENS_TOTAL.store(out_tokens as usize, Ordering::Relaxed);
                             }
+                        }
+
+                        if json.get("done").and_then(|v| v.as_bool()).unwrap_or(false) {
+                            aicoder_log("[post_to_ai_stream] received done: true, breaking loop");
+                            break;
                         }
 
                         if let Some(t) = thinking_text {
