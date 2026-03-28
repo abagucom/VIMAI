@@ -807,7 +807,8 @@ aicoder_log(&format!("[commit_streaming_response] final response to push: {:?}",
             }
         }
 
-        let new_col = (self.cursor_col as isize).saturating_add(delta);
+        let current_col = if self.cursor_col == usize::MAX { max_col } else { self.cursor_col };
+        let new_col = (current_col as isize).saturating_add(delta);
         self.cursor_col = (new_col.max(min_col as isize) as usize).min(max_col);
     }
 
