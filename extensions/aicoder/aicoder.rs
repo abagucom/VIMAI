@@ -367,6 +367,9 @@ impl CoderSidebar {
 
         if !self.streaming_response.is_empty() || (is_active && out_toks > 0) {
             let mut resp = std::mem::take(&mut self.streaming_response);
+            let show_thinking = self.options.get("thinking").and_then(|v| v.as_bool()).unwrap_or(true);
+            resp = format_think_tags(&resp, show_thinking);
+            
             aicoder_log(&format!("[commit_streaming_response] full buffer taken (len={}): {:?}", resp.len(), resp));
             if resp.starts_with("SUMMARY_UPDATE:") {
                 if let Some(idx) = resp.find("\nBODY:") {
@@ -1064,11 +1067,12 @@ impl SidebarExtension for CoderSidebar {
                 self.render_block(&mut lines, &block_lines, block_prefix, is_response, is_request, wrap_width);
             }
 
+            let show_thinking = self.options.get("thinking").and_then(|v| v.as_bool()).unwrap_or(true);
+            let stripped_streaming = format_think_tags(&self.streaming_response, show_thinking);
             
-            if self.rx.is_some() && self.streaming_response.is_empty() {
+            if self.rx.is_some() && stripped_streaming.is_empty() {
                 let spinner = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
                 let frame = spinner[self.spinner_frame % spinner.len()];
-                let show_thinking = self.options.get("thinking").and_then(|v| v.as_bool()).unwrap_or(true);
                 let out_toks = OUTPUT_TOKENS_TOTAL.load(Ordering::Relaxed);
                 
                 let thinking_text = if !show_thinking && out_toks > 0 {
@@ -1082,8 +1086,8 @@ impl SidebarExtension for CoderSidebar {
             }
 
             
-            if !self.streaming_response.is_empty() {
-                let block_lines: Vec<&str> = self.streaming_response.lines().collect();
+            if !stripped_streaming.is_empty() {
+                let block_lines: Vec<&str> = stripped_streaming.lines().collect();
                 self.render_block(&mut lines, &block_lines, Some(CODER_RESPONSE_PREFIX), true, false, wrap_width);
             }
         }
@@ -1883,6 +1887,40 @@ impl SidebarExtension for CoderSidebar {
 
     fn as_any_mut(&mut self) -> &mut dyn Any {
         self
+    }
+}
+
+fn format_think_tags(input: &str, show_thinking: bool) -> String {
+    let mut result = String::new();
+    let mut current = input;
+    
+    while let Some(start) = current.find("<think>") {
+        result.push_str(&current[..start]);
+        
+        let after_start = &current[start + "<think>".len()..];
+        if let Some(end) = after_start.find("</think>") {
+            if show_thinking {
+                result.push_str("> **AI Thinking:**\n> ");
+                let thought = &after_start[..end];
+                result.push_str(&thought.replace('\n', "\n> "));
+                result.push_str("\n\n");
+            }
+            current = &after_start[end + "</think>".len()..];
+        } else {
+            if show_thinking {
+                result.push_str("> **AI Thinking:**\n> ");
+                result.push_str(&after_start.replace('\n', "\n> "));
+            }
+            current = "";
+            break;
+        }
+    }
+    result.push_str(current);
+    
+    if !show_thinking {
+        result.trim_start().to_string()
+    } else {
+        result
     }
 }
 
