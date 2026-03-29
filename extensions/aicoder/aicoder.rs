@@ -1281,59 +1281,10 @@ impl SidebarExtension for CoderSidebar {
         }
     }
 
-    fn cursor_position(&self, inner: Rect) -> Option<Position> {
-        if inner.width == 0 || inner.height == 0 {
-            return None;
-        }
-        let lines = self.render_lines(inner.width);
-        let total = lines.len();
-        if total == 0 {
-            return None;
-        }
-        let inner_height = inner.height as usize;
-
-        let line_idx = self.cursor_line.min(total.saturating_sub(3));
-        let line_text = lines[line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
-
-        
-        let min_col = if line_text.starts_with(CODER_PROMPT_PREFIX) {
-            CODER_PROMPT_PREFIX.len()
-        } else {
-            0
-        };
-
-        
-        let mut max_col = lines[line_idx].width();
-        let is_prompt_line = line_text.starts_with(CODER_PROMPT_PREFIX);
-
-        if !is_prompt_line {
-            if (line_text.contains("[Parsed]") || line_text.contains("[Raw]")) && line_text.contains("View:") {
-                if let Some(pos) = line_text.rfind(']') {
-                    max_col = pos;
-                }
-            } else if line_text.contains("[Details]") && line_text.contains("Options:") {
-                 if let Some(pos) = line_text.find("[Details]") {
-                     max_col = pos + "[Details]".len();
-                 }
-            }
-        }
-        let col = self.cursor_col.clamp(min_col, max_col);
-
-        
-        let scroll = if line_idx < self.scroll {
-            line_idx
-        } else if line_idx >= self.scroll + inner_height {
-            line_idx.saturating_sub(inner_height - 1)
-        } else {
-            self.scroll
-        };
-
-        let visible_row = line_idx.saturating_sub(scroll);
-
-        Some(Position::new(
-            inner.x.saturating_add(col.min(inner.width.saturating_sub(1) as usize) as u16),
-            inner.y.saturating_add(visible_row as u16),
-        ))
+    fn cursor_position(&self, _inner: Rect) -> Option<Position> {
+        // We use a virtual cursor injected in render_lines for visibility and selection.
+        // Returning None here hides the physical terminal cursor in this pane.
+        None
     }
 
     fn help_lines(&self, _shortcuts: &ShortcutsConfig) -> Vec<String> {
