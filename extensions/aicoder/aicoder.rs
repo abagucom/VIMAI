@@ -79,7 +79,7 @@ const CODER_DEFAULT_SHELL: &str = "/bin/bash";
 const CODER_NEWLINE: &str = "\n";
 const CODER_FILE_SECTION_PREFIX: &str = "--- ";
 const CODER_FILE_SECTION_SUFFIX: &str = " ---";
-const CODER_MAX_TRANSCRIPT_LINES: usize = 240;
+const CODER_MAX_TRANSCRIPT_LINES: usize = 10000;
 const CODER_REQUEST_TIMEOUT_MS: u64 = 60000;
 const CODER_DEFAULT_PORT: u16 = 8787;
 
@@ -379,9 +379,10 @@ impl CoderSidebar {
             
             if !final_content.is_empty() {
                 let formatted = format_think_tags(&final_content);
-                let turn_text = format!("{}\n\n[Tokens: In={}, Out={}]", formatted, in_toks, out_toks);
-                aicoder_log(&format!("[commit_streaming_response] final response turn to push: {:?}", turn_text));
-                self.push_transcript(CODER_RESPONSE_PREFIX, &turn_text);
+                if !formatted.is_empty() {
+                    self.push_transcript(CODER_RESPONSE_PREFIX, &formatted);
+                    self.push_transcript(CODER_TOOL_PREFIX, &format!("[Tokens: In={}, Out={}]", in_toks, out_toks));
+                }
                 if let Some(req) = self.last_request_payload.take() {
                     crate::extensions::history_memory::update_history(req, formatted);
                 }
@@ -776,7 +777,9 @@ impl CoderSidebar {
         self.cursor_line = (new_line.max(0) as usize).min(total.saturating_sub(3));
 
         
-        if self.cursor_line < self.scroll {
+        if self.cursor_line >= total.saturating_sub(1) {
+            self.cursor_line = usize::MAX;
+        } else if self.cursor_line < self.scroll {
             self.scroll = self.cursor_line;
         } else if self.cursor_line >= self.scroll + inner_height {
             self.scroll = self.cursor_line.saturating_sub(inner_height - 1);
@@ -1042,7 +1045,14 @@ impl SidebarExtension for CoderSidebar {
             while i < transcript_len {
                 let is_response = self.transcript[i].starts_with(CODER_RESPONSE_PREFIX);
                 let is_request = self.transcript[i].starts_with(CODER_REQUEST_PREFIX);
-                let block_prefix = if is_response { Some(CODER_RESPONSE_PREFIX) } else if is_request { Some(CODER_REQUEST_PREFIX) } else { None };
+                let is_tool = self.transcript[i].starts_with(CODER_TOOL_PREFIX);
+                let is_help = self.transcript[i].starts_with(CODER_HELP_PREFIX);
+                
+                let block_prefix = if is_response { Some(CODER_RESPONSE_PREFIX) } 
+                                  else if is_request { Some(CODER_REQUEST_PREFIX) } 
+                                  else if is_tool { Some(CODER_TOOL_PREFIX) }
+                                  else if is_help { Some(CODER_HELP_PREFIX) }
+                                  else { None };
                 
                 let mut block_lines = Vec::new();
                 loop {
@@ -1055,11 +1065,14 @@ impl SidebarExtension for CoderSidebar {
                     block_lines.push(body);
                     i += 1;
                     if i >= transcript_len { break; }
-                    if self.transcript[i].starts_with(CODER_RESPONSE_PREFIX) || self.transcript[i].starts_with(CODER_REQUEST_PREFIX) {
+                    if self.transcript[i].starts_with(CODER_RESPONSE_PREFIX) 
+                       || self.transcript[i].starts_with(CODER_REQUEST_PREFIX)
+                       || self.transcript[i].starts_with(CODER_TOOL_PREFIX)
+                       || self.transcript[i].starts_with(CODER_HELP_PREFIX) {
                         break;
                     }
                 }
-                self.render_block(&mut lines, &block_lines, block_prefix, is_response, is_request, wrap_width);
+                self.render_block(&mut lines, &block_lines, block_prefix, is_response || is_tool, is_request, wrap_width);
             }
 
             let stripped_streaming = format_think_tags(&self.streaming_response);
@@ -1151,55 +1164,99 @@ impl SidebarExtension for CoderSidebar {
         footer_lines.push(CODER_EMPTY_LINE.to_string());
         footer_lines.push(CODER_EMPTY_LINE.to_string());
 
-        // Calculate total physical lines in footer by pre-wrapping all footer strings.
-        // This is necessary to correctly identify the target_line_idx for cursor injection.
-        let mut total_footer_physical = 0;
-        for raw in &footer_lines {
+        // Identify prompt prefix to find the cursor injection line dynamically
+        let mut prompt_line_idx = None;
+
+        let mut current_phys_idx = lines.len();
+        let mut processed_footer = Vec::new();
+
+        for raw in footer_lines {
             let processed = if raw.contains("<sep>") {
                  raw.replace("<sep>", "").replace("</sep>", "")
             } else {
                  raw.clone()
             };
-            total_footer_physical += wrap_text_to_lines(&processed, wrap_width).len();
+            
+            let wrapped = wrap_text_to_lines(&processed, wrap_width);
+            if processed.starts_with(CODER_PROMPT_PREFIX) {
+                prompt_line_idx = Some(current_phys_idx);
+            }
+            current_phys_idx += wrapped.len();
+            processed_footer.push((processed, wrapped));
         }
 
-        let target_line_idx = self.cursor_line.min(lines.len().saturating_add(total_footer_physical).saturating_sub(3));
-        let footer_start_idx = lines.len();
+        let target_line_idx = if self.cursor_line == usize::MAX {
+            prompt_line_idx.unwrap_or(current_phys_idx.saturating_sub(1))
+        } else {
+            self.cursor_line.min(current_phys_idx.saturating_sub(1))
+        };
 
-        for (i, raw) in footer_lines.into_iter().enumerate() {
-            let processed = if raw.contains("<sep>") {
-                 raw.replace("<sep>", "").replace("</sep>", "")
-            } else {
-                 raw
-            };
+        for (processed, wrapped_lines) in processed_footer {
+            let is_prompt_line = processed.starts_with(CODER_PROMPT_PREFIX);
 
-            for (j, wrapped) in wrap_text_to_lines(&processed, wrap_width).into_iter().enumerate() {
-                let current_idx = lines.len();
-                if current_idx == target_line_idx {
-                    // Inject a virtual cursor character for copy-paste debugging
-                    let mut content = wrapped;
-                    let col = self.cursor_col;
-                    if col < content.chars().count() {
-                        let mut next = String::new();
-                        for (idx, c) in content.chars().enumerate() {
-                            if idx == col {
-                                next.push('┃'); // Special block character that is selectable
-                            } else {
+            if is_prompt_line && self.cursor_line == usize::MAX {
+                // Sticky-bottom (typing) mode: find which wrapped line the cursor
+                // actually falls on by tracking character offsets across all wrapped lines.
+                let abs_col = CODER_PROMPT_PREFIX.len() + self.draft.chars().count();
+                let mut chars_consumed: usize = 0;
+                let total_wrapped = wrapped_lines.len();
+                for (wi, wrapped) in wrapped_lines.into_iter().enumerate() {
+                    let line_char_count = wrapped.chars().count();
+                    let next_consumed = chars_consumed + line_char_count;
+                    let is_last = wi == total_wrapped - 1;
+
+                    if abs_col < next_consumed || is_last {
+                        // Cursor lands on this wrapped line.
+                        let local_col = abs_col.saturating_sub(chars_consumed);
+                        let mut content = wrapped;
+                        if local_col < content.chars().count() {
+                            let mut next = String::new();
+                            for (idx, c) in content.chars().enumerate() {
+                                if idx == local_col {
+                                    next.push('┃');
+                                }
                                 next.push(c);
                             }
+                            lines.push(Line::from(next));
+                        } else {
+                            content.push('┃');
+                            lines.push(Line::from(content));
                         }
-                        lines.push(Line::from(next));
+                        break; // remaining wrapped lines of this prompt are after cursor
                     } else {
-                        content.push('┃');
-                        lines.push(Line::from(content));
+                        lines.push(Line::from(wrapped));
+                        chars_consumed = next_consumed;
                     }
-                } else {
-                    lines.push(Line::from(wrapped));
+                }
+            } else {
+                // Non-prompt or manual-cursor mode: inject on the exact physical line.
+                for wrapped in wrapped_lines {
+                    let current_idx = lines.len();
+                    if current_idx == target_line_idx {
+                        let col = self.cursor_col;
+                        let mut content = wrapped;
+                        if col < content.chars().count() {
+                            let mut next = String::new();
+                            for (idx, c) in content.chars().enumerate() {
+                                if idx == col {
+                                    next.push('┃');
+                                }
+                                next.push(c);
+                            }
+                            lines.push(Line::from(next));
+                        } else {
+                            content.push('┃');
+                            lines.push(Line::from(content));
+                        }
+                    } else {
+                        lines.push(Line::from(wrapped));
+                    }
                 }
             }
         }
         lines
     }
+
 
     fn scroll(&self) -> usize {
         self.scroll
@@ -1259,26 +1316,31 @@ impl SidebarExtension for CoderSidebar {
         let lines = self.render_lines(inner.width);
         let total = lines.len();
         if total == 0 { return; }
+        let effective_height = inner_height.max(1);
+        let max_scroll = total.saturating_sub(effective_height);
+        let was_at_bottom = self.scroll >= max_scroll.saturating_sub(5);
 
-        let target_line = self.cursor_line.min(total.saturating_sub(3));
-        let max_scroll = total.saturating_sub(inner_height);
-
-        
         if self.cursor_line == usize::MAX {
-            
-            self.scroll = max_scroll;
-        } else {
-            
-            if target_line < self.scroll {
-                self.scroll = target_line;
-            } else if target_line >= self.scroll + inner_height {
-                self.scroll = target_line.saturating_sub(inner_height - 1);
+            // Sticky-bottom mode: always snap to the very last line so all
+            // footer content (token line, toolbar, prompt) is fully visible.
+            if updated || self.scroll == usize::MAX {
+                self.scroll = max_scroll;
             }
-            self.scroll = self.scroll.min(max_scroll);
+        } else {
+            // Manual cursor mode: keep the selected line in view.
+            let target_line = self.cursor_line.min(total.saturating_sub(1));
+            if updated && was_at_bottom {
+                self.scroll = max_scroll;
+            } else if target_line < self.scroll {
+                self.scroll = target_line;
+            } else if target_line >= self.scroll.saturating_add(effective_height) {
+                self.scroll = target_line.saturating_sub(effective_height.saturating_sub(1));
+            }
         }
+        self.scroll = self.scroll.min(max_scroll);
         
         if updated {
-            aicoder_log(&format!("[update_viewport] updated: {}, total lines: {}, current scroll: {}", updated, total, self.scroll));
+            aicoder_log(&format!("[update_viewport] updated: {}, total lines: {}, height: {}, effective_height: {}, scroll: {}, max_scroll: {}", updated, total, inner_height, effective_height, self.scroll, max_scroll));
         }
     }
 
@@ -1665,7 +1727,11 @@ impl SidebarExtension for CoderSidebar {
         }
         let line_text = lines[clicked_line_idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
         
-        self.cursor_line = clicked_line_idx;
+        if clicked_line_idx >= lines.len().saturating_sub(3) {
+            self.cursor_line = usize::MAX;
+        } else {
+            self.cursor_line = clicked_line_idx;
+        }
         let mut local_col = (column as usize).saturating_sub(inner.x as usize);
         let min_col = if line_text.starts_with(CODER_PROMPT_PREFIX) {
             CODER_PROMPT_PREFIX.len()

@@ -1651,9 +1651,15 @@ impl App {
                 Paragraph::new(self.sidebar.nav_lines().join("\n")).wrap(Wrap { trim: false });
             frame.render_widget(body, inner);
         } else if pane_id == SIDEBAR_PANE_ID {
-            let body = Paragraph::new(self.sidebar.active_lines(inner.width))
-                .wrap(Wrap { trim: false })
-                .scroll((self.sidebar.active_scroll() as u16, 0));
+            let all_lines = self.sidebar.active_lines(inner.width);
+            let scroll = self.sidebar.active_scroll();
+            let height = inner.height as usize;
+            let visible: Vec<ratatui::text::Line<'static>> = all_lines
+                .into_iter()
+                .skip(scroll)
+                .take(height)
+                .collect();
+            let body = Paragraph::new(visible);
             frame.render_widget(body, inner);
         } else if session.last_command.starts_with("buffer-log:") {
 
