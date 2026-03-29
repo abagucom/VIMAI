@@ -794,9 +794,13 @@ aicoder_log(&format!("[commit_streaming_response] final response to push: {:?}",
         };
 
         let mut max_col = lines[idx].width();
-        if (line_text.contains("[Parsed]") || line_text.contains("[Raw]")) && line_text.contains("View:") {
-            if let Some(pos) = line_text.rfind(']') {
-                max_col = line_text[..pos].chars().count();
+        let is_prompt_line = line_text.starts_with(CODER_PROMPT_PREFIX);
+
+        if !is_prompt_line {
+            if (line_text.contains("[Parsed]") || line_text.contains("[Raw]")) && line_text.contains("View:") {
+                if let Some(pos) = line_text.rfind(']') {
+                    max_col = line_text[..pos].chars().count();
+                }
             }
         }
 
@@ -1146,7 +1150,19 @@ impl SidebarExtension for CoderSidebar {
         footer_lines.push(CODER_EMPTY_LINE.to_string());
         footer_lines.push(CODER_EMPTY_LINE.to_string());
 
-        let target_line_idx = self.cursor_line.min(footer_lines.len().saturating_add(lines.len()).saturating_sub(3));
+        // Calculate total physical lines in footer by pre-wrapping all footer strings.
+        // This is necessary to correctly identify the target_line_idx for cursor injection.
+        let mut total_footer_physical = 0;
+        for raw in &footer_lines {
+            let processed = if raw.contains("<sep>") {
+                 raw.replace("<sep>", "").replace("</sep>", "")
+            } else {
+                 raw.clone()
+            };
+            total_footer_physical += wrap_text_to_lines(&processed, wrap_width).len();
+        }
+
+        let target_line_idx = self.cursor_line.min(lines.len().saturating_add(total_footer_physical).saturating_sub(3));
         let footer_start_idx = lines.len();
 
         for (i, raw) in footer_lines.into_iter().enumerate() {
@@ -1288,14 +1304,18 @@ impl SidebarExtension for CoderSidebar {
 
         
         let mut max_col = lines[line_idx].width();
-        if (line_text.contains("[Parsed]") || line_text.contains("[Raw]")) && line_text.contains("View:") {
-            if let Some(pos) = line_text.rfind(']') {
-                max_col = pos;
+        let is_prompt_line = line_text.starts_with(CODER_PROMPT_PREFIX);
+
+        if !is_prompt_line {
+            if (line_text.contains("[Parsed]") || line_text.contains("[Raw]")) && line_text.contains("View:") {
+                if let Some(pos) = line_text.rfind(']') {
+                    max_col = pos;
+                }
+            } else if line_text.contains("[Details]") && line_text.contains("Options:") {
+                 if let Some(pos) = line_text.find("[Details]") {
+                     max_col = pos + "[Details]".len();
+                 }
             }
-        } else if line_text.contains("[Details]") && line_text.contains("Options:") {
-             if let Some(pos) = line_text.find("[Details]") {
-                 max_col = pos + "[Details]".len();
-             }
         }
         let col = self.cursor_col.clamp(min_col, max_col);
 
