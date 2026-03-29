@@ -1088,7 +1088,7 @@ impl SidebarExtension for CoderSidebar {
         let view_label = if self.markdown_parsed { "[-] View: [Parsed]" } else { "[+] View: [Raw]" };
         let in_toks = INPUT_TOKENS_TOTAL.load(Ordering::Relaxed);
         let out_toks = OUTPUT_TOKENS_TOTAL.load(Ordering::Relaxed);
-        footer_lines.push(format!("{}: Ollama - {}: {} - Tokens: In {}, Out {} - {}: [Details] - {}", provider_label, model_label, self.model, in_toks, out_toks, options_label, view_label));
+        footer_lines.push(format!("<sep>{}:</sep> Ollama - <sep>{}:</sep> {} - <sep>Tokens:</sep> In {}, Out {} - <sep>{}: [Details]</sep> - <sep>View:</sep> <sep>{}</sep>", provider_label, model_label, self.model, in_toks, out_toks, options_label, view_label));
         if self.provider_open {
             footer_lines.push("  > Ollama".to_string());
         }
@@ -1146,9 +1146,39 @@ impl SidebarExtension for CoderSidebar {
         footer_lines.push(CODER_EMPTY_LINE.to_string());
         footer_lines.push(CODER_EMPTY_LINE.to_string());
 
-        for raw in footer_lines {
-            for wrapped in wrap_text_to_lines(&raw, wrap_width) {
-                lines.push(Line::from(wrapped));
+        let target_line_idx = self.cursor_line.min(footer_lines.len().saturating_add(lines.len()).saturating_sub(3));
+        let footer_start_idx = lines.len();
+
+        for (i, raw) in footer_lines.into_iter().enumerate() {
+            let processed = if raw.contains("<sep>") {
+                 raw.replace("<sep>", "").replace("</sep>", "")
+            } else {
+                 raw
+            };
+
+            for (j, wrapped) in wrap_text_to_lines(&processed, wrap_width).into_iter().enumerate() {
+                let current_idx = lines.len();
+                if current_idx == target_line_idx {
+                    // Inject a virtual cursor character for copy-paste debugging
+                    let mut content = wrapped;
+                    let col = self.cursor_col;
+                    if col < content.chars().count() {
+                        let mut next = String::new();
+                        for (idx, c) in content.chars().enumerate() {
+                            if idx == col {
+                                next.push('┃'); // Special block character that is selectable
+                            } else {
+                                next.push(c);
+                            }
+                        }
+                        lines.push(Line::from(next));
+                    } else {
+                        content.push('┃');
+                        lines.push(Line::from(content));
+                    }
+                } else {
+                    lines.push(Line::from(wrapped));
+                }
             }
         }
         lines
@@ -1260,8 +1290,12 @@ impl SidebarExtension for CoderSidebar {
         let mut max_col = lines[line_idx].width();
         if (line_text.contains("[Parsed]") || line_text.contains("[Raw]")) && line_text.contains("View:") {
             if let Some(pos) = line_text.rfind(']') {
-                max_col = line_text[..pos].chars().count();
+                max_col = pos;
             }
+        } else if line_text.contains("[Details]") && line_text.contains("Options:") {
+             if let Some(pos) = line_text.find("[Details]") {
+                 max_col = pos + "[Details]".len();
+             }
         }
         let col = self.cursor_col.clamp(min_col, max_col);
 
@@ -1343,11 +1377,11 @@ impl SidebarExtension for CoderSidebar {
                     return self.submit_input();
                 }
 
-                if line_text.contains("Provider:") || line_text.contains("Model:") || line_text.contains("Options:") || line_text.contains("View:") || line_text.contains("Markdown") {
+                if line_text.contains("Provider:") || line_text.contains("Model:") || line_text.contains("Options:") || line_text.contains("View:") {
                     let mut current_pos = 0;
-                    for part in line_text.split('|') {
+                    for part in line_text.split(" - ") {
                         let part_len = part.chars().count();
-                        if self.cursor_col >= current_pos && self.cursor_col < current_pos + part_len {
+                        if self.cursor_col >= current_pos && self.cursor_col < current_pos + part_len + 3 {
                             if part.contains("Provider:") {
                                 self.provider_open = !self.provider_open;
                                 if self.provider_open { self.model_open = false; self.options_open = false; }
@@ -1367,7 +1401,7 @@ impl SidebarExtension for CoderSidebar {
                                     self.model_open = false;
                                 }
                                 return Vec::new();
-                            } else if part.contains("View:") || part.contains("Markdown") {
+                            } else if part.contains("View:") {
                                 self.markdown_parsed = !self.markdown_parsed;
                                 
                                 let new_lines = self.render_lines(self.last_inner_width as u16);
@@ -1375,14 +1409,14 @@ impl SidebarExtension for CoderSidebar {
                                 let mut max_col = new_lines[line_idx].width();
                                 if (new_line_text.contains("[Parsed]") || new_line_text.contains("[Raw]")) && new_line_text.contains("View:") {
                                     if let Some(pos) = new_line_text.rfind(']') {
-                                        max_col = new_line_text[..pos].chars().count();
+                                        max_col = pos;
                                     }
                                 }
                                 self.cursor_col = self.cursor_col.min(max_col);
                                 return Vec::new();
                             }
                         }
-                        current_pos += part_len + 1; 
+                        current_pos += part_len + 3; 
                     }
                 }
 
@@ -1946,7 +1980,7 @@ fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options:
             let reader = std::io::BufReader::new(response.into_reader());
             use std::io::BufRead;
             let mut in_thought_block = false;
-            let show_thinking = options.get("thinking").and_then(|v| v.as_bool()).unwrap_or(true);
+            let _show_thinking = options.get("thinking").and_then(|v| v.as_bool()).unwrap_or(true);
             
             for line_result in reader.lines() {
                 let Ok(line) = line_result else { break; };

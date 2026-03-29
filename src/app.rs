@@ -75,6 +75,7 @@ use crossterm::{
     },
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
+    cursor::SetCursorStyle,
 };
 use portable_pty::{CommandBuilder, NativePtySystem, PtySize, PtySystem};
 use ratatui::{
@@ -361,6 +362,7 @@ impl App {
         execute!(stdout, EnterAlternateScreen)?;
         let backend = CrosstermBackend::new(stdout);
         let mut terminal = Terminal::new(backend)?;
+        execute!(terminal.backend_mut(), SetCursorStyle::SteadyUnderScore)?;
         let mut should_quit = false;
 
         while !should_quit {
