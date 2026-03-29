@@ -778,7 +778,10 @@ impl CoderSidebar {
 
         
         if self.cursor_line >= total.saturating_sub(1) {
+            // Transition to sticky-bottom mode: reset scroll sentinel so
+            // update_viewport will snap to max_scroll on the next frame.
             self.cursor_line = usize::MAX;
+            self.scroll = usize::MAX;
         } else if self.cursor_line < self.scroll {
             self.scroll = self.cursor_line;
         } else if self.cursor_line >= self.scroll + inner_height {
@@ -1164,7 +1167,10 @@ impl SidebarExtension for CoderSidebar {
         footer_lines.push(CODER_EMPTY_LINE.to_string());
         footer_lines.push(CODER_EMPTY_LINE.to_string());
 
-        // Identify prompt prefix to find the cursor injection line dynamically
+        // Identify prompt prefix to find the cursor injection line dynamically.
+        // Also record where footer lines start so we know if the cursor target
+        // falls in the pre-footer (transcript/chrome) region instead.
+        let footer_start_idx = lines.len();
         let mut prompt_line_idx = None;
 
         let mut current_phys_idx = lines.len();
@@ -1190,6 +1196,36 @@ impl SidebarExtension for CoderSidebar {
         } else {
             self.cursor_line.min(current_phys_idx.saturating_sub(1))
         };
+
+        // ── Pre-footer cursor injection ──────────────────────────────────────
+        // The footer processing loop below only visits lines it is about to
+        // push.  If target_line_idx points into chrome/transcript lines that
+        // were already pushed, the loop condition can never fire.  Detect that
+        // case here and mutate the already-built line directly.
+        if self.cursor_line != usize::MAX && target_line_idx < footer_start_idx {
+            let col = self.cursor_col;
+            if let Some(line) = lines.get_mut(target_line_idx) {
+                // Flatten styled spans to a plain string, inject the cursor
+                // glyph, then replace the line.  Styling on the cursor line is
+                // intentionally dropped (same behaviour as the footer branch).
+                let content: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
+                let char_count = content.chars().count();
+                let new_content = if col < char_count {
+                    let mut next = String::new();
+                    for (idx, c) in content.chars().enumerate() {
+                        if idx == col { next.push('┃'); }
+                        next.push(c);
+                    }
+                    next
+                } else {
+                    let mut s = content;
+                    s.push('┃');
+                    s
+                };
+                *line = Line::from(new_content);
+            }
+        }
+        // ────────────────────────────────────────────────────────────────────
 
         for (processed, wrapped_lines) in processed_footer {
             let is_prompt_line = processed.starts_with(CODER_PROMPT_PREFIX);
@@ -1230,9 +1266,11 @@ impl SidebarExtension for CoderSidebar {
                 }
             } else {
                 // Non-prompt or manual-cursor mode: inject on the exact physical line.
+                // Guard: only inject here for footer-range lines; pre-footer lines
+                // were already handled by the block above.
                 for wrapped in wrapped_lines {
                     let current_idx = lines.len();
-                    if current_idx == target_line_idx {
+                    if current_idx == target_line_idx && current_idx >= footer_start_idx {
                         let col = self.cursor_col;
                         let mut content = wrapped;
                         if col < content.chars().count() {
@@ -1323,9 +1361,9 @@ impl SidebarExtension for CoderSidebar {
         if self.cursor_line == usize::MAX {
             // Sticky-bottom mode: always snap to the very last line so all
             // footer content (token line, toolbar, prompt) is fully visible.
-            if updated || self.scroll == usize::MAX {
-                self.scroll = max_scroll;
-            }
+            // We snap unconditionally so that the virtual cursor is never
+            // scrolled off-screen after key navigation without new data.
+            self.scroll = max_scroll;
         } else {
             // Manual cursor mode: keep the selected line in view.
             let target_line = self.cursor_line.min(total.saturating_sub(1));
