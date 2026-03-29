@@ -19,8 +19,8 @@ pub struct Config {
 pub struct AicoderConfig {
     pub endpoint: String,
     pub model: String,
-    #[serde(default = "default_thinking_val")]
-    pub default_thinking: bool,
+    #[serde(default = "use_thinking_model_val")]
+    pub use_thinking_model: bool,
     #[serde(default = "default_token_count_val")]
     pub token_count: String,
     #[serde(default = "default_no_of_parallel_requests_val")]
@@ -35,7 +35,7 @@ pub struct AicoderConfig {
     pub summary_percent: f64,
 }
 
-fn default_thinking_val() -> bool {
+fn use_thinking_model_val() -> bool {
     true
 }
 
@@ -319,7 +319,7 @@ mod tests {
 
     #[test]
     fn default_values_check() {
-        assert_eq!(default_thinking_val(), true);
+        assert_eq!(use_thinking_model_val(), true);
         assert_eq!(default_token_count_val(), "2048");
         assert_eq!(default_no_of_parallel_requests_val(), 1);
         assert_eq!(default_summary_trigger_percent(), 0.8);

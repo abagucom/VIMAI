@@ -157,7 +157,7 @@ pub struct CoderSidebar {
     summary_trigger_percent: f64,
     output_buffer_percent: f64,
     summary_percent: f64,
-    default_thinking: bool,
+    use_thinking_model: bool,
 }
 
 pub(crate) fn create_extension(
@@ -173,7 +173,7 @@ pub(crate) fn create_extension(
         persisted.sidebar_extension_state.get(CODER_SIDEBAR_EXTENSION_ID),
         endpoint,
         config.aicoder.model,
-        config.aicoder.default_thinking,
+        config.aicoder.use_thinking_model,
         config.aicoder.token_count,
         config.aicoder.no_of_parallel_requests,
         config.aicoder.attach_shortcut,
@@ -240,7 +240,7 @@ impl CoderEndpoint {
 }
 
 impl CoderSidebar {
-    fn new(cwd: &Path, persisted: Option<&Value>, endpoint: CoderEndpoint, model: String, default_thinking: bool, token_count: String, no_of_parallel_requests: usize, attach_shortcut: crate::config::ShortcutBindings, refresh_shortcut: crate::config::ShortcutBindings, summary_trigger_percent: f64, output_buffer_percent: f64, summary_percent: f64) -> Self {
+    fn new(cwd: &Path, persisted: Option<&Value>, endpoint: CoderEndpoint, model: String, use_thinking_model: bool, token_count: String, no_of_parallel_requests: usize, attach_shortcut: crate::config::ShortcutBindings, refresh_shortcut: crate::config::ShortcutBindings, summary_trigger_percent: f64, output_buffer_percent: f64, summary_percent: f64) -> Self {
         let (models_tx, models_rx) = std::sync::mpsc::channel();
         let fetch_endpoint = endpoint.clone();
         std::thread::spawn(move || {
@@ -310,7 +310,7 @@ impl CoderSidebar {
             summary_trigger_percent,
             output_buffer_percent,
             summary_percent,
-            default_thinking,
+            use_thinking_model,
         };
         sidebar.restore_state(cwd, persisted);
         sidebar.update_model_specific_options();
@@ -552,7 +552,7 @@ aicoder_log(&format!("[commit_streaming_response] final response to push: {:?}",
     fn update_model_specific_options(&mut self) {
         // Unconditionally sync the option parameter logic so we send this parameter to Ollama or the backed
         if !self.options.contains_key("thinking") {
-            self.options.insert("thinking".to_string(), Value::Bool(self.default_thinking));
+            self.options.insert("thinking".to_string(), Value::Bool(self.use_thinking_model));
         } else {
             // We force it on restore_state, but while running, keep user's UI option if we don't want to override.
             // Actually, if we just want it passed, we ensure it's in options.
@@ -1862,7 +1862,7 @@ impl SidebarExtension for CoderSidebar {
         self.draft = persisted.draft;
         if !persisted.options.is_empty() {
             self.options = persisted.options;
-            self.options.insert("thinking".to_string(), Value::Bool(self.default_thinking));
+            self.options.insert("thinking".to_string(), Value::Bool(self.use_thinking_model));
         }
         self.update_model_specific_options();
         self.attachments = persisted
@@ -1929,6 +1929,9 @@ fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options:
             "stream": true
         });
         if let Some(obj) = request_json.as_object_mut() {
+            if let Some(thinking) = options.get("thinking") {
+                obj.insert("thinking".to_string(), thinking.clone());
+            }
             obj.insert("options".to_string(), Value::Object(options.clone()));
         }
         request_json.to_string()
@@ -2068,6 +2071,9 @@ fn post_to_ai_sync(endpoint: &CoderEndpoint, model: &str, prompt: &str, options:
         "stream": false
     });
     if let Some(obj) = request_json.as_object_mut() {
+        if let Some(thinking) = options.get("thinking") {
+            obj.insert("thinking".to_string(), thinking.clone());
+        }
         obj.insert("options".to_string(), Value::Object(options));
     }
     let payload = request_json.to_string();
