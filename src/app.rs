@@ -1755,7 +1755,7 @@ impl App {
             return Some(Position::new(inner.x + cx, inner.y + cy));
         }
         if pane_id == SIDEBAR_PANE_ID {
-            return self.sidebar.active_cursor_position(inner);
+            return None;
         }
         self.terminal_cursor_position(inner, session)
     }
