@@ -551,12 +551,7 @@ aicoder_log(&format!("[commit_streaming_response] final response to push: {:?}",
 
     fn update_model_specific_options(&mut self) {
         // Unconditionally sync the option parameter logic so we send this parameter to Ollama or the backed
-        if !self.options.contains_key("thinking") {
-            self.options.insert("thinking".to_string(), Value::Bool(self.use_thinking_model));
-        } else {
-            // We force it on restore_state, but while running, keep user's UI option if we don't want to override.
-            // Actually, if we just want it passed, we ensure it's in options.
-        }
+        self.options.insert("thinking".to_string(), Value::Bool(self.use_thinking_model));
     }
 
     fn fetch_models_async(&mut self) {
@@ -1930,7 +1925,7 @@ fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options:
         });
         if let Some(obj) = request_json.as_object_mut() {
             if let Some(thinking) = options.get("thinking") {
-                obj.insert("thinking".to_string(), thinking.clone());
+                obj.insert("think".to_string(), thinking.clone());
             }
             obj.insert("options".to_string(), Value::Object(options.clone()));
         }
@@ -2072,7 +2067,7 @@ fn post_to_ai_sync(endpoint: &CoderEndpoint, model: &str, prompt: &str, options:
     });
     if let Some(obj) = request_json.as_object_mut() {
         if let Some(thinking) = options.get("thinking") {
-            obj.insert("thinking".to_string(), thinking.clone());
+            obj.insert("think".to_string(), thinking.clone());
         }
         obj.insert("options".to_string(), Value::Object(options));
     }
