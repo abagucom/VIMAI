@@ -791,9 +791,15 @@ impl CoderSidebar {
 
     fn move_cursor_horizontal(&mut self, delta: isize) {
         let lines = self.render_lines(self.last_inner_width as u16);
-        let idx = self.cursor_line.min(lines.len().saturating_sub(3));
-        let line_text = lines[idx].spans.iter().map(|s| s.content.as_ref()).collect::<String>();
-        
+        let total = lines.len();
+        if total == 0 { return; }
+
+        // In sticky-bottom mode (at the prompt) horizontal wrapping doesn't
+        // apply — the prompt has no "next line" to wrap into.
+        let in_sticky = self.cursor_line == usize::MAX;
+        let idx = self.cursor_line.min(total.saturating_sub(3));
+        let line_text: String = lines[idx].spans.iter().map(|s| s.content.as_ref()).collect();
+
         let min_col = if line_text.starts_with(CODER_PROMPT_PREFIX) {
             CODER_PROMPT_PREFIX.len()
         } else {
@@ -813,7 +819,61 @@ impl CoderSidebar {
 
         let current_col = if self.cursor_col == usize::MAX { max_col } else { self.cursor_col };
         let new_col = (current_col as isize).saturating_add(delta);
-        self.cursor_col = (new_col.max(min_col as isize) as usize).min(max_col);
+
+        // ── Vim whichwrap+=h,l behaviour ────────────────────────────────────
+        // l at end-of-line  →  col 0 of next line
+        // h at start-of-line → end of previous line
+        let inner_height = self.last_inner_height;
+
+        if !in_sticky && new_col > max_col as isize {
+            // Forward wrap: jump to start of next navigable line.
+            let next = idx + 1;
+            // total.saturating_sub(3) is the last navigable index (same bound
+            // as move_cursor_vertical).  Going further enters sticky mode but
+            // we prefer to simply stop — pressing j will handle that.
+            if next <= total.saturating_sub(3) {
+                self.cursor_line = next;
+                let next_text: String = lines[next].spans.iter().map(|s| s.content.as_ref()).collect();
+                self.cursor_col = if next_text.starts_with(CODER_PROMPT_PREFIX) {
+                    CODER_PROMPT_PREFIX.len()
+                } else {
+                    0
+                };
+                // Scroll so the new line stays visible.
+                if self.cursor_line < self.scroll {
+                    self.scroll = self.cursor_line;
+                } else if self.cursor_line >= self.scroll + inner_height {
+                    self.scroll = self.cursor_line.saturating_sub(inner_height.saturating_sub(1));
+                }
+            }
+        } else if !in_sticky && new_col < min_col as isize && idx > 0 {
+            // Backward wrap: jump to end of previous line.
+            let prev = idx - 1;
+            self.cursor_line = prev;
+            let prev_text: String = lines[prev].spans.iter().map(|s| s.content.as_ref()).collect();
+            let prev_max = if (prev_text.contains("[Parsed]") || prev_text.contains("[Raw]"))
+                && prev_text.contains("View:")
+            {
+                if let Some(pos) = prev_text.rfind(']') {
+                    prev_text[..pos].chars().count()
+                } else {
+                    lines[prev].width()
+                }
+            } else {
+                lines[prev].width()
+            };
+            self.cursor_col = prev_max;
+            // Scroll so the new line stays visible.
+            if self.cursor_line < self.scroll {
+                self.scroll = self.cursor_line;
+            } else if self.cursor_line >= self.scroll + inner_height {
+                self.scroll = self.cursor_line.saturating_sub(inner_height.saturating_sub(1));
+            }
+        } else {
+            // Normal horizontal movement (no wrap needed).
+            self.cursor_col = (new_col.max(min_col as isize) as usize).min(max_col);
+        }
+        // ────────────────────────────────────────────────────────────────────
     }
 
     pub fn set_open_files(&mut self, files: Vec<PathBuf>) {
