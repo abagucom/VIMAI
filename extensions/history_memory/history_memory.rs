@@ -179,12 +179,33 @@ pub fn get_history_content() -> (Option<String>, Vec<(String, String)>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
+    use crossterm::event::{KeyCode, KeyModifiers};
+    use ratatui::layout::Rect;
+
+    fn fresh_store() {
+        let store_ref = get_global_history();
+        let mut store = store_ref.write().unwrap();
+        *store = HistoryStore::default();
+    }
+
+    // ── estimate_tokens ────────────────────────────────────────────────────────
 
     #[test]
     fn estimate_tokens_basics() {
-        assert_eq!(estimate_tokens("hello"), 2); 
+        assert_eq!(estimate_tokens("hello"), 2);
         assert_eq!(estimate_tokens(""), 0);
+        assert_eq!(estimate_tokens("abcd"), 1);     // (4+3)/4 = 1
+        assert_eq!(estimate_tokens("abcde"), 2);    // (5+3)/4 = 2
     }
+
+    #[test]
+    fn estimate_tokens_larger_strings() {
+        let s = "a".repeat(400);
+        assert_eq!(estimate_tokens(&s), 100); // (400+3)/4 = 100
+    }
+
+    // ── HistoryStore serialization ──────────────────────────────────────────
 
     #[test]
     fn history_store_serialization() {
@@ -195,5 +216,190 @@ mod tests {
         let store2: HistoryStore = serde_json::from_value(val).unwrap();
         assert_eq!(store2.summary, Some("summary".to_string()));
         assert_eq!(store2.items.len(), 1);
+    }
+
+    #[test]
+    fn history_store_default_is_empty() {
+        let store = HistoryStore::default();
+        assert!(store.summary.is_none());
+        assert!(store.items.is_empty());
+    }
+
+    // ── Global history helpers ─────────────────────────────────────────────
+
+    #[test]
+    fn update_history_appends_items() {
+        fresh_store();
+        update_history("request1".to_string(), "response1".to_string());
+        update_history("request2".to_string(), "response2".to_string());
+        let (_, items) = get_history_content();
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].0, "request1");
+        assert_eq!(items[1].1, "response2");
+    }
+
+    #[test]
+    fn update_summary_sets_summary() {
+        fresh_store();
+        update_summary("this is the summary".to_string());
+        let (summary, _) = get_history_content();
+        assert_eq!(summary, Some("this is the summary".to_string()));
+    }
+
+    #[test]
+    fn get_history_content_returns_both_fields() {
+        fresh_store();
+        update_summary("s".to_string());
+        update_history("q".to_string(), "a".to_string());
+        let (summary, items) = get_history_content();
+        assert_eq!(summary, Some("s".to_string()));
+        assert_eq!(items.len(), 1);
+    }
+
+    // ── HistoryMemoryExtension::new ────────────────────────────────────────
+
+    #[test]
+    fn new_extension_has_zero_scroll() {
+        let ext = HistoryMemoryExtension::new(Path::new("/tmp"));
+        assert_eq!(ext.scroll(), 0);
+    }
+
+    // ── render_lines ──────────────────────────────────────────────────────
+
+    #[test]
+    fn render_lines_contains_header() {
+        fresh_store();
+        let ext = HistoryMemoryExtension::new(Path::new("/tmp"));
+        let lines = ext.render_lines(80);
+        let combined: String = lines.iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n");
+        assert!(combined.contains("Conversation Summary Memory"));
+    }
+
+    #[test]
+    fn render_lines_shows_no_summary_message_when_empty() {
+        fresh_store();
+        let ext = HistoryMemoryExtension::new(Path::new("/tmp"));
+        let lines = ext.render_lines(80);
+        let combined: String = lines.iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n");
+        assert!(combined.contains("No summary yet"));
+    }
+
+    #[test]
+    fn render_lines_shows_summary_when_set() {
+        fresh_store();
+        update_summary("great summary here".to_string());
+        let ext = HistoryMemoryExtension::new(Path::new("/tmp"));
+        let lines = ext.render_lines(80);
+        let combined: String = lines.iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n");
+        assert!(combined.contains("great summary here"));
+    }
+
+    #[test]
+    fn render_lines_shows_history_items() {
+        fresh_store();
+        update_history("my question".to_string(), "my answer".to_string());
+        let ext = HistoryMemoryExtension::new(Path::new("/tmp"));
+        let lines = ext.render_lines(80);
+        let combined: String = lines.iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n");
+        assert!(combined.contains("my question"));
+        assert!(combined.contains("my answer"));
+    }
+
+    #[test]
+    fn render_lines_shows_empty_history_when_no_items() {
+        fresh_store();
+        let ext = HistoryMemoryExtension::new(Path::new("/tmp"));
+        let lines = ext.render_lines(80);
+        let combined: String = lines.iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n");
+        assert!(combined.contains("History is empty"));
+    }
+
+    // ── handle_key ────────────────────────────────────────────────────────
+
+    #[test]
+    fn handle_key_nav_up_decrements_scroll() {
+        let mut ext = HistoryMemoryExtension::new(Path::new("/tmp"));
+        ext.scroll = 5;
+        let shortcuts = crate::config::ShortcutsConfig::default();
+        // nav_up decrements scroll
+        ext.handle_key(KeyCode::Up, KeyModifiers::NONE, &shortcuts);
+        assert_eq!(ext.scroll, 4);
+    }
+
+    #[test]
+    fn handle_key_nav_down_increments_scroll() {
+        let mut ext = HistoryMemoryExtension::new(Path::new("/tmp"));
+        let shortcuts = crate::config::ShortcutsConfig::default();
+        ext.handle_key(KeyCode::Down, KeyModifiers::NONE, &shortcuts);
+        assert_eq!(ext.scroll, 1);
+    }
+
+    #[test]
+    fn handle_key_nav_up_does_not_underflow() {
+        let mut ext = HistoryMemoryExtension::new(Path::new("/tmp"));
+        ext.scroll = 0;
+        let shortcuts = crate::config::ShortcutsConfig::default();
+        ext.handle_key(KeyCode::Up, KeyModifiers::NONE, &shortcuts);
+        assert_eq!(ext.scroll, 0);
+    }
+
+    // ── handle_click ──────────────────────────────────────────────────────
+
+    #[test]
+    fn handle_click_returns_empty_commands() {
+        let mut ext = HistoryMemoryExtension::new(Path::new("/tmp"));
+        let inner = Rect::new(0, 0, 80, 40);
+        let effects = ext.handle_click(inner, 5, 5);
+        assert!(effects.is_empty());
+    }
+
+    // ── persist_state & restore_state ────────────────────────────────────
+
+    #[test]
+    fn persist_state_serializes_current_global_store() {
+        fresh_store();
+        update_summary("saved summary".to_string());
+        update_history("q".to_string(), "a".to_string());
+        let ext = HistoryMemoryExtension::new(Path::new("/tmp"));
+        let persisted = ext.persist_state();
+        assert!(persisted.is_some());
+        let val = persisted.unwrap();
+        let store: HistoryStore = serde_json::from_value(val).unwrap();
+        assert_eq!(store.summary, Some("saved summary".to_string()));
+        assert_eq!(store.items.len(), 1);
+    }
+
+    #[test]
+    fn restore_state_loads_persisted_data_into_global_store() {
+        fresh_store();
+        let old_state = serde_json::json!({
+            "summary": "restored summary",
+            "items": [["request", "response"]]
+        });
+        let mut ext = HistoryMemoryExtension::new(Path::new("/tmp"));
+        ext.restore_state(Path::new("/tmp"), Some(&old_state));
+        let (summary, items) = get_history_content();
+        assert_eq!(summary, Some("restored summary".to_string()));
+        assert_eq!(items.len(), 1);
+    }
+
+    #[test]
+    fn restore_state_with_none_is_a_noop() {
+        fresh_store();
+        update_summary("keep me".to_string());
+        let mut ext = HistoryMemoryExtension::new(Path::new("/tmp"));
+        ext.restore_state(Path::new("/tmp"), None);
+        let (summary, _) = get_history_content();
+        assert_eq!(summary, Some("keep me".to_string()));
+    }
+
+    // ── id / label checks ─────────────────────────────────────────────────
+
+    #[test]
+    fn id_and_label_return_correct_values() {
+        let ext = HistoryMemoryExtension::new(Path::new("/tmp"));
+        assert_eq!(ext.id(), SIDEBAR_EXTENSION_ID);
+        assert_eq!(ext.label(), "history_memory");
+        assert_eq!(ext.command_label(), "history");
     }
 }

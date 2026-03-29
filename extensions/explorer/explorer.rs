@@ -654,6 +654,8 @@ mod tests {
     use std::{fs, time::{SystemTime, UNIX_EPOCH}};
     use std::collections::BTreeSet;
     use std::path::PathBuf;
+    use crossterm::event::{KeyCode, KeyModifiers};
+    use ratatui::layout::Rect;
 
     fn create_temp_dir(prefix: &str) -> PathBuf {
         let now = SystemTime::now()
@@ -665,11 +667,20 @@ mod tests {
         dir
     }
 
+    fn make_sidebar(dir: &PathBuf) -> ExplorerSidebar {
+        ExplorerSidebar::new(dir, None, None, &BTreeSet::new())
+    }
+
+    // ── Helper function tests ──────────────────────────────────────────────
+
     #[test]
     fn is_valid_new_entry_char_behavior() {
         assert!(is_valid_new_entry_char('a'));
+        assert!(is_valid_new_entry_char('0'));
+        assert!(is_valid_new_entry_char('-'));
         assert!(!is_valid_new_entry_char('/'));
         assert!(!is_valid_new_entry_char('\n'));
+        assert!(!is_valid_new_entry_char('\t'));
     }
 
     #[test]
@@ -679,6 +690,14 @@ mod tests {
             Some("new> d:directory | f:file | Esc:cancel".to_string())
         );
         assert!(build_explorer_create_prompt(false, Some(ExplorerCreateMode::File), "abc").is_some());
+        assert!(build_explorer_create_prompt(false, Some(ExplorerCreateMode::Directory), "").is_some());
+        assert_eq!(build_explorer_create_prompt(false, None, ""), None);
+    }
+
+    #[test]
+    fn explorer_create_mode_label_returns_correct_strings() {
+        assert_eq!(explorer_create_mode_label(ExplorerCreateMode::Directory), "directory");
+        assert_eq!(explorer_create_mode_label(ExplorerCreateMode::File), "file");
     }
 
     #[test]
@@ -691,29 +710,134 @@ mod tests {
         );
     }
 
+    // ── build_explorer_lines ──────────────────────────────────────────────
+
     #[test]
     fn build_explorer_lines_empty_dir() {
         let dir = create_temp_dir("explorer-empty");
         let expanded = BTreeSet::new();
         let lines = build_explorer_lines(&dir, 10, 0, &expanded);
         assert!(lines.len() >= 1);
-        
         let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
+    fn build_explorer_lines_with_files() {
+        let dir = create_temp_dir("explorer-lines");
+        fs::write(dir.join("foo.txt"), "").expect("write file");
+        let expanded = BTreeSet::new();
+        let lines = build_explorer_lines(&dir, 10, 0, &expanded);
+        // First line is root header, subsequent are entries
+        assert!(lines.iter().any(|l| l.contains("foo.txt")));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    // ── ExplorerSidebar::new ──────────────────────────────────────────────
+
+    #[test]
+    fn explorer_sidebar_new_has_defaults() {
+        let dir = create_temp_dir("explorer-new");
+        let sidebar = make_sidebar(&dir);
+        assert_eq!(sidebar.selected, 0);
+        assert_eq!(sidebar.scroll, 0);
+        assert!(sidebar.create_mode.is_none());
+        assert!(sidebar.create_name.is_empty());
+        assert!(!sidebar.new_prefix_pending);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    // ── move_selection ────────────────────────────────────────────────────
+
+    #[test]
     fn explorer_sidebar_navigation_basics() {
         let dir = create_temp_dir("explorer-nav");
-        let mut sidebar = ExplorerSidebar::new(&dir, None, None, &BTreeSet::new());
+        let mut sidebar = make_sidebar(&dir);
         assert_eq!(sidebar.selected, 0);
         sidebar.move_selection(1);
-        assert_eq!(sidebar.selected, 0); 
+        assert_eq!(sidebar.selected, 0); // empty dir
         let _ = fs::create_dir(dir.join("a"));
         let _ = fs::create_dir(dir.join("b"));
         sidebar.move_selection(1);
         assert_eq!(sidebar.selected, 1);
         let _ = fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn move_selection_negative_clamps_to_zero() {
+        let dir = create_temp_dir("explorer-nav-neg");
+        fs::write(dir.join("f1.txt"), "").expect("write");
+        fs::write(dir.join("f2.txt"), "").expect("write");
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.selected = 1;
+        sidebar.move_selection(-10);
+        assert_eq!(sidebar.selected, 0);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    // ── start_create / cancel_create ─────────────────────────────────────
+
+    #[test]
+    fn start_create_sets_mode_and_clears_name() {
+        let dir = create_temp_dir("explorer-start-create");
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.create_name = "old".to_string();
+        let effects = sidebar.start_create(ExplorerCreateMode::File);
+        assert_eq!(sidebar.create_mode, Some(ExplorerCreateMode::File));
+        assert!(sidebar.create_name.is_empty());
+        assert!(effects.iter().any(|e| matches!(e, SidebarCommand::ClearError)));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cancel_create_clears_mode_and_name() {
+        let dir = create_temp_dir("explorer-cancel-create");
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.create_mode = Some(ExplorerCreateMode::Directory);
+        sidebar.create_name = "test".to_string();
+        let effects = sidebar.cancel_create();
+        assert!(sidebar.create_mode.is_none());
+        assert!(sidebar.create_name.is_empty());
+        assert!(effects.iter().any(|e| matches!(e, SidebarCommand::ClearError)));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    // ── submit_create ─────────────────────────────────────────────────────
+
+    #[test]
+    fn submit_create_creates_file() {
+        let dir = create_temp_dir("explorer-submit-file");
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.create_mode = Some(ExplorerCreateMode::File);
+        sidebar.create_name = "new_file.txt".to_string();
+        let effects = sidebar.submit_create();
+        assert!(dir.join("new_file.txt").exists());
+        assert!(effects.iter().any(|e| matches!(e, SidebarCommand::ClearError)));
+        assert!(sidebar.create_mode.is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn submit_create_creates_directory() {
+        let dir = create_temp_dir("explorer-submit-dir");
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.create_mode = Some(ExplorerCreateMode::Directory);
+        sidebar.create_name = "new_dir".to_string();
+        let _ = sidebar.submit_create();
+        assert!(dir.join("new_dir").is_dir());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn submit_create_without_mode_returns_empty() {
+        let dir = create_temp_dir("explorer-submit-nomode");
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.create_mode = None;
+        let effects = sidebar.submit_create();
+        assert!(effects.is_empty());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    // ── create_explorer_entry ─────────────────────────────────────────────
 
     #[test]
     fn explorer_create_entry_works() {
@@ -728,14 +852,233 @@ mod tests {
     }
 
     #[test]
+    fn create_explorer_entry_rejects_slash_in_name() {
+        let dir = create_temp_dir("explorer-create-reject");
+        let res = create_explorer_entry(&dir, ExplorerCreateMode::File, "a/b");
+        assert!(res.is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn create_explorer_entry_rejects_empty_name() {
+        let dir = create_temp_dir("explorer-create-empty");
+        let res = create_explorer_entry(&dir, ExplorerCreateMode::File, "");
+        assert!(res.is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    // ── open_selected_item ────────────────────────────────────────────────
+
+    #[test]
+    fn open_selected_item_returns_open_file_for_file() {
+        let dir = create_temp_dir("explorer-open-file");
+        fs::write(dir.join("test.rs"), "").expect("write");
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.selected = 0;
+        let effects = sidebar.open_selected_item();
+        assert!(effects.iter().any(|e| matches!(e, SidebarCommand::OpenFile { .. })));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn open_selected_item_toggles_directory() {
+        let dir = create_temp_dir("explorer-open-dir");
+        let sub = dir.join("subdir");
+        fs::create_dir(&sub).expect("create dir");
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.selected = 0;
+        assert!(!sidebar.expanded.contains(&sub));
+        let _ = sidebar.open_selected_item();
+        assert!(sidebar.expanded.contains(&sub));
+        let _ = sidebar.open_selected_item();
+        assert!(!sidebar.expanded.contains(&sub));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    // ── reveal_path ───────────────────────────────────────────────────────
+
+    #[test]
+    fn reveal_path_selects_correct_entry() {
+        let dir = create_temp_dir("explorer-reveal");
+        let sub = dir.join("sub");
+        fs::create_dir(&sub).expect("create sub dir");
+        let file = sub.join("file.txt");
+        fs::write(&file, "").expect("write file");
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.reveal_path(&file);
+        // expanded should contain sub so it's visible
+        assert!(sidebar.expanded.contains(&sub));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reveal_path_outside_root_is_ignored() {
+        let dir = create_temp_dir("explorer-reveal-outside");
+        let outside = PathBuf::from("/tmp/completely-outside-path");
+        let mut sidebar = make_sidebar(&dir);
+        let selected_before = sidebar.selected;
+        sidebar.reveal_path(&outside);
+        assert_eq!(sidebar.selected, selected_before);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    // ── open_parent_directory ────────────────────────────────────────────
+
+    #[test]
+    fn open_parent_directory_moves_root_up() {
+        let dir = create_temp_dir("explorer-open-parent");
+        let subdir = dir.join("level1");
+        fs::create_dir(&subdir).expect("create level1");
+        let mut sidebar = make_sidebar(&subdir);
+        sidebar.open_parent_directory();
+        assert_eq!(sidebar.root, dir);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    // ── retain_expanded_in_root ───────────────────────────────────────────
+
+    #[test]
+    fn retain_expanded_in_root_removes_paths_outside_root() {
+        let dir = create_temp_dir("explorer-retain");
+        let inside = dir.join("inside");
+        let outside = PathBuf::from("/tmp/outside-path-9999");
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.expanded.insert(inside.clone());
+        sidebar.expanded.insert(outside.clone());
+        sidebar.retain_expanded_in_root();
+        assert!(sidebar.expanded.contains(&inside));
+        assert!(!sidebar.expanded.contains(&outside));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    // ── State persistence tests ───────────────────────────────────────────
+
+    #[test]
     fn explorer_sidebar_state_persistence() {
         let dir = create_temp_dir("explorer-persist");
-        let mut sidebar = ExplorerSidebar::new(&dir, None, None, &BTreeSet::new());
+        let mut sidebar = make_sidebar(&dir);
         sidebar.expanded.insert(dir.join("a"));
         let state = sidebar.persist_state().expect("should persist");
-        let mut sidebar2 = ExplorerSidebar::new(&dir, None, None, &BTreeSet::new());
+        let mut sidebar2 = make_sidebar(&dir);
         sidebar2.restore_state(&dir, Some(&state));
         assert!(sidebar2.expanded.contains(&dir.join("a")));
         let _ = fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn restore_state_with_none_resets_to_defaults() {
+        let dir = create_temp_dir("explorer-restore-none");
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.selected = 5;
+        sidebar.scroll = 3;
+        sidebar.create_mode = Some(ExplorerCreateMode::File);
+        sidebar.restore_state(&dir, None);
+        assert_eq!(sidebar.selected, 0);
+        assert_eq!(sidebar.scroll, 0);
+        assert!(sidebar.create_mode.is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn restore_state_with_nonexistent_root_falls_back_to_cwd() {
+        let dir = create_temp_dir("explorer-restore-fallback");
+        let mut sidebar = make_sidebar(&dir);
+        let bad_state = serde_json::json!({
+            "root": "/nonexistent/path/that/does/not/exist",
+            "expanded": []
+        });
+        sidebar.restore_state(&dir, Some(&bad_state));
+        assert_eq!(sidebar.root, dir);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    // ── cursor_position ───────────────────────────────────────────────────
+
+    #[test]
+    fn cursor_position_returns_none_without_create_mode() {
+        let dir = create_temp_dir("explorer-cursor-none");
+        let sidebar = make_sidebar(&dir);
+        let inner = Rect::new(0, 0, 80, 40);
+        assert!(sidebar.cursor_position(inner).is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cursor_position_returns_some_when_in_create_mode() {
+        let dir = create_temp_dir("explorer-cursor-some");
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.create_mode = Some(ExplorerCreateMode::File);
+        let inner = Rect::new(0, 0, 80, 40);
+        assert!(sidebar.cursor_position(inner).is_some());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    // ── update_viewport ───────────────────────────────────────────────────
+
+    #[test]
+    fn update_viewport_keeps_scroll_at_zero_for_small_content() {
+        let dir = create_temp_dir("explorer-viewport");
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.selected = 0;
+        let inner = Rect::new(0, 0, 80, 40);
+        sidebar.update_viewport(inner);
+        assert_eq!(sidebar.scroll, 0);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    // ── handle_key ─────────────────────────────────────────────────────────
+
+    #[test]
+    fn handle_key_in_create_mode_types_and_cancels() {
+        let dir = create_temp_dir("explorer-hk-create");
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.create_mode = Some(ExplorerCreateMode::File);
+        let shortcuts = crate::config::ShortcutsConfig::default();
+
+        sidebar.handle_key(KeyCode::Char('a'), KeyModifiers::NONE, &shortcuts);
+        assert_eq!(sidebar.create_name, "a");
+
+        sidebar.handle_key(KeyCode::Backspace, KeyModifiers::NONE, &shortcuts);
+        assert_eq!(sidebar.create_name, "");
+
+        sidebar.handle_key(KeyCode::Esc, KeyModifiers::NONE, &shortcuts);
+        assert!(sidebar.create_mode.is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn handle_key_rejects_slash_in_create_name() {
+        let dir = create_temp_dir("explorer-hk-slash");
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.create_mode = Some(ExplorerCreateMode::File);
+        let shortcuts = crate::config::ShortcutsConfig::default();
+        sidebar.handle_key(KeyCode::Char('/'), KeyModifiers::NONE, &shortcuts);
+        assert!(sidebar.create_name.is_empty());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    // ── handle_click ──────────────────────────────────────────────────────
+
+    #[test]
+    fn handle_click_outside_bounds_returns_empty() {
+        let dir = create_temp_dir("explorer-click-empty");
+        let mut sidebar = make_sidebar(&dir);
+        let inner = Rect::new(0, 0, 20, 10);
+        let effects = sidebar.handle_click(inner, 100, 100);
+        assert!(effects.is_empty());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    // ── id / label checks ─────────────────────────────────────────────────
+
+    #[test]
+    fn id_label_command_label_are_correct() {
+        let dir = create_temp_dir("explorer-id");
+        let sidebar = make_sidebar(&dir);
+        assert_eq!(sidebar.id(), EXPLORER_SIDEBAR_EXTENSION_ID);
+        assert_eq!(sidebar.label(), "explorer");
+        assert_eq!(sidebar.command_label(), "explorer");
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
+

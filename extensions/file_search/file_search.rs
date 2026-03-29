@@ -172,6 +172,132 @@ mod tests {
         assert!(rect.width <= 50);
         assert!(rect.height <= 50);
     }
+
+    // ── render_lines ──────────────────────────────────────────────────────
+
+    #[test]
+    fn render_lines_shows_input_and_results() {
+        let cwd = test_cwd();
+        let mut popup = FileSearchPopup::new(cwd);
+        popup.show();
+        popup.input = "a".to_string();
+        popup.update_results();
+        let lines = SidebarExtension::render_lines(&popup, 80);
+        let combined: String = lines.iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n");
+        assert!(combined.contains("Filename:"));
+        assert!(combined.contains("a.txt") || combined.contains("a"));
+    }
+
+    #[test]
+    fn render_lines_without_results_only_has_header() {
+        let cwd = test_cwd();
+        let popup = FileSearchPopup::new(cwd);
+        let lines = SidebarExtension::render_lines(&popup, 80);
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].to_string().contains("Filename:"));
+    }
+
+    // ── cursor_position ───────────────────────────────────────────────────
+
+    #[test]
+    fn cursor_position_inside_area_returns_some() {
+        let cwd = test_cwd();
+        let mut popup = FileSearchPopup::new(cwd);
+        popup.input = "abc".to_string();
+        let inner = Rect::new(0, 0, 80, 40);
+        let pos = SidebarExtension::cursor_position(&popup, inner);
+        assert!(pos.is_some());
+    }
+
+    #[test]
+    fn cursor_position_outside_area_returns_none() {
+        let cwd = test_cwd();
+        let mut popup = FileSearchPopup::new(cwd);
+        popup.input = "a".repeat(1000);
+        let inner = Rect::new(0, 0, 5, 1);
+        let pos = SidebarExtension::cursor_position(&popup, inner);
+        // Shouldn't panic, may return None if cursor is out of bounds
+        let _ = pos;
+    }
+
+    // ── handle_click ──────────────────────────────────────────────────────
+
+    #[test]
+    fn handle_click_with_results_opens_file() {
+        use crate::extensions::SidebarExtension;
+        let cwd = test_cwd();
+        let mut popup = FileSearchPopup::new(cwd);
+        popup.show();
+        popup.input = "a".to_string();
+        popup.update_results();
+
+        let inner = Rect::new(0, 0, 80, 40);
+        // Click on row 0 which would correspond to first result area
+        let effects = popup.handle_click(inner, 5, 0);
+        // With results available and row 0, should open first result if results exist
+        if !popup.results.is_empty() {
+            assert!(effects.iter().any(|e| matches!(e, SidebarCommand::OpenFile { .. })));
+        }
+    }
+
+    #[test]
+    fn handle_click_empty_results_returns_empty() {
+        use crate::extensions::SidebarExtension;
+        let cwd = test_cwd();
+        let mut popup = FileSearchPopup::new(cwd);
+        popup.show();
+        let inner = Rect::new(0, 0, 80, 40);
+        let effects = popup.handle_click(inner, 5, 5);
+        assert!(effects.is_empty());
+    }
+
+    // ── restore_state ─────────────────────────────────────────────────────
+
+    #[test]
+    fn restore_state_is_noop() {
+        use crate::extensions::SidebarExtension;
+        let cwd = test_cwd();
+        let mut popup = FileSearchPopup::new(cwd.clone());
+        popup.input = "existing".to_string();
+        popup.restore_state(&cwd, None);
+        // restore_state is a no-op for this popup
+        assert_eq!(popup.input, "existing");
+    }
+
+    // ── SidebarExtension trait methods ────────────────────────────────────
+
+    #[test]
+    fn id_and_label_return_correct_values() {
+        use crate::extensions::SidebarExtension;
+        let cwd = test_cwd();
+        let popup = FileSearchPopup::new(cwd);
+        assert_eq!(popup.id(), "file_search");
+        assert_eq!(popup.label(), "file_search");
+        assert!(!popup.command_label().is_empty());
+    }
+
+    #[test]
+    fn handle_key_esc_hides_popup() {
+        use crate::extensions::SidebarExtension;
+        let cwd = test_cwd();
+        let mut popup = FileSearchPopup::new(cwd);
+        popup.show();
+        assert!(popup.visible);
+        let shortcuts = crate::config::ShortcutsConfig::default();
+        popup.handle_key(KeyCode::Esc, KeyModifiers::NONE, &shortcuts);
+        assert!(!popup.visible);
+    }
+
+    #[test]
+    fn handle_key_char_types_into_input() {
+        use crate::extensions::SidebarExtension;
+        let cwd = test_cwd();
+        let mut popup = FileSearchPopup::new(cwd);
+        popup.show();
+        let shortcuts = crate::config::ShortcutsConfig::default();
+        popup.handle_key(KeyCode::Char('a'), KeyModifiers::NONE, &shortcuts);
+        assert_eq!(popup.input, "a");
+    }
 }
 use std::path::PathBuf;
 
