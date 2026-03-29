@@ -365,25 +365,26 @@ impl CoderSidebar {
         let out_toks = OUTPUT_TOKENS_TOTAL.load(Ordering::Relaxed);
         let is_active = self.rx.is_some();
 
-        if !self.streaming_response.is_empty() || (is_active && out_toks > 0) {
-            let mut resp = std::mem::take(&mut self.streaming_response);
-            resp = format_think_tags(&resp);
-            
-            aicoder_log(&format!("[commit_streaming_response] full buffer taken (len={}): {:?}", resp.len(), resp));
-            if resp.starts_with("SUMMARY_UPDATE:") {
-                if let Some(idx) = resp.find("\nBODY:") {
-                    let summary = resp["SUMMARY_UPDATE:".len()..idx].to_string();
+        let resp = std::mem::take(&mut self.streaming_response);
+        if !resp.trim().is_empty() || (is_active && out_toks > 0) {
+            let mut final_content = resp.trim().to_string();
+            if final_content.starts_with("SUMMARY_UPDATE:") {
+                if let Some(idx) = final_content.find("\nBODY:") {
+                    let summary = final_content["SUMMARY_UPDATE:".len()..idx].to_string();
                     crate::extensions::history_memory::update_summary(summary.clone());
-                    resp = resp[idx + "\nBODY:".len()..].to_string();
+                    final_content = final_content[idx + "\nBODY:".len()..].to_string().trim().to_string();
                     aicoder_log(&format!("[commit_streaming_response] updated summary memory via history_memory extension: {} chars", summary.len()));
                 }
             }
             
-            let final_resp = format!("{}\n\n[Tokens: In={}, Out={}]", resp, in_toks, out_toks);
-aicoder_log(&format!("[commit_streaming_response] final response to push: {:?}", final_resp));
-            self.push_transcript(CODER_RESPONSE_PREFIX, &final_resp);
-            if let Some(req) = self.last_request_payload.take() {
-                crate::extensions::history_memory::update_history(req, resp.clone());
+            if !final_content.is_empty() {
+                let formatted = format_think_tags(&final_content);
+                let turn_text = format!("{}\n\n[Tokens: In={}, Out={}]", formatted, in_toks, out_toks);
+                aicoder_log(&format!("[commit_streaming_response] final response turn to push: {:?}", turn_text));
+                self.push_transcript(CODER_RESPONSE_PREFIX, &turn_text);
+                if let Some(req) = self.last_request_payload.take() {
+                    crate::extensions::history_memory::update_history(req, formatted);
+                }
             }
         }
         if disconnected || self.rx.is_none() {
@@ -1977,25 +1978,25 @@ fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options:
                             .or_else(|| json.get("message").and_then(|m| m.get("text")).and_then(|c| c.as_str()));
 
                         if let Some(in_tokens) = json.get("prompt_eval_count").and_then(|v| v.as_u64()) {
-                            INPUT_TOKENS_TOTAL.store(in_tokens as usize, Ordering::Relaxed);
+                            INPUT_TOKENS_TOTAL.fetch_max(in_tokens as usize, Ordering::Relaxed);
                         }
                         if let Some(out_tokens) = json.get("eval_count").and_then(|v| v.as_u64()) {
-                            OUTPUT_TOKENS_TOTAL.store(out_tokens as usize, Ordering::Relaxed);
+                            OUTPUT_TOKENS_TOTAL.fetch_max(out_tokens as usize, Ordering::Relaxed);
                         }
                         if let Some(usage) = json.get("usage") {
                             if let Some(in_tokens) = usage.get("prompt_tokens").and_then(|v| v.as_u64()) {
-                                INPUT_TOKENS_TOTAL.store(in_tokens as usize, Ordering::Relaxed);
+                                INPUT_TOKENS_TOTAL.fetch_max(in_tokens as usize, Ordering::Relaxed);
                             }
                             if let Some(out_tokens) = usage.get("completion_tokens").and_then(|v| v.as_u64()) {
-                                OUTPUT_TOKENS_TOTAL.store(out_tokens as usize, Ordering::Relaxed);
+                                OUTPUT_TOKENS_TOTAL.fetch_max(out_tokens as usize, Ordering::Relaxed);
                             }
                         }
                         if let Some(usage) = json.get("usageMetadata") {
                             if let Some(in_tokens) = usage.get("promptTokenCount").and_then(|v| v.as_u64()) {
-                                INPUT_TOKENS_TOTAL.store(in_tokens as usize, Ordering::Relaxed);
+                                INPUT_TOKENS_TOTAL.fetch_max(in_tokens as usize, Ordering::Relaxed);
                             }
                             if let Some(out_tokens) = usage.get("candidatesTokenCount").and_then(|v| v.as_u64()) {
-                                OUTPUT_TOKENS_TOTAL.store(out_tokens as usize, Ordering::Relaxed);
+                                OUTPUT_TOKENS_TOTAL.fetch_max(out_tokens as usize, Ordering::Relaxed);
                             }
                         }
 
@@ -2088,25 +2089,25 @@ fn post_to_ai_sync(endpoint: &CoderEndpoint, model: &str, prompt: &str, options:
     let json: Value = serde_json::from_str(&json_str)?;
 
     if let Some(in_tokens) = json.get("prompt_eval_count").and_then(|v| v.as_u64()) {
-        INPUT_TOKENS_TOTAL.store(in_tokens as usize, Ordering::Relaxed);
+        INPUT_TOKENS_TOTAL.fetch_max(in_tokens as usize, Ordering::Relaxed);
     }
     if let Some(out_tokens) = json.get("eval_count").and_then(|v| v.as_u64()) {
-        OUTPUT_TOKENS_TOTAL.store(out_tokens as usize, Ordering::Relaxed);
+        OUTPUT_TOKENS_TOTAL.fetch_max(out_tokens as usize, Ordering::Relaxed);
     }
     if let Some(usage) = json.get("usage") {
         if let Some(in_tokens) = usage.get("prompt_tokens").and_then(|v| v.as_u64()) {
-            INPUT_TOKENS_TOTAL.store(in_tokens as usize, Ordering::Relaxed);
+            INPUT_TOKENS_TOTAL.fetch_max(in_tokens as usize, Ordering::Relaxed);
         }
         if let Some(out_tokens) = usage.get("completion_tokens").and_then(|v| v.as_u64()) {
-            OUTPUT_TOKENS_TOTAL.store(out_tokens as usize, Ordering::Relaxed);
+            OUTPUT_TOKENS_TOTAL.fetch_max(out_tokens as usize, Ordering::Relaxed);
         }
     }
     if let Some(usage) = json.get("usageMetadata") {
         if let Some(in_tokens) = usage.get("promptTokenCount").and_then(|v| v.as_u64()) {
-            INPUT_TOKENS_TOTAL.store(in_tokens as usize, Ordering::Relaxed);
+            INPUT_TOKENS_TOTAL.fetch_max(in_tokens as usize, Ordering::Relaxed);
         }
         if let Some(out_tokens) = usage.get("candidatesTokenCount").and_then(|v| v.as_u64()) {
-            OUTPUT_TOKENS_TOTAL.store(out_tokens as usize, Ordering::Relaxed);
+            OUTPUT_TOKENS_TOTAL.fetch_max(out_tokens as usize, Ordering::Relaxed);
         }
     }
     
