@@ -367,8 +367,7 @@ impl CoderSidebar {
 
         if !self.streaming_response.is_empty() || (is_active && out_toks > 0) {
             let mut resp = std::mem::take(&mut self.streaming_response);
-            let show_thinking = self.options.get("thinking").and_then(|v| v.as_bool()).unwrap_or(true);
-            resp = format_think_tags(&resp, show_thinking);
+            resp = format_think_tags(&resp);
             
             aicoder_log(&format!("[commit_streaming_response] full buffer taken (len={}): {:?}", resp.len(), resp));
             if resp.starts_with("SUMMARY_UPDATE:") {
@@ -551,16 +550,12 @@ aicoder_log(&format!("[commit_streaming_response] final response to push: {:?}",
     }
 
     fn update_model_specific_options(&mut self) {
-        let model_lc = self.model.to_lowercase();
-        
-        let is_reasoning_model = model_lc.contains("deepseek") || model_lc.contains("r1") || model_lc.contains("reasoning") || model_lc.contains("qwen") || model_lc.contains("thought") || model_lc.contains("think");
-
-        if is_reasoning_model {
-            if !self.options.contains_key("thinking") {
-                self.options.insert("thinking".to_string(), Value::Bool(self.default_thinking));
-            }
+        // Unconditionally sync the option parameter logic so we send this parameter to Ollama or the backed
+        if !self.options.contains_key("thinking") {
+            self.options.insert("thinking".to_string(), Value::Bool(self.default_thinking));
         } else {
-            self.options.remove("thinking");
+            // We force it on restore_state, but while running, keep user's UI option if we don't want to override.
+            // Actually, if we just want it passed, we ensure it's in options.
         }
     }
 
@@ -1067,18 +1062,15 @@ impl SidebarExtension for CoderSidebar {
                 self.render_block(&mut lines, &block_lines, block_prefix, is_response, is_request, wrap_width);
             }
 
-            let show_thinking = self.options.get("thinking").and_then(|v| v.as_bool()).unwrap_or(true);
-            let stripped_streaming = format_think_tags(&self.streaming_response, show_thinking);
+            let stripped_streaming = format_think_tags(&self.streaming_response);
             
             if self.rx.is_some() && stripped_streaming.is_empty() {
                 let spinner = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
                 let frame = spinner[self.spinner_frame % spinner.len()];
                 let out_toks = OUTPUT_TOKENS_TOTAL.load(Ordering::Relaxed);
                 
-                let thinking_text = if !show_thinking && out_toks > 0 {
-                    format!("{} AI is reasoning ({} tokens hidden)...", frame, out_toks)
-                } else if show_thinking {
-                    format!("{} AI is thinking...", frame)
+                let thinking_text = if out_toks > 0 {
+                    format!("{} AI is reasoning ({} tokens)...", frame, out_toks)
                 } else {
                     format!("{} AI is processing...", frame)
                 };
@@ -1101,7 +1093,7 @@ impl SidebarExtension for CoderSidebar {
         let view_label = if self.markdown_parsed { "[-] View: [Parsed]" } else { "[+] View: [Raw]" };
         let in_toks = INPUT_TOKENS_TOTAL.load(Ordering::Relaxed);
         let out_toks = OUTPUT_TOKENS_TOTAL.load(Ordering::Relaxed);
-        footer_lines.push(format!("{}: Ollama | {}: {} | Tokens: In {}, Out {} | {}: [Details] | {}", provider_label, model_label, self.model, in_toks, out_toks, options_label, view_label));
+        footer_lines.push(format!("{}: Ollama - {}: {} - Tokens: In {}, Out {} - {}: [Details] - {}", provider_label, model_label, self.model, in_toks, out_toks, options_label, view_label));
         if self.provider_open {
             footer_lines.push("  > Ollama".to_string());
         }
@@ -1870,6 +1862,7 @@ impl SidebarExtension for CoderSidebar {
         self.draft = persisted.draft;
         if !persisted.options.is_empty() {
             self.options = persisted.options;
+            self.options.insert("thinking".to_string(), Value::Bool(self.default_thinking));
         }
         self.update_model_specific_options();
         self.attachments = persisted
@@ -1890,7 +1883,7 @@ impl SidebarExtension for CoderSidebar {
     }
 }
 
-fn format_think_tags(input: &str, show_thinking: bool) -> String {
+fn format_think_tags(input: &str) -> String {
     let mut result = String::new();
     let mut current = input;
     
@@ -1899,29 +1892,21 @@ fn format_think_tags(input: &str, show_thinking: bool) -> String {
         
         let after_start = &current[start + "<think>".len()..];
         if let Some(end) = after_start.find("</think>") {
-            if show_thinking {
-                result.push_str("> **AI Thinking:**\n> ");
-                let thought = &after_start[..end];
-                result.push_str(&thought.replace('\n', "\n> "));
-                result.push_str("\n\n");
-            }
+            result.push_str("> **AI Thinking:**\n> ");
+            let thought = &after_start[..end];
+            result.push_str(&thought.replace('\n', "\n> "));
+            result.push_str("\n\n");
             current = &after_start[end + "</think>".len()..];
         } else {
-            if show_thinking {
-                result.push_str("> **AI Thinking:**\n> ");
-                result.push_str(&after_start.replace('\n', "\n> "));
-            }
+            result.push_str("> **AI Thinking:**\n> ");
+            result.push_str(&after_start.replace('\n', "\n> "));
             current = "";
             break;
         }
     }
     result.push_str(current);
     
-    if !show_thinking {
-        result.trim_start().to_string()
-    } else {
-        result
-    }
+    result
 }
 
 fn normalize_endpoint_path(path: &str) -> String {
@@ -2019,13 +2004,9 @@ fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options:
                             }
                             if !t.is_empty() && !in_thought_block {
                                 in_thought_block = true;
-                                if show_thinking {
-                                    output.push_str("> **AI Thinking:**\n> ");
-                                }
+                                output.push_str("> **AI Thinking:**\n> ");
                             }
-                            if show_thinking {
-                                output.push_str(t);
-                            }
+                            output.push_str(t);
                         }
                         
                         if let Some(c) = content_text {
@@ -2034,9 +2015,7 @@ fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options:
                             }
                             if !c.is_empty() && in_thought_block {
                                 in_thought_block = false;
-                                if show_thinking {
-                                    output.push_str("\n\n");
-                                }
+                                output.push_str("\n\n");
                             }
                             output.push_str(c);
                         }
@@ -2071,7 +2050,7 @@ fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options:
                     if tx.send(format!("{}\n", line)).is_err() { break; }
                 }
             }
-            if in_thought_block && show_thinking {
+            if in_thought_block {
                 let _ = tx.send("\n\n".to_string());
             }
         }
