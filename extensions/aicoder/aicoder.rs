@@ -1757,6 +1757,34 @@ impl SidebarExtension for CoderSidebar {
                 self.move_cursor_vertical(-(h as isize), h);
                 Vec::new()
             }
+            KeyCode::Up => {
+                if self.at_symbol_open {
+                    if self.at_symbol_selected_idx > 0 {
+                        self.at_symbol_selected_idx -= 1;
+                        if self.at_symbol_selected_idx < self.at_symbol_scroll {
+                            self.at_symbol_scroll = self.at_symbol_selected_idx;
+                        }
+                    }
+                } else {
+                    let h = self.last_inner_height;
+                    self.move_cursor_vertical(-1, h);
+                }
+                Vec::new()
+            }
+            KeyCode::Down => {
+                if self.at_symbol_open {
+                    if self.at_symbol_selected_idx + 1 < self.at_symbol_results.len() {
+                        self.at_symbol_selected_idx += 1;
+                        if self.at_symbol_selected_idx >= self.at_symbol_scroll + 10 {
+                            self.at_symbol_scroll = self.at_symbol_selected_idx - 9;
+                        }
+                    }
+                } else {
+                    let h = self.last_inner_height;
+                    self.move_cursor_vertical(1, h);
+                }
+                Vec::new()
+            }
             KeyCode::Right => {
                 self.move_cursor_horizontal(1);
                 Vec::new()
