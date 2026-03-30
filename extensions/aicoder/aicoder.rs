@@ -181,6 +181,7 @@ pub(crate) fn create_extension(
         config.aicoder.summary_trigger_percent,
         config.aicoder.output_buffer_percent,
         config.aicoder.summary_percent,
+        config.aicoder.default_show_mode,
     ))
 }
 
@@ -240,7 +241,7 @@ impl CoderEndpoint {
 }
 
 impl CoderSidebar {
-    fn new(cwd: &Path, persisted: Option<&Value>, endpoint: CoderEndpoint, model: String, use_thinking_model: bool, token_count: String, no_of_parallel_requests: usize, attach_shortcut: crate::config::ShortcutBindings, refresh_shortcut: crate::config::ShortcutBindings, summary_trigger_percent: f64, output_buffer_percent: f64, summary_percent: f64) -> Self {
+    fn new(cwd: &Path, persisted: Option<&Value>, endpoint: CoderEndpoint, model: String, use_thinking_model: bool, token_count: String, no_of_parallel_requests: usize, attach_shortcut: crate::config::ShortcutBindings, refresh_shortcut: crate::config::ShortcutBindings, summary_trigger_percent: f64, output_buffer_percent: f64, summary_percent: f64, default_show_mode: String) -> Self {
         let (models_tx, models_rx) = std::sync::mpsc::channel();
         let fetch_endpoint = endpoint.clone();
         std::thread::spawn(move || {
@@ -277,7 +278,7 @@ impl CoderSidebar {
             model_open: false,
             options_open: false,
             available_models: Vec::new(),
-            markdown_parsed: true,
+            markdown_parsed: default_show_mode.to_lowercase() != "raw",
             selected_model_idx: 0,
             selected_option_idx: 0,
             options: {
@@ -2530,7 +2531,7 @@ mod tests {
         let attachment = root.join(TEST_FILE_NAME);
         fs::write(&attachment, TEST_ATTACHMENT_TEXT).expect("attachment should exist");
         let (endpoint, rx, handle) = start_test_server();
-        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2);
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
 
         let effects = sidebar.attach_file(TEST_FILE_NAME);
         assert!(effects
@@ -2556,7 +2557,7 @@ mod tests {
     fn create_command_writes_file() {
         let root = create_test_dir();
         let (endpoint, rx, handle) = start_test_server();
-        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2);
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
 
         let effects = sidebar.create_file_request(&format!(
             "{TEST_CREATE_FILE_NAME}{CODER_COMMAND_SEPARATOR}{TEST_CREATE_CONTENT}"
@@ -2580,7 +2581,7 @@ mod tests {
         let target = root.join(TEST_MODIFY_FILE_NAME);
         fs::write(&target, TEST_MODIFY_OLD).expect("target file should exist");
         let (endpoint, rx, handle) = start_test_server();
-        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2);
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
 
         let command = format!(
             "{TEST_MODIFY_FILE_NAME}{CODER_COMMAND_SEPARATOR}{TEST_MODIFY_OLD}{CODER_COMMAND_SEPARATOR}{TEST_MODIFY_NEW}"
@@ -2603,7 +2604,7 @@ mod tests {
     fn run_command_request_captures_stdout() {
         let root = create_test_dir();
         let (endpoint, rx, handle) = start_test_server();
-        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2);
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
 
         let effects = sidebar.run_command_request(TEST_RUN_COMMAND);
         assert!(effects
@@ -2621,7 +2622,7 @@ mod tests {
         let root = create_test_dir();
         let (endpoint, rx, handle) = start_test_server();
         let (url, fetch_handle) = start_fetch_server();
-        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2);
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
 
         let effects = sidebar.fetch_url_request(&url);
         assert!(effects
@@ -2644,7 +2645,7 @@ mod tests {
     #[test]
     fn render_lines_keeps_prompt_directly_after_transcript() {
         let root = create_test_dir();
-        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2);
+        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
         sidebar.transcript.push_back("response> ok".to_string());
 
         let lines = sidebar.render_lines(80);
@@ -2745,7 +2746,7 @@ mod tests {
     #[test]
     fn on_activated_returns_ready_status() {
         let root = create_test_dir();
-        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2);
+        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
         let effects = sidebar.on_activated();
         assert!(effects.iter().any(|e| matches!(e, SidebarCommand::SetStatus(s) if s.contains(CODER_READY_STATUS))));
     }
@@ -2753,7 +2754,7 @@ mod tests {
     #[test]
     fn command_label_returns_label_string() {
         let root = create_test_dir();
-        let sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2);
+        let sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
         let label = sidebar.command_label();
         assert!(!label.is_empty());
     }
@@ -2761,7 +2762,7 @@ mod tests {
     #[test]
     fn persist_state_serializes_draft_and_attachments() {
         let root = create_test_dir();
-        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2);
+        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
         sidebar.draft = "my draft text".to_string();
         let state = sidebar.persist_state();
         assert!(state.is_some());
@@ -2774,7 +2775,7 @@ mod tests {
     #[test]
     fn restore_state_clears_transcript_and_sets_cwd() {
         let root = create_test_dir();
-        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2);
+        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
         sidebar.transcript.push_back("old transcript".to_string());
         sidebar.draft = "old draft".to_string();
         sidebar.restore_state(&root, None);
@@ -2786,7 +2787,7 @@ mod tests {
     #[test]
     fn restore_state_deserializes_draft_from_persisted() {
         let root = create_test_dir();
-        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2);
+        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
         let persisted = serde_json::json!({
             "draft": "restored draft",
             "attachments": [],
