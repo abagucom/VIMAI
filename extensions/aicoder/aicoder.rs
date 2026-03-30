@@ -168,6 +168,15 @@ pub(crate) fn create_extension(
     let config = crate::config::Config::load_or_default(&config_path);
     let endpoint = CoderEndpoint::from_url(&config.aicoder.endpoint);
 
+    // Read aicoder-specific keys that are not part of the shared config.
+    // `default_show_mode` lives in [aicoder] in vimai.toml but is intentionally
+    // kept out of the shared AicoderConfig struct so config.rs stays generic.
+    let default_show_mode = std::fs::read_to_string(&config_path)
+        .ok()
+        .and_then(|s| s.parse::<toml::Value>().ok())
+        .and_then(|v| v.get("aicoder")?.get("default_show_mode")?.as_str().map(str::to_string))
+        .unwrap_or_else(|| "parsed".to_string());
+
     Box::new(CoderSidebar::new(
         cwd,
         persisted.sidebar_extension_state.get(CODER_SIDEBAR_EXTENSION_ID),
@@ -181,7 +190,7 @@ pub(crate) fn create_extension(
         config.aicoder.summary_trigger_percent,
         config.aicoder.output_buffer_percent,
         config.aicoder.summary_percent,
-        config.aicoder.default_show_mode,
+        default_show_mode,
     ))
 }
 

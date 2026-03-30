@@ -33,8 +33,6 @@ pub struct AicoderConfig {
     pub output_buffer_percent: f64,
     #[serde(default = "default_summary_percent")]
     pub summary_percent: f64,
-    #[serde(default = "default_show_mode_val")]
-    pub default_show_mode: String,
 }
 
 fn use_thinking_model_val() -> bool {
@@ -59,10 +57,6 @@ fn default_output_buffer_percent() -> f64 {
 
 fn default_summary_percent() -> f64 {
     0.2
-}
-
-fn default_show_mode_val() -> String {
-    "parsed".to_string()
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
