@@ -183,6 +183,7 @@ pub struct GitSidebar {
 pub(crate) fn create_extension(
     cwd: &Path,
     persisted: &crate::state::PersistedState,
+    _config: &crate::config::Config,
 ) -> Box<dyn SidebarExtension> {
     let s = GitSidebar::new(
         cwd,

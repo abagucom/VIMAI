@@ -262,7 +262,7 @@ impl SidebarHost {
             views: BTreeMap::new(),
         };
 
-        register_generated_extensions(&mut host, cwd, persisted);
+        register_generated_extensions(&mut host, cwd, persisted, config);
 
         if host.active_view.is_empty() {
             host.active_view = normalize_sidebar_view_id(&config.commands.sidebar_default);

@@ -163,25 +163,24 @@ pub struct CoderSidebar {
 pub(crate) fn create_extension(
     cwd: &Path,
     persisted: &crate::state::PersistedState,
+    config: &crate::config::Config,
 ) -> Box<dyn SidebarExtension> {
-    let config_path = cwd.join("vimai.toml");
-    let config = crate::config::Config::load_or_default(&config_path);
     let endpoint = CoderEndpoint::from_url(&config.aicoder.endpoint);
 
     Box::new(CoderSidebar::new(
         cwd,
         persisted.sidebar_extension_state.get(CODER_SIDEBAR_EXTENSION_ID),
         endpoint,
-        config.aicoder.model,
+        config.aicoder.model.clone(),
         config.aicoder.use_thinking_model,
-        config.aicoder.token_count,
+        config.aicoder.token_count.clone(),
         config.aicoder.no_of_parallel_requests,
-        config.aicoder.attach_shortcut,
-        config.aicoder.refresh_shortcut,
+        config.aicoder.attach_shortcut.clone(),
+        config.aicoder.refresh_shortcut.clone(),
         config.aicoder.summary_trigger_percent,
         config.aicoder.output_buffer_percent,
         config.aicoder.summary_percent,
-        config.aicoder.default_show_mode,
+        config.aicoder.default_show_mode.clone(),
     ))
 }
 

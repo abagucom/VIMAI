@@ -81,7 +81,11 @@ impl crate::extensions::SidebarExtension for FileSearchPopup {
 }
 pub const SIDEBAR_NAV_ORDER: usize = 100; 
 
-pub fn create_extension(cwd: &std::path::Path, _persisted: &crate::state::PersistedState) -> Box<dyn crate::extensions::SidebarExtension> {
+pub fn create_extension(
+    cwd: &std::path::Path,
+    _persisted: &crate::state::PersistedState,
+    _config: &crate::config::Config,
+) -> Box<dyn crate::extensions::SidebarExtension> {
     Box::new(FileSearchPopup::new(cwd.to_path_buf()))
 }
 

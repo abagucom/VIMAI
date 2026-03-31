@@ -41,6 +41,7 @@ impl HistoryMemoryExtension {
 pub(crate) fn create_extension(
     cwd: &Path,
     persisted: &crate::state::PersistedState,
+    _config: &crate::config::Config,
 ) -> Box<dyn SidebarExtension> {
     let mut ext = Box::new(HistoryMemoryExtension::new(cwd));
     ext.restore_state(cwd, persisted.sidebar_extension_state.get(SIDEBAR_EXTENSION_ID));

@@ -74,6 +74,7 @@ pub struct SearchSidebar {
 pub(crate) fn create_extension(
     cwd: &Path,
     persisted: &crate::state::PersistedState,
+    _config: &crate::config::Config,
 ) -> Box<dyn SidebarExtension> {
     let s = SearchSidebar::new(
         cwd,
