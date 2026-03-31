@@ -168,15 +168,6 @@ pub(crate) fn create_extension(
     let config = crate::config::Config::load_or_default(&config_path);
     let endpoint = CoderEndpoint::from_url(&config.aicoder.endpoint);
 
-    // Read aicoder-specific keys that are not part of the shared config.
-    // `default_show_mode` lives in [aicoder] in vimai.toml but is intentionally
-    // kept out of the shared AicoderConfig struct so config.rs stays generic.
-    let default_show_mode = std::fs::read_to_string(&config_path)
-        .ok()
-        .and_then(|s| s.parse::<toml::Value>().ok())
-        .and_then(|v| v.get("aicoder")?.get("default_show_mode")?.as_str().map(str::to_string))
-        .unwrap_or_else(|| "parsed".to_string());
-
     Box::new(CoderSidebar::new(
         cwd,
         persisted.sidebar_extension_state.get(CODER_SIDEBAR_EXTENSION_ID),
@@ -190,7 +181,7 @@ pub(crate) fn create_extension(
         config.aicoder.summary_trigger_percent,
         config.aicoder.output_buffer_percent,
         config.aicoder.summary_percent,
-        default_show_mode,
+        config.aicoder.default_show_mode,
     ))
 }
 
@@ -1176,7 +1167,7 @@ impl SidebarExtension for CoderSidebar {
         let provider_label = if self.provider_open { "[-] Provider" } else { "[+] Provider" };
         let model_label = if self.model_open { "[-] Model" } else { "[+] Model" };
         let options_label = if self.options_open { "[-] Options" } else { "[+] Options" };
-        let view_label = if self.markdown_parsed { "[-] View: [Parsed]" } else { "[+] View: [Raw]" };
+        let view_label = if self.markdown_parsed { "[-] [Parsed]" } else { "[+] [Raw]" };
         let in_toks = INPUT_TOKENS_TOTAL.load(Ordering::Relaxed);
         let out_toks = OUTPUT_TOKENS_TOTAL.load(Ordering::Relaxed);
         footer_lines.push(format!("<sep>{}:</sep> Ollama - <sep>{}:</sep> {} - <sep>Tokens:</sep> In {}, Out {} - <sep>{}: [Details]</sep> - <sep>View:</sep> <sep>{}</sep>", provider_label, model_label, self.model, in_toks, out_toks, options_label, view_label));
@@ -2357,7 +2348,7 @@ mod tests {
         let attachment = src_dir.join("app.rs");
         fs::write(&attachment, TEST_ATTACHMENT_TEXT).expect("attachment should exist");
         let (endpoint, rx, handle) = start_test_server();
-        let mut sidebar = CoderSidebar::new(&root, None, endpoint.clone(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2);
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint.clone(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
 
         
         let effects = sidebar.attach_file("app.rs");
@@ -2378,7 +2369,7 @@ mod tests {
             let attachment = root.join(TEST_FILE_NAME);
             fs::write(&attachment, TEST_ATTACHMENT_TEXT).expect("attachment should exist");
             let (endpoint, rx, handle) = start_test_server();
-            let mut sidebar = CoderSidebar::new(&root, None, endpoint.clone(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2);
+            let mut sidebar = CoderSidebar::new(&root, None, endpoint.clone(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
 
             
             let effects = sidebar.attach_file(TEST_FILE_NAME);
@@ -2399,7 +2390,7 @@ mod tests {
             let attachment = root.join(TEST_FILE_NAME);
             fs::write(&attachment, TEST_ATTACHMENT_TEXT).expect("attachment should exist");
             let (endpoint, rx, handle) = start_test_server();
-            let mut sidebar = CoderSidebar::new(&root, None, endpoint.clone(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2);
+            let mut sidebar = CoderSidebar::new(&root, None, endpoint.clone(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
 
             
             let prompt = format!("test /attach {}", TEST_FILE_NAME);
