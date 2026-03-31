@@ -30,9 +30,16 @@ struct ExplorerItem {
 }
 
 #[derive(Clone)]
+enum ExplorerEntryKind {
+    Section { id: String, label: String },
+    OpenFile { path: PathBuf, name: String },
+    Directory { item: ExplorerItem, depth: usize },
+    File { item: ExplorerItem, depth: usize },
+}
+
+#[derive(Clone)]
 struct ExplorerEntry {
-    item: ExplorerItem,
-    depth: usize,
+    kind: ExplorerEntryKind,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -43,16 +50,22 @@ pub(crate) enum ExplorerCreateMode {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 struct PersistedExplorerState {
+    #[serde(default)]
+    roots: Vec<String>,
     root: String,
     #[serde(default)]
     expanded: BTreeSet<String>,
+    #[serde(default)]
+    section_expanded: BTreeSet<String>,
 }
 
 pub struct ExplorerSidebar {
-    pub(crate) root: PathBuf,
+    pub(crate) roots: Vec<PathBuf>,
+    pub(crate) open_files: Vec<PathBuf>,
     pub(crate) selected: usize,
     pub(crate) scroll: usize,
     pub(crate) expanded: BTreeSet<PathBuf>,
+    pub(crate) section_expanded: BTreeSet<String>,
     pub(crate) new_prefix_pending: bool,
     pub(crate) create_mode: Option<ExplorerCreateMode>,
     pub(crate) create_name: String,
@@ -82,11 +95,17 @@ impl ExplorerSidebar {
         legacy_root: Option<&str>,
         legacy_expanded: &BTreeSet<String>,
     ) -> Self {
+        let mut section_expanded = BTreeSet::new();
+        section_expanded.insert("open_editors".to_string());
+        section_expanded.insert("folders".to_string());
+
         let mut sidebar = Self {
-            root: cwd.to_path_buf(),
+            roots: vec![cwd.to_path_buf()],
+            open_files: Vec::new(),
             selected: 0,
             scroll: 0,
             expanded: BTreeSet::new(),
+            section_expanded,
             new_prefix_pending: false,
             create_mode: None,
             create_name: String::new(),
@@ -95,11 +114,13 @@ impl ExplorerSidebar {
         if let Some(value) = persisted {
             sidebar.restore_state(cwd, Some(value));
         } else {
-            sidebar.root = legacy_root
+            let root = legacy_root
                 .map(PathBuf::from)
                 .filter(|path| path.is_dir())
                 .unwrap_or_else(|| cwd.to_path_buf());
+            sidebar.roots = vec![root.clone()];
             sidebar.expanded = legacy_expanded.iter().map(PathBuf::from).collect();
+            sidebar.expanded.insert(root);
             sidebar.retain_expanded_in_root();
         }
 
@@ -124,19 +145,30 @@ impl ExplorerSidebar {
     }
 
     fn create_target_directory(&self) -> io::Result<PathBuf> {
-        let entries = build_explorer_entries(&self.root, MAX_EXPLORER_ITEMS, &self.expanded);
+        let entries = build_explorer_entries(
+            &self.roots,
+            &self.open_files,
+            MAX_EXPLORER_ITEMS,
+            &self.expanded,
+            &self.section_expanded,
+        );
         if entries.is_empty() {
-            return Ok(self.root.clone());
+            return self.roots.first().cloned().ok_or_else(|| io::Error::from(io::ErrorKind::NotFound));
         }
         let selected = self.selected.min(entries.len().saturating_sub(1));
-        let item = &entries[selected].item;
-        if item.is_dir {
-            return Ok(item.path.clone());
+        match &entries[selected].kind {
+            ExplorerEntryKind::Directory { item, .. } => Ok(item.path.clone()),
+            ExplorerEntryKind::File { item, .. } => {
+                item.path.parent().map(Path::to_path_buf).ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
+            }
+            ExplorerEntryKind::OpenFile { path, .. } => {
+                path.parent().map(Path::to_path_buf).ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
+            }
+            _ => {
+                // If on section header, use the first root
+                self.roots.first().cloned().ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
+            }
         }
-        let Some(parent) = item.path.parent() else {
-            return Err(io::Error::from(io::ErrorKind::NotFound));
-        };
-        Ok(parent.to_path_buf())
     }
 
     fn submit_create(&mut self) -> Vec<SidebarCommand> {
@@ -162,27 +194,44 @@ impl ExplorerSidebar {
     }
 
     fn reveal_path(&mut self, path: &Path) {
-        if !path.starts_with(&self.root) {
+        let Some(root) = self.roots.iter().find(|r| path.starts_with(r)) else {
             return;
-        }
+        };
 
         let mut current = path.parent();
         while let Some(parent) = current {
-            if parent == self.root || !parent.starts_with(&self.root) {
+            if parent == root || !parent.starts_with(root) {
                 break;
             }
             self.expanded.insert(parent.to_path_buf());
             current = parent.parent();
         }
 
-        let entries = build_explorer_entries(&self.root, MAX_EXPLORER_ITEMS, &self.expanded);
-        if let Some(index) = entries.iter().position(|entry| entry.item.path == path) {
+        self.section_expanded.insert("folders".to_string());
+        let entries = build_explorer_entries(
+            &self.roots,
+            &self.open_files,
+            MAX_EXPLORER_ITEMS,
+            &self.expanded,
+            &self.section_expanded,
+        );
+        if let Some(index) = entries.iter().position(|entry| match &entry.kind {
+            ExplorerEntryKind::Directory { item, .. } | ExplorerEntryKind::File { item, .. } => item.path == path,
+            ExplorerEntryKind::OpenFile { path: open_path, .. } => open_path == path,
+            _ => false,
+        }) {
             self.selected = index;
         }
     }
 
     fn move_selection(&mut self, delta: isize) {
-        let entries = build_explorer_entries(&self.root, MAX_EXPLORER_ITEMS, &self.expanded);
+        let entries = build_explorer_entries(
+            &self.roots,
+            &self.open_files,
+            MAX_EXPLORER_ITEMS,
+            &self.expanded,
+            &self.section_expanded,
+        );
         if entries.is_empty() {
             self.selected = 0;
             return;
@@ -192,19 +241,50 @@ impl ExplorerSidebar {
     }
 
     fn open_parent_directory(&mut self) -> Vec<SidebarCommand> {
-        let Some(parent) = self.root.parent().map(Path::to_path_buf) else {
-            return vec![SidebarCommand::SetStatus(
-                io::Error::from(io::ErrorKind::NotFound).to_string(),
-            )];
-        };
-        self.root = parent;
-        self.retain_expanded_in_root();
-        self.selected = 0;
+        let entries = build_explorer_entries(
+            &self.roots,
+            &self.open_files,
+            MAX_EXPLORER_ITEMS,
+            &self.expanded,
+            &self.section_expanded,
+        );
+        if entries.is_empty() {
+            return Vec::new();
+        }
+
+        let selected = self.selected.min(entries.len().saturating_sub(1));
+        match &entries[selected].kind {
+            ExplorerEntryKind::Directory { item, .. } | ExplorerEntryKind::File { item, .. } => {
+                if let Some(root_idx) = self.roots.iter().position(|r| item.path.starts_with(r)) {
+                    if &item.path == &self.roots[root_idx] {
+                        if let Some(parent) = self.roots[root_idx].parent().map(Path::to_path_buf) {
+                            self.roots[root_idx] = parent;
+                            self.retain_expanded_in_root();
+                            return vec![SidebarCommand::SetWorkspaceRoots(self.roots.clone())];
+                        }
+                    } else if let Some(parent) = item.path.parent() {
+                        if let Some(p_idx) = entries.iter().position(|e| match &e.kind {
+                            ExplorerEntryKind::Directory { item, .. } => item.path == parent,
+                            _ => false,
+                        }) {
+                            self.selected = p_idx;
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
         vec![SidebarCommand::ClearStatus]
     }
 
     fn open_selected_item(&mut self) -> Vec<SidebarCommand> {
-        let entries = build_explorer_entries(&self.root, MAX_EXPLORER_ITEMS, &self.expanded);
+        let entries = build_explorer_entries(
+            &self.roots,
+            &self.open_files,
+            MAX_EXPLORER_ITEMS,
+            &self.expanded,
+            &self.section_expanded,
+        );
         if entries.is_empty() {
             return vec![SidebarCommand::SetStatus(
                 io::Error::from(io::ErrorKind::NotFound).to_string(),
@@ -212,28 +292,48 @@ impl ExplorerSidebar {
         }
 
         let selected = self.selected.min(entries.len().saturating_sub(1));
-        let item = &entries[selected].item;
-        if item.is_dir {
-            if self.expanded.contains(&item.path) {
-                self.expanded.remove(&item.path);
-            } else {
-                self.expanded.insert(item.path.clone());
+        match &entries[selected].kind {
+            ExplorerEntryKind::Section { id, .. } => {
+                if self.section_expanded.contains(id) {
+                    self.section_expanded.remove(id);
+                } else {
+                    self.section_expanded.insert(id.clone());
+                }
+                vec![SidebarCommand::ClearStatus]
             }
-            return vec![SidebarCommand::ClearStatus];
+            ExplorerEntryKind::OpenFile { path, .. } => {
+                vec![
+                    SidebarCommand::OpenFile {
+                        path: path.clone(),
+                        line_number: None,
+                    },
+                    SidebarCommand::ClearStatus,
+                    SidebarCommand::FocusTarget,
+                ]
+            }
+            ExplorerEntryKind::Directory { item, .. } => {
+                if self.expanded.contains(&item.path) {
+                    self.expanded.remove(&item.path);
+                } else {
+                    self.expanded.insert(item.path.clone());
+                }
+                vec![SidebarCommand::ClearStatus]
+            }
+            ExplorerEntryKind::File { item, .. } => {
+                vec![
+                    SidebarCommand::OpenFile {
+                        path: item.path.clone(),
+                        line_number: None,
+                    },
+                    SidebarCommand::ClearStatus,
+                    SidebarCommand::FocusTarget,
+                ]
+            }
         }
-
-        vec![
-            SidebarCommand::OpenFile {
-                path: item.path.clone(),
-                line_number: None,
-            },
-            SidebarCommand::ClearStatus,
-            SidebarCommand::FocusTarget,
-        ]
     }
 
     fn retain_expanded_in_root(&mut self) {
-        self.expanded.retain(|path| path.starts_with(&self.root));
+        self.expanded.retain(|path| self.roots.iter().any(|root| path.starts_with(root)));
     }
 }
 
@@ -252,10 +352,12 @@ impl SidebarExtension for ExplorerSidebar {
 
     fn render_lines(&self, _inner_width: u16) -> Vec<Line<'static>> {
         let mut lines = build_explorer_lines(
-            &self.root,
+            &self.roots,
+            &self.open_files,
             MAX_EXPLORER_ITEMS,
             self.selected,
             &self.expanded,
+            &self.section_expanded,
         )
         .into_iter()
         .map(Line::from)
@@ -371,15 +473,28 @@ impl SidebarExtension for ExplorerSidebar {
         if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_down) {
             self.move_selection(1);
             
-            let entries = build_explorer_entries(&self.root, MAX_EXPLORER_ITEMS, &self.expanded);
+            let entries = build_explorer_entries(
+                &self.roots,
+                &self.open_files,
+                MAX_EXPLORER_ITEMS,
+                &self.expanded,
+                &self.section_expanded,
+            );
             if !entries.is_empty() {
                 let selected = self.selected.min(entries.len().saturating_sub(1));
-                let item = &entries[selected].item;
-                if !item.is_dir {
-                    return vec![SidebarCommand::OpenFile {
-                        path: item.path.clone(),
-                        line_number: None,
-                    }, SidebarCommand::ClearStatus];
+                match &entries[selected].kind {
+                    ExplorerEntryKind::File { item, .. } | ExplorerEntryKind::OpenFile { path: item_path, .. } => {
+                        let path = match &entries[selected].kind {
+                            ExplorerEntryKind::File { item, .. } => item.path.clone(),
+                            ExplorerEntryKind::OpenFile { path, .. } => path.clone(),
+                            _ => unreachable!(),
+                        };
+                        return vec![SidebarCommand::OpenFile {
+                            path,
+                            line_number: None,
+                        }, SidebarCommand::ClearStatus];
+                    }
+                    _ => {}
                 }
             }
             return Vec::new();
@@ -387,15 +502,28 @@ impl SidebarExtension for ExplorerSidebar {
         if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_up) {
             self.move_selection(-1);
             
-            let entries = build_explorer_entries(&self.root, MAX_EXPLORER_ITEMS, &self.expanded);
+            let entries = build_explorer_entries(
+                &self.roots,
+                &self.open_files,
+                MAX_EXPLORER_ITEMS,
+                &self.expanded,
+                &self.section_expanded,
+            );
             if !entries.is_empty() {
                 let selected = self.selected.min(entries.len().saturating_sub(1));
-                let item = &entries[selected].item;
-                if !item.is_dir {
-                    return vec![SidebarCommand::OpenFile {
-                        path: item.path.clone(),
-                        line_number: None,
-                    }, SidebarCommand::ClearStatus];
+                match &entries[selected].kind {
+                    ExplorerEntryKind::File { item, .. } | ExplorerEntryKind::OpenFile { path: item_path, .. } => {
+                        let path = match &entries[selected].kind {
+                            ExplorerEntryKind::File { item, .. } => item.path.clone(),
+                            ExplorerEntryKind::OpenFile { path, .. } => path.clone(),
+                            _ => unreachable!(),
+                        };
+                        return vec![SidebarCommand::OpenFile {
+                            path,
+                            line_number: None,
+                        }, SidebarCommand::ClearStatus];
+                    }
+                    _ => {}
                 }
             }
             return Vec::new();
@@ -412,9 +540,11 @@ impl SidebarExtension for ExplorerSidebar {
     fn handle_click(&mut self, inner: Rect, column: u16, row: u16) -> Vec<SidebarCommand> {
         let Some(selection) = explorer_selection_at_position(
             inner,
-            &self.root,
+            &self.roots,
+            &self.open_files,
             MAX_EXPLORER_ITEMS,
             &self.expanded,
+            &self.section_expanded,
             self.scroll,
             column,
             row,
@@ -427,38 +557,76 @@ impl SidebarExtension for ExplorerSidebar {
 
     fn persist_state(&self) -> Option<Value> {
         serde_json::to_value(PersistedExplorerState {
-            root: self.root.to_string_lossy().to_string(),
+            roots: self.roots.iter().map(|p| p.to_string_lossy().to_string()).collect(),
+            root: self.roots.first().map(|p| p.to_string_lossy().to_string()).unwrap_or_default(),
             expanded: self
                 .expanded
                 .iter()
                 .map(|path| path.to_string_lossy().to_string())
                 .collect(),
+            section_expanded: self.section_expanded.clone(),
         })
         .ok()
     }
 
     fn restore_state(&mut self, cwd: &Path, state: Option<&Value>) {
-        self.root = cwd.to_path_buf();
+        self.roots = vec![cwd.to_path_buf()];
         self.selected = 0;
         self.scroll = 0;
         self.expanded.clear();
+        self.section_expanded.clear();
+        self.section_expanded.insert("open_editors".to_string());
+        self.section_expanded.insert("folders".to_string());
         self.new_prefix_pending = false;
         self.create_mode = None;
         self.create_name.clear();
 
         let Some(state_value) = state else {
+            if let Some(first) = self.roots.first().cloned() {
+                self.expanded.insert(first);
+            }
             return;
         };
         let Ok(persisted) = serde_json::from_value::<PersistedExplorerState>(state_value.clone())
         else {
             return;
         };
-        self.root = PathBuf::from(persisted.root);
-        if !self.root.is_dir() {
-            self.root = cwd.to_path_buf();
+        
+        if !persisted.roots.is_empty() {
+            self.roots = persisted.roots.into_iter().map(PathBuf::from).collect();
+        } else if !persisted.root.is_empty() {
+            self.roots = vec![PathBuf::from(persisted.root)];
         }
+
+        self.roots.retain(|p| p.is_dir());
+        if self.roots.is_empty() {
+            self.roots = vec![cwd.to_path_buf()];
+        }
+        
         self.expanded = persisted.expanded.into_iter().map(PathBuf::from).collect();
+        if !persisted.section_expanded.is_empty() {
+            self.section_expanded = persisted.section_expanded;
+        }
+        
+        // Ensure roots are expanded if expanded is empty
+        if self.expanded.is_empty() {
+            for root in &self.roots {
+                self.expanded.insert(root.clone());
+            }
+        }
+
         self.retain_expanded_in_root();
+    }
+
+    fn on_open_files_changed(&mut self, files: Vec<PathBuf>) {
+        self.open_files = files;
+    }
+
+    fn on_roots_changed(&mut self, roots: Vec<PathBuf>) {
+        if !roots.is_empty() {
+            self.roots = roots;
+            self.retain_expanded_in_root();
+        }
     }
 
     fn as_any(&self) -> &dyn Any {
@@ -497,12 +665,60 @@ fn build_explorer_items(root: &Path, max_items: usize) -> Vec<ExplorerItem> {
 }
 
 fn build_explorer_entries(
-    root: &Path,
+    roots: &[PathBuf],
+    open_files: &[PathBuf],
     max_items: usize,
     expanded: &BTreeSet<PathBuf>,
+    section_expanded: &BTreeSet<String>,
 ) -> Vec<ExplorerEntry> {
     let mut entries = Vec::new();
-    append_explorer_entries(root, 0, max_items.saturating_add(1), expanded, &mut entries);
+
+    // Section 1: Open Editors
+    entries.push(ExplorerEntry {
+        kind: ExplorerEntryKind::Section {
+            id: "open_editors".to_string(),
+            label: "OPEN EDITORS".to_string(),
+        },
+    });
+
+    if section_expanded.contains("open_editors") {
+        for path in open_files {
+            let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| path.display().to_string());
+            entries.push(ExplorerEntry {
+                kind: ExplorerEntryKind::OpenFile { path: path.clone(), name },
+            });
+        }
+    }
+
+    // Section 2: Folders
+    entries.push(ExplorerEntry {
+        kind: ExplorerEntryKind::Section {
+            id: "folders".to_string(),
+            label: "FOLDERS".to_string(),
+        },
+    });
+
+    if section_expanded.contains("folders") {
+        for root in roots {
+            let name = root.file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| root.display().to_string());
+            entries.push(ExplorerEntry {
+                kind: ExplorerEntryKind::Directory {
+                    item: ExplorerItem {
+                        is_dir: true,
+                        name,
+                        path: root.clone(),
+                    },
+                    depth: 0,
+                },
+            });
+            if expanded.contains(root) {
+                append_explorer_entries(root, 1, max_items.saturating_add(1), expanded, &mut entries);
+            }
+        }
+    }
+
     entries
 }
 
@@ -523,7 +739,12 @@ fn append_explorer_entries(
         }
         let next_root = item.path.clone();
         let is_dir = item.is_dir;
-        entries.push(ExplorerEntry { item, depth });
+        let kind = if is_dir {
+            ExplorerEntryKind::Directory { item, depth }
+        } else {
+            ExplorerEntryKind::File { item, depth }
+        };
+        entries.push(ExplorerEntry { kind });
         if is_dir && expanded.contains(&next_root) {
             append_explorer_entries(
                 &next_root,
@@ -537,33 +758,43 @@ fn append_explorer_entries(
 }
 
 fn build_explorer_lines(
-    root: &Path,
+    roots: &[PathBuf],
+    open_files: &[PathBuf],
     max_items: usize,
     selected: usize,
     expanded: &BTreeSet<PathBuf>,
+    section_expanded: &BTreeSet<String>,
 ) -> Vec<String> {
-    let mut lines = vec![format!("root: {}", root.display())];
-    let entries = build_explorer_entries(root, max_items, expanded);
-    if entries.is_empty() {
-        lines.push("empty directory".to_string());
-        return lines;
-    }
+    let mut lines = Vec::new();
+    let entries = build_explorer_entries(roots, open_files, max_items, expanded, section_expanded);
+
     for (index, entry) in entries.iter().take(max_items).enumerate() {
-        let item = &entry.item;
-        let marker = if index == selected { ">" } else { " " };
-        let indent = "  ".repeat(entry.depth);
-        if item.is_dir {
-            let expand_marker = if expanded.contains(&item.path) {
-                "[-]"
-            } else {
-                "[+]"
-            };
-            lines.push(format!(
-                "{marker} {indent}[D]{expand_marker} {}/",
-                item.name
-            ));
-        } else {
-            lines.push(format!("{marker} {indent}[F] {}", item.name));
+        let marker = if index == selected { "> " } else { "  " };
+        match &entry.kind {
+            ExplorerEntryKind::Section { id, label } => {
+                let expand_marker = if section_expanded.contains(id) {
+                    "▼ "
+                } else {
+                    "▶ "
+                };
+                lines.push(format!("{marker}{expand_marker}{label}"));
+            }
+            ExplorerEntryKind::OpenFile { path, name } => {
+                lines.push(format!("{marker}  {}", name));
+            }
+            ExplorerEntryKind::Directory { item, depth } => {
+                let indent = "  ".repeat(*depth + 1);
+                let expand_marker = if expanded.contains(&item.path) {
+                    "▼ "
+                } else {
+                    "▶ "
+                };
+                lines.push(format!("{marker}{indent}{expand_marker}{}/", item.name));
+            }
+            ExplorerEntryKind::File { item, depth } => {
+                let indent = "  ".repeat(*depth + 1);
+                lines.push(format!("{marker}{indent}  {}", item.name));
+            }
         }
     }
     if entries.len() > max_items {
@@ -574,9 +805,11 @@ fn build_explorer_lines(
 
 fn explorer_selection_at_position(
     inner: Rect,
-    root: &Path,
+    roots: &[PathBuf],
+    open_files: &[PathBuf],
     max_items: usize,
     expanded: &BTreeSet<PathBuf>,
+    section_expanded: &BTreeSet<String>,
     scroll: usize,
     column: u16,
     row: u16,
@@ -587,17 +820,13 @@ fn explorer_selection_at_position(
 
     let visual_line_index = row.saturating_sub(inner.y) as usize;
     let line_index = visual_line_index + scroll;
-    if line_index == 0 {
-        return None;
-    }
 
-    let entries = build_explorer_entries(root, max_items, expanded);
+    let entries = build_explorer_entries(roots, open_files, max_items, expanded, section_expanded);
     if entries.is_empty() {
         return None;
     }
 
-    let selected = line_index.saturating_sub(1);
-    (selected < entries.len().min(max_items)).then_some(selected)
+    (line_index < entries.len().min(max_items)).then_some(line_index)
 }
 
 fn build_explorer_create_prompt(
@@ -706,8 +935,9 @@ mod tests {
     fn explorer_selection_at_position_outside_returns_none() {
         let inner = ratatui::layout::Rect::new(0, 0, 10, 4);
         let empty = BTreeSet::new();
+        let sect = BTreeSet::from(["folders".to_string()]);
         assert_eq!(
-            explorer_selection_at_position(inner, Path::new("."), MAX_EXPLORER_ITEMS, &empty, 0, 100, 100),
+            explorer_selection_at_position(inner, &[PathBuf::from(".")], &[], MAX_EXPLORER_ITEMS, &empty, &sect, 0, 100, 100),
             None
         );
     }
@@ -718,7 +948,8 @@ mod tests {
     fn build_explorer_lines_empty_dir() {
         let dir = create_temp_dir("explorer-empty");
         let expanded = BTreeSet::new();
-        let lines = build_explorer_lines(&dir, 10, 0, &expanded);
+        let section_expanded = BTreeSet::from(["folders".to_string()]);
+        let lines = build_explorer_lines(&[dir.clone()], &[], 10, 0, &expanded, &section_expanded);
         assert!(lines.len() >= 1);
         let _ = fs::remove_dir_all(&dir);
     }
@@ -727,9 +958,10 @@ mod tests {
     fn build_explorer_lines_with_files() {
         let dir = create_temp_dir("explorer-lines");
         fs::write(dir.join("foo.txt"), "").expect("write file");
-        let expanded = BTreeSet::new();
-        let lines = build_explorer_lines(&dir, 10, 0, &expanded);
-        // First line is root header, subsequent are entries
+        let expanded = BTreeSet::from([dir.clone()]);
+        let section_expanded = BTreeSet::from(["folders".to_string()]);
+        let lines = build_explorer_lines(&[dir.clone()], &[], 10, 0, &expanded, &section_expanded);
+        // First line is section header, second is root, third is entry (if expanded)
         assert!(lines.iter().any(|l| l.contains("foo.txt")));
         let _ = fs::remove_dir_all(&dir);
     }
@@ -754,13 +986,16 @@ mod tests {
     fn explorer_sidebar_navigation_basics() {
         let dir = create_temp_dir("explorer-nav");
         let mut sidebar = make_sidebar(&dir);
+        // Selected should be 0 (OPEN EDITORS header)
         assert_eq!(sidebar.selected, 0);
         sidebar.move_selection(1);
-        assert_eq!(sidebar.selected, 0); // empty dir
+        // Should be 1 (FOLDERS header) because open files is empty
+        assert_eq!(sidebar.selected, 1);
         let _ = fs::create_dir(dir.join("a"));
         let _ = fs::create_dir(dir.join("b"));
         sidebar.move_selection(1);
-        assert_eq!(sidebar.selected, 1);
+        // Should be 2 (the root folder itself)
+        assert_eq!(sidebar.selected, 2);
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -876,7 +1111,10 @@ mod tests {
         let dir = create_temp_dir("explorer-open-file");
         fs::write(dir.join("test.rs"), "").expect("write");
         let mut sidebar = make_sidebar(&dir);
-        sidebar.selected = 0;
+        // Expand root
+        sidebar.expanded.insert(dir.clone());
+        // Select the file: 0: OPEN EDITORS, 1: FOLDERS, 2: root, 3: test.rs
+        sidebar.selected = 3;
         let effects = sidebar.open_selected_item();
         assert!(effects.iter().any(|e| matches!(e, SidebarCommand::OpenFile { .. })));
         let _ = fs::remove_dir_all(&dir);
@@ -888,7 +1126,10 @@ mod tests {
         let sub = dir.join("subdir");
         fs::create_dir(&sub).expect("create dir");
         let mut sidebar = make_sidebar(&dir);
-        sidebar.selected = 0;
+        // Expand root
+        sidebar.expanded.insert(dir.clone());
+        // Select subdir: 0: OPEN EDITORS, 1: FOLDERS, 2: root, 3: subdir
+        sidebar.selected = 3;
         assert!(!sidebar.expanded.contains(&sub));
         let _ = sidebar.open_selected_item();
         assert!(sidebar.expanded.contains(&sub));
@@ -933,7 +1174,7 @@ mod tests {
         fs::create_dir(&subdir).expect("create level1");
         let mut sidebar = make_sidebar(&subdir);
         sidebar.open_parent_directory();
-        assert_eq!(sidebar.root, dir);
+        assert_eq!(sidebar.roots[0], dir);
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -990,7 +1231,7 @@ mod tests {
             "expanded": []
         });
         sidebar.restore_state(&dir, Some(&bad_state));
-        assert_eq!(sidebar.root, dir);
+        assert_eq!(sidebar.roots[0], dir);
         let _ = fs::remove_dir_all(&dir);
     }
 
