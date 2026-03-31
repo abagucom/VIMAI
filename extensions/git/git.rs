@@ -25,9 +25,9 @@ const GIT_STAGED_HEADER: &str = "Staged (Enter unstages)";
 const GIT_UNSTAGED_HEADER: &str = "Changes (Enter stages)";
 const GIT_BRANCHES_HEADER: &str = "Branches (Enter switches)";
 const GIT_DIFF_HEADER: &str = "Diff Preview";
-const GIT_EMPTY_STAGED: &str = "  No staged changes";
-const GIT_EMPTY_UNSTAGED: &str = "  Working tree clean";
-const GIT_EMPTY_BRANCHES: &str = "  No local branches";
+const _GIT_EMPTY_STAGED: &str = "  No staged changes";
+const _GIT_EMPTY_UNSTAGED: &str = "  Working tree clean";
+const _GIT_EMPTY_BRANCHES: &str = "  No local branches";
 const GIT_EMPTY_DIFF: &str = "  No diff preview selected";
 const GIT_REFRESH_LABEL: &str = "refresh status";
 const GIT_FETCH_LABEL: &str = "fetch";
@@ -56,7 +56,7 @@ const GIT_AHEAD_PREFIX: &str = "ahead ";
 const GIT_BEHIND_PREFIX: &str = "behind ";
 const GIT_RENAME_SEPARATOR: &str = " -> ";
 const GIT_STATUS_SUCCESS_PREFIX: &str = "git: ";
-const GIT_REPOSITORY_MISSING_STATUS: &str = "git: no repository in current workspace";
+const _GIT_REPOSITORY_MISSING_STATUS: &str = "git: no repository in current workspace";
 const GIT_COMMIT_REQUIRED_MESSAGE: &str = "git: commit requires at least one staged change";
 const GIT_COMMIT_MESSAGE_REQUIRED: &str = "commit message is required";
 const GIT_BRANCH_NAME_REQUIRED: &str = "branch name is required";
@@ -529,7 +529,7 @@ impl GitSidebar {
         };
     }
 
-    fn default_status_message(&self) -> String {
+    fn _default_status_message(&self) -> String {
         let repos: Vec<_> = self.repos.values().filter_map(|r| r.as_ref()).collect();
         if repos.len() == 1 {
             let repo = repos[0];
@@ -542,7 +542,7 @@ impl GitSidebar {
         } else if !repos.is_empty() {
             format!("{GIT_STATUS_SUCCESS_PREFIX}{} repositories active", repos.len())
         } else {
-            GIT_REPOSITORY_MISSING_STATUS.to_string()
+            _GIT_REPOSITORY_MISSING_STATUS.to_string()
         }
     }
 
