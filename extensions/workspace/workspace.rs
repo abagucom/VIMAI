@@ -1,0 +1,161 @@
+use std::{
+    any::Any,
+    fs,
+    path::{Path, PathBuf},
+};
+
+use crossterm::event::{KeyCode, KeyModifiers};
+use ratatui::{
+    layout::Rect,
+    style::{Color, Modifier, Style},
+    text::{Line, Span},
+};
+use serde_json::Value;
+
+use super::{SidebarCommand, SidebarExtension};
+use crate::config::ShortcutsConfig;
+
+pub const SIDEBAR_EXTENSION_ID: &str = "workspace";
+pub const SIDEBAR_NAV_ORDER: usize = 0; 
+
+pub struct WorkspaceExtension {
+    base_path: PathBuf,
+    current_selection: usize,
+    directories: Vec<PathBuf>,
+}
+
+impl WorkspaceExtension {
+    pub fn new(base_path: &Path) -> Self {
+        let mut ext = Self {
+            base_path: base_path.to_path_buf(),
+            current_selection: 0,
+            directories: Vec::new(),
+        };
+        ext.refresh_directories();
+        ext
+    }
+
+    fn refresh_directories(&mut self) {
+        let mut dirs = Vec::new();
+        if let Ok(entries) = fs::read_dir(&self.base_path) {
+            for entry in entries.filter_map(Result::ok) {
+                if let Ok(file_type) = entry.file_type() {
+                    if file_type.is_dir() {
+                        dirs.push(entry.path());
+                    }
+                }
+            }
+        }
+        dirs.sort_by(|a, b| a.cmp(b));
+        self.directories = dirs;
+        if self.current_selection >= self.directories.len() {
+            self.current_selection = self.directories.len().saturating_sub(1);
+        }
+    }
+}
+
+pub(crate) fn create_extension(
+    _cwd: &Path,
+    _persisted: &crate::state::PersistedState,
+    config: &crate::config::Config,
+) -> Box<dyn SidebarExtension> {
+    let base = PathBuf::from(&config.workspace.base_path);
+    Box::new(WorkspaceExtension::new(&base))
+}
+
+impl SidebarExtension for WorkspaceExtension {
+    fn id(&self) -> &'static str {
+        SIDEBAR_EXTENSION_ID
+    }
+
+    fn label(&self) -> &'static str {
+        "workspace"
+    }
+
+    fn command_label(&self) -> String {
+        "workspace".to_string()
+    }
+
+    fn render_lines(&self, _width: u16) -> Vec<Line<'static>> {
+        let mut lines = Vec::new();
+        lines.push(Line::from(vec![Span::styled(
+            format!("Select workspace in: {}", self.base_path.display()),
+            Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+        )]));
+        lines.push(Line::from(""));
+
+        if self.directories.is_empty() {
+            lines.push(Line::from("  No directories found."));
+        } else {
+            for (i, dir) in self.directories.iter().enumerate() {
+                let name = dir.file_name().unwrap_or_default().to_string_lossy();
+                let is_selected = i == self.current_selection;
+                let marker = if is_selected { "> " } else { "  " };
+                let style = if is_selected {
+                    Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
+                } else {
+                    Style::default()
+                };
+                lines.push(Line::from(vec![
+                    Span::raw(marker),
+                    Span::styled(name.to_string(), style),
+                ]));
+            }
+        }
+        lines.push(Line::from(""));
+        lines.push(Line::from(vec![Span::styled(
+            "Use j/k or arrows to move, Enter to select",
+            Style::default().fg(Color::DarkGray),
+        )]));
+        lines
+    }
+
+    fn handle_key(
+        &mut self,
+        code: KeyCode,
+        modifiers: KeyModifiers,
+        shortcuts: &ShortcutsConfig,
+    ) -> Vec<SidebarCommand> {
+        if crate::extensions::matches_shortcut_bindings(code, modifiers, &shortcuts.nav_up) {
+            if self.current_selection > 0 {
+                self.current_selection -= 1;
+            }
+        } else if crate::extensions::matches_shortcut_bindings(code, modifiers, &shortcuts.nav_down) {
+            if self.current_selection + 1 < self.directories.len() {
+                self.current_selection += 1;
+            }
+        } else if let KeyCode::Enter = code {
+            if let Some(path) = self.directories.get(self.current_selection) {
+                return vec![SidebarCommand::SetWorkspacePath(path.clone())];
+            }
+        }
+        vec![]
+    }
+
+    fn handle_click(&mut self, inner: Rect, _column: u16, row: u16) -> Vec<SidebarCommand> {
+        let header_height = 2;
+        let relative_row = (row as usize).saturating_sub(inner.y as usize);
+        if relative_row >= header_height {
+            let index = relative_row - header_height;
+            if index < self.directories.len() {
+                self.current_selection = index;
+                if let Some(path) = self.directories.get(index) {
+                    return vec![SidebarCommand::SetWorkspacePath(path.clone())];
+                }
+            }
+        }
+        vec![]
+    }
+
+    fn restore_state(&mut self, _cwd: &Path, _state: Option<&Value>) {
+        self.refresh_directories();
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    fn as_any_mut(&mut self) -> &mut dyn Any {
+        self
+    }
+}

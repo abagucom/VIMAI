@@ -39,10 +39,10 @@ fn main() {
         ));
     }
 
-    generated.push_str("\npub(crate) fn register_generated_extensions(\n    host: &mut SidebarHost,\n    cwd: &Path,\n    persisted: &crate::state::PersistedState,\n) {\n    let mut extensions = vec![\n");
+    generated.push_str("\npub(crate) fn register_generated_extensions(\n    host: &mut SidebarHost,\n    cwd: &Path,\n    persisted: &crate::state::PersistedState,\n    config: &crate::config::Config,\n) {\n    let mut extensions = vec![\n");
     for (module_name, _) in &modules {
         generated.push_str(&format!(
-            "        ({module_name}::SIDEBAR_NAV_ORDER, {module_name}::create_extension(cwd, persisted)),\n"
+            "        ({module_name}::SIDEBAR_NAV_ORDER, {module_name}::create_extension(cwd, persisted, config)),\n"
         ));
     }
     generated.push_str("    ];\n    extensions.sort_by_key(|(order, _)| *order);\n    for (_, extension) in extensions {\n        host.register(extension);\n    }\n}\n");

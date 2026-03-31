@@ -49,6 +49,7 @@ pub enum SidebarEffect {
     SetStatus(Option<String>),
     SetError(Option<String>),
     FocusTarget,
+    SetWorkspacePath(PathBuf),
 }
 
 #[derive(Debug)]
@@ -63,6 +64,7 @@ pub enum SidebarCommand {
     SetError(String),
     ClearError,
     FocusTarget,
+    SetWorkspacePath(PathBuf),
 }
 
 pub trait SidebarExtension {
@@ -254,7 +256,7 @@ impl SidebarHost {
             views: BTreeMap::new(),
         };
 
-        register_generated_extensions(&mut host, cwd, persisted);
+        register_generated_extensions(&mut host, cwd, persisted, config);
 
         if host.active_view.is_empty() {
             host.active_view = normalize_sidebar_view_id(&config.commands.sidebar_default);
@@ -548,6 +550,9 @@ impl SidebarHost {
                 }
                 SidebarCommand::ClearError => effects.push(SidebarEffect::SetError(None)),
                 SidebarCommand::FocusTarget => effects.push(SidebarEffect::FocusTarget),
+                SidebarCommand::SetWorkspacePath(path) => {
+                    effects.push(SidebarEffect::SetWorkspacePath(path));
+                }
             }
         }
 
@@ -580,6 +585,7 @@ fn sidebar_effect_to_command(effect: SidebarEffect) -> SidebarCommand {
             None => SidebarCommand::ClearError,
         },
         SidebarEffect::FocusTarget => SidebarCommand::FocusTarget,
+        SidebarEffect::SetWorkspacePath(path) => SidebarCommand::SetWorkspacePath(path),
     }
 }
 

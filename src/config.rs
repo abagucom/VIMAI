@@ -10,6 +10,8 @@ pub struct Config {
     pub shortcuts: ShortcutsConfig,
     pub state: StateConfig,
     pub aicoder: AicoderConfig,
+    pub git: GitConfig,
+    pub workspace: WorkspaceConfig,
     #[serde(default)]
     pub extensions: std::collections::HashMap<String, String>,
 }
@@ -69,6 +71,25 @@ fn default_show_mode_val() -> String {
 #[serde(default)]
 pub struct StateConfig {
     pub load_state_file: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct GitConfig {
+    pub default_path: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct WorkspaceConfig {
+    #[serde(default = "default_workspace_base_val")]
+    pub base_path: String,
+}
+
+fn default_workspace_base_val() -> String {
+    dirs::home_dir()
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_else(|| "/".to_string())
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]

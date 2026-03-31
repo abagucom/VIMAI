@@ -57,3 +57,8 @@ summary_trigger_percent = 0.8 # Threshold to trigger summarization (80% of conte
 output_buffer_percent = 0.5  # Reserved space for LLM response (50% of context)
 summary_percent = 0.2         # Desired length of the summary (20% of context)
 default_show_mode = "raw" # Values can be raw or parsed
+[git]
+default_path = "/home/aman/Desktop/test"
+
+[workspace]
+base_path = "/home/aman/Desktop"

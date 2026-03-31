@@ -203,6 +203,18 @@ impl App {
         let (output_tx, output_rx) = mpsc::channel::<PaneOutput>();
         let shell = resolve_shell();
 
+        let initial_cwd = if !config.git.default_path.is_empty() {
+             let p = PathBuf::from(&config.git.default_path);
+             if p.exists() {
+                 p
+             } else {
+                 cwd.to_path_buf()
+             }
+        } else {
+            cwd.to_path_buf()
+        };
+        let cwd = &initial_cwd;
+
         let mut next_id = state.next_pane_id.max(6);
         let mut layout = persisted.layout.clone().unwrap_or_else(default_layout_tree);
         let mut pane_ids = Vec::new();
@@ -1140,6 +1152,11 @@ impl App {
                 crate::extensions::SidebarEffect::FocusTarget => {
                     self.state.focused = EXPLORER_OPEN_TARGET_PANE_ID;
                     crate::layout::activate_tab(&mut self.layout, self.state.focused);
+                }
+                crate::extensions::SidebarEffect::SetWorkspacePath(path) => {
+                    self.cwd = path.clone();
+                    self.sidebar.reset(&self.cwd);
+                    self.status_message = format!("Workspace set to {}", self.cwd.display());
                 }
             }
         }
