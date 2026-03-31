@@ -1033,20 +1033,17 @@ fn format_ls_details(metadata: &Metadata) -> String {
     let mode = metadata.permissions().mode();
     let is_dir = metadata.is_dir();
     let mode_str = format_mode(mode, is_dir);
-    let nlink = metadata.nlink();
-    let uid = metadata.uid();
-    let gid = metadata.gid();
     let size = metadata.size();
 
     format!(
-        "{} {:>2} {:>5} {:>5} {:>8}",
-        mode_str, nlink, uid, gid, size
+        "{} {:>8}",
+        mode_str, size
     )
 }
 
 #[cfg(not(unix))]
 fn format_ls_details(_metadata: &Metadata) -> String {
-    "----------  1 0     0            0".to_string()
+    "----------         0".to_string()
 }
 
 #[cfg(test)]
