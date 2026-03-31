@@ -23,6 +23,8 @@ pub struct WorkspaceExtension {
     current_selection: usize,
     directories: Vec<PathBuf>,
     active_roots: Vec<PathBuf>,
+    search_query: String,
+    is_searching: bool,
 }
 
 impl WorkspaceExtension {
@@ -32,6 +34,8 @@ impl WorkspaceExtension {
             current_selection: 0,
             directories: Vec::new(),
             active_roots: Vec::new(),
+            search_query: String::new(),
+            is_searching: false,
         };
         ext.refresh_directories();
         ext
@@ -87,12 +91,35 @@ impl SidebarExtension for WorkspaceExtension {
         )]));
         lines.push(Line::from(""));
 
-        if self.directories.is_empty() {
+        if self.is_searching {
+            lines.push(Line::from(vec![
+                Span::styled("Search: ", Style::default().fg(Color::Cyan)),
+                Span::raw(self.search_query.clone()),
+                Span::styled("_", Style::default().fg(Color::Cyan).add_modifier(Modifier::SLOW_BLINK)),
+            ]));
+            lines.push(Line::from(""));
+        }
+
+        let query = self.search_query.to_lowercase();
+        let filtered_dirs: Vec<_> = self.directories.iter()
+            .filter(|d| {
+                if query.is_empty() { return true; }
+                d.file_name().and_then(|n| n.to_str()).map(|n| n.to_lowercase().contains(&query)).unwrap_or(false)
+            })
+            .collect();
+
+        if filtered_dirs.is_empty() {
             lines.push(Line::from("  No directories found."));
         } else {
-            for (i, dir) in self.directories.iter().enumerate() {
+            let selected_index = if self.current_selection >= filtered_dirs.len() {
+                filtered_dirs.len().saturating_sub(1)
+            } else {
+                self.current_selection
+            };
+
+            for (i, dir) in filtered_dirs.iter().enumerate() {
                 let name = dir.file_name().unwrap_or_default().to_string_lossy();
-                let is_selected = i == self.current_selection;
+                let is_selected = i == selected_index;
                 let is_active = self.active_roots.contains(dir);
                 
                 let marker = if is_selected { "> " } else { "  " };
@@ -116,7 +143,7 @@ impl SidebarExtension for WorkspaceExtension {
         }
         lines.push(Line::from(""));
         lines.push(Line::from(vec![Span::styled(
-            "Use j/k to move, Enter to toggle root, Backspace to clear all",
+            "Use j/k to move, Enter to toggle root, / to search, Esc to stop searching",
             Style::default().fg(Color::DarkGray),
         )]));
         lines
@@ -128,20 +155,76 @@ impl SidebarExtension for WorkspaceExtension {
         modifiers: KeyModifiers,
         shortcuts: &ShortcutsConfig,
     ) -> Vec<SidebarCommand> {
+        if self.is_searching {
+            match code {
+                KeyCode::Esc => {
+                    self.is_searching = false;
+                    self.search_query.clear();
+                    self.current_selection = 0;
+                    return Vec::new();
+                }
+                KeyCode::Backspace => {
+                    self.search_query.pop();
+                    self.current_selection = 0;
+                    return Vec::new();
+                }
+                KeyCode::Char(c) if modifiers.is_empty() => {
+                    self.search_query.push(c);
+                    self.current_selection = 0;
+                    return Vec::new();
+                }
+                KeyCode::Enter => {
+                    self.is_searching = false;
+                }
+                KeyCode::Up | KeyCode::Char('k') if modifiers.is_empty() => {
+                    if self.current_selection > 0 {
+                        self.current_selection -= 1;
+                    }
+                    return Vec::new();
+                }
+                KeyCode::Down | KeyCode::Char('j') if modifiers.is_empty() => {
+                    self.current_selection += 1;
+                    return Vec::new();
+                }
+                _ => return Vec::new(),
+            }
+        }
+
         if crate::extensions::matches_shortcut_bindings(code, modifiers, &shortcuts.nav_up) {
             if self.current_selection > 0 {
                 self.current_selection -= 1;
             }
         } else if crate::extensions::matches_shortcut_bindings(code, modifiers, &shortcuts.nav_down) {
-            if self.current_selection + 1 < self.directories.len() {
+            let query = self.search_query.to_lowercase();
+            let count = self.directories.iter()
+                .filter(|d| {
+                    if query.is_empty() { return true; }
+                    d.file_name().and_then(|n| n.to_str()).map(|n| n.to_lowercase().contains(&query)).unwrap_or(false)
+                })
+                .count();
+            if self.current_selection + 1 < count {
                 self.current_selection += 1;
             }
+        } else if let KeyCode::Char('/') = code {
+            if modifiers.is_empty() {
+                self.is_searching = true;
+                self.search_query.clear();
+                self.current_selection = 0;
+            }
         } else if let KeyCode::Enter = code {
-            if let Some(path) = self.directories.get(self.current_selection).cloned() {
-                if let Some(pos) = self.active_roots.iter().position(|p| p == &path) {
+            let query = self.search_query.to_lowercase();
+            let filtered_dirs: Vec<_> = self.directories.iter()
+                .filter(|d| {
+                    if query.is_empty() { return true; }
+                    d.file_name().and_then(|n| n.to_str()).map(|n| n.to_lowercase().contains(&query)).unwrap_or(false)
+                })
+                .collect();
+
+            if let Some(path) = filtered_dirs.get(self.current_selection).cloned() {
+                if let Some(pos) = self.active_roots.iter().position(|p| p == path) {
                     self.active_roots.remove(pos);
                 } else {
-                    self.active_roots.push(path);
+                    self.active_roots.push(path.clone());
                 }
                 return vec![SidebarCommand::SetWorkspaceRoots(self.active_roots.clone())];
             }
