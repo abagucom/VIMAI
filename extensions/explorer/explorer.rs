@@ -1,11 +1,12 @@
 use std::{
     any::Any,
     collections::BTreeSet,
-    fs, io,
+    fs::{self, Metadata}, io,
     path::{Path, PathBuf},
 };
 #[cfg(unix)]
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use chrono::{DateTime, Local};
 
 use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::{layout::Rect, prelude::Position, text::Line};
@@ -29,7 +30,8 @@ struct ExplorerItem {
     is_dir: bool,
     name: String,
     path: PathBuf,
-    permissions: String,
+    ls_details: String,
+    modified: std::time::SystemTime,
 }
 
 #[derive(Clone)]
@@ -699,36 +701,34 @@ impl SidebarExtension for ExplorerSidebar {
 }
 
 fn build_explorer_items(root: &Path, max_items: usize) -> Vec<ExplorerItem> {
-    let Ok(entries) = fs::read_dir(root) else {
-        return Vec::new();
-    };
-    let mut items = entries
-        .filter_map(Result::ok)
-        .filter_map(|entry| {
-            let path = entry.path();
-            let file_type = entry.file_type().ok()?;
-            let name = entry.file_name().to_string_lossy().to_string();
-            let metadata = entry.metadata().ok()?;
-            #[cfg(unix)]
-            let mode = metadata.permissions().mode();
-            #[cfg(not(unix))]
-            let mode = 0;
-            let permissions = format_mode(mode);
-            Some(ExplorerItem {
-                is_dir: metadata.is_dir(),
-                name,
-                path,
-                permissions,
+    let mut items = Vec::new();
+    if let Ok(entries) = fs::read_dir(root) {
+        items = entries
+            .filter_map(|e| {
+                let entry = e.ok()?;
+                let name = entry.file_name().to_string_lossy().to_string();
+                let path = entry.path();
+                let metadata = entry.metadata().ok()?;
+                let ls_details = format_ls_details(&metadata);
+                Some(ExplorerItem {
+                    is_dir: metadata.is_dir(),
+                    name,
+                    path,
+                    ls_details,
+                    modified: metadata.modified().unwrap_or(std::time::SystemTime::UNIX_EPOCH),
+                })
             })
-        })
         .collect::<Vec<ExplorerItem>>();
-    items.sort_by(|left, right| {
-        right
-            .is_dir
-            .cmp(&left.is_dir)
-            .then_with(|| left.name.to_lowercase().cmp(&right.name.to_lowercase()))
-    });
-    items.into_iter().take(max_items).collect()
+    }
+    // Sort by time (oldest first for 'latr')
+    items.sort_by(|a, b| a.modified.cmp(&b.modified));
+    if let Some(first) = items.first() {
+        if first.name == "." || first.name == ".." {
+             // maybe keep . and .. at top if they exist, but ls -at sorts them by time too.
+        }
+    }
+    items.truncate(max_items);
+    items
 }
 
 fn build_explorer_entries(
@@ -747,18 +747,16 @@ fn build_explorer_entries(
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_else(|| root.display().to_string());
         let metadata = fs::metadata(root).ok();
-        #[cfg(unix)]
-        let mode = metadata.as_ref().map(|m| m.permissions().mode()).unwrap_or(0);
-        #[cfg(not(unix))]
-        let mode = 0;
-        let permissions = format_mode(mode);
+        let ls_details = metadata.as_ref().map(format_ls_details).unwrap_or_default();
+        let modified = metadata.as_ref().and_then(|m| m.modified().ok()).unwrap_or(std::time::SystemTime::UNIX_EPOCH);
         entries.push(ExplorerEntry {
             kind: ExplorerEntryKind::Directory {
                 item: ExplorerItem {
                     is_dir: true,
                     name,
                     path: root.clone(),
-                    permissions,
+                    ls_details,
+                    modified,
                 },
                 depth: 0,
             },
@@ -788,18 +786,16 @@ fn build_explorer_entries(
                     .map(|n| n.to_string_lossy().to_string())
                     .unwrap_or_else(|| root.display().to_string());
                 let metadata = fs::metadata(root).ok();
-                #[cfg(unix)]
-                let mode = metadata.as_ref().map(|m| m.permissions().mode()).unwrap_or(0);
-                #[cfg(not(unix))]
-                let mode = 0;
-                let permissions = format_mode(mode);
+                let ls_details = metadata.as_ref().map(format_ls_details).unwrap_or_default();
+                let modified = metadata.as_ref().and_then(|m| m.modified().ok()).unwrap_or(std::time::SystemTime::UNIX_EPOCH);
                 entries.push(ExplorerEntry {
                     kind: ExplorerEntryKind::Directory {
                         item: ExplorerItem {
                             is_dir: true,
                             name,
                             path: root.clone(),
-                            permissions,
+                            ls_details,
+                            modified,
                         },
                         depth: 0,
                     },
@@ -876,6 +872,7 @@ fn build_explorer_lines(
 
     for (index, entry) in entries.iter().take(max_items).enumerate() {
         let marker = if index == selected { "> " } else { "  " };
+        let expand_marker_placeholder = "  ";
         match &entry.kind {
             ExplorerEntryKind::Section { id, label } => {
                 let expand_marker = if section_expanded.contains(id) {
@@ -896,11 +893,11 @@ fn build_explorer_lines(
                 } else {
                     "▶ "
                 };
-                lines.push(format!("{marker}{indent}{expand_marker}{}  [{}]/", item.name, item.permissions));
+                lines.push(format!("{marker}{} {}{}{}/", item.ls_details, indent, expand_marker, item.name));
             }
             ExplorerEntryKind::File { item, depth } => {
                 let indent = "  ".repeat(*depth);
-                lines.push(format!("{marker}{indent}  {}  [{}]", item.name, item.permissions));
+                lines.push(format!("{marker}{} {}{}  {}", item.ls_details, indent, expand_marker_placeholder, item.name));
             }
         }
     }
@@ -995,8 +992,13 @@ fn is_valid_new_entry_char(character: char) -> bool {
 }
 
 #[cfg(unix)]
-fn format_mode(mode: u32) -> String {
-    let mut s = String::with_capacity(9);
+fn format_mode(mode: u32, is_dir: bool) -> String {
+    let mut s = String::with_capacity(10);
+    if is_dir {
+        s.push('d');
+    } else {
+        s.push('-');
+    }
     let flags = [
         (mode & 0o400 != 0, 'r'),
         (mode & 0o200 != 0, 'w'),
@@ -1009,14 +1011,48 @@ fn format_mode(mode: u32) -> String {
         (mode & 0o001 != 0, 'x'),
     ];
     for (is_set, c) in flags {
-        if is_set { s.push(c); } else { s.push('-'); }
+        if is_set {
+            s.push(c);
+        } else {
+            s.push('-');
+        }
     }
     s
 }
 
 #[cfg(not(unix))]
-fn format_mode(_mode: u32) -> String {
-    "---------".to_string()
+fn format_mode(_mode: u32, is_dir: bool) -> String {
+    if is_dir {
+        "d---------".to_string()
+    } else {
+        "----------".to_string()
+    }
+}
+
+#[cfg(unix)]
+fn format_ls_details(metadata: &Metadata) -> String {
+    let mode = metadata.permissions().mode();
+    let is_dir = metadata.is_dir();
+    let mode_str = format_mode(mode, is_dir);
+    let nlink = metadata.nlink();
+    let uid = metadata.uid();
+    let gid = metadata.gid();
+    let size = metadata.size();
+    let modified: DateTime<Local> = metadata
+        .modified()
+        .unwrap_or(std::time::SystemTime::UNIX_EPOCH)
+        .into();
+    let date_str = modified.format("%b %e %H:%M").to_string();
+
+    format!(
+        "{} {:>2} {:>5} {:>5} {:>8} {}",
+        mode_str, nlink, uid, gid, size, date_str
+    )
+}
+
+#[cfg(not(unix))]
+fn format_ls_details(_metadata: &Metadata) -> String {
+    "----------  1 0     0            0 Jan  1 00:00".to_string()
 }
 
 #[cfg(test)]
