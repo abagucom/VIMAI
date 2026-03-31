@@ -273,6 +273,7 @@ impl GitSidebar {
                     kind: GitPromptKind::SearchBranches,
                     value: String::new(),
                 });
+                self.selected = 0;
                 vec![SidebarCommand::ClearError, SidebarCommand::ClearStatus]
             }
             GitAction::Clone => self.start_clone_prompt(false),
@@ -550,31 +551,12 @@ impl GitSidebar {
         }
 
         if let Some(repo) = &self.repo {
-            view.push_text(format!(
-                "{GIT_REPO_PREFIX}{}",
-                display_repo_name(&repo.repo_root)
-            ));
-            view.push_text(format!(
-                "{GIT_BRANCH_PREFIX}{}{}",
-                repo.branch,
-                build_remote_summary(repo.ahead, repo.behind)
-            ));
-            view.push_text(GIT_ACTIONS_HEADER);
-            for action in repo_actions() {
-                let index = view.items.len();
-                view.push_selectable(
-                    GitSelectableItem::Action(action),
-                    action_label(action).to_string(),
-                    self.selected == index,
-                );
-            }
-            view.push_text(GIT_BRANCHES_HEADER);
-            if repo.branches.is_empty() {
-                view.push_text(GIT_EMPTY_BRANCHES);
-            } else {
-                let search_query = self.prompt.as_ref()
-                    .filter(|p| p.kind == GitPromptKind::SearchBranches)
-                    .map(|p| p.value.to_lowercase());
+            let search_prompt = self.prompt.as_ref()
+                .filter(|p| p.kind == GitPromptKind::SearchBranches);
+
+            if search_prompt.is_some() {
+                view.push_text(GIT_BRANCHES_HEADER);
+                let search_query = search_prompt.map(|p| p.value.to_lowercase());
 
                 let mut branches_to_show = repo.branches.iter().collect::<Vec<_>>();
                 if let Some(query) = &search_query {
@@ -598,34 +580,72 @@ impl GitSidebar {
                         );
                     }
                 }
-            }
-            view.push_text(GIT_STAGED_HEADER);
-            if repo.staged.is_empty() {
-                view.push_text(GIT_EMPTY_STAGED);
             } else {
-                for file in &repo.staged {
+                view.push_text(format!(
+                    "{GIT_REPO_PREFIX}{}",
+                    display_repo_name(&repo.repo_root)
+                ));
+                view.push_text(format!(
+                    "{GIT_BRANCH_PREFIX}{}{}",
+                    repo.branch,
+                    build_remote_summary(repo.ahead, repo.behind)
+                ));
+                view.push_text(GIT_ACTIONS_HEADER);
+                for action in repo_actions() {
                     let index = view.items.len();
                     view.push_selectable(
-                        GitSelectableItem::StagedFile(file.relative_path.clone()),
-                        format!("[{}] {}", file.status_code, file.relative_path),
+                        GitSelectableItem::Action(action),
+                        action_label(action).to_string(),
                         self.selected == index,
                     );
                 }
-            }
-            view.push_text(GIT_UNSTAGED_HEADER);
-            if repo.unstaged.is_empty() {
-                view.push_text(GIT_EMPTY_UNSTAGED);
-            } else {
-                for file in &repo.unstaged {
-                    let index = view.items.len();
-                    view.push_selectable(
-                        GitSelectableItem::UnstagedFile(file.relative_path.clone()),
-                        format!("[{}] {}", file.status_code, file.relative_path),
-                        self.selected == index,
-                    );
+                view.push_text(GIT_BRANCHES_HEADER);
+                if repo.branches.is_empty() {
+                    view.push_text(GIT_EMPTY_BRANCHES);
+                } else {
+                    for branch in &repo.branches {
+                        let index = view.items.len();
+                        let label = if branch == &repo.branch {
+                            format!("* {branch}")
+                        } else {
+                            branch.clone()
+                        };
+                        view.push_selectable(
+                            GitSelectableItem::Branch(branch.clone()),
+                            label,
+                            self.selected == index,
+                        );
+                    }
+                }
+                view.push_text(GIT_STAGED_HEADER);
+                if repo.staged.is_empty() {
+                    view.push_text(GIT_EMPTY_STAGED);
+                } else {
+                    for file in &repo.staged {
+                        let index = view.items.len();
+                        view.push_selectable(
+                            GitSelectableItem::StagedFile(file.relative_path.clone()),
+                            format!("[{}] {}", file.status_code, file.relative_path),
+                            self.selected == index,
+                        );
+                    }
+                }
+                view.push_text(GIT_UNSTAGED_HEADER);
+                if repo.unstaged.is_empty() {
+                    view.push_text(GIT_EMPTY_UNSTAGED);
+                } else {
+                    for file in &repo.unstaged {
+                        let index = view.items.len();
+                        view.push_selectable(
+                            GitSelectableItem::UnstagedFile(file.relative_path.clone()),
+                            format!("[{}] {}", file.status_code, file.relative_path),
+                            self.selected == index,
+                        );
+                    }
                 }
             }
         } else {
+            // ... (keep the outside_repo_actions part)
             view.push_text(format!("{GIT_WORKSPACE_PREFIX}{}", self.cwd.display()));
             view.push_text(GIT_NO_REPOSITORY_LINE);
             view.push_text(GIT_ACTIONS_HEADER);
@@ -732,17 +752,18 @@ impl SidebarExtension for GitSidebar {
             match code {
                 KeyCode::Esc => return self.cancel_prompt(),
                 KeyCode::Enter => return self.submit_prompt(),
-                KeyCode::Up if prompt.kind == GitPromptKind::SearchBranches => {
+                KeyCode::Up | KeyCode::Char('k') if prompt.kind == GitPromptKind::SearchBranches && modifiers.is_empty() => {
                     self.move_selection(-1);
                     return Vec::new();
                 }
-                KeyCode::Down if prompt.kind == GitPromptKind::SearchBranches => {
+                KeyCode::Down | KeyCode::Char('j') if prompt.kind == GitPromptKind::SearchBranches && modifiers.is_empty() => {
                     self.move_selection(1);
                     return Vec::new();
                 }
                 KeyCode::Backspace => {
                     prompt.value.pop();
                     if prompt.kind == GitPromptKind::SearchBranches {
+                        self.selected = 0;
                         self.clamp_selection();
                     }
                     return Vec::new();
@@ -750,6 +771,7 @@ impl SidebarExtension for GitSidebar {
                 KeyCode::Char(value) if is_plain_text_input(modifiers) && !value.is_control() => {
                     prompt.value.push(value);
                     if prompt.kind == GitPromptKind::SearchBranches {
+                        self.selected = 0;
                         self.clamp_selection();
                     }
                     return Vec::new();
