@@ -345,14 +345,14 @@ impl ExplorerSidebar {
                 vec![SidebarCommand::ClearStatus]
             }
             ExplorerEntryKind::Directory { item, .. } => {
-                if !self.roots.contains(&item.path) {
-                    self.roots.push(item.path.clone());
-                    return vec![
-                        SidebarCommand::SetWorkspaceRoots(self.roots.clone()),
-                        SidebarCommand::ClearStatus,
-                    ];
-                }
-                vec![SidebarCommand::ClearStatus]
+                self.roots = vec![item.path.clone()];
+                self.expanded.insert(item.path.clone());
+                self.selected = 0;
+                self.retain_expanded_in_root();
+                vec![
+                    SidebarCommand::SetWorkspaceRoots(self.roots.clone()),
+                    SidebarCommand::ClearStatus,
+                ]
             }
             ExplorerEntryKind::File { item, .. } => {
                 vec![
@@ -428,7 +428,7 @@ impl SidebarExtension for ExplorerSidebar {
             self.create_mode,
             &self.create_name,
         ) {
-            lines.insert(1, Line::from(prompt));
+            lines.insert(0, Line::from(prompt));
         }
         lines
     }
@@ -445,7 +445,7 @@ impl SidebarExtension for ExplorerSidebar {
             self.create_mode,
             &self.create_name,
         )
-        .is_some() && self.selected >= 1
+        .is_some()
         {
             target_line += 1;
         }
@@ -465,7 +465,7 @@ impl SidebarExtension for ExplorerSidebar {
             + explorer_create_mode_label(mode).chars().count()
             + EXPLORER_CREATE_PROMPT_SEPARATOR.chars().count()
             + self.create_name.chars().count();
-        cursor_position_in_area(inner, column, EXPLORER_CREATE_PROMPT_ROW, self.scroll)
+        cursor_position_in_area(inner, column, 0, self.scroll)
     }
 
     fn help_lines(&self, _config: &crate::config::Config) -> Vec<String> {
@@ -731,32 +731,23 @@ fn build_explorer_entries(
 ) -> Vec<ExplorerEntry> {
     let mut entries = Vec::new();
 
-    // Section: Folders
-    entries.push(ExplorerEntry {
-        kind: ExplorerEntryKind::Section {
-            id: "folders".to_string(),
-            label: "FOLDERS".to_string(),
-        },
-    });
-
-    if section_expanded.contains("folders") {
-        for root in roots {
-            let name = root.file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_else(|| root.display().to_string());
-            entries.push(ExplorerEntry {
-                kind: ExplorerEntryKind::Directory {
-                    item: ExplorerItem {
-                        is_dir: true,
-                        name,
-                        path: root.clone(),
-                    },
-                    depth: 0,
+    // Render root folders
+    for root in roots {
+        let name = root.file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| root.display().to_string());
+        entries.push(ExplorerEntry {
+            kind: ExplorerEntryKind::Directory {
+                item: ExplorerItem {
+                    is_dir: true,
+                    name,
+                    path: root.clone(),
                 },
-            });
-            if expanded.contains(root) {
-                append_explorer_entries(root, 1, max_items.saturating_add(1), expanded, &mut entries);
-            }
+                depth: 0,
+            },
+        });
+        if expanded.contains(root) {
+            append_explorer_entries(root, 1, max_items.saturating_add(1), expanded, &mut entries);
         }
     }
 
@@ -875,7 +866,7 @@ fn build_explorer_lines(
                 lines.push(format!("{marker}  {} (Press Enter to Toggle)", symbol));
             }
             ExplorerEntryKind::Directory { item, depth } => {
-                let indent = "  ".repeat(*depth + 1);
+                let indent = "  ".repeat(*depth);
                 let expand_marker = if expanded.contains(&item.path) {
                     "▼ "
                 } else {
@@ -884,7 +875,7 @@ fn build_explorer_lines(
                 lines.push(format!("{marker}{indent}{expand_marker}{}/", item.name));
             }
             ExplorerEntryKind::File { item, depth } => {
-                let indent = "  ".repeat(*depth + 1);
+                let indent = "  ".repeat(*depth);
                 lines.push(format!("{marker}{indent}  {}", item.name));
             }
         }
@@ -1086,16 +1077,13 @@ mod tests {
     fn explorer_sidebar_navigation_basics() {
         let dir = create_temp_dir("explorer-nav");
         let mut sidebar = make_sidebar(&dir);
-        // Selected should be 0 (FOLDERS header)
+        // Selected should be 0 (the root folder itself)
         assert_eq!(sidebar.selected, 0);
-        sidebar.move_selection(1);
-        // Should be 1 (the root folder itself)
-        assert_eq!(sidebar.selected, 1);
         let _ = fs::create_dir(dir.join("a"));
         let _ = fs::create_dir(dir.join("b"));
         sidebar.move_selection(1);
-        // Should be 2 (first folder 'a' if root is expanded)
-        assert_eq!(sidebar.selected, 2);
+        // Should be 1 (first folder 'a' if root is expanded)
+        assert_eq!(sidebar.selected, 1);
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -1213,8 +1201,8 @@ mod tests {
         let mut sidebar = make_sidebar(&dir);
         // Expand root
         sidebar.expanded.insert(dir.clone());
-        // Select the file: 0: FOLDERS, 1: root, 2: test.rs
-        sidebar.selected = 2;
+        // Select the file: 0: root, 1: test.rs
+        sidebar.selected = 1;
         let effects = sidebar.open_selected_item();
         assert!(effects.iter().any(|e| matches!(e, SidebarCommand::OpenFile { .. })));
         let _ = fs::remove_dir_all(&dir);
@@ -1228,8 +1216,8 @@ mod tests {
         let mut sidebar = make_sidebar(&dir);
         // Expand root
         sidebar.expanded.insert(dir.clone());
-        // Select subdir: 0: FOLDERS, 1: root, 2: subdir
-        sidebar.selected = 2;
+        // Select subdir: 0: root, 1: subdir
+        sidebar.selected = 1;
         assert!(!sidebar.expanded.contains(&sub));
         let _ = sidebar.open_selected_item();
         assert!(sidebar.expanded.contains(&sub));
