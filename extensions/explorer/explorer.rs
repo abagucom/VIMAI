@@ -131,8 +131,6 @@ pub(crate) fn create_extension(
         persisted
             .sidebar_extension_state
             .get(EXPLORER_SIDEBAR_EXTENSION_ID),
-        persisted.explorer_root.as_deref(),
-        &persisted.explorer_expanded,
         explorer_config,
     );
     crate::extensions::extension_log(EXPLORER_SIDEBAR_EXTENSION_ID, "initialized");
@@ -143,8 +141,6 @@ impl ExplorerSidebar {
     pub fn new(
         cwd: &Path,
         persisted: Option<&Value>,
-        legacy_root: Option<&str>,
-        legacy_expanded: &BTreeSet<String>,
         config: ExplorerConfig,
     ) -> Self {
         let mut section_expanded = BTreeSet::new();
@@ -168,12 +164,8 @@ impl ExplorerSidebar {
         if let Some(value) = persisted {
             sidebar.restore_state(cwd, Some(value));
         } else {
-            let root = legacy_root
-                .map(PathBuf::from)
-                .filter(|path| path.is_dir())
-                .unwrap_or_else(|| cwd.to_path_buf());
+            let root = cwd.to_path_buf();
             sidebar.roots = vec![root.clone()];
-            sidebar.expanded = legacy_expanded.iter().map(PathBuf::from).collect();
             sidebar.expanded.insert(root);
             sidebar.retain_expanded_in_root();
         }
@@ -1071,7 +1063,7 @@ mod tests {
     }
 
     fn make_sidebar(dir: &PathBuf) -> ExplorerSidebar {
-        ExplorerSidebar::new(dir, None, None, &BTreeSet::new())
+        ExplorerSidebar::new(dir, None, ExplorerConfig::default())
     }
 
     // ── Helper function tests ──────────────────────────────────────────────

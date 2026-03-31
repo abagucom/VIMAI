@@ -17,15 +17,11 @@ pub struct PersistedState {
     #[serde(default)]
     pub next_pane_id: PaneId,
     #[serde(default)]
-    pub explorer_root: Option<String>,
-    #[serde(default)]
     pub focused: PaneId,
     #[serde(default)]
     pub layout: Option<LayoutNode>,
     #[serde(default)]
     pub pane_commands: std::collections::BTreeMap<PaneId, String>,
-    #[serde(default)]
-    pub explorer_expanded: std::collections::BTreeSet<String>,
     #[serde(
         default = "default_sidebar_view_id",
         alias = "sidebar_view",
@@ -40,11 +36,9 @@ impl Default for PersistedState {
     fn default() -> Self {
         Self {
             next_pane_id: 5,
-            explorer_root: None,
             focused: 2,
             layout: None,
             pane_commands: std::collections::BTreeMap::new(),
-            explorer_expanded: std::collections::BTreeSet::new(),
             sidebar_active_view: default_sidebar_view_id(),
             sidebar_extension_state: std::collections::BTreeMap::new(),
         }
@@ -75,11 +69,9 @@ impl AppState {
     ) -> PersistedState {
         PersistedState {
             next_pane_id: self.next_pane_id,
-            explorer_root: None,
             focused: self.focused,
             layout: Some(layout),
             pane_commands,
-            explorer_expanded: std::collections::BTreeSet::new(),
             sidebar_active_view,
             sidebar_extension_state,
         }
