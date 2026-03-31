@@ -12,6 +12,7 @@ pub struct Config {
     pub aicoder: AicoderConfig,
     pub git: GitConfig,
     pub workspace: WorkspaceConfig,
+    pub extensions: std::collections::HashMap<String, String>,
     #[serde(flatten)]
     pub extension_configs: std::collections::HashMap<String, serde_json::Value>,
 }

@@ -17,7 +17,6 @@ use super::{
     contains_point, cursor_position_in_area, explorer::EXPLORER_SIDEBAR_EXTENSION_ID,
     SidebarCommand, SidebarExtension,
 };
-use crate::config::ShortcutsConfig;
 
 pub const SEARCH_SIDEBAR_EXTENSION_ID: &str = "search";
 pub const SIDEBAR_NAV_ORDER: usize = 10;

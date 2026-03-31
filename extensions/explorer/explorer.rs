@@ -338,6 +338,8 @@ impl ExplorerSidebar {
             MAX_EXPLORER_ITEMS,
             &self.expanded,
             &self.section_expanded,
+            self.config.show_second_explorer_toggle,
+            self.second_explorer_visible,
         );
         if entries.is_empty() {
             return vec![SidebarCommand::SetStatus(
@@ -520,7 +522,7 @@ impl SidebarExtension for ExplorerSidebar {
         _config: &crate::config::Config,
     ) -> Vec<SidebarCommand> {
         let shortcuts = &self.config.shortcuts;
-        let global_shortcuts = &_config.shortcuts;
+        let _global_shortcuts = &_config.shortcuts;
         crate::extensions::extension_log(EXPLORER_SIDEBAR_EXTENSION_ID, &format!("handle_key: {:?} {:?}", code, modifiers));
         if self.create_mode.is_some() {
             return match code {
@@ -575,7 +577,7 @@ impl SidebarExtension for ExplorerSidebar {
             if !entries.is_empty() {
                 let selected = self.selected.min(entries.len().saturating_sub(1));
                 match &entries[selected].kind {
-                    ExplorerEntryKind::File { item, .. } | ExplorerEntryKind::OpenFile { path: item_path, .. } => {
+                    ExplorerEntryKind::File { .. } | ExplorerEntryKind::OpenFile { .. } => {
                         let path = match &entries[selected].kind {
                             ExplorerEntryKind::File { item, .. } => item.path.clone(),
                             ExplorerEntryKind::OpenFile { path, .. } => path.clone(),
@@ -606,7 +608,7 @@ impl SidebarExtension for ExplorerSidebar {
             if !entries.is_empty() {
                 let selected = self.selected.min(entries.len().saturating_sub(1));
                 match &entries[selected].kind {
-                    ExplorerEntryKind::File { item, .. } | ExplorerEntryKind::OpenFile { path: item_path, .. } => {
+                    ExplorerEntryKind::File { .. } | ExplorerEntryKind::OpenFile { .. } => {
                         let path = match &entries[selected].kind {
                             ExplorerEntryKind::File { item, .. } => item.path.clone(),
                             ExplorerEntryKind::OpenFile { path, .. } => path.clone(),
@@ -933,7 +935,7 @@ fn build_explorer_lines(
                 let symbol = if *is_active { "-" } else { "+" };
                 lines.push(format!("{marker}  {} (Press Enter to Toggle)", symbol));
             }
-            ExplorerEntryKind::OpenFile { path, name } => {
+            ExplorerEntryKind::OpenFile { path: _, name } => {
                 lines.push(format!("{marker}  {}", name));
             }
             ExplorerEntryKind::Directory { item, depth } => {
@@ -1101,7 +1103,7 @@ mod tests {
         let empty = BTreeSet::new();
         let sect = BTreeSet::from(["folders".to_string()]);
         assert_eq!(
-            explorer_selection_at_position(inner, &[PathBuf::from(".")], &[], MAX_EXPLORER_ITEMS, &empty, &sect, 0, 100, 100),
+            explorer_selection_at_position(inner, &[PathBuf::from(".")], &[], MAX_EXPLORER_ITEMS, &empty, &sect, false, false, 0, 100, 100),
             None
         );
     }
@@ -1113,7 +1115,7 @@ mod tests {
         let dir = create_temp_dir("explorer-empty");
         let expanded = BTreeSet::new();
         let section_expanded = BTreeSet::from(["folders".to_string()]);
-        let lines = build_explorer_lines(&[dir.clone()], &[], 10, 0, &expanded, &section_expanded);
+        let lines = build_explorer_lines(&[dir.clone()], &[], 10, 0, &expanded, &section_expanded, false, false);
         assert!(lines.len() >= 1);
         let _ = fs::remove_dir_all(&dir);
     }
@@ -1124,7 +1126,7 @@ mod tests {
         fs::write(dir.join("foo.txt"), "").expect("write file");
         let expanded = BTreeSet::from([dir.clone()]);
         let section_expanded = BTreeSet::from(["folders".to_string()]);
-        let lines = build_explorer_lines(&[dir.clone()], &[], 10, 0, &expanded, &section_expanded);
+        let lines = build_explorer_lines(&[dir.clone()], &[], 10, 0, &expanded, &section_expanded, false, false);
         // First line is section header, second is root, third is entry (if expanded)
         assert!(lines.iter().any(|l| l.contains("foo.txt")));
         let _ = fs::remove_dir_all(&dir);
@@ -1440,15 +1442,15 @@ mod tests {
         let dir = create_temp_dir("explorer-hk-create");
         let mut sidebar = make_sidebar(&dir);
         sidebar.create_mode = Some(ExplorerCreateMode::File);
-        let shortcuts = crate::config::ShortcutsConfig::default();
+        let config = crate::config::Config::default();
 
-        sidebar.handle_key(KeyCode::Char('a'), KeyModifiers::NONE, &shortcuts);
+        sidebar.handle_key(KeyCode::Char('a'), KeyModifiers::NONE, &config);
         assert_eq!(sidebar.create_name, "a");
 
-        sidebar.handle_key(KeyCode::Backspace, KeyModifiers::NONE, &shortcuts);
+        sidebar.handle_key(KeyCode::Backspace, KeyModifiers::NONE, &config);
         assert_eq!(sidebar.create_name, "");
 
-        sidebar.handle_key(KeyCode::Esc, KeyModifiers::NONE, &shortcuts);
+        sidebar.handle_key(KeyCode::Esc, KeyModifiers::NONE, &config);
         assert!(sidebar.create_mode.is_none());
         let _ = fs::remove_dir_all(&dir);
     }
@@ -1458,8 +1460,8 @@ mod tests {
         let dir = create_temp_dir("explorer-hk-slash");
         let mut sidebar = make_sidebar(&dir);
         sidebar.create_mode = Some(ExplorerCreateMode::File);
-        let shortcuts = crate::config::ShortcutsConfig::default();
-        sidebar.handle_key(KeyCode::Char('/'), KeyModifiers::NONE, &shortcuts);
+        let config = crate::config::Config::default();
+        sidebar.handle_key(KeyCode::Char('/'), KeyModifiers::NONE, &config);
         assert!(sidebar.create_name.is_empty());
         let _ = fs::remove_dir_all(&dir);
     }
