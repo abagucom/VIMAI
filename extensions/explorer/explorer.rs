@@ -1,11 +1,11 @@
 use std::{
     any::Any,
     collections::BTreeSet,
-    fs::{self, Metadata}, io,
+    fs, io,
     path::{Path, PathBuf},
 };
 #[cfg(unix)]
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+pub use std::os::unix::fs::PermissionsExt;
 
 use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::{layout::Rect, prelude::Position, text::Line};
@@ -29,7 +29,6 @@ struct ExplorerItem {
     is_dir: bool,
     name: String,
     path: PathBuf,
-    ls_details: String,
     modified: std::time::SystemTime,
 }
 
@@ -708,12 +707,10 @@ fn build_explorer_items(root: &Path, max_items: usize) -> Vec<ExplorerItem> {
                 let name = entry.file_name().to_string_lossy().to_string();
                 let path = entry.path();
                 let metadata = entry.metadata().ok()?;
-                let ls_details = format_ls_details(&metadata);
                 Some(ExplorerItem {
                     is_dir: metadata.is_dir(),
                     name,
                     path,
-                    ls_details,
                     modified: metadata.modified().unwrap_or(std::time::SystemTime::UNIX_EPOCH),
                 })
             })
@@ -746,7 +743,6 @@ fn build_explorer_entries(
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_else(|| root.display().to_string());
         let metadata = fs::metadata(root).ok();
-        let ls_details = metadata.as_ref().map(format_ls_details).unwrap_or_default();
         let modified = metadata.as_ref().and_then(|m| m.modified().ok()).unwrap_or(std::time::SystemTime::UNIX_EPOCH);
         entries.push(ExplorerEntry {
             kind: ExplorerEntryKind::Directory {
@@ -754,7 +750,6 @@ fn build_explorer_entries(
                     is_dir: true,
                     name,
                     path: root.clone(),
-                    ls_details,
                     modified,
                 },
                 depth: 0,
@@ -779,13 +774,13 @@ fn build_explorer_entries(
                     label: "FOLDERS (SPLIT)".to_string(),
                 },
             });
-            for root in roots {
+            if section_expanded.contains("folders_split") {
+                for root in roots {
                 let name = root
                     .file_name()
                     .map(|n| n.to_string_lossy().to_string())
                     .unwrap_or_else(|| root.display().to_string());
                 let metadata = fs::metadata(root).ok();
-                let ls_details = metadata.as_ref().map(format_ls_details).unwrap_or_default();
                 let modified = metadata.as_ref().and_then(|m| m.modified().ok()).unwrap_or(std::time::SystemTime::UNIX_EPOCH);
                 entries.push(ExplorerEntry {
                     kind: ExplorerEntryKind::Directory {
@@ -793,7 +788,6 @@ fn build_explorer_entries(
                             is_dir: true,
                             name,
                             path: root.clone(),
-                            ls_details,
                             modified,
                         },
                         depth: 0,
@@ -810,6 +804,7 @@ fn build_explorer_entries(
                 }
             }
         }
+    }
     }
 
     entries
@@ -871,7 +866,6 @@ fn build_explorer_lines(
 
     for (index, entry) in entries.iter().take(max_items).enumerate() {
         let marker = if index == selected { "> " } else { "  " };
-        let expand_marker_placeholder = "  ";
         match &entry.kind {
             ExplorerEntryKind::Section { id, label } => {
                 let expand_marker = if section_expanded.contains(id) {
@@ -892,11 +886,11 @@ fn build_explorer_lines(
                 } else {
                     "▶ "
                 };
-                lines.push(format!("{marker}{} {}{}{}/", item.ls_details, indent, expand_marker, item.name));
+                lines.push(format!("{marker}{indent}{expand_marker}{}/", item.name));
             }
             ExplorerEntryKind::File { item, depth } => {
                 let indent = "  ".repeat(*depth);
-                lines.push(format!("{marker}{} {}{}  {}", item.ls_details, indent, expand_marker_placeholder, item.name));
+                lines.push(format!("{marker}{indent}  {}", item.name));
             }
         }
     }
@@ -988,62 +982,6 @@ use crate::extensions::{is_plain_text_input, matches_key_combo, matches_shortcut
 
 fn is_valid_new_entry_char(character: char) -> bool {
     !character.is_control() && character != '/'
-}
-
-#[cfg(unix)]
-fn format_mode(mode: u32, is_dir: bool) -> String {
-    let mut s = String::with_capacity(10);
-    if is_dir {
-        s.push('d');
-    } else {
-        s.push('-');
-    }
-    let flags = [
-        (mode & 0o400 != 0, 'r'),
-        (mode & 0o200 != 0, 'w'),
-        (mode & 0o100 != 0, 'x'),
-        (mode & 0o040 != 0, 'r'),
-        (mode & 0o020 != 0, 'w'),
-        (mode & 0o010 != 0, 'x'),
-        (mode & 0o004 != 0, 'r'),
-        (mode & 0o002 != 0, 'w'),
-        (mode & 0o001 != 0, 'x'),
-    ];
-    for (is_set, c) in flags {
-        if is_set {
-            s.push(c);
-        } else {
-            s.push('-');
-        }
-    }
-    s
-}
-
-#[cfg(not(unix))]
-fn format_mode(_mode: u32, is_dir: bool) -> String {
-    if is_dir {
-        "d---------".to_string()
-    } else {
-        "----------".to_string()
-    }
-}
-
-#[cfg(unix)]
-fn format_ls_details(metadata: &Metadata) -> String {
-    let mode = metadata.permissions().mode();
-    let is_dir = metadata.is_dir();
-    let mode_str = format_mode(mode, is_dir);
-    let size = metadata.size();
-
-    format!(
-        "{} {:>8}",
-        mode_str, size
-    )
-}
-
-#[cfg(not(unix))]
-fn format_ls_details(_metadata: &Metadata) -> String {
-    "----------         0".to_string()
 }
 
 #[cfg(test)]
