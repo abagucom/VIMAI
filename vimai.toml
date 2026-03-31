@@ -29,8 +29,9 @@ nav_left = ["h", "left"]
 nav_right = ["l", "right"]
 tree_up = ["k", "up"]
 tree_down = ["j", "down"]
-tree_open = ["enter", "right"]
-tree_parent = ["esc", "left"]
+tree_open = ["enter"]
+tree_toggle = [" "]
+tree_parent = ["esc", "left", "backspace"]
 tree_create_dir_prefix = ["n"]
 tree_create_dir = ["d"]
 tree_create_file = ["f"]
@@ -62,3 +63,6 @@ default_path = "/home/aman/Desktop/test"
 
 [workspace]
 base_path = "/home/aman/Desktop"
+
+[explorer]
+show_second_explorer_toggle = true

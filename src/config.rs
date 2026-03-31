@@ -12,8 +12,15 @@ pub struct Config {
     pub aicoder: AicoderConfig,
     pub git: GitConfig,
     pub workspace: WorkspaceConfig,
+    pub explorer: ExplorerConfig,
     #[serde(default)]
     pub extensions: std::collections::HashMap<String, String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct ExplorerConfig {
+    pub show_second_explorer_toggle: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
@@ -129,6 +136,7 @@ pub struct ShortcutsConfig {
     pub tree_up: ShortcutBindings,
     pub tree_down: ShortcutBindings,
     pub tree_open: ShortcutBindings,
+    pub tree_toggle: ShortcutBindings,
     pub tree_parent: ShortcutBindings,
     pub tree_create_dir_prefix: ShortcutBindings,
     pub tree_create_dir: ShortcutBindings,
@@ -259,6 +267,7 @@ impl ShortcutsConfig {
         expand(&mut self.tree_up, &base);
         expand(&mut self.tree_down, &base);
         expand(&mut self.tree_open, &base);
+        expand(&mut self.tree_toggle, &base);
         expand(&mut self.tree_parent, &base);
         expand(&mut self.tree_create_dir_prefix, &base);
         expand(&mut self.tree_create_dir, &base);

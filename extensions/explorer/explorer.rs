@@ -35,6 +35,7 @@ enum ExplorerEntryKind {
     OpenFile { path: PathBuf, name: String },
     Directory { item: ExplorerItem, depth: usize },
     File { item: ExplorerItem, depth: usize },
+    ToggleAdd { is_active: bool },
 }
 
 #[derive(Clone)]
@@ -69,6 +70,8 @@ pub struct ExplorerSidebar {
     pub(crate) new_prefix_pending: bool,
     pub(crate) create_mode: Option<ExplorerCreateMode>,
     pub(crate) create_name: String,
+    pub(crate) second_explorer_visible: bool,
+    pub(crate) show_toggle_button: bool,
 }
 
 pub(crate) fn create_extension(
@@ -109,6 +112,8 @@ impl ExplorerSidebar {
             new_prefix_pending: false,
             create_mode: None,
             create_name: String::new(),
+            second_explorer_visible: false,
+            show_toggle_button: _config.explorer.show_second_explorer_toggle,
         };
 
         if let Some(value) = persisted {
@@ -151,6 +156,8 @@ impl ExplorerSidebar {
             MAX_EXPLORER_ITEMS,
             &self.expanded,
             &self.section_expanded,
+            self.show_toggle_button,
+            self.second_explorer_visible,
         );
         if entries.is_empty() {
             return self.roots.first().cloned().ok_or_else(|| io::Error::from(io::ErrorKind::NotFound));
@@ -214,6 +221,8 @@ impl ExplorerSidebar {
             MAX_EXPLORER_ITEMS,
             &self.expanded,
             &self.section_expanded,
+            self.show_toggle_button,
+            self.second_explorer_visible,
         );
         if let Some(index) = entries.iter().position(|entry| match &entry.kind {
             ExplorerEntryKind::Directory { item, .. } | ExplorerEntryKind::File { item, .. } => item.path == path,
@@ -231,6 +240,8 @@ impl ExplorerSidebar {
             MAX_EXPLORER_ITEMS,
             &self.expanded,
             &self.section_expanded,
+            self.show_toggle_button,
+            self.second_explorer_visible,
         );
         if entries.is_empty() {
             self.selected = 0;
@@ -247,6 +258,8 @@ impl ExplorerSidebar {
             MAX_EXPLORER_ITEMS,
             &self.expanded,
             &self.section_expanded,
+            self.show_toggle_button,
+            self.second_explorer_visible,
         );
         if entries.is_empty() {
             return Vec::new();
@@ -312,10 +325,12 @@ impl ExplorerSidebar {
                 ]
             }
             ExplorerEntryKind::Directory { item, .. } => {
-                if self.expanded.contains(&item.path) {
-                    self.expanded.remove(&item.path);
-                } else {
-                    self.expanded.insert(item.path.clone());
+                if !self.roots.contains(&item.path) {
+                    self.roots.push(item.path.clone());
+                    return vec![
+                        SidebarCommand::SetWorkspaceRoots(self.roots.clone()),
+                        SidebarCommand::ClearStatus,
+                    ];
                 }
                 vec![SidebarCommand::ClearStatus]
             }
@@ -329,7 +344,33 @@ impl ExplorerSidebar {
                     SidebarCommand::FocusTarget,
                 ]
             }
+            ExplorerEntryKind::ToggleAdd { .. } => {
+                self.second_explorer_visible = !self.second_explorer_visible;
+                vec![SidebarCommand::ClearStatus]
+            }
         }
+    }
+
+    fn toggle_directory(&mut self) -> Vec<SidebarCommand> {
+        let entries = build_explorer_entries(
+            &self.roots,
+            &self.open_files,
+            MAX_EXPLORER_ITEMS,
+            &self.expanded,
+            &self.section_expanded,
+            self.show_toggle_button,
+            self.second_explorer_visible,
+        );
+        if entries.is_empty() { return Vec::new(); }
+        let selected = self.selected.min(entries.len().saturating_sub(1));
+        if let ExplorerEntryKind::Directory { item, .. } = &entries[selected].kind {
+            if self.expanded.contains(&item.path) {
+                self.expanded.remove(&item.path);
+            } else {
+                self.expanded.insert(item.path.clone());
+            }
+        }
+        vec![SidebarCommand::ClearStatus]
     }
 
     fn retain_expanded_in_root(&mut self) {
@@ -358,6 +399,8 @@ impl SidebarExtension for ExplorerSidebar {
             self.selected,
             &self.expanded,
             &self.section_expanded,
+            self.show_toggle_button,
+            self.second_explorer_visible,
         )
         .into_iter()
         .map(Line::from)
@@ -466,6 +509,9 @@ impl SidebarExtension for ExplorerSidebar {
             return self.cancel_create();
         }
 
+        if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_toggle) {
+            return self.toggle_directory();
+        }
         if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_create_dir_prefix) {
             self.new_prefix_pending = true;
             return vec![SidebarCommand::ClearStatus, SidebarCommand::ClearError];
@@ -479,6 +525,8 @@ impl SidebarExtension for ExplorerSidebar {
                 MAX_EXPLORER_ITEMS,
                 &self.expanded,
                 &self.section_expanded,
+                self.show_toggle_button,
+                self.second_explorer_visible,
             );
             if !entries.is_empty() {
                 let selected = self.selected.min(entries.len().saturating_sub(1));
@@ -508,6 +556,8 @@ impl SidebarExtension for ExplorerSidebar {
                 MAX_EXPLORER_ITEMS,
                 &self.expanded,
                 &self.section_expanded,
+                self.show_toggle_button,
+                self.second_explorer_visible,
             );
             if !entries.is_empty() {
                 let selected = self.selected.min(entries.len().saturating_sub(1));
@@ -545,6 +595,8 @@ impl SidebarExtension for ExplorerSidebar {
             MAX_EXPLORER_ITEMS,
             &self.expanded,
             &self.section_expanded,
+            self.show_toggle_button,
+            self.second_explorer_visible,
             self.scroll,
             column,
             row,
@@ -670,6 +722,8 @@ fn build_explorer_entries(
     max_items: usize,
     expanded: &BTreeSet<PathBuf>,
     section_expanded: &BTreeSet<String>,
+    show_toggle_button: bool,
+    second_explorer_visible: bool,
 ) -> Vec<ExplorerEntry> {
     let mut entries = Vec::new();
 
@@ -719,6 +773,48 @@ fn build_explorer_entries(
         }
     }
 
+    if show_toggle_button && roots.len() > 1 {
+        entries.push(ExplorerEntry {
+            kind: ExplorerEntryKind::ToggleAdd {
+                is_active: second_explorer_visible,
+            },
+        });
+
+        if second_explorer_visible {
+            entries.push(ExplorerEntry {
+                kind: ExplorerEntryKind::Section {
+                    id: "folders_split".to_string(),
+                    label: "FOLDERS (SPLIT)".to_string(),
+                },
+            });
+            for root in roots {
+                let name = root
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_else(|| root.display().to_string());
+                entries.push(ExplorerEntry {
+                    kind: ExplorerEntryKind::Directory {
+                        item: ExplorerItem {
+                            is_dir: true,
+                            name,
+                            path: root.clone(),
+                        },
+                        depth: 0,
+                    },
+                });
+                if expanded.contains(root) {
+                    append_explorer_entries(
+                        root,
+                        1,
+                        max_items.saturating_add(1),
+                        expanded,
+                        &mut entries,
+                    );
+                }
+            }
+        }
+    }
+
     entries
 }
 
@@ -764,9 +860,19 @@ fn build_explorer_lines(
     selected: usize,
     expanded: &BTreeSet<PathBuf>,
     section_expanded: &BTreeSet<String>,
+    show_toggle_button: bool,
+    second_explorer_visible: bool,
 ) -> Vec<String> {
     let mut lines = Vec::new();
-    let entries = build_explorer_entries(roots, open_files, max_items, expanded, section_expanded);
+    let entries = build_explorer_entries(
+        roots,
+        open_files,
+        max_items,
+        expanded,
+        section_expanded,
+        show_toggle_button,
+        second_explorer_visible,
+    );
 
     for (index, entry) in entries.iter().take(max_items).enumerate() {
         let marker = if index == selected { "> " } else { "  " };
@@ -778,6 +884,10 @@ fn build_explorer_lines(
                     "▶ "
                 };
                 lines.push(format!("{marker}{expand_marker}{label}"));
+            }
+            ExplorerEntryKind::ToggleAdd { is_active } => {
+                let symbol = if *is_active { "-" } else { "+" };
+                lines.push(format!("{marker}  {} (Press Enter to Toggle)", symbol));
             }
             ExplorerEntryKind::OpenFile { path, name } => {
                 lines.push(format!("{marker}  {}", name));
@@ -810,6 +920,8 @@ fn explorer_selection_at_position(
     max_items: usize,
     expanded: &BTreeSet<PathBuf>,
     section_expanded: &BTreeSet<String>,
+    show_toggle_button: bool,
+    second_explorer_visible: bool,
     scroll: usize,
     column: u16,
     row: u16,
@@ -821,7 +933,15 @@ fn explorer_selection_at_position(
     let visual_line_index = row.saturating_sub(inner.y) as usize;
     let line_index = visual_line_index + scroll;
 
-    let entries = build_explorer_entries(roots, open_files, max_items, expanded, section_expanded);
+    let entries = build_explorer_entries(
+        roots,
+        open_files,
+        max_items,
+        expanded,
+        section_expanded,
+        show_toggle_button,
+        second_explorer_visible,
+    );
     if entries.is_empty() {
         return None;
     }
