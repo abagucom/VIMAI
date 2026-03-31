@@ -30,6 +30,10 @@ nav_right = ["l", "right"]
 
 [explorer]
 show_second_explorer_toggle = true
+ls_cmd = "ls -a -tr -F --color=never"
+mkdir_cmd = "mkdir -p"
+touch_cmd = "touch"
+realpath_cmd = "realpath"
 
 [explorer.shortcuts]
 tree_up = ["k", "up"]
