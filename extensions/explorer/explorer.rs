@@ -1,9 +1,11 @@
 use std::{
     any::Any,
     collections::BTreeSet,
-    fs, io,
+    io,
     path::{Path, PathBuf},
+    process::Command,
 };
+
 #[cfg(unix)]
 pub use std::os::unix::fs::PermissionsExt;
 
@@ -147,9 +149,14 @@ impl ExplorerSidebar {
         let mut section_expanded = BTreeSet::new();
         section_expanded.insert("folders".to_string());
 
+        let output = Command::new("realpath")
+            .arg(cwd)
+            .output()
+            .ok();
+        let abs_root = output.map(|o| PathBuf::from(String::from_utf8_lossy(&o.stdout).trim()));
         let mut sidebar = Self {
             config,
-            roots: vec![cwd.to_path_buf()],
+            roots: vec![abs_root.unwrap_or_else(|| cwd.to_path_buf())],
             selected: 0,
             scroll: 0,
             expanded: BTreeSet::new(),
@@ -225,8 +232,8 @@ impl ExplorerSidebar {
         };
 
         match create_explorer_entry(&target_directory, mode, &self.create_name) {
-            Ok(path) => {
-                self.reveal_path(&path);
+            Ok(_) => {
+                self.reveal_path(&target_directory.join(&self.create_name));
                 self.create_mode = None;
                 self.create_name.clear();
                 self.new_prefix_pending = false;
@@ -237,33 +244,35 @@ impl ExplorerSidebar {
     }
 
     fn reveal_path(&mut self, path: &Path) {
-        let Some(root) = self.roots.iter().find(|r| path.starts_with(r)) else {
-            return;
-        };
+        if let Ok(output) = Command::new("realpath").arg(path).output() {
+            let abs_path = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
+            
+            if let Some(target_root) = self.roots.iter().find(|root| abs_path.starts_with(root)) {
+                let mut current = abs_path.parent();
+                while let Some(parent) = current {
+                    if parent == target_root || !parent.starts_with(target_root) {
+                        break;
+                    }
+                    self.expanded.insert(parent.to_path_buf());
+                    current = parent.parent();
+                }
 
-        let mut current = path.parent();
-        while let Some(parent) = current {
-            if parent == root || !parent.starts_with(root) {
-                break;
+                self.section_expanded.insert("folders".to_string());
+                let entries = build_explorer_entries(
+                    &self.roots,
+                    MAX_EXPLORER_ITEMS,
+                    &self.expanded,
+                    &self.section_expanded,
+                    self.config.show_second_explorer_toggle,
+                    self.second_explorer_visible,
+                );
+                if let Some(index) = entries.iter().position(|entry| match &entry.kind {
+                    ExplorerEntryKind::Directory { item, .. } | ExplorerEntryKind::File { item, .. } => item.path == abs_path,
+                    _ => false,
+                }) {
+                    self.selected = index;
+                }
             }
-            self.expanded.insert(parent.to_path_buf());
-            current = parent.parent();
-        }
-
-        self.section_expanded.insert("folders".to_string());
-        let entries = build_explorer_entries(
-            &self.roots,
-            MAX_EXPLORER_ITEMS,
-            &self.expanded,
-            &self.section_expanded,
-            self.config.show_second_explorer_toggle,
-            self.second_explorer_visible,
-        );
-        if let Some(index) = entries.iter().position(|entry| match &entry.kind {
-            ExplorerEntryKind::Directory { item, .. } | ExplorerEntryKind::File { item, .. } => item.path == path,
-            _ => false,
-        }) {
-            self.selected = index;
         }
     }
 
@@ -699,32 +708,45 @@ impl SidebarExtension for ExplorerSidebar {
 }
 
 fn build_explorer_items(root: &Path, max_items: usize) -> Vec<ExplorerItem> {
-    let mut items = Vec::new();
-    if let Ok(entries) = fs::read_dir(root) {
-        items = entries
-            .filter_map(|e| {
-                let entry = e.ok()?;
-                let name = entry.file_name().to_string_lossy().to_string();
-                let path = entry.path();
-                let metadata = entry.metadata().ok()?;
+    // using 'ls -a -tr -F --color=never' to get all files, chronologically sorted, with indicators
+    let output = Command::new("ls")
+        .arg("-a")
+        .arg("-tr")
+        .arg("-F")
+        .arg("--color=never")
+        .arg(root)
+        .output();
+
+    if let Ok(output) = output {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        stdout
+            .lines()
+            .filter_map(|line| {
+                if line == "./" || line == "../" || line == "." || line == ".." {
+                    return None;
+                }
+                let is_dir = line.ends_with("/");
+                // Indicators: * for exe, @ for link, | for FIFO, = for socket, % for whiteout
+                let cleaned_name = if is_dir {
+                    &line[..line.len() - 1]
+                } else if line.ends_with("*") || line.ends_with("@") || line.ends_with("|") || line.ends_with("=") || line.ends_with("%") {
+                    &line[..line.len() - 1]
+                } else {
+                    line
+                };
+                
                 Some(ExplorerItem {
-                    is_dir: metadata.is_dir(),
-                    name,
-                    path,
-                    modified: metadata.modified().unwrap_or(std::time::SystemTime::UNIX_EPOCH),
+                    is_dir,
+                    name: cleaned_name.to_string(),
+                    path: root.join(cleaned_name),
+                    modified: std::time::SystemTime::UNIX_EPOCH,
                 })
             })
-        .collect::<Vec<ExplorerItem>>();
+            .take(max_items)
+            .collect()
+    } else {
+        Vec::new()
     }
-    // Sort by time (oldest first for 'latr')
-    items.sort_by(|a, b| a.modified.cmp(&b.modified));
-    if let Some(first) = items.first() {
-        if first.name == "." || first.name == ".." {
-             // maybe keep . and .. at top if they exist, but ls -at sorts them by time too.
-        }
-    }
-    items.truncate(max_items);
-    items
 }
 
 fn build_explorer_entries(
@@ -742,8 +764,7 @@ fn build_explorer_entries(
         let name = root.file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_else(|| root.display().to_string());
-        let metadata = fs::metadata(root).ok();
-        let modified = metadata.as_ref().and_then(|m| m.modified().ok()).unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+        let modified = std::time::SystemTime::UNIX_EPOCH;
         entries.push(ExplorerEntry {
             kind: ExplorerEntryKind::Directory {
                 item: ExplorerItem {
@@ -780,8 +801,7 @@ fn build_explorer_entries(
                     .file_name()
                     .map(|n| n.to_string_lossy().to_string())
                     .unwrap_or_else(|| root.display().to_string());
-                let metadata = fs::metadata(root).ok();
-                let modified = metadata.as_ref().and_then(|m| m.modified().ok()).unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+                let modified = std::time::SystemTime::UNIX_EPOCH;
                 entries.push(ExplorerEntry {
                     kind: ExplorerEntryKind::Directory {
                         item: ExplorerItem {
@@ -959,26 +979,33 @@ fn explorer_create_mode_label(mode: ExplorerCreateMode) -> &'static str {
     }
 }
 
-fn create_explorer_entry(root: &Path, mode: ExplorerCreateMode, name: &str) -> io::Result<PathBuf> {
-    let trimmed = name.trim();
-    if trimmed.is_empty() || trimmed.contains('/') {
-        return Err(io::Error::from(io::ErrorKind::InvalidInput));
+fn create_explorer_entry(cwd: &Path, mode: ExplorerCreateMode, name: &str) -> io::Result<()> {
+    if !is_valid_new_entry_name(name) {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "Invalid name"));
     }
-
-    let path = root.join(trimmed);
-    match mode {
-        ExplorerCreateMode::Directory => fs::create_dir(&path)?,
-        ExplorerCreateMode::File => {
-            let _ = fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&path)?;
+    let path = cwd.join(name);
+    let status = match mode {
+        ExplorerCreateMode::Directory => {
+            Command::new("mkdir").arg("-p").arg(path).status()?
         }
+        ExplorerCreateMode::File => {
+            Command::new("touch").arg(path).status()?
+        }
+    };
+    
+    if status.success() {
+        Ok(())
+    } else {
+        Err(io::Error::new(io::ErrorKind::Other, "Command failed"))
     }
-    Ok(path)
 }
 
 use crate::extensions::{is_plain_text_input, matches_key_combo, matches_shortcut_bindings};
+
+fn is_valid_new_entry_name(name: &str) -> bool {
+    let trimmed = name.trim();
+    !trimmed.is_empty() && !trimmed.contains('/') && trimmed.chars().all(is_valid_new_entry_char)
+}
 
 fn is_valid_new_entry_char(character: char) -> bool {
     !character.is_control() && character != '/'
