@@ -1,9 +1,9 @@
 [commands]
-pane1_left = "tree"
+pane1_left = "git"
 pane2_right_top = "nvim -p"
 pane3_right_bottom = ""
-sidebar_default = "aicoder"
-output_default = "aicoder"
+sidebar_default = "git"
+output_default = "git"
 
 [shortcuts]
 base_shortcut = "alt+shift"

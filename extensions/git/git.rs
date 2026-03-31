@@ -36,11 +36,13 @@ const GIT_STAGE_ALL_LABEL: &str = "stage all";
 const GIT_UNSTAGE_ALL_LABEL: &str = "unstage all";
 const GIT_COMMIT_LABEL: &str = "commit";
 const GIT_NEW_BRANCH_LABEL: &str = "new branch";
+const GIT_SEARCH_BRANCHES_LABEL: &str = "search branches";
 const GIT_CLONE_LABEL: &str = "clone";
 const GIT_CLONE_RECURSIVE_LABEL: &str = "clone --recursive";
 const GIT_COMMIT_PROMPT_PREFIX: &str = "commit message: ";
 const GIT_CLONE_PROMPT_PREFIX: &str = "clone target: ";
 const GIT_BRANCH_PROMPT_PREFIX: &str = "new branch: ";
+const GIT_SEARCH_BRANCHES_PROMPT_PREFIX: &str = "search branches: ";
 const GIT_PROMPT_HINT: &str = "_";
 const GIT_BRANCH_PREFIX: &str = "branch: ";
 const GIT_REPO_PREFIX: &str = "repo: ";
@@ -109,6 +111,7 @@ enum GitAction {
     UnstageAll,
     Commit,
     NewBranch,
+    SearchBranches,
     Clone,
     CloneRecursive,
 }
@@ -125,6 +128,7 @@ enum GitSelectableItem {
 enum GitPromptKind {
     CommitMessage,
     BranchName,
+    SearchBranches,
     Clone { recursive: bool },
 }
 
@@ -264,6 +268,13 @@ impl GitSidebar {
                 });
                 vec![SidebarCommand::ClearError, SidebarCommand::ClearStatus]
             }
+            GitAction::SearchBranches => {
+                self.prompt = Some(GitPromptState {
+                    kind: GitPromptKind::SearchBranches,
+                    value: String::new(),
+                });
+                vec![SidebarCommand::ClearError, SidebarCommand::ClearStatus]
+            }
             GitAction::Clone => self.start_clone_prompt(false),
             GitAction::CloneRecursive => self.start_clone_prompt(true),
         }
@@ -290,6 +301,7 @@ impl GitSidebar {
         match prompt.kind {
             GitPromptKind::CommitMessage => self.commit_changes(&prompt.value),
             GitPromptKind::BranchName => self.create_branch(&prompt.value),
+            GitPromptKind::SearchBranches => self.activate_selected_item(),
             GitPromptKind::Clone { recursive } => self.clone_repository(&prompt.value, recursive),
         }
     }
@@ -560,18 +572,31 @@ impl GitSidebar {
             if repo.branches.is_empty() {
                 view.push_text(GIT_EMPTY_BRANCHES);
             } else {
-                for branch in &repo.branches {
-                    let index = view.items.len();
-                    let label = if branch == &repo.branch {
-                        format!("* {branch}")
-                    } else {
-                        branch.clone()
-                    };
-                    view.push_selectable(
-                        GitSelectableItem::Branch(branch.clone()),
-                        label,
-                        self.selected == index,
-                    );
+                let search_query = self.prompt.as_ref()
+                    .filter(|p| p.kind == GitPromptKind::SearchBranches)
+                    .map(|p| p.value.to_lowercase());
+
+                let mut branches_to_show = repo.branches.iter().collect::<Vec<_>>();
+                if let Some(query) = &search_query {
+                    branches_to_show.retain(|branch| branch.to_lowercase().contains(query));
+                }
+
+                if branches_to_show.is_empty() {
+                    view.push_text("  No matching branches");
+                } else {
+                    for branch in branches_to_show {
+                        let index = view.items.len();
+                        let label = if branch == &repo.branch {
+                            format!("* {branch}")
+                        } else {
+                            branch.clone()
+                        };
+                        view.push_selectable(
+                            GitSelectableItem::Branch(branch.clone()),
+                            label,
+                            self.selected == index,
+                        );
+                    }
                 }
             }
             view.push_text(GIT_STAGED_HEADER);
@@ -691,6 +716,7 @@ impl SidebarExtension for GitSidebar {
             "Git: Right or o opens the selected changed file".to_string(),
             "Git: d toggles a diff preview for the selected changed file".to_string(),
             "Git: Enter on a branch switches to it; new branch opens an inline prompt".to_string(),
+            "Git: search branches filters the list and allows selecting a branch".to_string(),
             "Git: clone prompt accepts '<repo-url> [directory]'".to_string(),
         ]
     }
@@ -702,23 +728,33 @@ impl SidebarExtension for GitSidebar {
         _shortcuts: &ShortcutsConfig,
     ) -> Vec<SidebarCommand> {
         crate::extensions::extension_log(GIT_SIDEBAR_EXTENSION_ID, &format!("handle_key: {:?} {:?}", code, modifiers));
-        if self.prompt.is_some() {
-            return match code {
-                KeyCode::Esc => self.cancel_prompt(),
-                KeyCode::Enter => self.submit_prompt(),
+        if let Some(prompt) = &mut self.prompt {
+            match code {
+                KeyCode::Esc => return self.cancel_prompt(),
+                KeyCode::Enter => return self.submit_prompt(),
+                KeyCode::Up if prompt.kind == GitPromptKind::SearchBranches => {
+                    self.move_selection(-1);
+                    return Vec::new();
+                }
+                KeyCode::Down if prompt.kind == GitPromptKind::SearchBranches => {
+                    self.move_selection(1);
+                    return Vec::new();
+                }
                 KeyCode::Backspace => {
-                    if let Some(prompt) = &mut self.prompt {
-                        prompt.value.pop();
+                    prompt.value.pop();
+                    if prompt.kind == GitPromptKind::SearchBranches {
+                        self.clamp_selection();
                     }
-                    Vec::new()
+                    return Vec::new();
                 }
                 KeyCode::Char(value) if is_plain_text_input(modifiers) && !value.is_control() => {
-                    if let Some(prompt) = &mut self.prompt {
-                        prompt.value.push(value);
+                    prompt.value.push(value);
+                    if prompt.kind == GitPromptKind::SearchBranches {
+                        self.clamp_selection();
                     }
-                    Vec::new()
+                    return Vec::new();
                 }
-                _ => Vec::new(),
+                _ => return Vec::new(),
             };
         }
 
@@ -813,7 +849,7 @@ impl GitView {
     }
 }
 
-fn repo_actions() -> [GitAction; 8] {
+fn repo_actions() -> [GitAction; 9] {
     [
         GitAction::Refresh,
         GitAction::Fetch,
@@ -823,6 +859,7 @@ fn repo_actions() -> [GitAction; 8] {
         GitAction::UnstageAll,
         GitAction::Commit,
         GitAction::NewBranch,
+        GitAction::SearchBranches,
     ]
 }
 
@@ -844,6 +881,7 @@ fn action_label(action: GitAction) -> &'static str {
         GitAction::UnstageAll => GIT_UNSTAGE_ALL_LABEL,
         GitAction::Commit => GIT_COMMIT_LABEL,
         GitAction::NewBranch => GIT_NEW_BRANCH_LABEL,
+        GitAction::SearchBranches => GIT_SEARCH_BRANCHES_LABEL,
         GitAction::Clone => GIT_CLONE_LABEL,
         GitAction::CloneRecursive => GIT_CLONE_RECURSIVE_LABEL,
     }
@@ -853,6 +891,7 @@ fn prompt_prefix(kind: &GitPromptKind) -> &'static str {
     match kind {
         GitPromptKind::CommitMessage => GIT_COMMIT_PROMPT_PREFIX,
         GitPromptKind::BranchName => GIT_BRANCH_PROMPT_PREFIX,
+        GitPromptKind::SearchBranches => GIT_SEARCH_BRANCHES_PROMPT_PREFIX,
         GitPromptKind::Clone { .. } => GIT_CLONE_PROMPT_PREFIX,
     }
 }
@@ -907,7 +946,7 @@ fn load_git_repository_state(cwd: &Path) -> io::Result<Option<GitRepositoryState
         &repo_root,
         [GIT_STATUS_ARG, GIT_PORCELAIN_ARG, GIT_BRANCH_STATUS_ARG],
     )?;
-    let branches_output = run_git_capture(&repo_root, [GIT_BRANCH_ARG, GIT_BRANCHES_FORMAT_ARG])?;
+    let branches_output = run_git_capture(&repo_root, [GIT_BRANCH_ARG, GIT_ALL_ARG, GIT_BRANCHES_FORMAT_ARG])?;
     Ok(Some(parse_git_status(
         &repo_root,
         &status_output,
@@ -1269,6 +1308,7 @@ mod tests {
         assert_eq!(action_label(GitAction::UnstageAll), GIT_UNSTAGE_ALL_LABEL);
         assert_eq!(action_label(GitAction::Commit), GIT_COMMIT_LABEL);
         assert_eq!(action_label(GitAction::NewBranch), GIT_NEW_BRANCH_LABEL);
+        assert_eq!(action_label(GitAction::SearchBranches), GIT_SEARCH_BRANCHES_LABEL);
         assert_eq!(action_label(GitAction::Clone), GIT_CLONE_LABEL);
         assert_eq!(action_label(GitAction::CloneRecursive), GIT_CLONE_RECURSIVE_LABEL);
     }
