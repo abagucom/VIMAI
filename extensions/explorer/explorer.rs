@@ -4,6 +4,8 @@ use std::{
     fs, io,
     path::{Path, PathBuf},
 };
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 
 use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::{layout::Rect, prelude::Position, text::Line};
@@ -27,6 +29,7 @@ struct ExplorerItem {
     is_dir: bool,
     name: String,
     path: PathBuf,
+    permissions: String,
 }
 
 #[derive(Clone)]
@@ -705,10 +708,17 @@ fn build_explorer_items(root: &Path, max_items: usize) -> Vec<ExplorerItem> {
             let path = entry.path();
             let file_type = entry.file_type().ok()?;
             let name = entry.file_name().to_string_lossy().to_string();
+            let metadata = entry.metadata().ok()?;
+            #[cfg(unix)]
+            let mode = metadata.permissions().mode();
+            #[cfg(not(unix))]
+            let mode = 0;
+            let permissions = format_mode(mode);
             Some(ExplorerItem {
-                is_dir: file_type.is_dir(),
+                is_dir: metadata.is_dir(),
                 name,
                 path,
+                permissions,
             })
         })
         .collect::<Vec<ExplorerItem>>();
@@ -736,12 +746,19 @@ fn build_explorer_entries(
         let name = root.file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_else(|| root.display().to_string());
+        let metadata = fs::metadata(root).ok();
+        #[cfg(unix)]
+        let mode = metadata.as_ref().map(|m| m.permissions().mode()).unwrap_or(0);
+        #[cfg(not(unix))]
+        let mode = 0;
+        let permissions = format_mode(mode);
         entries.push(ExplorerEntry {
             kind: ExplorerEntryKind::Directory {
                 item: ExplorerItem {
                     is_dir: true,
                     name,
                     path: root.clone(),
+                    permissions,
                 },
                 depth: 0,
             },
@@ -770,12 +787,19 @@ fn build_explorer_entries(
                     .file_name()
                     .map(|n| n.to_string_lossy().to_string())
                     .unwrap_or_else(|| root.display().to_string());
+                let metadata = fs::metadata(root).ok();
+                #[cfg(unix)]
+                let mode = metadata.as_ref().map(|m| m.permissions().mode()).unwrap_or(0);
+                #[cfg(not(unix))]
+                let mode = 0;
+                let permissions = format_mode(mode);
                 entries.push(ExplorerEntry {
                     kind: ExplorerEntryKind::Directory {
                         item: ExplorerItem {
                             is_dir: true,
                             name,
                             path: root.clone(),
+                            permissions,
                         },
                         depth: 0,
                     },
@@ -872,11 +896,11 @@ fn build_explorer_lines(
                 } else {
                     "▶ "
                 };
-                lines.push(format!("{marker}{indent}{expand_marker}{}/", item.name));
+                lines.push(format!("{marker}{indent}{expand_marker}{}  [{}]/", item.name, item.permissions));
             }
             ExplorerEntryKind::File { item, depth } => {
                 let indent = "  ".repeat(*depth);
-                lines.push(format!("{marker}{indent}  {}", item.name));
+                lines.push(format!("{marker}{indent}  {}  [{}]", item.name, item.permissions));
             }
         }
     }
@@ -970,6 +994,31 @@ fn is_valid_new_entry_char(character: char) -> bool {
     !character.is_control() && character != '/'
 }
 
+#[cfg(unix)]
+fn format_mode(mode: u32) -> String {
+    let mut s = String::with_capacity(9);
+    let flags = [
+        (mode & 0o400 != 0, 'r'),
+        (mode & 0o200 != 0, 'w'),
+        (mode & 0o100 != 0, 'x'),
+        (mode & 0o040 != 0, 'r'),
+        (mode & 0o020 != 0, 'w'),
+        (mode & 0o010 != 0, 'x'),
+        (mode & 0o004 != 0, 'r'),
+        (mode & 0o002 != 0, 'w'),
+        (mode & 0o001 != 0, 'x'),
+    ];
+    for (is_set, c) in flags {
+        if is_set { s.push(c); } else { s.push('-'); }
+    }
+    s
+}
+
+#[cfg(not(unix))]
+fn format_mode(_mode: u32) -> String {
+    "---------".to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1028,7 +1077,7 @@ mod tests {
         let empty = BTreeSet::new();
         let sect = BTreeSet::from(["folders".to_string()]);
         assert_eq!(
-            explorer_selection_at_position(inner, &[PathBuf::from(".")], &[], MAX_EXPLORER_ITEMS, &empty, &sect, false, false, 0, 100, 100),
+            explorer_selection_at_position(inner, &[PathBuf::from(".")], MAX_EXPLORER_ITEMS, &empty, &sect, false, false, 0, 100, 100),
             None
         );
     }
