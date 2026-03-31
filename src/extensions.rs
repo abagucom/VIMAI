@@ -48,6 +48,7 @@ pub enum SidebarEffect {
     },
     SetStatus(Option<String>),
     SetError(Option<String>),
+    FocusTarget,
 }
 
 #[derive(Debug)]
@@ -61,6 +62,7 @@ pub enum SidebarCommand {
     ClearStatus,
     SetError(String),
     ClearError,
+    FocusTarget,
 }
 
 pub trait SidebarExtension {
@@ -545,6 +547,7 @@ impl SidebarHost {
                     effects.push(SidebarEffect::SetError(Some(message)));
                 }
                 SidebarCommand::ClearError => effects.push(SidebarEffect::SetError(None)),
+                SidebarCommand::FocusTarget => effects.push(SidebarEffect::FocusTarget),
             }
         }
 
@@ -576,6 +579,7 @@ fn sidebar_effect_to_command(effect: SidebarEffect) -> SidebarCommand {
             Some(message) => SidebarCommand::SetError(message),
             None => SidebarCommand::ClearError,
         },
+        SidebarEffect::FocusTarget => SidebarCommand::FocusTarget,
     }
 }
 

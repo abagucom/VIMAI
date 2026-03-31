@@ -227,6 +227,7 @@ impl ExplorerSidebar {
                 line_number: None,
             },
             SidebarCommand::ClearStatus,
+            SidebarCommand::FocusTarget,
         ]
     }
 

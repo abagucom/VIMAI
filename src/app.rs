@@ -603,6 +603,9 @@ impl App {
                         effects.push(crate::extensions::SidebarEffect::SetError(None));
                     }
                     crate::extensions::SidebarCommand::ActivateView(id) => { activate_views.push(id); }
+                    crate::extensions::SidebarCommand::FocusTarget => {
+                        effects.push(crate::extensions::SidebarEffect::FocusTarget);
+                    }
                 }
             }
             if !effects.is_empty() {
@@ -881,6 +884,9 @@ impl App {
                                         effects.push(crate::extensions::SidebarEffect::SetError(None));
                                     }
                                     crate::extensions::SidebarCommand::ActivateView(id) => { activate_views.push(id); }
+                                    crate::extensions::SidebarCommand::FocusTarget => {
+                                        effects.push(crate::extensions::SidebarEffect::FocusTarget);
+                                    }
                                 }
                             }
                             if !effects.is_empty() {
@@ -1131,6 +1137,10 @@ impl App {
                     Some(message) => self.set_pane_error(SIDEBAR_PANE_ID, message),
                     None => self.clear_pane_error(),
                 },
+                crate::extensions::SidebarEffect::FocusTarget => {
+                    self.state.focused = EXPLORER_OPEN_TARGET_PANE_ID;
+                    crate::layout::activate_tab(&mut self.layout, self.state.focused);
+                }
             }
         }
     }
