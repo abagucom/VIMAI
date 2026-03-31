@@ -3,6 +3,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
+use walkdir::WalkDir;
 
 use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::{
@@ -43,12 +44,17 @@ impl WorkspaceExtension {
 
     fn refresh_directories(&mut self) {
         let mut dirs = Vec::new();
-        if let Ok(entries) = fs::read_dir(&self.base_path) {
-            for entry in entries.filter_map(Result::ok) {
-                if let Ok(file_type) = entry.file_type() {
-                    if file_type.is_dir() {
-                        dirs.push(entry.path());
-                    }
+        // Recursively find directories up to 4 levels deep
+        for entry in WalkDir::new(&self.base_path)
+            .max_depth(4)
+            .into_iter()
+            .filter_map(|e| e.ok())
+        {
+            if entry.file_type().is_dir() {
+                let path = entry.path();
+                // Skip base path itself and hidden directories
+                if path != self.base_path && !path.file_name().and_then(|n| n.to_str()).map(|s| s.starts_with('.')).unwrap_or(false) {
+                    dirs.push(path.to_path_buf());
                 }
             }
         }
@@ -91,25 +97,37 @@ impl SidebarExtension for WorkspaceExtension {
         )]));
         lines.push(Line::from(""));
 
-        if self.is_searching {
-            lines.push(Line::from(vec![
-                Span::styled("Search: ", Style::default().fg(Color::Cyan)),
-                Span::raw(self.search_query.clone()),
-                Span::styled("_", Style::default().fg(Color::Cyan).add_modifier(Modifier::SLOW_BLINK)),
-            ]));
-            lines.push(Line::from(""));
-        }
+        // Always show search bar for better discoverability
+        let search_label = if self.is_searching {
+            Span::styled("Search: ", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD))
+        } else {
+            Span::styled("Filter: ", Style::default().fg(Color::DarkGray))
+        };
+        
+        let cursor = if self.is_searching {
+            Span::styled("_", Style::default().fg(Color::Cyan).add_modifier(Modifier::SLOW_BLINK))
+        } else {
+            Span::raw("")
+        };
+
+        lines.push(Line::from(vec![
+            search_label,
+            Span::styled(self.search_query.clone(), if self.is_searching { Style::default() } else { Style::default().fg(Color::DarkGray) }),
+            cursor,
+        ]));
+        lines.push(Line::from(""));
 
         let query = self.search_query.to_lowercase();
         let filtered_dirs: Vec<_> = self.directories.iter()
             .filter(|d| {
                 if query.is_empty() { return true; }
-                d.file_name().and_then(|n| n.to_str()).map(|n| n.to_lowercase().contains(&query)).unwrap_or(false)
+                let rel_path = d.strip_prefix(&self.base_path).unwrap_or(d).to_string_lossy().to_lowercase();
+                rel_path.contains(&query)
             })
             .collect();
 
         if filtered_dirs.is_empty() {
-            lines.push(Line::from("  No directories found."));
+            lines.push(Line::from(vec![Span::styled("  No directories found.", Style::default().fg(Color::Red))]));
         } else {
             let selected_index = if self.current_selection >= filtered_dirs.len() {
                 filtered_dirs.len().saturating_sub(1)
@@ -118,7 +136,7 @@ impl SidebarExtension for WorkspaceExtension {
             };
 
             for (i, dir) in filtered_dirs.iter().enumerate() {
-                let name = dir.file_name().unwrap_or_default().to_string_lossy();
+                let rel_path = dir.strip_prefix(&self.base_path).unwrap_or(dir).to_string_lossy();
                 let is_selected = i == selected_index;
                 let is_active = self.active_roots.contains(dir);
                 
@@ -137,7 +155,7 @@ impl SidebarExtension for WorkspaceExtension {
                 lines.push(Line::from(vec![
                     Span::raw(marker),
                     Span::styled(active_marker, Style::default().fg(if is_active { Color::Green } else { Color::DarkGray })),
-                    Span::styled(name.to_string(), style),
+                    Span::styled(rel_path.to_string(), style),
                 ]));
             }
         }
@@ -199,24 +217,28 @@ impl SidebarExtension for WorkspaceExtension {
             let count = self.directories.iter()
                 .filter(|d| {
                     if query.is_empty() { return true; }
-                    d.file_name().and_then(|n| n.to_str()).map(|n| n.to_lowercase().contains(&query)).unwrap_or(false)
+                    let rel_path = d.strip_prefix(&self.base_path).unwrap_or(d).to_string_lossy().to_lowercase();
+                    rel_path.contains(&query)
                 })
                 .count();
             if self.current_selection + 1 < count {
                 self.current_selection += 1;
             }
-        } else if let KeyCode::Char('/') = code {
+        } else if let KeyCode::Char(c) = code {
             if modifiers.is_empty() {
                 self.is_searching = true;
                 self.search_query.clear();
+                self.search_query.push(c);
                 self.current_selection = 0;
+                return Vec::new();
             }
         } else if let KeyCode::Enter = code {
             let query = self.search_query.to_lowercase();
             let filtered_dirs: Vec<_> = self.directories.iter()
                 .filter(|d| {
                     if query.is_empty() { return true; }
-                    d.file_name().and_then(|n| n.to_str()).map(|n| n.to_lowercase().contains(&query)).unwrap_or(false)
+                    let rel_path = d.strip_prefix(&self.base_path).unwrap_or(d).to_string_lossy().to_lowercase();
+                    rel_path.contains(&query)
                 })
                 .collect();
 
@@ -253,6 +275,11 @@ impl SidebarExtension for WorkspaceExtension {
             }
         }
         vec![]
+    }
+
+    fn on_activated(&mut self) -> Vec<SidebarCommand> {
+        self.refresh_directories();
+        vec![SidebarCommand::ClearError]
     }
 
     fn restore_state(&mut self, _cwd: &Path, _state: Option<&Value>) {
