@@ -88,7 +88,7 @@ pub struct WorkspaceConfig {
 
 fn default_workspace_base_val() -> String {
     dirs::home_dir()
-        .map(|p| p.to_string_lossy().to_string())
+        .map(|p: std::path::PathBuf| p.to_string_lossy().to_string())
         .unwrap_or_else(|| "/".to_string())
 }
 

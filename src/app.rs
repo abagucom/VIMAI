@@ -618,6 +618,9 @@ impl App {
                     crate::extensions::SidebarCommand::FocusTarget => {
                         effects.push(crate::extensions::SidebarEffect::FocusTarget);
                     }
+                    crate::extensions::SidebarCommand::SetWorkspacePath(path) => {
+                        effects.push(crate::extensions::SidebarEffect::SetWorkspacePath(path));
+                    }
                 }
             }
             if !effects.is_empty() {
@@ -898,6 +901,9 @@ impl App {
                                     crate::extensions::SidebarCommand::ActivateView(id) => { activate_views.push(id); }
                                     crate::extensions::SidebarCommand::FocusTarget => {
                                         effects.push(crate::extensions::SidebarEffect::FocusTarget);
+                                    }
+                                    crate::extensions::SidebarCommand::SetWorkspacePath(path) => {
+                                        effects.push(crate::extensions::SidebarEffect::SetWorkspacePath(path));
                                     }
                                 }
                             }
