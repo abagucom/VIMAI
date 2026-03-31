@@ -1,9 +1,9 @@
 [commands]
-pane1_left = "workspace"
+pane1_left = "explorer"
 pane2_right_top = "nvim -p"
 pane3_right_bottom = ""
-sidebar_default = "workspace"
-output_default = "workspace"
+sidebar_default = "explorer"
+output_default = "explorer"
 
 [shortcuts]
 base_shortcut = "alt+shift"

@@ -197,11 +197,6 @@ impl SidebarExtension for WorkspaceExtension {
                 ]));
             }
         }
-        lines.push(Line::from(""));
-        lines.push(Line::from(vec![Span::styled(
-            "Use j/k to move, Enter to toggle activation, Space/Right to toggle hierarchy, / to search",
-            Style::default().fg(Color::DarkGray),
-        )]));
         lines
     }
 
