@@ -6,7 +6,6 @@ use std::{
 };
 #[cfg(unix)]
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
-use chrono::{DateTime, Local};
 
 use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::{layout::Rect, prelude::Position, text::Line};
@@ -1038,21 +1037,16 @@ fn format_ls_details(metadata: &Metadata) -> String {
     let uid = metadata.uid();
     let gid = metadata.gid();
     let size = metadata.size();
-    let modified: DateTime<Local> = metadata
-        .modified()
-        .unwrap_or(std::time::SystemTime::UNIX_EPOCH)
-        .into();
-    let date_str = modified.format("%b %e %H:%M").to_string();
 
     format!(
-        "{} {:>2} {:>5} {:>5} {:>8} {}",
-        mode_str, nlink, uid, gid, size, date_str
+        "{} {:>2} {:>5} {:>5} {:>8}",
+        mode_str, nlink, uid, gid, size
     )
 }
 
 #[cfg(not(unix))]
 fn format_ls_details(_metadata: &Metadata) -> String {
-    "----------  1 0     0            0 Jan  1 00:00".to_string()
+    "----------  1 0     0            0".to_string()
 }
 
 #[cfg(test)]
