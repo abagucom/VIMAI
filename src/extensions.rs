@@ -109,6 +109,8 @@ pub trait SidebarExtension {
 
     fn restore_state(&mut self, cwd: &Path, state: Option<&Value>);
 
+    fn on_open_files_changed(&mut self, _files: Vec<PathBuf>) {}
+
     fn as_any(&self) -> &dyn Any;
 
     fn as_any_mut(&mut self) -> &mut dyn Any;
@@ -256,7 +258,7 @@ impl SidebarHost {
             views: BTreeMap::new(),
         };
 
-        register_generated_extensions(&mut host, cwd, persisted, config);
+        register_generated_extensions(&mut host, cwd, persisted);
 
         if host.active_view.is_empty() {
             host.active_view = normalize_sidebar_view_id(&config.commands.sidebar_default);
@@ -277,6 +279,12 @@ impl SidebarHost {
             self.view_order.push(id.clone());
         }
         self.views.insert(id, extension);
+    }
+
+    pub fn notify_open_files_changed(&mut self, files: Vec<PathBuf>) {
+        for extension in self.views.values_mut() {
+            extension.on_open_files_changed(files.clone());
+        }
     }
 
     pub fn reset(&mut self, cwd: &Path) {

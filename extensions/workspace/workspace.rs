@@ -55,10 +55,11 @@ impl WorkspaceExtension {
 }
 
 pub(crate) fn create_extension(
-    _cwd: &Path,
+    cwd: &Path,
     _persisted: &crate::state::PersistedState,
-    config: &crate::config::Config,
 ) -> Box<dyn SidebarExtension> {
+    let config_path = cwd.join("vimai.toml");
+    let config = crate::config::Config::load_or_default(&config_path);
     let base = PathBuf::from(&config.workspace.base_path);
     Box::new(WorkspaceExtension::new(&base))
 }

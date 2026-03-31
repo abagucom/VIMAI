@@ -1058,6 +1058,10 @@ impl SidebarExtension for CoderSidebar {
         CODER_SIDEBAR_EXTENSION_ID
     }
 
+    fn on_open_files_changed(&mut self, files: Vec<PathBuf>) {
+        self.set_open_files(files);
+    }
+
     fn label(&self) -> &'static str {
         CODER_LABEL
     }

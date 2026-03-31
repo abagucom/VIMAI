@@ -1138,9 +1138,7 @@ impl App {
                     
 
                     
-                    if let Some(aicoder) = self.sidebar.extension_mut::<crate::extensions::aicoder::CoderSidebar>(crate::extensions::aicoder::CODER_SIDEBAR_EXTENSION_ID) {
-                        aicoder.set_open_files(self.open_files.iter().cloned().collect());
-                    }
+                    self.sidebar.notify_open_files_changed(self.open_files.iter().cloned().collect());
                 }
                 crate::extensions::SidebarEffect::SetStatus(message) => {
                     self.status_message = message.unwrap_or_default();
