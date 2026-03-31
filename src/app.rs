@@ -95,7 +95,7 @@ use crate::extensions::SidebarExtension;
 pub const POLL_TIMEOUT_MS: u64 = 100;
 pub const NAV_PANE_ID: PaneId = 1;
 pub const SIDEBAR_PANE_ID: PaneId = 2;
-pub const EXPLORER_OPEN_TARGET_PANE_ID: PaneId = 3;
+pub const FILE_OPEN_TARGET_PANE_ID: PaneId = 3;
 pub const OUTPUT_PANE_ID: PaneId = 5;
 pub const DEFAULT_SHELL: &str = "/bin/bash";
 pub const DEFAULT_COLS: u16 = 120;
@@ -180,14 +180,14 @@ impl App {
     fn open_file_from_popup(&mut self, rel_path: &str) {
         let abs_path = self.cwd.join(rel_path);
         let nvim_cmd = format!("nvim {}", shell_quote(abs_path.to_string_lossy().as_ref()));
-        if let Some(mut session) = self.panes.remove(&EXPLORER_OPEN_TARGET_PANE_ID) {
+        if let Some(mut session) = self.panes.remove(&FILE_OPEN_TARGET_PANE_ID) {
             let _ = session.writer.flush();
             let _ = session.child.kill();
             let _ = session.child.wait();
         }
-        match create_pane_session_direct(EXPLORER_OPEN_TARGET_PANE_ID, &nvim_cmd, &self.cwd, self.output_tx.clone()) {
+        match create_pane_session_direct(FILE_OPEN_TARGET_PANE_ID, &nvim_cmd, &self.cwd, self.output_tx.clone()) {
             Ok(new_session) => {
-                self.panes.insert(EXPLORER_OPEN_TARGET_PANE_ID, new_session);
+                self.panes.insert(FILE_OPEN_TARGET_PANE_ID, new_session);
             }
             Err(error) => {
                 self.status_message = error.to_string();
@@ -1133,15 +1133,15 @@ impl App {
                     
                     let nvim_cmd = format!("nvim {}", shell_quote(path.to_string_lossy().as_ref()));
                     
-                    if let Some(mut session) = self.panes.remove(&EXPLORER_OPEN_TARGET_PANE_ID) {
+                    if let Some(mut session) = self.panes.remove(&FILE_OPEN_TARGET_PANE_ID) {
                         let _ = session.writer.flush();
                         let _ = session.child.kill();
                         let _ = session.child.wait();
                     }
                     
-                    match create_pane_session_direct(EXPLORER_OPEN_TARGET_PANE_ID, &nvim_cmd, &self.cwd, self.output_tx.clone()) {
+                    match create_pane_session_direct(FILE_OPEN_TARGET_PANE_ID, &nvim_cmd, &self.cwd, self.output_tx.clone()) {
                         Ok(new_session) => {
-                            self.panes.insert(EXPLORER_OPEN_TARGET_PANE_ID, new_session);
+                            self.panes.insert(FILE_OPEN_TARGET_PANE_ID, new_session);
                         }
                         Err(error) => {
                             self.status_message = error.to_string();
@@ -1160,7 +1160,7 @@ impl App {
                     None => self.clear_pane_error(),
                 },
                 crate::extensions::SidebarEffect::FocusTarget => {
-                    self.state.focused = EXPLORER_OPEN_TARGET_PANE_ID;
+                    self.state.focused = FILE_OPEN_TARGET_PANE_ID;
                     crate::layout::activate_tab(&mut self.layout, self.state.focused);
                 }
                 crate::extensions::SidebarEffect::SetWorkspacePath(path) => {
@@ -1295,7 +1295,7 @@ impl App {
         let mut panes = BTreeMap::new();
         
         
-        for pane_id in [NAV_PANE_ID, SIDEBAR_PANE_ID, EXPLORER_OPEN_TARGET_PANE_ID, 4, OUTPUT_PANE_ID, 6] {
+        for pane_id in [NAV_PANE_ID, SIDEBAR_PANE_ID, FILE_OPEN_TARGET_PANE_ID, 4, OUTPUT_PANE_ID, 6] {
             let startup = default_command_for_pane(pane_id, &self.config);
             let session = create_pane_session(
                 pane_id,
@@ -2118,7 +2118,7 @@ fn default_layout_tree() -> LayoutNode {
                 ratio: 2.0 / 3.0,
                 first: Box::new(LayoutNode::TabGroup {
                     active: 0,
-                    panes: vec![EXPLORER_OPEN_TARGET_PANE_ID],
+                    panes: vec![FILE_OPEN_TARGET_PANE_ID],
                 }),
                 second: Box::new(LayoutNode::TabGroup {
                     active: 0,
@@ -2188,7 +2188,7 @@ fn matches_legacy_four_pane_layout(layout: &LayoutNode) -> bool {
                             LayoutNode::TabGroup {
                                 active: 0,
                                 panes,
-                            } if panes == &vec![EXPLORER_OPEN_TARGET_PANE_ID]
+                            } if panes == &vec![FILE_OPEN_TARGET_PANE_ID]
                         ) && matches!(
                             second.as_ref(),
                             LayoutNode::TabGroup {
@@ -2237,7 +2237,7 @@ fn matches_legacy_three_pane_layout(layout: &LayoutNode) -> bool {
                         LayoutNode::TabGroup {
                             active: 0,
                             panes,
-                        } if panes == &vec![EXPLORER_OPEN_TARGET_PANE_ID]
+                        } if panes == &vec![FILE_OPEN_TARGET_PANE_ID]
                     )
             )
         }
@@ -2249,7 +2249,7 @@ fn default_command_for_pane(pane_id: PaneId, config: &crate::config::Config) -> 
     match pane_id {
         NAV_PANE_ID => String::new(),
         SIDEBAR_PANE_ID => config.commands.pane1_left.clone(),
-        EXPLORER_OPEN_TARGET_PANE_ID => config.commands.pane2_right_top.clone(),
+        FILE_OPEN_TARGET_PANE_ID => config.commands.pane2_right_top.clone(),
         4 => config.commands.pane3_right_bottom.clone(),
         OUTPUT_PANE_ID => {
             
@@ -2827,10 +2827,7 @@ mod tests {
         time::{SystemTime, UNIX_EPOCH},
     };
 
-    use crate::extensions::{
-        explorer::EXPLORER_SIDEBAR_EXTENSION_ID,
-        search::{SearchSidebar, SEARCH_SIDEBAR_EXTENSION_ID},
-    };
+    use crate::extensions::search::SearchSidebar;
 
     fn create_test_dir(prefix: &str) -> PathBuf {
         let now = SystemTime::now()
@@ -2945,7 +2942,7 @@ mod tests {
                 }),
                 second: Box::new(LayoutNode::TabGroup {
                     active: 0,
-                    panes: vec![EXPLORER_OPEN_TARGET_PANE_ID],
+                    panes: vec![FILE_OPEN_TARGET_PANE_ID],
                 }),
             }),
         };
@@ -3126,10 +3123,10 @@ mod tests {
     #[test]
     fn sidebar_host_defaults_to_explorer() {
         let app = create_test_app(Path::new("/"));
-        assert_eq!(app.sidebar.active_view_id(), EXPLORER_SIDEBAR_EXTENSION_ID);
+        assert_eq!(app.sidebar.active_view_id(), "explorer");
         assert_eq!(
             app.sidebar.nav_selected_view_id(),
-            EXPLORER_SIDEBAR_EXTENSION_ID
+            "explorer"
         );
     }
 
@@ -3211,7 +3208,7 @@ mod tests {
         assert_eq!(persisted.sidebar_active_view, SEARCH_SIDEBAR_EXTENSION_ID);
         assert!(persisted
             .sidebar_extension_state
-            .contains_key(EXPLORER_SIDEBAR_EXTENSION_ID));
+            .contains_key("explorer"));
         assert!(persisted
             .sidebar_extension_state
             .contains_key(SEARCH_SIDEBAR_EXTENSION_ID));
@@ -3240,7 +3237,7 @@ mod tests {
             modifiers: KeyModifiers::NONE,
         });
 
-        assert_eq!(app.state.focused, EXPLORER_OPEN_TARGET_PANE_ID);
+        assert_eq!(app.state.focused, FILE_OPEN_TARGET_PANE_ID);
     }
 
     #[test]

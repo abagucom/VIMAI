@@ -12,18 +12,10 @@ pub struct Config {
     pub aicoder: AicoderConfig,
     pub git: GitConfig,
     pub workspace: WorkspaceConfig,
-    pub explorer: ExplorerConfig,
-    #[serde(default)]
-    pub extensions: std::collections::HashMap<String, String>,
+    #[serde(flatten)]
+    pub extension_configs: std::collections::HashMap<String, serde_json::Value>,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone, Default)]
-#[serde(default)]
-pub struct ExplorerConfig {
-    pub show_second_explorer_toggle: bool,
-    #[serde(default)]
-    pub shortcuts: ExplorerShortcutsConfig,
-}
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
@@ -142,18 +134,6 @@ pub struct ShortcutsConfig {
     pub output_open: ShortcutBindings,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone, Default)]
-#[serde(default)]
-pub struct ExplorerShortcutsConfig {
-    pub tree_up: ShortcutBindings,
-    pub tree_down: ShortcutBindings,
-    pub tree_open: ShortcutBindings,
-    pub tree_toggle: ShortcutBindings,
-    pub tree_parent: ShortcutBindings,
-    pub tree_create_dir_prefix: ShortcutBindings,
-    pub tree_create_dir: ShortcutBindings,
-    pub tree_create_file: ShortcutBindings,
-}
 
 #[derive(Debug, Serialize, Clone, Default, Eq, PartialEq)]
 #[serde(transparent)]
@@ -207,7 +187,6 @@ impl Config {
             if let Ok(parsed) = toml::from_str::<Config>(&content) {
                 let mut config = parsed;
                 config.shortcuts.expand_placeholders();
-                config.explorer.expand_placeholders(&config.shortcuts.base_shortcut);
                 config.aicoder.expand_placeholders(&config.shortcuts.base_shortcut);
                 return config;
             }
@@ -217,6 +196,14 @@ impl Config {
             let _ = fs::write(path, toml_str);
         }
         config
+    }
+
+    pub fn get_extension_config<T: serde::de::DeserializeOwned + Default>(&self, id: &str) -> T {
+        self.extension_configs
+            .get(id)
+            .cloned()
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default()
     }
 }
 
@@ -280,28 +267,6 @@ impl ShortcutsConfig {
     }
 }
 
-impl ExplorerConfig {
-    pub fn expand_placeholders(&mut self, base: &str) {
-        if base.is_empty() || base == "${base_shortcut}" {
-            return;
-        }
-
-        fn expand(bindings: &mut ShortcutBindings, base: &str) {
-            for s in bindings.0.iter_mut() {
-                *s = s.replace("${base_shortcut}", base);
-            }
-        }
-
-        expand(&mut self.shortcuts.tree_up, base);
-        expand(&mut self.shortcuts.tree_down, base);
-        expand(&mut self.shortcuts.tree_open, base);
-        expand(&mut self.shortcuts.tree_toggle, base);
-        expand(&mut self.shortcuts.tree_parent, base);
-        expand(&mut self.shortcuts.tree_create_dir_prefix, base);
-        expand(&mut self.shortcuts.tree_create_dir, base);
-        expand(&mut self.shortcuts.tree_create_file, base);
-    }
-}
 
 #[cfg(test)]
 mod tests {

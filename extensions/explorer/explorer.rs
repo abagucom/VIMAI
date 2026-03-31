@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{contains_point, cursor_position_in_area, SidebarCommand, SidebarExtension};
-use crate::config::ShortcutsConfig;
+use crate::config::{ShortcutBindings, ShortcutsConfig};
 
 pub const EXPLORER_SIDEBAR_EXTENSION_ID: &str = "explorer";
 pub const SIDEBAR_NAV_ORDER: usize = 0;
@@ -49,6 +49,50 @@ pub(crate) enum ExplorerCreateMode {
     File,
 }
 
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct ExplorerConfig {
+    pub show_second_explorer_toggle: bool,
+    #[serde(default)]
+    pub shortcuts: ExplorerShortcutsConfig,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct ExplorerShortcutsConfig {
+    pub tree_up: ShortcutBindings,
+    pub tree_down: ShortcutBindings,
+    pub tree_open: ShortcutBindings,
+    pub tree_toggle: ShortcutBindings,
+    pub tree_parent: ShortcutBindings,
+    pub tree_create_dir_prefix: ShortcutBindings,
+    pub tree_create_dir: ShortcutBindings,
+    pub tree_create_file: ShortcutBindings,
+}
+
+impl ExplorerConfig {
+    pub fn expand_placeholders(&mut self, base: &str) {
+        if base.is_empty() || base == "${base_shortcut}" {
+            return;
+        }
+
+        fn expand(bindings: &mut ShortcutBindings, base: &str) {
+            for s in bindings.0.iter_mut() {
+                *s = s.replace("${base_shortcut}", base);
+            }
+        }
+
+        expand(&mut self.shortcuts.tree_up, base);
+        expand(&mut self.shortcuts.tree_down, base);
+        expand(&mut self.shortcuts.tree_open, base);
+        expand(&mut self.shortcuts.tree_toggle, base);
+        expand(&mut self.shortcuts.tree_parent, base);
+        expand(&mut self.shortcuts.tree_create_dir_prefix, base);
+        expand(&mut self.shortcuts.tree_create_dir, base);
+        expand(&mut self.shortcuts.tree_create_file, base);
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 struct PersistedExplorerState {
     #[serde(default)]
@@ -61,6 +105,7 @@ struct PersistedExplorerState {
 }
 
 pub struct ExplorerSidebar {
+    pub(crate) config: ExplorerConfig,
     pub(crate) roots: Vec<PathBuf>,
     pub(crate) open_files: Vec<PathBuf>,
     pub(crate) selected: usize,
@@ -71,14 +116,16 @@ pub struct ExplorerSidebar {
     pub(crate) create_mode: Option<ExplorerCreateMode>,
     pub(crate) create_name: String,
     pub(crate) second_explorer_visible: bool,
-    pub(crate) show_toggle_button: bool,
 }
 
 pub(crate) fn create_extension(
     cwd: &Path,
     persisted: &crate::state::PersistedState,
-    _config: &crate::config::Config,
+    config: &crate::config::Config,
 ) -> Box<dyn SidebarExtension> {
+    let mut explorer_config: ExplorerConfig = config.get_extension_config(EXPLORER_SIDEBAR_EXTENSION_ID);
+    explorer_config.expand_placeholders(&config.shortcuts.base_shortcut);
+
     let s = ExplorerSidebar::new(
         cwd,
         persisted
@@ -86,6 +133,7 @@ pub(crate) fn create_extension(
             .get(EXPLORER_SIDEBAR_EXTENSION_ID),
         persisted.explorer_root.as_deref(),
         &persisted.explorer_expanded,
+        explorer_config,
     );
     crate::extensions::extension_log(EXPLORER_SIDEBAR_EXTENSION_ID, "initialized");
     Box::new(s)
@@ -97,12 +145,14 @@ impl ExplorerSidebar {
         persisted: Option<&Value>,
         legacy_root: Option<&str>,
         legacy_expanded: &BTreeSet<String>,
+        config: ExplorerConfig,
     ) -> Self {
         let mut section_expanded = BTreeSet::new();
         section_expanded.insert("open_editors".to_string());
         section_expanded.insert("folders".to_string());
 
         let mut sidebar = Self {
+            config,
             roots: vec![cwd.to_path_buf()],
             open_files: Vec::new(),
             selected: 0,
@@ -113,7 +163,6 @@ impl ExplorerSidebar {
             create_mode: None,
             create_name: String::new(),
             second_explorer_visible: false,
-            show_toggle_button: _config.explorer.show_second_explorer_toggle,
         };
 
         if let Some(value) = persisted {
@@ -156,7 +205,7 @@ impl ExplorerSidebar {
             MAX_EXPLORER_ITEMS,
             &self.expanded,
             &self.section_expanded,
-            self.show_toggle_button,
+            self.config.show_second_explorer_toggle,
             self.second_explorer_visible,
         );
         if entries.is_empty() {
@@ -221,7 +270,7 @@ impl ExplorerSidebar {
             MAX_EXPLORER_ITEMS,
             &self.expanded,
             &self.section_expanded,
-            self.show_toggle_button,
+            self.config.show_second_explorer_toggle,
             self.second_explorer_visible,
         );
         if let Some(index) = entries.iter().position(|entry| match &entry.kind {
@@ -240,7 +289,7 @@ impl ExplorerSidebar {
             MAX_EXPLORER_ITEMS,
             &self.expanded,
             &self.section_expanded,
-            self.show_toggle_button,
+            self.config.show_second_explorer_toggle,
             self.second_explorer_visible,
         );
         if entries.is_empty() {
@@ -258,7 +307,7 @@ impl ExplorerSidebar {
             MAX_EXPLORER_ITEMS,
             &self.expanded,
             &self.section_expanded,
-            self.show_toggle_button,
+            self.config.show_second_explorer_toggle,
             self.second_explorer_visible,
         );
         if entries.is_empty() {
@@ -358,7 +407,7 @@ impl ExplorerSidebar {
             MAX_EXPLORER_ITEMS,
             &self.expanded,
             &self.section_expanded,
-            self.show_toggle_button,
+            self.config.show_second_explorer_toggle,
             self.second_explorer_visible,
         );
         if entries.is_empty() { return Vec::new(); }
@@ -399,7 +448,7 @@ impl SidebarExtension for ExplorerSidebar {
             self.selected,
             &self.expanded,
             &self.section_expanded,
-            self.show_toggle_button,
+            self.config.show_second_explorer_toggle,
             self.second_explorer_visible,
         )
         .into_iter()
@@ -450,8 +499,8 @@ impl SidebarExtension for ExplorerSidebar {
         cursor_position_in_area(inner, column, EXPLORER_CREATE_PROMPT_ROW, self.scroll)
     }
 
-    fn help_lines(&self, config: &crate::config::Config) -> Vec<String> {
-        let shortcuts = &config.explorer.shortcuts;
+    fn help_lines(&self, _config: &crate::config::Config) -> Vec<String> {
+        let shortcuts = &self.config.shortcuts;
         vec![
             format!(
                 "Explorer: {} up | {} down",
@@ -476,10 +525,10 @@ impl SidebarExtension for ExplorerSidebar {
         &mut self,
         code: KeyCode,
         modifiers: KeyModifiers,
-        config: &crate::config::Config,
+        _config: &crate::config::Config,
     ) -> Vec<SidebarCommand> {
-        let shortcuts = &config.explorer.shortcuts;
-        let global_shortcuts = &config.shortcuts;
+        let shortcuts = &self.config.shortcuts;
+        let global_shortcuts = &_config.shortcuts;
         crate::extensions::extension_log(EXPLORER_SIDEBAR_EXTENSION_ID, &format!("handle_key: {:?} {:?}", code, modifiers));
         if self.create_mode.is_some() {
             return match code {
@@ -528,7 +577,7 @@ impl SidebarExtension for ExplorerSidebar {
                 MAX_EXPLORER_ITEMS,
                 &self.expanded,
                 &self.section_expanded,
-                self.show_toggle_button,
+                self.config.show_second_explorer_toggle,
                 self.second_explorer_visible,
             );
             if !entries.is_empty() {
@@ -559,7 +608,7 @@ impl SidebarExtension for ExplorerSidebar {
                 MAX_EXPLORER_ITEMS,
                 &self.expanded,
                 &self.section_expanded,
-                self.show_toggle_button,
+                self.config.show_second_explorer_toggle,
                 self.second_explorer_visible,
             );
             if !entries.is_empty() {
@@ -598,7 +647,7 @@ impl SidebarExtension for ExplorerSidebar {
             MAX_EXPLORER_ITEMS,
             &self.expanded,
             &self.section_expanded,
-            self.show_toggle_button,
+            self.config.show_second_explorer_toggle,
             self.second_explorer_visible,
             self.scroll,
             column,
