@@ -27,6 +27,11 @@ nav_page_down = ["ctrl+f", "pagedown"]
 nav_open = ["enter", "right"]
 nav_left = ["h", "left"]
 nav_right = ["l", "right"]
+
+[explorer]
+show_second_explorer_toggle = true
+
+[explorer.shortcuts]
 tree_up = ["k", "up"]
 tree_down = ["j", "down"]
 tree_open = ["enter"]
@@ -64,5 +69,3 @@ default_path = "/home/aman/Desktop/test"
 [workspace]
 base_path = "/home/aman/Desktop"
 
-[explorer]
-show_second_explorer_toggle = true

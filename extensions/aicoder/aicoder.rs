@@ -1452,7 +1452,7 @@ impl SidebarExtension for CoderSidebar {
         None
     }
 
-    fn help_lines(&self, _shortcuts: &ShortcutsConfig) -> Vec<String> {
+    fn help_lines(&self, _config: &crate::config::Config) -> Vec<String> {
         vec![
             format!("{CODER_HELP_PREFIX}{CODER_HELP_HINT}"),
             format!("{CODER_HELP_PREFIX}Use @ to search/browse and attach files."),
@@ -1463,8 +1463,9 @@ impl SidebarExtension for CoderSidebar {
         &mut self,
         code: KeyCode,
         modifiers: KeyModifiers,
-        _shortcuts: &ShortcutsConfig,
+        config: &crate::config::Config,
     ) -> Vec<SidebarCommand> {
+        let shortcuts = &config.shortcuts;
         match code {
             KeyCode::Enter => {
                 if self.at_symbol_open {
@@ -1669,7 +1670,7 @@ impl SidebarExtension for CoderSidebar {
                 self.fetch_models_async();
                 Vec::new()
             }
-            _ if _shortcuts.nav_down.iter().any(|b| matches_key_combo(code, modifiers, b)) && (self.at_symbol_open || modifiers.contains(KeyModifiers::CONTROL) || self.draft.is_empty()) => {
+            _ if shortcuts.nav_down.iter().any(|b| matches_key_combo(code, modifiers, b)) && (self.at_symbol_open || modifiers.contains(KeyModifiers::CONTROL) || self.draft.is_empty()) => {
                 if self.at_symbol_open {
                     if self.at_symbol_selected_idx + 1 < self.at_symbol_results.len() {
                         self.at_symbol_selected_idx += 1;
@@ -1710,7 +1711,7 @@ impl SidebarExtension for CoderSidebar {
                 }
                 Vec::new()
             }
-            _ if _shortcuts.nav_up.iter().any(|b| matches_key_combo(code, modifiers, b)) && (self.at_symbol_open || modifiers.contains(KeyModifiers::CONTROL) || self.draft.is_empty()) => {
+            _ if shortcuts.nav_up.iter().any(|b| matches_key_combo(code, modifiers, b)) && (self.at_symbol_open || modifiers.contains(KeyModifiers::CONTROL) || self.draft.is_empty()) => {
                 if self.at_symbol_open {
                     if self.at_symbol_selected_idx > 0 {
                         self.at_symbol_selected_idx -= 1;
@@ -1751,12 +1752,12 @@ impl SidebarExtension for CoderSidebar {
                 }
                 Vec::new()
             }
-            _ if _shortcuts.nav_page_down.iter().any(|b| matches_key_combo(code, modifiers, b)) && (modifiers.contains(KeyModifiers::CONTROL) || code == KeyCode::PageDown) => {
+            _ if shortcuts.nav_page_down.iter().any(|b| matches_key_combo(code, modifiers, b)) && (modifiers.contains(KeyModifiers::CONTROL) || code == KeyCode::PageDown) => {
                 let h = self.last_inner_height;
                 self.move_cursor_vertical(h as isize, h);
                 Vec::new()
             }
-            _ if _shortcuts.nav_page_up.iter().any(|b| matches_key_combo(code, modifiers, b)) && (modifiers.contains(KeyModifiers::CONTROL) || code == KeyCode::PageUp) => {
+            _ if shortcuts.nav_page_up.iter().any(|b| matches_key_combo(code, modifiers, b)) && (modifiers.contains(KeyModifiers::CONTROL) || code == KeyCode::PageUp) => {
                 let h = self.last_inner_height;
                 self.move_cursor_vertical(-(h as isize), h);
                 Vec::new()

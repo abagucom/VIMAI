@@ -106,13 +106,18 @@ impl SidebarExtension for HistoryMemoryExtension {
 
         lines
     }
+    fn help_lines(&self, _config: &crate::config::Config) -> Vec<String> {
+        vec!["History: j/k to navigate, Enter to open file, x to remove".to_string()]
+    }
+
 
     fn handle_key(
         &mut self,
         code: KeyCode,
         modifiers: KeyModifiers,
-        shortcuts: &crate::config::ShortcutsConfig,
+        config: &crate::config::Config,
     ) -> Vec<SidebarCommand> {
+        let shortcuts = &config.shortcuts;
         if crate::extensions::matches_shortcut_bindings(code, modifiers, &shortcuts.nav_up) {
             self.scroll = self.scroll.saturating_sub(1);
         } else if crate::extensions::matches_shortcut_bindings(code, modifiers, &shortcuts.nav_down) {
@@ -321,17 +326,17 @@ mod tests {
     fn handle_key_nav_up_decrements_scroll() {
         let mut ext = HistoryMemoryExtension::new(Path::new("/tmp"));
         ext.scroll = 5;
-        let shortcuts = crate::config::ShortcutsConfig::default();
+        let config = crate::config::Config::default();
         // nav_up decrements scroll
-        ext.handle_key(KeyCode::Up, KeyModifiers::NONE, &shortcuts);
+        ext.handle_key(KeyCode::Up, KeyModifiers::NONE, &config);
         assert_eq!(ext.scroll, 4);
     }
 
     #[test]
     fn handle_key_nav_down_increments_scroll() {
         let mut ext = HistoryMemoryExtension::new(Path::new("/tmp"));
-        let shortcuts = crate::config::ShortcutsConfig::default();
-        ext.handle_key(KeyCode::Down, KeyModifiers::NONE, &shortcuts);
+        let config = crate::config::Config::default();
+        ext.handle_key(KeyCode::Down, KeyModifiers::NONE, &config);
         assert_eq!(ext.scroll, 1);
     }
 
@@ -339,8 +344,8 @@ mod tests {
     fn handle_key_nav_up_does_not_underflow() {
         let mut ext = HistoryMemoryExtension::new(Path::new("/tmp"));
         ext.scroll = 0;
-        let shortcuts = crate::config::ShortcutsConfig::default();
-        ext.handle_key(KeyCode::Up, KeyModifiers::NONE, &shortcuts);
+        let config = crate::config::Config::default();
+        ext.handle_key(KeyCode::Up, KeyModifiers::NONE, &config);
         assert_eq!(ext.scroll, 0);
     }
 

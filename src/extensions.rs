@@ -88,7 +88,7 @@ pub trait SidebarExtension {
         None
     }
 
-    fn help_lines(&self, _shortcuts: &ShortcutsConfig) -> Vec<String> {
+    fn help_lines(&self, _config: &crate::config::Config) -> Vec<String> {
         Vec::new()
     }
 
@@ -96,7 +96,7 @@ pub trait SidebarExtension {
         &mut self,
         code: KeyCode,
         modifiers: KeyModifiers,
-        shortcuts: &ShortcutsConfig,
+        config: &crate::config::Config,
     ) -> Vec<SidebarCommand>;
 
     fn handle_click(&mut self, inner: Rect, column: u16, row: u16) -> Vec<SidebarCommand>;
@@ -396,14 +396,15 @@ impl SidebarHost {
             .and_then(|extension| extension.cursor_position(inner))
     }
 
-    pub fn help_lines(&self, shortcuts: &ShortcutsConfig) -> Vec<String> {
+    pub fn help_lines(&self, config: &crate::config::Config) -> Vec<String> {
+        let shortcuts = &config.shortcuts;
         let mut lines = vec![format!(
             "Nav pane: {} up | {} down | {} opens selected sidebar",
             &shortcuts.nav_up, &shortcuts.nav_down, &shortcuts.nav_open
         )];
         for view_id in &self.view_order {
             if let Some(extension) = self.views.get(view_id) {
-                lines.extend(extension.help_lines(shortcuts));
+                lines.extend(extension.help_lines(config));
             }
         }
         lines
@@ -441,12 +442,12 @@ impl SidebarHost {
         &mut self,
         code: KeyCode,
         modifiers: KeyModifiers,
-        shortcuts: &ShortcutsConfig,
+        config: &crate::config::Config,
     ) -> Vec<SidebarEffect> {
         let Some(extension) = self.current_extension_mut() else {
             return Vec::new();
         };
-        let commands = extension.handle_key(code, modifiers, shortcuts);
+        let commands = extension.handle_key(code, modifiers, config);
         self.resolve_commands(commands)
     }
 
@@ -951,14 +952,16 @@ impl SidebarExtension for OutputSidebar {
         lines
     }
 
-    fn help_lines(&self, shortcuts: &ShortcutsConfig) -> Vec<String> {
+    fn help_lines(&self, config: &crate::config::Config) -> Vec<String> {
+        let shortcuts = &config.shortcuts;
         vec![
             format!("{} up | {} down", &shortcuts.nav_up, &shortcuts.nav_down),
             format!("{} opens selected view", &shortcuts.output_open),
         ]
     }
 
-    fn handle_key(&mut self, code: KeyCode, modifiers: KeyModifiers, shortcuts: &ShortcutsConfig) -> Vec<SidebarCommand> {
+    fn handle_key(&mut self, code: KeyCode, modifiers: KeyModifiers, config: &crate::config::Config) -> Vec<SidebarCommand> {
+        let shortcuts = &config.shortcuts;
         if matches_shortcut_bindings(code, modifiers, &shortcuts.nav_up) {
             if self.selected > 0 { self.selected -= 1; }
             return Vec::new();

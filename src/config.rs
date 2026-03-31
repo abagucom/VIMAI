@@ -21,6 +21,8 @@ pub struct Config {
 #[serde(default)]
 pub struct ExplorerConfig {
     pub show_second_explorer_toggle: bool,
+    #[serde(default)]
+    pub shortcuts: ExplorerShortcutsConfig,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
@@ -133,6 +135,16 @@ pub struct ShortcutsConfig {
     pub nav_open: ShortcutBindings,
     pub nav_left: ShortcutBindings,
     pub nav_right: ShortcutBindings,
+    pub file_search_popup: ShortcutBindings,
+    pub log_clear: ShortcutBindings,
+    pub log_top: ShortcutBindings,
+    pub log_bottom: ShortcutBindings,
+    pub output_open: ShortcutBindings,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct ExplorerShortcutsConfig {
     pub tree_up: ShortcutBindings,
     pub tree_down: ShortcutBindings,
     pub tree_open: ShortcutBindings,
@@ -141,11 +153,6 @@ pub struct ShortcutsConfig {
     pub tree_create_dir_prefix: ShortcutBindings,
     pub tree_create_dir: ShortcutBindings,
     pub tree_create_file: ShortcutBindings,
-    pub file_search_popup: ShortcutBindings,
-    pub log_clear: ShortcutBindings,
-    pub log_top: ShortcutBindings,
-    pub log_bottom: ShortcutBindings,
-    pub output_open: ShortcutBindings,
 }
 
 #[derive(Debug, Serialize, Clone, Default, Eq, PartialEq)]
@@ -200,6 +207,7 @@ impl Config {
             if let Ok(parsed) = toml::from_str::<Config>(&content) {
                 let mut config = parsed;
                 config.shortcuts.expand_placeholders();
+                config.explorer.expand_placeholders(&config.shortcuts.base_shortcut);
                 config.aicoder.expand_placeholders(&config.shortcuts.base_shortcut);
                 return config;
             }
@@ -264,19 +272,34 @@ impl ShortcutsConfig {
         expand(&mut self.nav_open, &base);
         expand(&mut self.nav_left, &base);
         expand(&mut self.nav_right, &base);
-        expand(&mut self.tree_up, &base);
-        expand(&mut self.tree_down, &base);
-        expand(&mut self.tree_open, &base);
-        expand(&mut self.tree_toggle, &base);
-        expand(&mut self.tree_parent, &base);
-        expand(&mut self.tree_create_dir_prefix, &base);
-        expand(&mut self.tree_create_dir, &base);
-        expand(&mut self.tree_create_file, &base);
         expand(&mut self.file_search_popup, &base);
         expand(&mut self.log_clear, &base);
         expand(&mut self.log_top, &base);
         expand(&mut self.log_bottom, &base);
         expand(&mut self.output_open, &base);
+    }
+}
+
+impl ExplorerConfig {
+    pub fn expand_placeholders(&mut self, base: &str) {
+        if base.is_empty() || base == "${base_shortcut}" {
+            return;
+        }
+
+        fn expand(bindings: &mut ShortcutBindings, base: &str) {
+            for s in bindings.0.iter_mut() {
+                *s = s.replace("${base_shortcut}", base);
+            }
+        }
+
+        expand(&mut self.shortcuts.tree_up, base);
+        expand(&mut self.shortcuts.tree_down, base);
+        expand(&mut self.shortcuts.tree_open, base);
+        expand(&mut self.shortcuts.tree_toggle, base);
+        expand(&mut self.shortcuts.tree_parent, base);
+        expand(&mut self.shortcuts.tree_create_dir_prefix, base);
+        expand(&mut self.shortcuts.tree_create_dir, base);
+        expand(&mut self.shortcuts.tree_create_file, base);
     }
 }
 

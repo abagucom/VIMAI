@@ -354,7 +354,7 @@ impl SidebarExtension for SearchSidebar {
         cursor_position_in_area(inner, column, row, self.state.scroll)
     }
 
-    fn help_lines(&self, _shortcuts: &ShortcutsConfig) -> Vec<String> {
+    fn help_lines(&self, _config: &crate::config::Config) -> Vec<String> {
         vec!["Search: type to search, j/k or arrows move, Enter opens selected result".to_string()]
     }
 
@@ -362,7 +362,7 @@ impl SidebarExtension for SearchSidebar {
         &mut self,
         code: KeyCode,
         modifiers: KeyModifiers,
-        _shortcuts: &ShortcutsConfig,
+        _config: &crate::config::Config,
     ) -> Vec<SidebarCommand> {
         crate::extensions::extension_log(SEARCH_SIDEBAR_EXTENSION_ID, &format!("handle_key: {:?} {:?}", code, modifiers));
         match code {

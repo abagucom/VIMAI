@@ -450,7 +450,8 @@ impl SidebarExtension for ExplorerSidebar {
         cursor_position_in_area(inner, column, EXPLORER_CREATE_PROMPT_ROW, self.scroll)
     }
 
-    fn help_lines(&self, shortcuts: &ShortcutsConfig) -> Vec<String> {
+    fn help_lines(&self, config: &crate::config::Config) -> Vec<String> {
+        let shortcuts = &config.explorer.shortcuts;
         vec![
             format!(
                 "Explorer: {} up | {} down",
@@ -475,8 +476,10 @@ impl SidebarExtension for ExplorerSidebar {
         &mut self,
         code: KeyCode,
         modifiers: KeyModifiers,
-        shortcuts: &ShortcutsConfig,
+        config: &crate::config::Config,
     ) -> Vec<SidebarCommand> {
+        let shortcuts = &config.explorer.shortcuts;
+        let global_shortcuts = &config.shortcuts;
         crate::extensions::extension_log(EXPLORER_SIDEBAR_EXTENSION_ID, &format!("handle_key: {:?} {:?}", code, modifiers));
         if self.create_mode.is_some() {
             return match code {

@@ -585,17 +585,15 @@ impl App {
         if self.state.focused == SIDEBAR_PANE_ID {
             let effects = self
                 .sidebar
-                .handle_active_key(code, modifiers, &self.config.shortcuts);
+                .handle_active_key(code, modifiers, &self.config);
             self.apply_sidebar_effects(effects);
             return false;
         }
 
         if self.state.focused == OUTPUT_PANE_ID {
-            
-            
             let commands = self
                 .output_sidebar
-                .handle_key(code, modifiers, &self.config.shortcuts);
+                .handle_key(code, modifiers, &self.config);
             
             let mut effects = Vec::new();
             let mut activate_views: Vec<String> = Vec::new();
@@ -1920,7 +1918,7 @@ impl App {
             format!("{} : toggle this help", &shortcuts.help),
             format!("{} : quit app", &shortcuts.quit),
         ];
-        lines.extend(self.sidebar.help_lines(shortcuts));
+        lines.extend(self.sidebar.help_lines(&self.config));
         lines.push("Mouse: drag split to resize, click to focus".to_string());
         lines.push("Mouse: native terminal selection/context menu".to_string());
         lines.push("Reference: docs/neovim-shortcuts-reference.md".to_string());

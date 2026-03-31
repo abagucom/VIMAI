@@ -14,7 +14,6 @@ impl crate::extensions::SidebarExtension for FileSearchPopup {
     fn label(&self) -> &'static str {
         "file_search"
     }
-
     fn command_label(&self) -> String {
         "Open file_search".to_string()
     }
@@ -43,11 +42,16 @@ impl crate::extensions::SidebarExtension for FileSearchPopup {
         }
     }
 
+
+    fn help_lines(&self, _config: &crate::config::Config) -> Vec<String> {
+        vec!["File Search: Type to filter, arrows or j/k to move, Enter to open".to_string()]
+    }
+
     fn handle_key(
         &mut self,
         code: crossterm::event::KeyCode,
         modifiers: crossterm::event::KeyModifiers,
-        _shortcuts: &ShortcutsConfig,
+        _config: &crate::config::Config,
     ) -> Vec<SidebarCommand> {
         if let Some(path) = self.handle_input(code, modifiers) {
             return vec![SidebarCommand::OpenFile { path: std::path::PathBuf::from(path), line_number: None }];
@@ -287,8 +291,8 @@ mod tests {
         let mut popup = FileSearchPopup::new(cwd);
         popup.show();
         assert!(popup.visible);
-        let shortcuts = crate::config::ShortcutsConfig::default();
-        popup.handle_key(KeyCode::Esc, KeyModifiers::NONE, &shortcuts);
+        let config = crate::config::Config::default();
+        popup.handle_key(KeyCode::Esc, KeyModifiers::NONE, &config);
         assert!(!popup.visible);
     }
 
@@ -298,8 +302,8 @@ mod tests {
         let cwd = test_cwd();
         let mut popup = FileSearchPopup::new(cwd);
         popup.show();
-        let shortcuts = crate::config::ShortcutsConfig::default();
-        popup.handle_key(KeyCode::Char('a'), KeyModifiers::NONE, &shortcuts);
+        let config = crate::config::Config::default();
+        popup.handle_key(KeyCode::Char('a'), KeyModifiers::NONE, &config);
         assert_eq!(popup.input, "a");
     }
 }

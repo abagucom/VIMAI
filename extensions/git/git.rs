@@ -736,7 +736,7 @@ impl SidebarExtension for GitSidebar {
         cursor_position_in_area(inner, column, GIT_PROMPT_ROW, self.scroll)
     }
 
-    fn help_lines(&self, _shortcuts: &ShortcutsConfig) -> Vec<String> {
+    fn help_lines(&self, _config: &crate::config::Config) -> Vec<String> {
         vec![
             "Git: j/k or arrows move, Enter runs the selected action".to_string(),
             "Git: Enter on changed files stages or unstages them".to_string(),
@@ -752,7 +752,7 @@ impl SidebarExtension for GitSidebar {
         &mut self,
         code: KeyCode,
         modifiers: KeyModifiers,
-        _shortcuts: &ShortcutsConfig,
+        _config: &crate::config::Config,
     ) -> Vec<SidebarCommand> {
         crate::extensions::extension_log(GIT_SIDEBAR_EXTENSION_ID, &format!("handle_key: {:?} {:?}", code, modifiers));
         if let Some(prompt) = &mut self.prompt {
