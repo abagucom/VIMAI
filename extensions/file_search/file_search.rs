@@ -1,5 +1,4 @@
 use ratatui::widgets::Wrap;
-use crate::config::ShortcutsConfig;
 use crate::extensions::{SidebarCommand};
 use ratatui::{layout::Rect, text::Line};
 use serde_json::Value;

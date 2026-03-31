@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{contains_point, cursor_position_in_area, SidebarCommand, SidebarExtension};
-use crate::config::{ShortcutBindings, ShortcutsConfig};
+use crate::config::ShortcutBindings;
 
 pub const EXPLORER_SIDEBAR_EXTENSION_ID: &str = "explorer";
 pub const SIDEBAR_NAV_ORDER: usize = 0;

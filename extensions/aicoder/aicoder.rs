@@ -14,7 +14,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{SidebarCommand, SidebarExtension};
-use crate::config::ShortcutsConfig;
 use crate::app::matches_key_combo;
 use tui_markdown;
 

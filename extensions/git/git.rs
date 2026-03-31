@@ -12,7 +12,6 @@ use ratatui::{layout::Rect, prelude::Position, text::Line};
 use serde_json::Value;
 
 use super::{contains_point, cursor_position_in_area, SidebarCommand, SidebarExtension};
-use crate::config::ShortcutsConfig;
 
 pub const GIT_SIDEBAR_EXTENSION_ID: &str = "git";
 pub const SIDEBAR_NAV_ORDER: usize = 20;
