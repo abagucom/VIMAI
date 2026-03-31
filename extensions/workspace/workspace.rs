@@ -22,6 +22,7 @@ pub struct WorkspaceExtension {
     base_path: PathBuf,
     current_selection: usize,
     directories: Vec<PathBuf>,
+    active_roots: Vec<PathBuf>,
 }
 
 impl WorkspaceExtension {
@@ -30,6 +31,7 @@ impl WorkspaceExtension {
             base_path: base_path.to_path_buf(),
             current_selection: 0,
             directories: Vec::new(),
+            active_roots: Vec::new(),
         };
         ext.refresh_directories();
         ext
@@ -91,21 +93,30 @@ impl SidebarExtension for WorkspaceExtension {
             for (i, dir) in self.directories.iter().enumerate() {
                 let name = dir.file_name().unwrap_or_default().to_string_lossy();
                 let is_selected = i == self.current_selection;
+                let is_active = self.active_roots.contains(dir);
+                
                 let marker = if is_selected { "> " } else { "  " };
-                let style = if is_selected {
+                let active_marker = if is_active { "[x] " } else { "[ ] " };
+                
+                let mut style = if is_selected {
                     Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
                 } else {
                     Style::default()
                 };
+                if is_active {
+                    style = style.fg(Color::Green);
+                }
+
                 lines.push(Line::from(vec![
                     Span::raw(marker),
+                    Span::styled(active_marker, Style::default().fg(if is_active { Color::Green } else { Color::DarkGray })),
                     Span::styled(name.to_string(), style),
                 ]));
             }
         }
         lines.push(Line::from(""));
         lines.push(Line::from(vec![Span::styled(
-            "Use j/k or arrows to move, Enter to select",
+            "Use j/k to move, Enter to toggle root, Backspace to clear all",
             Style::default().fg(Color::DarkGray),
         )]));
         lines
@@ -126,9 +137,17 @@ impl SidebarExtension for WorkspaceExtension {
                 self.current_selection += 1;
             }
         } else if let KeyCode::Enter = code {
-            if let Some(path) = self.directories.get(self.current_selection) {
-                return vec![SidebarCommand::SetWorkspacePath(path.clone())];
+            if let Some(path) = self.directories.get(self.current_selection).cloned() {
+                if let Some(pos) = self.active_roots.iter().position(|p| p == &path) {
+                    self.active_roots.remove(pos);
+                } else {
+                    self.active_roots.push(path);
+                }
+                return vec![SidebarCommand::SetWorkspaceRoots(self.active_roots.clone())];
             }
+        } else if let KeyCode::Backspace = code {
+            self.active_roots.clear();
+            return vec![SidebarCommand::SetWorkspaceRoots(self.active_roots.clone())];
         }
         vec![]
     }
@@ -140,8 +159,13 @@ impl SidebarExtension for WorkspaceExtension {
             let index = relative_row - header_height;
             if index < self.directories.len() {
                 self.current_selection = index;
-                if let Some(path) = self.directories.get(index) {
-                    return vec![SidebarCommand::SetWorkspacePath(path.clone())];
+                if let Some(path) = self.directories.get(index).cloned() {
+                    if let Some(pos) = self.active_roots.iter().position(|p| p == &path) {
+                        self.active_roots.remove(pos);
+                    } else {
+                        self.active_roots.push(path);
+                    }
+                    return vec![SidebarCommand::SetWorkspaceRoots(self.active_roots.clone())];
                 }
             }
         }

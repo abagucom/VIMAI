@@ -1,5 +1,6 @@
 use std::{
     any::Any,
+    collections::HashMap,
     ffi::OsString,
     io,
     path::{Path, PathBuf},
@@ -118,10 +119,10 @@ enum GitAction {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum GitSelectableItem {
-    Action(GitAction),
-    Branch(String),
-    StagedFile(String),
-    UnstagedFile(String),
+    Action(GitAction, PathBuf),
+    Branch(String, PathBuf),
+    StagedFile(String, PathBuf),
+    UnstagedFile(String, PathBuf),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -136,6 +137,7 @@ enum GitPromptKind {
 struct GitPromptState {
     kind: GitPromptKind,
     value: String,
+    repo_path: PathBuf,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -170,7 +172,8 @@ struct GitView {
 
 pub struct GitSidebar {
     cwd: PathBuf,
-    repo: Option<GitRepositoryState>,
+    roots: Vec<PathBuf>,
+    repos: HashMap<PathBuf, Option<GitRepositoryState>>,
     selected: usize,
     scroll: usize,
     prompt: Option<GitPromptState>,
@@ -195,7 +198,8 @@ impl GitSidebar {
     pub fn new(cwd: &Path, persisted: Option<&Value>) -> Self {
         let mut sidebar = Self {
             cwd: cwd.to_path_buf(),
-            repo: None,
+            roots: vec![cwd.to_path_buf()],
+            repos: HashMap::new(),
             selected: 0,
             scroll: 0,
             prompt: None,
@@ -223,14 +227,14 @@ impl GitSidebar {
 
         let selected = self.selected.min(view.items.len().saturating_sub(1));
         match view.items[selected].clone() {
-            GitSelectableItem::Action(action) => self.execute_action(action),
-            GitSelectableItem::Branch(branch) => self.checkout_branch(&branch),
-            GitSelectableItem::StagedFile(path) => self.unstage_path(&path),
-            GitSelectableItem::UnstagedFile(path) => self.stage_path(&path),
+            GitSelectableItem::Action(action, repo_path) => self.execute_action(action, &repo_path),
+            GitSelectableItem::Branch(branch, repo_path) => self.checkout_branch(&branch, &repo_path),
+            GitSelectableItem::StagedFile(path, repo_path) => self.unstage_path(&path, &repo_path),
+            GitSelectableItem::UnstagedFile(path, repo_path) => self.stage_path(&path, &repo_path),
         }
     }
 
-    fn execute_action(&mut self, action: GitAction) -> Vec<SidebarCommand> {
+    fn execute_action(&mut self, action: GitAction, repo_path: &Path) -> Vec<SidebarCommand> {
         match action {
             GitAction::Refresh => {
                 self.refresh_repository(Some(GIT_REFRESH_SUCCESS_MESSAGE.to_string()))
@@ -238,19 +242,20 @@ impl GitSidebar {
             GitAction::Fetch => self.run_repo_command(
                 [GIT_FETCH_ARG, GIT_ALL_ARG, GIT_PRUNE_ARG],
                 GIT_FETCH_SUCCESS_MESSAGE,
+                repo_path,
             ),
             GitAction::Pull => {
-                self.run_repo_command([GIT_PULL_ARG, GIT_FF_ONLY_ARG], GIT_PULL_SUCCESS_MESSAGE)
+                self.run_repo_command([GIT_PULL_ARG, GIT_FF_ONLY_ARG], GIT_PULL_SUCCESS_MESSAGE, repo_path)
             }
-            GitAction::Push => self.run_repo_command([GIT_PUSH_ARG], GIT_PUSH_SUCCESS_MESSAGE),
+            GitAction::Push => self.run_repo_command([GIT_PUSH_ARG], GIT_PUSH_SUCCESS_MESSAGE, repo_path),
             GitAction::StageAll => {
-                self.run_repo_command([GIT_ADD_ARG, GIT_ALL_ARG], GIT_STAGE_SUCCESS_MESSAGE)
+                self.run_repo_command([GIT_ADD_ARG, GIT_ALL_ARG], GIT_STAGE_SUCCESS_MESSAGE, repo_path)
             }
             GitAction::UnstageAll => {
-                self.run_repo_command([GIT_RESET_ARG, GIT_HEAD_ARG], GIT_UNSTAGE_SUCCESS_MESSAGE)
+                self.run_repo_command([GIT_RESET_ARG, GIT_HEAD_ARG], GIT_UNSTAGE_SUCCESS_MESSAGE, repo_path)
             }
             GitAction::Commit => {
-                if self.repo.as_ref().is_none_or(|repo| repo.staged.is_empty()) {
+                if self.repos.get(repo_path).and_then(|r| r.as_ref()).is_none_or(|repo| repo.staged.is_empty()) {
                     return vec![SidebarCommand::SetError(
                         GIT_COMMIT_REQUIRED_MESSAGE.to_string(),
                     )];
@@ -258,6 +263,7 @@ impl GitSidebar {
                 self.prompt = Some(GitPromptState {
                     kind: GitPromptKind::CommitMessage,
                     value: String::new(),
+                    repo_path: repo_path.to_path_buf(),
                 });
                 vec![SidebarCommand::ClearError, SidebarCommand::ClearStatus]
             }
@@ -265,6 +271,7 @@ impl GitSidebar {
                 self.prompt = Some(GitPromptState {
                     kind: GitPromptKind::BranchName,
                     value: String::new(),
+                    repo_path: repo_path.to_path_buf(),
                 });
                 vec![SidebarCommand::ClearError, SidebarCommand::ClearStatus]
             }
@@ -272,19 +279,21 @@ impl GitSidebar {
                 self.prompt = Some(GitPromptState {
                     kind: GitPromptKind::SearchBranches,
                     value: String::new(),
+                    repo_path: repo_path.to_path_buf(),
                 });
                 self.selected = 0;
                 vec![SidebarCommand::ClearError, SidebarCommand::ClearStatus]
             }
-            GitAction::Clone => self.start_clone_prompt(false),
-            GitAction::CloneRecursive => self.start_clone_prompt(true),
+            GitAction::Clone => self.start_clone_prompt(false, repo_path),
+            GitAction::CloneRecursive => self.start_clone_prompt(true, repo_path),
         }
     }
 
-    fn start_clone_prompt(&mut self, recursive: bool) -> Vec<SidebarCommand> {
+    fn start_clone_prompt(&mut self, recursive: bool, repo_path: &Path) -> Vec<SidebarCommand> {
         self.prompt = Some(GitPromptState {
             kind: GitPromptKind::Clone { recursive },
             value: String::new(),
+            repo_path: repo_path.to_path_buf(),
         });
         vec![SidebarCommand::ClearError, SidebarCommand::ClearStatus]
     }
@@ -300,10 +309,10 @@ impl GitSidebar {
         };
 
         match prompt.kind {
-            GitPromptKind::CommitMessage => self.commit_changes(&prompt.value),
-            GitPromptKind::BranchName => self.create_branch(&prompt.value),
+            GitPromptKind::CommitMessage => self.commit_changes(&prompt.value, &prompt.repo_path),
+            GitPromptKind::BranchName => self.create_branch(&prompt.value, &prompt.repo_path),
             GitPromptKind::SearchBranches => self.activate_selected_item(),
-            GitPromptKind::Clone { recursive } => self.clone_repository(&prompt.value, recursive),
+            GitPromptKind::Clone { recursive } => self.clone_repository(&prompt.value, recursive, &prompt.repo_path),
         }
     }
 
@@ -314,12 +323,9 @@ impl GitSidebar {
         }
 
         let selected = self.selected.min(view.items.len().saturating_sub(1));
-        let relative_path = match &view.items[selected] {
-            GitSelectableItem::StagedFile(path) | GitSelectableItem::UnstagedFile(path) => path,
+        let (relative_path, repo_root) = match &view.items[selected] {
+            GitSelectableItem::StagedFile(path, repo) | GitSelectableItem::UnstagedFile(path, repo) => (path, repo),
             _ => return Vec::new(),
-        };
-        let Some(repo_root) = self.repo.as_ref().map(|repo| repo.repo_root.clone()) else {
-            return Vec::new();
         };
         let path = repo_root.join(relative_path);
         vec![
@@ -338,9 +344,9 @@ impl GitSidebar {
         }
 
         let selected = self.selected.min(view.items.len().saturating_sub(1));
-        let (relative_path, staged) = match &view.items[selected] {
-            GitSelectableItem::StagedFile(path) => (path.clone(), true),
-            GitSelectableItem::UnstagedFile(path) => (path.clone(), false),
+        let (relative_path, repo_root, staged) = match &view.items[selected] {
+            GitSelectableItem::StagedFile(path, repo) => (path.clone(), repo.clone(), true),
+            GitSelectableItem::UnstagedFile(path, repo) => (path.clone(), repo.clone(), false),
             _ => return Vec::new(),
         };
 
@@ -355,9 +361,6 @@ impl GitSidebar {
             ))];
         }
 
-        let Some(repo_root) = self.repo.as_ref().map(|repo| repo.repo_root.clone()) else {
-            return Vec::new();
-        };
         match load_diff_preview(&repo_root, &relative_path, staged) {
             Ok(preview) => {
                 self.diff_preview = Some(preview);
@@ -369,25 +372,20 @@ impl GitSidebar {
         }
     }
 
-    fn commit_changes(&mut self, message: &str) -> Vec<SidebarCommand> {
+    fn commit_changes(&mut self, message: &str, repo_root: &Path) -> Vec<SidebarCommand> {
         let trimmed = message.trim();
         if trimmed.is_empty() {
             self.prompt = Some(GitPromptState {
                 kind: GitPromptKind::CommitMessage,
                 value: String::new(),
+                repo_path: repo_root.to_path_buf(),
             });
             return vec![SidebarCommand::SetError(
                 GIT_COMMIT_MESSAGE_REQUIRED.to_string(),
             )];
         }
 
-        let Some(repo_root) = self.repo.as_ref().map(|repo| repo.repo_root.clone()) else {
-            return vec![SidebarCommand::SetError(
-                GIT_REPOSITORY_MISSING_STATUS.to_string(),
-            )];
-        };
-
-        match run_git_capture(&repo_root, [GIT_COMMIT_ARG, GIT_MESSAGE_ARG, trimmed]) {
+        match run_git_capture(repo_root, [GIT_COMMIT_ARG, GIT_MESSAGE_ARG, trimmed]) {
             Ok(output) => {
                 self.refresh_repository(Some(success_message(&output, GIT_COMMIT_SUCCESS_MESSAGE)))
             }
@@ -395,12 +393,13 @@ impl GitSidebar {
         }
     }
 
-    fn create_branch(&mut self, branch_name: &str) -> Vec<SidebarCommand> {
+    fn create_branch(&mut self, branch_name: &str, repo_path: &Path) -> Vec<SidebarCommand> {
         let trimmed = branch_name.trim();
         if trimmed.is_empty() {
             self.prompt = Some(GitPromptState {
                 kind: GitPromptKind::BranchName,
                 value: String::new(),
+                repo_path: repo_path.to_path_buf(),
             });
             return vec![SidebarCommand::SetError(
                 GIT_BRANCH_NAME_REQUIRED.to_string(),
@@ -410,13 +409,14 @@ impl GitSidebar {
         self.run_repo_command(
             [GIT_CHECKOUT_ARG, GIT_SWITCH_CREATE_ARG, trimmed],
             GIT_BRANCH_CREATE_SUCCESS_MESSAGE,
+            repo_path,
         )
     }
 
-    fn checkout_branch(&mut self, branch_name: &str) -> Vec<SidebarCommand> {
+    fn checkout_branch(&mut self, branch_name: &str, repo_path: &Path) -> Vec<SidebarCommand> {
         if self
-            .repo
-            .as_ref()
+            .repos.get(repo_path)
+            .and_then(|r| r.as_ref())
             .is_some_and(|repo| repo.branch == branch_name)
         {
             return vec![SidebarCommand::SetStatus(format!(
@@ -427,14 +427,16 @@ impl GitSidebar {
         self.run_repo_command(
             [GIT_CHECKOUT_ARG, branch_name],
             GIT_CHECKOUT_SUCCESS_MESSAGE,
+            repo_path,
         )
     }
 
-    fn clone_repository(&mut self, value: &str, recursive: bool) -> Vec<SidebarCommand> {
+    fn clone_repository(&mut self, value: &str, recursive: bool, repo_path: &Path) -> Vec<SidebarCommand> {
         let Ok((repository, target_dir)) = parse_clone_request(value) else {
             self.prompt = Some(GitPromptState {
                 kind: GitPromptKind::Clone { recursive },
                 value: value.to_string(),
+                repo_path: repo_path.to_path_buf(),
             });
             return vec![SidebarCommand::SetError(
                 GIT_CLONE_USAGE_MESSAGE.to_string(),
@@ -463,24 +465,18 @@ impl GitSidebar {
         }
     }
 
-    fn run_repo_command<I, S>(&mut self, args: I, fallback: &str) -> Vec<SidebarCommand>
+    fn run_repo_command<I, S>(&mut self, args: I, fallback: &str, repo_root: &Path) -> Vec<SidebarCommand>
     where
         I: IntoIterator<Item = S>,
         S: Into<OsString>,
     {
-        let Some(repo_root) = self.repo.as_ref().map(|repo| repo.repo_root.clone()) else {
-            return vec![SidebarCommand::SetError(
-                GIT_REPOSITORY_MISSING_STATUS.to_string(),
-            )];
-        };
-
-        match run_git_capture(&repo_root, args) {
+        match run_git_capture(repo_root, args) {
             Ok(output) => self.refresh_repository(Some(success_message(&output, fallback))),
             Err(error) => vec![SidebarCommand::SetError(error.to_string())],
         }
     }
 
-    fn stage_path(&mut self, relative_path: &str) -> Vec<SidebarCommand> {
+    fn stage_path(&mut self, relative_path: &str, repo_path: &Path) -> Vec<SidebarCommand> {
         self.run_repo_command(
             [
                 OsString::from(GIT_ADD_ARG),
@@ -488,10 +484,11 @@ impl GitSidebar {
                 OsString::from(relative_path),
             ],
             GIT_STAGE_SUCCESS_MESSAGE,
+            repo_path,
         )
     }
 
-    fn unstage_path(&mut self, relative_path: &str) -> Vec<SidebarCommand> {
+    fn unstage_path(&mut self, relative_path: &str, repo_path: &Path) -> Vec<SidebarCommand> {
         self.run_repo_command(
             [
                 OsString::from(GIT_RESET_ARG),
@@ -500,25 +497,26 @@ impl GitSidebar {
                 OsString::from(relative_path),
             ],
             GIT_UNSTAGE_SUCCESS_MESSAGE,
+            repo_path,
         )
     }
 
     fn refresh_repository(&mut self, message: Option<String>) -> Vec<SidebarCommand> {
-        match load_git_repository_state(&self.cwd) {
-            Ok(repo) => {
-                self.repo = repo;
-                self.prompt = None;
-                self.scroll = 0;
-                self.diff_preview = None;
-                self.clamp_selection();
-                let status_message = message.unwrap_or_else(|| self.default_status_message());
-                vec![
-                    SidebarCommand::ClearError,
-                    SidebarCommand::SetStatus(status_message),
-                ]
-            }
-            Err(error) => vec![SidebarCommand::SetError(error.to_string())],
+        self.repos.clear();
+        for root in &self.roots {
+            self.repos.insert(
+                root.clone(),
+                load_git_repository_state(root).ok().flatten(),
+            );
         }
+        self.prompt = None;
+        self.diff_preview = None;
+        self.clamp_selection();
+        let status_message = message.unwrap_or_else(|| format!("Refreshed {} roots", self.roots.len()));
+        vec![
+            SidebarCommand::ClearError,
+            SidebarCommand::SetStatus(status_message),
+        ]
     }
 
     fn clamp_selection(&mut self) {
@@ -531,14 +529,19 @@ impl GitSidebar {
     }
 
     fn default_status_message(&self) -> String {
-        match &self.repo {
-            Some(repo) => format!(
+        let repos: Vec<_> = self.repos.values().filter_map(|r| r.as_ref()).collect();
+        if repos.len() == 1 {
+            let repo = repos[0];
+            format!(
                 "{GIT_STATUS_SUCCESS_PREFIX}{} | {} staged | {} changed",
                 repo.branch,
                 repo.staged.len(),
                 repo.unstaged.len()
-            ),
-            None => GIT_REPOSITORY_MISSING_STATUS.to_string(),
+            )
+        } else if !repos.is_empty() {
+            format!("{GIT_STATUS_SUCCESS_PREFIX}{} repositories active", repos.len())
+        } else {
+            GIT_REPOSITORY_MISSING_STATUS.to_string()
         }
     }
 
@@ -550,113 +553,114 @@ impl GitSidebar {
             view.push_text(build_prompt_line(prompt));
         }
 
-        if let Some(repo) = &self.repo {
-            let search_prompt = self.prompt.as_ref()
-                .filter(|p| p.kind == GitPromptKind::SearchBranches);
+        for root in &self.roots {
+            if let Some(repo) = self.repos.get(root).and_then(|r| r.as_ref()) {
+                let search_prompt = self.prompt.as_ref()
+                    .filter(|p| p.repo_path == *root && p.kind == GitPromptKind::SearchBranches);
 
-            if search_prompt.is_some() {
-                view.push_text(GIT_BRANCHES_HEADER);
-                let search_query = search_prompt.map(|p| p.value.to_lowercase());
+                if search_prompt.is_some() {
+                    view.push_text(format!("{GIT_BRANCHES_HEADER} - {}", display_repo_name(root)));
+                    let search_query = search_prompt.as_ref().map(|p| p.value.to_lowercase());
 
-                let mut branches_to_show = repo.branches.iter().collect::<Vec<_>>();
-                if let Some(query) = &search_query {
-                    branches_to_show.retain(|branch| branch.to_lowercase().contains(query));
-                }
+                    let mut branches_to_show = repo.branches.iter().collect::<Vec<_>>();
+                    if let Some(query) = &search_query {
+                        branches_to_show.retain(|branch| branch.to_lowercase().contains(query));
+                    }
 
-                if branches_to_show.is_empty() {
-                    view.push_text("  No matching branches");
+                    if branches_to_show.is_empty() {
+                        view.push_text("  No matching branches");
+                    } else {
+                        for branch in branches_to_show {
+                            let index = view.items.len();
+                            let label = if branch == &repo.branch {
+                                format!("* {branch}")
+                            } else {
+                                branch.clone()
+                            };
+                            view.push_selectable(
+                                GitSelectableItem::Branch(branch.clone(), root.clone()),
+                                label,
+                                self.selected == index,
+                            );
+                        }
+                    }
                 } else {
-                    for branch in branches_to_show {
+                    view.push_text(format!(
+                        "{} {}",
+                        GIT_REPO_PREFIX,
+                        display_repo_name(root)
+                    ));
+                    view.push_text(format!(
+                        "  {GIT_BRANCH_PREFIX}{}{}",
+                        repo.branch,
+                        build_remote_summary(repo.ahead, repo.behind)
+                    ));
+                    
+                    view.push_text(format!("  {GIT_ACTIONS_HEADER}"));
+                    for action in repo_actions() {
                         let index = view.items.len();
-                        let label = if branch == &repo.branch {
-                            format!("* {branch}")
-                        } else {
-                            branch.clone()
-                        };
                         view.push_selectable(
-                            GitSelectableItem::Branch(branch.clone()),
-                            label,
+                            GitSelectableItem::Action(action, root.clone()),
+                            format!("    {}", action_label(action)),
                             self.selected == index,
                         );
+                    }
+
+                    if !repo.branches.is_empty() {
+                        view.push_text(format!("  {GIT_BRANCHES_HEADER}"));
+                        for branch in &repo.branches {
+                            let index = view.items.len();
+                            let label = if branch == &repo.branch {
+                                format!("* {branch}")
+                            } else {
+                                branch.clone()
+                            };
+                            view.push_selectable(
+                                GitSelectableItem::Branch(branch.clone(), root.clone()),
+                                format!("    {label}"),
+                                self.selected == index,
+                            );
+                        }
+                    }
+
+                    if !repo.staged.is_empty() {
+                        view.push_text(format!("  {GIT_STAGED_HEADER}"));
+                        for file in &repo.staged {
+                            let index = view.items.len();
+                            view.push_selectable(
+                                GitSelectableItem::StagedFile(file.relative_path.clone(), root.clone()),
+                                format!("    [{}] {}", file.status_code, file.relative_path),
+                                self.selected == index,
+                            );
+                        }
+                    }
+
+                    if !repo.unstaged.is_empty() {
+                        view.push_text(format!("  {GIT_UNSTAGED_HEADER}"));
+                        for file in &repo.unstaged {
+                            let index = view.items.len();
+                            view.push_selectable(
+                                GitSelectableItem::UnstagedFile(file.relative_path.clone(), root.clone()),
+                                format!("    [{}] {}", file.status_code, file.relative_path),
+                                self.selected == index,
+                            );
+                        }
                     }
                 }
             } else {
-                view.push_text(format!(
-                    "{GIT_REPO_PREFIX}{}",
-                    display_repo_name(&repo.repo_root)
-                ));
-                view.push_text(format!(
-                    "{GIT_BRANCH_PREFIX}{}{}",
-                    repo.branch,
-                    build_remote_summary(repo.ahead, repo.behind)
-                ));
-                view.push_text(GIT_ACTIONS_HEADER);
-                for action in repo_actions() {
+                view.push_text(format!("{GIT_WORKSPACE_PREFIX}{}", root.display()));
+                view.push_text(format!("  {GIT_NO_REPOSITORY_LINE}"));
+                view.push_text(format!("  {GIT_ACTIONS_HEADER}"));
+                for action in outside_repo_actions() {
                     let index = view.items.len();
                     view.push_selectable(
-                        GitSelectableItem::Action(action),
-                        action_label(action).to_string(),
+                        GitSelectableItem::Action(action, root.clone()),
+                        format!("    {}", action_label(action)),
                         self.selected == index,
                     );
                 }
-                view.push_text(GIT_BRANCHES_HEADER);
-                if repo.branches.is_empty() {
-                    view.push_text(GIT_EMPTY_BRANCHES);
-                } else {
-                    for branch in &repo.branches {
-                        let index = view.items.len();
-                        let label = if branch == &repo.branch {
-                            format!("* {branch}")
-                        } else {
-                            branch.clone()
-                        };
-                        view.push_selectable(
-                            GitSelectableItem::Branch(branch.clone()),
-                            label,
-                            self.selected == index,
-                        );
-                    }
-                }
-                view.push_text(GIT_STAGED_HEADER);
-                if repo.staged.is_empty() {
-                    view.push_text(GIT_EMPTY_STAGED);
-                } else {
-                    for file in &repo.staged {
-                        let index = view.items.len();
-                        view.push_selectable(
-                            GitSelectableItem::StagedFile(file.relative_path.clone()),
-                            format!("[{}] {}", file.status_code, file.relative_path),
-                            self.selected == index,
-                        );
-                    }
-                }
-                view.push_text(GIT_UNSTAGED_HEADER);
-                if repo.unstaged.is_empty() {
-                    view.push_text(GIT_EMPTY_UNSTAGED);
-                } else {
-                    for file in &repo.unstaged {
-                        let index = view.items.len();
-                        view.push_selectable(
-                            GitSelectableItem::UnstagedFile(file.relative_path.clone()),
-                            format!("[{}] {}", file.status_code, file.relative_path),
-                            self.selected == index,
-                        );
-                    }
-                }
             }
-        } else {
-            // ... (keep the outside_repo_actions part)
-            view.push_text(format!("{GIT_WORKSPACE_PREFIX}{}", self.cwd.display()));
-            view.push_text(GIT_NO_REPOSITORY_LINE);
-            view.push_text(GIT_ACTIONS_HEADER);
-            for action in outside_repo_actions() {
-                let index = view.items.len();
-                view.push_selectable(
-                    GitSelectableItem::Action(action),
-                    action_label(action).to_string(),
-                    self.selected == index,
-                );
-            }
+            view.push_text("");
         }
 
         view.push_text(GIT_DIFF_HEADER);
@@ -684,10 +688,12 @@ impl SidebarExtension for GitSidebar {
     }
 
     fn command_label(&self) -> String {
-        match &self.repo {
-            Some(repo) => format!("git {}", repo.branch),
-            None => GIT_SIDEBAR_EXTENSION_ID.to_string(),
+        if self.roots.len() == 1 {
+            if let Some(repo) = self.repos.get(&self.roots[0]).and_then(|r| r.as_ref()) {
+                return format!("git ({})", repo.branch);
+            }
         }
+        GIT_SIDEBAR_EXTENSION_ID.to_string()
     }
 
     fn render_lines(&self, _inner_width: u16) -> Vec<Line<'static>> {
@@ -824,9 +830,15 @@ impl SidebarExtension for GitSidebar {
         self.refresh_repository(None)
     }
 
+    fn on_roots_changed(&mut self, roots: Vec<PathBuf>) {
+        self.roots = roots;
+        self.refresh_repository(None);
+    }
+
     fn restore_state(&mut self, cwd: &Path, _state: Option<&Value>) {
         self.cwd = cwd.to_path_buf();
-        self.repo = load_git_repository_state(cwd).ok().flatten();
+        self.roots = vec![cwd.to_path_buf()];
+        self.refresh_repository(None);
         self.selected = 0;
         self.scroll = 0;
         self.prompt = None;

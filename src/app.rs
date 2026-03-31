@@ -142,6 +142,7 @@ pub struct App {
     last_output_selected: Option<String>,
     file_search_popup: crate::extensions::file_search::FileSearchPopup,
     pub open_files: std::collections::BTreeSet<PathBuf>,
+    pub roots: Vec<PathBuf>,
     pub last_log_poll: Instant,
 }
 
@@ -321,6 +322,7 @@ impl App {
             state,
             state_path,
             cwd: cwd.to_path_buf(),
+            roots: vec![cwd.to_path_buf()],
             shell,
             layout,
             panes,
@@ -621,6 +623,9 @@ impl App {
                     crate::extensions::SidebarCommand::SetWorkspacePath(path) => {
                         effects.push(crate::extensions::SidebarEffect::SetWorkspacePath(path));
                     }
+                    crate::extensions::SidebarCommand::SetWorkspaceRoots(roots) => {
+                        effects.push(crate::extensions::SidebarEffect::SetWorkspaceRoots(roots));
+                    }
                 }
             }
             if !effects.is_empty() {
@@ -905,6 +910,9 @@ impl App {
                                     crate::extensions::SidebarCommand::SetWorkspacePath(path) => {
                                         effects.push(crate::extensions::SidebarEffect::SetWorkspacePath(path));
                                     }
+                                    crate::extensions::SidebarCommand::SetWorkspaceRoots(roots) => {
+                                        effects.push(crate::extensions::SidebarEffect::SetWorkspaceRoots(roots));
+                                    }
                                 }
                             }
                             if !effects.is_empty() {
@@ -1161,6 +1169,11 @@ impl App {
                     self.cwd = path.clone();
                     self.sidebar.reset(&self.cwd);
                     self.status_message = format!("Workspace set to {}", self.cwd.display());
+                }
+                crate::extensions::SidebarEffect::SetWorkspaceRoots(roots) => {
+                    self.roots = roots.clone();
+                    self.sidebar.notify_roots_changed(self.roots.clone());
+                    self.status_message = format!("Workspace roots updated ({} folders)", self.roots.len());
                 }
             }
         }

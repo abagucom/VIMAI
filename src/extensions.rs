@@ -50,6 +50,7 @@ pub enum SidebarEffect {
     SetError(Option<String>),
     FocusTarget,
     SetWorkspacePath(PathBuf),
+    SetWorkspaceRoots(Vec<PathBuf>),
 }
 
 #[derive(Debug)]
@@ -65,6 +66,7 @@ pub enum SidebarCommand {
     ClearError,
     FocusTarget,
     SetWorkspacePath(PathBuf),
+    SetWorkspaceRoots(Vec<PathBuf>),
 }
 
 pub trait SidebarExtension {
@@ -108,6 +110,8 @@ pub trait SidebarExtension {
     }
 
     fn restore_state(&mut self, cwd: &Path, state: Option<&Value>);
+
+    fn on_roots_changed(&mut self, _roots: Vec<PathBuf>) {}
 
     fn on_open_files_changed(&mut self, _files: Vec<PathBuf>) {}
 
@@ -284,6 +288,12 @@ impl SidebarHost {
     pub fn notify_open_files_changed(&mut self, files: Vec<PathBuf>) {
         for extension in self.views.values_mut() {
             extension.on_open_files_changed(files.clone());
+        }
+    }
+
+    pub fn notify_roots_changed(&mut self, roots: Vec<PathBuf>) {
+        for extension in self.views.values_mut() {
+            extension.on_roots_changed(roots.clone());
         }
     }
 
@@ -561,6 +571,9 @@ impl SidebarHost {
                 SidebarCommand::SetWorkspacePath(path) => {
                     effects.push(SidebarEffect::SetWorkspacePath(path));
                 }
+                SidebarCommand::SetWorkspaceRoots(roots) => {
+                    effects.push(SidebarEffect::SetWorkspaceRoots(roots));
+                }
             }
         }
 
@@ -594,6 +607,7 @@ fn sidebar_effect_to_command(effect: SidebarEffect) -> SidebarCommand {
         },
         SidebarEffect::FocusTarget => SidebarCommand::FocusTarget,
         SidebarEffect::SetWorkspacePath(path) => SidebarCommand::SetWorkspacePath(path),
+        SidebarEffect::SetWorkspaceRoots(roots) => SidebarCommand::SetWorkspaceRoots(roots),
     }
 }
 
