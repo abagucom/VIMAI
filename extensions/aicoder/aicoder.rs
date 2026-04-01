@@ -1009,10 +1009,29 @@ impl CoderSidebar {
         } else {
             self.cwd.join(input_path)
         };
-        if !resolved.starts_with(&self.cwd) {
+
+        let workspace_root = fs::canonicalize(&self.cwd).unwrap_or_else(|_| self.cwd.clone());
+        if resolved.exists() {
+            let canonical = fs::canonicalize(&resolved)?;
+            if !canonical.starts_with(&workspace_root) {
+                aicoder_log(&format!("[resolve_workspace_path] OUTSIDE WORKSPACE: {:?} (cwd: {:?})", canonical, self.cwd));
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, CODER_OUTSIDE_WORKSPACE_ERROR));
+            }
+            aicoder_log(&format!("[resolve_workspace_path] resolved existing path: {:?}", canonical));
+            return Ok(canonical);
+        }
+
+        if let Some(existing_ancestor) = resolved.ancestors().find(|ancestor| ancestor.exists()) {
+            let canonical_ancestor = fs::canonicalize(existing_ancestor)?;
+            if !canonical_ancestor.starts_with(&workspace_root) {
+                aicoder_log(&format!("[resolve_workspace_path] OUTSIDE WORKSPACE VIA ANCESTOR: {:?} (cwd: {:?})", canonical_ancestor, self.cwd));
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, CODER_OUTSIDE_WORKSPACE_ERROR));
+            }
+        } else if !resolved.starts_with(&self.cwd) {
             aicoder_log(&format!("[resolve_workspace_path] OUTSIDE WORKSPACE: {:?} (cwd: {:?})", resolved, self.cwd));
             return Err(io::Error::new(io::ErrorKind::InvalidInput, CODER_OUTSIDE_WORKSPACE_ERROR));
         }
+
         aicoder_log(&format!("[resolve_workspace_path] resolved: {:?}", resolved));
         Ok(resolved)
     }
@@ -3791,8 +3810,68 @@ mod tests {
         let sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
         let file = root.join("src").join("main.rs");
         let displayed = sidebar.display_path(&file);
-        // Should be relative or at least not empty
-        assert!(!displayed.is_empty());
+        assert_eq!(displayed, Path::new("src").join("main.rs").display().to_string());
+    }
+
+    #[test]
+    fn resolve_workspace_path_accepts_existing_file_inside_workspace() {
+        let root = create_test_dir();
+        let attachment = root.join(TEST_FILE_NAME);
+        fs::write(&attachment, TEST_ATTACHMENT_TEXT).expect("attachment should exist");
+        let sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
+
+        let resolved = sidebar
+            .resolve_workspace_path(TEST_FILE_NAME, CODER_ATTACH_ERROR)
+            .expect("workspace file should resolve");
+
+        assert_eq!(resolved, attachment);
+    }
+
+    #[test]
+    fn resolve_workspace_path_rejects_relative_parent_traversal() {
+        let root = create_test_dir();
+        let sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
+
+        let error = sidebar
+            .resolve_workspace_path("../secret.txt", CODER_ATTACH_ERROR)
+            .expect_err("parent traversal should fail");
+
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        assert!(error.to_string().contains(CODER_PARENT_DIR_ERROR));
+    }
+
+    #[test]
+    fn resolve_workspace_path_rejects_absolute_path_outside_workspace() {
+        let root = create_test_dir();
+        let outside = create_test_dir();
+        let outside_file = outside.join(TEST_FILE_NAME);
+        fs::write(&outside_file, TEST_ATTACHMENT_TEXT).expect("outside attachment should exist");
+        let sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
+
+        let error = sidebar
+            .resolve_workspace_path(&outside_file.display().to_string(), CODER_ATTACH_ERROR)
+            .expect_err("outside workspace path should fail");
+
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        assert!(error.to_string().contains(CODER_OUTSIDE_WORKSPACE_ERROR));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn resolve_workspace_path_rejects_symlink_escape() {
+        use std::os::unix::fs::symlink;
+
+        let root = create_test_dir();
+        let outside = create_test_dir();
+        symlink(&outside, root.join("escape")).expect("symlink should be created");
+        let sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
+
+        let error = sidebar
+            .resolve_workspace_path("escape/new.txt", CODER_ATTACH_ERROR)
+            .expect_err("symlink escape should fail");
+
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        assert!(error.to_string().contains(CODER_OUTSIDE_WORKSPACE_ERROR));
     }
 }
 

@@ -1,7 +1,16 @@
-fn create_pane_session_direct(
+fn parse_direct_command_line(command_line: &str) -> Result<(String, Vec<String>)> {
+    let mut parts = shell_words::split(command_line)?;
+    let Some(program) = parts.first().cloned() else {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, EMPTY_COMMAND_LINE_ERROR).into());
+    };
+    parts.remove(0);
+    Ok((program, parts))
+}
+
+fn spawn_pane_session(
     pane_id: PaneId,
-    command_line: &str,
-    cwd: &Path,
+    command: CommandBuilder,
+    last_command: String,
     output_tx: Sender<PaneOutput>,
 ) -> Result<PaneSession> {
     let pty_system = NativePtySystem::default();
@@ -11,14 +20,6 @@ fn create_pane_session_direct(
         pixel_width: 0,
         pixel_height: 0,
     })?;
-
-    let mut parts = shell_words::split(command_line)?;
-    let program = parts.remove(0);
-    let mut command = CommandBuilder::new(program);
-    command.cwd(cwd);
-    for arg in parts {
-        command.arg(arg);
-    }
     let child = pair.slave.spawn_command(command)?;
     let master = pair.master;
     let mut reader = master.try_clone_reader()?;
@@ -47,7 +48,7 @@ fn create_pane_session_direct(
         terminal: vt100::Parser::new(DEFAULT_ROWS, DEFAULT_COLS, 0),
         lines: VecDeque::new(),
         partial_line: String::new(),
-        last_command: command_line.to_string(),
+        last_command,
         input_buffer: String::new(),
         scroll: 0,
         horizontal_scroll: 0,
@@ -55,6 +56,21 @@ fn create_pane_session_direct(
         cursor_y: 0,
         log_cache: None,
     })
+}
+
+fn create_pane_session_direct(
+    pane_id: PaneId,
+    command_line: &str,
+    cwd: &Path,
+    output_tx: Sender<PaneOutput>,
+) -> Result<PaneSession> {
+    let (program, args) = parse_direct_command_line(command_line)?;
+    let mut command = CommandBuilder::new(program);
+    command.cwd(cwd);
+    for arg in args {
+        command.arg(arg);
+    }
+    spawn_pane_session(pane_id, command, command_line.to_string(), output_tx)
 }
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -99,6 +115,7 @@ pub const SIDEBAR_PANE_ID: PaneId = 2;
 pub const FILE_OPEN_TARGET_PANE_ID: PaneId = 3;
 pub const OUTPUT_PANE_ID: PaneId = 5;
 pub const DEFAULT_SHELL: &str = "/bin/bash";
+pub const EMPTY_COMMAND_LINE_ERROR: &str = "command line cannot be empty";
 pub const DEFAULT_COLS: u16 = 120;
 pub const DEFAULT_ROWS: u16 = 40;
 pub const MAX_BUFFER_LINES: usize = 2000;
@@ -2622,58 +2639,17 @@ fn create_pane_session(
     cwd: &Path,
     output_tx: Sender<PaneOutput>,
 ) -> Result<PaneSession> {
-    let pty_system = NativePtySystem::default();
-    let pair = pty_system.openpty(PtySize {
-        rows: DEFAULT_ROWS,
-        cols: DEFAULT_COLS,
-        pixel_width: 0,
-        pixel_height: 0,
-    })?;
     let mut command = CommandBuilder::new(shell);
     command.cwd(cwd);
-    let child = pair.slave.spawn_command(command)?;
-    let master = pair.master;
-    let mut reader = master.try_clone_reader()?;
-    let mut writer = master.take_writer()?;
-    thread::spawn(move || {
-        let mut bytes = [0u8; 4096];
-        while let Ok(read_size) = reader.read(&mut bytes) {
-            if read_size == 0 {
-                break;
-            }
-            if output_tx
-                .send(PaneOutput {
-                    pane_id,
-                    bytes: bytes[..read_size].to_vec(),
-                })
-                .is_err()
-            {
-                break;
-            }
-        }
-    });
+    let mut session = spawn_pane_session(pane_id, command, startup_command.to_string(), output_tx)?;
 
     if !startup_command.is_empty() {
-        writer.write_all(startup_command.as_bytes())?;
-        writer.write_all(b"\n")?;
-        writer.flush()?;
+        session.writer.write_all(startup_command.as_bytes())?;
+        session.writer.write_all(b"\n")?;
+        session.writer.flush()?;
     }
 
-    Ok(PaneSession {
-        master,
-        writer,
-        child,
-        terminal: vt100::Parser::new(DEFAULT_ROWS, DEFAULT_COLS, 0),
-        lines: VecDeque::new(),
-        partial_line: String::new(),
-        last_command: startup_command.to_string(),
-        input_buffer: String::new(),
-        scroll: 0,
-        horizontal_scroll: 0,
-        cursor_x: 0,
-        cursor_y: 0,
-        log_cache: None,
-    })
+    Ok(session)
 }
 
 fn resize_session_to_rect(session: &mut PaneSession, pane_rect: Rect) -> Result<()> {
@@ -3257,6 +3233,21 @@ mod tests {
     fn build_nvim_open_command_quotes_paths() {
         let command = build_nvim_open_command(Path::new("dir with space/it's.rs"));
         assert_eq!(command, "nvim 'dir with space/it'\\''s.rs'");
+    }
+
+    #[test]
+    fn parse_direct_command_line_splits_program_and_args() {
+        let (program, args) = parse_direct_command_line("git commit -m 'hello world'")
+            .expect("command line should parse");
+
+        assert_eq!(program, "git");
+        assert_eq!(args, vec!["commit", "-m", "hello world"]);
+    }
+
+    #[test]
+    fn parse_direct_command_line_rejects_blank_input() {
+        let error = parse_direct_command_line("   ").expect_err("blank command should fail");
+        assert!(error.to_string().contains(EMPTY_COMMAND_LINE_ERROR));
     }
 
     #[test]
