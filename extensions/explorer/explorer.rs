@@ -30,8 +30,8 @@ struct ExplorerItem {
 enum ExplorerEntryKind {
     Directory { item: ExplorerItem, depth: usize, root_index: usize },
     File { item: ExplorerItem, depth: usize, root_index: usize },
-    AddRoot,
-    RemoveRoot,
+    AddRoot { root_index: usize },
+    RemoveRoot { root_index: usize },
 }
 #[derive(Clone)]
 struct ExplorerEntry {
@@ -332,17 +332,14 @@ impl ExplorerSidebar {
                     SidebarCommand::ClearStatus,
                 ]
             }
-            ExplorerEntryKind::AddRoot => {
-                if let Some(last) = self.roots.last().cloned() {
-                    self.roots.push(last);
-                    vec![SidebarCommand::SetWorkspaceRoots(self.roots.clone()), SidebarCommand::ClearStatus]
-                } else {
-                    Vec::new()
-                }
+            ExplorerEntryKind::AddRoot { root_index } => {
+                let new_root = self.roots[*root_index].clone();
+                self.roots.insert(root_index + 1, new_root);
+                vec![SidebarCommand::SetWorkspaceRoots(self.roots.clone()), SidebarCommand::ClearStatus]
             }
-            ExplorerEntryKind::RemoveRoot => {
+            ExplorerEntryKind::RemoveRoot { root_index } => {
                 if self.roots.len() > 1 {
-                    self.roots.pop();
+                    self.roots.remove(*root_index);
                     vec![SidebarCommand::SetWorkspaceRoots(self.roots.clone()), SidebarCommand::ClearStatus]
                 } else {
                     Vec::new()
@@ -672,13 +669,11 @@ fn build_explorer_entries(
         if expanded.contains(root) {
             append_explorer_entries(root, 1, max_items.saturating_add(1), expanded, &mut entries, config, i);
         }
-    }
-    entries.push(ExplorerEntry {
-        kind: ExplorerEntryKind::AddRoot,
-    });
-    if roots.len() > 1 {
         entries.push(ExplorerEntry {
-            kind: ExplorerEntryKind::RemoveRoot,
+            kind: ExplorerEntryKind::AddRoot { root_index: i },
+        });
+        entries.push(ExplorerEntry {
+            kind: ExplorerEntryKind::RemoveRoot { root_index: i },
         });
     }
     entries
@@ -738,11 +733,11 @@ fn build_explorer_lines(
                 let indent = "  ".repeat(*depth);
                 lines.push(format!("{marker}{indent}  {}", item.name));
             }
-            ExplorerEntryKind::AddRoot => {
+            ExplorerEntryKind::AddRoot { .. } => {
                 lines.push(format!("{marker}  + (Add New Tree)"));
             }
-            ExplorerEntryKind::RemoveRoot => {
-                lines.push(format!("{marker}  - (Remove Last Tree)"));
+            ExplorerEntryKind::RemoveRoot { .. } => {
+                lines.push(format!("{marker}  - (Remove This Tree)"));
             }
         }
     }
