@@ -8,6 +8,7 @@ impl ExplorerSidebar {
             config,
             roots: Vec::new(),
             open_files: Vec::new(),
+            git_statuses: HashMap::new(),
             selected: 0,
             scroll: 0,
             expanded: BTreeSet::new(),
@@ -26,8 +27,12 @@ impl ExplorerSidebar {
             let root = sidebar.roots[0].clone();
             sidebar.expanded.insert(root);
             sidebar.retain_expanded_in_root();
+            sidebar.refresh_git_statuses();
         }
         sidebar
+    }
+    fn refresh_git_statuses(&mut self) {
+        self.git_statuses = build_explorer_git_statuses(&self.roots, &self.open_files);
     }
     fn start_create(&mut self, mode: ExplorerCreateMode) -> Vec<SidebarCommand> {
         self.new_prefix_pending = false;

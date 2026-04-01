@@ -1,13 +1,19 @@
 use std::{
     any::Any,
-    collections::BTreeSet,
+    collections::{BTreeSet, HashMap},
     io,
     path::{Path, PathBuf},
+    process::Command,
 };
 #[cfg(unix)]
 pub use std::os::unix::fs::PermissionsExt;
 use crossterm::event::{KeyCode, KeyModifiers};
-use ratatui::{layout::Rect, prelude::Position, text::Line};
+use ratatui::{
+    layout::Rect,
+    prelude::Position,
+    style::{Color, Style},
+    text::{Line, Span},
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use super::{
@@ -22,6 +28,14 @@ pub const EXPLORER_CREATE_PROMPT_PREFIX: &str = "new ";
 pub const EXPLORER_CREATE_PROMPT_SEPARATOR: &str = ": ";
 pub const EXPLORER_CREATE_PROMPT_SUFFIX: &str = "_ (Enter create, Esc cancel)";
 pub const EXPLORER_CREATE_PROMPT_ROW: usize = 1;
+pub const EXPLORER_GIT_BINARY: &str = "git";
+pub const EXPLORER_GIT_REPO_ROOT_ARGS: [&str; 2] = ["rev-parse", "--show-toplevel"];
+pub const EXPLORER_GIT_STATUS_ARGS: [&str; 2] = ["status", "--porcelain=1"];
+pub const EXPLORER_GIT_BRANCH_PREFIX: &str = "## ";
+pub const EXPLORER_GIT_RENAME_SEPARATOR: &str = " -> ";
+pub const EXPLORER_GIT_STAGED_MARKER: &str = "+";
+pub const EXPLORER_GIT_MODIFIED_MARKER: &str = "*";
+pub const EXPLORER_GIT_EMPTY_MARKER: &str = " ";
 #[derive(Clone)]
 struct ExplorerItem {
     is_dir: bool,
@@ -138,10 +152,16 @@ struct PersistedExplorerState {
     #[serde(default)]
     expanded: BTreeSet<String>,
 }
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct ExplorerGitStatus {
+    staged: bool,
+    modified: bool,
+}
 struct ExplorerSidebar {
     config: ExplorerConfig,
     roots: Vec<PathBuf>,
     open_files: Vec<PathBuf>,
+    git_statuses: HashMap<PathBuf, ExplorerGitStatus>,
     selected: usize,
     scroll: usize,
     expanded: BTreeSet<PathBuf>,

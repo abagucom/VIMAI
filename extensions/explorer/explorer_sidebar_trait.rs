@@ -9,16 +9,16 @@ impl SidebarExtension for ExplorerSidebar {
         "explorer".to_string()
     }
     fn render_lines(&self, _inner_width: u16) -> Vec<Line<'static>> {
-        let mut lines = build_explorer_lines(
+        let mut lines = build_explorer_render_lines(
             &self.roots,
             &self.open_files,
             MAX_EXPLORER_ITEMS,
             self.selected,
             &self.expanded,
+            &self.git_statuses,
             &self.config,
         )
         .into_iter()
-        .map(Line::from)
         .collect::<Vec<Line<'static>>>();
         if let Some(prompt) = build_explorer_create_prompt(
             self.new_prefix_pending,
@@ -187,10 +187,12 @@ impl SidebarExtension for ExplorerSidebar {
             if let Some(first) = self.roots.first().cloned() {
                 self.expanded.insert(first);
             }
+            self.refresh_git_statuses();
             return;
         };
         let Ok(persisted) = serde_json::from_value::<PersistedExplorerState>(state_value.clone())
         else {
+            self.refresh_git_statuses();
             return;
         };
         if !persisted.roots.is_empty() {
@@ -209,15 +211,22 @@ impl SidebarExtension for ExplorerSidebar {
             }
         }
         self.retain_expanded_in_root();
+        self.refresh_git_statuses();
     }
     fn on_open_files_changed(&mut self, files: Vec<PathBuf>) {
         self.open_files = files;
+        self.refresh_git_statuses();
     }
     fn on_roots_changed(&mut self, roots: Vec<PathBuf>) {
         if !roots.is_empty() {
             self.roots = roots;
             self.retain_expanded_in_root();
+            self.refresh_git_statuses();
         }
+    }
+    fn on_activated(&mut self) -> Vec<SidebarCommand> {
+        self.refresh_git_statuses();
+        vec![SidebarCommand::ClearStatus, SidebarCommand::ClearError]
     }
     fn as_any(&self) -> &dyn Any {
         self

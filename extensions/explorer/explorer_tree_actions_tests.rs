@@ -16,6 +16,30 @@
     fn make_sidebar(dir: &PathBuf) -> ExplorerSidebar {
         ExplorerSidebar::new(dir, None, ExplorerConfig::default())
     }
+    fn run_git(dir: &Path, args: &[&str]) {
+        let status = Command::new(EXPLORER_GIT_BINARY)
+            .current_dir(dir)
+            .args(args)
+            .status()
+            .expect("git command should run");
+        assert!(status.success(), "git command should succeed: {:?}", args);
+    }
+    fn init_git_repo(dir: &Path) {
+        run_git(dir, &["init"]);
+        run_git(dir, &["config", "user.email", "tests@example.com"]);
+        run_git(dir, &["config", "user.name", "Explorer Tests"]);
+    }
+    fn line_text(line: &Line<'_>) -> String {
+        line.spans
+            .iter()
+            .map(|span| span.content.as_ref())
+            .collect::<String>()
+    }
+    fn find_line<'a>(lines: &'a [Line<'a>], needle: &str) -> &'a Line<'a> {
+        lines.iter()
+            .find(|line| line_text(line).contains(needle))
+            .expect("expected explorer line")
+    }
     // ── Helper function tests ──────────────────────────────────────────────
     #[test]
     fn is_valid_new_entry_char_behavior() {
@@ -76,6 +100,61 @@
         let lines = build_explorer_lines(&[dir.clone()], &[], 10, 0, &expanded, &config);
         // First line is root, latest is entries
         assert!(lines.iter().any(|l| l.contains("foo.txt")));
+        let _ = fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn render_lines_marks_modified_files_with_red_asterisk() {
+        let dir = create_temp_dir("explorer-modified-marker");
+        init_git_repo(&dir);
+        let file = dir.join("tracked.txt");
+        fs::write(&file, "one\n").expect("write file");
+        run_git(&dir, &["add", "tracked.txt"]);
+        run_git(&dir, &["commit", "-m", "init"]);
+        fs::write(&file, "two\n").expect("rewrite file");
+
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.expanded.insert(dir.clone());
+        sidebar.refresh_git_statuses();
+
+        let lines = sidebar.render_lines(80);
+        let line = find_line(&lines, "tracked.txt");
+
+        assert!(line_text(line).contains("*tracked.txt"));
+        let marker = line
+            .spans
+            .iter()
+            .find(|span| span.content.as_ref() == EXPLORER_GIT_MODIFIED_MARKER)
+            .expect("modified marker should exist");
+        assert_eq!(marker.style.fg, Some(Color::Red));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn render_lines_marks_staged_files_with_green_plus() {
+        let dir = create_temp_dir("explorer-staged-marker");
+        init_git_repo(&dir);
+        let file = dir.join("tracked.txt");
+        fs::write(&file, "one\n").expect("write file");
+        run_git(&dir, &["add", "tracked.txt"]);
+        run_git(&dir, &["commit", "-m", "init"]);
+        fs::write(&file, "two\n").expect("rewrite file");
+        run_git(&dir, &["add", "tracked.txt"]);
+
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.expanded.insert(dir.clone());
+        sidebar.refresh_git_statuses();
+
+        let lines = sidebar.render_lines(80);
+        let line = find_line(&lines, "tracked.txt");
+
+        assert!(line_text(line).contains("+ tracked.txt"));
+        let marker = line
+            .spans
+            .iter()
+            .find(|span| span.content.as_ref() == EXPLORER_GIT_STAGED_MARKER)
+            .expect("staged marker should exist");
+        assert_eq!(marker.style.fg, Some(Color::Green));
+
         let _ = fs::remove_dir_all(&dir);
     }
     // ── ExplorerSidebar::new ──────────────────────────────────────────────

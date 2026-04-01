@@ -123,6 +123,54 @@ fn append_explorer_entries(
         }
     }
 }
+fn build_explorer_render_lines(
+    roots: &[PathBuf],
+    open_files: &[PathBuf],
+    max_items: usize,
+    selected: usize,
+    expanded: &BTreeSet<PathBuf>,
+    git_statuses: &HashMap<PathBuf, ExplorerGitStatus>,
+    config: &ExplorerConfig,
+) -> Vec<Line<'static>> {
+    let mut lines = Vec::new();
+    let entries = build_explorer_entries(roots, open_files, max_items, expanded, config);
+    for (index, entry) in entries.iter().take(max_items).enumerate() {
+        let marker = if !entries.is_empty() && index == selected { "> " } else { "  " };
+        let mut spans = vec![Span::raw(marker.to_string())];
+        match &entry.kind {
+            ExplorerEntryKind::Section { label } => {
+                spans.push(Span::raw(label.clone()));
+            }
+            ExplorerEntryKind::OpenEditor { path, name } => {
+                append_explorer_file_status_spans(&mut spans, git_statuses.get(path));
+                spans.push(Span::raw(name.clone()));
+            }
+            ExplorerEntryKind::Directory { item, depth, .. } => {
+                let indent = "  ".repeat(*depth);
+                let expand_marker = if expanded.contains(&item.path) { "▼ " } else { "▶ " };
+                spans.push(Span::raw(indent));
+                spans.push(Span::raw(format!("{expand_marker}{}/", item.name)));
+            }
+            ExplorerEntryKind::File { item, depth, .. } => {
+                let indent = "  ".repeat(*depth);
+                spans.push(Span::raw(indent));
+                append_explorer_file_status_spans(&mut spans, git_statuses.get(&item.path));
+                spans.push(Span::raw(item.name.clone()));
+            }
+            ExplorerEntryKind::AddRoot { .. } => {
+                spans.push(Span::raw("  + (Add Tree)".to_string()));
+            }
+            ExplorerEntryKind::RemoveRoot { .. } => {
+                spans.push(Span::raw("  - (Remove Tree)".to_string()));
+            }
+        }
+        lines.push(Line::from(spans));
+    }
+    if entries.len() > max_items {
+        lines.push(Line::from(format!("... {} more", entries.len() - max_items)));
+    }
+    lines
+}
 fn build_explorer_lines(
     roots: &[PathBuf],
     open_files: &[PathBuf],
@@ -173,6 +221,96 @@ fn build_explorer_lines(
         lines.push(format!("... {} more", entries.len() - max_items));
     }
     lines
+}
+fn append_explorer_file_status_spans(
+    spans: &mut Vec<Span<'static>>,
+    status: Option<&ExplorerGitStatus>,
+) {
+    let status = status.copied().unwrap_or_default();
+    if status.staged {
+        spans.push(Span::styled(
+            EXPLORER_GIT_STAGED_MARKER,
+            Style::default().fg(Color::Green),
+        ));
+    } else {
+        spans.push(Span::raw(EXPLORER_GIT_EMPTY_MARKER));
+    }
+    if status.modified {
+        spans.push(Span::styled(
+            EXPLORER_GIT_MODIFIED_MARKER,
+            Style::default().fg(Color::Red),
+        ));
+    } else {
+        spans.push(Span::raw(EXPLORER_GIT_EMPTY_MARKER));
+    }
+}
+fn build_explorer_git_statuses(
+    roots: &[PathBuf],
+    open_files: &[PathBuf],
+) -> HashMap<PathBuf, ExplorerGitStatus> {
+    let mut repo_roots = BTreeSet::new();
+    for candidate in roots.iter().chain(open_files.iter()) {
+        if let Some(repo_root) = resolve_explorer_git_repo_root(candidate) {
+            repo_roots.insert(repo_root);
+        }
+    }
+    let mut statuses = HashMap::new();
+    for repo_root in repo_roots {
+        merge_explorer_git_statuses(&repo_root, &mut statuses);
+    }
+    statuses
+}
+fn resolve_explorer_git_repo_root(path: &Path) -> Option<PathBuf> {
+    let cwd = if path.is_dir() { path } else { path.parent()? };
+    let output = run_explorer_git_command(cwd, &EXPLORER_GIT_REPO_ROOT_ARGS)?;
+    let repo_root = PathBuf::from(output.trim());
+    repo_root.is_dir().then_some(repo_root)
+}
+fn merge_explorer_git_statuses(
+    repo_root: &Path,
+    statuses: &mut HashMap<PathBuf, ExplorerGitStatus>,
+) {
+    let Some(output) = run_explorer_git_command(repo_root, &EXPLORER_GIT_STATUS_ARGS) else {
+        return;
+    };
+    for line in output.lines() {
+        if line.starts_with(EXPLORER_GIT_BRANCH_PREFIX) || line.len() < 4 {
+            continue;
+        }
+        let status_code = &line[0..2];
+        if matches!(status_code, "??" | "!!") {
+            continue;
+        }
+        let Some(relative_path) = line.get(3..) else {
+            continue;
+        };
+        let status = statuses
+            .entry(repo_root.join(parse_explorer_git_status_path(relative_path)))
+            .or_default();
+        let staged_status = status_code.chars().next().unwrap_or(' ');
+        let modified_status = status_code.chars().nth(1).unwrap_or(' ');
+        status.staged |= staged_status != ' ' && staged_status != '?';
+        status.modified |= modified_status != ' ';
+    }
+}
+fn parse_explorer_git_status_path(path: &str) -> String {
+    path.rsplit_once(EXPLORER_GIT_RENAME_SEPARATOR)
+        .map(|(_, updated)| updated)
+        .unwrap_or(path)
+        .trim()
+        .trim_matches('"')
+        .to_string()
+}
+fn run_explorer_git_command(cwd: &Path, args: &[&str]) -> Option<String> {
+    let output = Command::new(EXPLORER_GIT_BINARY)
+        .current_dir(cwd)
+        .args(args)
+        .output()
+        .ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).to_string())
 }
 fn explorer_selection_at_position(
     inner: Rect,
