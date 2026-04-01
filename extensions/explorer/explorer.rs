@@ -28,6 +28,8 @@ struct ExplorerItem {
 }
 #[derive(Clone)]
 enum ExplorerEntryKind {
+    Section { label: String },
+    OpenEditor { path: PathBuf, name: String },
     Directory { item: ExplorerItem, depth: usize, root_index: usize },
     File { item: ExplorerItem, depth: usize, root_index: usize },
     AddRoot { root_index: usize },
@@ -110,6 +112,7 @@ struct PersistedExplorerState {
 struct ExplorerSidebar {
     config: ExplorerConfig,
     roots: Vec<PathBuf>,
+    open_files: Vec<PathBuf>,
     selected: usize,
     scroll: usize,
     expanded: BTreeSet<PathBuf>,
@@ -143,6 +146,7 @@ impl ExplorerSidebar {
         let mut sidebar = Self {
             config,
             roots: Vec::new(),
+            open_files: Vec::new(),
             selected: 0,
             scroll: 0,
             expanded: BTreeSet::new(),
@@ -182,6 +186,7 @@ impl ExplorerSidebar {
     fn create_target_directory(&self) -> io::Result<PathBuf> {
         let entries = build_explorer_entries(
             &self.roots,
+            &self.open_files,
             MAX_EXPLORER_ITEMS,
             &self.expanded,
             &self.config,
@@ -233,6 +238,7 @@ impl ExplorerSidebar {
                 }
                 let entries = build_explorer_entries(
                     &self.roots,
+                    &self.open_files,
                     MAX_EXPLORER_ITEMS,
                     &self.expanded,
                     &self.config,
@@ -249,6 +255,7 @@ impl ExplorerSidebar {
     fn move_selection(&mut self, delta: isize) {
         let entries = build_explorer_entries(
             &self.roots,
+            &self.open_files,
             MAX_EXPLORER_ITEMS,
             &self.expanded,
             &self.config,
@@ -263,6 +270,7 @@ impl ExplorerSidebar {
     fn open_parent_directory(&mut self) -> Vec<SidebarCommand> {
         let entries = build_explorer_entries(
             &self.roots,
+            &self.open_files,
             MAX_EXPLORER_ITEMS,
             &self.expanded,
             &self.config,
@@ -300,6 +308,7 @@ impl ExplorerSidebar {
     fn open_selected_item(&mut self) -> Vec<SidebarCommand> {
         let entries = build_explorer_entries(
             &self.roots,
+            &self.open_files,
             MAX_EXPLORER_ITEMS,
             &self.expanded,
             &self.config,
@@ -311,6 +320,16 @@ impl ExplorerSidebar {
         }
         let selected = self.selected.min(entries.len().saturating_sub(1));
         match &entries[selected].kind {
+            ExplorerEntryKind::OpenEditor { path, .. } => {
+                vec![
+                    SidebarCommand::OpenFile {
+                        path: path.clone(),
+                        line_number: None,
+                        focus: true,
+                    },
+                    SidebarCommand::ClearStatus,
+                ]
+            }
             ExplorerEntryKind::Directory { item, root_index, .. } => {
                 let root_idx = *root_index;
                 self.roots[root_idx] = item.path.clone();
@@ -347,6 +366,7 @@ impl ExplorerSidebar {
                 // Build entries to see how many we have now
                 let entries = build_explorer_entries(
                     &self.roots,
+                    &self.open_files,
                     MAX_EXPLORER_ITEMS,
                     &self.expanded,
                     &self.config,
@@ -362,6 +382,7 @@ impl ExplorerSidebar {
     fn toggle_directory(&mut self) -> Vec<SidebarCommand> {
         let entries = build_explorer_entries(
             &self.roots,
+            &self.open_files,
             MAX_EXPLORER_ITEMS,
             &self.expanded,
             &self.config,
@@ -394,6 +415,7 @@ impl SidebarExtension for ExplorerSidebar {
     fn render_lines(&self, _inner_width: u16) -> Vec<Line<'static>> {
         let mut lines = build_explorer_lines(
             &self.roots,
+            &self.open_files,
             MAX_EXPLORER_ITEMS,
             self.selected,
             &self.expanded,
@@ -511,7 +533,7 @@ impl SidebarExtension for ExplorerSidebar {
         if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_down) {
             self.move_selection(1);
             let mut commands = vec![SidebarCommand::ClearStatus];
-            let entries = build_explorer_entries(&self.roots, MAX_EXPLORER_ITEMS, &self.expanded, &self.config);
+            let entries = build_explorer_entries(&self.roots, &self.open_files, MAX_EXPLORER_ITEMS, &self.expanded, &self.config);
             if let Some(entry) = entries.get(self.selected) {
                 if let ExplorerEntryKind::File { item, .. } = &entry.kind {
                     commands.push(SidebarCommand::OpenFile { path: item.path.clone(), line_number: None, focus: false });
@@ -522,7 +544,7 @@ impl SidebarExtension for ExplorerSidebar {
         if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_up) {
             self.move_selection(-1);
             let mut commands = vec![SidebarCommand::ClearStatus];
-            let entries = build_explorer_entries(&self.roots, MAX_EXPLORER_ITEMS, &self.expanded, &self.config);
+            let entries = build_explorer_entries(&self.roots, &self.open_files, MAX_EXPLORER_ITEMS, &self.expanded, &self.config);
             if let Some(entry) = entries.get(self.selected) {
                 if let ExplorerEntryKind::File { item, .. } = &entry.kind {
                     commands.push(SidebarCommand::OpenFile { path: item.path.clone(), line_number: None, focus: false });
@@ -542,6 +564,7 @@ impl SidebarExtension for ExplorerSidebar {
         let Some(selection) = explorer_selection_at_position(
             inner,
             &self.roots,
+            &self.open_files,
             MAX_EXPLORER_ITEMS,
             &self.expanded,
             self.scroll,
@@ -601,7 +624,9 @@ impl SidebarExtension for ExplorerSidebar {
         }
         self.retain_expanded_in_root();
     }
-    fn on_open_files_changed(&mut self, _files: Vec<PathBuf>) {}
+    fn on_open_files_changed(&mut self, files: Vec<PathBuf>) {
+        self.open_files = files;
+    }
     fn on_roots_changed(&mut self, roots: Vec<PathBuf>) {
         if !roots.is_empty() {
             self.roots = roots;
@@ -658,11 +683,31 @@ fn build_explorer_items(root: &Path, max_items: usize, config: &ExplorerConfig) 
 }
 fn build_explorer_entries(
     roots: &[PathBuf],
+    open_files: &[PathBuf],
     max_items: usize,
     expanded: &BTreeSet<PathBuf>,
     config: &ExplorerConfig,
 ) -> Vec<ExplorerEntry> {
     let mut entries = Vec::new();
+
+    if !open_files.is_empty() {
+        entries.push(ExplorerEntry {
+            kind: ExplorerEntryKind::Section { label: "OPEN EDITORS".to_string() },
+        });
+        for file in open_files {
+            let name = file
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| file.display().to_string());
+            entries.push(ExplorerEntry {
+                kind: ExplorerEntryKind::OpenEditor {
+                    path: file.clone(),
+                    name,
+                },
+            });
+        }
+    }
+
     for (i, root) in roots.iter().enumerate() {
         let name = root.file_name()
             .map(|n| n.to_string_lossy().to_string())
@@ -722,6 +767,7 @@ fn append_explorer_entries(
 }
 fn build_explorer_lines(
     roots: &[PathBuf],
+    open_files: &[PathBuf],
     max_items: usize,
     selected: usize,
     expanded: &BTreeSet<PathBuf>,
@@ -730,6 +776,7 @@ fn build_explorer_lines(
     let mut lines = Vec::new();
     let entries = build_explorer_entries(
         roots,
+        open_files,
         max_items,
         expanded,
         config,
@@ -737,6 +784,12 @@ fn build_explorer_lines(
     for (index, entry) in entries.iter().take(max_items).enumerate() {
         let marker = if !entries.is_empty() && index == selected { "> " } else { "  " };
         match &entry.kind {
+            ExplorerEntryKind::Section { label } => {
+                lines.push(format!("{marker}{label}"));
+            }
+            ExplorerEntryKind::OpenEditor { name, .. } => {
+                lines.push(format!("{marker}  {}", name));
+            }
             ExplorerEntryKind::Directory { item, depth, .. } => {
                 let indent = "  ".repeat(*depth);
                 let expand_marker = if expanded.contains(&item.path) {
@@ -766,6 +819,7 @@ fn build_explorer_lines(
 fn explorer_selection_at_position(
     inner: Rect,
     roots: &[PathBuf],
+    open_files: &[PathBuf],
     max_items: usize,
     expanded: &BTreeSet<PathBuf>,
     scroll: usize,
@@ -780,6 +834,7 @@ fn explorer_selection_at_position(
     let line_index = visual_line_index + scroll;
     let entries = build_explorer_entries(
         roots,
+        open_files,
         max_items,
         expanded,
         config,
@@ -923,7 +978,7 @@ mod tests {
         let empty = BTreeSet::new();
         let config = ExplorerConfig::default();
         assert_eq!(
-            explorer_selection_at_position(inner, &[PathBuf::from(".")], MAX_EXPLORER_ITEMS, &empty, 0, 100, 100, &config),
+            explorer_selection_at_position(inner, &[PathBuf::from(".")], &[], MAX_EXPLORER_ITEMS, &empty, 0, 100, 100, &config),
             None
         );
     }
@@ -933,7 +988,7 @@ mod tests {
         let dir = create_temp_dir("explorer-empty");
         let expanded = BTreeSet::new();
         let config = ExplorerConfig::default();
-        let lines = build_explorer_lines(&[dir.clone()], 10, 0, &expanded, &config);
+        let lines = build_explorer_lines(&[dir.clone()], &[], 10, 0, &expanded, &config);
         assert!(lines.len() >= 2); // Root + AddRoot button
         let _ = fs::remove_dir_all(&dir);
     }
@@ -943,7 +998,7 @@ mod tests {
         fs::write(dir.join("foo.txt"), "").expect("write file");
         let expanded = BTreeSet::from([dir.clone()]);
         let config = ExplorerConfig::default();
-        let lines = build_explorer_lines(&[dir.clone()], 10, 0, &expanded, &config);
+        let lines = build_explorer_lines(&[dir.clone()], &[], 10, 0, &expanded, &config);
         // First line is root, latest is entries
         assert!(lines.iter().any(|l| l.contains("foo.txt")));
         let _ = fs::remove_dir_all(&dir);
