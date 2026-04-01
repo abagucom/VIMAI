@@ -100,6 +100,7 @@ const CODER_DOUBLE_QUOTE: char = '"';
 const CODER_SINGLE_QUOTE: char = '\'';
 const CODER_WINDOWS_PATH_SEPARATOR: char = '\\';
 const CODER_UNIX_PATH_SEPARATOR: &str = "/";
+const CODER_GIT_DIR_NAME: &str = ".git";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct CoderEndpoint {
@@ -153,6 +154,7 @@ struct AtSymbolEntry {
 
 pub struct CoderSidebar {
     cwd: PathBuf,
+    roots: Vec<PathBuf>,
     endpoint: CoderEndpoint,
     model: String,
     draft: String,
@@ -297,6 +299,7 @@ impl CoderSidebar {
 
         let mut sidebar = Self {
             cwd: cwd.to_path_buf(),
+            roots: vec![cwd.to_path_buf()],
             endpoint,
             model,
             draft: String::new(),
@@ -676,11 +679,24 @@ impl CoderSidebar {
         &self,
         context_paths: &[PathBuf],
     ) -> io::Result<Vec<CopilotInstructionFile>> {
+        let instruction_roots = self.collect_instruction_roots(context_paths);
         let mut instruction_files = Vec::new();
-        if let Some(instruction) = self.load_repository_copilot_instruction()? {
-            instruction_files.push(instruction);
+        let mut seen_paths = BTreeSet::new();
+
+        for instruction_root in instruction_roots {
+            if let Some(instruction) = self.load_repository_copilot_instruction(&instruction_root)? {
+                if seen_paths.insert(instruction.relative_path.clone()) {
+                    instruction_files.push(instruction);
+                }
+            }
+
+            let relative_context_paths = self.collect_instruction_context_paths(&instruction_root, context_paths)?;
+            for instruction in self.load_path_copilot_instructions(&instruction_root, &relative_context_paths)? {
+                if seen_paths.insert(instruction.relative_path.clone()) {
+                    instruction_files.push(instruction);
+                }
+            }
         }
-        instruction_files.extend(self.load_path_copilot_instructions(context_paths)?);
         aicoder_log(&format!(
             "[load_copilot_instruction_files] loaded {} instruction files",
             instruction_files.len()
@@ -688,9 +704,77 @@ impl CoderSidebar {
         Ok(instruction_files)
     }
 
-    fn load_repository_copilot_instruction(&self) -> io::Result<Option<CopilotInstructionFile>> {
-        let instruction_path = self.cwd.join(CODER_REPOSITORY_INSTRUCTIONS_PATH);
+    fn collect_instruction_roots(&self, context_paths: &[PathBuf]) -> Vec<PathBuf> {
+        let mut roots = BTreeSet::new();
+        if context_paths.is_empty() {
+            for root in self.effective_workspace_roots() {
+                roots.insert(self.resolve_instruction_root(&root));
+            }
+        } else {
+            for path in context_paths {
+                roots.insert(self.resolve_instruction_root_for_context_path(path));
+            }
+        }
+
+        let resolved_roots: Vec<PathBuf> = roots.into_iter().collect();
+        aicoder_log(&format!(
+            "[collect_instruction_roots] context_paths={:?}, roots={:?}",
+            context_paths,
+            resolved_roots
+        ));
+        resolved_roots
+    }
+
+    fn effective_workspace_roots(&self) -> Vec<PathBuf> {
+        if self.roots.is_empty() {
+            vec![self.cwd.clone()]
+        } else {
+            self.roots.clone()
+        }
+    }
+
+    fn resolve_instruction_root_for_context_path(&self, context_path: &Path) -> PathBuf {
+        let best_root = self
+            .effective_workspace_roots()
+            .into_iter()
+            .filter(|root| context_path.starts_with(root))
+            .max_by_key(|root| root.components().count());
+
+        match best_root {
+            Some(root) => self.resolve_instruction_root(&root),
+            None => self.resolve_instruction_root(context_path),
+        }
+    }
+
+    fn resolve_instruction_root(&self, candidate: &Path) -> PathBuf {
+        let start = if candidate.is_file() {
+            candidate.parent().unwrap_or(candidate)
+        } else {
+            candidate
+        };
+
+        for ancestor in start.ancestors() {
+            if ancestor.join(CODER_REPOSITORY_INSTRUCTIONS_PATH).is_file()
+                || ancestor.join(CODER_PATH_INSTRUCTIONS_DIR).is_dir()
+                || ancestor.join(CODER_GIT_DIR_NAME).exists()
+            {
+                return ancestor.to_path_buf();
+            }
+        }
+
+        start.to_path_buf()
+    }
+
+    fn load_repository_copilot_instruction(
+        &self,
+        instruction_root: &Path,
+    ) -> io::Result<Option<CopilotInstructionFile>> {
+        let instruction_path = instruction_root.join(CODER_REPOSITORY_INSTRUCTIONS_PATH);
         if !instruction_path.is_file() {
+            aicoder_log(&format!(
+                "[load_repository_copilot_instruction] no repository instruction at {:?}",
+                instruction_path
+            ));
             return Ok(None);
         }
 
@@ -701,30 +785,26 @@ impl CoderSidebar {
         }
 
         aicoder_log(&format!(
-            "[load_repository_copilot_instruction] using {}",
-            self.display_path(&instruction_path)
+            "[load_repository_copilot_instruction] using {:?}",
+            instruction_path
         ));
         Ok(Some(CopilotInstructionFile {
-            relative_path: self.display_path(&instruction_path),
+            relative_path: display_path_from_root(instruction_root, &instruction_path),
             content: trimmed.to_string(),
         }))
     }
 
     fn load_path_copilot_instructions(
         &self,
-        context_paths: &[PathBuf],
+        instruction_root: &Path,
+        relative_context_paths: &[String],
     ) -> io::Result<Vec<CopilotInstructionFile>> {
-        if context_paths.is_empty() {
-            return Ok(Vec::new());
-        }
-
-        let instructions_root = self.cwd.join(CODER_PATH_INSTRUCTIONS_DIR);
-        if !instructions_root.is_dir() {
-            return Ok(Vec::new());
-        }
-
-        let relative_context_paths = self.collect_instruction_context_paths(context_paths)?;
         if relative_context_paths.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let instructions_root = instruction_root.join(CODER_PATH_INSTRUCTIONS_DIR);
+        if !instructions_root.is_dir() {
             return Ok(Vec::new());
         }
 
@@ -769,23 +849,27 @@ impl CoderSidebar {
             }
             aicoder_log(&format!(
                 "[load_path_copilot_instructions] matched {} for {:?}",
-                self.display_path(&instruction_path),
+                display_path_from_root(instruction_root, &instruction_path),
                 relative_context_paths
             ));
             matched_files.push(CopilotInstructionFile {
-                relative_path: self.display_path(&instruction_path),
+                relative_path: display_path_from_root(instruction_root, &instruction_path),
                 content: parsed.body,
             });
         }
         Ok(matched_files)
     }
 
-    fn collect_instruction_context_paths(&self, context_paths: &[PathBuf]) -> io::Result<Vec<String>> {
+    fn collect_instruction_context_paths(
+        &self,
+        instruction_root: &Path,
+        context_paths: &[PathBuf],
+    ) -> io::Result<Vec<String>> {
         let mut relative_paths = BTreeSet::new();
         for path in context_paths {
-            let relative_path = path
-                .strip_prefix(&self.cwd)
-                .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, CODER_OUTSIDE_WORKSPACE_ERROR))?;
+            let Ok(relative_path) = path.strip_prefix(instruction_root) else {
+                continue;
+            };
             let normalized_path = relative_path
                 .to_string_lossy()
                 .replace(CODER_WINDOWS_PATH_SEPARATOR, CODER_UNIX_PATH_SEPARATOR);
@@ -2250,6 +2334,7 @@ impl SidebarExtension for CoderSidebar {
     fn restore_state(&mut self, cwd: &Path, state: Option<&Value>) {
         aicoder_log(&format!("[restore_state] cwd: {:?}, state present: {}", cwd, state.is_some()));
         self.cwd = cwd.to_path_buf();
+        self.roots = vec![cwd.to_path_buf()];
         self.draft.clear();
         self.attachments.clear();
         self.transcript.clear();
@@ -2282,6 +2367,13 @@ impl SidebarExtension for CoderSidebar {
 
     fn as_any_mut(&mut self) -> &mut dyn Any {
         self
+    }
+
+    fn on_roots_changed(&mut self, roots: Vec<PathBuf>) {
+        if !roots.is_empty() {
+            aicoder_log(&format!("[on_roots_changed] roots={:?}", roots));
+            self.roots = roots;
+        }
     }
 }
 
@@ -2421,6 +2513,12 @@ fn normalize_instruction_pattern(pattern: &str) -> String {
         .trim_start_matches(CODER_CURRENT_DIR_PREFIX)
         .trim_start_matches(CODER_ROOT_DIR_PREFIX)
         .replace(CODER_WINDOWS_PATH_SEPARATOR, CODER_UNIX_PATH_SEPARATOR)
+}
+
+fn display_path_from_root(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root)
+        .map(|relative| relative.to_string_lossy().to_string())
+        .unwrap_or_else(|_| path.to_string_lossy().to_string())
 }
 
 fn normalize_endpoint_path(path: &str) -> String {
