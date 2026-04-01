@@ -52,18 +52,19 @@ const GIT_REPO_PREFIX: &str = "repo: ";
 const GIT_WORKSPACE_PREFIX: &str = "workspace: ";
 const GIT_OPEN_SUCCESS_PREFIX: &str = "git: opened ";
 const GIT_DETACHED_BRANCH: &str = "detached";
-const GIT_NO_COMMITS_YET_PREFIX: &str = "No commits yet on ";
 const GIT_BRANCH_LINE_PREFIX: &str = "## ";
 const GIT_AHEAD_PREFIX: &str = "ahead ";
 const GIT_BEHIND_PREFIX: &str = "behind ";
 const GIT_RENAME_SEPARATOR: &str = " -> ";
 const GIT_STATUS_SUCCESS_PREFIX: &str = "git: ";
 const _GIT_REPOSITORY_MISSING_STATUS: &str = "git: no repository in current workspace";
+const GIT_CLONE_ARG: &str = "clone";
+const GIT_RECURSIVE_ARG: &str = "--recursive";
+const GIT_CLONE_USAGE_MESSAGE: &str = "usage: <repository> [target_dir]";
+const GIT_CLONE_SUCCESS_MESSAGE: &str = "git clone complete";
 const GIT_COMMIT_REQUIRED_MESSAGE: &str = "git: commit requires at least one staged change";
 const GIT_COMMIT_MESSAGE_REQUIRED: &str = "commit message is required";
 const GIT_BRANCH_NAME_REQUIRED: &str = "branch name is required";
-const GIT_CLONE_USAGE_MESSAGE: &str = "clone expects '<repo-url> [directory]'";
-const GIT_CLONE_SUCCESS_MESSAGE: &str = "git clone complete";
 const GIT_FETCH_SUCCESS_MESSAGE: &str = "git fetch complete";
 const GIT_PULL_SUCCESS_MESSAGE: &str = "git pull complete";
 const GIT_PUSH_SUCCESS_MESSAGE: &str = "git push complete";
@@ -73,26 +74,8 @@ const GIT_REFRESH_SUCCESS_MESSAGE: &str = "git status refreshed";
 const GIT_COMMIT_SUCCESS_MESSAGE: &str = "git commit complete";
 const GIT_CHECKOUT_SUCCESS_MESSAGE: &str = "git checkout complete";
 const GIT_BRANCH_CREATE_SUCCESS_MESSAGE: &str = "git branch created";
-const GIT_ADD_ARG: &str = "add";
-const GIT_ALL_ARG: &str = "--all";
-const GIT_BRANCH_ARG: &str = "branch";
-const GIT_BRANCH_STATUS_ARG: &str = "--branch";
-const GIT_BRANCHES_FORMAT_ARG: &str = "--format=%(refname:short)";
-const GIT_CACHED_ARG: &str = "--cached";
-const GIT_CHECKOUT_ARG: &str = "checkout";
-const GIT_CLONE_ARG: &str = "clone";
-const GIT_COMMIT_ARG: &str = "commit";
-const GIT_DIFF_ARG: &str = "diff";
-const GIT_FETCH_ARG: &str = "fetch";
-const GIT_FF_ONLY_ARG: &str = "--ff-only";
-const GIT_HEAD_ARG: &str = "HEAD";
-const GIT_MESSAGE_ARG: &str = "-m";
-const GIT_PATH_SEPARATOR_ARG: &str = "--";
-const GIT_PULL_ARG: &str = "pull";
-const GIT_PUSH_ARG: &str = "push";
 const GIT_PORCELAIN_ARG: &str = "--porcelain=1";
 const GIT_PRUNE_ARG: &str = "--prune";
-const GIT_RECURSIVE_ARG: &str = "--recursive";
 const GIT_RESET_ARG: &str = "reset";
 const GIT_REV_PARSE_ARG: &str = "rev-parse";
 const GIT_SHOW_TOPLEVEL_ARG: &str = "--show-toplevel";
@@ -582,26 +565,6 @@ impl GitSidebar {
         }
     }
 
-    fn run_repo_command<I, S>(&mut self, args: I, fallback: &str, repo_root: &Path) -> Vec<SidebarCommand>
-    where
-        I: IntoIterator<Item = S>,
-        S: AsRef<std::ffi::OsStr>,
-    {
-        let mut cmd = Command::new(GIT_BINARY);
-        cmd.current_dir(repo_root);
-        cmd.args(args);
-        match cmd.output() {
-            Ok(output) if output.status.success() => {
-                let stdout = String::from_utf8_lossy(&output.stdout);
-                self.refresh_repository(Some(success_message(&stdout, fallback)))
-            }
-            Ok(output) => {
-                let stderr = String::from_utf8_lossy(&output.stderr);
-                vec![SidebarCommand::SetError(stderr.to_string())]
-            }
-            Err(error) => vec![SidebarCommand::SetError(error.to_string())],
-        }
-    }
     fn load_git_repository_state(&self, root: &Path) -> Result<Option<GitRepositoryState>, String> {
         if self.config.commands.status.is_empty() {
             return Ok(None);
@@ -1178,145 +1141,6 @@ fn parse_clone_request(value: &str) -> io::Result<(String, Option<String>)> {
 }
 
 
-fn parse_git_status(repo_root: &Path, output: &str, branches_output: &str) -> GitRepositoryState {
-    let mut branch = GIT_DETACHED_BRANCH.to_string();
-    let mut ahead = 0usize;
-    let mut behind = 0usize;
-    let branches = parse_branches(branches_output);
-    let mut staged = Vec::new();
-    let mut unstaged = Vec::new();
-
-    for line in output.lines() {
-        if let Some(metadata) = line.strip_prefix(GIT_BRANCH_LINE_PREFIX) {
-            branch = parse_branch_name(metadata);
-            (ahead, behind) = parse_branch_tracking(metadata);
-            continue;
-        }
-
-        if line.len() < 4 {
-            continue;
-        }
-
-        let index_status = line.chars().next().unwrap_or(' ');
-        let worktree_status = line.chars().nth(1).unwrap_or(' ');
-        let relative_path = parse_status_path(&line[3..]);
-        let entry = GitFileStatus {
-            relative_path,
-            status_code: format!("{index_status}{worktree_status}"),
-        };
-
-        if index_status != ' ' && index_status != '?' {
-            staged.push(entry.clone());
-        }
-        if worktree_status != ' ' || index_status == '?' {
-            unstaged.push(entry);
-        }
-    }
-
-    GitRepositoryState {
-        repo_root: repo_root.to_path_buf(),
-        branch,
-        ahead,
-        behind,
-        branches,
-        staged,
-        unstaged,
-    }
-}
-
-fn parse_branches(output: &str) -> Vec<String> {
-    output
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(ToString::to_string)
-        .collect()
-}
-
-fn parse_branch_name(metadata: &str) -> String {
-    if let Some(branch) = metadata.strip_prefix(GIT_NO_COMMITS_YET_PREFIX) {
-        return branch.trim().to_string();
-    }
-
-    metadata
-        .split("...")
-        .next()
-        .unwrap_or(metadata)
-        .split('[')
-        .next()
-        .unwrap_or(metadata)
-        .trim()
-        .to_string()
-}
-
-fn parse_branch_tracking(metadata: &str) -> (usize, usize) {
-    let mut ahead = 0usize;
-    let mut behind = 0usize;
-
-    for bracket in metadata.split('[').skip(1) {
-        let content = bracket.split(']').next().unwrap_or_default();
-        for part in content.split(',') {
-            let trimmed = part.trim();
-            if let Some(value) = trimmed.strip_prefix(GIT_AHEAD_PREFIX) {
-                ahead = value.parse().unwrap_or(0);
-            }
-            if let Some(value) = trimmed.strip_prefix(GIT_BEHIND_PREFIX) {
-                behind = value.parse().unwrap_or(0);
-            }
-        }
-    }
-
-    (ahead, behind)
-}
-
-fn parse_status_path(value: &str) -> String {
-    value
-        .trim()
-        .rsplit(GIT_RENAME_SEPARATOR)
-        .next()
-        .unwrap_or(value)
-        .trim_matches('"')
-        .to_string()
-}
-
-fn load_diff_preview(
-    repo_root: &Path,
-    relative_path: &str,
-    staged: bool,
-) -> io::Result<GitDiffPreview> {
-    let args = if staged {
-        vec![
-            OsString::from(GIT_DIFF_ARG),
-            OsString::from(GIT_CACHED_ARG),
-            OsString::from(GIT_PATH_SEPARATOR_ARG),
-            OsString::from(relative_path),
-        ]
-    } else {
-        vec![
-            OsString::from(GIT_DIFF_ARG),
-            OsString::from(GIT_PATH_SEPARATOR_ARG),
-            OsString::from(relative_path),
-        ]
-    };
-    let output = run_git_capture(repo_root, args).map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
-    let mut lines = output
-        .lines()
-        .filter(|line| !line.trim().is_empty())
-        .take(GIT_DIFF_MAX_LINES)
-        .map(ToString::to_string)
-        .collect::<Vec<String>>();
-    if lines.is_empty() {
-        lines.push("(no diff output)".to_string());
-    }
-    Ok(GitDiffPreview {
-        title: format!(
-            "{} {}",
-            if staged { "staged" } else { "worktree" },
-            relative_path
-        ),
-        lines,
-    })
-}
 
 
 fn success_message(output: &str, fallback: &str) -> String {

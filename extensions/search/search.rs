@@ -25,7 +25,6 @@ pub const SIDEBAR_NAV_ORDER: usize = 10;
 pub const SEARCH_MAX_RESULTS: usize = 300;
 pub const SEARCH_MAX_FILE_BYTES: u64 = 1024 * 1024;
 pub const SEARCH_HEADER_LINES: usize = 6;
-pub const SEARCH_EXCLUDED_DIR_NAMES: [&str; 2] = [".git", "target"];
 pub const SEARCH_PROMPT_PREFIX: &str = "search: ";
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
@@ -174,19 +173,6 @@ impl SearchSidebar {
     
 
     
-    fn preserve_replacement_case(matched: &str, replacement: &str) -> String {
-        if matched.chars().all(|c| c.is_uppercase()) {
-            replacement.to_uppercase()
-        } else if matched.chars().next().is_some_and(|c| c.is_uppercase()) {
-            let mut rep = replacement.chars();
-            match rep.next() {
-                Some(first) => first.to_uppercase().collect::<String>() + rep.as_str(),
-                None => String::new(),
-            }
-        } else {
-            replacement.to_string()
-        }
-    }
     pub fn new(cwd: &Path, persisted: Option<&Value>, config: SearchConfig) -> Self {
         let mut sidebar = Self {
             cwd: cwd.to_path_buf(),
@@ -804,6 +790,3 @@ fn is_plain_text_input(modifiers: KeyModifiers) -> bool {
     modifiers.is_empty() || modifiers == KeyModifiers::SHIFT
 }
 
-fn should_skip_directory(name: &str) -> bool {
-    SEARCH_EXCLUDED_DIR_NAMES.contains(&name)
-}
