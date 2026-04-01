@@ -51,6 +51,10 @@ pub enum SidebarEffect {
     FocusTarget,
     SetWorkspacePath(PathBuf),
     SetWorkspaceRoots(Vec<PathBuf>),
+    RunCommand {
+        pane_id: u32,
+        command: String,
+    },
 }
 
 #[derive(Debug)]
@@ -59,6 +63,10 @@ pub enum SidebarCommand {
     OpenFile {
         path: PathBuf,
         line_number: Option<usize>,
+    },
+    RunCommand {
+        pane_id: u32,
+        command: String,
     },
     SetStatus(String),
     ClearStatus,
@@ -575,6 +583,9 @@ impl SidebarHost {
                 SidebarCommand::SetWorkspaceRoots(roots) => {
                     effects.push(SidebarEffect::SetWorkspaceRoots(roots));
                 }
+                SidebarCommand::RunCommand { pane_id, command } => {
+                    effects.push(SidebarEffect::RunCommand { pane_id, command });
+                }
             }
         }
 
@@ -609,6 +620,7 @@ fn sidebar_effect_to_command(effect: SidebarEffect) -> SidebarCommand {
         SidebarEffect::FocusTarget => SidebarCommand::FocusTarget,
         SidebarEffect::SetWorkspacePath(path) => SidebarCommand::SetWorkspacePath(path),
         SidebarEffect::SetWorkspaceRoots(roots) => SidebarCommand::SetWorkspaceRoots(roots),
+        SidebarEffect::RunCommand { pane_id, command } => SidebarCommand::RunCommand { pane_id, command },
     }
 }
 
