@@ -36,9 +36,10 @@ struct ExplorerItem {
 #[derive(Clone)]
 enum ExplorerEntryKind {
     Section { id: String, label: String },
-    Directory { item: ExplorerItem, depth: usize },
-    File { item: ExplorerItem, depth: usize },
+    Directory { item: ExplorerItem, depth: usize, root_index: usize },
+    File { item: ExplorerItem, depth: usize, root_index: usize },
     ToggleAdd { is_active: bool },
+    AddRoot,
 }
 
 #[derive(Clone)]
@@ -328,25 +329,24 @@ impl ExplorerSidebar {
 
         let selected = self.selected.min(entries.len().saturating_sub(1));
         match &entries[selected].kind {
-            ExplorerEntryKind::Directory { item, .. } | ExplorerEntryKind::File { item, .. } => {
-                if let Some(root_idx) = self.roots.iter().position(|r| item.path.starts_with(r)) {
-                    if &item.path == &self.roots[root_idx] {
-                        if let Some(parent) = self.roots[root_idx].parent().map(Path::to_path_buf) {
-                            if let Ok(abs_parent_str) = execute_pipeline(&self.config.commands.realpath, Some(parent.to_string_lossy().to_string())) {
-                                self.roots[root_idx] = PathBuf::from(abs_parent_str.trim());
-                            } else {
-                                self.roots[root_idx] = parent;
-                            }
-                            self.retain_expanded_in_root();
-                            return vec![SidebarCommand::SetWorkspaceRoots(self.roots.clone())];
+            ExplorerEntryKind::Directory { item, root_index, .. } | ExplorerEntryKind::File { item, root_index, .. } => {
+                let root_idx = *root_index;
+                if &item.path == &self.roots[root_idx] {
+                    if let Some(parent) = self.roots[root_idx].parent().map(Path::to_path_buf) {
+                        if let Ok(abs_parent_str) = execute_pipeline(&self.config.commands.realpath, Some(parent.to_string_lossy().to_string())) {
+                            self.roots[root_idx] = PathBuf::from(abs_parent_str.trim());
+                        } else {
+                            self.roots[root_idx] = parent;
                         }
-                    } else if let Some(parent) = item.path.parent() {
-                        if let Some(p_idx) = entries.iter().position(|e| match &e.kind {
-                            ExplorerEntryKind::Directory { item, .. } => item.path == parent,
-                            _ => false,
-                        }) {
-                            self.selected = p_idx;
-                        }
+                        self.retain_expanded_in_root();
+                        return vec![SidebarCommand::SetWorkspaceRoots(self.roots.clone())];
+                    }
+                } else if let Some(parent) = item.path.parent() {
+                    if let Some(p_idx) = entries.iter().position(|e| match &e.kind {
+                        ExplorerEntryKind::Directory { item: d_item, root_index: d_root_index, .. } => d_item.path == parent && *d_root_index == root_idx,
+                        _ => false,
+                    }) {
+                        self.selected = p_idx;
                     }
                 }
             }
@@ -381,10 +381,11 @@ impl ExplorerSidebar {
                 }
                 vec![SidebarCommand::ClearStatus]
             }
-            ExplorerEntryKind::Directory { item, .. } => {
-                self.roots = vec![item.path.clone()];
+            ExplorerEntryKind::Directory { item, root_index, .. } => {
+                let root_idx = *root_index;
+                self.roots[root_idx] = item.path.clone();
                 self.expanded.insert(item.path.clone());
-                self.selected = 0;
+                // self.selected = 0; // Don't reset selection when updating one root? Or reset to the root's index?
                 self.retain_expanded_in_root();
                 vec![
                     SidebarCommand::SetWorkspaceRoots(self.roots.clone()),
@@ -404,6 +405,14 @@ impl ExplorerSidebar {
             ExplorerEntryKind::ToggleAdd { .. } => {
                 self.second_explorer_visible = !self.second_explorer_visible;
                 vec![SidebarCommand::ClearStatus]
+            }
+            ExplorerEntryKind::AddRoot => {
+                if let Some(last) = self.roots.last().cloned() {
+                    self.roots.push(last);
+                    vec![SidebarCommand::SetWorkspaceRoots(self.roots.clone()), SidebarCommand::ClearStatus]
+                } else {
+                    Vec::new()
+                }
             }
         }
     }
@@ -762,7 +771,7 @@ fn build_explorer_entries(
 ) -> Vec<ExplorerEntry> {
     let mut entries = Vec::new();
 
-    for root in roots {
+    for (i, root) in roots.iter().enumerate() {
         let name = root.file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_else(|| root.display().to_string());
@@ -774,10 +783,11 @@ fn build_explorer_entries(
                     path: root.clone(),
                 },
                 depth: 0,
+                root_index: i,
             },
         });
         if expanded.contains(root) {
-            append_explorer_entries(root, 1, max_items.saturating_add(1), expanded, &mut entries, config);
+            append_explorer_entries(root, 1, max_items.saturating_add(1), expanded, &mut entries, config, i);
         }
     }
 
@@ -796,7 +806,7 @@ fn build_explorer_entries(
                 },
             });
             if section_expanded.contains("folders_split") {
-                for root in roots {
+                for (i, root) in roots.iter().enumerate() {
                     let name = root
                         .file_name()
                         .map(|n| n.to_string_lossy().to_string())
@@ -809,6 +819,7 @@ fn build_explorer_entries(
                                 path: root.clone(),
                             },
                             depth: 0,
+                            root_index: i,
                         },
                     });
                     if expanded.contains(root) {
@@ -819,12 +830,17 @@ fn build_explorer_entries(
                             expanded,
                             &mut entries,
                             config,
+                            i,
                         );
                     }
                 }
             }
         }
     }
+
+    entries.push(ExplorerEntry {
+        kind: ExplorerEntryKind::AddRoot,
+    });
 
     entries
 }
@@ -836,6 +852,7 @@ fn append_explorer_entries(
     expanded: &BTreeSet<PathBuf>,
     entries: &mut Vec<ExplorerEntry>,
     config: &ExplorerConfig,
+    root_index: usize,
 ) {
     let items = build_explorer_items(root, max_items, config);
     for item in items {
@@ -843,13 +860,13 @@ fn append_explorer_entries(
         let path = item.path.clone();
         entries.push(ExplorerEntry {
             kind: if is_dir {
-                ExplorerEntryKind::Directory { item, depth }
+                ExplorerEntryKind::Directory { item, depth, root_index }
             } else {
-                ExplorerEntryKind::File { item, depth }
+                ExplorerEntryKind::File { item, depth, root_index }
             },
         });
         if is_dir && expanded.contains(&path) {
-            append_explorer_entries(&path, depth + 1, max_items, expanded, entries, config);
+            append_explorer_entries(&path, depth + 1, max_items, expanded, entries, config, root_index);
         }
     }
 }
@@ -890,7 +907,7 @@ fn build_explorer_lines(
                 let symbol = if *is_active { "-" } else { "+" };
                 lines.push(format!("{marker}  {} (Press Enter to Toggle)", symbol));
             }
-            ExplorerEntryKind::Directory { item, depth } => {
+            ExplorerEntryKind::Directory { item, depth, .. } => {
                 let indent = "  ".repeat(*depth);
                 let expand_marker = if expanded.contains(&item.path) {
                     "▼ "
@@ -899,9 +916,12 @@ fn build_explorer_lines(
                 };
                 lines.push(format!("{marker}{indent}{expand_marker}{}/", item.name));
             }
-            ExplorerEntryKind::File { item, depth } => {
+            ExplorerEntryKind::File { item, depth, .. } => {
                 let indent = "  ".repeat(*depth);
                 lines.push(format!("{marker}{indent}  {}", item.name));
+            }
+            ExplorerEntryKind::AddRoot => {
+                lines.push(format!("{marker}  + (Add New Tree)"));
             }
         }
     }
@@ -1116,9 +1136,9 @@ mod tests {
     fn build_explorer_lines_empty_dir() {
         let dir = create_temp_dir("explorer-empty");
         let expanded = BTreeSet::new();
-        let section_expanded = BTreeSet::from(["folders".to_string()]);
-        let lines = build_explorer_lines(&[dir.clone()], 10, 0, &expanded, &section_expanded, false, false);
-        assert!(lines.len() >= 1);
+        let config = ExplorerConfig::default();
+        let lines = build_explorer_lines(&[dir.clone()], 10, 0, &expanded, &section_expanded, false, false, &config);
+        assert!(lines.len() >= 2); // Root + AddRoot button
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -1126,9 +1146,8 @@ mod tests {
     fn build_explorer_lines_with_files() {
         let dir = create_temp_dir("explorer-lines");
         fs::write(dir.join("foo.txt"), "").expect("write file");
-        let expanded = BTreeSet::from([dir.clone()]);
-        let section_expanded = BTreeSet::from(["folders".to_string()]);
-        let lines = build_explorer_lines(&[dir.clone()], 10, 0, &expanded, &section_expanded, false, false);
+        let config = ExplorerConfig::default();
+        let lines = build_explorer_lines(&[dir.clone()], 10, 0, &expanded, &section_expanded, false, false, &config);
         // First line is section header, second is root, third is entry (if expanded)
         assert!(lines.iter().any(|l| l.contains("foo.txt")));
         let _ = fs::remove_dir_all(&dir);
