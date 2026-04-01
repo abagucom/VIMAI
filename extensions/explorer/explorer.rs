@@ -338,12 +338,24 @@ impl ExplorerSidebar {
                 vec![SidebarCommand::SetWorkspaceRoots(self.roots.clone()), SidebarCommand::ClearStatus]
             }
             ExplorerEntryKind::RemoveRoot { root_index } => {
-                if self.roots.len() > 1 {
-                    self.roots.remove(*root_index);
-                    vec![SidebarCommand::SetWorkspaceRoots(self.roots.clone()), SidebarCommand::ClearStatus]
-                } else {
-                    Vec::new()
+                let root_idx = *root_index;
+                // Capture current visual position as much as possible
+                // When we remove a root, we want to stay at the same index if possible (points to the next tree)
+                // or move to the previous tree if we were at the end.
+                self.roots.remove(root_idx);
+                
+                // Build entries to see how many we have now
+                let entries = build_explorer_entries(
+                    &self.roots,
+                    MAX_EXPLORER_ITEMS,
+                    &self.expanded,
+                    &self.config,
+                );
+                if !entries.is_empty() {
+                    self.selected = self.selected.min(entries.len().saturating_sub(1));
                 }
+                
+                vec![SidebarCommand::SetWorkspaceRoots(self.roots.clone()), SidebarCommand::ClearStatus]
             }
         }
     }
@@ -676,6 +688,11 @@ fn build_explorer_entries(
             kind: ExplorerEntryKind::RemoveRoot { root_index: i },
         });
     }
+    if roots.is_empty() {
+        entries.push(ExplorerEntry {
+            kind: ExplorerEntryKind::AddRoot { root_index: 0 },
+        });
+    }
     entries
 }
 fn append_explorer_entries(
@@ -718,7 +735,7 @@ fn build_explorer_lines(
         config,
     );
     for (index, entry) in entries.iter().take(max_items).enumerate() {
-        let marker = if index == selected { "> " } else { "  " };
+        let marker = if !entries.is_empty() && index == selected { "> " } else { "  " };
         match &entry.kind {
             ExplorerEntryKind::Directory { item, depth, .. } => {
                 let indent = "  ".repeat(*depth);
