@@ -2,25 +2,7 @@ macro_rules! app_bootstrap_and_events {
     () => {
     fn open_file_from_popup(&mut self, rel_path: &str) {
         let abs_path = self.cwd.join(rel_path);
-        let nvim_cmd = build_nvim_open_command(&abs_path);
-        if let Some(mut session) = self.panes.remove(&FILE_OPEN_TARGET_PANE_ID) {
-            let _ = session.writer.flush();
-            let _ = session.child.kill();
-            let _ = session.child.wait();
-        }
-        match create_pane_session_direct(
-            FILE_OPEN_TARGET_PANE_ID,
-            &nvim_cmd,
-            &self.cwd,
-            self.output_tx.clone(),
-        ) {
-            Ok(new_session) => {
-                self.panes.insert(FILE_OPEN_TARGET_PANE_ID, new_session);
-            }
-            Err(error) => {
-                self.status_message = error.to_string();
-            }
-        }
+        self.open_file_in_target_pane(&abs_path, true, true);
     }
 
     pub fn new(cwd: &Path) -> Result<Self> {

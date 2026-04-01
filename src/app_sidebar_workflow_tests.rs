@@ -3,6 +3,8 @@
         fs,
         time::{SystemTime, UNIX_EPOCH},
     };
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink;
 
     use crate::extensions::search::{SearchSidebar, SEARCH_SIDEBAR_EXTENSION_ID};
 
@@ -270,6 +272,69 @@
     fn build_nvim_open_command_quotes_paths() {
         let command = build_nvim_open_command(Path::new("dir with space/it's.rs"));
         assert_eq!(command, "nvim 'dir with space/it'\\''s.rs'");
+    }
+
+    #[test]
+    fn command_program_name_skips_env_assignments() {
+        assert_eq!(
+            command_program_name("NVIM_APPNAME=vimai /usr/bin/nvim -p"),
+            Some("nvim".to_string())
+        );
+        assert_eq!(
+            command_program_name("/bin/bash -lc ls"),
+            Some("bash".to_string())
+        );
+    }
+
+    #[test]
+    fn build_nvim_pane_open_command_escapes_vimscript_paths() {
+        let preview = build_nvim_pane_open_command(Path::new("dir with space/it's.rs"), false);
+        let open_editor = build_nvim_pane_open_command(Path::new("dir with space/it's.rs"), true);
+
+        assert_eq!(
+            preview,
+            "\u{1b}:execute 'hide edit ' . fnameescape('dir with space/it''s.rs')"
+        );
+        assert_eq!(
+            open_editor,
+            "\u{1b}:execute 'tab drop ' . fnameescape('dir with space/it''s.rs')"
+        );
+    }
+
+    #[test]
+    fn open_file_in_target_pane_reuses_existing_nvim_like_process() {
+        let root = create_test_dir("reuse-existing-nvim-like-process");
+        let fake_nvim = root.join("nvim");
+        let path = root.join("preview.rs");
+
+        symlink("/bin/cat", &fake_nvim).expect("fake nvim symlink should be created");
+        fs::write(&path, "fn main() {}\n").expect("preview file should be written");
+
+        let mut app = create_test_app(&root);
+        let session = create_pane_session_direct(
+            FILE_OPEN_TARGET_PANE_ID,
+            fake_nvim.to_string_lossy().as_ref(),
+            &root,
+            app.output_tx.clone(),
+        )
+        .expect("pane session should be created");
+        let original_pid = session
+            .child
+            .process_id()
+            .expect("fake nvim pid should be available");
+        app.panes.insert(FILE_OPEN_TARGET_PANE_ID, session);
+
+        app.open_file_in_target_pane(&path, false, false);
+
+        let updated_pid = app
+            .panes
+            .get(&FILE_OPEN_TARGET_PANE_ID)
+            .and_then(|session| session.child.process_id())
+            .expect("fake nvim pid should still be available");
+        assert_eq!(updated_pid, original_pid);
+
+        app.shutdown_panes();
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

@@ -10,8 +10,7 @@ macro_rules! app_sidebar_effects {
                     add_to_open_editors,
                 } => {
                     self.sidebar.track_open_file(&path, add_to_open_editors);
-                    let nvim_cmd = build_nvim_open_command(&path);
-                    self.run_command_in_pane(FILE_OPEN_TARGET_PANE_ID, &nvim_cmd, focus);
+                    self.open_file_in_target_pane(&path, focus, add_to_open_editors);
                 }
                 crate::extensions::SidebarEffect::RunCommand { pane_id, command } => {
                     self.run_command_in_pane(pane_id, &command, true);

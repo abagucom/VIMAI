@@ -1,3 +1,22 @@
+fn process_command_from_cmdline_bytes(cmdline: &[u8]) -> Option<String> {
+    let mut command = String::new();
+    for &byte in cmdline {
+        if byte == 0 {
+            command.push(' ');
+        } else {
+            command.push(byte as char);
+        }
+    }
+    let command = command.trim().to_string();
+    (!command.is_empty()).then_some(command)
+}
+
+fn get_process_command(process_pid: u32) -> Option<String> {
+    let cmdline_path = format!("/proc/{}/cmdline", process_pid);
+    let cmdline_content = std::fs::read(&cmdline_path).ok()?;
+    process_command_from_cmdline_bytes(&cmdline_content)
+}
+
 fn get_foreground_command(shell_pid: u32) -> Option<String> {
     let stat_path = format!("/proc/{}/stat", shell_pid);
     let stat_content = std::fs::read_to_string(&stat_path).ok()?;
@@ -13,22 +32,7 @@ fn get_foreground_command(shell_pid: u32) -> Option<String> {
         return None;
     }
 
-    let cmdline_path = format!("/proc/{}/cmdline", tpgid);
-    let cmdline_content = std::fs::read(&cmdline_path).ok()?;
-
-    let mut cmd = String::new();
-    for &b in &cmdline_content {
-        if b == 0 {
-            cmd.push(' ');
-        } else {
-            cmd.push(b as char);
-        }
-    }
-    let cmd = cmd.trim().to_string();
-    if cmd.is_empty() {
-        return None;
-    }
-    Some(cmd)
+    get_process_command(tpgid.parse().ok()?)
 }
 
 fn wrap_text_to_lines(text: &str, width: usize) -> Vec<String> {

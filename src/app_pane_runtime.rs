@@ -223,6 +223,56 @@ macro_rules! app_pane_runtime {
         }
     }
 
+    fn open_file_in_target_pane(
+        &mut self,
+        path: &Path,
+        focus: bool,
+        add_to_open_editors: bool,
+    ) {
+        self.ensure_pane(FILE_OPEN_TARGET_PANE_ID);
+        if focus {
+            self.state.focused = FILE_OPEN_TARGET_PANE_ID;
+        }
+
+        let active_command = self
+            .panes
+            .get(&FILE_OPEN_TARGET_PANE_ID)
+            .and_then(|session| {
+                session
+                    .child
+                    .process_id()
+                    .and_then(|process_id| {
+                        get_foreground_command(process_id)
+                            .or_else(|| get_process_command(process_id))
+                    })
+                    .or_else(|| {
+                        (!session.last_command.is_empty()).then(|| session.last_command.clone())
+                    })
+            });
+
+        if let Some(command) = active_command.as_deref() {
+            if command_looks_like_nvim(command) {
+                if let Some(session) = self.panes.get_mut(&FILE_OPEN_TARGET_PANE_ID) {
+                    if write_nvim_open_to_pane(session, path, add_to_open_editors).is_ok() {
+                        return;
+                    }
+                }
+            }
+
+            if command_matches_shell(command, &self.shell) {
+                if let Some(session) = self.panes.get_mut(&FILE_OPEN_TARGET_PANE_ID) {
+                    let nvim_command = build_nvim_open_command(path);
+                    if write_line_to_pane(session, &nvim_command).is_ok() {
+                        return;
+                    }
+                }
+            }
+        }
+
+        let nvim_command = build_nvim_open_command(path);
+        self.run_command_in_pane(FILE_OPEN_TARGET_PANE_ID, &nvim_command, focus);
+    }
+
     fn run_command_in_pane(&mut self, pane_id: PaneId, command: &str, focus: bool) {
         self.ensure_pane(pane_id);
         if focus {

@@ -171,8 +171,72 @@ fn is_plain_text_input(modifiers: KeyModifiers) -> bool {
     input::is_plain_text_input(modifiers)
 }
 
+fn shell_token_is_env_assignment(token: &str) -> bool {
+    let Some((name, _)) = token.split_once('=') else {
+        return false;
+    };
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '_')
+}
+
+fn command_program_name(command: &str) -> Option<String> {
+    let tokens = shell_words::split(command)
+        .ok()
+        .filter(|values| !values.is_empty())
+        .unwrap_or_else(|| {
+            command
+                .split_whitespace()
+                .map(str::to_string)
+                .collect::<Vec<String>>()
+        });
+
+    tokens
+        .into_iter()
+        .find(|token| !token.is_empty() && !shell_token_is_env_assignment(token))
+        .map(|token| {
+            Path::new(&token)
+                .file_name()
+                .and_then(|value| value.to_str())
+                .unwrap_or(token.as_str())
+                .to_string()
+        })
+}
+
+fn command_looks_like_nvim(command: &str) -> bool {
+    command_program_name(command).as_deref() == Some("nvim")
+}
+
+fn command_matches_shell(command: &str, shell: &str) -> bool {
+    let Some(command_name) = command_program_name(command) else {
+        return false;
+    };
+    let Some(shell_name) = Path::new(shell).file_name().and_then(|value| value.to_str()) else {
+        return false;
+    };
+    command_name == shell_name
+}
+
 fn build_nvim_open_command(path: &Path) -> String {
     format!("nvim {}", shell_quote(path.to_string_lossy().as_ref()))
+}
+
+fn escape_for_vimscript_string(value: &str) -> String {
+    value.replace('\'', "''")
+}
+
+fn build_nvim_pane_open_command(path: &Path, add_to_open_editors: bool) -> String {
+    let command_prefix = if add_to_open_editors {
+        "tab drop "
+    } else {
+        "hide edit "
+    };
+    format!(
+        "\u{1b}:execute '{}' . fnameescape('{}')",
+        command_prefix,
+        escape_for_vimscript_string(path.to_string_lossy().as_ref())
+    )
 }
 
 fn shell_quote(value: &str) -> String {
@@ -254,6 +318,19 @@ fn write_line_to_pane(session: &mut PaneSession, line: &str) -> Result<()> {
     session.writer.write_all(b"\n")?;
     session.writer.flush()?;
     session.last_command = line.to_string();
+    Ok(())
+}
+
+fn write_nvim_open_to_pane(
+    session: &mut PaneSession,
+    path: &Path,
+    add_to_open_editors: bool,
+) -> Result<()> {
+    let mut command = build_nvim_pane_open_command(path, add_to_open_editors).into_bytes();
+    command.push(b'\n');
+    session.writer.write_all(&command)?;
+    session.writer.flush()?;
+    session.last_command = build_nvim_open_command(path);
     Ok(())
 }
 
