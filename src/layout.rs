@@ -239,7 +239,7 @@ pub fn add_tab(node: &mut LayoutNode, target_pane_id: u32, new_pane_id: u32) -> 
     match node {
         LayoutNode::TabGroup { active, panes } if panes.contains(&target_pane_id) => {
             panes.push(new_pane_id);
-            *active = panes.len() - 1; 
+            *active = panes.len() - 1;
             true
         }
         LayoutNode::TabGroup { .. } => false,
@@ -309,9 +309,7 @@ mod tests {
             }),
         };
         let removed = remove_leaf(&mut root, 2);
-        
-        
-        
+
         assert!(removed);
         assert!(matches!(root, LayoutNode::TabGroup { panes, .. } if panes == vec![1]));
     }
@@ -334,8 +332,14 @@ mod tests {
         let root = LayoutNode::Split {
             direction: SplitDirection::Vertical,
             ratio: 0.5,
-            first: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![1] }),
-            second: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![2] }),
+            first: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![1],
+            }),
+            second: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![2],
+            }),
         };
         let mut boundaries = Vec::new();
         collect_split_boundaries(&root, Rect::new(0, 0, 100, 20), &mut boundaries);
@@ -349,8 +353,14 @@ mod tests {
         let mut root = LayoutNode::Split {
             direction: SplitDirection::Vertical,
             ratio: 0.5,
-            first: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![1] }),
-            second: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![2] }),
+            first: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![1],
+            }),
+            second: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![2],
+            }),
         };
         let updated = set_split_ratio_by_index(&mut root, 0, 0.3);
         assert!(updated);
@@ -362,7 +372,10 @@ mod tests {
 
     #[test]
     fn add_tab_adds_to_correct_group() {
-        let mut root = LayoutNode::TabGroup { active: 0, panes: vec![1] };
+        let mut root = LayoutNode::TabGroup {
+            active: 0,
+            panes: vec![1],
+        };
         assert!(add_tab(&mut root, 1, 3));
         match root {
             LayoutNode::TabGroup { active, panes } => {
@@ -378,8 +391,14 @@ mod tests {
         let root = LayoutNode::Split {
             direction: SplitDirection::Vertical,
             ratio: 0.5,
-            first: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![1, 2] }),
-            second: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![3] }),
+            first: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![1, 2],
+            }),
+            second: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![3],
+            }),
         };
         assert_eq!(get_tab_group(&root, 1), Some(&vec![1, 2]));
         assert_eq!(get_tab_group(&root, 3), Some(&vec![3]));
@@ -388,7 +407,10 @@ mod tests {
 
     #[test]
     fn activate_tab_updates_active_index() {
-        let mut root = LayoutNode::TabGroup { active: 0, panes: vec![1, 2] };
+        let mut root = LayoutNode::TabGroup {
+            active: 0,
+            panes: vec![1, 2],
+        };
         assert!(activate_tab(&mut root, 2));
         match root {
             LayoutNode::TabGroup { active, .. } => assert_eq!(active, 1),

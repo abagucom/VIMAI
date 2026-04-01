@@ -9,6 +9,7 @@ use std::{
 };
 
 use crossterm::event::{KeyCode, KeyModifiers};
+use glob::{MatchOptions, Pattern};
 use ratatui::{layout::Rect, prelude::Position, text::{Line, Span}, style::{Color, Modifier, Style}};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -81,6 +82,24 @@ const CODER_FILE_SECTION_SUFFIX: &str = " ---";
 const CODER_MAX_TRANSCRIPT_LINES: usize = 10000;
 const CODER_REQUEST_TIMEOUT_MS: u64 = 60000;
 const CODER_DEFAULT_PORT: u16 = 8787;
+const CODER_COPILOT_INSTRUCTIONS_HEADER: &str = "Use the following repository Copilot instructions for this request:";
+const CODER_REPOSITORY_INSTRUCTIONS_PATH: &str = ".github/copilot-instructions.md";
+const CODER_PATH_INSTRUCTIONS_DIR: &str = ".github/instructions";
+const CODER_PATH_INSTRUCTIONS_SUFFIX: &str = ".instructions.md";
+const CODER_FRONTMATTER_DELIMITER: &str = "---";
+const CODER_FRONTMATTER_APPLY_TO: &str = "applyTo";
+const CODER_FRONTMATTER_EXCLUDE_AGENT: &str = "excludeAgent";
+const CODER_CODING_AGENT_NAME: &str = "coding-agent";
+const CODER_WINDOWS_NEWLINE: &str = "\r\n";
+const CODER_CURRENT_DIR_PREFIX: &str = "./";
+const CODER_ROOT_DIR_PREFIX: &str = "/";
+const CODER_EMPTY_DIR_COMPONENT: &str = ".";
+const CODER_FRONTMATTER_LIST_SEPARATOR: char = ',';
+const CODER_FRONTMATTER_KEY_VALUE_SEPARATOR: char = ':';
+const CODER_DOUBLE_QUOTE: char = '"';
+const CODER_SINGLE_QUOTE: char = '\'';
+const CODER_WINDOWS_PATH_SEPARATOR: char = '\\';
+const CODER_UNIX_PATH_SEPARATOR: &str = "/";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct CoderEndpoint {
@@ -94,6 +113,24 @@ struct CommandExecution {
     exit_code: i32,
     stdout: String,
     stderr: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CopilotInstructionFile {
+    relative_path: String,
+    content: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct CopilotInstructionFrontmatter {
+    apply_to_patterns: Vec<String>,
+    exclude_agents: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct CopilotInstructionDocument {
+    frontmatter: CopilotInstructionFrontmatter,
+    body: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -420,7 +457,8 @@ impl CoderSidebar {
         };
         aicoder_log(&format!("Payload: {}", payload));
         let summary = request.to_string();
-        let result = self.send_remote_request(&summary, &payload);
+        let context_paths = self.attachments.clone();
+        let result = self.send_remote_request(&summary, &payload, &context_paths);
         aicoder_log(&format!("send_remote_request result: {:?}", result));
         result
     }
@@ -487,7 +525,8 @@ impl CoderSidebar {
             content
         );
         let summary = format!("{CODER_TOOL_PREFIX}read {}", self.display_path(&path));
-        let mut commands = self.send_remote_request(&summary, &request_body);
+        let context_paths = vec![path.clone()];
+        let mut commands = self.send_remote_request(&summary, &request_body, &context_paths);
         commands.push(SidebarCommand::SetStatus(format!(
             "{CODER_READ_STATUS_PREFIX}{}",
             self.display_path(&path)
@@ -513,7 +552,7 @@ impl CoderSidebar {
             execution.stderr
         );
         let summary = format!("{CODER_TOOL_PREFIX}run {trimmed}");
-        let mut commands = self.send_remote_request(&summary, &request_body);
+        let mut commands = self.send_remote_request(&summary, &request_body, &[]);
         if execution.exit_code == 0 {
             commands.push(SidebarCommand::SetStatus(format!(
                 "{CODER_RUN_STATUS_PREFIX}{trimmed}"
@@ -543,7 +582,7 @@ impl CoderSidebar {
             content
         );
         let summary = format!("{CODER_TOOL_PREFIX}fetch {trimmed}");
-        let mut commands = self.send_remote_request(&summary, &request_body);
+        let mut commands = self.send_remote_request(&summary, &request_body, &[]);
         commands.push(SidebarCommand::SetStatus(format!(
             "{CODER_FETCH_STATUS_PREFIX}{trimmed}"
         )));
@@ -602,14 +641,180 @@ impl CoderSidebar {
         Ok(payload)
     }
 
-    fn send_remote_request(&mut self, summary: &str, request_body: &str) -> Vec<SidebarCommand> {
+    fn build_request_body_with_copilot_instructions(
+        &self,
+        request_body: &str,
+        context_paths: &[PathBuf],
+    ) -> io::Result<String> {
+        let instruction_section = self.render_copilot_instruction_section(context_paths)?;
+        if instruction_section.is_empty() {
+            return Ok(request_body.to_string());
+        }
+        Ok(format!(
+            "{instruction_section}{CODER_NEWLINE}{CODER_NEWLINE}{request_body}"
+        ))
+    }
+
+    fn render_copilot_instruction_section(&self, context_paths: &[PathBuf]) -> io::Result<String> {
+        let instruction_files = self.load_copilot_instruction_files(context_paths)?;
+        if instruction_files.is_empty() {
+            return Ok(String::new());
+        }
+
+        let mut instruction_lines = vec![CODER_COPILOT_INSTRUCTIONS_HEADER.to_string()];
+        for instruction in instruction_files {
+            instruction_lines.push(format!(
+                "{CODER_FILE_SECTION_PREFIX}{}{CODER_FILE_SECTION_SUFFIX}",
+                instruction.relative_path
+            ));
+            instruction_lines.push(instruction.content);
+        }
+        Ok(instruction_lines.join(CODER_NEWLINE))
+    }
+
+    fn load_copilot_instruction_files(
+        &self,
+        context_paths: &[PathBuf],
+    ) -> io::Result<Vec<CopilotInstructionFile>> {
+        let mut instruction_files = Vec::new();
+        if let Some(instruction) = self.load_repository_copilot_instruction()? {
+            instruction_files.push(instruction);
+        }
+        instruction_files.extend(self.load_path_copilot_instructions(context_paths)?);
+        aicoder_log(&format!(
+            "[load_copilot_instruction_files] loaded {} instruction files",
+            instruction_files.len()
+        ));
+        Ok(instruction_files)
+    }
+
+    fn load_repository_copilot_instruction(&self) -> io::Result<Option<CopilotInstructionFile>> {
+        let instruction_path = self.cwd.join(CODER_REPOSITORY_INSTRUCTIONS_PATH);
+        if !instruction_path.is_file() {
+            return Ok(None);
+        }
+
+        let content = fs::read_to_string(&instruction_path)?;
+        let trimmed = content.trim();
+        if trimmed.is_empty() {
+            return Ok(None);
+        }
+
+        aicoder_log(&format!(
+            "[load_repository_copilot_instruction] using {}",
+            self.display_path(&instruction_path)
+        ));
+        Ok(Some(CopilotInstructionFile {
+            relative_path: self.display_path(&instruction_path),
+            content: trimmed.to_string(),
+        }))
+    }
+
+    fn load_path_copilot_instructions(
+        &self,
+        context_paths: &[PathBuf],
+    ) -> io::Result<Vec<CopilotInstructionFile>> {
+        if context_paths.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let instructions_root = self.cwd.join(CODER_PATH_INSTRUCTIONS_DIR);
+        if !instructions_root.is_dir() {
+            return Ok(Vec::new());
+        }
+
+        let relative_context_paths = self.collect_instruction_context_paths(context_paths)?;
+        if relative_context_paths.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let mut instruction_paths = Vec::new();
+        for entry in walkdir::WalkDir::new(&instructions_root) {
+            let entry = entry.map_err(|error| io::Error::other(error.to_string()))?;
+            if entry.file_type().is_file()
+                && entry
+                    .file_name()
+                    .to_string_lossy()
+                    .ends_with(CODER_PATH_INSTRUCTIONS_SUFFIX)
+            {
+                instruction_paths.push(entry.into_path());
+            }
+        }
+        instruction_paths.sort();
+
+        let mut matched_files = Vec::new();
+        for instruction_path in instruction_paths {
+            let parsed = parse_copilot_instruction_document(&fs::read_to_string(&instruction_path)?);
+            if parsed.body.is_empty() {
+                continue;
+            }
+            if parsed
+                .frontmatter
+                .exclude_agents
+                .iter()
+                .any(|agent| agent == CODER_CODING_AGENT_NAME)
+            {
+                aicoder_log(&format!(
+                    "[load_path_copilot_instructions] skipping {} because excludeAgent matched {}",
+                    self.display_path(&instruction_path),
+                    CODER_CODING_AGENT_NAME
+                ));
+                continue;
+            }
+            if !matches_instruction_context_paths(
+                &parsed.frontmatter.apply_to_patterns,
+                &relative_context_paths,
+            ) {
+                continue;
+            }
+            aicoder_log(&format!(
+                "[load_path_copilot_instructions] matched {} for {:?}",
+                self.display_path(&instruction_path),
+                relative_context_paths
+            ));
+            matched_files.push(CopilotInstructionFile {
+                relative_path: self.display_path(&instruction_path),
+                content: parsed.body,
+            });
+        }
+        Ok(matched_files)
+    }
+
+    fn collect_instruction_context_paths(&self, context_paths: &[PathBuf]) -> io::Result<Vec<String>> {
+        let mut relative_paths = BTreeSet::new();
+        for path in context_paths {
+            let relative_path = path
+                .strip_prefix(&self.cwd)
+                .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, CODER_OUTSIDE_WORKSPACE_ERROR))?;
+            let normalized_path = relative_path
+                .to_string_lossy()
+                .replace(CODER_WINDOWS_PATH_SEPARATOR, CODER_UNIX_PATH_SEPARATOR);
+            if !normalized_path.is_empty() && normalized_path != CODER_EMPTY_DIR_COMPONENT {
+                relative_paths.insert(normalized_path);
+            }
+        }
+        Ok(relative_paths.into_iter().collect())
+    }
+
+    fn send_remote_request(
+        &mut self,
+        summary: &str,
+        request_body: &str,
+        context_paths: &[PathBuf],
+    ) -> Vec<SidebarCommand> {
+        let request_body_with_instructions =
+            match self.build_request_body_with_copilot_instructions(request_body, context_paths) {
+                Ok(body) => body,
+                Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
+            };
         if self.no_of_parallel_requests == 1 && self.rx.is_some() {
             aicoder_log("[send_remote_request] blocking parallel request");
             return vec![SidebarCommand::SetError("Please wait for the current request to complete.".to_string())];
         }
         aicoder_log(&format!("--- NEW REQUEST ---"));
         aicoder_log(&format!("request summary: {}", summary));
-        aicoder_log(&format!("request full body: {}", request_body));
+        aicoder_log(&format!("request raw body: {}", request_body));
+        aicoder_log(&format!("request full body: {}", request_body_with_instructions));
         
         self.commit_streaming_response();
         
@@ -625,7 +830,7 @@ impl CoderSidebar {
         
         let endpoint = self.endpoint.clone();
         let model = self.model.clone();
-        let body = request_body.to_string();
+        let body = request_body_with_instructions;
         let options = self.options.clone();
         
         
@@ -2106,6 +2311,118 @@ fn format_think_tags(input: &str) -> String {
     result
 }
 
+fn parse_copilot_instruction_document(content: &str) -> CopilotInstructionDocument {
+    let normalized = content.replace(CODER_WINDOWS_NEWLINE, CODER_NEWLINE);
+    let opening = format!("{CODER_FRONTMATTER_DELIMITER}{CODER_NEWLINE}");
+    let closing = format!("{CODER_NEWLINE}{CODER_FRONTMATTER_DELIMITER}{CODER_NEWLINE}");
+
+    if let Some(rest) = normalized.strip_prefix(&opening) {
+        if let Some(frontmatter_end) = rest.find(&closing) {
+            let frontmatter = parse_copilot_instruction_frontmatter(&rest[..frontmatter_end]);
+            let body_start = frontmatter_end + closing.len();
+            return CopilotInstructionDocument {
+                frontmatter,
+                body: rest[body_start..].trim().to_string(),
+            };
+        }
+    }
+
+    CopilotInstructionDocument {
+        frontmatter: CopilotInstructionFrontmatter::default(),
+        body: normalized.trim().to_string(),
+    }
+}
+
+fn parse_copilot_instruction_frontmatter(content: &str) -> CopilotInstructionFrontmatter {
+    let mut frontmatter = CopilotInstructionFrontmatter::default();
+
+    for line in content.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let Some((key, raw_value)) = trimmed.split_once(CODER_FRONTMATTER_KEY_VALUE_SEPARATOR) else {
+            continue;
+        };
+
+        let parsed_values = parse_copilot_instruction_list(raw_value);
+        match key.trim() {
+            CODER_FRONTMATTER_APPLY_TO => frontmatter.apply_to_patterns.extend(parsed_values),
+            CODER_FRONTMATTER_EXCLUDE_AGENT => frontmatter.exclude_agents.extend(
+                parsed_values
+                    .into_iter()
+                    .map(|value| value.to_ascii_lowercase()),
+            ),
+            _ => {}
+        }
+    }
+
+    frontmatter
+}
+
+fn parse_copilot_instruction_list(raw_value: &str) -> Vec<String> {
+    trim_wrapping_quotes(raw_value.trim())
+        .split(CODER_FRONTMATTER_LIST_SEPARATOR)
+        .map(str::trim)
+        .map(trim_wrapping_quotes)
+        .filter(|value| !value.is_empty())
+        .map(ToString::to_string)
+        .collect()
+}
+
+fn trim_wrapping_quotes(value: &str) -> &str {
+    value
+        .strip_prefix(CODER_DOUBLE_QUOTE)
+        .and_then(|trimmed| trimmed.strip_suffix(CODER_DOUBLE_QUOTE))
+        .or_else(|| {
+            value
+                .strip_prefix(CODER_SINGLE_QUOTE)
+                .and_then(|trimmed| trimmed.strip_suffix(CODER_SINGLE_QUOTE))
+        })
+        .unwrap_or(value)
+}
+
+fn matches_instruction_context_paths(patterns: &[String], relative_context_paths: &[String]) -> bool {
+    patterns.iter().any(|pattern| {
+        relative_context_paths
+            .iter()
+            .any(|relative_path| matches_instruction_pattern(pattern, relative_path))
+    })
+}
+
+fn matches_instruction_pattern(pattern: &str, relative_path: &str) -> bool {
+    let normalized_pattern = normalize_instruction_pattern(pattern);
+    if normalized_pattern.is_empty() {
+        return false;
+    }
+
+    let match_options = MatchOptions {
+        case_sensitive: true,
+        require_literal_separator: true,
+        require_literal_leading_dot: false,
+    };
+
+    match Pattern::new(&normalized_pattern) {
+        Ok(pattern) => pattern.matches_with(relative_path, match_options),
+        Err(error) => {
+            aicoder_log(&format!(
+                "[matches_instruction_pattern] invalid pattern {:?}: {}",
+                normalized_pattern,
+                error
+            ));
+            false
+        }
+    }
+}
+
+fn normalize_instruction_pattern(pattern: &str) -> String {
+    pattern
+        .trim()
+        .trim_start_matches(CODER_CURRENT_DIR_PREFIX)
+        .trim_start_matches(CODER_ROOT_DIR_PREFIX)
+        .replace(CODER_WINDOWS_PATH_SEPARATOR, CODER_UNIX_PATH_SEPARATOR)
+}
+
 fn normalize_endpoint_path(path: &str) -> String {
     let trimmed = path.trim();
     if trimmed.is_empty() {
@@ -2425,6 +2742,14 @@ mod tests {
     const TEST_CREATE_CONTENT: &str = "line one\\nline two";
     const TEST_FETCH_BODY: &str = "fetch body";
     const TEST_RUN_COMMAND: &str = "printf 'ok'";
+    const TEST_REPO_INSTRUCTION_FILE: &str = ".github/copilot-instructions.md";
+    const TEST_PATH_INSTRUCTION_FILE: &str = ".github/instructions/rust.instructions.md";
+    const TEST_PATH_INSTRUCTION_BODY: &str = "Prefer explicit Rust error handling.";
+    const TEST_REPO_INSTRUCTION_BODY: &str = "Always follow repository validation instructions.";
+    const TEST_EXCLUDED_PATH_INSTRUCTION_BODY: &str = "This excluded instruction should never be sent.";
+    const TEST_RS_ATTACHMENT_PATH: &str = "src/main.rs";
+    const TEST_PATH_INSTRUCTION_FRONTMATTER: &str = "---\napplyTo: \"src/**/*.rs\"\n---\n";
+    const TEST_EXCLUDED_PATH_INSTRUCTION_FRONTMATTER: &str = "---\napplyTo: \"src/**/*.rs\"\nexcludeAgent: \"coding-agent\"\n---\n";
 
     fn create_test_dir() -> PathBuf {
         let unique = SystemTime::now()
@@ -2434,6 +2759,14 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("{TEST_DIR_PREFIX}-{unique}"));
         fs::create_dir_all(&dir).expect("test dir should be created");
         dir
+    }
+
+    fn write_workspace_file(root: &Path, relative_path: &str, content: &str) {
+        let path = root.join(relative_path);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).expect("parent dir should be created");
+        }
+        fs::write(path, content).expect("workspace file should be written");
     }
 
     fn start_test_server() -> (CoderEndpoint, mpsc::Receiver<String>, thread::JoinHandle<()>) {
@@ -2554,6 +2887,108 @@ mod tests {
             .transcript
             .iter()
             .any(|line| line.contains(CODER_RESPONSE_PREFIX)));
+    }
+
+    #[test]
+    fn text_request_includes_repository_copilot_instructions() {
+        let root = create_test_dir();
+        write_workspace_file(&root, TEST_REPO_INSTRUCTION_FILE, TEST_REPO_INSTRUCTION_BODY);
+        let (endpoint, rx, handle) = start_test_server();
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
+
+        let effects = sidebar.send_text_request(TEST_REQUEST_TEXT);
+        assert!(effects
+            .iter()
+            .any(|effect| matches!(effect, SidebarCommand::ClearError)));
+
+        let request_body = rx.recv().expect("request body should be received");
+        handle.join().expect("server should join");
+        assert!(request_body.contains(CODER_COPILOT_INSTRUCTIONS_HEADER));
+        assert!(request_body.contains(TEST_REPO_INSTRUCTION_FILE));
+        assert!(request_body.contains(TEST_REPO_INSTRUCTION_BODY));
+        assert!(request_body.contains(TEST_REQUEST_TEXT));
+    }
+
+    #[test]
+    fn text_request_includes_matching_path_copilot_instructions_for_attachments() {
+        let root = create_test_dir();
+        write_workspace_file(
+            &root,
+            TEST_PATH_INSTRUCTION_FILE,
+            &format!("{TEST_PATH_INSTRUCTION_FRONTMATTER}{TEST_PATH_INSTRUCTION_BODY}"),
+        );
+        write_workspace_file(&root, TEST_RS_ATTACHMENT_PATH, TEST_ATTACHMENT_TEXT);
+        let (endpoint, rx, handle) = start_test_server();
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
+
+        let effects = sidebar.attach_file(TEST_RS_ATTACHMENT_PATH);
+        assert!(effects
+            .iter()
+            .any(|effect| matches!(effect, SidebarCommand::SetStatus(message) if message.contains(TEST_RS_ATTACHMENT_PATH))));
+
+        let effects = sidebar.send_text_request(TEST_REQUEST_TEXT);
+        assert!(effects
+            .iter()
+            .any(|effect| matches!(effect, SidebarCommand::ClearError)));
+
+        let request_body = rx.recv().expect("request body should be received");
+        handle.join().expect("server should join");
+        assert!(request_body.contains(TEST_PATH_INSTRUCTION_FILE));
+        assert!(request_body.contains(TEST_PATH_INSTRUCTION_BODY));
+        assert!(request_body.contains(TEST_ATTACHMENT_TEXT));
+    }
+
+    #[test]
+    fn read_file_request_includes_matching_path_copilot_instructions() {
+        let root = create_test_dir();
+        write_workspace_file(
+            &root,
+            TEST_PATH_INSTRUCTION_FILE,
+            &format!("{TEST_PATH_INSTRUCTION_FRONTMATTER}{TEST_PATH_INSTRUCTION_BODY}"),
+        );
+        write_workspace_file(&root, TEST_RS_ATTACHMENT_PATH, TEST_ATTACHMENT_TEXT);
+        let (endpoint, rx, handle) = start_test_server();
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
+
+        let effects = sidebar.read_file_request(TEST_RS_ATTACHMENT_PATH);
+        assert!(effects
+            .iter()
+            .any(|effect| matches!(effect, SidebarCommand::SetStatus(message) if message.contains(TEST_RS_ATTACHMENT_PATH))));
+
+        let request_body = rx.recv().expect("request body should be received");
+        handle.join().expect("server should join");
+        assert!(request_body.contains(TEST_PATH_INSTRUCTION_BODY));
+        assert!(request_body.contains(TEST_ATTACHMENT_TEXT));
+        assert!(request_body.contains("tool: read_file"));
+    }
+
+    #[test]
+    fn text_request_skips_path_copilot_instructions_excluded_for_coding_agent() {
+        let root = create_test_dir();
+        write_workspace_file(
+            &root,
+            TEST_PATH_INSTRUCTION_FILE,
+            &format!(
+                "{TEST_EXCLUDED_PATH_INSTRUCTION_FRONTMATTER}{TEST_EXCLUDED_PATH_INSTRUCTION_BODY}"
+            ),
+        );
+        write_workspace_file(&root, TEST_RS_ATTACHMENT_PATH, TEST_ATTACHMENT_TEXT);
+        let (endpoint, rx, handle) = start_test_server();
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
+
+        let effects = sidebar.attach_file(TEST_RS_ATTACHMENT_PATH);
+        assert!(effects
+            .iter()
+            .any(|effect| matches!(effect, SidebarCommand::SetStatus(message) if message.contains(TEST_RS_ATTACHMENT_PATH))));
+
+        let effects = sidebar.send_text_request(TEST_REQUEST_TEXT);
+        assert!(effects
+            .iter()
+            .any(|effect| matches!(effect, SidebarCommand::ClearError)));
+
+        let request_body = rx.recv().expect("request body should be received");
+        handle.join().expect("server should join");
+        assert!(!request_body.contains(TEST_EXCLUDED_PATH_INSTRUCTION_BODY));
     }
 
     #[test]

@@ -17,7 +17,6 @@ pub struct Config {
     pub extension_configs: std::collections::HashMap<String, serde_json::Value>,
 }
 
-
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
 pub struct AicoderConfig {
@@ -135,7 +134,6 @@ pub struct ShortcutsConfig {
     pub output_open: ShortcutBindings,
 }
 
-
 #[derive(Debug, Serialize, Clone, Default, Eq, PartialEq)]
 #[serde(transparent)]
 pub struct ShortcutBindings(pub Vec<String>);
@@ -188,7 +186,9 @@ impl Config {
             if let Ok(parsed) = toml::from_str::<Config>(&content) {
                 let mut config = parsed;
                 config.shortcuts.expand_placeholders();
-                config.aicoder.expand_placeholders(&config.shortcuts.base_shortcut);
+                config
+                    .aicoder
+                    .expand_placeholders(&config.shortcuts.base_shortcut);
                 return config;
             }
         }
@@ -230,7 +230,6 @@ impl ShortcutsConfig {
         let base = self.base_shortcut.clone();
 
         if base.is_empty() || base == "${base_shortcut}" {
-            
             return;
         }
 
@@ -268,7 +267,6 @@ impl ShortcutsConfig {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -293,9 +291,7 @@ mod tests {
     }
 
     #[test]
-    fn config_backfills_missing_nav_shortcuts_from_defaults() {
-        
-    }
+    fn config_backfills_missing_nav_shortcuts_from_defaults() {}
 
     #[test]
     fn config_parses_state_loading_toggle() {
@@ -335,7 +331,9 @@ mod tests {
     #[test]
     fn config_load_or_default_creates_file() {
         let temp = std::env::temp_dir().join("vimai_test_config.toml");
-        if temp.exists() { let _ = fs::remove_file(&temp); }
+        if temp.exists() {
+            let _ = fs::remove_file(&temp);
+        }
         let config = Config::load_or_default(&temp);
         assert!(temp.exists());
         assert_eq!(config.aicoder.endpoint, "");

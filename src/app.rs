@@ -1,4 +1,3 @@
-
 fn create_pane_session_direct(
     pane_id: PaneId,
     command_line: &str,
@@ -12,7 +11,7 @@ fn create_pane_session_direct(
         pixel_width: 0,
         pixel_height: 0,
     })?;
-    
+
     let mut parts = shell_words::split(command_line)?;
     let program = parts.remove(0);
     let mut command = CommandBuilder::new(program);
@@ -60,7 +59,7 @@ fn create_pane_session_direct(
 use std::{
     collections::{BTreeMap, VecDeque},
     fs, io,
-    io::{Read, Write, Seek, SeekFrom},
+    io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::mpsc::{self, Receiver, Sender},
     thread,
@@ -83,6 +82,7 @@ use ratatui::{
     widgets::{Block, Borders, Clear, Paragraph},
 };
 
+use crate::extensions::SidebarExtension;
 use crate::{
     layout::{
         clamp_ratio, collect_leaf_ids, collect_split_boundaries, compute_layout_rects,
@@ -90,7 +90,6 @@ use crate::{
     },
     state::{AppState, PaneId, PersistedState, STATE_FILE_NAME, STATUS_HEIGHT},
 };
-use crate::extensions::SidebarExtension;
 
 pub const POLL_TIMEOUT_MS: u64 = 100;
 pub const NAV_PANE_ID: PaneId = 1;
@@ -174,9 +173,6 @@ struct PaneSession {
 }
 
 impl App {
-
-    
-
     fn open_file_from_popup(&mut self, rel_path: &str) {
         let abs_path = self.cwd.join(rel_path);
         let nvim_cmd = format!("nvim {}", shell_quote(abs_path.to_string_lossy().as_ref()));
@@ -185,7 +181,12 @@ impl App {
             let _ = session.child.kill();
             let _ = session.child.wait();
         }
-        match create_pane_session_direct(FILE_OPEN_TARGET_PANE_ID, &nvim_cmd, &self.cwd, self.output_tx.clone()) {
+        match create_pane_session_direct(
+            FILE_OPEN_TARGET_PANE_ID,
+            &nvim_cmd,
+            &self.cwd,
+            self.output_tx.clone(),
+        ) {
             Ok(new_session) => {
                 self.panes.insert(FILE_OPEN_TARGET_PANE_ID, new_session);
             }
@@ -205,12 +206,12 @@ impl App {
         let shell = resolve_shell();
 
         let initial_cwd = if !config.git.default_path.is_empty() {
-             let p = PathBuf::from(&config.git.default_path);
-             if p.exists() {
-                 p
-             } else {
-                 cwd.to_path_buf()
-             }
+            let p = PathBuf::from(&config.git.default_path);
+            if p.exists() {
+                p
+            } else {
+                cwd.to_path_buf()
+            }
         } else {
             cwd.to_path_buf()
         };
@@ -237,9 +238,7 @@ impl App {
         for pane_id in pane_ids.iter().copied() {
             next_id = next_id.max(pane_id.saturating_add(1));
             let default_cmd = default_command_for_pane(pane_id, &config);
-            
-            
-            
+
             let startup_owned = if pane_id == OUTPUT_PANE_ID {
                 String::new()
             } else if self_managed_pane(pane_id) {
@@ -256,9 +255,6 @@ impl App {
             panes.insert(pane_id, session);
         }
 
-        
-        
-        
         if !panes.contains_key(&6) {
             if let std::collections::btree_map::Entry::Vacant(e) = panes.entry(6) {
                 if split_leaf(&mut layout, OUTPUT_PANE_ID, 6, SplitDirection::Vertical) {
@@ -268,7 +264,9 @@ impl App {
                         .get(&6)
                         .map(|s| s.as_str())
                         .unwrap_or_else(|| default_cmd.as_str());
-                    if let Ok(session) = create_pane_session(6, &shell, startup, cwd, output_tx.clone()) {
+                    if let Ok(session) =
+                        create_pane_session(6, &shell, startup, cwd, output_tx.clone())
+                    {
                         e.insert(session);
                     }
                 }
@@ -281,25 +279,13 @@ impl App {
         state.next_pane_id = next_id;
         crate::layout::activate_tab(&mut layout, state.focused);
 
-        
-        
-        
         let mut extension_manager = crate::extensions::ExtensionManager::new();
         let sidebar = crate::extensions::SidebarHost::new(cwd, &persisted, &config);
 
-        
-        
-        
-        
-        
-        
         if let Ok(exe) = std::env::current_exe() {
-            
-            
-            
             if std::env::var("RUST_TEST_THREADS").is_err() {
                 let view_ids = sidebar.view_ids();
-                
+
                 let _ = std::fs::create_dir_all("temp");
                 for id in &view_ids {
                     let _ = std::fs::OpenOptions::new()
@@ -312,15 +298,17 @@ impl App {
             }
         }
 
-        
-        
-        let output_sidebar = crate::extensions::OutputSidebar::new_with_view_order(&sidebar.view_ids(), Some(&config.commands.output_default));
+        let output_sidebar = crate::extensions::OutputSidebar::new_with_view_order(
+            &sidebar.view_ids(),
+            Some(&config.commands.output_default),
+        );
 
-        let file_search_config = if let Some(config_val) = config.extension_configs.get("file_search") {
-            serde_json::from_value(config_val.clone()).unwrap_or_default()
-        } else {
-            crate::extensions::file_search::FileSearchConfig::default()
-        };
+        let file_search_config =
+            if let Some(config_val) = config.extension_configs.get("file_search") {
+                serde_json::from_value(config_val.clone()).unwrap_or_default()
+            } else {
+                crate::extensions::file_search::FileSearchConfig::default()
+            };
 
         let mut app = Self {
             extension_manager,
@@ -343,18 +331,18 @@ impl App {
             drag_split_index: None,
             pending_shortcut: Vec::new(),
             last_output_selected: None,
-            file_search_popup: crate::extensions::file_search::FileSearchPopup::new(cwd.to_path_buf(), file_search_config),
+            file_search_popup: crate::extensions::file_search::FileSearchPopup::new(
+                cwd.to_path_buf(),
+                file_search_config,
+            ),
             open_files: std::collections::BTreeSet::new(),
             last_log_poll: Instant::now(),
         };
 
-        
-        
-        
         if let Some(sel) = app.output_sidebar.get_selected_id() {
             if let Some(session) = app.panes.get_mut(&6) {
                 session.last_command = format!("buffer-log:{}", sel);
-                
+
                 let path = std::path::Path::new("temp").join(format!("{}.log", sel));
                 if let Ok(content) = std::fs::read_to_string(&path) {
                     session.lines = content.lines().map(|l| l.to_string()).collect();
@@ -367,8 +355,6 @@ impl App {
     }
 
     pub fn run(&mut self) -> Result<()> {
-        
-        
         let extensions = self.config.extensions.clone();
         for (name, cmd) in extensions {
             if let Err(e) = self.extension_manager.start_extension(&name, &cmd) {
@@ -384,31 +370,39 @@ impl App {
         let mut should_quit = false;
 
         while !should_quit {
-            
-            
-            
             let view_ids = self.sidebar.view_ids();
             self.output_sidebar.set_view_order(&view_ids);
-            
+
             if std::env::var("VIMAI_DEMO_UNLINKED").is_ok() {
                 let _ = std::fs::create_dir_all("temp");
-                
+
                 self.state.focused = OUTPUT_PANE_ID;
                 for _ in 0..3 {
                     let _ = self.handle_normal_key(KeyCode::Down, KeyModifiers::NONE);
                 }
                 let nav_after_output = self.sidebar.nav_selected_view_id().to_string();
                 let out_sel = self.output_sidebar.get_selected_id().unwrap_or_default();
-                crate::extensions::extension_log("trace", &format!("after_output_nav: nav={} output={}", nav_after_output, out_sel));
+                crate::extensions::extension_log(
+                    "trace",
+                    &format!(
+                        "after_output_nav: nav={} output={}",
+                        nav_after_output, out_sel
+                    ),
+                );
 
-                
                 self.state.focused = NAV_PANE_ID;
                 for _ in 0..2 {
                     let _ = self.handle_normal_key(KeyCode::Down, KeyModifiers::NONE);
                 }
                 let nav_after_nav = self.sidebar.nav_selected_view_id().to_string();
                 let out_sel_after_nav = self.output_sidebar.get_selected_id().unwrap_or_default();
-                crate::extensions::extension_log("trace", &format!("after_nav_nav: nav={} output={}", nav_after_nav, out_sel_after_nav));
+                crate::extensions::extension_log(
+                    "trace",
+                    &format!(
+                        "after_nav_nav: nav={} output={}",
+                        nav_after_nav, out_sel_after_nav
+                    ),
+                );
 
                 crate::extensions::extension_log("trace", "demo_complete");
                 should_quit = true;
@@ -431,14 +425,12 @@ impl App {
                 should_quit = true;
             }
             self.process_extension_events();
-            
+
             if self.last_log_poll.elapsed() >= Duration::from_secs(1) {
                 self.poll_log_files();
                 self.last_log_poll = Instant::now();
             }
-            
-            
-            
+
             if let Some(current_sel) = self.output_sidebar.get_selected_id() {
                 if self.last_output_selected.as_deref() != Some(current_sel.as_str()) {
                     self.update_tail_panes_for_selected(&current_sel);
@@ -448,8 +440,6 @@ impl App {
                 self.last_output_selected = None;
             }
 
-            
-            
             let content = content_area(self.last_area);
             let mut rects = Vec::new();
             compute_layout_rects(&self.layout, content, &mut rects);
@@ -460,27 +450,34 @@ impl App {
                 }
                 if let Some(session) = self.panes.get_mut(pane_id) {
                     if session.last_command.starts_with("buffer-log:") {
-                         let width = rect.width.saturating_sub(2).max(1);
-                         if session.log_cache.as_ref().map(|(w, _)| *w != width).unwrap_or(true) {
-                             let mut all_rows: Vec<Line<'static>> = Vec::new();
-                             for l in session.lines.iter() {
-                                 let wrapped = wrap_text_to_lines(l, width as usize);
-                                 for w in wrapped {
-                                     if l.starts_with("[stderr] ") {
-                                          all_rows.push(Line::from(vec![ratatui::text::Span::styled(
-                                             w.trim_start_matches("[stderr] ").to_string(),
-                                             Style::default().fg(Color::Red),
-                                         )]));
-                                     } else {
-                                         all_rows.push(Line::from(w));
-                                     }
-                                 }
-                             }
-                             all_rows.push(Line::from(""));
-                             all_rows.push(Line::from(""));
-                             all_rows.push(Line::from(""));
-                             session.log_cache = Some((width, all_rows));
-                         }
+                        let width = rect.width.saturating_sub(2).max(1);
+                        if session
+                            .log_cache
+                            .as_ref()
+                            .map(|(w, _)| *w != width)
+                            .unwrap_or(true)
+                        {
+                            let mut all_rows: Vec<Line<'static>> = Vec::new();
+                            for l in session.lines.iter() {
+                                let wrapped = wrap_text_to_lines(l, width as usize);
+                                for w in wrapped {
+                                    if l.starts_with("[stderr] ") {
+                                        all_rows.push(Line::from(vec![
+                                            ratatui::text::Span::styled(
+                                                w.trim_start_matches("[stderr] ").to_string(),
+                                                Style::default().fg(Color::Red),
+                                            ),
+                                        ]));
+                                    } else {
+                                        all_rows.push(Line::from(w));
+                                    }
+                                }
+                            }
+                            all_rows.push(Line::from(""));
+                            all_rows.push(Line::from(""));
+                            all_rows.push(Line::from(""));
+                            session.log_cache = Some((width, all_rows));
+                        }
                     }
                 }
             }
@@ -489,8 +486,6 @@ impl App {
             if event::poll(Duration::from_millis(POLL_TIMEOUT_MS))? {
                 should_quit = self.handle_event(event::read()?);
             }
-
-            
         }
 
         self.shutdown_panes();
@@ -557,13 +552,12 @@ impl App {
     }
 
     fn handle_normal_key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
-                        
-                        if self.file_search_popup.visible {
-                            if let Some(path) = self.file_search_popup.handle_input(code, modifiers) {
-                                self.open_file_from_popup(&path);
-                            }
-                            return false;
-                        }
+        if self.file_search_popup.visible {
+            if let Some(path) = self.file_search_popup.handle_input(code, modifiers) {
+                self.open_file_from_popup(&path);
+            }
+            return false;
+        }
         if let Some(should_quit) = self.handle_global_shortcut_key(code, modifiers) {
             return should_quit;
         }
@@ -572,14 +566,12 @@ impl App {
             let effects = self
                 .sidebar
                 .handle_nav_key(code, modifiers, &self.config.shortcuts);
-            
-            
-            
-            
+
             let produced_open_file = effects
                 .iter()
                 .any(|e| matches!(e, crate::extensions::SidebarEffect::OpenFile { .. }));
-            let triggered_nav_open = matches!(code, KeyCode::Enter | KeyCode::Right) && modifiers.is_empty();
+            let triggered_nav_open =
+                matches!(code, KeyCode::Enter | KeyCode::Right) && modifiers.is_empty();
             if produced_open_file || (triggered_nav_open && !effects.is_empty()) {
                 self.state.focused = SIDEBAR_PANE_ID;
                 crate::layout::activate_tab(&mut self.layout, self.state.focused);
@@ -600,13 +592,21 @@ impl App {
             let commands = self
                 .output_sidebar
                 .handle_key(code, modifiers, &self.config);
-            
+
             let mut effects = Vec::new();
             let mut activate_views: Vec<String> = Vec::new();
             for cmd in commands {
                 match cmd {
-                    crate::extensions::SidebarCommand::OpenFile { path, line_number, focus } => {
-                        effects.push(crate::extensions::SidebarEffect::OpenFile { path, line_number, focus });
+                    crate::extensions::SidebarCommand::OpenFile {
+                        path,
+                        line_number,
+                        focus,
+                    } => {
+                        effects.push(crate::extensions::SidebarEffect::OpenFile {
+                            path,
+                            line_number,
+                            focus,
+                        });
                     }
                     crate::extensions::SidebarCommand::SetStatus(msg) => {
                         effects.push(crate::extensions::SidebarEffect::SetStatus(Some(msg)));
@@ -620,7 +620,9 @@ impl App {
                     crate::extensions::SidebarCommand::ClearError => {
                         effects.push(crate::extensions::SidebarEffect::SetError(None));
                     }
-                    crate::extensions::SidebarCommand::ActivateView(id) => { activate_views.push(id); }
+                    crate::extensions::SidebarCommand::ActivateView(id) => {
+                        activate_views.push(id);
+                    }
                     crate::extensions::SidebarCommand::FocusTarget => {
                         effects.push(crate::extensions::SidebarEffect::FocusTarget);
                     }
@@ -631,17 +633,17 @@ impl App {
                         effects.push(crate::extensions::SidebarEffect::SetWorkspaceRoots(roots));
                     }
                     crate::extensions::SidebarCommand::RunCommand { pane_id, command } => {
-                        effects.push(crate::extensions::SidebarEffect::RunCommand { pane_id, command });
+                        effects.push(crate::extensions::SidebarEffect::RunCommand {
+                            pane_id,
+                            command,
+                        });
                     }
                 }
             }
             if !effects.is_empty() {
                 self.apply_sidebar_effects(effects);
             }
-            
-            
-            
-            
+
             for id in activate_views {
                 self.activate_extension_log_view(&id);
             }
@@ -664,17 +666,24 @@ impl App {
         let mut handled_in_log_mode = false;
 
         if let Some(session) = self.panes.get_mut(&self.state.focused) {
-            
             if session.last_command.starts_with("buffer-log:") {
-                if crate::extensions::matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_up) {
-                    let height = 20; 
+                if crate::extensions::matches_shortcut_bindings(
+                    code,
+                    modifiers,
+                    &self.config.shortcuts.nav_up,
+                ) {
+                    let height = 20;
                     session.cursor_y = session.cursor_y.saturating_add(1);
                     if session.cursor_y >= session.scroll + height - 2 {
-                         session.scroll = session.scroll.saturating_add(1);
+                        session.scroll = session.scroll.saturating_add(1);
                     }
                     return true;
                 }
-                if crate::extensions::matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_down) {
+                if crate::extensions::matches_shortcut_bindings(
+                    code,
+                    modifiers,
+                    &self.config.shortcuts.nav_down,
+                ) {
                     if session.cursor_y > 0 {
                         session.cursor_y -= 1;
                         if session.cursor_y < session.scroll {
@@ -683,12 +692,20 @@ impl App {
                     }
                     return true;
                 }
-                if crate::extensions::matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_page_up) {
+                if crate::extensions::matches_shortcut_bindings(
+                    code,
+                    modifiers,
+                    &self.config.shortcuts.nav_page_up,
+                ) {
                     session.scroll = session.scroll.saturating_add(20);
                     session.cursor_y = session.cursor_y.saturating_add(20);
                     return true;
                 }
-                if crate::extensions::matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_page_down) {
+                if crate::extensions::matches_shortcut_bindings(
+                    code,
+                    modifiers,
+                    &self.config.shortcuts.nav_page_down,
+                ) {
                     if session.scroll > 20 {
                         session.scroll = session.scroll.saturating_sub(20);
                     } else {
@@ -697,41 +714,57 @@ impl App {
                     session.cursor_y = session.cursor_y.saturating_sub(20);
                     return true;
                 }
-                if crate::extensions::matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_right) {
+                if crate::extensions::matches_shortcut_bindings(
+                    code,
+                    modifiers,
+                    &self.config.shortcuts.nav_right,
+                ) {
                     let total_lines = session.lines.len();
                     let current_line_idx = total_lines.saturating_sub(1 + session.cursor_y);
-                    let line_len = session.lines.get(current_line_idx).map(|l| l.len()).unwrap_or(0);
-                    
+                    let line_len = session
+                        .lines
+                        .get(current_line_idx)
+                        .map(|l| l.len())
+                        .unwrap_or(0);
+
                     if session.cursor_x >= line_len {
-                        
                         if session.cursor_y > 0 {
                             session.cursor_y -= 1;
-                            if session.scroll > 0 { session.scroll -= 1; }
+                            if session.scroll > 0 {
+                                session.scroll -= 1;
+                            }
                             session.cursor_x = 0;
                             session.horizontal_scroll = 0;
                         }
                     } else {
                         session.cursor_x += 1;
-                        if session.cursor_x >= 20 { 
-                             session.horizontal_scroll = session.horizontal_scroll.saturating_add(1);
+                        if session.cursor_x >= 20 {
+                            session.horizontal_scroll = session.horizontal_scroll.saturating_add(1);
                         }
                     }
                     return true;
                 }
-                if crate::extensions::matches_shortcut_bindings(code, modifiers, &self.config.shortcuts.nav_left) {
+                if crate::extensions::matches_shortcut_bindings(
+                    code,
+                    modifiers,
+                    &self.config.shortcuts.nav_left,
+                ) {
                     if session.cursor_x > 0 {
                         session.cursor_x -= 1;
                         if session.cursor_x < session.horizontal_scroll {
                             session.horizontal_scroll = session.cursor_x;
                         }
                     } else {
-                        
                         let total_lines = session.lines.len();
                         if session.cursor_y + 1 < total_lines {
                             session.cursor_y += 1;
                             session.scroll += 1;
                             let prev_line_idx = total_lines.saturating_sub(1 + session.cursor_y);
-                            session.cursor_x = session.lines.get(prev_line_idx).map(|l| l.len()).unwrap_or(0);
+                            session.cursor_x = session
+                                .lines
+                                .get(prev_line_idx)
+                                .map(|l| l.len())
+                                .unwrap_or(0);
                         }
                     }
                     return true;
@@ -744,12 +777,10 @@ impl App {
                     }
                     KeyCode::Char(c) => {
                         session.input_buffer.push(c);
-                        
-                        
+
                         let buffer_str = session.input_buffer.as_str();
                         let mut matched = false;
 
-                        
                         let is_match = |bindings: &crate::config::ShortcutBindings| {
                             bindings.iter().any(|b| b.replace(" ", "") == buffer_str)
                         };
@@ -764,20 +795,18 @@ impl App {
                             should_clear = true;
                             matched = true;
                         } else if is_match(&self.config.shortcuts.log_top) {
-                            session.scroll = 1000000; 
+                            session.scroll = 1000000;
                             matched = true;
                         } else if is_match(&self.config.shortcuts.log_bottom) {
-                            session.scroll = 0; 
+                            session.scroll = 0;
                             matched = true;
                         }
-                        
+
                         if matched {
-                            
-                            
                             let has_longer = is_potential_prefix(&self.config.shortcuts.log_clear)
                                 || is_potential_prefix(&self.config.shortcuts.log_top)
                                 || is_potential_prefix(&self.config.shortcuts.log_bottom);
-                            
+
                             if !has_longer {
                                 session.input_buffer.clear();
                             }
@@ -788,9 +817,8 @@ impl App {
                     }
                     _ => {}
                 }
-                
+
                 if handled_in_log_mode {
-                    
                     if !should_clear {
                         return true;
                     }
@@ -805,14 +833,12 @@ impl App {
             return true;
         }
 
-        
         let Some(session) = self.panes.get_mut(&self.state.focused) else {
             return false;
         };
 
-        
         if self.state.focused == 6 {
-            return true; 
+            return true;
         }
 
         match code {
@@ -836,11 +862,17 @@ impl App {
         };
 
         if session.writer.write_all(&bytes).is_err() {
-            self.status_message = format!("Write error: {}", io::Error::from(io::ErrorKind::BrokenPipe));
+            self.status_message = format!(
+                "Write error: {}",
+                io::Error::from(io::ErrorKind::BrokenPipe)
+            );
             return false;
         }
         if session.writer.flush().is_err() {
-            self.status_message = format!("Flush error: {}", io::Error::from(io::ErrorKind::BrokenPipe));
+            self.status_message = format!(
+                "Flush error: {}",
+                io::Error::from(io::ErrorKind::BrokenPipe)
+            );
             return false;
         }
         true
@@ -850,16 +882,24 @@ impl App {
         match mouse.kind {
             MouseEventKind::Down(MouseButton::Left) => {
                 self.focus_pane_at_position(mouse.column, mouse.row);
-                
-                
+
                 if let Some(rect) = self.pane_rect(self.state.focused) {
                     if mouse.row == rect.y {
                         if let Some(session) = self.panes.get(&self.state.focused) {
                             if session.last_command.starts_with("buffer-log:") {
-                                let clear_hint = self.config.shortcuts.log_clear.0.first().map(|s| s.replace(" ", "")).unwrap_or_else(|| "ggdG".to_string());
-                                let hint_width = clear_hint.len() as u16 + 3; 
-                                let button_width = 8 + hint_width; 
-                                if mouse.column >= rect.x + 2 && mouse.column <= rect.x + 2 + button_width {
+                                let clear_hint = self
+                                    .config
+                                    .shortcuts
+                                    .log_clear
+                                    .0
+                                    .first()
+                                    .map(|s| s.replace(" ", ""))
+                                    .unwrap_or_else(|| "ggdG".to_string());
+                                let hint_width = clear_hint.len() as u16 + 3;
+                                let button_width = 8 + hint_width;
+                                if mouse.column >= rect.x + 2
+                                    && mouse.column <= rect.x + 2 + button_width
+                                {
                                     self.clear_pane_logs(self.state.focused);
                                     return false;
                                 }
@@ -890,38 +930,73 @@ impl App {
                         }
                     } else if self.state.focused == OUTPUT_PANE_ID {
                         if let Some(inner) = self.pane_inner_area(OUTPUT_PANE_ID) {
-                            let commands = self.output_sidebar.handle_click(inner, mouse.column, mouse.row);
+                            let commands =
+                                self.output_sidebar
+                                    .handle_click(inner, mouse.column, mouse.row);
                             let mut effects = Vec::new();
                             let mut activate_views: Vec<String> = Vec::new();
                             for cmd in commands {
                                 match cmd {
-                                    crate::extensions::SidebarCommand::OpenFile { path, line_number, focus } => {
-                                        effects.push(crate::extensions::SidebarEffect::OpenFile { path, line_number, focus });
+                                    crate::extensions::SidebarCommand::OpenFile {
+                                        path,
+                                        line_number,
+                                        focus,
+                                    } => {
+                                        effects.push(crate::extensions::SidebarEffect::OpenFile {
+                                            path,
+                                            line_number,
+                                            focus,
+                                        });
                                     }
                                     crate::extensions::SidebarCommand::SetStatus(msg) => {
-                                        effects.push(crate::extensions::SidebarEffect::SetStatus(Some(msg)));
+                                        effects.push(crate::extensions::SidebarEffect::SetStatus(
+                                            Some(msg),
+                                        ));
                                     }
                                     crate::extensions::SidebarCommand::ClearStatus => {
-                                        effects.push(crate::extensions::SidebarEffect::SetStatus(None));
+                                        effects.push(crate::extensions::SidebarEffect::SetStatus(
+                                            None,
+                                        ));
                                     }
                                     crate::extensions::SidebarCommand::SetError(msg) => {
-                                        effects.push(crate::extensions::SidebarEffect::SetError(Some(msg)));
+                                        effects.push(crate::extensions::SidebarEffect::SetError(
+                                            Some(msg),
+                                        ));
                                     }
                                     crate::extensions::SidebarCommand::ClearError => {
-                                        effects.push(crate::extensions::SidebarEffect::SetError(None));
+                                        effects
+                                            .push(crate::extensions::SidebarEffect::SetError(None));
                                     }
-                                    crate::extensions::SidebarCommand::ActivateView(id) => { activate_views.push(id); }
+                                    crate::extensions::SidebarCommand::ActivateView(id) => {
+                                        activate_views.push(id);
+                                    }
                                     crate::extensions::SidebarCommand::FocusTarget => {
                                         effects.push(crate::extensions::SidebarEffect::FocusTarget);
                                     }
                                     crate::extensions::SidebarCommand::SetWorkspacePath(path) => {
-                                        effects.push(crate::extensions::SidebarEffect::SetWorkspacePath(path));
+                                        effects.push(
+                                            crate::extensions::SidebarEffect::SetWorkspacePath(
+                                                path,
+                                            ),
+                                        );
                                     }
                                     crate::extensions::SidebarCommand::SetWorkspaceRoots(roots) => {
-                                        effects.push(crate::extensions::SidebarEffect::SetWorkspaceRoots(roots));
+                                        effects.push(
+                                            crate::extensions::SidebarEffect::SetWorkspaceRoots(
+                                                roots,
+                                            ),
+                                        );
                                     }
-                                    crate::extensions::SidebarCommand::RunCommand { pane_id, command } => {
-                                        effects.push(crate::extensions::SidebarEffect::RunCommand { pane_id, command });
+                                    crate::extensions::SidebarCommand::RunCommand {
+                                        pane_id,
+                                        command,
+                                    } => {
+                                        effects.push(
+                                            crate::extensions::SidebarEffect::RunCommand {
+                                                pane_id,
+                                                command,
+                                            },
+                                        );
                                     }
                                 }
                             }
@@ -1141,14 +1216,19 @@ impl App {
         let mut ids = Vec::new();
         crate::layout::collect_leaf_ids(&self.layout, &mut ids);
         if !ids.contains(&pane_id) {
-            let split_source = if ids.contains(&SIDEBAR_PANE_ID) { 
-                SIDEBAR_PANE_ID 
+            let split_source = if ids.contains(&SIDEBAR_PANE_ID) {
+                SIDEBAR_PANE_ID
             } else if ids.contains(&NAV_PANE_ID) {
                 NAV_PANE_ID
-            } else { 
-                ids[0] 
+            } else {
+                ids[0]
             };
-            crate::layout::split_leaf(&mut self.layout, split_source, pane_id, crate::layout::SplitDirection::Vertical);
+            crate::layout::split_leaf(
+                &mut self.layout,
+                split_source,
+                pane_id,
+                crate::layout::SplitDirection::Vertical,
+            );
         }
         crate::layout::activate_tab(&mut self.layout, pane_id);
     }
@@ -1156,11 +1236,16 @@ impl App {
     fn apply_sidebar_effects(&mut self, effects: Vec<crate::extensions::SidebarEffect>) {
         for effect in effects {
             match effect {
-                crate::extensions::SidebarEffect::OpenFile { path, line_number: _, focus } => {
+                crate::extensions::SidebarEffect::OpenFile {
+                    path,
+                    line_number: _,
+                    focus,
+                } => {
                     self.open_files.insert(path.clone());
                     let nvim_cmd = format!("nvim {}", shell_quote(path.to_string_lossy().as_ref()));
                     self.run_command_in_pane(FILE_OPEN_TARGET_PANE_ID, &nvim_cmd, focus);
-                    self.sidebar.notify_open_files_changed(self.open_files.iter().cloned().collect());
+                    self.sidebar
+                        .notify_open_files_changed(self.open_files.iter().cloned().collect());
                 }
                 crate::extensions::SidebarEffect::RunCommand { pane_id, command } => {
                     self.run_command_in_pane(pane_id, &command, true);
@@ -1184,7 +1269,8 @@ impl App {
                 crate::extensions::SidebarEffect::SetWorkspaceRoots(roots) => {
                     self.roots = roots.clone();
                     self.sidebar.notify_roots_changed(self.roots.clone());
-                    self.status_message = format!("Workspace roots updated ({} folders)", self.roots.len());
+                    self.status_message =
+                        format!("Workspace roots updated ({} folders)", self.roots.len());
                 }
             }
         }
@@ -1193,7 +1279,9 @@ impl App {
     fn activate_extension_log_view(&mut self, id: &str) {
         let mut tail_pane_id = None;
         for (pane_id, session) in &self.panes {
-            if session.last_command.contains("tail -n +1 -F temp/") || session.last_command.starts_with("buffer-log:") {
+            if session.last_command.contains("tail -n +1 -F temp/")
+                || session.last_command.starts_with("buffer-log:")
+            {
                 tail_pane_id = Some(*pane_id);
                 break;
             }
@@ -1203,29 +1291,29 @@ impl App {
             self.state.focused = pane_id;
         } else {
             let new_id = self.allocate_pane_id();
-            if split_leaf(&mut self.layout, OUTPUT_PANE_ID, new_id, SplitDirection::Vertical) {
-                 if self.restart_pane_with_tail(new_id, id).is_ok() {
-                     self.state.focused = new_id;
-                 }
+            if split_leaf(
+                &mut self.layout,
+                OUTPUT_PANE_ID,
+                new_id,
+                SplitDirection::Vertical,
+            ) {
+                if self.restart_pane_with_tail(new_id, id).is_ok() {
+                    self.state.focused = new_id;
+                }
             }
         }
         crate::layout::activate_tab(&mut self.layout, self.state.focused);
     }
 
     fn update_tail_panes_for_selected(&mut self, id: &str) {
-        
-        
         if self.panes.contains_key(&6) {
             if let Err(e) = self.restart_pane_with_tail(6, id) {
                 self.status_message = format!("failed to restart p6: {}", e);
             }
         }
 
-        
-        
         for (_pane_id, session) in self.panes.iter_mut() {
             if session.last_command.starts_with("buffer-log:") {
-                
                 session.last_command = format!("buffer-log:{}", id);
                 session.lines.clear();
                 session.scroll = 0;
@@ -1237,15 +1325,14 @@ impl App {
     }
 
     fn restart_pane_with_tail(&mut self, pane_id: PaneId, id: &str) -> Result<()> {
-        
-        
         if let Some(mut old) = self.panes.remove(&pane_id) {
             let _ = old.writer.flush();
             let _ = old.child.kill();
             let _ = old.child.wait();
         }
-        
-        let mut session = create_pane_session(pane_id, &self.shell, "", &self.cwd, self.output_tx.clone())?;
+
+        let mut session =
+            create_pane_session(pane_id, &self.shell, "", &self.cwd, self.output_tx.clone())?;
         session.last_command = format!("buffer-log:{}", id);
         session.log_cache = None;
         let path = std::path::Path::new("temp").join(format!("{}.log", id));
@@ -1272,7 +1359,7 @@ impl App {
             if session.last_command.starts_with("buffer-log:") {
                 let extension_id = session.last_command.trim_start_matches("buffer-log:");
                 let path = std::path::Path::new("temp").join(format!("{}.log", extension_id));
-                let _ = std::fs::write(&path, ""); 
+                let _ = std::fs::write(&path, "");
                 session.lines.clear();
                 session.log_cache = None;
                 session.scroll = 0;
@@ -1285,7 +1372,10 @@ impl App {
         let content = content_area(self.last_area);
         let mut rects = Vec::new();
         compute_layout_rects(&self.layout, content, &mut rects);
-        rects.into_iter().find(|(id, _)| *id == pane_id).map(|(_, r)| r)
+        rects
+            .into_iter()
+            .find(|(id, _)| *id == pane_id)
+            .map(|(_, r)| r)
     }
 
     fn reset_layout(&mut self) -> Result<()> {
@@ -1298,7 +1388,7 @@ impl App {
 
         self.layout = default_layout_tree();
         self.state.focused = SIDEBAR_PANE_ID;
-        
+
         self.state.next_pane_id = 7;
         self.sidebar.reset(&self.cwd);
         self.pane_error = None;
@@ -1306,9 +1396,15 @@ impl App {
         self.drag_split_index = None;
 
         let mut panes = BTreeMap::new();
-        
-        
-        for pane_id in [NAV_PANE_ID, SIDEBAR_PANE_ID, FILE_OPEN_TARGET_PANE_ID, 4, OUTPUT_PANE_ID, 6] {
+
+        for pane_id in [
+            NAV_PANE_ID,
+            SIDEBAR_PANE_ID,
+            FILE_OPEN_TARGET_PANE_ID,
+            4,
+            OUTPUT_PANE_ID,
+            6,
+        ] {
             let startup = default_command_for_pane(pane_id, &self.config);
             let session = create_pane_session(
                 pane_id,
@@ -1456,10 +1552,6 @@ impl App {
                 },
                 crate::extensions::ExtensionEventMessage::Stdout(text)
                 | crate::extensions::ExtensionEventMessage::Stderr(text) => {
-                    
-                    
-                    
-                    
                     let needle_path = format!("temp/{}.log", event.name);
                     let needle_buffer = format!("buffer-log:{}", event.name);
                     for session in self.panes.values_mut() {
@@ -1484,10 +1576,12 @@ impl App {
                 let id = &session.last_command["buffer-log:".len()..];
                 let path = std::path::Path::new("temp").join(format!("{}.log", id));
                 if let Ok(content) = std::fs::read_to_string(&path) {
-                    let new_lines: VecDeque<String> = content.lines().map(|l| l.to_string()).collect();
-                    
-                    
-                    if session.lines.len() != new_lines.len() || (new_lines.back() != session.lines.back() && !new_lines.is_empty()) {
+                    let new_lines: VecDeque<String> =
+                        content.lines().map(|l| l.to_string()).collect();
+
+                    if session.lines.len() != new_lines.len()
+                        || (new_lines.back() != session.lines.back() && !new_lines.is_empty())
+                    {
                         session.lines = new_lines;
                         session.log_cache = None;
                         while session.lines.len() > MAX_BUFFER_LINES {
@@ -1518,7 +1612,7 @@ impl App {
             let _ = session.child.kill();
             let _ = session.child.wait();
         }
-        
+
         match create_pane_session_direct(pane_id, command, &self.cwd, self.output_tx.clone()) {
             Ok(new_session) => {
                 self.panes.insert(pane_id, new_session);
@@ -1551,8 +1645,6 @@ impl App {
 
         for (pane_id, rect) in rects {
             if pane_id == OUTPUT_PANE_ID {
-                
-                
                 let focused = pane_id == self.state.focused;
                 let border_style = if focused {
                     Style::default().fg(Color::Cyan)
@@ -1560,7 +1652,6 @@ impl App {
                     Style::default().fg(Color::Gray)
                 };
 
-                
                 let mut pane_title = format!("[ W{} ] ", pane_id);
                 if let Some(tab_group) = crate::layout::get_tab_group(&self.layout, pane_id) {
                     for (i, &t_id) in tab_group.iter().enumerate() {
@@ -1584,7 +1675,11 @@ impl App {
                         ));
                     }
                 }
-                let pane_title = format!("{} | cmd:{}", pane_title.trim_end(), self.output_sidebar.command_label());
+                let pane_title = format!(
+                    "{} | cmd:{}",
+                    pane_title.trim_end(),
+                    self.output_sidebar.command_label()
+                );
 
                 let block = Block::default()
                     .title(pane_title)
@@ -1593,9 +1688,8 @@ impl App {
                 let inner = block.inner(rect);
                 frame.render_widget(block, rect);
 
-                
                 let all_lines = self.output_sidebar.list_lines();
-                let total = all_lines.len() + 1; 
+                let total = all_lines.len() + 1;
                 let height = inner.height.saturating_sub(0) as usize;
                 let visible = height.max(1);
                 let start = if let Some(session) = self.panes.get(&pane_id) {
@@ -1604,8 +1698,9 @@ impl App {
                     0usize
                 };
                 let end = (start + visible).min(total);
-                let slice = all_lines.into_iter()
-                    .chain(std::iter::once("".to_string())) 
+                let slice = all_lines
+                    .into_iter()
+                    .chain(std::iter::once("".to_string()))
                     .skip(start)
                     .take(end - start)
                     .collect::<Vec<_>>();
@@ -1639,8 +1734,6 @@ impl App {
             Style::default().fg(Color::Gray)
         };
 
-        
-        
         fn contains(node: &LayoutNode, target: PaneId) -> bool {
             match node {
                 LayoutNode::TabGroup { panes, .. } => panes.contains(&target),
@@ -1681,7 +1774,7 @@ impl App {
         let mut pane_title = format!("[ W{} ] ", window_rep);
         if let Some(tab_group) = crate::layout::get_tab_group(&self.layout, pane_id) {
             for (i, &t_id) in tab_group.iter().enumerate() {
-                let display_index = i + 1; 
+                let display_index = i + 1;
                 let is_active = t_id == pane_id;
                 let active_marker = if is_active { "*" } else { "" };
                 let preview_source = if self.is_nav_panel_mode(t_id) {
@@ -1711,11 +1804,25 @@ impl App {
 
         let mut title_spans = vec![];
         if session.last_command.starts_with("buffer-log:") {
-            let clear_hint = self.config.shortcuts.log_clear.0.first().map(|s| s.replace(" ", "")).unwrap_or_else(|| "ggdG".to_string());
-            title_spans.push(Span::styled(format!(" [Clear ({})] ", clear_hint), Style::default().fg(Color::Yellow).bg(Color::DarkGray)));
+            let clear_hint = self
+                .config
+                .shortcuts
+                .log_clear
+                .0
+                .first()
+                .map(|s| s.replace(" ", ""))
+                .unwrap_or_else(|| "ggdG".to_string());
+            title_spans.push(Span::styled(
+                format!(" [Clear ({})] ", clear_hint),
+                Style::default().fg(Color::Yellow).bg(Color::DarkGray),
+            ));
             title_spans.push(Span::raw(" "));
         }
-        title_spans.push(Span::raw(format!("{} | cmd:{}", pane_title.trim_end(), pane_command)));
+        title_spans.push(Span::raw(format!(
+            "{} | cmd:{}",
+            pane_title.trim_end(),
+            pane_command
+        )));
 
         let block = Block::default()
             .title(Line::from(title_spans))
@@ -1732,28 +1839,21 @@ impl App {
             let all_lines = self.sidebar.active_lines(inner.width);
             let scroll = self.sidebar.active_scroll();
             let height = inner.height as usize;
-            let visible: Vec<ratatui::text::Line<'static>> = all_lines
-                .into_iter()
-                .skip(scroll)
-                .take(height)
-                .collect();
+            let visible: Vec<ratatui::text::Line<'static>> =
+                all_lines.into_iter().skip(scroll).take(height).collect();
             let body = Paragraph::new(visible);
             frame.render_widget(body, inner);
         } else if session.last_command.starts_with("buffer-log:") {
-
-            
-            
             let all_rows_styled = if let Some((_, rows)) = &session.log_cache {
                 rows
             } else {
-                
                 return;
             };
 
             let total = all_rows_styled.len();
             let height = inner.height as usize;
             let visible = height.max(1);
-            
+
             let start_idx = if total <= visible {
                 0usize
             } else {
@@ -1762,15 +1862,15 @@ impl App {
                 total.saturating_sub(visible).saturating_sub(scroll)
             };
             let end_idx = (start_idx + visible).min(total);
-            
-            let rows_to_show = all_rows_styled.iter()
+
+            let rows_to_show = all_rows_styled
+                .iter()
                 .skip(start_idx)
                 .take(end_idx - start_idx)
                 .cloned()
                 .collect::<Vec<_>>();
-                
-            let body = Paragraph::new(rows_to_show)
-                .scroll((0, session.horizontal_scroll as u16));
+
+            let body = Paragraph::new(rows_to_show).scroll((0, session.horizontal_scroll as u16));
             frame.render_widget(body, inner);
         } else {
             let lines = session
@@ -1815,12 +1915,11 @@ impl App {
             for l in session.lines.iter() {
                 total_rows += wrap_text_to_lines(l, inner.width as usize).len();
             }
-            total_rows += 3; 
-            
+            total_rows += 3;
+
             let height = inner.height as usize;
             let visible = height.max(1);
-            
-            
+
             let start_idx = if total_rows <= visible {
                 0usize
             } else {
@@ -1828,14 +1927,17 @@ impl App {
                 let scroll = session.scroll.min(max_scroll);
                 total_rows.saturating_sub(visible).saturating_sub(scroll)
             };
-            
+
             let last_line_idx = total_rows.saturating_sub(3);
             let row_offset = (last_line_idx as i64) - (start_idx as i64);
             let _visible_row = row_offset.clamp(0, (visible as i64) - 1) as u16;
-            
-            
-            let cx = (session.cursor_x as u16).saturating_sub(session.horizontal_scroll as u16).min(inner.width.saturating_sub(1));
-            let cy = (inner.height.saturating_sub(1)).saturating_sub(session.cursor_y.saturating_sub(session.scroll) as u16).min(inner.height.saturating_sub(1));
+
+            let cx = (session.cursor_x as u16)
+                .saturating_sub(session.horizontal_scroll as u16)
+                .min(inner.width.saturating_sub(1));
+            let cy = (inner.height.saturating_sub(1))
+                .saturating_sub(session.cursor_y.saturating_sub(session.scroll) as u16)
+                .min(inner.height.saturating_sub(1));
             return Some(Position::new(inner.x + cx, inner.y + cy));
         }
         if pane_id == SIDEBAR_PANE_ID {
@@ -1901,7 +2003,11 @@ impl App {
             &shortcuts.quit
         );
         let focused_pane = self.state.focused;
-        let focused_cmd = self.panes.get(&focused_pane).map(|s| s.last_command.clone()).unwrap_or_else(|| "<none>".to_string());
+        let focused_cmd = self
+            .panes
+            .get(&focused_pane)
+            .map(|s| s.last_command.clone())
+            .unwrap_or_else(|| "<none>".to_string());
         let text = format!(
             "{} | sidebar:{} | focused:W{} {} | Cmd: {} | {}",
             controls,
@@ -2037,7 +2143,6 @@ impl App {
     }
 
     fn execute_global_shortcut(&mut self, sequence: &[KeyComboEvent]) -> Option<bool> {
-        
         if matches_shortcut_sequence(sequence, &self.config.shortcuts.file_search_popup) {
             self.file_search_popup.show();
             return Some(false);
@@ -2144,9 +2249,6 @@ fn default_layout_tree() -> LayoutNode {
             }),
         }),
         second: Box::new(LayoutNode::Split {
-            
-            
-            
             direction: SplitDirection::Horizontal,
             ratio: 2.0 / 3.0,
             first: Box::new(LayoutNode::Split {
@@ -2162,8 +2264,6 @@ fn default_layout_tree() -> LayoutNode {
                 }),
             }),
             second: Box::new(LayoutNode::Split {
-                
-                
                 direction: SplitDirection::Vertical,
                 ratio: 1.0 / 4.0,
                 first: Box::new(LayoutNode::TabGroup {
@@ -2287,13 +2387,7 @@ fn default_command_for_pane(pane_id: PaneId, config: &crate::config::Config) -> 
         SIDEBAR_PANE_ID => config.commands.pane1_left.clone(),
         FILE_OPEN_TARGET_PANE_ID => config.commands.pane2_right_top.clone(),
         4 => config.commands.pane3_right_bottom.clone(),
-        OUTPUT_PANE_ID => {
-            
-            
-            
-            
-            "".to_string()
-        }
+        OUTPUT_PANE_ID => "".to_string(),
         _ => "".to_string(),
     }
 }
@@ -2392,8 +2486,6 @@ fn parse_shortcut_sequence(binding: &str) -> Vec<&str> {
 pub fn matches_key_combo(code: KeyCode, modifiers: KeyModifiers, combo: &str) -> bool {
     let mut actual_mods = modifiers;
     if let KeyCode::Char(c) = code {
-        
-        
         if c.is_ascii_uppercase() || c == '?' || c == '{' || c == '}' || c == '+' || c == '|' {
             actual_mods.insert(KeyModifiers::SHIFT);
         }
@@ -2508,7 +2600,7 @@ fn resize_focused_width_in_layout(node: &mut LayoutNode, pane_id: PaneId, step: 
                     let next_ratio = clamp_ratio(old_ratio + step);
                     if next_ratio != old_ratio {
                         *ratio = next_ratio;
-                        
+
                         let growth_factor = next_ratio / old_ratio;
                         compensate_left_side_fixed(first, pane_id, growth_factor);
                         return true;
@@ -2523,7 +2615,7 @@ fn resize_focused_width_in_layout(node: &mut LayoutNode, pane_id: PaneId, step: 
                     let next_ratio = clamp_ratio(old_ratio - step);
                     if next_ratio != old_ratio {
                         *ratio = next_ratio;
-                        
+
                         let old_second_ratio = 1.0 - old_ratio;
                         let next_second_ratio = 1.0 - next_ratio;
                         let growth_factor = next_second_ratio / old_second_ratio;
@@ -2558,7 +2650,7 @@ fn resize_focused_height_in_layout(node: &mut LayoutNode, pane_id: PaneId, step:
                     let next_ratio = clamp_ratio(old_ratio + step);
                     if next_ratio != old_ratio {
                         *ratio = next_ratio;
-                        
+
                         let growth_factor = next_ratio / old_ratio;
                         compensate_top_side_fixed(first, pane_id, growth_factor);
                         return true;
@@ -2573,7 +2665,7 @@ fn resize_focused_height_in_layout(node: &mut LayoutNode, pane_id: PaneId, step:
                     let next_ratio = clamp_ratio(old_ratio - step);
                     if next_ratio != old_ratio {
                         *ratio = next_ratio;
-                        
+
                         let old_second_ratio = 1.0 - old_ratio;
                         let next_second_ratio = 1.0 - next_ratio;
                         let growth_factor = next_second_ratio / old_second_ratio;
@@ -2603,17 +2695,13 @@ fn compensate_left_side_fixed(node: &mut LayoutNode, pane_id: PaneId, growth_fac
                 let old_ratio = *ratio;
                 let next_ratio = clamp_ratio(old_ratio / growth_factor);
                 *ratio = next_ratio;
-                
-                
-                
+
                 let second_growth = growth_factor * (1.0 - next_ratio) / (1.0 - old_ratio);
                 compensate_left_side_fixed(second, pane_id, second_growth);
             } else if layout_contains_pane(first, pane_id) {
-                
                 compensate_left_side_fixed(first, pane_id, growth_factor);
             }
         } else {
-            
             compensate_left_side_fixed(first, pane_id, growth_factor);
             compensate_left_side_fixed(second, pane_id, growth_factor);
         }
@@ -2882,9 +2970,7 @@ mod tests {
         let (output_tx, _) = mpsc::channel();
         let (_, output_rx) = mpsc::channel();
         let persisted = PersistedState::default();
-        
-        
-        
+
         let test_toml = r#"
             [shortcuts]
             base_shortcut = ""
@@ -2921,7 +3007,9 @@ mod tests {
             pending_shortcut: Vec::new(),
             extension_manager: crate::extensions::ExtensionManager::new(),
             last_output_selected: None,
-            file_search_popup: crate::extensions::file_search::FileSearchPopup::new(root.to_path_buf()),
+            file_search_popup: crate::extensions::file_search::FileSearchPopup::new(
+                root.to_path_buf(),
+            ),
             open_files: std::collections::BTreeSet::new(),
             last_log_poll: Instant::now(),
         };
@@ -2955,8 +3043,7 @@ mod tests {
         let mut ids = Vec::new();
         let layout = default_layout_tree();
         collect_leaf_ids(&layout, &mut ids);
-        
-        
+
         assert_eq!(ids, vec![1, 2, 3, 4, 5, 6]);
     }
 
@@ -3001,7 +3088,6 @@ mod tests {
             }),
         };
 
-        
         assert!(resize_focused_height_in_layout(
             &mut layout,
             1,
@@ -3029,14 +3115,12 @@ mod tests {
             }),
         };
 
-        
         assert!(resize_focused_height_in_layout(
             &mut layout,
             2,
             PANE_HEIGHT_RESIZE_STEP
         ));
         if let LayoutNode::Split { ratio, .. } = layout {
-            
             assert!(ratio < 0.5);
         } else {
             panic!("Expected split");
@@ -3058,7 +3142,7 @@ mod tests {
         let area = Rect::new(0, 0, 120, 40);
         let mut rects = Vec::new();
         compute_layout_rects(&layout, area, &mut rects);
-        
+
         for (pane_id, rect) in rects {
             let cx = rect.x + rect.width / 2;
             let cy = rect.y + rect.height / 2;
@@ -3121,7 +3205,6 @@ mod tests {
             }),
         };
 
-        
         assert!(resize_focused_width_in_layout(
             &mut layout,
             1,
@@ -3133,7 +3216,6 @@ mod tests {
             panic!("Expected split");
         }
 
-        
         let mut layout2 = LayoutNode::Split {
             direction: SplitDirection::Vertical,
             ratio: 0.5,
@@ -3160,10 +3242,7 @@ mod tests {
     fn sidebar_host_defaults_to_explorer() {
         let app = create_test_app(Path::new("/"));
         assert_eq!(app.sidebar.active_view_id(), "explorer");
-        assert_eq!(
-            app.sidebar.nav_selected_view_id(),
-            "explorer"
-        );
+        assert_eq!(app.sidebar.nav_selected_view_id(), "explorer");
     }
 
     #[test]
@@ -3185,14 +3264,14 @@ mod tests {
     #[test]
     fn output_navigation_does_not_change_nav_selection() {
         let mut app = create_test_app(Path::new("/"));
-        
+
         let before = app.sidebar.nav_selected_view_id().to_string();
-        
+
         app.state.focused = OUTPUT_PANE_ID;
-        
+
         assert!(!app.handle_normal_key(KeyCode::Char('j'), KeyModifiers::NONE));
         assert!(!app.handle_normal_key(KeyCode::Char('k'), KeyModifiers::NONE));
-        
+
         let after = app.sidebar.nav_selected_view_id().to_string();
         assert_eq!(before, after);
     }
@@ -3242,9 +3321,7 @@ mod tests {
 
         let persisted = app.build_persisted_state();
         assert_eq!(persisted.sidebar_active_view, SEARCH_SIDEBAR_EXTENSION_ID);
-        assert!(persisted
-            .sidebar_extension_state
-            .contains_key("explorer"));
+        assert!(persisted.sidebar_extension_state.contains_key("explorer"));
         assert!(persisted
             .sidebar_extension_state
             .contains_key(SEARCH_SIDEBAR_EXTENSION_ID));
@@ -3331,9 +3408,7 @@ mod tests {
     }
 
     #[test]
-    fn build_nvim_open_command_quotes_paths() {
-        
-    }
+    fn build_nvim_open_command_quotes_paths() {}
 
     #[test]
     fn key_to_pty_bytes_maps_enter_and_arrows() {
@@ -3435,28 +3510,46 @@ mod tests {
 
     #[test]
     fn shortcut_sequence_matching_and_prefix() {
-        
         let seq = [
-            KeyComboEvent { code: KeyCode::Char('x'), modifiers: KeyModifiers::CONTROL },
-            KeyComboEvent { code: KeyCode::Char('y'), modifiers: KeyModifiers::NONE },
+            KeyComboEvent {
+                code: KeyCode::Char('x'),
+                modifiers: KeyModifiers::CONTROL,
+            },
+            KeyComboEvent {
+                code: KeyCode::Char('y'),
+                modifiers: KeyModifiers::NONE,
+            },
         ];
         assert!(shortcut_sequence_matches_binding(&seq, "ctrl+x y"));
 
-        
-        let prefix = [KeyComboEvent { code: KeyCode::Char('x'), modifiers: KeyModifiers::CONTROL }];
-        assert!(shortcut_sequence_prefix_matches_binding(&prefix, "ctrl+x y"));
+        let prefix = [KeyComboEvent {
+            code: KeyCode::Char('x'),
+            modifiers: KeyModifiers::CONTROL,
+        }];
+        assert!(shortcut_sequence_prefix_matches_binding(
+            &prefix, "ctrl+x y"
+        ));
     }
 
     #[test]
     fn matches_shortcut_sequence_and_bindings_prefix_helpers() {
         let bindings = crate::config::ShortcutBindings::new(&["ctrl+x y", "a"]);
         let seq = [
-            KeyComboEvent { code: KeyCode::Char('x'), modifiers: KeyModifiers::CONTROL },
-            KeyComboEvent { code: KeyCode::Char('y'), modifiers: KeyModifiers::NONE },
+            KeyComboEvent {
+                code: KeyCode::Char('x'),
+                modifiers: KeyModifiers::CONTROL,
+            },
+            KeyComboEvent {
+                code: KeyCode::Char('y'),
+                modifiers: KeyModifiers::NONE,
+            },
         ];
         assert!(matches_shortcut_sequence(&seq, &bindings));
 
-        let prefix = [KeyComboEvent { code: KeyCode::Char('x'), modifiers: KeyModifiers::CONTROL }];
+        let prefix = [KeyComboEvent {
+            code: KeyCode::Char('x'),
+            modifiers: KeyModifiers::CONTROL,
+        }];
         assert!(shortcut_bindings_have_prefix(&prefix, &bindings));
     }
 
@@ -3470,22 +3563,33 @@ mod tests {
     #[test]
     fn cursor_position_in_area_basic_cases() {
         let area = Rect::new(10, 5, 4, 3);
-        
+
         assert!(cursor_position_in_area(area, 0, 0, 1).is_none());
-        
+
         assert!(cursor_position_in_area(area, 0, 3, 0).is_none());
-        
+
         let pos = cursor_position_in_area(area, 1, 1, 0).expect("should have position");
         assert_eq!(pos, Position::new(area.x + 1, area.y + 1));
     }
 
     #[test]
     fn layout_contains_pane_checks_recursive() {
-        let tab = LayoutNode::TabGroup { active: 0, panes: vec![1, 2] };
+        let tab = LayoutNode::TabGroup {
+            active: 0,
+            panes: vec![1, 2],
+        };
         assert!(layout_contains_pane(&tab, 1));
         assert!(!layout_contains_pane(&tab, 3));
 
-        let split = LayoutNode::Split { direction: SplitDirection::Vertical, ratio: 0.5, first: Box::new(tab), second: Box::new(LayoutNode::TabGroup { active: 0, panes: vec![3] }) };
+        let split = LayoutNode::Split {
+            direction: SplitDirection::Vertical,
+            ratio: 0.5,
+            first: Box::new(tab),
+            second: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![3],
+            }),
+        };
         assert!(layout_contains_pane(&split, 3));
         assert!(layout_contains_pane(&split, 2));
     }
@@ -3547,13 +3651,17 @@ fn get_foreground_command(shell_pid: u32) -> Option<String> {
 }
 
 fn wrap_text_to_lines(text: &str, width: usize) -> Vec<String> {
-    if width == 0 { return vec![text.to_string()]; }
-    if text.is_empty() { return vec![String::new()]; }
-    
+    if width == 0 {
+        return vec![text.to_string()];
+    }
+    if text.is_empty() {
+        return vec![String::new()];
+    }
+
     let mut lines = Vec::new();
     let mut current_line = String::new();
     let mut current_len = 0;
-    
+
     for word in text.split_inclusive(char::is_whitespace) {
         let w_len = word.chars().count();
         if current_len + w_len > width {
@@ -3600,17 +3708,15 @@ fn read_last_n_lines_from_file(path: &Path, n: usize) -> VecDeque<String> {
         Err(_) => return VecDeque::new(),
     };
     let size = metadata.len();
-    
-    
-    
+
     let mut file = file;
-    if size > 1_000_000 { 
+    if size > 1_000_000 {
         let _ = file.seek(SeekFrom::End(-1_000_000));
     }
-    
+
     let reader = BufReader::new(file);
     let mut lines = VecDeque::new();
-    
+
     let iter = if size > 1_000_000 {
         Box::new(reader.lines().skip(1)) as Box<dyn Iterator<Item = _>>
     } else {

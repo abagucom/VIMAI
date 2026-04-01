@@ -144,7 +144,10 @@ pub fn extension_log(id: &str, message: &str) {
             std::fs::create_dir_all(dir)?;
         }
         let path = dir.join(format!("{}.log", id));
-        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path)?;
+        let mut f = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)?;
         let ts = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
         writeln!(f, "{} {}", ts, message)?;
         Ok::<(), std::io::Error>(())
@@ -153,12 +156,12 @@ pub fn extension_log(id: &str, message: &str) {
 
 #[cfg(test)]
 mod tests {
+    use super::OutputSidebar;
     use super::*;
+    use crossterm::event::KeyModifiers;
+    use ratatui::widgets::Block;
     use std::fs;
     use std::path::Path;
-    use crossterm::event::KeyModifiers;
-    use super::OutputSidebar;
-    use ratatui::widgets::Block;
 
     #[test]
     fn extension_log_writes_file() {
@@ -183,9 +186,17 @@ mod tests {
         assert_eq!(code, KeyCode::Char('\\'));
         assert!(mods.contains(KeyModifiers::CONTROL));
 
-        assert!(matches_key_combo(KeyCode::Char('x'), KeyModifiers::ALT, "alt+x"));
-        
-        assert!(matches_key_combo(KeyCode::Char('X'), KeyModifiers::NONE, "shift+x"));
+        assert!(matches_key_combo(
+            KeyCode::Char('x'),
+            KeyModifiers::ALT,
+            "alt+x"
+        ));
+
+        assert!(matches_key_combo(
+            KeyCode::Char('X'),
+            KeyModifiers::NONE,
+            "shift+x"
+        ));
     }
 
     #[test]
@@ -231,10 +242,10 @@ mod tests {
         let mut host = SidebarHost::new(cwd, &persisted, &config);
 
         assert_eq!(host.nav_selected_view_id(), host.active_view_id());
-        
+
         let mut shortcuts = crate::config::ShortcutsConfig::default();
         shortcuts.nav_down = crate::config::ShortcutBindings::new(&["j"]);
-        
+
         let _ = host.handle_nav_key(KeyCode::Char('j'), KeyModifiers::NONE, &shortcuts);
         let _ = host.nav_lines();
         let _ = host.nav_command_label();
@@ -244,12 +255,13 @@ mod tests {
 
     #[test]
     fn output_sidebar_navigation() {
-        let mut out = OutputSidebar::new_with_view_order(&["a".to_string(), "b".to_string()], Some("a"));
+        let mut out =
+            OutputSidebar::new_with_view_order(&["a".to_string(), "b".to_string()], Some("a"));
         assert_eq!(out.get_selected_id(), Some("a".to_string()));
-        
+
         let mut shortcuts = crate::config::ShortcutsConfig::default();
         shortcuts.nav_down = crate::config::ShortcutBindings::new(&["j"]);
-        
+
         out.handle_key(KeyCode::Char('j'), KeyModifiers::NONE, &shortcuts);
         assert_eq!(out.selected_index(), 1);
         assert_eq!(out.get_selected_id(), Some("b".to_string()));
@@ -264,7 +276,11 @@ mod tests {
 }
 
 impl SidebarHost {
-    pub fn new(cwd: &Path, persisted: &crate::state::PersistedState, config: &crate::config::Config) -> Self {
+    pub fn new(
+        cwd: &Path,
+        persisted: &crate::state::PersistedState,
+        config: &crate::config::Config,
+    ) -> Self {
         let mut host = Self {
             active_view: normalize_sidebar_view_id(&persisted.sidebar_active_view),
             nav_selected_view: normalize_sidebar_view_id(&persisted.sidebar_active_view),
@@ -504,7 +520,6 @@ impl SidebarHost {
             .collect()
     }
 
-    
     pub fn view_ids(&self) -> Vec<String> {
         self.view_order.clone()
     }
@@ -567,8 +582,16 @@ impl SidebarHost {
                     let mut activation_effects = self.activate_view(&view_id);
                     pending.extend(activation_effects.drain(..).map(sidebar_effect_to_command));
                 }
-                SidebarCommand::OpenFile { path, line_number, focus } => {
-                    effects.push(SidebarEffect::OpenFile { path, line_number, focus });
+                SidebarCommand::OpenFile {
+                    path,
+                    line_number,
+                    focus,
+                } => {
+                    effects.push(SidebarEffect::OpenFile {
+                        path,
+                        line_number,
+                        focus,
+                    });
                 }
                 SidebarCommand::SetStatus(message) => {
                     effects.push(SidebarEffect::SetStatus(Some(message)));
@@ -608,9 +631,15 @@ impl SidebarHost {
 
 fn sidebar_effect_to_command(effect: SidebarEffect) -> SidebarCommand {
     match effect {
-        SidebarEffect::OpenFile { path, line_number, focus } => {
-            SidebarCommand::OpenFile { path, line_number, focus }
-        }
+        SidebarEffect::OpenFile {
+            path,
+            line_number,
+            focus,
+        } => SidebarCommand::OpenFile {
+            path,
+            line_number,
+            focus,
+        },
         SidebarEffect::SetStatus(message) => match message {
             Some(message) => SidebarCommand::SetStatus(message),
             None => SidebarCommand::ClearStatus,
@@ -622,7 +651,9 @@ fn sidebar_effect_to_command(effect: SidebarEffect) -> SidebarCommand {
         SidebarEffect::FocusTarget => SidebarCommand::FocusTarget,
         SidebarEffect::SetWorkspacePath(path) => SidebarCommand::SetWorkspacePath(path),
         SidebarEffect::SetWorkspaceRoots(roots) => SidebarCommand::SetWorkspaceRoots(roots),
-        SidebarEffect::RunCommand { pane_id, command } => SidebarCommand::RunCommand { pane_id, command },
+        SidebarEffect::RunCommand { pane_id, command } => {
+            SidebarCommand::RunCommand { pane_id, command }
+        }
     }
 }
 
@@ -735,8 +766,6 @@ impl ExtensionManager {
         }
     }
 
-    
-    
     pub fn inject_event(&self, name: &str, message: ExtensionEventMessage) {
         let _ = self.tx.send(ExtensionEvent {
             name: name.to_string(),
@@ -750,71 +779,68 @@ impl ExtensionManager {
             return Err(anyhow::anyhow!("Empty command string"));
         }
 
-            let mut child = Command::new(parts[0])
-                .args(&parts[1..])
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .spawn()?;
+        let mut child = Command::new(parts[0])
+            .args(&parts[1..])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
 
-            
-            
-            if let Some(stdout) = child.stdout.take() {
-                let tx = self.tx.clone();
-                let name_clone = name.to_string();
-                let log_name = name.to_string();
-                thread::spawn(move || {
-                    let reader = BufReader::new(stdout);
-                    let mut log_file = std::fs::OpenOptions::new()
-                        .create(true)
-                        .append(true)
-                        .open(std::path::Path::new("temp").join(format!("{}.log", log_name)))
-                        .ok();
-                    for line in reader.lines().map_while(Result::ok) {
-                        if let Ok(msg) = serde_json::from_str::<RpcMessage>(&line) {
-                            let _ = tx.send(ExtensionEvent {
-                                name: name_clone.clone(),
-                                message: ExtensionEventMessage::Rpc(msg),
-                            });
-                        } else {
-                            let _ = tx.send(ExtensionEvent {
-                                name: name_clone.clone(),
-                                message: ExtensionEventMessage::Stdout(line.clone()),
-                            });
-                        }
-                        if let Some(file) = log_file.as_mut() {
-                            let _ = writeln!(file, "{}", line);
-                        }
-                    }
-                });
-            }
-
-            
-            if let Some(stderr) = child.stderr.take() {
-                let tx = self.tx.clone();
-                let name_clone = name.to_string();
-                let log_name = name.to_string();
-                thread::spawn(move || {
-                    let reader = BufReader::new(stderr);
-                    let mut log_file = std::fs::OpenOptions::new()
-                        .create(true)
-                        .append(true)
-                        .open(std::path::Path::new("temp").join(format!("{}.log", log_name)))
-                        .ok();
-                    for line in reader.lines().map_while(Result::ok) {
+        if let Some(stdout) = child.stdout.take() {
+            let tx = self.tx.clone();
+            let name_clone = name.to_string();
+            let log_name = name.to_string();
+            thread::spawn(move || {
+                let reader = BufReader::new(stdout);
+                let mut log_file = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(std::path::Path::new("temp").join(format!("{}.log", log_name)))
+                    .ok();
+                for line in reader.lines().map_while(Result::ok) {
+                    if let Ok(msg) = serde_json::from_str::<RpcMessage>(&line) {
                         let _ = tx.send(ExtensionEvent {
                             name: name_clone.clone(),
-                            message: ExtensionEventMessage::Stderr(line.clone()),
+                            message: ExtensionEventMessage::Rpc(msg),
                         });
-                        if let Some(file) = log_file.as_mut() {
-                            let _ = writeln!(file, "[stderr] {}", line);
-                        }
+                    } else {
+                        let _ = tx.send(ExtensionEvent {
+                            name: name_clone.clone(),
+                            message: ExtensionEventMessage::Stdout(line.clone()),
+                        });
                     }
-                });
-            }
+                    if let Some(file) = log_file.as_mut() {
+                        let _ = writeln!(file, "{}", line);
+                    }
+                }
+            });
+        }
 
-            self.extensions
-                .insert(name.to_string(), ExtensionProcess { child });
+        if let Some(stderr) = child.stderr.take() {
+            let tx = self.tx.clone();
+            let name_clone = name.to_string();
+            let log_name = name.to_string();
+            thread::spawn(move || {
+                let reader = BufReader::new(stderr);
+                let mut log_file = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(std::path::Path::new("temp").join(format!("{}.log", log_name)))
+                    .ok();
+                for line in reader.lines().map_while(Result::ok) {
+                    let _ = tx.send(ExtensionEvent {
+                        name: name_clone.clone(),
+                        message: ExtensionEventMessage::Stderr(line.clone()),
+                    });
+                    if let Some(file) = log_file.as_mut() {
+                        let _ = writeln!(file, "[stderr] {}", line);
+                    }
+                }
+            });
+        }
+
+        self.extensions
+            .insert(name.to_string(), ExtensionProcess { child });
 
         Ok(())
     }
@@ -884,7 +910,6 @@ impl OutputSidebar {
         }
     }
 
-    
     pub fn list_lines(&self) -> Vec<String> {
         let mut lines = Vec::new();
         lines.push("Output".to_string());
@@ -911,14 +936,18 @@ impl OutputSidebar {
     }
 
     fn probe_process_stats_for(&self, id: &str) -> Option<(String, String)> {
-        if let Ok(psout) = std::process::Command::new("ps").args(["-eo", "pid,cmd"]).output() {
+        if let Ok(psout) = std::process::Command::new("ps")
+            .args(["-eo", "pid,cmd"])
+            .output()
+        {
             if let Ok(txt) = String::from_utf8(psout.stdout) {
                 for line in txt.lines() {
                     if line.contains(&format!("--extension-worker {}", id)) {
                         let parts: Vec<&str> = line.split_whitespace().collect();
                         if let Ok(pid) = parts[0].parse::<u32>() {
                             if let Ok(info) = std::process::Command::new("ps")
-                                .args(["-p", &pid.to_string(), "-o", "%cpu,%mem", "--no-headers"]).output()
+                                .args(["-p", &pid.to_string(), "-o", "%cpu,%mem", "--no-headers"])
+                                .output()
                             {
                                 if let Ok(pss) = String::from_utf8(info.stdout) {
                                     let parts: Vec<&str> = pss.split_whitespace().collect();
@@ -937,9 +966,15 @@ impl OutputSidebar {
 }
 
 impl SidebarExtension for OutputSidebar {
-    fn id(&self) -> &'static str { "output" }
-    fn label(&self) -> &'static str { "Output" }
-    fn command_label(&self) -> String { "output logs".to_string() }
+    fn id(&self) -> &'static str {
+        "output"
+    }
+    fn label(&self) -> &'static str {
+        "Output"
+    }
+    fn command_label(&self) -> String {
+        "output logs".to_string()
+    }
 
     fn render_lines(&self, _inner_width: u16) -> Vec<Line<'static>> {
         let mut lines = Vec::new();
@@ -974,14 +1009,23 @@ impl SidebarExtension for OutputSidebar {
         ]
     }
 
-    fn handle_key(&mut self, code: KeyCode, modifiers: KeyModifiers, config: &crate::config::Config) -> Vec<SidebarCommand> {
+    fn handle_key(
+        &mut self,
+        code: KeyCode,
+        modifiers: KeyModifiers,
+        config: &crate::config::Config,
+    ) -> Vec<SidebarCommand> {
         let shortcuts = &config.shortcuts;
         if matches_shortcut_bindings(code, modifiers, &shortcuts.nav_up) {
-            if self.selected > 0 { self.selected -= 1; }
+            if self.selected > 0 {
+                self.selected -= 1;
+            }
             return Vec::new();
         }
         if matches_shortcut_bindings(code, modifiers, &shortcuts.nav_down) {
-            if self.selected + 1 < self.view_ids.len() { self.selected += 1; }
+            if self.selected + 1 < self.view_ids.len() {
+                self.selected += 1;
+            }
             return Vec::new();
         }
         if matches_shortcut_bindings(code, modifiers, &shortcuts.output_open) {
@@ -993,7 +1037,9 @@ impl SidebarExtension for OutputSidebar {
     }
 
     fn handle_click(&mut self, inner: Rect, column: u16, row: u16) -> Vec<SidebarCommand> {
-        if !contains_point(inner, column, row) { return Vec::new(); }
+        if !contains_point(inner, column, row) {
+            return Vec::new();
+        }
         let rel_row = row.saturating_sub(inner.y) as usize;
         if rel_row >= 2 {
             let idx = rel_row - 2;
@@ -1013,12 +1059,19 @@ impl SidebarExtension for OutputSidebar {
 
     fn restore_state(&mut self, _cwd: &Path, state: Option<&Value>) {
         if let Some(Value::Array(arr)) = state {
-            self.view_ids = arr.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect();
+            self.view_ids = arr
+                .iter()
+                .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                .collect();
             self.selected = 0;
         }
     }
-    fn as_any(&self) -> &dyn Any { self }
-    fn as_any_mut(&mut self) -> &mut dyn Any { self }
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+    fn as_any_mut(&mut self) -> &mut dyn Any {
+        self
+    }
 }
 pub fn execute_pipeline_with_env(
     pipeline: &[String],
@@ -1033,14 +1086,15 @@ pub fn execute_pipeline_with_env(
         for (k, v) in envs {
             cmd_to_run = cmd_to_run.replace(&format!("${}", k), v);
         }
-        
-        let parts = shell_words::split(&cmd_to_run).map_err(|e: shell_words::ParseError| e.to_string())?;
+
+        let parts =
+            shell_words::split(&cmd_to_run).map_err(|e: shell_words::ParseError| e.to_string())?;
         let mut cmd = Command::new(&parts[0]);
         cmd.args(&parts[1..]);
         if let Some(path) = cwd {
             cmd.current_dir(path);
         }
-        
+
         if i == 0 {
             if let Some(arg) = &initial_arg {
                 cmd.arg(arg);
@@ -1051,13 +1105,17 @@ pub fn execute_pipeline_with_env(
             cmd.stdin(std::process::Stdio::piped());
             cmd.stdout(std::process::Stdio::piped());
             let mut child = cmd.spawn().map_err(|e: std::io::Error| e.to_string())?;
-            
+
             use std::io::Write;
             if let Some(mut stdin) = child.stdin.take() {
-                stdin.write_all(&input).map_err(|e: std::io::Error| e.to_string())?;
+                stdin
+                    .write_all(&input)
+                    .map_err(|e: std::io::Error| e.to_string())?;
             }
-            
-            let output = child.wait_with_output().map_err(|e: std::io::Error| e.to_string())?;
+
+            let output = child
+                .wait_with_output()
+                .map_err(|e: std::io::Error| e.to_string())?;
             last_stdout = Some(output.stdout);
         } else {
             cmd.stdout(std::process::Stdio::piped());
