@@ -159,8 +159,6 @@ pub struct App {
     extension_manager: crate::extensions::ExtensionManager,
     last_output_selected: Option<String>,
     file_search_popup: crate::extensions::file_search::FileSearchPopup,
-    pub open_files: std::collections::BTreeSet<PathBuf>,
-    pub roots: Vec<PathBuf>,
     pub last_log_poll: Instant,
 }
 
@@ -335,7 +333,6 @@ impl App {
             state,
             state_path,
             cwd: cwd.to_path_buf(),
-            roots: vec![cwd.to_path_buf()],
             shell,
             layout,
             panes,
@@ -354,7 +351,6 @@ impl App {
                 cwd.to_path_buf(),
                 file_search_config,
             ),
-            open_files: std::collections::BTreeSet::new(),
             last_log_poll: Instant::now(),
         };
 
@@ -1134,7 +1130,7 @@ impl App {
                     line_number: _,
                     focus,
                 } => {
-                    self.track_sidebar_open_file(&path, focus);
+                    self.sidebar.track_open_file(&path, focus);
                     let nvim_cmd = build_nvim_open_command(&path);
                     self.run_command_in_pane(FILE_OPEN_TARGET_PANE_ID, &nvim_cmd, focus);
                 }
@@ -1158,23 +1154,14 @@ impl App {
                     self.status_message = format!("Workspace set to {}", self.cwd.display());
                 }
                 crate::extensions::SidebarEffect::SetWorkspaceRoots(roots) => {
-                    self.roots = roots.clone();
-                    self.sidebar.notify_roots_changed(self.roots.clone());
-                    self.status_message =
-                        format!("Workspace roots updated ({} folders)", self.roots.len());
+                    self.sidebar.set_workspace_roots(roots);
+                    self.status_message = format!(
+                        "Workspace roots updated ({} folders)",
+                        self.sidebar.workspace_root_count()
+                    );
                 }
             }
         }
-    }
-
-    fn track_sidebar_open_file(&mut self, path: &Path, focus: bool) {
-        if !focus {
-            return;
-        }
-
-        self.open_files.insert(path.to_path_buf());
-        self.sidebar
-            .notify_open_files_changed(self.open_files.iter().cloned().collect());
     }
 
     fn handle_output_sidebar_commands(&mut self, commands: Vec<crate::extensions::SidebarCommand>) {
@@ -2796,24 +2783,13 @@ mod tests {
         let (_, output_rx) = mpsc::channel();
         let persisted = PersistedState::default();
 
-        let test_toml = r#"
-            [commands]
-            sidebar_default = "explorer"
-
-            [shortcuts]
-            base_shortcut = "alt"
-            nav_up = ["k", "up"]
-            nav_down = ["j", "down"]
-            nav_open = ["enter", "right"]
-            tree_up = ["k", "up"]
-            tree_down = ["j", "down"]
-            tree_open = ["l"]
-            tree_parent = ["esc", "left"]
-            tree_create_dir_prefix = "n"
-            tree_create_dir = "d"
-            tree_create_file = "f"
-        "#;
-        let mut config = toml::from_str::<crate::config::Config>(test_toml).unwrap_or_default();
+        let mut config = crate::config::Config::default();
+        config.commands.sidebar_default.clear();
+        config.commands.output_default.clear();
+        config.shortcuts.base_shortcut = "alt".to_string();
+        config.shortcuts.nav_up = crate::config::ShortcutBindings::new(&["k", "up"]);
+        config.shortcuts.nav_down = crate::config::ShortcutBindings::new(&["j", "down"]);
+        config.shortcuts.nav_open = crate::config::ShortcutBindings::new(&["enter", "right"]);
         config.shortcuts.expand_placeholders();
 
         let mut app = App {
@@ -2839,12 +2815,57 @@ mod tests {
             file_search_popup: crate::extensions::file_search::FileSearchPopup::new(
                 root.to_path_buf(),
             ),
-            open_files: std::collections::BTreeSet::new(),
-            roots: vec![root.to_path_buf()],
             last_log_poll: Instant::now(),
         };
         app.state.focused = SIDEBAR_PANE_ID;
         app
+    }
+
+    fn select_sidebar_view(app: &mut App, target_view_id: &str) {
+        app.state.focused = NAV_PANE_ID;
+        let view_ids = app.sidebar.view_ids();
+        let target_index = view_ids
+            .iter()
+            .position(|view_id| view_id == target_view_id)
+            .expect("target sidebar view should exist");
+
+        loop {
+            let selected_view_id = app.sidebar.nav_selected_view_id().to_string();
+            if selected_view_id == target_view_id {
+                break;
+            }
+
+            let current_index = view_ids
+                .iter()
+                .position(|view_id| view_id == &selected_view_id)
+                .expect("selected sidebar view should exist");
+            let key = if current_index < target_index {
+                KeyCode::Char('j')
+            } else {
+                KeyCode::Char('k')
+            };
+            assert!(!app.handle_normal_key(key, KeyModifiers::NONE));
+        }
+    }
+
+    fn focus_search_sidebar(app: &mut App) {
+        select_sidebar_view(app, SEARCH_SIDEBAR_EXTENSION_ID);
+        assert!(!app.handle_normal_key(KeyCode::Enter, KeyModifiers::NONE));
+        assert_eq!(app.sidebar.active_view_id(), SEARCH_SIDEBAR_EXTENSION_ID);
+        assert_eq!(app.state.focused, SIDEBAR_PANE_ID);
+    }
+
+    fn nav_click_position_for_view(app: &App, target_view_id: &str) -> (u16, u16) {
+        let inner = app
+            .pane_inner_area(NAV_PANE_ID)
+            .expect("nav pane inner area should exist");
+        let index = app
+            .sidebar
+            .view_ids()
+            .iter()
+            .position(|view_id| view_id == target_view_id)
+            .expect("target sidebar view should exist");
+        (inner.x, inner.y + index as u16)
     }
 
     #[test]
@@ -3069,26 +3090,23 @@ mod tests {
     }
 
     #[test]
-    fn sidebar_host_defaults_to_explorer() {
+    fn sidebar_host_starts_on_first_available_view() {
         let app = create_test_app(Path::new("/"));
-        assert_eq!(app.sidebar.active_view_id(), "explorer");
-        assert_eq!(app.sidebar.nav_selected_view_id(), "explorer");
+        let expected_view_id = app
+            .sidebar
+            .view_ids()
+            .first()
+            .cloned()
+            .expect("sidebar host should expose at least one view");
+        assert_eq!(app.sidebar.active_view_id(), expected_view_id);
+        assert_eq!(app.sidebar.nav_selected_view_id(), expected_view_id);
     }
 
     #[test]
     fn nav_panel_jk_and_enter_activate_search_sidebar() {
         let mut app = create_test_app(Path::new("/"));
-        app.state.focused = NAV_PANE_ID;
 
-        assert!(!app.handle_normal_key(KeyCode::Char('j'), KeyModifiers::NONE));
-        assert_eq!(
-            app.sidebar.nav_selected_view_id(),
-            SEARCH_SIDEBAR_EXTENSION_ID
-        );
-
-        assert!(!app.handle_normal_key(KeyCode::Enter, KeyModifiers::NONE));
-        assert_eq!(app.sidebar.active_view_id(), SEARCH_SIDEBAR_EXTENSION_ID);
-        assert_eq!(app.state.focused, SIDEBAR_PANE_ID);
+        focus_search_sidebar(&mut app);
     }
 
     #[test]
@@ -3110,11 +3128,12 @@ mod tests {
     fn nav_panel_click_switches_to_search_sidebar() {
         let mut app = create_test_app(Path::new("/"));
         app.state.focused = NAV_PANE_ID;
+        let (column, row) = nav_click_position_for_view(&app, SEARCH_SIDEBAR_EXTENSION_ID);
 
         app.handle_mouse_event(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
-            column: 2,
-            row: 2,
+            column,
+            row,
             modifiers: KeyModifiers::NONE,
         });
 
@@ -3127,9 +3146,8 @@ mod tests {
         let root = create_test_dir("search-sidebar-typing");
         fs::write(root.join("main.rs"), "fn app_main() {}\n").expect("fixture should exist");
         let mut app = create_test_app(&root);
-        app.state.focused = NAV_PANE_ID;
-        app.handle_normal_key(KeyCode::Char('j'), KeyModifiers::NONE);
-        app.handle_normal_key(KeyCode::Enter, KeyModifiers::NONE);
+
+        focus_search_sidebar(&mut app);
 
         assert!(!app.handle_normal_key(KeyCode::Char('a'), KeyModifiers::NONE));
         let search = app
@@ -3145,13 +3163,15 @@ mod tests {
     #[test]
     fn build_persisted_state_uses_generic_sidebar_fields() {
         let mut app = create_test_app(Path::new("/"));
-        app.state.focused = NAV_PANE_ID;
-        app.handle_normal_key(KeyCode::Char('j'), KeyModifiers::NONE);
-        app.handle_normal_key(KeyCode::Enter, KeyModifiers::NONE);
+        let initial_view_id = app.sidebar.active_view_id().to_string();
+
+        focus_search_sidebar(&mut app);
 
         let persisted = app.build_persisted_state();
         assert_eq!(persisted.sidebar_active_view, SEARCH_SIDEBAR_EXTENSION_ID);
-        assert!(persisted.sidebar_extension_state.contains_key("explorer"));
+        assert!(persisted
+            .sidebar_extension_state
+            .contains_key(&initial_view_id));
         assert!(persisted
             .sidebar_extension_state
             .contains_key(SEARCH_SIDEBAR_EXTENSION_ID));
@@ -3161,11 +3181,13 @@ mod tests {
     fn focused_command_label_uses_sidebar_host_labels() {
         let mut app = create_test_app(Path::new("/"));
         app.state.focused = NAV_PANE_ID;
-        assert_eq!(app.focused_command_label(), "nav explorer");
+        assert_eq!(app.focused_command_label(), app.sidebar.nav_command_label());
 
-        app.handle_normal_key(KeyCode::Char('j'), KeyModifiers::NONE);
-        app.handle_normal_key(KeyCode::Enter, KeyModifiers::NONE);
-        assert_eq!(app.focused_command_label(), "search");
+        focus_search_sidebar(&mut app);
+        assert_eq!(
+            app.focused_command_label(),
+            app.sidebar.active_command_label()
+        );
     }
 
     #[test]
@@ -3256,7 +3278,7 @@ mod tests {
             focus: false,
         }]);
 
-        assert!(!app.open_files.contains(&path));
+        assert!(!app.sidebar.has_open_file(&path));
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -3273,7 +3295,7 @@ mod tests {
             focus: true,
         }]);
 
-        assert!(app.open_files.contains(&path));
+        assert!(app.sidebar.has_open_file(&path));
         let _ = fs::remove_dir_all(&root);
     }
 

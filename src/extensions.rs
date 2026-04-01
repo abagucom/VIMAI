@@ -4,7 +4,7 @@ impl Default for ExtensionManager {
     }
 }
 use std::any::Any;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -138,6 +138,8 @@ pub struct SidebarHost {
     nav_selected_view: String,
     view_order: Vec<String>,
     views: BTreeMap<String, Box<dyn SidebarExtension>>,
+    open_files: BTreeSet<PathBuf>,
+    workspace_roots: Vec<PathBuf>,
 }
 
 pub fn extension_log(id: &str, message: &str) {
@@ -255,6 +257,30 @@ mod tests {
     }
 
     #[test]
+    fn sidebar_host_tracks_workspace_context() {
+        let persisted = crate::state::PersistedState::default();
+        let cwd = std::path::Path::new("./");
+        let mut host = SidebarHost::new(cwd, &persisted, &crate::config::Config::default());
+        let file = PathBuf::from("main.rs");
+        let roots = vec![PathBuf::from("workspace")];
+
+        host.track_open_file(&file, false);
+        assert!(!host.has_open_file(&file));
+
+        host.track_open_file(&file, true);
+        assert!(host.has_open_file(&file));
+
+        host.set_workspace_roots(roots.clone());
+        assert_eq!(host.workspace_roots(), roots.as_slice());
+
+        host.reset(cwd);
+
+        let expected_roots = vec![cwd.to_path_buf()];
+        assert!(!host.has_open_file(&file));
+        assert_eq!(host.workspace_roots(), expected_roots.as_slice());
+    }
+
+    #[test]
     fn output_sidebar_navigation() {
         let mut out =
             OutputSidebar::new_with_view_order(&["a".to_string(), "b".to_string()], Some("a"));
@@ -287,6 +313,8 @@ impl SidebarHost {
             nav_selected_view: normalize_sidebar_view_id(&persisted.sidebar_active_view),
             view_order: Vec::new(),
             views: BTreeMap::new(),
+            open_files: BTreeSet::new(),
+            workspace_roots: vec![cwd.to_path_buf()],
         };
 
         register_generated_extensions(&mut host, cwd, persisted, config);
@@ -330,6 +358,36 @@ impl SidebarHost {
         }
         self.active_view = self.view_order.first().cloned().unwrap_or_default();
         self.nav_selected_view = self.active_view.clone();
+        self.open_files.clear();
+        self.workspace_roots = vec![cwd.to_path_buf()];
+        self.notify_open_files_changed(Vec::new());
+        self.notify_roots_changed(self.workspace_roots.clone());
+    }
+
+    pub fn track_open_file(&mut self, path: &Path, focus: bool) {
+        if !focus {
+            return;
+        }
+
+        self.open_files.insert(path.to_path_buf());
+        self.notify_open_files_changed(self.open_file_paths());
+    }
+
+    pub fn has_open_file(&self, path: &Path) -> bool {
+        self.open_files.contains(path)
+    }
+
+    pub fn set_workspace_roots(&mut self, roots: Vec<PathBuf>) {
+        self.workspace_roots = roots;
+        self.notify_roots_changed(self.workspace_roots.clone());
+    }
+
+    pub fn workspace_roots(&self) -> &[PathBuf] {
+        &self.workspace_roots
+    }
+
+    pub fn workspace_root_count(&self) -> usize {
+        self.workspace_roots.len()
     }
 
     pub fn active_view_id(&self) -> &str {
@@ -556,6 +614,10 @@ impl SidebarHost {
     fn activate_selected_view(&mut self) -> Vec<SidebarEffect> {
         let view_id = self.nav_selected_view.clone();
         self.activate_view(&view_id)
+    }
+
+    fn open_file_paths(&self) -> Vec<PathBuf> {
+        self.open_files.iter().cloned().collect()
     }
 
     fn activate_view(&mut self, view_id: &str) -> Vec<SidebarEffect> {
