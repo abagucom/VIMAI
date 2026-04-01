@@ -905,7 +905,7 @@ fn build_explorer_lines(
             }
             ExplorerEntryKind::ToggleAdd { is_active } => {
                 let symbol = if *is_active { "-" } else { "+" };
-                lines.push(format!("{marker}  {} (Press Enter to Toggle)", symbol));
+                lines.push(format!("{marker}  {}", symbol));
             }
             ExplorerEntryKind::Directory { item, depth, .. } => {
                 let indent = "  ".repeat(*depth);
