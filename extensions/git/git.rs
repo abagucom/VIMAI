@@ -36,6 +36,8 @@ const GIT_PUSH_LABEL: &str = "push";
 const GIT_STAGE_ALL_LABEL: &str = "stage all";
 const GIT_UNSTAGE_ALL_LABEL: &str = "unstage all";
 const GIT_COMMIT_LABEL: &str = "commit";
+const GIT_COMMIT_ALL_MODIFIED_LABEL: &str = "stage & commit (tracked)";
+const GIT_COMMIT_ALL_LABEL: &str = "add, stage & commit (all)";
 const GIT_NEW_BRANCH_LABEL: &str = "new branch";
 const GIT_SEARCH_BRANCHES_LABEL: &str = "search branches";
 const GIT_CLONE_LABEL: &str = "clone";
@@ -111,6 +113,8 @@ enum GitAction {
     StageAll,
     UnstageAll,
     Commit,
+    CommitAllModified,
+    CommitAll,
     NewBranch,
     SearchBranches,
     Clone,
@@ -132,6 +136,8 @@ fn load_diff_preview(_repo_root: &Path, _relative_path: &str, _staged: bool) -> 
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum GitPromptKind {
     CommitMessage,
+    CommitAllModifiedMessage,
+    CommitAllMessage,
     BranchName,
     SearchBranches,
     Clone { recursive: bool },
@@ -148,6 +154,8 @@ pub struct GitCommandsConfig {
     pub add: Vec<String>,
     pub reset: Vec<String>,
     pub commit: Vec<String>,
+    pub commit_all_modified: Vec<String>,
+    pub commit_all: Vec<String>,
     pub checkout: Vec<String>,
     pub fetch: Vec<String>,
     pub pull: Vec<String>,
@@ -306,13 +314,29 @@ impl GitSidebar {
                 Err(error) => vec![SidebarCommand::SetError(error.to_string())],
             }
             GitAction::Commit => {
-                if self.repos.get(repo_path).and_then(|r| r.as_ref()).is_none_or(|repo| repo.staged.is_empty()) {
+                if self.repos.get(repo_path).and_then(|r| r.as_ref()).is_some_and(|repo| repo.staged.is_empty()) {
                     return vec![SidebarCommand::SetError(
                         GIT_COMMIT_REQUIRED_MESSAGE.to_string(),
                     )];
                 }
                 self.prompt = Some(GitPromptState {
                     kind: GitPromptKind::CommitMessage,
+                    value: String::new(),
+                    repo_path: repo_path.to_path_buf(),
+                });
+                vec![SidebarCommand::ClearError, SidebarCommand::ClearStatus]
+            }
+            GitAction::CommitAllModified => {
+                self.prompt = Some(GitPromptState {
+                    kind: GitPromptKind::CommitAllModifiedMessage,
+                    value: String::new(),
+                    repo_path: repo_path.to_path_buf(),
+                });
+                vec![SidebarCommand::ClearError, SidebarCommand::ClearStatus]
+            }
+            GitAction::CommitAll => {
+                self.prompt = Some(GitPromptState {
+                    kind: GitPromptKind::CommitAllMessage,
                     value: String::new(),
                     repo_path: repo_path.to_path_buf(),
                 });
@@ -360,7 +384,9 @@ impl GitSidebar {
         };
 
         match prompt.kind {
-            GitPromptKind::CommitMessage => self.commit_changes(&prompt.value, &prompt.repo_path),
+            GitPromptKind::CommitMessage => self.commit_changes(&prompt.value, &prompt.repo_path, &self.config.commands.commit),
+            GitPromptKind::CommitAllModifiedMessage => self.commit_changes(&prompt.value, &prompt.repo_path, &self.config.commands.commit_all_modified),
+            GitPromptKind::CommitAllMessage => self.commit_changes(&prompt.value, &prompt.repo_path, &self.config.commands.commit_all),
             GitPromptKind::BranchName => self.create_branch(&prompt.value, &prompt.repo_path),
             GitPromptKind::SearchBranches => self.activate_selected_item(),
             GitPromptKind::Clone { recursive } => self.clone_repository(&prompt.value, recursive, &prompt.repo_path),
@@ -447,14 +473,9 @@ impl GitSidebar {
         }
     }
 
-    fn commit_changes(&mut self, message: &str, repo_root: &Path) -> Vec<SidebarCommand> {
+    fn commit_changes(&mut self, message: &str, repo_root: &Path, pipeline: &[String]) -> Vec<SidebarCommand> {
         let trimmed = message.trim();
         if trimmed.is_empty() {
-            self.prompt = Some(GitPromptState {
-                kind: GitPromptKind::CommitMessage,
-                value: String::new(),
-                repo_path: repo_root.to_path_buf(),
-            });
             return vec![SidebarCommand::SetError(
                 GIT_COMMIT_MESSAGE_REQUIRED.to_string(),
             )];
@@ -463,7 +484,7 @@ impl GitSidebar {
         let mut envs = HashMap::new();
         envs.insert("MESSAGE".to_string(), trimmed.to_string());
 
-        match execute_pipeline_with_env(&self.config.commands.commit, None, &envs) {
+        match execute_pipeline_with_env(pipeline, None, &envs) {
             Ok(output) => {
                 self.refresh_repository(Some(success_message(&output, GIT_COMMIT_SUCCESS_MESSAGE)))
             }
@@ -979,6 +1000,8 @@ fn repo_actions() -> [GitAction; 9] {
         GitAction::StageAll,
         GitAction::UnstageAll,
         GitAction::Commit,
+        GitAction::CommitAllModified,
+        GitAction::CommitAll,
         GitAction::NewBranch,
         GitAction::SearchBranches,
     ]
@@ -1001,6 +1024,8 @@ fn action_label(action: GitAction) -> &'static str {
         GitAction::StageAll => GIT_STAGE_ALL_LABEL,
         GitAction::UnstageAll => GIT_UNSTAGE_ALL_LABEL,
         GitAction::Commit => GIT_COMMIT_LABEL,
+        GitAction::CommitAllModified => GIT_COMMIT_ALL_MODIFIED_LABEL,
+        GitAction::CommitAll => GIT_COMMIT_ALL_LABEL,
         GitAction::NewBranch => GIT_NEW_BRANCH_LABEL,
         GitAction::SearchBranches => GIT_SEARCH_BRANCHES_LABEL,
         GitAction::Clone => GIT_CLONE_LABEL,
@@ -1011,6 +1036,8 @@ fn action_label(action: GitAction) -> &'static str {
 fn prompt_prefix(kind: &GitPromptKind) -> &'static str {
     match kind {
         GitPromptKind::CommitMessage => GIT_COMMIT_PROMPT_PREFIX,
+        GitPromptKind::CommitAllModifiedMessage => GIT_COMMIT_PROMPT_PREFIX,
+        GitPromptKind::CommitAllMessage => GIT_COMMIT_PROMPT_PREFIX,
         GitPromptKind::BranchName => GIT_BRANCH_PROMPT_PREFIX,
         GitPromptKind::SearchBranches => GIT_SEARCH_BRANCHES_PROMPT_PREFIX,
         GitPromptKind::Clone { .. } => GIT_CLONE_PROMPT_PREFIX,
