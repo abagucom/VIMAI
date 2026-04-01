@@ -5,62 +5,49 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
-
 #[cfg(unix)]
 pub use std::os::unix::fs::PermissionsExt;
-
 use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::{layout::Rect, prelude::Position, text::Line};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-
 use super::{contains_point, cursor_position_in_area, SidebarCommand, SidebarExtension};
 use crate::config::ShortcutBindings;
-
 pub const EXPLORER_SIDEBAR_EXTENSION_ID: &str = "explorer";
 pub const SIDEBAR_NAV_ORDER: usize = 0;
-
 pub const MAX_EXPLORER_ITEMS: usize = 5000;
 pub const EXPLORER_CREATE_PROMPT_PREFIX: &str = "new ";
 pub const EXPLORER_CREATE_PROMPT_SEPARATOR: &str = ": ";
 pub const EXPLORER_CREATE_PROMPT_SUFFIX: &str = "_ (Enter create, Esc cancel)";
 pub const EXPLORER_CREATE_PROMPT_ROW: usize = 1;
-
 #[derive(Clone)]
 struct ExplorerItem {
     is_dir: bool,
     name: String,
     path: PathBuf,
 }
-
 #[derive(Clone)]
 enum ExplorerEntryKind {
-    Section { id: String, label: String },
     Directory { item: ExplorerItem, depth: usize, root_index: usize },
     File { item: ExplorerItem, depth: usize, root_index: usize },
-    ToggleAdd { is_active: bool },
     AddRoot,
+    RemoveRoot,
 }
-
 #[derive(Clone)]
 struct ExplorerEntry {
     kind: ExplorerEntryKind,
 }
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ExplorerCreateMode {
     Directory,
     File,
 }
-
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
 pub struct ExplorerConfig {
-    pub show_second_explorer_toggle: bool,
     pub commands: ExplorerCommandsConfig,
     pub shortcuts: ExplorerShortcutsConfig,
 }
-
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
 pub struct ExplorerCommandsConfig {
@@ -75,13 +62,11 @@ pub struct ExplorerCommandsConfig {
     #[serde(default = "default_item_type")]
     pub item_type: Vec<String>,
 }
-
 fn default_walk() -> Vec<String> { vec!["ls -a -tr -F".to_string(), "grep -v '^\\.\\.\\?/$'".to_string()] }
 fn default_create_dir() -> Vec<String> { vec!["mkdir -p".to_string()] }
 fn default_create_file() -> Vec<String> { vec!["touch".to_string()] }
 fn default_realpath() -> Vec<String> { vec!["realpath".to_string()] }
 fn default_item_type() -> Vec<String> { vec!["test -d \"$ITEM\" && echo dir || echo file".to_string()] }
-
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
 pub struct ExplorerShortcutsConfig {
@@ -94,19 +79,16 @@ pub struct ExplorerShortcutsConfig {
     pub tree_create_dir: ShortcutBindings,
     pub tree_create_file: ShortcutBindings,
 }
-
 impl ExplorerConfig {
     pub fn expand_placeholders(&mut self, base: &str) {
         if base.is_empty() || base == "${base_shortcut}" {
             return;
         }
-
         fn expand(bindings: &mut ShortcutBindings, base: &str) {
             for s in bindings.0.iter_mut() {
                 *s = s.replace("${base_shortcut}", base);
             }
         }
-
         expand(&mut self.shortcuts.tree_up, base);
         expand(&mut self.shortcuts.tree_down, base);
         expand(&mut self.shortcuts.tree_open, base);
@@ -117,7 +99,6 @@ impl ExplorerConfig {
         expand(&mut self.shortcuts.tree_create_file, base);
     }
 }
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 struct PersistedExplorerState {
     #[serde(default)]
@@ -125,23 +106,17 @@ struct PersistedExplorerState {
     root: String,
     #[serde(default)]
     expanded: BTreeSet<String>,
-    #[serde(default)]
-    section_expanded: BTreeSet<String>,
 }
-
 struct ExplorerSidebar {
     config: ExplorerConfig,
     roots: Vec<PathBuf>,
     selected: usize,
     scroll: usize,
     expanded: BTreeSet<PathBuf>,
-    section_expanded: BTreeSet<String>,
     create_mode: Option<ExplorerCreateMode>,
     create_name: String,
     new_prefix_pending: bool,
-    second_explorer_visible: bool,
 }
-
 pub(crate) fn create_extension(
     cwd: &Path,
     persisted: &crate::state::PersistedState,
@@ -149,7 +124,6 @@ pub(crate) fn create_extension(
 ) -> Box<dyn SidebarExtension> {
     let mut explorer_config: ExplorerConfig = config.get_extension_config(EXPLORER_SIDEBAR_EXTENSION_ID);
     explorer_config.expand_placeholders(&config.shortcuts.base_shortcut);
-
     let s = ExplorerSidebar::new(
         cwd,
         persisted
@@ -160,7 +134,6 @@ pub(crate) fn create_extension(
     crate::extensions::extension_log(EXPLORER_SIDEBAR_EXTENSION_ID, "initialized");
     Box::new(s)
 }
-
 impl ExplorerSidebar {
     pub fn new(
         cwd: &Path,
@@ -173,19 +146,15 @@ impl ExplorerSidebar {
             selected: 0,
             scroll: 0,
             expanded: BTreeSet::new(),
-            section_expanded: BTreeSet::from(["folders".to_string()]),
             create_mode: None,
             create_name: String::new(),
             new_prefix_pending: false,
-            second_explorer_visible: false,
         };
-
         if let Ok(abs_root) = execute_pipeline(&sidebar.config.commands.realpath, Some(cwd.to_string_lossy().to_string())) {
             sidebar.roots = vec![PathBuf::from(abs_root.trim())];
         } else {
             sidebar.roots = vec![cwd.to_path_buf()];
         }
-
         if let Some(value) = persisted {
             sidebar.restore_state(cwd, Some(value));
         } else {
@@ -193,10 +162,8 @@ impl ExplorerSidebar {
             sidebar.expanded.insert(root);
             sidebar.retain_expanded_in_root();
         }
-
         sidebar
     }
-
     fn start_create(&mut self, mode: ExplorerCreateMode) -> Vec<SidebarCommand> {
         self.new_prefix_pending = false;
         self.create_mode = Some(mode);
@@ -206,22 +173,17 @@ impl ExplorerSidebar {
             Err(error) => vec![SidebarCommand::SetError(error.to_string())],
         }
     }
-
     fn cancel_create(&mut self) -> Vec<SidebarCommand> {
         self.new_prefix_pending = false;
         self.create_mode = None;
         self.create_name.clear();
         vec![SidebarCommand::ClearStatus, SidebarCommand::ClearError]
     }
-
     fn create_target_directory(&self) -> io::Result<PathBuf> {
         let entries = build_explorer_entries(
             &self.roots,
             MAX_EXPLORER_ITEMS,
             &self.expanded,
-            &self.section_expanded,
-            self.config.show_second_explorer_toggle,
-            self.second_explorer_visible,
             &self.config,
         );
         if entries.is_empty() {
@@ -238,17 +200,14 @@ impl ExplorerSidebar {
             }
         }
     }
-
     fn submit_create(&mut self) -> Vec<SidebarCommand> {
         let Some(mode) = self.create_mode else {
             return Vec::new();
         };
-
         let target_directory = match self.create_target_directory() {
             Ok(path) => path,
             Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
         };
-
         match create_explorer_entry(&target_directory, mode, &self.create_name, &self.config) {
             Ok(_) => {
                 self.reveal_path(&target_directory.join(&self.create_name));
@@ -260,11 +219,9 @@ impl ExplorerSidebar {
             Err(error) => vec![SidebarCommand::SetError(error.to_string())],
         }
     }
-
     fn reveal_path(&mut self, path: &Path) {
         if let Ok(abs_path_str) = execute_pipeline(&self.config.commands.realpath, Some(path.to_string_lossy().to_string())) {
             let abs_path = PathBuf::from(abs_path_str.trim());
-            
             if let Some(target_root) = self.roots.iter().find(|root| abs_path.starts_with(root)) {
                 let mut current = abs_path.parent();
                 while let Some(parent) = current {
@@ -274,15 +231,10 @@ impl ExplorerSidebar {
                     self.expanded.insert(parent.to_path_buf());
                     current = parent.parent();
                 }
-
-                self.section_expanded.insert("folders".to_string());
                 let entries = build_explorer_entries(
                     &self.roots,
                     MAX_EXPLORER_ITEMS,
                     &self.expanded,
-                    &self.section_expanded,
-                    self.config.show_second_explorer_toggle,
-                    self.second_explorer_visible,
                     &self.config,
                 );
                 if let Some(index) = entries.iter().position(|entry| match &entry.kind {
@@ -294,15 +246,11 @@ impl ExplorerSidebar {
             }
         }
     }
-
     fn move_selection(&mut self, delta: isize) {
         let entries = build_explorer_entries(
             &self.roots,
             MAX_EXPLORER_ITEMS,
             &self.expanded,
-            &self.section_expanded,
-            self.config.show_second_explorer_toggle,
-            self.second_explorer_visible,
             &self.config,
         );
         if entries.is_empty() {
@@ -312,21 +260,16 @@ impl ExplorerSidebar {
         let max_index = entries.len().saturating_sub(1) as isize;
         self.selected = (self.selected as isize + delta).clamp(0, max_index) as usize;
     }
-
     fn open_parent_directory(&mut self) -> Vec<SidebarCommand> {
         let entries = build_explorer_entries(
             &self.roots,
             MAX_EXPLORER_ITEMS,
             &self.expanded,
-            &self.section_expanded,
-            self.config.show_second_explorer_toggle,
-            self.second_explorer_visible,
             &self.config,
         );
         if entries.is_empty() {
             return Vec::new();
         }
-
         let selected = self.selected.min(entries.len().saturating_sub(1));
         match &entries[selected].kind {
             ExplorerEntryKind::Directory { item, root_index, .. } | ExplorerEntryKind::File { item, root_index, .. } => {
@@ -354,15 +297,11 @@ impl ExplorerSidebar {
         }
         vec![SidebarCommand::ClearStatus]
     }
-
     fn open_selected_item(&mut self) -> Vec<SidebarCommand> {
         let entries = build_explorer_entries(
             &self.roots,
             MAX_EXPLORER_ITEMS,
             &self.expanded,
-            &self.section_expanded,
-            self.config.show_second_explorer_toggle,
-            self.second_explorer_visible,
             &self.config,
         );
         if entries.is_empty() {
@@ -370,17 +309,8 @@ impl ExplorerSidebar {
                 io::Error::from(io::ErrorKind::NotFound).to_string(),
             )];
         }
-
         let selected = self.selected.min(entries.len().saturating_sub(1));
         match &entries[selected].kind {
-            ExplorerEntryKind::Section { id, .. } => {
-                if self.section_expanded.contains(id) {
-                    self.section_expanded.remove(id);
-                } else {
-                    self.section_expanded.insert(id.clone());
-                }
-                vec![SidebarCommand::ClearStatus]
-            }
             ExplorerEntryKind::Directory { item, root_index, .. } => {
                 let root_idx = *root_index;
                 self.roots[root_idx] = item.path.clone();
@@ -402,10 +332,6 @@ impl ExplorerSidebar {
                     SidebarCommand::ClearStatus,
                 ]
             }
-            ExplorerEntryKind::ToggleAdd { .. } => {
-                self.second_explorer_visible = !self.second_explorer_visible;
-                vec![SidebarCommand::ClearStatus]
-            }
             ExplorerEntryKind::AddRoot => {
                 if let Some(last) = self.roots.last().cloned() {
                     self.roots.push(last);
@@ -414,17 +340,21 @@ impl ExplorerSidebar {
                     Vec::new()
                 }
             }
+            ExplorerEntryKind::RemoveRoot => {
+                if self.roots.len() > 1 {
+                    self.roots.pop();
+                    vec![SidebarCommand::SetWorkspaceRoots(self.roots.clone()), SidebarCommand::ClearStatus]
+                } else {
+                    Vec::new()
+                }
+            }
         }
     }
-
     fn toggle_directory(&mut self) -> Vec<SidebarCommand> {
         let entries = build_explorer_entries(
             &self.roots,
             MAX_EXPLORER_ITEMS,
             &self.expanded,
-            &self.section_expanded,
-            self.config.show_second_explorer_toggle,
-            self.second_explorer_visible,
             &self.config,
         );
         if entries.is_empty() { return Vec::new(); }
@@ -438,34 +368,26 @@ impl ExplorerSidebar {
         }
         vec![SidebarCommand::ClearStatus]
     }
-
     fn retain_expanded_in_root(&mut self) {
         self.expanded.retain(|path| self.roots.iter().any(|root| path.starts_with(root)));
     }
 }
-
 impl SidebarExtension for ExplorerSidebar {
     fn id(&self) -> &'static str {
         EXPLORER_SIDEBAR_EXTENSION_ID
     }
-
     fn label(&self) -> &'static str {
         "explorer"
     }
-
     fn command_label(&self) -> String {
         "explorer".to_string()
     }
-
     fn render_lines(&self, _inner_width: u16) -> Vec<Line<'static>> {
         let mut lines = build_explorer_lines(
             &self.roots,
             MAX_EXPLORER_ITEMS,
             self.selected,
             &self.expanded,
-            &self.section_expanded,
-            self.config.show_second_explorer_toggle,
-            self.second_explorer_visible,
             &self.config,
         )
         .into_iter()
@@ -480,11 +402,9 @@ impl SidebarExtension for ExplorerSidebar {
         }
         lines
     }
-
     fn scroll(&self) -> usize {
         self.scroll
     }
-
     fn update_viewport(&mut self, inner: Rect) {
         let inner_height = inner.height as usize;
         let mut target_line = self.selected + 1;
@@ -506,7 +426,6 @@ impl SidebarExtension for ExplorerSidebar {
             self.scroll = target_line.saturating_sub(inner_height.saturating_sub(scrolloff + 1));
         }
     }
-
     fn cursor_position(&self, inner: Rect) -> Option<Position> {
         let mode = self.create_mode?;
         let column = EXPLORER_CREATE_PROMPT_PREFIX.chars().count()
@@ -515,7 +434,6 @@ impl SidebarExtension for ExplorerSidebar {
             + self.create_name.chars().count();
         cursor_position_in_area(inner, column, 0, self.scroll)
     }
-
     fn help_lines(&self, _config: &crate::config::Config) -> Vec<String> {
         let shortcuts = &self.config.shortcuts;
         vec![
@@ -537,7 +455,6 @@ impl SidebarExtension for ExplorerSidebar {
             "Explorer: Backspace deletes char during creation".to_string(),
         ]
     }
-
     fn handle_key(
         &mut self,
         code: KeyCode,
@@ -563,7 +480,6 @@ impl SidebarExtension for ExplorerSidebar {
                 _ => Vec::new(),
             };
         }
-
         if self.new_prefix_pending {
             if matches_key_combo(code, modifiers, "esc") {
                 return self.cancel_create();
@@ -576,7 +492,6 @@ impl SidebarExtension for ExplorerSidebar {
             }
             return self.cancel_create();
         }
-
         if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_toggle) {
             return self.toggle_directory();
         }
@@ -587,7 +502,7 @@ impl SidebarExtension for ExplorerSidebar {
         if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_down) {
             self.move_selection(1);
             let mut commands = vec![SidebarCommand::ClearStatus];
-            let entries = build_explorer_entries(&self.roots, MAX_EXPLORER_ITEMS, &self.expanded, &self.section_expanded, self.config.show_second_explorer_toggle, self.second_explorer_visible, &self.config);
+            let entries = build_explorer_entries(&self.roots, MAX_EXPLORER_ITEMS, &self.expanded, &self.config);
             if let Some(entry) = entries.get(self.selected) {
                 if let ExplorerEntryKind::File { item, .. } = &entry.kind {
                     commands.push(SidebarCommand::OpenFile { path: item.path.clone(), line_number: None, focus: false });
@@ -598,7 +513,7 @@ impl SidebarExtension for ExplorerSidebar {
         if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_up) {
             self.move_selection(-1);
             let mut commands = vec![SidebarCommand::ClearStatus];
-            let entries = build_explorer_entries(&self.roots, MAX_EXPLORER_ITEMS, &self.expanded, &self.section_expanded, self.config.show_second_explorer_toggle, self.second_explorer_visible, &self.config);
+            let entries = build_explorer_entries(&self.roots, MAX_EXPLORER_ITEMS, &self.expanded, &self.config);
             if let Some(entry) = entries.get(self.selected) {
                 if let ExplorerEntryKind::File { item, .. } = &entry.kind {
                     commands.push(SidebarCommand::OpenFile { path: item.path.clone(), line_number: None, focus: false });
@@ -614,16 +529,12 @@ impl SidebarExtension for ExplorerSidebar {
         }
         Vec::new()
     }
-
     fn handle_click(&mut self, inner: Rect, column: u16, row: u16) -> Vec<SidebarCommand> {
         let Some(selection) = explorer_selection_at_position(
             inner,
             &self.roots,
             MAX_EXPLORER_ITEMS,
             &self.expanded,
-            &self.section_expanded,
-            self.config.show_second_explorer_toggle,
-            self.second_explorer_visible,
             self.scroll,
             column,
             row,
@@ -634,7 +545,6 @@ impl SidebarExtension for ExplorerSidebar {
         self.selected = selection;
         self.open_selected_item()
     }
-
     fn persist_state(&self) -> Option<Value> {
         serde_json::to_value(PersistedExplorerState {
             roots: self.roots.iter().map(|p| p.to_string_lossy().to_string()).collect(),
@@ -644,22 +554,17 @@ impl SidebarExtension for ExplorerSidebar {
                 .iter()
                 .map(|path| path.to_string_lossy().to_string())
                 .collect(),
-            section_expanded: self.section_expanded.clone(),
         })
         .ok()
     }
-
     fn restore_state(&mut self, cwd: &Path, state: Option<&Value>) {
         self.roots = vec![cwd.to_path_buf()];
         self.selected = 0;
         self.scroll = 0;
         self.expanded.clear();
-        self.section_expanded.clear();
-        self.section_expanded.insert("folders".to_string());
         self.new_prefix_pending = false;
         self.create_mode = None;
         self.create_name.clear();
-
         let Some(state_value) = state else {
             if let Some(first) = self.roots.first().cloned() {
                 self.expanded.insert(first);
@@ -670,50 +575,37 @@ impl SidebarExtension for ExplorerSidebar {
         else {
             return;
         };
-        
         if !persisted.roots.is_empty() {
             self.roots = persisted.roots.into_iter().map(PathBuf::from).collect();
         } else if !persisted.root.is_empty() {
             self.roots = vec![PathBuf::from(persisted.root)];
         }
-
         self.roots.retain(|p| p.is_dir());
         if self.roots.is_empty() {
             self.roots = vec![cwd.to_path_buf()];
         }
-        
         self.expanded = persisted.expanded.into_iter().map(PathBuf::from).collect();
-        if !persisted.section_expanded.is_empty() {
-            self.section_expanded = persisted.section_expanded;
-        }
-        
         if self.expanded.is_empty() {
             for root in &self.roots {
                 self.expanded.insert(root.clone());
             }
         }
-
         self.retain_expanded_in_root();
     }
-
     fn on_open_files_changed(&mut self, _files: Vec<PathBuf>) {}
-
     fn on_roots_changed(&mut self, roots: Vec<PathBuf>) {
         if !roots.is_empty() {
             self.roots = roots;
             self.retain_expanded_in_root();
         }
     }
-
     fn as_any(&self) -> &dyn Any {
         self
     }
-
     fn as_any_mut(&mut self) -> &mut dyn Any {
         self
     }
 }
-
 fn build_explorer_items(root: &Path, max_items: usize, config: &ExplorerConfig) -> Vec<ExplorerItem> {
     if let Ok(output) = execute_pipeline(&config.commands.walk, Some(root.to_string_lossy().to_string())) {
         output
@@ -721,7 +613,6 @@ fn build_explorer_items(root: &Path, max_items: usize, config: &ExplorerConfig) 
             .filter_map(|line| {
                 let line = line.trim();
                 if line.is_empty() { return None; }
-                
                 // Indicators from ls -F
                 let is_dir_hint = line.ends_with("/");
                 let cleaned_name = if is_dir_hint {
@@ -731,9 +622,7 @@ fn build_explorer_items(root: &Path, max_items: usize, config: &ExplorerConfig) 
                 } else {
                     line
                 };
-
                 let path = root.join(cleaned_name);
-                
                 // If we don't have a hint, or to be extra sure (as requested via item_type pipeline)
                 let is_dir = if is_dir_hint {
                     true
@@ -746,7 +635,6 @@ fn build_explorer_items(root: &Path, max_items: usize, config: &ExplorerConfig) 
                         false
                     }
                 };
-                
                 Some(ExplorerItem {
                     is_dir,
                     name: cleaned_name.to_string(),
@@ -759,18 +647,13 @@ fn build_explorer_items(root: &Path, max_items: usize, config: &ExplorerConfig) 
         Vec::new()
     }
 }
-
 fn build_explorer_entries(
     roots: &[PathBuf],
     max_items: usize,
     expanded: &BTreeSet<PathBuf>,
-    section_expanded: &BTreeSet<String>,
-    show_toggle_button: bool,
-    second_explorer_visible: bool,
     config: &ExplorerConfig,
 ) -> Vec<ExplorerEntry> {
     let mut entries = Vec::new();
-
     for (i, root) in roots.iter().enumerate() {
         let name = root.file_name()
             .map(|n| n.to_string_lossy().to_string())
@@ -790,61 +673,16 @@ fn build_explorer_entries(
             append_explorer_entries(root, 1, max_items.saturating_add(1), expanded, &mut entries, config, i);
         }
     }
-
-    if show_toggle_button && roots.len() > 1 {
-        entries.push(ExplorerEntry {
-            kind: ExplorerEntryKind::ToggleAdd {
-                is_active: second_explorer_visible,
-            },
-        });
-
-        if second_explorer_visible {
-            entries.push(ExplorerEntry {
-                kind: ExplorerEntryKind::Section {
-                    id: "folders_split".to_string(),
-                    label: "FOLDERS (SPLIT)".to_string(),
-                },
-            });
-            if section_expanded.contains("folders_split") {
-                for (i, root) in roots.iter().enumerate() {
-                    let name = root
-                        .file_name()
-                        .map(|n| n.to_string_lossy().to_string())
-                        .unwrap_or_else(|| root.display().to_string());
-                    entries.push(ExplorerEntry {
-                        kind: ExplorerEntryKind::Directory {
-                            item: ExplorerItem {
-                                is_dir: true,
-                                name,
-                                path: root.clone(),
-                            },
-                            depth: 0,
-                            root_index: i,
-                        },
-                    });
-                    if expanded.contains(root) {
-                        append_explorer_entries(
-                            root,
-                            1,
-                            max_items.saturating_add(1),
-                            expanded,
-                            &mut entries,
-                            config,
-                            i,
-                        );
-                    }
-                }
-            }
-        }
-    }
-
     entries.push(ExplorerEntry {
         kind: ExplorerEntryKind::AddRoot,
     });
-
+    if roots.len() > 1 {
+        entries.push(ExplorerEntry {
+            kind: ExplorerEntryKind::RemoveRoot,
+        });
+    }
     entries
 }
-
 fn append_explorer_entries(
     root: &Path,
     depth: usize,
@@ -870,15 +708,11 @@ fn append_explorer_entries(
         }
     }
 }
-
 fn build_explorer_lines(
     roots: &[PathBuf],
     max_items: usize,
     selected: usize,
     expanded: &BTreeSet<PathBuf>,
-    section_expanded: &BTreeSet<String>,
-    show_toggle_button: bool,
-    second_explorer_visible: bool,
     config: &ExplorerConfig,
 ) -> Vec<String> {
     let mut lines = Vec::new();
@@ -886,27 +720,11 @@ fn build_explorer_lines(
         roots,
         max_items,
         expanded,
-        section_expanded,
-        show_toggle_button,
-        second_explorer_visible,
         config,
     );
-
     for (index, entry) in entries.iter().take(max_items).enumerate() {
         let marker = if index == selected { "> " } else { "  " };
         match &entry.kind {
-            ExplorerEntryKind::Section { id, label } => {
-                let expand_marker = if section_expanded.contains(id) {
-                    "▼ "
-                } else {
-                    "▶ "
-                };
-                lines.push(format!("{marker}{expand_marker}{label}"));
-            }
-            ExplorerEntryKind::ToggleAdd { is_active } => {
-                let symbol = if *is_active { "-" } else { "+" };
-                lines.push(format!("{marker}  {}", symbol));
-            }
             ExplorerEntryKind::Directory { item, depth, .. } => {
                 let indent = "  ".repeat(*depth);
                 let expand_marker = if expanded.contains(&item.path) {
@@ -923,6 +741,9 @@ fn build_explorer_lines(
             ExplorerEntryKind::AddRoot => {
                 lines.push(format!("{marker}  + (Add New Tree)"));
             }
+            ExplorerEntryKind::RemoveRoot => {
+                lines.push(format!("{marker}  - (Remove Last Tree)"));
+            }
         }
     }
     if entries.len() > max_items {
@@ -930,15 +751,11 @@ fn build_explorer_lines(
     }
     lines
 }
-
 fn explorer_selection_at_position(
     inner: Rect,
     roots: &[PathBuf],
     max_items: usize,
     expanded: &BTreeSet<PathBuf>,
-    section_expanded: &BTreeSet<String>,
-    show_toggle_button: bool,
-    second_explorer_visible: bool,
     scroll: usize,
     column: u16,
     row: u16,
@@ -947,26 +764,19 @@ fn explorer_selection_at_position(
     if !contains_point(inner, column, row) {
         return None;
     }
-
     let visual_line_index = row.saturating_sub(inner.y) as usize;
     let line_index = visual_line_index + scroll;
-
     let entries = build_explorer_entries(
         roots,
         max_items,
         expanded,
-        section_expanded,
-        show_toggle_button,
-        second_explorer_visible,
         config,
     );
     if entries.is_empty() {
         return None;
     }
-
     (line_index < entries.len().min(max_items)).then_some(line_index)
 }
-
 fn build_explorer_create_prompt(
     prefix_pending: bool,
     create_mode: Option<ExplorerCreateMode>,
@@ -984,14 +794,12 @@ fn build_explorer_create_prompt(
     }
     None
 }
-
 fn explorer_create_mode_label(mode: ExplorerCreateMode) -> &'static str {
     match mode {
         ExplorerCreateMode::Directory => "directory",
         ExplorerCreateMode::File => "file",
     }
 }
-
 fn create_explorer_entry(cwd: &Path, mode: ExplorerCreateMode, name: &str, config: &ExplorerConfig) -> io::Result<()> {
     if !is_valid_new_entry_name(name) {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "Invalid name"));
@@ -1001,20 +809,16 @@ fn create_explorer_entry(cwd: &Path, mode: ExplorerCreateMode, name: &str, confi
         ExplorerCreateMode::Directory => &config.commands.create_dir,
         ExplorerCreateMode::File => &config.commands.create_file,
     };
-    
     match execute_pipeline(pipeline, Some(path.to_string_lossy().to_string())) {
         Ok(_) => Ok(()),
         Err(e) => Err(io::Error::new(io::ErrorKind::Other, e.to_string())),
     }
 }
-
 fn execute_pipeline(pipeline: &[String], initial_arg: Option<String>) -> Result<String, String> {
     execute_pipeline_with_env(pipeline, initial_arg, &std::collections::HashMap::new())
 }
-
 fn execute_pipeline_with_env(pipeline: &[String], initial_arg: Option<String>, envs: &std::collections::HashMap<String, String>) -> Result<String, String> {
     if pipeline.is_empty() { return Err("Empty pipeline".to_string()); }
-
     let mut last_stdout: Option<Vec<u8>> = None;
     for (i, cmd_str) in pipeline.iter().enumerate() {
         let mut cmd_to_run = cmd_str.clone();
@@ -1022,27 +826,22 @@ fn execute_pipeline_with_env(pipeline: &[String], initial_arg: Option<String>, e
         for (k, v) in envs {
             cmd_to_run = cmd_to_run.replace(&format!("${}", k), v);
         }
-        
         let parts = shell_words::split(&cmd_to_run).map_err(|e| e.to_string())?;
         let mut cmd = Command::new(&parts[0]);
         cmd.args(&parts[1..]);
-        
         if i == 0 {
             if let Some(arg) = &initial_arg {
                 cmd.arg(arg);
             }
         }
-
         if let Some(input) = last_stdout {
             cmd.stdin(std::process::Stdio::piped());
             cmd.stdout(std::process::Stdio::piped());
             let mut child = cmd.spawn().map_err(|e| e.to_string())?;
-            
             use std::io::Write;
             if let Some(mut stdin) = child.stdin.take() {
                 stdin.write_all(&input).map_err(|e| e.to_string())?;
             }
-            
             let output = child.wait_with_output().map_err(|e| e.to_string())?;
             last_stdout = Some(output.stdout);
         } else {
@@ -1051,21 +850,16 @@ fn execute_pipeline_with_env(pipeline: &[String], initial_arg: Option<String>, e
             last_stdout = Some(output.stdout);
         }
     }
-
     Ok(String::from_utf8_lossy(&last_stdout.unwrap_or_default()).to_string())
 }
-
 use crate::extensions::{is_plain_text_input, matches_key_combo, matches_shortcut_bindings};
-
 fn is_valid_new_entry_name(name: &str) -> bool {
     let trimmed = name.trim();
     !trimmed.is_empty() && !trimmed.contains('/') && trimmed.chars().all(is_valid_new_entry_char)
 }
-
 fn is_valid_new_entry_char(character: char) -> bool {
     !character.is_control() && character != '/'
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1074,7 +868,6 @@ mod tests {
     use std::path::PathBuf;
     use crossterm::event::{KeyCode, KeyModifiers};
     use ratatui::layout::Rect;
-
     fn create_temp_dir(prefix: &str) -> PathBuf {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -1084,13 +877,10 @@ mod tests {
         let _ = fs::create_dir_all(&dir);
         dir
     }
-
     fn make_sidebar(dir: &PathBuf) -> ExplorerSidebar {
         ExplorerSidebar::new(dir, None, ExplorerConfig::default())
     }
-
     // ── Helper function tests ──────────────────────────────────────────────
-
     #[test]
     fn is_valid_new_entry_char_behavior() {
         assert!(is_valid_new_entry_char('a'));
@@ -1100,7 +890,6 @@ mod tests {
         assert!(!is_valid_new_entry_char('\n'));
         assert!(!is_valid_new_entry_char('\t'));
     }
-
     #[test]
     fn build_explorer_create_prompt_behaviour() {
         assert_eq!(
@@ -1111,50 +900,43 @@ mod tests {
         assert!(build_explorer_create_prompt(false, Some(ExplorerCreateMode::Directory), "").is_some());
         assert_eq!(build_explorer_create_prompt(false, None, ""), None);
     }
-
     #[test]
     fn explorer_create_mode_label_returns_correct_strings() {
         assert_eq!(explorer_create_mode_label(ExplorerCreateMode::Directory), "directory");
         assert_eq!(explorer_create_mode_label(ExplorerCreateMode::File), "file");
     }
-
     #[test]
     fn explorer_selection_at_position_outside_returns_none() {
         let inner = ratatui::layout::Rect::new(0, 0, 10, 4);
         let empty = BTreeSet::new();
-        let sect = BTreeSet::from(["folders".to_string()]);
         let config = ExplorerConfig::default();
         assert_eq!(
-            explorer_selection_at_position(inner, &[PathBuf::from(".")], MAX_EXPLORER_ITEMS, &empty, &sect, false, false, 0, 100, 100, &config),
+            explorer_selection_at_position(inner, &[PathBuf::from(".")], MAX_EXPLORER_ITEMS, &empty, 0, 100, 100, &config),
             None
         );
     }
-
     // ── build_explorer_lines ──────────────────────────────────────────────
-
     #[test]
     fn build_explorer_lines_empty_dir() {
         let dir = create_temp_dir("explorer-empty");
         let expanded = BTreeSet::new();
         let config = ExplorerConfig::default();
-        let lines = build_explorer_lines(&[dir.clone()], 10, 0, &expanded, &section_expanded, false, false, &config);
+        let lines = build_explorer_lines(&[dir.clone()], 10, 0, &expanded, &config);
         assert!(lines.len() >= 2); // Root + AddRoot button
         let _ = fs::remove_dir_all(&dir);
     }
-
     #[test]
     fn build_explorer_lines_with_files() {
         let dir = create_temp_dir("explorer-lines");
         fs::write(dir.join("foo.txt"), "").expect("write file");
+        let expanded = BTreeSet::from([dir.clone()]);
         let config = ExplorerConfig::default();
-        let lines = build_explorer_lines(&[dir.clone()], 10, 0, &expanded, &section_expanded, false, false, &config);
-        // First line is section header, second is root, third is entry (if expanded)
+        let lines = build_explorer_lines(&[dir.clone()], 10, 0, &expanded, &config);
+        // First line is root, latest is entries
         assert!(lines.iter().any(|l| l.contains("foo.txt")));
         let _ = fs::remove_dir_all(&dir);
     }
-
     // ── ExplorerSidebar::new ──────────────────────────────────────────────
-
     #[test]
     fn explorer_sidebar_new_has_defaults() {
         let dir = create_temp_dir("explorer-new");
@@ -1166,9 +948,7 @@ mod tests {
         assert!(!sidebar.new_prefix_pending);
         let _ = fs::remove_dir_all(&dir);
     }
-
     // ── move_selection ────────────────────────────────────────────────────
-
     #[test]
     fn explorer_sidebar_navigation_basics() {
         let dir = create_temp_dir("explorer-nav");
@@ -1182,7 +962,6 @@ mod tests {
         assert_eq!(sidebar.selected, 1);
         let _ = fs::remove_dir_all(&dir);
     }
-
     #[test]
     fn move_selection_negative_clamps_to_zero() {
         let dir = create_temp_dir("explorer-nav-neg");
@@ -1194,9 +973,7 @@ mod tests {
         assert_eq!(sidebar.selected, 0);
         let _ = fs::remove_dir_all(&dir);
     }
-
     // ── start_create / cancel_create ─────────────────────────────────────
-
     #[test]
     fn start_create_sets_mode_and_clears_name() {
         let dir = create_temp_dir("explorer-start-create");
@@ -1208,7 +985,6 @@ mod tests {
         assert!(effects.iter().any(|e| matches!(e, SidebarCommand::ClearError)));
         let _ = fs::remove_dir_all(&dir);
     }
-
     #[test]
     fn cancel_create_clears_mode_and_name() {
         let dir = create_temp_dir("explorer-cancel-create");
@@ -1221,9 +997,7 @@ mod tests {
         assert!(effects.iter().any(|e| matches!(e, SidebarCommand::ClearError)));
         let _ = fs::remove_dir_all(&dir);
     }
-
     // ── submit_create ─────────────────────────────────────────────────────
-
     #[test]
     fn submit_create_creates_file() {
         let dir = create_temp_dir("explorer-submit-file");
@@ -1236,7 +1010,6 @@ mod tests {
         assert!(sidebar.create_mode.is_none());
         let _ = fs::remove_dir_all(&dir);
     }
-
     #[test]
     fn submit_create_creates_directory() {
         let dir = create_temp_dir("explorer-submit-dir");
@@ -1247,7 +1020,6 @@ mod tests {
         assert!(dir.join("new_dir").is_dir());
         let _ = fs::remove_dir_all(&dir);
     }
-
     #[test]
     fn submit_create_without_mode_returns_empty() {
         let dir = create_temp_dir("explorer-submit-nomode");
@@ -1257,9 +1029,7 @@ mod tests {
         assert!(effects.is_empty());
         let _ = fs::remove_dir_all(&dir);
     }
-
     // ── create_explorer_entry ─────────────────────────────────────────────
-
     #[test]
     fn explorer_create_entry_works() {
         let dir = create_temp_dir("explorer-create");
@@ -1271,7 +1041,6 @@ mod tests {
         assert!(dir.join("new_file").is_file());
         let _ = fs::remove_dir_all(&dir);
     }
-
     #[test]
     fn create_explorer_entry_rejects_slash_in_name() {
         let dir = create_temp_dir("explorer-create-reject");
@@ -1279,7 +1048,6 @@ mod tests {
         assert!(res.is_err());
         let _ = fs::remove_dir_all(&dir);
     }
-
     #[test]
     fn create_explorer_entry_rejects_empty_name() {
         let dir = create_temp_dir("explorer-create-empty");
@@ -1287,9 +1055,7 @@ mod tests {
         assert!(res.is_err());
         let _ = fs::remove_dir_all(&dir);
     }
-
     // ── open_selected_item ────────────────────────────────────────────────
-
     #[test]
     fn open_selected_item_returns_open_file_for_file() {
         let dir = create_temp_dir("explorer-open-file");
@@ -1303,7 +1069,6 @@ mod tests {
         assert!(effects.iter().any(|e| matches!(e, SidebarCommand::OpenFile { .. })));
         let _ = fs::remove_dir_all(&dir);
     }
-
     #[test]
     fn open_selected_item_toggles_directory() {
         let dir = create_temp_dir("explorer-open-dir");
@@ -1321,9 +1086,7 @@ mod tests {
         assert!(!sidebar.expanded.contains(&sub));
         let _ = fs::remove_dir_all(&dir);
     }
-
     // ── reveal_path ───────────────────────────────────────────────────────
-
     #[test]
     fn reveal_path_selects_correct_entry() {
         let dir = create_temp_dir("explorer-reveal");
@@ -1337,7 +1100,6 @@ mod tests {
         assert!(sidebar.expanded.contains(&sub));
         let _ = fs::remove_dir_all(&dir);
     }
-
     #[test]
     fn reveal_path_outside_root_is_ignored() {
         let dir = create_temp_dir("explorer-reveal-outside");
@@ -1348,9 +1110,7 @@ mod tests {
         assert_eq!(sidebar.selected, selected_before);
         let _ = fs::remove_dir_all(&dir);
     }
-
     // ── open_parent_directory ────────────────────────────────────────────
-
     #[test]
     fn open_parent_directory_moves_root_up() {
         let dir = create_temp_dir("explorer-open-parent");
@@ -1361,9 +1121,7 @@ mod tests {
         assert_eq!(sidebar.roots[0], dir);
         let _ = fs::remove_dir_all(&dir);
     }
-
     // ── retain_expanded_in_root ───────────────────────────────────────────
-
     #[test]
     fn retain_expanded_in_root_removes_paths_outside_root() {
         let dir = create_temp_dir("explorer-retain");
@@ -1377,9 +1135,7 @@ mod tests {
         assert!(!sidebar.expanded.contains(&outside));
         let _ = fs::remove_dir_all(&dir);
     }
-
     // ── State persistence tests ───────────────────────────────────────────
-
     #[test]
     fn explorer_sidebar_state_persistence() {
         let dir = create_temp_dir("explorer-persist");
@@ -1391,7 +1147,6 @@ mod tests {
         assert!(sidebar2.expanded.contains(&dir.join("a")));
         let _ = fs::remove_dir_all(&dir);
     }
-
     #[test]
     fn restore_state_with_none_resets_to_defaults() {
         let dir = create_temp_dir("explorer-restore-none");
@@ -1405,7 +1160,6 @@ mod tests {
         assert!(sidebar.create_mode.is_none());
         let _ = fs::remove_dir_all(&dir);
     }
-
     #[test]
     fn restore_state_with_nonexistent_root_falls_back_to_cwd() {
         let dir = create_temp_dir("explorer-restore-fallback");
@@ -1418,9 +1172,7 @@ mod tests {
         assert_eq!(sidebar.roots[0], dir);
         let _ = fs::remove_dir_all(&dir);
     }
-
     // ── cursor_position ───────────────────────────────────────────────────
-
     #[test]
     fn cursor_position_returns_none_without_create_mode() {
         let dir = create_temp_dir("explorer-cursor-none");
@@ -1429,7 +1181,6 @@ mod tests {
         assert!(sidebar.cursor_position(inner).is_none());
         let _ = fs::remove_dir_all(&dir);
     }
-
     #[test]
     fn cursor_position_returns_some_when_in_create_mode() {
         let dir = create_temp_dir("explorer-cursor-some");
@@ -1439,9 +1190,7 @@ mod tests {
         assert!(sidebar.cursor_position(inner).is_some());
         let _ = fs::remove_dir_all(&dir);
     }
-
     // ── update_viewport ───────────────────────────────────────────────────
-
     #[test]
     fn update_viewport_keeps_scroll_at_zero_for_small_content() {
         let dir = create_temp_dir("explorer-viewport");
@@ -1452,27 +1201,21 @@ mod tests {
         assert_eq!(sidebar.scroll, 0);
         let _ = fs::remove_dir_all(&dir);
     }
-
     // ── handle_key ─────────────────────────────────────────────────────────
-
     #[test]
     fn handle_key_in_create_mode_types_and_cancels() {
         let dir = create_temp_dir("explorer-hk-create");
         let mut sidebar = make_sidebar(&dir);
         sidebar.create_mode = Some(ExplorerCreateMode::File);
         let config = crate::config::Config::default();
-
         sidebar.handle_key(KeyCode::Char('a'), KeyModifiers::NONE, &config);
         assert_eq!(sidebar.create_name, "a");
-
         sidebar.handle_key(KeyCode::Backspace, KeyModifiers::NONE, &config);
         assert_eq!(sidebar.create_name, "");
-
         sidebar.handle_key(KeyCode::Esc, KeyModifiers::NONE, &config);
         assert!(sidebar.create_mode.is_none());
         let _ = fs::remove_dir_all(&dir);
     }
-
     #[test]
     fn handle_key_rejects_slash_in_create_name() {
         let dir = create_temp_dir("explorer-hk-slash");
@@ -1483,9 +1226,7 @@ mod tests {
         assert!(sidebar.create_name.is_empty());
         let _ = fs::remove_dir_all(&dir);
     }
-
     // ── handle_click ──────────────────────────────────────────────────────
-
     #[test]
     fn handle_click_outside_bounds_returns_empty() {
         let dir = create_temp_dir("explorer-click-empty");
@@ -1495,9 +1236,7 @@ mod tests {
         assert!(effects.is_empty());
         let _ = fs::remove_dir_all(&dir);
     }
-
     // ── id / label checks ─────────────────────────────────────────────────
-
     #[test]
     fn id_label_command_label_are_correct() {
         let dir = create_temp_dir("explorer-id");
@@ -1508,4 +1247,3 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 }
-
