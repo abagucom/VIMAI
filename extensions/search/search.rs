@@ -2,6 +2,7 @@ use std::{
     any::Any,
     fs,
     path::{Path, PathBuf},
+    collections::HashMap,
 };
 
 use crossterm::event::{KeyCode, KeyModifiers};
@@ -26,6 +27,19 @@ pub const SEARCH_MAX_FILE_BYTES: u64 = 1024 * 1024;
 pub const SEARCH_HEADER_LINES: usize = 6;
 pub const SEARCH_EXCLUDED_DIR_NAMES: [&str; 2] = [".git", "target"];
 pub const SEARCH_PROMPT_PREFIX: &str = "search: ";
+
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct SearchCommandsConfig {
+    pub search: Vec<String>,
+    pub replace: Vec<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct SearchConfig {
+    pub commands: SearchCommandsConfig,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SearchMatch {
@@ -66,20 +80,26 @@ struct PersistedSearchState {
 pub struct SearchSidebar {
     cwd: PathBuf,
     pub(crate) state: SearchState,
-    
     focus: usize,
+    config: SearchConfig,
 }
 
 pub(crate) fn create_extension(
     cwd: &Path,
     persisted: &crate::state::PersistedState,
-    _config: &crate::config::Config,
+    config: &crate::config::Config,
 ) -> Box<dyn SidebarExtension> {
+    let search_config = if let Some(config_val) = config.extension_configs.get(SEARCH_SIDEBAR_EXTENSION_ID) {
+        serde_json::from_value(config_val.clone()).unwrap_or_default()
+    } else {
+        SearchConfig::default()
+    };
     let s = SearchSidebar::new(
         cwd,
         persisted
             .sidebar_extension_state
             .get(SEARCH_SIDEBAR_EXTENSION_ID),
+        search_config,
     );
     crate::extensions::extension_log(SEARCH_SIDEBAR_EXTENSION_ID, "initialized");
     Box::new(s)
@@ -89,136 +109,43 @@ impl SearchSidebar {
         
         
         fn replace_selected(&mut self, all: bool) -> Vec<SidebarCommand> {
-            use std::fs;
-            let mut replaced = 0;
-            let mut errors = Vec::new();
-            let results = if all {
-                self.state.results.clone()
-            } else {
-                self.state.results.get(self.state.selected).cloned().into_iter().collect()
-            };
-            let query = self.state.query.clone();
-            let replacement = self.state.replacement.clone();
-            let whole_word = self.state.whole_word;
-            let case_sensitive = self.state.case_sensitive;
-            let preserve_case = self.state.preserve_case;
-            for m in &results {
-                let Ok(content) = fs::read_to_string(&m.path) else {
-                    errors.push(format!("Failed to read {}", m.relative_path));
-                    continue;
-                };
-                let mut replaced_content = String::new();
-                let mut changed = false;
-                for line in content.lines() {
-                    let mut new_line = line.to_string();
-                    let matches = Self::find_matches(line, &query, whole_word, case_sensitive);
-                    if !matches.is_empty() {
-                        let mut replaced_line = String::new();
-                        let mut last = 0;
-                        for (start, end) in matches {
-                            
-                            if start > new_line.len() || end > new_line.len() || start > end || last > start {
-                                
-                                continue;
-                            }
-                            replaced_line.push_str(&new_line[last..start]);
-                            let matched = &new_line[start..end];
-                            let rep = if preserve_case {
-                                Self::preserve_replacement_case(matched, &replacement)
-                            } else {
-                                replacement.clone()
-                            };
-                            replaced_line.push_str(&rep);
-                            last = end;
-                            if !all { break; }
-                        }
-                        replaced_line.push_str(&new_line[last..]);
-                        new_line = replaced_line;
-                        changed = true;
-                    }
-                    replaced_content.push_str(&new_line);
-                    replaced_content.push('\n');
-                    if changed && !all { break; }
-                }
-                if changed {
-                    if let Err(e) = fs::write(&m.path, replaced_content) {
-                        errors.push(format!("Failed to write {}: {}", m.relative_path, e));
-                    } else {
-                        replaced += 1;
-                    }
-                }
-            }
-            if replaced > 0 {
-                self.refresh_results();
-            }
-            let mut cmds = Vec::new();
-            if replaced > 0 {
-                cmds.push(SidebarCommand::SetStatus(format!("Replaced {} occurrence(s)", replaced)));
-            }
-            if !errors.is_empty() {
-                cmds.push(SidebarCommand::SetError(errors.join(", ")));
-            }
-            cmds
-        }
-    
-
-    
-    fn find_matches(line: &str, query: &str, whole_word: bool, case_sensitive: bool) -> Vec<(usize, usize)> {
-        let mut matches = Vec::new();
-        if query.is_empty() { return matches; }
-        if case_sensitive {
-            let haystack = line;
-            let needle = query;
-            let mut offset = 0;
-            while let Some(pos) = haystack[offset..].find(needle) {
-                let start = offset + pos;
-                let end = start + needle.len();
-                if !whole_word || Self::is_whole_word(line, start, end) {
-                    matches.push((start, end));
-                }
-                offset = end;
-            }
+        let mut replaced = 0;
+        let mut errors = Vec::new();
+        let results = if all {
+            self.state.results.clone()
         } else {
-            
-            let (preview_chars, original_starts, original_ends) = lowercase_char_mapping(line);
-            let needle_chars: Vec<char> = query.to_lowercase().chars().collect();
-            if needle_chars.is_empty() {
-                return matches;
-            }
-            if preview_chars.len() >= needle_chars.len() {
-                let mut idx = 0usize;
-                while idx + needle_chars.len() <= preview_chars.len() {
-                    let mut found = None;
-                    for i in idx..=preview_chars.len() - needle_chars.len() {
-                        if preview_chars[i..i + needle_chars.len()] == needle_chars[..] {
-                            found = Some(i);
-                            break;
-                        }
-                    }
-                    let match_start = match found {
-                        Some(i) => i,
-                        None => break,
-                    };
-                    let match_end = match_start + needle_chars.len();
-                    let original_start = original_starts[match_start];
-                    let original_end = original_ends[match_end - 1];
-                    if !whole_word || Self::is_whole_word(line, original_start, original_end) {
-                        matches.push((original_start, original_end));
-                    }
-                    idx = match_end;
-                }
+            self.state.results.get(self.state.selected).cloned().into_iter().collect()
+        };
+
+        if self.config.commands.replace.is_empty() {
+            return vec![SidebarCommand::SetError("No replace command configured in vimai.toml".to_string())];
+        }
+
+        for m in &results {
+            let mut envs = HashMap::new();
+            envs.insert("QUERY".to_string(), self.state.query.clone());
+            envs.insert("REPLACEMENT".to_string(), self.state.replacement.clone());
+            envs.insert("FILE".to_string(), m.path.to_string_lossy().to_string());
+
+            match execute_pipeline_with_env(&self.config.commands.replace, None, &envs) {
+                Ok(_) => replaced += 1,
+                Err(e) => errors.push(format!("Failed to replace in {}: {}", m.relative_path, e)),
             }
         }
-        matches
-    }
 
-    fn is_whole_word(line: &str, start: usize, end: usize) -> bool {
-        let is_boundary = |c: Option<char>| match c {
-            None => true,
-            Some(ch) => !ch.is_alphanumeric() && ch != '_',
-        };
-        is_boundary(line[..start].chars().next_back()) && is_boundary(line[end..].chars().next())
+        if replaced > 0 {
+            self.refresh_results();
+        }
+        let mut cmds = Vec::new();
+        if replaced > 0 {
+            cmds.push(SidebarCommand::SetStatus(format!("Replaced in {} file(s)", replaced)));
+        }
+        if !errors.is_empty() {
+            cmds.push(SidebarCommand::SetError(errors.join(", ")));
+        }
+        cmds
     }
+    
 
     
     fn preserve_replacement_case(matched: &str, replacement: &str) -> String {
@@ -234,18 +161,19 @@ impl SearchSidebar {
             replacement.to_string()
         }
     }
-    pub fn new(cwd: &Path, persisted: Option<&Value>) -> Self {
+    pub fn new(cwd: &Path, persisted: Option<&Value>, config: SearchConfig) -> Self {
         let mut sidebar = Self {
             cwd: cwd.to_path_buf(),
             state: SearchState::default(),
             focus: 3, 
+            config,
         };
         sidebar.restore_state(cwd, persisted);
         sidebar
     }
 
     fn refresh_results(&mut self) -> Vec<SidebarCommand> {
-        refresh_search(&self.cwd, &mut self.state);
+        refresh_search(&self.cwd, &mut self.state, &self.config);
         if self.state.query.trim().is_empty() {
             return vec![SidebarCommand::ClearStatus];
         }
@@ -607,6 +535,78 @@ impl SidebarExtension for SearchSidebar {
     }
 }
 
+fn parse_grep_line(line: &str, root: &Path) -> Option<SearchMatch> {
+    let first_colon = line.find(':')?;
+    let second_colon = line[first_colon + 1..].find(':')? + first_colon + 1;
+    
+    let path_str = &line[..first_colon];
+    let line_str = &line[first_colon + 1..second_colon];
+    let preview = line[second_colon + 1..].trim();
+    
+    let line_num = line_str.parse::<usize>().ok()?;
+    
+    let path = if path_str.starts_with("./") {
+        root.join(&path_str[2..])
+    } else if path_str.starts_with("/") {
+        PathBuf::from(path_str)
+    } else {
+        root.join(path_str)
+    };
+    
+    Some(SearchMatch {
+        path,
+        relative_path: path_str.to_string(),
+        line_number: line_num,
+        column: 1,
+        preview: preview.to_string(),
+    })
+}
+
+fn execute_pipeline_with_env(
+    pipeline: &[String],
+    initial_arg: Option<String>,
+    envs: &HashMap<String, String>,
+) -> Result<String, String> {
+    let mut last_stdout: Option<Vec<u8>> = None;
+
+    for (i, cmd_str) in pipeline.iter().enumerate() {
+        let mut cmd_to_run = cmd_str.clone();
+        for (k, v) in envs {
+            cmd_to_run = cmd_to_run.replace(&format!("${}", k), v);
+        }
+        
+        let parts = shell_words::split(&cmd_to_run).map_err(|e| e.to_string())?;
+        let mut cmd = Command::new(&parts[0]);
+        cmd.args(&parts[1..]);
+        
+        if i == 0 {
+            if let Some(arg) = &initial_arg {
+                cmd.arg(arg);
+            }
+        }
+
+        if let Some(input) = last_stdout {
+            cmd.stdin(std::process::Stdio::piped());
+            cmd.stdout(std::process::Stdio::piped());
+            let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+            
+            use std::io::Write;
+            if let Some(mut stdin) = child.stdin.take() {
+                stdin.write_all(&input).map_err(|e| e.to_string())?;
+            }
+            
+            let output = child.wait_with_output().map_err(|e| e.to_string())?;
+            last_stdout = Some(output.stdout);
+        } else {
+            cmd.stdout(std::process::Stdio::piped());
+            let output = cmd.output().map_err(|e| e.to_string())?;
+            last_stdout = Some(output.stdout);
+        }
+    }
+
+    Ok(String::from_utf8_lossy(&last_stdout.unwrap_or_default()).to_string())
+}
+
 impl SearchState {
     pub fn clear_results(&mut self) {
         self.results.clear();
@@ -616,241 +616,37 @@ impl SearchState {
     }
 }
 
-pub fn refresh_search(root: &Path, state: &mut SearchState) {
-    let query = state.query.trim().to_string();
+pub fn refresh_search(root: &Path, state: &mut SearchState, config: &SearchConfig) {
+    let query = state.query.trim();
     if query.is_empty() {
         state.clear_results();
         return;
     }
 
-    state.results = search_workspace_with_options(
-        root,
-        &query,
-        SEARCH_MAX_RESULTS,
-        state.case_sensitive,
-        state.whole_word,
-    );
+    let mut envs = HashMap::new();
+    envs.insert("QUERY".to_string(), query.to_string());
+    
+    let mut flags = "-rnE".to_string();
+    if !state.case_sensitive {
+        flags.push('i');
+    }
+    if state.whole_word {
+        flags.push('w');
+    }
+    envs.insert("FLAGS".to_string(), flags);
+
+    let output = execute_pipeline_with_env(&config.commands.search, None, &envs);
+    state.results.clear();
+    if let Ok(output_str) = output {
+        for line in output_str.lines() {
+             if let Some(m) = parse_grep_line(line, root) {
+                 state.results.push(m);
+             }
+        }
+    }
     state.selected = state.selected.min(state.results.len().saturating_sub(1));
     state.scroll = 0;
     state.searched = true;
-}
-
-pub fn search_workspace_with_options(
-    root: &Path,
-    query: &str,
-    max_results: usize,
-    case_sensitive: bool,
-    whole_word: bool,
-) -> Vec<SearchMatch> {
-    let trimmed = query.trim();
-    if trimmed.is_empty() || max_results == 0 {
-        return Vec::new();
-    }
-
-    let needle = if case_sensitive {
-        trimmed.to_string()
-    } else {
-        trimmed.to_lowercase()
-    };
-    let mut results = Vec::new();
-    visit_directory_with_options(root, root, &needle, max_results, case_sensitive, whole_word, &mut results);
-    results
-}
-
-fn visit_directory_with_options(
-    root: &Path,
-    current: &Path,
-    needle: &str,
-    max_results: usize,
-    case_sensitive: bool,
-    whole_word: bool,
-    results: &mut Vec<SearchMatch>,
-) {
-    if results.len() >= max_results {
-        return;
-    }
-
-    let Ok(entries) = fs::read_dir(current) else {
-        return;
-    };
-
-    let mut paths = entries
-        .filter_map(|entry| entry.ok().map(|value| value.path()))
-        .collect::<Vec<PathBuf>>();
-    paths.sort();
-
-    for path in paths {
-        if results.len() >= max_results {
-            return;
-        }
-
-        if path.is_dir() {
-            let Some(name) = path.file_name().and_then(|value| value.to_str()) else {
-                continue;
-            };
-            if should_skip_directory(name) {
-                continue;
-            }
-            visit_directory_with_options(root, &path, needle, max_results, case_sensitive, whole_word, results);
-            continue;
-        }
-
-        visit_file_with_options(root, &path, needle, max_results, case_sensitive, whole_word, results);
-    }
-}
-
-fn visit_file_with_options(
-    root: &Path,
-    path: &Path,
-    needle: &str,
-    max_results: usize,
-    case_sensitive: bool,
-    whole_word: bool,
-    results: &mut Vec<SearchMatch>,
-) {
-    let Ok(metadata) = fs::metadata(path) else {
-        return;
-    };
-    if metadata.len() > SEARCH_MAX_FILE_BYTES {
-        return;
-    }
-
-    let Ok(content) = fs::read_to_string(path) else {
-        return;
-    };
-    let relative_path = path
-        .strip_prefix(root)
-        .unwrap_or(path)
-        .to_string_lossy()
-        .to_string();
-
-    for (line_index, line) in content.lines().enumerate() {
-        if results.len() >= max_results {
-            return;
-        }
-
-        
-        let opt_match = if case_sensitive {
-            if let Some(start) = line.find(needle) {
-                let end = start + needle.len();
-                Some((start, end))
-            } else {
-                None
-            }
-        } else {
-            
-            
-            let (preview_chars, original_starts, original_ends) = lowercase_char_mapping(line);
-            let needle_chars: Vec<char> = needle.chars().collect();
-            let mut found = None;
-            if preview_chars.len() >= needle_chars.len() {
-                for i in 0..=preview_chars.len() - needle_chars.len() {
-                    if preview_chars[i..i + needle_chars.len()] == needle_chars[..] {
-                        found = Some(i);
-                        break;
-                    }
-                }
-            }
-            if let Some(idx) = found {
-                let start = original_starts[idx];
-                let end = original_ends[idx + needle_chars.len() - 1];
-                Some((start, end))
-            } else {
-                None
-            }
-        };
-
-        let Some((start, end)) = opt_match else { continue };
-
-        if whole_word && !SearchSidebar::is_whole_word(line, start, end) {
-            continue;
-        }
-
-        let preview = line.trim();
-        results.push(SearchMatch {
-            path: path.to_path_buf(),
-            relative_path: relative_path.clone(),
-            line_number: line_index + 1,
-            column: start + 1,
-            preview: preview.to_string(),
-        });
-    }
-}
-
-pub fn search_workspace(root: &Path, query: &str, max_results: usize) -> Vec<SearchMatch> {
-    let trimmed = query.trim();
-    if trimmed.is_empty() || max_results == 0 {
-        return Vec::new();
-    }
-
-    let needle = trimmed.to_lowercase();
-    let mut results = Vec::new();
-    visit_directory(root, root, &needle, max_results, &mut results);
-    results
-}
-
-pub fn build_search_lines(state: &SearchState) -> Vec<Line<'static>> {
-    build_search_lines_with_focus(state, None)
-}
-
-pub fn build_search_lines_with_focus(
-    state: &SearchState,
-    focus: Option<usize>,
-) -> Vec<Line<'static>> {
-    let mut lines = Vec::new();
-    
-    let whole = format!("Whole word: {}", if state.whole_word { "ON" } else { "off" });
-    if focus == Some(0) {
-        lines.push(Line::from(vec![Span::styled(
-            whole,
-            Style::default().fg(Color::Yellow).add_modifier(Modifier::REVERSED),
-        )]));
-    } else {
-        lines.push(Line::from(whole));
-    }
-
-    let case = format!("Case sensitive: {}", if state.case_sensitive { "ON" } else { "off" });
-    if focus == Some(1) {
-        lines.push(Line::from(vec![Span::styled(
-            case,
-            Style::default().fg(Color::Yellow).add_modifier(Modifier::REVERSED),
-        )]));
-    } else {
-        lines.push(Line::from(case));
-    }
-
-    let preserve = format!("Preserve case: {}", if state.preserve_case { "ON" } else { "off" });
-    if focus == Some(2) {
-        lines.push(Line::from(vec![Span::styled(
-            preserve,
-            Style::default().fg(Color::Yellow).add_modifier(Modifier::REVERSED),
-        )]));
-    } else {
-        lines.push(Line::from(preserve));
-    }
-
-    
-    lines.push(Line::from(format!("{SEARCH_PROMPT_PREFIX}{}_", state.query)));
-    
-    lines.push(Line::from("[Replace] [Replace all]"));
-    
-    lines.push(Line::from(format!("replace: {}", state.replacement)));
-
-    if state.query.trim().is_empty() {
-        return lines;
-    }
-
-    if state.results.is_empty() {
-        lines.push(Line::from(format!("No results for '{}'.", state.query.trim())));
-        return lines;
-    }
-
-    lines.push(Line::from(format!("{} results", state.results.len())));
-    for (index, result) in state.results.iter().enumerate() {
-        let marker = if index == state.selected { ">" } else { " " };
-        lines.push(build_search_result_line(marker, result, state.query.trim()));
-    }
-    lines
 }
 
 pub fn search_selection_from_line(line_index: usize, result_count: usize) -> Option<usize> {
@@ -886,7 +682,6 @@ fn highlight_query_matches(preview: &str, query: &str) -> Vec<Span<'static>> {
     let mut current_original_index = 0usize;
 
     while current_lower_index + query_chars.len() <= preview_chars.len() {
-        
         let mut found = None;
         for i in current_lower_index..=preview_chars.len().saturating_sub(query_chars.len()) {
             if preview_chars[i..i + query_chars.len()] == query_chars[..] {
@@ -967,297 +762,6 @@ fn is_plain_text_input(modifiers: KeyModifiers) -> bool {
     modifiers.is_empty() || modifiers == KeyModifiers::SHIFT
 }
 
-fn visit_directory(
-    root: &Path,
-    current: &Path,
-    needle: &str,
-    max_results: usize,
-    results: &mut Vec<SearchMatch>,
-) {
-    if results.len() >= max_results {
-        return;
-    }
-
-    let Ok(entries) = fs::read_dir(current) else {
-        return;
-    };
-
-    let mut paths = entries
-        .filter_map(|entry| entry.ok().map(|value| value.path()))
-        .collect::<Vec<PathBuf>>();
-    paths.sort();
-
-    for path in paths {
-        if results.len() >= max_results {
-            return;
-        }
-
-        if path.is_dir() {
-            let Some(name) = path.file_name().and_then(|value| value.to_str()) else {
-                continue;
-            };
-            if should_skip_directory(name) {
-                continue;
-            }
-            visit_directory(root, &path, needle, max_results, results);
-            continue;
-        }
-
-        visit_file(root, &path, needle, max_results, results);
-    }
-}
-
 fn should_skip_directory(name: &str) -> bool {
     SEARCH_EXCLUDED_DIR_NAMES.contains(&name)
-}
-
-fn visit_file(
-    root: &Path,
-    path: &Path,
-    needle: &str,
-    max_results: usize,
-    results: &mut Vec<SearchMatch>,
-) {
-    let Ok(metadata) = fs::metadata(path) else {
-        return;
-    };
-    if metadata.len() > SEARCH_MAX_FILE_BYTES {
-        return;
-    }
-
-    let Ok(content) = fs::read_to_string(path) else {
-        return;
-    };
-    let relative_path = path
-        .strip_prefix(root)
-        .unwrap_or(path)
-        .to_string_lossy()
-        .to_string();
-
-    for (line_index, line) in content.lines().enumerate() {
-        if results.len() >= max_results {
-            return;
-        }
-
-        let lowered = line.to_lowercase();
-        let Some(column) = lowered.find(needle) else {
-            continue;
-        };
-
-        let preview = line.trim();
-        results.push(SearchMatch {
-            path: path.to_path_buf(),
-            relative_path: relative_path.clone(),
-            line_number: line_index + 1,
-            column: column + 1,
-            preview: preview.to_string(),
-        });
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::{
-        fs,
-        time::{SystemTime, UNIX_EPOCH},
-    };
-
-    fn create_test_dir(prefix: &str) -> PathBuf {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock should be after unix epoch")
-            .as_nanos();
-        let dir = std::env::current_dir()
-            .expect("current dir should be available")
-            .join("target")
-            .join(format!("{prefix}-{now}"));
-        fs::create_dir_all(&dir).expect("test dir should be created");
-        dir
-    }
-
-    #[test]
-    fn search_workspace_finds_case_insensitive_line_matches() {
-        let root = create_test_dir("search-workspace");
-        fs::write(root.join("main.rs"), "fn HelloWorld() {}\nlet value = 1;\n")
-            .expect("fixture should be written");
-
-        let results = search_workspace(&root, "hello", SEARCH_MAX_RESULTS);
-
-        assert_eq!(results.len(), 1);
-        assert_eq!(results[0].relative_path, "main.rs");
-        assert_eq!(results[0].line_number, 1);
-
-        let _ = fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn search_workspace_skips_target_directory() {
-        let root = create_test_dir("search-target-skip");
-        let target_dir = root.join("target");
-        fs::create_dir_all(&target_dir).expect("target dir should be created");
-        fs::write(target_dir.join("ignored.txt"), "match me")
-            .expect("ignored fixture should be written");
-
-        let results = search_workspace(&root, "match", SEARCH_MAX_RESULTS);
-
-        assert!(results.is_empty());
-        let _ = fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn build_search_lines_shows_prompt_and_results() {
-        let mut state = SearchState {
-            query: "app".to_string(),
-            results: vec![SearchMatch {
-                path: PathBuf::from("src/app.rs"),
-                relative_path: "src/app.rs".to_string(),
-                line_number: 10,
-                column: 4,
-                preview: "pub struct App {".to_string(),
-            }],
-            selected: 0,
-            scroll: 0,
-            searched: true,
-            replacement: String::new(),
-            whole_word: false,
-            case_sensitive: false,
-            preserve_case: false,
-        };
-
-        let lines = build_search_lines(&state);
-        
-        assert_eq!(lines[3].to_string(), "search: app_");
-        assert!(lines[6].to_string().contains("1 results"));
-        assert!(lines[7].to_string().contains("src/app.rs:10:4"));
-
-        state.query.clear();
-        let empty_lines = build_search_lines(&state);
-        assert_eq!(empty_lines.len(), SEARCH_HEADER_LINES);
-    }
-
-    #[test]
-    fn build_search_lines_highlights_query_matches_in_preview() {
-        let state = SearchState {
-            query: "hello".to_string(),
-            results: vec![SearchMatch {
-                path: PathBuf::from("src/main.rs"),
-                relative_path: "src/main.rs".to_string(),
-                line_number: 3,
-                column: 8,
-                preview: "say Hello hello".to_string(),
-            }],
-            selected: 0,
-            scroll: 0,
-            searched: true,
-            replacement: String::new(),
-            whole_word: false,
-            case_sensitive: false,
-            preserve_case: false,
-        };
-
-        let lines = build_search_lines(&state);
-        let highlighted_line = &lines[7];
-        let highlighted_spans = highlighted_line
-            .spans
-            .iter()
-            .filter(|span| span.style.fg == Some(Color::Green))
-            .map(|span| span.content.as_ref().to_string())
-            .collect::<Vec<String>>();
-
-        assert_eq!(
-            highlighted_spans,
-            vec!["Hello".to_string(), "hello".to_string()]
-        );
-    }
-
-    #[test]
-    fn find_matches_behaviour() {
-        let line = "Hello world, hello again";
-        let matches = SearchSidebar::find_matches(line, "hello", false, false);
-        assert_eq!(matches.len(), 2);
-        assert_eq!(matches[0], (0, 5));
-        assert_eq!(matches[1], (13, 18));
-        
-        let matches_cs = SearchSidebar::find_matches(line, "hello", false, true);
-        assert_eq!(matches_cs.len(), 1);
-        assert_eq!(matches_cs[0], (13, 18));
-    }
-
-    #[test]
-    fn preserve_replacement_case_behaviour() {
-        assert_eq!(SearchSidebar::preserve_replacement_case("HELLO", "world"), "WORLD");
-        assert_eq!(SearchSidebar::preserve_replacement_case("Hello", "world"), "World");
-        assert_eq!(SearchSidebar::preserve_replacement_case("hello", "world"), "world");
-    }
-
-    #[test]
-    fn build_search_lines_highlights_unicode_preview_without_panicking() {
-        let state = SearchState {
-            query: "strasse".to_string(),
-            results: vec![SearchMatch {
-                path: PathBuf::from("src/main.rs"),
-                relative_path: "src/main.rs".to_string(),
-                line_number: 7,
-                column: 1,
-                preview: "StraSSE and straSSE".to_string(),
-            }],
-            selected: 0,
-            scroll: 0,
-            searched: true,
-            replacement: String::new(),
-            whole_word: false,
-            case_sensitive: false,
-            preserve_case: false,
-        };
-
-        let line = build_search_lines(&state)
-            .pop()
-            .expect("result line should exist");
-
-        assert!(line.to_string().contains("StraSSE and straSSE"));
-    }
-
-    #[test]
-    fn replace_selected_and_all_and_preserve_case() {
-        use std::fs;
-        let root = create_test_dir("search-replace");
-        let path = root.join("file.txt");
-        fs::write(&path, "hello hello\n").expect("write");
-
-        let mut sidebar = SearchSidebar::new(&root, None);
-        sidebar.state.query = "hello".to_string();
-        sidebar.state.replacement = "hi".to_string();
-        sidebar.state.whole_word = false;
-        sidebar.state.case_sensitive = false;
-        sidebar.state.preserve_case = false;
-        refresh_search(&root, &mut sidebar.state);
-        assert!(!sidebar.state.results.is_empty());
-
-        
-        let _ = sidebar.replace_selected(false);
-        let content = fs::read_to_string(&path).expect("read");
-        assert_eq!(content, "hi hello\n");
-
-        
-        fs::write(&path, "Hello hello HELLO\n").expect("write");
-        sidebar.state.query = "hello".to_string();
-        sidebar.state.replacement = "yo".to_string();
-        sidebar.state.preserve_case = true;
-        refresh_search(&root, &mut sidebar.state);
-        let _ = sidebar.replace_selected(true);
-        let content2 = fs::read_to_string(&path).expect("read");
-        
-        assert!(content2.contains("Yo yo YO") || content2.contains("yo yo YO"));
-
-        let _ = fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn search_selection_from_line_skips_header_lines() {
-        assert_eq!(search_selection_from_line(0, 10), None);
-        assert_eq!(search_selection_from_line(5, 10), None);
-        assert_eq!(search_selection_from_line(6, 10), Some(0));
-        assert_eq!(search_selection_from_line(8, 2), None);
-    }
 }

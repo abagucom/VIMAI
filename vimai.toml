@@ -56,6 +56,10 @@ output_open = ["enter"]
 [state]
 load_state_file = false
 
+[search.commands]
+search = ["grep -rnE \"$QUERY\" .", "head -n 300"]
+replace = ["sed -i \"s/$QUERY/$REPLACEMENT/g\""]
+
 [extensions]
 
 [aicoder]
