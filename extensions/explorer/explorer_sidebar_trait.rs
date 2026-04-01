@@ -16,6 +16,9 @@ impl SidebarExtension for ExplorerSidebar {
             self.selected,
             &self.expanded,
             &self.git_statuses,
+            self.ai_commit_in_progress,
+            self.spinner_frame,
+            &self.ai_commit_logs,
             &self.config,
         )
         .into_iter()
@@ -33,6 +36,10 @@ impl SidebarExtension for ExplorerSidebar {
         self.scroll
     }
     fn update_viewport(&mut self, inner: Rect) {
+        self.drain_ai_commit_events();
+        if self.ai_commit_in_progress {
+            self.spinner_frame = self.spinner_frame.wrapping_add(1);
+        }
         let inner_height = inner.height as usize;
         let mut target_line = self.selected + 1;
         if build_explorer_create_prompt(
@@ -83,7 +90,7 @@ impl SidebarExtension for ExplorerSidebar {
                 &shortcuts.tree_create_dir_prefix,
                 &shortcuts.tree_create_file
             ),
-            "Explorer: Enter on [Stage All & Commit] stages changes and asks Ollama for the commit subject"
+            "Explorer: Enter on [Stage All & Commit] runs in background, logs Ollama request/response, and shows AI is processing"
                 .to_string(),
             "Explorer: Backspace deletes char during creation".to_string(),
         ]
@@ -149,12 +156,14 @@ impl SidebarExtension for ExplorerSidebar {
         Vec::new()
     }
     fn handle_click(&mut self, inner: Rect, column: u16, row: u16) -> Vec<SidebarCommand> {
-        let Some(selection) = explorer_selection_at_position(
+        let Some(selection) = explorer_selection_at_position_with_commit_ui(
             inner,
             &self.roots,
             &self.open_files,
             MAX_EXPLORER_ITEMS,
             &self.expanded,
+            self.ai_commit_in_progress,
+            &self.ai_commit_logs,
             self.scroll,
             column,
             row,

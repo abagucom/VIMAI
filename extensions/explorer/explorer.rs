@@ -1,9 +1,10 @@
 use std::{
     any::Any,
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeSet, HashMap, VecDeque},
     io,
     path::{Path, PathBuf},
     process::Command,
+    sync::mpsc::Receiver,
     time::Duration,
 };
 #[cfg(unix)]
@@ -41,6 +42,16 @@ pub const EXPLORER_GIT_EMPTY_MARKER: &str = " ";
 pub const EXPLORER_OPEN_EDITORS_SECTION_LABEL: &str = "OPEN EDITORS";
 pub const EXPLORER_TREE_SECTION_LABEL: &str = "Trees";
 pub const EXPLORER_STAGE_ALL_AND_COMMIT_LABEL: &str = "[Stage All & Commit]";
+pub const EXPLORER_AI_COMMIT_LOG_SECTION_LABEL: &str = "AI Commit";
+pub const EXPLORER_AI_PROCESSING_LABEL: &str = "AI is processing...";
+pub const EXPLORER_AI_REQUEST_PREFIX: &str = "request> ";
+pub const EXPLORER_AI_RESPONSE_PREFIX: &str = "response> ";
+pub const EXPLORER_AI_INFO_PREFIX: &str = "info> ";
+pub const EXPLORER_AI_ERROR_PREFIX: &str = "error> ";
+pub const EXPLORER_AI_LOG_LIMIT: usize = 6;
+pub const EXPLORER_AI_ALREADY_RUNNING_STATUS: &str = "explorer: AI commit is already running";
+pub const EXPLORER_AI_COMMIT_STARTED_STATUS: &str = "explorer: AI commit started in background";
+pub const EXPLORER_AI_COMMIT_WORKER_DISCONNECTED_ERROR: &str = "explorer: background AI commit worker disconnected";
 pub const EXPLORER_OLLAMA_CONTENT_TYPE: &str = "application/json";
 pub const EXPLORER_OLLAMA_RESPONSE_KEY: &str = "response";
 pub const EXPLORER_OLLAMA_MESSAGE_KEY: &str = "message";
@@ -60,6 +71,7 @@ pub const EXPLORER_NO_CHANGES_STATUS: &str = "explorer: no changes to commit";
 pub const EXPLORER_AI_COMMIT_CONFIG_ERROR: &str = "explorer: Ollama endpoint or model is not configured";
 pub const EXPLORER_AI_COMMIT_EMPTY_MESSAGE_ERROR: &str = "explorer: Ollama returned an empty commit message";
 pub const EXPLORER_COMMIT_SUCCESS_PREFIX: &str = "explorer: committed ";
+pub const EXPLORER_SPINNER_FRAMES: [char; 4] = ['|', '/', '-', '\\'];
 #[derive(Clone)]
 struct ExplorerItem {
     is_dir: bool,
@@ -70,6 +82,8 @@ struct ExplorerItem {
 enum ExplorerEntryKind {
     Section { label: String },
     Spacer,
+    AiCommitStatus,
+    AiCommitLog { log: ExplorerAiCommitLogEntry },
     OpenEditor { path: PathBuf, name: String },
     Directory { item: ExplorerItem, depth: usize, root_index: usize },
     File { item: ExplorerItem, depth: usize, root_index: usize },
@@ -199,17 +213,41 @@ struct ExplorerGitStatus {
     modified: bool,
     untracked: bool,
 }
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ExplorerAiCommitLogKind {
+    Request,
+    Response,
+    Info,
+    Error,
+}
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct ExplorerAiCommitLogEntry {
+    kind: ExplorerAiCommitLogKind,
+    message: String,
+}
+#[derive(Debug)]
+enum ExplorerAiCommitEvent {
+    Log(ExplorerAiCommitLogEntry),
+    Finished(Result<Vec<String>, String>),
+}
 struct ExplorerSidebar {
     config: ExplorerConfig,
     roots: Vec<PathBuf>,
     open_files: Vec<PathBuf>,
     git_statuses: HashMap<PathBuf, ExplorerGitStatus>,
+    ai_commit_rx: Option<Receiver<ExplorerAiCommitEvent>>,
+    ai_commit_logs: VecDeque<ExplorerAiCommitLogEntry>,
+    ai_commit_in_progress: bool,
+    spinner_frame: usize,
     selected: usize,
     scroll: usize,
     expanded: BTreeSet<PathBuf>,
     create_mode: Option<ExplorerCreateMode>,
     create_name: String,
     new_prefix_pending: bool,
+}
+fn explorer_log(message: &str) {
+    crate::extensions::extension_log(EXPLORER_SIDEBAR_EXTENSION_ID, message);
 }
 pub(crate) fn create_extension(
     cwd: &Path,

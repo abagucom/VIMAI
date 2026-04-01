@@ -7,7 +7,7 @@
         path::PathBuf,
         sync::mpsc,
         thread,
-        time::{Duration, SystemTime, UNIX_EPOCH},
+        time::{Duration, Instant, SystemTime, UNIX_EPOCH},
     };
     use crossterm::event::{KeyCode, KeyModifiers};
     use ratatui::layout::Rect;
@@ -70,6 +70,7 @@
     }
     fn start_explorer_ollama_test_server(
         response_body: String,
+        delay: Duration,
     ) -> (String, mpsc::Receiver<String>, thread::JoinHandle<()>) {
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("listener should bind");
         let port = listener.local_addr().expect("local addr should exist").port();
@@ -78,6 +79,7 @@
             let (mut stream, _) = listener.accept().expect("connection should arrive");
             let request_body = read_http_request_body(&mut stream);
             tx.send(request_body).expect("request body should be captured");
+            thread::sleep(delay);
             let response = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 response_body.len(),
@@ -129,6 +131,15 @@
         }
 
         String::new()
+    }
+    fn wait_for_ai_commit_completion(sidebar: &mut ExplorerSidebar) {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while sidebar.ai_commit_in_progress && Instant::now() < deadline {
+            sidebar.update_viewport(Rect::new(0, 0, 80, 24));
+            thread::sleep(Duration::from_millis(10));
+        }
+        sidebar.update_viewport(Rect::new(0, 0, 80, 24));
+        assert!(!sidebar.ai_commit_in_progress, "AI commit should finish");
     }
     // ── Helper function tests ──────────────────────────────────────────────
     #[test]
@@ -230,6 +241,49 @@
         let texts = lines.iter().map(line_text).collect::<Vec<String>>();
 
         assert!(texts.last().is_some_and(|line| line.contains(EXPLORER_STAGE_ALL_AND_COMMIT_LABEL)));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn render_lines_shows_ai_processing_and_request_response_logs() {
+        let dir = create_temp_dir("explorer-ai-processing");
+        init_git_repo(&dir);
+        let tracked = dir.join("tracked.txt");
+        fs::write(&tracked, "one\n").expect("write tracked file");
+        run_git(&dir, &["add", "tracked.txt"]);
+        run_git(&dir, &["commit", "-m", "init"]);
+        fs::write(&tracked, "two\n").expect("rewrite tracked file");
+
+        let response_body = serde_json::json!({
+            EXPLORER_OLLAMA_RESPONSE_KEY: "fix: refresh explorer async commit logs"
+        })
+        .to_string();
+        let (endpoint, _rx, handle) =
+            start_explorer_ollama_test_server(response_body, Duration::from_millis(120));
+
+        let mut sidebar = make_sidebar_with_ai_commit(&dir, endpoint, "test-model");
+        sidebar.expanded.insert(dir.clone());
+        sidebar.refresh_git_statuses();
+
+        let effects = sidebar.stage_all_and_commit();
+
+        assert!(effects.iter().any(|effect| matches!(
+            effect,
+            SidebarCommand::SetStatus(status) if status == EXPLORER_AI_COMMIT_STARTED_STATUS
+        )));
+        assert!(sidebar.ai_commit_in_progress);
+        assert_eq!(run_git_output(&dir, &["log", "-1", "--pretty=%s"]).trim(), "init");
+
+        sidebar.update_viewport(Rect::new(0, 0, 80, 24));
+        let texts = sidebar.render_lines(80).iter().map(line_text).collect::<Vec<String>>();
+        assert!(texts.iter().any(|line| line.contains(EXPLORER_AI_PROCESSING_LABEL)));
+
+        wait_for_ai_commit_completion(&mut sidebar);
+        handle.join().expect("server thread should finish");
+
+        let texts = sidebar.render_lines(80).iter().map(line_text).collect::<Vec<String>>();
+        assert!(texts.iter().any(|line| line.contains(EXPLORER_AI_REQUEST_PREFIX)));
+        assert!(texts.iter().any(|line| line.contains(EXPLORER_AI_RESPONSE_PREFIX)));
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -350,7 +404,7 @@
         })
         .to_string();
         let (endpoint, rx, handle) =
-            start_explorer_ollama_test_server(response_body);
+            start_explorer_ollama_test_server(response_body, Duration::from_millis(0));
 
         let mut sidebar = make_sidebar_with_ai_commit(&dir, endpoint, "test-model");
         sidebar.expanded.insert(dir.clone());
@@ -360,11 +414,12 @@
         let request_body = rx
             .recv_timeout(Duration::from_secs(2))
             .expect("request body should be received");
+        wait_for_ai_commit_completion(&mut sidebar);
         handle.join().expect("server thread should finish");
 
         assert!(effects.iter().any(|effect| matches!(
             effect,
-            SidebarCommand::SetStatus(status) if status.contains("feat: summarize explorer changes")
+            SidebarCommand::SetStatus(status) if status == EXPLORER_AI_COMMIT_STARTED_STATUS
         )));
 
         let request_json: Value =
@@ -381,6 +436,8 @@
             "feat: summarize explorer changes"
         );
         assert!(run_git_output(&dir, &["status", "--porcelain"]).trim().is_empty());
+        let texts = sidebar.render_lines(80).iter().map(line_text).collect::<Vec<String>>();
+        assert!(texts.iter().any(|line| line.contains("feat: summarize explorer changes")));
 
         let _ = fs::remove_dir_all(&dir);
     }

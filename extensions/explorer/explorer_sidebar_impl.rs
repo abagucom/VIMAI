@@ -9,6 +9,10 @@ impl ExplorerSidebar {
             roots: Vec::new(),
             open_files: Vec::new(),
             git_statuses: HashMap::new(),
+            ai_commit_rx: None,
+            ai_commit_logs: VecDeque::new(),
+            ai_commit_in_progress: false,
+            spinner_frame: 0,
             selected: 0,
             scroll: 0,
             expanded: BTreeSet::new(),
@@ -34,7 +38,98 @@ impl ExplorerSidebar {
     fn refresh_git_statuses(&mut self) {
         self.git_statuses = build_explorer_git_statuses(&self.roots, &self.open_files);
     }
+    fn build_entries(&self) -> Vec<ExplorerEntry> {
+        build_explorer_entries_with_commit_ui(
+            &self.roots,
+            &self.open_files,
+            MAX_EXPLORER_ITEMS,
+            &self.expanded,
+            self.ai_commit_in_progress,
+            &self.ai_commit_logs,
+            &self.config,
+        )
+    }
+    fn push_ai_commit_log(&mut self, kind: ExplorerAiCommitLogKind, message: impl Into<String>) {
+        self.ai_commit_logs.push_back(ExplorerAiCommitLogEntry {
+            kind,
+            message: message.into(),
+        });
+        while self.ai_commit_logs.len() > EXPLORER_AI_LOG_LIMIT {
+            self.ai_commit_logs.pop_front();
+        }
+    }
+    fn drain_ai_commit_events(&mut self) {
+        let mut pending_logs = Vec::new();
+        let mut finished = None;
+        let mut disconnected = false;
+        if let Some(rx) = &self.ai_commit_rx {
+            loop {
+                match rx.try_recv() {
+                    Ok(ExplorerAiCommitEvent::Log(log)) => {
+                        pending_logs.push(log);
+                    }
+                    Ok(ExplorerAiCommitEvent::Finished(result)) => {
+                        finished = Some(result);
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        disconnected = true;
+                        break;
+                    }
+                }
+            }
+        }
+        for log in pending_logs {
+            self.push_ai_commit_log(log.kind, log.message);
+        }
+        if let Some(result) = finished {
+            self.ai_commit_in_progress = false;
+            self.ai_commit_rx = None;
+            self.refresh_git_statuses();
+            match result {
+                Ok(messages) if messages.is_empty() => {
+                    self.push_ai_commit_log(
+                        ExplorerAiCommitLogKind::Info,
+                        EXPLORER_NO_CHANGES_STATUS,
+                    );
+                    explorer_log(EXPLORER_NO_CHANGES_STATUS);
+                }
+                Ok(messages) if messages.len() == 1 => {
+                    let status = format!("{EXPLORER_COMMIT_SUCCESS_PREFIX}{}", messages[0]);
+                    self.push_ai_commit_log(ExplorerAiCommitLogKind::Info, status.clone());
+                    explorer_log(&status);
+                }
+                Ok(messages) => {
+                    let status = format!(
+                        "{EXPLORER_COMMIT_SUCCESS_PREFIX}{} repositories",
+                        messages.len()
+                    );
+                    self.push_ai_commit_log(ExplorerAiCommitLogKind::Info, status.clone());
+                    explorer_log(&status);
+                }
+                Err(error) => {
+                    self.push_ai_commit_log(ExplorerAiCommitLogKind::Error, error.clone());
+                    explorer_log(&format!("background commit error: {error}"));
+                }
+            }
+            return;
+        }
+        if disconnected && self.ai_commit_in_progress {
+            self.ai_commit_in_progress = false;
+            self.ai_commit_rx = None;
+            self.push_ai_commit_log(
+                ExplorerAiCommitLogKind::Error,
+                EXPLORER_AI_COMMIT_WORKER_DISCONNECTED_ERROR,
+            );
+            explorer_log(EXPLORER_AI_COMMIT_WORKER_DISCONNECTED_ERROR);
+        }
+    }
     fn stage_all_and_commit(&mut self) -> Vec<SidebarCommand> {
+        if self.ai_commit_in_progress {
+            return vec![SidebarCommand::SetStatus(
+                EXPLORER_AI_ALREADY_RUNNING_STATUS.to_string(),
+            )];
+        }
         if !explorer_has_pending_git_changes(&self.git_statuses) {
             return vec![
                 SidebarCommand::ClearError,
@@ -54,30 +149,26 @@ impl ExplorerSidebar {
                 EXPLORER_AI_COMMIT_CONFIG_ERROR.to_string(),
             )];
         }
-        crate::extensions::extension_log(
-            EXPLORER_SIDEBAR_EXTENSION_ID,
-            &format!("stage_all_and_commit roots={}", repo_roots.len()),
+        explorer_log(&format!("stage_all_and_commit roots={}", repo_roots.len()));
+        self.ai_commit_logs.clear();
+        self.ai_commit_in_progress = true;
+        self.spinner_frame = 0;
+        self.push_ai_commit_log(
+            ExplorerAiCommitLogKind::Info,
+            EXPLORER_AI_COMMIT_STARTED_STATUS,
         );
-        let result = commit_all_explorer_repositories(&repo_roots, &self.config.ai_commit);
-        self.refresh_git_statuses();
-        match result {
-            Ok(messages) if messages.is_empty() => vec![
-                SidebarCommand::ClearError,
-                SidebarCommand::SetStatus(EXPLORER_NO_CHANGES_STATUS.to_string()),
-            ],
-            Ok(messages) if messages.len() == 1 => vec![
-                SidebarCommand::ClearError,
-                SidebarCommand::SetStatus(format!("{EXPLORER_COMMIT_SUCCESS_PREFIX}{}", messages[0])),
-            ],
-            Ok(messages) => vec![
-                SidebarCommand::ClearError,
-                SidebarCommand::SetStatus(format!(
-                    "{EXPLORER_COMMIT_SUCCESS_PREFIX}{} repositories",
-                    messages.len()
-                )),
-            ],
-            Err(error) => vec![SidebarCommand::SetError(error.to_string())],
-        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.ai_commit_rx = Some(rx);
+        let ai_commit = self.config.ai_commit.clone();
+        std::thread::spawn(move || {
+            let result = commit_all_explorer_repositories(&repo_roots, &ai_commit, Some(&tx))
+                .map_err(|error| error.to_string());
+            let _ = tx.send(ExplorerAiCommitEvent::Finished(result));
+        });
+        vec![
+            SidebarCommand::ClearError,
+            SidebarCommand::SetStatus(EXPLORER_AI_COMMIT_STARTED_STATUS.to_string()),
+        ]
     }
     fn start_create(&mut self, mode: ExplorerCreateMode) -> Vec<SidebarCommand> {
         self.new_prefix_pending = false;
@@ -95,13 +186,7 @@ impl ExplorerSidebar {
         vec![SidebarCommand::ClearStatus, SidebarCommand::ClearError]
     }
     fn create_target_directory(&self) -> io::Result<PathBuf> {
-        let entries = build_explorer_entries(
-            &self.roots,
-            &self.open_files,
-            MAX_EXPLORER_ITEMS,
-            &self.expanded,
-            &self.config,
-        );
+        let entries = self.build_entries();
         if entries.is_empty() {
             return self.roots.first().cloned().ok_or_else(|| io::Error::from(io::ErrorKind::NotFound));
         }
@@ -164,13 +249,7 @@ impl ExplorerSidebar {
         }
     }
     fn move_selection(&mut self, delta: isize) {
-        let entries = build_explorer_entries(
-            &self.roots,
-            &self.open_files,
-            MAX_EXPLORER_ITEMS,
-            &self.expanded,
-            &self.config,
-        );
+        let entries = self.build_entries();
         if entries.is_empty() {
             self.selected = 0;
             return;
@@ -179,13 +258,7 @@ impl ExplorerSidebar {
         self.selected = (self.selected as isize + delta).clamp(0, max_index) as usize;
     }
     fn open_parent_directory(&mut self) -> Vec<SidebarCommand> {
-        let entries = build_explorer_entries(
-            &self.roots,
-            &self.open_files,
-            MAX_EXPLORER_ITEMS,
-            &self.expanded,
-            &self.config,
-        );
+        let entries = self.build_entries();
         if entries.is_empty() {
             return Vec::new();
         }
@@ -217,13 +290,7 @@ impl ExplorerSidebar {
         vec![SidebarCommand::ClearStatus]
     }
     fn open_selected_item(&mut self) -> Vec<SidebarCommand> {
-        let entries = build_explorer_entries(
-            &self.roots,
-            &self.open_files,
-            MAX_EXPLORER_ITEMS,
-            &self.expanded,
-            &self.config,
-        );
+        let entries = self.build_entries();
         if entries.is_empty() {
             return vec![SidebarCommand::SetStatus(
                 io::Error::from(io::ErrorKind::NotFound).to_string(),
@@ -261,13 +328,7 @@ impl ExplorerSidebar {
                 self.roots.remove(root_idx);
                 
                 // Build entries to see how many we have now
-                let entries = build_explorer_entries(
-                    &self.roots,
-                    &self.open_files,
-                    MAX_EXPLORER_ITEMS,
-                    &self.expanded,
-                    &self.config,
-                );
+                let entries = self.build_entries();
                 if !entries.is_empty() {
                     self.selected = self.selected.min(entries.len().saturating_sub(1));
                 }
@@ -275,17 +336,14 @@ impl ExplorerSidebar {
                 vec![SidebarCommand::SetWorkspaceRoots(self.roots.clone()), SidebarCommand::ClearStatus]
             }
                             ExplorerEntryKind::StageAllAndCommit => self.stage_all_and_commit(),
-                            ExplorerEntryKind::Section { .. } | ExplorerEntryKind::Spacer => Vec::new(),
+                            ExplorerEntryKind::Section { .. }
+                            | ExplorerEntryKind::Spacer
+                            | ExplorerEntryKind::AiCommitStatus
+                            | ExplorerEntryKind::AiCommitLog { .. } => Vec::new(),
         }
     }
     fn open_selected_item_without_focus(&mut self) -> Vec<SidebarCommand> {
-        let entries = build_explorer_entries(
-            &self.roots,
-            &self.open_files,
-            MAX_EXPLORER_ITEMS,
-            &self.expanded,
-            &self.config,
-        );
+                        let entries = self.build_entries();
         if entries.is_empty() {
             return vec![SidebarCommand::SetStatus(
                 io::Error::from(io::ErrorKind::NotFound).to_string(),
@@ -300,13 +358,7 @@ impl ExplorerSidebar {
         }
     }
     fn preview_selected_item(&self) -> Vec<SidebarCommand> {
-        let entries = build_explorer_entries(
-            &self.roots,
-            &self.open_files,
-            MAX_EXPLORER_ITEMS,
-            &self.expanded,
-            &self.config,
-        );
+        let entries = self.build_entries();
         let selected = self.selected.min(entries.len().saturating_sub(1));
         match entries.get(selected).map(|entry| &entry.kind) {
             Some(ExplorerEntryKind::OpenEditor { path, .. }) => {
@@ -330,13 +382,7 @@ impl ExplorerSidebar {
         ]
     }
     fn toggle_directory(&mut self) -> Vec<SidebarCommand> {
-        let entries = build_explorer_entries(
-            &self.roots,
-            &self.open_files,
-            MAX_EXPLORER_ITEMS,
-            &self.expanded,
-            &self.config,
-        );
+        let entries = self.build_entries();
         if entries.is_empty() { return Vec::new(); }
         let selected = self.selected.min(entries.len().saturating_sub(1));
         if let ExplorerEntryKind::Directory { item, .. } = &entries[selected].kind {
@@ -349,13 +395,7 @@ impl ExplorerSidebar {
         vec![SidebarCommand::ClearStatus]
     }
     fn expand_selected_directory(&mut self) -> Vec<SidebarCommand> {
-        let entries = build_explorer_entries(
-            &self.roots,
-            &self.open_files,
-            MAX_EXPLORER_ITEMS,
-            &self.expanded,
-            &self.config,
-        );
+        let entries = self.build_entries();
         if entries.is_empty() {
             return vec![SidebarCommand::SetStatus(
                 io::Error::from(io::ErrorKind::NotFound).to_string(),

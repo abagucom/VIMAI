@@ -46,6 +46,25 @@ fn build_explorer_entries(
     expanded: &BTreeSet<PathBuf>,
     config: &ExplorerConfig,
 ) -> Vec<ExplorerEntry> {
+    build_explorer_entries_with_commit_ui(
+        roots,
+        open_files,
+        max_items,
+        expanded,
+        false,
+        &VecDeque::new(),
+        config,
+    )
+}
+fn build_explorer_entries_with_commit_ui(
+    roots: &[PathBuf],
+    open_files: &[PathBuf],
+    max_items: usize,
+    expanded: &BTreeSet<PathBuf>,
+    ai_commit_in_progress: bool,
+    ai_commit_logs: &VecDeque<ExplorerAiCommitLogEntry>,
+    config: &ExplorerConfig,
+) -> Vec<ExplorerEntry> {
     let mut entries = Vec::new();
 
     if !open_files.is_empty() {
@@ -106,6 +125,28 @@ fn build_explorer_entries(
             kind: ExplorerEntryKind::AddRoot { root_index: 0 },
         });
     }
+    if ai_commit_in_progress || !ai_commit_logs.is_empty() {
+        if !entries.is_empty() {
+            entries.push(ExplorerEntry {
+                kind: ExplorerEntryKind::Spacer,
+            });
+        }
+        entries.push(ExplorerEntry {
+            kind: ExplorerEntryKind::Section {
+                label: EXPLORER_AI_COMMIT_LOG_SECTION_LABEL.to_string(),
+            },
+        });
+        if ai_commit_in_progress {
+            entries.push(ExplorerEntry {
+                kind: ExplorerEntryKind::AiCommitStatus,
+            });
+        }
+        for log in ai_commit_logs {
+            entries.push(ExplorerEntry {
+                kind: ExplorerEntryKind::AiCommitLog { log: log.clone() },
+            });
+        }
+    }
     if !entries.is_empty() {
         entries.push(ExplorerEntry {
             kind: ExplorerEntryKind::Spacer,
@@ -148,10 +189,21 @@ fn build_explorer_render_lines(
     selected: usize,
     expanded: &BTreeSet<PathBuf>,
     git_statuses: &HashMap<PathBuf, ExplorerGitStatus>,
+    ai_commit_in_progress: bool,
+    spinner_frame: usize,
+    ai_commit_logs: &VecDeque<ExplorerAiCommitLogEntry>,
     config: &ExplorerConfig,
 ) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
-    let entries = build_explorer_entries(roots, open_files, max_items, expanded, config);
+    let entries = build_explorer_entries_with_commit_ui(
+        roots,
+        open_files,
+        max_items,
+        expanded,
+        ai_commit_in_progress,
+        ai_commit_logs,
+        config,
+    );
     for (index, entry) in entries.iter().take(max_items).enumerate() {
         if matches!(entry.kind, ExplorerEntryKind::Spacer) {
             lines.push(Line::from(""));
@@ -162,6 +214,17 @@ fn build_explorer_render_lines(
         match &entry.kind {
             ExplorerEntryKind::Section { label } => {
                 spans.push(Span::raw(label.clone()));
+            }
+            ExplorerEntryKind::AiCommitStatus => {
+                let frame = EXPLORER_SPINNER_FRAMES[spinner_frame % EXPLORER_SPINNER_FRAMES.len()];
+                spans.push(Span::styled(
+                    format!("{frame} {EXPLORER_AI_PROCESSING_LABEL}"),
+                    Style::default().fg(Color::Yellow),
+                ));
+            }
+            ExplorerEntryKind::AiCommitLog { log } => {
+                spans.push(Span::raw("  ".to_string()));
+                spans.push(render_explorer_ai_commit_log_span(log));
             }
             ExplorerEntryKind::OpenEditor { path, name } => {
                 append_explorer_git_status_spans(&mut spans, git_statuses.get(path), "  ");
@@ -225,6 +288,12 @@ fn build_explorer_lines(
             ExplorerEntryKind::Section { label } => {
                 lines.push(format!("{marker}{label}"));
             }
+            ExplorerEntryKind::AiCommitStatus => {
+                lines.push(format!("{marker}{} {EXPLORER_AI_PROCESSING_LABEL}", EXPLORER_SPINNER_FRAMES[0]));
+            }
+            ExplorerEntryKind::AiCommitLog { log } => {
+                lines.push(format!("{marker}  {}{}", explorer_ai_commit_log_prefix(log.kind), log.message));
+            }
             ExplorerEntryKind::OpenEditor { name, .. } => {
                 lines.push(format!("{marker}  {}", name));
             }
@@ -257,6 +326,26 @@ fn build_explorer_lines(
         lines.push(format!("... {} more", entries.len() - max_items));
     }
     lines
+}
+fn render_explorer_ai_commit_log_span(log: &ExplorerAiCommitLogEntry) -> Span<'static> {
+    let (prefix, color) = match log.kind {
+        ExplorerAiCommitLogKind::Request => (EXPLORER_AI_REQUEST_PREFIX, Color::Cyan),
+        ExplorerAiCommitLogKind::Response => (EXPLORER_AI_RESPONSE_PREFIX, Color::Green),
+        ExplorerAiCommitLogKind::Info => (EXPLORER_AI_INFO_PREFIX, Color::Gray),
+        ExplorerAiCommitLogKind::Error => (EXPLORER_AI_ERROR_PREFIX, Color::Red),
+    };
+    Span::styled(
+        format!("{prefix}{}", log.message),
+        Style::default().fg(color),
+    )
+}
+fn explorer_ai_commit_log_prefix(kind: ExplorerAiCommitLogKind) -> &'static str {
+    match kind {
+        ExplorerAiCommitLogKind::Request => EXPLORER_AI_REQUEST_PREFIX,
+        ExplorerAiCommitLogKind::Response => EXPLORER_AI_RESPONSE_PREFIX,
+        ExplorerAiCommitLogKind::Info => EXPLORER_AI_INFO_PREFIX,
+        ExplorerAiCommitLogKind::Error => EXPLORER_AI_ERROR_PREFIX,
+    }
 }
 fn append_explorer_git_status_spans(
     spans: &mut Vec<Span<'static>>,
@@ -427,19 +516,26 @@ fn run_explorer_git_command_result(cwd: &Path, args: &[&str]) -> io::Result<Stri
 fn commit_all_explorer_repositories(
     repo_roots: &BTreeSet<PathBuf>,
     ai_commit: &ExplorerAiCommitConfig,
+    tx: Option<&std::sync::mpsc::Sender<ExplorerAiCommitEvent>>,
 ) -> io::Result<Vec<String>> {
     let mut messages = Vec::new();
     for repo_root in repo_roots {
         run_explorer_git_command_result(repo_root, &["add", "--all"])?;
         let diff = run_explorer_git_command_result(repo_root, &["diff", "--cached", "--no-ext-diff"])?;
         if diff.trim().is_empty() {
+            log_explorer_ai_commit(
+                tx,
+                ExplorerAiCommitLogKind::Info,
+                format!("skipped {} (no staged diff)", repo_root.display()),
+            );
             continue;
         }
-        let message = generate_explorer_commit_message(ai_commit, repo_root, &diff)?;
+        let message = generate_explorer_commit_message(ai_commit, repo_root, &diff, tx)?;
         commit_explorer_repository(repo_root, &message)?;
-        crate::extensions::extension_log(
-            EXPLORER_SIDEBAR_EXTENSION_ID,
-            &format!("committed repo={} message={}", repo_root.display(), message),
+        log_explorer_ai_commit(
+            tx,
+            ExplorerAiCommitLogKind::Info,
+            format!("committed {}", repo_root.display()),
         );
         messages.push(message);
     }
@@ -449,6 +545,7 @@ fn generate_explorer_commit_message(
     ai_commit: &ExplorerAiCommitConfig,
     repo_root: &Path,
     diff: &str,
+    tx: Option<&std::sync::mpsc::Sender<ExplorerAiCommitEvent>>,
 ) -> io::Result<String> {
     let endpoint = normalize_explorer_generate_url(&ai_commit.endpoint);
     if endpoint.is_empty() || ai_commit.model.trim().is_empty() {
@@ -458,6 +555,17 @@ fn generate_explorer_commit_message(
         "{EXPLORER_AI_COMMIT_PROMPT}\n\nRepository: {}\n\n{}",
         repo_root.display(),
         diff
+    );
+    log_explorer_ai_commit(
+        tx,
+        ExplorerAiCommitLogKind::Request,
+        format!(
+            "POST {} model={} repo={} diff={} chars",
+            endpoint,
+            ai_commit.model,
+            repo_root.display(),
+            diff.len()
+        ),
     );
     let payload = serde_json::json!({
         EXPLORER_OLLAMA_MODEL_KEY: ai_commit.model,
@@ -475,7 +583,26 @@ fn generate_explorer_commit_message(
         .map_err(|error| io::Error::other(error.to_string()))?;
     let json: Value = serde_json::from_str(&response_text)
         .map_err(|error| io::Error::other(error.to_string()))?;
-    normalize_explorer_commit_message(&extract_explorer_ai_response(&json)?)
+    let message = normalize_explorer_commit_message(&extract_explorer_ai_response(&json)?)?;
+    log_explorer_ai_commit(
+        tx,
+        ExplorerAiCommitLogKind::Response,
+        message.clone(),
+    );
+    Ok(message)
+}
+fn log_explorer_ai_commit(
+    tx: Option<&std::sync::mpsc::Sender<ExplorerAiCommitEvent>>,
+    kind: ExplorerAiCommitLogKind,
+    message: String,
+) {
+    explorer_log(&format!("{}{}", explorer_ai_commit_log_prefix(kind), message));
+    if let Some(sender) = tx {
+        let _ = sender.send(ExplorerAiCommitEvent::Log(ExplorerAiCommitLogEntry {
+            kind,
+            message,
+        }));
+    }
 }
 fn normalize_explorer_generate_url(url: &str) -> String {
     let trimmed = url.trim();
@@ -549,16 +676,45 @@ fn explorer_selection_at_position(
     row: u16,
     config: &ExplorerConfig,
 ) -> Option<usize> {
+    explorer_selection_at_position_with_commit_ui(
+        inner,
+        roots,
+        open_files,
+        max_items,
+        expanded,
+        false,
+        &VecDeque::new(),
+        scroll,
+        column,
+        row,
+        config,
+    )
+}
+fn explorer_selection_at_position_with_commit_ui(
+    inner: Rect,
+    roots: &[PathBuf],
+    open_files: &[PathBuf],
+    max_items: usize,
+    expanded: &BTreeSet<PathBuf>,
+    ai_commit_in_progress: bool,
+    ai_commit_logs: &VecDeque<ExplorerAiCommitLogEntry>,
+    scroll: usize,
+    column: u16,
+    row: u16,
+    config: &ExplorerConfig,
+) -> Option<usize> {
     if !contains_point(inner, column, row) {
         return None;
     }
     let visual_line_index = row.saturating_sub(inner.y) as usize;
     let line_index = visual_line_index + scroll;
-    let entries = build_explorer_entries(
+    let entries = build_explorer_entries_with_commit_ui(
         roots,
         open_files,
         max_items,
         expanded,
+        ai_commit_in_progress,
+        ai_commit_logs,
         config,
     );
     if entries.is_empty() {
