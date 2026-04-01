@@ -1,0 +1,338 @@
+impl ExplorerSidebar {
+    pub fn new(
+        cwd: &Path,
+        persisted: Option<&Value>,
+        config: ExplorerConfig,
+    ) -> Self {
+        let mut sidebar = Self {
+            config,
+            roots: Vec::new(),
+            open_files: Vec::new(),
+            selected: 0,
+            scroll: 0,
+            expanded: BTreeSet::new(),
+            create_mode: None,
+            create_name: String::new(),
+            new_prefix_pending: false,
+        };
+        if let Ok(abs_root) = execute_pipeline(&sidebar.config.commands.realpath, Some(cwd.to_string_lossy().to_string())) {
+            sidebar.roots = vec![PathBuf::from(abs_root.trim())];
+        } else {
+            sidebar.roots = vec![cwd.to_path_buf()];
+        }
+        if let Some(value) = persisted {
+            sidebar.restore_state(cwd, Some(value));
+        } else {
+            let root = sidebar.roots[0].clone();
+            sidebar.expanded.insert(root);
+            sidebar.retain_expanded_in_root();
+        }
+        sidebar
+    }
+    fn start_create(&mut self, mode: ExplorerCreateMode) -> Vec<SidebarCommand> {
+        self.new_prefix_pending = false;
+        self.create_mode = Some(mode);
+        self.create_name.clear();
+        match self.create_target_directory() {
+            Ok(_) => vec![SidebarCommand::ClearStatus, SidebarCommand::ClearError],
+            Err(error) => vec![SidebarCommand::SetError(error.to_string())],
+        }
+    }
+    fn cancel_create(&mut self) -> Vec<SidebarCommand> {
+        self.new_prefix_pending = false;
+        self.create_mode = None;
+        self.create_name.clear();
+        vec![SidebarCommand::ClearStatus, SidebarCommand::ClearError]
+    }
+    fn create_target_directory(&self) -> io::Result<PathBuf> {
+        let entries = build_explorer_entries(
+            &self.roots,
+            &self.open_files,
+            MAX_EXPLORER_ITEMS,
+            &self.expanded,
+            &self.config,
+        );
+        if entries.is_empty() {
+            return self.roots.first().cloned().ok_or_else(|| io::Error::from(io::ErrorKind::NotFound));
+        }
+        let selected = self.selected.min(entries.len().saturating_sub(1));
+        match &entries[selected].kind {
+            ExplorerEntryKind::Directory { item, .. } => Ok(item.path.clone()),
+            ExplorerEntryKind::File { item, .. } => {
+                item.path.parent().map(Path::to_path_buf).ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
+            }
+            _ => {
+                self.roots.first().cloned().ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
+            }
+        }
+    }
+    fn submit_create(&mut self) -> Vec<SidebarCommand> {
+        let Some(mode) = self.create_mode else {
+            return Vec::new();
+        };
+        let target_directory = match self.create_target_directory() {
+            Ok(path) => path,
+            Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
+        };
+        match create_explorer_entry(&target_directory, mode, &self.create_name, &self.config) {
+            Ok(_) => {
+                self.reveal_path(&target_directory.join(&self.create_name));
+                self.create_mode = None;
+                self.create_name.clear();
+                self.new_prefix_pending = false;
+                vec![SidebarCommand::ClearStatus, SidebarCommand::ClearError]
+            }
+            Err(error) => vec![SidebarCommand::SetError(error.to_string())],
+        }
+    }
+    fn reveal_path(&mut self, path: &Path) {
+        if let Ok(abs_path_str) = execute_pipeline(&self.config.commands.realpath, Some(path.to_string_lossy().to_string())) {
+            let abs_path = PathBuf::from(abs_path_str.trim());
+            if let Some(target_root) = self.roots.iter().find(|root| abs_path.starts_with(root)) {
+                let mut current = abs_path.parent();
+                while let Some(parent) = current {
+                    if parent == target_root || !parent.starts_with(target_root) {
+                        break;
+                    }
+                    self.expanded.insert(parent.to_path_buf());
+                    current = parent.parent();
+                }
+                let entries = build_explorer_entries(
+                    &self.roots,
+                    &self.open_files,
+                    MAX_EXPLORER_ITEMS,
+                    &self.expanded,
+                    &self.config,
+                );
+                if let Some(index) = entries.iter().position(|entry| match &entry.kind {
+                    ExplorerEntryKind::Directory { item, .. } | ExplorerEntryKind::File { item, .. } => item.path == abs_path,
+                    _ => false,
+                }) {
+                    self.selected = index;
+                }
+            }
+        }
+    }
+    fn move_selection(&mut self, delta: isize) {
+        let entries = build_explorer_entries(
+            &self.roots,
+            &self.open_files,
+            MAX_EXPLORER_ITEMS,
+            &self.expanded,
+            &self.config,
+        );
+        if entries.is_empty() {
+            self.selected = 0;
+            return;
+        }
+        let max_index = entries.len().saturating_sub(1) as isize;
+        self.selected = (self.selected as isize + delta).clamp(0, max_index) as usize;
+    }
+    fn open_parent_directory(&mut self) -> Vec<SidebarCommand> {
+        let entries = build_explorer_entries(
+            &self.roots,
+            &self.open_files,
+            MAX_EXPLORER_ITEMS,
+            &self.expanded,
+            &self.config,
+        );
+        if entries.is_empty() {
+            return Vec::new();
+        }
+        let selected = self.selected.min(entries.len().saturating_sub(1));
+        match &entries[selected].kind {
+            ExplorerEntryKind::Directory { item, root_index, .. } | ExplorerEntryKind::File { item, root_index, .. } => {
+                let root_idx = *root_index;
+                if &item.path == &self.roots[root_idx] {
+                    if let Some(parent) = self.roots[root_idx].parent().map(Path::to_path_buf) {
+                        if let Ok(abs_parent_str) = execute_pipeline(&self.config.commands.realpath, Some(parent.to_string_lossy().to_string())) {
+                            self.roots[root_idx] = PathBuf::from(abs_parent_str.trim());
+                        } else {
+                            self.roots[root_idx] = parent;
+                        }
+                        self.retain_expanded_in_root();
+                        return vec![SidebarCommand::SetWorkspaceRoots(self.roots.clone())];
+                    }
+                } else if let Some(parent) = item.path.parent() {
+                    if let Some(p_idx) = entries.iter().position(|e| match &e.kind {
+                        ExplorerEntryKind::Directory { item: d_item, root_index: d_root_index, .. } => d_item.path == parent && *d_root_index == root_idx,
+                        _ => false,
+                    }) {
+                        self.selected = p_idx;
+                    }
+                }
+            }
+            _ => {}
+        }
+        vec![SidebarCommand::ClearStatus]
+    }
+    fn open_selected_item(&mut self) -> Vec<SidebarCommand> {
+        let entries = build_explorer_entries(
+            &self.roots,
+            &self.open_files,
+            MAX_EXPLORER_ITEMS,
+            &self.expanded,
+            &self.config,
+        );
+        if entries.is_empty() {
+            return vec![SidebarCommand::SetStatus(
+                io::Error::from(io::ErrorKind::NotFound).to_string(),
+            )];
+        }
+        let selected = self.selected.min(entries.len().saturating_sub(1));
+        match &entries[selected].kind {
+            ExplorerEntryKind::OpenEditor { path, .. } => {
+                self.open_path(path.clone(), true, true)
+            }
+            ExplorerEntryKind::Directory { item, root_index, .. } => {
+                let root_idx = *root_index;
+                self.roots[root_idx] = item.path.clone();
+                self.expanded.insert(item.path.clone());
+                // self.selected = 0; // Don't reset selection when updating one root? Or reset to the root's index?
+                self.retain_expanded_in_root();
+                vec![
+                    SidebarCommand::SetWorkspaceRoots(self.roots.clone()),
+                    SidebarCommand::ClearStatus,
+                ]
+            }
+            ExplorerEntryKind::File { item, .. } => {
+                self.open_path(item.path.clone(), true, true)
+            }
+            ExplorerEntryKind::AddRoot { root_index } => {
+                let new_root = self.roots[*root_index].clone();
+                self.roots.insert(root_index + 1, new_root);
+                vec![SidebarCommand::SetWorkspaceRoots(self.roots.clone()), SidebarCommand::ClearStatus]
+            }
+            ExplorerEntryKind::RemoveRoot { root_index } => {
+                let root_idx = *root_index;
+                // Capture current visual position as much as possible
+                // When we remove a root, we want to stay at the same index if possible (points to the next tree)
+                // or move to the previous tree if we were at the end.
+                self.roots.remove(root_idx);
+                
+                // Build entries to see how many we have now
+                let entries = build_explorer_entries(
+                    &self.roots,
+                    &self.open_files,
+                    MAX_EXPLORER_ITEMS,
+                    &self.expanded,
+                    &self.config,
+                );
+                if !entries.is_empty() {
+                    self.selected = self.selected.min(entries.len().saturating_sub(1));
+                }
+                
+                vec![SidebarCommand::SetWorkspaceRoots(self.roots.clone()), SidebarCommand::ClearStatus]
+            }
+            ExplorerEntryKind::Section { .. } => Vec::new(),
+        }
+    }
+    fn open_selected_item_without_focus(&mut self) -> Vec<SidebarCommand> {
+        let entries = build_explorer_entries(
+            &self.roots,
+            &self.open_files,
+            MAX_EXPLORER_ITEMS,
+            &self.expanded,
+            &self.config,
+        );
+        if entries.is_empty() {
+            return vec![SidebarCommand::SetStatus(
+                io::Error::from(io::ErrorKind::NotFound).to_string(),
+            )];
+        }
+        let selected = self.selected.min(entries.len().saturating_sub(1));
+        match &entries[selected].kind {
+            ExplorerEntryKind::OpenEditor { path, .. } => self.open_path(path.clone(), false, true),
+            ExplorerEntryKind::Directory { .. } => self.expand_selected_directory(),
+            ExplorerEntryKind::File { item, .. } => self.open_path(item.path.clone(), false, true),
+            _ => Vec::new(),
+        }
+    }
+    fn preview_selected_item(&self) -> Vec<SidebarCommand> {
+        let entries = build_explorer_entries(
+            &self.roots,
+            &self.open_files,
+            MAX_EXPLORER_ITEMS,
+            &self.expanded,
+            &self.config,
+        );
+        let selected = self.selected.min(entries.len().saturating_sub(1));
+        match entries.get(selected).map(|entry| &entry.kind) {
+            Some(ExplorerEntryKind::OpenEditor { path, .. }) => {
+                self.open_path(path.clone(), false, false)
+            }
+            Some(ExplorerEntryKind::File { item, .. }) => {
+                self.open_path(item.path.clone(), false, false)
+            }
+            _ => vec![SidebarCommand::ClearStatus],
+        }
+    }
+    fn open_path(&self, path: PathBuf, focus: bool, add_to_open_editors: bool) -> Vec<SidebarCommand> {
+        vec![
+            SidebarCommand::OpenFile {
+                path,
+                line_number: None,
+                focus,
+                add_to_open_editors,
+            },
+            SidebarCommand::ClearStatus,
+        ]
+    }
+    fn toggle_directory(&mut self) -> Vec<SidebarCommand> {
+        let entries = build_explorer_entries(
+            &self.roots,
+            &self.open_files,
+            MAX_EXPLORER_ITEMS,
+            &self.expanded,
+            &self.config,
+        );
+        if entries.is_empty() { return Vec::new(); }
+        let selected = self.selected.min(entries.len().saturating_sub(1));
+        if let ExplorerEntryKind::Directory { item, .. } = &entries[selected].kind {
+            if self.expanded.contains(&item.path) {
+                self.expanded.remove(&item.path);
+            } else {
+                self.expanded.insert(item.path.clone());
+            }
+        }
+        vec![SidebarCommand::ClearStatus]
+    }
+    fn expand_selected_directory(&mut self) -> Vec<SidebarCommand> {
+        let entries = build_explorer_entries(
+            &self.roots,
+            &self.open_files,
+            MAX_EXPLORER_ITEMS,
+            &self.expanded,
+            &self.config,
+        );
+        if entries.is_empty() {
+            return vec![SidebarCommand::SetStatus(
+                io::Error::from(io::ErrorKind::NotFound).to_string(),
+            )];
+        }
+        let selected = self.selected.min(entries.len().saturating_sub(1));
+        if let ExplorerEntryKind::Directory { item, .. } = &entries[selected].kind {
+            self.expanded.insert(item.path.clone());
+        }
+        vec![SidebarCommand::ClearStatus]
+    }
+    fn open_or_expand_selected_item(
+        &mut self,
+        code: KeyCode,
+        modifiers: KeyModifiers,
+        shortcuts: &ExplorerShortcutsConfig,
+    ) -> Vec<SidebarCommand> {
+        if matches_key_combo(code, modifiers, "enter") {
+            return self.open_selected_item();
+        }
+        if !matches_key_combo(code, modifiers, "right")
+            && !matches_shortcut_bindings(code, modifiers, &shortcuts.tree_open)
+        {
+            return Vec::new();
+        }
+        self.open_selected_item_without_focus()
+    }
+    fn retain_expanded_in_root(&mut self) {
+        self.expanded.retain(|path| self.roots.iter().any(|root| path.starts_with(root)));
+    }
+}

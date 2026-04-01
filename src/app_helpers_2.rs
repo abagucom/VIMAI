@@ -1,0 +1,326 @@
+fn layout_contains_pane(node: &LayoutNode, pane_id: PaneId) -> bool {
+    match node {
+        LayoutNode::TabGroup {
+            panes: current_panes,
+            active: _,
+        } => current_panes.contains(&pane_id),
+        LayoutNode::Split { first, second, .. } => {
+            layout_contains_pane(first, pane_id) || layout_contains_pane(second, pane_id)
+        }
+    }
+}
+
+fn resize_focused_width_in_layout(node: &mut LayoutNode, pane_id: PaneId, step: f32) -> bool {
+    match node {
+        LayoutNode::TabGroup { .. } => false,
+        LayoutNode::Split {
+            direction,
+            ratio,
+            first,
+            second,
+        } => {
+            let first_contains = layout_contains_pane(first, pane_id);
+            let second_contains = layout_contains_pane(second, pane_id);
+
+            if first_contains {
+                if resize_focused_width_in_layout(first, pane_id, step) {
+                    return true;
+                }
+                if *direction == SplitDirection::Vertical {
+                    let old_ratio = *ratio;
+                    let next_ratio = clamp_ratio(old_ratio + step);
+                    if next_ratio != old_ratio {
+                        *ratio = next_ratio;
+
+                        let growth_factor = next_ratio / old_ratio;
+                        compensate_left_side_fixed(first, pane_id, growth_factor);
+                        return true;
+                    }
+                }
+            } else if second_contains {
+                if resize_focused_width_in_layout(second, pane_id, step) {
+                    return true;
+                }
+                if *direction == SplitDirection::Vertical {
+                    let old_ratio = *ratio;
+                    let next_ratio = clamp_ratio(old_ratio - step);
+                    if next_ratio != old_ratio {
+                        *ratio = next_ratio;
+
+                        let old_second_ratio = 1.0 - old_ratio;
+                        let next_second_ratio = 1.0 - next_ratio;
+                        let growth_factor = next_second_ratio / old_second_ratio;
+                        compensate_left_side_fixed(second, pane_id, growth_factor);
+                        return true;
+                    }
+                }
+            }
+            false
+        }
+    }
+}
+
+fn resize_focused_height_in_layout(node: &mut LayoutNode, pane_id: PaneId, step: f32) -> bool {
+    match node {
+        LayoutNode::TabGroup { .. } => false,
+        LayoutNode::Split {
+            direction,
+            ratio,
+            first,
+            second,
+        } => {
+            let first_contains = layout_contains_pane(first, pane_id);
+            let second_contains = layout_contains_pane(second, pane_id);
+
+            if first_contains {
+                if resize_focused_height_in_layout(first, pane_id, step) {
+                    return true;
+                }
+                if *direction == SplitDirection::Horizontal {
+                    let old_ratio = *ratio;
+                    let next_ratio = clamp_ratio(old_ratio + step);
+                    if next_ratio != old_ratio {
+                        *ratio = next_ratio;
+
+                        let growth_factor = next_ratio / old_ratio;
+                        compensate_top_side_fixed(first, pane_id, growth_factor);
+                        return true;
+                    }
+                }
+            } else if second_contains {
+                if resize_focused_height_in_layout(second, pane_id, step) {
+                    return true;
+                }
+                if *direction == SplitDirection::Horizontal {
+                    let old_ratio = *ratio;
+                    let next_ratio = clamp_ratio(old_ratio - step);
+                    if next_ratio != old_ratio {
+                        *ratio = next_ratio;
+
+                        let old_second_ratio = 1.0 - old_ratio;
+                        let next_second_ratio = 1.0 - next_ratio;
+                        let growth_factor = next_second_ratio / old_second_ratio;
+                        compensate_top_side_fixed(second, pane_id, growth_factor);
+                        return true;
+                    }
+                }
+            }
+            false
+        }
+    }
+}
+
+fn compensate_left_side_fixed(node: &mut LayoutNode, pane_id: PaneId, growth_factor: f32) {
+    if (growth_factor - 1.0).abs() < 1e-6 {
+        return;
+    }
+    if let LayoutNode::Split {
+        direction,
+        ratio,
+        first,
+        second,
+    } = node
+    {
+        if *direction == SplitDirection::Vertical {
+            if layout_contains_pane(second, pane_id) {
+                let old_ratio = *ratio;
+                let next_ratio = clamp_ratio(old_ratio / growth_factor);
+                *ratio = next_ratio;
+
+                let second_growth = growth_factor * (1.0 - next_ratio) / (1.0 - old_ratio);
+                compensate_left_side_fixed(second, pane_id, second_growth);
+            } else if layout_contains_pane(first, pane_id) {
+                compensate_left_side_fixed(first, pane_id, growth_factor);
+            }
+        } else {
+            compensate_left_side_fixed(first, pane_id, growth_factor);
+            compensate_left_side_fixed(second, pane_id, growth_factor);
+        }
+    }
+}
+
+fn compensate_top_side_fixed(node: &mut LayoutNode, pane_id: PaneId, growth_factor: f32) {
+    if (growth_factor - 1.0).abs() < 1e-6 {
+        return;
+    }
+    if let LayoutNode::Split {
+        direction,
+        ratio,
+        first,
+        second,
+    } = node
+    {
+        if *direction == SplitDirection::Horizontal {
+            if layout_contains_pane(second, pane_id) {
+                let old_ratio = *ratio;
+                let next_ratio = clamp_ratio(old_ratio / growth_factor);
+                *ratio = next_ratio;
+                let second_growth = growth_factor * (1.0 - next_ratio) / (1.0 - old_ratio);
+                compensate_top_side_fixed(second, pane_id, second_growth);
+            } else if layout_contains_pane(first, pane_id) {
+                compensate_top_side_fixed(first, pane_id, growth_factor);
+            }
+        } else {
+            compensate_top_side_fixed(first, pane_id, growth_factor);
+            compensate_top_side_fixed(second, pane_id, growth_factor);
+        }
+    }
+}
+
+fn is_plain_text_input(modifiers: KeyModifiers) -> bool {
+    input::is_plain_text_input(modifiers)
+}
+
+fn build_nvim_open_command(path: &Path) -> String {
+    format!("nvim {}", shell_quote(path.to_string_lossy().as_ref()))
+}
+
+fn shell_quote(value: &str) -> String {
+    if value.is_empty() {
+        return "''".to_string();
+    }
+    let escaped = value.replace('\'', "'\\''");
+    format!("'{}'", escaped)
+}
+
+fn cursor_position_in_area(
+    area: Rect,
+    column: usize,
+    row: usize,
+    scroll: usize,
+) -> Option<Position> {
+    ui::cursor_position_in_area(area, column, row, scroll)
+}
+
+fn resolve_shell() -> String {
+    std::env::var("SHELL").unwrap_or_else(|_| DEFAULT_SHELL.to_string())
+}
+
+fn create_pane_session(
+    pane_id: PaneId,
+    shell: &str,
+    startup_command: &str,
+    cwd: &Path,
+    output_tx: Sender<PaneOutput>,
+) -> Result<PaneSession> {
+    let mut command = CommandBuilder::new(shell);
+    command.cwd(cwd);
+    let mut session = spawn_pane_session(pane_id, command, startup_command.to_string(), output_tx)?;
+
+    if !startup_command.is_empty() {
+        session.writer.write_all(startup_command.as_bytes())?;
+        session.writer.write_all(b"\n")?;
+        session.writer.flush()?;
+    }
+
+    Ok(session)
+}
+
+fn resize_session_to_rect(session: &mut PaneSession, pane_rect: Rect) -> Result<()> {
+    let cols = pane_rect.width.saturating_sub(2).max(1);
+    let rows = pane_rect.height.saturating_sub(2).max(1);
+    session.terminal.set_size(rows, cols);
+    session.master.resize(PtySize {
+        rows,
+        cols,
+        pixel_width: 0,
+        pixel_height: 0,
+    })?;
+    Ok(())
+}
+
+fn append_output(lines: &mut VecDeque<String>, partial_line: &mut String, chunk: &str) {
+    for character in chunk.chars() {
+        if character == '\r' {
+            continue;
+        }
+        if character == '\n' {
+            lines.push_back(partial_line.clone());
+            partial_line.clear();
+            while lines.len() > MAX_BUFFER_LINES {
+                lines.pop_front();
+            }
+            continue;
+        }
+        partial_line.push(character);
+    }
+}
+
+fn write_line_to_pane(session: &mut PaneSession, line: &str) -> Result<()> {
+    if line.is_empty() {
+        return Ok(());
+    }
+    session.writer.write_all(line.as_bytes())?;
+    session.writer.write_all(b"\n")?;
+    session.writer.flush()?;
+    session.last_command = line.to_string();
+    Ok(())
+}
+
+fn key_to_pty_bytes(code: KeyCode, modifiers: KeyModifiers) -> Option<Vec<u8>> {
+    let mut output = Vec::new();
+    match code {
+        KeyCode::Enter => output.push(b'\n'),
+        KeyCode::Tab => output.push(b'\t'),
+        KeyCode::Backspace => output.push(0x7f),
+        KeyCode::Esc => output.push(0x1b),
+        KeyCode::Left => output.extend_from_slice(b"\x1b[D"),
+        KeyCode::Right => output.extend_from_slice(b"\x1b[C"),
+        KeyCode::Up => output.extend_from_slice(b"\x1b[A"),
+        KeyCode::Down => output.extend_from_slice(b"\x1b[B"),
+        KeyCode::Home => output.extend_from_slice(b"\x1b[H"),
+        KeyCode::End => output.extend_from_slice(b"\x1b[F"),
+        KeyCode::Delete => output.extend_from_slice(b"\x1b[3~"),
+        KeyCode::PageUp => output.extend_from_slice(b"\x1b[5~"),
+        KeyCode::PageDown => output.extend_from_slice(b"\x1b[6~"),
+        KeyCode::Char(character) => {
+            if modifiers.contains(KeyModifiers::CONTROL) {
+                let lowered = character.to_ascii_lowercase();
+                if lowered.is_ascii_lowercase() {
+                    output.push((lowered as u8) - b'a' + 1);
+                } else if lowered == ' ' {
+                    output.push(0);
+                } else {
+                    return None;
+                }
+            } else {
+                if modifiers.contains(KeyModifiers::ALT) {
+                    output.push(0x1b);
+                }
+                output.extend_from_slice(character.to_string().as_bytes());
+            }
+        }
+        _ => return None,
+    }
+    Some(output)
+}
+
+fn read_persisted_state(path: &Path) -> Option<PersistedState> {
+    let file_content = fs::read_to_string(path).ok()?;
+    serde_json::from_str::<PersistedState>(&file_content).ok()
+}
+
+fn load_persisted_state_for_config(path: &Path, load_state_file: bool) -> PersistedState {
+    if !load_state_file {
+        return PersistedState::default();
+    }
+    read_persisted_state(path).unwrap_or_default()
+}
+
+fn write_persisted_state(path: &Path, state: &PersistedState) -> Result<()> {
+    let json = serde_json::to_string_pretty(state)?;
+    fs::write(path, json)?;
+    Ok(())
+}
+
+fn write_persisted_state_for_config(
+    path: &Path,
+    state: &PersistedState,
+    load_state_file: bool,
+) -> Result<()> {
+    if !load_state_file {
+        return Ok(());
+    }
+    write_persisted_state(path, state)
+}
+

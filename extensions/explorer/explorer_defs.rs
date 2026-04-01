@@ -1,0 +1,168 @@
+use std::{
+    any::Any,
+    collections::BTreeSet,
+    io,
+    path::{Path, PathBuf},
+};
+#[cfg(unix)]
+pub use std::os::unix::fs::PermissionsExt;
+use crossterm::event::{KeyCode, KeyModifiers};
+use ratatui::{layout::Rect, prelude::Position, text::Line};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use super::{
+    contains_point, cursor_position_in_area, execute_pipeline_with_env as run_pipeline_with_env,
+    SidebarCommand, SidebarExtension,
+};
+use crate::config::ShortcutBindings;
+pub const EXPLORER_SIDEBAR_EXTENSION_ID: &str = "explorer";
+pub const SIDEBAR_NAV_ORDER: usize = 0;
+pub const MAX_EXPLORER_ITEMS: usize = 5000;
+pub const EXPLORER_CREATE_PROMPT_PREFIX: &str = "new ";
+pub const EXPLORER_CREATE_PROMPT_SEPARATOR: &str = ": ";
+pub const EXPLORER_CREATE_PROMPT_SUFFIX: &str = "_ (Enter create, Esc cancel)";
+pub const EXPLORER_CREATE_PROMPT_ROW: usize = 1;
+#[derive(Clone)]
+struct ExplorerItem {
+    is_dir: bool,
+    name: String,
+    path: PathBuf,
+}
+#[derive(Clone)]
+enum ExplorerEntryKind {
+    Section { label: String },
+    OpenEditor { path: PathBuf, name: String },
+    Directory { item: ExplorerItem, depth: usize, root_index: usize },
+    File { item: ExplorerItem, depth: usize, root_index: usize },
+    AddRoot { root_index: usize },
+    RemoveRoot { root_index: usize },
+}
+#[derive(Clone)]
+struct ExplorerEntry {
+    kind: ExplorerEntryKind,
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ExplorerCreateMode {
+    Directory,
+    File,
+}
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct ExplorerConfig {
+    pub commands: ExplorerCommandsConfig,
+    pub shortcuts: ExplorerShortcutsConfig,
+}
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(default)]
+pub struct ExplorerCommandsConfig {
+    #[serde(default = "default_walk")]
+    pub walk: Vec<String>,
+    #[serde(default = "default_create_dir")]
+    pub create_dir: Vec<String>,
+    #[serde(default = "default_create_file")]
+    pub create_file: Vec<String>,
+    #[serde(default = "default_realpath")]
+    pub realpath: Vec<String>,
+    #[serde(default = "default_item_type")]
+    pub item_type: Vec<String>,
+}
+fn default_walk() -> Vec<String> { vec!["ls -a -tr -F".to_string(), "grep -v '^\\.\\.\\?/$'".to_string()] }
+fn default_create_dir() -> Vec<String> { vec!["mkdir -p".to_string()] }
+fn default_create_file() -> Vec<String> { vec!["touch".to_string()] }
+fn default_realpath() -> Vec<String> { vec!["realpath".to_string()] }
+fn default_item_type() -> Vec<String> { vec!["test -d \"$ITEM\" && echo dir || echo file".to_string()] }
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(default)]
+pub struct ExplorerShortcutsConfig {
+    pub tree_up: ShortcutBindings,
+    pub tree_down: ShortcutBindings,
+    pub tree_open: ShortcutBindings,
+    pub tree_toggle: ShortcutBindings,
+    pub tree_parent: ShortcutBindings,
+    pub tree_create_dir_prefix: ShortcutBindings,
+    pub tree_create_dir: ShortcutBindings,
+    pub tree_create_file: ShortcutBindings,
+}
+
+impl Default for ExplorerCommandsConfig {
+    fn default() -> Self {
+        Self {
+            walk: default_walk(),
+            create_dir: default_create_dir(),
+            create_file: default_create_file(),
+            realpath: default_realpath(),
+            item_type: default_item_type(),
+        }
+    }
+}
+
+impl Default for ExplorerShortcutsConfig {
+    fn default() -> Self {
+        Self {
+            tree_up: ShortcutBindings::new(&["k", "up"]),
+            tree_down: ShortcutBindings::new(&["j", "down"]),
+            tree_open: ShortcutBindings::new(&["l"]),
+            tree_toggle: ShortcutBindings::new(&[" "]),
+            tree_parent: ShortcutBindings::new(&["esc", "left", "backspace"]),
+            tree_create_dir_prefix: ShortcutBindings::new(&["n"]),
+            tree_create_dir: ShortcutBindings::new(&["d"]),
+            tree_create_file: ShortcutBindings::new(&["f"]),
+        }
+    }
+}
+impl ExplorerConfig {
+    pub fn expand_placeholders(&mut self, base: &str) {
+        if base.is_empty() || base == "${base_shortcut}" {
+            return;
+        }
+        fn expand(bindings: &mut ShortcutBindings, base: &str) {
+            for s in bindings.0.iter_mut() {
+                *s = s.replace("${base_shortcut}", base);
+            }
+        }
+        expand(&mut self.shortcuts.tree_up, base);
+        expand(&mut self.shortcuts.tree_down, base);
+        expand(&mut self.shortcuts.tree_open, base);
+        expand(&mut self.shortcuts.tree_toggle, base);
+        expand(&mut self.shortcuts.tree_parent, base);
+        expand(&mut self.shortcuts.tree_create_dir_prefix, base);
+        expand(&mut self.shortcuts.tree_create_dir, base);
+        expand(&mut self.shortcuts.tree_create_file, base);
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+struct PersistedExplorerState {
+    #[serde(default)]
+    roots: Vec<String>,
+    root: String,
+    #[serde(default)]
+    expanded: BTreeSet<String>,
+}
+struct ExplorerSidebar {
+    config: ExplorerConfig,
+    roots: Vec<PathBuf>,
+    open_files: Vec<PathBuf>,
+    selected: usize,
+    scroll: usize,
+    expanded: BTreeSet<PathBuf>,
+    create_mode: Option<ExplorerCreateMode>,
+    create_name: String,
+    new_prefix_pending: bool,
+}
+pub(crate) fn create_extension(
+    cwd: &Path,
+    persisted: &crate::state::PersistedState,
+    config: &crate::config::Config,
+) -> Box<dyn SidebarExtension> {
+    let mut explorer_config: ExplorerConfig = config.get_extension_config(EXPLORER_SIDEBAR_EXTENSION_ID);
+    explorer_config.expand_placeholders(&config.shortcuts.base_shortcut);
+    let s = ExplorerSidebar::new(
+        cwd,
+        persisted
+            .sidebar_extension_state
+            .get(EXPLORER_SIDEBAR_EXTENSION_ID),
+        explorer_config,
+    );
+    crate::extensions::extension_log(EXPLORER_SIDEBAR_EXTENSION_ID, "initialized");
+    Box::new(s)
+}

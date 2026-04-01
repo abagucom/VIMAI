@@ -1,0 +1,229 @@
+impl SidebarExtension for ExplorerSidebar {
+    fn id(&self) -> &'static str {
+        EXPLORER_SIDEBAR_EXTENSION_ID
+    }
+    fn label(&self) -> &'static str {
+        "explorer"
+    }
+    fn command_label(&self) -> String {
+        "explorer".to_string()
+    }
+    fn render_lines(&self, _inner_width: u16) -> Vec<Line<'static>> {
+        let mut lines = build_explorer_lines(
+            &self.roots,
+            &self.open_files,
+            MAX_EXPLORER_ITEMS,
+            self.selected,
+            &self.expanded,
+            &self.config,
+        )
+        .into_iter()
+        .map(Line::from)
+        .collect::<Vec<Line<'static>>>();
+        if let Some(prompt) = build_explorer_create_prompt(
+            self.new_prefix_pending,
+            self.create_mode,
+            &self.create_name,
+        ) {
+            lines.insert(0, Line::from(prompt));
+        }
+        lines
+    }
+    fn scroll(&self) -> usize {
+        self.scroll
+    }
+    fn update_viewport(&mut self, inner: Rect) {
+        let inner_height = inner.height as usize;
+        let mut target_line = self.selected + 1;
+        if build_explorer_create_prompt(
+            self.new_prefix_pending,
+            self.create_mode,
+            &self.create_name,
+        )
+        .is_some()
+        {
+            target_line += 1;
+        }
+        let scrolloff = 2;
+        if target_line < self.scroll + scrolloff {
+            self.scroll = target_line.saturating_sub(scrolloff);
+        } else if inner_height > 0
+            && target_line >= self.scroll + inner_height.saturating_sub(scrolloff)
+        {
+            self.scroll = target_line.saturating_sub(inner_height.saturating_sub(scrolloff + 1));
+        }
+    }
+    fn cursor_position(&self, inner: Rect) -> Option<Position> {
+        let mode = self.create_mode?;
+        let column = EXPLORER_CREATE_PROMPT_PREFIX.chars().count()
+            + explorer_create_mode_label(mode).chars().count()
+            + EXPLORER_CREATE_PROMPT_SEPARATOR.chars().count()
+            + self.create_name.chars().count();
+        cursor_position_in_area(inner, column, 0, self.scroll)
+    }
+    fn help_lines(&self, _config: &crate::config::Config) -> Vec<String> {
+        let shortcuts = &self.config.shortcuts;
+        vec![
+            format!(
+                "Explorer: {} up | {} down",
+                &shortcuts.tree_up, &shortcuts.tree_down
+            ),
+            format!(
+                "Explorer: {} parent/cancel | Enter base/open+focus | Right expand/open background",
+                &shortcuts.tree_parent
+            ),
+            format!(
+                "Explorer: {} opens selected item in background",
+                &shortcuts.tree_open
+            ),
+            format!(
+                "Explorer: {} then {} new directory, {} then {} new file",
+                &shortcuts.tree_create_dir_prefix,
+                &shortcuts.tree_create_dir,
+                &shortcuts.tree_create_dir_prefix,
+                &shortcuts.tree_create_file
+            ),
+            "Explorer: Backspace deletes char during creation".to_string(),
+        ]
+    }
+    fn handle_key(
+        &mut self,
+        code: KeyCode,
+        modifiers: KeyModifiers,
+        _config: &crate::config::Config,
+    ) -> Vec<SidebarCommand> {
+        let shortcuts = self.config.shortcuts.clone();
+        crate::extensions::extension_log(EXPLORER_SIDEBAR_EXTENSION_ID, &format!("handle_key: {:?} {:?}", code, modifiers));
+        if self.create_mode.is_some() {
+            return match code {
+                KeyCode::Esc => self.cancel_create(),
+                KeyCode::Enter => self.submit_create(),
+                KeyCode::Backspace => {
+                    self.create_name.pop();
+                    Vec::new()
+                }
+                KeyCode::Char(value) if is_plain_text_input(modifiers) => {
+                    if is_valid_new_entry_char(value) {
+                        self.create_name.push(value);
+                    }
+                    Vec::new()
+                }
+                _ => Vec::new(),
+            };
+        }
+        if self.new_prefix_pending {
+            if matches_key_combo(code, modifiers, "esc") {
+                return self.cancel_create();
+            }
+            if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_create_dir) {
+                return self.start_create(ExplorerCreateMode::Directory);
+            }
+            if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_create_file) {
+                return self.start_create(ExplorerCreateMode::File);
+            }
+            return self.cancel_create();
+        }
+        let open_or_expand_commands = self.open_or_expand_selected_item(code, modifiers, &shortcuts);
+        if !open_or_expand_commands.is_empty() {
+            return open_or_expand_commands;
+        }
+        if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_toggle) {
+            return self.toggle_directory();
+        }
+        if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_create_dir_prefix) {
+            self.new_prefix_pending = true;
+            return vec![SidebarCommand::ClearStatus, SidebarCommand::ClearError];
+        }
+        if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_down) {
+            self.move_selection(1);
+            return self.preview_selected_item();
+        }
+        if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_up) {
+            self.move_selection(-1);
+            return self.preview_selected_item();
+        }
+        if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_parent) {
+            return self.open_parent_directory();
+        }
+        Vec::new()
+    }
+    fn handle_click(&mut self, inner: Rect, column: u16, row: u16) -> Vec<SidebarCommand> {
+        let Some(selection) = explorer_selection_at_position(
+            inner,
+            &self.roots,
+            &self.open_files,
+            MAX_EXPLORER_ITEMS,
+            &self.expanded,
+            self.scroll,
+            column,
+            row,
+            &self.config,
+        ) else {
+            return Vec::new();
+        };
+        self.selected = selection;
+        self.open_selected_item()
+    }
+    fn persist_state(&self) -> Option<Value> {
+        serde_json::to_value(PersistedExplorerState {
+            roots: self.roots.iter().map(|p| p.to_string_lossy().to_string()).collect(),
+            root: self.roots.first().map(|p| p.to_string_lossy().to_string()).unwrap_or_default(),
+            expanded: self
+                .expanded
+                .iter()
+                .map(|path| path.to_string_lossy().to_string())
+                .collect(),
+        })
+        .ok()
+    }
+    fn restore_state(&mut self, cwd: &Path, state: Option<&Value>) {
+        self.roots = vec![cwd.to_path_buf()];
+        self.selected = 0;
+        self.scroll = 0;
+        self.expanded.clear();
+        self.new_prefix_pending = false;
+        self.create_mode = None;
+        self.create_name.clear();
+        let Some(state_value) = state else {
+            if let Some(first) = self.roots.first().cloned() {
+                self.expanded.insert(first);
+            }
+            return;
+        };
+        let Ok(persisted) = serde_json::from_value::<PersistedExplorerState>(state_value.clone())
+        else {
+            return;
+        };
+        if !persisted.roots.is_empty() {
+            self.roots = persisted.roots.into_iter().map(PathBuf::from).collect();
+        } else if !persisted.root.is_empty() {
+            self.roots = vec![PathBuf::from(persisted.root)];
+        }
+        self.roots.retain(|p| p.is_dir());
+        if self.roots.is_empty() {
+            self.roots = vec![cwd.to_path_buf()];
+        }
+        self.expanded = persisted.expanded.into_iter().map(PathBuf::from).collect();
+        if self.expanded.is_empty() {
+            for root in &self.roots {
+                self.expanded.insert(root.clone());
+            }
+        }
+        self.retain_expanded_in_root();
+    }
+    fn on_open_files_changed(&mut self, files: Vec<PathBuf>) {
+        self.open_files = files;
+    }
+    fn on_roots_changed(&mut self, roots: Vec<PathBuf>) {
+        if !roots.is_empty() {
+            self.roots = roots;
+            self.retain_expanded_in_root();
+        }
+    }
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+    fn as_any_mut(&mut self) -> &mut dyn Any {
+        self
+    }
+}

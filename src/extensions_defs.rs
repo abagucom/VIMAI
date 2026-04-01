@@ -1,0 +1,305 @@
+impl Default for ExtensionManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+use std::any::Any;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::thread;
+
+use crossterm::event::{KeyCode, KeyModifiers};
+use ratatui::{layout::Rect, prelude::Position, text::Line};
+use serde_json::Value;
+
+use crate::{config::ShortcutsConfig, rpc::RpcMessage};
+
+pub(crate) use crate::input::{is_plain_text_input, matches_key_combo, matches_shortcut_bindings};
+pub(crate) use crate::ui::{contains_point, cursor_position_in_area};
+
+include!(concat!(env!("OUT_DIR"), "/generated_extensions.rs"));
+
+pub enum ExtensionEventMessage {
+    Rpc(crate::rpc::RpcMessage),
+    Stdout(String),
+    Stderr(String),
+}
+
+pub struct ExtensionEvent {
+    pub name: String,
+    pub message: ExtensionEventMessage,
+}
+
+pub struct ExtensionManager {
+    extensions: HashMap<String, ExtensionProcess>,
+    pub rx: Receiver<ExtensionEvent>,
+    tx: Sender<ExtensionEvent>,
+}
+
+struct ExtensionProcess {
+    child: std::process::Child,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SidebarEffect {
+    OpenFile {
+        path: PathBuf,
+        line_number: Option<usize>,
+        focus: bool,
+        add_to_open_editors: bool,
+    },
+    SetStatus(Option<String>),
+    SetError(Option<String>),
+    FocusTarget,
+    SetWorkspacePath(PathBuf),
+    SetWorkspaceRoots(Vec<PathBuf>),
+    RunCommand {
+        pane_id: u32,
+        command: String,
+    },
+}
+
+#[derive(Debug)]
+pub enum SidebarCommand {
+    ActivateView(String),
+    OpenFile {
+        path: PathBuf,
+        line_number: Option<usize>,
+        focus: bool,
+        add_to_open_editors: bool,
+    },
+    RunCommand {
+        pane_id: u32,
+        command: String,
+    },
+    SetStatus(String),
+    ClearStatus,
+    SetError(String),
+    ClearError,
+    FocusTarget,
+    SetWorkspacePath(PathBuf),
+    SetWorkspaceRoots(Vec<PathBuf>),
+}
+
+pub trait SidebarExtension {
+    fn id(&self) -> &'static str;
+
+    fn label(&self) -> &'static str;
+
+    fn command_label(&self) -> String;
+
+    fn render_lines(&self, inner_width: u16) -> Vec<Line<'static>>;
+
+    fn scroll(&self) -> usize {
+        0
+    }
+
+    fn update_viewport(&mut self, _inner: Rect) {}
+
+    fn cursor_position(&self, _inner: Rect) -> Option<Position> {
+        None
+    }
+
+    fn help_lines(&self, _config: &crate::config::Config) -> Vec<String> {
+        Vec::new()
+    }
+
+    fn handle_key(
+        &mut self,
+        code: KeyCode,
+        modifiers: KeyModifiers,
+        config: &crate::config::Config,
+    ) -> Vec<SidebarCommand>;
+
+    fn handle_click(&mut self, inner: Rect, column: u16, row: u16) -> Vec<SidebarCommand>;
+
+    fn on_activated(&mut self) -> Vec<SidebarCommand> {
+        vec![SidebarCommand::ClearStatus, SidebarCommand::ClearError]
+    }
+
+    fn persist_state(&self) -> Option<Value> {
+        None
+    }
+
+    fn restore_state(&mut self, cwd: &Path, state: Option<&Value>);
+
+    fn on_roots_changed(&mut self, _roots: Vec<PathBuf>) {}
+
+    fn on_open_files_changed(&mut self, _files: Vec<PathBuf>) {}
+
+    fn as_any(&self) -> &dyn Any;
+
+    fn as_any_mut(&mut self) -> &mut dyn Any;
+}
+
+pub struct SidebarHost {
+    active_view: String,
+    nav_selected_view: String,
+    view_order: Vec<String>,
+    views: BTreeMap<String, Box<dyn SidebarExtension>>,
+    open_files: BTreeSet<PathBuf>,
+    workspace_roots: Vec<PathBuf>,
+}
+
+pub fn extension_log(id: &str, message: &str) {
+    let _ = (|| {
+        let dir = std::path::Path::new("temp");
+        if !dir.exists() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let path = dir.join(format!("{}.log", id));
+        let mut f = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)?;
+        let ts = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        writeln!(f, "{} {}", ts, message)?;
+        Ok::<(), std::io::Error>(())
+    })();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::OutputSidebar;
+    use super::*;
+    use crossterm::event::KeyModifiers;
+    use std::fs;
+    use std::path::Path;
+
+    #[test]
+    fn extension_log_writes_file() {
+        let id = "test-ext-log";
+        let path = Path::new("temp").join(format!("{}.log", id));
+        let _ = fs::remove_file(&path);
+        extension_log(id, "hello world");
+        let content = fs::read_to_string(&path).expect("log file should exist");
+        assert!(content.contains("hello world"));
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn normalize_sidebar_view_id_trims_and_lowercases() {
+        assert_eq!(normalize_sidebar_view_id("  AbC "), "abc");
+        assert_eq!(normalize_sidebar_view_id(""), "");
+    }
+
+    #[test]
+    fn parse_and_match_key_combo_behaviour() {
+        let (code, mods) = crate::input::parse_key_combo("ctrl+\\");
+        assert_eq!(code, KeyCode::Char('\\'));
+        assert!(mods.contains(KeyModifiers::CONTROL));
+
+        assert!(matches_key_combo(
+            KeyCode::Char('x'),
+            KeyModifiers::ALT,
+            "alt+x"
+        ));
+
+        assert!(matches_key_combo(
+            KeyCode::Char('X'),
+            KeyModifiers::NONE,
+            "shift+x"
+        ));
+    }
+
+    #[test]
+    fn contains_and_cursor_position_helpers() {
+        let area = Rect::new(0, 0, 10, 4);
+        assert!(contains_point(area, 0, 0));
+        assert!(!contains_point(area, 10, 0));
+        let pos = cursor_position_in_area(area, 3, 1, 0).expect("should return pos");
+        assert_eq!(pos, Position::new(3, 1));
+    }
+
+    #[test]
+    fn inject_event_places_event_on_queue() {
+        let mgr = ExtensionManager::new();
+        mgr.inject_event("x", ExtensionEventMessage::Stdout("o".to_string()));
+        let ev = mgr.rx.try_recv().expect("event should be received");
+        assert_eq!(ev.name, "x");
+        match ev.message {
+            ExtensionEventMessage::Stdout(s) => assert_eq!(s, "o"),
+            _ => panic!("unexpected message variant"),
+        }
+    }
+
+    #[test]
+    fn output_sidebar_basic_methods() {
+        let mut out = OutputSidebar::new_with_view_order(&["a".to_string(), "b".to_string()], None);
+        assert_eq!(out.view_count(), 2);
+        assert_eq!(out.selected_index(), 0);
+        assert_eq!(out.get_selected_id(), Some("a".to_string()));
+        out.set_selected_by_id("b");
+        assert_eq!(out.selected_index(), 1);
+        out.set_scroll(3);
+        assert_eq!(out.scroll(), 3);
+        let lines = out.list_lines();
+        assert!(lines[0].contains("Output"));
+    }
+
+    #[test]
+    fn sidebar_host_nav_and_activate() {
+        let persisted = crate::state::PersistedState::default();
+        let cwd = std::path::Path::new("./");
+        let mut config = crate::config::Config::default();
+        let mut host = SidebarHost::new(cwd, &persisted, &config);
+
+        assert_eq!(host.nav_selected_view_id(), host.active_view_id());
+
+        config.shortcuts.nav_down = crate::config::ShortcutBindings::new(&["j"]);
+
+        let _ = host.handle_nav_key(KeyCode::Char('j'), KeyModifiers::NONE, &config.shortcuts);
+        let _ = host.nav_lines();
+        let _ = host.nav_command_label();
+        let _ = host.active_label();
+        let _ = host.help_lines(&config);
+    }
+
+    #[test]
+    fn sidebar_host_tracks_workspace_context() {
+        let persisted = crate::state::PersistedState::default();
+        let cwd = std::path::Path::new("./");
+        let mut host = SidebarHost::new(cwd, &persisted, &crate::config::Config::default());
+        let file = PathBuf::from("main.rs");
+        let roots = vec![PathBuf::from("workspace")];
+
+        host.track_open_file(&file, false);
+        assert!(!host.has_open_file(&file));
+
+        host.track_open_file(&file, true);
+        assert!(host.has_open_file(&file));
+
+        host.set_workspace_roots(roots.clone());
+        assert_eq!(host.workspace_roots(), roots.as_slice());
+
+        host.reset(cwd);
+
+        let expected_roots = vec![cwd.to_path_buf()];
+        assert!(!host.has_open_file(&file));
+        assert_eq!(host.workspace_roots(), expected_roots.as_slice());
+    }
+
+    #[test]
+    fn output_sidebar_navigation() {
+        let mut out =
+            OutputSidebar::new_with_view_order(&["a".to_string(), "b".to_string()], Some("a"));
+        assert_eq!(out.get_selected_id(), Some("a".to_string()));
+
+        let mut config = crate::config::Config::default();
+        config.shortcuts.nav_down = crate::config::ShortcutBindings::new(&["j"]);
+
+        out.handle_key(KeyCode::Char('j'), KeyModifiers::NONE, &config);
+        assert_eq!(out.selected_index(), 1);
+        assert_eq!(out.get_selected_id(), Some("b".to_string()));
+    }
+
+    #[test]
+    fn is_plain_text_input_behaviour() {
+        assert!(is_plain_text_input(KeyModifiers::NONE));
+        assert!(is_plain_text_input(KeyModifiers::SHIFT));
+        assert!(!is_plain_text_input(KeyModifiers::CONTROL));
+    }
+}

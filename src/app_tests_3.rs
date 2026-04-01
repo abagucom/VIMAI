@@ -1,0 +1,232 @@
+    #[test]
+    fn sidebar_host_starts_on_first_available_view() {
+        let app = create_test_app(Path::new("/"));
+        let expected_view_id = app
+            .sidebar
+            .view_ids()
+            .first()
+            .cloned()
+            .expect("sidebar host should expose at least one view");
+        assert_eq!(app.sidebar.active_view_id(), expected_view_id);
+        assert_eq!(app.sidebar.nav_selected_view_id(), expected_view_id);
+    }
+
+    #[test]
+    fn nav_panel_jk_and_enter_activate_search_sidebar() {
+        let mut app = create_test_app(Path::new("/"));
+
+        focus_search_sidebar(&mut app);
+    }
+
+    #[test]
+    fn output_navigation_does_not_change_nav_selection() {
+        let mut app = create_test_app(Path::new("/"));
+
+        let before = app.sidebar.nav_selected_view_id().to_string();
+
+        app.state.focused = OUTPUT_PANE_ID;
+
+        assert!(!app.handle_normal_key(KeyCode::Char('j'), KeyModifiers::NONE));
+        assert!(!app.handle_normal_key(KeyCode::Char('k'), KeyModifiers::NONE));
+
+        let after = app.sidebar.nav_selected_view_id().to_string();
+        assert_eq!(before, after);
+    }
+
+    #[test]
+    fn nav_panel_click_switches_to_search_sidebar() {
+        let mut app = create_test_app(Path::new("/"));
+        app.state.focused = NAV_PANE_ID;
+        let (column, row) = nav_click_position_for_view(&app, SEARCH_SIDEBAR_EXTENSION_ID);
+
+        app.handle_mouse_event(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        });
+
+        assert_eq!(app.sidebar.active_view_id(), SEARCH_SIDEBAR_EXTENSION_ID);
+        assert_eq!(app.state.focused, SIDEBAR_PANE_ID);
+    }
+
+    #[test]
+    fn search_sidebar_typing_populates_results() {
+        let root = create_test_dir("search-sidebar-typing");
+        fs::write(root.join("main.rs"), "fn app_main() {}\n").expect("fixture should exist");
+        let mut app = create_test_app(&root);
+
+        focus_search_sidebar(&mut app);
+
+        assert!(!app.handle_normal_key(KeyCode::Char('a'), KeyModifiers::NONE));
+        let search = app
+            .sidebar
+            .extension::<SearchSidebar>(SEARCH_SIDEBAR_EXTENSION_ID)
+            .expect("search sidebar should exist");
+        assert_eq!(search.state.query, "a");
+        assert!(!search.state.results.is_empty());
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn build_persisted_state_uses_generic_sidebar_fields() {
+        let mut app = create_test_app(Path::new("/"));
+        let initial_view_id = app.sidebar.active_view_id().to_string();
+
+        focus_search_sidebar(&mut app);
+
+        let persisted = app.build_persisted_state();
+        assert_eq!(persisted.sidebar_active_view, SEARCH_SIDEBAR_EXTENSION_ID);
+        assert!(persisted
+            .sidebar_extension_state
+            .contains_key(&initial_view_id));
+        assert!(persisted
+            .sidebar_extension_state
+            .contains_key(SEARCH_SIDEBAR_EXTENSION_ID));
+    }
+
+    #[test]
+    fn focused_command_label_uses_sidebar_host_labels() {
+        let mut app = create_test_app(Path::new("/"));
+        app.state.focused = NAV_PANE_ID;
+        assert_eq!(app.focused_command_label(), app.sidebar.nav_command_label());
+
+        focus_search_sidebar(&mut app);
+        assert_eq!(
+            app.focused_command_label(),
+            app.sidebar.active_command_label()
+        );
+    }
+
+    #[test]
+    fn handle_mouse_event_focuses_pane_on_left_click() {
+        let mut app = create_test_app(Path::new("/"));
+        app.state.focused = NAV_PANE_ID;
+
+        app.handle_mouse_event(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 75,
+            row: 10,
+            modifiers: KeyModifiers::NONE,
+        });
+
+        assert_eq!(app.state.focused, FILE_OPEN_TARGET_PANE_ID);
+    }
+
+    #[test]
+    fn handle_mouse_event_drags_split_to_resize() {
+        let mut app = create_test_app(Path::new("/"));
+        let boundary_column = (0..app.last_area.width)
+            .find(|column| app.find_split_boundary_index(*column, 15).is_some())
+            .expect("default layout should expose a draggable split boundary");
+
+        app.handle_mouse_event(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: boundary_column,
+            row: 15,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert!(app.drag_split_index.is_some());
+
+        app.handle_mouse_event(MouseEvent {
+            kind: MouseEventKind::Drag(MouseButton::Left),
+            column: 20,
+            row: 15,
+            modifiers: KeyModifiers::NONE,
+        });
+
+        app.handle_mouse_event(MouseEvent {
+            kind: MouseEventKind::Up(MouseButton::Left),
+            column: 20,
+            row: 15,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert!(app.drag_split_index.is_none());
+    }
+
+    #[test]
+    fn handle_mouse_event_ignores_right_click() {
+        let mut app = create_test_app(Path::new("/"));
+        app.drag_split_index = Some(5);
+
+        let handled = app.handle_mouse_event(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Right),
+            column: 10,
+            row: 10,
+            modifiers: KeyModifiers::NONE,
+        });
+
+        assert!(!handled);
+        assert_eq!(app.drag_split_index, Some(5));
+    }
+
+    #[test]
+    fn shell_quote_escapes_single_quotes() {
+        assert_eq!(shell_quote(""), "''");
+        assert_eq!(shell_quote("plain"), "'plain'");
+        assert_eq!(shell_quote("a'b"), "'a'\\''b'");
+    }
+
+    #[test]
+    fn build_nvim_open_command_quotes_paths() {
+        let command = build_nvim_open_command(Path::new("dir with space/it's.rs"));
+        assert_eq!(command, "nvim 'dir with space/it'\\''s.rs'");
+    }
+
+    #[test]
+    fn preview_sidebar_open_does_not_track_open_file() {
+        let root = create_test_dir("preview-sidebar-open");
+        let path = root.join("preview.rs");
+        fs::write(&path, "fn main() {}\n").expect("preview file should be written");
+
+        let mut app = create_test_app(&root);
+        app.apply_sidebar_effects(vec![crate::extensions::SidebarEffect::OpenFile {
+            path: path.clone(),
+            line_number: None,
+            focus: false,
+            add_to_open_editors: false,
+        }]);
+
+        assert!(!app.sidebar.has_open_file(&path));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn focused_sidebar_open_tracks_open_file() {
+        let root = create_test_dir("focused-sidebar-open");
+        let path = root.join("focused.rs");
+        fs::write(&path, "fn main() {}\n").expect("focused file should be written");
+
+        let mut app = create_test_app(&root);
+        app.apply_sidebar_effects(vec![crate::extensions::SidebarEffect::OpenFile {
+            path: path.clone(),
+            line_number: None,
+            focus: true,
+            add_to_open_editors: true,
+        }]);
+
+        assert!(app.sidebar.has_open_file(&path));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn background_sidebar_open_tracks_open_file_without_focusing_target() {
+        let root = create_test_dir("background-sidebar-open");
+        let path = root.join("background.rs");
+        fs::write(&path, "fn main() {}\n").expect("background file should be written");
+
+        let mut app = create_test_app(&root);
+        app.state.focused = SIDEBAR_PANE_ID;
+        app.apply_sidebar_effects(vec![crate::extensions::SidebarEffect::OpenFile {
+            path: path.clone(),
+            line_number: None,
+            focus: false,
+            add_to_open_editors: true,
+        }]);
+
+        assert!(app.sidebar.has_open_file(&path));
+        assert_eq!(app.state.focused, SIDEBAR_PANE_ID);
+        let _ = fs::remove_dir_all(&root);
+    }
+
