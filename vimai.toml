@@ -56,9 +56,14 @@ output_open = ["enter"]
 [state]
 load_state_file = false
 
+[search.flags]
+case_insensitive = "-i"
+whole_word = "-w"
+
 [search.commands]
-search = ["grep -rnE \"$QUERY\" .", "head -n 300"]
-replace = ["sed -i \"s/$QUERY/$REPLACEMENT/g\""]
+search = ["grep $FLAGS -rnE \"$QUERY\" .", "head -n 300"]
+replace = ["sed -i \"s/$QUERY/$REPLACEMENT/g\" \"$FILE\""]
+replace_all = ["grep $FLAGS -lRE \"$QUERY\" . | xargs sed -i \"s/$QUERY/$REPLACEMENT/g\""]
 
 [extensions]
 

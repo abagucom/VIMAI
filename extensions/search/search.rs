@@ -31,15 +31,24 @@ pub const SEARCH_PROMPT_PREFIX: &str = "search: ";
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
+pub struct SearchFlagsConfig {
+    pub case_insensitive: String,
+    pub whole_word: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
 pub struct SearchCommandsConfig {
     pub search: Vec<String>,
     pub replace: Vec<String>,
+    pub replace_all: Vec<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
 pub struct SearchConfig {
     pub commands: SearchCommandsConfig,
+    pub flags: SearchFlagsConfig,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -112,24 +121,41 @@ impl SearchSidebar {
         fn replace_selected(&mut self, all: bool) -> Vec<SidebarCommand> {
         let mut replaced = 0;
         let mut errors = Vec::new();
-        let results = if all {
-            self.state.results.clone()
-        } else {
-            self.state.results.get(self.state.selected).cloned().into_iter().collect()
-        };
-
-        if self.config.commands.replace.is_empty() {
-            return vec![SidebarCommand::SetError("No replace command configured in vimai.toml".to_string())];
+        
+        let mut envs = HashMap::new();
+        envs.insert("QUERY".to_string(), self.state.query.clone());
+        envs.insert("REPLACEMENT".to_string(), self.state.replacement.clone());
+        
+        let mut flags = String::new();
+        if !self.state.case_sensitive {
+            flags.push_str(&self.config.flags.case_insensitive);
+            flags.push(' ');
         }
+        if self.state.whole_word {
+            flags.push_str(&self.config.flags.whole_word);
+            flags.push(' ');
+        }
+        flags = flags.trim().to_string();
+        envs.insert("FLAGS".to_string(), flags);
 
-        for m in &results {
-            let mut envs = HashMap::new();
-            envs.insert("QUERY".to_string(), self.state.query.clone());
-            envs.insert("REPLACEMENT".to_string(), self.state.replacement.clone());
+        if all {
+            if self.config.commands.replace_all.is_empty() {
+                return vec![SidebarCommand::SetError("No replace_all command configured in vimai.toml".to_string())];
+            }
+            match execute_pipeline_with_env(&self.config.commands.replace_all, None, &envs) {
+                Ok(_) => replaced = 1, 
+                Err(e) => errors.push(format!("Failed to replace all: {}", e)),
+            }
+        } else {
+            let Some(m) = self.state.results.get(self.state.selected) else {
+                return vec![SidebarCommand::SetError("No result selected".to_string())];
+            };
+            if self.config.commands.replace.is_empty() {
+                return vec![SidebarCommand::SetError("No replace command configured in vimai.toml".to_string())];
+            }
             envs.insert("FILE".to_string(), m.path.to_string_lossy().to_string());
-
             match execute_pipeline_with_env(&self.config.commands.replace, None, &envs) {
-                Ok(_) => replaced += 1,
+                Ok(_) => replaced = 1,
                 Err(e) => errors.push(format!("Failed to replace in {}: {}", m.relative_path, e)),
             }
         }
@@ -139,7 +165,7 @@ impl SearchSidebar {
         }
         let mut cmds = Vec::new();
         if replaced > 0 {
-            cmds.push(SidebarCommand::SetStatus(format!("Replaced in {} file(s)", replaced)));
+            cmds.push(SidebarCommand::SetStatus("Replace operation completed".to_string()));
         }
         if !errors.is_empty() {
             cmds.push(SidebarCommand::SetError(errors.join(", ")));
@@ -627,13 +653,16 @@ pub fn refresh_search(root: &Path, state: &mut SearchState, config: &SearchConfi
     let mut envs = HashMap::new();
     envs.insert("QUERY".to_string(), query.to_string());
     
-    let mut flags = "-rnE".to_string();
+    let mut flags = String::new();
     if !state.case_sensitive {
-        flags.push('i');
+        flags.push_str(&config.flags.case_insensitive);
+        flags.push(' ');
     }
     if state.whole_word {
-        flags.push('w');
+        flags.push_str(&config.flags.whole_word);
+        flags.push(' ');
     }
+    flags = flags.trim().to_string();
     envs.insert("FLAGS".to_string(), flags);
 
     let output = execute_pipeline_with_env(&config.commands.search, None, &envs);
