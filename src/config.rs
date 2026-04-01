@@ -93,7 +93,7 @@ fn default_workspace_base_val() -> String {
         .unwrap_or_else(|| "/".to_string())
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(default)]
 pub struct CommandsConfig {
     pub pane1_left: String,
@@ -103,7 +103,7 @@ pub struct CommandsConfig {
     pub output_default: String,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(default)]
 pub struct ShortcutsConfig {
     pub base_shortcut: String,
@@ -180,6 +180,51 @@ impl fmt::Display for ShortcutBindings {
     }
 }
 
+impl Default for CommandsConfig {
+    fn default() -> Self {
+        Self {
+            pane1_left: "aicoder".to_string(),
+            pane2_right_top: "nvim -p".to_string(),
+            pane3_right_bottom: String::new(),
+            sidebar_default: "aicoder".to_string(),
+            output_default: "aicoder".to_string(),
+        }
+    }
+}
+
+impl Default for ShortcutsConfig {
+    fn default() -> Self {
+        Self {
+            base_shortcut: "alt+shift".to_string(),
+            split_vertical: ShortcutBindings::new(&["${base_shortcut}+v"]),
+            split_horizontal: ShortcutBindings::new(&["${base_shortcut}+s"]),
+            new_tab: ShortcutBindings::new(&["${base_shortcut}+t"]),
+            focus_next: ShortcutBindings::new(&["${base_shortcut}+n"]),
+            focus_previous: ShortcutBindings::new(&["${base_shortcut}+p"]),
+            close_pane: ShortcutBindings::new(&["${base_shortcut}+w"]),
+            reset_layout: ShortcutBindings::new(&["${base_shortcut}+r"]),
+            resize_width_increase: ShortcutBindings::new(&["${base_shortcut}+l"]),
+            resize_width_decrease: ShortcutBindings::new(&["${base_shortcut}+h"]),
+            resize_height_increase: ShortcutBindings::new(&["${base_shortcut}+k"]),
+            resize_height_decrease: ShortcutBindings::new(&["${base_shortcut}+j"]),
+            quit: ShortcutBindings::new(&["${base_shortcut}+q"]),
+            help: ShortcutBindings::new(&["${base_shortcut}+m"]),
+            nav_up: ShortcutBindings::new(&["k", "up"]),
+            nav_down: ShortcutBindings::new(&["j", "down"]),
+            nav_page_up: ShortcutBindings::new(&["ctrl+b", "pageup"]),
+            nav_page_down: ShortcutBindings::new(&["ctrl+f", "pagedown"]),
+            nav_open: ShortcutBindings::new(&["enter", "right"]),
+            nav_left: ShortcutBindings::new(&["h", "left"]),
+            nav_right: ShortcutBindings::new(&["l", "right"]),
+            file_search_popup: ShortcutBindings::new(&["${base_shortcut}+e"]),
+            log_clear: ShortcutBindings::new(&["gg d G", "d G", ": % d"]),
+            log_top: ShortcutBindings::new(&["g g"]),
+            log_bottom: ShortcutBindings::new(&["G"]),
+            output_open: ShortcutBindings::new(&["enter"]),
+        }
+    }
+}
+
 impl Config {
     pub fn load_or_default(path: &Path) -> Self {
         if let Ok(content) = fs::read_to_string(path) {
@@ -208,20 +253,20 @@ impl Config {
     }
 }
 
+fn expand_shortcut_placeholders(bindings: &mut ShortcutBindings, base: &str) {
+    for binding in &mut bindings.0 {
+        *binding = binding.replace("${base_shortcut}", base);
+    }
+}
+
 impl AicoderConfig {
     pub fn expand_placeholders(&mut self, base: &str) {
         if base.is_empty() || base == "${base_shortcut}" {
             return;
         }
 
-        fn expand(bindings: &mut ShortcutBindings, base: &str) {
-            for s in bindings.0.iter_mut() {
-                *s = s.replace("${base_shortcut}", base);
-            }
-        }
-
-        expand(&mut self.attach_shortcut, base);
-        expand(&mut self.refresh_shortcut, base);
+        expand_shortcut_placeholders(&mut self.attach_shortcut, base);
+        expand_shortcut_placeholders(&mut self.refresh_shortcut, base);
     }
 }
 
@@ -233,37 +278,31 @@ impl ShortcutsConfig {
             return;
         }
 
-        fn expand(bindings: &mut ShortcutBindings, base: &str) {
-            for s in bindings.0.iter_mut() {
-                *s = s.replace("${base_shortcut}", base);
-            }
-        }
-
-        expand(&mut self.split_vertical, &base);
-        expand(&mut self.split_horizontal, &base);
-        expand(&mut self.new_tab, &base);
-        expand(&mut self.focus_next, &base);
-        expand(&mut self.focus_previous, &base);
-        expand(&mut self.close_pane, &base);
-        expand(&mut self.reset_layout, &base);
-        expand(&mut self.resize_width_increase, &base);
-        expand(&mut self.resize_width_decrease, &base);
-        expand(&mut self.resize_height_increase, &base);
-        expand(&mut self.resize_height_decrease, &base);
-        expand(&mut self.quit, &base);
-        expand(&mut self.help, &base);
-        expand(&mut self.nav_up, &base);
-        expand(&mut self.nav_down, &base);
-        expand(&mut self.nav_page_up, &base);
-        expand(&mut self.nav_page_down, &base);
-        expand(&mut self.nav_open, &base);
-        expand(&mut self.nav_left, &base);
-        expand(&mut self.nav_right, &base);
-        expand(&mut self.file_search_popup, &base);
-        expand(&mut self.log_clear, &base);
-        expand(&mut self.log_top, &base);
-        expand(&mut self.log_bottom, &base);
-        expand(&mut self.output_open, &base);
+        expand_shortcut_placeholders(&mut self.split_vertical, &base);
+        expand_shortcut_placeholders(&mut self.split_horizontal, &base);
+        expand_shortcut_placeholders(&mut self.new_tab, &base);
+        expand_shortcut_placeholders(&mut self.focus_next, &base);
+        expand_shortcut_placeholders(&mut self.focus_previous, &base);
+        expand_shortcut_placeholders(&mut self.close_pane, &base);
+        expand_shortcut_placeholders(&mut self.reset_layout, &base);
+        expand_shortcut_placeholders(&mut self.resize_width_increase, &base);
+        expand_shortcut_placeholders(&mut self.resize_width_decrease, &base);
+        expand_shortcut_placeholders(&mut self.resize_height_increase, &base);
+        expand_shortcut_placeholders(&mut self.resize_height_decrease, &base);
+        expand_shortcut_placeholders(&mut self.quit, &base);
+        expand_shortcut_placeholders(&mut self.help, &base);
+        expand_shortcut_placeholders(&mut self.nav_up, &base);
+        expand_shortcut_placeholders(&mut self.nav_down, &base);
+        expand_shortcut_placeholders(&mut self.nav_page_up, &base);
+        expand_shortcut_placeholders(&mut self.nav_page_down, &base);
+        expand_shortcut_placeholders(&mut self.nav_open, &base);
+        expand_shortcut_placeholders(&mut self.nav_left, &base);
+        expand_shortcut_placeholders(&mut self.nav_right, &base);
+        expand_shortcut_placeholders(&mut self.file_search_popup, &base);
+        expand_shortcut_placeholders(&mut self.log_clear, &base);
+        expand_shortcut_placeholders(&mut self.log_top, &base);
+        expand_shortcut_placeholders(&mut self.log_bottom, &base);
+        expand_shortcut_placeholders(&mut self.output_open, &base);
     }
 }
 
@@ -291,7 +330,36 @@ mod tests {
     }
 
     #[test]
-    fn config_backfills_missing_nav_shortcuts_from_defaults() {}
+    fn config_get_extension_config_returns_defaults_for_missing_or_invalid_entries() {
+        #[derive(Debug, Deserialize, Default, PartialEq, Eq)]
+        struct DummyExtensionConfig {
+            value: String,
+        }
+
+        let mut config = Config::default();
+        config.extension_configs.insert(
+            "dummy".to_string(),
+            serde_json::json!({ "value": "configured" }),
+        );
+        config
+            .extension_configs
+            .insert("broken".to_string(), serde_json::json!("not-an-object"));
+
+        assert_eq!(
+            config.get_extension_config::<DummyExtensionConfig>("dummy"),
+            DummyExtensionConfig {
+                value: "configured".to_string(),
+            }
+        );
+        assert_eq!(
+            config.get_extension_config::<DummyExtensionConfig>("missing"),
+            DummyExtensionConfig::default()
+        );
+        assert_eq!(
+            config.get_extension_config::<DummyExtensionConfig>("broken"),
+            DummyExtensionConfig::default()
+        );
+    }
 
     #[test]
     fn config_parses_state_loading_toggle() {
@@ -329,6 +397,11 @@ mod tests {
     }
 
     #[test]
+    fn default_workspace_base_uses_non_empty_path() {
+        assert!(!default_workspace_base_val().trim().is_empty());
+    }
+
+    #[test]
     fn config_load_or_default_creates_file() {
         let temp = std::env::temp_dir().join("vimai_test_config.toml");
         if temp.exists() {
@@ -346,5 +419,8 @@ mod tests {
         assert_eq!(default_token_count_val(), "2048");
         assert_eq!(default_no_of_parallel_requests_val(), 1);
         assert_eq!(default_summary_trigger_percent(), 0.8);
+        assert_eq!(default_output_buffer_percent(), 0.5);
+        assert_eq!(default_summary_percent(), 0.2);
+        assert_eq!(default_show_mode_val(), "parsed");
     }
 }

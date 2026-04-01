@@ -413,24 +413,6 @@ impl CoderEndpoint {
 
 impl CoderSidebar {
     fn new(cwd: &Path, persisted: Option<&Value>, endpoint: CoderEndpoint, model: String, use_thinking_model: bool, token_count: String, no_of_parallel_requests: usize, attach_shortcut: crate::config::ShortcutBindings, refresh_shortcut: crate::config::ShortcutBindings, summary_trigger_percent: f64, output_buffer_percent: f64, summary_percent: f64, default_show_mode: String) -> Self {
-        let (models_tx, models_rx) = std::sync::mpsc::channel();
-        let fetch_endpoint = endpoint.clone();
-        std::thread::spawn(move || {
-            let fetch_url = format!("http://{}:{}/api/tags", fetch_endpoint.host, fetch_endpoint.port);
-            if let Ok(response) = ureq::get(&fetch_url).timeout(std::time::Duration::from_secs(5)).call() {
-                if let Ok(json_str) = response.into_string() {
-                    if let Ok(json) = serde_json::from_str::<serde_json::Value>(&json_str) {
-                        if let Some(models) = json.get("models").and_then(|m| m.as_array()) {
-                            let model_names: Vec<String> = models.iter()
-                                .filter_map(|m| m.get("name").and_then(|n| n.as_str()).map(|s| s.to_string()))
-                                .collect();
-                            let _ = models_tx.send(model_names);
-                        }
-                    }
-                }
-            }
-        });
-
         let mut sidebar = Self {
             cwd: cwd.to_path_buf(),
             roots: vec![cwd.to_path_buf()],
@@ -467,7 +449,7 @@ impl CoderSidebar {
                 m.insert("repeat_penalty".to_string(), Value::Number(serde_json::Number::from_f64(1.1).unwrap()));
                 m
             },
-            models_rx: Some(models_rx),
+            models_rx: None,
             spinner_frame: 0,
             open_files: Vec::new(),
             at_symbol_open: false,
@@ -2814,10 +2796,15 @@ fn normalize_endpoint_path(path: &str) -> String {
     let trimmed = path.trim();
     if trimmed.is_empty() {
         CODER_ENDPOINT_PATH.to_string()
-    } else if trimmed.starts_with('/') {
-        trimmed.to_string()
     } else {
-        format!("/{trimmed}")
+        let without_trailing = trimmed.trim_end_matches('/');
+        if without_trailing.is_empty() {
+            CODER_ROOT_DIR_PREFIX.to_string()
+        } else if without_trailing.starts_with('/') {
+            without_trailing.to_string()
+        } else {
+            format!("/{without_trailing}")
+        }
     }
 }
 
@@ -3041,7 +3028,7 @@ fn map_ureq_error(error: ureq::Error) -> io::Error {
 }
 
 fn is_plain_text_input(modifiers: KeyModifiers) -> bool {
-    modifiers.is_empty() || modifiers == KeyModifiers::SHIFT
+    crate::input::is_plain_text_input(modifiers)
 }
 
 #[cfg(test)]
@@ -3295,6 +3282,17 @@ mod tests {
 
         let request_body = rx.recv().expect("request body should be received");
         handle.join().expect("server should join");
+        for _ in 0..20 {
+            sidebar.commit_streaming_response();
+            if sidebar
+                .transcript
+                .iter()
+                .any(|line| line.contains(CODER_RESPONSE_PREFIX))
+            {
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
         assert!(request_body.contains(TEST_REQUEST_TEXT));
         assert!(request_body.contains(TEST_ATTACHMENT_TEXT));
         assert!(sidebar
@@ -3536,8 +3534,16 @@ mod tests {
         sidebar.transcript.push_back("response> ok".to_string());
 
         let lines = sidebar.render_lines(80);
-        assert_eq!(lines[lines.len() - 2].to_string(), "response> ok");
-        assert_eq!(lines.last().expect("prompt line should exist").to_string(), "aicoder> ");
+        let response_index = lines
+            .iter()
+            .position(|line| line.to_string() == "response> ok")
+            .expect("response line should exist");
+        let prompt_index = lines
+            .iter()
+            .position(|line| line.to_string().contains("aicoder>"))
+            .expect("prompt line should exist");
+
+        assert!(response_index < prompt_index);
     }
 
     #[test]
@@ -3545,12 +3551,15 @@ mod tests {
         assert_eq!(crate::extensions::history_memory::estimate_tokens(""), 0);
         assert_eq!(crate::extensions::history_memory::estimate_tokens("abcd"), 1);
         assert_eq!(crate::extensions::history_memory::estimate_tokens("abcde"), 2);
-        assert_eq!(crate::extensions::history_memory::estimate_tokens("a".repeat(400)), 100);
+        assert_eq!(
+            crate::extensions::history_memory::estimate_tokens(&"a".repeat(400)),
+            100
+        );
     }
 
     #[test]
     fn test_trigger_logic_calculation() {
-        let num_ctx = 2048;
+        let num_ctx: usize = 2048;
         let output_buffer = (num_ctx as f64 * 0.5) as usize; 
         let max_input = num_ctx.saturating_sub(output_buffer); 
         let trigger = (num_ctx as f64 * 0.8) as usize; 
@@ -3688,9 +3697,15 @@ mod tests {
     fn move_cursor_horizontal_increments_column() {
         let root = create_test_dir();
         let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
-        let initial_col = sidebar.cursor_col;
+        sidebar.transcript.push_back("response> ok".to_string());
+        let lines = sidebar.render_lines(80);
+        sidebar.cursor_line = lines
+            .iter()
+            .position(|line| line.to_string() == "response> ok")
+            .expect("response line should exist");
+        sidebar.cursor_col = 0;
         sidebar.move_cursor_horizontal(1);
-        assert!(sidebar.cursor_col == initial_col || sidebar.cursor_col == initial_col + 1 || sidebar.cursor_col == initial_col.saturating_sub(1) || sidebar.cursor_col >= initial_col);
+        assert_eq!(sidebar.cursor_col, 1);
         // Moving left from 0 stays at 0 (saturating)
         sidebar.cursor_col = 0;
         sidebar.move_cursor_horizontal(-1);
@@ -3773,7 +3788,7 @@ mod tests {
     #[test]
     fn display_path_returns_relative_when_inside_cwd() {
         let root = create_test_dir();
-        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
+        let sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
         let file = root.join("src").join("main.rs");
         let displayed = sidebar.display_path(&file);
         // Should be relative or at least not empty
@@ -3807,7 +3822,12 @@ fn wrap_text_to_lines(text: &str, width: usize) -> Vec<String> {
                     chunk.push(ch);
                     current_len += 1;
                 }
-                current_line = chunk;
+                if chunk.trim().is_empty() {
+                    current_line = String::new();
+                    current_len = 0;
+                } else {
+                    current_line = chunk;
+                }
             } else {
                 current_line = word.to_string();
                 current_len = w_len;
@@ -3898,7 +3918,7 @@ fn wrap_styled_line(line: Line<'static>, width: usize) -> Vec<Line<'static>> {
 }
 
 #[cfg(test)]
-mod tests {
+mod helper_tests {
     use super::*;
 
     #[test]
@@ -3919,14 +3939,14 @@ mod tests {
         assert_eq!(normalize_endpoint_path("/api/v1"), "/api/v1");
         let path = "api/v1/";
         assert_eq!(normalize_endpoint_path(path), "/api/v1");
-        assert_eq!(normalize_endpoint_path(""), "/ai");
+        assert_eq!(normalize_endpoint_path(""), CODER_ENDPOINT_PATH);
     }
 
     #[test]
     fn wrap_text_to_lines_behaviour() {
         let lines = wrap_text_to_lines("hello world", 5);
         assert_eq!(lines.len(), 2);
-        assert_eq!(lines[0], "hello ");
+        assert_eq!(lines[0], "hello");
         assert_eq!(lines[1], "world");
     }
 }

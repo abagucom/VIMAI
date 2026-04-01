@@ -17,6 +17,9 @@ use serde_json::Value;
 
 use crate::{config::ShortcutsConfig, rpc::RpcMessage};
 
+pub(crate) use crate::input::{is_plain_text_input, matches_key_combo, matches_shortcut_bindings};
+pub(crate) use crate::ui::{contains_point, cursor_position_in_area};
+
 include!(concat!(env!("OUT_DIR"), "/generated_extensions.rs"));
 
 pub enum ExtensionEventMessage {
@@ -159,7 +162,6 @@ mod tests {
     use super::OutputSidebar;
     use super::*;
     use crossterm::event::KeyModifiers;
-    use ratatui::widgets::Block;
     use std::fs;
     use std::path::Path;
 
@@ -182,7 +184,7 @@ mod tests {
 
     #[test]
     fn parse_and_match_key_combo_behaviour() {
-        let (code, mods) = parse_key_combo("ctrl+\\");
+        let (code, mods) = crate::input::parse_key_combo("ctrl+\\");
         assert_eq!(code, KeyCode::Char('\\'));
         assert!(mods.contains(KeyModifiers::CONTROL));
 
@@ -238,19 +240,18 @@ mod tests {
     fn sidebar_host_nav_and_activate() {
         let persisted = crate::state::PersistedState::default();
         let cwd = std::path::Path::new("./");
-        let config = crate::config::Config::default();
+        let mut config = crate::config::Config::default();
         let mut host = SidebarHost::new(cwd, &persisted, &config);
 
         assert_eq!(host.nav_selected_view_id(), host.active_view_id());
 
-        let mut shortcuts = crate::config::ShortcutsConfig::default();
-        shortcuts.nav_down = crate::config::ShortcutBindings::new(&["j"]);
+        config.shortcuts.nav_down = crate::config::ShortcutBindings::new(&["j"]);
 
-        let _ = host.handle_nav_key(KeyCode::Char('j'), KeyModifiers::NONE, &shortcuts);
+        let _ = host.handle_nav_key(KeyCode::Char('j'), KeyModifiers::NONE, &config.shortcuts);
         let _ = host.nav_lines();
         let _ = host.nav_command_label();
         let _ = host.active_label();
-        let _ = host.help_lines(&shortcuts);
+        let _ = host.help_lines(&config);
     }
 
     #[test]
@@ -259,10 +260,10 @@ mod tests {
             OutputSidebar::new_with_view_order(&["a".to_string(), "b".to_string()], Some("a"));
         assert_eq!(out.get_selected_id(), Some("a".to_string()));
 
-        let mut shortcuts = crate::config::ShortcutsConfig::default();
-        shortcuts.nav_down = crate::config::ShortcutBindings::new(&["j"]);
+        let mut config = crate::config::Config::default();
+        config.shortcuts.nav_down = crate::config::ShortcutBindings::new(&["j"]);
 
-        out.handle_key(KeyCode::Char('j'), KeyModifiers::NONE, &shortcuts);
+        out.handle_key(KeyCode::Char('j'), KeyModifiers::NONE, &config);
         assert_eq!(out.selected_index(), 1);
         assert_eq!(out.get_selected_id(), Some("b".to_string()));
     }
@@ -663,97 +664,6 @@ fn normalize_sidebar_view_id(value: &str) -> String {
         "" => String::new(),
         _ => normalized,
     }
-}
-
-fn parse_key_combo(combo: &str) -> (KeyCode, KeyModifiers) {
-    let mut modifiers = KeyModifiers::empty();
-    let mut code = KeyCode::Null;
-
-    for part in combo.split('+') {
-        match part.to_ascii_lowercase().as_str() {
-            "ctrl" => modifiers.insert(KeyModifiers::CONTROL),
-            "alt" => modifiers.insert(KeyModifiers::ALT),
-            "shift" => modifiers.insert(KeyModifiers::SHIFT),
-            "enter" => code = KeyCode::Enter,
-            "esc" | "escape" => code = KeyCode::Esc,
-            "tab" => code = KeyCode::Tab,
-            "space" => code = KeyCode::Char(' '),
-            "up" => code = KeyCode::Up,
-            "down" => code = KeyCode::Down,
-            "left" => code = KeyCode::Left,
-            "right" => code = KeyCode::Right,
-            "pagedown" => code = KeyCode::PageDown,
-            "pageup" => code = KeyCode::PageUp,
-            _ if part.chars().count() == 1 => code = KeyCode::Char(part.chars().next().unwrap()),
-            _ => {}
-        }
-    }
-    (code, modifiers)
-}
-
-fn matches_key_combo(code: KeyCode, modifiers: KeyModifiers, combo: &str) -> bool {
-    let mut actual_modifiers = modifiers;
-    if let KeyCode::Char(character) = code {
-        if character.is_ascii_uppercase()
-            || character == '?'
-            || character == '{'
-            || character == '}'
-            || character == '+'
-            || character == '|'
-        {
-            actual_modifiers.insert(KeyModifiers::SHIFT);
-        }
-    }
-
-    let (target_code, target_modifiers) = parse_key_combo(combo);
-    let normalize = |value: KeyCode| match value {
-        KeyCode::Char(character) => KeyCode::Char(character.to_ascii_lowercase()),
-        _ => value,
-    };
-
-    normalize(code) == normalize(target_code) && actual_modifiers == target_modifiers
-}
-
-pub(crate) fn matches_shortcut_bindings(
-    code: KeyCode,
-    modifiers: KeyModifiers,
-    bindings: &crate::config::ShortcutBindings,
-) -> bool {
-    bindings
-        .iter()
-        .any(|binding| matches_key_combo(code, modifiers, binding))
-}
-
-pub(crate) fn is_plain_text_input(modifiers: KeyModifiers) -> bool {
-    modifiers.is_empty() || modifiers == KeyModifiers::SHIFT
-}
-
-pub(crate) fn contains_point(area: Rect, column: u16, row: u16) -> bool {
-    let max_x = area.x.saturating_add(area.width);
-    let max_y = area.y.saturating_add(area.height);
-    column >= area.x && column < max_x && row >= area.y && row < max_y
-}
-
-pub(crate) fn cursor_position_in_area(
-    area: Rect,
-    column: usize,
-    row: usize,
-    scroll: usize,
-) -> Option<Position> {
-    if area.width == 0 || area.height == 0 || row < scroll {
-        return None;
-    }
-
-    let visible_row = row - scroll;
-    if visible_row >= area.height as usize {
-        return None;
-    }
-
-    let max_column = area.width.saturating_sub(1) as usize;
-    Some(Position::new(
-        area.x.saturating_add(column.min(max_column) as u16),
-        area.y.saturating_add(visible_row as u16),
-    ))
 }
 
 impl ExtensionManager {

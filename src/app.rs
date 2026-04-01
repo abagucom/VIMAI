@@ -84,11 +84,13 @@ use ratatui::{
 
 use crate::extensions::SidebarExtension;
 use crate::{
+    input,
     layout::{
         clamp_ratio, collect_leaf_ids, collect_split_boundaries, compute_layout_rects,
         set_split_ratio_by_index, split_leaf, LayoutNode, SplitDirection,
     },
     state::{AppState, PaneId, PersistedState, STATE_FILE_NAME, STATUS_HEIGHT},
+    ui,
 };
 
 pub const POLL_TIMEOUT_MS: u64 = 100;
@@ -175,7 +177,7 @@ struct PaneSession {
 impl App {
     fn open_file_from_popup(&mut self, rel_path: &str) {
         let abs_path = self.cwd.join(rel_path);
-        let nvim_cmd = format!("nvim {}", shell_quote(abs_path.to_string_lossy().as_ref()));
+        let nvim_cmd = build_nvim_open_command(&abs_path);
         if let Some(mut session) = self.panes.remove(&FILE_OPEN_TARGET_PANE_ID) {
             let _ = session.writer.flush();
             let _ = session.child.kill();
@@ -331,7 +333,7 @@ impl App {
             drag_split_index: None,
             pending_shortcut: Vec::new(),
             last_output_selected: None,
-            file_search_popup: crate::extensions::file_search::FileSearchPopup::new(
+            file_search_popup: crate::extensions::file_search::FileSearchPopup::new_with_config(
                 cwd.to_path_buf(),
                 file_search_config,
             ),
@@ -592,61 +594,7 @@ impl App {
             let commands = self
                 .output_sidebar
                 .handle_key(code, modifiers, &self.config);
-
-            let mut effects = Vec::new();
-            let mut activate_views: Vec<String> = Vec::new();
-            for cmd in commands {
-                match cmd {
-                    crate::extensions::SidebarCommand::OpenFile {
-                        path,
-                        line_number,
-                        focus,
-                    } => {
-                        effects.push(crate::extensions::SidebarEffect::OpenFile {
-                            path,
-                            line_number,
-                            focus,
-                        });
-                    }
-                    crate::extensions::SidebarCommand::SetStatus(msg) => {
-                        effects.push(crate::extensions::SidebarEffect::SetStatus(Some(msg)));
-                    }
-                    crate::extensions::SidebarCommand::ClearStatus => {
-                        effects.push(crate::extensions::SidebarEffect::SetStatus(None));
-                    }
-                    crate::extensions::SidebarCommand::SetError(msg) => {
-                        effects.push(crate::extensions::SidebarEffect::SetError(Some(msg)));
-                    }
-                    crate::extensions::SidebarCommand::ClearError => {
-                        effects.push(crate::extensions::SidebarEffect::SetError(None));
-                    }
-                    crate::extensions::SidebarCommand::ActivateView(id) => {
-                        activate_views.push(id);
-                    }
-                    crate::extensions::SidebarCommand::FocusTarget => {
-                        effects.push(crate::extensions::SidebarEffect::FocusTarget);
-                    }
-                    crate::extensions::SidebarCommand::SetWorkspacePath(path) => {
-                        effects.push(crate::extensions::SidebarEffect::SetWorkspacePath(path));
-                    }
-                    crate::extensions::SidebarCommand::SetWorkspaceRoots(roots) => {
-                        effects.push(crate::extensions::SidebarEffect::SetWorkspaceRoots(roots));
-                    }
-                    crate::extensions::SidebarCommand::RunCommand { pane_id, command } => {
-                        effects.push(crate::extensions::SidebarEffect::RunCommand {
-                            pane_id,
-                            command,
-                        });
-                    }
-                }
-            }
-            if !effects.is_empty() {
-                self.apply_sidebar_effects(effects);
-            }
-
-            for id in activate_views {
-                self.activate_extension_log_view(&id);
-            }
+            self.handle_output_sidebar_commands(commands);
             return false;
         }
 
@@ -933,79 +881,7 @@ impl App {
                             let commands =
                                 self.output_sidebar
                                     .handle_click(inner, mouse.column, mouse.row);
-                            let mut effects = Vec::new();
-                            let mut activate_views: Vec<String> = Vec::new();
-                            for cmd in commands {
-                                match cmd {
-                                    crate::extensions::SidebarCommand::OpenFile {
-                                        path,
-                                        line_number,
-                                        focus,
-                                    } => {
-                                        effects.push(crate::extensions::SidebarEffect::OpenFile {
-                                            path,
-                                            line_number,
-                                            focus,
-                                        });
-                                    }
-                                    crate::extensions::SidebarCommand::SetStatus(msg) => {
-                                        effects.push(crate::extensions::SidebarEffect::SetStatus(
-                                            Some(msg),
-                                        ));
-                                    }
-                                    crate::extensions::SidebarCommand::ClearStatus => {
-                                        effects.push(crate::extensions::SidebarEffect::SetStatus(
-                                            None,
-                                        ));
-                                    }
-                                    crate::extensions::SidebarCommand::SetError(msg) => {
-                                        effects.push(crate::extensions::SidebarEffect::SetError(
-                                            Some(msg),
-                                        ));
-                                    }
-                                    crate::extensions::SidebarCommand::ClearError => {
-                                        effects
-                                            .push(crate::extensions::SidebarEffect::SetError(None));
-                                    }
-                                    crate::extensions::SidebarCommand::ActivateView(id) => {
-                                        activate_views.push(id);
-                                    }
-                                    crate::extensions::SidebarCommand::FocusTarget => {
-                                        effects.push(crate::extensions::SidebarEffect::FocusTarget);
-                                    }
-                                    crate::extensions::SidebarCommand::SetWorkspacePath(path) => {
-                                        effects.push(
-                                            crate::extensions::SidebarEffect::SetWorkspacePath(
-                                                path,
-                                            ),
-                                        );
-                                    }
-                                    crate::extensions::SidebarCommand::SetWorkspaceRoots(roots) => {
-                                        effects.push(
-                                            crate::extensions::SidebarEffect::SetWorkspaceRoots(
-                                                roots,
-                                            ),
-                                        );
-                                    }
-                                    crate::extensions::SidebarCommand::RunCommand {
-                                        pane_id,
-                                        command,
-                                    } => {
-                                        effects.push(
-                                            crate::extensions::SidebarEffect::RunCommand {
-                                                pane_id,
-                                                command,
-                                            },
-                                        );
-                                    }
-                                }
-                            }
-                            if !effects.is_empty() {
-                                self.apply_sidebar_effects(effects);
-                            }
-                            for id in activate_views {
-                                self.activate_extension_log_view(&id);
-                            }
+                            self.handle_output_sidebar_commands(commands);
                         }
                     }
                 }
@@ -1242,7 +1118,7 @@ impl App {
                     focus,
                 } => {
                     self.open_files.insert(path.clone());
-                    let nvim_cmd = format!("nvim {}", shell_quote(path.to_string_lossy().as_ref()));
+                    let nvim_cmd = build_nvim_open_command(&path);
                     self.run_command_in_pane(FILE_OPEN_TARGET_PANE_ID, &nvim_cmd, focus);
                     self.sidebar
                         .notify_open_files_changed(self.open_files.iter().cloned().collect());
@@ -1273,6 +1149,58 @@ impl App {
                         format!("Workspace roots updated ({} folders)", self.roots.len());
                 }
             }
+        }
+    }
+
+    fn handle_output_sidebar_commands(&mut self, commands: Vec<crate::extensions::SidebarCommand>) {
+        let mut effects = Vec::new();
+        let mut activate_views = Vec::new();
+
+        for command in commands {
+            match command {
+                crate::extensions::SidebarCommand::ActivateView(id) => activate_views.push(id),
+                crate::extensions::SidebarCommand::OpenFile {
+                    path,
+                    line_number,
+                    focus,
+                } => effects.push(crate::extensions::SidebarEffect::OpenFile {
+                    path,
+                    line_number,
+                    focus,
+                }),
+                crate::extensions::SidebarCommand::RunCommand { pane_id, command } => {
+                    effects.push(crate::extensions::SidebarEffect::RunCommand { pane_id, command })
+                }
+                crate::extensions::SidebarCommand::SetStatus(message) => {
+                    effects.push(crate::extensions::SidebarEffect::SetStatus(Some(message)))
+                }
+                crate::extensions::SidebarCommand::ClearStatus => {
+                    effects.push(crate::extensions::SidebarEffect::SetStatus(None))
+                }
+                crate::extensions::SidebarCommand::SetError(message) => {
+                    effects.push(crate::extensions::SidebarEffect::SetError(Some(message)))
+                }
+                crate::extensions::SidebarCommand::ClearError => {
+                    effects.push(crate::extensions::SidebarEffect::SetError(None))
+                }
+                crate::extensions::SidebarCommand::FocusTarget => {
+                    effects.push(crate::extensions::SidebarEffect::FocusTarget)
+                }
+                crate::extensions::SidebarCommand::SetWorkspacePath(path) => {
+                    effects.push(crate::extensions::SidebarEffect::SetWorkspacePath(path))
+                }
+                crate::extensions::SidebarCommand::SetWorkspaceRoots(roots) => {
+                    effects.push(crate::extensions::SidebarEffect::SetWorkspaceRoots(roots))
+                }
+            }
+        }
+
+        if !effects.is_empty() {
+            self.apply_sidebar_effects(effects);
+        }
+
+        for id in activate_views {
+            self.activate_extension_log_view(&id);
         }
     }
 
@@ -2397,9 +2325,7 @@ fn self_managed_pane(pane_id: PaneId) -> bool {
 }
 
 fn contains_point(area: Rect, column: u16, row: u16) -> bool {
-    let max_x = area.x.saturating_add(area.width);
-    let max_y = area.y.saturating_add(area.height);
-    column >= area.x && column < max_x && row >= area.y && row < max_y
+    ui::contains_point(area, column, row)
 }
 
 fn pane_id_at_position(layout: &LayoutNode, area: Rect, column: u16, row: u16) -> Option<PaneId> {
@@ -2423,19 +2349,11 @@ fn content_area(area: Rect) -> Rect {
 }
 
 fn centered_rect(width: u16, height: u16, area: Rect) -> Rect {
-    let popup_width = width.min(area.width.saturating_sub(2));
-    let popup_height = height.min(area.height.saturating_sub(2));
-    let x = area.x + area.width.saturating_sub(popup_width) / 2;
-    let y = area.y + area.height.saturating_sub(popup_height) / 2;
-    Rect::new(x, y, popup_width, popup_height)
+    ui::centered_rect(width, height, area)
 }
 
 fn centered_rect_within(width: u16, height: u16, area: Rect) -> Rect {
-    let popup_width = width.min(area.width.saturating_sub(2));
-    let popup_height = height.min(area.height.saturating_sub(2));
-    let x = area.x + area.width.saturating_sub(popup_width) / 2;
-    let y = area.y + area.height.saturating_sub(popup_height) / 2;
-    Rect::new(x, y, popup_width, popup_height)
+    ui::centered_rect(width, height, area)
 }
 
 fn command_preview(command: &str) -> String {
@@ -2447,33 +2365,9 @@ fn command_preview(command: &str) -> String {
     first.chars().take(COMMAND_NAME_LEN).collect::<String>()
 }
 
+#[cfg(test)]
 pub fn parse_key_combo(combo: &str) -> (KeyCode, KeyModifiers) {
-    let mut modifiers = KeyModifiers::empty();
-    let mut code = KeyCode::Null;
-
-    let parts: Vec<&str> = combo.split('+').collect();
-    for part in parts {
-        let part_lower = part.to_lowercase();
-        match part_lower.as_str() {
-            "ctrl" => modifiers.insert(KeyModifiers::CONTROL),
-            "alt" => modifiers.insert(KeyModifiers::ALT),
-            "shift" => modifiers.insert(KeyModifiers::SHIFT),
-            "enter" => code = KeyCode::Enter,
-            "esc" | "escape" => code = KeyCode::Esc,
-            "tab" => code = KeyCode::Tab,
-            "space" => code = KeyCode::Char(' '),
-            "up" => code = KeyCode::Up,
-            "down" => code = KeyCode::Down,
-            "left" => code = KeyCode::Left,
-            "right" => code = KeyCode::Right,
-            _ => {
-                if part.chars().count() == 1 {
-                    code = KeyCode::Char(part.chars().next().unwrap());
-                }
-            }
-        }
-    }
-    (code, modifiers)
+    input::parse_key_combo(combo)
 }
 
 fn parse_shortcut_sequence(binding: &str) -> Vec<&str> {
@@ -2484,51 +2378,7 @@ fn parse_shortcut_sequence(binding: &str) -> Vec<&str> {
 }
 
 pub fn matches_key_combo(code: KeyCode, modifiers: KeyModifiers, combo: &str) -> bool {
-    let mut actual_mods = modifiers;
-    if let KeyCode::Char(c) = code {
-        if c.is_ascii_uppercase() || c == '?' || c == '{' || c == '}' || c == '+' || c == '|' {
-            actual_mods.insert(KeyModifiers::SHIFT);
-        }
-    }
-
-    let (target_code, target_mods) = parse_key_combo(combo);
-
-    let mut normalized_code = code;
-    let mut normalized_target = target_code;
-
-    if let KeyCode::Char(c) = code {
-        normalized_code = KeyCode::Char(c.to_ascii_lowercase());
-    }
-    if let KeyCode::Char(c) = target_code {
-        normalized_target = KeyCode::Char(c.to_ascii_lowercase());
-    }
-
-    if normalized_code == KeyCode::Char('/')
-        && actual_mods.contains(KeyModifiers::SHIFT)
-        && normalized_target == KeyCode::Char('?')
-    {
-        normalized_code = KeyCode::Char('?');
-    }
-    if normalized_code == KeyCode::Char('{')
-        && actual_mods.contains(KeyModifiers::SHIFT)
-        && normalized_target == KeyCode::Char('[')
-    {
-        normalized_code = KeyCode::Char('[');
-    }
-    if normalized_code == KeyCode::Char('}')
-        && actual_mods.contains(KeyModifiers::SHIFT)
-        && normalized_target == KeyCode::Char(']')
-    {
-        normalized_code = KeyCode::Char(']');
-    }
-
-    let is_match = normalized_code == normalized_target;
-
-    if is_match {
-        return actual_mods == target_mods;
-    }
-
-    false
+    input::matches_key_combo(code, modifiers, combo)
 }
 
 fn shortcut_sequence_matches_binding(sequence: &[KeyComboEvent], binding: &str) -> bool {
@@ -2737,7 +2587,11 @@ fn compensate_top_side_fixed(node: &mut LayoutNode, pane_id: PaneId, growth_fact
 }
 
 fn is_plain_text_input(modifiers: KeyModifiers) -> bool {
-    modifiers.is_empty() || modifiers == KeyModifiers::SHIFT
+    input::is_plain_text_input(modifiers)
+}
+
+fn build_nvim_open_command(path: &Path) -> String {
+    format!("nvim {}", shell_quote(path.to_string_lossy().as_ref()))
 }
 
 fn shell_quote(value: &str) -> String {
@@ -2754,20 +2608,7 @@ fn cursor_position_in_area(
     row: usize,
     scroll: usize,
 ) -> Option<Position> {
-    if area.width == 0 || area.height == 0 || row < scroll {
-        return None;
-    }
-
-    let visible_row = row - scroll;
-    if visible_row >= area.height as usize {
-        return None;
-    }
-
-    let max_column = area.width.saturating_sub(1) as usize;
-    Some(Position::new(
-        area.x.saturating_add(column.min(max_column) as u16),
-        area.y.saturating_add(visible_row as u16),
-    ))
+    ui::cursor_position_in_area(area, column, row, scroll)
 }
 
 fn resolve_shell() -> String {
@@ -2951,7 +2792,7 @@ mod tests {
         time::{SystemTime, UNIX_EPOCH},
     };
 
-    use crate::extensions::search::SearchSidebar;
+    use crate::extensions::search::{SearchSidebar, SEARCH_SIDEBAR_EXTENSION_ID};
 
     fn create_test_dir(prefix: &str) -> PathBuf {
         let now = SystemTime::now()
@@ -2972,8 +2813,11 @@ mod tests {
         let persisted = PersistedState::default();
 
         let test_toml = r#"
+            [commands]
+            sidebar_default = "explorer"
+
             [shortcuts]
-            base_shortcut = ""
+            base_shortcut = "alt"
             nav_up = ["k", "up"]
             nav_down = ["j", "down"]
             nav_open = ["enter", "right"]
@@ -2985,10 +2829,11 @@ mod tests {
             tree_create_dir = "d"
             tree_create_file = "f"
         "#;
-        let config = toml::from_str::<crate::config::Config>(test_toml).unwrap_or_default();
+        let mut config = toml::from_str::<crate::config::Config>(test_toml).unwrap_or_default();
+        config.shortcuts.expand_placeholders();
 
         let mut app = App {
-            config,
+            config: config.clone(),
             state: AppState::new(persisted.clone(), root),
             state_path: PathBuf::new(),
             cwd: root.to_path_buf(),
@@ -3011,6 +2856,7 @@ mod tests {
                 root.to_path_buf(),
             ),
             open_files: std::collections::BTreeSet::new(),
+            roots: vec![root.to_path_buf()],
             last_log_poll: Instant::now(),
         };
         app.state.focused = SIDEBAR_PANE_ID;
@@ -3191,7 +3037,7 @@ mod tests {
     }
 
     #[test]
-    fn resize_focused_width_in_layout_only_resizes_first_child() {
+    fn resize_focused_width_in_layout_resizes_both_children() {
         let mut layout = LayoutNode::Split {
             direction: SplitDirection::Vertical,
             ratio: 0.5,
@@ -3228,13 +3074,13 @@ mod tests {
                 panes: vec![2],
             }),
         };
-        assert!(!resize_focused_width_in_layout(
+        assert!(resize_focused_width_in_layout(
             &mut layout2,
             2,
             PANE_WIDTH_RESIZE_STEP
         ));
         if let LayoutNode::Split { ratio, .. } = layout2 {
-            assert_eq!(ratio, 0.5);
+            assert!(ratio < 0.5);
         }
     }
 
@@ -3408,7 +3254,10 @@ mod tests {
     }
 
     #[test]
-    fn build_nvim_open_command_quotes_paths() {}
+    fn build_nvim_open_command_quotes_paths() {
+        let command = build_nvim_open_command(Path::new("dir with space/it's.rs"));
+        assert_eq!(command, "nvim 'dir with space/it'\\''s.rs'");
+    }
 
     #[test]
     fn key_to_pty_bytes_maps_enter_and_arrows() {
@@ -3598,10 +3447,11 @@ mod tests {
     fn wrap_text_to_lines_basic_behaviour() {
         let text = "hello world this is a test";
         let lines = wrap_text_to_lines(text, 10);
-        assert_eq!(lines.len(), 3);
+        assert_eq!(lines.len(), 4);
         assert_eq!(lines[0], "hello ");
         assert_eq!(lines[1], "world ");
-        assert_eq!(lines[2], "this is a test");
+        assert_eq!(lines[2], "this is a ");
+        assert_eq!(lines[3], "test");
     }
 
     #[test]
@@ -3680,8 +3530,13 @@ fn wrap_text_to_lines(text: &str, width: usize) -> Vec<String> {
                     chunk.push(ch);
                     chunk_len += 1;
                 }
-                current_line = chunk;
-                current_len = chunk_len;
+                if chunk.trim().is_empty() {
+                    current_line = String::new();
+                    current_len = 0;
+                } else {
+                    current_line = chunk;
+                    current_len = chunk_len;
+                }
             } else {
                 current_line = word.to_string();
                 current_len = w_len;

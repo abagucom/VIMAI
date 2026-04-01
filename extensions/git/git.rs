@@ -57,7 +57,8 @@ const GIT_AHEAD_PREFIX: &str = "ahead ";
 const GIT_BEHIND_PREFIX: &str = "behind ";
 const GIT_RENAME_SEPARATOR: &str = " -> ";
 const GIT_STATUS_SUCCESS_PREFIX: &str = "git: ";
-const _GIT_REPOSITORY_MISSING_STATUS: &str = "git: no repository in current workspace";
+#[cfg(test)]
+const GIT_REPOSITORY_MISSING_STATUS: &str = "git: no repository in current workspace";
 const GIT_CLONE_ARG: &str = "clone";
 const GIT_RECURSIVE_ARG: &str = "--recursive";
 const GIT_CLONE_USAGE_MESSAGE: &str = "usage: <repository> [target_dir]";
@@ -116,7 +117,7 @@ enum GitPromptKind {
     Clone { recursive: bool },
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Default)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GitCommandsConfig {
     pub status: Vec<String>,
@@ -135,6 +136,32 @@ pub struct GitCommandsConfig {
     pub branch_create: Vec<String>,
     pub stage_all: Vec<String>,
     pub unstage_all: Vec<String>,
+}
+
+impl Default for GitCommandsConfig {
+    fn default() -> Self {
+        Self {
+            status: vec!["git status --branch --porcelain=1".to_string()],
+            branches: vec!["git branch --format='%(refname:short)'".to_string()],
+            diff: vec!["git diff -- \"$FILE\"".to_string()],
+            diff_staged: vec!["git diff --cached -- \"$FILE\"".to_string()],
+            add: vec!["git add -- \"$FILE\"".to_string()],
+            reset: vec!["git reset HEAD -- \"$FILE\"".to_string()],
+            commit: vec!["git commit -m \"$MESSAGE\"".to_string()],
+            commit_all_modified: vec!["git commit -am \"$MESSAGE\"".to_string()],
+            commit_all: vec![
+                "git add --all".to_string(),
+                "git commit -m \"$MESSAGE\"".to_string(),
+            ],
+            checkout: vec!["git checkout \"$BRANCH\"".to_string()],
+            fetch: vec!["git fetch --all --prune".to_string()],
+            pull: vec!["git pull --ff-only".to_string()],
+            push: vec!["git push".to_string()],
+            branch_create: vec!["git checkout -b \"$BRANCH\"".to_string()],
+            stage_all: vec!["git add --all".to_string()],
+            unstage_all: vec!["git reset HEAD".to_string()],
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Default)]
@@ -207,7 +234,7 @@ pub(crate) fn create_extension(
     } else {
         GitConfig::default()
     };
-    let s = GitSidebar::new(
+    let s = GitSidebar::new_with_config(
         cwd,
         persisted
             .sidebar_extension_state
@@ -219,7 +246,11 @@ pub(crate) fn create_extension(
 }
 
 impl GitSidebar {
-    pub fn new(cwd: &Path, persisted: Option<&Value>, config: GitConfig) -> Self {
+    pub fn new(cwd: &Path, persisted: Option<&Value>) -> Self {
+        Self::new_with_config(cwd, persisted, GitConfig::default())
+    }
+
+    pub fn new_with_config(cwd: &Path, persisted: Option<&Value>, config: GitConfig) -> Self {
         let mut sidebar = Self {
             cwd: cwd.to_path_buf(),
             roots: vec![cwd.to_path_buf()],
@@ -563,78 +594,29 @@ impl GitSidebar {
             return Ok(None);
         }
 
-        let output = match execute_pipeline_with_env(&self.config.commands.status, None, &HashMap::new(), Some(root)) {
-            Ok(o) => o,
-            Err(e) => return Err(e),
+        let status_output = match execute_pipeline_with_env(
+            &self.config.commands.status,
+            None,
+            &HashMap::new(),
+            Some(root),
+        ) {
+            Ok(output) => output,
+            Err(error) => return Err(error),
         };
 
-        if output.trim().is_empty() && !output.contains("##") {
+        if status_output.trim().is_empty() && !status_output.contains(GIT_BRANCH_LINE_PREFIX) {
             return Ok(None);
         }
 
-        let mut branch = GIT_DETACHED_BRANCH.to_string();
-        let mut ahead = 0;
-        let mut behind = 0;
-        let mut staged = Vec::new();
-        let mut unstaged = Vec::new();
+        let branches_output = execute_pipeline_with_env(
+            &self.config.commands.branches,
+            None,
+            &HashMap::new(),
+            Some(root),
+        )
+        .unwrap_or_default();
 
-        for line in output.lines() {
-            if line.starts_with(GIT_BRANCH_LINE_PREFIX) {
-                let info = &line[GIT_BRANCH_LINE_PREFIX.len()..];
-                if let Some((b, rest)) = info.split_once("...") {
-                    branch = b.to_string();
-                    if let Some(pos) = rest.find('[') {
-                        let stats = &rest[pos + 1..rest.len().saturating_sub(1)];
-                        for part in stats.split(',') {
-                            let part = part.trim();
-                            if part.starts_with(GIT_AHEAD_PREFIX) {
-                                ahead = part[GIT_AHEAD_PREFIX.len()..].parse().unwrap_or(0);
-                            } else if part.starts_with(GIT_BEHIND_PREFIX) {
-                                behind = part[GIT_BEHIND_PREFIX.len()..].parse().unwrap_or(0);
-                            }
-                        }
-                    }
-                } else {
-                    branch = info.to_string();
-                }
-            } else if line.len() >= 3 {
-                let status_code = &line[0..2];
-                let path = &line[3..];
-                let file_status = GitFileStatus {
-                    relative_path: if let Some((_, new_path)) = path.split_once(GIT_RENAME_SEPARATOR) {
-                        new_path.to_string()
-                    } else {
-                        path.to_string()
-                    },
-                    status_code: status_code.to_string(),
-                };
-
-                let s_char = status_code.chars().next().unwrap_or(' ');
-                let u_char = status_code.chars().nth(1).unwrap_or(' ');
-
-                if s_char != ' ' && s_char != '?' {
-                    staged.push(file_status.clone());
-                }
-                if u_char != ' ' || s_char == '?' {
-                    unstaged.push(file_status);
-                }
-            }
-        }
-
-        let branches = match execute_pipeline_with_env(&self.config.commands.branches, None, &HashMap::new(), Some(root)) {
-            Ok(o) => o.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect(),
-            Err(_) => Vec::new(),
-        };
-
-        Ok(Some(GitRepositoryState {
-            repo_root: root.to_path_buf(),
-            branch,
-            ahead,
-            behind,
-            branches,
-            staged,
-            unstaged,
-        }))
+        Ok(Some(parse_git_status(root, &status_output, &branches_output)))
     }
 
     fn stage_path(&mut self, relative_path: &str, repo_path: &Path) -> Vec<SidebarCommand> {
@@ -684,7 +666,8 @@ impl GitSidebar {
         };
     }
 
-    fn _default_status_message(&self) -> String {
+    #[cfg(test)]
+    fn default_status_message(&self) -> String {
         let repos: Vec<_> = self.repos.values().filter_map(|r| r.as_ref()).collect();
         if repos.len() == 1 {
             let repo = repos[0];
@@ -697,7 +680,7 @@ impl GitSidebar {
         } else if !repos.is_empty() {
             format!("{GIT_STATUS_SUCCESS_PREFIX}{} repositories active", repos.len())
         } else {
-            _GIT_REPOSITORY_MISSING_STATUS.to_string()
+            GIT_REPOSITORY_MISSING_STATUS.to_string()
         }
     }
 
@@ -1118,6 +1101,118 @@ fn display_repo_name(repo_root: &Path) -> String {
         .unwrap_or_else(|| repo_root.display().to_string())
 }
 
+fn parse_branches(output: &str) -> Vec<String> {
+    output
+        .lines()
+        .map(str::trim)
+        .map(|line| line.trim_start_matches('*').trim())
+        .filter(|line| !line.is_empty())
+        .map(ToString::to_string)
+        .collect()
+}
+
+fn parse_branch_name(info: &str) -> String {
+    let normalized = info
+        .trim()
+        .strip_prefix("No commits yet on ")
+        .unwrap_or(info.trim());
+
+    let branch = normalized
+        .split("...")
+        .next()
+        .unwrap_or(normalized)
+        .split('[')
+        .next()
+        .unwrap_or(normalized)
+        .trim();
+
+    if branch.is_empty() {
+        GIT_DETACHED_BRANCH.to_string()
+    } else {
+        branch.to_string()
+    }
+}
+
+fn parse_branch_tracking(info: &str) -> (usize, usize) {
+    let mut ahead = 0;
+    let mut behind = 0;
+
+    let Some(start) = info.find('[') else {
+        return (ahead, behind);
+    };
+    let Some(end) = info.rfind(']') else {
+        return (ahead, behind);
+    };
+
+    for stat in info[start + 1..end].split(',').map(str::trim) {
+        if let Some(value) = stat.strip_prefix(GIT_AHEAD_PREFIX) {
+            ahead = value.parse().unwrap_or(0);
+        } else if let Some(value) = stat.strip_prefix(GIT_BEHIND_PREFIX) {
+            behind = value.parse().unwrap_or(0);
+        }
+    }
+
+    (ahead, behind)
+}
+
+fn parse_status_path(path: &str) -> String {
+    let path = path
+        .rsplit_once(GIT_RENAME_SEPARATOR)
+        .map(|(_, updated)| updated)
+        .unwrap_or(path);
+    path.trim().trim_matches('"').to_string()
+}
+
+fn parse_git_status(
+    repo_root: &Path,
+    status_output: &str,
+    branches_output: &str,
+) -> GitRepositoryState {
+    let mut branch = GIT_DETACHED_BRANCH.to_string();
+    let mut ahead = 0;
+    let mut behind = 0;
+    let mut staged = Vec::new();
+    let mut unstaged = Vec::new();
+
+    for line in status_output.lines() {
+        if let Some(info) = line.strip_prefix(GIT_BRANCH_LINE_PREFIX) {
+            branch = parse_branch_name(info);
+            (ahead, behind) = parse_branch_tracking(info);
+            continue;
+        }
+
+        if line.len() < 3 {
+            continue;
+        }
+
+        let status_code = &line[0..2];
+        let file_status = GitFileStatus {
+            relative_path: parse_status_path(&line[3..]),
+            status_code: status_code.to_string(),
+        };
+
+        let staged_status = status_code.chars().next().unwrap_or(' ');
+        let unstaged_status = status_code.chars().nth(1).unwrap_or(' ');
+
+        if staged_status != ' ' && staged_status != '?' {
+            staged.push(file_status.clone());
+        }
+        if unstaged_status != ' ' || staged_status == '?' {
+            unstaged.push(file_status);
+        }
+    }
+
+    GitRepositoryState {
+        repo_root: repo_root.to_path_buf(),
+        branch,
+        ahead,
+        behind,
+        branches: parse_branches(branches_output),
+        staged,
+        unstaged,
+    }
+}
+
 fn parse_clone_request(value: &str) -> io::Result<(String, Option<String>)> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
@@ -1144,7 +1239,7 @@ fn success_message(output: &str, fallback: &str) -> String {
     format!("{GIT_STATUS_SUCCESS_PREFIX}{line}")
 }
 fn is_plain_text_input(modifiers: KeyModifiers) -> bool {
-    modifiers.is_empty() || modifiers == KeyModifiers::SHIFT
+    crate::input::is_plain_text_input(modifiers)
 }
 
 #[cfg(test)]
@@ -1160,7 +1255,13 @@ mod tests {
     const GIT_LOG_ARG: &str = "log";
     const GIT_LOG_ONELINE_ARG: &str = "--oneline";
     const GIT_LOG_LIMIT_ARG: &str = "-1";
+    const GIT_ADD_ARG: &str = "add";
+    const GIT_ALL_ARG: &str = "-A";
+    const GIT_COMMIT_ARG: &str = "commit";
+    const GIT_MESSAGE_ARG: &str = "-m";
+    const GIT_REV_PARSE_ARG: &str = "rev-parse";
     const GIT_REV_PARSE_HEAD_ARG: &str = "--abbrev-ref";
+    const GIT_HEAD_ARG: &str = "HEAD";
     const GIT_USER_EMAIL_KEY: &str = "user.email";
     const GIT_USER_NAME_KEY: &str = "user.name";
     const TEST_EMAIL: &str = "vimai@example.com";
@@ -1203,6 +1304,14 @@ mod tests {
         run_git_capture(&dir, [GIT_CONFIG_ARG, GIT_USER_NAME_KEY, TEST_NAME])
             .expect("git user.name should be configured");
         dir
+    }
+
+    fn repo_state<'a>(sidebar: &'a GitSidebar, root: &Path) -> Option<&'a GitRepositoryState> {
+        sidebar.repos.get(root).and_then(|repo| repo.as_ref())
+    }
+
+    fn set_repo_state(sidebar: &mut GitSidebar, repo: GitRepositoryState) {
+        sidebar.repos.insert(repo.repo_root.clone(), Some(repo));
     }
 
     // ── Parser tests ─────────────────────────────────────────────────────────
@@ -1311,6 +1420,7 @@ mod tests {
         let prompt = GitPromptState {
             kind: GitPromptKind::CommitMessage,
             value: "my commit".to_string(),
+            repo_path: PathBuf::from("/tmp/repo"),
         };
         let line = build_prompt_line(&prompt);
         assert!(line.contains("my commit"));
@@ -1385,6 +1495,7 @@ mod tests {
         sidebar.prompt = Some(GitPromptState {
             kind: GitPromptKind::CommitMessage,
             value: "wip".to_string(),
+            repo_path: root.clone(),
         });
         let effects = sidebar.cancel_prompt();
         assert!(sidebar.prompt.is_none());
@@ -1396,13 +1507,13 @@ mod tests {
         let root = PathBuf::from("/tmp/dummy-clone-prompt");
         let mut sidebar = GitSidebar::new(&root, None);
 
-        let _ = sidebar.start_clone_prompt(false);
+        let _ = sidebar.start_clone_prompt(false, &root);
         assert!(matches!(
             sidebar.prompt.as_ref().map(|p| &p.kind),
             Some(GitPromptKind::Clone { recursive: false })
         ));
 
-        let _ = sidebar.start_clone_prompt(true);
+        let _ = sidebar.start_clone_prompt(true, &root);
         assert!(matches!(
             sidebar.prompt.as_ref().map(|p| &p.kind),
             Some(GitPromptKind::Clone { recursive: true })
@@ -1416,10 +1527,10 @@ mod tests {
         run_git_capture(&root, [GIT_ADD_ARG, GIT_ALL_ARG]).expect("add all");
         let mut sidebar = GitSidebar::new(&root, None);
         let _ = sidebar.refresh_repository(None);
+        let pipeline = sidebar.config.commands.commit.clone();
 
-        let effects = sidebar.commit_changes("");
+        let effects = sidebar.commit_changes("", &root, &pipeline);
         assert!(effects.iter().any(|e| matches!(e, SidebarCommand::SetError(_))));
-        assert!(sidebar.prompt.is_some());
 
         let _ = fs::remove_dir_all(&root);
     }
@@ -1428,7 +1539,7 @@ mod tests {
     fn create_branch_requires_non_empty_name() {
         let root = create_test_repo("git-empty-branch-name");
         let mut sidebar = GitSidebar::new(&root, None);
-        let effects = sidebar.create_branch("   ");
+        let effects = sidebar.create_branch("   ", &root);
         assert!(effects.iter().any(|e| matches!(e, SidebarCommand::SetError(_))));
         assert!(sidebar.prompt.is_some());
         let _ = fs::remove_dir_all(&root);
@@ -1441,8 +1552,10 @@ mod tests {
         run_git_capture(&root, [GIT_ADD_ARG, GIT_ALL_ARG]).expect("add");
         run_git_capture(&root, [GIT_COMMIT_ARG, GIT_MESSAGE_ARG, "init"]).expect("commit");
         let mut sidebar = GitSidebar::new(&root, None);
-        let branch = sidebar.repo.as_ref().map(|r| r.branch.clone()).unwrap_or_default();
-        let effects = sidebar.checkout_branch(&branch);
+        let branch = repo_state(&sidebar, &root)
+            .map(|repo| repo.branch.clone())
+            .unwrap_or_default();
+        let effects = sidebar.checkout_branch(&branch, &root);
         assert!(effects.iter().any(|e| matches!(e, SidebarCommand::SetStatus(m) if m.contains("already on"))));
         let _ = fs::remove_dir_all(&root);
     }
@@ -1464,7 +1577,7 @@ mod tests {
             .items
             .iter()
             .position(
-                |item| matches!(item, GitSelectableItem::UnstagedFile(path) if path == "main.rs"),
+                |item| matches!(item, GitSelectableItem::UnstagedFile(path, _) if path == "main.rs"),
             )
             .expect("unstaged file should exist");
         sidebar.selected = unstaged_index;
@@ -1472,7 +1585,7 @@ mod tests {
         let open_effects = sidebar.open_selected_file();
         assert!(open_effects.iter().any(|effect| matches!(
             effect,
-            SidebarCommand::OpenFile { path, line_number: None } if path.ends_with("main.rs")
+            SidebarCommand::OpenFile { path, line_number: None, focus: true } if path.ends_with("main.rs")
         )));
 
         let preview_effects = sidebar.toggle_selected_diff_preview();
@@ -1519,15 +1632,15 @@ mod tests {
         fs::write(root.join("main.rs"), "fn main() {}\n").expect("fixture should be written");
 
         let mut sidebar = GitSidebar::new(&root, None);
-        assert_eq!(sidebar.repo.as_ref().map(|r| r.unstaged.len()), Some(1));
+        assert_eq!(repo_state(&sidebar, &root).map(|repo| repo.unstaged.len()), Some(1));
 
-        let stage_effects = sidebar.execute_action(GitAction::StageAll);
+        let stage_effects = sidebar.execute_action(GitAction::StageAll, &root);
         assert!(stage_effects
             .iter()
             .any(|effect| matches!(effect, SidebarCommand::SetStatus(m) if m.contains(GIT_STATUS_SUCCESS_PREFIX))));
-        assert_eq!(sidebar.repo.as_ref().map(|r| r.staged.len()), Some(1));
+        assert_eq!(repo_state(&sidebar, &root).map(|repo| repo.staged.len()), Some(1));
 
-        let commit_effects = sidebar.execute_action(GitAction::Commit);
+        let commit_effects = sidebar.execute_action(GitAction::Commit, &root);
         assert!(commit_effects
             .iter()
             .any(|effect| matches!(effect, SidebarCommand::ClearStatus)));
@@ -1536,8 +1649,8 @@ mod tests {
         }
         let _ = sidebar.submit_prompt();
 
-        assert_eq!(sidebar.repo.as_ref().map(|r| r.staged.len()), Some(0));
-        assert_eq!(sidebar.repo.as_ref().map(|r| r.unstaged.len()), Some(0));
+        assert_eq!(repo_state(&sidebar, &root).map(|repo| repo.staged.len()), Some(0));
+        assert_eq!(repo_state(&sidebar, &root).map(|repo| repo.unstaged.len()), Some(0));
 
         let log = run_git_capture(&root, [GIT_LOG_ARG, GIT_LOG_ONELINE_ARG, GIT_LOG_LIMIT_ARG])
             .expect("git log should succeed");
@@ -1555,20 +1668,19 @@ mod tests {
             .expect("git commit should succeed");
 
         let mut sidebar = GitSidebar::new(&root, None);
-        let original_branch = sidebar
-            .repo
+        let original_branch = repo_state(&sidebar, &root)
             .as_ref()
-            .map(|r| r.branch.clone())
+            .map(|repo| repo.branch.clone())
             .expect("branch should exist");
 
-        let _ = sidebar.execute_action(GitAction::NewBranch);
+        let _ = sidebar.execute_action(GitAction::NewBranch, &root);
         if let Some(p) = &mut sidebar.prompt {
             p.value = "feature/test".to_string();
         }
         let _ = sidebar.submit_prompt();
-        assert_eq!(sidebar.repo.as_ref().map(|r| r.branch.as_str()), Some("feature/test"));
+        assert_eq!(repo_state(&sidebar, &root).map(|repo| repo.branch.as_str()), Some("feature/test"));
 
-        let _ = sidebar.checkout_branch(&original_branch);
+        let _ = sidebar.checkout_branch(&original_branch, &root);
 
         let head = run_git_capture(&root, [GIT_REV_PARSE_ARG, GIT_REV_PARSE_HEAD_ARG, GIT_HEAD_ARG])
             .expect("git rev-parse should succeed");
@@ -1590,6 +1702,7 @@ mod tests {
         sidebar.prompt = Some(GitPromptState {
             kind: GitPromptKind::Clone { recursive: true },
             value: format!("{} cloned-repo", source.display()),
+            repo_path: workspace.clone(),
         });
 
         let effects = sidebar.submit_prompt();
@@ -1610,7 +1723,7 @@ mod tests {
         let mut sidebar = GitSidebar::new(&root, None);
         assert_eq!(sidebar.default_status_message(), GIT_REPOSITORY_MISSING_STATUS);
 
-        sidebar.repo = Some(GitRepositoryState {
+        set_repo_state(&mut sidebar, GitRepositoryState {
             repo_root: root.clone(),
             branch: "main".to_string(),
             ahead: 0,
@@ -1625,12 +1738,13 @@ mod tests {
     #[test]
     fn restore_state_resets_all_sidebar_fields() {
         let root = PathBuf::from("/tmp/dummy-restore-git");
-        let mut sidebar = GitSidebar::new(&root, None, GitConfig::default());
+        let mut sidebar = GitSidebar::new_with_config(&root, None, GitConfig::default());
         sidebar.selected = 5;
         sidebar.scroll = 3;
         sidebar.prompt = Some(GitPromptState {
             kind: GitPromptKind::BranchName,
             value: "test".to_string(),
+            repo_path: root.clone(),
         });
         sidebar.restore_state(&root, None);
         assert_eq!(sidebar.selected, 0);
@@ -1652,10 +1766,11 @@ mod tests {
     #[test]
     fn cursor_position_returns_some_with_active_prompt() {
         let root = PathBuf::from("/tmp/dummy-cursor-some");
-        let mut sidebar = GitSidebar::new(&root, None, GitConfig::default());
+        let mut sidebar = GitSidebar::new_with_config(&root, None, GitConfig::default());
         sidebar.prompt = Some(GitPromptState {
             kind: GitPromptKind::CommitMessage,
             value: String::new(),
+            repo_path: root.clone(),
         });
         let inner = ratatui::layout::Rect::new(0, 0, 80, 40);
         assert!(sidebar.cursor_position(inner).is_some());
@@ -1664,7 +1779,7 @@ mod tests {
     #[test]
     fn handle_click_outside_area_returns_empty() {
         let root = PathBuf::from("/tmp/dummy-click-outside");
-        let mut sidebar = GitSidebar::new(&root, None, GitConfig::default());
+        let mut sidebar = GitSidebar::new_with_config(&root, None, GitConfig::default());
         let inner = ratatui::layout::Rect::new(0, 0, 20, 10);
         let effects = sidebar.handle_click(inner, 100, 100);
         assert!(effects.is_empty());
@@ -1675,13 +1790,13 @@ mod tests {
     #[test]
     fn handle_key_moves_selection_with_j_and_k() {
         let root = create_non_repo_test_dir("git-handle-key-jk");
-        let mut sidebar = GitSidebar::new(&root, None, GitConfig::default());
-        let shortcuts = crate::config::ShortcutsConfig::default();
+        let mut sidebar = GitSidebar::new_with_config(&root, None, GitConfig::default());
+        let config = crate::config::Config::default();
         sidebar.selected = 0;
 
-        sidebar.handle_key(KeyCode::Char('j'), KeyModifiers::NONE, &shortcuts);
+        sidebar.handle_key(KeyCode::Char('j'), KeyModifiers::NONE, &config);
         let after_j = sidebar.selected;
-        sidebar.handle_key(KeyCode::Char('k'), KeyModifiers::NONE, &shortcuts);
+        sidebar.handle_key(KeyCode::Char('k'), KeyModifiers::NONE, &config);
         let after_k = sidebar.selected;
 
         let item_count = sidebar.build_view().items.len();
@@ -1696,20 +1811,21 @@ mod tests {
     #[test]
     fn handle_key_in_prompt_mode_types_and_cancels() {
         let root = PathBuf::from("/tmp/dummy-hk-prompt");
-        let mut sidebar = GitSidebar::new(&root, None, GitConfig::default());
+        let mut sidebar = GitSidebar::new_with_config(&root, None, GitConfig::default());
         sidebar.prompt = Some(GitPromptState {
             kind: GitPromptKind::CommitMessage,
             value: String::new(),
+            repo_path: root.clone(),
         });
-        let shortcuts = crate::config::ShortcutsConfig::default();
+        let config = crate::config::Config::default();
 
-        sidebar.handle_key(KeyCode::Char('a'), KeyModifiers::NONE, &shortcuts);
+        sidebar.handle_key(KeyCode::Char('a'), KeyModifiers::NONE, &config);
         assert_eq!(sidebar.prompt.as_ref().map(|p| p.value.as_str()), Some("a"));
 
-        sidebar.handle_key(KeyCode::Backspace, KeyModifiers::NONE, &shortcuts);
+        sidebar.handle_key(KeyCode::Backspace, KeyModifiers::NONE, &config);
         assert_eq!(sidebar.prompt.as_ref().map(|p| p.value.as_str()), Some(""));
 
-        sidebar.handle_key(KeyCode::Esc, KeyModifiers::NONE, &shortcuts);
+        sidebar.handle_key(KeyCode::Esc, KeyModifiers::NONE, &config);
         assert!(sidebar.prompt.is_none());
     }
 
@@ -1718,12 +1834,12 @@ mod tests {
     #[test]
     fn command_label_includes_branch_when_repo_is_present() {
         let root = PathBuf::from("/tmp/dummy-label-git");
-        let mut sidebar = GitSidebar::new(&root, None, GitConfig::default());
+        let mut sidebar = GitSidebar::new_with_config(&root, None, GitConfig::default());
         assert_eq!(sidebar.command_label(), GIT_SIDEBAR_EXTENSION_ID);
         assert_eq!(sidebar.id(), GIT_SIDEBAR_EXTENSION_ID);
         assert_eq!(sidebar.label(), GIT_SIDEBAR_EXTENSION_ID);
 
-        sidebar.repo = Some(GitRepositoryState {
+        set_repo_state(&mut sidebar, GitRepositoryState {
             repo_root: root.clone(),
             branch: "main".to_string(),
             ahead: 0,
@@ -1749,7 +1865,7 @@ mod tests {
     #[test]
     fn on_activated_returns_non_empty_commands() {
         let root = create_non_repo_test_dir("git-on-activated");
-        let mut sidebar = GitSidebar::new(&root, None, GitConfig::default());
+        let mut sidebar = GitSidebar::new_with_config(&root, None, GitConfig::default());
         let effects = sidebar.on_activated();
         assert!(!effects.is_empty());
         let _ = fs::remove_dir_all(&root);

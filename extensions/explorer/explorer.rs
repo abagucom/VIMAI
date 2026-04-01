@@ -3,7 +3,6 @@ use std::{
     collections::BTreeSet,
     io,
     path::{Path, PathBuf},
-    process::Command,
 };
 #[cfg(unix)]
 pub use std::os::unix::fs::PermissionsExt;
@@ -11,7 +10,10 @@ use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::{layout::Rect, prelude::Position, text::Line};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use super::{contains_point, cursor_position_in_area, SidebarCommand, SidebarExtension};
+use super::{
+    contains_point, cursor_position_in_area, execute_pipeline_with_env as run_pipeline_with_env,
+    SidebarCommand, SidebarExtension,
+};
 use crate::config::ShortcutBindings;
 pub const EXPLORER_SIDEBAR_EXTENSION_ID: &str = "explorer";
 pub const SIDEBAR_NAV_ORDER: usize = 0;
@@ -50,7 +52,7 @@ pub struct ExplorerConfig {
     pub commands: ExplorerCommandsConfig,
     pub shortcuts: ExplorerShortcutsConfig,
 }
-#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(default)]
 pub struct ExplorerCommandsConfig {
     #[serde(default = "default_walk")]
@@ -69,7 +71,7 @@ fn default_create_dir() -> Vec<String> { vec!["mkdir -p".to_string()] }
 fn default_create_file() -> Vec<String> { vec!["touch".to_string()] }
 fn default_realpath() -> Vec<String> { vec!["realpath".to_string()] }
 fn default_item_type() -> Vec<String> { vec!["test -d \"$ITEM\" && echo dir || echo file".to_string()] }
-#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(default)]
 pub struct ExplorerShortcutsConfig {
     pub tree_up: ShortcutBindings,
@@ -80,6 +82,33 @@ pub struct ExplorerShortcutsConfig {
     pub tree_create_dir_prefix: ShortcutBindings,
     pub tree_create_dir: ShortcutBindings,
     pub tree_create_file: ShortcutBindings,
+}
+
+impl Default for ExplorerCommandsConfig {
+    fn default() -> Self {
+        Self {
+            walk: default_walk(),
+            create_dir: default_create_dir(),
+            create_file: default_create_file(),
+            realpath: default_realpath(),
+            item_type: default_item_type(),
+        }
+    }
+}
+
+impl Default for ExplorerShortcutsConfig {
+    fn default() -> Self {
+        Self {
+            tree_up: ShortcutBindings::new(&["k", "up"]),
+            tree_down: ShortcutBindings::new(&["j", "down"]),
+            tree_open: ShortcutBindings::new(&["enter"]),
+            tree_toggle: ShortcutBindings::new(&[" "]),
+            tree_parent: ShortcutBindings::new(&["esc", "left", "backspace"]),
+            tree_create_dir_prefix: ShortcutBindings::new(&["n"]),
+            tree_create_dir: ShortcutBindings::new(&["d"]),
+            tree_create_file: ShortcutBindings::new(&["f"]),
+        }
+    }
 }
 impl ExplorerConfig {
     pub fn expand_placeholders(&mut self, base: &str) {
@@ -886,39 +915,7 @@ fn execute_pipeline(pipeline: &[String], initial_arg: Option<String>) -> Result<
     execute_pipeline_with_env(pipeline, initial_arg, &std::collections::HashMap::new())
 }
 fn execute_pipeline_with_env(pipeline: &[String], initial_arg: Option<String>, envs: &std::collections::HashMap<String, String>) -> Result<String, String> {
-    if pipeline.is_empty() { return Err("Empty pipeline".to_string()); }
-    let mut last_stdout: Option<Vec<u8>> = None;
-    for (i, cmd_str) in pipeline.iter().enumerate() {
-        let mut cmd_to_run = cmd_str.clone();
-        // Simple variable replacement
-        for (k, v) in envs {
-            cmd_to_run = cmd_to_run.replace(&format!("${}", k), v);
-        }
-        let parts = shell_words::split(&cmd_to_run).map_err(|e| e.to_string())?;
-        let mut cmd = Command::new(&parts[0]);
-        cmd.args(&parts[1..]);
-        if i == 0 {
-            if let Some(arg) = &initial_arg {
-                cmd.arg(arg);
-            }
-        }
-        if let Some(input) = last_stdout {
-            cmd.stdin(std::process::Stdio::piped());
-            cmd.stdout(std::process::Stdio::piped());
-            let mut child = cmd.spawn().map_err(|e| e.to_string())?;
-            use std::io::Write;
-            if let Some(mut stdin) = child.stdin.take() {
-                stdin.write_all(&input).map_err(|e| e.to_string())?;
-            }
-            let output = child.wait_with_output().map_err(|e| e.to_string())?;
-            last_stdout = Some(output.stdout);
-        } else {
-            cmd.stdout(std::process::Stdio::piped());
-            let output = cmd.output().map_err(|e| e.to_string())?;
-            last_stdout = Some(output.stdout);
-        }
-    }
-    Ok(String::from_utf8_lossy(&last_stdout.unwrap_or_default()).to_string())
+    run_pipeline_with_env(pipeline, initial_arg, envs, None)
 }
 use crate::extensions::{is_plain_text_input, matches_key_combo, matches_shortcut_bindings};
 fn is_valid_new_entry_name(name: &str) -> bool {
@@ -1101,10 +1098,11 @@ mod tests {
     #[test]
     fn explorer_create_entry_works() {
         let dir = create_temp_dir("explorer-create");
-        let res = create_explorer_entry(&dir, ExplorerCreateMode::Directory, "new_dir");
+        let config = ExplorerConfig::default();
+        let res = create_explorer_entry(&dir, ExplorerCreateMode::Directory, "new_dir", &config);
         assert!(res.is_ok());
         assert!(dir.join("new_dir").is_dir());
-        let res2 = create_explorer_entry(&dir, ExplorerCreateMode::File, "new_file");
+        let res2 = create_explorer_entry(&dir, ExplorerCreateMode::File, "new_file", &config);
         assert!(res2.is_ok());
         assert!(dir.join("new_file").is_file());
         let _ = fs::remove_dir_all(&dir);
@@ -1112,14 +1110,24 @@ mod tests {
     #[test]
     fn create_explorer_entry_rejects_slash_in_name() {
         let dir = create_temp_dir("explorer-create-reject");
-        let res = create_explorer_entry(&dir, ExplorerCreateMode::File, "a/b");
+        let res = create_explorer_entry(
+            &dir,
+            ExplorerCreateMode::File,
+            "a/b",
+            &ExplorerConfig::default(),
+        );
         assert!(res.is_err());
         let _ = fs::remove_dir_all(&dir);
     }
     #[test]
     fn create_explorer_entry_rejects_empty_name() {
         let dir = create_temp_dir("explorer-create-empty");
-        let res = create_explorer_entry(&dir, ExplorerCreateMode::File, "");
+        let res = create_explorer_entry(
+            &dir,
+            ExplorerCreateMode::File,
+            "",
+            &ExplorerConfig::default(),
+        );
         assert!(res.is_err());
         let _ = fs::remove_dir_all(&dir);
     }
@@ -1138,7 +1146,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
     #[test]
-    fn open_selected_item_toggles_directory() {
+    fn open_selected_item_enters_directory_root() {
         let dir = create_temp_dir("explorer-open-dir");
         let sub = dir.join("subdir");
         fs::create_dir(&sub).expect("create dir");
@@ -1147,11 +1155,10 @@ mod tests {
         sidebar.expanded.insert(dir.clone());
         // Select subdir: 0: root, 1: subdir
         sidebar.selected = 1;
-        assert!(!sidebar.expanded.contains(&sub));
-        let _ = sidebar.open_selected_item();
+        let effects = sidebar.open_selected_item();
+        assert!(effects.iter().any(|effect| matches!(effect, SidebarCommand::SetWorkspaceRoots(roots) if roots == &vec![sub.clone()])));
+        assert_eq!(sidebar.roots, vec![sub.clone()]);
         assert!(sidebar.expanded.contains(&sub));
-        let _ = sidebar.open_selected_item();
-        assert!(!sidebar.expanded.contains(&sub));
         let _ = fs::remove_dir_all(&dir);
     }
     // ── reveal_path ───────────────────────────────────────────────────────

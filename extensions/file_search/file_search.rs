@@ -14,6 +14,7 @@ use ratatui::{
     Frame,
 };
 use super::{execute_pipeline_with_env, SidebarCommand};
+use crate::{input, ui};
 
 impl crate::extensions::SidebarExtension for FileSearchPopup {
     fn id(&self) -> &'static str {
@@ -106,10 +107,20 @@ pub struct FileSearchConfig {
     pub commands: FileSearchCommandsConfig,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(default)]
 pub struct FileSearchCommandsConfig {
     pub list: Vec<String>,
+}
+
+impl Default for FileSearchCommandsConfig {
+    fn default() -> Self {
+        Self {
+            list: vec![
+                "find . -maxdepth 6 -not -path '*/.*' -ipath \"*$QUERY*\"".to_string(),
+            ],
+        }
+    }
 }
 
 pub struct FileSearchPopup {
@@ -133,19 +144,16 @@ pub fn create_extension(
     } else {
         FileSearchConfig::default()
     };
-    Box::new(FileSearchPopup::new(cwd.to_path_buf(), file_search_config))
+    Box::new(FileSearchPopup::new_with_config(cwd.to_path_buf(), file_search_config))
 }
 
 fn centered_rect(width: u16, height: u16, area: ratatui::prelude::Rect) -> ratatui::prelude::Rect {
-    let popup_width = width.min(area.width.saturating_sub(2));
-    let popup_height = height.min(area.height.saturating_sub(2));
-    let x = area.x + area.width.saturating_sub(popup_width) / 2;
-    let y = area.y + area.height.saturating_sub(popup_height) / 2;
-    ratatui::prelude::Rect::new(x, y, popup_width, popup_height)
+    ui::centered_rect(width, height, area)
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::extensions::SidebarExtension;
     use crossterm::event::{KeyCode, KeyModifiers};
 
     use std::fs;
@@ -233,8 +241,12 @@ mod tests {
         popup.show();
         popup.input = "a".to_string();
         popup.update_results();
-        let lines = SidebarExtension::render_lines(&popup, 80);
-        let combined: String = lines.iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n");
+        let combined = popup
+            .render_lines(80)
+            .into_iter()
+            .map(|line| line.to_string())
+            .collect::<Vec<String>>()
+            .join("\n");
         assert!(combined.contains("Filename:"));
         assert!(combined.contains("a.txt") || combined.contains("a"));
     }
@@ -243,7 +255,7 @@ mod tests {
     fn render_lines_without_results_only_has_header() {
         let cwd = test_cwd();
         let popup = FileSearchPopup::new(cwd);
-        let lines = SidebarExtension::render_lines(&popup, 80);
+        let lines = popup.render_lines(80);
         assert_eq!(lines.len(), 1);
         assert!(lines[0].to_string().contains("Filename:"));
     }
@@ -256,7 +268,7 @@ mod tests {
         let mut popup = FileSearchPopup::new(cwd);
         popup.input = "abc".to_string();
         let inner = Rect::new(0, 0, 80, 40);
-        let pos = SidebarExtension::cursor_position(&popup, inner);
+        let pos = popup.cursor_position(inner);
         assert!(pos.is_some());
     }
 
@@ -266,7 +278,7 @@ mod tests {
         let mut popup = FileSearchPopup::new(cwd);
         popup.input = "a".repeat(1000);
         let inner = Rect::new(0, 0, 5, 1);
-        let pos = SidebarExtension::cursor_position(&popup, inner);
+        let pos = popup.cursor_position(inner);
         // Shouldn't panic, may return None if cursor is out of bounds
         let _ = pos;
     }
@@ -351,7 +363,11 @@ mod tests {
     }
 }
 impl FileSearchPopup {
-    pub fn new(cwd: PathBuf, config: FileSearchConfig) -> Self {
+    pub fn new(cwd: PathBuf) -> Self {
+        Self::new_with_config(cwd, FileSearchConfig::default())
+    }
+
+    pub fn new_with_config(cwd: PathBuf, config: FileSearchConfig) -> Self {
         Self {
             visible: false,
             input: String::new(),
@@ -408,7 +424,7 @@ impl FileSearchPopup {
             crossterm::event::KeyCode::Esc => {
                 self.hide();
             }
-            crossterm::event::KeyCode::Char(c) if modifiers.is_empty() || modifiers == crossterm::event::KeyModifiers::SHIFT => {
+            crossterm::event::KeyCode::Char(c) if input::is_plain_text_input(modifiers) => {
                 self.input.push(c);
                 self.update_results();
                 self.selected = 0;
