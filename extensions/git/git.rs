@@ -423,6 +423,7 @@ impl GitSidebar {
                 path,
                 line_number: None,
                 focus: true,
+                add_to_open_editors: true,
             },
             SidebarCommand::SetStatus(format!("{GIT_OPEN_SUCCESS_PREFIX}{relative_path}")),
         ]
@@ -1585,7 +1586,7 @@ mod tests {
         let open_effects = sidebar.open_selected_file();
         assert!(open_effects.iter().any(|effect| matches!(
             effect,
-            SidebarCommand::OpenFile { path, line_number: None, focus: true } if path.ends_with("main.rs")
+            SidebarCommand::OpenFile { path, line_number: None, focus: true, add_to_open_editors: true } if path.ends_with("main.rs")
         )));
 
         let preview_effects = sidebar.toggle_selected_diff_preview();

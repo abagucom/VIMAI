@@ -1129,8 +1129,9 @@ impl App {
                     path,
                     line_number: _,
                     focus,
+                    add_to_open_editors,
                 } => {
-                    self.sidebar.track_open_file(&path, focus);
+                    self.sidebar.track_open_file(&path, add_to_open_editors);
                     let nvim_cmd = build_nvim_open_command(&path);
                     self.run_command_in_pane(FILE_OPEN_TARGET_PANE_ID, &nvim_cmd, focus);
                 }
@@ -1175,10 +1176,12 @@ impl App {
                     path,
                     line_number,
                     focus,
+                    add_to_open_editors,
                 } => effects.push(crate::extensions::SidebarEffect::OpenFile {
                     path,
                     line_number,
                     focus,
+                    add_to_open_editors,
                 }),
                 crate::extensions::SidebarCommand::RunCommand { pane_id, command } => {
                     effects.push(crate::extensions::SidebarEffect::RunCommand { pane_id, command })
@@ -3276,6 +3279,7 @@ mod tests {
             path: path.clone(),
             line_number: None,
             focus: false,
+            add_to_open_editors: false,
         }]);
 
         assert!(!app.sidebar.has_open_file(&path));
@@ -3293,9 +3297,30 @@ mod tests {
             path: path.clone(),
             line_number: None,
             focus: true,
+            add_to_open_editors: true,
         }]);
 
         assert!(app.sidebar.has_open_file(&path));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn background_sidebar_open_tracks_open_file_without_focusing_target() {
+        let root = create_test_dir("background-sidebar-open");
+        let path = root.join("background.rs");
+        fs::write(&path, "fn main() {}\n").expect("background file should be written");
+
+        let mut app = create_test_app(&root);
+        app.state.focused = SIDEBAR_PANE_ID;
+        app.apply_sidebar_effects(vec![crate::extensions::SidebarEffect::OpenFile {
+            path: path.clone(),
+            line_number: None,
+            focus: false,
+            add_to_open_editors: true,
+        }]);
+
+        assert!(app.sidebar.has_open_file(&path));
+        assert_eq!(app.state.focused, SIDEBAR_PANE_ID);
         let _ = fs::remove_dir_all(&root);
     }
 

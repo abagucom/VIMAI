@@ -238,6 +238,7 @@ impl SearchSidebar {
                 path: result.path.clone(),
                 line_number: Some(result.line_number),
                 focus: true,
+                add_to_open_editors: true,
             },
             SidebarCommand::SetStatus(format!(
                 "opened {}:{}",
@@ -997,6 +998,7 @@ mod tests {
                 path,
                 line_number: Some(12),
                 focus: true,
+                add_to_open_editors: true,
             }) if path.ends_with("main.rs")
         ));
     }

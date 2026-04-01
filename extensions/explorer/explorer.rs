@@ -350,14 +350,7 @@ impl ExplorerSidebar {
         let selected = self.selected.min(entries.len().saturating_sub(1));
         match &entries[selected].kind {
             ExplorerEntryKind::OpenEditor { path, .. } => {
-                vec![
-                    SidebarCommand::OpenFile {
-                        path: path.clone(),
-                        line_number: None,
-                        focus: true,
-                    },
-                    SidebarCommand::ClearStatus,
-                ]
+                self.open_path(path.clone(), true, true)
             }
             ExplorerEntryKind::Directory { item, root_index, .. } => {
                 let root_idx = *root_index;
@@ -371,14 +364,7 @@ impl ExplorerSidebar {
                 ]
             }
             ExplorerEntryKind::File { item, .. } => {
-                vec![
-                    SidebarCommand::OpenFile {
-                        path: item.path.clone(),
-                        line_number: None,
-                        focus: true,
-                    },
-                    SidebarCommand::ClearStatus,
-                ]
+                self.open_path(item.path.clone(), true, true)
             }
             ExplorerEntryKind::AddRoot { root_index } => {
                 let new_root = self.roots[*root_index].clone();
@@ -408,6 +394,38 @@ impl ExplorerSidebar {
             }
             ExplorerEntryKind::Section { .. } => Vec::new(),
         }
+    }
+    fn open_selected_item_without_focus(&mut self) -> Vec<SidebarCommand> {
+        let entries = build_explorer_entries(
+            &self.roots,
+            &self.open_files,
+            MAX_EXPLORER_ITEMS,
+            &self.expanded,
+            &self.config,
+        );
+        if entries.is_empty() {
+            return vec![SidebarCommand::SetStatus(
+                io::Error::from(io::ErrorKind::NotFound).to_string(),
+            )];
+        }
+        let selected = self.selected.min(entries.len().saturating_sub(1));
+        match &entries[selected].kind {
+            ExplorerEntryKind::OpenEditor { path, .. } => self.open_path(path.clone(), false, true),
+            ExplorerEntryKind::Directory { .. } => self.expand_selected_directory(),
+            ExplorerEntryKind::File { item, .. } => self.open_path(item.path.clone(), false, true),
+            _ => Vec::new(),
+        }
+    }
+    fn open_path(&self, path: PathBuf, focus: bool, add_to_open_editors: bool) -> Vec<SidebarCommand> {
+        vec![
+            SidebarCommand::OpenFile {
+                path,
+                line_number: None,
+                focus,
+                add_to_open_editors,
+            },
+            SidebarCommand::ClearStatus,
+        ]
     }
     fn toggle_directory(&mut self) -> Vec<SidebarCommand> {
         let entries = build_explorer_entries(
@@ -447,30 +465,21 @@ impl ExplorerSidebar {
         }
         vec![SidebarCommand::ClearStatus]
     }
-    fn open_or_expand_selected_item(&mut self, code: KeyCode, modifiers: KeyModifiers) -> Vec<SidebarCommand> {
+    fn open_or_expand_selected_item(
+        &mut self,
+        code: KeyCode,
+        modifiers: KeyModifiers,
+        shortcuts: &ExplorerShortcutsConfig,
+    ) -> Vec<SidebarCommand> {
         if matches_key_combo(code, modifiers, "enter") {
             return self.open_selected_item();
         }
-        if !matches_key_combo(code, modifiers, "right") {
+        if !matches_key_combo(code, modifiers, "right")
+            && !matches_shortcut_bindings(code, modifiers, &shortcuts.tree_open)
+        {
             return Vec::new();
         }
-        let entries = build_explorer_entries(
-            &self.roots,
-            &self.open_files,
-            MAX_EXPLORER_ITEMS,
-            &self.expanded,
-            &self.config,
-        );
-        if entries.is_empty() {
-            return vec![SidebarCommand::SetStatus(
-                io::Error::from(io::ErrorKind::NotFound).to_string(),
-            )];
-        }
-        let selected = self.selected.min(entries.len().saturating_sub(1));
-        match &entries[selected].kind {
-            ExplorerEntryKind::Directory { .. } => self.expand_selected_directory(),
-            _ => self.open_selected_item(),
-        }
+        self.open_selected_item_without_focus()
     }
     fn retain_expanded_in_root(&mut self) {
         self.expanded.retain(|path| self.roots.iter().any(|root| path.starts_with(root)));
@@ -547,11 +556,11 @@ impl SidebarExtension for ExplorerSidebar {
                 &shortcuts.tree_up, &shortcuts.tree_down
             ),
             format!(
-                "Explorer: {} parent/cancel | Enter base/open | Right expand directory",
+                "Explorer: {} parent/cancel | Enter base/open+focus | Right expand/open background",
                 &shortcuts.tree_parent
             ),
             format!(
-                "Explorer: {} opens selected item",
+                "Explorer: {} opens selected item in background",
                 &shortcuts.tree_open
             ),
             format!(
@@ -601,7 +610,7 @@ impl SidebarExtension for ExplorerSidebar {
             }
             return self.cancel_create();
         }
-        let open_or_expand_commands = self.open_or_expand_selected_item(code, modifiers);
+        let open_or_expand_commands = self.open_or_expand_selected_item(code, modifiers, &shortcuts);
         if !open_or_expand_commands.is_empty() {
             return open_or_expand_commands;
         }
@@ -618,7 +627,7 @@ impl SidebarExtension for ExplorerSidebar {
             let entries = build_explorer_entries(&self.roots, &self.open_files, MAX_EXPLORER_ITEMS, &self.expanded, &self.config);
             if let Some(entry) = entries.get(self.selected) {
                 if let ExplorerEntryKind::File { item, .. } = &entry.kind {
-                    commands.push(SidebarCommand::OpenFile { path: item.path.clone(), line_number: None, focus: false });
+                    commands.push(SidebarCommand::OpenFile { path: item.path.clone(), line_number: None, focus: false, add_to_open_editors: false });
                 }
             }
             return commands;
@@ -629,16 +638,13 @@ impl SidebarExtension for ExplorerSidebar {
             let entries = build_explorer_entries(&self.roots, &self.open_files, MAX_EXPLORER_ITEMS, &self.expanded, &self.config);
             if let Some(entry) = entries.get(self.selected) {
                 if let ExplorerEntryKind::File { item, .. } = &entry.kind {
-                    commands.push(SidebarCommand::OpenFile { path: item.path.clone(), line_number: None, focus: false });
+                    commands.push(SidebarCommand::OpenFile { path: item.path.clone(), line_number: None, focus: false, add_to_open_editors: false });
                 }
             }
             return commands;
         }
         if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_parent) {
             return self.open_parent_directory();
-        }
-        if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_open) {
-            return self.open_selected_item();
         }
         Vec::new()
     }
@@ -1200,7 +1206,10 @@ mod tests {
         // Select the file: 0: root, 1: test.rs
         sidebar.selected = 1;
         let effects = sidebar.open_selected_item();
-        assert!(effects.iter().any(|e| matches!(e, SidebarCommand::OpenFile { .. })));
+        assert!(effects.iter().any(|effect| matches!(
+            effect,
+            SidebarCommand::OpenFile { path, focus: true, add_to_open_editors: true, .. } if path.ends_with("test.rs")
+        )));
         let _ = fs::remove_dir_all(&dir);
     }
     #[test]
@@ -1372,13 +1381,13 @@ mod tests {
 
         assert!(effects.iter().any(|effect| matches!(
             effect,
-            SidebarCommand::OpenFile { path, focus: false, .. } if path.ends_with("test.rs")
+            SidebarCommand::OpenFile { path, focus: false, add_to_open_editors: false, .. } if path.ends_with("test.rs")
         )));
         let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn handle_key_open_shortcut_opens_with_focus() {
+    fn handle_key_open_shortcut_opens_file_in_background() {
         let dir = create_temp_dir("explorer-hk-open");
         fs::write(dir.join("test.rs"), "").expect("write");
         let mut sidebar = make_sidebar(&dir);
@@ -1390,13 +1399,13 @@ mod tests {
 
         assert!(effects.iter().any(|effect| matches!(
             effect,
-            SidebarCommand::OpenFile { path, focus: true, .. } if path.ends_with("test.rs")
+            SidebarCommand::OpenFile { path, focus: false, add_to_open_editors: true, .. } if path.ends_with("test.rs")
         )));
         let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn handle_key_right_opens_file_with_focus() {
+    fn handle_key_right_opens_file_in_background() {
         let dir = create_temp_dir("explorer-hk-right-file");
         fs::write(dir.join("test.rs"), "").expect("write");
         let mut sidebar = make_sidebar(&dir);
@@ -1408,7 +1417,7 @@ mod tests {
 
         assert!(effects.iter().any(|effect| matches!(
             effect,
-            SidebarCommand::OpenFile { path, focus: true, .. } if path.ends_with("test.rs")
+            SidebarCommand::OpenFile { path, focus: false, add_to_open_editors: true, .. } if path.ends_with("test.rs")
         )));
         let _ = fs::remove_dir_all(&dir);
     }
@@ -1444,6 +1453,24 @@ mod tests {
         let config = crate::config::Config::default();
 
         let effects = sidebar.handle_key(KeyCode::Right, KeyModifiers::NONE, &config);
+
+        assert!(sidebar.expanded.contains(&sub));
+        assert_eq!(sidebar.roots, vec![dir.clone()]);
+        assert!(!effects.iter().any(|effect| matches!(effect, SidebarCommand::SetWorkspaceRoots(_))));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn handle_key_open_shortcut_on_directory_expands_without_setting_root() {
+        let dir = create_temp_dir("explorer-hk-open-dir");
+        let sub = dir.join("subdir");
+        fs::create_dir(&sub).expect("create dir");
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.expanded.remove(&sub);
+        sidebar.selected = 1;
+        let config = crate::config::Config::default();
+
+        let effects = sidebar.handle_key(KeyCode::Char('l'), KeyModifiers::NONE, &config);
 
         assert!(sidebar.expanded.contains(&sub));
         assert_eq!(sidebar.roots, vec![dir.clone()]);

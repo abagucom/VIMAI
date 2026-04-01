@@ -49,6 +49,7 @@ pub enum SidebarEffect {
         path: PathBuf,
         line_number: Option<usize>,
         focus: bool,
+        add_to_open_editors: bool,
     },
     SetStatus(Option<String>),
     SetError(Option<String>),
@@ -68,6 +69,7 @@ pub enum SidebarCommand {
         path: PathBuf,
         line_number: Option<usize>,
         focus: bool,
+        add_to_open_editors: bool,
     },
     RunCommand {
         pane_id: u32,
@@ -364,8 +366,8 @@ impl SidebarHost {
         self.notify_roots_changed(self.workspace_roots.clone());
     }
 
-    pub fn track_open_file(&mut self, path: &Path, focus: bool) {
-        if !focus {
+    pub fn track_open_file(&mut self, path: &Path, add_to_open_editors: bool) {
+        if !add_to_open_editors {
             return;
         }
 
@@ -649,11 +651,13 @@ impl SidebarHost {
                     path,
                     line_number,
                     focus,
+                    add_to_open_editors,
                 } => {
                     effects.push(SidebarEffect::OpenFile {
                         path,
                         line_number,
                         focus,
+                        add_to_open_editors,
                     });
                 }
                 SidebarCommand::SetStatus(message) => {
@@ -698,10 +702,12 @@ fn sidebar_effect_to_command(effect: SidebarEffect) -> SidebarCommand {
             path,
             line_number,
             focus,
+            add_to_open_editors,
         } => SidebarCommand::OpenFile {
             path,
             line_number,
             focus,
+            add_to_open_editors,
         },
         SidebarEffect::SetStatus(message) => match message {
             Some(message) => SidebarCommand::SetStatus(message),

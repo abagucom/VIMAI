@@ -68,6 +68,7 @@ impl crate::extensions::SidebarExtension for FileSearchPopup {
                 path: std::path::PathBuf::from(path), 
                 line_number: None,
                 focus: true,
+                add_to_open_editors: true,
             }];
         }
         vec![]
@@ -83,6 +84,7 @@ impl crate::extensions::SidebarExtension for FileSearchPopup {
                     path: path_buf, 
                     line_number: None,
                     focus: true,
+                    add_to_open_editors: true,
                 }];
             }
         }
