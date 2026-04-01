@@ -377,6 +377,7 @@ impl ExplorerSidebar {
                 
                 vec![SidebarCommand::SetWorkspaceRoots(self.roots.clone()), SidebarCommand::ClearStatus]
             }
+            ExplorerEntryKind::Section { .. } => Vec::new(),
         }
     }
     fn toggle_directory(&mut self) -> Vec<SidebarCommand> {
