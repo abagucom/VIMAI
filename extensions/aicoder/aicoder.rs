@@ -42,10 +42,10 @@ const CODER_FETCH_COMMAND: &str = "/fetch ";
 const CODER_RUN_COMMAND: &str = "/run ";
 const CODER_HELP_COMMAND: &str = "/help";
 const CODER_EMPTY_LINE: &str = "";
-const CODER_EMPTY_TRANSCRIPT: &str = "Send text or use /read, /fetch, /run";
+const CODER_EMPTY_TRANSCRIPT: &str = "Send text or use /read, /fetch, /run. Tool-capable models can also call shell and web tools automatically.";
 const CODER_ATTACHMENT_HEADER: &str = "attachments:";
-const CODER_COMMANDS_HINT: &str = "Commands: /read /fetch /run /help";
-const CODER_HELP_HINT: &str = "Text input sends a request to the AI. Use Up/Down and Enter to navigate and toggle sections.";
+const CODER_COMMANDS_HINT: &str = "Commands: /read /fetch /run /help | Auto tools: shell, web";
+const CODER_HELP_HINT: &str = "Text input sends a request to the AI. Tool-capable models can call shell and web tools automatically. Use Up/Down and Enter to navigate and toggle sections.";
 const CODER_MODEL_SWITCHED_PREFIX: &str = "aicoder: model switched to ";
 const CODER_REQUEST_PREFIX: &str = "request> ";
 const CODER_RESPONSE_PREFIX: &str = "response> ";
@@ -73,7 +73,7 @@ const CODER_RUN_USAGE_ERROR: &str = "aicoder: usage /run command";
 const CODER_READ_USAGE_ERROR: &str = "aicoder: usage /read path";
 const CODER_FETCH_USAGE_ERROR: &str = "aicoder: usage /fetch url";
 const CODER_ATTACH_ERROR: &str = "aicoder: failed to attach path";
-const CODER_HELP_STATUS: &str = "aicoder: @ attach/browse | /read path | /fetch url | /run cmd";
+const CODER_HELP_STATUS: &str = "aicoder: @ attach/browse | /read path | /fetch url | /run cmd | auto tools: shell, web";
 const CODER_CONTENT_TYPE: &str = "text/plain; charset=utf-8";
 const CODER_DEFAULT_SHELL: &str = "/bin/bash";
 const CODER_NEWLINE: &str = "\n";
@@ -82,6 +82,14 @@ const CODER_FILE_SECTION_SUFFIX: &str = " ---";
 const CODER_MAX_TRANSCRIPT_LINES: usize = 10000;
 const CODER_REQUEST_TIMEOUT_MS: u64 = 60000;
 const CODER_DEFAULT_PORT: u16 = 8787;
+const CODER_OLLAMA_GENERATE_SEGMENT: &str = "generate";
+const CODER_OLLAMA_CHAT_SEGMENT: &str = "chat";
+const CODER_TOOL_SYSTEM_PROMPT: &str = "You are Aicoder running inside a Linux workspace. Use the available tools when live shell execution or web access is required. Do not invent command output or fetched page contents.";
+const CODER_RUN_LINUX_TOOL_NAME: &str = "run_linux_command";
+const CODER_RUN_LINUX_TOOL_DESCRIPTION: &str = "Run a Linux shell command in the current workspace and return the exit code, stdout, and stderr.";
+const CODER_FETCH_WEBPAGE_TOOL_NAME: &str = "fetch_webpage";
+const CODER_FETCH_WEBPAGE_TOOL_DESCRIPTION: &str = "Fetch a URL with an HTTP GET request and return the response body as text.";
+const CODER_MAX_TOOL_CALL_ROUNDS: usize = 8;
 const CODER_COPILOT_INSTRUCTIONS_HEADER: &str = "Use the following repository Copilot instructions for this request:";
 const CODER_REPOSITORY_INSTRUCTIONS_PATH: &str = ".github/copilot-instructions.md";
 const CODER_PATH_INSTRUCTIONS_DIR: &str = ".github/instructions";
@@ -150,6 +158,121 @@ struct AtSymbolEntry {
     is_dir: bool,
     display_name: String,
     depth: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+struct CoderChatMessage {
+    role: String,
+    #[serde(default)]
+    content: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    thinking: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tool_calls: Option<Vec<CoderToolCall>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tool_name: Option<String>,
+}
+
+impl CoderChatMessage {
+    fn new(role: &str, content: impl Into<String>) -> Self {
+        Self {
+            role: role.to_string(),
+            content: content.into(),
+            thinking: None,
+            tool_calls: None,
+            tool_name: None,
+        }
+    }
+
+    fn system(content: impl Into<String>) -> Self {
+        Self::new("system", content)
+    }
+
+    fn user(content: impl Into<String>) -> Self {
+        Self::new("user", content)
+    }
+
+    fn assistant(content: impl Into<String>) -> Self {
+        Self::new("assistant", content)
+    }
+
+    fn tool(tool_name: impl Into<String>, content: impl Into<String>) -> Self {
+        Self {
+            role: "tool".to_string(),
+            content: content.into(),
+            thinking: None,
+            tool_calls: None,
+            tool_name: Some(tool_name.into()),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CoderToolCall {
+    function: CoderToolFunctionCall,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CoderToolFunctionCall {
+    name: String,
+    arguments: Value,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct CoderChatToolDefinition {
+    #[serde(rename = "type")]
+    kind: String,
+    function: CoderChatToolFunctionDefinition,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct CoderChatToolFunctionDefinition {
+    name: String,
+    description: String,
+    parameters: Value,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+struct CoderChatResponse {
+    #[serde(default)]
+    message: CoderChatMessage,
+    #[serde(default)]
+    error: Option<String>,
+    prompt_eval_count: Option<u64>,
+    eval_count: Option<u64>,
+    usage: Option<CoderChatUsage>,
+    #[serde(rename = "usageMetadata")]
+    usage_metadata: Option<CoderChatUsageMetadata>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct CoderChatUsage {
+    prompt_tokens: Option<u64>,
+    completion_tokens: Option<u64>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct CoderChatUsageMetadata {
+    #[serde(rename = "promptTokenCount")]
+    prompt_token_count: Option<u64>,
+    #[serde(rename = "candidatesTokenCount")]
+    candidates_token_count: Option<u64>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct RunLinuxCommandArguments {
+    command: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct FetchWebpageArguments {
+    url: String,
+}
+
+#[derive(Debug, Clone)]
+struct ExecutedToolCall {
+    tool_name: String,
+    content: String,
 }
 
 pub struct CoderSidebar {
@@ -273,7 +396,38 @@ impl CoderEndpoint {
     }
 
     fn url(&self) -> String {
-        format!("http://{}:{}{}", self.host, self.port, self.path)
+        self.url_for_path(&self.request_path())
+    }
+
+    fn chat_url(&self) -> String {
+        let request_path = self.request_path();
+        self.url_for_path(&self.swap_terminal_path_segment(CODER_OLLAMA_GENERATE_SEGMENT, CODER_OLLAMA_CHAT_SEGMENT, &request_path))
+    }
+
+    fn generate_url(&self) -> String {
+        self.url_for_path(&self.swap_terminal_path_segment(CODER_OLLAMA_CHAT_SEGMENT, CODER_OLLAMA_GENERATE_SEGMENT, &self.request_path()))
+    }
+
+    fn request_path(&self) -> String {
+        let trimmed = self.path.trim_end_matches('/');
+        if trimmed.is_empty() {
+            self.path.clone()
+        } else {
+            trimmed.to_string()
+        }
+    }
+
+    fn url_for_path(&self, path: &str) -> String {
+        format!("http://{}:{}{}", self.host, self.port, path)
+    }
+
+    fn swap_terminal_path_segment(&self, from: &str, to: &str, fallback: &str) -> String {
+        let path = self.request_path();
+        match path.rsplit_once('/') {
+            Some((prefix, last_segment)) if last_segment == from => format!("{prefix}/{to}"),
+            Some((_, last_segment)) if last_segment == to => path,
+            _ => fallback.to_string(),
+        }
     }
 }
 
@@ -916,6 +1070,7 @@ impl CoderSidebar {
         let model = self.model.clone();
         let body = request_body_with_instructions;
         let options = self.options.clone();
+        let cwd = self.cwd.clone();
         
         
         let (current_summary, history) = crate::extensions::history_memory::get_history_content();
@@ -933,27 +1088,16 @@ impl CoderSidebar {
             let trigger = (num_ctx as f64 * trigger_pct) as usize;
             let summary_size = (num_ctx as f64 * summary_pct) as usize;
             
-            let mut final_history_block = String::new();
-            if let Some(s) = &current_summary {
-                final_history_block.push_str("Previous Conversation Summary:\n");
-                final_history_block.push_str(s);
-                final_history_block.push_str("\n\n");
-            }
-            
+            let final_history_block = build_history_block(current_summary.as_deref(), &history);
             for (idx, (req, resp)) in history.iter().enumerate() {
                 aicoder_log(&format!("[send_remote_request] history item {}: req_len={}, resp_len={}", idx, req.len(), resp.len()));
-                final_history_block.push_str("User: ");
-                final_history_block.push_str(req);
-                final_history_block.push_str("\nAssistant: ");
-                final_history_block.push_str(resp);
-                final_history_block.push_str("\n\n");
             }
-            
             let full_payload = format!("{}{}", final_history_block, body);
             let total_tokens = crate::extensions::history_memory::estimate_tokens(&full_payload);
             INPUT_TOKENS_TOTAL.store(total_tokens, Ordering::Relaxed);
             
             let mut request_body_with_history = full_payload;
+            let mut summary_override = None;
             
             if total_tokens >= trigger {
                 aicoder_log(&format!("[send_remote_request] Context trigger hit ({} tokens >= {}), summarising history...", total_tokens, trigger));
@@ -969,10 +1113,21 @@ impl CoderSidebar {
                     
                     let _ = tx.send(format!("SUMMARY_UPDATE:{}\nBODY:", new_summary));
                     request_body_with_history = format!("Conversation Summary:\n{}\n\nUser: {}", new_summary, body);
+                    summary_override = Some(new_summary);
                 }
             }
-            
-            post_to_ai_stream(&endpoint, &model, &request_body_with_history, options, tx);
+
+            if model.is_empty() {
+                post_to_ai_stream(&endpoint, &model, &request_body_with_history, options, tx);
+                return;
+            }
+
+            let messages = match summary_override.as_deref() {
+                Some(summary_text) => build_chat_messages(&body, Some(summary_text), &[]),
+                None => build_chat_messages(&body, current_summary.as_deref(), &history),
+            };
+
+            post_chat_with_tools(&endpoint, &model, messages, options, &cwd, tx);
         });
         
         vec![SidebarCommand::ClearError]
@@ -981,16 +1136,7 @@ impl CoderSidebar {
     
 
     fn run_command(&self, command_text: &str) -> io::Result<CommandExecution> {
-        let output = Command::new(CODER_DEFAULT_SHELL)
-            .arg("-lc")
-            .arg(command_text)
-            .current_dir(&self.cwd)
-            .output()?;
-        Ok(CommandExecution {
-            exit_code: output.status.code().unwrap_or_default(),
-            stdout: String::from_utf8_lossy(&output.stdout).to_string(),
-            stderr: String::from_utf8_lossy(&output.stderr).to_string(),
-        })
+        run_command_in_dir(&self.cwd, command_text)
     }
 
     fn resolve_workspace_path(&self, raw_path: &str, usage_message: &str) -> io::Result<PathBuf> {
@@ -2521,6 +2667,275 @@ fn display_path_from_root(root: &Path, path: &Path) -> String {
         .unwrap_or_else(|_| path.to_string_lossy().to_string())
 }
 
+fn build_history_block(current_summary: Option<&str>, history: &[(String, String)]) -> String {
+    let mut history_block = String::new();
+    if let Some(summary) = current_summary.filter(|value| !value.trim().is_empty()) {
+        history_block.push_str("Previous Conversation Summary:\n");
+        history_block.push_str(summary);
+        history_block.push_str("\n\n");
+    }
+
+    for (request, response) in history {
+        history_block.push_str("User: ");
+        history_block.push_str(request);
+        history_block.push_str("\nAssistant: ");
+        history_block.push_str(response);
+        history_block.push_str("\n\n");
+    }
+
+    history_block
+}
+
+fn build_chat_messages(
+    request_body: &str,
+    current_summary: Option<&str>,
+    history: &[(String, String)],
+) -> Vec<CoderChatMessage> {
+    let mut messages = vec![CoderChatMessage::system(CODER_TOOL_SYSTEM_PROMPT)];
+
+    if let Some(summary) = current_summary.filter(|value| !value.trim().is_empty()) {
+        messages.push(CoderChatMessage::system(format!(
+            "Conversation Summary:\n{summary}"
+        )));
+    }
+
+    for (request, response) in history {
+        messages.push(CoderChatMessage::user(request.clone()));
+        messages.push(CoderChatMessage::assistant(response.clone()));
+    }
+
+    messages.push(CoderChatMessage::user(request_body.to_string()));
+    messages
+}
+
+fn build_chat_tool_definitions() -> Vec<CoderChatToolDefinition> {
+    vec![
+        CoderChatToolDefinition {
+            kind: "function".to_string(),
+            function: CoderChatToolFunctionDefinition {
+                name: CODER_RUN_LINUX_TOOL_NAME.to_string(),
+                description: CODER_RUN_LINUX_TOOL_DESCRIPTION.to_string(),
+                parameters: serde_json::json!({
+                    "type": "object",
+                    "properties": {
+                        "command": {
+                            "type": "string",
+                            "description": "The full Linux shell command to run inside the workspace directory."
+                        }
+                    },
+                    "required": ["command"]
+                }),
+            },
+        },
+        CoderChatToolDefinition {
+            kind: "function".to_string(),
+            function: CoderChatToolFunctionDefinition {
+                name: CODER_FETCH_WEBPAGE_TOOL_NAME.to_string(),
+                description: CODER_FETCH_WEBPAGE_TOOL_DESCRIPTION.to_string(),
+                parameters: serde_json::json!({
+                    "type": "object",
+                    "properties": {
+                        "url": {
+                            "type": "string",
+                            "description": "The HTTP or HTTPS URL to fetch."
+                        }
+                    },
+                    "required": ["url"]
+                }),
+            },
+        },
+    ]
+}
+
+fn format_chat_message_content(message: &CoderChatMessage) -> String {
+    let mut parts = Vec::new();
+    if let Some(thinking) = message.thinking.as_deref().filter(|value| !value.trim().is_empty()) {
+        parts.push(format!(
+            "> **AI Thinking:**\n> {}",
+            thinking.replace('\n', "\n> ")
+        ));
+    }
+    if !message.content.trim().is_empty() {
+        parts.push(message.content.clone());
+    }
+    parts.join("\n\n")
+}
+
+fn run_command_in_dir(cwd: &Path, command_text: &str) -> io::Result<CommandExecution> {
+    let output = Command::new(CODER_DEFAULT_SHELL)
+        .arg("-lc")
+        .arg(command_text)
+        .current_dir(cwd)
+        .output()?;
+    Ok(CommandExecution {
+        exit_code: output.status.code().unwrap_or_default(),
+        stdout: String::from_utf8_lossy(&output.stdout).to_string(),
+        stderr: String::from_utf8_lossy(&output.stderr).to_string(),
+    })
+}
+
+fn execute_tool_call(cwd: &Path, tool_call: &CoderToolCall) -> ExecutedToolCall {
+    let tool_name = tool_call.function.name.clone();
+    let content = match tool_name.as_str() {
+        CODER_RUN_LINUX_TOOL_NAME => match serde_json::from_value::<RunLinuxCommandArguments>(tool_call.function.arguments.clone()) {
+            Ok(arguments) => match run_command_in_dir(cwd, &arguments.command) {
+                Ok(execution) => serde_json::json!({
+                    "command": arguments.command,
+                    "exit_code": execution.exit_code,
+                    "stdout": execution.stdout,
+                    "stderr": execution.stderr,
+                })
+                .to_string(),
+                Err(error) => serde_json::json!({ "error": error.to_string() }).to_string(),
+            },
+            Err(error) => serde_json::json!({ "error": error.to_string() }).to_string(),
+        },
+        CODER_FETCH_WEBPAGE_TOOL_NAME => match serde_json::from_value::<FetchWebpageArguments>(tool_call.function.arguments.clone()) {
+            Ok(arguments) => match fetch_url(&arguments.url) {
+                Ok(content) => serde_json::json!({
+                    "url": arguments.url,
+                    "content": content,
+                })
+                .to_string(),
+                Err(error) => serde_json::json!({ "error": error.to_string() }).to_string(),
+            },
+            Err(error) => serde_json::json!({ "error": error.to_string() }).to_string(),
+        },
+        _ => serde_json::json!({
+            "error": format!("Unsupported tool call: {tool_name}"),
+        })
+        .to_string(),
+    };
+
+    ExecutedToolCall { tool_name, content }
+}
+
+fn update_token_totals_from_chat_response(response: &CoderChatResponse) {
+    if let Some(in_tokens) = response.prompt_eval_count {
+        INPUT_TOKENS_TOTAL.fetch_max(in_tokens as usize, Ordering::Relaxed);
+    }
+    if let Some(out_tokens) = response.eval_count {
+        OUTPUT_TOKENS_TOTAL.fetch_max(out_tokens as usize, Ordering::Relaxed);
+    }
+    if let Some(usage) = &response.usage {
+        if let Some(in_tokens) = usage.prompt_tokens {
+            INPUT_TOKENS_TOTAL.fetch_max(in_tokens as usize, Ordering::Relaxed);
+        }
+        if let Some(out_tokens) = usage.completion_tokens {
+            OUTPUT_TOKENS_TOTAL.fetch_max(out_tokens as usize, Ordering::Relaxed);
+        }
+    }
+    if let Some(usage_metadata) = &response.usage_metadata {
+        if let Some(in_tokens) = usage_metadata.prompt_token_count {
+            INPUT_TOKENS_TOTAL.fetch_max(in_tokens as usize, Ordering::Relaxed);
+        }
+        if let Some(out_tokens) = usage_metadata.candidates_token_count {
+            OUTPUT_TOKENS_TOTAL.fetch_max(out_tokens as usize, Ordering::Relaxed);
+        }
+    }
+}
+
+fn post_chat_completion(
+    endpoint: &CoderEndpoint,
+    model: &str,
+    messages: &[CoderChatMessage],
+    tools: &[CoderChatToolDefinition],
+    options: &serde_json::Map<String, Value>,
+) -> io::Result<CoderChatResponse> {
+    let mut request_json = serde_json::json!({
+        "model": model,
+        "messages": messages,
+        "tools": tools,
+        "stream": false,
+    });
+    if let Some(obj) = request_json.as_object_mut() {
+        if let Some(thinking) = options.get("thinking") {
+            obj.insert("think".to_string(), thinking.clone());
+        }
+        obj.insert("options".to_string(), Value::Object(options.clone()));
+    }
+    let payload = request_json.to_string();
+    let url = endpoint.chat_url();
+    aicoder_log(&format!(
+        "[post_chat_completion] POST url: {}, payload:\n{}",
+        url,
+        payload
+    ));
+
+    let response = ureq::post(&url)
+        .set("Content-Type", "application/json")
+        .timeout(Duration::from_secs(300))
+        .send_string(&payload)
+        .map_err(map_ureq_error)?;
+    let json_str = response
+        .into_string()
+        .map_err(|error| io::Error::other(error.to_string()))?;
+    serde_json::from_str(&json_str).map_err(|error| io::Error::other(error.to_string()))
+}
+
+fn post_chat_with_tools(
+    endpoint: &CoderEndpoint,
+    model: &str,
+    messages: Vec<CoderChatMessage>,
+    options: serde_json::Map<String, Value>,
+    cwd: &Path,
+    tx: std::sync::mpsc::Sender<String>,
+) {
+    let tools = build_chat_tool_definitions();
+    let mut conversation = messages;
+    let mut rendered_response = String::new();
+    let mut tool_round = 0;
+
+    while tool_round < CODER_MAX_TOOL_CALL_ROUNDS {
+        let response = match post_chat_completion(endpoint, model, &conversation, &tools, &options) {
+            Ok(response) => response,
+            Err(error) => {
+                let _ = tx.send(format!("error <- {}", error));
+                return;
+            }
+        };
+
+        if let Some(error) = response.error.as_deref().filter(|value| !value.is_empty()) {
+            let _ = tx.send(format!("error <- {}", error));
+            return;
+        }
+
+        update_token_totals_from_chat_response(&response);
+
+        let assistant_message = response.message;
+        let formatted_content = format_chat_message_content(&assistant_message);
+        if !formatted_content.is_empty() {
+            if !rendered_response.is_empty() {
+                rendered_response.push_str("\n\n");
+            }
+            rendered_response.push_str(&formatted_content);
+        }
+
+        let tool_calls = assistant_message.tool_calls.clone().unwrap_or_default();
+        conversation.push(assistant_message);
+
+        if tool_calls.is_empty() {
+            if !rendered_response.is_empty() {
+                let _ = tx.send(rendered_response);
+            }
+            return;
+        }
+
+        for tool_call in tool_calls {
+            let executed = execute_tool_call(cwd, &tool_call);
+            conversation.push(CoderChatMessage::tool(executed.tool_name, executed.content));
+        }
+
+        tool_round += 1;
+    }
+
+    if !rendered_response.is_empty() {
+        rendered_response.push_str("\n\n");
+    }
+    rendered_response.push_str(&format!("{CODER_ERROR_PREFIX}tool call limit reached"));
+    let _ = tx.send(rendered_response);
+}
+
 fn normalize_endpoint_path(path: &str) -> String {
     let trimmed = path.trim();
     if trimmed.is_empty() {
@@ -2533,7 +2948,7 @@ fn normalize_endpoint_path(path: &str) -> String {
 }
 
 fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options: serde_json::Map<String, Value>, tx: std::sync::mpsc::Sender<String>) {
-    let url = endpoint.url();
+    let url = endpoint.generate_url();
     let payload = if !model.is_empty() {
         let mut request_json = serde_json::json!({
             "model": model,
@@ -2676,7 +3091,7 @@ fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options:
 }
 
 fn post_to_ai_sync(endpoint: &CoderEndpoint, model: &str, prompt: &str, options: serde_json::Map<String, Value>) -> io::Result<String> {
-    let url = endpoint.url();
+    let url = endpoint.generate_url();
     let mut request_json = serde_json::json!({
         "model": model,
         "prompt": prompt,
@@ -2825,7 +3240,7 @@ mod tests {
         io::{Read, Write},
         sync::mpsc,
         thread,
-        time::{SystemTime, UNIX_EPOCH},
+        time::{Duration, SystemTime, UNIX_EPOCH},
     };
 
     const CODER_RESPONSE_SEPARATOR: &str = "\r\n\r\n";
@@ -2890,6 +3305,38 @@ mod tests {
                 host: CODER_ENDPOINT_HOST.to_string(),
                 port,
                 path: CODER_ENDPOINT_PATH.to_string(),
+            },
+            rx,
+            handle,
+        )
+    }
+
+    fn start_json_test_server(
+        response_bodies: Vec<String>,
+    ) -> (CoderEndpoint, mpsc::Receiver<String>, thread::JoinHandle<()>) {
+        let listener = TcpListener::bind((CODER_ENDPOINT_HOST, 0)).expect("listener should bind");
+        let port = listener.local_addr().expect("local addr should exist").port();
+        let (tx, rx) = mpsc::channel();
+        let handle = thread::spawn(move || {
+            for response_body in response_bodies {
+                let (mut stream, _) = listener.accept().expect("connection should arrive");
+                let body = read_http_request_body(&mut stream);
+                tx.send(body).expect("request body should be captured");
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    response_body.len(),
+                    response_body
+                );
+                stream
+                    .write_all(response.as_bytes())
+                    .expect("response should be written");
+            }
+        });
+        (
+            CoderEndpoint {
+                host: CODER_ENDPOINT_HOST.to_string(),
+                port,
+                path: "/api/generate".to_string(),
             },
             rx,
             handle,
@@ -3170,6 +3617,137 @@ mod tests {
         fetch_handle.join().expect("fetch server should join");
         assert!(request_body.contains("fetch_url"));
         assert!(request_body.contains(TEST_FETCH_BODY));
+    }
+
+    #[test]
+    fn coder_endpoint_switches_between_generate_and_chat_urls() {
+        let generate_endpoint = CoderEndpoint::from_url("http://127.0.0.1:11434/api/generate");
+        assert_eq!(generate_endpoint.chat_url(), "http://127.0.0.1:11434/api/chat");
+
+        let chat_endpoint = CoderEndpoint::from_url("http://127.0.0.1:11434/api/chat");
+        assert_eq!(chat_endpoint.generate_url(), "http://127.0.0.1:11434/api/generate");
+    }
+
+    #[test]
+    fn send_text_request_executes_model_tool_calls() {
+        let root = create_test_dir();
+        let (url, fetch_handle) = start_fetch_server();
+        let first_response = serde_json::json!({
+            "model": "qwen3.5:9b",
+            "message": {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    {
+                        "function": {
+                            "name": CODER_RUN_LINUX_TOOL_NAME,
+                            "arguments": {
+                                "command": TEST_RUN_COMMAND
+                            }
+                        }
+                    },
+                    {
+                        "function": {
+                            "name": CODER_FETCH_WEBPAGE_TOOL_NAME,
+                            "arguments": {
+                                "url": url
+                            }
+                        }
+                    }
+                ]
+            },
+            "done": true
+        })
+        .to_string();
+        let second_response = serde_json::json!({
+            "model": "qwen3.5:9b",
+            "message": {
+                "role": "assistant",
+                "content": "Command and fetch completed."
+            },
+            "done": true
+        })
+        .to_string();
+        let (endpoint, rx, handle) = start_json_test_server(vec![first_response, second_response]);
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint, "qwen3.5:9b".to_string(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
+
+        let effects = sidebar.send_text_request("Run a command and fetch a page");
+        assert!(effects
+            .iter()
+            .any(|effect| matches!(effect, SidebarCommand::ClearError)));
+
+        let first_request = rx.recv().expect("first request body should be received");
+        let second_request = rx.recv().expect("second request body should be received");
+        handle.join().expect("server should join");
+        fetch_handle.join().expect("fetch server should join");
+
+        for _ in 0..10 {
+            sidebar.commit_streaming_response();
+            if sidebar.rx.is_none() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(25));
+        }
+
+        let first_json: serde_json::Value = serde_json::from_str(&first_request)
+            .expect("first request should be valid JSON");
+        let tools = first_json["tools"].as_array().expect("tools should be present");
+        let tool_names: Vec<&str> = tools
+            .iter()
+            .filter_map(|tool| {
+                tool.get("function")
+                    .and_then(|function| function.get("name"))
+                    .and_then(|name| name.as_str())
+            })
+            .collect();
+        assert!(tool_names.contains(&CODER_RUN_LINUX_TOOL_NAME));
+        assert!(tool_names.contains(&CODER_FETCH_WEBPAGE_TOOL_NAME));
+        let first_messages = first_json["messages"]
+            .as_array()
+            .expect("messages should be present");
+        assert!(first_messages.iter().any(|message| {
+            message.get("role").and_then(|value| value.as_str()) == Some("user")
+                && message
+                    .get("content")
+                    .and_then(|value| value.as_str())
+                    .is_some_and(|content| content.contains("Run a command and fetch a page"))
+        }));
+
+        let second_json: serde_json::Value = serde_json::from_str(&second_request)
+            .expect("second request should be valid JSON");
+        let second_messages = second_json["messages"]
+            .as_array()
+            .expect("messages should be present");
+        assert!(second_messages.iter().any(|message| {
+            message.get("role").and_then(|value| value.as_str()) == Some("assistant")
+                && message.get("tool_calls").is_some()
+        }));
+        assert!(second_messages.iter().any(|message| {
+            message.get("role").and_then(|value| value.as_str()) == Some("tool")
+                && message
+                    .get("tool_name")
+                    .and_then(|value| value.as_str())
+                    == Some(CODER_RUN_LINUX_TOOL_NAME)
+                && message
+                    .get("content")
+                    .and_then(|value| value.as_str())
+                    .is_some_and(|content| content.contains("ok"))
+        }));
+        assert!(second_messages.iter().any(|message| {
+            message.get("role").and_then(|value| value.as_str()) == Some("tool")
+                && message
+                    .get("tool_name")
+                    .and_then(|value| value.as_str())
+                    == Some(CODER_FETCH_WEBPAGE_TOOL_NAME)
+                && message
+                    .get("content")
+                    .and_then(|value| value.as_str())
+                    .is_some_and(|content| content.contains(TEST_FETCH_BODY))
+        }));
+        assert!(sidebar
+            .transcript
+            .iter()
+            .any(|line| line.contains("Command and fetch completed.")));
     }
 
     #[test]
