@@ -78,6 +78,8 @@ fetch = ["git fetch --all --prune"]
 pull = ["git pull --ff-only"]
 push = ["git push"]
 branch_create = ["git checkout -b \"$BRANCH\""]
+stage_all = ["git add --all"]
+unstage_all = ["git reset HEAD"]
 
 [file_search.commands]
 list = ["find . -maxdepth 6 -not -path '*/.*' -ipath \"*$QUERY*\""]

@@ -153,6 +153,8 @@ pub struct GitCommandsConfig {
     pub pull: Vec<String>,
     pub push: Vec<String>,
     pub branch_create: Vec<String>,
+    pub stage_all: Vec<String>,
+    pub unstage_all: Vec<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Default)]
@@ -283,20 +285,25 @@ impl GitSidebar {
             GitAction::Refresh => {
                 self.refresh_repository(Some(GIT_REFRESH_SUCCESS_MESSAGE.to_string()))
             }
-            GitAction::Fetch => self.run_repo_command(
-                [GIT_FETCH_ARG, GIT_ALL_ARG, GIT_PRUNE_ARG],
-                GIT_FETCH_SUCCESS_MESSAGE,
-                repo_path,
-            ),
-            GitAction::Pull => {
-                self.run_repo_command([GIT_PULL_ARG, GIT_FF_ONLY_ARG], GIT_PULL_SUCCESS_MESSAGE, repo_path)
+            GitAction::Fetch => match execute_pipeline_with_env(&self.config.commands.fetch, None, &HashMap::new()) {
+                Ok(output) => self.refresh_repository(Some(success_message(&output, GIT_FETCH_SUCCESS_MESSAGE))),
+                Err(error) => vec![SidebarCommand::SetError(error.to_string())],
             }
-            GitAction::Push => self.run_repo_command([GIT_PUSH_ARG], GIT_PUSH_SUCCESS_MESSAGE, repo_path),
-            GitAction::StageAll => {
-                self.run_repo_command([GIT_ADD_ARG, GIT_ALL_ARG], GIT_STAGE_SUCCESS_MESSAGE, repo_path)
+            GitAction::Pull => match execute_pipeline_with_env(&self.config.commands.pull, None, &HashMap::new()) {
+                Ok(output) => self.refresh_repository(Some(success_message(&output, GIT_PULL_SUCCESS_MESSAGE))),
+                Err(error) => vec![SidebarCommand::SetError(error.to_string())],
             }
-            GitAction::UnstageAll => {
-                self.run_repo_command([GIT_RESET_ARG, GIT_HEAD_ARG], GIT_UNSTAGE_SUCCESS_MESSAGE, repo_path)
+            GitAction::Push => match execute_pipeline_with_env(&self.config.commands.push, None, &HashMap::new()) {
+                Ok(output) => self.refresh_repository(Some(success_message(&output, GIT_PUSH_SUCCESS_MESSAGE))),
+                Err(error) => vec![SidebarCommand::SetError(error.to_string())],
+            }
+            GitAction::StageAll => match execute_pipeline_with_env(&self.config.commands.stage_all, None, &HashMap::new()) {
+                Ok(output) => self.refresh_repository(Some(success_message(&output, GIT_STAGE_SUCCESS_MESSAGE))),
+                Err(error) => vec![SidebarCommand::SetError(error.to_string())],
+            }
+            GitAction::UnstageAll => match execute_pipeline_with_env(&self.config.commands.unstage_all, None, &HashMap::new()) {
+                Ok(output) => self.refresh_repository(Some(success_message(&output, GIT_UNSTAGE_SUCCESS_MESSAGE))),
+                Err(error) => vec![SidebarCommand::SetError(error.to_string())],
             }
             GitAction::Commit => {
                 if self.repos.get(repo_path).and_then(|r| r.as_ref()).is_none_or(|repo| repo.staged.is_empty()) {
