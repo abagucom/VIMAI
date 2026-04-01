@@ -31,7 +31,6 @@ struct ExplorerItem {
     is_dir: bool,
     name: String,
     path: PathBuf,
-    modified: std::time::SystemTime,
 }
 
 #[derive(Clone)]
@@ -57,21 +56,30 @@ pub(crate) enum ExplorerCreateMode {
 #[serde(default)]
 pub struct ExplorerConfig {
     pub show_second_explorer_toggle: bool,
-    #[serde(default = "default_ls_cmd")]
-    pub ls_cmd: String,
-    #[serde(default = "default_mkdir_cmd")]
-    pub mkdir_cmd: String,
-    #[serde(default = "default_touch_cmd")]
-    pub touch_cmd: String,
-    #[serde(default = "default_realpath_cmd")]
-    pub realpath_cmd: String,
+    pub commands: ExplorerCommandsConfig,
     pub shortcuts: ExplorerShortcutsConfig,
 }
 
-fn default_ls_cmd() -> String { "ls -a -tr -F --color=never".to_string() }
-fn default_mkdir_cmd() -> String { "mkdir -p".to_string() }
-fn default_touch_cmd() -> String { "touch".to_string() }
-fn default_realpath_cmd() -> String { "realpath".to_string() }
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct ExplorerCommandsConfig {
+    #[serde(default = "default_walk")]
+    pub walk: Vec<String>,
+    #[serde(default = "default_create_dir")]
+    pub create_dir: Vec<String>,
+    #[serde(default = "default_create_file")]
+    pub create_file: Vec<String>,
+    #[serde(default = "default_realpath")]
+    pub realpath: Vec<String>,
+    #[serde(default = "default_item_type")]
+    pub item_type: Vec<String>,
+}
+
+fn default_walk() -> Vec<String> { vec!["ls -a -tr -F".to_string(), "grep -v '^\\.\\.\\?/$'".to_string()] }
+fn default_create_dir() -> Vec<String> { vec!["mkdir -p".to_string()] }
+fn default_create_file() -> Vec<String> { vec!["touch".to_string()] }
+fn default_realpath() -> Vec<String> { vec!["realpath".to_string()] }
+fn default_item_type() -> Vec<String> { vec!["test -d \"$ITEM\" && echo dir || echo file".to_string()] }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
@@ -120,7 +128,7 @@ struct PersistedExplorerState {
     section_expanded: BTreeSet<String>,
 }
 
-pub struct ExplorerSidebar {
+struct ExplorerSidebar {
     config: ExplorerConfig,
     roots: Vec<PathBuf>,
     selected: usize,
@@ -131,10 +139,6 @@ pub struct ExplorerSidebar {
     create_name: String,
     new_prefix_pending: bool,
     second_explorer_visible: bool,
-    ls_cmd: String,
-    mkdir_cmd: String,
-    touch_cmd: String,
-    realpath_cmd: String,
 }
 
 pub(crate) fn create_extension(
@@ -163,10 +167,6 @@ impl ExplorerSidebar {
         config: ExplorerConfig,
     ) -> Self {
         let mut sidebar = Self {
-            ls_cmd: config.ls_cmd.clone(),
-            mkdir_cmd: config.mkdir_cmd.clone(),
-            touch_cmd: config.touch_cmd.clone(),
-            realpath_cmd: config.realpath_cmd.clone(),
             config,
             roots: Vec::new(),
             selected: 0,
@@ -179,20 +179,16 @@ impl ExplorerSidebar {
             second_explorer_visible: false,
         };
 
-        let parts = shell_words::split(&sidebar.realpath_cmd).unwrap_or_else(|_| vec!["realpath".to_string()]);
-        let output = Command::new(&parts[0])
-            .args(&parts[1..])
-            .arg(cwd)
-            .output()
-            .ok();
-        let abs_root = output.map(|o| PathBuf::from(String::from_utf8_lossy(&o.stdout).trim()));
-        sidebar.roots = vec![abs_root.unwrap_or_else(|| cwd.to_path_buf())];
+        if let Ok(abs_root) = execute_pipeline(&sidebar.config.commands.realpath, Some(cwd.to_string_lossy().to_string())) {
+            sidebar.roots = vec![PathBuf::from(abs_root.trim())];
+        } else {
+            sidebar.roots = vec![cwd.to_path_buf()];
+        }
 
         if let Some(value) = persisted {
             sidebar.restore_state(cwd, Some(value));
         } else {
-            let root = cwd.to_path_buf();
-            sidebar.roots = vec![root.clone()];
+            let root = sidebar.roots[0].clone();
             sidebar.expanded.insert(root);
             sidebar.retain_expanded_in_root();
         }
@@ -265,9 +261,8 @@ impl ExplorerSidebar {
     }
 
     fn reveal_path(&mut self, path: &Path) {
-        let parts = shell_words::split(&self.realpath_cmd).unwrap_or_else(|_| vec!["realpath".to_string()]);
-        if let Ok(output) = Command::new(&parts[0]).args(&parts[1..]).arg(path).output() {
-            let abs_path = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
+        if let Ok(abs_path_str) = execute_pipeline(&self.config.commands.realpath, Some(path.to_string_lossy().to_string())) {
+            let abs_path = PathBuf::from(abs_path_str.trim());
             
             if let Some(target_root) = self.roots.iter().find(|root| abs_path.starts_with(root)) {
                 let mut current = abs_path.parent();
@@ -337,7 +332,11 @@ impl ExplorerSidebar {
                 if let Some(root_idx) = self.roots.iter().position(|r| item.path.starts_with(r)) {
                     if &item.path == &self.roots[root_idx] {
                         if let Some(parent) = self.roots[root_idx].parent().map(Path::to_path_buf) {
-                            self.roots[root_idx] = parent;
+                            if let Ok(abs_parent_str) = execute_pipeline(&self.config.commands.realpath, Some(parent.to_string_lossy().to_string())) {
+                                self.roots[root_idx] = PathBuf::from(abs_parent_str.trim());
+                            } else {
+                                self.roots[root_idx] = parent;
+                            }
                             self.retain_expanded_in_root();
                             return vec![SidebarCommand::SetWorkspaceRoots(self.roots.clone())];
                         }
@@ -737,34 +736,42 @@ impl SidebarExtension for ExplorerSidebar {
 }
 
 fn build_explorer_items(root: &Path, max_items: usize, config: &ExplorerConfig) -> Vec<ExplorerItem> {
-    let parts = shell_words::split(&config.ls_cmd).unwrap_or_else(|_| vec!["ls".to_string()]);
-    let output = Command::new(&parts[0])
-        .args(&parts[1..])
-        .arg(root)
-        .output();
-
-    if let Ok(output) = output {
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        stdout
+    if let Ok(output) = execute_pipeline(&config.commands.walk, Some(root.to_string_lossy().to_string())) {
+        output
             .lines()
             .filter_map(|line| {
-                if line == "./" || line == "../" || line == "." || line == ".." {
-                    return None;
-                }
-                let is_dir = line.ends_with("/");
-                let cleaned_name = if is_dir {
+                let line = line.trim();
+                if line.is_empty() { return None; }
+                
+                // Indicators from ls -F
+                let is_dir_hint = line.ends_with("/");
+                let cleaned_name = if is_dir_hint {
                     &line[..line.len() - 1]
                 } else if line.ends_with("*") || line.ends_with("@") || line.ends_with("|") || line.ends_with("=") || line.ends_with("%") {
                     &line[..line.len() - 1]
                 } else {
                     line
                 };
+
+                let path = root.join(cleaned_name);
+                
+                // If we don't have a hint, or to be extra sure (as requested via item_type pipeline)
+                let is_dir = if is_dir_hint {
+                    true
+                } else {
+                    let mut envs = std::collections::HashMap::new();
+                    envs.insert("ITEM".to_string(), path.to_string_lossy().to_string());
+                    if let Ok(type_out) = execute_pipeline_with_env(&config.commands.item_type, None, &envs) {
+                        type_out.trim() == "dir"
+                    } else {
+                        false
+                    }
+                };
                 
                 Some(ExplorerItem {
                     is_dir,
                     name: cleaned_name.to_string(),
-                    path: root.join(cleaned_name),
-                    modified: std::time::SystemTime::UNIX_EPOCH,
+                    path,
                 })
             })
             .take(max_items)
@@ -789,14 +796,12 @@ fn build_explorer_entries(
         let name = root.file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_else(|| root.display().to_string());
-        let modified = std::time::SystemTime::UNIX_EPOCH;
         entries.push(ExplorerEntry {
             kind: ExplorerEntryKind::Directory {
                 item: ExplorerItem {
                     is_dir: true,
                     name,
                     path: root.clone(),
-                    modified,
                 },
                 depth: 0,
             },
@@ -826,14 +831,12 @@ fn build_explorer_entries(
                         .file_name()
                         .map(|n| n.to_string_lossy().to_string())
                         .unwrap_or_else(|| root.display().to_string());
-                    let modified = std::time::SystemTime::UNIX_EPOCH;
                     entries.push(ExplorerEntry {
                         kind: ExplorerEntryKind::Directory {
                             item: ExplorerItem {
                                 is_dir: true,
                                 name,
                                 path: root.clone(),
-                                modified,
                             },
                             depth: 0,
                         },
@@ -1004,21 +1007,62 @@ fn create_explorer_entry(cwd: &Path, mode: ExplorerCreateMode, name: &str, confi
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "Invalid name"));
     }
     let path = cwd.join(name);
-    let cmd_str = match mode {
-        ExplorerCreateMode::Directory => &config.mkdir_cmd,
-        ExplorerCreateMode::File => &config.touch_cmd,
+    let pipeline = match mode {
+        ExplorerCreateMode::Directory => &config.commands.create_dir,
+        ExplorerCreateMode::File => &config.commands.create_file,
     };
-    let parts = shell_words::split(cmd_str).unwrap_or_else(|_| vec![cmd_str.to_string()]);
-    let status = Command::new(&parts[0])
-        .args(&parts[1..])
-        .arg(path)
-        .status()?;
     
-    if status.success() {
-        Ok(())
-    } else {
-        Err(io::Error::new(io::ErrorKind::Other, "Command failed"))
+    match execute_pipeline(pipeline, Some(path.to_string_lossy().to_string())) {
+        Ok(_) => Ok(()),
+        Err(e) => Err(io::Error::new(io::ErrorKind::Other, e.to_string())),
     }
+}
+
+fn execute_pipeline(pipeline: &[String], initial_arg: Option<String>) -> Result<String, String> {
+    execute_pipeline_with_env(pipeline, initial_arg, &std::collections::HashMap::new())
+}
+
+fn execute_pipeline_with_env(pipeline: &[String], initial_arg: Option<String>, envs: &std::collections::HashMap<String, String>) -> Result<String, String> {
+    if pipeline.is_empty() { return Err("Empty pipeline".to_string()); }
+
+    let mut last_stdout: Option<Vec<u8>> = None;
+    for (i, cmd_str) in pipeline.iter().enumerate() {
+        let mut cmd_to_run = cmd_str.clone();
+        // Simple variable replacement
+        for (k, v) in envs {
+            cmd_to_run = cmd_to_run.replace(&format!("${}", k), v);
+        }
+        
+        let parts = shell_words::split(&cmd_to_run).map_err(|e| e.to_string())?;
+        let mut cmd = Command::new(&parts[0]);
+        cmd.args(&parts[1..]);
+        
+        if i == 0 {
+            if let Some(arg) = &initial_arg {
+                cmd.arg(arg);
+            }
+        }
+
+        if let Some(input) = last_stdout {
+            cmd.stdin(std::process::Stdio::piped());
+            cmd.stdout(std::process::Stdio::piped());
+            let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+            
+            use std::io::Write;
+            if let Some(mut stdin) = child.stdin.take() {
+                stdin.write_all(&input).map_err(|e| e.to_string())?;
+            }
+            
+            let output = child.wait_with_output().map_err(|e| e.to_string())?;
+            last_stdout = Some(output.stdout);
+        } else {
+            cmd.stdout(std::process::Stdio::piped());
+            let output = cmd.output().map_err(|e| e.to_string())?;
+            last_stdout = Some(output.stdout);
+        }
+    }
+
+    Ok(String::from_utf8_lossy(&last_stdout.unwrap_or_default()).to_string())
 }
 
 use crate::extensions::{is_plain_text_input, matches_key_combo, matches_shortcut_bindings};
