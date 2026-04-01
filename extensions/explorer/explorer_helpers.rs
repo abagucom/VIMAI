@@ -575,7 +575,7 @@ fn generate_explorer_commit_message(
     .to_string();
     let response = ureq::post(&endpoint)
         .set("Content-Type", EXPLORER_OLLAMA_CONTENT_TYPE)
-        .timeout(Duration::from_secs(EXPLORER_AI_COMMIT_TIMEOUT_SECS))
+        .timeout(Duration::from_secs(ai_commit.timeout_secs))
         .send_string(&payload)
         .map_err(|error| io::Error::other(error.to_string()))?;
     let response_text = response

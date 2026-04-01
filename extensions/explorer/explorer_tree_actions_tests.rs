@@ -29,6 +29,19 @@
         config.ai_commit.model = model.to_string();
         ExplorerSidebar::new(dir, None, config)
     }
+    #[test]
+    fn explorer_ai_commit_defaults_include_configurable_timeout() {
+        let mut explorer = ExplorerConfig::default();
+        let mut aicoder = crate::config::AicoderConfig::default();
+        aicoder.endpoint = "http://127.0.0.1:11434/api/generate".to_string();
+        aicoder.model = "qwen3.5:9b".to_string();
+
+        explorer.apply_ai_commit_defaults(&aicoder);
+
+        assert_eq!(explorer.ai_commit.endpoint, aicoder.endpoint);
+        assert_eq!(explorer.ai_commit.model, aicoder.model);
+        assert_eq!(explorer.ai_commit.timeout_secs, EXPLORER_AI_COMMIT_TIMEOUT_SECS);
+    }
     fn run_git(dir: &Path, args: &[&str]) {
         let status = Command::new(EXPLORER_GIT_BINARY)
             .current_dir(dir)

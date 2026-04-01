@@ -31,6 +31,9 @@ nav_right = ["l", "right"]
 [explorer]
 show_second_explorer_toggle = true
 
+[explorer.ai_commit]
+timeout_secs = 300
+
 [explorer.commands]
 walk = ["ls -a -tr -F", "grep -v '^\\.\\.\\?/$'"]
 create_dir = ["mkdir -p"]

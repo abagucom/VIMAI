@@ -138,11 +138,24 @@ pub struct ExplorerShortcutsConfig {
     pub tree_create_dir: ShortcutBindings,
     pub tree_create_file: ShortcutBindings,
 }
-#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(default)]
 pub struct ExplorerAiCommitConfig {
     pub endpoint: String,
     pub model: String,
+    #[serde(default = "default_explorer_ai_commit_timeout_secs")]
+    pub timeout_secs: u64,
+}
+fn default_explorer_ai_commit_timeout_secs() -> u64 { EXPLORER_AI_COMMIT_TIMEOUT_SECS }
+
+impl Default for ExplorerAiCommitConfig {
+    fn default() -> Self {
+        Self {
+            endpoint: String::new(),
+            model: String::new(),
+            timeout_secs: default_explorer_ai_commit_timeout_secs(),
+        }
+    }
 }
 
 impl Default for ExplorerCommandsConfig {
@@ -196,6 +209,9 @@ impl ExplorerConfig {
         }
         if self.ai_commit.model.trim().is_empty() {
             self.ai_commit.model = aicoder.model.clone();
+        }
+        if self.ai_commit.timeout_secs == 0 {
+            self.ai_commit.timeout_secs = default_explorer_ai_commit_timeout_secs();
         }
     }
 }
