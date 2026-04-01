@@ -3,7 +3,6 @@ use std::{
     any::Any,
     path::{Path, PathBuf},
     collections::HashMap,
-    process::Command,
 };
 
 use crossterm::event::{KeyCode, KeyModifiers};
@@ -16,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{
-    contains_point, cursor_position_in_area, explorer::EXPLORER_SIDEBAR_EXTENSION_ID,
+    contains_point, cursor_position_in_area, execute_pipeline_with_env, explorer::EXPLORER_SIDEBAR_EXTENSION_ID,
     SidebarCommand, SidebarExtension,
 };
 
@@ -142,7 +141,7 @@ impl SearchSidebar {
             if self.config.commands.replace_all.is_empty() {
                 return vec![SidebarCommand::SetError("No replace_all command configured in vimai.toml".to_string())];
             }
-            match execute_pipeline_with_env(&self.config.commands.replace_all, None, &envs) {
+            match execute_pipeline_with_env(&self.config.commands.replace_all, None, &envs, Some(&self.cwd)) {
                 Ok(_) => replaced = 1, 
                 Err(e) => errors.push(format!("Failed to replace all: {}", e)),
             }
@@ -154,7 +153,7 @@ impl SearchSidebar {
                 return vec![SidebarCommand::SetError("No replace command configured in vimai.toml".to_string())];
             }
             envs.insert("FILE".to_string(), m.path.to_string_lossy().to_string());
-            match execute_pipeline_with_env(&self.config.commands.replace, None, &envs) {
+            match execute_pipeline_with_env(&self.config.commands.replace, None, &envs, Some(&self.cwd)) {
                 Ok(_) => replaced = 1,
                 Err(e) => errors.push(format!("Failed to replace in {}: {}", m.relative_path, e)),
             }
@@ -589,50 +588,6 @@ fn parse_grep_line(line: &str, root: &Path) -> Option<SearchMatch> {
     })
 }
 
-fn execute_pipeline_with_env(
-    pipeline: &[String],
-    initial_arg: Option<String>,
-    envs: &HashMap<String, String>,
-) -> Result<String, String> {
-    let mut last_stdout: Option<Vec<u8>> = None;
-
-    for (i, cmd_str) in pipeline.iter().enumerate() {
-        let mut cmd_to_run = cmd_str.clone();
-        for (k, v) in envs {
-            cmd_to_run = cmd_to_run.replace(&format!("${}", k), v);
-        }
-        
-        let parts = shell_words::split(&cmd_to_run).map_err(|e: shell_words::ParseError| e.to_string())?;
-        let mut cmd = Command::new(&parts[0]);
-        cmd.args(&parts[1..]);
-        
-        if i == 0 {
-            if let Some(arg) = &initial_arg {
-                cmd.arg(arg);
-            }
-        }
-
-        if let Some(input) = last_stdout {
-            cmd.stdin(std::process::Stdio::piped());
-            cmd.stdout(std::process::Stdio::piped());
-            let mut child = cmd.spawn().map_err(|e: std::io::Error| e.to_string())?;
-            
-            use std::io::Write;
-            if let Some(mut stdin) = child.stdin.take() {
-                stdin.write_all(&input).map_err(|e: std::io::Error| e.to_string())?;
-            }
-            
-            let output = child.wait_with_output().map_err(|e: std::io::Error| e.to_string())?;
-            last_stdout = Some(output.stdout);
-        } else {
-            cmd.stdout(std::process::Stdio::piped());
-            let output = cmd.output().map_err(|e: std::io::Error| e.to_string())?;
-            last_stdout = Some(output.stdout);
-        }
-    }
-
-    Ok(String::from_utf8_lossy(&last_stdout.unwrap_or_default()).to_string())
-}
 
 impl SearchState {
     pub fn clear_results(&mut self) {
@@ -665,7 +620,7 @@ pub fn refresh_search(root: &Path, state: &mut SearchState, config: &SearchConfi
     flags = flags.trim().to_string();
     envs.insert("FLAGS".to_string(), flags);
 
-    let output = execute_pipeline_with_env(&config.commands.search, None, &envs);
+    let output = execute_pipeline_with_env(&config.commands.search, None, &envs, Some(root));
     state.results.clear();
     if let Ok(output_str) = output {
         for line in output_str.lines() {

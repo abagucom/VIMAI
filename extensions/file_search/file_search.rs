@@ -4,7 +4,16 @@ use std::{
     path::{Path, PathBuf}
 };
 use serde::{Deserialize, Serialize};
-use super::{contains_point, execute_pipeline_with_env};
+use serde_json::Value;
+
+use ratatui::{
+    prelude::{Position, Rect},
+    widgets::{Block, Borders, Clear},
+    style::{Color, Style},
+    text::Line,
+    Frame,
+};
+use super::{execute_pipeline_with_env, SidebarCommand};
 
 impl crate::extensions::SidebarExtension for FileSearchPopup {
     fn id(&self) -> &'static str {
@@ -378,7 +387,7 @@ impl FileSearchPopup {
         let mut envs = HashMap::new();
         envs.insert("QUERY".to_string(), self.input.clone());
 
-        match execute_pipeline_with_env(&self.config.commands.list, None, &envs) {
+        match execute_pipeline_with_env(&self.config.commands.list, None, &envs, Some(&self.cwd)) {
             Ok(output) => {
                 let mut results = output
                     .lines()

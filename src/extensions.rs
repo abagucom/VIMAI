@@ -14,7 +14,6 @@ use std::thread;
 use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::{layout::Rect, prelude::Position, text::Line};
 use serde_json::Value;
-use std::process::Command;
 
 use crate::{config::ShortcutsConfig, rpc::RpcMessage};
 
@@ -1025,6 +1024,7 @@ pub fn execute_pipeline_with_env(
     pipeline: &[String],
     initial_arg: Option<String>,
     envs: &HashMap<String, String>,
+    cwd: Option<&Path>,
 ) -> Result<String, String> {
     let mut last_stdout: Option<Vec<u8>> = None;
 
@@ -1037,6 +1037,9 @@ pub fn execute_pipeline_with_env(
         let parts = shell_words::split(&cmd_to_run).map_err(|e: shell_words::ParseError| e.to_string())?;
         let mut cmd = Command::new(&parts[0]);
         cmd.args(&parts[1..]);
+        if let Some(path) = cwd {
+            cmd.current_dir(path);
+        }
         
         if i == 0 {
             if let Some(arg) = &initial_arg {

@@ -129,9 +129,6 @@ enum GitSelectableItem {
     UnstagedFile(String, PathBuf),
 }
 
-fn load_diff_preview(_repo_root: &Path, _relative_path: &str, _staged: bool) -> io::Result<GitDiffPreview> {
-    Err(io::Error::new(io::ErrorKind::Other, "Use Sidebar method instead"))
-}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum GitPromptKind {
@@ -143,7 +140,6 @@ enum GitPromptKind {
     Clone { recursive: bool },
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct GitCommandsConfig {
@@ -178,7 +174,6 @@ struct GitPromptState {
     repo_path: PathBuf,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GitFileStatus {
@@ -293,23 +288,23 @@ impl GitSidebar {
             GitAction::Refresh => {
                 self.refresh_repository(Some(GIT_REFRESH_SUCCESS_MESSAGE.to_string()))
             }
-            GitAction::Fetch => match execute_pipeline_with_env(&self.config.commands.fetch, None, &HashMap::new()) {
+            GitAction::Fetch => match execute_pipeline_with_env(&self.config.commands.fetch, None, &HashMap::new(), Some(repo_path)) {
                 Ok(output) => self.refresh_repository(Some(success_message(&output, GIT_FETCH_SUCCESS_MESSAGE))),
                 Err(error) => vec![SidebarCommand::SetError(error.to_string())],
             }
-            GitAction::Pull => match execute_pipeline_with_env(&self.config.commands.pull, None, &HashMap::new()) {
+            GitAction::Pull => match execute_pipeline_with_env(&self.config.commands.pull, None, &HashMap::new(), Some(repo_path)) {
                 Ok(output) => self.refresh_repository(Some(success_message(&output, GIT_PULL_SUCCESS_MESSAGE))),
                 Err(error) => vec![SidebarCommand::SetError(error.to_string())],
             }
-            GitAction::Push => match execute_pipeline_with_env(&self.config.commands.push, None, &HashMap::new()) {
+            GitAction::Push => match execute_pipeline_with_env(&self.config.commands.push, None, &HashMap::new(), Some(repo_path)) {
                 Ok(output) => self.refresh_repository(Some(success_message(&output, GIT_PUSH_SUCCESS_MESSAGE))),
                 Err(error) => vec![SidebarCommand::SetError(error.to_string())],
             }
-            GitAction::StageAll => match execute_pipeline_with_env(&self.config.commands.stage_all, None, &HashMap::new()) {
+            GitAction::StageAll => match execute_pipeline_with_env(&self.config.commands.stage_all, None, &HashMap::new(), Some(repo_path)) {
                 Ok(output) => self.refresh_repository(Some(success_message(&output, GIT_STAGE_SUCCESS_MESSAGE))),
                 Err(error) => vec![SidebarCommand::SetError(error.to_string())],
             }
-            GitAction::UnstageAll => match execute_pipeline_with_env(&self.config.commands.unstage_all, None, &HashMap::new()) {
+            GitAction::UnstageAll => match execute_pipeline_with_env(&self.config.commands.unstage_all, None, &HashMap::new(), Some(repo_path)) {
                 Ok(output) => self.refresh_repository(Some(success_message(&output, GIT_UNSTAGE_SUCCESS_MESSAGE))),
                 Err(error) => vec![SidebarCommand::SetError(error.to_string())],
             }
@@ -383,10 +378,21 @@ impl GitSidebar {
             return Vec::new();
         };
 
+        let pipeline = match prompt.kind {
+            GitPromptKind::CommitMessage => Some(self.config.commands.commit.clone()),
+            GitPromptKind::CommitAllModifiedMessage => Some(self.config.commands.commit_all_modified.clone()),
+            GitPromptKind::CommitAllMessage => Some(self.config.commands.commit_all.clone()),
+            _ => None,
+        };
+
         match prompt.kind {
-            GitPromptKind::CommitMessage => self.commit_changes(&prompt.value, &prompt.repo_path, &self.config.commands.commit),
-            GitPromptKind::CommitAllModifiedMessage => self.commit_changes(&prompt.value, &prompt.repo_path, &self.config.commands.commit_all_modified),
-            GitPromptKind::CommitAllMessage => self.commit_changes(&prompt.value, &prompt.repo_path, &self.config.commands.commit_all),
+            GitPromptKind::CommitMessage | GitPromptKind::CommitAllModifiedMessage | GitPromptKind::CommitAllMessage => {
+                if let Some(p) = pipeline {
+                    self.commit_changes(&prompt.value, &prompt.repo_path, &p)
+                } else {
+                    Vec::new()
+                }
+            }
             GitPromptKind::BranchName => self.create_branch(&prompt.value, &prompt.repo_path),
             GitPromptKind::SearchBranches => self.activate_selected_item(),
             GitPromptKind::Clone { recursive } => self.clone_repository(&prompt.value, recursive, &prompt.repo_path),
@@ -464,7 +470,7 @@ impl GitSidebar {
         let mut envs = HashMap::new();
         envs.insert("FILE".to_string(), relative_path.to_string());
 
-        match execute_pipeline_with_env(pipeline, None, &envs) {
+        match execute_pipeline_with_env(pipeline, None, &envs, Some(repo_root)) {
             Ok(output) => Ok(GitDiffPreview {
                 title: format!("{} ({})", relative_path, if staged { "staged" } else { "unstaged" }),
                 lines: output.lines().take(GIT_DIFF_MAX_LINES).map(|l| l.to_string()).collect(),
@@ -484,7 +490,7 @@ impl GitSidebar {
         let mut envs = HashMap::new();
         envs.insert("MESSAGE".to_string(), trimmed.to_string());
 
-        match execute_pipeline_with_env(pipeline, None, &envs) {
+        match execute_pipeline_with_env(pipeline, None, &envs, Some(repo_root)) {
             Ok(output) => {
                 self.refresh_repository(Some(success_message(&output, GIT_COMMIT_SUCCESS_MESSAGE)))
             }
@@ -508,7 +514,7 @@ impl GitSidebar {
         let mut envs = HashMap::new();
         envs.insert("BRANCH".to_string(), trimmed.to_string());
 
-        match execute_pipeline_with_env(&self.config.commands.branch_create, None, &envs) {
+        match execute_pipeline_with_env(&self.config.commands.branch_create, None, &envs, Some(repo_path)) {
             Ok(output) => self.refresh_repository(Some(success_message(&output, GIT_BRANCH_CREATE_SUCCESS_MESSAGE))),
             Err(error) => vec![SidebarCommand::SetError(error.to_string())],
         }
@@ -528,7 +534,7 @@ impl GitSidebar {
         let mut envs = HashMap::new();
         envs.insert("BRANCH".to_string(), branch_name.to_string());
 
-        match execute_pipeline_with_env(&self.config.commands.checkout, None, &envs) {
+        match execute_pipeline_with_env(&self.config.commands.checkout, None, &envs, Some(repo_path)) {
             Ok(output) => self.refresh_repository(Some(success_message(&output, GIT_CHECKOUT_SUCCESS_MESSAGE))),
             Err(error) => vec![SidebarCommand::SetError(error.to_string())],
         }
@@ -560,9 +566,17 @@ impl GitSidebar {
             args.push(OsString::from(target_dir));
         }
 
-        match run_git_capture(&self.cwd, args) {
+        let mut cmd = Command::new(GIT_BINARY);
+        cmd.current_dir(&self.cwd);
+        cmd.args(args);
+        match cmd.output() {
+            Ok(output) if output.status.success() => {
+                let stdout = String::from_utf8_lossy(&output.stdout);
+                self.refresh_repository(Some(success_message(&stdout, GIT_CLONE_SUCCESS_MESSAGE)))
+            }
             Ok(output) => {
-                self.refresh_repository(Some(success_message(&output, GIT_CLONE_SUCCESS_MESSAGE)))
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                vec![SidebarCommand::SetError(stderr.to_string())]
             }
             Err(error) => vec![SidebarCommand::SetError(error.to_string())],
         }
@@ -571,7 +585,7 @@ impl GitSidebar {
     fn run_repo_command<I, S>(&mut self, args: I, fallback: &str, repo_root: &Path) -> Vec<SidebarCommand>
     where
         I: IntoIterator<Item = S>,
-        S: Into<OsString>,
+        S: AsRef<std::ffi::OsStr>,
     {
         let mut cmd = Command::new(GIT_BINARY);
         cmd.current_dir(repo_root);
@@ -588,12 +602,90 @@ impl GitSidebar {
             Err(error) => vec![SidebarCommand::SetError(error.to_string())],
         }
     }
+    fn load_git_repository_state(&self, root: &Path) -> Result<Option<GitRepositoryState>, String> {
+        if self.config.commands.status.is_empty() {
+            return Ok(None);
+        }
+
+        let output = match execute_pipeline_with_env(&self.config.commands.status, None, &HashMap::new(), Some(root)) {
+            Ok(o) => o,
+            Err(e) => return Err(e),
+        };
+
+        if output.trim().is_empty() && !output.contains("##") {
+            return Ok(None);
+        }
+
+        let mut branch = GIT_DETACHED_BRANCH.to_string();
+        let mut ahead = 0;
+        let mut behind = 0;
+        let mut staged = Vec::new();
+        let mut unstaged = Vec::new();
+
+        for line in output.lines() {
+            if line.starts_with(GIT_BRANCH_LINE_PREFIX) {
+                let info = &line[GIT_BRANCH_LINE_PREFIX.len()..];
+                if let Some((b, rest)) = info.split_once("...") {
+                    branch = b.to_string();
+                    if let Some(pos) = rest.find('[') {
+                        let stats = &rest[pos + 1..rest.len().saturating_sub(1)];
+                        for part in stats.split(',') {
+                            let part = part.trim();
+                            if part.starts_with(GIT_AHEAD_PREFIX) {
+                                ahead = part[GIT_AHEAD_PREFIX.len()..].parse().unwrap_or(0);
+                            } else if part.starts_with(GIT_BEHIND_PREFIX) {
+                                behind = part[GIT_BEHIND_PREFIX.len()..].parse().unwrap_or(0);
+                            }
+                        }
+                    }
+                } else {
+                    branch = info.to_string();
+                }
+            } else if line.len() >= 3 {
+                let status_code = &line[0..2];
+                let path = &line[3..];
+                let file_status = GitFileStatus {
+                    relative_path: if let Some((_, new_path)) = path.split_once(GIT_RENAME_SEPARATOR) {
+                        new_path.to_string()
+                    } else {
+                        path.to_string()
+                    },
+                    status_code: status_code.to_string(),
+                };
+
+                let s_char = status_code.chars().next().unwrap_or(' ');
+                let u_char = status_code.chars().nth(1).unwrap_or(' ');
+
+                if s_char != ' ' && s_char != '?' {
+                    staged.push(file_status.clone());
+                }
+                if u_char != ' ' || s_char == '?' {
+                    unstaged.push(file_status);
+                }
+            }
+        }
+
+        let branches = match execute_pipeline_with_env(&self.config.commands.branches, None, &HashMap::new(), Some(root)) {
+            Ok(o) => o.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect(),
+            Err(_) => Vec::new(),
+        };
+
+        Ok(Some(GitRepositoryState {
+            repo_root: root.to_path_buf(),
+            branch,
+            ahead,
+            behind,
+            branches,
+            staged,
+            unstaged,
+        }))
+    }
 
     fn stage_path(&mut self, relative_path: &str, repo_path: &Path) -> Vec<SidebarCommand> {
         let mut envs = HashMap::new();
         envs.insert("FILE".to_string(), relative_path.to_string());
 
-        match execute_pipeline_with_env(&self.config.commands.add, None, &envs) {
+        match execute_pipeline_with_env(&self.config.commands.add, None, &envs, Some(repo_path)) {
             Ok(output) => self.refresh_repository(Some(success_message(&output, GIT_STAGE_SUCCESS_MESSAGE))),
             Err(error) => vec![SidebarCommand::SetError(error.to_string())],
         }
@@ -603,7 +695,7 @@ impl GitSidebar {
         let mut envs = HashMap::new();
         envs.insert("FILE".to_string(), relative_path.to_string());
 
-        match execute_pipeline_with_env(&self.config.commands.reset, None, &envs) {
+        match execute_pipeline_with_env(&self.config.commands.reset, None, &envs, Some(repo_path)) {
             Ok(output) => self.refresh_repository(Some(success_message(&output, GIT_UNSTAGE_SUCCESS_MESSAGE))),
             Err(error) => vec![SidebarCommand::SetError(error.to_string())],
         }
@@ -991,8 +1083,8 @@ impl GitView {
     }
 }
 
-fn repo_actions() -> [GitAction; 9] {
-    [
+fn repo_actions() -> Vec<GitAction> {
+    vec![
         GitAction::Refresh,
         GitAction::Fetch,
         GitAction::Pull,
@@ -1007,8 +1099,8 @@ fn repo_actions() -> [GitAction; 9] {
     ]
 }
 
-fn outside_repo_actions() -> [GitAction; 3] {
-    [
+fn outside_repo_actions() -> Vec<GitAction> {
+    vec![
         GitAction::Refresh,
         GitAction::Clone,
         GitAction::CloneRecursive,
@@ -1085,22 +1177,6 @@ fn parse_clone_request(value: &str) -> io::Result<(String, Option<String>)> {
     Ok((repository.to_string(), target_dir))
 }
 
-fn load_git_repository_state(cwd: &Path) -> io::Result<Option<GitRepositoryState>> {
-    let repo_root = match run_git_capture(cwd, [GIT_REV_PARSE_ARG, GIT_SHOW_TOPLEVEL_ARG]) {
-        Ok(output) => PathBuf::from(output.trim()),
-        Err(_) => return Ok(None),
-    };
-    let status_output = run_git_capture(
-        &repo_root,
-        [GIT_STATUS_ARG, GIT_PORCELAIN_ARG, GIT_BRANCH_STATUS_ARG],
-    )?;
-    let branches_output = run_git_capture(&repo_root, [GIT_BRANCH_ARG, GIT_ALL_ARG, GIT_BRANCHES_FORMAT_ARG])?;
-    Ok(Some(parse_git_status(
-        &repo_root,
-        &status_output,
-        &branches_output,
-    )))
-}
 
 fn parse_git_status(repo_root: &Path, output: &str, branches_output: &str) -> GitRepositoryState {
     let mut branch = GIT_DETACHED_BRANCH.to_string();
@@ -1222,7 +1298,7 @@ fn load_diff_preview(
             OsString::from(relative_path),
         ]
     };
-    let output = run_git_capture(repo_root, args)?;
+    let output = run_git_capture(repo_root, args).map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
     let mut lines = output
         .lines()
         .filter(|line| !line.trim().is_empty())
@@ -1242,27 +1318,6 @@ fn load_diff_preview(
     })
 }
 
-fn run_git_capture<I, S>(cwd: &Path, args: I) -> io::Result<String>
-where
-    I: IntoIterator<Item = S>,
-    S: Into<OsString>,
-{
-    let mut command = Command::new(GIT_BINARY);
-    command.current_dir(cwd);
-    for arg in args {
-        command.arg(arg.into());
-    }
-
-    let output = command.output()?;
-    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-    if output.status.success() {
-        return Ok(if stdout.is_empty() { stderr } else { stdout });
-    }
-
-    let message = if stderr.is_empty() { stdout } else { stderr };
-    Err(io::Error::other(message))
-}
 
 fn success_message(output: &str, fallback: &str) -> String {
     let line = output
@@ -1888,6 +1943,23 @@ mod tests {
         let dir = create_test_dir("git-capture-fail");
         let result = run_git_capture(&dir, ["invalid-subcommand-xyz"]);
         assert!(result.is_err());
-        let _ = fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+pub fn run_git_capture<I, S>(cwd: &Path, args: I) -> Result<String, String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<std::ffi::OsStr>,
+{
+    let mut cmd = Command::new(GIT_BINARY);
+    cmd.current_dir(cwd);
+    cmd.args(args);
+    let output = cmd.output().map_err(|e| e.to_string())?;
+    if output.status.success() {
+        Ok(String::from_utf8_lossy(&output.stdout).to_string())
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        Err(stderr.to_string())
     }
 }

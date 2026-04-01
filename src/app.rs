@@ -316,6 +316,12 @@ impl App {
         
         let output_sidebar = crate::extensions::OutputSidebar::new_with_view_order(&sidebar.view_ids(), Some(&config.commands.output_default));
 
+        let file_search_config = if let Some(config_val) = config.extension_configs.get("file_search") {
+            serde_json::from_value(config_val.clone()).unwrap_or_default()
+        } else {
+            crate::extensions::file_search::FileSearchConfig::default()
+        };
+
         let mut app = Self {
             extension_manager,
             config,
@@ -337,7 +343,7 @@ impl App {
             drag_split_index: None,
             pending_shortcut: Vec::new(),
             last_output_selected: None,
-            file_search_popup: crate::extensions::file_search::FileSearchPopup::new(cwd.to_path_buf()),
+            file_search_popup: crate::extensions::file_search::FileSearchPopup::new(cwd.to_path_buf(), file_search_config),
             open_files: std::collections::BTreeSet::new(),
             last_log_poll: Instant::now(),
         };
