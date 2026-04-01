@@ -132,7 +132,7 @@
         let _ = fs::remove_dir_all(&dir);
     }
     #[test]
-    fn render_lines_marks_staged_files_with_green_plus() {
+    fn render_lines_marks_staged_files_with_green_a() {
         let dir = create_temp_dir("explorer-staged-marker");
         init_git_repo(&dir);
         let file = dir.join("tracked.txt");
@@ -149,7 +149,7 @@
         let lines = sidebar.render_lines(80);
         let line = find_line(&lines, "tracked.txt");
 
-        assert!(line_text(line).contains("+ tracked.txt"));
+        assert!(line_text(line).contains("A tracked.txt"));
         let marker = find_marker(line, EXPLORER_GIT_STAGED_MARKER);
         assert_eq!(marker.style.fg, Some(Color::Green));
 
@@ -203,6 +203,7 @@
             let line = find_line(&lines, needle);
             let marker = find_marker(line, EXPLORER_GIT_UNTRACKED_MARKER);
             assert_eq!(marker.style.fg, Some(Color::Red));
+            assert!(line.spans.iter().all(|span| span.content.as_ref() != EXPLORER_GIT_MODIFIED_MARKER));
         }
         assert!(line_text(find_line(&lines, "draft.txt")).contains("U draft.txt"));
 

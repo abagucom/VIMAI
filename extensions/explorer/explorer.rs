@@ -33,7 +33,7 @@ pub const EXPLORER_GIT_REPO_ROOT_ARGS: [&str; 2] = ["rev-parse", "--show-topleve
 pub const EXPLORER_GIT_STATUS_ARGS: [&str; 3] = ["status", "--porcelain=1", "--untracked-files=all"];
 pub const EXPLORER_GIT_BRANCH_PREFIX: &str = "## ";
 pub const EXPLORER_GIT_RENAME_SEPARATOR: &str = " -> ";
-pub const EXPLORER_GIT_STAGED_MARKER: &str = "+";
+pub const EXPLORER_GIT_STAGED_MARKER: &str = "A";
 pub const EXPLORER_GIT_MODIFIED_MARKER: &str = "*";
 pub const EXPLORER_GIT_UNTRACKED_MARKER: &str = "U";
 pub const EXPLORER_GIT_EMPTY_MARKER: &str = " ";

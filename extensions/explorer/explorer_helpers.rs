@@ -309,10 +309,11 @@ fn merge_explorer_git_statuses(
         let absolute_path = repo_root.join(parse_explorer_git_status_path(relative_path));
         let staged_status = status_code.chars().next().unwrap_or(' ');
         let modified_status = status_code.chars().nth(1).unwrap_or(' ');
+        let untracked = status_code == "??";
         let path_status = ExplorerGitStatus {
             staged: staged_status != ' ' && staged_status != '?',
-            modified: modified_status != ' ',
-            untracked: status_code == "??",
+            modified: !untracked && modified_status != ' ',
+            untracked,
         };
         if let Some(boundary) = deepest_explorer_root(roots, &absolute_path) {
             merge_explorer_git_status_path(statuses, &absolute_path, boundary, path_status);
