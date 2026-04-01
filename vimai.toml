@@ -1,9 +1,9 @@
 [commands]
-pane1_left = "aicoder"
+pane1_left = "explorer"
 pane2_right_top = "nvim -p"
 pane3_right_bottom = ""
-sidebar_default = "aicoder"
-output_default = "aicoder"
+sidebar_default = "explorer"
+output_default = "explorer"
 
 [shortcuts]
 base_shortcut = "alt+shift"
@@ -41,7 +41,7 @@ item_type = ["test -d \"$ITEM\" && echo dir || echo file"]
 [explorer.shortcuts]
 tree_up = ["k", "up"]
 tree_down = ["j", "down"]
-tree_open = ["enter"]
+tree_open = ["l", "right"]
 tree_toggle = [" "]
 tree_parent = ["esc", "left", "backspace"]
 tree_create_dir_prefix = ["n"]

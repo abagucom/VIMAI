@@ -101,7 +101,7 @@ impl Default for ExplorerShortcutsConfig {
         Self {
             tree_up: ShortcutBindings::new(&["k", "up"]),
             tree_down: ShortcutBindings::new(&["j", "down"]),
-            tree_open: ShortcutBindings::new(&["enter"]),
+            tree_open: ShortcutBindings::new(&["l", "right"]),
             tree_toggle: ShortcutBindings::new(&[" "]),
             tree_parent: ShortcutBindings::new(&["esc", "left", "backspace"]),
             tree_create_dir_prefix: ShortcutBindings::new(&["n"]),
@@ -970,6 +970,12 @@ mod tests {
         assert_eq!(explorer_create_mode_label(ExplorerCreateMode::Directory), "directory");
         assert_eq!(explorer_create_mode_label(ExplorerCreateMode::File), "file");
     }
+
+    #[test]
+    fn explorer_shortcuts_default_open_with_l_and_right() {
+        let shortcuts = ExplorerShortcutsConfig::default();
+        assert_eq!(shortcuts.tree_open, ShortcutBindings::new(&["l", "right"]));
+    }
     #[test]
     fn explorer_selection_at_position_outside_returns_none() {
         let inner = ratatui::layout::Rect::new(0, 0, 10, 4);
@@ -1299,6 +1305,41 @@ mod tests {
         let config = crate::config::Config::default();
         sidebar.handle_key(KeyCode::Char('/'), KeyModifiers::NONE, &config);
         assert!(sidebar.create_name.is_empty());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn handle_key_navigation_previews_without_focus() {
+        let dir = create_temp_dir("explorer-hk-preview");
+        fs::write(dir.join("test.rs"), "").expect("write");
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.expanded.insert(dir.clone());
+        let config = crate::config::Config::default();
+
+        let effects = sidebar.handle_key(KeyCode::Char('j'), KeyModifiers::NONE, &config);
+
+        assert!(effects.iter().any(|effect| matches!(
+            effect,
+            SidebarCommand::OpenFile { path, focus: false, .. } if path.ends_with("test.rs")
+        )));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn handle_key_open_shortcut_opens_with_focus() {
+        let dir = create_temp_dir("explorer-hk-open");
+        fs::write(dir.join("test.rs"), "").expect("write");
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.expanded.insert(dir.clone());
+        sidebar.selected = 1;
+        let config = crate::config::Config::default();
+
+        let effects = sidebar.handle_key(KeyCode::Char('l'), KeyModifiers::NONE, &config);
+
+        assert!(effects.iter().any(|effect| matches!(
+            effect,
+            SidebarCommand::OpenFile { path, focus: true, .. } if path.ends_with("test.rs")
+        )));
         let _ = fs::remove_dir_all(&dir);
     }
     // ── handle_click ──────────────────────────────────────────────────────

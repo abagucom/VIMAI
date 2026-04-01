@@ -1134,11 +1134,9 @@ impl App {
                     line_number: _,
                     focus,
                 } => {
-                    self.open_files.insert(path.clone());
+                    self.track_sidebar_open_file(&path, focus);
                     let nvim_cmd = build_nvim_open_command(&path);
                     self.run_command_in_pane(FILE_OPEN_TARGET_PANE_ID, &nvim_cmd, focus);
-                    self.sidebar
-                        .notify_open_files_changed(self.open_files.iter().cloned().collect());
                 }
                 crate::extensions::SidebarEffect::RunCommand { pane_id, command } => {
                     self.run_command_in_pane(pane_id, &command, true);
@@ -1167,6 +1165,16 @@ impl App {
                 }
             }
         }
+    }
+
+    fn track_sidebar_open_file(&mut self, path: &Path, focus: bool) {
+        if !focus {
+            return;
+        }
+
+        self.open_files.insert(path.to_path_buf());
+        self.sidebar
+            .notify_open_files_changed(self.open_files.iter().cloned().collect());
     }
 
     fn handle_output_sidebar_commands(&mut self, commands: Vec<crate::extensions::SidebarCommand>) {
@@ -2799,7 +2807,7 @@ mod tests {
             nav_open = ["enter", "right"]
             tree_up = ["k", "up"]
             tree_down = ["j", "down"]
-            tree_open = ["enter", "right"]
+            tree_open = ["l", "right"]
             tree_parent = ["esc", "left"]
             tree_create_dir_prefix = "n"
             tree_create_dir = "d"
@@ -3233,6 +3241,40 @@ mod tests {
     fn build_nvim_open_command_quotes_paths() {
         let command = build_nvim_open_command(Path::new("dir with space/it's.rs"));
         assert_eq!(command, "nvim 'dir with space/it'\\''s.rs'");
+    }
+
+    #[test]
+    fn preview_sidebar_open_does_not_track_open_file() {
+        let root = create_test_dir("preview-sidebar-open");
+        let path = root.join("preview.rs");
+        fs::write(&path, "fn main() {}\n").expect("preview file should be written");
+
+        let mut app = create_test_app(&root);
+        app.apply_sidebar_effects(vec![crate::extensions::SidebarEffect::OpenFile {
+            path: path.clone(),
+            line_number: None,
+            focus: false,
+        }]);
+
+        assert!(!app.open_files.contains(&path));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn focused_sidebar_open_tracks_open_file() {
+        let root = create_test_dir("focused-sidebar-open");
+        let path = root.join("focused.rs");
+        fs::write(&path, "fn main() {}\n").expect("focused file should be written");
+
+        let mut app = create_test_app(&root);
+        app.apply_sidebar_effects(vec![crate::extensions::SidebarEffect::OpenFile {
+            path: path.clone(),
+            line_number: None,
+            focus: true,
+        }]);
+
+        assert!(app.open_files.contains(&path));
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
