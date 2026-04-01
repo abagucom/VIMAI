@@ -1,9 +1,10 @@
-use ratatui::widgets::Wrap;
-use crate::extensions::{SidebarCommand};
-use ratatui::{layout::Rect, text::Line};
-use serde_json::Value;
-use std::any::Any;
-use std::path::Path;
+use std::{
+    any::Any,
+    collections::HashMap,
+    path::{Path, PathBuf}
+};
+use serde::{Deserialize, Serialize};
+use super::{contains_point, execute_pipeline_with_env};
 
 impl crate::extensions::SidebarExtension for FileSearchPopup {
     fn id(&self) -> &'static str {
@@ -90,14 +91,40 @@ impl crate::extensions::SidebarExtension for FileSearchPopup {
         self
     }
 }
-pub const SIDEBAR_NAV_ORDER: usize = 100; 
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct FileSearchConfig {
+    pub commands: FileSearchCommandsConfig,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct FileSearchCommandsConfig {
+    pub list: Vec<String>,
+}
+
+pub struct FileSearchPopup {
+    pub visible: bool,
+    pub input: String,
+    pub results: Vec<String>,
+    pub selected: usize,
+    pub cwd: PathBuf,
+    pub config: FileSearchConfig,
+}
+
+pub const SIDEBAR_NAV_ORDER: usize = 100;
 
 pub fn create_extension(
-    cwd: &std::path::Path,
+    cwd: &Path,
     _persisted: &crate::state::PersistedState,
-    _config: &crate::config::Config,
+    config: &crate::config::Config,
 ) -> Box<dyn crate::extensions::SidebarExtension> {
-    Box::new(FileSearchPopup::new(cwd.to_path_buf()))
+    let file_search_config = if let Some(config_val) = config.extension_configs.get("file_search") {
+        serde_json::from_value(config_val.clone()).unwrap_or_default()
+    } else {
+        FileSearchConfig::default()
+    };
+    Box::new(FileSearchPopup::new(cwd.to_path_buf(), file_search_config))
 }
 
 fn centered_rect(width: u16, height: u16, area: ratatui::prelude::Rect) -> ratatui::prelude::Rect {
@@ -314,27 +341,15 @@ mod tests {
         assert_eq!(popup.input, "a");
     }
 }
-use std::path::PathBuf;
-
-use walkdir::WalkDir;
-use ratatui::{prelude::*, widgets::{Block, Borders, Clear, Paragraph}};
-
-pub struct FileSearchPopup {
-    pub visible: bool,
-    pub input: String,
-    pub results: Vec<String>,
-    pub selected: usize,
-    pub cwd: PathBuf,
-}
-
 impl FileSearchPopup {
-    pub fn new(cwd: PathBuf) -> Self {
+    pub fn new(cwd: PathBuf, config: FileSearchConfig) -> Self {
         Self {
             visible: false,
             input: String::new(),
             results: Vec::new(),
             selected: 0,
             cwd,
+            config,
         }
     }
 
@@ -355,19 +370,28 @@ impl FileSearchPopup {
             self.results.clear();
             return;
         }
-        let walker = WalkDir::new(&self.cwd).into_iter();
-        let mut results = Vec::new();
-        for entry in walker.filter_map(Result::ok) {
-            if entry.file_type().is_file() {
-                let path_str = entry.path().strip_prefix(&self.cwd).unwrap_or(entry.path()).to_string_lossy();
-                let path_lc = path_str.to_lowercase();
-                if path_lc.contains(&input) {
-                    results.push(path_str.to_string());
-                }
+
+        if self.config.commands.list.is_empty() {
+            return;
+        }
+
+        let mut envs = HashMap::new();
+        envs.insert("QUERY".to_string(), self.input.clone());
+
+        match execute_pipeline_with_env(&self.config.commands.list, None, &envs) {
+            Ok(output) => {
+                let mut results = output
+                    .lines()
+                    .map(|l| l.to_string())
+                    .filter(|l| !l.is_empty())
+                    .collect::<Vec<_>>();
+                results.sort();
+                self.results = results;
+            }
+            Err(_) => {
+                self.results.clear();
             }
         }
-        results.sort();
-        self.results = results;
     }
 
     pub fn handle_input(&mut self, code: crossterm::event::KeyCode, modifiers: crossterm::event::KeyModifiers) -> Option<String> {
@@ -426,7 +450,7 @@ impl FileSearchPopup {
                 lines.push(format!("  {}", path));
             }
         }
-        frame.render_widget(Paragraph::new(lines.join("\n")).wrap(Wrap { trim: false }), inner);
+        frame.render_widget(ratatui::widgets::Paragraph::new(lines.join("\n")).wrap(ratatui::widgets::Wrap { trim: false }), inner);
 
         
         let text_len = 10 + self.input.chars().count() as u16;
