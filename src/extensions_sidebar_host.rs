@@ -33,24 +33,24 @@ impl SidebarHost {
         if !self.view_order.iter().any(|value| value == &id) {
             self.view_order.push(id.clone());
         }
-        self.views.insert(id, extension);
+        self.views.insert(id, SidebarViewHandle::new(extension));
     }
 
     pub fn notify_open_files_changed(&mut self, files: Vec<PathBuf>) {
-        for extension in self.views.values_mut() {
-            extension.on_open_files_changed(files.clone());
+        for view in self.views.values() {
+            view.on_open_files_changed(files.clone());
         }
     }
 
     pub fn notify_roots_changed(&mut self, roots: Vec<PathBuf>) {
-        for extension in self.views.values_mut() {
-            extension.on_roots_changed(roots.clone());
+        for view in self.views.values() {
+            view.on_roots_changed(roots.clone());
         }
     }
 
     pub fn reset(&mut self, cwd: &Path) {
-        for extension in self.views.values_mut() {
-            extension.restore_state(cwd, None);
+        for view in self.views.values() {
+            view.restore_state(cwd, None);
         }
         self.active_view = self.view_order.first().cloned().unwrap_or_default();
         self.nav_selected_view = self.active_view.clone();
@@ -95,13 +95,13 @@ impl SidebarHost {
     }
 
     pub fn active_label(&self) -> &str {
-        self.current_extension()
-            .map(|extension| extension.label())
+        self.current_view()
+            .map(|view| view.label.as_str())
             .or_else(|| {
                 self.view_order
                     .first()
                     .and_then(|view_id| self.views.get(view_id))
-                    .map(|extension| extension.label())
+                    .map(|view| view.label.as_str())
             })
             .unwrap_or("")
     }
@@ -110,25 +110,25 @@ impl SidebarHost {
         let label = self
             .views
             .get(&self.nav_selected_view)
-            .map(|extension| extension.label())
+            .map(|view| view.label.as_str())
             .or_else(|| {
                 self.view_order
                     .first()
                     .and_then(|view_id| self.views.get(view_id))
-                    .map(|extension| extension.label())
+                    .map(|view| view.label.as_str())
             })
             .unwrap_or("");
         format!("nav {label}")
     }
 
     pub fn active_command_label(&self) -> String {
-        self.current_extension()
-            .map(|extension| extension.command_label())
+        self.current_view()
+            .map(SidebarViewHandle::command_label)
             .or_else(|| {
                 self.view_order
                     .first()
                     .and_then(|view_id| self.views.get(view_id))
-                    .map(|extension| extension.command_label())
+                    .map(SidebarViewHandle::command_label)
             })
             .unwrap_or_default()
     }
@@ -137,7 +137,7 @@ impl SidebarHost {
         self.view_order
             .iter()
             .filter_map(|view_id| {
-                self.views.get(view_id).map(|extension| {
+                self.views.get(view_id).map(|view| {
                     let selected_marker = if view_id == &self.nav_selected_view {
                         ">"
                     } else {
@@ -148,33 +148,33 @@ impl SidebarHost {
                     } else {
                         " "
                     };
-                    format!("{selected_marker}{active_marker} {}", extension.label())
+                    format!("{selected_marker}{active_marker} {}", view.label)
                 })
             })
             .collect()
     }
 
     pub fn active_lines(&self, width: u16) -> Vec<Line<'static>> {
-        self.current_extension()
-            .map(|extension| extension.render_lines(width))
+        self.current_view()
+            .map(|view| view.render_lines(width))
             .unwrap_or_default()
     }
 
     pub fn active_scroll(&self) -> usize {
-        self.current_extension()
-            .map(|extension| extension.scroll())
+        self.current_view()
+            .map(|view| view.scroll())
             .unwrap_or(0)
     }
 
     pub fn update_active_viewport(&mut self, inner: Rect) {
-        if let Some(extension) = self.current_extension_mut() {
-            extension.update_viewport(inner);
+        if let Some(view) = self.current_view() {
+            view.update_viewport(inner);
         }
     }
 
     pub fn active_cursor_position(&self, inner: Rect) -> Option<Position> {
-        self.current_extension()
-            .and_then(|extension| extension.cursor_position(inner))
+        self.current_view()
+            .and_then(|view| view.cursor_position(inner))
     }
 
     pub fn help_lines(&self, config: &crate::config::Config) -> Vec<String> {
@@ -184,8 +184,8 @@ impl SidebarHost {
             &shortcuts.nav_up, &shortcuts.nav_down, &shortcuts.nav_open
         )];
         for view_id in &self.view_order {
-            if let Some(extension) = self.views.get(view_id) {
-                lines.extend(extension.help_lines(config));
+            if let Some(view) = self.views.get(view_id) {
+                lines.extend(view.help_lines(config));
             }
         }
         lines
@@ -225,10 +225,10 @@ impl SidebarHost {
         modifiers: KeyModifiers,
         config: &crate::config::Config,
     ) -> Vec<SidebarEffect> {
-        let Some(extension) = self.current_extension_mut() else {
+        let Some(view) = self.current_view() else {
             return Vec::new();
         };
-        let commands = extension.handle_key(code, modifiers, config);
+        let commands = view.handle_key(code, modifiers, config);
         self.resolve_commands(commands)
     }
 
@@ -251,10 +251,10 @@ impl SidebarHost {
         column: u16,
         row: u16,
     ) -> Vec<SidebarEffect> {
-        let Some(extension) = self.current_extension_mut() else {
+        let Some(view) = self.current_view() else {
             return Vec::new();
         };
-        let commands = extension.handle_click(inner, column, row);
+        let commands = view.handle_click(inner, column, row);
         self.resolve_commands(commands)
     }
 
@@ -266,11 +266,9 @@ impl SidebarHost {
         self.view_order
             .iter()
             .filter_map(|view_id| {
-                self.views.get(view_id).and_then(|extension| {
-                    extension
-                        .persist_state()
-                        .map(|state| (view_id.clone(), state))
-                })
+                self.views
+                    .get(view_id)
+                    .and_then(|view| view.persist_state().map(|state| (view_id.clone(), state)))
             })
             .collect()
     }
@@ -280,15 +278,13 @@ impl SidebarHost {
     }
 
     pub fn extension<T: 'static>(&self, id: &str) -> Option<&T> {
-        self.views
-            .get(id)
-            .and_then(|extension| extension.as_any().downcast_ref::<T>())
+        let _ = id;
+        None
     }
 
     pub fn extension_mut<T: 'static>(&mut self, id: &str) -> Option<&mut T> {
-        self.views
-            .get_mut(id)
-            .and_then(|extension| extension.as_any_mut().downcast_mut::<T>())
+        let _ = id;
+        None
     }
 
     fn move_nav_selection(&mut self, delta: isize) {
@@ -324,10 +320,10 @@ impl SidebarHost {
         self.active_view = view_id.to_string();
         self.nav_selected_view = self.active_view.clone();
 
-        let Some(extension) = self.current_extension_mut() else {
+        let Some(view) = self.current_view() else {
             return Vec::new();
         };
-        let commands = extension.on_activated();
+        let commands = view.on_activated();
         self.resolve_commands(commands)
     }
 
@@ -378,15 +374,8 @@ impl SidebarHost {
         effects
     }
 
-    fn current_extension(&self) -> Option<&dyn SidebarExtension> {
-        self.views.get(&self.active_view).map(Box::as_ref)
-    }
-
-    fn current_extension_mut(&mut self) -> Option<&mut (dyn SidebarExtension + '_)> {
-        match self.views.get_mut(&self.active_view) {
-            Some(extension) => Some(extension.as_mut()),
-            None => None,
-        }
+    fn current_view(&self) -> Option<&SidebarViewHandle> {
+        self.views.get(&self.active_view)
     }
 }
 

@@ -6,7 +6,7 @@
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
 
-    use crate::extensions::search::{SearchSidebar, SEARCH_SIDEBAR_EXTENSION_ID};
+    use crate::extensions::search::SEARCH_SIDEBAR_EXTENSION_ID;
 
     fn create_test_dir(prefix: &str) -> PathBuf {
         let now = SystemTime::now()
@@ -159,12 +159,14 @@
         focus_search_sidebar(&mut app);
 
         assert!(!app.handle_normal_key(KeyCode::Char('a'), KeyModifiers::NONE));
-        let search = app
+        let lines = app
             .sidebar
-            .extension::<SearchSidebar>(SEARCH_SIDEBAR_EXTENSION_ID)
-            .expect("search sidebar should exist");
-        assert_eq!(search.state.query, "a");
-        assert!(!search.state.results.is_empty());
+            .active_lines(80)
+            .into_iter()
+            .map(|line| line.to_string())
+            .collect::<Vec<String>>();
+        assert!(lines.iter().any(|line| line.contains("search: a_")));
+        assert!(lines.iter().any(|line| line.contains("main.rs")));
 
         let _ = fs::remove_dir_all(&root);
     }

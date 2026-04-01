@@ -88,24 +88,8 @@ macro_rules! app_bootstrap_and_events {
         state.next_pane_id = next_id;
         crate::layout::activate_tab(&mut layout, state.focused);
 
-        let mut extension_manager = crate::extensions::ExtensionManager::new();
+        let extension_manager = crate::extensions::ExtensionManager::new();
         let sidebar = crate::extensions::SidebarHost::new(cwd, &persisted, &config);
-
-        if let Ok(exe) = std::env::current_exe() {
-            if std::env::var("RUST_TEST_THREADS").is_err() {
-                let view_ids = sidebar.view_ids();
-
-                let _ = std::fs::create_dir_all("temp");
-                for id in &view_ids {
-                    let _ = std::fs::OpenOptions::new()
-                        .create(true)
-                        .append(true)
-                        .open(std::path::Path::new("temp").join(format!("{}.log", id)));
-                    let cmd = format!("{} --extension-worker {}", exe.display(), id);
-                    let _ = extension_manager.start_extension(id, &cmd);
-                }
-            }
-        }
 
         let output_sidebar = crate::extensions::OutputSidebar::new_with_view_order(
             &sidebar.view_ids(),
