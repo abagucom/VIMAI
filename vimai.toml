@@ -91,8 +91,8 @@ list = ["find . -maxdepth 6 -not -path '*/.*' -ipath \"*$QUERY*\""]
 [aicoder]
 endpoint = "http://127.0.0.1:11434/api/generate"
 model = "qwen3.5:9b"
-use_thinking_model = false
-token_count = "lowest" # Can be set to word lowest
+use_thinking_model = true
+token_count = "32768" # Can be set to word lowest
 no_of_parallel_requests = 1
 attach_shortcut = ["@"]
 refresh_shortcut = ["ctrl+r"]
