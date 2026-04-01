@@ -1,8 +1,9 @@
+// VIMAI Search Extension - Pipeline Based
 use std::{
     any::Any,
-    fs,
     path::{Path, PathBuf},
     collections::HashMap,
+    process::Command,
 };
 
 use crossterm::event::{KeyCode, KeyModifiers};
@@ -522,7 +523,7 @@ impl SidebarExtension for SearchSidebar {
         self.state.case_sensitive = persisted.case_sensitive;
         self.state.preserve_case = persisted.preserve_case;
         if !self.state.query.trim().is_empty() {
-            refresh_search(&self.cwd, &mut self.state);
+            refresh_search(&self.cwd, &mut self.state, &self.config);
         }
     }
 
@@ -575,7 +576,7 @@ fn execute_pipeline_with_env(
             cmd_to_run = cmd_to_run.replace(&format!("${}", k), v);
         }
         
-        let parts = shell_words::split(&cmd_to_run).map_err(|e| e.to_string())?;
+        let parts = shell_words::split(&cmd_to_run).map_err(|e: shell_words::ParseError| e.to_string())?;
         let mut cmd = Command::new(&parts[0]);
         cmd.args(&parts[1..]);
         
@@ -588,18 +589,18 @@ fn execute_pipeline_with_env(
         if let Some(input) = last_stdout {
             cmd.stdin(std::process::Stdio::piped());
             cmd.stdout(std::process::Stdio::piped());
-            let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+            let mut child = cmd.spawn().map_err(|e: std::io::Error| e.to_string())?;
             
             use std::io::Write;
             if let Some(mut stdin) = child.stdin.take() {
-                stdin.write_all(&input).map_err(|e| e.to_string())?;
+                stdin.write_all(&input).map_err(|e: std::io::Error| e.to_string())?;
             }
             
-            let output = child.wait_with_output().map_err(|e| e.to_string())?;
+            let output = child.wait_with_output().map_err(|e: std::io::Error| e.to_string())?;
             last_stdout = Some(output.stdout);
         } else {
             cmd.stdout(std::process::Stdio::piped());
-            let output = cmd.output().map_err(|e| e.to_string())?;
+            let output = cmd.output().map_err(|e: std::io::Error| e.to_string())?;
             last_stdout = Some(output.stdout);
         }
     }
@@ -647,6 +648,63 @@ pub fn refresh_search(root: &Path, state: &mut SearchState, config: &SearchConfi
     state.selected = state.selected.min(state.results.len().saturating_sub(1));
     state.scroll = 0;
     state.searched = true;
+}
+
+pub fn build_search_lines_with_focus(
+    state: &SearchState,
+    focus: Option<usize>,
+) -> Vec<Line<'static>> {
+    let mut lines = Vec::new();
+    
+    let whole = format!("Whole word: {}", if state.whole_word { "ON" } else { "off" });
+    if focus == Some(0) {
+        lines.push(Line::from(vec![Span::styled(
+            whole,
+            Style::default().fg(Color::Yellow).add_modifier(Modifier::REVERSED),
+        )]));
+    } else {
+        lines.push(Line::from(whole));
+    }
+
+    let case = format!("Case sensitive: {}", if state.case_sensitive { "ON" } else { "off" });
+    if focus == Some(1) {
+        lines.push(Line::from(vec![Span::styled(
+            case,
+            Style::default().fg(Color::Yellow).add_modifier(Modifier::REVERSED),
+        )]));
+    } else {
+        lines.push(Line::from(case));
+    }
+
+    let preserve = format!("Preserve case: {}", if state.preserve_case { "ON" } else { "off" });
+    if focus == Some(2) {
+        lines.push(Line::from(vec![Span::styled(
+            preserve,
+            Style::default().fg(Color::Yellow).add_modifier(Modifier::REVERSED),
+        )]));
+    } else {
+        lines.push(Line::from(preserve));
+    }
+
+    lines.push(Line::from(format!("{SEARCH_PROMPT_PREFIX}{}_", state.query)));
+    lines.push(Line::from("[Replace] [Replace all]"));
+    lines.push(Line::from(format!("replace: {}", state.replacement)));
+
+    if state.query.trim().is_empty() {
+        return lines;
+    }
+
+    if state.results.is_empty() {
+        lines.push(Line::from(format!("No results for '{}'.", state.query.trim())));
+        return lines;
+    }
+
+    lines.push(Line::from(format!("{} results", state.results.len())));
+    for (index, result) in state.results.iter().enumerate() {
+        let marker = if index == state.selected { ">" } else { " " };
+        lines.push(build_search_result_line(marker, result, state.query.trim()));
+    }
+    lines
 }
 
 pub fn search_selection_from_line(line_index: usize, result_count: usize) -> Option<usize> {
