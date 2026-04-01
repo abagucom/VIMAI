@@ -25,7 +25,6 @@ fn parse_grep_line(line: &str, root: &Path) -> Option<SearchMatch> {
     })
 }
 
-
 impl SearchState {
     pub fn clear_results(&mut self) {
         self.results.clear();

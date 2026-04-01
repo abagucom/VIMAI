@@ -306,7 +306,6 @@ macro_rules! aicoder_sidebar_rendering {
         lines
     }
 
-
     fn scroll(&self) -> usize {
         self.scroll
     }

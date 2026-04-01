@@ -93,7 +93,6 @@ impl SidebarExtension for ExplorerSidebar {
         _config: &crate::config::Config,
     ) -> Vec<SidebarCommand> {
         let shortcuts = self.config.shortcuts.clone();
-        crate::extensions::extension_log(EXPLORER_SIDEBAR_EXTENSION_ID, &format!("handle_key: {:?} {:?}", code, modifiers));
         if self.create_mode.is_some() {
             return match code {
                 KeyCode::Esc => self.cancel_create(),

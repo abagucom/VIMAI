@@ -73,7 +73,6 @@ impl SidebarExtension for GitSidebar {
         modifiers: KeyModifiers,
         _config: &crate::config::Config,
     ) -> Vec<SidebarCommand> {
-        crate::extensions::extension_log(GIT_SIDEBAR_EXTENSION_ID, &format!("handle_key: {:?} {:?}", code, modifiers));
         if let Some(prompt) = &mut self.prompt {
             match code {
                 KeyCode::Esc => return self.cancel_prompt(),
@@ -408,9 +407,6 @@ fn parse_clone_request(value: &str) -> io::Result<(String, Option<String>)> {
     let target_dir = (!remainder.is_empty()).then_some(remainder);
     Ok((repository.to_string(), target_dir))
 }
-
-
-
 
 fn success_message(output: &str, fallback: &str) -> String {
     let line = output

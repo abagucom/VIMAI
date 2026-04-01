@@ -106,7 +106,6 @@ enum GitSelectableItem {
     UnstagedFile(String, PathBuf),
 }
 
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum GitPromptKind {
     CommitMessage,

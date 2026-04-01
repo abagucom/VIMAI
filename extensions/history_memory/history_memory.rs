@@ -110,7 +110,6 @@ impl SidebarExtension for HistoryMemoryExtension {
         vec!["History: j/k to navigate, Enter to open file, x to remove".to_string()]
     }
 
-
     fn handle_key(
         &mut self,
         code: KeyCode,

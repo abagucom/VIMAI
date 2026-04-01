@@ -70,7 +70,6 @@ impl SidebarExtension for SearchSidebar {
         modifiers: KeyModifiers,
         _config: &crate::config::Config,
     ) -> Vec<SidebarCommand> {
-        crate::extensions::extension_log(SEARCH_SIDEBAR_EXTENSION_ID, &format!("handle_key: {:?} {:?}", code, modifiers));
         match code {
             KeyCode::Esc => {
                 if self.state.query.trim().is_empty() && self.state.replacement.is_empty() {
