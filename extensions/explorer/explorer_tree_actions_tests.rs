@@ -109,6 +109,33 @@
         let _ = fs::remove_dir_all(&dir);
     }
     #[test]
+    fn render_lines_shows_tree_section_after_open_editors() {
+        let dir = create_temp_dir("explorer-tree-section");
+        let file = dir.join("open.rs");
+        fs::write(&file, "fn main() {}\n").expect("write file");
+
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.open_files = vec![file];
+        sidebar.expanded.insert(dir.clone());
+        sidebar.refresh_git_statuses();
+
+        let lines = sidebar.render_lines(80);
+        let texts = lines.iter().map(line_text).collect::<Vec<String>>();
+        let open_editors_index = texts
+            .iter()
+            .position(|line| line.contains(EXPLORER_OPEN_EDITORS_SECTION_LABEL))
+            .expect("open editors section should exist");
+        let tree_index = texts
+            .iter()
+            .position(|line| line.contains(EXPLORER_TREE_SECTION_LABEL))
+            .expect("tree section should exist");
+
+        assert!(tree_index > open_editors_index);
+        assert!(texts[tree_index + 1].contains(&format!("{}/", dir.file_name().expect("root name").to_string_lossy())));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+    #[test]
     fn render_lines_marks_modified_files_with_red_asterisk() {
         let dir = create_temp_dir("explorer-modified-marker");
         init_git_repo(&dir);

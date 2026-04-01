@@ -50,7 +50,9 @@ fn build_explorer_entries(
 
     if !open_files.is_empty() {
         entries.push(ExplorerEntry {
-            kind: ExplorerEntryKind::Section { label: "OPEN EDITORS".to_string() },
+            kind: ExplorerEntryKind::Section {
+                label: EXPLORER_OPEN_EDITORS_SECTION_LABEL.to_string(),
+            },
         });
         for file in open_files {
             let name = file
@@ -64,6 +66,11 @@ fn build_explorer_entries(
                 },
             });
         }
+        entries.push(ExplorerEntry {
+            kind: ExplorerEntryKind::Section {
+                label: EXPLORER_TREE_SECTION_LABEL.to_string(),
+            },
+        });
     }
 
     for (i, root) in roots.iter().enumerate() {

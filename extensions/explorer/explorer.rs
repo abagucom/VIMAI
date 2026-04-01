@@ -37,6 +37,8 @@ pub const EXPLORER_GIT_STAGED_MARKER: &str = "A";
 pub const EXPLORER_GIT_MODIFIED_MARKER: &str = "*";
 pub const EXPLORER_GIT_UNTRACKED_MARKER: &str = "U";
 pub const EXPLORER_GIT_EMPTY_MARKER: &str = " ";
+pub const EXPLORER_OPEN_EDITORS_SECTION_LABEL: &str = "OPEN EDITORS";
+pub const EXPLORER_TREE_SECTION_LABEL: &str = "TREE";
 #[derive(Clone)]
 struct ExplorerItem {
     is_dir: bool,
