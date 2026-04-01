@@ -2807,7 +2807,7 @@ mod tests {
             nav_open = ["enter", "right"]
             tree_up = ["k", "up"]
             tree_down = ["j", "down"]
-            tree_open = ["l", "right"]
+            tree_open = ["l"]
             tree_parent = ["esc", "left"]
             tree_create_dir_prefix = "n"
             tree_create_dir = "d"

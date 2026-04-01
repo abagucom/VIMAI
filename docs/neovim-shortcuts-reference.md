@@ -35,7 +35,9 @@ This file defines default Neovim keyspaces we avoid intercepting at the app laye
 When pane command is `tree` (left pane default):
 
 - `j` / `k` / `Up` / `Down` move selection
-- `l` / `Right` opens selected item and adds it to open editors
+- `Enter` rebases into the selected directory, or opens the selected file
+- `Right` expands the selected directory without rebasing, or opens the selected file
+- `l` opens the selected item
 - `Esc` / `Left` moves to the parent directory
 - `n` then `d` starts new directory creation
 - `n` then `f` starts new file creation

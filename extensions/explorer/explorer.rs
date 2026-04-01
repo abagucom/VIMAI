@@ -101,7 +101,7 @@ impl Default for ExplorerShortcutsConfig {
         Self {
             tree_up: ShortcutBindings::new(&["k", "up"]),
             tree_down: ShortcutBindings::new(&["j", "down"]),
-            tree_open: ShortcutBindings::new(&["l", "right"]),
+            tree_open: ShortcutBindings::new(&["l"]),
             tree_toggle: ShortcutBindings::new(&[" "]),
             tree_parent: ShortcutBindings::new(&["esc", "left", "backspace"]),
             tree_create_dir_prefix: ShortcutBindings::new(&["n"]),
@@ -428,6 +428,50 @@ impl ExplorerSidebar {
         }
         vec![SidebarCommand::ClearStatus]
     }
+    fn expand_selected_directory(&mut self) -> Vec<SidebarCommand> {
+        let entries = build_explorer_entries(
+            &self.roots,
+            &self.open_files,
+            MAX_EXPLORER_ITEMS,
+            &self.expanded,
+            &self.config,
+        );
+        if entries.is_empty() {
+            return vec![SidebarCommand::SetStatus(
+                io::Error::from(io::ErrorKind::NotFound).to_string(),
+            )];
+        }
+        let selected = self.selected.min(entries.len().saturating_sub(1));
+        if let ExplorerEntryKind::Directory { item, .. } = &entries[selected].kind {
+            self.expanded.insert(item.path.clone());
+        }
+        vec![SidebarCommand::ClearStatus]
+    }
+    fn open_or_expand_selected_item(&mut self, code: KeyCode, modifiers: KeyModifiers) -> Vec<SidebarCommand> {
+        if matches_key_combo(code, modifiers, "enter") {
+            return self.open_selected_item();
+        }
+        if !matches_key_combo(code, modifiers, "right") {
+            return Vec::new();
+        }
+        let entries = build_explorer_entries(
+            &self.roots,
+            &self.open_files,
+            MAX_EXPLORER_ITEMS,
+            &self.expanded,
+            &self.config,
+        );
+        if entries.is_empty() {
+            return vec![SidebarCommand::SetStatus(
+                io::Error::from(io::ErrorKind::NotFound).to_string(),
+            )];
+        }
+        let selected = self.selected.min(entries.len().saturating_sub(1));
+        match &entries[selected].kind {
+            ExplorerEntryKind::Directory { .. } => self.expand_selected_directory(),
+            _ => self.open_selected_item(),
+        }
+    }
     fn retain_expanded_in_root(&mut self) {
         self.expanded.retain(|path| self.roots.iter().any(|root| path.starts_with(root)));
     }
@@ -503,8 +547,12 @@ impl SidebarExtension for ExplorerSidebar {
                 &shortcuts.tree_up, &shortcuts.tree_down
             ),
             format!(
-                "Explorer: {} parent/cancel | {} open/toggle",
-                &shortcuts.tree_parent, &shortcuts.tree_open
+                "Explorer: {} parent/cancel | Enter base/open | Right expand directory",
+                &shortcuts.tree_parent
+            ),
+            format!(
+                "Explorer: {} opens selected item",
+                &shortcuts.tree_open
             ),
             format!(
                 "Explorer: {} then {} new directory, {} then {} new file",
@@ -522,7 +570,7 @@ impl SidebarExtension for ExplorerSidebar {
         modifiers: KeyModifiers,
         _config: &crate::config::Config,
     ) -> Vec<SidebarCommand> {
-        let shortcuts = &self.config.shortcuts;
+        let shortcuts = self.config.shortcuts.clone();
         crate::extensions::extension_log(EXPLORER_SIDEBAR_EXTENSION_ID, &format!("handle_key: {:?} {:?}", code, modifiers));
         if self.create_mode.is_some() {
             return match code {
@@ -552,6 +600,10 @@ impl SidebarExtension for ExplorerSidebar {
                 return self.start_create(ExplorerCreateMode::File);
             }
             return self.cancel_create();
+        }
+        let open_or_expand_commands = self.open_or_expand_selected_item(code, modifiers);
+        if !open_or_expand_commands.is_empty() {
+            return open_or_expand_commands;
         }
         if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_toggle) {
             return self.toggle_directory();
@@ -974,7 +1026,7 @@ mod tests {
     #[test]
     fn explorer_shortcuts_default_open_with_l_and_right() {
         let shortcuts = ExplorerShortcutsConfig::default();
-        assert_eq!(shortcuts.tree_open, ShortcutBindings::new(&["l", "right"]));
+        assert_eq!(shortcuts.tree_open, ShortcutBindings::new(&["l"]));
     }
     #[test]
     fn explorer_selection_at_position_outside_returns_none() {
@@ -1340,6 +1392,62 @@ mod tests {
             effect,
             SidebarCommand::OpenFile { path, focus: true, .. } if path.ends_with("test.rs")
         )));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn handle_key_right_opens_file_with_focus() {
+        let dir = create_temp_dir("explorer-hk-right-file");
+        fs::write(dir.join("test.rs"), "").expect("write");
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.expanded.insert(dir.clone());
+        sidebar.selected = 1;
+        let config = crate::config::Config::default();
+
+        let effects = sidebar.handle_key(KeyCode::Right, KeyModifiers::NONE, &config);
+
+        assert!(effects.iter().any(|effect| matches!(
+            effect,
+            SidebarCommand::OpenFile { path, focus: true, .. } if path.ends_with("test.rs")
+        )));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn handle_key_enter_on_directory_sets_root() {
+        let dir = create_temp_dir("explorer-hk-enter-dir");
+        let sub = dir.join("subdir");
+        fs::create_dir(&sub).expect("create dir");
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.expanded.insert(dir.clone());
+        sidebar.selected = 1;
+        let config = crate::config::Config::default();
+
+        let effects = sidebar.handle_key(KeyCode::Enter, KeyModifiers::NONE, &config);
+
+        assert!(effects.iter().any(|effect| matches!(
+            effect,
+            SidebarCommand::SetWorkspaceRoots(roots) if roots == &vec![sub.clone()]
+        )));
+        assert_eq!(sidebar.roots, vec![sub.clone()]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn handle_key_right_on_directory_expands_without_setting_root() {
+        let dir = create_temp_dir("explorer-hk-right-dir");
+        let sub = dir.join("subdir");
+        fs::create_dir(&sub).expect("create dir");
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.expanded.remove(&sub);
+        sidebar.selected = 1;
+        let config = crate::config::Config::default();
+
+        let effects = sidebar.handle_key(KeyCode::Right, KeyModifiers::NONE, &config);
+
+        assert!(sidebar.expanded.contains(&sub));
+        assert_eq!(sidebar.roots, vec![dir.clone()]);
+        assert!(!effects.iter().any(|effect| matches!(effect, SidebarCommand::SetWorkspaceRoots(_))));
         let _ = fs::remove_dir_all(&dir);
     }
     // ── handle_click ──────────────────────────────────────────────────────
