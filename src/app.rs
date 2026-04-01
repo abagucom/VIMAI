@@ -599,8 +599,8 @@ impl App {
             let mut activate_views: Vec<String> = Vec::new();
             for cmd in commands {
                 match cmd {
-                    crate::extensions::SidebarCommand::OpenFile { path, line_number } => {
-                        effects.push(crate::extensions::SidebarEffect::OpenFile { path, line_number });
+                    crate::extensions::SidebarCommand::OpenFile { path, line_number, focus } => {
+                        effects.push(crate::extensions::SidebarEffect::OpenFile { path, line_number, focus });
                     }
                     crate::extensions::SidebarCommand::SetStatus(msg) => {
                         effects.push(crate::extensions::SidebarEffect::SetStatus(Some(msg)));
@@ -889,8 +889,8 @@ impl App {
                             let mut activate_views: Vec<String> = Vec::new();
                             for cmd in commands {
                                 match cmd {
-                                    crate::extensions::SidebarCommand::OpenFile { path, line_number } => {
-                                        effects.push(crate::extensions::SidebarEffect::OpenFile { path, line_number });
+                                    crate::extensions::SidebarCommand::OpenFile { path, line_number, focus } => {
+                                        effects.push(crate::extensions::SidebarEffect::OpenFile { path, line_number, focus });
                                     }
                                     crate::extensions::SidebarCommand::SetStatus(msg) => {
                                         effects.push(crate::extensions::SidebarEffect::SetStatus(Some(msg)));
@@ -1150,14 +1150,14 @@ impl App {
     fn apply_sidebar_effects(&mut self, effects: Vec<crate::extensions::SidebarEffect>) {
         for effect in effects {
             match effect {
-                crate::extensions::SidebarEffect::OpenFile { path, line_number: _ } => {
+                crate::extensions::SidebarEffect::OpenFile { path, line_number: _, focus } => {
                     self.open_files.insert(path.clone());
                     let nvim_cmd = format!("nvim {}", shell_quote(path.to_string_lossy().as_ref()));
-                    self.run_command_in_pane(FILE_OPEN_TARGET_PANE_ID, &nvim_cmd);
+                    self.run_command_in_pane(FILE_OPEN_TARGET_PANE_ID, &nvim_cmd, focus);
                     self.sidebar.notify_open_files_changed(self.open_files.iter().cloned().collect());
                 }
                 crate::extensions::SidebarEffect::RunCommand { pane_id, command } => {
-                    self.run_command_in_pane(pane_id, &command);
+                    self.run_command_in_pane(pane_id, &command, true);
                 }
                 crate::extensions::SidebarEffect::SetStatus(message) => {
                     self.status_message = message.unwrap_or_default();
@@ -1501,9 +1501,11 @@ impl App {
         }
     }
 
-    fn run_command_in_pane(&mut self, pane_id: PaneId, command: &str) {
+    fn run_command_in_pane(&mut self, pane_id: PaneId, command: &str, focus: bool) {
         self.ensure_pane(pane_id);
-        self.state.focused = pane_id;
+        if focus {
+            self.state.focused = pane_id;
+        }
 
         if let Some(mut session) = self.panes.remove(&pane_id) {
             let _ = session.writer.flush();

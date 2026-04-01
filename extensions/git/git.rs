@@ -332,6 +332,7 @@ impl GitSidebar {
             SidebarCommand::OpenFile {
                 path,
                 line_number: None,
+                focus: true,
             },
             SidebarCommand::SetStatus(format!("{GIT_OPEN_SUCCESS_PREFIX}{relative_path}")),
         ]

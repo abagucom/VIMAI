@@ -396,9 +396,9 @@ impl ExplorerSidebar {
                     SidebarCommand::OpenFile {
                         path: item.path.clone(),
                         line_number: None,
+                        focus: true,
                     },
                     SidebarCommand::ClearStatus,
-                    SidebarCommand::FocusTarget,
                 ]
             }
             ExplorerEntryKind::ToggleAdd { .. } => {
@@ -577,55 +577,25 @@ impl SidebarExtension for ExplorerSidebar {
         }
         if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_down) {
             self.move_selection(1);
-            
-            let entries = build_explorer_entries(
-                &self.roots,
-                MAX_EXPLORER_ITEMS,
-                &self.expanded,
-                &self.section_expanded,
-                self.config.show_second_explorer_toggle,
-                self.second_explorer_visible,
-                &self.config,
-            );
-            if !entries.is_empty() {
-                let selected = self.selected.min(entries.len().saturating_sub(1));
-                match &entries[selected].kind {
-                    ExplorerEntryKind::File { item, .. } => {
-                        return vec![SidebarCommand::OpenFile {
-                            path: item.path.clone(),
-                            line_number: None,
-                        }, SidebarCommand::ClearStatus];
-                    }
-                    _ => {}
+            let mut commands = vec![SidebarCommand::ClearStatus];
+            let entries = build_explorer_entries(&self.roots, MAX_EXPLORER_ITEMS, &self.expanded, &self.section_expanded, self.config.show_second_explorer_toggle, self.second_explorer_visible, &self.config);
+            if let Some(entry) = entries.get(self.selected) {
+                if let ExplorerEntryKind::File { item, .. } = &entry.kind {
+                    commands.push(SidebarCommand::OpenFile { path: item.path.clone(), line_number: None, focus: false });
                 }
             }
-            return Vec::new();
+            return commands;
         }
         if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_up) {
             self.move_selection(-1);
-            
-            let entries = build_explorer_entries(
-                &self.roots,
-                MAX_EXPLORER_ITEMS,
-                &self.expanded,
-                &self.section_expanded,
-                self.config.show_second_explorer_toggle,
-                self.second_explorer_visible,
-                &self.config,
-            );
-            if !entries.is_empty() {
-                let selected = self.selected.min(entries.len().saturating_sub(1));
-                match &entries[selected].kind {
-                    ExplorerEntryKind::File { item, .. } => {
-                        return vec![SidebarCommand::OpenFile {
-                            path: item.path.clone(),
-                            line_number: None,
-                        }, SidebarCommand::ClearStatus];
-                    }
-                    _ => {}
+            let mut commands = vec![SidebarCommand::ClearStatus];
+            let entries = build_explorer_entries(&self.roots, MAX_EXPLORER_ITEMS, &self.expanded, &self.section_expanded, self.config.show_second_explorer_toggle, self.second_explorer_visible, &self.config);
+            if let Some(entry) = entries.get(self.selected) {
+                if let ExplorerEntryKind::File { item, .. } = &entry.kind {
+                    commands.push(SidebarCommand::OpenFile { path: item.path.clone(), line_number: None, focus: false });
                 }
             }
-            return Vec::new();
+            return commands;
         }
         if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_parent) {
             return self.open_parent_directory();

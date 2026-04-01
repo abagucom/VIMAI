@@ -53,7 +53,11 @@ impl crate::extensions::SidebarExtension for FileSearchPopup {
         _config: &crate::config::Config,
     ) -> Vec<SidebarCommand> {
         if let Some(path) = self.handle_input(code, modifiers) {
-            return vec![SidebarCommand::OpenFile { path: std::path::PathBuf::from(path), line_number: None }];
+            return vec![SidebarCommand::OpenFile { 
+                path: std::path::PathBuf::from(path), 
+                line_number: None,
+                focus: true,
+            }];
         }
         vec![]
     }
@@ -64,7 +68,11 @@ impl crate::extensions::SidebarExtension for FileSearchPopup {
             if let Some(path) = self.results.get(self.selected) {
                 let path_buf = std::path::PathBuf::from(path.clone());
                 self.hide();
-                return vec![SidebarCommand::OpenFile { path: path_buf, line_number: None }];
+                return vec![SidebarCommand::OpenFile { 
+                    path: path_buf, 
+                    line_number: None,
+                    focus: true,
+                }];
             }
         }
         vec![]

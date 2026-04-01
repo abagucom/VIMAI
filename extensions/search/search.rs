@@ -282,6 +282,7 @@ impl SearchSidebar {
             SidebarCommand::OpenFile {
                 path: result.path.clone(),
                 line_number: Some(result.line_number),
+                focus: true,
             },
             SidebarCommand::SetStatus(format!(
                 "opened {}:{}",

@@ -45,6 +45,7 @@ pub enum SidebarEffect {
     OpenFile {
         path: PathBuf,
         line_number: Option<usize>,
+        focus: bool,
     },
     SetStatus(Option<String>),
     SetError(Option<String>),
@@ -63,6 +64,7 @@ pub enum SidebarCommand {
     OpenFile {
         path: PathBuf,
         line_number: Option<usize>,
+        focus: bool,
     },
     RunCommand {
         pane_id: u32,
@@ -565,8 +567,8 @@ impl SidebarHost {
                     let mut activation_effects = self.activate_view(&view_id);
                     pending.extend(activation_effects.drain(..).map(sidebar_effect_to_command));
                 }
-                SidebarCommand::OpenFile { path, line_number } => {
-                    effects.push(SidebarEffect::OpenFile { path, line_number });
+                SidebarCommand::OpenFile { path, line_number, focus } => {
+                    effects.push(SidebarEffect::OpenFile { path, line_number, focus });
                 }
                 SidebarCommand::SetStatus(message) => {
                     effects.push(SidebarEffect::SetStatus(Some(message)));
@@ -606,8 +608,8 @@ impl SidebarHost {
 
 fn sidebar_effect_to_command(effect: SidebarEffect) -> SidebarCommand {
     match effect {
-        SidebarEffect::OpenFile { path, line_number } => {
-            SidebarCommand::OpenFile { path, line_number }
+        SidebarEffect::OpenFile { path, line_number, focus } => {
+            SidebarCommand::OpenFile { path, line_number, focus }
         }
         SidebarEffect::SetStatus(message) => match message {
             Some(message) => SidebarCommand::SetStatus(message),
