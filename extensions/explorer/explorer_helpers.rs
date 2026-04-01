@@ -67,6 +67,9 @@ fn build_explorer_entries(
             });
         }
         entries.push(ExplorerEntry {
+            kind: ExplorerEntryKind::Spacer,
+        });
+        entries.push(ExplorerEntry {
             kind: ExplorerEntryKind::Section {
                 label: EXPLORER_TREE_SECTION_LABEL.to_string(),
             },
@@ -103,6 +106,14 @@ fn build_explorer_entries(
             kind: ExplorerEntryKind::AddRoot { root_index: 0 },
         });
     }
+    if !entries.is_empty() {
+        entries.push(ExplorerEntry {
+            kind: ExplorerEntryKind::Spacer,
+        });
+    }
+    entries.push(ExplorerEntry {
+        kind: ExplorerEntryKind::StageAllAndCommit,
+    });
     entries
 }
 fn append_explorer_entries(
@@ -142,6 +153,10 @@ fn build_explorer_render_lines(
     let mut lines = Vec::new();
     let entries = build_explorer_entries(roots, open_files, max_items, expanded, config);
     for (index, entry) in entries.iter().take(max_items).enumerate() {
+        if matches!(entry.kind, ExplorerEntryKind::Spacer) {
+            lines.push(Line::from(""));
+            continue;
+        }
         let marker = if !entries.is_empty() && index == selected { "> " } else { "  " };
         let mut spans = vec![Span::raw(marker.to_string())];
         match &entry.kind {
@@ -172,6 +187,10 @@ fn build_explorer_render_lines(
             ExplorerEntryKind::RemoveRoot { .. } => {
                 spans.push(Span::raw("  - (Remove Tree)".to_string()));
             }
+            ExplorerEntryKind::StageAllAndCommit => {
+                spans.push(Span::raw(format!("  {EXPLORER_STAGE_ALL_AND_COMMIT_LABEL}")));
+            }
+            ExplorerEntryKind::Spacer => {}
         }
         lines.push(Line::from(spans));
     }
@@ -197,6 +216,10 @@ fn build_explorer_lines(
         config,
     );
     for (index, entry) in entries.iter().take(max_items).enumerate() {
+        if matches!(entry.kind, ExplorerEntryKind::Spacer) {
+            lines.push(String::new());
+            continue;
+        }
         let marker = if !entries.is_empty() && index == selected { "> " } else { "  " };
         match &entry.kind {
             ExplorerEntryKind::Section { label } => {
@@ -224,6 +247,10 @@ fn build_explorer_lines(
             ExplorerEntryKind::RemoveRoot { .. } => {
                 lines.push(format!("{marker}  - (Remove Tree)"));
             }
+            ExplorerEntryKind::StageAllAndCommit => {
+                lines.push(format!("{marker}  {EXPLORER_STAGE_ALL_AND_COMMIT_LABEL}"));
+            }
+            ExplorerEntryKind::Spacer => {}
         }
     }
     if entries.len() > max_items {
@@ -269,17 +296,27 @@ fn build_explorer_git_statuses(
     open_files: &[PathBuf],
 ) -> HashMap<PathBuf, ExplorerGitStatus> {
     let open_file_set = open_files.iter().cloned().collect::<BTreeSet<PathBuf>>();
+    let repo_roots = collect_explorer_git_repo_roots(roots, open_files);
+    let mut statuses = HashMap::new();
+    for repo_root in repo_roots {
+        merge_explorer_git_statuses(&repo_root, roots, &open_file_set, &mut statuses);
+    }
+    statuses
+}
+fn collect_explorer_git_repo_roots(
+    roots: &[PathBuf],
+    open_files: &[PathBuf],
+) -> BTreeSet<PathBuf> {
     let mut repo_roots = BTreeSet::new();
     for candidate in roots.iter().chain(open_files.iter()) {
         if let Some(repo_root) = resolve_explorer_git_repo_root(candidate) {
             repo_roots.insert(repo_root);
         }
     }
-    let mut statuses = HashMap::new();
-    for repo_root in repo_roots {
-        merge_explorer_git_statuses(&repo_root, roots, &open_file_set, &mut statuses);
-    }
-    statuses
+    repo_roots
+}
+fn explorer_has_pending_git_changes(statuses: &HashMap<PathBuf, ExplorerGitStatus>) -> bool {
+    statuses.values().any(|status| status.staged || status.modified || status.untracked)
 }
 fn deepest_explorer_root<'a>(roots: &'a [PathBuf], path: &Path) -> Option<&'a PathBuf> {
     roots
@@ -372,6 +409,134 @@ fn run_explorer_git_command(cwd: &Path, args: &[&str]) -> Option<String> {
         .status
         .success()
         .then(|| String::from_utf8_lossy(&output.stdout).to_string())
+}
+fn run_explorer_git_command_result(cwd: &Path, args: &[&str]) -> io::Result<String> {
+    let output = Command::new(EXPLORER_GIT_BINARY)
+        .current_dir(cwd)
+        .args(args)
+        .output()
+        .map_err(|error| io::Error::other(error.to_string()))?;
+    if output.status.success() {
+        return Ok(String::from_utf8_lossy(&output.stdout).to_string());
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let message = if stderr.is_empty() { stdout } else { stderr };
+    Err(io::Error::other(message))
+}
+fn commit_all_explorer_repositories(
+    repo_roots: &BTreeSet<PathBuf>,
+    ai_commit: &ExplorerAiCommitConfig,
+) -> io::Result<Vec<String>> {
+    let mut messages = Vec::new();
+    for repo_root in repo_roots {
+        run_explorer_git_command_result(repo_root, &["add", "--all"])?;
+        let diff = run_explorer_git_command_result(repo_root, &["diff", "--cached", "--no-ext-diff"])?;
+        if diff.trim().is_empty() {
+            continue;
+        }
+        let message = generate_explorer_commit_message(ai_commit, repo_root, &diff)?;
+        commit_explorer_repository(repo_root, &message)?;
+        crate::extensions::extension_log(
+            EXPLORER_SIDEBAR_EXTENSION_ID,
+            &format!("committed repo={} message={}", repo_root.display(), message),
+        );
+        messages.push(message);
+    }
+    Ok(messages)
+}
+fn generate_explorer_commit_message(
+    ai_commit: &ExplorerAiCommitConfig,
+    repo_root: &Path,
+    diff: &str,
+) -> io::Result<String> {
+    let endpoint = normalize_explorer_generate_url(&ai_commit.endpoint);
+    if endpoint.is_empty() || ai_commit.model.trim().is_empty() {
+        return Err(io::Error::other(EXPLORER_AI_COMMIT_CONFIG_ERROR));
+    }
+    let prompt = format!(
+        "{EXPLORER_AI_COMMIT_PROMPT}\n\nRepository: {}\n\n{}",
+        repo_root.display(),
+        diff
+    );
+    let payload = serde_json::json!({
+        EXPLORER_OLLAMA_MODEL_KEY: ai_commit.model,
+        EXPLORER_OLLAMA_PROMPT_KEY: prompt,
+        EXPLORER_OLLAMA_STREAM_KEY: false,
+    })
+    .to_string();
+    let response = ureq::post(&endpoint)
+        .set("Content-Type", EXPLORER_OLLAMA_CONTENT_TYPE)
+        .timeout(Duration::from_secs(EXPLORER_AI_COMMIT_TIMEOUT_SECS))
+        .send_string(&payload)
+        .map_err(|error| io::Error::other(error.to_string()))?;
+    let response_text = response
+        .into_string()
+        .map_err(|error| io::Error::other(error.to_string()))?;
+    let json: Value = serde_json::from_str(&response_text)
+        .map_err(|error| io::Error::other(error.to_string()))?;
+    normalize_explorer_commit_message(&extract_explorer_ai_response(&json)?)
+}
+fn normalize_explorer_generate_url(url: &str) -> String {
+    let trimmed = url.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    match trimmed.rsplit_once('/') {
+        Some((prefix, EXPLORER_OLLAMA_CHAT_SEGMENT)) => {
+            format!("{prefix}/{EXPLORER_OLLAMA_GENERATE_SEGMENT}")
+        }
+        _ => trimmed.to_string(),
+    }
+}
+fn extract_explorer_ai_response(json: &Value) -> io::Result<String> {
+    json.get(EXPLORER_OLLAMA_RESPONSE_KEY)
+        .and_then(Value::as_str)
+        .or_else(|| {
+            json.get(EXPLORER_OLLAMA_MESSAGE_KEY)
+                .and_then(|message| message.get(EXPLORER_OLLAMA_CONTENT_KEY))
+                .and_then(Value::as_str)
+        })
+        .or_else(|| json.get(EXPLORER_OLLAMA_CONTENT_KEY).and_then(Value::as_str))
+        .or_else(|| json.get(EXPLORER_OLLAMA_THINKING_KEY).and_then(Value::as_str))
+        .or_else(|| json.get(EXPLORER_OLLAMA_REASONING_KEY).and_then(Value::as_str))
+        .map(ToString::to_string)
+        .ok_or_else(|| io::Error::other(EXPLORER_AI_COMMIT_EMPTY_MESSAGE_ERROR))
+}
+fn normalize_explorer_commit_message(content: &str) -> io::Result<String> {
+    let mut message = content
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or_default()
+        .trim_matches(|character| matches!(character, '"' | '\'' | '`'))
+        .to_string();
+    let lower = message.to_ascii_lowercase();
+    if let Some(stripped) = lower.strip_prefix(EXPLORER_AI_COMMIT_PREFIX) {
+        let prefix_length = message.len() - stripped.len();
+        message = message[prefix_length..].trim().to_string();
+    }
+    if let Some(stripped) = message.strip_prefix("- ").or_else(|| message.strip_prefix("* ")) {
+        message = stripped.trim().to_string();
+    }
+    if message.is_empty() {
+        return Err(io::Error::other(EXPLORER_AI_COMMIT_EMPTY_MESSAGE_ERROR));
+    }
+    Ok(message)
+}
+fn commit_explorer_repository(repo_root: &Path, message: &str) -> io::Result<()> {
+    let output = Command::new(EXPLORER_GIT_BINARY)
+        .current_dir(repo_root)
+        .args(["commit", "-m", message])
+        .output()
+        .map_err(|error| io::Error::other(error.to_string()))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let message = if stderr.is_empty() { stdout } else { stderr };
+    Err(io::Error::other(message))
 }
 fn explorer_selection_at_position(
     inner: Rect,

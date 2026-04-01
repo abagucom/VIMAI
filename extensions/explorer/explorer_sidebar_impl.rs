@@ -34,6 +34,51 @@ impl ExplorerSidebar {
     fn refresh_git_statuses(&mut self) {
         self.git_statuses = build_explorer_git_statuses(&self.roots, &self.open_files);
     }
+    fn stage_all_and_commit(&mut self) -> Vec<SidebarCommand> {
+        if !explorer_has_pending_git_changes(&self.git_statuses) {
+            return vec![
+                SidebarCommand::ClearError,
+                SidebarCommand::SetStatus(EXPLORER_NO_CHANGES_STATUS.to_string()),
+            ];
+        }
+        let repo_roots = collect_explorer_git_repo_roots(&self.roots, &self.open_files);
+        if repo_roots.is_empty() {
+            return vec![SidebarCommand::SetError(
+                EXPLORER_NO_GIT_REPOSITORY_ERROR.to_string(),
+            )];
+        }
+        if self.config.ai_commit.endpoint.trim().is_empty()
+            || self.config.ai_commit.model.trim().is_empty()
+        {
+            return vec![SidebarCommand::SetError(
+                EXPLORER_AI_COMMIT_CONFIG_ERROR.to_string(),
+            )];
+        }
+        crate::extensions::extension_log(
+            EXPLORER_SIDEBAR_EXTENSION_ID,
+            &format!("stage_all_and_commit roots={}", repo_roots.len()),
+        );
+        let result = commit_all_explorer_repositories(&repo_roots, &self.config.ai_commit);
+        self.refresh_git_statuses();
+        match result {
+            Ok(messages) if messages.is_empty() => vec![
+                SidebarCommand::ClearError,
+                SidebarCommand::SetStatus(EXPLORER_NO_CHANGES_STATUS.to_string()),
+            ],
+            Ok(messages) if messages.len() == 1 => vec![
+                SidebarCommand::ClearError,
+                SidebarCommand::SetStatus(format!("{EXPLORER_COMMIT_SUCCESS_PREFIX}{}", messages[0])),
+            ],
+            Ok(messages) => vec![
+                SidebarCommand::ClearError,
+                SidebarCommand::SetStatus(format!(
+                    "{EXPLORER_COMMIT_SUCCESS_PREFIX}{} repositories",
+                    messages.len()
+                )),
+            ],
+            Err(error) => vec![SidebarCommand::SetError(error.to_string())],
+        }
+    }
     fn start_create(&mut self, mode: ExplorerCreateMode) -> Vec<SidebarCommand> {
         self.new_prefix_pending = false;
         self.create_mode = Some(mode);
@@ -229,7 +274,8 @@ impl ExplorerSidebar {
                 
                 vec![SidebarCommand::SetWorkspaceRoots(self.roots.clone()), SidebarCommand::ClearStatus]
             }
-            ExplorerEntryKind::Section { .. } => Vec::new(),
+                            ExplorerEntryKind::StageAllAndCommit => self.stage_all_and_commit(),
+                            ExplorerEntryKind::Section { .. } | ExplorerEntryKind::Spacer => Vec::new(),
         }
     }
     fn open_selected_item_without_focus(&mut self) -> Vec<SidebarCommand> {

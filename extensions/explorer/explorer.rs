@@ -4,6 +4,7 @@ use std::{
     io,
     path::{Path, PathBuf},
     process::Command,
+    time::Duration,
 };
 #[cfg(unix)]
 pub use std::os::unix::fs::PermissionsExt;
@@ -38,7 +39,27 @@ pub const EXPLORER_GIT_MODIFIED_MARKER: &str = "*";
 pub const EXPLORER_GIT_UNTRACKED_MARKER: &str = "U";
 pub const EXPLORER_GIT_EMPTY_MARKER: &str = " ";
 pub const EXPLORER_OPEN_EDITORS_SECTION_LABEL: &str = "OPEN EDITORS";
-pub const EXPLORER_TREE_SECTION_LABEL: &str = "TREE";
+pub const EXPLORER_TREE_SECTION_LABEL: &str = "Trees";
+pub const EXPLORER_STAGE_ALL_AND_COMMIT_LABEL: &str = "[Stage All & Commit]";
+pub const EXPLORER_OLLAMA_CONTENT_TYPE: &str = "application/json";
+pub const EXPLORER_OLLAMA_RESPONSE_KEY: &str = "response";
+pub const EXPLORER_OLLAMA_MESSAGE_KEY: &str = "message";
+pub const EXPLORER_OLLAMA_CONTENT_KEY: &str = "content";
+pub const EXPLORER_OLLAMA_THINKING_KEY: &str = "thinking";
+pub const EXPLORER_OLLAMA_REASONING_KEY: &str = "reasoning_content";
+pub const EXPLORER_OLLAMA_MODEL_KEY: &str = "model";
+pub const EXPLORER_OLLAMA_PROMPT_KEY: &str = "prompt";
+pub const EXPLORER_OLLAMA_STREAM_KEY: &str = "stream";
+pub const EXPLORER_OLLAMA_CHAT_SEGMENT: &str = "chat";
+pub const EXPLORER_OLLAMA_GENERATE_SEGMENT: &str = "generate";
+pub const EXPLORER_AI_COMMIT_TIMEOUT_SECS: u64 = 60;
+pub const EXPLORER_AI_COMMIT_PROMPT: &str = "Write a single concise git commit subject in imperative mood, maximum 72 characters, summarizing the staged diff below. Reply with only the commit subject. Do not use quotes, bullets, code fences, or extra commentary.";
+pub const EXPLORER_AI_COMMIT_PREFIX: &str = "commit message:";
+pub const EXPLORER_NO_GIT_REPOSITORY_ERROR: &str = "explorer: no git repository detected for current trees";
+pub const EXPLORER_NO_CHANGES_STATUS: &str = "explorer: no changes to commit";
+pub const EXPLORER_AI_COMMIT_CONFIG_ERROR: &str = "explorer: Ollama endpoint or model is not configured";
+pub const EXPLORER_AI_COMMIT_EMPTY_MESSAGE_ERROR: &str = "explorer: Ollama returned an empty commit message";
+pub const EXPLORER_COMMIT_SUCCESS_PREFIX: &str = "explorer: committed ";
 #[derive(Clone)]
 struct ExplorerItem {
     is_dir: bool,
@@ -48,11 +69,13 @@ struct ExplorerItem {
 #[derive(Clone)]
 enum ExplorerEntryKind {
     Section { label: String },
+    Spacer,
     OpenEditor { path: PathBuf, name: String },
     Directory { item: ExplorerItem, depth: usize, root_index: usize },
     File { item: ExplorerItem, depth: usize, root_index: usize },
     AddRoot { root_index: usize },
     RemoveRoot { root_index: usize },
+    StageAllAndCommit,
 }
 #[derive(Clone)]
 struct ExplorerEntry {
@@ -68,6 +91,7 @@ pub(crate) enum ExplorerCreateMode {
 pub struct ExplorerConfig {
     pub commands: ExplorerCommandsConfig,
     pub shortcuts: ExplorerShortcutsConfig,
+    pub ai_commit: ExplorerAiCommitConfig,
 }
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(default)]
@@ -99,6 +123,12 @@ pub struct ExplorerShortcutsConfig {
     pub tree_create_dir_prefix: ShortcutBindings,
     pub tree_create_dir: ShortcutBindings,
     pub tree_create_file: ShortcutBindings,
+}
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct ExplorerAiCommitConfig {
+    pub endpoint: String,
+    pub model: String,
 }
 
 impl Default for ExplorerCommandsConfig {
@@ -146,6 +176,14 @@ impl ExplorerConfig {
         expand(&mut self.shortcuts.tree_create_dir, base);
         expand(&mut self.shortcuts.tree_create_file, base);
     }
+    pub fn apply_ai_commit_defaults(&mut self, aicoder: &crate::config::AicoderConfig) {
+        if self.ai_commit.endpoint.trim().is_empty() {
+            self.ai_commit.endpoint = aicoder.endpoint.clone();
+        }
+        if self.ai_commit.model.trim().is_empty() {
+            self.ai_commit.model = aicoder.model.clone();
+        }
+    }
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 struct PersistedExplorerState {
@@ -180,6 +218,7 @@ pub(crate) fn create_extension(
 ) -> Box<dyn SidebarExtension> {
     let mut explorer_config: ExplorerConfig = config.get_extension_config(EXPLORER_SIDEBAR_EXTENSION_ID);
     explorer_config.expand_placeholders(&config.shortcuts.base_shortcut);
+    explorer_config.apply_ai_commit_defaults(&config.aicoder);
     let s = ExplorerSidebar::new(
         cwd,
         persisted

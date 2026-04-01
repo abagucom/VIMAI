@@ -1,7 +1,14 @@
     use super::*;
-    use std::{fs, time::{SystemTime, UNIX_EPOCH}};
-    use std::collections::BTreeSet;
-    use std::path::PathBuf;
+    use std::{
+        collections::BTreeSet,
+        fs,
+        io::{Read, Write},
+        net::{TcpListener, TcpStream},
+        path::PathBuf,
+        sync::mpsc,
+        thread,
+        time::{Duration, SystemTime, UNIX_EPOCH},
+    };
     use crossterm::event::{KeyCode, KeyModifiers};
     use ratatui::layout::Rect;
     fn create_temp_dir(prefix: &str) -> PathBuf {
@@ -16,6 +23,12 @@
     fn make_sidebar(dir: &PathBuf) -> ExplorerSidebar {
         ExplorerSidebar::new(dir, None, ExplorerConfig::default())
     }
+    fn make_sidebar_with_ai_commit(dir: &PathBuf, endpoint: String, model: &str) -> ExplorerSidebar {
+        let mut config = ExplorerConfig::default();
+        config.ai_commit.endpoint = endpoint;
+        config.ai_commit.model = model.to_string();
+        ExplorerSidebar::new(dir, None, config)
+    }
     fn run_git(dir: &Path, args: &[&str]) {
         let status = Command::new(EXPLORER_GIT_BINARY)
             .current_dir(dir)
@@ -23,6 +36,15 @@
             .status()
             .expect("git command should run");
         assert!(status.success(), "git command should succeed: {:?}", args);
+    }
+    fn run_git_output(dir: &Path, args: &[&str]) -> String {
+        let output = Command::new(EXPLORER_GIT_BINARY)
+            .current_dir(dir)
+            .args(args)
+            .output()
+            .expect("git command should run");
+        assert!(output.status.success(), "git command should succeed: {:?}", args);
+        String::from_utf8_lossy(&output.stdout).to_string()
     }
     fn init_git_repo(dir: &Path) {
         run_git(dir, &["init"]);
@@ -45,6 +67,68 @@
             .iter()
             .find(|span| span.content.as_ref() == marker)
             .expect("expected explorer marker")
+    }
+    fn start_explorer_ollama_test_server(
+        response_body: String,
+    ) -> (String, mpsc::Receiver<String>, thread::JoinHandle<()>) {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("listener should bind");
+        let port = listener.local_addr().expect("local addr should exist").port();
+        let (tx, rx) = mpsc::channel();
+        let handle = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("connection should arrive");
+            let request_body = read_http_request_body(&mut stream);
+            tx.send(request_body).expect("request body should be captured");
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                response_body.len(),
+                response_body
+            );
+            stream
+                .write_all(response.as_bytes())
+                .expect("response should be written");
+        });
+        (format!("http://127.0.0.1:{port}/api/generate"), rx, handle)
+    }
+    fn read_http_request_body(stream: &mut TcpStream) -> String {
+        let mut request = Vec::new();
+        let mut chunk = [0_u8; 1024];
+        let separator = b"\r\n\r\n";
+        let mut header_end = None;
+        let mut content_length = None;
+
+        loop {
+            let bytes_read = stream.read(&mut chunk).expect("request should be readable");
+            if bytes_read == 0 {
+                break;
+            }
+            request.extend_from_slice(&chunk[..bytes_read]);
+
+            if header_end.is_none() {
+                header_end = request
+                    .windows(separator.len())
+                    .position(|window| window == separator)
+                    .map(|index| index + separator.len());
+
+                if let Some(end_index) = header_end {
+                    let headers = String::from_utf8_lossy(&request[..end_index - separator.len()]);
+                    content_length = headers.lines().find_map(|line| {
+                        let lower = line.to_ascii_lowercase();
+                        lower
+                            .strip_prefix("content-length:")
+                            .and_then(|value| value.trim().parse::<usize>().ok())
+                    });
+                }
+            }
+
+            if let (Some(end_index), Some(expected_length)) = (header_end, content_length) {
+                if request.len() >= end_index + expected_length {
+                    return String::from_utf8_lossy(&request[end_index..end_index + expected_length])
+                        .to_string();
+                }
+            }
+        }
+
+        String::new()
     }
     // ── Helper function tests ──────────────────────────────────────────────
     #[test]
@@ -109,7 +193,7 @@
         let _ = fs::remove_dir_all(&dir);
     }
     #[test]
-    fn render_lines_shows_tree_section_after_open_editors() {
+    fn render_lines_shows_trees_section_after_open_editors_with_blank_line() {
         let dir = create_temp_dir("explorer-tree-section");
         let file = dir.join("open.rs");
         fs::write(&file, "fn main() {}\n").expect("write file");
@@ -131,7 +215,21 @@
             .expect("tree section should exist");
 
         assert!(tree_index > open_editors_index);
+        assert!(texts[tree_index - 1].is_empty());
         assert!(texts[tree_index + 1].contains(&format!("{}/", dir.file_name().expect("root name").to_string_lossy())));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn render_lines_shows_stage_all_and_commit_button_at_bottom() {
+        let dir = create_temp_dir("explorer-stage-button");
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.expanded.insert(dir.clone());
+
+        let lines = sidebar.render_lines(80);
+        let texts = lines.iter().map(line_text).collect::<Vec<String>>();
+
+        assert!(texts.last().is_some_and(|line| line.contains(EXPLORER_STAGE_ALL_AND_COMMIT_LABEL)));
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -233,6 +331,56 @@
             assert!(line.spans.iter().all(|span| span.content.as_ref() != EXPLORER_GIT_MODIFIED_MARKER));
         }
         assert!(line_text(find_line(&lines, "draft.txt")).contains("U draft.txt"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn stage_all_and_commit_generates_message_with_ollama_and_commits_repo() {
+        let dir = create_temp_dir("explorer-stage-commit");
+        init_git_repo(&dir);
+        let tracked = dir.join("tracked.txt");
+        fs::write(&tracked, "one\n").expect("write tracked file");
+        run_git(&dir, &["add", "tracked.txt"]);
+        run_git(&dir, &["commit", "-m", "init"]);
+        fs::write(&tracked, "two\n").expect("rewrite tracked file");
+        fs::write(dir.join("draft.txt"), "draft\n").expect("write untracked file");
+
+        let response_body = serde_json::json!({
+            EXPLORER_OLLAMA_RESPONSE_KEY: "feat: summarize explorer changes"
+        })
+        .to_string();
+        let (endpoint, rx, handle) =
+            start_explorer_ollama_test_server(response_body);
+
+        let mut sidebar = make_sidebar_with_ai_commit(&dir, endpoint, "test-model");
+        sidebar.expanded.insert(dir.clone());
+        sidebar.refresh_git_statuses();
+
+        let effects = sidebar.stage_all_and_commit();
+        let request_body = rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("request body should be received");
+        handle.join().expect("server thread should finish");
+
+        assert!(effects.iter().any(|effect| matches!(
+            effect,
+            SidebarCommand::SetStatus(status) if status.contains("feat: summarize explorer changes")
+        )));
+
+        let request_json: Value =
+            serde_json::from_str(&request_body).expect("request body should be valid json");
+        assert_eq!(request_json[EXPLORER_OLLAMA_MODEL_KEY], "test-model");
+        let prompt = request_json[EXPLORER_OLLAMA_PROMPT_KEY]
+            .as_str()
+            .expect("prompt should be present");
+        assert!(prompt.contains("tracked.txt"));
+        assert!(prompt.contains("draft.txt"));
+
+        assert_eq!(
+            run_git_output(&dir, &["log", "-1", "--pretty=%s"]).trim(),
+            "feat: summarize explorer changes"
+        );
+        assert!(run_git_output(&dir, &["status", "--porcelain"]).trim().is_empty());
 
         let _ = fs::remove_dir_all(&dir);
     }

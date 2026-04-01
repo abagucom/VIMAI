@@ -83,6 +83,8 @@ impl SidebarExtension for ExplorerSidebar {
                 &shortcuts.tree_create_dir_prefix,
                 &shortcuts.tree_create_file
             ),
+            "Explorer: Enter on [Stage All & Commit] stages changes and asks Ollama for the commit subject"
+                .to_string(),
             "Explorer: Backspace deletes char during creation".to_string(),
         ]
     }
