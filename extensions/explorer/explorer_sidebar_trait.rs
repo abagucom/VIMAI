@@ -9,9 +9,8 @@ impl SidebarExtension for ExplorerSidebar {
         "explorer".to_string()
     }
     fn render_lines(&self, _inner_width: u16) -> Vec<Line<'static>> {
-        let mut lines = build_explorer_render_lines(
-            &self.roots,
-            &self.open_files,
+        let mut lines = build_explorer_render_lines_from_entries(
+            &self.build_entries(),
             MAX_EXPLORER_ITEMS,
             self.selected,
             &self.expanded,
@@ -19,7 +18,6 @@ impl SidebarExtension for ExplorerSidebar {
             self.ai_commit_in_progress,
             self.spinner_frame,
             &self.ai_commit_logs,
-            &self.config,
         )
         .into_iter()
         .collect::<Vec<Line<'static>>>();
@@ -36,6 +34,7 @@ impl SidebarExtension for ExplorerSidebar {
         self.scroll
     }
     fn update_viewport(&mut self, inner: Rect) {
+        self.drain_refresh_events();
         self.drain_ai_commit_events();
         if self.ai_commit_in_progress {
             self.spinner_frame = self.spinner_frame.wrapping_add(1);
@@ -190,6 +189,9 @@ impl SidebarExtension for ExplorerSidebar {
         self.roots = vec![cwd.to_path_buf()];
         self.selected = 0;
         self.scroll = 0;
+        self.cached_entries.clear();
+        self.refresh_in_progress = false;
+        self.active_refresh_id = 0;
         self.expanded.clear();
         self.new_prefix_pending = false;
         self.create_mode = None;
@@ -236,8 +238,13 @@ impl SidebarExtension for ExplorerSidebar {
         }
     }
     fn on_activated(&mut self) -> Vec<SidebarCommand> {
+        self.drain_refresh_events();
         self.refresh_git_statuses();
         vec![SidebarCommand::ClearStatus, SidebarCommand::ClearError]
+    }
+    fn poll_background_commands(&mut self) -> Vec<SidebarCommand> {
+        self.drain_refresh_events();
+        Vec::new()
     }
     fn as_any(&self) -> &dyn Any {
         self

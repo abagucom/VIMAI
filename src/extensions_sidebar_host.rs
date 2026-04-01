@@ -273,6 +273,17 @@ impl SidebarHost {
             .collect()
     }
 
+    pub fn poll_background_effects(&mut self) -> Vec<SidebarEffect> {
+        let mut effects = Vec::new();
+        let view_ids = self.view_order.clone();
+        for view_id in view_ids {
+            if let Some(view) = self.views.get(&view_id) {
+                effects.extend(self.resolve_commands(view.poll_background_commands()));
+            }
+        }
+        effects
+    }
+
     pub fn view_ids(&self) -> Vec<String> {
         self.view_order.clone()
     }

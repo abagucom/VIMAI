@@ -1,29 +1,6 @@
-fn parse_grep_line(line: &str, root: &Path) -> Option<SearchMatch> {
-    let first_colon = line.find(':')?;
-    let second_colon = line[first_colon + 1..].find(':')? + first_colon + 1;
-    
-    let path_str = &line[..first_colon];
-    let line_str = &line[first_colon + 1..second_colon];
-    let preview = line[second_colon + 1..].trim();
-    
-    let line_num = line_str.parse::<usize>().ok()?;
-    
-    let path = if path_str.starts_with("./") {
-        root.join(&path_str[2..])
-    } else if path_str.starts_with("/") {
-        PathBuf::from(path_str)
-    } else {
-        root.join(path_str)
-    };
-    
-    Some(SearchMatch {
-        path,
-        relative_path: path_str.to_string(),
-        line_number: line_num,
-        column: 1,
-        preview: preview.to_string(),
-    })
-}
+use rayon::prelude::*;
+
+const SEARCH_SKIPPED_DIRECTORIES: [&str; 3] = [".git", "target", "node_modules"];
 
 impl SearchState {
     pub fn clear_results(&mut self) {
@@ -34,33 +11,115 @@ impl SearchState {
     }
 }
 
-pub fn refresh_search(root: &Path, state: &mut SearchState, config: &SearchConfig) {
-    let query = state.query.trim();
-    if query.is_empty() {
+fn collect_search_matches(
+    root: &Path,
+    query: &str,
+    case_sensitive: bool,
+    whole_word: bool,
+) -> Vec<SearchMatch> {
+    let trimmed = query.trim();
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+
+    let regex = match build_search_regex(trimmed, case_sensitive, whole_word) {
+        Ok(regex) => regex,
+        Err(_) => return Vec::new(),
+    };
+
+    let mut matches = collect_search_files(root)
+        .par_iter()
+        .map(|path| search_file_for_matches(root, path, &regex))
+        .reduce(Vec::new, |mut combined, mut next| {
+            combined.append(&mut next);
+            combined
+        });
+
+    matches.sort_by(|left, right| {
+        left.relative_path
+            .cmp(&right.relative_path)
+            .then(left.line_number.cmp(&right.line_number))
+            .then(left.column.cmp(&right.column))
+    });
+    matches.truncate(SEARCH_MAX_RESULTS);
+    matches
+}
+
+pub fn refresh_search(root: &Path, state: &mut SearchState, _config: &SearchConfig) {
+    let trimmed = state.query.trim();
+    if trimmed.is_empty() {
         state.clear_results();
         return;
     }
 
-    let envs = build_search_envs(
-        query,
-        &state.replacement,
-        state.case_sensitive,
-        state.whole_word,
-        &config.flags,
-    );
-
-    let output = execute_pipeline_with_env(&config.commands.search, None, &envs, Some(root));
-    state.results.clear();
-    if let Ok(output_str) = output {
-        for line in output_str.lines() {
-             if let Some(m) = parse_grep_line(line, root) {
-                 state.results.push(m);
-             }
-        }
-    }
+    state.results = collect_search_matches(root, trimmed, state.case_sensitive, state.whole_word);
     state.selected = state.selected.min(state.results.len().saturating_sub(1));
     state.scroll = 0;
     state.searched = true;
+}
+
+#[cfg(test)]
+fn parse_grep_line(line: &str, root: &Path) -> Option<SearchMatch> {
+    let mut parts = line.splitn(4, ':');
+    let raw_path = parts.next()?;
+    let line_number = parts.next()?.parse().ok()?;
+    let third = parts.next()?;
+    let (column, preview) = match parts.next() {
+        Some(preview) => (third.parse().ok()?, preview),
+        None => (1, third),
+    };
+
+    let path = if Path::new(raw_path).is_absolute() {
+        PathBuf::from(raw_path)
+    } else {
+        root.join(raw_path)
+    };
+    let relative_path = path
+        .strip_prefix(root)
+        .map(|relative| relative.to_string_lossy().replace('\\', "/"))
+        .unwrap_or_else(|_| path.to_string_lossy().replace('\\', "/"));
+
+    Some(SearchMatch {
+        path,
+        relative_path,
+        line_number,
+        column,
+        preview: preview.to_string(),
+    })
+}
+
+#[cfg(test)]
+fn build_search_flags(
+    case_sensitive: bool,
+    whole_word: bool,
+    flags: &SearchFlagsConfig,
+) -> String {
+    let mut enabled_flags = Vec::new();
+    if !case_sensitive && !flags.case_insensitive.is_empty() {
+        enabled_flags.push(flags.case_insensitive.as_str());
+    }
+    if whole_word && !flags.whole_word.is_empty() {
+        enabled_flags.push(flags.whole_word.as_str());
+    }
+    enabled_flags.join(" ")
+}
+
+#[cfg(test)]
+fn build_search_envs(
+    query: &str,
+    replacement: &str,
+    case_sensitive: bool,
+    whole_word: bool,
+    flags: &SearchFlagsConfig,
+) -> std::collections::HashMap<String, String> {
+    std::collections::HashMap::from([
+        ("QUERY".to_string(), query.to_string()),
+        ("REPLACEMENT".to_string(), replacement.to_string()),
+        (
+            "FLAGS".to_string(),
+            build_search_flags(case_sensitive, whole_word, flags),
+        ),
+    ])
 }
 
 pub fn build_search_lines_with_focus(
@@ -233,36 +292,111 @@ fn is_plain_text_input(modifiers: KeyModifiers) -> bool {
     crate::input::is_plain_text_input(modifiers)
 }
 
-fn build_search_flags(
+fn build_search_regex(
+    query: &str,
     case_sensitive: bool,
     whole_word: bool,
-    flags: &SearchFlagsConfig,
-) -> String {
-    let mut values = Vec::new();
-
-    if !case_sensitive && !flags.case_insensitive.is_empty() {
-        values.push(flags.case_insensitive.clone());
-    }
-    if whole_word && !flags.whole_word.is_empty() {
-        values.push(flags.whole_word.clone());
-    }
-
-    values.join(" ")
+) -> Result<regex::Regex, regex::Error> {
+    let pattern = if whole_word {
+        format!(r"\b(?:{})\b", query)
+    } else {
+        query.to_string()
+    };
+    regex::RegexBuilder::new(&pattern)
+        .case_insensitive(!case_sensitive)
+        .build()
 }
 
-fn build_search_envs(
+fn collect_search_files(root: &Path) -> Vec<PathBuf> {
+    walkdir::WalkDir::new(root)
+        .into_iter()
+        .filter_entry(|entry| !should_skip_search_entry(entry))
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_file())
+        .map(|entry| entry.into_path())
+        .collect()
+}
+
+fn should_skip_search_entry(entry: &walkdir::DirEntry) -> bool {
+    entry.depth() > 0
+        && entry.file_type().is_dir()
+        && SEARCH_SKIPPED_DIRECTORIES
+            .iter()
+            .any(|name| entry.file_name() == std::ffi::OsStr::new(name))
+}
+
+fn search_file_for_matches(root: &Path, path: &Path, regex: &regex::Regex) -> Vec<SearchMatch> {
+    let Ok(metadata) = std::fs::metadata(path) else {
+        return Vec::new();
+    };
+    if metadata.len() > SEARCH_MAX_FILE_BYTES {
+        return Vec::new();
+    }
+
+    let Ok(bytes) = std::fs::read(path) else {
+        return Vec::new();
+    };
+    if bytes.contains(&0) {
+        return Vec::new();
+    }
+
+    let content = String::from_utf8_lossy(&bytes);
+    let relative_path = path
+        .strip_prefix(root)
+        .map(|relative| relative.to_string_lossy().replace('\\', "/"))
+        .unwrap_or_else(|_| path.to_string_lossy().replace('\\', "/"));
+
+    content
+        .lines()
+        .enumerate()
+        .filter_map(|(index, line)| {
+            let capture = regex.find(line)?;
+            Some(SearchMatch {
+                path: path.to_path_buf(),
+                relative_path: relative_path.clone(),
+                line_number: index + 1,
+                column: line[..capture.start()].chars().count() + 1,
+                preview: line.trim().to_string(),
+            })
+        })
+        .take(SEARCH_MAX_RESULTS)
+        .collect()
+}
+
+pub fn replace_search_matches(
+    paths: &[PathBuf],
     query: &str,
     replacement: &str,
     case_sensitive: bool,
     whole_word: bool,
-    flags: &SearchFlagsConfig,
-) -> HashMap<String, String> {
-    let mut envs = HashMap::new();
-    envs.insert("QUERY".to_string(), query.to_string());
-    envs.insert("REPLACEMENT".to_string(), replacement.to_string());
-    envs.insert(
-        "FLAGS".to_string(),
-        build_search_flags(case_sensitive, whole_word, flags),
-    );
-    envs
+) -> Result<usize, String> {
+    let regex = build_search_regex(query, case_sensitive, whole_word).map_err(|error| error.to_string())?;
+    let results = paths
+        .par_iter()
+        .map(|path| replace_search_matches_in_file(path, &regex, replacement))
+        .collect::<Vec<Result<usize, String>>>();
+
+    let mut replaced_files = 0usize;
+    for result in results {
+        replaced_files += result?;
+    }
+    Ok(replaced_files)
+}
+
+fn replace_search_matches_in_file(
+    path: &Path,
+    regex: &regex::Regex,
+    replacement: &str,
+) -> Result<usize, String> {
+    let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
+    if bytes.contains(&0) {
+        return Ok(0);
+    }
+    let original = String::from_utf8_lossy(&bytes).to_string();
+    let updated = regex.replace_all(&original, replacement).to_string();
+    if updated == original {
+        return Ok(0);
+    }
+    std::fs::write(path, updated).map_err(|error| error.to_string())?;
+    Ok(1)
 }

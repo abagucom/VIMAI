@@ -5,6 +5,7 @@ use std::{
     io,
     path::{Path, PathBuf},
     process::Command,
+    sync::mpsc::{self, Receiver, Sender},
 };
 
 use crossterm::event::{KeyCode, KeyModifiers};
@@ -205,6 +206,23 @@ struct GitDiffPreview {
     lines: Vec<String>,
 }
 
+#[derive(Debug)]
+enum GitBackgroundEvent {
+    Refreshed {
+        request_id: u64,
+        repos: HashMap<PathBuf, Option<GitRepositoryState>>,
+        status: Option<String>,
+        error: Option<String>,
+        clear_diff_preview: bool,
+    },
+    DiffLoaded {
+        request_id: u64,
+        preview: Option<GitDiffPreview>,
+        status: Option<String>,
+        error: Option<String>,
+    },
+}
+
 #[derive(Default)]
 struct GitView {
     lines: Vec<Line<'static>>,
@@ -221,6 +239,12 @@ pub struct GitSidebar {
     prompt: Option<GitPromptState>,
     diff_preview: Option<GitDiffPreview>,
     config: GitConfig,
+    background_tx: Sender<GitBackgroundEvent>,
+    background_rx: Receiver<GitBackgroundEvent>,
+    next_request_id: u64,
+    active_request_id: u64,
+    pending_commands: Vec<SidebarCommand>,
+    background_in_progress: bool,
 }
 
 pub(crate) fn create_extension(

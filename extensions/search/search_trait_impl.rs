@@ -24,6 +24,7 @@ impl SidebarExtension for SearchSidebar {
     }
 
     fn update_viewport(&mut self, inner: Rect) {
+        self.drain_background_events();
         let inner_height = inner.height as usize;
         let _scrolloff = 2;
         if self.state.results.is_empty() {
@@ -70,6 +71,7 @@ impl SidebarExtension for SearchSidebar {
         modifiers: KeyModifiers,
         _config: &crate::config::Config,
     ) -> Vec<SidebarCommand> {
+        self.drain_background_events();
         match code {
             KeyCode::Esc => {
                 if self.state.query.trim().is_empty() && self.state.replacement.is_empty() {
@@ -204,6 +206,7 @@ impl SidebarExtension for SearchSidebar {
     }
 
     fn handle_click(&mut self, inner: Rect, column: u16, row: u16) -> Vec<SidebarCommand> {
+        self.drain_background_events();
         if !contains_point(inner, column, row) {
             return Vec::new();
         }
@@ -271,7 +274,10 @@ impl SidebarExtension for SearchSidebar {
     }
 
     fn on_activated(&mut self) -> Vec<SidebarCommand> {
-        vec![SidebarCommand::ClearStatus, SidebarCommand::ClearError]
+        self.drain_background_events();
+        let mut commands = vec![SidebarCommand::ClearStatus, SidebarCommand::ClearError];
+        commands.extend(self.take_pending_commands());
+        commands
     }
 
     fn persist_state(&self) -> Option<Value> {
@@ -287,6 +293,9 @@ impl SidebarExtension for SearchSidebar {
     fn restore_state(&mut self, cwd: &Path, state: Option<&Value>) {
         self.cwd = cwd.to_path_buf();
         self.state = SearchState::default();
+        self.refresh_in_progress = false;
+        self.active_request_id = 0;
+        self.pending_commands.clear();
         let Some(value) = state else {
             return;
         };
@@ -299,8 +308,13 @@ impl SidebarExtension for SearchSidebar {
         self.state.case_sensitive = persisted.case_sensitive;
         self.state.preserve_case = persisted.preserve_case;
         if !self.state.query.trim().is_empty() {
-            refresh_search(&self.cwd, &mut self.state, &self.config);
+            self.pending_commands.extend(self.schedule_refresh());
         }
+    }
+
+    fn poll_background_commands(&mut self) -> Vec<SidebarCommand> {
+        self.drain_background_events();
+        self.take_pending_commands()
     }
 
     fn as_any(&self) -> &dyn Any {

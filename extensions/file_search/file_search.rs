@@ -1,7 +1,8 @@
 use std::{
     any::Any,
     collections::HashMap,
-    path::{Path, PathBuf}
+    path::{Path, PathBuf},
+    sync::mpsc::{self, Receiver, Sender},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -15,6 +16,16 @@ use ratatui::{
 };
 use super::{execute_pipeline_with_env, SidebarCommand};
 use crate::{input, ui};
+
+const FILE_SEARCH_SCANNING_LINE: &str = "  searching...";
+
+#[derive(Debug)]
+enum FileSearchBackgroundEvent {
+    Updated {
+        request_id: u64,
+        results: Vec<String>,
+    },
+}
 
 impl crate::extensions::SidebarExtension for FileSearchPopup {
     fn id(&self) -> &'static str {
@@ -30,6 +41,9 @@ impl crate::extensions::SidebarExtension for FileSearchPopup {
 
     fn render_lines(&self, _inner_width: u16) -> Vec<Line<'static>> {
         let mut lines = vec![Line::raw(format!("Filename: {}", self.input))];
+        if self.refresh_in_progress && self.results.is_empty() {
+            lines.push(Line::raw(FILE_SEARCH_SCANNING_LINE));
+        }
         for (i, path) in self.results.iter().take(15).enumerate() {
             if i == self.selected {
                 lines.push(Line::raw(format!("> {}", path)));
@@ -62,6 +76,7 @@ impl crate::extensions::SidebarExtension for FileSearchPopup {
         modifiers: crossterm::event::KeyModifiers,
         _config: &crate::config::Config,
     ) -> Vec<SidebarCommand> {
+        self.poll_background();
         if let Some(path) = self.handle_input(code, modifiers) {
             return vec![SidebarCommand::OpenFile { 
                 path: std::path::PathBuf::from(path), 
@@ -71,6 +86,10 @@ impl crate::extensions::SidebarExtension for FileSearchPopup {
             }];
         }
         vec![]
+    }
+
+    fn update_viewport(&mut self, _inner: Rect) {
+        self.poll_background();
     }
 
     fn handle_click(&mut self, _inner: Rect, _column: u16, row: u16) -> Vec<SidebarCommand> {
@@ -92,6 +111,11 @@ impl crate::extensions::SidebarExtension for FileSearchPopup {
 
     fn restore_state(&mut self, _cwd: &Path, _state: Option<&Value>) {
         
+    }
+
+    fn poll_background_commands(&mut self) -> Vec<SidebarCommand> {
+        self.poll_background();
+        Vec::new()
     }
 
     fn as_any(&self) -> &dyn Any {
@@ -131,6 +155,11 @@ pub struct FileSearchPopup {
     pub selected: usize,
     pub cwd: PathBuf,
     pub config: FileSearchConfig,
+    job_tx: Sender<FileSearchBackgroundEvent>,
+    job_rx: Receiver<FileSearchBackgroundEvent>,
+    next_request_id: u64,
+    active_request_id: u64,
+    refresh_in_progress: bool,
 }
 
 pub const SIDEBAR_NAV_ORDER: usize = 100;
@@ -369,6 +398,7 @@ impl FileSearchPopup {
     }
 
     pub fn new_with_config(cwd: PathBuf, config: FileSearchConfig) -> Self {
+        let (job_tx, job_rx) = mpsc::channel();
         Self {
             visible: false,
             input: String::new(),
@@ -376,6 +406,11 @@ impl FileSearchPopup {
             selected: 0,
             cwd,
             config,
+            job_tx,
+            job_rx,
+            next_request_id: 1,
+            active_request_id: 0,
+            refresh_in_progress: false,
         }
     }
 
@@ -391,36 +426,35 @@ impl FileSearchPopup {
     }
 
     pub fn update_results(&mut self) {
-        let input = self.input.to_lowercase();
-        if input.is_empty() {
+        self.poll_background();
+        if self.input.is_empty() {
             self.results.clear();
+            self.refresh_in_progress = false;
             return;
         }
 
-        if self.config.commands.list.is_empty() {
+        let request_id = self.next_request_id;
+        self.next_request_id = self.next_request_id.saturating_add(1);
+        self.active_request_id = request_id;
+        self.refresh_in_progress = true;
+
+        let cwd = self.cwd.clone();
+        let query = self.input.clone();
+        let config = self.config.clone();
+        let tx = self.job_tx.clone();
+
+        if crate::extensions::extension_jobs_run_inline() {
+            self.apply_background_event(run_file_search_job(request_id, cwd, query, config));
             return;
         }
 
-        let mut envs = HashMap::new();
-        envs.insert("QUERY".to_string(), self.input.clone());
-
-        match execute_pipeline_with_env(&self.config.commands.list, None, &envs, Some(&self.cwd)) {
-            Ok(output) => {
-                let mut results = output
-                    .lines()
-                    .map(|l| l.to_string())
-                    .filter(|l| !l.is_empty())
-                    .collect::<Vec<_>>();
-                results.sort();
-                self.results = results;
-            }
-            Err(_) => {
-                self.results.clear();
-            }
-        }
+        std::thread::spawn(move || {
+            let _ = tx.send(run_file_search_job(request_id, cwd, query, config));
+        });
     }
 
     pub fn handle_input(&mut self, code: crossterm::event::KeyCode, modifiers: crossterm::event::KeyModifiers) -> Option<String> {
+        self.poll_background();
         match code {
             crossterm::event::KeyCode::Esc => {
                 self.hide();
@@ -457,6 +491,26 @@ impl FileSearchPopup {
         None
     }
 
+    pub fn poll_background(&mut self) {
+        while let Ok(event) = self.job_rx.try_recv() {
+            self.apply_background_event(event);
+        }
+    }
+
+    fn apply_background_event(&mut self, event: FileSearchBackgroundEvent) {
+        match event {
+            FileSearchBackgroundEvent::Updated { request_id, results } => {
+                if request_id < self.active_request_id {
+                    return;
+                }
+                self.active_request_id = request_id;
+                self.refresh_in_progress = false;
+                self.results = results;
+                self.selected = self.selected.min(self.results.len().saturating_sub(1));
+            }
+        }
+    }
+
     pub fn render(&self, frame: &mut Frame<'_>) {
         if !self.visible { return; }
         let area = frame.area();
@@ -488,5 +542,28 @@ impl FileSearchPopup {
         if cursor_y < inner.y + inner.height {
             frame.set_cursor_position(Position::new(cursor_x, cursor_y));
         }
+    }
+}
+
+fn run_file_search_job(
+    request_id: u64,
+    cwd: PathBuf,
+    query: String,
+    config: FileSearchConfig,
+) -> FileSearchBackgroundEvent {
+    let mut envs = HashMap::new();
+    envs.insert("QUERY".to_string(), query);
+    let mut results = match execute_pipeline_with_env(&config.commands.list, None, &envs, Some(&cwd)) {
+        Ok(output) => output
+            .lines()
+            .map(|line| line.to_string())
+            .filter(|line| !line.is_empty())
+            .collect::<Vec<String>>(),
+        Err(_) => Vec::new(),
+    };
+    results.sort();
+    FileSearchBackgroundEvent::Updated {
+        request_id,
+        results,
     }
 }

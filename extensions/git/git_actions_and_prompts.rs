@@ -5,6 +5,7 @@ macro_rules! git_actions_and_prompts {
     }
 
     pub fn new_with_config(cwd: &Path, persisted: Option<&Value>, config: GitConfig) -> Self {
+        let (background_tx, background_rx) = mpsc::channel();
         let mut sidebar = Self {
             cwd: cwd.to_path_buf(),
             roots: vec![cwd.to_path_buf()],
@@ -14,12 +15,19 @@ macro_rules! git_actions_and_prompts {
             prompt: None,
             diff_preview: None,
             config,
+            background_tx,
+            background_rx,
+            next_request_id: 1,
+            active_request_id: 0,
+            pending_commands: Vec::new(),
+            background_in_progress: false,
         };
         sidebar.restore_state(cwd, persisted);
         sidebar
     }
 
     fn move_selection(&mut self, delta: isize) {
+        self.drain_background_events();
         let total = self.build_view().items.len();
         if total == 0 {
             self.selected = 0;
@@ -30,6 +38,7 @@ macro_rules! git_actions_and_prompts {
     }
 
     fn activate_selected_item(&mut self) -> Vec<SidebarCommand> {
+        self.drain_background_events();
         let view = self.build_view();
         if view.items.is_empty() {
             return Vec::new();
@@ -49,26 +58,31 @@ macro_rules! git_actions_and_prompts {
             GitAction::Refresh => {
                 self.refresh_repository(Some(GIT_REFRESH_SUCCESS_MESSAGE.to_string()))
             }
-            GitAction::Fetch => match execute_pipeline_with_env(&self.config.commands.fetch, None, &HashMap::new(), Some(repo_path)) {
-                Ok(output) => self.refresh_repository(Some(success_message(&output, GIT_FETCH_SUCCESS_MESSAGE))),
-                Err(error) => vec![SidebarCommand::SetError(error.to_string())],
-            }
-            GitAction::Pull => match execute_pipeline_with_env(&self.config.commands.pull, None, &HashMap::new(), Some(repo_path)) {
-                Ok(output) => self.refresh_repository(Some(success_message(&output, GIT_PULL_SUCCESS_MESSAGE))),
-                Err(error) => vec![SidebarCommand::SetError(error.to_string())],
-            }
-            GitAction::Push => match execute_pipeline_with_env(&self.config.commands.push, None, &HashMap::new(), Some(repo_path)) {
-                Ok(output) => self.refresh_repository(Some(success_message(&output, GIT_PUSH_SUCCESS_MESSAGE))),
-                Err(error) => vec![SidebarCommand::SetError(error.to_string())],
-            }
-            GitAction::StageAll => match execute_pipeline_with_env(&self.config.commands.stage_all, None, &HashMap::new(), Some(repo_path)) {
-                Ok(output) => self.refresh_repository(Some(success_message(&output, GIT_STAGE_SUCCESS_MESSAGE))),
-                Err(error) => vec![SidebarCommand::SetError(error.to_string())],
-            }
-            GitAction::UnstageAll => match execute_pipeline_with_env(&self.config.commands.unstage_all, None, &HashMap::new(), Some(repo_path)) {
-                Ok(output) => self.refresh_repository(Some(success_message(&output, GIT_UNSTAGE_SUCCESS_MESSAGE))),
-                Err(error) => vec![SidebarCommand::SetError(error.to_string())],
-            }
+            GitAction::Fetch => self.run_repo_pipeline_action(
+                repo_path,
+                self.config.commands.fetch.clone(),
+                GIT_FETCH_SUCCESS_MESSAGE,
+            ),
+            GitAction::Pull => self.run_repo_pipeline_action(
+                repo_path,
+                self.config.commands.pull.clone(),
+                GIT_PULL_SUCCESS_MESSAGE,
+            ),
+            GitAction::Push => self.run_repo_pipeline_action(
+                repo_path,
+                self.config.commands.push.clone(),
+                GIT_PUSH_SUCCESS_MESSAGE,
+            ),
+            GitAction::StageAll => self.run_repo_pipeline_action(
+                repo_path,
+                self.config.commands.stage_all.clone(),
+                GIT_STAGE_SUCCESS_MESSAGE,
+            ),
+            GitAction::UnstageAll => self.run_repo_pipeline_action(
+                repo_path,
+                self.config.commands.unstage_all.clone(),
+                GIT_UNSTAGE_SUCCESS_MESSAGE,
+            ),
             GitAction::Commit => {
                 if self.repos.get(repo_path).and_then(|r| r.as_ref()).is_some_and(|repo| repo.staged.is_empty()) {
                     return vec![SidebarCommand::SetError(
@@ -135,6 +149,7 @@ macro_rules! git_actions_and_prompts {
     }
 
     fn submit_prompt(&mut self) -> Vec<SidebarCommand> {
+        self.drain_background_events();
         let Some(prompt) = self.prompt.take() else {
             return Vec::new();
         };
@@ -161,6 +176,7 @@ macro_rules! git_actions_and_prompts {
     }
 
     fn open_selected_file(&mut self) -> Vec<SidebarCommand> {
+        self.drain_background_events();
         let view = self.build_view();
         if view.items.is_empty() {
             return Vec::new();
@@ -184,6 +200,7 @@ macro_rules! git_actions_and_prompts {
     }
 
     fn toggle_selected_diff_preview(&mut self) -> Vec<SidebarCommand> {
+        self.drain_background_events();
         let view = self.build_view();
         if view.items.is_empty() {
             return Vec::new();
@@ -207,15 +224,7 @@ macro_rules! git_actions_and_prompts {
             ))];
         }
 
-        match self.load_diff_preview(&repo_root, &relative_path, staged) {
-            Ok(preview) => {
-                self.diff_preview = Some(preview);
-                vec![SidebarCommand::SetStatus(format!(
-                    "{GIT_STATUS_SUCCESS_PREFIX}diff preview ready for {relative_path}"
-                ))]
-            }
-            Err(error) => vec![SidebarCommand::SetError(error.to_string())],
-        }
+        self.load_diff_preview(&repo_root, &relative_path, staged)
     }
 
     };

@@ -216,6 +216,11 @@ macro_rules! app_bootstrap_and_events {
                 should_quit = true;
             }
             self.process_extension_events();
+            let sidebar_effects = self.sidebar.poll_background_effects();
+            if !sidebar_effects.is_empty() {
+                self.apply_sidebar_effects(sidebar_effects);
+            }
+            self.file_search_popup.poll_background();
 
             if self.last_log_poll.elapsed() >= Duration::from_secs(1) {
                 self.poll_log_files();

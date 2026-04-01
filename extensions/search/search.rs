@@ -1,8 +1,9 @@
 // VIMAI Search Extension - Pipeline Based
 use std::{
 	any::Any,
+	cmp,
 	path::{Path, PathBuf},
-	collections::HashMap,
+	sync::mpsc::{self, Receiver, Sender},
 };
 
 use crossterm::event::{KeyCode, KeyModifiers};
@@ -15,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{
-	contains_point, cursor_position_in_area, execute_pipeline_with_env, explorer::EXPLORER_SIDEBAR_EXTENSION_ID,
+	contains_point, cursor_position_in_area, explorer::EXPLORER_SIDEBAR_EXTENSION_ID,
 	SidebarCommand, SidebarExtension,
 };
 
@@ -26,6 +27,10 @@ pub const SEARCH_MAX_RESULTS: usize = 300;
 pub const SEARCH_MAX_FILE_BYTES: u64 = 1024 * 1024;
 pub const SEARCH_HEADER_LINES: usize = 6;
 pub const SEARCH_PROMPT_PREFIX: &str = "search: ";
+pub const SEARCH_SCANNING_STATUS_PREFIX: &str = "search: scanning '";
+pub const SEARCH_REPLACING_STATUS_PREFIX: &str = "search: replacing '";
+pub const SEARCH_BUSY_STATUS: &str = "search: background job already running";
+pub const SEARCH_REPLACE_COMPLETED_STATUS: &str = "search: replace operation completed";
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(default)]
@@ -115,6 +120,23 @@ pub struct SearchSidebar {
 	pub(crate) state: SearchState,
 	focus: usize,
 	config: SearchConfig,
+	job_tx: Sender<SearchBackgroundEvent>,
+	job_rx: Receiver<SearchBackgroundEvent>,
+	next_request_id: u64,
+	active_request_id: u64,
+	refresh_in_progress: bool,
+	pending_commands: Vec<SidebarCommand>,
+}
+
+#[derive(Debug)]
+enum SearchBackgroundEvent {
+	Refreshed {
+		request_id: u64,
+		query: String,
+		results: Vec<SearchMatch>,
+		status: Option<String>,
+		error: Option<String>,
+	},
 }
 
 pub(crate) fn create_extension(
@@ -140,74 +162,96 @@ pub(crate) fn create_extension(
 
 impl SearchSidebar {
 	fn replace_selected(&mut self, all: bool) -> Vec<SidebarCommand> {
-		let mut replaced = 0;
-		let mut errors = Vec::new();
+		self.drain_background_events();
+		let query = self.state.query.trim().to_string();
+		if query.is_empty() {
+			return vec![SidebarCommand::ClearStatus];
+		}
+		if self.refresh_in_progress {
+			return vec![SidebarCommand::SetStatus(SEARCH_BUSY_STATUS.to_string())];
+		}
 
-		let mut envs = build_search_envs(
-			&self.state.query,
-			&self.state.replacement,
-			self.state.case_sensitive,
-			self.state.whole_word,
-			&self.config.flags,
-		);
-
-		if all {
-			if self.config.commands.replace_all.is_empty() {
-				return vec![SidebarCommand::SetError("No replace_all command configured in vimai.toml".to_string())];
-			}
-			match execute_pipeline_with_env(&self.config.commands.replace_all, None, &envs, Some(&self.cwd)) {
-				Ok(_) => replaced = 1,
-				Err(e) => errors.push(format!("Failed to replace all: {}", e)),
-			}
+		let target_files = if all {
+			self.state
+				.results
+				.iter()
+				.map(|result| result.path.clone())
+				.collect::<std::collections::BTreeSet<PathBuf>>()
+				.into_iter()
+				.collect::<Vec<PathBuf>>()
 		} else {
-			let Some(m) = self.state.results.get(self.state.selected) else {
+			let Some(result) = self.state.results.get(self.state.selected) else {
 				return vec![SidebarCommand::SetError("No result selected".to_string())];
 			};
-			if self.config.commands.replace.is_empty() {
-				return vec![SidebarCommand::SetError("No replace command configured in vimai.toml".to_string())];
-			}
-			envs.insert("FILE".to_string(), m.path.to_string_lossy().to_string());
-			match execute_pipeline_with_env(&self.config.commands.replace, None, &envs, Some(&self.cwd)) {
-				Ok(_) => replaced = 1,
-				Err(e) => errors.push(format!("Failed to replace in {}: {}", m.relative_path, e)),
-			}
+			vec![result.path.clone()]
+		};
+
+		if target_files.is_empty() {
+			return vec![SidebarCommand::SetError("No result selected".to_string())];
 		}
 
-		if replaced > 0 {
-			self.refresh_results();
+		let request_id = self.next_request_id;
+		self.next_request_id = self.next_request_id.saturating_add(1);
+		self.active_request_id = request_id;
+		self.refresh_in_progress = true;
+
+		let replacement = self.state.replacement.clone();
+		let cwd = self.cwd.clone();
+		let tx = self.job_tx.clone();
+		let case_sensitive = self.state.case_sensitive;
+		let whole_word = self.state.whole_word;
+
+		if crate::extensions::extension_jobs_run_inline() {
+			self.handle_background_event(run_search_replace_job(
+				request_id,
+				cwd,
+				query.clone(),
+				replacement,
+				case_sensitive,
+				whole_word,
+				target_files,
+			));
+			return self.take_pending_commands();
 		}
-		let mut cmds = Vec::new();
-		if replaced > 0 {
-			cmds.push(SidebarCommand::SetStatus("Replace operation completed".to_string()));
-		}
-		if !errors.is_empty() {
-			cmds.push(SidebarCommand::SetError(errors.join(", ")));
-		}
-		cmds
+
+		std::thread::spawn(move || {
+			let _ = tx.send(run_search_replace_job(
+				request_id,
+				cwd,
+				query,
+				replacement,
+				case_sensitive,
+				whole_word,
+				target_files,
+			));
+		});
+
+		vec![SidebarCommand::SetStatus(format!(
+			"{SEARCH_REPLACING_STATUS_PREFIX}{}'",
+			self.state.query.trim()
+		))]
 	}
 
 	pub fn new(cwd: &Path, persisted: Option<&Value>, config: SearchConfig) -> Self {
+		let (job_tx, job_rx) = mpsc::channel();
 		let mut sidebar = Self {
 			cwd: cwd.to_path_buf(),
 			state: SearchState::default(),
 			focus: 3,
 			config,
+			job_tx,
+			job_rx,
+			next_request_id: 1,
+			active_request_id: 0,
+			refresh_in_progress: false,
+			pending_commands: Vec::new(),
 		};
 		sidebar.restore_state(cwd, persisted);
 		sidebar
 	}
 
 	fn refresh_results(&mut self) -> Vec<SidebarCommand> {
-		refresh_search(&self.cwd, &mut self.state, &self.config);
-		if self.state.query.trim().is_empty() {
-			return vec![SidebarCommand::ClearStatus];
-		}
-
-		vec![SidebarCommand::SetStatus(format!(
-			"search: {} result(s) for '{}'",
-			self.state.results.len(),
-			self.state.query.trim()
-		))]
+		self.schedule_refresh()
 	}
 
 	fn move_selection(&mut self, delta: isize) {
@@ -220,6 +264,7 @@ impl SearchSidebar {
 	}
 
 	fn open_selected_result(&mut self) -> Vec<SidebarCommand> {
+		self.drain_background_events();
 		if self.state.results.is_empty() {
 			return vec![SidebarCommand::SetStatus(
 				std::io::Error::from(std::io::ErrorKind::NotFound).to_string(),
@@ -243,6 +288,149 @@ impl SearchSidebar {
 				result.relative_path, result.line_number
 			)),
 		]
+	}
+
+	fn schedule_refresh(&mut self) -> Vec<SidebarCommand> {
+		self.drain_background_events();
+		let query = self.state.query.trim().to_string();
+		if query.is_empty() {
+			self.state.clear_results();
+			self.refresh_in_progress = false;
+			return vec![SidebarCommand::ClearStatus];
+		}
+
+		let request_id = self.next_request_id;
+		self.next_request_id = self.next_request_id.saturating_add(1);
+		self.active_request_id = request_id;
+		self.refresh_in_progress = true;
+
+		let cwd = self.cwd.clone();
+		let tx = self.job_tx.clone();
+		let case_sensitive = self.state.case_sensitive;
+		let whole_word = self.state.whole_word;
+
+		if crate::extensions::extension_jobs_run_inline() {
+			self.handle_background_event(run_search_refresh_job(
+				request_id,
+				cwd,
+				query,
+				case_sensitive,
+				whole_word,
+			));
+			return self.take_pending_commands();
+		}
+
+		std::thread::spawn(move || {
+			let _ = tx.send(run_search_refresh_job(
+				request_id,
+				cwd,
+				query,
+				case_sensitive,
+				whole_word,
+			));
+		});
+
+		vec![SidebarCommand::SetStatus(format!(
+			"{SEARCH_SCANNING_STATUS_PREFIX}{}'",
+			self.state.query.trim()
+		))]
+	}
+
+	fn drain_background_events(&mut self) {
+		while let Ok(event) = self.job_rx.try_recv() {
+			self.handle_background_event(event);
+		}
+	}
+
+	fn handle_background_event(&mut self, event: SearchBackgroundEvent) {
+		match event {
+			SearchBackgroundEvent::Refreshed {
+				request_id,
+				query,
+				results,
+				status,
+				error,
+			} => {
+				if request_id < self.active_request_id {
+					return;
+				}
+				self.refresh_in_progress = false;
+				self.active_request_id = request_id;
+				self.state.query = query;
+				self.state.results = results;
+				self.state.selected = cmp::min(
+					self.state.selected,
+					self.state.results.len().saturating_sub(1),
+				);
+				self.state.scroll = 0;
+				self.state.searched = true;
+				if let Some(error) = error {
+					self.pending_commands.push(SidebarCommand::SetError(error));
+				} else {
+					self.pending_commands.push(SidebarCommand::ClearError);
+				}
+				if let Some(status) = status {
+					self.pending_commands.push(SidebarCommand::SetStatus(status));
+				}
+			}
+		}
+	}
+
+	fn take_pending_commands(&mut self) -> Vec<SidebarCommand> {
+		std::mem::take(&mut self.pending_commands)
+	}
+}
+
+fn run_search_refresh_job(
+	request_id: u64,
+	cwd: PathBuf,
+	query: String,
+	case_sensitive: bool,
+	whole_word: bool,
+) -> SearchBackgroundEvent {
+	let results = collect_search_matches(&cwd, &query, case_sensitive, whole_word);
+	SearchBackgroundEvent::Refreshed {
+		request_id,
+		query: query.clone(),
+		status: Some(format!("search: {} result(s) for '{}'", results.len(), query)),
+		results,
+		error: None,
+	}
+}
+
+fn run_search_replace_job(
+	request_id: u64,
+	cwd: PathBuf,
+	query: String,
+	replacement: String,
+	case_sensitive: bool,
+	whole_word: bool,
+	target_files: Vec<PathBuf>,
+) -> SearchBackgroundEvent {
+	match replace_search_matches(
+		&target_files,
+		&query,
+		&replacement,
+		case_sensitive,
+		whole_word,
+	) {
+		Ok(_) => {
+			let results = collect_search_matches(&cwd, &query, case_sensitive, whole_word);
+			SearchBackgroundEvent::Refreshed {
+				request_id,
+				query,
+				results,
+				status: Some(SEARCH_REPLACE_COMPLETED_STATUS.to_string()),
+				error: None,
+			}
+		}
+		Err(error) => SearchBackgroundEvent::Refreshed {
+			request_id,
+			query,
+			results: Vec::new(),
+			status: None,
+			error: Some(error),
+		},
 	}
 }
 

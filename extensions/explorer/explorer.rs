@@ -4,7 +4,7 @@ use std::{
     io,
     path::{Path, PathBuf},
     process::Command,
-    sync::mpsc::Receiver,
+    sync::mpsc::{self, Receiver, Sender},
     time::Duration,
 };
 #[cfg(unix)]
@@ -19,7 +19,7 @@ use ratatui::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use super::{
-    contains_point, cursor_position_in_area, execute_pipeline_with_env as run_pipeline_with_env,
+    contains_point, cursor_position_in_area,
     SidebarCommand, SidebarExtension,
 };
 use crate::config::ShortcutBindings;
@@ -72,13 +72,13 @@ pub const EXPLORER_AI_COMMIT_CONFIG_ERROR: &str = "explorer: Ollama endpoint or 
 pub const EXPLORER_AI_COMMIT_EMPTY_MESSAGE_ERROR: &str = "explorer: Ollama returned an empty commit message";
 pub const EXPLORER_COMMIT_SUCCESS_PREFIX: &str = "explorer: committed ";
 pub const EXPLORER_SPINNER_FRAMES: [char; 4] = ['|', '/', '-', '\\'];
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct ExplorerItem {
     is_dir: bool,
     name: String,
     path: PathBuf,
 }
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 enum ExplorerEntryKind {
     Section { label: String },
     Spacer,
@@ -91,7 +91,7 @@ enum ExplorerEntryKind {
     RemoveRoot { root_index: usize },
     StageAllAndCommit,
 }
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct ExplorerEntry {
     kind: ExplorerEntryKind,
 }
@@ -246,12 +246,28 @@ enum ExplorerAiCommitEvent {
     Log(ExplorerAiCommitLogEntry),
     Finished(Result<Vec<String>, String>),
 }
+
+#[derive(Debug)]
+enum ExplorerRefreshEvent {
+    Refreshed {
+        request_id: u64,
+        entries: Vec<ExplorerEntry>,
+        git_statuses: HashMap<PathBuf, ExplorerGitStatus>,
+    },
+}
+
 struct ExplorerSidebar {
     config: ExplorerConfig,
     roots: Vec<PathBuf>,
     open_files: Vec<PathBuf>,
+    cached_entries: Vec<ExplorerEntry>,
     git_statuses: HashMap<PathBuf, ExplorerGitStatus>,
     ai_commit_rx: Option<Receiver<ExplorerAiCommitEvent>>,
+    refresh_tx: Sender<ExplorerRefreshEvent>,
+    refresh_rx: Receiver<ExplorerRefreshEvent>,
+    next_refresh_id: u64,
+    active_refresh_id: u64,
+    refresh_in_progress: bool,
     ai_commit_logs: VecDeque<ExplorerAiCommitLogEntry>,
     ai_commit_in_progress: bool,
     spinner_frame: usize,

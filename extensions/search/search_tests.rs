@@ -138,22 +138,19 @@ mod tests {
 
     #[test]
     fn search_sidebar_command_label_and_open_selected_result_use_query_and_selection() {
-        let mut sidebar = SearchSidebar {
-            cwd: PathBuf::from("/tmp"),
-            state: SearchState {
-                query: "todo".to_string(),
-                results: vec![sample_result()],
-                selected: 0,
-                scroll: 0,
-                searched: true,
-                replacement: String::new(),
-                whole_word: false,
-                case_sensitive: false,
-                preserve_case: false,
-            },
-            focus: 3,
-            config: sample_config(),
+        let mut sidebar = SearchSidebar::new(Path::new("/tmp"), None, sample_config());
+        sidebar.state = SearchState {
+            query: "todo".to_string(),
+            results: vec![sample_result()],
+            selected: 0,
+            scroll: 0,
+            searched: true,
+            replacement: String::new(),
+            whole_word: false,
+            case_sensitive: false,
+            preserve_case: false,
         };
+        sidebar.focus = 3;
 
         assert_eq!(sidebar.command_label(), "search todo");
         let commands = sidebar.open_selected_result();

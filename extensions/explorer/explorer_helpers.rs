@@ -1,44 +1,40 @@
-fn build_explorer_items(root: &Path, max_items: usize, config: &ExplorerConfig) -> Vec<ExplorerItem> {
-    if let Ok(output) = execute_pipeline(&config.commands.walk, Some(root.to_string_lossy().to_string())) {
-        output
-            .lines()
-            .filter_map(|line| {
-                let line = line.trim();
-                if line.is_empty() { return None; }
-                // Indicators from ls -F
-                let is_dir_hint = line.ends_with("/");
-                let cleaned_name = if is_dir_hint {
-                    &line[..line.len() - 1]
-                } else if line.ends_with("*") || line.ends_with("@") || line.ends_with("|") || line.ends_with("=") || line.ends_with("%") {
-                    &line[..line.len() - 1]
-                } else {
-                    line
-                };
-                let path = root.join(cleaned_name);
-                // If we don't have a hint, or to be extra sure (as requested via item_type pipeline)
-                let is_dir = if is_dir_hint {
-                    true
-                } else {
-                    let mut envs = std::collections::HashMap::new();
-                    envs.insert("ITEM".to_string(), path.to_string_lossy().to_string());
-                    if let Ok(type_out) = execute_pipeline_with_env(&config.commands.item_type, None, &envs) {
-                        type_out.trim() == "dir"
-                    } else {
-                        false
-                    }
-                };
-                Some(ExplorerItem {
-                    is_dir,
-                    name: cleaned_name.to_string(),
-                    path,
-                })
-            })
-            .take(max_items)
-            .collect()
+use rayon::prelude::*;
+
+fn canonicalize_explorer_path(path: &Path) -> PathBuf {
+    if path.exists() {
+        std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
     } else {
-        Vec::new()
+        path.to_path_buf()
     }
 }
+
+fn build_explorer_items(root: &Path, max_items: usize, _config: &ExplorerConfig) -> Vec<ExplorerItem> {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return Vec::new();
+    };
+    let mut items = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let Ok(file_type) = entry.file_type() else {
+                return None;
+            };
+            Some(ExplorerItem {
+                is_dir: file_type.is_dir(),
+                name: entry.file_name().to_string_lossy().to_string(),
+                path: entry.path(),
+            })
+        })
+        .collect::<Vec<ExplorerItem>>();
+    items.sort_by(|left, right| {
+        right
+            .is_dir
+            .cmp(&left.is_dir)
+            .then_with(|| left.name.cmp(&right.name))
+    });
+    items.truncate(max_items);
+    items
+}
+
 fn build_explorer_entries(
     roots: &[PathBuf],
     open_files: &[PathBuf],
@@ -46,23 +42,18 @@ fn build_explorer_entries(
     expanded: &BTreeSet<PathBuf>,
     config: &ExplorerConfig,
 ) -> Vec<ExplorerEntry> {
-    build_explorer_entries_with_commit_ui(
-        roots,
-        open_files,
-        max_items,
-        expanded,
+    build_explorer_entries_from_cache(
+        &build_explorer_base_entries(roots, open_files, max_items, expanded, config),
         false,
         &VecDeque::new(),
-        config,
     )
 }
-fn build_explorer_entries_with_commit_ui(
+
+fn build_explorer_base_entries(
     roots: &[PathBuf],
     open_files: &[PathBuf],
     max_items: usize,
     expanded: &BTreeSet<PathBuf>,
-    ai_commit_in_progress: bool,
-    ai_commit_logs: &VecDeque<ExplorerAiCommitLogEntry>,
     config: &ExplorerConfig,
 ) -> Vec<ExplorerEntry> {
     let mut entries = Vec::new();
@@ -96,7 +87,8 @@ fn build_explorer_entries_with_commit_ui(
     }
 
     for (i, root) in roots.iter().enumerate() {
-        let name = root.file_name()
+        let name = root
+            .file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_else(|| root.display().to_string());
         entries.push(ExplorerEntry {
@@ -111,7 +103,14 @@ fn build_explorer_entries_with_commit_ui(
             },
         });
         if expanded.contains(root) {
-            append_explorer_entries(root, 1, max_items.saturating_add(1), expanded, &mut entries, config, i);
+            entries.extend(build_explorer_subtree_entries(
+                root,
+                1,
+                max_items.saturating_add(1),
+                expanded,
+                config,
+                i,
+            ));
         }
         entries.push(ExplorerEntry {
             kind: ExplorerEntryKind::AddRoot { root_index: i },
@@ -125,6 +124,15 @@ fn build_explorer_entries_with_commit_ui(
             kind: ExplorerEntryKind::AddRoot { root_index: 0 },
         });
     }
+    entries
+}
+
+fn build_explorer_entries_from_cache(
+    cached_entries: &[ExplorerEntry],
+    ai_commit_in_progress: bool,
+    ai_commit_logs: &VecDeque<ExplorerAiCommitLogEntry>,
+) -> Vec<ExplorerEntry> {
+    let mut entries = cached_entries.to_vec();
     if ai_commit_in_progress || !ai_commit_logs.is_empty() {
         if !entries.is_empty() {
             entries.push(ExplorerEntry {
@@ -157,30 +165,74 @@ fn build_explorer_entries_with_commit_ui(
     });
     entries
 }
-fn append_explorer_entries(
+
+fn build_explorer_entries_with_commit_ui(
+    roots: &[PathBuf],
+    open_files: &[PathBuf],
+    max_items: usize,
+    expanded: &BTreeSet<PathBuf>,
+    ai_commit_in_progress: bool,
+    ai_commit_logs: &VecDeque<ExplorerAiCommitLogEntry>,
+    config: &ExplorerConfig,
+) -> Vec<ExplorerEntry> {
+    build_explorer_entries_from_cache(
+        &build_explorer_base_entries(
+        roots,
+        open_files,
+        max_items,
+        expanded,
+        config,
+        ),
+        ai_commit_in_progress,
+        ai_commit_logs,
+    )
+}
+
+fn build_explorer_subtree_entries(
     root: &Path,
     depth: usize,
     max_items: usize,
     expanded: &BTreeSet<PathBuf>,
-    entries: &mut Vec<ExplorerEntry>,
     config: &ExplorerConfig,
     root_index: usize,
-) {
+) -> Vec<ExplorerEntry> {
     let items = build_explorer_items(root, max_items, config);
-    for item in items {
-        let is_dir = item.is_dir;
-        let path = item.path.clone();
-        entries.push(ExplorerEntry {
-            kind: if is_dir {
-                ExplorerEntryKind::Directory { item, depth, root_index }
-            } else {
-                ExplorerEntryKind::File { item, depth, root_index }
-            },
-        });
-        if is_dir && expanded.contains(&path) {
-            append_explorer_entries(&path, depth + 1, max_items, expanded, entries, config, root_index);
-        }
-    }
+    items
+        .into_par_iter()
+        .map(|item| {
+            let is_dir = item.is_dir;
+            let path = item.path.clone();
+            let mut entries = vec![ExplorerEntry {
+                kind: if is_dir {
+                    ExplorerEntryKind::Directory {
+                        item,
+                        depth,
+                        root_index,
+                    }
+                } else {
+                    ExplorerEntryKind::File {
+                        item,
+                        depth,
+                        root_index,
+                    }
+                },
+            }];
+            if is_dir && expanded.contains(&path) {
+                entries.extend(build_explorer_subtree_entries(
+                    &path,
+                    depth + 1,
+                    max_items,
+                    expanded,
+                    config,
+                    root_index,
+                ));
+            }
+            entries
+        })
+        .collect::<Vec<Vec<ExplorerEntry>>>()
+        .into_iter()
+        .flatten()
+        .collect()
 }
 fn build_explorer_render_lines(
     roots: &[PathBuf],
@@ -194,7 +246,6 @@ fn build_explorer_render_lines(
     ai_commit_logs: &VecDeque<ExplorerAiCommitLogEntry>,
     config: &ExplorerConfig,
 ) -> Vec<Line<'static>> {
-    let mut lines = Vec::new();
     let entries = build_explorer_entries_with_commit_ui(
         roots,
         open_files,
@@ -204,6 +255,29 @@ fn build_explorer_render_lines(
         ai_commit_logs,
         config,
     );
+    build_explorer_render_lines_from_entries(
+        &entries,
+        max_items,
+        selected,
+        expanded,
+        git_statuses,
+        ai_commit_in_progress,
+        spinner_frame,
+        ai_commit_logs,
+    )
+}
+
+fn build_explorer_render_lines_from_entries(
+    entries: &[ExplorerEntry],
+    max_items: usize,
+    selected: usize,
+    expanded: &BTreeSet<PathBuf>,
+    git_statuses: &HashMap<PathBuf, ExplorerGitStatus>,
+    _ai_commit_in_progress: bool,
+    spinner_frame: usize,
+    _ai_commit_logs: &VecDeque<ExplorerAiCommitLogEntry>,
+) -> Vec<Line<'static>> {
+    let mut lines = Vec::new();
     for (index, entry) in entries.iter().take(max_items).enumerate() {
         if matches!(entry.kind, ExplorerEntryKind::Spacer) {
             lines.push(Line::from(""));
@@ -271,13 +345,7 @@ fn build_explorer_lines(
     config: &ExplorerConfig,
 ) -> Vec<String> {
     let mut lines = Vec::new();
-    let entries = build_explorer_entries(
-        roots,
-        open_files,
-        max_items,
-        expanded,
-        config,
-    );
+    let entries = build_explorer_entries(roots, open_files, max_items, expanded, config);
     for (index, entry) in entries.iter().take(max_items).enumerate() {
         if matches!(entry.kind, ExplorerEntryKind::Spacer) {
             lines.push(String::new());
@@ -745,25 +813,15 @@ fn explorer_create_mode_label(mode: ExplorerCreateMode) -> &'static str {
         ExplorerCreateMode::File => "file",
     }
 }
-fn create_explorer_entry(cwd: &Path, mode: ExplorerCreateMode, name: &str, config: &ExplorerConfig) -> io::Result<()> {
+fn create_explorer_entry(cwd: &Path, mode: ExplorerCreateMode, name: &str, _config: &ExplorerConfig) -> io::Result<()> {
     if !is_valid_new_entry_name(name) {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "Invalid name"));
     }
     let path = cwd.join(name);
-    let pipeline = match mode {
-        ExplorerCreateMode::Directory => &config.commands.create_dir,
-        ExplorerCreateMode::File => &config.commands.create_file,
-    };
-    match execute_pipeline(pipeline, Some(path.to_string_lossy().to_string())) {
-        Ok(_) => Ok(()),
-        Err(e) => Err(io::Error::new(io::ErrorKind::Other, e.to_string())),
+    match mode {
+        ExplorerCreateMode::Directory => std::fs::create_dir_all(path),
+        ExplorerCreateMode::File => std::fs::File::create(path).map(|_| ()),
     }
-}
-fn execute_pipeline(pipeline: &[String], initial_arg: Option<String>) -> Result<String, String> {
-    execute_pipeline_with_env(pipeline, initial_arg, &std::collections::HashMap::new())
-}
-fn execute_pipeline_with_env(pipeline: &[String], initial_arg: Option<String>, envs: &std::collections::HashMap<String, String>) -> Result<String, String> {
-    run_pipeline_with_env(pipeline, initial_arg, envs, None)
 }
 use crate::extensions::{is_plain_text_input, matches_key_combo, matches_shortcut_bindings};
 fn is_valid_new_entry_name(name: &str) -> bool {

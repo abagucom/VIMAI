@@ -25,6 +25,7 @@ impl SidebarExtension for GitSidebar {
     }
 
     fn update_viewport(&mut self, inner: Rect) {
+        self.drain_background_events();
         let inner_height = inner.height as usize;
         let view = self.build_view();
         if view.items.is_empty() {
@@ -73,6 +74,7 @@ impl SidebarExtension for GitSidebar {
         modifiers: KeyModifiers,
         _config: &crate::config::Config,
     ) -> Vec<SidebarCommand> {
+        self.drain_background_events();
         if let Some(prompt) = &mut self.prompt {
             match code {
                 KeyCode::Esc => return self.cancel_prompt(),
@@ -131,6 +133,7 @@ impl SidebarExtension for GitSidebar {
     }
 
     fn handle_click(&mut self, inner: Rect, column: u16, row: u16) -> Vec<SidebarCommand> {
+        self.drain_background_events();
         if !contains_point(inner, column, row) {
             return Vec::new();
         }
@@ -157,12 +160,20 @@ impl SidebarExtension for GitSidebar {
     fn restore_state(&mut self, cwd: &Path, _state: Option<&Value>) {
         self.cwd = cwd.to_path_buf();
         self.roots = vec![cwd.to_path_buf()];
-        self.refresh_repository(None);
         self.selected = 0;
         self.scroll = 0;
         self.prompt = None;
         self.diff_preview = None;
-        self.clamp_selection();
+        self.pending_commands.clear();
+        self.background_in_progress = false;
+        self.active_request_id = 0;
+        self.next_request_id = 1;
+        self.pending_commands.extend(self.refresh_repository(None));
+    }
+
+    fn poll_background_commands(&mut self) -> Vec<SidebarCommand> {
+        self.drain_background_events();
+        self.take_pending_commands()
     }
 
     fn as_any(&self) -> &dyn Any {

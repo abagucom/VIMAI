@@ -4,12 +4,19 @@ impl ExplorerSidebar {
         persisted: Option<&Value>,
         config: ExplorerConfig,
     ) -> Self {
+        let (refresh_tx, refresh_rx) = mpsc::channel();
         let mut sidebar = Self {
             config,
             roots: Vec::new(),
             open_files: Vec::new(),
+            cached_entries: Vec::new(),
             git_statuses: HashMap::new(),
             ai_commit_rx: None,
+            refresh_tx,
+            refresh_rx,
+            next_refresh_id: 1,
+            active_refresh_id: 0,
+            refresh_in_progress: false,
             ai_commit_logs: VecDeque::new(),
             ai_commit_in_progress: false,
             spinner_frame: 0,
@@ -20,11 +27,7 @@ impl ExplorerSidebar {
             create_name: String::new(),
             new_prefix_pending: false,
         };
-        if let Ok(abs_root) = execute_pipeline(&sidebar.config.commands.realpath, Some(cwd.to_string_lossy().to_string())) {
-            sidebar.roots = vec![PathBuf::from(abs_root.trim())];
-        } else {
-            sidebar.roots = vec![cwd.to_path_buf()];
-        }
+        sidebar.roots = vec![canonicalize_explorer_path(cwd)];
         if let Some(value) = persisted {
             sidebar.restore_state(cwd, Some(value));
         } else {
@@ -36,17 +39,13 @@ impl ExplorerSidebar {
         sidebar
     }
     fn refresh_git_statuses(&mut self) {
-        self.git_statuses = build_explorer_git_statuses(&self.roots, &self.open_files);
+        self.schedule_refresh();
     }
     fn build_entries(&self) -> Vec<ExplorerEntry> {
-        build_explorer_entries_with_commit_ui(
-            &self.roots,
-            &self.open_files,
-            MAX_EXPLORER_ITEMS,
-            &self.expanded,
+        build_explorer_entries_from_cache(
+            &self.cached_entries,
             self.ai_commit_in_progress,
             &self.ai_commit_logs,
-            &self.config,
         )
     }
     fn push_ai_commit_log(&mut self, kind: ExplorerAiCommitLogKind, message: impl Into<String>) {
@@ -85,7 +84,7 @@ impl ExplorerSidebar {
         if let Some(result) = finished {
             self.ai_commit_in_progress = false;
             self.ai_commit_rx = None;
-            self.refresh_git_statuses();
+            self.schedule_refresh();
             match result {
                 Ok(messages) if messages.is_empty() => {
                     self.push_ai_commit_log(
@@ -122,6 +121,69 @@ impl ExplorerSidebar {
                 EXPLORER_AI_COMMIT_WORKER_DISCONNECTED_ERROR,
             );
             explorer_log(EXPLORER_AI_COMMIT_WORKER_DISCONNECTED_ERROR);
+        }
+    }
+
+    fn schedule_refresh(&mut self) {
+        let request_id = self.next_refresh_id;
+        self.next_refresh_id = self.next_refresh_id.saturating_add(1);
+        self.active_refresh_id = request_id;
+        self.refresh_in_progress = true;
+
+        let roots = self.roots.clone();
+        let open_files = self.open_files.clone();
+        let expanded = self.expanded.clone();
+        let config = self.config.clone();
+        let tx = self.refresh_tx.clone();
+
+        if crate::extensions::extension_jobs_run_inline() {
+            self.handle_refresh_event(run_explorer_refresh_job(
+                request_id,
+                roots,
+                open_files,
+                expanded,
+                config,
+            ));
+            return;
+        }
+
+        std::thread::spawn(move || {
+            let _ = tx.send(run_explorer_refresh_job(
+                request_id,
+                roots,
+                open_files,
+                expanded,
+                config,
+            ));
+        });
+    }
+
+    fn drain_refresh_events(&mut self) {
+        while let Ok(event) = self.refresh_rx.try_recv() {
+            self.handle_refresh_event(event);
+        }
+    }
+
+    fn handle_refresh_event(&mut self, event: ExplorerRefreshEvent) {
+        match event {
+            ExplorerRefreshEvent::Refreshed {
+                request_id,
+                entries,
+                git_statuses,
+            } => {
+                if request_id < self.active_refresh_id {
+                    return;
+                }
+                self.refresh_in_progress = false;
+                self.active_refresh_id = request_id;
+                self.cached_entries = entries;
+                self.git_statuses = git_statuses;
+                if !self.cached_entries.is_empty() {
+                    self.selected = self.selected.min(self.cached_entries.len().saturating_sub(1));
+                } else {
+                    self.selected = 0;
+                }
+            }
         }
     }
     fn stage_all_and_commit(&mut self) -> Vec<SidebarCommand> {
@@ -212,6 +274,7 @@ impl ExplorerSidebar {
         match create_explorer_entry(&target_directory, mode, &self.create_name, &self.config) {
             Ok(_) => {
                 self.reveal_path(&target_directory.join(&self.create_name));
+                self.schedule_refresh();
                 self.create_mode = None;
                 self.create_name.clear();
                 self.new_prefix_pending = false;
@@ -221,30 +284,15 @@ impl ExplorerSidebar {
         }
     }
     fn reveal_path(&mut self, path: &Path) {
-        if let Ok(abs_path_str) = execute_pipeline(&self.config.commands.realpath, Some(path.to_string_lossy().to_string())) {
-            let abs_path = PathBuf::from(abs_path_str.trim());
-            if let Some(target_root) = self.roots.iter().find(|root| abs_path.starts_with(root)) {
-                let mut current = abs_path.parent();
-                while let Some(parent) = current {
-                    if parent == target_root || !parent.starts_with(target_root) {
-                        break;
-                    }
-                    self.expanded.insert(parent.to_path_buf());
-                    current = parent.parent();
+        let abs_path = canonicalize_explorer_path(path);
+        if let Some(target_root) = self.roots.iter().find(|root| abs_path.starts_with(root)) {
+            let mut current = abs_path.parent();
+            while let Some(parent) = current {
+                if parent == target_root || !parent.starts_with(target_root) {
+                    break;
                 }
-                let entries = build_explorer_entries(
-                    &self.roots,
-                    &self.open_files,
-                    MAX_EXPLORER_ITEMS,
-                    &self.expanded,
-                    &self.config,
-                );
-                if let Some(index) = entries.iter().position(|entry| match &entry.kind {
-                    ExplorerEntryKind::Directory { item, .. } | ExplorerEntryKind::File { item, .. } => item.path == abs_path,
-                    _ => false,
-                }) {
-                    self.selected = index;
-                }
+                self.expanded.insert(parent.to_path_buf());
+                current = parent.parent();
             }
         }
     }
@@ -268,12 +316,9 @@ impl ExplorerSidebar {
                 let root_idx = *root_index;
                 if &item.path == &self.roots[root_idx] {
                     if let Some(parent) = self.roots[root_idx].parent().map(Path::to_path_buf) {
-                        if let Ok(abs_parent_str) = execute_pipeline(&self.config.commands.realpath, Some(parent.to_string_lossy().to_string())) {
-                            self.roots[root_idx] = PathBuf::from(abs_parent_str.trim());
-                        } else {
-                            self.roots[root_idx] = parent;
-                        }
+                        self.roots[root_idx] = canonicalize_explorer_path(&parent);
                         self.retain_expanded_in_root();
+                        self.schedule_refresh();
                         return vec![SidebarCommand::SetWorkspaceRoots(self.roots.clone())];
                     }
                 } else if let Some(parent) = item.path.parent() {
@@ -391,6 +436,7 @@ impl ExplorerSidebar {
             } else {
                 self.expanded.insert(item.path.clone());
             }
+            self.schedule_refresh();
         }
         vec![SidebarCommand::ClearStatus]
     }
@@ -404,6 +450,7 @@ impl ExplorerSidebar {
         let selected = self.selected.min(entries.len().saturating_sub(1));
         if let ExplorerEntryKind::Directory { item, .. } = &entries[selected].kind {
             self.expanded.insert(item.path.clone());
+            self.schedule_refresh();
         }
         vec![SidebarCommand::ClearStatus]
     }
@@ -425,5 +472,27 @@ impl ExplorerSidebar {
     }
     fn retain_expanded_in_root(&mut self) {
         self.expanded.retain(|path| self.roots.iter().any(|root| path.starts_with(root)));
+    }
+}
+
+fn run_explorer_refresh_job(
+    request_id: u64,
+    roots: Vec<PathBuf>,
+    open_files: Vec<PathBuf>,
+    expanded: BTreeSet<PathBuf>,
+    config: ExplorerConfig,
+) -> ExplorerRefreshEvent {
+    let git_statuses = build_explorer_git_statuses(&roots, &open_files);
+    let entries = build_explorer_base_entries(
+        &roots,
+        &open_files,
+        MAX_EXPLORER_ITEMS,
+        &expanded,
+        &config,
+    );
+    ExplorerRefreshEvent::Refreshed {
+        request_id,
+        entries,
+        git_statuses,
     }
 }

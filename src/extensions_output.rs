@@ -103,6 +103,28 @@ impl OutputSidebar {
         }
         None
     }
+
+    fn runtime_lines_for(&self, id: &str) -> Vec<String> {
+        if let Some(stats) = crate::extensions::sidebar_worker_stats(id) {
+            return vec![
+                format!("Runtime: built-in thread ({})", stats.thread_name),
+                format!("State: {}", if stats.busy { "busy" } else { "idle" }),
+                format!("Requests handled: {}", stats.requests_handled),
+                format!("Last op: {} ({} ms)", stats.last_request, stats.last_request_time_ms),
+                format!("Busy total: {} ms", stats.total_busy_time_ms),
+            ];
+        }
+
+        if let Some((cpu, mem)) = self.probe_process_stats_for(id) {
+            return vec![
+                "Runtime: external process".to_string(),
+                format!("CPU: {}%", cpu),
+                format!("RAM: {}%", mem),
+            ];
+        }
+
+        vec!["Runtime: unavailable".to_string()]
+    }
 }
 
 impl SidebarExtension for OutputSidebar {
@@ -132,10 +154,8 @@ impl SidebarExtension for OutputSidebar {
             for line in logs.into_iter().skip(start) {
                 lines.push(Line::from(line));
             }
-            if let Some((cpu, mem)) = self.probe_process_stats_for(sel) {
-                lines.push(Line::from(format!("CPU: {}%  RAM: {}%", cpu, mem)));
-            } else {
-                lines.push(Line::from("CPU: N/A  RAM: N/A"));
+            for line in self.runtime_lines_for(sel) {
+                lines.push(Line::from(line));
             }
         }
         lines
