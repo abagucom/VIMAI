@@ -734,10 +734,10 @@ fn build_explorer_lines(
                 lines.push(format!("{marker}{indent}  {}", item.name));
             }
             ExplorerEntryKind::AddRoot { .. } => {
-                lines.push(format!("{marker}  + (Add New Tree)"));
+                lines.push(format!("{marker}  + (Add Tree)"));
             }
             ExplorerEntryKind::RemoveRoot { .. } => {
-                lines.push(format!("{marker}  - (Remove This Tree)"));
+                lines.push(format!("{marker}  - (Remove Tree)"));
             }
         }
     }
