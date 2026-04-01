@@ -37,15 +37,11 @@ fn aicoder_log(message: &str) {
 }
 const CODER_ENDPOINT_PATH: &str = "/ai";
 const CODER_HTTP_METHOD: &str = "POST";
-const CODER_READ_COMMAND: &str = "/read ";
-const CODER_FETCH_COMMAND: &str = "/fetch ";
-const CODER_RUN_COMMAND: &str = "/run ";
-const CODER_HELP_COMMAND: &str = "/help";
 const CODER_EMPTY_LINE: &str = "";
-const CODER_EMPTY_TRANSCRIPT: &str = "Send text or use /read, /fetch, /run. Tool-capable models can also call shell and web tools automatically.";
+const CODER_EMPTY_TRANSCRIPT: &str = "Send a prompt or attach files with @. Tool-capable models can call shell and web tools automatically.";
 const CODER_ATTACHMENT_HEADER: &str = "attachments:";
-const CODER_COMMANDS_HINT: &str = "Commands: /read /fetch /run /help | Auto tools: shell, web";
-const CODER_HELP_HINT: &str = "Text input sends a request to the AI. Tool-capable models can call shell and web tools automatically. Use Up/Down and Enter to navigate and toggle sections.";
+const CODER_COMMANDS_HINT: &str = "Attach: @ browse files | Auto tools: shell, web";
+const CODER_HELP_HINT: &str = "Text input goes directly to the AI. Tool-capable models can call shell and web tools automatically. Use Up/Down and Enter to navigate and toggle sections.";
 const CODER_MODEL_SWITCHED_PREFIX: &str = "aicoder: model switched to ";
 const CODER_REQUEST_PREFIX: &str = "request> ";
 const CODER_RESPONSE_PREFIX: &str = "response> ";
@@ -53,27 +49,11 @@ const CODER_TOOL_PREFIX: &str = "tool> ";
 const CODER_HELP_PREFIX: &str = "aicoder: ";
 const CODER_ERROR_PREFIX: &str = "aicoder: ";
 const CODER_TEXT_ATTACHMENTS_HEADER: &str = "attachments:";
-const CODER_TOOL_ACTION_HEADER: &str = "tool:";
-const CODER_TOOL_PATH_HEADER: &str = "path:";
-const CODER_TOOL_COMMAND_HEADER: &str = "command:";
-const CODER_TOOL_URL_HEADER: &str = "url:";
-const CODER_TOOL_EXIT_STATUS_HEADER: &str = "exit_status:";
-const CODER_TOOL_STDOUT_HEADER: &str = "stdout:";
-const CODER_TOOL_STDERR_HEADER: &str = "stderr:";
-const CODER_TOOL_CONTENT_HEADER: &str = "content:";
 const CODER_ATTACHED_STATUS_PREFIX: &str = "aicoder: attached ";
-const CODER_READ_STATUS_PREFIX: &str = "aicoder: read ";
-const CODER_FETCH_STATUS_PREFIX: &str = "aicoder: fetched ";
-const CODER_RUN_STATUS_PREFIX: &str = "aicoder: command finished: ";
 const CODER_READY_STATUS: &str = "aicoder: ready";
-const CODER_UNKNOWN_COMMAND_ERROR: &str = "aicoder: unknown command";
 const CODER_PARENT_DIR_ERROR: &str = "aicoder: parent directory traversal is not allowed";
 const CODER_OUTSIDE_WORKSPACE_ERROR: &str = "aicoder: path must stay inside the workspace";
-const CODER_RUN_USAGE_ERROR: &str = "aicoder: usage /run command";
-const CODER_READ_USAGE_ERROR: &str = "aicoder: usage /read path";
-const CODER_FETCH_USAGE_ERROR: &str = "aicoder: usage /fetch url";
 const CODER_ATTACH_ERROR: &str = "aicoder: failed to attach path";
-const CODER_HELP_STATUS: &str = "aicoder: @ attach/browse | /read path | /fetch url | /run cmd | auto tools: shell, web";
 const CODER_CONTENT_TYPE: &str = "text/plain; charset=utf-8";
 const CODER_DEFAULT_SHELL: &str = "/bin/bash";
 const CODER_NEWLINE: &str = "\n";
@@ -522,13 +502,8 @@ impl CoderSidebar {
         self.commit_streaming_response();
 
         self.draft.clear();
-        let result = if input.starts_with('/') {
-            aicoder_log(&format!("[submit_input] slash command detected: {:?}", input));
-            self.handle_slash_command(&input)
-        } else {
-            aicoder_log(&format!("[submit_input] normal text request: {:?}", input));
-            self.send_text_request(&input)
-        };
+        aicoder_log(&format!("[submit_input] sending prompt text: {:?}", input));
+        let result = self.send_text_request(&input);
 
         
         self.attachments.clear();
@@ -584,23 +559,6 @@ impl CoderSidebar {
         if disconnected || self.rx.is_none() {
             self.rx = None;
         }
-    }
-
-    fn handle_slash_command(&mut self, input: &str) -> Vec<SidebarCommand> {
-        aicoder_log(&format!("[handle_slash_command] input: {:?}", input));
-        if let Some(argument) = input.strip_prefix(CODER_READ_COMMAND) {
-            return self.read_file_request(argument);
-        }
-        if let Some(argument) = input.strip_prefix(CODER_FETCH_COMMAND) {
-            return self.fetch_url_request(argument);
-        }
-        if let Some(argument) = input.strip_prefix(CODER_RUN_COMMAND) {
-            return self.run_command_request(argument);
-        }
-        if input == CODER_HELP_COMMAND {
-            return vec![SidebarCommand::SetStatus(CODER_HELP_STATUS.to_string())];
-        }
-        vec![SidebarCommand::SetError(CODER_UNKNOWN_COMMAND_ERROR.to_string())]
     }
 
     fn send_text_request(&mut self, request: &str) -> Vec<SidebarCommand> {
@@ -664,86 +622,6 @@ impl CoderSidebar {
             "{CODER_ATTACHED_STATUS_PREFIX}{}",
             self.display_path(&path)
         ))]
-    }
-
-    fn read_file_request(&mut self, argument: &str) -> Vec<SidebarCommand> {
-        aicoder_log(&format!("[read_file_request] argument: {:?}", argument));
-        let path = match self.resolve_workspace_path(argument, CODER_READ_USAGE_ERROR) {
-            Ok(path) => path,
-            Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
-        };
-        let content = match fs::read_to_string(&path) {
-            Ok(content) => content,
-            Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
-        };
-        let request_body = format!(
-            "{CODER_TOOL_ACTION_HEADER} read_file\n{CODER_TOOL_PATH_HEADER} {}\n{CODER_TOOL_CONTENT_HEADER}\n{}",
-            self.display_path(&path),
-            content
-        );
-        let summary = format!("{CODER_TOOL_PREFIX}read {}", self.display_path(&path));
-        let context_paths = vec![path.clone()];
-        let mut commands = self.send_remote_request(&summary, &request_body, &context_paths);
-        commands.push(SidebarCommand::SetStatus(format!(
-            "{CODER_READ_STATUS_PREFIX}{}",
-            self.display_path(&path)
-        )));
-        commands
-    }
-
-    fn run_command_request(&mut self, argument: &str) -> Vec<SidebarCommand> {
-        aicoder_log(&format!("[run_command_request] argument: {:?}", argument));
-        let trimmed = argument.trim();
-        if trimmed.is_empty() {
-            return vec![SidebarCommand::SetError(CODER_RUN_USAGE_ERROR.to_string())];
-        }
-
-        let execution = match self.run_command(trimmed) {
-            Ok(execution) => execution,
-            Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
-        };
-        let request_body = format!(
-            "{CODER_TOOL_ACTION_HEADER} run_command\n{CODER_TOOL_COMMAND_HEADER} {trimmed}\n{CODER_TOOL_EXIT_STATUS_HEADER} {}\n{CODER_TOOL_STDOUT_HEADER}\n{}\n{CODER_TOOL_STDERR_HEADER}\n{}",
-            execution.exit_code,
-            execution.stdout,
-            execution.stderr
-        );
-        let summary = format!("{CODER_TOOL_PREFIX}run {trimmed}");
-        let mut commands = self.send_remote_request(&summary, &request_body, &[]);
-        if execution.exit_code == 0 {
-            commands.push(SidebarCommand::SetStatus(format!(
-                "{CODER_RUN_STATUS_PREFIX}{trimmed}"
-            )));
-        } else {
-            commands.push(SidebarCommand::SetError(format!(
-                "{CODER_ERROR_PREFIX}command failed with exit code {}",
-                execution.exit_code
-            )));
-        }
-        commands
-    }
-
-    fn fetch_url_request(&mut self, argument: &str) -> Vec<SidebarCommand> {
-        aicoder_log(&format!("[fetch_url_request] argument: {:?}", argument));
-        let trimmed = argument.trim();
-        if trimmed.is_empty() {
-            return vec![SidebarCommand::SetError(CODER_FETCH_USAGE_ERROR.to_string())];
-        }
-
-        let content = match fetch_url(trimmed) {
-            Ok(content) => content,
-            Err(error) => return vec![SidebarCommand::SetError(error.to_string())],
-        };
-        let request_body = format!(
-            "{CODER_TOOL_ACTION_HEADER} fetch_url\n{CODER_TOOL_URL_HEADER} {trimmed}\n{CODER_TOOL_CONTENT_HEADER}\n{}",
-            content
-        );
-        let summary = format!("{CODER_TOOL_PREFIX}fetch {trimmed}");
-        let mut commands = self.send_remote_request(&summary, &request_body, &[]);
-        commands.push(SidebarCommand::SetStatus(format!(
-            "{CODER_FETCH_STATUS_PREFIX}{trimmed}"
-        )));
-        commands
     }
 
     fn update_model_specific_options(&mut self) {
@@ -1134,10 +1012,6 @@ impl CoderSidebar {
     }
 
     
-
-    fn run_command(&self, command_text: &str) -> io::Result<CommandExecution> {
-        run_command_in_dir(&self.cwd, command_text)
-    }
 
     fn resolve_workspace_path(&self, raw_path: &str, usage_message: &str) -> io::Result<PathBuf> {
         let trimmed = raw_path.trim();
@@ -3246,13 +3120,8 @@ mod tests {
     const CODER_RESPONSE_SEPARATOR: &str = "\r\n\r\n";
     const TEST_DIR_PREFIX: &str = "aicoder-sidebar-test";
     const TEST_FILE_NAME: &str = "note.txt";
-    const TEST_CREATE_FILE_NAME: &str = "created.txt";
-    const TEST_MODIFY_FILE_NAME: &str = "modify.txt";
     const TEST_REQUEST_TEXT: &str = "summarize this";
     const TEST_ATTACHMENT_TEXT: &str = "hello from attachment";
-    const TEST_MODIFY_OLD: &str = "before";
-    const TEST_MODIFY_NEW: &str = "after";
-    const TEST_CREATE_CONTENT: &str = "line one\\nline two";
     const TEST_FETCH_BODY: &str = "fetch body";
     const TEST_RUN_COMMAND: &str = "printf 'ok'";
     const TEST_REPO_INSTRUCTION_FILE: &str = ".github/copilot-instructions.md";
@@ -3484,30 +3353,6 @@ mod tests {
     }
 
     #[test]
-    fn read_file_request_includes_matching_path_copilot_instructions() {
-        let root = create_test_dir();
-        write_workspace_file(
-            &root,
-            TEST_PATH_INSTRUCTION_FILE,
-            &format!("{TEST_PATH_INSTRUCTION_FRONTMATTER}{TEST_PATH_INSTRUCTION_BODY}"),
-        );
-        write_workspace_file(&root, TEST_RS_ATTACHMENT_PATH, TEST_ATTACHMENT_TEXT);
-        let (endpoint, rx, handle) = start_test_server();
-        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
-
-        let effects = sidebar.read_file_request(TEST_RS_ATTACHMENT_PATH);
-        assert!(effects
-            .iter()
-            .any(|effect| matches!(effect, SidebarCommand::SetStatus(message) if message.contains(TEST_RS_ATTACHMENT_PATH))));
-
-        let request_body = rx.recv().expect("request body should be received");
-        handle.join().expect("server should join");
-        assert!(request_body.contains(TEST_PATH_INSTRUCTION_BODY));
-        assert!(request_body.contains(TEST_ATTACHMENT_TEXT));
-        assert!(request_body.contains("tool: read_file"));
-    }
-
-    #[test]
     fn text_request_skips_path_copilot_instructions_excluded_for_coding_agent() {
         let root = create_test_dir();
         write_workspace_file(
@@ -3534,89 +3379,6 @@ mod tests {
         let request_body = rx.recv().expect("request body should be received");
         handle.join().expect("server should join");
         assert!(!request_body.contains(TEST_EXCLUDED_PATH_INSTRUCTION_BODY));
-    }
-
-    #[test]
-    fn create_command_writes_file() {
-        let root = create_test_dir();
-        let (endpoint, rx, handle) = start_test_server();
-        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
-
-        let effects = sidebar.create_file_request(&format!(
-            "{TEST_CREATE_FILE_NAME}{CODER_COMMAND_SEPARATOR}{TEST_CREATE_CONTENT}"
-        ));
-        assert!(effects
-            .iter()
-            .any(|effect| matches!(effect, SidebarCommand::SetStatus(message) if message.contains(TEST_CREATE_FILE_NAME))));
-        assert_eq!(
-            fs::read_to_string(root.join(TEST_CREATE_FILE_NAME)).expect("created file should be readable"),
-            "line one\nline two"
-        );
-
-        let request_body = rx.recv().expect("request body should be received");
-        handle.join().expect("server should join");
-        assert!(request_body.contains("create_file"));
-    }
-
-    #[test]
-    fn modify_command_replaces_text_once() {
-        let root = create_test_dir();
-        let target = root.join(TEST_MODIFY_FILE_NAME);
-        fs::write(&target, TEST_MODIFY_OLD).expect("target file should exist");
-        let (endpoint, rx, handle) = start_test_server();
-        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
-
-        let command = format!(
-            "{TEST_MODIFY_FILE_NAME}{CODER_COMMAND_SEPARATOR}{TEST_MODIFY_OLD}{CODER_COMMAND_SEPARATOR}{TEST_MODIFY_NEW}"
-        );
-        let effects = sidebar.modify_file_request(&command);
-        assert!(effects
-            .iter()
-            .any(|effect| matches!(effect, SidebarCommand::SetStatus(message) if message.contains(TEST_MODIFY_FILE_NAME))));
-        assert_eq!(
-            fs::read_to_string(&target).expect("modified file should be readable"),
-            TEST_MODIFY_NEW
-        );
-
-        let request_body = rx.recv().expect("request body should be received");
-        handle.join().expect("server should join");
-        assert!(request_body.contains("modify_file"));
-    }
-
-    #[test]
-    fn run_command_request_captures_stdout() {
-        let root = create_test_dir();
-        let (endpoint, rx, handle) = start_test_server();
-        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
-
-        let effects = sidebar.run_command_request(TEST_RUN_COMMAND);
-        assert!(effects
-            .iter()
-            .any(|effect| matches!(effect, SidebarCommand::SetStatus(message) if message.contains(TEST_RUN_COMMAND))));
-
-        let request_body = rx.recv().expect("request body should be received");
-        handle.join().expect("server should join");
-        assert!(request_body.contains("run_command"));
-        assert!(request_body.contains("ok"));
-    }
-
-    #[test]
-    fn fetch_request_sends_page_contents() {
-        let root = create_test_dir();
-        let (endpoint, rx, handle) = start_test_server();
-        let (url, fetch_handle) = start_fetch_server();
-        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
-
-        let effects = sidebar.fetch_url_request(&url);
-        assert!(effects
-            .iter()
-            .any(|effect| matches!(effect, SidebarCommand::SetStatus(message) if message.contains(&url))));
-
-        let request_body = rx.recv().expect("request body should be received");
-        handle.join().expect("server should join");
-        fetch_handle.join().expect("fetch server should join");
-        assert!(request_body.contains("fetch_url"));
-        assert!(request_body.contains(TEST_FETCH_BODY));
     }
 
     #[test]
@@ -3751,9 +3513,20 @@ mod tests {
     }
 
     #[test]
-    fn replace_exactly_once_rejects_multiple_matches() {
-        let result = replace_exactly_once("same same", "same", "updated");
-        assert!(result.is_err());
+    fn submit_input_sends_legacy_slash_text_as_prompt() {
+        let root = create_test_dir();
+        let (endpoint, rx, handle) = start_test_server();
+        let mut sidebar = CoderSidebar::new(&root, None, endpoint, String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
+
+        sidebar.draft = "/run printf 'ok'".to_string();
+        let effects = sidebar.submit_input();
+        assert!(effects
+            .iter()
+            .any(|effect| matches!(effect, SidebarCommand::ClearError)));
+
+        let request_body = rx.recv().expect("request body should be received");
+        handle.join().expect("server should join");
+        assert!(request_body.contains("/run printf 'ok'"));
     }
 
     #[test]
@@ -3914,7 +3687,7 @@ mod tests {
     #[test]
     fn move_cursor_horizontal_increments_column() {
         let root = create_test_dir();
-        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2);
+        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
         let initial_col = sidebar.cursor_col;
         sidebar.move_cursor_horizontal(1);
         assert!(sidebar.cursor_col == initial_col || sidebar.cursor_col == initial_col + 1 || sidebar.cursor_col == initial_col.saturating_sub(1) || sidebar.cursor_col >= initial_col);
@@ -3927,7 +3700,7 @@ mod tests {
     #[test]
     fn move_cursor_vertical_changes_line() {
         let root = create_test_dir();
-        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2);
+        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
         sidebar.transcript.push_back("line 1".to_string());
         sidebar.transcript.push_back("line 2".to_string());
         // Moving cursor back from bottom (usize::MAX = sticky bottom)
@@ -3943,39 +3716,39 @@ mod tests {
     #[test]
     fn handle_key_esc_clears_draft() {
         let root = create_test_dir();
-        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2);
+        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
         sidebar.draft = "some text".to_string();
-        let shortcuts = crate::config::ShortcutsConfig::default();
-        sidebar.handle_key(KeyCode::Esc, KeyModifiers::NONE, &shortcuts);
+        let config = crate::config::Config::default();
+        sidebar.handle_key(KeyCode::Esc, KeyModifiers::NONE, &config);
         assert!(sidebar.draft.is_empty());
     }
 
     #[test]
     fn handle_key_backspace_removes_last_char() {
         let root = create_test_dir();
-        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2);
+        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
         sidebar.draft = "abc".to_string();
-        let shortcuts = crate::config::ShortcutsConfig::default();
-        sidebar.handle_key(KeyCode::Backspace, KeyModifiers::NONE, &shortcuts);
+        let config = crate::config::Config::default();
+        sidebar.handle_key(KeyCode::Backspace, KeyModifiers::NONE, &config);
         assert_eq!(sidebar.draft, "ab");
     }
 
     #[test]
     fn handle_key_char_appends_to_draft() {
         let root = create_test_dir();
-        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2);
-        let shortcuts = crate::config::ShortcutsConfig::default();
-        sidebar.handle_key(KeyCode::Char('h'), KeyModifiers::NONE, &shortcuts);
-        sidebar.handle_key(KeyCode::Char('i'), KeyModifiers::NONE, &shortcuts);
+        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
+        let config = crate::config::Config::default();
+        sidebar.handle_key(KeyCode::Char('h'), KeyModifiers::NONE, &config);
+        sidebar.handle_key(KeyCode::Char('i'), KeyModifiers::NONE, &config);
         assert_eq!(sidebar.draft, "hi");
     }
 
     #[test]
     fn handle_key_enter_with_empty_draft_returns_no_request() {
         let root = create_test_dir();
-        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2);
-        let shortcuts = crate::config::ShortcutsConfig::default();
-        let effects = sidebar.handle_key(KeyCode::Enter, KeyModifiers::NONE, &shortcuts);
+        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
+        let config = crate::config::Config::default();
+        let effects = sidebar.handle_key(KeyCode::Enter, KeyModifiers::NONE, &config);
         // Empty draft shouldn't trigger network requests - returns empty or only status commands
         assert!(!effects.iter().any(|e| matches!(e, SidebarCommand::SetError(_))));
     }
@@ -3985,7 +3758,7 @@ mod tests {
     #[test]
     fn update_model_specific_options_does_not_panic() {
         let root = create_test_dir();
-        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2);
+        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
         sidebar.model = "qwen3:0.6b".to_string();
         sidebar.update_model_specific_options();
         sidebar.model = "deepseek-r1:7b".to_string();
@@ -4000,32 +3773,11 @@ mod tests {
     #[test]
     fn display_path_returns_relative_when_inside_cwd() {
         let root = create_test_dir();
-        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2);
+        let mut sidebar = CoderSidebar::new(&root, None, CoderEndpoint::default(), String::new(), true, "2048".to_string(), 1, crate::config::ShortcutBindings::default(), crate::config::ShortcutBindings::default(), 0.8, 0.5, 0.2, "parsed".to_string());
         let file = root.join("src").join("main.rs");
         let displayed = sidebar.display_path(&file);
         // Should be relative or at least not empty
         assert!(!displayed.is_empty());
-    }
-
-    // ── replace_exactly_once ──────────────────────────────────────────────
-
-    #[test]
-    fn replace_exactly_once_rejects_multiple_matches() {
-        let result = replace_exactly_once("same same", "same", "updated");
-        assert!(result.is_err());
-    }
-
-    #[test]
-    fn replace_exactly_once_succeeds_with_single_match() {
-        let result = replace_exactly_once("hello world", "world", "earth");
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), "hello earth");
-    }
-
-    #[test]
-    fn replace_exactly_once_errors_on_no_match() {
-        let result = replace_exactly_once("hello world", "xyz", "abc");
-        assert!(result.is_err());
     }
 }
 
