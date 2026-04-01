@@ -1,4 +1,4 @@
-macro_rules! aicoder_trait_2 {
+macro_rules! aicoder_keyboard_controls {
     () => {
     fn handle_key(
         &mut self,

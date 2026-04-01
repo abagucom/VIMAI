@@ -1,4 +1,4 @@
-macro_rules! aicoder_impl_2 {
+macro_rules! aicoder_instruction_context {
     () => {
     fn build_text_request_payload(&self, request: &str) -> io::Result<String> {
         let mut sections = vec![request.to_string()];

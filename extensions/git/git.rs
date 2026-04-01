@@ -1,21 +1,21 @@
 include!("git_defs.rs");
-include!("git_sidebar_impl_1.rs");
-include!("git_sidebar_impl_2.rs");
-include!("git_sidebar_impl_3.rs");
+include!("git_actions_and_prompts.rs");
+include!("git_repository_operations.rs");
+include!("git_view_builder.rs");
 
 impl GitSidebar {
-    git_sidebar_impl_1!();
-    git_sidebar_impl_2!();
-    git_sidebar_impl_3!();
+    git_actions_and_prompts!();
+    git_repository_operations!();
+    git_view_builder!();
 }
 
-include!("git_trait_and_helpers.rs");
+include!("git_sidebar_extension.rs");
 
 #[cfg(test)]
 mod tests {
-    include!("git_tests_1.rs");
-    include!("git_tests_2.rs");
-    include!("git_tests_3.rs");
+    include!("git_parsing_and_helpers_tests.rs");
+    include!("git_sidebar_integration_tests.rs");
+    include!("git_sidebar_behavior_tests.rs");
 }
 
 include!("git_run_capture.rs");

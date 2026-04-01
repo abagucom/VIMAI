@@ -1,4 +1,4 @@
-macro_rules! git_sidebar_impl_2 {
+macro_rules! git_repository_operations {
     () => {
     fn load_diff_preview(&self, repo_root: &Path, relative_path: &str, staged: bool) -> Result<GitDiffPreview, String> {
         let pipeline = if staged {

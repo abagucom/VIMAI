@@ -1,4 +1,4 @@
-macro_rules! app_impl_shortcuts {
+macro_rules! app_shortcut_dispatch {
     () => {
     fn build_persisted_state(&self) -> PersistedState {
         let mut pane_commands = BTreeMap::new();

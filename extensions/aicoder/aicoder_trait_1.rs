@@ -1,4 +1,4 @@
-macro_rules! aicoder_trait_1 {
+macro_rules! aicoder_sidebar_rendering {
     () => {
     fn id(&self) -> &'static str {
         CODER_SIDEBAR_EXTENSION_ID

@@ -1,4 +1,4 @@
-macro_rules! app_impl_layout {
+macro_rules! app_layout_management {
     () => {
     fn focus_pane_at_position(&mut self, column: u16, row: u16) {
         if let Some(pane_id) = pane_id_at_position(&self.layout, self.last_area, column, row) {

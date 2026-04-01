@@ -1,4 +1,4 @@
-macro_rules! aicoder_trait_3 {
+macro_rules! aicoder_mouse_controls {
     () => {
     fn handle_click(&mut self, inner: Rect, column: u16, row: u16) -> Vec<SidebarCommand> {
         aicoder_log(&format!("[handle_click] x: {}, y: {}", column, row));

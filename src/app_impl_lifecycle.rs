@@ -1,4 +1,4 @@
-macro_rules! app_impl_lifecycle {
+macro_rules! app_bootstrap_and_events {
     () => {
     fn open_file_from_popup(&mut self, rel_path: &str) {
         let abs_path = self.cwd.join(rel_path);

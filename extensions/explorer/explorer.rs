@@ -5,6 +5,6 @@ include!("explorer_helpers.rs");
 
 #[cfg(test)]
 mod tests {
-    include!("explorer_tests_1.rs");
-    include!("explorer_tests_2.rs");
+    include!("explorer_tree_actions_tests.rs");
+    include!("explorer_state_and_input_tests.rs");
 }

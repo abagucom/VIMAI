@@ -1,4 +1,4 @@
-macro_rules! app_impl_sidebar {
+macro_rules! app_sidebar_effects {
     () => {
     fn apply_sidebar_effects(&mut self, effects: Vec<crate::extensions::SidebarEffect>) {
         for effect in effects {

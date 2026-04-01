@@ -1,4 +1,4 @@
-macro_rules! git_sidebar_impl_3 {
+macro_rules! git_view_builder {
     () => {
     fn build_view(&self) -> GitView {
         let mut view = GitView::default();

@@ -1,4 +1,4 @@
-macro_rules! app_impl_input {
+macro_rules! app_input_dispatch {
     () => {
     fn handle_normal_key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
         if self.file_search_popup.visible {

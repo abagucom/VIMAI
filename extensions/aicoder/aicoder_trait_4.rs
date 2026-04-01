@@ -1,4 +1,4 @@
-macro_rules! aicoder_trait_4 {
+macro_rules! aicoder_sidebar_state {
     () => {
     fn on_activated(&mut self) -> Vec<SidebarCommand> {
         aicoder_log("[on_activated] extension became active");

@@ -1,4 +1,4 @@
-macro_rules! app_impl_state {
+macro_rules! app_pane_runtime {
     () => {
     fn reset_layout(&mut self) -> Result<()> {
         let mut old_panes = std::mem::take(&mut self.panes);

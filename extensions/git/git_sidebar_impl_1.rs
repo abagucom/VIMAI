@@ -1,4 +1,4 @@
-macro_rules! git_sidebar_impl_1 {
+macro_rules! git_actions_and_prompts {
     () => {
     pub fn new(cwd: &Path, persisted: Option<&Value>) -> Self {
         Self::new_with_config(cwd, persisted, GitConfig::default())

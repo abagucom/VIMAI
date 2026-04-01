@@ -1,4 +1,4 @@
-macro_rules! app_impl_render {
+macro_rules! app_rendering {
     () => {
     fn render(&self, frame: &mut Frame<'_>) {
         let content = content_area(frame.area());

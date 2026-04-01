@@ -1,4 +1,4 @@
-macro_rules! aicoder_impl_4 {
+macro_rules! aicoder_attachment_picker_and_rendering {
     () => {
     pub fn set_open_files(&mut self, files: Vec<PathBuf>) {
         self.open_files = files;

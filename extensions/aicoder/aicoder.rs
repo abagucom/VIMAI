@@ -1,36 +1,36 @@
 include!("aicoder_defs.rs");
-include!("aicoder_impl_1.rs");
-include!("aicoder_impl_2.rs");
-include!("aicoder_impl_3.rs");
-include!("aicoder_impl_4.rs");
-include!("aicoder_trait_1.rs");
-include!("aicoder_trait_2.rs");
-include!("aicoder_trait_3.rs");
-include!("aicoder_trait_4.rs");
+include!("aicoder_sidebar_actions.rs");
+include!("aicoder_instruction_context.rs");
+include!("aicoder_transport_and_navigation.rs");
+include!("aicoder_attachment_picker_and_rendering.rs");
+include!("aicoder_sidebar_rendering.rs");
+include!("aicoder_keyboard_controls.rs");
+include!("aicoder_mouse_controls.rs");
+include!("aicoder_sidebar_state.rs");
 
 impl CoderSidebar {
-    aicoder_impl_1!();
-    aicoder_impl_2!();
-    aicoder_impl_3!();
-    aicoder_impl_4!();
+    aicoder_sidebar_actions!();
+    aicoder_instruction_context!();
+    aicoder_transport_and_navigation!();
+    aicoder_attachment_picker_and_rendering!();
 }
 
 impl SidebarExtension for CoderSidebar {
-    aicoder_trait_1!();
-    aicoder_trait_2!();
-    aicoder_trait_3!();
-    aicoder_trait_4!();
+    aicoder_sidebar_rendering!();
+    aicoder_keyboard_controls!();
+    aicoder_mouse_controls!();
+    aicoder_sidebar_state!();
 }
 
-include!("aicoder_helpers_1.rs");
-include!("aicoder_helpers_2.rs");
+include!("aicoder_prompt_and_tools.rs");
+include!("aicoder_network_client.rs");
 
 #[cfg(test)]
 mod tests {
-    include!("aicoder_tests_1.rs");
-    include!("aicoder_tests_2.rs");
-    include!("aicoder_tests_3.rs");
-    include!("aicoder_tests_4.rs");
+    include!("aicoder_attachment_tests.rs");
+    include!("aicoder_request_flow_tests.rs");
+    include!("aicoder_sidebar_behavior_tests.rs");
+    include!("aicoder_workspace_path_tests.rs");
 }
 
-include!("aicoder_wrap_helpers.rs");
+include!("aicoder_text_wrapping.rs");

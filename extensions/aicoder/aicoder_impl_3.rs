@@ -1,4 +1,4 @@
-macro_rules! aicoder_impl_3 {
+macro_rules! aicoder_transport_and_navigation {
     () => {
     fn send_remote_request(
         &mut self,

@@ -1,4 +1,4 @@
-macro_rules! aicoder_impl_1 {
+macro_rules! aicoder_sidebar_actions {
     () => {
     fn new(cwd: &Path, persisted: Option<&Value>, endpoint: CoderEndpoint, model: String, use_thinking_model: bool, token_count: String, no_of_parallel_requests: usize, attach_shortcut: crate::config::ShortcutBindings, refresh_shortcut: crate::config::ShortcutBindings, summary_trigger_percent: f64, output_buffer_percent: f64, summary_percent: f64, default_show_mode: String) -> Self {
         let mut sidebar = Self {
