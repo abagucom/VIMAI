@@ -1,4 +1,4 @@
-include!("git_defs.rs");
+include!("git_sidebar_core.rs");
 include!("git_actions_and_prompts.rs");
 include!("git_repository_operations.rs");
 include!("git_view_builder.rs");

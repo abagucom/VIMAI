@@ -1,4 +1,4 @@
-include!("explorer_defs.rs");
+include!("explorer_sidebar_core.rs");
 include!("explorer_sidebar_impl.rs");
 include!("explorer_sidebar_trait.rs");
 include!("explorer_helpers.rs");

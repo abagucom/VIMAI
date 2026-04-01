@@ -1,4 +1,4 @@
-include!("app_defs.rs");
+include!("app_core.rs");
 include!("app_bootstrap_and_events.rs");
 include!("app_input_dispatch.rs");
 include!("app_layout_management.rs");

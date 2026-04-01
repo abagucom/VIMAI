@@ -1,4 +1,4 @@
-include!("aicoder_defs.rs");
+include!("aicoder_core.rs");
 include!("aicoder_sidebar_actions.rs");
 include!("aicoder_instruction_context.rs");
 include!("aicoder_transport_and_navigation.rs");
