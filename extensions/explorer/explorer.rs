@@ -30,11 +30,12 @@ pub const EXPLORER_CREATE_PROMPT_SUFFIX: &str = "_ (Enter create, Esc cancel)";
 pub const EXPLORER_CREATE_PROMPT_ROW: usize = 1;
 pub const EXPLORER_GIT_BINARY: &str = "git";
 pub const EXPLORER_GIT_REPO_ROOT_ARGS: [&str; 2] = ["rev-parse", "--show-toplevel"];
-pub const EXPLORER_GIT_STATUS_ARGS: [&str; 2] = ["status", "--porcelain=1"];
+pub const EXPLORER_GIT_STATUS_ARGS: [&str; 3] = ["status", "--porcelain=1", "--untracked-files=all"];
 pub const EXPLORER_GIT_BRANCH_PREFIX: &str = "## ";
 pub const EXPLORER_GIT_RENAME_SEPARATOR: &str = " -> ";
 pub const EXPLORER_GIT_STAGED_MARKER: &str = "+";
 pub const EXPLORER_GIT_MODIFIED_MARKER: &str = "*";
+pub const EXPLORER_GIT_UNTRACKED_MARKER: &str = "U";
 pub const EXPLORER_GIT_EMPTY_MARKER: &str = " ";
 #[derive(Clone)]
 struct ExplorerItem {
@@ -156,6 +157,7 @@ struct PersistedExplorerState {
 struct ExplorerGitStatus {
     staged: bool,
     modified: bool,
+    untracked: bool,
 }
 struct ExplorerSidebar {
     config: ExplorerConfig,

@@ -142,19 +142,21 @@ fn build_explorer_render_lines(
                 spans.push(Span::raw(label.clone()));
             }
             ExplorerEntryKind::OpenEditor { path, name } => {
-                append_explorer_file_status_spans(&mut spans, git_statuses.get(path));
+                append_explorer_git_status_spans(&mut spans, git_statuses.get(path), "  ");
                 spans.push(Span::raw(name.clone()));
             }
             ExplorerEntryKind::Directory { item, depth, .. } => {
                 let indent = "  ".repeat(*depth);
                 let expand_marker = if expanded.contains(&item.path) { "▼ " } else { "▶ " };
                 spans.push(Span::raw(indent));
-                spans.push(Span::raw(format!("{expand_marker}{}/", item.name)));
+                spans.push(Span::raw(expand_marker.to_string()));
+                append_explorer_git_status_spans(&mut spans, git_statuses.get(&item.path), "");
+                spans.push(Span::raw(format!("{}/", item.name)));
             }
             ExplorerEntryKind::File { item, depth, .. } => {
                 let indent = "  ".repeat(*depth);
                 spans.push(Span::raw(indent));
-                append_explorer_file_status_spans(&mut spans, git_statuses.get(&item.path));
+                append_explorer_git_status_spans(&mut spans, git_statuses.get(&item.path), "  ");
                 spans.push(Span::raw(item.name.clone()));
             }
             ExplorerEntryKind::AddRoot { .. } => {
@@ -222,32 +224,44 @@ fn build_explorer_lines(
     }
     lines
 }
-fn append_explorer_file_status_spans(
+fn append_explorer_git_status_spans(
     spans: &mut Vec<Span<'static>>,
     status: Option<&ExplorerGitStatus>,
+    clean_prefix: &'static str,
 ) {
     let status = status.copied().unwrap_or_default();
+    let has_markers = status.staged || status.modified || status.untracked;
+    if !has_markers {
+        if !clean_prefix.is_empty() {
+            spans.push(Span::raw(clean_prefix));
+        }
+        return;
+    }
     if status.staged {
         spans.push(Span::styled(
             EXPLORER_GIT_STAGED_MARKER,
             Style::default().fg(Color::Green),
         ));
-    } else {
-        spans.push(Span::raw(EXPLORER_GIT_EMPTY_MARKER));
     }
     if status.modified {
         spans.push(Span::styled(
             EXPLORER_GIT_MODIFIED_MARKER,
             Style::default().fg(Color::Red),
         ));
-    } else {
-        spans.push(Span::raw(EXPLORER_GIT_EMPTY_MARKER));
     }
+    if status.untracked {
+        spans.push(Span::styled(
+            EXPLORER_GIT_UNTRACKED_MARKER,
+            Style::default().fg(Color::Red),
+        ));
+    }
+    spans.push(Span::raw(EXPLORER_GIT_EMPTY_MARKER));
 }
 fn build_explorer_git_statuses(
     roots: &[PathBuf],
     open_files: &[PathBuf],
 ) -> HashMap<PathBuf, ExplorerGitStatus> {
+    let open_file_set = open_files.iter().cloned().collect::<BTreeSet<PathBuf>>();
     let mut repo_roots = BTreeSet::new();
     for candidate in roots.iter().chain(open_files.iter()) {
         if let Some(repo_root) = resolve_explorer_git_repo_root(candidate) {
@@ -256,9 +270,15 @@ fn build_explorer_git_statuses(
     }
     let mut statuses = HashMap::new();
     for repo_root in repo_roots {
-        merge_explorer_git_statuses(&repo_root, &mut statuses);
+        merge_explorer_git_statuses(&repo_root, roots, &open_file_set, &mut statuses);
     }
     statuses
+}
+fn deepest_explorer_root<'a>(roots: &'a [PathBuf], path: &Path) -> Option<&'a PathBuf> {
+    roots
+        .iter()
+        .filter(|root| path.starts_with(root.as_path()))
+        .max_by_key(|root| root.components().count())
 }
 fn resolve_explorer_git_repo_root(path: &Path) -> Option<PathBuf> {
     let cwd = if path.is_dir() { path } else { path.parent()? };
@@ -268,6 +288,8 @@ fn resolve_explorer_git_repo_root(path: &Path) -> Option<PathBuf> {
 }
 fn merge_explorer_git_statuses(
     repo_root: &Path,
+    roots: &[PathBuf],
+    open_files: &BTreeSet<PathBuf>,
     statuses: &mut HashMap<PathBuf, ExplorerGitStatus>,
 ) {
     let Some(output) = run_explorer_git_command(repo_root, &EXPLORER_GIT_STATUS_ARGS) else {
@@ -278,19 +300,50 @@ fn merge_explorer_git_statuses(
             continue;
         }
         let status_code = &line[0..2];
-        if matches!(status_code, "??" | "!!") {
+        if status_code == "!!" {
             continue;
         }
         let Some(relative_path) = line.get(3..) else {
             continue;
         };
-        let status = statuses
-            .entry(repo_root.join(parse_explorer_git_status_path(relative_path)))
-            .or_default();
+        let absolute_path = repo_root.join(parse_explorer_git_status_path(relative_path));
         let staged_status = status_code.chars().next().unwrap_or(' ');
         let modified_status = status_code.chars().nth(1).unwrap_or(' ');
-        status.staged |= staged_status != ' ' && staged_status != '?';
-        status.modified |= modified_status != ' ';
+        let path_status = ExplorerGitStatus {
+            staged: staged_status != ' ' && staged_status != '?',
+            modified: modified_status != ' ',
+            untracked: status_code == "??",
+        };
+        if let Some(boundary) = deepest_explorer_root(roots, &absolute_path) {
+            merge_explorer_git_status_path(statuses, &absolute_path, boundary, path_status);
+        }
+        if open_files.contains(&absolute_path) {
+            merge_explorer_git_status_path(statuses, &absolute_path, &absolute_path, path_status);
+        }
+    }
+}
+fn merge_explorer_git_status_path(
+    statuses: &mut HashMap<PathBuf, ExplorerGitStatus>,
+    path: &Path,
+    boundary: &Path,
+    path_status: ExplorerGitStatus,
+) {
+    let mut current = path.to_path_buf();
+    loop {
+        let status = statuses.entry(current.clone()).or_default();
+        status.staged |= path_status.staged;
+        status.modified |= path_status.modified;
+        status.untracked |= path_status.untracked;
+        if current == boundary {
+            break;
+        }
+        let Some(parent) = current.parent().map(Path::to_path_buf) else {
+            break;
+        };
+        if !path.starts_with(boundary) || !parent.starts_with(boundary) {
+            break;
+        }
+        current = parent;
     }
 }
 fn parse_explorer_git_status_path(path: &str) -> String {

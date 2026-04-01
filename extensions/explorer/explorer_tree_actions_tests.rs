@@ -40,6 +40,12 @@
             .find(|line| line_text(line).contains(needle))
             .expect("expected explorer line")
     }
+    fn find_marker<'a>(line: &'a Line<'a>, marker: &str) -> &'a Span<'a> {
+        line.spans
+            .iter()
+            .find(|span| span.content.as_ref() == marker)
+            .expect("expected explorer marker")
+    }
     // ── Helper function tests ──────────────────────────────────────────────
     #[test]
     fn is_valid_new_entry_char_behavior() {
@@ -119,12 +125,8 @@
         let lines = sidebar.render_lines(80);
         let line = find_line(&lines, "tracked.txt");
 
-        assert!(line_text(line).contains("*tracked.txt"));
-        let marker = line
-            .spans
-            .iter()
-            .find(|span| span.content.as_ref() == EXPLORER_GIT_MODIFIED_MARKER)
-            .expect("modified marker should exist");
+        assert!(line_text(line).contains("* tracked.txt"));
+        let marker = find_marker(line, EXPLORER_GIT_MODIFIED_MARKER);
         assert_eq!(marker.style.fg, Some(Color::Red));
 
         let _ = fs::remove_dir_all(&dir);
@@ -148,12 +150,61 @@
         let line = find_line(&lines, "tracked.txt");
 
         assert!(line_text(line).contains("+ tracked.txt"));
-        let marker = line
-            .spans
-            .iter()
-            .find(|span| span.content.as_ref() == EXPLORER_GIT_STAGED_MARKER)
-            .expect("staged marker should exist");
+        let marker = find_marker(line, EXPLORER_GIT_STAGED_MARKER);
         assert_eq!(marker.style.fg, Some(Color::Green));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn render_lines_marks_parent_directories_for_nested_changes() {
+        let dir = create_temp_dir("explorer-recursive-marker");
+        init_git_repo(&dir);
+        let nested_dir = dir.join("src").join("nested");
+        fs::create_dir_all(&nested_dir).expect("create nested dir");
+        let file = nested_dir.join("tracked.txt");
+        fs::write(&file, "one\n").expect("write file");
+        run_git(&dir, &["add", "src/nested/tracked.txt"]);
+        run_git(&dir, &["commit", "-m", "init"]);
+        fs::write(&file, "two\n").expect("rewrite file");
+
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.expanded.insert(dir.clone());
+        sidebar.expanded.insert(dir.join("src"));
+        sidebar.expanded.insert(nested_dir.clone());
+        sidebar.refresh_git_statuses();
+
+        let root_name = format!("{}/", dir.file_name().expect("root name").to_string_lossy());
+        let lines = sidebar.render_lines(80);
+        for needle in [root_name.as_str(), "src/", "nested/", "tracked.txt"] {
+            let line = find_line(&lines, needle);
+            let marker = find_marker(line, EXPLORER_GIT_MODIFIED_MARKER);
+            assert_eq!(marker.style.fg, Some(Color::Red));
+        }
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn render_lines_marks_untracked_files_and_ancestors_with_red_u() {
+        let dir = create_temp_dir("explorer-untracked-marker");
+        init_git_repo(&dir);
+        let nested_dir = dir.join("notes");
+        fs::create_dir_all(&nested_dir).expect("create nested dir");
+        let file = nested_dir.join("draft.txt");
+        fs::write(&file, "draft\n").expect("write file");
+
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.expanded.insert(dir.clone());
+        sidebar.expanded.insert(nested_dir.clone());
+        sidebar.refresh_git_statuses();
+
+        let root_name = format!("{}/", dir.file_name().expect("root name").to_string_lossy());
+        let lines = sidebar.render_lines(80);
+        for needle in [root_name.as_str(), "notes/", "draft.txt"] {
+            let line = find_line(&lines, needle);
+            let marker = find_marker(line, EXPLORER_GIT_UNTRACKED_MARKER);
+            assert_eq!(marker.style.fg, Some(Color::Red));
+        }
+        assert!(line_text(find_line(&lines, "draft.txt")).contains("U draft.txt"));
 
         let _ = fs::remove_dir_all(&dir);
     }
