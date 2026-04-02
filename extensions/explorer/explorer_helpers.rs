@@ -609,6 +609,7 @@ fn generate_explorer_commit_message(
     let payload = serde_json::json!({
         EXPLORER_OLLAMA_MODEL_KEY: ai_commit.model,
         EXPLORER_OLLAMA_PROMPT_KEY: prompt,
+        EXPLORER_OLLAMA_THINK_KEY: ai_commit.use_thinking_model,
         EXPLORER_OLLAMA_STREAM_KEY: false,
     })
     .to_string();

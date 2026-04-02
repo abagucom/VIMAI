@@ -56,6 +56,7 @@ pub const EXPLORER_OLLAMA_CONTENT_TYPE: &str = "application/json";
 pub const EXPLORER_OLLAMA_RESPONSE_KEY: &str = "response";
 pub const EXPLORER_OLLAMA_MESSAGE_KEY: &str = "message";
 pub const EXPLORER_OLLAMA_CONTENT_KEY: &str = "content";
+pub const EXPLORER_OLLAMA_THINK_KEY: &str = "think";
 pub const EXPLORER_OLLAMA_THINKING_KEY: &str = "thinking";
 pub const EXPLORER_OLLAMA_REASONING_KEY: &str = "reasoning_content";
 pub const EXPLORER_OLLAMA_MODEL_KEY: &str = "model";
@@ -143,9 +144,12 @@ pub struct ExplorerShortcutsConfig {
 pub struct ExplorerAiCommitConfig {
     pub endpoint: String,
     pub model: String,
+    #[serde(default = "default_explorer_ai_commit_use_thinking_model")]
+    pub use_thinking_model: bool,
     #[serde(default = "default_explorer_ai_commit_timeout_secs")]
     pub timeout_secs: u64,
 }
+fn default_explorer_ai_commit_use_thinking_model() -> bool { false }
 fn default_explorer_ai_commit_timeout_secs() -> u64 { EXPLORER_AI_COMMIT_TIMEOUT_SECS }
 
 impl Default for ExplorerAiCommitConfig {
@@ -153,6 +157,7 @@ impl Default for ExplorerAiCommitConfig {
         Self {
             endpoint: String::new(),
             model: String::new(),
+            use_thinking_model: default_explorer_ai_commit_use_thinking_model(),
             timeout_secs: default_explorer_ai_commit_timeout_secs(),
         }
     }

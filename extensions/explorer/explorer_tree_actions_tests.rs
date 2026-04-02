@@ -40,6 +40,7 @@
 
         assert_eq!(explorer.ai_commit.endpoint, aicoder.endpoint);
         assert!(explorer.ai_commit.model.is_empty());
+        assert!(!explorer.ai_commit.use_thinking_model);
         assert_eq!(explorer.ai_commit.timeout_secs, EXPLORER_AI_COMMIT_TIMEOUT_SECS);
     }
     #[test]
@@ -451,6 +452,7 @@
         let request_json: Value =
             serde_json::from_str(&request_body).expect("request body should be valid json");
         assert_eq!(request_json[EXPLORER_OLLAMA_MODEL_KEY], "test-model");
+        assert_eq!(request_json[EXPLORER_OLLAMA_THINK_KEY], false);
         let prompt = request_json[EXPLORER_OLLAMA_PROMPT_KEY]
             .as_str()
             .expect("prompt should be present");

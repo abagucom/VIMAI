@@ -33,6 +33,7 @@ show_second_explorer_toggle = true
 
 [explorer.ai_commit]
 model = "qwen3.5:0.8b"
+use_thinking_model = false
 timeout_secs = 300
 
 [explorer.commands]
