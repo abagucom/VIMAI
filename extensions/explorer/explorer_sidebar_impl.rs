@@ -81,6 +81,7 @@ impl ExplorerSidebar {
                     | ExplorerEntryKind::StageAllAndCommit
                     | ExplorerEntryKind::UndoLastCommit
                     | ExplorerEntryKind::UndoLastCommitAndUnstageAll
+                    | ExplorerEntryKind::UndoLastCommitHard
                     | ExplorerEntryKind::RevertToLastCommit
                     | ExplorerEntryKind::FetchAndMergeMainOrMaster => None,
                 }
@@ -136,6 +137,9 @@ impl ExplorerSidebar {
             ExplorerConfirmationAction::UndoLastCommit => self.execute_undo_last_commit(),
             ExplorerConfirmationAction::UndoLastCommitAndUnstageAll => {
                 self.execute_undo_last_commit_and_unstage_all()
+            }
+            ExplorerConfirmationAction::UndoLastCommitHard => {
+                self.execute_undo_last_commit_hard()
             }
             ExplorerConfirmationAction::RevertToLastCommit => self.execute_revert_to_last_commit(),
         }
@@ -343,7 +347,11 @@ impl ExplorerSidebar {
             EXPLORER_UNDO_LAST_COMMIT_STARTED_STATUS,
             EXPLORER_UNDO_LAST_COMMIT_PROCESSING_LABEL,
             "undo_last_commit",
-            move |tx| undo_last_commit_for_explorer_repositories(&repo_roots, false, Some(tx)),
+            move |tx| undo_last_commit_for_explorer_repositories(
+                &repo_roots,
+                ExplorerUndoLastCommitMode::Soft,
+                Some(tx),
+            ),
         )
     }
     fn undo_last_commit_and_unstage_all(&mut self) -> Vec<SidebarCommand> {
@@ -360,7 +368,32 @@ impl ExplorerSidebar {
             EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_STARTED_STATUS,
             EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_PROCESSING_LABEL,
             "undo_last_commit_and_unstage_all",
-            move |tx| undo_last_commit_for_explorer_repositories(&repo_roots, true, Some(tx)),
+            move |tx| undo_last_commit_for_explorer_repositories(
+                &repo_roots,
+                ExplorerUndoLastCommitMode::Mixed,
+                Some(tx),
+            ),
+        )
+    }
+    fn undo_last_commit_hard(&mut self) -> Vec<SidebarCommand> {
+        self.request_confirmation(ExplorerConfirmationAction::UndoLastCommitHard)
+    }
+    fn execute_undo_last_commit_hard(&mut self) -> Vec<SidebarCommand> {
+        let repo_roots = self.current_action_repo_roots();
+        if repo_roots.is_empty() {
+            return vec![SidebarCommand::SetError(
+                EXPLORER_NO_GIT_REPOSITORY_IN_SELECTED_TREE_ERROR.to_string(),
+            )];
+        }
+        self.start_background_action(
+            EXPLORER_UNDO_LAST_COMMIT_HARD_STARTED_STATUS,
+            EXPLORER_UNDO_LAST_COMMIT_HARD_PROCESSING_LABEL,
+            "undo_last_commit_hard",
+            move |tx| undo_last_commit_for_explorer_repositories(
+                &repo_roots,
+                ExplorerUndoLastCommitMode::Hard,
+                Some(tx),
+            ),
         )
     }
     fn revert_to_last_commit(&mut self) -> Vec<SidebarCommand> {
@@ -547,6 +580,7 @@ impl ExplorerSidebar {
                             ExplorerEntryKind::StageAllAndCommit => self.stage_all_and_commit(),
                             ExplorerEntryKind::UndoLastCommit => self.undo_last_commit(),
                             ExplorerEntryKind::UndoLastCommitAndUnstageAll => self.undo_last_commit_and_unstage_all(),
+                            ExplorerEntryKind::UndoLastCommitHard => self.undo_last_commit_hard(),
                             ExplorerEntryKind::RevertToLastCommit => self.revert_to_last_commit(),
                             ExplorerEntryKind::FetchAndMergeMainOrMaster => self.fetch_and_merge_main_or_master(),
                             ExplorerEntryKind::Section { .. }

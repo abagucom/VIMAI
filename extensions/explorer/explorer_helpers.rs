@@ -171,6 +171,9 @@ fn build_explorer_entries_from_cache(
         kind: ExplorerEntryKind::UndoLastCommitAndUnstageAll,
     });
     entries.push(ExplorerEntry {
+        kind: ExplorerEntryKind::UndoLastCommitHard,
+    });
+    entries.push(ExplorerEntry {
         kind: ExplorerEntryKind::RevertToLastCommit,
     });
     entries.push(ExplorerEntry {
@@ -422,6 +425,15 @@ fn build_explorer_visual_lines_from_entries(
                     entry_index: index,
                 });
             }
+            ExplorerEntryKind::UndoLastCommitHard => {
+                visual_lines.push(ExplorerVisualLine {
+                    line: Line::from(vec![
+                        Span::raw(selected_marker.to_string()),
+                        Span::raw(format!("  {EXPLORER_UNDO_LAST_COMMIT_HARD_LABEL}")),
+                    ]),
+                    entry_index: index,
+                });
+            }
             ExplorerEntryKind::RevertToLastCommit => {
                 visual_lines.push(ExplorerVisualLine {
                     line: Line::from(vec![
@@ -643,6 +655,9 @@ fn build_explorer_lines(
             }
             ExplorerEntryKind::UndoLastCommitAndUnstageAll => {
                 lines.push(format!("{marker}  {EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_LABEL}"));
+            }
+            ExplorerEntryKind::UndoLastCommitHard => {
+                lines.push(format!("{marker}  {EXPLORER_UNDO_LAST_COMMIT_HARD_LABEL}"));
             }
             ExplorerEntryKind::RevertToLastCommit => {
                 lines.push(format!("{marker}  {EXPLORER_REVERT_TO_LAST_COMMIT_LABEL}"));
@@ -882,7 +897,7 @@ fn explorer_git_commit_count(repo_root: &Path) -> io::Result<usize> {
 }
 fn undo_last_commit_for_explorer_repositories(
     repo_roots: &BTreeSet<PathBuf>,
-    unstage_all: bool,
+    mode: ExplorerUndoLastCommitMode,
     tx: Option<&std::sync::mpsc::Sender<ExplorerAiCommitEvent>>,
 ) -> io::Result<String> {
     let mut updated_repositories = Vec::new();
@@ -899,10 +914,10 @@ fn undo_last_commit_for_explorer_repositories(
                 repo_root.display(),
             )));
         }
-        let args = if unstage_all {
-            ["reset", "--mixed", "HEAD~1"]
-        } else {
-            ["reset", "--soft", "HEAD~1"]
+        let args = match mode {
+            ExplorerUndoLastCommitMode::Soft => ["reset", "--soft", "HEAD~1"],
+            ExplorerUndoLastCommitMode::Mixed => ["reset", "--mixed", "HEAD~1"],
+            ExplorerUndoLastCommitMode::Hard => ["reset", "--hard", "HEAD~1"],
         };
         run_and_log_explorer_git_command_result(repo_root, &args, tx)?;
         let new_head = read_explorer_git_revision(
@@ -922,23 +937,19 @@ fn undo_last_commit_for_explorer_repositories(
         );
         updated_repositories.push(repo_root.display().to_string());
     }
+    let mode_label = match mode {
+        ExplorerUndoLastCommitMode::Soft => "soft",
+        ExplorerUndoLastCommitMode::Mixed => "mixed",
+        ExplorerUndoLastCommitMode::Hard => "hard",
+    };
     Ok(if updated_repositories.len() == 1 {
-        if unstage_all {
-            format!(
-                "explorer: undid last commit and unstaged all changes on {}",
-                updated_repositories[0],
-            )
-        } else {
-            format!("explorer: undid last commit on {}", updated_repositories[0])
-        }
-    } else if unstage_all {
         format!(
-            "explorer: undid last commit and unstaged all changes on {} repositories",
-            updated_repositories.len(),
+            "explorer: undid last commit ({mode_label}) on {}",
+            updated_repositories[0],
         )
     } else {
         format!(
-            "explorer: undid last commit on {} repositories",
+            "explorer: undid last commit ({mode_label}) on {} repositories",
             updated_repositories.len(),
         )
     })
@@ -1422,11 +1433,10 @@ fn build_explorer_confirmation_prompt(
 ) -> Option<String> {
     let confirmation = confirmation?;
     let action_label = match confirmation.action {
-        ExplorerConfirmationAction::UndoLastCommit => "undo last commit",
-        ExplorerConfirmationAction::UndoLastCommitAndUnstageAll => {
-            "undo last commit and unstage all"
-        }
-        ExplorerConfirmationAction::RevertToLastCommit => "revert to last commit",
+        ExplorerConfirmationAction::UndoLastCommit => "undo last commit (soft)",
+        ExplorerConfirmationAction::UndoLastCommitAndUnstageAll => "undo last commit (mixed)",
+        ExplorerConfirmationAction::UndoLastCommitHard => "undo last commit (hard)",
+        ExplorerConfirmationAction::RevertToLastCommit => "revert to last commit (hard)",
     };
     let target = scope_root
         .map(|path| path.display().to_string())

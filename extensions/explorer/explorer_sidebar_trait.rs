@@ -108,7 +108,7 @@ impl SidebarExtension for ExplorerSidebar {
             ),
             "Explorer: Enter on [Stage All & Commit] runs in background, logs Ollama request/response, and shows AI is processing"
                 .to_string(),
-            "Explorer: bottom action buttons can undo, revert, and fetch+merge tracked repositories"
+            "Explorer: bottom action buttons can undo (soft/mixed/hard), revert, and fetch+merge tracked repositories"
                 .to_string(),
             "Explorer: undo/revert actions require Enter or y to confirm, n or Esc to cancel"
                 .to_string(),

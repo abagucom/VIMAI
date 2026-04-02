@@ -156,7 +156,7 @@
         assert!(effects.iter().any(|effect| matches!(effect, SidebarCommand::ClearError)));
         assert!(sidebar.confirmation.is_some());
         let lines = sidebar.render_lines(80).iter().map(line_text).collect::<Vec<String>>();
-        assert!(lines.first().is_some_and(|line| line.contains("confirm> revert to last commit")));
+        assert!(lines.first().is_some_and(|line| line.contains("confirm> revert to last commit (hard)")));
 
         let effects = sidebar.handle_key(KeyCode::Char('n'), KeyModifiers::NONE, &config);
         assert!(effects.iter().any(|effect| matches!(effect, SidebarCommand::ClearError)));

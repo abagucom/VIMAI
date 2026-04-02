@@ -283,6 +283,7 @@
         assert!(texts.iter().any(|line| line.contains(EXPLORER_STAGE_ALL_AND_COMMIT_LABEL)));
         assert!(texts.iter().any(|line| line.contains(EXPLORER_UNDO_LAST_COMMIT_LABEL)));
         assert!(texts.iter().any(|line| line.contains(EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_LABEL)));
+        assert!(texts.iter().any(|line| line.contains(EXPLORER_UNDO_LAST_COMMIT_HARD_LABEL)));
         assert!(texts.iter().any(|line| line.contains(EXPLORER_REVERT_TO_LAST_COMMIT_LABEL)));
         assert!(texts.last().is_some_and(|line| line.contains(EXPLORER_FETCH_AND_MERGE_MAIN_OR_MASTER_LABEL)));
 
@@ -568,6 +569,42 @@
         let status = run_git_output(&dir, &["status", "--porcelain"]);
         assert!(status.contains(" M tracked.txt"));
         assert!(status.contains("?? new.txt"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn undo_last_commit_hard_discards_last_commit_changes() {
+        let dir = create_temp_dir("explorer-undo-last-commit-hard");
+        init_git_repo(&dir);
+        let tracked = dir.join("tracked.txt");
+        fs::write(&tracked, "one\n").expect("write tracked file");
+        run_git(&dir, &["add", "tracked.txt"]);
+        run_git(&dir, &["commit", "-m", "init"]);
+        fs::write(&tracked, "two\n").expect("rewrite tracked file");
+        fs::write(dir.join("new.txt"), "new\n").expect("write new file");
+        run_git(&dir, &["add", "tracked.txt", "new.txt"]);
+        run_git(&dir, &["commit", "-m", "second"]);
+
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.expanded.insert(dir.clone());
+        sidebar.refresh_git_statuses();
+
+        let effects = sidebar.undo_last_commit_hard();
+        assert!(effects.iter().any(|effect| matches!(effect, SidebarCommand::ClearError)));
+        assert!(sidebar.confirmation.is_some());
+
+        let effects = sidebar.confirm_pending_action();
+        assert!(effects.iter().any(|effect| matches!(
+            effect,
+            SidebarCommand::SetStatus(status) if status == EXPLORER_UNDO_LAST_COMMIT_HARD_STARTED_STATUS
+        )));
+
+        wait_for_ai_commit_completion(&mut sidebar);
+
+        assert_eq!(run_git_output(&dir, &["log", "-1", "--pretty=%s"]).trim(), "init");
+        assert_eq!(fs::read_to_string(&tracked).expect("tracked file should exist"), "one\n");
+        assert!(!dir.join("new.txt").exists());
+        assert!(run_git_output(&dir, &["status", "--porcelain"]).trim().is_empty());
 
         let _ = fs::remove_dir_all(&dir);
     }

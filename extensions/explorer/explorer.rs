@@ -44,15 +44,17 @@ pub const EXPLORER_GIT_EMPTY_MARKER: &str = " ";
 pub const EXPLORER_OPEN_EDITORS_SECTION_LABEL: &str = "OPEN EDITORS";
 pub const EXPLORER_TREE_SECTION_LABEL: &str = "Trees";
 pub const EXPLORER_STAGE_ALL_AND_COMMIT_LABEL: &str = "[Stage All & Commit]";
-pub const EXPLORER_UNDO_LAST_COMMIT_LABEL: &str = "[Undo Last Commit]";
-pub const EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_LABEL: &str = "[Undo Last Commit & Unstage All]";
-pub const EXPLORER_REVERT_TO_LAST_COMMIT_LABEL: &str = "[Revert To Last Commit]";
+pub const EXPLORER_UNDO_LAST_COMMIT_LABEL: &str = "[Undo Last Commit (Soft)]";
+pub const EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_LABEL: &str = "[Undo Last Commit (Mixed)]";
+pub const EXPLORER_UNDO_LAST_COMMIT_HARD_LABEL: &str = "[Undo Last Commit (Hard)]";
+pub const EXPLORER_REVERT_TO_LAST_COMMIT_LABEL: &str = "[Revert To Last Commit (Hard)]";
 pub const EXPLORER_FETCH_AND_MERGE_MAIN_OR_MASTER_LABEL: &str = "[Fetch & Merge Main/Master]";
 pub const EXPLORER_ACTION_LOG_SECTION_LABEL: &str = "Git Actions";
 pub const EXPLORER_AI_PROCESSING_LABEL: &str = "AI is processing...";
-pub const EXPLORER_UNDO_LAST_COMMIT_PROCESSING_LABEL: &str = "Undoing last commit...";
-pub const EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_PROCESSING_LABEL: &str = "Undoing last commit and unstaging changes...";
-pub const EXPLORER_REVERT_TO_LAST_COMMIT_PROCESSING_LABEL: &str = "Reverting to last commit...";
+pub const EXPLORER_UNDO_LAST_COMMIT_PROCESSING_LABEL: &str = "Undoing last commit (soft)...";
+pub const EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_PROCESSING_LABEL: &str = "Undoing last commit (mixed)...";
+pub const EXPLORER_UNDO_LAST_COMMIT_HARD_PROCESSING_LABEL: &str = "Undoing last commit (hard)...";
+pub const EXPLORER_REVERT_TO_LAST_COMMIT_PROCESSING_LABEL: &str = "Reverting to last commit (hard)...";
 pub const EXPLORER_FETCH_AND_MERGE_MAIN_OR_MASTER_PROCESSING_LABEL: &str = "Fetching and merging main/master...";
 pub const EXPLORER_AI_REQUEST_PREFIX: &str = "request> ";
 pub const EXPLORER_AI_RESPONSE_PREFIX: &str = "response> ";
@@ -61,9 +63,10 @@ pub const EXPLORER_AI_ERROR_PREFIX: &str = "error> ";
 pub const EXPLORER_AI_LOG_LIMIT: usize = 0;
 pub const EXPLORER_BACKGROUND_ACTION_ALREADY_RUNNING_STATUS: &str = "explorer: a background git action is already running";
 pub const EXPLORER_AI_COMMIT_STARTED_STATUS: &str = "explorer: AI commit started in background";
-pub const EXPLORER_UNDO_LAST_COMMIT_STARTED_STATUS: &str = "explorer: undo last commit started in background";
-pub const EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_STARTED_STATUS: &str = "explorer: undo last commit and unstage all started in background";
-pub const EXPLORER_REVERT_TO_LAST_COMMIT_STARTED_STATUS: &str = "explorer: revert to last commit started in background";
+pub const EXPLORER_UNDO_LAST_COMMIT_STARTED_STATUS: &str = "explorer: undo last commit (soft) started in background";
+pub const EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_STARTED_STATUS: &str = "explorer: undo last commit (mixed) started in background";
+pub const EXPLORER_UNDO_LAST_COMMIT_HARD_STARTED_STATUS: &str = "explorer: undo last commit (hard) started in background";
+pub const EXPLORER_REVERT_TO_LAST_COMMIT_STARTED_STATUS: &str = "explorer: revert to last commit (hard) started in background";
 pub const EXPLORER_FETCH_AND_MERGE_MAIN_OR_MASTER_STARTED_STATUS: &str = "explorer: fetch and merge main/master started in background";
 pub const EXPLORER_AI_COMMIT_WORKER_DISCONNECTED_ERROR: &str = "explorer: background AI commit worker disconnected";
 pub const EXPLORER_AI_REQUEST_HEADERS_LABEL: &str = "headers:";
@@ -77,6 +80,7 @@ pub const EXPLORER_AI_DIFF_COMMAND_LABEL: &str = "git diff --cached --no-ext-dif
 pub const EXPLORER_AI_COMMIT_COMMAND_LABEL: &str = "git commit -m";
 pub const EXPLORER_GIT_UNDO_LAST_COMMIT_COMMAND_LABEL: &str = "git reset --soft HEAD~1";
 pub const EXPLORER_GIT_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_COMMAND_LABEL: &str = "git reset --mixed HEAD~1";
+pub const EXPLORER_GIT_UNDO_LAST_COMMIT_HARD_COMMAND_LABEL: &str = "git reset --hard HEAD~1";
 pub const EXPLORER_GIT_REVERT_TO_LAST_COMMIT_COMMAND_LABEL: &str = "git reset --hard HEAD";
 pub const EXPLORER_GIT_CLEAN_COMMAND_LABEL: &str = "git clean -fd";
 pub const EXPLORER_GIT_FETCH_COMMAND_LABEL: &str = "git fetch";
@@ -136,6 +140,7 @@ enum ExplorerEntryKind {
     StageAllAndCommit,
     UndoLastCommit,
     UndoLastCommitAndUnstageAll,
+    UndoLastCommitHard,
     RevertToLastCommit,
     FetchAndMergeMainOrMaster,
 }
@@ -152,12 +157,19 @@ pub(crate) enum ExplorerCreateMode {
 enum ExplorerConfirmationAction {
     UndoLastCommit,
     UndoLastCommitAndUnstageAll,
+    UndoLastCommitHard,
     RevertToLastCommit,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct ExplorerConfirmationState {
     action: ExplorerConfirmationAction,
     root_index: usize,
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ExplorerUndoLastCommitMode {
+    Soft,
+    Mixed,
+    Hard,
 }
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
