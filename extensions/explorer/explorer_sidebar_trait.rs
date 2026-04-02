@@ -16,6 +16,7 @@ impl SidebarExtension for ExplorerSidebar {
             &self.expanded,
             &self.git_statuses,
             self.ai_commit_in_progress,
+            &self.background_action_label,
             self.spinner_frame,
             &self.ai_commit_logs,
             inner_width,
@@ -46,6 +47,7 @@ impl SidebarExtension for ExplorerSidebar {
             self.selected,
             &self.expanded,
             &self.git_statuses,
+            &self.background_action_label,
             self.spinner_frame,
             inner.width,
         );
@@ -98,6 +100,8 @@ impl SidebarExtension for ExplorerSidebar {
                 &shortcuts.tree_create_file
             ),
             "Explorer: Enter on [Stage All & Commit] runs in background, logs Ollama request/response, and shows AI is processing"
+                .to_string(),
+            "Explorer: bottom action buttons can undo, revert, and fetch+merge tracked repositories"
                 .to_string(),
             "Explorer: Backspace deletes char during creation".to_string(),
         ]
@@ -173,6 +177,7 @@ impl SidebarExtension for ExplorerSidebar {
             &self.ai_commit_logs,
             self.selected,
             &self.git_statuses,
+            &self.background_action_label,
             self.spinner_frame,
             self.scroll,
             column,

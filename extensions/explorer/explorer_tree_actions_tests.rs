@@ -78,6 +78,11 @@
         run_git(dir, &["config", "user.email", "tests@example.com"]);
         run_git(dir, &["config", "user.name", "Explorer Tests"]);
     }
+    fn init_git_repo_with_branch(dir: &Path, branch: &str) {
+        run_git(dir, &["init", "-b", branch]);
+        run_git(dir, &["config", "user.email", "tests@example.com"]);
+        run_git(dir, &["config", "user.name", "Explorer Tests"]);
+    }
     fn line_text(line: &Line<'_>) -> String {
         line.spans
             .iter()
@@ -267,7 +272,7 @@
         let _ = fs::remove_dir_all(&dir);
     }
     #[test]
-    fn render_lines_shows_stage_all_and_commit_button_at_bottom() {
+    fn render_lines_shows_all_git_action_buttons_at_bottom() {
         let dir = create_temp_dir("explorer-stage-button");
         let mut sidebar = make_sidebar(&dir);
         sidebar.expanded.insert(dir.clone());
@@ -275,7 +280,11 @@
         let lines = sidebar.render_lines(80);
         let texts = lines.iter().map(line_text).collect::<Vec<String>>();
 
-        assert!(texts.last().is_some_and(|line| line.contains(EXPLORER_STAGE_ALL_AND_COMMIT_LABEL)));
+        assert!(texts.iter().any(|line| line.contains(EXPLORER_STAGE_ALL_AND_COMMIT_LABEL)));
+        assert!(texts.iter().any(|line| line.contains(EXPLORER_UNDO_LAST_COMMIT_LABEL)));
+        assert!(texts.iter().any(|line| line.contains(EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_LABEL)));
+        assert!(texts.iter().any(|line| line.contains(EXPLORER_REVERT_TO_LAST_COMMIT_LABEL)));
+        assert!(texts.last().is_some_and(|line| line.contains(EXPLORER_FETCH_AND_MERGE_MAIN_OR_MASTER_LABEL)));
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -488,6 +497,155 @@
         assert!(log_text.contains(EXPLORER_AI_COMMIT_HASH_LABEL));
 
         let _ = fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn undo_last_commit_moves_head_back_and_keeps_changes_staged() {
+        let dir = create_temp_dir("explorer-undo-last-commit");
+        init_git_repo(&dir);
+        let tracked = dir.join("tracked.txt");
+        fs::write(&tracked, "one\n").expect("write tracked file");
+        run_git(&dir, &["add", "tracked.txt"]);
+        run_git(&dir, &["commit", "-m", "init"]);
+        fs::write(&tracked, "two\n").expect("rewrite tracked file");
+        fs::write(dir.join("new.txt"), "new\n").expect("write new file");
+        run_git(&dir, &["add", "tracked.txt", "new.txt"]);
+        run_git(&dir, &["commit", "-m", "second"]);
+
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.expanded.insert(dir.clone());
+        sidebar.refresh_git_statuses();
+
+        let effects = sidebar.undo_last_commit();
+        assert!(effects.iter().any(|effect| matches!(
+            effect,
+            SidebarCommand::SetStatus(status) if status == EXPLORER_UNDO_LAST_COMMIT_STARTED_STATUS
+        )));
+
+        wait_for_ai_commit_completion(&mut sidebar);
+
+        assert_eq!(run_git_output(&dir, &["log", "-1", "--pretty=%s"]).trim(), "init");
+        let status = run_git_output(&dir, &["status", "--porcelain"]);
+        assert!(status.contains("M  tracked.txt"));
+        assert!(status.contains("A  new.txt"));
+        assert!(sidebar_log_text(&sidebar).contains("HEAD"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn undo_last_commit_and_unstage_all_keeps_changes_unstaged() {
+        let dir = create_temp_dir("explorer-undo-last-commit-unstage");
+        init_git_repo(&dir);
+        let tracked = dir.join("tracked.txt");
+        fs::write(&tracked, "one\n").expect("write tracked file");
+        run_git(&dir, &["add", "tracked.txt"]);
+        run_git(&dir, &["commit", "-m", "init"]);
+        fs::write(&tracked, "two\n").expect("rewrite tracked file");
+        fs::write(dir.join("new.txt"), "new\n").expect("write new file");
+        run_git(&dir, &["add", "tracked.txt", "new.txt"]);
+        run_git(&dir, &["commit", "-m", "second"]);
+
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.expanded.insert(dir.clone());
+        sidebar.refresh_git_statuses();
+
+        let effects = sidebar.undo_last_commit_and_unstage_all();
+        assert!(effects.iter().any(|effect| matches!(
+            effect,
+            SidebarCommand::SetStatus(status) if status == EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_STARTED_STATUS
+        )));
+
+        wait_for_ai_commit_completion(&mut sidebar);
+
+        assert_eq!(run_git_output(&dir, &["log", "-1", "--pretty=%s"]).trim(), "init");
+        let status = run_git_output(&dir, &["status", "--porcelain"]);
+        assert!(status.contains(" M tracked.txt"));
+        assert!(status.contains("?? new.txt"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn revert_to_last_commit_discards_tracked_and_untracked_changes() {
+        let dir = create_temp_dir("explorer-revert-last-commit");
+        init_git_repo(&dir);
+        let tracked = dir.join("tracked.txt");
+        fs::write(&tracked, "one\n").expect("write tracked file");
+        run_git(&dir, &["add", "tracked.txt"]);
+        run_git(&dir, &["commit", "-m", "init"]);
+        fs::write(&tracked, "two\n").expect("rewrite tracked file");
+        fs::write(dir.join("draft.txt"), "draft\n").expect("write draft file");
+        run_git(&dir, &["add", "tracked.txt"]);
+
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.expanded.insert(dir.clone());
+        sidebar.refresh_git_statuses();
+
+        let effects = sidebar.revert_to_last_commit();
+        assert!(effects.iter().any(|effect| matches!(
+            effect,
+            SidebarCommand::SetStatus(status) if status == EXPLORER_REVERT_TO_LAST_COMMIT_STARTED_STATUS
+        )));
+
+        wait_for_ai_commit_completion(&mut sidebar);
+
+        assert_eq!(fs::read_to_string(&tracked).expect("tracked file should exist"), "one\n");
+        assert!(!dir.join("draft.txt").exists());
+        assert!(run_git_output(&dir, &["status", "--porcelain"]).trim().is_empty());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn fetch_and_merge_main_or_master_falls_back_to_master() {
+        let remote = create_temp_dir("explorer-remote-bare");
+        run_git(&remote, &["init", "--bare"]);
+
+        let source = create_temp_dir("explorer-remote-source");
+        init_git_repo_with_branch(&source, EXPLORER_GIT_MASTER_BRANCH);
+        fs::write(source.join("base.txt"), "base\n").expect("write base file");
+        run_git(&source, &["add", "base.txt"]);
+        run_git(&source, &["commit", "-m", "base"]);
+        run_git(&source, &["remote", "add", "origin", remote.to_string_lossy().as_ref()]);
+        run_git(&source, &["push", "-u", "origin", EXPLORER_GIT_MASTER_BRANCH]);
+
+        let clone_parent = create_temp_dir("explorer-fetch-merge-clone");
+        run_git(
+            &clone_parent,
+            &["clone", remote.to_string_lossy().as_ref(), "work"],
+        );
+        let work = clone_parent.join("work");
+        run_git(&work, &["config", "user.email", "tests@example.com"]);
+        run_git(&work, &["config", "user.name", "Explorer Tests"]);
+        run_git(&work, &["switch", "-c", "feature"]);
+        fs::write(work.join("feature.txt"), "feature\n").expect("write feature file");
+        run_git(&work, &["add", "feature.txt"]);
+        run_git(&work, &["commit", "-m", "feature"]);
+
+        fs::write(source.join("upstream.txt"), "upstream\n").expect("write upstream file");
+        run_git(&source, &["add", "upstream.txt"]);
+        run_git(&source, &["commit", "-m", "upstream"]);
+        run_git(&source, &["push", "origin", EXPLORER_GIT_MASTER_BRANCH]);
+
+        let mut sidebar = make_sidebar(&work);
+        sidebar.expanded.insert(work.clone());
+        sidebar.refresh_git_statuses();
+
+        let effects = sidebar.fetch_and_merge_main_or_master();
+        assert!(effects.iter().any(|effect| matches!(
+            effect,
+            SidebarCommand::SetStatus(status) if status == EXPLORER_FETCH_AND_MERGE_MAIN_OR_MASTER_STARTED_STATUS
+        )));
+
+        wait_for_ai_commit_completion(&mut sidebar);
+
+        assert!(work.join("upstream.txt").exists());
+        let log_text = sidebar_log_text(&sidebar);
+        assert!(log_text.contains("git fetch origin main"));
+        assert!(log_text.contains("git fetch origin master"));
+        assert!(log_text.contains("explorer: merged origin/master into current branch"));
+
+        let _ = fs::remove_dir_all(&work);
+        let _ = fs::remove_dir_all(&clone_parent);
+        let _ = fs::remove_dir_all(&source);
+        let _ = fs::remove_dir_all(&remote);
     }
     // ── ExplorerSidebar::new ──────────────────────────────────────────────
     #[test]

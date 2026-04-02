@@ -142,7 +142,7 @@ fn build_explorer_entries_from_cache(
         }
         entries.push(ExplorerEntry {
             kind: ExplorerEntryKind::Section {
-                label: EXPLORER_AI_COMMIT_LOG_SECTION_LABEL.to_string(),
+                label: EXPLORER_ACTION_LOG_SECTION_LABEL.to_string(),
             },
         });
         if ai_commit_in_progress {
@@ -163,6 +163,18 @@ fn build_explorer_entries_from_cache(
     }
     entries.push(ExplorerEntry {
         kind: ExplorerEntryKind::StageAllAndCommit,
+    });
+    entries.push(ExplorerEntry {
+        kind: ExplorerEntryKind::UndoLastCommit,
+    });
+    entries.push(ExplorerEntry {
+        kind: ExplorerEntryKind::UndoLastCommitAndUnstageAll,
+    });
+    entries.push(ExplorerEntry {
+        kind: ExplorerEntryKind::RevertToLastCommit,
+    });
+    entries.push(ExplorerEntry {
+        kind: ExplorerEntryKind::FetchAndMergeMainOrMaster,
     });
     entries
 }
@@ -249,6 +261,7 @@ fn build_explorer_render_lines_from_entries(
     expanded: &BTreeSet<PathBuf>,
     git_statuses: &HashMap<PathBuf, ExplorerGitStatus>,
     _ai_commit_in_progress: bool,
+    background_action_label: &str,
     spinner_frame: usize,
     _ai_commit_logs: &VecDeque<ExplorerAiCommitLogEntry>,
     inner_width: u16,
@@ -259,6 +272,7 @@ fn build_explorer_render_lines_from_entries(
         selected,
         expanded,
         git_statuses,
+        background_action_label,
         spinner_frame,
         inner_width,
     )
@@ -277,10 +291,16 @@ fn build_explorer_visual_lines_from_entries(
     selected: usize,
     expanded: &BTreeSet<PathBuf>,
     git_statuses: &HashMap<PathBuf, ExplorerGitStatus>,
+    background_action_label: &str,
     spinner_frame: usize,
     inner_width: u16,
 ) -> Vec<ExplorerVisualLine> {
     let mut visual_lines = Vec::new();
+    let processing_label = if background_action_label.trim().is_empty() {
+        EXPLORER_AI_PROCESSING_LABEL
+    } else {
+        background_action_label
+    };
     for (index, entry) in entries.iter().take(max_items).enumerate() {
         if matches!(entry.kind, ExplorerEntryKind::Spacer) {
             visual_lines.push(ExplorerVisualLine {
@@ -302,7 +322,7 @@ fn build_explorer_visual_lines_from_entries(
                 let frame = EXPLORER_SPINNER_FRAMES[spinner_frame % EXPLORER_SPINNER_FRAMES.len()];
                 visual_lines.extend(build_explorer_wrapped_visual_lines(
                     index,
-                    format!("{frame} {EXPLORER_AI_PROCESSING_LABEL}"),
+                    format!("{frame} {processing_label}"),
                     Style::default().fg(Color::Yellow),
                     selected_marker,
                     "  ",
@@ -380,6 +400,42 @@ fn build_explorer_visual_lines_from_entries(
                     line: Line::from(vec![
                         Span::raw(selected_marker.to_string()),
                         Span::raw(format!("  {EXPLORER_STAGE_ALL_AND_COMMIT_LABEL}")),
+                    ]),
+                    entry_index: index,
+                });
+            }
+            ExplorerEntryKind::UndoLastCommit => {
+                visual_lines.push(ExplorerVisualLine {
+                    line: Line::from(vec![
+                        Span::raw(selected_marker.to_string()),
+                        Span::raw(format!("  {EXPLORER_UNDO_LAST_COMMIT_LABEL}")),
+                    ]),
+                    entry_index: index,
+                });
+            }
+            ExplorerEntryKind::UndoLastCommitAndUnstageAll => {
+                visual_lines.push(ExplorerVisualLine {
+                    line: Line::from(vec![
+                        Span::raw(selected_marker.to_string()),
+                        Span::raw(format!("  {EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_LABEL}")),
+                    ]),
+                    entry_index: index,
+                });
+            }
+            ExplorerEntryKind::RevertToLastCommit => {
+                visual_lines.push(ExplorerVisualLine {
+                    line: Line::from(vec![
+                        Span::raw(selected_marker.to_string()),
+                        Span::raw(format!("  {EXPLORER_REVERT_TO_LAST_COMMIT_LABEL}")),
+                    ]),
+                    entry_index: index,
+                });
+            }
+            ExplorerEntryKind::FetchAndMergeMainOrMaster => {
+                visual_lines.push(ExplorerVisualLine {
+                    line: Line::from(vec![
+                        Span::raw(selected_marker.to_string()),
+                        Span::raw(format!("  {EXPLORER_FETCH_AND_MERGE_MAIN_OR_MASTER_LABEL}")),
                     ]),
                     entry_index: index,
                 });
@@ -487,6 +543,7 @@ fn explorer_visual_start_line_for_selection(
     selected: usize,
     expanded: &BTreeSet<PathBuf>,
     git_statuses: &HashMap<PathBuf, ExplorerGitStatus>,
+    background_action_label: &str,
     spinner_frame: usize,
     inner_width: u16,
 ) -> usize {
@@ -496,6 +553,7 @@ fn explorer_visual_start_line_for_selection(
         selected,
         expanded,
         git_statuses,
+        background_action_label,
         spinner_frame,
         inner_width,
     )
@@ -509,6 +567,7 @@ fn explorer_selection_at_visual_position(
     selected: usize,
     expanded: &BTreeSet<PathBuf>,
     git_statuses: &HashMap<PathBuf, ExplorerGitStatus>,
+    background_action_label: &str,
     spinner_frame: usize,
     inner_width: u16,
     visual_line_index: usize,
@@ -519,6 +578,7 @@ fn explorer_selection_at_visual_position(
         selected,
         expanded,
         git_statuses,
+        background_action_label,
         spinner_frame,
         inner_width,
     )
@@ -577,6 +637,18 @@ fn build_explorer_lines(
             }
             ExplorerEntryKind::StageAllAndCommit => {
                 lines.push(format!("{marker}  {EXPLORER_STAGE_ALL_AND_COMMIT_LABEL}"));
+            }
+            ExplorerEntryKind::UndoLastCommit => {
+                lines.push(format!("{marker}  {EXPLORER_UNDO_LAST_COMMIT_LABEL}"));
+            }
+            ExplorerEntryKind::UndoLastCommitAndUnstageAll => {
+                lines.push(format!("{marker}  {EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_LABEL}"));
+            }
+            ExplorerEntryKind::RevertToLastCommit => {
+                lines.push(format!("{marker}  {EXPLORER_REVERT_TO_LAST_COMMIT_LABEL}"));
+            }
+            ExplorerEntryKind::FetchAndMergeMainOrMaster => {
+                lines.push(format!("{marker}  {EXPLORER_FETCH_AND_MERGE_MAIN_OR_MASTER_LABEL}"));
             }
             ExplorerEntryKind::Spacer => {}
         }
@@ -760,11 +832,252 @@ fn run_explorer_git_command_result(cwd: &Path, args: &[&str]) -> io::Result<Stri
     let message = if stderr.is_empty() { stdout } else { stderr };
     Err(io::Error::other(message))
 }
+fn format_explorer_git_command(args: &[&str]) -> String {
+    format!("git {}", args.join(" "))
+}
+fn run_and_log_explorer_git_command_result(
+    cwd: &Path,
+    args: &[&str],
+    tx: Option<&std::sync::mpsc::Sender<ExplorerAiCommitEvent>>,
+) -> io::Result<String> {
+    log_explorer_ai_commit(
+        tx,
+        ExplorerAiCommitLogKind::Info,
+        format!("repo={} {}", cwd.display(), format_explorer_git_command(args)),
+    );
+    match run_explorer_git_command_result(cwd, args) {
+        Ok(output) => {
+            if !output.trim().is_empty() {
+                log_explorer_ai_commit_multiline(tx, ExplorerAiCommitLogKind::Info, output.trim_end());
+            }
+            Ok(output)
+        }
+        Err(error) => {
+            log_explorer_ai_commit(
+                tx,
+                ExplorerAiCommitLogKind::Error,
+                format!(
+                    "repo={} {} failed: {}",
+                    cwd.display(),
+                    format_explorer_git_command(args),
+                    error,
+                ),
+            );
+            Err(error)
+        }
+    }
+}
+fn read_explorer_git_revision(cwd: &Path, args: &[&str], missing_error: &str) -> io::Result<String> {
+    run_explorer_git_command_result(cwd, args)
+        .map(|revision| revision.trim().to_string())
+        .map_err(|_| io::Error::other(format!("{missing_error}: {}", cwd.display())))
+}
+fn explorer_git_commit_count(repo_root: &Path) -> io::Result<usize> {
+    let count = run_explorer_git_command_result(repo_root, &EXPLORER_GIT_COMMIT_COUNT_ARGS)
+        .map_err(|_| io::Error::other(format!("{EXPLORER_GIT_NO_COMMITS_ERROR}: {}", repo_root.display())))?;
+    count
+        .trim()
+        .parse::<usize>()
+        .map_err(|error| io::Error::other(error.to_string()))
+}
+fn undo_last_commit_for_explorer_repositories(
+    repo_roots: &BTreeSet<PathBuf>,
+    unstage_all: bool,
+    tx: Option<&std::sync::mpsc::Sender<ExplorerAiCommitEvent>>,
+) -> io::Result<String> {
+    let mut updated_repositories = Vec::new();
+    for repo_root in repo_roots {
+        let current_head = read_explorer_git_revision(
+            repo_root,
+            &EXPLORER_GIT_HEAD_REV_ARGS,
+            EXPLORER_GIT_NO_COMMITS_ERROR,
+        )?;
+        let commit_count = explorer_git_commit_count(repo_root)?;
+        if commit_count < 2 {
+            return Err(io::Error::other(format!(
+                "{EXPLORER_GIT_UNDO_INITIAL_COMMIT_ERROR}: {}",
+                repo_root.display(),
+            )));
+        }
+        let args = if unstage_all {
+            ["reset", "--mixed", "HEAD~1"]
+        } else {
+            ["reset", "--soft", "HEAD~1"]
+        };
+        run_and_log_explorer_git_command_result(repo_root, &args, tx)?;
+        let new_head = read_explorer_git_revision(
+            repo_root,
+            &EXPLORER_GIT_HEAD_REV_ARGS,
+            EXPLORER_GIT_NO_COMMITS_ERROR,
+        )?;
+        log_explorer_ai_commit(
+            tx,
+            ExplorerAiCommitLogKind::Info,
+            format!(
+                "repo={} HEAD {} -> {}",
+                repo_root.display(),
+                current_head,
+                new_head,
+            ),
+        );
+        updated_repositories.push(repo_root.display().to_string());
+    }
+    Ok(if updated_repositories.len() == 1 {
+        if unstage_all {
+            format!(
+                "explorer: undid last commit and unstaged all changes on {}",
+                updated_repositories[0],
+            )
+        } else {
+            format!("explorer: undid last commit on {}", updated_repositories[0])
+        }
+    } else if unstage_all {
+        format!(
+            "explorer: undid last commit and unstaged all changes on {} repositories",
+            updated_repositories.len(),
+        )
+    } else {
+        format!(
+            "explorer: undid last commit on {} repositories",
+            updated_repositories.len(),
+        )
+    })
+}
+fn revert_explorer_repositories_to_last_commit(
+    repo_roots: &BTreeSet<PathBuf>,
+    tx: Option<&std::sync::mpsc::Sender<ExplorerAiCommitEvent>>,
+) -> io::Result<String> {
+    let mut updated_repositories = Vec::new();
+    for repo_root in repo_roots {
+        let head = read_explorer_git_revision(
+            repo_root,
+            &EXPLORER_GIT_HEAD_REV_ARGS,
+            EXPLORER_GIT_NO_COMMITS_ERROR,
+        )?;
+        run_and_log_explorer_git_command_result(repo_root, &["reset", "--hard", "HEAD"], tx)?;
+        run_and_log_explorer_git_command_result(repo_root, &["clean", "-fd"], tx)?;
+        log_explorer_ai_commit(
+            tx,
+            ExplorerAiCommitLogKind::Info,
+            format!("repo={} restored to {}", repo_root.display(), head),
+        );
+        updated_repositories.push(repo_root.display().to_string());
+    }
+    Ok(if updated_repositories.len() == 1 {
+        format!("explorer: reverted {} to last commit", updated_repositories[0])
+    } else {
+        format!(
+            "explorer: reverted {} repositories to last commit",
+            updated_repositories.len(),
+        )
+    })
+}
+fn resolve_explorer_git_remote(repo_root: &Path) -> io::Result<String> {
+    let remotes = run_explorer_git_command_result(repo_root, &EXPLORER_GIT_REMOTE_ARGS)
+        .map_err(|_| io::Error::other(format!("{EXPLORER_GIT_NO_REMOTE_ERROR}: {}", repo_root.display())))?;
+    let remote_names = remotes
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(ToString::to_string)
+        .collect::<Vec<String>>();
+    if remote_names.is_empty() {
+        return Err(io::Error::other(format!(
+            "{EXPLORER_GIT_NO_REMOTE_ERROR}: {}",
+            repo_root.display(),
+        )));
+    }
+    Ok(remote_names
+        .iter()
+        .find(|remote| remote.as_str() == "origin")
+        .cloned()
+        .unwrap_or_else(|| remote_names[0].clone()))
+}
+fn explorer_is_missing_remote_branch_error(message: &str, branch: &str) -> bool {
+    let lower = message.to_ascii_lowercase();
+    lower.contains("couldn't find remote ref") && lower.contains(branch)
+        || lower.contains("remote branch") && lower.contains(branch) && lower.contains("not found")
+}
+fn fetch_and_merge_main_or_master_for_explorer_repositories(
+    repo_roots: &BTreeSet<PathBuf>,
+    tx: Option<&std::sync::mpsc::Sender<ExplorerAiCommitEvent>>,
+) -> io::Result<String> {
+    let mut merged_targets = Vec::new();
+    for repo_root in repo_roots {
+        let remote = resolve_explorer_git_remote(repo_root)?;
+        let current_branch = run_explorer_git_command_result(repo_root, &EXPLORER_GIT_BRANCH_SHOW_CURRENT_ARGS)
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        log_explorer_ai_commit(
+            tx,
+            ExplorerAiCommitLogKind::Info,
+            format!("repo={} remote={} current_branch={}", repo_root.display(), remote, current_branch),
+        );
+
+        let mut merged_branch = None;
+        for branch in [EXPLORER_GIT_MAIN_BRANCH, EXPLORER_GIT_MASTER_BRANCH] {
+            let fetch_args = ["fetch", remote.as_str(), branch];
+            match run_and_log_explorer_git_command_result(repo_root, &fetch_args, tx) {
+                Ok(_) => {
+                    let fetch_head = read_explorer_git_revision(
+                        repo_root,
+                        &EXPLORER_GIT_FETCH_HEAD_REV_ARGS,
+                        EXPLORER_GIT_MAIN_OR_MASTER_MISSING_ERROR,
+                    )?;
+                    log_explorer_ai_commit(
+                        tx,
+                        ExplorerAiCommitLogKind::Info,
+                        format!("repo={} FETCH_HEAD={}", repo_root.display(), fetch_head),
+                    );
+                    run_and_log_explorer_git_command_result(
+                        repo_root,
+                        &["merge", "--no-edit", "FETCH_HEAD"],
+                        tx,
+                    )?;
+                    log_explorer_ai_commit(
+                        tx,
+                        ExplorerAiCommitLogKind::Info,
+                        format!(
+                            "repo={} merged {}/{} into {}",
+                            repo_root.display(),
+                            remote,
+                            branch,
+                            if current_branch.is_empty() { "current branch" } else { current_branch.as_str() },
+                        ),
+                    );
+                    merged_targets.push(format!("{}/{}", remote, branch));
+                    merged_branch = Some(branch);
+                    break;
+                }
+                Err(error) if explorer_is_missing_remote_branch_error(&error.to_string(), branch) => {
+                    continue;
+                }
+                Err(error) => return Err(error),
+            }
+        }
+
+        if merged_branch.is_none() {
+            return Err(io::Error::other(format!(
+                "{EXPLORER_GIT_MAIN_OR_MASTER_MISSING_ERROR}: {}",
+                repo_root.display(),
+            )));
+        }
+    }
+    Ok(if merged_targets.len() == 1 {
+        format!("explorer: merged {} into current branch", merged_targets[0])
+    } else {
+        format!(
+            "explorer: merged main/master into {} repositories",
+            merged_targets.len(),
+        )
+    })
+}
 fn commit_all_explorer_repositories(
     repo_roots: &BTreeSet<PathBuf>,
     ai_commit: &ExplorerAiCommitConfig,
     tx: Option<&std::sync::mpsc::Sender<ExplorerAiCommitEvent>>,
-) -> io::Result<Vec<String>> {
+) -> io::Result<String> {
     let mut messages = Vec::new();
     for repo_root in repo_roots {
         log_explorer_ai_commit(
@@ -807,7 +1120,13 @@ fn commit_all_explorer_repositories(
         );
         messages.push(message);
     }
-    Ok(messages)
+    Ok(if messages.is_empty() {
+        EXPLORER_NO_CHANGES_STATUS.to_string()
+    } else if messages.len() == 1 {
+        format!("{EXPLORER_COMMIT_SUCCESS_PREFIX}{}", messages[0])
+    } else {
+        format!("{EXPLORER_COMMIT_SUCCESS_PREFIX}{} repositories", messages.len())
+    })
 }
 fn generate_explorer_commit_message(
     ai_commit: &ExplorerAiCommitConfig,
@@ -1027,6 +1346,7 @@ fn explorer_selection_at_position(
         &VecDeque::new(),
         0,
         &HashMap::new(),
+        "",
         0,
         scroll,
         column,
@@ -1044,6 +1364,7 @@ fn explorer_selection_at_position_with_commit_ui(
     ai_commit_logs: &VecDeque<ExplorerAiCommitLogEntry>,
     selected: usize,
     git_statuses: &HashMap<PathBuf, ExplorerGitStatus>,
+    background_action_label: &str,
     spinner_frame: usize,
     scroll: usize,
     column: u16,
@@ -1072,6 +1393,7 @@ fn explorer_selection_at_position_with_commit_ui(
         selected,
         expanded,
         git_statuses,
+        background_action_label,
         spinner_frame,
         inner.width,
         line_index,

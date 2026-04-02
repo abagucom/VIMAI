@@ -42,15 +42,27 @@ pub const EXPLORER_GIT_EMPTY_MARKER: &str = " ";
 pub const EXPLORER_OPEN_EDITORS_SECTION_LABEL: &str = "OPEN EDITORS";
 pub const EXPLORER_TREE_SECTION_LABEL: &str = "Trees";
 pub const EXPLORER_STAGE_ALL_AND_COMMIT_LABEL: &str = "[Stage All & Commit]";
-pub const EXPLORER_AI_COMMIT_LOG_SECTION_LABEL: &str = "AI Commit";
+pub const EXPLORER_UNDO_LAST_COMMIT_LABEL: &str = "[Undo Last Commit]";
+pub const EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_LABEL: &str = "[Undo Last Commit & Unstage All]";
+pub const EXPLORER_REVERT_TO_LAST_COMMIT_LABEL: &str = "[Revert To Last Commit]";
+pub const EXPLORER_FETCH_AND_MERGE_MAIN_OR_MASTER_LABEL: &str = "[Fetch & Merge Main/Master]";
+pub const EXPLORER_ACTION_LOG_SECTION_LABEL: &str = "Git Actions";
 pub const EXPLORER_AI_PROCESSING_LABEL: &str = "AI is processing...";
+pub const EXPLORER_UNDO_LAST_COMMIT_PROCESSING_LABEL: &str = "Undoing last commit...";
+pub const EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_PROCESSING_LABEL: &str = "Undoing last commit and unstaging changes...";
+pub const EXPLORER_REVERT_TO_LAST_COMMIT_PROCESSING_LABEL: &str = "Reverting to last commit...";
+pub const EXPLORER_FETCH_AND_MERGE_MAIN_OR_MASTER_PROCESSING_LABEL: &str = "Fetching and merging main/master...";
 pub const EXPLORER_AI_REQUEST_PREFIX: &str = "request> ";
 pub const EXPLORER_AI_RESPONSE_PREFIX: &str = "response> ";
 pub const EXPLORER_AI_INFO_PREFIX: &str = "info> ";
 pub const EXPLORER_AI_ERROR_PREFIX: &str = "error> ";
 pub const EXPLORER_AI_LOG_LIMIT: usize = 0;
-pub const EXPLORER_AI_ALREADY_RUNNING_STATUS: &str = "explorer: AI commit is already running";
+pub const EXPLORER_BACKGROUND_ACTION_ALREADY_RUNNING_STATUS: &str = "explorer: a background git action is already running";
 pub const EXPLORER_AI_COMMIT_STARTED_STATUS: &str = "explorer: AI commit started in background";
+pub const EXPLORER_UNDO_LAST_COMMIT_STARTED_STATUS: &str = "explorer: undo last commit started in background";
+pub const EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_STARTED_STATUS: &str = "explorer: undo last commit and unstage all started in background";
+pub const EXPLORER_REVERT_TO_LAST_COMMIT_STARTED_STATUS: &str = "explorer: revert to last commit started in background";
+pub const EXPLORER_FETCH_AND_MERGE_MAIN_OR_MASTER_STARTED_STATUS: &str = "explorer: fetch and merge main/master started in background";
 pub const EXPLORER_AI_COMMIT_WORKER_DISCONNECTED_ERROR: &str = "explorer: background AI commit worker disconnected";
 pub const EXPLORER_AI_REQUEST_HEADERS_LABEL: &str = "headers:";
 pub const EXPLORER_AI_REQUEST_PAYLOAD_LABEL: &str = "payload:";
@@ -61,6 +73,12 @@ pub const EXPLORER_AI_COMMIT_HASH_LABEL: &str = "commit hash=";
 pub const EXPLORER_AI_STAGE_COMMAND_LABEL: &str = "git add --all";
 pub const EXPLORER_AI_DIFF_COMMAND_LABEL: &str = "git diff --cached --no-ext-diff";
 pub const EXPLORER_AI_COMMIT_COMMAND_LABEL: &str = "git commit -m";
+pub const EXPLORER_GIT_UNDO_LAST_COMMIT_COMMAND_LABEL: &str = "git reset --soft HEAD~1";
+pub const EXPLORER_GIT_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_COMMAND_LABEL: &str = "git reset --mixed HEAD~1";
+pub const EXPLORER_GIT_REVERT_TO_LAST_COMMIT_COMMAND_LABEL: &str = "git reset --hard HEAD";
+pub const EXPLORER_GIT_CLEAN_COMMAND_LABEL: &str = "git clean -fd";
+pub const EXPLORER_GIT_FETCH_COMMAND_LABEL: &str = "git fetch";
+pub const EXPLORER_GIT_MERGE_FETCH_HEAD_COMMAND_LABEL: &str = "git merge --no-edit FETCH_HEAD";
 pub const EXPLORER_OLLAMA_CONTENT_TYPE: &str = "application/json";
 pub const EXPLORER_OLLAMA_RESPONSE_KEY: &str = "response";
 pub const EXPLORER_OLLAMA_MESSAGE_KEY: &str = "message";
@@ -81,10 +99,20 @@ pub const EXPLORER_NO_CHANGES_STATUS: &str = "explorer: no changes to commit";
 pub const EXPLORER_AI_COMMIT_CONFIG_ERROR: &str = "explorer: Ollama endpoint or model is not configured";
 pub const EXPLORER_AI_COMMIT_EMPTY_MESSAGE_ERROR: &str = "explorer: Ollama returned an empty commit message";
 pub const EXPLORER_COMMIT_SUCCESS_PREFIX: &str = "explorer: committed ";
+pub const EXPLORER_GIT_NO_COMMITS_ERROR: &str = "explorer: repository has no commits";
+pub const EXPLORER_GIT_UNDO_INITIAL_COMMIT_ERROR: &str = "explorer: cannot undo the initial commit";
+pub const EXPLORER_GIT_NO_REMOTE_ERROR: &str = "explorer: no git remote configured";
+pub const EXPLORER_GIT_MAIN_OR_MASTER_MISSING_ERROR: &str = "explorer: neither remote main nor master branch exists";
 pub const EXPLORER_SPINNER_FRAMES: [char; 4] = ['|', '/', '-', '\\'];
 pub const EXPLORER_GIT_ADD_ALL_ARGS: [&str; 2] = ["add", "--all"];
 pub const EXPLORER_GIT_DIFF_CACHED_ARGS: [&str; 3] = ["diff", "--cached", "--no-ext-diff"];
 pub const EXPLORER_GIT_HEAD_REV_ARGS: [&str; 2] = ["rev-parse", "HEAD"];
+pub const EXPLORER_GIT_FETCH_HEAD_REV_ARGS: [&str; 2] = ["rev-parse", "FETCH_HEAD"];
+pub const EXPLORER_GIT_REMOTE_ARGS: [&str; 1] = ["remote"];
+pub const EXPLORER_GIT_BRANCH_SHOW_CURRENT_ARGS: [&str; 2] = ["branch", "--show-current"];
+pub const EXPLORER_GIT_COMMIT_COUNT_ARGS: [&str; 3] = ["rev-list", "--count", "HEAD"];
+pub const EXPLORER_GIT_MAIN_BRANCH: &str = "main";
+pub const EXPLORER_GIT_MASTER_BRANCH: &str = "master";
 #[derive(Clone, Debug)]
 struct ExplorerItem {
     is_dir: bool,
@@ -103,6 +131,10 @@ enum ExplorerEntryKind {
     AddRoot { root_index: usize },
     RemoveRoot { root_index: usize },
     StageAllAndCommit,
+    UndoLastCommit,
+    UndoLastCommitAndUnstageAll,
+    RevertToLastCommit,
+    FetchAndMergeMainOrMaster,
 }
 #[derive(Clone, Debug)]
 struct ExplorerEntry {
@@ -258,7 +290,7 @@ struct ExplorerAiCommitLogEntry {
 #[derive(Debug)]
 enum ExplorerAiCommitEvent {
     Log(ExplorerAiCommitLogEntry),
-    Finished(Result<Vec<String>, String>),
+    Finished(Result<String, String>),
 }
 
 #[derive(Debug)]
@@ -284,6 +316,7 @@ struct ExplorerSidebar {
     refresh_in_progress: bool,
     ai_commit_logs: VecDeque<ExplorerAiCommitLogEntry>,
     ai_commit_in_progress: bool,
+    background_action_label: String,
     spinner_frame: usize,
     selected: usize,
     scroll: usize,

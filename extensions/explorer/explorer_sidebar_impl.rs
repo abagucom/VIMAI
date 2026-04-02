@@ -19,6 +19,7 @@ impl ExplorerSidebar {
             refresh_in_progress: false,
             ai_commit_logs: VecDeque::new(),
             ai_commit_in_progress: false,
+            background_action_label: EXPLORER_AI_PROCESSING_LABEL.to_string(),
             spinner_frame: 0,
             selected: 0,
             scroll: 0,
@@ -86,25 +87,10 @@ impl ExplorerSidebar {
         if let Some(result) = finished {
             self.ai_commit_in_progress = false;
             self.ai_commit_rx = None;
+            self.background_action_label = EXPLORER_AI_PROCESSING_LABEL.to_string();
             self.schedule_refresh();
             match result {
-                Ok(messages) if messages.is_empty() => {
-                    self.push_ai_commit_log(
-                        ExplorerAiCommitLogKind::Info,
-                        EXPLORER_NO_CHANGES_STATUS,
-                    );
-                    explorer_log(EXPLORER_NO_CHANGES_STATUS);
-                }
-                Ok(messages) if messages.len() == 1 => {
-                    let status = format!("{EXPLORER_COMMIT_SUCCESS_PREFIX}{}", messages[0]);
-                    self.push_ai_commit_log(ExplorerAiCommitLogKind::Info, status.clone());
-                    explorer_log(&status);
-                }
-                Ok(messages) => {
-                    let status = format!(
-                        "{EXPLORER_COMMIT_SUCCESS_PREFIX}{} repositories",
-                        messages.len()
-                    );
+                Ok(status) => {
                     self.push_ai_commit_log(ExplorerAiCommitLogKind::Info, status.clone());
                     explorer_log(&status);
                 }
@@ -118,6 +104,7 @@ impl ExplorerSidebar {
         if disconnected && self.ai_commit_in_progress {
             self.ai_commit_in_progress = false;
             self.ai_commit_rx = None;
+            self.background_action_label = EXPLORER_AI_PROCESSING_LABEL.to_string();
             self.push_ai_commit_log(
                 ExplorerAiCommitLogKind::Error,
                 EXPLORER_AI_COMMIT_WORKER_DISCONNECTED_ERROR,
@@ -188,12 +175,41 @@ impl ExplorerSidebar {
             }
         }
     }
-    fn stage_all_and_commit(&mut self) -> Vec<SidebarCommand> {
+    fn start_background_action<F>(
+        &mut self,
+        started_status: &'static str,
+        processing_label: &'static str,
+        action_name: &'static str,
+        work: F,
+    ) -> Vec<SidebarCommand>
+    where
+        F: FnOnce(&std::sync::mpsc::Sender<ExplorerAiCommitEvent>) -> io::Result<String>
+            + Send
+            + 'static,
+    {
         if self.ai_commit_in_progress {
             return vec![SidebarCommand::SetStatus(
-                EXPLORER_AI_ALREADY_RUNNING_STATUS.to_string(),
+                EXPLORER_BACKGROUND_ACTION_ALREADY_RUNNING_STATUS.to_string(),
             )];
         }
+        explorer_log(&format!("{action_name} started"));
+        self.ai_commit_logs.clear();
+        self.ai_commit_in_progress = true;
+        self.background_action_label = processing_label.to_string();
+        self.spinner_frame = 0;
+        self.push_ai_commit_log(ExplorerAiCommitLogKind::Info, started_status);
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.ai_commit_rx = Some(rx);
+        std::thread::spawn(move || {
+            let result = work(&tx).map_err(|error| error.to_string());
+            let _ = tx.send(ExplorerAiCommitEvent::Finished(result));
+        });
+        vec![
+            SidebarCommand::ClearError,
+            SidebarCommand::SetStatus(started_status.to_string()),
+        ]
+    }
+    fn stage_all_and_commit(&mut self) -> Vec<SidebarCommand> {
         if !explorer_has_pending_git_changes(&self.git_statuses) {
             return vec![
                 SidebarCommand::ClearError,
@@ -213,26 +229,69 @@ impl ExplorerSidebar {
                 EXPLORER_AI_COMMIT_CONFIG_ERROR.to_string(),
             )];
         }
-        explorer_log(&format!("stage_all_and_commit roots={}", repo_roots.len()));
-        self.ai_commit_logs.clear();
-        self.ai_commit_in_progress = true;
-        self.spinner_frame = 0;
-        self.push_ai_commit_log(
-            ExplorerAiCommitLogKind::Info,
-            EXPLORER_AI_COMMIT_STARTED_STATUS,
-        );
-        let (tx, rx) = std::sync::mpsc::channel();
-        self.ai_commit_rx = Some(rx);
         let ai_commit = self.config.ai_commit.clone();
-        std::thread::spawn(move || {
-            let result = commit_all_explorer_repositories(&repo_roots, &ai_commit, Some(&tx))
-                .map_err(|error| error.to_string());
-            let _ = tx.send(ExplorerAiCommitEvent::Finished(result));
-        });
-        vec![
-            SidebarCommand::ClearError,
-            SidebarCommand::SetStatus(EXPLORER_AI_COMMIT_STARTED_STATUS.to_string()),
-        ]
+        self.start_background_action(
+            EXPLORER_AI_COMMIT_STARTED_STATUS,
+            EXPLORER_AI_PROCESSING_LABEL,
+            "stage_all_and_commit",
+            move |tx| commit_all_explorer_repositories(&repo_roots, &ai_commit, Some(tx)),
+        )
+    }
+    fn undo_last_commit(&mut self) -> Vec<SidebarCommand> {
+        let repo_roots = collect_explorer_git_repo_roots(&self.roots, &self.open_files);
+        if repo_roots.is_empty() {
+            return vec![SidebarCommand::SetError(
+                EXPLORER_NO_GIT_REPOSITORY_ERROR.to_string(),
+            )];
+        }
+        self.start_background_action(
+            EXPLORER_UNDO_LAST_COMMIT_STARTED_STATUS,
+            EXPLORER_UNDO_LAST_COMMIT_PROCESSING_LABEL,
+            "undo_last_commit",
+            move |tx| undo_last_commit_for_explorer_repositories(&repo_roots, false, Some(tx)),
+        )
+    }
+    fn undo_last_commit_and_unstage_all(&mut self) -> Vec<SidebarCommand> {
+        let repo_roots = collect_explorer_git_repo_roots(&self.roots, &self.open_files);
+        if repo_roots.is_empty() {
+            return vec![SidebarCommand::SetError(
+                EXPLORER_NO_GIT_REPOSITORY_ERROR.to_string(),
+            )];
+        }
+        self.start_background_action(
+            EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_STARTED_STATUS,
+            EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_PROCESSING_LABEL,
+            "undo_last_commit_and_unstage_all",
+            move |tx| undo_last_commit_for_explorer_repositories(&repo_roots, true, Some(tx)),
+        )
+    }
+    fn revert_to_last_commit(&mut self) -> Vec<SidebarCommand> {
+        let repo_roots = collect_explorer_git_repo_roots(&self.roots, &self.open_files);
+        if repo_roots.is_empty() {
+            return vec![SidebarCommand::SetError(
+                EXPLORER_NO_GIT_REPOSITORY_ERROR.to_string(),
+            )];
+        }
+        self.start_background_action(
+            EXPLORER_REVERT_TO_LAST_COMMIT_STARTED_STATUS,
+            EXPLORER_REVERT_TO_LAST_COMMIT_PROCESSING_LABEL,
+            "revert_to_last_commit",
+            move |tx| revert_explorer_repositories_to_last_commit(&repo_roots, Some(tx)),
+        )
+    }
+    fn fetch_and_merge_main_or_master(&mut self) -> Vec<SidebarCommand> {
+        let repo_roots = collect_explorer_git_repo_roots(&self.roots, &self.open_files);
+        if repo_roots.is_empty() {
+            return vec![SidebarCommand::SetError(
+                EXPLORER_NO_GIT_REPOSITORY_ERROR.to_string(),
+            )];
+        }
+        self.start_background_action(
+            EXPLORER_FETCH_AND_MERGE_MAIN_OR_MASTER_STARTED_STATUS,
+            EXPLORER_FETCH_AND_MERGE_MAIN_OR_MASTER_PROCESSING_LABEL,
+            "fetch_and_merge_main_or_master",
+            move |tx| fetch_and_merge_main_or_master_for_explorer_repositories(&repo_roots, Some(tx)),
+        )
     }
     fn start_create(&mut self, mode: ExplorerCreateMode) -> Vec<SidebarCommand> {
         self.new_prefix_pending = false;
@@ -383,6 +442,10 @@ impl ExplorerSidebar {
                 vec![SidebarCommand::SetWorkspaceRoots(self.roots.clone()), SidebarCommand::ClearStatus]
             }
                             ExplorerEntryKind::StageAllAndCommit => self.stage_all_and_commit(),
+                            ExplorerEntryKind::UndoLastCommit => self.undo_last_commit(),
+                            ExplorerEntryKind::UndoLastCommitAndUnstageAll => self.undo_last_commit_and_unstage_all(),
+                            ExplorerEntryKind::RevertToLastCommit => self.revert_to_last_commit(),
+                            ExplorerEntryKind::FetchAndMergeMainOrMaster => self.fetch_and_merge_main_or_master(),
                             ExplorerEntryKind::Section { .. }
                             | ExplorerEntryKind::Spacer
                             | ExplorerEntryKind::AiCommitStatus
