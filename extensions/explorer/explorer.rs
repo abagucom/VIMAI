@@ -207,9 +207,6 @@ impl ExplorerConfig {
         if self.ai_commit.endpoint.trim().is_empty() {
             self.ai_commit.endpoint = aicoder.endpoint.clone();
         }
-        if self.ai_commit.model.trim().is_empty() {
-            self.ai_commit.model = aicoder.model.clone();
-        }
         if self.ai_commit.timeout_secs == 0 {
             self.ai_commit.timeout_secs = default_explorer_ai_commit_timeout_secs();
         }
