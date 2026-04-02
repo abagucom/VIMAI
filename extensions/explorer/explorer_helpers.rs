@@ -937,21 +937,34 @@ fn undo_last_commit_for_explorer_repositories(
         );
         updated_repositories.push(repo_root.display().to_string());
     }
-    let mode_label = match mode {
-        ExplorerUndoLastCommitMode::Soft => "soft",
-        ExplorerUndoLastCommitMode::Mixed => "mixed",
-        ExplorerUndoLastCommitMode::Hard => "hard",
-    };
     Ok(if updated_repositories.len() == 1 {
-        format!(
-            "explorer: undid last commit ({mode_label}) on {}",
-            updated_repositories[0],
-        )
+        match mode {
+            ExplorerUndoLastCommitMode::Soft => {
+                format!("explorer: undid last commit on {}", updated_repositories[0])
+            }
+            ExplorerUndoLastCommitMode::Mixed => format!(
+                "explorer: undid last commit and unstaged changes on {}",
+                updated_repositories[0],
+            ),
+            ExplorerUndoLastCommitMode::Hard => format!(
+                "explorer: undid last commit and discarded changes on {}",
+                updated_repositories[0],
+            ),
+        }
     } else {
-        format!(
-            "explorer: undid last commit ({mode_label}) on {} repositories",
-            updated_repositories.len(),
-        )
+        match mode {
+            ExplorerUndoLastCommitMode::Soft => {
+                format!("explorer: undid last commit on {} repositories", updated_repositories.len())
+            }
+            ExplorerUndoLastCommitMode::Mixed => format!(
+                "explorer: undid last commit and unstaged changes on {} repositories",
+                updated_repositories.len(),
+            ),
+            ExplorerUndoLastCommitMode::Hard => format!(
+                "explorer: undid last commit and discarded changes on {} repositories",
+                updated_repositories.len(),
+            ),
+        }
     })
 }
 fn revert_explorer_repositories_to_last_commit(
@@ -1438,10 +1451,14 @@ fn build_explorer_confirmation_prompt(
 ) -> Option<String> {
     let confirmation = confirmation?;
     let action_label = match confirmation.action {
-        ExplorerConfirmationAction::UndoLastCommit => "undo last commit (soft)",
-        ExplorerConfirmationAction::UndoLastCommitAndUnstageAll => "undo last commit (mixed)",
-        ExplorerConfirmationAction::UndoLastCommitHard => "undo last commit (hard)",
-        ExplorerConfirmationAction::RevertToLastCommit => "revert to last commit (hard)",
+        ExplorerConfirmationAction::UndoLastCommit => "undo last commit",
+        ExplorerConfirmationAction::UndoLastCommitAndUnstageAll => {
+            "undo last commit and unstage changes"
+        }
+        ExplorerConfirmationAction::UndoLastCommitHard => {
+            "undo last commit and discard changes"
+        }
+        ExplorerConfirmationAction::RevertToLastCommit => "discard uncommitted changes",
     };
     let target = scope_root
         .map(|path| path.display().to_string())
