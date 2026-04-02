@@ -48,10 +48,19 @@ pub const EXPLORER_AI_REQUEST_PREFIX: &str = "request> ";
 pub const EXPLORER_AI_RESPONSE_PREFIX: &str = "response> ";
 pub const EXPLORER_AI_INFO_PREFIX: &str = "info> ";
 pub const EXPLORER_AI_ERROR_PREFIX: &str = "error> ";
-pub const EXPLORER_AI_LOG_LIMIT: usize = 6;
+pub const EXPLORER_AI_LOG_LIMIT: usize = 0;
 pub const EXPLORER_AI_ALREADY_RUNNING_STATUS: &str = "explorer: AI commit is already running";
 pub const EXPLORER_AI_COMMIT_STARTED_STATUS: &str = "explorer: AI commit started in background";
 pub const EXPLORER_AI_COMMIT_WORKER_DISCONNECTED_ERROR: &str = "explorer: background AI commit worker disconnected";
+pub const EXPLORER_AI_REQUEST_HEADERS_LABEL: &str = "headers:";
+pub const EXPLORER_AI_REQUEST_PAYLOAD_LABEL: &str = "payload:";
+pub const EXPLORER_AI_REQUEST_PROMPT_LABEL: &str = "prompt:";
+pub const EXPLORER_AI_RESPONSE_BODY_LABEL: &str = "body:";
+pub const EXPLORER_AI_RESPONSE_MESSAGE_LABEL: &str = "message:";
+pub const EXPLORER_AI_COMMIT_HASH_LABEL: &str = "commit hash=";
+pub const EXPLORER_AI_STAGE_COMMAND_LABEL: &str = "git add --all";
+pub const EXPLORER_AI_DIFF_COMMAND_LABEL: &str = "git diff --cached --no-ext-diff";
+pub const EXPLORER_AI_COMMIT_COMMAND_LABEL: &str = "git commit -m";
 pub const EXPLORER_OLLAMA_CONTENT_TYPE: &str = "application/json";
 pub const EXPLORER_OLLAMA_RESPONSE_KEY: &str = "response";
 pub const EXPLORER_OLLAMA_MESSAGE_KEY: &str = "message";
@@ -73,6 +82,9 @@ pub const EXPLORER_AI_COMMIT_CONFIG_ERROR: &str = "explorer: Ollama endpoint or 
 pub const EXPLORER_AI_COMMIT_EMPTY_MESSAGE_ERROR: &str = "explorer: Ollama returned an empty commit message";
 pub const EXPLORER_COMMIT_SUCCESS_PREFIX: &str = "explorer: committed ";
 pub const EXPLORER_SPINNER_FRAMES: [char; 4] = ['|', '/', '-', '\\'];
+pub const EXPLORER_GIT_ADD_ALL_ARGS: [&str; 2] = ["add", "--all"];
+pub const EXPLORER_GIT_DIFF_CACHED_ARGS: [&str; 3] = ["diff", "--cached", "--no-ext-diff"];
+pub const EXPLORER_GIT_HEAD_REV_ARGS: [&str; 2] = ["rev-parse", "HEAD"];
 #[derive(Clone, Debug)]
 struct ExplorerItem {
     is_dir: bool,

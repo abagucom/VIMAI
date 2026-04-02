@@ -95,6 +95,14 @@
             .find(|span| span.content.as_ref() == marker)
             .expect("expected explorer marker")
     }
+    fn sidebar_log_text(sidebar: &ExplorerSidebar) -> String {
+        sidebar
+            .ai_commit_logs
+            .iter()
+            .map(|log| format!("{}{}", explorer_ai_commit_log_prefix(log.kind), log.message))
+            .collect::<Vec<String>>()
+            .join("\n")
+    }
     fn start_explorer_ollama_test_server(
         response_body: String,
         delay: Duration,
@@ -308,9 +316,12 @@
         wait_for_ai_commit_completion(&mut sidebar);
         handle.join().expect("server thread should finish");
 
-        let texts = sidebar.render_lines(80).iter().map(line_text).collect::<Vec<String>>();
+        let wide_texts = sidebar.render_lines(80).iter().map(line_text).collect::<Vec<String>>();
+        let narrow_texts = sidebar.render_lines(24).iter().map(line_text).collect::<Vec<String>>();
+        let texts = wide_texts.clone();
         assert!(texts.iter().any(|line| line.contains(EXPLORER_AI_REQUEST_PREFIX)));
         assert!(texts.iter().any(|line| line.contains(EXPLORER_AI_RESPONSE_PREFIX)));
+        assert!(narrow_texts.len() > wide_texts.len());
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -466,6 +477,15 @@
         assert!(run_git_output(&dir, &["status", "--porcelain"]).trim().is_empty());
         let texts = sidebar.render_lines(80).iter().map(line_text).collect::<Vec<String>>();
         assert!(texts.iter().any(|line| line.contains("feat: summarize explorer changes")));
+
+        let log_text = sidebar_log_text(&sidebar);
+        assert!(log_text.contains("POST http://127.0.0.1:"));
+        assert!(log_text.contains(EXPLORER_AI_REQUEST_HEADERS_LABEL));
+        assert!(log_text.contains(EXPLORER_AI_REQUEST_PROMPT_LABEL));
+        assert!(log_text.contains(&format!("Repository: {}", dir.display())));
+        assert!(log_text.contains(EXPLORER_AI_RESPONSE_BODY_LABEL));
+        assert!(log_text.contains(EXPLORER_AI_RESPONSE_MESSAGE_LABEL));
+        assert!(log_text.contains(EXPLORER_AI_COMMIT_HASH_LABEL));
 
         let _ = fs::remove_dir_all(&dir);
     }

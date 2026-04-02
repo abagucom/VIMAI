@@ -189,6 +189,12 @@ fn build_explorer_entries_with_commit_ui(
     )
 }
 
+#[derive(Clone)]
+struct ExplorerVisualLine {
+    line: Line<'static>,
+    entry_index: usize,
+}
+
 fn build_explorer_subtree_entries(
     root: &Path,
     depth: usize,
@@ -245,65 +251,279 @@ fn build_explorer_render_lines_from_entries(
     _ai_commit_in_progress: bool,
     spinner_frame: usize,
     _ai_commit_logs: &VecDeque<ExplorerAiCommitLogEntry>,
+    inner_width: u16,
 ) -> Vec<Line<'static>> {
-    let mut lines = Vec::new();
-    for (index, entry) in entries.iter().take(max_items).enumerate() {
-        if matches!(entry.kind, ExplorerEntryKind::Spacer) {
-            lines.push(Line::from(""));
-            continue;
-        }
-        let marker = if !entries.is_empty() && index == selected { "> " } else { "  " };
-        let mut spans = vec![Span::raw(marker.to_string())];
-        match &entry.kind {
-            ExplorerEntryKind::Section { label } => {
-                spans.push(Span::raw(label.clone()));
-            }
-            ExplorerEntryKind::AiCommitStatus => {
-                let frame = EXPLORER_SPINNER_FRAMES[spinner_frame % EXPLORER_SPINNER_FRAMES.len()];
-                spans.push(Span::styled(
-                    format!("{frame} {EXPLORER_AI_PROCESSING_LABEL}"),
-                    Style::default().fg(Color::Yellow),
-                ));
-            }
-            ExplorerEntryKind::AiCommitLog { log } => {
-                spans.push(Span::raw("  ".to_string()));
-                spans.push(render_explorer_ai_commit_log_span(log));
-            }
-            ExplorerEntryKind::OpenEditor { path, name } => {
-                append_explorer_git_status_spans(&mut spans, git_statuses.get(path), "  ");
-                spans.push(Span::raw(name.clone()));
-            }
-            ExplorerEntryKind::Directory { item, depth, .. } => {
-                let indent = "  ".repeat(*depth);
-                let expand_marker = if expanded.contains(&item.path) { "▼ " } else { "▶ " };
-                spans.push(Span::raw(indent));
-                spans.push(Span::raw(expand_marker.to_string()));
-                append_explorer_git_status_spans(&mut spans, git_statuses.get(&item.path), "");
-                spans.push(Span::raw(format!("{}/", item.name)));
-            }
-            ExplorerEntryKind::File { item, depth, .. } => {
-                let indent = "  ".repeat(*depth);
-                spans.push(Span::raw(indent));
-                append_explorer_git_status_spans(&mut spans, git_statuses.get(&item.path), "  ");
-                spans.push(Span::raw(item.name.clone()));
-            }
-            ExplorerEntryKind::AddRoot { .. } => {
-                spans.push(Span::raw("  + (Add Tree)".to_string()));
-            }
-            ExplorerEntryKind::RemoveRoot { .. } => {
-                spans.push(Span::raw("  - (Remove Tree)".to_string()));
-            }
-            ExplorerEntryKind::StageAllAndCommit => {
-                spans.push(Span::raw(format!("  {EXPLORER_STAGE_ALL_AND_COMMIT_LABEL}")));
-            }
-            ExplorerEntryKind::Spacer => {}
-        }
-        lines.push(Line::from(spans));
-    }
+    let mut lines = build_explorer_visual_lines_from_entries(
+        entries,
+        max_items,
+        selected,
+        expanded,
+        git_statuses,
+        spinner_frame,
+        inner_width,
+    )
+    .into_iter()
+    .map(|visual_line| visual_line.line)
+    .collect::<Vec<Line<'static>>>();
     if entries.len() > max_items {
         lines.push(Line::from(format!("... {} more", entries.len() - max_items)));
     }
     lines
+}
+
+fn build_explorer_visual_lines_from_entries(
+    entries: &[ExplorerEntry],
+    max_items: usize,
+    selected: usize,
+    expanded: &BTreeSet<PathBuf>,
+    git_statuses: &HashMap<PathBuf, ExplorerGitStatus>,
+    spinner_frame: usize,
+    inner_width: u16,
+) -> Vec<ExplorerVisualLine> {
+    let mut visual_lines = Vec::new();
+    for (index, entry) in entries.iter().take(max_items).enumerate() {
+        if matches!(entry.kind, ExplorerEntryKind::Spacer) {
+            visual_lines.push(ExplorerVisualLine {
+                line: Line::from(""),
+                entry_index: index,
+            });
+            continue;
+        }
+
+        let selected_marker = if !entries.is_empty() && index == selected { "> " } else { "  " };
+        match &entry.kind {
+            ExplorerEntryKind::Section { label } => {
+                visual_lines.push(ExplorerVisualLine {
+                    line: Line::from(vec![Span::raw(selected_marker.to_string()), Span::raw(label.clone())]),
+                    entry_index: index,
+                });
+            }
+            ExplorerEntryKind::AiCommitStatus => {
+                let frame = EXPLORER_SPINNER_FRAMES[spinner_frame % EXPLORER_SPINNER_FRAMES.len()];
+                visual_lines.extend(build_explorer_wrapped_visual_lines(
+                    index,
+                    format!("{frame} {EXPLORER_AI_PROCESSING_LABEL}"),
+                    Style::default().fg(Color::Yellow),
+                    selected_marker,
+                    "  ",
+                    inner_width,
+                ));
+            }
+            ExplorerEntryKind::AiCommitLog { log } => {
+                let (prefix, color) = match log.kind {
+                    ExplorerAiCommitLogKind::Request => (EXPLORER_AI_REQUEST_PREFIX, Color::Cyan),
+                    ExplorerAiCommitLogKind::Response => (EXPLORER_AI_RESPONSE_PREFIX, Color::Green),
+                    ExplorerAiCommitLogKind::Info => (EXPLORER_AI_INFO_PREFIX, Color::Gray),
+                    ExplorerAiCommitLogKind::Error => (EXPLORER_AI_ERROR_PREFIX, Color::Red),
+                };
+                let first_prefix = format!("{selected_marker}  {prefix}");
+                let continuation_prefix = format!("    {}", " ".repeat(prefix.chars().count()));
+                visual_lines.extend(build_explorer_wrapped_visual_lines(
+                    index,
+                    log.message.clone(),
+                    Style::default().fg(color),
+                    &first_prefix,
+                    &continuation_prefix,
+                    inner_width,
+                ));
+            }
+            ExplorerEntryKind::OpenEditor { path, name } => {
+                let mut spans = vec![Span::raw(selected_marker.to_string())];
+                append_explorer_git_status_spans(&mut spans, git_statuses.get(path), "  ");
+                spans.push(Span::raw(name.clone()));
+                visual_lines.push(ExplorerVisualLine {
+                    line: Line::from(spans),
+                    entry_index: index,
+                });
+            }
+            ExplorerEntryKind::Directory { item, depth, .. } => {
+                let indent = "  ".repeat(*depth);
+                let expand_marker = if expanded.contains(&item.path) { "▼ " } else { "▶ " };
+                let mut spans = vec![Span::raw(selected_marker.to_string()), Span::raw(indent), Span::raw(expand_marker.to_string())];
+                append_explorer_git_status_spans(&mut spans, git_statuses.get(&item.path), "");
+                spans.push(Span::raw(format!("{}/", item.name)));
+                visual_lines.push(ExplorerVisualLine {
+                    line: Line::from(spans),
+                    entry_index: index,
+                });
+            }
+            ExplorerEntryKind::File { item, depth, .. } => {
+                let indent = "  ".repeat(*depth);
+                let mut spans = vec![Span::raw(selected_marker.to_string()), Span::raw(indent)];
+                append_explorer_git_status_spans(&mut spans, git_statuses.get(&item.path), "  ");
+                spans.push(Span::raw(item.name.clone()));
+                visual_lines.push(ExplorerVisualLine {
+                    line: Line::from(spans),
+                    entry_index: index,
+                });
+            }
+            ExplorerEntryKind::AddRoot { .. } => {
+                visual_lines.push(ExplorerVisualLine {
+                    line: Line::from(vec![
+                        Span::raw(selected_marker.to_string()),
+                        Span::raw("  + (Add Tree)".to_string()),
+                    ]),
+                    entry_index: index,
+                });
+            }
+            ExplorerEntryKind::RemoveRoot { .. } => {
+                visual_lines.push(ExplorerVisualLine {
+                    line: Line::from(vec![
+                        Span::raw(selected_marker.to_string()),
+                        Span::raw("  - (Remove Tree)".to_string()),
+                    ]),
+                    entry_index: index,
+                });
+            }
+            ExplorerEntryKind::StageAllAndCommit => {
+                visual_lines.push(ExplorerVisualLine {
+                    line: Line::from(vec![
+                        Span::raw(selected_marker.to_string()),
+                        Span::raw(format!("  {EXPLORER_STAGE_ALL_AND_COMMIT_LABEL}")),
+                    ]),
+                    entry_index: index,
+                });
+            }
+            ExplorerEntryKind::Spacer => {}
+        }
+    }
+    visual_lines
+}
+
+fn build_explorer_wrapped_visual_lines(
+    entry_index: usize,
+    text: String,
+    style: Style,
+    first_prefix: &str,
+    continuation_prefix: &str,
+    inner_width: u16,
+) -> Vec<ExplorerVisualLine> {
+    let width = inner_width.max(1) as usize;
+    let first_available = width.saturating_sub(first_prefix.chars().count()).max(1);
+    let continuation_available = width
+        .saturating_sub(continuation_prefix.chars().count())
+        .max(1);
+    let mut wrapped_lines = Vec::new();
+    let mut message_lines = text.lines().map(ToString::to_string).collect::<Vec<String>>();
+    if message_lines.is_empty() {
+        message_lines.push(String::new());
+    }
+
+    for message_line in message_lines {
+        let chunks = wrap_explorer_text_to_lines(&message_line, first_available, continuation_available);
+        for (chunk_index, chunk) in chunks.into_iter().enumerate() {
+            let prefix = if chunk_index == 0 {
+                first_prefix.to_string()
+            } else {
+                continuation_prefix.to_string()
+            };
+            wrapped_lines.push(ExplorerVisualLine {
+                line: Line::from(vec![Span::styled(format!("{prefix}{chunk}"), style)]),
+                entry_index,
+            });
+        }
+    }
+
+    wrapped_lines
+}
+
+fn wrap_explorer_text_to_lines(
+    text: &str,
+    first_width: usize,
+    continuation_width: usize,
+) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut remaining = text.to_string();
+    let mut width = first_width.max(1);
+
+    while !remaining.is_empty() {
+        let wrapped = wrap_explorer_line_once(&remaining, width);
+        lines.push(wrapped.0.clone());
+        remaining = wrapped.1;
+        width = continuation_width.max(1);
+    }
+
+    if lines.is_empty() {
+        lines.push(String::new());
+    }
+
+    lines
+}
+
+fn wrap_explorer_line_once(text: &str, width: usize) -> (String, String) {
+    if width == 0 || text.chars().count() <= width {
+        return (text.to_string(), String::new());
+    }
+
+    let mut split_byte = 0;
+    let mut char_count = 0;
+    let mut last_whitespace_byte = None;
+    for (byte_index, character) in text.char_indices() {
+        if character.is_whitespace() {
+            last_whitespace_byte = Some(byte_index + character.len_utf8());
+        }
+        char_count += 1;
+        if char_count == width {
+            split_byte = last_whitespace_byte.unwrap_or(byte_index + character.len_utf8());
+            break;
+        }
+    }
+
+    if split_byte == 0 {
+        split_byte = text
+            .char_indices()
+            .nth(width)
+            .map(|(index, _)| index)
+            .unwrap_or(text.len());
+    }
+
+    let head = text[..split_byte].to_string();
+    let tail = text[split_byte..].trim_start().to_string();
+    (head, tail)
+}
+
+fn explorer_visual_start_line_for_selection(
+    entries: &[ExplorerEntry],
+    selected: usize,
+    expanded: &BTreeSet<PathBuf>,
+    git_statuses: &HashMap<PathBuf, ExplorerGitStatus>,
+    spinner_frame: usize,
+    inner_width: u16,
+) -> usize {
+    build_explorer_visual_lines_from_entries(
+        entries,
+        MAX_EXPLORER_ITEMS,
+        selected,
+        expanded,
+        git_statuses,
+        spinner_frame,
+        inner_width,
+    )
+    .iter()
+    .position(|line| line.entry_index == selected)
+    .unwrap_or(selected)
+}
+
+fn explorer_selection_at_visual_position(
+    entries: &[ExplorerEntry],
+    selected: usize,
+    expanded: &BTreeSet<PathBuf>,
+    git_statuses: &HashMap<PathBuf, ExplorerGitStatus>,
+    spinner_frame: usize,
+    inner_width: u16,
+    visual_line_index: usize,
+) -> Option<usize> {
+    build_explorer_visual_lines_from_entries(
+        entries,
+        MAX_EXPLORER_ITEMS,
+        selected,
+        expanded,
+        git_statuses,
+        spinner_frame,
+        inner_width,
+    )
+    .get(visual_line_index)
+    .map(|line| line.entry_index)
 }
 
 #[cfg(test)]
@@ -365,18 +585,6 @@ fn build_explorer_lines(
         lines.push(format!("... {} more", entries.len() - max_items));
     }
     lines
-}
-fn render_explorer_ai_commit_log_span(log: &ExplorerAiCommitLogEntry) -> Span<'static> {
-    let (prefix, color) = match log.kind {
-        ExplorerAiCommitLogKind::Request => (EXPLORER_AI_REQUEST_PREFIX, Color::Cyan),
-        ExplorerAiCommitLogKind::Response => (EXPLORER_AI_RESPONSE_PREFIX, Color::Green),
-        ExplorerAiCommitLogKind::Info => (EXPLORER_AI_INFO_PREFIX, Color::Gray),
-        ExplorerAiCommitLogKind::Error => (EXPLORER_AI_ERROR_PREFIX, Color::Red),
-    };
-    Span::styled(
-        format!("{prefix}{}", log.message),
-        Style::default().fg(color),
-    )
 }
 fn explorer_ai_commit_log_prefix(kind: ExplorerAiCommitLogKind) -> &'static str {
     match kind {
@@ -559,8 +767,18 @@ fn commit_all_explorer_repositories(
 ) -> io::Result<Vec<String>> {
     let mut messages = Vec::new();
     for repo_root in repo_roots {
-        run_explorer_git_command_result(repo_root, &["add", "--all"])?;
-        let diff = run_explorer_git_command_result(repo_root, &["diff", "--cached", "--no-ext-diff"])?;
+        log_explorer_ai_commit(
+            tx,
+            ExplorerAiCommitLogKind::Info,
+            format!("repo={} {}", repo_root.display(), EXPLORER_AI_STAGE_COMMAND_LABEL),
+        );
+        run_explorer_git_command_result(repo_root, &EXPLORER_GIT_ADD_ALL_ARGS)?;
+        log_explorer_ai_commit(
+            tx,
+            ExplorerAiCommitLogKind::Info,
+            format!("repo={} {}", repo_root.display(), EXPLORER_AI_DIFF_COMMAND_LABEL),
+        );
+        let diff = run_explorer_git_command_result(repo_root, &EXPLORER_GIT_DIFF_CACHED_ARGS)?;
         if diff.trim().is_empty() {
             log_explorer_ai_commit(
                 tx,
@@ -570,11 +788,22 @@ fn commit_all_explorer_repositories(
             continue;
         }
         let message = generate_explorer_commit_message(ai_commit, repo_root, &diff, tx)?;
-        commit_explorer_repository(repo_root, &message)?;
         log_explorer_ai_commit(
             tx,
             ExplorerAiCommitLogKind::Info,
-            format!("committed {}", repo_root.display()),
+            format!("repo={} {} {}", repo_root.display(), EXPLORER_AI_COMMIT_COMMAND_LABEL, message),
+        );
+        let commit_hash = commit_explorer_repository(repo_root, &message)?;
+        log_explorer_ai_commit(
+            tx,
+            ExplorerAiCommitLogKind::Info,
+            format!(
+                "committed {} {}{} message={}",
+                repo_root.display(),
+                EXPLORER_AI_COMMIT_HASH_LABEL,
+                commit_hash,
+                message,
+            ),
         );
         messages.push(message);
     }
@@ -595,41 +824,110 @@ fn generate_explorer_commit_message(
         repo_root.display(),
         diff
     );
-    log_explorer_ai_commit(
-        tx,
-        ExplorerAiCommitLogKind::Request,
-        format!(
-            "POST {} model={} repo={} diff={} chars",
-            endpoint,
-            ai_commit.model,
-            repo_root.display(),
-            diff.len()
-        ),
-    );
-    let payload = serde_json::json!({
+    let payload_json = serde_json::json!({
         EXPLORER_OLLAMA_MODEL_KEY: ai_commit.model,
         EXPLORER_OLLAMA_PROMPT_KEY: prompt,
         EXPLORER_OLLAMA_THINK_KEY: ai_commit.use_thinking_model,
         EXPLORER_OLLAMA_STREAM_KEY: false,
-    })
-    .to_string();
+    });
+    let payload = payload_json.to_string();
+    log_explorer_ai_commit(
+        tx,
+        ExplorerAiCommitLogKind::Request,
+        format!("POST {}", endpoint),
+    );
+    log_explorer_ai_commit(
+        tx,
+        ExplorerAiCommitLogKind::Request,
+        EXPLORER_AI_REQUEST_HEADERS_LABEL.to_string(),
+    );
+    log_explorer_ai_commit(
+        tx,
+        ExplorerAiCommitLogKind::Request,
+        format!("Content-Type: {}", EXPLORER_OLLAMA_CONTENT_TYPE),
+    );
+    log_explorer_ai_commit(
+        tx,
+        ExplorerAiCommitLogKind::Request,
+        format!(
+            "model={} think={} stream=false timeout_secs={} repo={} diff_chars={}",
+            ai_commit.model,
+            ai_commit.use_thinking_model,
+            ai_commit.timeout_secs,
+            repo_root.display(),
+            diff.len(),
+        ),
+    );
+    log_explorer_ai_commit(
+        tx,
+        ExplorerAiCommitLogKind::Request,
+        EXPLORER_AI_REQUEST_PAYLOAD_LABEL.to_string(),
+    );
+    log_explorer_ai_commit_multiline(
+        tx,
+        ExplorerAiCommitLogKind::Request,
+        &format!("{EXPLORER_OLLAMA_MODEL_KEY}: {}", ai_commit.model),
+    );
+    log_explorer_ai_commit_multiline(
+        tx,
+        ExplorerAiCommitLogKind::Request,
+        &format!("{EXPLORER_OLLAMA_THINK_KEY}: {}", ai_commit.use_thinking_model),
+    );
+    log_explorer_ai_commit_multiline(
+        tx,
+        ExplorerAiCommitLogKind::Request,
+        &format!("{EXPLORER_OLLAMA_STREAM_KEY}: false"),
+    );
+    log_explorer_ai_commit(
+        tx,
+        ExplorerAiCommitLogKind::Request,
+        EXPLORER_AI_REQUEST_PROMPT_LABEL.to_string(),
+    );
+    log_explorer_ai_commit_multiline(tx, ExplorerAiCommitLogKind::Request, &prompt);
     let response = ureq::post(&endpoint)
         .set("Content-Type", EXPLORER_OLLAMA_CONTENT_TYPE)
         .timeout(Duration::from_secs(ai_commit.timeout_secs))
         .send_string(&payload)
         .map_err(|error| io::Error::other(error.to_string()))?;
+    let response_status = response.status();
+    let response_status_text = response.status_text().to_string();
     let response_text = response
         .into_string()
         .map_err(|error| io::Error::other(error.to_string()))?;
+    log_explorer_ai_commit(
+        tx,
+        ExplorerAiCommitLogKind::Response,
+        format!("HTTP {} {}", response_status, response_status_text),
+    );
+    log_explorer_ai_commit(
+        tx,
+        ExplorerAiCommitLogKind::Response,
+        EXPLORER_AI_RESPONSE_BODY_LABEL.to_string(),
+    );
+    log_explorer_ai_commit_multiline(tx, ExplorerAiCommitLogKind::Response, &response_text);
     let json: Value = serde_json::from_str(&response_text)
         .map_err(|error| io::Error::other(error.to_string()))?;
     let message = normalize_explorer_commit_message(&extract_explorer_ai_response(&json)?)?;
     log_explorer_ai_commit(
         tx,
         ExplorerAiCommitLogKind::Response,
-        message.clone(),
+        format!("{EXPLORER_AI_RESPONSE_MESSAGE_LABEL} {message}"),
     );
     Ok(message)
+}
+fn log_explorer_ai_commit_multiline(
+    tx: Option<&std::sync::mpsc::Sender<ExplorerAiCommitEvent>>,
+    kind: ExplorerAiCommitLogKind,
+    message: &str,
+) {
+    let mut saw_line = false;
+    for line in message.lines() {
+        saw_line = true;
+        log_explorer_ai_commit(tx, kind, line.to_string());
+    }
+    if !saw_line {
+        log_explorer_ai_commit(tx, kind, String::new());
+    }
 }
 fn log_explorer_ai_commit(
     tx: Option<&std::sync::mpsc::Sender<ExplorerAiCommitEvent>>,
@@ -691,14 +989,15 @@ fn normalize_explorer_commit_message(content: &str) -> io::Result<String> {
     }
     Ok(message)
 }
-fn commit_explorer_repository(repo_root: &Path, message: &str) -> io::Result<()> {
+fn commit_explorer_repository(repo_root: &Path, message: &str) -> io::Result<String> {
     let output = Command::new(EXPLORER_GIT_BINARY)
         .current_dir(repo_root)
         .args(["commit", "-m", message])
         .output()
         .map_err(|error| io::Error::other(error.to_string()))?;
     if output.status.success() {
-        return Ok(());
+        return run_explorer_git_command_result(repo_root, &EXPLORER_GIT_HEAD_REV_ARGS)
+            .map(|hash| hash.trim().to_string());
     }
     let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
     let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
@@ -726,6 +1025,9 @@ fn explorer_selection_at_position(
         expanded,
         false,
         &VecDeque::new(),
+        0,
+        &HashMap::new(),
+        0,
         scroll,
         column,
         row,
@@ -740,6 +1042,9 @@ fn explorer_selection_at_position_with_commit_ui(
     expanded: &BTreeSet<PathBuf>,
     ai_commit_in_progress: bool,
     ai_commit_logs: &VecDeque<ExplorerAiCommitLogEntry>,
+    selected: usize,
+    git_statuses: &HashMap<PathBuf, ExplorerGitStatus>,
+    spinner_frame: usize,
     scroll: usize,
     column: u16,
     row: u16,
@@ -762,7 +1067,15 @@ fn explorer_selection_at_position_with_commit_ui(
     if entries.is_empty() {
         return None;
     }
-    (line_index < entries.len().min(max_items)).then_some(line_index)
+    explorer_selection_at_visual_position(
+        &entries,
+        selected,
+        expanded,
+        git_statuses,
+        spinner_frame,
+        inner.width,
+        line_index,
+    )
 }
 fn build_explorer_create_prompt(
     prefix_pending: bool,

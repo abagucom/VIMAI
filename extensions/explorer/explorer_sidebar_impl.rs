@@ -53,8 +53,10 @@ impl ExplorerSidebar {
             kind,
             message: message.into(),
         });
-        while self.ai_commit_logs.len() > EXPLORER_AI_LOG_LIMIT {
-            self.ai_commit_logs.pop_front();
+        if EXPLORER_AI_LOG_LIMIT > 0 {
+            while self.ai_commit_logs.len() > EXPLORER_AI_LOG_LIMIT {
+                self.ai_commit_logs.pop_front();
+            }
         }
     }
     fn drain_ai_commit_events(&mut self) {

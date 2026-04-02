@@ -8,7 +8,7 @@ impl SidebarExtension for ExplorerSidebar {
     fn command_label(&self) -> String {
         "explorer".to_string()
     }
-    fn render_lines(&self, _inner_width: u16) -> Vec<Line<'static>> {
+    fn render_lines(&self, inner_width: u16) -> Vec<Line<'static>> {
         let mut lines = build_explorer_render_lines_from_entries(
             &self.build_entries(),
             MAX_EXPLORER_ITEMS,
@@ -18,6 +18,7 @@ impl SidebarExtension for ExplorerSidebar {
             self.ai_commit_in_progress,
             self.spinner_frame,
             &self.ai_commit_logs,
+            inner_width,
         )
         .into_iter()
         .collect::<Vec<Line<'static>>>();
@@ -40,7 +41,14 @@ impl SidebarExtension for ExplorerSidebar {
             self.spinner_frame = self.spinner_frame.wrapping_add(1);
         }
         let inner_height = inner.height as usize;
-        let mut target_line = self.selected + 1;
+        let mut target_line = explorer_visual_start_line_for_selection(
+            &self.build_entries(),
+            self.selected,
+            &self.expanded,
+            &self.git_statuses,
+            self.spinner_frame,
+            inner.width,
+        );
         if build_explorer_create_prompt(
             self.new_prefix_pending,
             self.create_mode,
@@ -48,7 +56,7 @@ impl SidebarExtension for ExplorerSidebar {
         )
         .is_some()
         {
-            target_line += 1;
+            target_line = target_line.saturating_add(1);
         }
         let scrolloff = 2;
         if target_line < self.scroll + scrolloff {
@@ -163,6 +171,9 @@ impl SidebarExtension for ExplorerSidebar {
             &self.expanded,
             self.ai_commit_in_progress,
             &self.ai_commit_logs,
+            self.selected,
+            &self.git_statuses,
+            self.spinner_frame,
             self.scroll,
             column,
             row,
