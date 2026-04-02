@@ -3,8 +3,11 @@ pub(crate) struct SidebarWorkerStatsSnapshot {
     pub label: String,
     pub thread_name: String,
     pub busy: bool,
+    pub queue_depth: usize,
+    pub peak_queue_depth: usize,
     pub requests_handled: u64,
     pub total_busy_time_ms: u128,
+    pub max_request_time_ms: u128,
     pub last_request: String,
     pub last_request_time_ms: u128,
 }
@@ -125,6 +128,7 @@ struct SidebarViewHandle {
     id: String,
     label: String,
     tx: Sender<SidebarWorkerMessage>,
+    stats: std::sync::Arc<std::sync::RwLock<SidebarWorkerStatsSnapshot>>,
     worker: Option<thread::JoinHandle<()>>,
 }
 
@@ -145,14 +149,16 @@ impl SidebarViewHandle {
 
         let (tx, rx) = mpsc::channel();
         let worker_id = id.clone();
+        let worker_stats = stats.clone();
         let worker = thread::Builder::new()
             .name(thread_name)
-            .spawn(move || run_sidebar_worker(worker_id, extension, rx, stats))
+            .spawn(move || run_sidebar_worker(worker_id, extension, rx, worker_stats))
             .expect("sidebar worker thread should start");
         Self {
             id,
             label,
             tx,
+            stats,
             worker: Some(worker),
         }
     }
@@ -162,7 +168,11 @@ impl SidebarViewHandle {
         build_message: impl FnOnce(Sender<T>) -> SidebarWorkerMessage,
     ) -> Option<T> {
         let (reply_tx, reply_rx) = mpsc::channel();
-        self.tx.send(build_message(reply_tx)).ok()?;
+        increment_worker_queue_depth(&self.stats);
+        if self.tx.send(build_message(reply_tx)).is_err() {
+            decrement_worker_queue_depth(&self.stats);
+            return None;
+        }
         reply_rx.recv().ok()
     }
 
@@ -280,7 +290,25 @@ fn set_worker_busy(
             snapshot.requests_handled = snapshot.requests_handled.saturating_add(1);
             snapshot.total_busy_time_ms = snapshot.total_busy_time_ms.saturating_add(elapsed_ms);
             snapshot.last_request_time_ms = elapsed_ms;
+            snapshot.max_request_time_ms = snapshot.max_request_time_ms.max(elapsed_ms);
         }
+    }
+}
+
+fn increment_worker_queue_depth(
+    stats: &std::sync::Arc<std::sync::RwLock<SidebarWorkerStatsSnapshot>>,
+) {
+    if let Ok(mut snapshot) = stats.write() {
+        snapshot.queue_depth = snapshot.queue_depth.saturating_add(1);
+        snapshot.peak_queue_depth = snapshot.peak_queue_depth.max(snapshot.queue_depth);
+    }
+}
+
+fn decrement_worker_queue_depth(
+    stats: &std::sync::Arc<std::sync::RwLock<SidebarWorkerStatsSnapshot>>,
+) {
+    if let Ok(mut snapshot) = stats.write() {
+        snapshot.queue_depth = snapshot.queue_depth.saturating_sub(1);
     }
 }
 
@@ -366,6 +394,7 @@ fn run_sidebar_worker(
             false,
             Some(started_at.elapsed().as_millis()),
         );
+        decrement_worker_queue_depth(&stats);
     }
     extension_log(&id, "worker thread stopped");
 }

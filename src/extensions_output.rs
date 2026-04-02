@@ -106,11 +106,20 @@ impl OutputSidebar {
 
     fn runtime_lines_for(&self, id: &str) -> Vec<String> {
         if let Some(stats) = crate::extensions::sidebar_worker_stats(id) {
+            let average_request_time_ms = if stats.requests_handled == 0 {
+                0
+            } else {
+                stats.total_busy_time_ms / u128::from(stats.requests_handled)
+            };
             return vec![
                 format!("Runtime: built-in thread ({})", stats.thread_name),
+                format!("Worker: {}", stats.label),
                 format!("State: {}", if stats.busy { "busy" } else { "idle" }),
+                format!("Queue depth: {} (peak {})", stats.queue_depth, stats.peak_queue_depth),
                 format!("Requests handled: {}", stats.requests_handled),
                 format!("Last op: {} ({} ms)", stats.last_request, stats.last_request_time_ms),
+                format!("Avg op: {} ms", average_request_time_ms),
+                format!("Max op: {} ms", stats.max_request_time_ms),
                 format!("Busy total: {} ms", stats.total_busy_time_ms),
             ];
         }

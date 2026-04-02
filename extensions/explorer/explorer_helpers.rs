@@ -35,6 +35,7 @@ fn build_explorer_items(root: &Path, max_items: usize, _config: &ExplorerConfig)
     items
 }
 
+#[cfg(test)]
 fn build_explorer_entries(
     roots: &[PathBuf],
     open_files: &[PathBuf],
@@ -234,38 +235,6 @@ fn build_explorer_subtree_entries(
         .flatten()
         .collect()
 }
-fn build_explorer_render_lines(
-    roots: &[PathBuf],
-    open_files: &[PathBuf],
-    max_items: usize,
-    selected: usize,
-    expanded: &BTreeSet<PathBuf>,
-    git_statuses: &HashMap<PathBuf, ExplorerGitStatus>,
-    ai_commit_in_progress: bool,
-    spinner_frame: usize,
-    ai_commit_logs: &VecDeque<ExplorerAiCommitLogEntry>,
-    config: &ExplorerConfig,
-) -> Vec<Line<'static>> {
-    let entries = build_explorer_entries_with_commit_ui(
-        roots,
-        open_files,
-        max_items,
-        expanded,
-        ai_commit_in_progress,
-        ai_commit_logs,
-        config,
-    );
-    build_explorer_render_lines_from_entries(
-        &entries,
-        max_items,
-        selected,
-        expanded,
-        git_statuses,
-        ai_commit_in_progress,
-        spinner_frame,
-        ai_commit_logs,
-    )
-}
 
 fn build_explorer_render_lines_from_entries(
     entries: &[ExplorerEntry],
@@ -336,6 +305,8 @@ fn build_explorer_render_lines_from_entries(
     }
     lines
 }
+
+#[cfg(test)]
 fn build_explorer_lines(
     roots: &[PathBuf],
     open_files: &[PathBuf],
@@ -733,6 +704,8 @@ fn commit_explorer_repository(repo_root: &Path, message: &str) -> io::Result<()>
     let message = if stderr.is_empty() { stdout } else { stderr };
     Err(io::Error::other(message))
 }
+
+#[cfg(test)]
 fn explorer_selection_at_position(
     inner: Rect,
     roots: &[PathBuf],

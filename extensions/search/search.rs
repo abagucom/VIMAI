@@ -119,7 +119,6 @@ pub struct SearchSidebar {
 	cwd: PathBuf,
 	pub(crate) state: SearchState,
 	focus: usize,
-	config: SearchConfig,
 	job_tx: Sender<SearchBackgroundEvent>,
 	job_rx: Receiver<SearchBackgroundEvent>,
 	next_request_id: u64,
@@ -232,13 +231,12 @@ impl SearchSidebar {
 		))]
 	}
 
-	pub fn new(cwd: &Path, persisted: Option<&Value>, config: SearchConfig) -> Self {
+	pub fn new(cwd: &Path, persisted: Option<&Value>, _config: SearchConfig) -> Self {
 		let (job_tx, job_rx) = mpsc::channel();
 		let mut sidebar = Self {
 			cwd: cwd.to_path_buf(),
 			state: SearchState::default(),
 			focus: 3,
-			config,
 			job_tx,
 			job_rx,
 			next_request_id: 1,

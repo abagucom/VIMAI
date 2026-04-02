@@ -308,7 +308,8 @@ impl SidebarExtension for SearchSidebar {
         self.state.case_sensitive = persisted.case_sensitive;
         self.state.preserve_case = persisted.preserve_case;
         if !self.state.query.trim().is_empty() {
-            self.pending_commands.extend(self.schedule_refresh());
+            let refresh_commands = self.schedule_refresh();
+            self.pending_commands.extend(refresh_commands);
         }
     }
 

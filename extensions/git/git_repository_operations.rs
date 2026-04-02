@@ -49,7 +49,7 @@ macro_rules! git_repository_operations {
             repo_root,
             pipeline.to_vec(),
             envs,
-            GIT_COMMIT_SUCCESS_MESSAGE,
+            GIT_COMMIT_SUCCESS_MESSAGE.to_string(),
             true,
         )
     }
@@ -73,7 +73,7 @@ macro_rules! git_repository_operations {
             repo_path,
             self.config.commands.branch_create.clone(),
             envs,
-            GIT_BRANCH_CREATE_SUCCESS_MESSAGE,
+            GIT_BRANCH_CREATE_SUCCESS_MESSAGE.to_string(),
             true,
         )
     }
@@ -95,7 +95,7 @@ macro_rules! git_repository_operations {
             repo_path,
             self.config.commands.checkout.clone(),
             envs,
-            GIT_CHECKOUT_SUCCESS_MESSAGE,
+            GIT_CHECKOUT_SUCCESS_MESSAGE.to_string(),
             true,
         )
     }
@@ -154,10 +154,6 @@ macro_rules! git_repository_operations {
         vec![SidebarCommand::ClearError]
     }
 
-    fn load_git_repository_state(&self, root: &Path) -> Result<Option<GitRepositoryState>, String> {
-        load_git_repository_state_with_config(&self.config, root)
-    }
-
     fn stage_path(&mut self, relative_path: &str, repo_path: &Path) -> Vec<SidebarCommand> {
         let mut envs = HashMap::new();
         envs.insert("FILE".to_string(), relative_path.to_string());
@@ -165,7 +161,7 @@ macro_rules! git_repository_operations {
             repo_path,
             self.config.commands.add.clone(),
             envs,
-            GIT_STAGE_SUCCESS_MESSAGE,
+            GIT_STAGE_SUCCESS_MESSAGE.to_string(),
             true,
         )
     }
@@ -178,7 +174,7 @@ macro_rules! git_repository_operations {
             repo_path,
             self.config.commands.reset.clone(),
             envs,
-            GIT_UNSTAGE_SUCCESS_MESSAGE,
+            GIT_UNSTAGE_SUCCESS_MESSAGE.to_string(),
             true,
         )
     }
@@ -243,7 +239,7 @@ macro_rules! git_repository_operations {
             repo_path,
             pipeline,
             HashMap::new(),
-            success_fallback,
+            success_fallback.to_string(),
             true,
         )
     }
@@ -253,7 +249,7 @@ macro_rules! git_repository_operations {
         repo_path: &Path,
         pipeline: Vec<String>,
         envs: HashMap<String, String>,
-        success_fallback: &'static str,
+        success_fallback: String,
         clear_diff_preview: bool,
     ) -> Vec<SidebarCommand> {
         let request_id = self.next_request_id;
@@ -455,14 +451,14 @@ fn run_git_pipeline_job(
     envs: HashMap<String, String>,
     roots: Vec<PathBuf>,
     config: GitConfig,
-    success_fallback: &'static str,
+    success_fallback: String,
     clear_diff_preview: bool,
 ) -> GitBackgroundEvent {
     let result = execute_pipeline_with_env(&pipeline, None, &envs, Some(&repo_path));
     let status = result
         .as_ref()
         .ok()
-        .map(|output| success_message(output, success_fallback));
+        .map(|output| success_message(output, &success_fallback));
     let error = result.err();
     GitBackgroundEvent::Refreshed {
         request_id,

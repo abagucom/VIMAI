@@ -174,6 +174,62 @@ mod tests {
     use crossterm::event::KeyModifiers;
     use std::fs;
     use std::path::Path;
+    use std::time::Duration;
+
+    struct WorkerStatsTestSidebar;
+
+    fn wait_for_worker_idle(id: &str) -> SidebarWorkerStatsSnapshot {
+        for _ in 0..20 {
+            let stats = sidebar_worker_stats(id).expect("worker stats should exist");
+            if stats.queue_depth == 0 {
+                return stats;
+            }
+            std::thread::yield_now();
+        }
+        sidebar_worker_stats(id).expect("worker stats should exist")
+    }
+
+    impl SidebarExtension for WorkerStatsTestSidebar {
+        fn id(&self) -> &'static str {
+            "worker-stats-test"
+        }
+
+        fn label(&self) -> &'static str {
+            "Worker Stats Test"
+        }
+
+        fn command_label(&self) -> String {
+            std::thread::sleep(Duration::from_millis(5));
+            "worker stats".to_string()
+        }
+
+        fn render_lines(&self, _inner_width: u16) -> Vec<Line<'static>> {
+            Vec::new()
+        }
+
+        fn handle_key(
+            &mut self,
+            _code: KeyCode,
+            _modifiers: KeyModifiers,
+            _config: &crate::config::Config,
+        ) -> Vec<SidebarCommand> {
+            Vec::new()
+        }
+
+        fn handle_click(&mut self, _inner: Rect, _column: u16, _row: u16) -> Vec<SidebarCommand> {
+            Vec::new()
+        }
+
+        fn restore_state(&mut self, _cwd: &Path, _state: Option<&Value>) {}
+
+        fn as_any(&self) -> &dyn Any {
+            self
+        }
+
+        fn as_any_mut(&mut self) -> &mut dyn Any {
+            self
+        }
+    }
 
     #[test]
     fn extension_log_writes_file() {
@@ -300,6 +356,39 @@ mod tests {
         out.handle_key(KeyCode::Char('j'), KeyModifiers::NONE, &config);
         assert_eq!(out.selected_index(), 1);
         assert_eq!(out.get_selected_id(), Some("b".to_string()));
+    }
+
+    #[test]
+    fn built_in_worker_stats_include_queue_and_timing_metrics() {
+        let handle = SidebarViewHandle::new(Box::new(WorkerStatsTestSidebar));
+
+        assert_eq!(handle.command_label(), "worker stats");
+
+        let stats = wait_for_worker_idle("worker-stats-test");
+        assert_eq!(stats.queue_depth, 0);
+        assert!(stats.peak_queue_depth >= 1);
+        assert_eq!(stats.requests_handled, 1);
+        assert!(stats.last_request_time_ms >= 1);
+        assert!(stats.max_request_time_ms >= stats.last_request_time_ms);
+        assert!(stats.total_busy_time_ms >= stats.last_request_time_ms);
+
+        let output = OutputSidebar::new_with_view_order(
+            &["worker-stats-test".to_string()],
+            Some("worker-stats-test"),
+        );
+        let rendered = output
+            .render_lines(80)
+            .into_iter()
+            .map(|line| line.to_string())
+            .collect::<Vec<String>>();
+        assert!(rendered
+            .iter()
+            .any(|line| line.contains("Queue depth: 0 (peak")));
+        assert!(rendered.iter().any(|line| line.contains("Avg op:")));
+        assert!(rendered.iter().any(|line| line.contains("Max op:")));
+
+        drop(handle);
+        assert!(sidebar_worker_stats("worker-stats-test").is_none());
     }
 
     #[test]

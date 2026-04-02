@@ -168,7 +168,8 @@ impl SidebarExtension for GitSidebar {
         self.background_in_progress = false;
         self.active_request_id = 0;
         self.next_request_id = 1;
-        self.pending_commands.extend(self.refresh_repository(None));
+        let refresh_commands = self.refresh_repository(None);
+        self.pending_commands.extend(refresh_commands);
     }
 
     fn poll_background_commands(&mut self) -> Vec<SidebarCommand> {
