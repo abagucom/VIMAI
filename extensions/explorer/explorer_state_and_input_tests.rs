@@ -150,13 +150,45 @@
         let mut sidebar = make_sidebar(&dir);
         sidebar.expanded.insert(dir.clone());
         sidebar.refresh_git_statuses();
+        sidebar.selected = sidebar
+            .build_entries()
+            .iter()
+            .position(|entry| matches!(entry.kind, ExplorerEntryKind::RevertToLastCommit))
+            .expect("revert action should exist");
+        sidebar.update_action_root_index();
         let config = crate::config::Config::default();
 
         let effects = sidebar.revert_to_last_commit();
         assert!(effects.iter().any(|effect| matches!(effect, SidebarCommand::ClearError)));
         assert!(sidebar.confirmation.is_some());
+        let prompt_line_count = count_explorer_top_prompt_lines(
+            sidebar.confirmation,
+            sidebar.current_action_scope_root().as_deref(),
+            &sidebar.roots,
+            sidebar.new_prefix_pending,
+            sidebar.create_mode,
+            &sidebar.create_name,
+            80,
+        );
+        let expected_prompt = build_explorer_confirmation_prompt(
+            sidebar.confirmation,
+            sidebar.current_action_scope_root().as_deref(),
+            &sidebar.roots,
+        )
+        .expect("confirmation prompt should exist");
         let lines = sidebar.render_lines(80).iter().map(line_text).collect::<Vec<String>>();
-        assert!(lines.first().is_some_and(|line| line.contains("confirm> discard uncommitted changes")));
+        let selected_index = lines
+            .iter()
+            .position(|line| line.contains(EXPLORER_REVERT_TO_LAST_COMMIT_LABEL))
+            .expect("selected revert action should be visible");
+        let prompt_block = lines
+            .iter()
+            .skip(selected_index + 1)
+            .take(prompt_line_count)
+            .cloned()
+            .collect::<String>();
+        assert_eq!(prompt_block, expected_prompt);
+        assert!(!prompt_block.contains(dir.display().to_string().as_str()));
 
         let effects = sidebar.handle_key(KeyCode::Char('n'), KeyModifiers::NONE, &config);
         assert!(effects.iter().any(|effect| matches!(effect, SidebarCommand::ClearError)));
@@ -178,6 +210,12 @@
         let mut sidebar = make_sidebar(&dir);
         sidebar.expanded.insert(dir.clone());
         sidebar.refresh_git_statuses();
+        sidebar.selected = sidebar
+            .build_entries()
+            .iter()
+            .position(|entry| matches!(entry.kind, ExplorerEntryKind::RevertToLastCommit))
+            .expect("revert action should exist");
+        sidebar.update_action_root_index();
         let config = crate::config::Config::default();
 
         sidebar.revert_to_last_commit();
@@ -206,6 +244,12 @@
         let mut sidebar = make_sidebar(&dir);
         sidebar.expanded.insert(dir.clone());
         sidebar.refresh_git_statuses();
+        sidebar.selected = sidebar
+            .build_entries()
+            .iter()
+            .position(|entry| matches!(entry.kind, ExplorerEntryKind::UndoLastCommit))
+            .expect("undo action should exist");
+        sidebar.update_action_root_index();
         sidebar.undo_last_commit();
 
         let wide_lines = sidebar.render_lines(120).iter().map(line_text).collect::<Vec<String>>();
@@ -213,6 +257,7 @@
         let prompt_line_count = count_explorer_top_prompt_lines(
             sidebar.confirmation,
             sidebar.current_action_scope_root().as_deref(),
+            &sidebar.roots,
             sidebar.new_prefix_pending,
             sidebar.create_mode,
             &sidebar.create_name,
@@ -222,11 +267,24 @@
         let expected_prompt = build_explorer_confirmation_prompt(
             sidebar.confirmation,
             sidebar.current_action_scope_root().as_deref(),
+            &sidebar.roots,
         )
         .expect("confirmation prompt should exist");
+        let selected_index = narrow_lines
+            .iter()
+            .position(|line| line.contains(EXPLORER_UNDO_LAST_COMMIT_LABEL))
+            .expect("selected undo action should be visible");
 
         assert!(prompt_line_count > 1);
-        assert_eq!(narrow_lines.iter().take(prompt_line_count).cloned().collect::<String>(), expected_prompt);
+        assert_eq!(
+            narrow_lines
+                .iter()
+                .skip(selected_index + 1)
+                .take(prompt_line_count)
+                .cloned()
+                .collect::<String>(),
+            expected_prompt
+        );
         assert!(narrow_lines.len() > wide_lines.len());
 
         let _ = fs::remove_dir_all(&dir);

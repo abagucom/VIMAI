@@ -458,6 +458,65 @@ fn build_explorer_visual_lines_from_entries(
     visual_lines
 }
 
+fn explorer_selected_visual_line_range(
+    entries: &[ExplorerEntry],
+    selected: usize,
+    expanded: &BTreeSet<PathBuf>,
+    git_statuses: &HashMap<PathBuf, ExplorerGitStatus>,
+    background_action_label: &str,
+    spinner_frame: usize,
+    inner_width: u16,
+) -> Option<(usize, usize)> {
+    let visual_lines = build_explorer_visual_lines_from_entries(
+        entries,
+        MAX_EXPLORER_ITEMS,
+        selected,
+        expanded,
+        git_statuses,
+        background_action_label,
+        spinner_frame,
+        inner_width,
+    );
+    let start = visual_lines.iter().position(|line| line.entry_index == selected)?;
+    let end = visual_lines
+        .iter()
+        .rposition(|line| line.entry_index == selected)
+        .unwrap_or(start);
+    Some((start, end))
+}
+
+fn insert_explorer_prompt_lines_below_selected(
+    mut lines: Vec<Line<'static>>,
+    prompt_lines: Vec<Line<'static>>,
+    insertion_index: usize,
+) -> Vec<Line<'static>> {
+    if prompt_lines.is_empty() {
+        return lines;
+    }
+    let clamped_index = insertion_index.min(lines.len());
+    let mut suffix = lines.split_off(clamped_index);
+    lines.extend(prompt_lines);
+    lines.append(&mut suffix);
+    lines
+}
+
+fn adjust_explorer_visual_line_index_for_prompt(
+    line_index: usize,
+    prompt_line_count: usize,
+    prompt_insertion_index: usize,
+) -> Option<usize> {
+    if prompt_line_count == 0 {
+        return Some(line_index);
+    }
+    if line_index < prompt_insertion_index {
+        return Some(line_index);
+    }
+    if line_index < prompt_insertion_index + prompt_line_count {
+        return None;
+    }
+    Some(line_index - prompt_line_count)
+}
+
 fn build_explorer_wrapped_visual_lines(
     entry_index: usize,
     text: String,
@@ -559,9 +618,8 @@ fn explorer_visual_start_line_for_selection(
     spinner_frame: usize,
     inner_width: u16,
 ) -> usize {
-    build_explorer_visual_lines_from_entries(
+    explorer_selected_visual_line_range(
         entries,
-        MAX_EXPLORER_ITEMS,
         selected,
         expanded,
         git_statuses,
@@ -569,8 +627,29 @@ fn explorer_visual_start_line_for_selection(
         spinner_frame,
         inner_width,
     )
-    .iter()
-    .position(|line| line.entry_index == selected)
+    .map(|(start, _)| start)
+    .unwrap_or(selected)
+}
+
+fn explorer_visual_end_line_for_selection(
+    entries: &[ExplorerEntry],
+    selected: usize,
+    expanded: &BTreeSet<PathBuf>,
+    git_statuses: &HashMap<PathBuf, ExplorerGitStatus>,
+    background_action_label: &str,
+    spinner_frame: usize,
+    inner_width: u16,
+) -> usize {
+    explorer_selected_visual_line_range(
+        entries,
+        selected,
+        expanded,
+        git_statuses,
+        background_action_label,
+        spinner_frame,
+        inner_width,
+    )
+    .map(|(_, end)| end)
     .unwrap_or(selected)
 }
 
@@ -1402,9 +1481,6 @@ fn explorer_selection_at_position_with_commit_ui(
     }
     let visual_line_index = row.saturating_sub(inner.y) as usize;
     let line_index = visual_line_index + scroll;
-    if line_index < prompt_line_count {
-        return None;
-    }
     let entries = build_explorer_entries_with_commit_ui(
         roots,
         open_files,
@@ -1417,6 +1493,23 @@ fn explorer_selection_at_position_with_commit_ui(
     if entries.is_empty() {
         return None;
     }
+    let prompt_insertion_index = explorer_visual_end_line_for_selection(
+        &entries,
+        selected,
+        expanded,
+        git_statuses,
+        background_action_label,
+        spinner_frame,
+        inner.width,
+    )
+    .saturating_add(1);
+    let Some(adjusted_line_index) = adjust_explorer_visual_line_index_for_prompt(
+        line_index,
+        prompt_line_count,
+        prompt_insertion_index,
+    ) else {
+        return None;
+    };
     explorer_selection_at_visual_position(
         &entries,
         selected,
@@ -1425,7 +1518,7 @@ fn explorer_selection_at_position_with_commit_ui(
         background_action_label,
         spinner_frame,
         inner.width,
-        line_index - prompt_line_count,
+        adjusted_line_index,
     )
 }
 fn build_explorer_create_prompt(
@@ -1448,6 +1541,7 @@ fn build_explorer_create_prompt(
 fn build_explorer_confirmation_prompt(
     confirmation: Option<ExplorerConfirmationState>,
     scope_root: Option<&Path>,
+    roots: &[PathBuf],
 ) -> Option<String> {
     let confirmation = confirmation?;
     let action_label = match confirmation.action {
@@ -1461,7 +1555,7 @@ fn build_explorer_confirmation_prompt(
         ExplorerConfirmationAction::RevertToLastCommit => "discard uncommitted changes",
     };
     let target = scope_root
-        .map(|path| path.display().to_string())
+        .map(|path| build_explorer_relative_root_label(path, roots))
         .unwrap_or_else(|| "selected tree".to_string());
     Some(format!(
         "{EXPLORER_CONFIRM_PROMPT_PREFIX}{action_label} on {target}{EXPLORER_CONFIRM_PROMPT_SUFFIX}",
@@ -1470,16 +1564,18 @@ fn build_explorer_confirmation_prompt(
 fn build_explorer_top_prompt(
     confirmation: Option<ExplorerConfirmationState>,
     scope_root: Option<&Path>,
+    roots: &[PathBuf],
     prefix_pending: bool,
     create_mode: Option<ExplorerCreateMode>,
     create_name: &str,
 ) -> Option<String> {
-    build_explorer_confirmation_prompt(confirmation, scope_root)
+    build_explorer_confirmation_prompt(confirmation, scope_root, roots)
         .or_else(|| build_explorer_create_prompt(prefix_pending, create_mode, create_name))
 }
 fn build_explorer_top_prompt_lines(
     confirmation: Option<ExplorerConfirmationState>,
     scope_root: Option<&Path>,
+    roots: &[PathBuf],
     prefix_pending: bool,
     create_mode: Option<ExplorerCreateMode>,
     create_name: &str,
@@ -1488,6 +1584,7 @@ fn build_explorer_top_prompt_lines(
     let Some(prompt) = build_explorer_top_prompt(
         confirmation,
         scope_root,
+        roots,
         prefix_pending,
         create_mode,
         create_name,
@@ -1506,6 +1603,7 @@ fn build_explorer_top_prompt_lines(
 fn count_explorer_top_prompt_lines(
     confirmation: Option<ExplorerConfirmationState>,
     scope_root: Option<&Path>,
+    roots: &[PathBuf],
     prefix_pending: bool,
     create_mode: Option<ExplorerCreateMode>,
     create_name: &str,
@@ -1514,12 +1612,42 @@ fn count_explorer_top_prompt_lines(
     build_explorer_top_prompt_lines(
         confirmation,
         scope_root,
+        roots,
         prefix_pending,
         create_mode,
         create_name,
         inner_width,
     )
     .len()
+}
+fn build_explorer_relative_root_label(scope_root: &Path, roots: &[PathBuf]) -> String {
+    let fallback = scope_root
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_else(|| scope_root.display().to_string());
+    let Some(first_root) = roots.first() else {
+        return fallback;
+    };
+    let mut common = first_root.clone();
+    for root in roots.iter().skip(1) {
+        common = build_explorer_common_ancestor(&common, root);
+    }
+    scope_root
+        .strip_prefix(&common)
+        .ok()
+        .filter(|relative| !relative.as_os_str().is_empty())
+        .map(|relative| relative.display().to_string())
+        .unwrap_or(fallback)
+}
+fn build_explorer_common_ancestor(left: &Path, right: &Path) -> PathBuf {
+    let mut common = PathBuf::new();
+    for (left_component, right_component) in left.components().zip(right.components()) {
+        if left_component != right_component {
+            break;
+        }
+        common.push(left_component.as_os_str());
+    }
+    common
 }
 fn explorer_prompt_cursor_visual_position(prompt: &str, cursor_char_index: usize, inner_width: u16) -> (usize, usize) {
     const CURSOR_MARKER: char = '\u{0}';

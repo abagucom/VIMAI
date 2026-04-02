@@ -12,6 +12,7 @@ impl SidebarExtension for ExplorerSidebar {
         let prompt_lines = build_explorer_top_prompt_lines(
             self.confirmation,
             self.current_action_scope_root().as_deref(),
+            &self.roots,
             self.new_prefix_pending,
             self.create_mode,
             &self.create_name,
@@ -32,9 +33,17 @@ impl SidebarExtension for ExplorerSidebar {
         .into_iter()
         .collect::<Vec<Line<'static>>>();
         if !prompt_lines.is_empty() {
-            let mut combined = prompt_lines;
-            combined.extend(lines);
-            lines = combined;
+            let insertion_index = explorer_visual_end_line_for_selection(
+                &self.build_entries(),
+                self.selected,
+                &self.expanded,
+                &self.git_statuses,
+                &self.background_action_label,
+                self.spinner_frame,
+                inner_width,
+            )
+            .saturating_add(1);
+            lines = insert_explorer_prompt_lines_below_selected(lines, prompt_lines, insertion_index);
         }
         lines
     }
@@ -48,8 +57,9 @@ impl SidebarExtension for ExplorerSidebar {
             self.spinner_frame = self.spinner_frame.wrapping_add(1);
         }
         let inner_height = inner.height as usize;
+        let entries = self.build_entries();
         let mut target_line = explorer_visual_start_line_for_selection(
-            &self.build_entries(),
+            &entries,
             self.selected,
             &self.expanded,
             &self.git_statuses,
@@ -60,12 +70,24 @@ impl SidebarExtension for ExplorerSidebar {
         let prompt_line_count = count_explorer_top_prompt_lines(
             self.confirmation,
             self.current_action_scope_root().as_deref(),
+            &self.roots,
             self.new_prefix_pending,
             self.create_mode,
             &self.create_name,
             inner.width,
         );
-        target_line = target_line.saturating_add(prompt_line_count);
+        if prompt_line_count > 0 {
+            target_line = explorer_visual_end_line_for_selection(
+                &entries,
+                self.selected,
+                &self.expanded,
+                &self.git_statuses,
+                &self.background_action_label,
+                self.spinner_frame,
+                inner.width,
+            )
+            .saturating_add(prompt_line_count);
+        }
         let scrolloff = 2;
         if target_line < self.scroll + scrolloff {
             self.scroll = target_line.saturating_sub(scrolloff);
@@ -85,8 +107,18 @@ impl SidebarExtension for ExplorerSidebar {
             + explorer_create_mode_label(mode).chars().count()
             + EXPLORER_CREATE_PROMPT_SEPARATOR.chars().count()
             + self.create_name.chars().count();
-        let (column, row) = explorer_prompt_cursor_visual_position(&prompt, cursor_char_index, inner.width);
-        cursor_position_in_area(inner, column, row, self.scroll)
+        let (column, prompt_row) = explorer_prompt_cursor_visual_position(&prompt, cursor_char_index, inner.width);
+        let insertion_index = explorer_visual_end_line_for_selection(
+            &self.build_entries(),
+            self.selected,
+            &self.expanded,
+            &self.git_statuses,
+            &self.background_action_label,
+            self.spinner_frame,
+            inner.width,
+        )
+        .saturating_add(1);
+        cursor_position_in_area(inner, column, insertion_index + prompt_row, self.scroll)
     }
     fn help_lines(&self, _config: &crate::config::Config) -> Vec<String> {
         let shortcuts = &self.config.shortcuts;
@@ -200,6 +232,7 @@ impl SidebarExtension for ExplorerSidebar {
         let prompt_line_count = count_explorer_top_prompt_lines(
             self.confirmation,
             self.current_action_scope_root().as_deref(),
+            &self.roots,
             self.new_prefix_pending,
             self.create_mode,
             &self.create_name,
