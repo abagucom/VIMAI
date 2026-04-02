@@ -1416,6 +1416,35 @@ fn build_explorer_create_prompt(
     }
     None
 }
+fn build_explorer_confirmation_prompt(
+    confirmation: Option<ExplorerConfirmationState>,
+    scope_root: Option<&Path>,
+) -> Option<String> {
+    let confirmation = confirmation?;
+    let action_label = match confirmation.action {
+        ExplorerConfirmationAction::UndoLastCommit => "undo last commit",
+        ExplorerConfirmationAction::UndoLastCommitAndUnstageAll => {
+            "undo last commit and unstage all"
+        }
+        ExplorerConfirmationAction::RevertToLastCommit => "revert to last commit",
+    };
+    let target = scope_root
+        .map(|path| path.display().to_string())
+        .unwrap_or_else(|| "selected tree".to_string());
+    Some(format!(
+        "{EXPLORER_CONFIRM_PROMPT_PREFIX}{action_label} on {target}{EXPLORER_CONFIRM_PROMPT_SUFFIX}",
+    ))
+}
+fn build_explorer_top_prompt(
+    confirmation: Option<ExplorerConfirmationState>,
+    scope_root: Option<&Path>,
+    prefix_pending: bool,
+    create_mode: Option<ExplorerCreateMode>,
+    create_name: &str,
+) -> Option<String> {
+    build_explorer_confirmation_prompt(confirmation, scope_root)
+        .or_else(|| build_explorer_create_prompt(prefix_pending, create_mode, create_name))
+}
 fn explorer_create_mode_label(mode: ExplorerCreateMode) -> &'static str {
     match mode {
         ExplorerCreateMode::Directory => "directory",

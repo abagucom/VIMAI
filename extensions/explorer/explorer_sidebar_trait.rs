@@ -23,7 +23,9 @@ impl SidebarExtension for ExplorerSidebar {
         )
         .into_iter()
         .collect::<Vec<Line<'static>>>();
-        if let Some(prompt) = build_explorer_create_prompt(
+        if let Some(prompt) = build_explorer_top_prompt(
+            self.confirmation,
+            self.current_action_scope_root().as_deref(),
             self.new_prefix_pending,
             self.create_mode,
             &self.create_name,
@@ -51,7 +53,9 @@ impl SidebarExtension for ExplorerSidebar {
             self.spinner_frame,
             inner.width,
         );
-        if build_explorer_create_prompt(
+        if build_explorer_top_prompt(
+            self.confirmation,
+            self.current_action_scope_root().as_deref(),
             self.new_prefix_pending,
             self.create_mode,
             &self.create_name,
@@ -70,6 +74,9 @@ impl SidebarExtension for ExplorerSidebar {
         }
     }
     fn cursor_position(&self, inner: Rect) -> Option<Position> {
+        if self.confirmation.is_some() {
+            return None;
+        }
         let mode = self.create_mode?;
         let column = EXPLORER_CREATE_PROMPT_PREFIX.chars().count()
             + explorer_create_mode_label(mode).chars().count()
@@ -103,6 +110,8 @@ impl SidebarExtension for ExplorerSidebar {
                 .to_string(),
             "Explorer: bottom action buttons can undo, revert, and fetch+merge tracked repositories"
                 .to_string(),
+            "Explorer: undo/revert actions require Enter or y to confirm, n or Esc to cancel"
+                .to_string(),
             "Explorer: Backspace deletes char during creation".to_string(),
         ]
     }
@@ -113,6 +122,20 @@ impl SidebarExtension for ExplorerSidebar {
         _config: &crate::config::Config,
     ) -> Vec<SidebarCommand> {
         let shortcuts = self.config.shortcuts.clone();
+        if self.confirmation.is_some() {
+            return match code {
+                KeyCode::Enter => self.confirm_pending_action(),
+                KeyCode::Esc => self.cancel_confirmation(),
+                KeyCode::Char(value) if is_plain_text_input(modifiers) => {
+                    match value.to_ascii_lowercase() {
+                        'y' => self.confirm_pending_action(),
+                        'n' => self.cancel_confirmation(),
+                        _ => Vec::new(),
+                    }
+                }
+                _ => Vec::new(),
+            };
+        }
         if self.create_mode.is_some() {
             return match code {
                 KeyCode::Esc => self.cancel_create(),
@@ -167,6 +190,9 @@ impl SidebarExtension for ExplorerSidebar {
         Vec::new()
     }
     fn handle_click(&mut self, inner: Rect, column: u16, row: u16) -> Vec<SidebarCommand> {
+        if self.confirmation.is_some() {
+            return Vec::new();
+        }
         let Some(selection) = explorer_selection_at_position_with_commit_ui(
             inner,
             &self.roots,
@@ -187,6 +213,7 @@ impl SidebarExtension for ExplorerSidebar {
             return Vec::new();
         };
         self.selected = selection;
+        self.update_action_root_index();
         self.open_selected_item()
     }
     fn persist_state(&self) -> Option<Value> {
@@ -209,6 +236,8 @@ impl SidebarExtension for ExplorerSidebar {
         self.refresh_in_progress = false;
         self.active_refresh_id = 0;
         self.expanded.clear();
+        self.action_root_index = 0;
+        self.confirmation = None;
         self.new_prefix_pending = false;
         self.create_mode = None;
         self.create_name.clear();
@@ -240,6 +269,7 @@ impl SidebarExtension for ExplorerSidebar {
             }
         }
         self.retain_expanded_in_root();
+        self.action_root_index = self.action_root_index.min(self.roots.len().saturating_sub(1));
         self.refresh_git_statuses();
     }
     fn on_open_files_changed(&mut self, files: Vec<PathBuf>) {

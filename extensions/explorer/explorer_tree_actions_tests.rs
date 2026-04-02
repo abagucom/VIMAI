@@ -516,6 +516,10 @@
         sidebar.refresh_git_statuses();
 
         let effects = sidebar.undo_last_commit();
+        assert!(effects.iter().any(|effect| matches!(effect, SidebarCommand::ClearError)));
+        assert!(sidebar.confirmation.is_some());
+
+        let effects = sidebar.confirm_pending_action();
         assert!(effects.iter().any(|effect| matches!(
             effect,
             SidebarCommand::SetStatus(status) if status == EXPLORER_UNDO_LAST_COMMIT_STARTED_STATUS
@@ -549,6 +553,10 @@
         sidebar.refresh_git_statuses();
 
         let effects = sidebar.undo_last_commit_and_unstage_all();
+        assert!(effects.iter().any(|effect| matches!(effect, SidebarCommand::ClearError)));
+        assert!(sidebar.confirmation.is_some());
+
+        let effects = sidebar.confirm_pending_action();
         assert!(effects.iter().any(|effect| matches!(
             effect,
             SidebarCommand::SetStatus(status) if status == EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_STARTED_STATUS
@@ -580,6 +588,10 @@
         sidebar.refresh_git_statuses();
 
         let effects = sidebar.revert_to_last_commit();
+        assert!(effects.iter().any(|effect| matches!(effect, SidebarCommand::ClearError)));
+        assert!(sidebar.confirmation.is_some());
+
+        let effects = sidebar.confirm_pending_action();
         assert!(effects.iter().any(|effect| matches!(
             effect,
             SidebarCommand::SetStatus(status) if status == EXPLORER_REVERT_TO_LAST_COMMIT_STARTED_STATUS
@@ -646,6 +658,85 @@
         let _ = fs::remove_dir_all(&clone_parent);
         let _ = fs::remove_dir_all(&source);
         let _ = fs::remove_dir_all(&remote);
+    }
+    #[test]
+    fn stage_all_and_commit_applies_only_to_selected_tree() {
+        let repo_one = create_temp_dir("explorer-scope-repo-one");
+        init_git_repo(&repo_one);
+        let repo_one_file = repo_one.join("one.txt");
+        fs::write(&repo_one_file, "one\n").expect("write repo one file");
+        run_git(&repo_one, &["add", "one.txt"]);
+        run_git(&repo_one, &["commit", "-m", "init one"]);
+        fs::write(&repo_one_file, "one changed\n").expect("rewrite repo one file");
+
+        let repo_two = create_temp_dir("explorer-scope-repo-two");
+        init_git_repo(&repo_two);
+        let repo_two_file = repo_two.join("two.txt");
+        fs::write(&repo_two_file, "two\n").expect("write repo two file");
+        run_git(&repo_two, &["add", "two.txt"]);
+        run_git(&repo_two, &["commit", "-m", "init two"]);
+        fs::write(&repo_two_file, "two changed\n").expect("rewrite repo two file");
+
+        let response_body = serde_json::json!({
+            EXPLORER_OLLAMA_RESPONSE_KEY: "chore: commit selected tree"
+        })
+        .to_string();
+        let (endpoint, rx, handle) =
+            start_explorer_ollama_test_server(response_body, Duration::from_millis(0));
+
+        let mut config = ExplorerConfig::default();
+        config.ai_commit.endpoint = endpoint;
+        config.ai_commit.model = "test-model".to_string();
+        let mut sidebar = ExplorerSidebar::new(&repo_one, None, config);
+        sidebar.roots = vec![repo_one.clone(), repo_two.clone()];
+        sidebar.expanded.insert(repo_one.clone());
+        sidebar.expanded.insert(repo_two.clone());
+        sidebar.schedule_refresh();
+        sidebar.drain_refresh_events();
+
+        let second_root_index = sidebar
+            .build_entries()
+            .iter()
+            .position(|entry| matches!(&entry.kind,
+                ExplorerEntryKind::Directory { item, root_index, .. } if *root_index == 1 && item.path == repo_two
+            ))
+            .expect("second tree should be present");
+        sidebar.selected = second_root_index;
+        sidebar.update_action_root_index();
+
+        let effects = sidebar.stage_all_and_commit();
+        let request_body = rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("request body should be received");
+        wait_for_ai_commit_completion(&mut sidebar);
+        handle.join().expect("server thread should finish");
+
+        assert!(effects.iter().any(|effect| matches!(
+            effect,
+            SidebarCommand::SetStatus(status) if status == EXPLORER_AI_COMMIT_STARTED_STATUS
+        )));
+        let request_json: Value =
+            serde_json::from_str(&request_body).expect("request body should be valid json");
+        let prompt = request_json[EXPLORER_OLLAMA_PROMPT_KEY]
+            .as_str()
+            .expect("prompt should be present");
+        assert!(prompt.contains(&repo_two.display().to_string()));
+        assert!(prompt.contains("two.txt"));
+        assert!(!prompt.contains("one.txt"));
+
+        assert_eq!(
+            run_git_output(&repo_one, &["log", "-1", "--pretty=%s"]).trim(),
+            "init one"
+        );
+        assert_eq!(
+            run_git_output(&repo_two, &["log", "-1", "--pretty=%s"]).trim(),
+            "chore: commit selected tree"
+        );
+        assert!(run_git_output(&repo_one, &["status", "--porcelain"]).contains(" M one.txt"));
+        assert!(run_git_output(&repo_two, &["status", "--porcelain"]).trim().is_empty());
+
+        let _ = fs::remove_dir_all(&repo_one);
+        let _ = fs::remove_dir_all(&repo_two);
     }
     // ── ExplorerSidebar::new ──────────────────────────────────────────────
     #[test]

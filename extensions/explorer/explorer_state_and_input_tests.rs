@@ -137,6 +137,62 @@
         assert!(sidebar.create_name.is_empty());
         let _ = fs::remove_dir_all(&dir);
     }
+    #[test]
+    fn handle_key_confirmation_prompt_can_cancel_destructive_action() {
+        let dir = create_temp_dir("explorer-confirm-cancel");
+        init_git_repo(&dir);
+        let tracked = dir.join("tracked.txt");
+        fs::write(&tracked, "one\n").expect("write tracked file");
+        run_git(&dir, &["add", "tracked.txt"]);
+        run_git(&dir, &["commit", "-m", "init"]);
+        fs::write(&tracked, "two\n").expect("rewrite tracked file");
+
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.expanded.insert(dir.clone());
+        sidebar.refresh_git_statuses();
+        let config = crate::config::Config::default();
+
+        let effects = sidebar.revert_to_last_commit();
+        assert!(effects.iter().any(|effect| matches!(effect, SidebarCommand::ClearError)));
+        assert!(sidebar.confirmation.is_some());
+        let lines = sidebar.render_lines(80).iter().map(line_text).collect::<Vec<String>>();
+        assert!(lines.first().is_some_and(|line| line.contains("confirm> revert to last commit")));
+
+        let effects = sidebar.handle_key(KeyCode::Char('n'), KeyModifiers::NONE, &config);
+        assert!(effects.iter().any(|effect| matches!(effect, SidebarCommand::ClearError)));
+        assert!(sidebar.confirmation.is_none());
+        assert_eq!(fs::read_to_string(&tracked).expect("tracked file should exist"), "two\n");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn handle_key_confirmation_prompt_can_confirm_with_enter() {
+        let dir = create_temp_dir("explorer-confirm-enter");
+        init_git_repo(&dir);
+        let tracked = dir.join("tracked.txt");
+        fs::write(&tracked, "one\n").expect("write tracked file");
+        run_git(&dir, &["add", "tracked.txt"]);
+        run_git(&dir, &["commit", "-m", "init"]);
+        fs::write(&tracked, "two\n").expect("rewrite tracked file");
+
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.expanded.insert(dir.clone());
+        sidebar.refresh_git_statuses();
+        let config = crate::config::Config::default();
+
+        sidebar.revert_to_last_commit();
+        let effects = sidebar.handle_key(KeyCode::Enter, KeyModifiers::NONE, &config);
+        assert!(effects.iter().any(|effect| matches!(
+            effect,
+            SidebarCommand::SetStatus(status) if status == EXPLORER_REVERT_TO_LAST_COMMIT_STARTED_STATUS
+        )));
+        wait_for_ai_commit_completion(&mut sidebar);
+
+        assert!(sidebar.confirmation.is_none());
+        assert_eq!(fs::read_to_string(&tracked).expect("tracked file should exist"), "one\n");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn handle_key_navigation_previews_without_focus() {

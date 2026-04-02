@@ -30,6 +30,8 @@ pub const EXPLORER_CREATE_PROMPT_PREFIX: &str = "new ";
 pub const EXPLORER_CREATE_PROMPT_SEPARATOR: &str = ": ";
 pub const EXPLORER_CREATE_PROMPT_SUFFIX: &str = "_ (Enter create, Esc cancel)";
 pub const EXPLORER_CREATE_PROMPT_ROW: usize = 1;
+pub const EXPLORER_CONFIRM_PROMPT_PREFIX: &str = "confirm> ";
+pub const EXPLORER_CONFIRM_PROMPT_SUFFIX: &str = " (Enter/y confirm, n/Esc cancel)";
 pub const EXPLORER_GIT_BINARY: &str = "git";
 pub const EXPLORER_GIT_REPO_ROOT_ARGS: [&str; 2] = ["rev-parse", "--show-toplevel"];
 pub const EXPLORER_GIT_STATUS_ARGS: [&str; 3] = ["status", "--porcelain=1", "--untracked-files=all"];
@@ -95,6 +97,7 @@ pub const EXPLORER_AI_COMMIT_TIMEOUT_SECS: u64 = 300;
 pub const EXPLORER_AI_COMMIT_PROMPT: &str = "Write a single concise git commit subject in imperative mood, maximum 72 characters, summarizing the staged diff below. Reply with only the commit subject. Do not use quotes, bullets, code fences, or extra commentary.";
 pub const EXPLORER_AI_COMMIT_PREFIX: &str = "commit message:";
 pub const EXPLORER_NO_GIT_REPOSITORY_ERROR: &str = "explorer: no git repository detected for current trees";
+pub const EXPLORER_NO_GIT_REPOSITORY_IN_SELECTED_TREE_ERROR: &str = "explorer: no git repository detected for selected tree";
 pub const EXPLORER_NO_CHANGES_STATUS: &str = "explorer: no changes to commit";
 pub const EXPLORER_AI_COMMIT_CONFIG_ERROR: &str = "explorer: Ollama endpoint or model is not configured";
 pub const EXPLORER_AI_COMMIT_EMPTY_MESSAGE_ERROR: &str = "explorer: Ollama returned an empty commit message";
@@ -144,6 +147,17 @@ struct ExplorerEntry {
 pub(crate) enum ExplorerCreateMode {
     Directory,
     File,
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ExplorerConfirmationAction {
+    UndoLastCommit,
+    UndoLastCommitAndUnstageAll,
+    RevertToLastCommit,
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct ExplorerConfirmationState {
+    action: ExplorerConfirmationAction,
+    root_index: usize,
 }
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
@@ -318,9 +332,11 @@ struct ExplorerSidebar {
     ai_commit_in_progress: bool,
     background_action_label: String,
     spinner_frame: usize,
+    action_root_index: usize,
     selected: usize,
     scroll: usize,
     expanded: BTreeSet<PathBuf>,
+    confirmation: Option<ExplorerConfirmationState>,
     create_mode: Option<ExplorerCreateMode>,
     create_name: String,
     new_prefix_pending: bool,

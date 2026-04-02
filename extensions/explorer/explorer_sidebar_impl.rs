@@ -21,9 +21,11 @@ impl ExplorerSidebar {
             ai_commit_in_progress: false,
             background_action_label: EXPLORER_AI_PROCESSING_LABEL.to_string(),
             spinner_frame: 0,
+            action_root_index: 0,
             selected: 0,
             scroll: 0,
             expanded: BTreeSet::new(),
+            confirmation: None,
             create_mode: None,
             create_name: String::new(),
             new_prefix_pending: false,
@@ -48,6 +50,95 @@ impl ExplorerSidebar {
             self.ai_commit_in_progress,
             &self.ai_commit_logs,
         )
+    }
+    fn update_action_root_index(&mut self) {
+        if self.roots.is_empty() {
+            self.action_root_index = 0;
+            return;
+        }
+        let next_root_index = {
+            let entries = self.build_entries();
+            if entries.is_empty() {
+                None
+            } else {
+                let selected = self.selected.min(entries.len().saturating_sub(1));
+                match &entries[selected].kind {
+                    ExplorerEntryKind::Directory { root_index, .. }
+                    | ExplorerEntryKind::File { root_index, .. }
+                    | ExplorerEntryKind::AddRoot { root_index }
+                    | ExplorerEntryKind::RemoveRoot { root_index } => Some(*root_index),
+                    ExplorerEntryKind::OpenEditor { path, .. } => self
+                        .roots
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, root)| path.starts_with(root.as_path()))
+                        .max_by_key(|(_, root)| root.components().count())
+                        .map(|(index, _)| index),
+                    ExplorerEntryKind::Section { .. }
+                    | ExplorerEntryKind::Spacer
+                    | ExplorerEntryKind::AiCommitStatus
+                    | ExplorerEntryKind::AiCommitLog { .. }
+                    | ExplorerEntryKind::StageAllAndCommit
+                    | ExplorerEntryKind::UndoLastCommit
+                    | ExplorerEntryKind::UndoLastCommitAndUnstageAll
+                    | ExplorerEntryKind::RevertToLastCommit
+                    | ExplorerEntryKind::FetchAndMergeMainOrMaster => None,
+                }
+            }
+        };
+        self.action_root_index = next_root_index
+            .unwrap_or(self.action_root_index)
+            .min(self.roots.len().saturating_sub(1));
+    }
+    fn current_action_scope_root(&self) -> Option<PathBuf> {
+        self.roots
+            .get(self.action_root_index)
+            .cloned()
+            .or_else(|| self.roots.first().cloned())
+    }
+    fn current_action_repo_roots(&self) -> BTreeSet<PathBuf> {
+        let Some(scope_root) = self.current_action_scope_root() else {
+            return BTreeSet::new();
+        };
+        let scoped_open_files = self
+            .open_files
+            .iter()
+            .filter(|path| path.starts_with(scope_root.as_path()))
+            .cloned()
+            .collect::<Vec<PathBuf>>();
+        collect_explorer_git_repo_roots(std::slice::from_ref(&scope_root), &scoped_open_files)
+    }
+    fn request_confirmation(&mut self, action: ExplorerConfirmationAction) -> Vec<SidebarCommand> {
+        if self.ai_commit_in_progress {
+            return vec![SidebarCommand::SetStatus(
+                EXPLORER_BACKGROUND_ACTION_ALREADY_RUNNING_STATUS.to_string(),
+            )];
+        }
+        self.confirmation = Some(ExplorerConfirmationState {
+            action,
+            root_index: self.action_root_index,
+        });
+        self.new_prefix_pending = false;
+        self.create_mode = None;
+        self.create_name.clear();
+        vec![SidebarCommand::ClearStatus, SidebarCommand::ClearError]
+    }
+    fn cancel_confirmation(&mut self) -> Vec<SidebarCommand> {
+        self.confirmation = None;
+        vec![SidebarCommand::ClearStatus, SidebarCommand::ClearError]
+    }
+    fn confirm_pending_action(&mut self) -> Vec<SidebarCommand> {
+        let Some(confirmation) = self.confirmation.take() else {
+            return Vec::new();
+        };
+        self.action_root_index = confirmation.root_index.min(self.roots.len().saturating_sub(1));
+        match confirmation.action {
+            ExplorerConfirmationAction::UndoLastCommit => self.execute_undo_last_commit(),
+            ExplorerConfirmationAction::UndoLastCommitAndUnstageAll => {
+                self.execute_undo_last_commit_and_unstage_all()
+            }
+            ExplorerConfirmationAction::RevertToLastCommit => self.execute_revert_to_last_commit(),
+        }
     }
     fn push_ai_commit_log(&mut self, kind: ExplorerAiCommitLogKind, message: impl Into<String>) {
         self.ai_commit_logs.push_back(ExplorerAiCommitLogEntry {
@@ -172,6 +263,7 @@ impl ExplorerSidebar {
                 } else {
                     self.selected = 0;
                 }
+                self.update_action_root_index();
             }
         }
     }
@@ -216,10 +308,10 @@ impl ExplorerSidebar {
                 SidebarCommand::SetStatus(EXPLORER_NO_CHANGES_STATUS.to_string()),
             ];
         }
-        let repo_roots = collect_explorer_git_repo_roots(&self.roots, &self.open_files);
+        let repo_roots = self.current_action_repo_roots();
         if repo_roots.is_empty() {
             return vec![SidebarCommand::SetError(
-                EXPLORER_NO_GIT_REPOSITORY_ERROR.to_string(),
+                EXPLORER_NO_GIT_REPOSITORY_IN_SELECTED_TREE_ERROR.to_string(),
             )];
         }
         if self.config.ai_commit.endpoint.trim().is_empty()
@@ -238,10 +330,13 @@ impl ExplorerSidebar {
         )
     }
     fn undo_last_commit(&mut self) -> Vec<SidebarCommand> {
-        let repo_roots = collect_explorer_git_repo_roots(&self.roots, &self.open_files);
+        self.request_confirmation(ExplorerConfirmationAction::UndoLastCommit)
+    }
+    fn execute_undo_last_commit(&mut self) -> Vec<SidebarCommand> {
+        let repo_roots = self.current_action_repo_roots();
         if repo_roots.is_empty() {
             return vec![SidebarCommand::SetError(
-                EXPLORER_NO_GIT_REPOSITORY_ERROR.to_string(),
+                EXPLORER_NO_GIT_REPOSITORY_IN_SELECTED_TREE_ERROR.to_string(),
             )];
         }
         self.start_background_action(
@@ -252,10 +347,13 @@ impl ExplorerSidebar {
         )
     }
     fn undo_last_commit_and_unstage_all(&mut self) -> Vec<SidebarCommand> {
-        let repo_roots = collect_explorer_git_repo_roots(&self.roots, &self.open_files);
+        self.request_confirmation(ExplorerConfirmationAction::UndoLastCommitAndUnstageAll)
+    }
+    fn execute_undo_last_commit_and_unstage_all(&mut self) -> Vec<SidebarCommand> {
+        let repo_roots = self.current_action_repo_roots();
         if repo_roots.is_empty() {
             return vec![SidebarCommand::SetError(
-                EXPLORER_NO_GIT_REPOSITORY_ERROR.to_string(),
+                EXPLORER_NO_GIT_REPOSITORY_IN_SELECTED_TREE_ERROR.to_string(),
             )];
         }
         self.start_background_action(
@@ -266,10 +364,13 @@ impl ExplorerSidebar {
         )
     }
     fn revert_to_last_commit(&mut self) -> Vec<SidebarCommand> {
-        let repo_roots = collect_explorer_git_repo_roots(&self.roots, &self.open_files);
+        self.request_confirmation(ExplorerConfirmationAction::RevertToLastCommit)
+    }
+    fn execute_revert_to_last_commit(&mut self) -> Vec<SidebarCommand> {
+        let repo_roots = self.current_action_repo_roots();
         if repo_roots.is_empty() {
             return vec![SidebarCommand::SetError(
-                EXPLORER_NO_GIT_REPOSITORY_ERROR.to_string(),
+                EXPLORER_NO_GIT_REPOSITORY_IN_SELECTED_TREE_ERROR.to_string(),
             )];
         }
         self.start_background_action(
@@ -280,10 +381,10 @@ impl ExplorerSidebar {
         )
     }
     fn fetch_and_merge_main_or_master(&mut self) -> Vec<SidebarCommand> {
-        let repo_roots = collect_explorer_git_repo_roots(&self.roots, &self.open_files);
+        let repo_roots = self.current_action_repo_roots();
         if repo_roots.is_empty() {
             return vec![SidebarCommand::SetError(
-                EXPLORER_NO_GIT_REPOSITORY_ERROR.to_string(),
+                EXPLORER_NO_GIT_REPOSITORY_IN_SELECTED_TREE_ERROR.to_string(),
             )];
         }
         self.start_background_action(
@@ -365,6 +466,7 @@ impl ExplorerSidebar {
         }
         let max_index = entries.len().saturating_sub(1) as isize;
         self.selected = (self.selected as isize + delta).clamp(0, max_index) as usize;
+        self.update_action_root_index();
     }
     fn open_parent_directory(&mut self) -> Vec<SidebarCommand> {
         let entries = self.build_entries();
@@ -388,6 +490,7 @@ impl ExplorerSidebar {
                         _ => false,
                     }) {
                         self.selected = p_idx;
+                        self.update_action_root_index();
                     }
                 }
             }
