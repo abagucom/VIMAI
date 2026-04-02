@@ -142,7 +142,7 @@ impl SidebarExtension for ExplorerSidebar {
                 &shortcuts.tree_create_dir_prefix,
                 &shortcuts.tree_create_file
             ),
-            "Explorer: Enter on [Stage All & Commit] runs in background, logs Ollama request/response, and shows AI is processing"
+            "Explorer: Enter on [Stage All & Commit] runs in background and writes Git/AI logs to W6/output"
                 .to_string(),
             "Explorer: bottom action buttons can undo commits, unstage or discard changes, and fetch+merge tracked repositories"
                 .to_string(),

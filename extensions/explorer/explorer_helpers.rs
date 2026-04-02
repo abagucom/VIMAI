@@ -130,32 +130,10 @@ fn build_explorer_base_entries(
 
 fn build_explorer_entries_from_cache(
     cached_entries: &[ExplorerEntry],
-    ai_commit_in_progress: bool,
-    ai_commit_logs: &VecDeque<ExplorerAiCommitLogEntry>,
+    _ai_commit_in_progress: bool,
+    _ai_commit_logs: &VecDeque<ExplorerAiCommitLogEntry>,
 ) -> Vec<ExplorerEntry> {
     let mut entries = cached_entries.to_vec();
-    if ai_commit_in_progress || !ai_commit_logs.is_empty() {
-        if !entries.is_empty() {
-            entries.push(ExplorerEntry {
-                kind: ExplorerEntryKind::Spacer,
-            });
-        }
-        entries.push(ExplorerEntry {
-            kind: ExplorerEntryKind::Section {
-                label: EXPLORER_ACTION_LOG_SECTION_LABEL.to_string(),
-            },
-        });
-        if ai_commit_in_progress {
-            entries.push(ExplorerEntry {
-                kind: ExplorerEntryKind::AiCommitStatus,
-            });
-        }
-        for log in ai_commit_logs {
-            entries.push(ExplorerEntry {
-                kind: ExplorerEntryKind::AiCommitLog { log: log.clone() },
-            });
-        }
-    }
     if !entries.is_empty() {
         entries.push(ExplorerEntry {
             kind: ExplorerEntryKind::Spacer,
@@ -294,16 +272,11 @@ fn build_explorer_visual_lines_from_entries(
     selected: usize,
     expanded: &BTreeSet<PathBuf>,
     git_statuses: &HashMap<PathBuf, ExplorerGitStatus>,
-    background_action_label: &str,
-    spinner_frame: usize,
-    inner_width: u16,
+    _background_action_label: &str,
+    _spinner_frame: usize,
+    _inner_width: u16,
 ) -> Vec<ExplorerVisualLine> {
     let mut visual_lines = Vec::new();
-    let processing_label = if background_action_label.trim().is_empty() {
-        EXPLORER_AI_PROCESSING_LABEL
-    } else {
-        background_action_label
-    };
     for (index, entry) in entries.iter().take(max_items).enumerate() {
         if matches!(entry.kind, ExplorerEntryKind::Spacer) {
             visual_lines.push(ExplorerVisualLine {
@@ -313,42 +286,20 @@ fn build_explorer_visual_lines_from_entries(
             continue;
         }
 
-        let selected_marker = if !entries.is_empty() && index == selected { "> " } else { "  " };
+        let selected_marker = if !entries.is_empty() && index == selected {
+            "> "
+        } else {
+            "  "
+        };
         match &entry.kind {
             ExplorerEntryKind::Section { label } => {
                 visual_lines.push(ExplorerVisualLine {
-                    line: Line::from(vec![Span::raw(selected_marker.to_string()), Span::raw(label.clone())]),
+                    line: Line::from(vec![
+                        Span::raw(selected_marker.to_string()),
+                        Span::raw(label.clone()),
+                    ]),
                     entry_index: index,
                 });
-            }
-            ExplorerEntryKind::AiCommitStatus => {
-                let frame = EXPLORER_SPINNER_FRAMES[spinner_frame % EXPLORER_SPINNER_FRAMES.len()];
-                visual_lines.extend(build_explorer_wrapped_visual_lines(
-                    index,
-                    format!("{frame} {processing_label}"),
-                    Style::default().fg(Color::Yellow),
-                    selected_marker,
-                    "  ",
-                    inner_width,
-                ));
-            }
-            ExplorerEntryKind::AiCommitLog { log } => {
-                let (prefix, color) = match log.kind {
-                    ExplorerAiCommitLogKind::Request => (EXPLORER_AI_REQUEST_PREFIX, Color::Cyan),
-                    ExplorerAiCommitLogKind::Response => (EXPLORER_AI_RESPONSE_PREFIX, Color::Green),
-                    ExplorerAiCommitLogKind::Info => (EXPLORER_AI_INFO_PREFIX, Color::Gray),
-                    ExplorerAiCommitLogKind::Error => (EXPLORER_AI_ERROR_PREFIX, Color::Red),
-                };
-                let first_prefix = format!("{selected_marker}  {prefix}");
-                let continuation_prefix = format!("    {}", " ".repeat(prefix.chars().count()));
-                visual_lines.extend(build_explorer_wrapped_visual_lines(
-                    index,
-                    log.message.clone(),
-                    Style::default().fg(color),
-                    &first_prefix,
-                    &continuation_prefix,
-                    inner_width,
-                ));
             }
             ExplorerEntryKind::OpenEditor { path, name } => {
                 let mut spans = vec![Span::raw(selected_marker.to_string())];
@@ -361,8 +312,16 @@ fn build_explorer_visual_lines_from_entries(
             }
             ExplorerEntryKind::Directory { item, depth, .. } => {
                 let indent = "  ".repeat(*depth);
-                let expand_marker = if expanded.contains(&item.path) { "▼ " } else { "▶ " };
-                let mut spans = vec![Span::raw(selected_marker.to_string()), Span::raw(indent), Span::raw(expand_marker.to_string())];
+                let expand_marker = if expanded.contains(&item.path) {
+                    "▼ "
+                } else {
+                    "▶ "
+                };
+                let mut spans = vec![
+                    Span::raw(selected_marker.to_string()),
+                    Span::raw(indent),
+                    Span::raw(expand_marker.to_string()),
+                ];
                 append_explorer_git_status_spans(&mut spans, git_statuses.get(&item.path), "");
                 spans.push(Span::raw(format!("{}/", item.name)));
                 visual_lines.push(ExplorerVisualLine {
@@ -517,43 +476,6 @@ fn adjust_explorer_visual_line_index_for_prompt(
     Some(line_index - prompt_line_count)
 }
 
-fn build_explorer_wrapped_visual_lines(
-    entry_index: usize,
-    text: String,
-    style: Style,
-    first_prefix: &str,
-    continuation_prefix: &str,
-    inner_width: u16,
-) -> Vec<ExplorerVisualLine> {
-    let width = inner_width.max(1) as usize;
-    let first_available = width.saturating_sub(first_prefix.chars().count()).max(1);
-    let continuation_available = width
-        .saturating_sub(continuation_prefix.chars().count())
-        .max(1);
-    let mut wrapped_lines = Vec::new();
-    let mut message_lines = text.lines().map(ToString::to_string).collect::<Vec<String>>();
-    if message_lines.is_empty() {
-        message_lines.push(String::new());
-    }
-
-    for message_line in message_lines {
-        let chunks = wrap_explorer_text_to_lines(&message_line, first_available, continuation_available);
-        for (chunk_index, chunk) in chunks.into_iter().enumerate() {
-            let prefix = if chunk_index == 0 {
-                first_prefix.to_string()
-            } else {
-                continuation_prefix.to_string()
-            };
-            wrapped_lines.push(ExplorerVisualLine {
-                line: Line::from(vec![Span::styled(format!("{prefix}{chunk}"), style)]),
-                entry_index,
-            });
-        }
-    }
-
-    wrapped_lines
-}
-
 fn wrap_explorer_text_to_lines(
     text: &str,
     first_width: usize,
@@ -697,12 +619,6 @@ fn build_explorer_lines(
         match &entry.kind {
             ExplorerEntryKind::Section { label } => {
                 lines.push(format!("{marker}{label}"));
-            }
-            ExplorerEntryKind::AiCommitStatus => {
-                lines.push(format!("{marker}{} {EXPLORER_AI_PROCESSING_LABEL}", EXPLORER_SPINNER_FRAMES[0]));
-            }
-            ExplorerEntryKind::AiCommitLog { log } => {
-                lines.push(format!("{marker}  {}{}", explorer_ai_commit_log_prefix(log.kind), log.message));
             }
             ExplorerEntryKind::OpenEditor { name, .. } => {
                 lines.push(format!("{marker}  {}", name));

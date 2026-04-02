@@ -108,6 +108,10 @@
             .collect::<Vec<String>>()
             .join("\n")
     }
+    fn explorer_output_log_text() -> String {
+        let path = Path::new("temp").join(format!("{}.log", EXPLORER_SIDEBAR_EXTENSION_ID));
+        fs::read_to_string(path).unwrap_or_default()
+    }
     fn start_explorer_ollama_test_server(
         response_body: String,
         delay: Duration,
@@ -290,7 +294,7 @@
         let _ = fs::remove_dir_all(&dir);
     }
     #[test]
-    fn render_lines_shows_ai_processing_and_request_response_logs() {
+    fn render_lines_keeps_background_logs_out_of_explorer_and_in_output_log() {
         let dir = create_temp_dir("explorer-ai-processing");
         init_git_repo(&dir);
         let tracked = dir.join("tracked.txt");
@@ -321,17 +325,23 @@
 
         sidebar.update_viewport(Rect::new(0, 0, 80, 24));
         let texts = sidebar.render_lines(80).iter().map(line_text).collect::<Vec<String>>();
-        assert!(texts.iter().any(|line| line.contains(EXPLORER_AI_PROCESSING_LABEL)));
+        assert!(!texts.iter().any(|line| line.contains(EXPLORER_AI_PROCESSING_LABEL)));
+        assert!(!texts.iter().any(|line| line.contains(EXPLORER_AI_REQUEST_PREFIX)));
+        assert!(!texts.iter().any(|line| line.contains(EXPLORER_AI_RESPONSE_PREFIX)));
 
         wait_for_ai_commit_completion(&mut sidebar);
         handle.join().expect("server thread should finish");
 
-        let wide_texts = sidebar.render_lines(80).iter().map(line_text).collect::<Vec<String>>();
-        let narrow_texts = sidebar.render_lines(24).iter().map(line_text).collect::<Vec<String>>();
-        let texts = wide_texts.clone();
-        assert!(texts.iter().any(|line| line.contains(EXPLORER_AI_REQUEST_PREFIX)));
-        assert!(texts.iter().any(|line| line.contains(EXPLORER_AI_RESPONSE_PREFIX)));
-        assert!(narrow_texts.len() > wide_texts.len());
+        let texts = sidebar.render_lines(80).iter().map(line_text).collect::<Vec<String>>();
+        assert!(!texts.iter().any(|line| line.contains(EXPLORER_AI_PROCESSING_LABEL)));
+        assert!(!texts.iter().any(|line| line.contains(EXPLORER_AI_REQUEST_PREFIX)));
+        assert!(!texts.iter().any(|line| line.contains(EXPLORER_AI_RESPONSE_PREFIX)));
+
+        let output_log_text = explorer_output_log_text();
+        assert!(output_log_text.contains(EXPLORER_AI_REQUEST_PREFIX));
+        assert!(output_log_text.contains(EXPLORER_AI_RESPONSE_PREFIX));
+        assert!(output_log_text.contains(&format!("repo={}", dir.display())));
+        assert!(output_log_text.contains("fix: refresh explorer async commit logs"));
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -486,7 +496,9 @@
         );
         assert!(run_git_output(&dir, &["status", "--porcelain"]).trim().is_empty());
         let texts = sidebar.render_lines(80).iter().map(line_text).collect::<Vec<String>>();
-        assert!(texts.iter().any(|line| line.contains("feat: summarize explorer changes")));
+        assert!(!texts.iter().any(|line| line.contains("feat: summarize explorer changes")));
+        let output_log_text = explorer_output_log_text();
+        assert!(output_log_text.contains("feat: summarize explorer changes"));
 
         let log_text = sidebar_log_text(&sidebar);
         assert!(log_text.contains("POST http://127.0.0.1:"));

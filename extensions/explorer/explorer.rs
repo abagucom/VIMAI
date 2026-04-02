@@ -49,7 +49,6 @@ pub const EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_LABEL: &str = "[Undo Last Co
 pub const EXPLORER_UNDO_LAST_COMMIT_HARD_LABEL: &str = "[Undo Last Commit & Discard Changes]";
 pub const EXPLORER_REVERT_TO_LAST_COMMIT_LABEL: &str = "[Discard Uncommitted Changes]";
 pub const EXPLORER_FETCH_AND_MERGE_MAIN_OR_MASTER_LABEL: &str = "[Fetch & Merge Main/Master]";
-pub const EXPLORER_ACTION_LOG_SECTION_LABEL: &str = "Git Actions";
 pub const EXPLORER_AI_PROCESSING_LABEL: &str = "AI is processing...";
 pub const EXPLORER_UNDO_LAST_COMMIT_PROCESSING_LABEL: &str = "Undoing last commit...";
 pub const EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_PROCESSING_LABEL: &str = "Undoing last commit and unstaging changes...";
@@ -130,8 +129,6 @@ struct ExplorerItem {
 enum ExplorerEntryKind {
     Section { label: String },
     Spacer,
-    AiCommitStatus,
-    AiCommitLog { log: ExplorerAiCommitLogEntry },
     OpenEditor { path: PathBuf, name: String },
     Directory { item: ExplorerItem, depth: usize, root_index: usize },
     File { item: ExplorerItem, depth: usize, root_index: usize },

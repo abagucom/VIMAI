@@ -76,8 +76,6 @@ impl ExplorerSidebar {
                         .map(|(index, _)| index),
                     ExplorerEntryKind::Section { .. }
                     | ExplorerEntryKind::Spacer
-                    | ExplorerEntryKind::AiCommitStatus
-                    | ExplorerEntryKind::AiCommitLog { .. }
                     | ExplorerEntryKind::StageAllAndCommit
                     | ExplorerEntryKind::UndoLastCommit
                     | ExplorerEntryKind::UndoLastCommitAndUnstageAll
@@ -584,9 +582,7 @@ impl ExplorerSidebar {
                             ExplorerEntryKind::RevertToLastCommit => self.revert_to_last_commit(),
                             ExplorerEntryKind::FetchAndMergeMainOrMaster => self.fetch_and_merge_main_or_master(),
                             ExplorerEntryKind::Section { .. }
-                            | ExplorerEntryKind::Spacer
-                            | ExplorerEntryKind::AiCommitStatus
-                            | ExplorerEntryKind::AiCommitLog { .. } => Vec::new(),
+                            | ExplorerEntryKind::Spacer => Vec::new(),
         }
     }
     fn open_selected_item_without_focus(&mut self) -> Vec<SidebarCommand> {
