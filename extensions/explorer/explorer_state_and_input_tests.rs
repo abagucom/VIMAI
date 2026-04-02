@@ -193,6 +193,44 @@
 
         let _ = fs::remove_dir_all(&dir);
     }
+    #[test]
+    fn render_lines_wraps_confirmation_prompt_when_narrow() {
+        let dir = create_temp_dir("explorer-confirm-wrap");
+        init_git_repo(&dir);
+        let tracked = dir.join("tracked.txt");
+        fs::write(&tracked, "one\n").expect("write tracked file");
+        run_git(&dir, &["add", "tracked.txt"]);
+        run_git(&dir, &["commit", "-m", "init"]);
+        fs::write(&tracked, "two\n").expect("rewrite tracked file");
+
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.expanded.insert(dir.clone());
+        sidebar.refresh_git_statuses();
+        sidebar.undo_last_commit();
+
+        let wide_lines = sidebar.render_lines(120).iter().map(line_text).collect::<Vec<String>>();
+        let narrow_width = 32;
+        let prompt_line_count = count_explorer_top_prompt_lines(
+            sidebar.confirmation,
+            sidebar.current_action_scope_root().as_deref(),
+            sidebar.new_prefix_pending,
+            sidebar.create_mode,
+            &sidebar.create_name,
+            narrow_width,
+        );
+        let narrow_lines = sidebar.render_lines(narrow_width).iter().map(line_text).collect::<Vec<String>>();
+        let expected_prompt = build_explorer_confirmation_prompt(
+            sidebar.confirmation,
+            sidebar.current_action_scope_root().as_deref(),
+        )
+        .expect("confirmation prompt should exist");
+
+        assert!(prompt_line_count > 1);
+        assert_eq!(narrow_lines.iter().take(prompt_line_count).cloned().collect::<String>(), expected_prompt);
+        assert!(narrow_lines.len() > wide_lines.len());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn handle_key_navigation_previews_without_focus() {

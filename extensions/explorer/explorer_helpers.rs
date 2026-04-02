@@ -1359,6 +1359,7 @@ fn explorer_selection_at_position(
         &HashMap::new(),
         "",
         0,
+        0,
         scroll,
         column,
         row,
@@ -1376,6 +1377,7 @@ fn explorer_selection_at_position_with_commit_ui(
     selected: usize,
     git_statuses: &HashMap<PathBuf, ExplorerGitStatus>,
     background_action_label: &str,
+    prompt_line_count: usize,
     spinner_frame: usize,
     scroll: usize,
     column: u16,
@@ -1387,6 +1389,9 @@ fn explorer_selection_at_position_with_commit_ui(
     }
     let visual_line_index = row.saturating_sub(inner.y) as usize;
     let line_index = visual_line_index + scroll;
+    if line_index < prompt_line_count {
+        return None;
+    }
     let entries = build_explorer_entries_with_commit_ui(
         roots,
         open_files,
@@ -1407,7 +1412,7 @@ fn explorer_selection_at_position_with_commit_ui(
         background_action_label,
         spinner_frame,
         inner.width,
-        line_index,
+        line_index - prompt_line_count,
     )
 }
 fn build_explorer_create_prompt(
@@ -1454,6 +1459,78 @@ fn build_explorer_top_prompt(
 ) -> Option<String> {
     build_explorer_confirmation_prompt(confirmation, scope_root)
         .or_else(|| build_explorer_create_prompt(prefix_pending, create_mode, create_name))
+}
+fn build_explorer_top_prompt_lines(
+    confirmation: Option<ExplorerConfirmationState>,
+    scope_root: Option<&Path>,
+    prefix_pending: bool,
+    create_mode: Option<ExplorerCreateMode>,
+    create_name: &str,
+    inner_width: u16,
+) -> Vec<Line<'static>> {
+    let Some(prompt) = build_explorer_top_prompt(
+        confirmation,
+        scope_root,
+        prefix_pending,
+        create_mode,
+        create_name,
+    ) else {
+        return Vec::new();
+    };
+    wrap_explorer_text_to_lines(
+        &prompt,
+        inner_width.max(1) as usize,
+        inner_width.max(1) as usize,
+    )
+    .into_iter()
+    .map(Line::from)
+    .collect()
+}
+fn count_explorer_top_prompt_lines(
+    confirmation: Option<ExplorerConfirmationState>,
+    scope_root: Option<&Path>,
+    prefix_pending: bool,
+    create_mode: Option<ExplorerCreateMode>,
+    create_name: &str,
+    inner_width: u16,
+) -> usize {
+    build_explorer_top_prompt_lines(
+        confirmation,
+        scope_root,
+        prefix_pending,
+        create_mode,
+        create_name,
+        inner_width,
+    )
+    .len()
+}
+fn explorer_prompt_cursor_visual_position(prompt: &str, cursor_char_index: usize, inner_width: u16) -> (usize, usize) {
+    const CURSOR_MARKER: char = '\u{0}';
+
+    let mut prompt_with_cursor = String::new();
+    let mut inserted = false;
+    for (index, character) in prompt.chars().enumerate() {
+        if index == cursor_char_index {
+            prompt_with_cursor.push(CURSOR_MARKER);
+            inserted = true;
+        }
+        prompt_with_cursor.push(character);
+    }
+    if !inserted {
+        prompt_with_cursor.push(CURSOR_MARKER);
+    }
+
+    let wrapped_lines = wrap_explorer_text_to_lines(
+        &prompt_with_cursor,
+        inner_width.max(1) as usize,
+        inner_width.max(1) as usize,
+    );
+    for (row_index, line) in wrapped_lines.iter().enumerate() {
+        if let Some(column_index) = line.chars().position(|character| character == CURSOR_MARKER) {
+            return (column_index, row_index);
+        }
+    }
+    (0, 0)
 }
 fn explorer_create_mode_label(mode: ExplorerCreateMode) -> &'static str {
     match mode {
