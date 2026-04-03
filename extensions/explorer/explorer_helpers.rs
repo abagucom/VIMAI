@@ -1507,14 +1507,18 @@ fn build_explorer_top_prompt_lines(
     ) else {
         return Vec::new();
     };
-    wrap_explorer_text_to_lines(
+    let mut prompt_lines = wrap_explorer_text_to_lines(
         &prompt,
         inner_width.max(1) as usize,
         inner_width.max(1) as usize,
     )
     .into_iter()
     .map(Line::from)
-    .collect()
+    .collect::<Vec<Line<'static>>>();
+    if confirmation.is_some() {
+        prompt_lines.push(Line::from(""));
+    }
+    prompt_lines
 }
 fn count_explorer_top_prompt_lines(
     confirmation: Option<ExplorerConfirmationState>,

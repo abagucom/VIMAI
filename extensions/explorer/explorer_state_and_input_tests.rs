@@ -274,15 +274,17 @@
             .iter()
             .position(|line| line.contains(EXPLORER_UNDO_LAST_COMMIT_LABEL))
             .expect("selected undo action should be visible");
+        let prompt_lines = narrow_lines
+            .iter()
+            .skip(selected_index + 1)
+            .take(prompt_line_count)
+            .cloned()
+            .collect::<Vec<String>>();
 
-        assert!(prompt_line_count > 1);
+        assert!(prompt_line_count > 2);
+        assert!(prompt_lines.last().is_some_and(|line| line.is_empty()));
         assert_eq!(
-            narrow_lines
-                .iter()
-                .skip(selected_index + 1)
-                .take(prompt_line_count)
-                .cloned()
-                .collect::<String>(),
+            prompt_lines.into_iter().collect::<String>(),
             expected_prompt
         );
         assert!(narrow_lines.len() > wide_lines.len());
