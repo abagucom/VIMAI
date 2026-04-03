@@ -39,6 +39,12 @@ const GIT_UNSTAGE_ALL_LABEL: &str = "unstage all";
 const GIT_COMMIT_LABEL: &str = "commit";
 const GIT_COMMIT_ALL_MODIFIED_LABEL: &str = "stage & commit (tracked)";
 const GIT_COMMIT_ALL_LABEL: &str = "add, stage & commit (all)";
+const GIT_STAGE_ALL_AND_COMMIT_LABEL: &str = "stage all & AI commit";
+const GIT_UNDO_LAST_COMMIT_LABEL: &str = "undo last commit";
+const GIT_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_LABEL: &str = "undo last commit & unstage changes";
+const GIT_UNDO_LAST_COMMIT_HARD_LABEL: &str = "undo last commit & discard changes";
+const GIT_REVERT_TO_LAST_COMMIT_LABEL: &str = "discard uncommitted changes";
+const GIT_FETCH_AND_MERGE_MAIN_OR_MASTER_LABEL: &str = "fetch & merge main/master";
 const GIT_NEW_BRANCH_LABEL: &str = "new branch";
 const GIT_SEARCH_BRANCHES_LABEL: &str = "search branches";
 const GIT_CLONE_LABEL: &str = "clone";
@@ -76,11 +82,20 @@ const GIT_REFRESH_SUCCESS_MESSAGE: &str = "git status refreshed";
 const GIT_COMMIT_SUCCESS_MESSAGE: &str = "git commit complete";
 const GIT_CHECKOUT_SUCCESS_MESSAGE: &str = "git checkout complete";
 const GIT_BRANCH_CREATE_SUCCESS_MESSAGE: &str = "git branch created";
+const GIT_BACKGROUND_ACTION_ALREADY_RUNNING_STATUS: &str = "git: a background git action is already running";
+const GIT_AI_COMMIT_STARTED_STATUS: &str = "git: AI commit started in background";
+const GIT_UNDO_LAST_COMMIT_STARTED_STATUS: &str = "git: undo last commit started in background";
+const GIT_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_STARTED_STATUS: &str = "git: undo last commit and unstage changes started in background";
+const GIT_UNDO_LAST_COMMIT_HARD_STARTED_STATUS: &str = "git: undo last commit and discard changes started in background";
+const GIT_REVERT_TO_LAST_COMMIT_STARTED_STATUS: &str = "git: discard uncommitted changes started in background";
+const GIT_FETCH_AND_MERGE_MAIN_OR_MASTER_STARTED_STATUS: &str = "git: fetch and merge main/master started in background";
 const GIT_DIFF_MAX_LINES: usize = 16;
 const GIT_SELECTED_MARKER: &str = ">";
 const GIT_UNSELECTED_MARKER: &str = " ";
 const GIT_SCROLL_OFFSET: usize = 1;
 const GIT_PROMPT_ROW: usize = 1;
+
+include!("git_shared_actions.rs");
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum GitAction {
@@ -93,6 +108,12 @@ enum GitAction {
     Commit,
     CommitAllModified,
     CommitAll,
+    StageAllAndCommit,
+    UndoLastCommit,
+    UndoLastCommitAndUnstageAll,
+    UndoLastCommitHard,
+    RevertToLastCommit,
+    FetchAndMergeMainOrMaster,
     NewBranch,
     SearchBranches,
     Clone,
@@ -168,6 +189,7 @@ impl Default for GitCommandsConfig {
 #[serde(default)]
 pub struct GitConfig {
     pub commands: GitCommandsConfig,
+    pub ai_commit: GitAiCommitConfig,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -206,6 +228,12 @@ struct GitDiffPreview {
     lines: Vec<String>,
 }
 
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+struct ExplorerGitAiCommitFallbackConfig {
+    ai_commit: GitAiCommitConfig,
+}
+
 #[derive(Debug)]
 enum GitBackgroundEvent {
     Refreshed {
@@ -239,6 +267,7 @@ pub struct GitSidebar {
     prompt: Option<GitPromptState>,
     diff_preview: Option<GitDiffPreview>,
     config: GitConfig,
+    ai_commit: GitAiCommitConfig,
     background_tx: Sender<GitBackgroundEvent>,
     background_rx: Receiver<GitBackgroundEvent>,
     next_request_id: u64,
@@ -252,20 +281,62 @@ pub(crate) fn create_extension(
     persisted: &crate::state::PersistedState,
     config: &crate::config::Config,
 ) -> Box<dyn SidebarExtension> {
-    let git_config = if let Some(config_val) = config.extension_configs.get(GIT_SIDEBAR_EXTENSION_ID) {
-        serde_json::from_value(config_val.clone()).unwrap_or_default()
-    } else {
-        GitConfig::default()
-    };
-    let s = GitSidebar::new_with_config(
+    let git_config: GitConfig = serde_json::to_value(&config.git)
+        .ok()
+        .and_then(|value| serde_json::from_value(value).ok())
+        .unwrap_or_default();
+    let explorer_ai_fallback: ExplorerGitAiCommitFallbackConfig =
+        config.get_extension_config("explorer");
+    let ai_commit = resolve_git_ai_commit_config(
+        &git_config.ai_commit,
+        &explorer_ai_fallback.ai_commit,
+        &config.aicoder,
+    );
+    let s = GitSidebar::new_with_ai_commit_config(
         cwd,
         persisted
             .sidebar_extension_state
             .get(GIT_SIDEBAR_EXTENSION_ID),
         git_config,
+        ai_commit,
     );
     crate::extensions::extension_log(GIT_SIDEBAR_EXTENSION_ID, "initialized");
     Box::new(s)
+}
+
+fn resolve_git_ai_commit_config(
+    git_ai_commit: &GitAiCommitConfig,
+    explorer_ai_commit: &GitAiCommitConfig,
+    aicoder: &crate::config::AicoderConfig,
+) -> GitAiCommitConfig {
+    let endpoint = if !git_ai_commit.endpoint.trim().is_empty() {
+        git_ai_commit.endpoint.clone()
+    } else if !explorer_ai_commit.endpoint.trim().is_empty() {
+        explorer_ai_commit.endpoint.clone()
+    } else {
+        aicoder.endpoint.clone()
+    };
+    let model = if !git_ai_commit.model.trim().is_empty() {
+        git_ai_commit.model.clone()
+    } else if !explorer_ai_commit.model.trim().is_empty() {
+        explorer_ai_commit.model.clone()
+    } else {
+        GIT_AI_COMMIT_DEFAULT_MODEL.to_string()
+    };
+    let timeout_secs = if git_ai_commit.timeout_secs > 0 {
+        git_ai_commit.timeout_secs
+    } else if explorer_ai_commit.timeout_secs > 0 {
+        explorer_ai_commit.timeout_secs
+    } else {
+        GIT_AI_COMMIT_TIMEOUT_SECS
+    };
+    let use_thinking_model = git_ai_commit.use_thinking_model || explorer_ai_commit.use_thinking_model;
+    GitAiCommitConfig {
+        endpoint,
+        model,
+        use_thinking_model,
+        timeout_secs,
+    }
 }
 
 include!("git_actions_and_prompts.rs");

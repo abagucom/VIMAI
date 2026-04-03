@@ -78,6 +78,8 @@ pub struct StateConfig {
 #[serde(default)]
 pub struct GitConfig {
     pub default_path: String,
+    #[serde(flatten)]
+    pub extension_fields: std::collections::HashMap<String, serde_json::Value>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]

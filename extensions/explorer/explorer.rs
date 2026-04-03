@@ -5,7 +5,6 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
     sync::mpsc::{self, Receiver, Sender},
-    time::Duration,
 };
 #[cfg(unix)]
 pub use std::os::unix::fs::PermissionsExt;
@@ -97,7 +96,7 @@ pub const EXPLORER_OLLAMA_PROMPT_KEY: &str = "prompt";
 pub const EXPLORER_OLLAMA_STREAM_KEY: &str = "stream";
 pub const EXPLORER_OLLAMA_CHAT_SEGMENT: &str = "chat";
 pub const EXPLORER_OLLAMA_GENERATE_SEGMENT: &str = "generate";
-pub const EXPLORER_AI_COMMIT_TIMEOUT_SECS: u64 = 300;
+pub const EXPLORER_AI_COMMIT_TIMEOUT_SECS: u64 = crate::extensions::git::GIT_AI_COMMIT_TIMEOUT_SECS;
 pub const EXPLORER_AI_COMMIT_PROMPT: &str = "Write a single concise git commit subject in imperative mood, maximum 72 characters, summarizing the staged diff below. Reply with only the commit subject. Do not use quotes, bullets, code fences, or extra commentary.";
 pub const EXPLORER_AI_COMMIT_PREFIX: &str = "commit message:";
 pub const EXPLORER_NO_GIT_REPOSITORY_ERROR: &str = "explorer: no git repository detected for current trees";
@@ -120,6 +119,15 @@ pub const EXPLORER_GIT_BRANCH_SHOW_CURRENT_ARGS: [&str; 2] = ["branch", "--show-
 pub const EXPLORER_GIT_COMMIT_COUNT_ARGS: [&str; 3] = ["rev-list", "--count", "HEAD"];
 pub const EXPLORER_GIT_MAIN_BRANCH: &str = "main";
 pub const EXPLORER_GIT_MASTER_BRANCH: &str = "master";
+const EXPLORER_GIT_AUTOMATION_MESSAGES: crate::extensions::git::GitAutomationMessages<'static> =
+    crate::extensions::git::GitAutomationMessages {
+        ai_commit_config_error: EXPLORER_AI_COMMIT_CONFIG_ERROR,
+        ai_commit_empty_message_error: EXPLORER_AI_COMMIT_EMPTY_MESSAGE_ERROR,
+        no_commits_error: EXPLORER_GIT_NO_COMMITS_ERROR,
+        undo_initial_commit_error: EXPLORER_GIT_UNDO_INITIAL_COMMIT_ERROR,
+        no_remote_error: EXPLORER_GIT_NO_REMOTE_ERROR,
+        main_or_master_missing_error: EXPLORER_GIT_MAIN_OR_MASTER_MISSING_ERROR,
+    };
 #[derive(Clone, Debug)]
 struct ExplorerItem {
     is_dir: bool,
@@ -164,12 +172,7 @@ struct ExplorerConfirmationState {
     action: ExplorerConfirmationAction,
     root_index: usize,
 }
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum ExplorerUndoLastCommitMode {
-    Soft,
-    Mixed,
-    Hard,
-}
+type ExplorerUndoLastCommitMode = crate::extensions::git::GitUndoLastCommitMode;
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
 pub struct ExplorerConfig {
@@ -208,29 +211,7 @@ pub struct ExplorerShortcutsConfig {
     pub tree_create_dir: ShortcutBindings,
     pub tree_create_file: ShortcutBindings,
 }
-#[derive(Debug, Serialize, Deserialize, Clone)]
-#[serde(default)]
-pub struct ExplorerAiCommitConfig {
-    pub endpoint: String,
-    pub model: String,
-    #[serde(default = "default_explorer_ai_commit_use_thinking_model")]
-    pub use_thinking_model: bool,
-    #[serde(default = "default_explorer_ai_commit_timeout_secs")]
-    pub timeout_secs: u64,
-}
-fn default_explorer_ai_commit_use_thinking_model() -> bool { false }
-fn default_explorer_ai_commit_timeout_secs() -> u64 { EXPLORER_AI_COMMIT_TIMEOUT_SECS }
-
-impl Default for ExplorerAiCommitConfig {
-    fn default() -> Self {
-        Self {
-            endpoint: String::new(),
-            model: String::new(),
-            use_thinking_model: default_explorer_ai_commit_use_thinking_model(),
-            timeout_secs: default_explorer_ai_commit_timeout_secs(),
-        }
-    }
-}
+pub type ExplorerAiCommitConfig = crate::extensions::git::GitAiCommitConfig;
 
 impl Default for ExplorerCommandsConfig {
     fn default() -> Self {
@@ -282,7 +263,7 @@ impl ExplorerConfig {
             self.ai_commit.endpoint = aicoder.endpoint.clone();
         }
         if self.ai_commit.timeout_secs == 0 {
-            self.ai_commit.timeout_secs = default_explorer_ai_commit_timeout_secs();
+            self.ai_commit.timeout_secs = EXPLORER_AI_COMMIT_TIMEOUT_SECS;
         }
     }
 }
@@ -300,13 +281,7 @@ struct ExplorerGitStatus {
     modified: bool,
     untracked: bool,
 }
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum ExplorerAiCommitLogKind {
-    Request,
-    Response,
-    Info,
-    Error,
-}
+type ExplorerAiCommitLogKind = crate::extensions::git::GitAiCommitLogKind;
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct ExplorerAiCommitLogEntry {
     kind: ExplorerAiCommitLogKind,

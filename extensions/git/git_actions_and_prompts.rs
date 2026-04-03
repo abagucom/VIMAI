@@ -5,6 +5,20 @@ macro_rules! git_actions_and_prompts {
     }
 
     pub fn new_with_config(cwd: &Path, persisted: Option<&Value>, config: GitConfig) -> Self {
+        let ai_commit = resolve_git_ai_commit_config(
+            &config.ai_commit,
+            &GitAiCommitConfig::default(),
+            &crate::config::AicoderConfig::default(),
+        );
+        Self::new_with_ai_commit_config(cwd, persisted, config, ai_commit)
+    }
+
+    fn new_with_ai_commit_config(
+        cwd: &Path,
+        persisted: Option<&Value>,
+        config: GitConfig,
+        ai_commit: GitAiCommitConfig,
+    ) -> Self {
         let (background_tx, background_rx) = mpsc::channel();
         let mut sidebar = Self {
             cwd: cwd.to_path_buf(),
@@ -15,6 +29,7 @@ macro_rules! git_actions_and_prompts {
             prompt: None,
             diff_preview: None,
             config,
+            ai_commit,
             background_tx,
             background_rx,
             next_request_id: 1,
@@ -111,6 +126,16 @@ macro_rules! git_actions_and_prompts {
                     repo_path: repo_path.to_path_buf(),
                 });
                 vec![SidebarCommand::ClearError, SidebarCommand::ClearStatus]
+            }
+            GitAction::StageAllAndCommit => self.stage_all_and_commit(repo_path),
+            GitAction::UndoLastCommit => self.undo_last_commit(repo_path),
+            GitAction::UndoLastCommitAndUnstageAll => {
+                self.undo_last_commit_and_unstage_all(repo_path)
+            }
+            GitAction::UndoLastCommitHard => self.undo_last_commit_hard(repo_path),
+            GitAction::RevertToLastCommit => self.revert_to_last_commit(repo_path),
+            GitAction::FetchAndMergeMainOrMaster => {
+                self.fetch_and_merge_main_or_master(repo_path)
             }
             GitAction::NewBranch => {
                 self.prompt = Some(GitPromptState {

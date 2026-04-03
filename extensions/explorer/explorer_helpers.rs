@@ -292,32 +292,11 @@ fn build_explorer_visual_lines_from_entries(
     git_statuses: &HashMap<PathBuf, ExplorerGitStatus>,
     _background_action_label: &str,
     _spinner_frame: usize,
-    action_scope_root: Option<&Path>,
+    _action_scope_root: Option<&Path>,
     roots: &[PathBuf],
     _inner_width: u16,
 ) -> Vec<ExplorerVisualLine> {
     let mut visual_lines = Vec::new();
-    let stage_all_and_commit_label =
-        build_explorer_scoped_git_action_label(EXPLORER_STAGE_ALL_AND_COMMIT_LABEL, action_scope_root, roots);
-    let undo_last_commit_label =
-        build_explorer_scoped_git_action_label(EXPLORER_UNDO_LAST_COMMIT_LABEL, action_scope_root, roots);
-    let undo_last_commit_and_unstage_all_label = build_explorer_scoped_git_action_label(
-        EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_LABEL,
-        action_scope_root,
-        roots,
-    );
-    let undo_last_commit_hard_label = build_explorer_scoped_git_action_label(
-        EXPLORER_UNDO_LAST_COMMIT_HARD_LABEL,
-        action_scope_root,
-        roots,
-    );
-    let revert_to_last_commit_label =
-        build_explorer_scoped_git_action_label(EXPLORER_REVERT_TO_LAST_COMMIT_LABEL, action_scope_root, roots);
-    let fetch_and_merge_main_or_master_label = build_explorer_scoped_git_action_label(
-        EXPLORER_FETCH_AND_MERGE_MAIN_OR_MASTER_LABEL,
-        action_scope_root,
-        roots,
-    );
     for (index, entry) in entries.iter().take(max_items).enumerate() {
         if matches!(entry.kind, ExplorerEntryKind::Spacer) {
             visual_lines.push(ExplorerVisualLine {
@@ -718,7 +697,6 @@ fn build_explorer_lines(
 ) -> Vec<String> {
     let mut lines = Vec::new();
     let entries = build_explorer_entries(roots, open_files, max_items, expanded, config);
-    let action_scope_root = roots.first().map(|path| path.as_path());
     for (index, entry) in entries.iter().take(max_items).enumerate() {
         if matches!(entry.kind, ExplorerEntryKind::Spacer) {
             lines.push(String::new());
@@ -823,12 +801,7 @@ fn build_explorer_lines(
     lines
 }
 fn explorer_ai_commit_log_prefix(kind: ExplorerAiCommitLogKind) -> &'static str {
-    match kind {
-        ExplorerAiCommitLogKind::Request => EXPLORER_AI_REQUEST_PREFIX,
-        ExplorerAiCommitLogKind::Response => EXPLORER_AI_RESPONSE_PREFIX,
-        ExplorerAiCommitLogKind::Info => EXPLORER_AI_INFO_PREFIX,
-        ExplorerAiCommitLogKind::Error => EXPLORER_AI_ERROR_PREFIX,
-    }
+    crate::extensions::git::git_ai_commit_log_prefix(kind)
 }
 fn append_explorer_git_status_spans(
     spans: &mut Vec<Span<'static>>,
@@ -982,444 +955,65 @@ fn run_explorer_git_command(cwd: &Path, args: &[&str]) -> Option<String> {
         .success()
         .then(|| String::from_utf8_lossy(&output.stdout).to_string())
 }
-fn run_explorer_git_command_result(cwd: &Path, args: &[&str]) -> io::Result<String> {
-    let output = Command::new(EXPLORER_GIT_BINARY)
-        .current_dir(cwd)
-        .args(args)
-        .output()
-        .map_err(|error| io::Error::other(error.to_string()))?;
-    if output.status.success() {
-        return Ok(String::from_utf8_lossy(&output.stdout).to_string());
-    }
-    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    let message = if stderr.is_empty() { stdout } else { stderr };
-    Err(io::Error::other(message))
-}
-fn format_explorer_git_command(args: &[&str]) -> String {
-    format!("git {}", args.join(" "))
-}
-fn run_and_log_explorer_git_command_result(
-    cwd: &Path,
-    args: &[&str],
-    tx: Option<&std::sync::mpsc::Sender<ExplorerAiCommitEvent>>,
-) -> io::Result<String> {
-    log_explorer_ai_commit(
-        tx,
-        ExplorerAiCommitLogKind::Info,
-        format!("repo={} {}", cwd.display(), format_explorer_git_command(args)),
-    );
-    match run_explorer_git_command_result(cwd, args) {
-        Ok(output) => {
-            if !output.trim().is_empty() {
-                log_explorer_ai_commit_multiline(tx, ExplorerAiCommitLogKind::Info, output.trim_end());
-            }
-            Ok(output)
-        }
-        Err(error) => {
-            log_explorer_ai_commit(
-                tx,
-                ExplorerAiCommitLogKind::Error,
-                format!(
-                    "repo={} {} failed: {}",
-                    cwd.display(),
-                    format_explorer_git_command(args),
-                    error,
-                ),
-            );
-            Err(error)
-        }
-    }
-}
-fn read_explorer_git_revision(cwd: &Path, args: &[&str], missing_error: &str) -> io::Result<String> {
-    run_explorer_git_command_result(cwd, args)
-        .map(|revision| revision.trim().to_string())
-        .map_err(|_| io::Error::other(format!("{missing_error}: {}", cwd.display())))
-}
-fn explorer_git_commit_count(repo_root: &Path) -> io::Result<usize> {
-    let count = run_explorer_git_command_result(repo_root, &EXPLORER_GIT_COMMIT_COUNT_ARGS)
-        .map_err(|_| io::Error::other(format!("{EXPLORER_GIT_NO_COMMITS_ERROR}: {}", repo_root.display())))?;
-    count
-        .trim()
-        .parse::<usize>()
-        .map_err(|error| io::Error::other(error.to_string()))
-}
 fn undo_last_commit_for_explorer_repositories(
     repo_roots: &BTreeSet<PathBuf>,
     mode: ExplorerUndoLastCommitMode,
     tx: Option<&std::sync::mpsc::Sender<ExplorerAiCommitEvent>>,
 ) -> io::Result<String> {
-    let mut updated_repositories = Vec::new();
-    for repo_root in repo_roots {
-        let current_head = read_explorer_git_revision(
-            repo_root,
-            &EXPLORER_GIT_HEAD_REV_ARGS,
-            EXPLORER_GIT_NO_COMMITS_ERROR,
-        )?;
-        let commit_count = explorer_git_commit_count(repo_root)?;
-        if commit_count < 2 {
-            return Err(io::Error::other(format!(
-                "{EXPLORER_GIT_UNDO_INITIAL_COMMIT_ERROR}: {}",
-                repo_root.display(),
-            )));
-        }
-        let args = match mode {
-            ExplorerUndoLastCommitMode::Soft => ["reset", "--soft", "HEAD~1"],
-            ExplorerUndoLastCommitMode::Mixed => ["reset", "--mixed", "HEAD~1"],
-            ExplorerUndoLastCommitMode::Hard => ["reset", "--hard", "HEAD~1"],
-        };
-        run_and_log_explorer_git_command_result(repo_root, &args, tx)?;
-        let new_head = read_explorer_git_revision(
-            repo_root,
-            &EXPLORER_GIT_HEAD_REV_ARGS,
-            EXPLORER_GIT_NO_COMMITS_ERROR,
-        )?;
-        log_explorer_ai_commit(
-            tx,
-            ExplorerAiCommitLogKind::Info,
-            format!(
-                "repo={} HEAD {} -> {}",
-                repo_root.display(),
-                current_head,
-                new_head,
-            ),
-        );
-        updated_repositories.push(repo_root.display().to_string());
-    }
-    Ok(if updated_repositories.len() == 1 {
-        match mode {
-            ExplorerUndoLastCommitMode::Soft => {
-                format!("explorer: undid last commit on {}", updated_repositories[0])
-            }
-            ExplorerUndoLastCommitMode::Mixed => format!(
-                "explorer: undid last commit and unstaged changes on {}",
-                updated_repositories[0],
-            ),
-            ExplorerUndoLastCommitMode::Hard => format!(
-                "explorer: undid last commit and discarded changes on {}",
-                updated_repositories[0],
-            ),
-        }
-    } else {
-        match mode {
-            ExplorerUndoLastCommitMode::Soft => {
-                format!("explorer: undid last commit on {} repositories", updated_repositories.len())
-            }
-            ExplorerUndoLastCommitMode::Mixed => format!(
-                "explorer: undid last commit and unstaged changes on {} repositories",
-                updated_repositories.len(),
-            ),
-            ExplorerUndoLastCommitMode::Hard => format!(
-                "explorer: undid last commit and discarded changes on {} repositories",
-                updated_repositories.len(),
-            ),
-        }
-    })
+    let log = |kind: ExplorerAiCommitLogKind, message: &str| {
+        log_explorer_ai_commit(tx, kind, message.to_string());
+    };
+    let result = crate::extensions::git::undo_last_commit_for_repositories(
+        repo_roots,
+        mode,
+        Some(&log),
+        EXPLORER_GIT_AUTOMATION_MESSAGES,
+    )?;
+    Ok(format_explorer_undo_last_commit_status(&result, mode))
 }
 fn revert_explorer_repositories_to_last_commit(
     repo_roots: &BTreeSet<PathBuf>,
     tx: Option<&std::sync::mpsc::Sender<ExplorerAiCommitEvent>>,
 ) -> io::Result<String> {
-    let mut updated_repositories = Vec::new();
-    for repo_root in repo_roots {
-        let head = read_explorer_git_revision(
-            repo_root,
-            &EXPLORER_GIT_HEAD_REV_ARGS,
-            EXPLORER_GIT_NO_COMMITS_ERROR,
-        )?;
-        run_and_log_explorer_git_command_result(repo_root, &["reset", "--hard", "HEAD"], tx)?;
-        run_and_log_explorer_git_command_result(repo_root, &["clean", "-fd"], tx)?;
-        log_explorer_ai_commit(
-            tx,
-            ExplorerAiCommitLogKind::Info,
-            format!("repo={} restored to {}", repo_root.display(), head),
-        );
-        updated_repositories.push(repo_root.display().to_string());
-    }
-    Ok(if updated_repositories.len() == 1 {
-        format!("explorer: reverted {} to last commit", updated_repositories[0])
-    } else {
-        format!(
-            "explorer: reverted {} repositories to last commit",
-            updated_repositories.len(),
-        )
-    })
-}
-fn resolve_explorer_git_remote(repo_root: &Path) -> io::Result<String> {
-    let remotes = run_explorer_git_command_result(repo_root, &EXPLORER_GIT_REMOTE_ARGS)
-        .map_err(|_| io::Error::other(format!("{EXPLORER_GIT_NO_REMOTE_ERROR}: {}", repo_root.display())))?;
-    let remote_names = remotes
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(ToString::to_string)
-        .collect::<Vec<String>>();
-    if remote_names.is_empty() {
-        return Err(io::Error::other(format!(
-            "{EXPLORER_GIT_NO_REMOTE_ERROR}: {}",
-            repo_root.display(),
-        )));
-    }
-    Ok(remote_names
-        .iter()
-        .find(|remote| remote.as_str() == "origin")
-        .cloned()
-        .unwrap_or_else(|| remote_names[0].clone()))
-}
-fn explorer_is_missing_remote_branch_error(message: &str, branch: &str) -> bool {
-    let lower = message.to_ascii_lowercase();
-    lower.contains("couldn't find remote ref") && lower.contains(branch)
-        || lower.contains("remote branch") && lower.contains(branch) && lower.contains("not found")
+    let log = |kind: ExplorerAiCommitLogKind, message: &str| {
+        log_explorer_ai_commit(tx, kind, message.to_string());
+    };
+    let result = crate::extensions::git::revert_repositories_to_last_commit(
+        repo_roots,
+        Some(&log),
+        EXPLORER_GIT_AUTOMATION_MESSAGES,
+    )?;
+    Ok(format_explorer_revert_to_last_commit_status(&result))
 }
 fn fetch_and_merge_main_or_master_for_explorer_repositories(
     repo_roots: &BTreeSet<PathBuf>,
     tx: Option<&std::sync::mpsc::Sender<ExplorerAiCommitEvent>>,
 ) -> io::Result<String> {
-    let mut merged_targets = Vec::new();
-    for repo_root in repo_roots {
-        let remote = resolve_explorer_git_remote(repo_root)?;
-        let current_branch = run_explorer_git_command_result(repo_root, &EXPLORER_GIT_BRANCH_SHOW_CURRENT_ARGS)
-            .unwrap_or_default()
-            .trim()
-            .to_string();
-        log_explorer_ai_commit(
-            tx,
-            ExplorerAiCommitLogKind::Info,
-            format!("repo={} remote={} current_branch={}", repo_root.display(), remote, current_branch),
-        );
-
-        let mut merged_branch = None;
-        for branch in [EXPLORER_GIT_MAIN_BRANCH, EXPLORER_GIT_MASTER_BRANCH] {
-            let fetch_args = ["fetch", remote.as_str(), branch];
-            match run_and_log_explorer_git_command_result(repo_root, &fetch_args, tx) {
-                Ok(_) => {
-                    let fetch_head = read_explorer_git_revision(
-                        repo_root,
-                        &EXPLORER_GIT_FETCH_HEAD_REV_ARGS,
-                        EXPLORER_GIT_MAIN_OR_MASTER_MISSING_ERROR,
-                    )?;
-                    log_explorer_ai_commit(
-                        tx,
-                        ExplorerAiCommitLogKind::Info,
-                        format!("repo={} FETCH_HEAD={}", repo_root.display(), fetch_head),
-                    );
-                    run_and_log_explorer_git_command_result(
-                        repo_root,
-                        &["merge", "--no-edit", "FETCH_HEAD"],
-                        tx,
-                    )?;
-                    log_explorer_ai_commit(
-                        tx,
-                        ExplorerAiCommitLogKind::Info,
-                        format!(
-                            "repo={} merged {}/{} into {}",
-                            repo_root.display(),
-                            remote,
-                            branch,
-                            if current_branch.is_empty() { "current branch" } else { current_branch.as_str() },
-                        ),
-                    );
-                    merged_targets.push(format!("{}/{}", remote, branch));
-                    merged_branch = Some(branch);
-                    break;
-                }
-                Err(error) if explorer_is_missing_remote_branch_error(&error.to_string(), branch) => {
-                    continue;
-                }
-                Err(error) => return Err(error),
-            }
-        }
-
-        if merged_branch.is_none() {
-            return Err(io::Error::other(format!(
-                "{EXPLORER_GIT_MAIN_OR_MASTER_MISSING_ERROR}: {}",
-                repo_root.display(),
-            )));
-        }
-    }
-    Ok(if merged_targets.len() == 1 {
-        format!("explorer: merged {} into current branch", merged_targets[0])
-    } else {
-        format!(
-            "explorer: merged main/master into {} repositories",
-            merged_targets.len(),
-        )
-    })
+    let log = |kind: ExplorerAiCommitLogKind, message: &str| {
+        log_explorer_ai_commit(tx, kind, message.to_string());
+    };
+    let result = crate::extensions::git::fetch_and_merge_main_or_master_for_repositories(
+        repo_roots,
+        Some(&log),
+        EXPLORER_GIT_AUTOMATION_MESSAGES,
+    )?;
+    Ok(format_explorer_fetch_and_merge_status(&result))
 }
 fn commit_all_explorer_repositories(
     repo_roots: &BTreeSet<PathBuf>,
     ai_commit: &ExplorerAiCommitConfig,
     tx: Option<&std::sync::mpsc::Sender<ExplorerAiCommitEvent>>,
 ) -> io::Result<String> {
-    let mut messages = Vec::new();
-    for repo_root in repo_roots {
-        log_explorer_ai_commit(
-            tx,
-            ExplorerAiCommitLogKind::Info,
-            format!("repo={} {}", repo_root.display(), EXPLORER_AI_STAGE_COMMAND_LABEL),
-        );
-        run_explorer_git_command_result(repo_root, &EXPLORER_GIT_ADD_ALL_ARGS)?;
-        log_explorer_ai_commit(
-            tx,
-            ExplorerAiCommitLogKind::Info,
-            format!("repo={} {}", repo_root.display(), EXPLORER_AI_DIFF_COMMAND_LABEL),
-        );
-        let diff = run_explorer_git_command_result(repo_root, &EXPLORER_GIT_DIFF_CACHED_ARGS)?;
-        if diff.trim().is_empty() {
-            log_explorer_ai_commit(
-                tx,
-                ExplorerAiCommitLogKind::Info,
-                format!("skipped {} (no staged diff)", repo_root.display()),
-            );
-            continue;
-        }
-        let message = generate_explorer_commit_message(ai_commit, repo_root, &diff, tx)?;
-        log_explorer_ai_commit(
-            tx,
-            ExplorerAiCommitLogKind::Info,
-            format!("repo={} {} {}", repo_root.display(), EXPLORER_AI_COMMIT_COMMAND_LABEL, message),
-        );
-        let commit_hash = commit_explorer_repository(repo_root, &message)?;
-        log_explorer_ai_commit(
-            tx,
-            ExplorerAiCommitLogKind::Info,
-            format!(
-                "committed {} {}{} message={}",
-                repo_root.display(),
-                EXPLORER_AI_COMMIT_HASH_LABEL,
-                commit_hash,
-                message,
-            ),
-        );
-        messages.push(message);
-    }
-    Ok(if messages.is_empty() {
-        EXPLORER_NO_CHANGES_STATUS.to_string()
-    } else if messages.len() == 1 {
-        format!("{EXPLORER_COMMIT_SUCCESS_PREFIX}{}", messages[0])
-    } else {
-        format!("{EXPLORER_COMMIT_SUCCESS_PREFIX}{} repositories", messages.len())
-    })
-}
-fn generate_explorer_commit_message(
-    ai_commit: &ExplorerAiCommitConfig,
-    repo_root: &Path,
-    diff: &str,
-    tx: Option<&std::sync::mpsc::Sender<ExplorerAiCommitEvent>>,
-) -> io::Result<String> {
-    let endpoint = normalize_explorer_generate_url(&ai_commit.endpoint);
-    if endpoint.is_empty() || ai_commit.model.trim().is_empty() {
-        return Err(io::Error::other(EXPLORER_AI_COMMIT_CONFIG_ERROR));
-    }
-    let prompt = format!(
-        "{EXPLORER_AI_COMMIT_PROMPT}\n\nRepository: {}\n\n{}",
-        repo_root.display(),
-        diff
-    );
-    let payload_json = serde_json::json!({
-        EXPLORER_OLLAMA_MODEL_KEY: ai_commit.model,
-        EXPLORER_OLLAMA_PROMPT_KEY: prompt,
-        EXPLORER_OLLAMA_THINK_KEY: ai_commit.use_thinking_model,
-        EXPLORER_OLLAMA_STREAM_KEY: false,
-    });
-    let payload = payload_json.to_string();
-    log_explorer_ai_commit(
-        tx,
-        ExplorerAiCommitLogKind::Request,
-        format!("POST {}", endpoint),
-    );
-    log_explorer_ai_commit(
-        tx,
-        ExplorerAiCommitLogKind::Request,
-        EXPLORER_AI_REQUEST_HEADERS_LABEL.to_string(),
-    );
-    log_explorer_ai_commit(
-        tx,
-        ExplorerAiCommitLogKind::Request,
-        format!("Content-Type: {}", EXPLORER_OLLAMA_CONTENT_TYPE),
-    );
-    log_explorer_ai_commit(
-        tx,
-        ExplorerAiCommitLogKind::Request,
-        format!(
-            "model={} think={} stream=false timeout_secs={} repo={} diff_chars={}",
-            ai_commit.model,
-            ai_commit.use_thinking_model,
-            ai_commit.timeout_secs,
-            repo_root.display(),
-            diff.len(),
-        ),
-    );
-    log_explorer_ai_commit(
-        tx,
-        ExplorerAiCommitLogKind::Request,
-        EXPLORER_AI_REQUEST_PAYLOAD_LABEL.to_string(),
-    );
-    log_explorer_ai_commit_multiline(
-        tx,
-        ExplorerAiCommitLogKind::Request,
-        &format!("{EXPLORER_OLLAMA_MODEL_KEY}: {}", ai_commit.model),
-    );
-    log_explorer_ai_commit_multiline(
-        tx,
-        ExplorerAiCommitLogKind::Request,
-        &format!("{EXPLORER_OLLAMA_THINK_KEY}: {}", ai_commit.use_thinking_model),
-    );
-    log_explorer_ai_commit_multiline(
-        tx,
-        ExplorerAiCommitLogKind::Request,
-        &format!("{EXPLORER_OLLAMA_STREAM_KEY}: false"),
-    );
-    log_explorer_ai_commit(
-        tx,
-        ExplorerAiCommitLogKind::Request,
-        EXPLORER_AI_REQUEST_PROMPT_LABEL.to_string(),
-    );
-    log_explorer_ai_commit_multiline(tx, ExplorerAiCommitLogKind::Request, &prompt);
-    let response = ureq::post(&endpoint)
-        .set("Content-Type", EXPLORER_OLLAMA_CONTENT_TYPE)
-        .timeout(Duration::from_secs(ai_commit.timeout_secs))
-        .send_string(&payload)
-        .map_err(|error| io::Error::other(error.to_string()))?;
-    let response_status = response.status();
-    let response_status_text = response.status_text().to_string();
-    let response_text = response
-        .into_string()
-        .map_err(|error| io::Error::other(error.to_string()))?;
-    log_explorer_ai_commit(
-        tx,
-        ExplorerAiCommitLogKind::Response,
-        format!("HTTP {} {}", response_status, response_status_text),
-    );
-    log_explorer_ai_commit(
-        tx,
-        ExplorerAiCommitLogKind::Response,
-        EXPLORER_AI_RESPONSE_BODY_LABEL.to_string(),
-    );
-    log_explorer_ai_commit_multiline(tx, ExplorerAiCommitLogKind::Response, &response_text);
-    let json: Value = serde_json::from_str(&response_text)
-        .map_err(|error| io::Error::other(error.to_string()))?;
-    let message = normalize_explorer_commit_message(&extract_explorer_ai_response(&json)?)?;
-    log_explorer_ai_commit(
-        tx,
-        ExplorerAiCommitLogKind::Response,
-        format!("{EXPLORER_AI_RESPONSE_MESSAGE_LABEL} {message}"),
-    );
-    Ok(message)
-}
-fn log_explorer_ai_commit_multiline(
-    tx: Option<&std::sync::mpsc::Sender<ExplorerAiCommitEvent>>,
-    kind: ExplorerAiCommitLogKind,
-    message: &str,
-) {
-    let mut saw_line = false;
-    for line in message.lines() {
-        saw_line = true;
-        log_explorer_ai_commit(tx, kind, line.to_string());
-    }
-    if !saw_line {
-        log_explorer_ai_commit(tx, kind, String::new());
-    }
+    let log = |kind: ExplorerAiCommitLogKind, message: &str| {
+        log_explorer_ai_commit(tx, kind, message.to_string());
+    };
+    let result = crate::extensions::git::commit_all_repositories(
+        repo_roots,
+        ai_commit,
+        Some(&log),
+        EXPLORER_GIT_AUTOMATION_MESSAGES,
+    )?;
+    Ok(format_explorer_commit_all_status(&result))
 }
 fn log_explorer_ai_commit(
     tx: Option<&std::sync::mpsc::Sender<ExplorerAiCommitEvent>>,
@@ -1434,67 +1028,74 @@ fn log_explorer_ai_commit(
         }));
     }
 }
-fn normalize_explorer_generate_url(url: &str) -> String {
-    let trimmed = url.trim();
-    if trimmed.is_empty() {
-        return String::new();
+fn format_explorer_commit_all_status(result: &crate::extensions::git::GitCommitAllResult) -> String {
+    if result.commit_messages.is_empty() {
+        EXPLORER_NO_CHANGES_STATUS.to_string()
+    } else if result.commit_messages.len() == 1 {
+        format!("{EXPLORER_COMMIT_SUCCESS_PREFIX}{}", result.commit_messages[0])
+    } else {
+        format!("{EXPLORER_COMMIT_SUCCESS_PREFIX}{} repositories", result.commit_messages.len())
     }
-    match trimmed.rsplit_once('/') {
-        Some((prefix, EXPLORER_OLLAMA_CHAT_SEGMENT)) => {
-            format!("{prefix}/{EXPLORER_OLLAMA_GENERATE_SEGMENT}")
+}
+
+fn format_explorer_undo_last_commit_status(
+    result: &crate::extensions::git::GitRepositoryListResult,
+    mode: ExplorerUndoLastCommitMode,
+) -> String {
+    if result.repositories.len() == 1 {
+        let repo = result.repositories[0].display().to_string();
+        return match mode {
+            ExplorerUndoLastCommitMode::Soft => {
+                format!("explorer: undid last commit on {repo}")
+            }
+            ExplorerUndoLastCommitMode::Mixed => {
+                format!("explorer: undid last commit and unstaged changes on {repo}")
+            }
+            ExplorerUndoLastCommitMode::Hard => {
+                format!("explorer: undid last commit and discarded changes on {repo}")
+            }
+        };
+    }
+    match mode {
+        ExplorerUndoLastCommitMode::Soft => {
+            format!("explorer: undid last commit on {} repositories", result.repositories.len())
         }
-        _ => trimmed.to_string(),
+        ExplorerUndoLastCommitMode::Mixed => format!(
+            "explorer: undid last commit and unstaged changes on {} repositories",
+            result.repositories.len(),
+        ),
+        ExplorerUndoLastCommitMode::Hard => format!(
+            "explorer: undid last commit and discarded changes on {} repositories",
+            result.repositories.len(),
+        ),
     }
 }
-fn extract_explorer_ai_response(json: &Value) -> io::Result<String> {
-    json.get(EXPLORER_OLLAMA_RESPONSE_KEY)
-        .and_then(Value::as_str)
-        .or_else(|| {
-            json.get(EXPLORER_OLLAMA_MESSAGE_KEY)
-                .and_then(|message| message.get(EXPLORER_OLLAMA_CONTENT_KEY))
-                .and_then(Value::as_str)
-        })
-        .or_else(|| json.get(EXPLORER_OLLAMA_CONTENT_KEY).and_then(Value::as_str))
-        .or_else(|| json.get(EXPLORER_OLLAMA_THINKING_KEY).and_then(Value::as_str))
-        .or_else(|| json.get(EXPLORER_OLLAMA_REASONING_KEY).and_then(Value::as_str))
-        .map(ToString::to_string)
-        .ok_or_else(|| io::Error::other(EXPLORER_AI_COMMIT_EMPTY_MESSAGE_ERROR))
+
+fn format_explorer_revert_to_last_commit_status(
+    result: &crate::extensions::git::GitRepositoryListResult,
+) -> String {
+    if result.repositories.len() == 1 {
+        return format!(
+            "explorer: reverted {} to last commit",
+            result.repositories[0].display(),
+        );
+    }
+    format!(
+        "explorer: reverted {} repositories to last commit",
+        result.repositories.len(),
+    )
 }
-fn normalize_explorer_commit_message(content: &str) -> io::Result<String> {
-    let mut message = content
-        .lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty())
-        .unwrap_or_default()
-        .trim_matches(|character| matches!(character, '"' | '\'' | '`'))
-        .to_string();
-    let lower = message.to_ascii_lowercase();
-    if let Some(stripped) = lower.strip_prefix(EXPLORER_AI_COMMIT_PREFIX) {
-        let prefix_length = message.len() - stripped.len();
-        message = message[prefix_length..].trim().to_string();
+
+fn format_explorer_fetch_and_merge_status(
+    result: &crate::extensions::git::GitFetchMergeResult,
+) -> String {
+    if result.merged_targets.len() == 1 {
+        return format!("explorer: merged {} into current branch", result.merged_targets[0]);
     }
-    if let Some(stripped) = message.strip_prefix("- ").or_else(|| message.strip_prefix("* ")) {
-        message = stripped.trim().to_string();
-    }
-    if message.is_empty() {
-        return Err(io::Error::other(EXPLORER_AI_COMMIT_EMPTY_MESSAGE_ERROR));
-    }
-    Ok(message)
-}
-fn commit_explorer_repository(repo_root: &Path, message: &str) -> io::Result<String> {
-    let output = Command::new(EXPLORER_GIT_BINARY)
-        .current_dir(repo_root)
-        .args(["commit", "-m", message])
-        .output()
-        .map_err(|error| io::Error::other(error.to_string()))?;
-    if output.status.success() {
-        return run_explorer_git_command_result(repo_root, &EXPLORER_GIT_HEAD_REV_ARGS)
-            .map(|hash| hash.trim().to_string());
-    }
-    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    let message = if stderr.is_empty() { stdout } else { stderr };
-    Err(io::Error::other(message))
+    format!(
+        "explorer: merged main/master into {} repositories",
+        result.merged_targets.len(),
+    )
 }
 
 #[cfg(test)]

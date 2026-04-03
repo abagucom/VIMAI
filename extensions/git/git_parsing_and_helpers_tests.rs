@@ -188,13 +188,53 @@
         assert_eq!(action_label(GitAction::Fetch), GIT_FETCH_LABEL);
         assert_eq!(action_label(GitAction::Pull), GIT_PULL_LABEL);
         assert_eq!(action_label(GitAction::Push), GIT_PUSH_LABEL);
+        assert_eq!(
+            action_label(GitAction::FetchAndMergeMainOrMaster),
+            GIT_FETCH_AND_MERGE_MAIN_OR_MASTER_LABEL,
+        );
         assert_eq!(action_label(GitAction::StageAll), GIT_STAGE_ALL_LABEL);
         assert_eq!(action_label(GitAction::UnstageAll), GIT_UNSTAGE_ALL_LABEL);
         assert_eq!(action_label(GitAction::Commit), GIT_COMMIT_LABEL);
+        assert_eq!(action_label(GitAction::StageAllAndCommit), GIT_STAGE_ALL_AND_COMMIT_LABEL);
+        assert_eq!(action_label(GitAction::UndoLastCommit), GIT_UNDO_LAST_COMMIT_LABEL);
+        assert_eq!(
+            action_label(GitAction::UndoLastCommitAndUnstageAll),
+            GIT_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_LABEL,
+        );
+        assert_eq!(
+            action_label(GitAction::UndoLastCommitHard),
+            GIT_UNDO_LAST_COMMIT_HARD_LABEL,
+        );
+        assert_eq!(
+            action_label(GitAction::RevertToLastCommit),
+            GIT_REVERT_TO_LAST_COMMIT_LABEL,
+        );
         assert_eq!(action_label(GitAction::NewBranch), GIT_NEW_BRANCH_LABEL);
         assert_eq!(action_label(GitAction::SearchBranches), GIT_SEARCH_BRANCHES_LABEL);
         assert_eq!(action_label(GitAction::Clone), GIT_CLONE_LABEL);
         assert_eq!(action_label(GitAction::CloneRecursive), GIT_CLONE_RECURSIVE_LABEL);
+    }
+
+    #[test]
+    fn resolve_git_ai_commit_config_prefers_explorer_model_and_aicoder_endpoint() {
+        let git_ai_commit = GitAiCommitConfig::default();
+        let explorer_ai_commit = GitAiCommitConfig {
+            endpoint: String::new(),
+            model: "qwen3.5:0.8b".to_string(),
+            use_thinking_model: false,
+            timeout_secs: GIT_AI_COMMIT_TIMEOUT_SECS,
+        };
+        let aicoder = crate::config::AicoderConfig {
+            endpoint: "http://127.0.0.1:11434/api/generate".to_string(),
+            ..Default::default()
+        };
+
+        let resolved = resolve_git_ai_commit_config(&git_ai_commit, &explorer_ai_commit, &aicoder);
+
+        assert_eq!(resolved.endpoint, aicoder.endpoint);
+        assert_eq!(resolved.model, "qwen3.5:0.8b");
+        assert!(!resolved.use_thinking_model);
+        assert_eq!(resolved.timeout_secs, GIT_AI_COMMIT_TIMEOUT_SECS);
     }
 
     #[test]

@@ -1,5 +1,149 @@
 macro_rules! git_repository_operations {
     () => {
+    fn stage_all_and_commit(&mut self, repo_path: &Path) -> Vec<SidebarCommand> {
+        let repo_roots = std::iter::once(repo_path.to_path_buf()).collect();
+        let ai_commit = self.ai_commit.clone();
+        self.run_git_automation_action(
+            GIT_AI_COMMIT_STARTED_STATUS,
+            true,
+            move || {
+                let result = commit_all_repositories(
+                    &repo_roots,
+                    &ai_commit,
+                    Some(&log_git_sidebar_automation_message),
+                    GIT_AUTOMATION_MESSAGES,
+                )?;
+                Ok(format_git_commit_all_status(&result))
+            },
+        )
+    }
+
+    fn undo_last_commit(&mut self, repo_path: &Path) -> Vec<SidebarCommand> {
+        self.run_git_undo_last_commit_action(
+            repo_path,
+            GitUndoLastCommitMode::Soft,
+            GIT_UNDO_LAST_COMMIT_STARTED_STATUS,
+        )
+    }
+
+    fn undo_last_commit_and_unstage_all(&mut self, repo_path: &Path) -> Vec<SidebarCommand> {
+        self.run_git_undo_last_commit_action(
+            repo_path,
+            GitUndoLastCommitMode::Mixed,
+            GIT_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_STARTED_STATUS,
+        )
+    }
+
+    fn undo_last_commit_hard(&mut self, repo_path: &Path) -> Vec<SidebarCommand> {
+        self.run_git_undo_last_commit_action(
+            repo_path,
+            GitUndoLastCommitMode::Hard,
+            GIT_UNDO_LAST_COMMIT_HARD_STARTED_STATUS,
+        )
+    }
+
+    fn run_git_undo_last_commit_action(
+        &mut self,
+        repo_path: &Path,
+        mode: GitUndoLastCommitMode,
+        started_status: &'static str,
+    ) -> Vec<SidebarCommand> {
+        let repo_roots = std::iter::once(repo_path.to_path_buf()).collect();
+        self.run_git_automation_action(started_status, true, move || {
+            let result = undo_last_commit_for_repositories(
+                &repo_roots,
+                mode,
+                Some(&log_git_sidebar_automation_message),
+                GIT_AUTOMATION_MESSAGES,
+            )?;
+            Ok(format_git_undo_last_commit_status(&result, mode))
+        })
+    }
+
+    fn revert_to_last_commit(&mut self, repo_path: &Path) -> Vec<SidebarCommand> {
+        let repo_roots = std::iter::once(repo_path.to_path_buf()).collect();
+        self.run_git_automation_action(
+            GIT_REVERT_TO_LAST_COMMIT_STARTED_STATUS,
+            true,
+            move || {
+                let result = revert_repositories_to_last_commit(
+                    &repo_roots,
+                    Some(&log_git_sidebar_automation_message),
+                    GIT_AUTOMATION_MESSAGES,
+                )?;
+                Ok(format_git_revert_to_last_commit_status(&result))
+            },
+        )
+    }
+
+    fn fetch_and_merge_main_or_master(&mut self, repo_path: &Path) -> Vec<SidebarCommand> {
+        let repo_roots = std::iter::once(repo_path.to_path_buf()).collect();
+        self.run_git_automation_action(
+            GIT_FETCH_AND_MERGE_MAIN_OR_MASTER_STARTED_STATUS,
+            true,
+            move || {
+                let result = fetch_and_merge_main_or_master_for_repositories(
+                    &repo_roots,
+                    Some(&log_git_sidebar_automation_message),
+                    GIT_AUTOMATION_MESSAGES,
+                )?;
+                Ok(format_git_fetch_and_merge_status(&result))
+            },
+        )
+    }
+
+    fn run_git_automation_action<F>(
+        &mut self,
+        started_status: &'static str,
+        clear_diff_preview: bool,
+        work: F,
+    ) -> Vec<SidebarCommand>
+    where
+        F: FnOnce() -> io::Result<String> + Send + 'static,
+    {
+        if self.background_in_progress {
+            return vec![SidebarCommand::SetStatus(
+                GIT_BACKGROUND_ACTION_ALREADY_RUNNING_STATUS.to_string(),
+            )];
+        }
+
+        self.prompt = None;
+        let request_id = self.next_request_id;
+        self.next_request_id = self.next_request_id.saturating_add(1);
+        self.active_request_id = request_id;
+        self.background_in_progress = true;
+
+        let roots = self.roots.clone();
+        let config = self.config.clone();
+        let tx = self.background_tx.clone();
+
+        if crate::extensions::extension_jobs_run_inline() {
+            self.handle_background_event(build_git_refresh_event_from_result(
+                request_id,
+                roots,
+                config,
+                work(),
+                clear_diff_preview,
+            ));
+            return self.take_pending_commands();
+        }
+
+        std::thread::spawn(move || {
+            let _ = tx.send(build_git_refresh_event_from_result(
+                request_id,
+                roots,
+                config,
+                work(),
+                clear_diff_preview,
+            ));
+        });
+
+        vec![
+            SidebarCommand::ClearError,
+            SidebarCommand::SetStatus(started_status.to_string()),
+        ]
+    }
+
     fn load_diff_preview(&mut self, repo_root: &Path, relative_path: &str, staged: bool) -> Vec<SidebarCommand> {
         let request_id = self.next_request_id;
         self.next_request_id = self.next_request_id.saturating_add(1);
@@ -520,5 +664,94 @@ fn run_git_diff_job(
             status: None,
             error: Some(error),
         },
+    }
+}
+
+fn log_git_sidebar_automation_message(kind: GitAiCommitLogKind, message: &str) {
+    crate::extensions::extension_log(
+        GIT_SIDEBAR_EXTENSION_ID,
+        &format!("{}{}", git_ai_commit_log_prefix(kind), message),
+    );
+}
+
+fn format_git_commit_all_status(result: &GitCommitAllResult) -> String {
+    if result.commit_messages.is_empty() {
+        GIT_NO_CHANGES_STATUS.to_string()
+    } else if result.commit_messages.len() == 1 {
+        format!("{GIT_COMMIT_SUCCESS_PREFIX}{}", result.commit_messages[0])
+    } else {
+        format!("{GIT_COMMIT_SUCCESS_PREFIX}{} repositories", result.commit_messages.len())
+    }
+}
+
+fn format_git_undo_last_commit_status(
+    result: &GitRepositoryListResult,
+    mode: GitUndoLastCommitMode,
+) -> String {
+    if result.repositories.len() == 1 {
+        let repo = result.repositories[0].display().to_string();
+        return match mode {
+            GitUndoLastCommitMode::Soft => format!("git: undid last commit on {repo}"),
+            GitUndoLastCommitMode::Mixed => {
+                format!("git: undid last commit and unstaged changes on {repo}")
+            }
+            GitUndoLastCommitMode::Hard => {
+                format!("git: undid last commit and discarded changes on {repo}")
+            }
+        };
+    }
+    match mode {
+        GitUndoLastCommitMode::Soft => {
+            format!("git: undid last commit on {} repositories", result.repositories.len())
+        }
+        GitUndoLastCommitMode::Mixed => format!(
+            "git: undid last commit and unstaged changes on {} repositories",
+            result.repositories.len(),
+        ),
+        GitUndoLastCommitMode::Hard => format!(
+            "git: undid last commit and discarded changes on {} repositories",
+            result.repositories.len(),
+        ),
+    }
+}
+
+fn format_git_revert_to_last_commit_status(result: &GitRepositoryListResult) -> String {
+    if result.repositories.len() == 1 {
+        return format!(
+            "git: reverted {} to last commit",
+            result.repositories[0].display(),
+        );
+    }
+    format!(
+        "git: reverted {} repositories to last commit",
+        result.repositories.len(),
+    )
+}
+
+fn format_git_fetch_and_merge_status(result: &GitFetchMergeResult) -> String {
+    if result.merged_targets.len() == 1 {
+        return format!("git: merged {} into current branch", result.merged_targets[0]);
+    }
+    format!(
+        "git: merged main/master into {} repositories",
+        result.merged_targets.len(),
+    )
+}
+
+fn build_git_refresh_event_from_result(
+    request_id: u64,
+    roots: Vec<PathBuf>,
+    config: GitConfig,
+    result: io::Result<String>,
+    clear_diff_preview: bool,
+) -> GitBackgroundEvent {
+    let status = result.as_ref().ok().cloned();
+    let error = result.err().map(|error| error.to_string());
+    GitBackgroundEvent::Refreshed {
+        request_id,
+        repos: load_git_repositories(&roots, &config),
+        status,
+        error,
+        clear_diff_preview,
     }
 }
