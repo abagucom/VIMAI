@@ -150,10 +150,11 @@
         let mut sidebar = make_sidebar(&dir);
         sidebar.expanded.insert(dir.clone());
         sidebar.refresh_git_statuses();
+        expand_git_actions(&mut sidebar, 0);
         sidebar.selected = sidebar
             .build_entries()
             .iter()
-            .position(|entry| matches!(entry.kind, ExplorerEntryKind::RevertToLastCommit))
+            .position(|entry| matches!(entry.kind, ExplorerEntryKind::RevertToLastCommit { root_index } if root_index == 0))
             .expect("revert action should exist");
         sidebar.update_action_root_index();
         let config = crate::config::Config::default();
@@ -210,10 +211,11 @@
         let mut sidebar = make_sidebar(&dir);
         sidebar.expanded.insert(dir.clone());
         sidebar.refresh_git_statuses();
+        expand_git_actions(&mut sidebar, 0);
         sidebar.selected = sidebar
             .build_entries()
             .iter()
-            .position(|entry| matches!(entry.kind, ExplorerEntryKind::RevertToLastCommit))
+            .position(|entry| matches!(entry.kind, ExplorerEntryKind::RevertToLastCommit { root_index } if root_index == 0))
             .expect("revert action should exist");
         sidebar.update_action_root_index();
         let config = crate::config::Config::default();
@@ -244,10 +246,11 @@
         let mut sidebar = make_sidebar(&dir);
         sidebar.expanded.insert(dir.clone());
         sidebar.refresh_git_statuses();
+        expand_git_actions(&mut sidebar, 0);
         sidebar.selected = sidebar
             .build_entries()
             .iter()
-            .position(|entry| matches!(entry.kind, ExplorerEntryKind::UndoLastCommit))
+            .position(|entry| matches!(entry.kind, ExplorerEntryKind::UndoLastCommit { root_index } if root_index == 0))
             .expect("undo action should exist");
         sidebar.update_action_root_index();
         sidebar.undo_last_commit();

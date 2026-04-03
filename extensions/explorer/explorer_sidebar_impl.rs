@@ -25,6 +25,7 @@ impl ExplorerSidebar {
             selected: 0,
             scroll: 0,
             expanded: BTreeSet::new(),
+            expanded_git_actions: BTreeSet::new(),
             confirmation: None,
             create_mode: None,
             create_name: String::new(),
@@ -47,6 +48,8 @@ impl ExplorerSidebar {
     fn build_entries(&self) -> Vec<ExplorerEntry> {
         build_explorer_entries_from_cache(
             &self.cached_entries,
+            &self.roots,
+            &self.expanded_git_actions,
             self.ai_commit_in_progress,
             &self.ai_commit_logs,
         )
@@ -65,8 +68,15 @@ impl ExplorerSidebar {
                 match &entries[selected].kind {
                     ExplorerEntryKind::Directory { root_index, .. }
                     | ExplorerEntryKind::File { root_index, .. }
+                    | ExplorerEntryKind::GitActionsToggle { root_index }
                     | ExplorerEntryKind::AddRoot { root_index }
-                    | ExplorerEntryKind::RemoveRoot { root_index } => Some(*root_index),
+                    | ExplorerEntryKind::RemoveRoot { root_index }
+                    | ExplorerEntryKind::StageAllAndCommit { root_index }
+                    | ExplorerEntryKind::UndoLastCommit { root_index }
+                    | ExplorerEntryKind::UndoLastCommitAndUnstageAll { root_index }
+                    | ExplorerEntryKind::UndoLastCommitHard { root_index }
+                    | ExplorerEntryKind::RevertToLastCommit { root_index }
+                    | ExplorerEntryKind::FetchAndMergeMainOrMaster { root_index } => Some(*root_index),
                     ExplorerEntryKind::OpenEditor { path, .. } => self
                         .roots
                         .iter()
@@ -75,19 +85,21 @@ impl ExplorerSidebar {
                         .max_by_key(|(_, root)| root.components().count())
                         .map(|(index, _)| index),
                     ExplorerEntryKind::Section { .. }
-                    | ExplorerEntryKind::Spacer
-                    | ExplorerEntryKind::StageAllAndCommit
-                    | ExplorerEntryKind::UndoLastCommit
-                    | ExplorerEntryKind::UndoLastCommitAndUnstageAll
-                    | ExplorerEntryKind::UndoLastCommitHard
-                    | ExplorerEntryKind::RevertToLastCommit
-                    | ExplorerEntryKind::FetchAndMergeMainOrMaster => None,
+                    | ExplorerEntryKind::Spacer => None,
                 }
             }
         };
         self.action_root_index = next_root_index
             .unwrap_or(self.action_root_index)
             .min(self.roots.len().saturating_sub(1));
+    }
+    fn toggle_git_actions(&mut self, root_index: usize) -> Vec<SidebarCommand> {
+        if self.expanded_git_actions.contains(&root_index) {
+            self.expanded_git_actions.remove(&root_index);
+        } else {
+            self.expanded_git_actions.insert(root_index);
+        }
+        vec![SidebarCommand::ClearStatus, SidebarCommand::ClearError]
     }
     fn current_action_scope_root(&self) -> Option<PathBuf> {
         self.roots
@@ -512,6 +524,7 @@ impl ExplorerSidebar {
                     if let Some(parent) = self.roots[root_idx].parent().map(Path::to_path_buf) {
                         self.roots[root_idx] = canonicalize_explorer_path(&parent);
                         self.retain_expanded_in_root();
+                        self.expanded_git_actions.clear();
                         self.schedule_refresh();
                         return vec![SidebarCommand::SetWorkspaceRoots(self.roots.clone())];
                     }
@@ -547,6 +560,7 @@ impl ExplorerSidebar {
                 self.expanded.insert(item.path.clone());
                 // self.selected = 0; // Don't reset selection when updating one root? Or reset to the root's index?
                 self.retain_expanded_in_root();
+                self.expanded_git_actions.clear();
                 vec![
                     SidebarCommand::SetWorkspaceRoots(self.roots.clone()),
                     SidebarCommand::ClearStatus,
@@ -555,9 +569,14 @@ impl ExplorerSidebar {
             ExplorerEntryKind::File { item, .. } => {
                 self.open_path(item.path.clone(), true, true)
             }
+            ExplorerEntryKind::GitActionsToggle { root_index } => {
+                self.action_root_index = *root_index;
+                self.toggle_git_actions(*root_index)
+            }
             ExplorerEntryKind::AddRoot { root_index } => {
                 let new_root = self.roots[*root_index].clone();
                 self.roots.insert(root_index + 1, new_root);
+                self.expanded_git_actions.clear();
                 vec![SidebarCommand::SetWorkspaceRoots(self.roots.clone()), SidebarCommand::ClearStatus]
             }
             ExplorerEntryKind::RemoveRoot { root_index } => {
@@ -566,6 +585,7 @@ impl ExplorerSidebar {
                 // When we remove a root, we want to stay at the same index if possible (points to the next tree)
                 // or move to the previous tree if we were at the end.
                 self.roots.remove(root_idx);
+                self.expanded_git_actions.clear();
                 
                 // Build entries to see how many we have now
                 let entries = self.build_entries();
@@ -575,12 +595,30 @@ impl ExplorerSidebar {
                 
                 vec![SidebarCommand::SetWorkspaceRoots(self.roots.clone()), SidebarCommand::ClearStatus]
             }
-                            ExplorerEntryKind::StageAllAndCommit => self.stage_all_and_commit(),
-                            ExplorerEntryKind::UndoLastCommit => self.undo_last_commit(),
-                            ExplorerEntryKind::UndoLastCommitAndUnstageAll => self.undo_last_commit_and_unstage_all(),
-                            ExplorerEntryKind::UndoLastCommitHard => self.undo_last_commit_hard(),
-                            ExplorerEntryKind::RevertToLastCommit => self.revert_to_last_commit(),
-                            ExplorerEntryKind::FetchAndMergeMainOrMaster => self.fetch_and_merge_main_or_master(),
+                            ExplorerEntryKind::StageAllAndCommit { root_index } => {
+                                self.action_root_index = *root_index;
+                                self.stage_all_and_commit()
+                            }
+                            ExplorerEntryKind::UndoLastCommit { root_index } => {
+                                self.action_root_index = *root_index;
+                                self.undo_last_commit()
+                            }
+                            ExplorerEntryKind::UndoLastCommitAndUnstageAll { root_index } => {
+                                self.action_root_index = *root_index;
+                                self.undo_last_commit_and_unstage_all()
+                            }
+                            ExplorerEntryKind::UndoLastCommitHard { root_index } => {
+                                self.action_root_index = *root_index;
+                                self.undo_last_commit_hard()
+                            }
+                            ExplorerEntryKind::RevertToLastCommit { root_index } => {
+                                self.action_root_index = *root_index;
+                                self.revert_to_last_commit()
+                            }
+                            ExplorerEntryKind::FetchAndMergeMainOrMaster { root_index } => {
+                                self.action_root_index = *root_index;
+                                self.fetch_and_merge_main_or_master()
+                            }
                             ExplorerEntryKind::Section { .. }
                             | ExplorerEntryKind::Spacer => Vec::new(),
         }

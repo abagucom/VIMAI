@@ -154,7 +154,7 @@ impl SidebarExtension for ExplorerSidebar {
             ),
             "Explorer: Enter on [Stage All & Commit] runs in background and writes Git/AI logs to W6/output"
                 .to_string(),
-            "Explorer: bottom action buttons can undo commits, unstage or discard changes, and fetch+merge tracked repositories"
+            "Explorer: [Git] under each tree toggles repo-scoped git actions like stage, undo, discard, and fetch+merge"
                 .to_string(),
             "Explorer: undo/revert actions require Enter or y to confirm, n or Esc to cancel"
                 .to_string(),
@@ -292,6 +292,7 @@ impl SidebarExtension for ExplorerSidebar {
         self.refresh_in_progress = false;
         self.active_refresh_id = 0;
         self.expanded.clear();
+        self.expanded_git_actions.clear();
         self.action_root_index = 0;
         self.confirmation = None;
         self.new_prefix_pending = false;
@@ -336,6 +337,7 @@ impl SidebarExtension for ExplorerSidebar {
         if !roots.is_empty() {
             self.roots = roots;
             self.retain_expanded_in_root();
+            self.expanded_git_actions.clear();
             self.refresh_git_statuses();
         }
     }

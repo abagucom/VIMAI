@@ -45,6 +45,8 @@ fn build_explorer_entries(
 ) -> Vec<ExplorerEntry> {
     build_explorer_entries_from_cache(
         &build_explorer_base_entries(roots, open_files, max_items, expanded, config),
+        roots,
+        &BTreeSet::new(),
         false,
         &VecDeque::new(),
     )
@@ -130,33 +132,42 @@ fn build_explorer_base_entries(
 
 fn build_explorer_entries_from_cache(
     cached_entries: &[ExplorerEntry],
+    roots: &[PathBuf],
+    expanded_git_actions: &BTreeSet<usize>,
     _ai_commit_in_progress: bool,
     _ai_commit_logs: &VecDeque<ExplorerAiCommitLogEntry>,
 ) -> Vec<ExplorerEntry> {
-    let mut entries = cached_entries.to_vec();
-    if !entries.is_empty() {
-        entries.push(ExplorerEntry {
-            kind: ExplorerEntryKind::Spacer,
-        });
+    let mut entries = Vec::new();
+    for entry in cached_entries {
+        if let ExplorerEntryKind::AddRoot { root_index } = entry.kind {
+            if roots.get(root_index).is_some() {
+                entries.push(ExplorerEntry {
+                    kind: ExplorerEntryKind::GitActionsToggle { root_index },
+                });
+                if expanded_git_actions.contains(&root_index) {
+                    entries.push(ExplorerEntry {
+                        kind: ExplorerEntryKind::StageAllAndCommit { root_index },
+                    });
+                    entries.push(ExplorerEntry {
+                        kind: ExplorerEntryKind::UndoLastCommit { root_index },
+                    });
+                    entries.push(ExplorerEntry {
+                        kind: ExplorerEntryKind::UndoLastCommitAndUnstageAll { root_index },
+                    });
+                    entries.push(ExplorerEntry {
+                        kind: ExplorerEntryKind::UndoLastCommitHard { root_index },
+                    });
+                    entries.push(ExplorerEntry {
+                        kind: ExplorerEntryKind::RevertToLastCommit { root_index },
+                    });
+                    entries.push(ExplorerEntry {
+                        kind: ExplorerEntryKind::FetchAndMergeMainOrMaster { root_index },
+                    });
+                }
+            }
+        }
+        entries.push(entry.clone());
     }
-    entries.push(ExplorerEntry {
-        kind: ExplorerEntryKind::StageAllAndCommit,
-    });
-    entries.push(ExplorerEntry {
-        kind: ExplorerEntryKind::UndoLastCommit,
-    });
-    entries.push(ExplorerEntry {
-        kind: ExplorerEntryKind::UndoLastCommitAndUnstageAll,
-    });
-    entries.push(ExplorerEntry {
-        kind: ExplorerEntryKind::UndoLastCommitHard,
-    });
-    entries.push(ExplorerEntry {
-        kind: ExplorerEntryKind::RevertToLastCommit,
-    });
-    entries.push(ExplorerEntry {
-        kind: ExplorerEntryKind::FetchAndMergeMainOrMaster,
-    });
     entries
 }
 
@@ -165,6 +176,7 @@ fn build_explorer_entries_with_commit_ui(
     open_files: &[PathBuf],
     max_items: usize,
     expanded: &BTreeSet<PathBuf>,
+    expanded_git_actions: &BTreeSet<usize>,
     ai_commit_in_progress: bool,
     ai_commit_logs: &VecDeque<ExplorerAiCommitLogEntry>,
     config: &ExplorerConfig,
@@ -177,6 +189,8 @@ fn build_explorer_entries_with_commit_ui(
         expanded,
         config,
         ),
+        roots,
+        expanded_git_actions,
         ai_commit_in_progress,
         ai_commit_logs,
     )
@@ -337,6 +351,15 @@ fn build_explorer_visual_lines_from_entries(
                     entry_index: index,
                 });
             }
+            ExplorerEntryKind::GitActionsToggle { .. } => {
+                visual_lines.push(ExplorerVisualLine {
+                    line: Line::from(vec![
+                        Span::raw(selected_marker.to_string()),
+                        Span::raw(format!("  {EXPLORER_GIT_ACTIONS_TOGGLE_LABEL}")),
+                    ]),
+                    entry_index: index,
+                });
+            }
             ExplorerEntryKind::Directory { item, depth, .. } => {
                 let indent = "  ".repeat(*depth);
                 let expand_marker = if expanded.contains(&item.path) {
@@ -384,56 +407,98 @@ fn build_explorer_visual_lines_from_entries(
                     entry_index: index,
                 });
             }
-            ExplorerEntryKind::StageAllAndCommit => {
+            ExplorerEntryKind::StageAllAndCommit { root_index } => {
                 visual_lines.push(ExplorerVisualLine {
                     line: Line::from(vec![
                         Span::raw(selected_marker.to_string()),
-                        Span::raw(format!("  {stage_all_and_commit_label}")),
+                        Span::raw(format!(
+                            "  {}",
+                            build_explorer_scoped_git_action_label(
+                                EXPLORER_STAGE_ALL_AND_COMMIT_LABEL,
+                                roots.get(*root_index).map(|path| path.as_path()),
+                                roots,
+                            )
+                        )),
                     ]),
                     entry_index: index,
                 });
             }
-            ExplorerEntryKind::UndoLastCommit => {
+            ExplorerEntryKind::UndoLastCommit { root_index } => {
                 visual_lines.push(ExplorerVisualLine {
                     line: Line::from(vec![
                         Span::raw(selected_marker.to_string()),
-                        Span::raw(format!("  {undo_last_commit_label}")),
+                        Span::raw(format!(
+                            "  {}",
+                            build_explorer_scoped_git_action_label(
+                                EXPLORER_UNDO_LAST_COMMIT_LABEL,
+                                roots.get(*root_index).map(|path| path.as_path()),
+                                roots,
+                            )
+                        )),
                     ]),
                     entry_index: index,
                 });
             }
-            ExplorerEntryKind::UndoLastCommitAndUnstageAll => {
+            ExplorerEntryKind::UndoLastCommitAndUnstageAll { root_index } => {
                 visual_lines.push(ExplorerVisualLine {
                     line: Line::from(vec![
                         Span::raw(selected_marker.to_string()),
-                        Span::raw(format!("  {undo_last_commit_and_unstage_all_label}")),
+                        Span::raw(format!(
+                            "  {}",
+                            build_explorer_scoped_git_action_label(
+                                EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_LABEL,
+                                roots.get(*root_index).map(|path| path.as_path()),
+                                roots,
+                            )
+                        )),
                     ]),
                     entry_index: index,
                 });
             }
-            ExplorerEntryKind::UndoLastCommitHard => {
+            ExplorerEntryKind::UndoLastCommitHard { root_index } => {
                 visual_lines.push(ExplorerVisualLine {
                     line: Line::from(vec![
                         Span::raw(selected_marker.to_string()),
-                        Span::raw(format!("  {undo_last_commit_hard_label}")),
+                        Span::raw(format!(
+                            "  {}",
+                            build_explorer_scoped_git_action_label(
+                                EXPLORER_UNDO_LAST_COMMIT_HARD_LABEL,
+                                roots.get(*root_index).map(|path| path.as_path()),
+                                roots,
+                            )
+                        )),
                     ]),
                     entry_index: index,
                 });
             }
-            ExplorerEntryKind::RevertToLastCommit => {
+            ExplorerEntryKind::RevertToLastCommit { root_index } => {
                 visual_lines.push(ExplorerVisualLine {
                     line: Line::from(vec![
                         Span::raw(selected_marker.to_string()),
-                        Span::raw(format!("  {revert_to_last_commit_label}")),
+                        Span::raw(format!(
+                            "  {}",
+                            build_explorer_scoped_git_action_label(
+                                EXPLORER_REVERT_TO_LAST_COMMIT_LABEL,
+                                roots.get(*root_index).map(|path| path.as_path()),
+                                roots,
+                            )
+                        )),
                     ]),
                     entry_index: index,
                 });
             }
-            ExplorerEntryKind::FetchAndMergeMainOrMaster => {
+            ExplorerEntryKind::FetchAndMergeMainOrMaster { root_index } => {
                 visual_lines.push(ExplorerVisualLine {
                     line: Line::from(vec![
                         Span::raw(selected_marker.to_string()),
-                        Span::raw(format!("  {fetch_and_merge_main_or_master_label}")),
+                        Span::raw(format!(
+                            "  {}",
+                            build_explorer_scoped_git_action_label(
+                                EXPLORER_FETCH_AND_MERGE_MAIN_OR_MASTER_LABEL,
+                                roots.get(*root_index).map(|path| path.as_path()),
+                                roots,
+                            )
+                        )),
                     ]),
                     entry_index: index,
                 });
@@ -654,27 +719,6 @@ fn build_explorer_lines(
     let mut lines = Vec::new();
     let entries = build_explorer_entries(roots, open_files, max_items, expanded, config);
     let action_scope_root = roots.first().map(|path| path.as_path());
-    let stage_all_and_commit_label =
-        build_explorer_scoped_git_action_label(EXPLORER_STAGE_ALL_AND_COMMIT_LABEL, action_scope_root, roots);
-    let undo_last_commit_label =
-        build_explorer_scoped_git_action_label(EXPLORER_UNDO_LAST_COMMIT_LABEL, action_scope_root, roots);
-    let undo_last_commit_and_unstage_all_label = build_explorer_scoped_git_action_label(
-        EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_LABEL,
-        action_scope_root,
-        roots,
-    );
-    let undo_last_commit_hard_label = build_explorer_scoped_git_action_label(
-        EXPLORER_UNDO_LAST_COMMIT_HARD_LABEL,
-        action_scope_root,
-        roots,
-    );
-    let revert_to_last_commit_label =
-        build_explorer_scoped_git_action_label(EXPLORER_REVERT_TO_LAST_COMMIT_LABEL, action_scope_root, roots);
-    let fetch_and_merge_main_or_master_label = build_explorer_scoped_git_action_label(
-        EXPLORER_FETCH_AND_MERGE_MAIN_OR_MASTER_LABEL,
-        action_scope_root,
-        roots,
-    );
     for (index, entry) in entries.iter().take(max_items).enumerate() {
         if matches!(entry.kind, ExplorerEntryKind::Spacer) {
             lines.push(String::new());
@@ -687,6 +731,9 @@ fn build_explorer_lines(
             }
             ExplorerEntryKind::OpenEditor { name, .. } => {
                 lines.push(format!("{marker}  {}", name));
+            }
+            ExplorerEntryKind::GitActionsToggle { .. } => {
+                lines.push(format!("{marker}  {EXPLORER_GIT_ACTIONS_TOGGLE_LABEL}"));
             }
             ExplorerEntryKind::Directory { item, depth, .. } => {
                 let indent = "  ".repeat(*depth);
@@ -707,23 +754,65 @@ fn build_explorer_lines(
             ExplorerEntryKind::RemoveRoot { .. } => {
                 lines.push(format!("{marker}  - (Remove Tree)"));
             }
-            ExplorerEntryKind::StageAllAndCommit => {
-                lines.push(format!("{marker}  {stage_all_and_commit_label}"));
+            ExplorerEntryKind::StageAllAndCommit { root_index } => {
+                lines.push(format!(
+                    "{marker}  {}",
+                    build_explorer_scoped_git_action_label(
+                        EXPLORER_STAGE_ALL_AND_COMMIT_LABEL,
+                        roots.get(*root_index).map(|path| path.as_path()),
+                        roots,
+                    )
+                ));
             }
-            ExplorerEntryKind::UndoLastCommit => {
-                lines.push(format!("{marker}  {undo_last_commit_label}"));
+            ExplorerEntryKind::UndoLastCommit { root_index } => {
+                lines.push(format!(
+                    "{marker}  {}",
+                    build_explorer_scoped_git_action_label(
+                        EXPLORER_UNDO_LAST_COMMIT_LABEL,
+                        roots.get(*root_index).map(|path| path.as_path()),
+                        roots,
+                    )
+                ));
             }
-            ExplorerEntryKind::UndoLastCommitAndUnstageAll => {
-                lines.push(format!("{marker}  {undo_last_commit_and_unstage_all_label}"));
+            ExplorerEntryKind::UndoLastCommitAndUnstageAll { root_index } => {
+                lines.push(format!(
+                    "{marker}  {}",
+                    build_explorer_scoped_git_action_label(
+                        EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_LABEL,
+                        roots.get(*root_index).map(|path| path.as_path()),
+                        roots,
+                    )
+                ));
             }
-            ExplorerEntryKind::UndoLastCommitHard => {
-                lines.push(format!("{marker}  {undo_last_commit_hard_label}"));
+            ExplorerEntryKind::UndoLastCommitHard { root_index } => {
+                lines.push(format!(
+                    "{marker}  {}",
+                    build_explorer_scoped_git_action_label(
+                        EXPLORER_UNDO_LAST_COMMIT_HARD_LABEL,
+                        roots.get(*root_index).map(|path| path.as_path()),
+                        roots,
+                    )
+                ));
             }
-            ExplorerEntryKind::RevertToLastCommit => {
-                lines.push(format!("{marker}  {revert_to_last_commit_label}"));
+            ExplorerEntryKind::RevertToLastCommit { root_index } => {
+                lines.push(format!(
+                    "{marker}  {}",
+                    build_explorer_scoped_git_action_label(
+                        EXPLORER_REVERT_TO_LAST_COMMIT_LABEL,
+                        roots.get(*root_index).map(|path| path.as_path()),
+                        roots,
+                    )
+                ));
             }
-            ExplorerEntryKind::FetchAndMergeMainOrMaster => {
-                lines.push(format!("{marker}  {fetch_and_merge_main_or_master_label}"));
+            ExplorerEntryKind::FetchAndMergeMainOrMaster { root_index } => {
+                lines.push(format!(
+                    "{marker}  {}",
+                    build_explorer_scoped_git_action_label(
+                        EXPLORER_FETCH_AND_MERGE_MAIN_OR_MASTER_LABEL,
+                        roots.get(*root_index).map(|path| path.as_path()),
+                        roots,
+                    )
+                ));
             }
             ExplorerEntryKind::Spacer => {}
         }
@@ -1467,6 +1556,7 @@ fn explorer_selection_at_position_with_commit_ui(
         open_files,
         max_items,
         expanded,
+        &BTreeSet::new(),
         ai_commit_in_progress,
         ai_commit_logs,
         config,

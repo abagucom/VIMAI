@@ -29,6 +29,9 @@
         config.ai_commit.model = model.to_string();
         ExplorerSidebar::new(dir, None, config)
     }
+    fn expand_git_actions(sidebar: &mut ExplorerSidebar, root_index: usize) {
+        sidebar.expanded_git_actions.insert(root_index);
+    }
     #[test]
     fn explorer_ai_commit_defaults_include_configurable_timeout() {
         let mut explorer = ExplorerConfig::default();
@@ -276,13 +279,41 @@
         let _ = fs::remove_dir_all(&dir);
     }
     #[test]
-    fn render_lines_shows_all_git_action_buttons_at_bottom() {
+    fn render_lines_shows_git_button_above_add_tree_and_reveals_repo_actions_inline() {
         let dir = create_temp_dir("explorer-stage-button");
         let mut sidebar = make_sidebar(&dir);
         sidebar.expanded.insert(dir.clone());
 
         let lines = sidebar.render_lines(80);
         let texts = lines.iter().map(line_text).collect::<Vec<String>>();
+        let git_index = texts
+            .iter()
+            .position(|line| line.contains(EXPLORER_GIT_ACTIONS_TOGGLE_LABEL))
+            .expect("git button should be visible");
+        let add_tree_index = texts
+            .iter()
+            .position(|line| line.contains("+ (Add Tree)"))
+            .expect("add tree should be visible");
+        let remove_tree_index = texts
+            .iter()
+            .position(|line| line.contains("- (Remove Tree)"))
+            .expect("remove tree should be visible");
+
+        assert!(git_index < add_tree_index);
+        assert_eq!(git_index + 1, add_tree_index);
+        assert!(add_tree_index < remove_tree_index);
+        assert!(!texts.iter().any(|line| line.contains(EXPLORER_STAGE_ALL_AND_COMMIT_LABEL)));
+
+        sidebar.selected = sidebar
+            .build_entries()
+            .iter()
+            .position(|entry| matches!(entry.kind, ExplorerEntryKind::GitActionsToggle { root_index } if root_index == 0))
+            .expect("git toggle should exist for the first root");
+        sidebar.update_action_root_index();
+        let toggle_effects = sidebar.open_selected_item();
+        assert!(toggle_effects.iter().any(|effect| matches!(effect, SidebarCommand::ClearStatus)));
+
+        let texts = sidebar.render_lines(80).iter().map(line_text).collect::<Vec<String>>();
         let scope_root = sidebar.current_action_scope_root();
         let stage_all_and_commit_label = build_explorer_scoped_git_action_label(
             EXPLORER_STAGE_ALL_AND_COMMIT_LABEL,
@@ -314,13 +345,22 @@
             scope_root.as_deref(),
             &sidebar.roots,
         );
+        let add_tree_index = texts
+            .iter()
+            .position(|line| line.contains("+ (Add Tree)"))
+            .expect("add tree should still be visible");
+        let stage_index = texts
+            .iter()
+            .position(|line| line.contains(&stage_all_and_commit_label))
+            .expect("git actions should be visible inline");
 
         assert!(texts.iter().any(|line| line.contains(&stage_all_and_commit_label)));
         assert!(texts.iter().any(|line| line.contains(&undo_last_commit_label)));
         assert!(texts.iter().any(|line| line.contains(&undo_last_commit_and_unstage_all_label)));
         assert!(texts.iter().any(|line| line.contains(&undo_last_commit_hard_label)));
         assert!(texts.iter().any(|line| line.contains(&revert_to_last_commit_label)));
-        assert!(texts.last().is_some_and(|line| line.contains(&fetch_and_merge_main_or_master_label)));
+        assert!(texts.iter().any(|line| line.contains(&fetch_and_merge_main_or_master_label)));
+        assert!(stage_index < add_tree_index);
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -783,6 +823,17 @@
             .expect("second tree should be present");
         sidebar.selected = second_root_index;
         sidebar.update_action_root_index();
+
+        let repo_two_git_index = sidebar
+            .build_entries()
+            .iter()
+            .position(|entry| matches!(entry.kind, ExplorerEntryKind::GitActionsToggle { root_index } if root_index == 1))
+            .expect("git toggle should exist for repo two");
+        sidebar.selected = repo_two_git_index;
+        sidebar.update_action_root_index();
+        let toggle_effects = sidebar.open_selected_item();
+        assert!(toggle_effects.iter().any(|effect| matches!(effect, SidebarCommand::ClearStatus)));
+
         let texts = sidebar.render_lines(120).iter().map(line_text).collect::<Vec<String>>();
         let repo_two_stage_action_label = build_explorer_scoped_git_action_label(
             EXPLORER_STAGE_ALL_AND_COMMIT_LABEL,
@@ -797,7 +848,15 @@
         assert!(texts.iter().any(|line| line.contains(&repo_two_stage_action_label)));
         assert!(!texts.iter().any(|line| line.contains(&repo_one_stage_action_label)));
 
-        let effects = sidebar.stage_all_and_commit();
+        let repo_two_stage_index = sidebar
+            .build_entries()
+            .iter()
+            .position(|entry| matches!(entry.kind, ExplorerEntryKind::StageAllAndCommit { root_index } if root_index == 1))
+            .expect("stage action should exist for repo two");
+        sidebar.selected = repo_two_stage_index;
+        sidebar.update_action_root_index();
+
+        let effects = sidebar.open_selected_item();
         let request_body = rx
             .recv_timeout(Duration::from_secs(2))
             .expect("request body should be received");

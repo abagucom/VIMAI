@@ -43,6 +43,7 @@ pub const EXPLORER_GIT_UNTRACKED_MARKER: &str = "U";
 pub const EXPLORER_GIT_EMPTY_MARKER: &str = " ";
 pub const EXPLORER_OPEN_EDITORS_SECTION_LABEL: &str = "OPEN EDITORS";
 pub const EXPLORER_TREE_SECTION_LABEL: &str = "Trees";
+pub const EXPLORER_GIT_ACTIONS_TOGGLE_LABEL: &str = "[Git]";
 pub const EXPLORER_STAGE_ALL_AND_COMMIT_LABEL: &str = "[Stage All & Commit]";
 pub const EXPLORER_UNDO_LAST_COMMIT_LABEL: &str = "[Undo Last Commit]";
 pub const EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_LABEL: &str = "[Undo Last Commit & Unstage Changes]";
@@ -132,14 +133,15 @@ enum ExplorerEntryKind {
     OpenEditor { path: PathBuf, name: String },
     Directory { item: ExplorerItem, depth: usize, root_index: usize },
     File { item: ExplorerItem, depth: usize, root_index: usize },
+    GitActionsToggle { root_index: usize },
     AddRoot { root_index: usize },
     RemoveRoot { root_index: usize },
-    StageAllAndCommit,
-    UndoLastCommit,
-    UndoLastCommitAndUnstageAll,
-    UndoLastCommitHard,
-    RevertToLastCommit,
-    FetchAndMergeMainOrMaster,
+    StageAllAndCommit { root_index: usize },
+    UndoLastCommit { root_index: usize },
+    UndoLastCommitAndUnstageAll { root_index: usize },
+    UndoLastCommitHard { root_index: usize },
+    RevertToLastCommit { root_index: usize },
+    FetchAndMergeMainOrMaster { root_index: usize },
 }
 #[derive(Clone, Debug)]
 struct ExplorerEntry {
@@ -345,6 +347,7 @@ struct ExplorerSidebar {
     selected: usize,
     scroll: usize,
     expanded: BTreeSet<PathBuf>,
+    expanded_git_actions: BTreeSet<usize>,
     confirmation: Option<ExplorerConfirmationState>,
     create_mode: Option<ExplorerCreateMode>,
     create_name: String,
