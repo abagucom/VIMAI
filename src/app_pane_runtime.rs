@@ -237,28 +237,7 @@ macro_rules! app_pane_runtime {
         let active_command = self
             .panes
             .get(&FILE_OPEN_TARGET_PANE_ID)
-            .and_then(|session| {
-                let remembered_command =
-                    (!session.last_command.is_empty()).then(|| session.last_command.clone());
-                if remembered_command
-                    .as_deref()
-                    .is_some_and(|command| {
-                        command_looks_like_nvim(command)
-                            || command_matches_shell(command, &self.shell)
-                    })
-                {
-                    return remembered_command;
-                }
-
-                session
-                    .child
-                    .process_id()
-                    .and_then(|process_id| {
-                        get_foreground_command(process_id)
-                            .or_else(|| get_process_command(process_id))
-                    })
-                    .or(remembered_command)
-            });
+            .and_then(resolve_active_pane_command);
 
         if let Some(command) = active_command.as_deref() {
             if command_looks_like_nvim(command) {

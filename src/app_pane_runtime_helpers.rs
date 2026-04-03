@@ -218,6 +218,16 @@ fn command_matches_shell(command: &str, shell: &str) -> bool {
     command_name == shell_name
 }
 
+fn resolve_active_pane_command(session: &PaneSession) -> Option<String> {
+    session
+        .child
+        .process_id()
+        .and_then(|process_id| {
+            get_foreground_command(process_id).or_else(|| get_process_command(process_id))
+        })
+        .or_else(|| (!session.last_command.is_empty()).then(|| session.last_command.clone()))
+}
+
 fn build_nvim_open_command(path: &Path) -> String {
     format!("nvim {}", shell_quote(path.to_string_lossy().as_ref()))
 }

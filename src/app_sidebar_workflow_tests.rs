@@ -1,10 +1,10 @@
     use super::*;
     use std::{
         fs,
-        time::{SystemTime, UNIX_EPOCH},
+        time::{Duration, SystemTime, UNIX_EPOCH},
     };
     #[cfg(unix)]
-    use std::os::unix::fs::symlink;
+    use std::os::unix::fs::{symlink, PermissionsExt};
 
     use crate::extensions::search::SEARCH_SIDEBAR_EXTENSION_ID;
 
@@ -21,9 +21,37 @@
         dir
     }
 
+    #[cfg(unix)]
+    fn write_executable_script(path: &Path, content: &str) {
+        fs::write(path, content).expect("script should be written");
+        let mut permissions = fs::metadata(path)
+            .expect("script metadata should be available")
+            .permissions();
+        permissions.set_mode(0o755);
+        fs::set_permissions(path, permissions).expect("script should be executable");
+    }
+
+    #[cfg(unix)]
+    fn wait_for_pane_output(app: &mut App, pane_id: PaneId, needle: &str) -> String {
+        for _ in 0..40 {
+            app.drain_output();
+            if let Some(session) = app.panes.get(&pane_id) {
+                let output = session.lines.iter().cloned().collect::<Vec<String>>().join("\n");
+                if output.contains(needle) {
+                    return output;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+
+        app.panes
+            .get(&pane_id)
+            .map(|session| session.lines.iter().cloned().collect::<Vec<String>>().join("\n"))
+            .unwrap_or_default()
+    }
+
     fn create_test_app(root: &Path) -> App {
-        let (output_tx, _) = mpsc::channel();
-        let (_, output_rx) = mpsc::channel();
+        let (output_tx, output_rx) = mpsc::channel();
         let persisted = PersistedState::default();
 
         let mut config = crate::config::Config::default();
@@ -334,6 +362,84 @@
             .and_then(|session| session.child.process_id())
             .expect("fake nvim pid should still be available");
         assert_eq!(updated_pid, original_pid);
+
+        app.shutdown_panes();
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn resolve_active_pane_command_prefers_live_shell_over_stale_nvim_label() {
+        let root = create_test_dir("stale-nvim-label");
+        let shell = resolve_shell();
+        let (output_tx, _) = mpsc::channel();
+        let stale_path = root.join("stale.rs");
+        let mut session = create_pane_session(
+            FILE_OPEN_TARGET_PANE_ID,
+            &shell,
+            "",
+            &root,
+            output_tx,
+        )
+        .expect("shell pane session should be created");
+        session.last_command = build_nvim_open_command(&stale_path);
+
+        let active_command =
+            resolve_active_pane_command(&session).expect("active command should resolve");
+
+        assert!(command_matches_shell(&active_command, &shell));
+
+        let _ = session.child.kill();
+        let _ = session.child.wait();
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn open_file_in_target_pane_ignores_stale_nvim_label_after_quit() {
+        let root = create_test_dir("stale-nvim-label-open");
+        let fake_shell = root.join("bash");
+        let fake_nvim = root.join("nvim");
+        let stale_path = root.join("stale.rs");
+        let path = root.join("fresh.rs");
+
+        fs::write(&stale_path, "stale\n").expect("stale file should be written");
+        fs::write(&path, "fresh\n").expect("fresh file should be written");
+
+        write_executable_script(
+            &fake_shell,
+            &format!(
+                "#!/bin/sh\nPATH='{}':$PATH\nexport PATH\nexec /bin/bash \"$@\"\n",
+                root.to_string_lossy()
+            ),
+        );
+        write_executable_script(
+            &fake_nvim,
+            "#!/bin/sh\nprintf 'FAKE_NVIM:%s\\n' \"$*\"\n",
+        );
+
+        let mut app = create_test_app(&root);
+        app.shell = fake_shell.to_string_lossy().to_string();
+        let mut session = create_pane_session(
+            FILE_OPEN_TARGET_PANE_ID,
+            &app.shell,
+            "",
+            &root,
+            app.output_tx.clone(),
+        )
+        .expect("shell pane session should be created");
+        session.last_command = build_nvim_open_command(&stale_path);
+        app.panes.insert(FILE_OPEN_TARGET_PANE_ID, session);
+
+        app.open_file_in_target_pane(&path, false, false);
+
+        let output = wait_for_pane_output(
+            &mut app,
+            FILE_OPEN_TARGET_PANE_ID,
+            &format!("FAKE_NVIM:{}", path.to_string_lossy()),
+        );
+
+        assert!(output.contains(&format!("FAKE_NVIM:{}", path.to_string_lossy())));
+        assert!(!output.contains("syntax error near unexpected token"));
 
         app.shutdown_panes();
         let _ = fs::remove_dir_all(&root);

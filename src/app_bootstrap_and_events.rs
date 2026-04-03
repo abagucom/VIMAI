@@ -202,14 +202,16 @@ macro_rules! app_bootstrap_and_events {
             self.last_area = Rect::new(0, 0, size.width, size.height);
             self.resize_pty_sessions()?;
             self.drain_output();
-            for session in self.panes.values_mut() {
-                if let Some(pid) = session.child.process_id() {
-                    if let Some(cmd) = get_foreground_command(pid) {
-                        if !cmd.starts_with("bash") && !cmd.starts_with("-bash") && !cmd.is_empty()
-                        {
-                            session.last_command = cmd;
-                        }
-                    }
+            for (pane_id, session) in self.panes.iter_mut() {
+                if *pane_id == OUTPUT_PANE_ID
+                    || self_managed_pane(*pane_id)
+                    || session.last_command.starts_with("buffer-log:")
+                {
+                    continue;
+                }
+
+                if let Some(command) = resolve_active_pane_command(session) {
+                    session.last_command = command;
                 }
             }
             if self.cull_terminated_panes() {
