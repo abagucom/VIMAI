@@ -405,6 +405,46 @@
     }
 
     #[test]
+    fn handle_key_space_on_git_toggle_expands_and_collapses_repo_actions() {
+        let dir = create_temp_dir("explorer-hk-space-git");
+        let mut sidebar = make_sidebar(&dir);
+        sidebar.expanded.insert(dir.clone());
+        sidebar.selected = sidebar
+            .build_entries()
+            .iter()
+            .position(|entry| matches!(entry.kind, ExplorerEntryKind::GitActionsToggle { root_index } if root_index == 0))
+            .expect("git toggle should exist");
+        sidebar.update_action_root_index();
+        let config = crate::config::Config::default();
+
+        assert!(!sidebar.expanded_git_actions.contains(&0));
+        assert!(!sidebar
+            .build_entries()
+            .iter()
+            .any(|entry| matches!(entry.kind, ExplorerEntryKind::StageAllAndCommit { root_index } if root_index == 0)));
+
+        let effects = sidebar.handle_key(KeyCode::Char(' '), KeyModifiers::NONE, &config);
+
+        assert!(effects.iter().any(|effect| matches!(effect, SidebarCommand::ClearStatus)));
+        assert!(sidebar.expanded_git_actions.contains(&0));
+        assert!(sidebar
+            .build_entries()
+            .iter()
+            .any(|entry| matches!(entry.kind, ExplorerEntryKind::StageAllAndCommit { root_index } if root_index == 0)));
+
+        let effects = sidebar.handle_key(KeyCode::Char(' '), KeyModifiers::NONE, &config);
+
+        assert!(effects.iter().any(|effect| matches!(effect, SidebarCommand::ClearStatus)));
+        assert!(!sidebar.expanded_git_actions.contains(&0));
+        assert!(!sidebar
+            .build_entries()
+            .iter()
+            .any(|entry| matches!(entry.kind, ExplorerEntryKind::StageAllAndCommit { root_index } if root_index == 0)));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn handle_key_open_shortcut_on_directory_expands_without_setting_root() {
         let dir = create_temp_dir("explorer-hk-open-dir");
         let sub = dir.join("subdir");

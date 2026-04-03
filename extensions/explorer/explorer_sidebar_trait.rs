@@ -154,7 +154,7 @@ impl SidebarExtension for ExplorerSidebar {
             ),
             "Explorer: Enter on [Stage All & Commit] runs in background and writes Git/AI logs to W6/output"
                 .to_string(),
-            "Explorer: [Git] under each tree toggles repo-scoped git actions like stage, undo, discard, and fetch+merge"
+            "Explorer: + (Git) under each tree toggles repo-scoped git actions like stage, undo, discard, and fetch+merge"
                 .to_string(),
             "Explorer: undo/revert actions require Enter or y to confirm, n or Esc to cancel"
                 .to_string(),
@@ -216,6 +216,14 @@ impl SidebarExtension for ExplorerSidebar {
             return open_or_expand_commands;
         }
         if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_toggle) {
+            let entries = self.build_entries();
+            let selected = self.selected.min(entries.len().saturating_sub(1));
+            if matches!(
+                entries.get(selected).map(|entry| &entry.kind),
+                Some(ExplorerEntryKind::GitActionsToggle { .. })
+            ) {
+                return self.open_selected_item();
+            }
             return self.toggle_directory();
         }
         if matches_shortcut_bindings(code, modifiers, &shortcuts.tree_create_dir_prefix) {
