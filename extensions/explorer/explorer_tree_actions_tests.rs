@@ -283,13 +283,44 @@
 
         let lines = sidebar.render_lines(80);
         let texts = lines.iter().map(line_text).collect::<Vec<String>>();
+        let scope_root = sidebar.current_action_scope_root();
+        let stage_all_and_commit_label = build_explorer_scoped_git_action_label(
+            EXPLORER_STAGE_ALL_AND_COMMIT_LABEL,
+            scope_root.as_deref(),
+            &sidebar.roots,
+        );
+        let undo_last_commit_label = build_explorer_scoped_git_action_label(
+            EXPLORER_UNDO_LAST_COMMIT_LABEL,
+            scope_root.as_deref(),
+            &sidebar.roots,
+        );
+        let undo_last_commit_and_unstage_all_label = build_explorer_scoped_git_action_label(
+            EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_LABEL,
+            scope_root.as_deref(),
+            &sidebar.roots,
+        );
+        let undo_last_commit_hard_label = build_explorer_scoped_git_action_label(
+            EXPLORER_UNDO_LAST_COMMIT_HARD_LABEL,
+            scope_root.as_deref(),
+            &sidebar.roots,
+        );
+        let revert_to_last_commit_label = build_explorer_scoped_git_action_label(
+            EXPLORER_REVERT_TO_LAST_COMMIT_LABEL,
+            scope_root.as_deref(),
+            &sidebar.roots,
+        );
+        let fetch_and_merge_main_or_master_label = build_explorer_scoped_git_action_label(
+            EXPLORER_FETCH_AND_MERGE_MAIN_OR_MASTER_LABEL,
+            scope_root.as_deref(),
+            &sidebar.roots,
+        );
 
-        assert!(texts.iter().any(|line| line.contains(EXPLORER_STAGE_ALL_AND_COMMIT_LABEL)));
-        assert!(texts.iter().any(|line| line.contains(EXPLORER_UNDO_LAST_COMMIT_LABEL)));
-        assert!(texts.iter().any(|line| line.contains(EXPLORER_UNDO_LAST_COMMIT_AND_UNSTAGE_ALL_LABEL)));
-        assert!(texts.iter().any(|line| line.contains(EXPLORER_UNDO_LAST_COMMIT_HARD_LABEL)));
-        assert!(texts.iter().any(|line| line.contains(EXPLORER_REVERT_TO_LAST_COMMIT_LABEL)));
-        assert!(texts.last().is_some_and(|line| line.contains(EXPLORER_FETCH_AND_MERGE_MAIN_OR_MASTER_LABEL)));
+        assert!(texts.iter().any(|line| line.contains(&stage_all_and_commit_label)));
+        assert!(texts.iter().any(|line| line.contains(&undo_last_commit_label)));
+        assert!(texts.iter().any(|line| line.contains(&undo_last_commit_and_unstage_all_label)));
+        assert!(texts.iter().any(|line| line.contains(&undo_last_commit_hard_label)));
+        assert!(texts.iter().any(|line| line.contains(&revert_to_last_commit_label)));
+        assert!(texts.last().is_some_and(|line| line.contains(&fetch_and_merge_main_or_master_label)));
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -752,6 +783,19 @@
             .expect("second tree should be present");
         sidebar.selected = second_root_index;
         sidebar.update_action_root_index();
+        let texts = sidebar.render_lines(120).iter().map(line_text).collect::<Vec<String>>();
+        let repo_two_stage_action_label = build_explorer_scoped_git_action_label(
+            EXPLORER_STAGE_ALL_AND_COMMIT_LABEL,
+            Some(repo_two.as_path()),
+            &sidebar.roots,
+        );
+        let repo_one_stage_action_label = build_explorer_scoped_git_action_label(
+            EXPLORER_STAGE_ALL_AND_COMMIT_LABEL,
+            Some(repo_one.as_path()),
+            &sidebar.roots,
+        );
+        assert!(texts.iter().any(|line| line.contains(&repo_two_stage_action_label)));
+        assert!(!texts.iter().any(|line| line.contains(&repo_one_stage_action_label)));
 
         let effects = sidebar.stage_all_and_commit();
         let request_body = rx

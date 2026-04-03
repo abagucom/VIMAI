@@ -28,6 +28,8 @@ impl SidebarExtension for ExplorerSidebar {
             &self.background_action_label,
             self.spinner_frame,
             &self.ai_commit_logs,
+            self.current_action_scope_root().as_deref(),
+            &self.roots,
             inner_width,
         )
         .into_iter()
@@ -40,6 +42,8 @@ impl SidebarExtension for ExplorerSidebar {
                 &self.git_statuses,
                 &self.background_action_label,
                 self.spinner_frame,
+                self.current_action_scope_root().as_deref(),
+                &self.roots,
                 inner_width,
             )
             .saturating_add(1);
@@ -65,6 +69,8 @@ impl SidebarExtension for ExplorerSidebar {
             &self.git_statuses,
             &self.background_action_label,
             self.spinner_frame,
+            self.current_action_scope_root().as_deref(),
+            &self.roots,
             inner.width,
         );
         let prompt_line_count = count_explorer_top_prompt_lines(
@@ -84,6 +90,8 @@ impl SidebarExtension for ExplorerSidebar {
                 &self.git_statuses,
                 &self.background_action_label,
                 self.spinner_frame,
+                self.current_action_scope_root().as_deref(),
+                &self.roots,
                 inner.width,
             )
             .saturating_add(prompt_line_count);
@@ -115,6 +123,8 @@ impl SidebarExtension for ExplorerSidebar {
             &self.git_statuses,
             &self.background_action_label,
             self.spinner_frame,
+            self.current_action_scope_root().as_deref(),
+            &self.roots,
             inner.width,
         )
         .saturating_add(1);
