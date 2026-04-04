@@ -10,6 +10,7 @@ fn parse_direct_command_line(command_line: &str) -> Result<(String, Vec<String>)
 fn spawn_pane_session(
     pane_id: PaneId,
     command: CommandBuilder,
+    launch_command: String,
     last_command: String,
     output_tx: Sender<PaneOutput>,
 ) -> Result<PaneSession> {
@@ -48,6 +49,7 @@ fn spawn_pane_session(
         terminal: vt100::Parser::new(DEFAULT_ROWS, DEFAULT_COLS, 0),
         lines: VecDeque::new(),
         partial_line: String::new(),
+        launch_command,
         last_command,
         input_buffer: String::new(),
         scroll: 0,
@@ -70,7 +72,13 @@ fn create_pane_session_direct(
     for arg in args {
         command.arg(arg);
     }
-    spawn_pane_session(pane_id, command, command_line.to_string(), output_tx)
+    spawn_pane_session(
+        pane_id,
+        command,
+        command_line.to_string(),
+        command_line.to_string(),
+        output_tx,
+    )
 }
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -180,6 +188,7 @@ struct PaneSession {
     terminal: vt100::Parser,
     lines: VecDeque<String>,
     partial_line: String,
+    launch_command: String,
     last_command: String,
     input_buffer: String,
     scroll: usize,

@@ -181,8 +181,8 @@ fn shell_token_is_env_assignment(token: &str) -> bool {
             .all(|character| character.is_ascii_alphanumeric() || character == '_')
 }
 
-fn command_program_name(command: &str) -> Option<String> {
-    let tokens = shell_words::split(command)
+fn split_command_tokens(command: &str) -> Vec<String> {
+    shell_words::split(command)
         .ok()
         .filter(|values| !values.is_empty())
         .unwrap_or_else(|| {
@@ -190,18 +190,28 @@ fn command_program_name(command: &str) -> Option<String> {
                 .split_whitespace()
                 .map(str::to_string)
                 .collect::<Vec<String>>()
-        });
+        })
+}
+
+fn command_token_name(token: &str) -> String {
+    Path::new(token)
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or(token)
+        .to_string()
+}
+
+fn is_shell_interpreter_name(name: &str) -> bool {
+    matches!(name, "sh" | "bash" | "zsh" | "fish" | "dash" | "ksh")
+}
+
+fn command_program_name(command: &str) -> Option<String> {
+    let tokens = split_command_tokens(command);
 
     tokens
         .into_iter()
         .find(|token| !token.is_empty() && !shell_token_is_env_assignment(token))
-        .map(|token| {
-            Path::new(&token)
-                .file_name()
-                .and_then(|value| value.to_str())
-                .unwrap_or(token.as_str())
-                .to_string()
-        })
+        .map(|token| command_token_name(&token))
 }
 
 fn command_looks_like_nvim(command: &str) -> bool {
@@ -209,13 +219,29 @@ fn command_looks_like_nvim(command: &str) -> bool {
 }
 
 fn command_matches_shell(command: &str, shell: &str) -> bool {
-    let Some(command_name) = command_program_name(command) else {
+    let tokens = split_command_tokens(command)
+        .into_iter()
+        .filter(|token| !token.is_empty() && !shell_token_is_env_assignment(token))
+        .collect::<Vec<String>>();
+    let Some(first_token) = tokens.first() else {
         return false;
     };
     let Some(shell_name) = Path::new(shell).file_name().and_then(|value| value.to_str()) else {
         return false;
     };
-    command_name == shell_name
+    let first_name = command_token_name(first_token);
+    if first_name == shell_name {
+        return true;
+    }
+
+    if is_shell_interpreter_name(&first_name) {
+        return tokens
+            .get(1)
+            .map(|token| command_token_name(token) == shell_name)
+            .unwrap_or(false);
+    }
+
+    false
 }
 
 fn resolve_active_pane_command(session: &PaneSession) -> Option<String> {
@@ -224,6 +250,9 @@ fn resolve_active_pane_command(session: &PaneSession) -> Option<String> {
         .process_id()
         .and_then(|process_id| {
             get_foreground_command(process_id).or_else(|| get_process_command(process_id))
+        })
+        .or_else(|| {
+            (!session.launch_command.is_empty()).then(|| session.launch_command.clone())
         })
         .or_else(|| (!session.last_command.is_empty()).then(|| session.last_command.clone()))
 }
@@ -279,7 +308,13 @@ fn create_pane_session(
 ) -> Result<PaneSession> {
     let mut command = CommandBuilder::new(shell);
     command.cwd(cwd);
-    let mut session = spawn_pane_session(pane_id, command, startup_command.to_string(), output_tx)?;
+    let mut session = spawn_pane_session(
+        pane_id,
+        command,
+        shell.to_string(),
+        startup_command.to_string(),
+        output_tx,
+    )?;
 
     if !startup_command.is_empty() {
         session.writer.write_all(startup_command.as_bytes())?;

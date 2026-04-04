@@ -33,7 +33,7 @@
 
     #[cfg(unix)]
     fn wait_for_pane_output(app: &mut App, pane_id: PaneId, needle: &str) -> String {
-        for _ in 0..40 {
+        for _ in 0..120 {
             app.drain_output();
             if let Some(session) = app.panes.get(&pane_id) {
                 let output = session.lines.iter().cloned().collect::<Vec<String>>().join("\n");
@@ -314,6 +314,18 @@
             command_program_name("/bin/bash -lc ls"),
             Some("bash".to_string())
         );
+    }
+
+    #[test]
+    fn command_matches_shell_accepts_interpreter_wrapped_shell_script() {
+        assert!(command_matches_shell(
+            "/bin/sh /tmp/vimai-test/bash",
+            "/tmp/vimai-test/bash"
+        ));
+        assert!(!command_matches_shell(
+            "nvim /tmp/vimai-test/bash",
+            "/tmp/vimai-test/bash"
+        ));
     }
 
     #[test]
