@@ -4,6 +4,7 @@ use std::{
 };
 
 type ModuleEntry = (String, PathBuf);
+const MOD_RS: &str = "mod.rs";
 
 fn main() {
     let extensions_dir = extensions_dir();
@@ -60,6 +61,10 @@ fn discover_module(path: &Path) -> Option<ModuleEntry> {
 
     if path.is_dir() {
         let module_name = module_name_from_dir(path);
+        let mod_rs = path.join(MOD_RS);
+        if mod_rs.exists() {
+            return Some((module_name, mod_rs));
+        }
         let entry_rs = path.join(format!("{}.rs", module_name));
         if entry_rs.exists() {
             return Some((module_name, entry_rs));

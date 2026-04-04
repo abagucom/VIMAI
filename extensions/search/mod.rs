@@ -432,6 +432,6 @@ fn run_search_replace_job(
 	}
 }
 
-include!("search_trait_impl.rs");
-include!("search_engine.rs");
-include!("search_tests.rs");
+include!("trait_impl.rs");
+include!("engine.rs");
+include!("tests.rs");

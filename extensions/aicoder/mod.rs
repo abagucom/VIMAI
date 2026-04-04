@@ -411,13 +411,13 @@ impl CoderEndpoint {
     }
 }
 
-include!("aicoder_sidebar_actions.rs");
-include!("aicoder_instruction_context.rs");
-include!("aicoder_transport_and_navigation.rs");
-include!("aicoder_attachment_picker_and_rendering.rs");
-include!("aicoder_sidebar_rendering.rs");
-include!("aicoder_keyboard_controls.rs");
-include!("aicoder_mouse_controls.rs");
+include!("sidebar_actions.rs");
+include!("instruction_context.rs");
+include!("transport_and_navigation.rs");
+include!("attachment_picker_and_rendering.rs");
+include!("sidebar_rendering.rs");
+include!("keyboard_controls.rs");
+include!("mouse_controls.rs");
 
 impl CoderSidebar {
     aicoder_sidebar_actions!();
@@ -433,14 +433,14 @@ impl SidebarExtension for CoderSidebar {
     aicoder_sidebar_state!();
 }
 
-include!("aicoder_prompt_and_tools.rs");
-include!("aicoder_network_client.rs");
+include!("prompt_and_tools.rs");
+include!("network_client.rs");
 
 #[cfg(test)]
 mod tests {
-    include!("aicoder_attachment_tests.rs");
-    include!("aicoder_request_flow_tests.rs");
-    include!("aicoder_sidebar_behavior_tests.rs");
+    include!("attachment_tests.rs");
+    include!("request_flow_tests.rs");
+    include!("sidebar_behavior_tests.rs");
 }
 
-include!("aicoder_text_wrapping.rs");
+include!("text_wrapping.rs");

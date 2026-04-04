@@ -95,7 +95,7 @@ const GIT_UNSELECTED_MARKER: &str = " ";
 const GIT_SCROLL_OFFSET: usize = 1;
 const GIT_PROMPT_ROW: usize = 1;
 
-include!("git_shared_actions.rs");
+include!("shared_actions.rs");
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum GitAction {
@@ -339,9 +339,9 @@ fn resolve_git_ai_commit_config(
     }
 }
 
-include!("git_actions_and_prompts.rs");
-include!("git_repository_operations.rs");
-include!("git_view_builder.rs");
+include!("actions_and_prompts.rs");
+include!("repository_operations.rs");
+include!("view_builder.rs");
 
 impl GitSidebar {
     git_actions_and_prompts!();
@@ -349,13 +349,13 @@ impl GitSidebar {
     git_view_builder!();
 }
 
-include!("git_sidebar_extension.rs");
+include!("sidebar_extension.rs");
 
 #[cfg(test)]
 mod tests {
-    include!("git_parsing_and_helpers_tests.rs");
-    include!("git_sidebar_integration_tests.rs");
-    include!("git_sidebar_behavior_tests.rs");
+    include!("parsing_and_helpers_tests.rs");
+    include!("sidebar_integration_tests.rs");
+    include!("sidebar_behavior_tests.rs");
 }
 
 pub fn run_git_capture<I, S>(cwd: &Path, args: I) -> Result<String, String>
