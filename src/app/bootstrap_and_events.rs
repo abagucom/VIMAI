@@ -8,6 +8,7 @@ macro_rules! app_bootstrap_and_events {
     pub fn new(cwd: &Path) -> Result<Self> {
         let config_path = cwd.join("vimai.toml");
         let config = crate::config::Config::load(&config_path);
+        crate::neovim::ensure_runtime(cwd, &config.neovim)?;
         let state_path = cwd.join(STATE_FILE_NAME);
         let persisted = load_persisted_state_for_config(&state_path, config.state.load_state_file);
         let mut state = AppState::new(persisted.clone(), cwd);

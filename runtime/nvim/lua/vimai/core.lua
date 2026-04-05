@@ -1,0 +1,455 @@
+local M = {}
+
+local RUNTIME_FILE_NAME = "vimai.runtime.json"
+local JS_DEBUG_ADAPTER = "js-debug-adapter"
+local FORMAT_AUGROUP = "VimaiFormatOnSave"
+local uv = vim.uv or vim.loop
+
+local function notify(message, level)
+  vim.schedule(function()
+    vim.notify(message, level or vim.log.levels.INFO)
+  end)
+end
+
+local function has_value(values, target)
+  for _, value in ipairs(values or {}) do
+    if value == target then
+      return true
+    end
+  end
+
+  return false
+end
+
+local function read_runtime_config()
+  local defaults = {
+    auto_install = true,
+    format_on_save = true,
+    lsp_servers = {},
+    mason_packages = {},
+    none_ls_formatters = {},
+    none_ls_linters = {},
+    treesitter_parsers = {},
+    debuggers = {},
+    custom_lua_files = {},
+    lsp_settings = {},
+  }
+  local runtime_path = vim.fn.stdpath("config") .. "/" .. RUNTIME_FILE_NAME
+  local file = io.open(runtime_path, "r")
+  if not file then
+    return defaults
+  end
+
+  local content = file:read("*a")
+  file:close()
+  local ok, decoded = pcall(vim.json.decode, content)
+  if not ok or type(decoded) ~= "table" then
+    notify("vimai: failed to parse " .. runtime_path, vim.log.levels.ERROR)
+    return defaults
+  end
+
+  return vim.tbl_deep_extend("force", defaults, decoded)
+end
+
+local function bootstrap_lazy()
+  local lazy_path = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
+  if uv.fs_stat(lazy_path) then
+    return lazy_path
+  end
+
+  local output = vim.fn.system({
+    "git",
+    "clone",
+    "--filter=blob:none",
+    "https://github.com/folke/lazy.nvim.git",
+    "--branch=stable",
+    lazy_path,
+  })
+  if vim.v.shell_error ~= 0 then
+    error("vimai: failed to bootstrap lazy.nvim: " .. output)
+  end
+
+  return lazy_path
+end
+
+local function setup_options()
+  vim.g.mapleader = " "
+  vim.g.maplocalleader = " "
+  vim.opt.number = true
+  vim.opt.relativenumber = true
+  vim.opt.termguicolors = true
+  vim.opt.signcolumn = "yes"
+  vim.opt.completeopt = { "menu", "menuone", "noselect" }
+  vim.opt.updatetime = 200
+  vim.diagnostic.config({
+    severity_sort = true,
+    float = { border = "rounded" },
+  })
+end
+
+local function create_on_attach(runtime)
+  local format_group = vim.api.nvim_create_augroup(FORMAT_AUGROUP, { clear = false })
+
+  return function(client, bufnr)
+    local opts = { buffer = bufnr, silent = true }
+    vim.keymap.set("n", "gd", vim.lsp.buf.definition, opts)
+    vim.keymap.set("n", "gD", vim.lsp.buf.declaration, opts)
+    vim.keymap.set("n", "gr", vim.lsp.buf.references, opts)
+    vim.keymap.set("n", "gi", vim.lsp.buf.implementation, opts)
+    vim.keymap.set("n", "K", vim.lsp.buf.hover, opts)
+    vim.keymap.set("n", "<leader>rn", vim.lsp.buf.rename, opts)
+    vim.keymap.set("n", "<leader>ca", vim.lsp.buf.code_action, opts)
+    vim.keymap.set("n", "<leader>f", function()
+      vim.lsp.buf.format({ async = true })
+    end, opts)
+
+    if runtime.format_on_save and client.supports_method("textDocument/formatting") then
+      vim.api.nvim_clear_autocmds({ group = format_group, buffer = bufnr })
+      vim.api.nvim_create_autocmd("BufWritePre", {
+        group = format_group,
+        buffer = bufnr,
+        callback = function()
+          vim.lsp.buf.format({ bufnr = bufnr, async = false })
+        end,
+      })
+    end
+  end
+end
+
+local function setup_cmp()
+  local cmp = require("cmp")
+  local luasnip = require("luasnip")
+
+  require("luasnip.loaders.from_vscode").lazy_load()
+
+  cmp.setup({
+    snippet = {
+      expand = function(args)
+        luasnip.lsp_expand(args.body)
+      end,
+    },
+    mapping = cmp.mapping.preset.insert({
+      ["<C-Space>"] = cmp.mapping.complete(),
+      ["<CR>"] = cmp.mapping.confirm({ select = true }),
+      ["<Tab>"] = cmp.mapping(function(fallback)
+        if cmp.visible() then
+          cmp.select_next_item()
+        elseif luasnip.expand_or_locally_jumpable() then
+          luasnip.expand_or_jump()
+        else
+          fallback()
+        end
+      end, { "i", "s" }),
+      ["<S-Tab>"] = cmp.mapping(function(fallback)
+        if cmp.visible() then
+          cmp.select_prev_item()
+        elseif luasnip.locally_jumpable(-1) then
+          luasnip.jump(-1)
+        else
+          fallback()
+        end
+      end, { "i", "s" }),
+    }),
+    sources = cmp.config.sources({
+      { name = "nvim_lsp" },
+      { name = "luasnip" },
+      { name = "path" },
+      { name = "buffer" },
+      { name = "nvim_lsp_signature_help" },
+    }),
+  })
+end
+
+local function setup_lsp(runtime, on_attach)
+  local lspconfig = require("lspconfig")
+  local mason_lspconfig = require("mason-lspconfig")
+  local cmp_lsp = require("cmp_nvim_lsp")
+  local configured = {}
+  local capabilities = cmp_lsp.default_capabilities()
+
+  require("mason").setup()
+  mason_lspconfig.setup({
+    ensure_installed = runtime.lsp_servers or {},
+    automatic_installation = runtime.auto_install ~= false,
+  })
+
+  local function setup_server(server_name)
+    if configured[server_name] then
+      return
+    end
+    configured[server_name] = true
+
+    if not lspconfig[server_name] then
+      notify("vimai: missing lspconfig server: " .. server_name, vim.log.levels.WARN)
+      return
+    end
+
+    local server_settings = runtime.lsp_settings and runtime.lsp_settings[server_name] or {}
+    local server_config = {
+      capabilities = capabilities,
+      on_attach = on_attach,
+    }
+    if type(server_settings) == "table" then
+      server_config = vim.tbl_deep_extend("force", server_config, server_settings)
+    end
+
+    lspconfig[server_name].setup(server_config)
+  end
+
+  mason_lspconfig.setup_handlers({
+    function(server_name)
+      if has_value(runtime.lsp_servers, server_name) then
+        setup_server(server_name)
+      end
+    end,
+  })
+
+  for _, server_name in ipairs(runtime.lsp_servers or {}) do
+    setup_server(server_name)
+  end
+end
+
+local function setup_none_ls(runtime, on_attach)
+  local ok, null_ls = pcall(require, "null-ls")
+  if not ok then
+    return
+  end
+
+  local sources = {}
+  for _, formatter in ipairs(runtime.none_ls_formatters or {}) do
+    local builtin = null_ls.builtins.formatting[formatter]
+    if builtin then
+      table.insert(sources, builtin)
+    else
+      notify("vimai: missing none-ls formatter: " .. formatter, vim.log.levels.WARN)
+    end
+  end
+
+  for _, linter in ipairs(runtime.none_ls_linters or {}) do
+    local builtin = null_ls.builtins.diagnostics[linter]
+    if builtin then
+      table.insert(sources, builtin)
+    else
+      notify("vimai: missing none-ls diagnostic: " .. linter, vim.log.levels.WARN)
+    end
+  end
+
+  if #sources == 0 then
+    return
+  end
+
+  null_ls.setup({
+    sources = sources,
+    on_attach = on_attach,
+  })
+end
+
+local function setup_treesitter(runtime)
+  require("nvim-treesitter.configs").setup({
+    ensure_installed = runtime.treesitter_parsers or {},
+    auto_install = runtime.auto_install ~= false,
+    highlight = { enable = true },
+    indent = { enable = true },
+  })
+end
+
+local function setup_dap(runtime)
+  local ok_dap, dap = pcall(require, "dap")
+  local ok_dapui, dapui = pcall(require, "dapui")
+  local ok_virtual_text, dap_virtual_text = pcall(require, "nvim-dap-virtual-text")
+
+  if not ok_dap or not ok_dapui then
+    return
+  end
+
+  dapui.setup()
+  if ok_virtual_text then
+    dap_virtual_text.setup({})
+  end
+
+  dap.listeners.after.event_initialized["vimai_dapui"] = function()
+    dapui.open()
+  end
+  dap.listeners.before.event_terminated["vimai_dapui"] = function()
+    dapui.close()
+  end
+  dap.listeners.before.event_exited["vimai_dapui"] = function()
+    dapui.close()
+  end
+
+  vim.keymap.set("n", "<F5>", dap.continue, { silent = true })
+  vim.keymap.set("n", "<F10>", dap.step_over, { silent = true })
+  vim.keymap.set("n", "<F11>", dap.step_into, { silent = true })
+  vim.keymap.set("n", "<F12>", dap.step_out, { silent = true })
+  vim.keymap.set("n", "<leader>db", dap.toggle_breakpoint, { silent = true })
+  vim.keymap.set("n", "<leader>dr", dap.repl.open, { silent = true })
+
+  if not has_value(runtime.debuggers, JS_DEBUG_ADAPTER) then
+    return
+  end
+
+  local ok_registry, mason_registry = pcall(require, "mason-registry")
+  local ok_dapjs, dapjs = pcall(require, "dap-vscode-js")
+  if not ok_registry or not ok_dapjs then
+    return
+  end
+
+  if not mason_registry.has_package(JS_DEBUG_ADAPTER) then
+    notify("vimai: js-debug-adapter has not finished installing yet", vim.log.levels.WARN)
+    return
+  end
+
+  local adapter_package = mason_registry.get_package(JS_DEBUG_ADAPTER)
+  if not adapter_package:is_installed() then
+    notify("vimai: js-debug-adapter has not finished installing yet", vim.log.levels.WARN)
+    return
+  end
+
+  local debugger_path = adapter_package:get_install_path()
+  dapjs.setup({
+    debugger_path = debugger_path,
+    adapters = {
+      "pwa-node",
+      "pwa-chrome",
+      "pwa-msedge",
+      "node-terminal",
+      "pwa-extensionHost",
+    },
+  })
+
+  local js_filetypes = {
+    "javascript",
+    "typescript",
+    "javascriptreact",
+    "typescriptreact",
+  }
+
+  for _, language in ipairs(js_filetypes) do
+    dap.configurations[language] = {
+      {
+        type = "pwa-node",
+        request = "launch",
+        name = "Launch current file",
+        program = "${file}",
+        cwd = "${workspaceFolder}",
+      },
+      {
+        type = "pwa-node",
+        request = "attach",
+        name = "Attach to process",
+        processId = require("dap.utils").pick_process,
+        cwd = "${workspaceFolder}",
+      },
+      {
+        type = "pwa-chrome",
+        request = "launch",
+        name = "Launch Chrome",
+        url = "http://localhost:3000",
+        webRoot = "${workspaceFolder}",
+      },
+    }
+  end
+end
+
+local function load_custom_lua_files(runtime)
+  for _, path in ipairs(runtime.custom_lua_files or {}) do
+    if vim.fn.filereadable(path) == 1 then
+      vim.cmd("luafile " .. vim.fn.fnameescape(path))
+    else
+      notify("vimai: custom lua file not found: " .. path, vim.log.levels.WARN)
+    end
+  end
+end
+
+function M.setup()
+  local runtime = read_runtime_config()
+  setup_options()
+
+  local lazy_path = bootstrap_lazy()
+  vim.opt.rtp:prepend(lazy_path)
+
+  local on_attach = create_on_attach(runtime)
+
+  require("lazy").setup({
+    {
+      "williamboman/mason.nvim",
+      opts = {},
+    },
+    {
+      "williamboman/mason-lspconfig.nvim",
+      dependencies = {
+        "williamboman/mason.nvim",
+        "neovim/nvim-lspconfig",
+      },
+    },
+    {
+      "WhoIsSethDaniel/mason-tool-installer.nvim",
+      dependencies = { "williamboman/mason.nvim" },
+      opts = {
+        ensure_installed = runtime.mason_packages or {},
+        auto_update = false,
+        run_on_start = runtime.auto_install ~= false,
+        start_delay = 3000,
+      },
+    },
+    {
+      "neovim/nvim-lspconfig",
+      dependencies = { "hrsh7th/cmp-nvim-lsp" },
+      config = function()
+        setup_lsp(runtime, on_attach)
+      end,
+    },
+    {
+      "nvimtools/none-ls.nvim",
+      dependencies = { "nvim-lua/plenary.nvim" },
+      config = function()
+        setup_none_ls(runtime, on_attach)
+      end,
+    },
+    {
+      "L3MON4D3/LuaSnip",
+      build = "make install_jsregexp",
+    },
+    {
+      "rafamadriz/friendly-snippets",
+      dependencies = { "L3MON4D3/LuaSnip" },
+    },
+    {
+      "hrsh7th/nvim-cmp",
+      dependencies = {
+        "hrsh7th/cmp-buffer",
+        "hrsh7th/cmp-nvim-lsp",
+        "hrsh7th/cmp-nvim-lsp-signature-help",
+        "hrsh7th/cmp-path",
+        "saadparwaiz1/cmp_luasnip",
+      },
+      config = setup_cmp,
+    },
+    {
+      "nvim-treesitter/nvim-treesitter",
+      build = ":TSUpdate",
+      config = function()
+        setup_treesitter(runtime)
+      end,
+    },
+    {
+      "mfussenegger/nvim-dap",
+      dependencies = {
+        "mxsdev/nvim-dap-vscode-js",
+        "nvim-neotest/nvim-nio",
+        "rcarriga/nvim-dap-ui",
+        "theHamsta/nvim-dap-virtual-text",
+      },
+      config = function()
+        setup_dap(runtime)
+      end,
+    },
+  }, {
+    checker = { enabled = false },
+    change_detection = { enabled = false },
+  })
+
+  load_custom_lua_files(runtime)
+end
+
+return M

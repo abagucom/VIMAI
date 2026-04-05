@@ -9,12 +9,14 @@ VIMAI is now a Rust terminal-first IDE prototype.
 - `make`
 - `tree`
 - `neovim`
+- `git`
+- `nodejs` + `npm`
 - `util-linux` (for `script`, used by smoke PTY probe)
 
 Install dependencies on Fedora:
 
 ```bash
-sudo dnf install make gcc-c++ tree neovim util-linux
+sudo dnf install make gcc-c++ tree neovim git nodejs npm util-linux unzip
 ```
 
 Or use one command setup:
@@ -47,12 +49,12 @@ cargo run
 
 ## Config (`vimai.toml`)
 
-On first run, VIMAI creates a `vimai.toml` file in the project root. You can edit it to change default startup commands (including window `W2`) and all app shortcuts.
+On first run, VIMAI creates a `vimai.toml` file in the project root. You can edit it to change default startup commands (including window `W2`), all app shortcuts, and the managed Neovim IDE stack used by the editor pane.
 
 ```toml
 [commands]
 pane1_left = "tree"
-pane2_right_top = "nvim -p"
+pane2_right_top = "${managed_neovim_command}"
 pane3_right_bottom = ""
 
 [shortcuts]
@@ -72,6 +74,11 @@ help = ["${base_shortcut}+m"]
 nav_up = ["k", "up"]
 nav_down = ["j", "down"]
 nav_open = ["enter", "right"]
+file_search_popup = ["${base_shortcut}+e"]
+log_clear = ["gg d G", "d G", ": % d"]
+log_top = ["g g"]
+log_bottom = ["G"]
+output_open = ["enter"]
 tree_up = ["k", "up"]
 tree_down = ["j", "down"]
 tree_open = ["l"]
@@ -83,8 +90,42 @@ tree_create_file = ["f"]
 [state]
 load_state_file = true
 
+[workspace]
+base_path = "/"
+
+[neovim]
+enabled = true
+app_name = "vimai"
+base_command = "nvim -p"
+auto_install = true
+format_on_save = true
+
+[[neovim.languages]]
+id = "javascript"
+preset = "javascript"
+
+[[neovim.languages]]
+id = "typescript"
+preset = "typescript"
+
 [extensions]
 
+```
+
+The managed Neovim runtime bootstraps `lazy.nvim`, `mason.nvim`, `nvim-lspconfig`, `nvim-cmp`, `LuaSnip`, `none-ls.nvim`, `nvim-dap`, and Treesitter automatically inside the `NVIM_APPNAME` profile you configure. The default profile installs a JS/TS IDE stack with `vtsls`, `eslint`, `prettierd`, `eslint_d`, and `js-debug-adapter`.
+
+To add another language, add another `[[neovim.languages]]` block. If the Mason package name differs from the LSP or formatter name, add the exact package to either `mason_packages` on that language block or `extra_mason_packages` under `[neovim]`.
+
+```toml
+[[neovim.languages]]
+id = "lua"
+treesitter = ["lua"]
+lsp_servers = ["lua_ls"]
+formatters = ["stylua"]
+mason_packages = ["lua-language-server", "stylua"]
+
+[neovim.lsp_settings.lua_ls]
+settings = { Lua = { diagnostics = { globals = ["vim"] } } }
 ```
 
 Each shortcut entry accepts one or more bindings, so you can assign both Vim-style keys and arrow keys to the same action. Bindings can be either single combos like `ctrl+\\` or multi-step chords like `ctrl+k ctrl+right`.

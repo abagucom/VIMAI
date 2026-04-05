@@ -250,7 +250,7 @@ macro_rules! app_pane_runtime {
 
             if command_matches_shell(command, &self.shell) {
                 if let Some(session) = self.panes.get_mut(&FILE_OPEN_TARGET_PANE_ID) {
-                    let nvim_command = build_nvim_open_command(path);
+                    let nvim_command = build_configured_nvim_open_command(path, &self.config);
                     if write_line_to_pane(session, &nvim_command).is_ok() {
                         return;
                     }
@@ -258,7 +258,7 @@ macro_rules! app_pane_runtime {
             }
         }
 
-        let nvim_command = build_nvim_open_command(path);
+        let nvim_command = build_configured_nvim_open_command(path, &self.config);
         self.run_command_in_pane(FILE_OPEN_TARGET_PANE_ID, &nvim_command, focus);
     }
 

@@ -3,6 +3,7 @@ pub mod config;
 pub mod extensions;
 mod input;
 mod layout;
+pub mod neovim;
 mod state;
 
 use std::env;

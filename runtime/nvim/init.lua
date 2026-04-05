@@ -1,0 +1,1 @@
+require("vimai.core").setup()

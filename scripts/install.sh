@@ -3,10 +3,10 @@
 set -euo pipefail
 
 REQUIRED_COMMANDS=(rustc cargo)
-APT_PACKAGES=(build-essential tree neovim curl ca-certificates util-linux)
-DNF_PACKAGES=(make gcc-c++ tree neovim curl ca-certificates util-linux)
-PACMAN_PACKAGES=(base-devel tree neovim curl ca-certificates util-linux)
-ZYPPER_PACKAGES=(make gcc-c++ tree neovim curl ca-certificates util-linux)
+APT_PACKAGES=(build-essential tree neovim curl ca-certificates util-linux git nodejs npm unzip)
+DNF_PACKAGES=(make gcc-c++ tree neovim curl ca-certificates util-linux git nodejs npm unzip)
+PACMAN_PACKAGES=(base-devel tree neovim curl ca-certificates util-linux git nodejs npm unzip)
+ZYPPER_PACKAGES=(make gcc-c++ tree neovim curl ca-certificates util-linux git nodejs npm unzip)
 RUST_ENV_FILE="$HOME/.cargo/env"
 RUST_PROFILE_SNIPPET='[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"'
 HOT_RELOAD_WATCHER_CRATE="cargo-watch"

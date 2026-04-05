@@ -8,6 +8,16 @@
     }
 
     #[test]
+    fn parse_direct_command_line_skips_leading_env_assignments() {
+        let (program, args) =
+            parse_direct_command_line("NVIM_APPNAME=vimai DEBUG=1 nvim -p 'hello world.ts'")
+                .expect("env-prefixed command line should parse");
+
+        assert_eq!(program, "nvim");
+        assert_eq!(args, vec!["-p", "hello world.ts"]);
+    }
+
+    #[test]
     fn parse_direct_command_line_rejects_blank_input() {
         let error = parse_direct_command_line("   ").expect_err("blank command should fail");
         assert!(error.to_string().contains(EMPTY_COMMAND_LINE_ERROR));

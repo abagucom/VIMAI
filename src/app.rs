@@ -1,10 +1,46 @@
-fn parse_direct_command_line(command_line: &str) -> Result<(String, Vec<String>)> {
-    let mut parts = shell_words::split(command_line)?;
-    let Some(program) = parts.first().cloned() else {
+struct ParsedDirectCommandLine {
+    envs: Vec<(String, String)>,
+    program: String,
+    args: Vec<String>,
+}
+
+fn parse_direct_command_line_parts(command_line: &str) -> Result<ParsedDirectCommandLine> {
+    let parts = shell_words::split(command_line)?;
+    if parts.is_empty() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, EMPTY_COMMAND_LINE_ERROR).into());
+    }
+
+    let mut envs = Vec::new();
+    let mut program_index = 0;
+    while let Some(token) = parts.get(program_index) {
+        if !shell_token_is_env_assignment(token) {
+            break;
+        }
+
+        let (name, value) = token
+            .split_once('=')
+            .expect("env assignment tokens should contain equals");
+        envs.push((name.to_string(), value.to_string()));
+        program_index += 1;
+    }
+
+    let Some(program) = parts.get(program_index).cloned() else {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, EMPTY_COMMAND_LINE_ERROR).into());
     };
-    parts.remove(0);
-    Ok((program, parts))
+
+    let args = parts.into_iter().skip(program_index + 1).collect();
+
+    Ok(ParsedDirectCommandLine {
+        envs,
+        program,
+        args,
+    })
+}
+
+#[cfg(test)]
+fn parse_direct_command_line(command_line: &str) -> Result<(String, Vec<String>)> {
+    let parsed = parse_direct_command_line_parts(command_line)?;
+    Ok((parsed.program, parsed.args))
 }
 
 fn spawn_pane_session(
@@ -66,10 +102,13 @@ fn create_pane_session_direct(
     cwd: &Path,
     output_tx: Sender<PaneOutput>,
 ) -> Result<PaneSession> {
-    let (program, args) = parse_direct_command_line(command_line)?;
-    let mut command = CommandBuilder::new(program);
+    let parsed = parse_direct_command_line_parts(command_line)?;
+    let mut command = CommandBuilder::new(&parsed.program);
     command.cwd(cwd);
-    for arg in args {
+    for (key, value) in parsed.envs {
+        command.env(key, value);
+    }
+    for arg in parsed.args {
         command.arg(arg);
     }
     spawn_pane_session(

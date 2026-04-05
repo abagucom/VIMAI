@@ -201,12 +201,12 @@ fn centered_rect_within(width: u16, height: u16, area: Rect) -> Rect {
 }
 
 fn command_preview(command: &str) -> String {
-    let first = command
-        .split_whitespace()
-        .next()
+    command_program_name(command)
         .filter(|value| !value.is_empty())
-        .unwrap_or("idle");
-    first.chars().take(COMMAND_NAME_LEN).collect::<String>()
+        .unwrap_or_else(|| "idle".to_string())
+        .chars()
+        .take(COMMAND_NAME_LEN)
+        .collect::<String>()
 }
 
 #[cfg(test)]

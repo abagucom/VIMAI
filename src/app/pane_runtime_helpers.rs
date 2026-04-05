@@ -194,11 +194,13 @@ fn split_command_tokens(command: &str) -> Vec<String> {
 }
 
 fn command_token_name(token: &str) -> String {
-    Path::new(token)
+    let raw_name = Path::new(token)
         .file_name()
         .and_then(|value| value.to_str())
         .unwrap_or(token)
-        .to_string()
+        .to_string();
+
+    raw_name.trim_start_matches('-').to_string()
 }
 
 fn is_shell_interpreter_name(name: &str) -> bool {
@@ -258,7 +260,12 @@ fn resolve_active_pane_command(session: &PaneSession) -> Option<String> {
 }
 
 fn build_nvim_open_command(path: &Path) -> String {
-    format!("nvim {}", shell_quote(path.to_string_lossy().as_ref()))
+    let launch_command = crate::neovim::NeovimConfig::default().build_launch_command();
+    crate::neovim::build_open_command(&launch_command, path)
+}
+
+fn build_configured_nvim_open_command(path: &Path, config: &crate::config::Config) -> String {
+    crate::neovim::build_open_command(&config.commands.pane2_right_top, path)
 }
 
 fn escape_for_vimscript_string(value: &str) -> String {
@@ -276,14 +283,6 @@ fn build_nvim_pane_open_command(path: &Path, add_to_open_editors: bool) -> Strin
         command_prefix,
         escape_for_vimscript_string(path.to_string_lossy().as_ref())
     )
-}
-
-fn shell_quote(value: &str) -> String {
-    if value.is_empty() {
-        return "''".to_string();
-    }
-    let escaped = value.replace('\'', "'\\''");
-    format!("'{}'", escaped)
 }
 
 fn cursor_position_in_area(

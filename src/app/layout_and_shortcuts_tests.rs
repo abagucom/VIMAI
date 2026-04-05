@@ -15,6 +15,7 @@
     fn command_preview_uses_first_word() {
         assert_eq!(command_preview("nvim main.rs"), "nvim");
         assert_eq!(command_preview("python app.py"), "pyth");
+        assert_eq!(command_preview("NVIM_APPNAME=vimai nvim -p"), "nvim");
     }
 
     #[test]

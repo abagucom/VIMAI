@@ -57,6 +57,10 @@
         let mut config = crate::config::Config::default();
         config.commands.sidebar_default.clear();
         config.commands.output_default.clear();
+        config.commands.expand_placeholders(
+            &config.neovim.build_launch_command(),
+            &config.neovim.base_command,
+        );
         config.shortcuts.base_shortcut = "alt".to_string();
         config.shortcuts.nav_up = crate::config::ShortcutBindings::new(&["k", "up"]);
         config.shortcuts.nav_down = crate::config::ShortcutBindings::new(&["j", "down"]);
@@ -294,15 +298,24 @@
 
     #[test]
     fn shell_quote_escapes_single_quotes() {
-        assert_eq!(shell_quote(""), "''");
-        assert_eq!(shell_quote("plain"), "'plain'");
-        assert_eq!(shell_quote("a'b"), "'a'\\''b'");
+        assert_eq!(
+            crate::neovim::build_open_command("nvim", Path::new("")),
+            "nvim ''"
+        );
+        assert_eq!(
+            crate::neovim::build_open_command("nvim", Path::new("plain")),
+            "nvim 'plain'"
+        );
+        assert_eq!(
+            crate::neovim::build_open_command("nvim", Path::new("a'b")),
+            "nvim 'a'\\''b'"
+        );
     }
 
     #[test]
     fn build_nvim_open_command_quotes_paths() {
         let command = build_nvim_open_command(Path::new("dir with space/it's.rs"));
-        assert_eq!(command, "nvim 'dir with space/it'\\''s.rs'");
+        assert_eq!(command, "NVIM_APPNAME=vimai nvim -p 'dir with space/it'\\''s.rs'");
     }
 
     #[test]
@@ -311,6 +324,7 @@
             command_program_name("NVIM_APPNAME=vimai /usr/bin/nvim -p"),
             Some("nvim".to_string())
         );
+        assert_eq!(command_program_name("-bash"), Some("bash".to_string()));
         assert_eq!(
             command_program_name("/bin/bash -lc ls"),
             Some("bash".to_string())
@@ -375,6 +389,43 @@
             .and_then(|session| session.child.process_id())
             .expect("fake nvim pid should still be available");
         assert_eq!(updated_pid, original_pid);
+
+        app.shutdown_panes();
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn run_command_in_pane_supports_env_prefixed_direct_command() {
+        let root = create_test_dir("env-prefixed-direct-command");
+        let fake_nvim = root.join("nvim");
+        let path = root.join("direct.rs");
+
+        fs::write(&path, "fn main() {}\n").expect("direct file should be written");
+        write_executable_script(
+            &fake_nvim,
+            "#!/bin/sh\nprintf 'FAKE_NVIM:%s:%s\\n' \"$NVIM_APPNAME\" \"$*\"\n",
+        );
+
+        let mut app = create_test_app(&root);
+        let command = format!(
+            "NVIM_APPNAME=vimai {} -p {}",
+            fake_nvim.to_string_lossy(),
+            path.to_string_lossy()
+        );
+
+        app.run_command_in_pane(FILE_OPEN_TARGET_PANE_ID, &command, false);
+
+        let output = wait_for_pane_output(
+            &mut app,
+            FILE_OPEN_TARGET_PANE_ID,
+            &format!("FAKE_NVIM:vimai:-p {}", path.to_string_lossy()),
+        );
+
+        assert!(output.contains(&format!(
+            "FAKE_NVIM:vimai:-p {}",
+            path.to_string_lossy()
+        )));
 
         app.shutdown_panes();
         let _ = fs::remove_dir_all(&root);
@@ -448,10 +499,10 @@
         let output = wait_for_pane_output(
             &mut app,
             FILE_OPEN_TARGET_PANE_ID,
-            &format!("FAKE_NVIM:{}", path.to_string_lossy()),
+            &format!("FAKE_NVIM:-p {}", path.to_string_lossy()),
         );
 
-        assert!(output.contains(&format!("FAKE_NVIM:{}", path.to_string_lossy())));
+        assert!(output.contains(&format!("FAKE_NVIM:-p {}", path.to_string_lossy())));
         assert!(!output.contains("syntax error near unexpected token"));
 
         app.shutdown_panes();

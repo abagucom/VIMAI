@@ -1,6 +1,6 @@
 [commands]
 pane1_left = "explorer"
-pane2_right_top = "nvim -p"
+pane2_right_top = "${managed_neovim_command}"
 pane3_right_bottom = ""
 sidebar_default = "explorer"
 output_default = "explorer"
@@ -27,6 +27,11 @@ nav_page_down = ["ctrl+f", "pagedown"]
 nav_open = ["enter", "right"]
 nav_left = ["h", "left"]
 nav_right = ["l", "right"]
+file_search_popup = ["${base_shortcut}+e"]
+log_clear = ["gg d G", "d G", ": % d"]
+log_top = ["g g"]
+log_bottom = ["G"]
+output_open = ["enter"]
 
 [explorer]
 show_second_explorer_toggle = true
@@ -52,11 +57,6 @@ tree_parent = ["esc", "left", "backspace"]
 tree_create_dir_prefix = ["n"]
 tree_create_dir = ["d"]
 tree_create_file = ["f"]
-file_search_popup = ["${base_shortcut}+e"]
-log_clear = ["gg d G", "d G", ": % d"]
-log_top = ["g g"]
-log_bottom = ["G"]
-output_open = ["enter"]
 
 [state]
 load_state_file = false
@@ -93,6 +93,32 @@ list = ["find . -maxdepth 6 -not -path '*/.*' -ipath \"*$QUERY*\""]
 
 [extensions]
 
+[neovim]
+enabled = true
+app_name = "vimai"
+base_command = "nvim -p"
+auto_install = true
+format_on_save = true
+extra_mason_packages = []
+custom_lua_files = []
+
+[[neovim.languages]]
+id = "javascript"
+preset = "javascript"
+
+[[neovim.languages]]
+id = "typescript"
+preset = "typescript"
+
+# Add more language blocks like this when you want VIMAI to auto-install them.
+# Use mason_packages when the Mason package name differs from the LSP or tool name.
+# [[neovim.languages]]
+# id = "lua"
+# treesitter = ["lua"]
+# lsp_servers = ["lua_ls"]
+# formatters = ["stylua"]
+# mason_packages = ["lua-language-server", "stylua"]
+
 [aicoder]
 endpoint = "http://127.0.0.1:11434/api/generate"
 model = "qwen3.5:9b"
@@ -107,3 +133,6 @@ summary_percent = 0.2         # Desired length of the summary (20% of context)
 default_show_mode = "raw" # Values can be raw or parsed
 [git]
 default_path = "/home/aman/Desktop/test"
+
+[workspace]
+base_path = "/"
