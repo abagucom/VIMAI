@@ -540,6 +540,14 @@ mod tests {
     }
 
     #[test]
+    fn core_lua_template_repairs_incomplete_lazy_bootstrap() {
+        assert!(CORE_LUA_TEMPLATE.contains("lazy_path .. \"/lua/lazy/init.lua\""));
+        assert!(CORE_LUA_TEMPLATE
+            .contains("{ \"git\", \"-C\", lazy_path, \"reset\", \"--hard\", \"HEAD\" }"));
+        assert!(CORE_LUA_TEMPLATE.contains("vim.fn.delete(lazy_path, \"rf\")"));
+    }
+
+    #[test]
     fn core_lua_template_guards_eslint_sources_without_project_root() {
         assert!(CORE_LUA_TEMPLATE.contains("NULL_LS_PRETTIERD_SOURCE"));
         assert!(CORE_LUA_TEMPLATE.contains("null_ls_utils.cosmiconfig"));

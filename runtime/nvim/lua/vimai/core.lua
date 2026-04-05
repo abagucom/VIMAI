@@ -16,6 +16,10 @@ local TREESITTER_LEGACY_BRANCH = "master"
 local FORMAT_AUGROUP = "VimaiFormatOnSave"
 local uv = vim.uv or vim.loop
 
+local function lazy_entrypoint(lazy_path)
+  return lazy_path .. "/lua/lazy/init.lua"
+end
+
 local function notify(message, level)
   vim.schedule(function()
     vim.notify(message, level or vim.log.levels.INFO)
@@ -68,20 +72,64 @@ end
 
 local function bootstrap_lazy()
   local lazy_path = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
-  if uv.fs_stat(lazy_path) then
+  local function has_lazy_module()
+    return uv.fs_stat(lazy_entrypoint(lazy_path)) ~= nil
+  end
+
+  local function ensure_parent_dir()
+    vim.fn.mkdir(vim.fn.fnamemodify(lazy_path, ":h"), "p")
+  end
+
+  local function restore_existing_checkout()
+    if uv.fs_stat(lazy_path .. "/.git") == nil then
+      return false
+    end
+
+    local reset_output = vim.fn.system({ "git", "-C", lazy_path, "reset", "--hard", "HEAD" })
+    if vim.v.shell_error ~= 0 then
+      notify("vimai: failed to repair lazy.nvim checkout: " .. reset_output, vim.log.levels.WARN)
+      return false
+    end
+
+    local clean_output = vim.fn.system({ "git", "-C", lazy_path, "clean", "-fd" })
+    if vim.v.shell_error ~= 0 then
+      notify("vimai: failed to clean lazy.nvim checkout: " .. clean_output, vim.log.levels.WARN)
+      return false
+    end
+
+    return has_lazy_module()
+  end
+
+  local function clone_lazy()
+    ensure_parent_dir()
+    local output = vim.fn.system({
+      "git",
+      "clone",
+      "--filter=blob:none",
+      "https://github.com/folke/lazy.nvim.git",
+      "--branch=stable",
+      lazy_path,
+    })
+    if vim.v.shell_error ~= 0 then
+      error("vimai: failed to bootstrap lazy.nvim: " .. output)
+    end
+  end
+
+  if has_lazy_module() then
     return lazy_path
   end
 
-  local output = vim.fn.system({
-    "git",
-    "clone",
-    "--filter=blob:none",
-    "https://github.com/folke/lazy.nvim.git",
-    "--branch=stable",
-    lazy_path,
-  })
-  if vim.v.shell_error ~= 0 then
-    error("vimai: failed to bootstrap lazy.nvim: " .. output)
+  if uv.fs_stat(lazy_path) and restore_existing_checkout() then
+    return lazy_path
+  end
+
+  if uv.fs_stat(lazy_path) then
+    vim.fn.delete(lazy_path, "rf")
+  end
+
+  clone_lazy()
+  if not has_lazy_module() then
+    error("vimai: lazy.nvim bootstrap completed without lua/lazy/init.lua")
   end
 
   return lazy_path
