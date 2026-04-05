@@ -7,7 +7,8 @@ macro_rules! app_bootstrap_and_events {
 
     pub fn new(cwd: &Path) -> Result<Self> {
         let config_path = cwd.join("vimai.toml");
-        let config = crate::config::Config::load(&config_path);
+        let mut config = crate::config::Config::load(&config_path);
+        config.finalize_for_workspace(cwd);
         crate::neovim::ensure_runtime(cwd, &config.neovim)?;
         let state_path = cwd.join(STATE_FILE_NAME);
         let persisted = load_persisted_state_for_config(&state_path, config.state.load_state_file);
@@ -57,7 +58,13 @@ macro_rules! app_bootstrap_and_events {
                 persisted
                     .pane_commands
                     .get(&pane_id)
-                    .cloned()
+                    .map(|command| {
+                        if pane_id == FILE_OPEN_TARGET_PANE_ID {
+                            config.neovim.rewrite_command_for_workspace(cwd, command)
+                        } else {
+                            command.clone()
+                        }
+                    })
                     .unwrap_or_else(|| default_cmd.to_string())
             };
             let startup = startup_owned.as_str();

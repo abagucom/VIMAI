@@ -124,7 +124,7 @@ model = "qwen3.5:9b"
 
 ```
 
-The managed Neovim runtime is generated under `~/.config/<app_name>/` and bootstraps `lazy.nvim`, `mason.nvim`, `nvim-lspconfig`, `nvim-cmp`, `LuaSnip`, `none-ls.nvim`, `none-ls-extras.nvim`, `nvim-dap`, and Treesitter inside the configured `NVIM_APPNAME` profile. The default profile installs a JS/TS IDE stack with `vtsls`, `eslint`, `prettierd`, `eslint_d`, and `js-debug-adapter`. If the debug adapter is still installing, startup stays silent and DAP wiring is skipped until the executable becomes available.
+The managed Neovim runtime is generated under `.vimai/nvim/{config,data,state,cache}/` inside the current VIMAI workspace and bootstraps `lazy.nvim`, `mason.nvim`, `nvim-lspconfig`, `nvim-cmp`, `LuaSnip`, `none-ls.nvim`, `none-ls-extras.nvim`, `nvim-dap`, and Treesitter inside the configured `NVIM_APPNAME` profile. The default profile installs a JS/TS IDE stack with `vtsls`, `eslint`, `prettierd`, `eslint_d`, and `js-debug-adapter`. If the debug adapter is still installing, startup stays silent and DAP wiring is skipped until the executable becomes available.
 
 To add another language, add another `[[neovim.languages]]` block. If the Mason package name differs from the LSP or formatter name, add the exact package to either `mason_packages` on that language block or `extra_mason_packages` under `[neovim]`.
 

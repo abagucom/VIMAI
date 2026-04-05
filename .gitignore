@@ -1,5 +1,6 @@
 target
 temp
+.vimai/
 .vimai-temp
 .vimai-state.json
 Cargo.lock

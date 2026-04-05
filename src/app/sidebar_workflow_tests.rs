@@ -61,6 +61,7 @@
             &config.neovim.build_launch_command(),
             &config.neovim.base_command,
         );
+        config.finalize_for_workspace(root);
         config.shortcuts.base_shortcut = "alt".to_string();
         config.shortcuts.nav_up = crate::config::ShortcutBindings::new(&["k", "up"]);
         config.shortcuts.nav_down = crate::config::ShortcutBindings::new(&["j", "down"]);

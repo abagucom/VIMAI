@@ -237,6 +237,12 @@ impl Config {
         config
     }
 
+    pub fn finalize_for_workspace(&mut self, cwd: &Path) {
+        self.commands.pane2_right_top = self
+            .neovim
+            .rewrite_command_for_workspace(cwd, &self.commands.pane2_right_top);
+    }
+
     pub fn get_extension_config<T: serde::de::DeserializeOwned + Default>(&self, id: &str) -> T {
         self.extension_configs
             .get(id)
@@ -610,6 +616,28 @@ base_path = "/"
         );
 
         let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn config_finalize_for_workspace_uses_repo_local_managed_runtime() {
+        let mut config = Config::default();
+
+        config.finalize_for_workspace(Path::new("/workspace"));
+
+        assert_eq!(
+            config.commands.pane2_right_top,
+            "XDG_CONFIG_HOME=/workspace/.vimai/nvim/config XDG_DATA_HOME=/workspace/.vimai/nvim/data XDG_STATE_HOME=/workspace/.vimai/nvim/state XDG_CACHE_HOME=/workspace/.vimai/nvim/cache NVIM_APPNAME=vimai nvim -p"
+        );
+    }
+
+    #[test]
+    fn config_finalize_for_workspace_preserves_custom_editor_command() {
+        let mut config = Config::default();
+        config.commands.pane2_right_top = "hx".to_string();
+
+        config.finalize_for_workspace(Path::new("/workspace"));
+
+        assert_eq!(config.commands.pane2_right_top, "hx");
     }
 
     #[test]

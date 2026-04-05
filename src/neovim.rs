@@ -11,6 +11,12 @@ pub const MANAGED_NEOVIM_COMMAND_PLACEHOLDER: &str = "${managed_neovim_command}"
 
 const DEFAULT_APP_NAME: &str = "vimai";
 const DEFAULT_BASE_COMMAND: &str = "nvim -p";
+const WORKSPACE_RUNTIME_ROOT_DIR: &str = ".vimai";
+const WORKSPACE_NEOVIM_DIRECTORY: &str = "nvim";
+const XDG_CONFIG_DIRECTORY: &str = "config";
+const XDG_DATA_DIRECTORY: &str = "data";
+const XDG_STATE_DIRECTORY: &str = "state";
+const XDG_CACHE_DIRECTORY: &str = "cache";
 const DEFAULT_INIT_FILE_NAME: &str = "init.lua";
 const DEFAULT_RUNTIME_FILE_NAME: &str = "vimai.runtime.json";
 const LUA_DIRECTORY: &str = "lua";
@@ -76,6 +82,13 @@ struct RuntimeConfig {
     lsp_settings: BTreeMap<String, Value>,
 }
 
+struct WorkspaceRuntimeDirs {
+    config_home: PathBuf,
+    data_home: PathBuf,
+    state_home: PathBuf,
+    cache_home: PathBuf,
+}
+
 impl Default for NeovimConfig {
     fn default() -> Self {
         Self {
@@ -126,6 +139,66 @@ impl NeovimConfig {
 
         format!("NVIM_APPNAME={} {}", shell_env_value(&self.app_name), base)
     }
+
+    pub fn build_workspace_launch_command(&self, cwd: &Path) -> String {
+        if !self.enabled || self.app_name.trim().is_empty() {
+            return self.build_launch_command();
+        }
+
+        let runtime_dirs = workspace_runtime_dirs(cwd);
+        format!(
+            "XDG_CONFIG_HOME={} XDG_DATA_HOME={} XDG_STATE_HOME={} XDG_CACHE_HOME={} {}",
+            shell_env_value(runtime_dirs.config_home.to_string_lossy().as_ref()),
+            shell_env_value(runtime_dirs.data_home.to_string_lossy().as_ref()),
+            shell_env_value(runtime_dirs.state_home.to_string_lossy().as_ref()),
+            shell_env_value(runtime_dirs.cache_home.to_string_lossy().as_ref()),
+            self.build_launch_command()
+        )
+    }
+
+    pub fn rewrite_command_for_workspace(&self, cwd: &Path, command: &str) -> String {
+        let trimmed = command.trim();
+        if trimmed.is_empty() {
+            return command.to_string();
+        }
+
+        let workspace_command = self.build_workspace_launch_command(cwd);
+        if trimmed == workspace_command {
+            return workspace_command;
+        }
+
+        let mut legacy_prefixes = Vec::new();
+        legacy_prefixes.push(self.build_launch_command());
+
+        let base_command = if self.base_command.trim().is_empty() {
+            DEFAULT_BASE_COMMAND.to_string()
+        } else {
+            self.base_command.trim().to_string()
+        };
+        if !legacy_prefixes.iter().any(|value| value == &base_command) {
+            legacy_prefixes.push(base_command);
+        }
+        if !legacy_prefixes
+            .iter()
+            .any(|value| value == DEFAULT_BASE_COMMAND)
+        {
+            legacy_prefixes.push(DEFAULT_BASE_COMMAND.to_string());
+        }
+
+        for legacy_prefix in legacy_prefixes {
+            let legacy_prefix = legacy_prefix.trim();
+            if trimmed == legacy_prefix {
+                return workspace_command.clone();
+            }
+
+            let Some(rest) = trimmed.strip_prefix(&format!("{legacy_prefix} ")) else {
+                continue;
+            };
+            return format!("{} {}", workspace_command, rest);
+        }
+
+        command.to_string()
+    }
 }
 
 pub fn ensure_runtime(cwd: &Path, config: &NeovimConfig) -> Result<()> {
@@ -133,7 +206,22 @@ pub fn ensure_runtime(cwd: &Path, config: &NeovimConfig) -> Result<()> {
         return Ok(());
     }
 
-    let config_dir = managed_config_dir(&config.app_name)?;
+    let runtime_dirs = workspace_runtime_dirs(cwd);
+    for directory in [
+        &runtime_dirs.config_home,
+        &runtime_dirs.data_home,
+        &runtime_dirs.state_home,
+        &runtime_dirs.cache_home,
+    ] {
+        fs::create_dir_all(directory).with_context(|| {
+            format!(
+                "failed to create managed neovim runtime directory {}",
+                directory.display()
+            )
+        })?;
+    }
+
+    let config_dir = managed_config_dir(cwd, &config.app_name)?;
     let lua_dir = config_dir.join(LUA_DIRECTORY).join(LUA_NAMESPACE);
     fs::create_dir_all(&lua_dir).with_context(|| {
         format!(
@@ -279,14 +367,28 @@ fn typescript_language_preset() -> NeovimLanguageConfig {
     }
 }
 
-fn managed_config_dir(app_name: &str) -> Result<PathBuf> {
+fn workspace_runtime_dirs(cwd: &Path) -> WorkspaceRuntimeDirs {
+    let root = cwd
+        .join(WORKSPACE_RUNTIME_ROOT_DIR)
+        .join(WORKSPACE_NEOVIM_DIRECTORY);
+    WorkspaceRuntimeDirs {
+        config_home: root.join(XDG_CONFIG_DIRECTORY),
+        data_home: root.join(XDG_DATA_DIRECTORY),
+        state_home: root.join(XDG_STATE_DIRECTORY),
+        cache_home: root.join(XDG_CACHE_DIRECTORY),
+    }
+}
+
+fn managed_config_dir(cwd: &Path, app_name: &str) -> Result<PathBuf> {
     if app_name.trim().is_empty() {
         anyhow::bail!("managed neovim app_name cannot be empty")
     }
 
-    dirs::config_dir()
-        .map(|path| path.join(app_name.trim()))
-        .filter(|path| !path.as_os_str().is_empty())
+    let config_dir = workspace_runtime_dirs(cwd)
+        .config_home
+        .join(app_name.trim());
+    (!config_dir.as_os_str().is_empty())
+        .then_some(config_dir)
         .context("failed to resolve managed neovim config directory")
 }
 
@@ -330,10 +432,9 @@ fn extend_unique(target: &mut Vec<String>, values: &[String]) {
 }
 
 fn shell_env_value(value: &str) -> String {
-    if value
-        .chars()
-        .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | '.'))
-    {
+    if value.chars().all(|character| {
+        character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | '.' | '/')
+    }) {
         value.to_string()
     } else {
         shell_quote(value)
@@ -357,6 +458,33 @@ mod tests {
     fn build_launch_command_uses_managed_app_name() {
         let config = NeovimConfig::default();
         assert_eq!(config.build_launch_command(), "NVIM_APPNAME=vimai nvim -p");
+    }
+
+    #[test]
+    fn build_workspace_launch_command_uses_workspace_local_xdg_dirs() {
+        let config = NeovimConfig::default();
+
+        assert_eq!(
+            config.build_workspace_launch_command(Path::new("/workspace")),
+            "XDG_CONFIG_HOME=/workspace/.vimai/nvim/config XDG_DATA_HOME=/workspace/.vimai/nvim/data XDG_STATE_HOME=/workspace/.vimai/nvim/state XDG_CACHE_HOME=/workspace/.vimai/nvim/cache NVIM_APPNAME=vimai nvim -p"
+        );
+    }
+
+    #[test]
+    fn rewrite_command_for_workspace_updates_legacy_launch_and_open_commands() {
+        let config = NeovimConfig::default();
+
+        assert_eq!(
+            config.rewrite_command_for_workspace(Path::new("/workspace"), "NVIM_APPNAME=vimai nvim -p"),
+            "XDG_CONFIG_HOME=/workspace/.vimai/nvim/config XDG_DATA_HOME=/workspace/.vimai/nvim/data XDG_STATE_HOME=/workspace/.vimai/nvim/state XDG_CACHE_HOME=/workspace/.vimai/nvim/cache NVIM_APPNAME=vimai nvim -p"
+        );
+        assert_eq!(
+            config.rewrite_command_for_workspace(
+                Path::new("/workspace"),
+                "NVIM_APPNAME=vimai nvim -p 'file.ts'"
+            ),
+            "XDG_CONFIG_HOME=/workspace/.vimai/nvim/config XDG_DATA_HOME=/workspace/.vimai/nvim/data XDG_STATE_HOME=/workspace/.vimai/nvim/state XDG_CACHE_HOME=/workspace/.vimai/nvim/cache NVIM_APPNAME=vimai nvim -p 'file.ts'"
+        );
     }
 
     #[test]
