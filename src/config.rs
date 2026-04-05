@@ -219,6 +219,13 @@ impl ShortcutsConfig {
 }
 
 #[cfg(test)]
+impl Default for ShortcutBindings {
+    fn default() -> Self {
+        Self(Vec::new())
+    }
+}
+
+#[cfg(test)]
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -284,7 +291,9 @@ impl Default for ShortcutsConfig {
 #[cfg(test)]
 impl Default for StateConfig {
     fn default() -> Self {
-        Self { load_state_file: false }
+        Self {
+            load_state_file: false,
+        }
     }
 }
 
@@ -320,7 +329,9 @@ impl Default for GitConfig {
 #[cfg(test)]
 impl Default for WorkspaceConfig {
     fn default() -> Self {
-        Self { base_path: "/".to_string() }
+        Self {
+            base_path: "/".to_string(),
+        }
     }
 }
 
