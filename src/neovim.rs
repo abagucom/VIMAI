@@ -423,4 +423,9 @@ mod tests {
         assert!(CORE_LUA_TEMPLATE.contains("pcall(require, \"nvim-treesitter\")"));
         assert!(CORE_LUA_TEMPLATE.contains("debugger_cmd = { js_debug_adapter }"));
     }
+
+    #[test]
+    fn core_lua_template_silently_skips_missing_js_debug_adapter() {
+        assert!(!CORE_LUA_TEMPLATE.contains("js-debug-adapter has not finished installing yet"));
+    }
 }

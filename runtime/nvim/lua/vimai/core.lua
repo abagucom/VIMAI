@@ -361,7 +361,6 @@ local function setup_dap(runtime)
 
   local js_debug_adapter = vim.fn.exepath(JS_DEBUG_ADAPTER)
   if js_debug_adapter == "" then
-    notify("vimai: js-debug-adapter has not finished installing yet", vim.log.levels.WARN)
     return
   end
 
