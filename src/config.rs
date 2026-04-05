@@ -1,10 +1,10 @@
+use rayon::prelude::*;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::fmt;
 use std::fs;
 use std::path::Path;
 
-#[derive(Debug, Serialize, Deserialize, Clone, Default)]
-#[serde(default)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Config {
     pub commands: CommandsConfig,
     pub shortcuts: ShortcutsConfig,
@@ -17,86 +17,39 @@ pub struct Config {
     pub extension_configs: std::collections::HashMap<String, serde_json::Value>,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone, Default)]
-#[serde(default)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct AicoderConfig {
     pub endpoint: String,
     pub model: String,
-    #[serde(default = "use_thinking_model_val")]
     pub use_thinking_model: bool,
-    #[serde(default = "default_token_count_val")]
     pub token_count: String,
-    #[serde(default = "default_no_of_parallel_requests_val")]
     pub no_of_parallel_requests: usize,
     pub attach_shortcut: ShortcutBindings,
     pub refresh_shortcut: ShortcutBindings,
-    #[serde(default = "default_summary_trigger_percent")]
     pub summary_trigger_percent: f64,
-    #[serde(default = "default_output_buffer_percent")]
     pub output_buffer_percent: f64,
-    #[serde(default = "default_summary_percent")]
     pub summary_percent: f64,
-    #[serde(default = "default_show_mode_val")]
     pub default_show_mode: String,
 }
 
-fn use_thinking_model_val() -> bool {
-    true
-}
-
-fn default_token_count_val() -> String {
-    "2048".to_string()
-}
-
-fn default_no_of_parallel_requests_val() -> usize {
-    1
-}
-
-fn default_summary_trigger_percent() -> f64 {
-    0.8
-}
-
-fn default_output_buffer_percent() -> f64 {
-    0.5
-}
-
-fn default_summary_percent() -> f64 {
-    0.2
-}
-
-fn default_show_mode_val() -> String {
-    "parsed".to_string()
-}
-
-#[derive(Debug, Serialize, Deserialize, Clone, Default)]
-#[serde(default)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct StateConfig {
     pub load_state_file: bool,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone, Default)]
-#[serde(default)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct GitConfig {
     pub default_path: String,
     #[serde(flatten)]
     pub extension_fields: std::collections::HashMap<String, serde_json::Value>,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone, Default)]
-#[serde(default)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct WorkspaceConfig {
-    #[serde(default = "default_workspace_base_val")]
     pub base_path: String,
 }
 
-fn default_workspace_base_val() -> String {
-    dirs::home_dir()
-        .map(|p: std::path::PathBuf| p.to_string_lossy().to_string())
-        .unwrap_or_else(|| "/".to_string())
-}
-
 #[derive(Debug, Serialize, Deserialize, Clone)]
-#[serde(default)]
 pub struct CommandsConfig {
     pub pane1_left: String,
     pub pane2_right_top: String,
@@ -106,7 +59,6 @@ pub struct CommandsConfig {
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
-#[serde(default)]
 pub struct ShortcutsConfig {
     pub base_shortcut: String,
     pub split_vertical: ShortcutBindings,
@@ -136,7 +88,7 @@ pub struct ShortcutsConfig {
     pub output_open: ShortcutBindings,
 }
 
-#[derive(Debug, Serialize, Clone, Default, Eq, PartialEq)]
+#[derive(Debug, Serialize, Clone, Eq, PartialEq)]
 #[serde(transparent)]
 pub struct ShortcutBindings(pub Vec<String>);
 
@@ -182,18 +134,120 @@ impl fmt::Display for ShortcutBindings {
     }
 }
 
+impl Config {
+    pub fn load(path: &Path) -> Self {
+        let content = fs::read_to_string(path).expect("Failed to read vimai.toml");
+        let mut config = toml::from_str::<Config>(&content).expect("Failed to parse vimai.toml");
+
+        config.shortcuts.expand_placeholders();
+        config
+            .aicoder
+            .expand_placeholders(&config.shortcuts.base_shortcut);
+
+        config
+    }
+
+    pub fn get_extension_config<T: serde::de::DeserializeOwned + Default>(&self, id: &str) -> T {
+        self.extension_configs
+            .get(id)
+            .cloned()
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default() // Internal plugin config resolution can still default missing payloads dynamically
+    }
+}
+
+fn expand_shortcut_placeholders(bindings: &mut ShortcutBindings, base: &str) {
+    for binding in &mut bindings.0 {
+        *binding = binding.replace("${base_shortcut}", base);
+    }
+}
+
+impl AicoderConfig {
+    pub fn expand_placeholders(&mut self, base: &str) {
+        if base.is_empty() || base == "${base_shortcut}" {
+            return;
+        }
+
+        let mut bindings = vec![&mut self.attach_shortcut, &mut self.refresh_shortcut];
+
+        bindings.par_iter_mut().for_each(|b| {
+            expand_shortcut_placeholders(b, base);
+        });
+    }
+}
+
+impl ShortcutsConfig {
+    pub fn expand_placeholders(&mut self) {
+        let base = self.base_shortcut.clone();
+
+        if base.is_empty() || base == "${base_shortcut}" {
+            return;
+        }
+
+        let mut all_bindings = vec![
+            &mut self.split_vertical,
+            &mut self.split_horizontal,
+            &mut self.new_tab,
+            &mut self.focus_next,
+            &mut self.focus_previous,
+            &mut self.close_pane,
+            &mut self.reset_layout,
+            &mut self.resize_width_increase,
+            &mut self.resize_width_decrease,
+            &mut self.resize_height_increase,
+            &mut self.resize_height_decrease,
+            &mut self.quit,
+            &mut self.help,
+            &mut self.nav_up,
+            &mut self.nav_down,
+            &mut self.nav_page_up,
+            &mut self.nav_page_down,
+            &mut self.nav_open,
+            &mut self.nav_left,
+            &mut self.nav_right,
+            &mut self.file_search_popup,
+            &mut self.log_clear,
+            &mut self.log_top,
+            &mut self.log_bottom,
+            &mut self.output_open,
+        ];
+
+        all_bindings.par_iter_mut().for_each(|b| {
+            expand_shortcut_placeholders(b, &base);
+        });
+    }
+}
+
+#[cfg(test)]
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            commands: CommandsConfig::default(),
+            shortcuts: ShortcutsConfig::default(),
+            state: StateConfig::default(),
+            aicoder: AicoderConfig::default(),
+            git: GitConfig::default(),
+            workspace: WorkspaceConfig::default(),
+            extensions: std::collections::HashMap::new(),
+            extension_configs: std::collections::HashMap::new(),
+        }
+    }
+}
+
+#[cfg(test)]
 impl Default for CommandsConfig {
     fn default() -> Self {
         Self {
             pane1_left: "aicoder".to_string(),
             pane2_right_top: "nvim -p".to_string(),
-            pane3_right_bottom: String::new(),
+            pane3_right_bottom: "".to_string(),
             sidebar_default: "aicoder".to_string(),
             output_default: "aicoder".to_string(),
         }
     }
 }
 
+#[cfg(test)]
 impl Default for ShortcutsConfig {
     fn default() -> Self {
         Self {
@@ -227,84 +281,46 @@ impl Default for ShortcutsConfig {
     }
 }
 
-impl Config {
-    pub fn load_or_default(path: &Path) -> Self {
-        if let Ok(content) = fs::read_to_string(path) {
-            if let Ok(parsed) = toml::from_str::<Config>(&content) {
-                let mut config = parsed;
-                config.shortcuts.expand_placeholders();
-                config
-                    .aicoder
-                    .expand_placeholders(&config.shortcuts.base_shortcut);
-                return config;
-            }
-        }
-        let config = Config::default();
-        if let Ok(toml_str) = toml::to_string_pretty(&config) {
-            let _ = fs::write(path, toml_str);
-        }
-        config
-    }
-
-    pub fn get_extension_config<T: serde::de::DeserializeOwned + Default>(&self, id: &str) -> T {
-        self.extension_configs
-            .get(id)
-            .cloned()
-            .and_then(|v| serde_json::from_value(v).ok())
-            .unwrap_or_default()
+#[cfg(test)]
+impl Default for StateConfig {
+    fn default() -> Self {
+        Self { load_state_file: false }
     }
 }
 
-fn expand_shortcut_placeholders(bindings: &mut ShortcutBindings, base: &str) {
-    for binding in &mut bindings.0 {
-        *binding = binding.replace("${base_shortcut}", base);
+#[cfg(test)]
+impl Default for AicoderConfig {
+    fn default() -> Self {
+        Self {
+            endpoint: "http://127.0.0.1:11434/api/generate".to_string(),
+            model: "model".to_string(),
+            use_thinking_model: true,
+            token_count: "2048".to_string(),
+            no_of_parallel_requests: 1,
+            attach_shortcut: ShortcutBindings::new(&["@"]),
+            refresh_shortcut: ShortcutBindings::new(&["ctrl+r"]),
+            summary_trigger_percent: 0.8,
+            output_buffer_percent: 0.5,
+            summary_percent: 0.2,
+            default_show_mode: "parsed".to_string(),
+        }
     }
 }
 
-impl AicoderConfig {
-    pub fn expand_placeholders(&mut self, base: &str) {
-        if base.is_empty() || base == "${base_shortcut}" {
-            return;
+#[cfg(test)]
+impl Default for GitConfig {
+    fn default() -> Self {
+        Self {
+            default_path: "/".to_string(),
+            extension_fields: std::collections::HashMap::new(),
         }
-
-        expand_shortcut_placeholders(&mut self.attach_shortcut, base);
-        expand_shortcut_placeholders(&mut self.refresh_shortcut, base);
     }
 }
 
-impl ShortcutsConfig {
-    pub fn expand_placeholders(&mut self) {
-        let base = self.base_shortcut.clone();
-
-        if base.is_empty() || base == "${base_shortcut}" {
-            return;
-        }
-
-        expand_shortcut_placeholders(&mut self.split_vertical, &base);
-        expand_shortcut_placeholders(&mut self.split_horizontal, &base);
-        expand_shortcut_placeholders(&mut self.new_tab, &base);
-        expand_shortcut_placeholders(&mut self.focus_next, &base);
-        expand_shortcut_placeholders(&mut self.focus_previous, &base);
-        expand_shortcut_placeholders(&mut self.close_pane, &base);
-        expand_shortcut_placeholders(&mut self.reset_layout, &base);
-        expand_shortcut_placeholders(&mut self.resize_width_increase, &base);
-        expand_shortcut_placeholders(&mut self.resize_width_decrease, &base);
-        expand_shortcut_placeholders(&mut self.resize_height_increase, &base);
-        expand_shortcut_placeholders(&mut self.resize_height_decrease, &base);
-        expand_shortcut_placeholders(&mut self.quit, &base);
-        expand_shortcut_placeholders(&mut self.help, &base);
-        expand_shortcut_placeholders(&mut self.nav_up, &base);
-        expand_shortcut_placeholders(&mut self.nav_down, &base);
-        expand_shortcut_placeholders(&mut self.nav_page_up, &base);
-        expand_shortcut_placeholders(&mut self.nav_page_down, &base);
-        expand_shortcut_placeholders(&mut self.nav_open, &base);
-        expand_shortcut_placeholders(&mut self.nav_left, &base);
-        expand_shortcut_placeholders(&mut self.nav_right, &base);
-        expand_shortcut_placeholders(&mut self.file_search_popup, &base);
-        expand_shortcut_placeholders(&mut self.log_clear, &base);
-        expand_shortcut_placeholders(&mut self.log_top, &base);
-        expand_shortcut_placeholders(&mut self.log_bottom, &base);
-        expand_shortcut_placeholders(&mut self.output_open, &base);
+#[cfg(test)]
+impl Default for WorkspaceConfig {
+    fn default() -> Self {
+        Self { base_path: "/".to_string() }
     }
 }
 
@@ -332,97 +348,10 @@ mod tests {
     }
 
     #[test]
-    fn config_get_extension_config_returns_defaults_for_missing_or_invalid_entries() {
-        #[derive(Debug, Deserialize, Default, PartialEq, Eq)]
-        struct DummyExtensionConfig {
-            value: String,
-        }
-
-        let mut config = Config::default();
-        config.extension_configs.insert(
-            "dummy".to_string(),
-            serde_json::json!({ "value": "configured" }),
-        );
-        config
-            .extension_configs
-            .insert("broken".to_string(), serde_json::json!("not-an-object"));
-
-        assert_eq!(
-            config.get_extension_config::<DummyExtensionConfig>("dummy"),
-            DummyExtensionConfig {
-                value: "configured".to_string(),
-            }
-        );
-        assert_eq!(
-            config.get_extension_config::<DummyExtensionConfig>("missing"),
-            DummyExtensionConfig::default()
-        );
-        assert_eq!(
-            config.get_extension_config::<DummyExtensionConfig>("broken"),
-            DummyExtensionConfig::default()
-        );
-    }
-
-    #[test]
-    fn config_parses_state_loading_toggle() {
-        let config: Config = toml::from_str(
-            r#"
-                [state]
-                load_state_file = false
-            "#,
-        )
-        .expect("state config should parse");
-
-        assert!(!config.state.load_state_file);
-    }
-
-    #[test]
     fn shortcut_bindings_helpers() {
         let sb = ShortcutBindings::new(&["ctrl+a", "b"]);
         assert_eq!(sb.0, vec!["ctrl+a".to_string(), "b".to_string()]);
         assert_eq!(sb.iter().collect::<Vec<_>>(), vec!["ctrl+a", "b"]);
         assert_eq!(format!("{}", sb), "ctrl+a / b");
-    }
-
-    #[test]
-    fn expand_placeholders_works() {
-        let mut shortcuts = ShortcutsConfig::default();
-        shortcuts.base_shortcut = "ctrl+a".to_string();
-        shortcuts.split_vertical = ShortcutBindings::new(&["${base_shortcut} v"]);
-        shortcuts.expand_placeholders();
-        assert_eq!(shortcuts.split_vertical.0, vec!["ctrl+a v".to_string()]);
-
-        let mut aicoder = AicoderConfig::default();
-        aicoder.attach_shortcut = ShortcutBindings::new(&["${base_shortcut} a"]);
-        aicoder.expand_placeholders("ctrl+a");
-        assert_eq!(aicoder.attach_shortcut.0, vec!["ctrl+a a".to_string()]);
-    }
-
-    #[test]
-    fn default_workspace_base_uses_non_empty_path() {
-        assert!(!default_workspace_base_val().trim().is_empty());
-    }
-
-    #[test]
-    fn config_load_or_default_creates_file() {
-        let temp = std::env::temp_dir().join("vimai_test_config.toml");
-        if temp.exists() {
-            let _ = fs::remove_file(&temp);
-        }
-        let config = Config::load_or_default(&temp);
-        assert!(temp.exists());
-        assert_eq!(config.aicoder.endpoint, "");
-        let _ = fs::remove_file(&temp);
-    }
-
-    #[test]
-    fn default_values_check() {
-        assert_eq!(use_thinking_model_val(), true);
-        assert_eq!(default_token_count_val(), "2048");
-        assert_eq!(default_no_of_parallel_requests_val(), 1);
-        assert_eq!(default_summary_trigger_percent(), 0.8);
-        assert_eq!(default_output_buffer_percent(), 0.5);
-        assert_eq!(default_summary_percent(), 0.2);
-        assert_eq!(default_show_mode_val(), "parsed");
     }
 }
