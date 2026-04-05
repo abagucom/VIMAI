@@ -161,26 +161,40 @@ local function setup_cmp()
 end
 
 local function setup_lsp(runtime, on_attach)
-  local lspconfig = require("lspconfig")
   local mason_lspconfig = require("mason-lspconfig")
   local cmp_lsp = require("cmp_nvim_lsp")
   local configured = {}
   local capabilities = cmp_lsp.default_capabilities()
+  local auto_install = runtime.auto_install ~= false
+  local ensure_installed = auto_install and (runtime.lsp_servers or {}) or {}
+  local has_setup_handlers = type(mason_lspconfig.setup_handlers) == "function"
+  local has_native_lsp =
+    (type(vim.lsp.config) == "table" or type(vim.lsp.config) == "function")
+    and type(vim.lsp.enable) == "function"
+  local lspconfig = nil
+
+  if not has_native_lsp then
+    local ok_lspconfig, legacy_lspconfig = pcall(require, "lspconfig")
+    if ok_lspconfig then
+      lspconfig = legacy_lspconfig
+    end
+  end
 
   require("mason").setup()
-  mason_lspconfig.setup({
-    ensure_installed = runtime.lsp_servers or {},
-    automatic_installation = runtime.auto_install ~= false,
-  })
+  if has_setup_handlers then
+    mason_lspconfig.setup({
+      ensure_installed = ensure_installed,
+      automatic_installation = auto_install,
+    })
+  else
+    mason_lspconfig.setup({
+      ensure_installed = ensure_installed,
+      automatic_enable = false,
+    })
+  end
 
   local function setup_server(server_name)
     if configured[server_name] then
-      return
-    end
-    configured[server_name] = true
-
-    if not lspconfig[server_name] then
-      notify("vimai: missing lspconfig server: " .. server_name, vim.log.levels.WARN)
       return
     end
 
@@ -193,16 +207,36 @@ local function setup_lsp(runtime, on_attach)
       server_config = vim.tbl_deep_extend("force", server_config, server_settings)
     end
 
+    configured[server_name] = true
+
+    if has_native_lsp then
+      if vim.lsp.config[server_name] == nil then
+        notify("vimai: missing lspconfig server: " .. server_name, vim.log.levels.WARN)
+        return
+      end
+
+      vim.lsp.config(server_name, server_config)
+      vim.lsp.enable(server_name)
+      return
+    end
+
+    if not lspconfig or not lspconfig[server_name] then
+      notify("vimai: missing lspconfig server: " .. server_name, vim.log.levels.WARN)
+      return
+    end
+
     lspconfig[server_name].setup(server_config)
   end
 
-  mason_lspconfig.setup_handlers({
-    function(server_name)
-      if has_value(runtime.lsp_servers, server_name) then
-        setup_server(server_name)
-      end
-    end,
-  })
+  if has_setup_handlers then
+    mason_lspconfig.setup_handlers({
+      function(server_name)
+        if has_value(runtime.lsp_servers, server_name) then
+          setup_server(server_name)
+        end
+      end,
+    })
+  end
 
   for _, server_name in ipairs(runtime.lsp_servers or {}) do
     setup_server(server_name)
@@ -261,11 +295,27 @@ local function setup_none_ls(runtime, on_attach)
 end
 
 local function setup_treesitter(runtime)
-  require("nvim-treesitter.configs").setup({
-    ensure_installed = runtime.treesitter_parsers or {},
-    auto_install = runtime.auto_install ~= false,
-    highlight = { enable = true },
-    indent = { enable = true },
+  local ok, treesitter = pcall(require, "nvim-treesitter")
+  if not ok then
+    return
+  end
+
+  if runtime.auto_install ~= false and #(runtime.treesitter_parsers or {}) > 0 then
+    local ok_install = pcall(treesitter.install, runtime.treesitter_parsers, { summary = false })
+    if not ok_install then
+      notify("vimai: failed to start Treesitter parser installation", vim.log.levels.WARN)
+    end
+  end
+
+  local group = vim.api.nvim_create_augroup("VimaiTreesitter", { clear = true })
+  vim.api.nvim_create_autocmd("FileType", {
+    group = group,
+    callback = function(args)
+      local ok_start = pcall(vim.treesitter.start, args.buf)
+      if ok_start then
+        vim.bo[args.buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+      end
+    end,
   })
 end
 
@@ -304,26 +354,19 @@ local function setup_dap(runtime)
     return
   end
 
-  local ok_registry, mason_registry = pcall(require, "mason-registry")
   local ok_dapjs, dapjs = pcall(require, "dap-vscode-js")
-  if not ok_registry or not ok_dapjs then
+  if not ok_dapjs then
     return
   end
 
-  if not mason_registry.has_package(JS_DEBUG_ADAPTER) then
+  local js_debug_adapter = vim.fn.exepath(JS_DEBUG_ADAPTER)
+  if js_debug_adapter == "" then
     notify("vimai: js-debug-adapter has not finished installing yet", vim.log.levels.WARN)
     return
   end
 
-  local adapter_package = mason_registry.get_package(JS_DEBUG_ADAPTER)
-  if not adapter_package:is_installed() then
-    notify("vimai: js-debug-adapter has not finished installing yet", vim.log.levels.WARN)
-    return
-  end
-
-  local debugger_path = adapter_package:get_install_path()
   dapjs.setup({
-    debugger_path = debugger_path,
+    debugger_cmd = { js_debug_adapter },
     adapters = {
       "pwa-node",
       "pwa-chrome",

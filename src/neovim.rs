@@ -410,4 +410,17 @@ mod tests {
             CORE_LUA_TEMPLATE.contains("pcall(require, \"none-ls.\" .. method .. \".\" .. name)")
         );
     }
+
+    #[test]
+    fn core_lua_template_supports_old_and_new_mason_lspconfig_apis() {
+        assert!(CORE_LUA_TEMPLATE.contains("type(mason_lspconfig.setup_handlers) == \"function\""));
+        assert!(CORE_LUA_TEMPLATE.contains("automatic_enable = false"));
+    }
+
+    #[test]
+    fn core_lua_template_uses_current_neovim_plugin_apis() {
+        assert!(CORE_LUA_TEMPLATE.contains("vim.lsp.config(server_name, server_config)"));
+        assert!(CORE_LUA_TEMPLATE.contains("pcall(require, \"nvim-treesitter\")"));
+        assert!(CORE_LUA_TEMPLATE.contains("debugger_cmd = { js_debug_adapter }"));
+    }
 }
