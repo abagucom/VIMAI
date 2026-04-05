@@ -7,7 +7,6 @@ VIMAI is now a Rust terminal-first IDE prototype.
 - `rustup` / Rust stable toolchain
 - `gcc-c++` or `build-essential`
 - `make`
-- `tree`
 - `neovim`
 - `git`
 - `nodejs` + `npm`
@@ -16,7 +15,7 @@ VIMAI is now a Rust terminal-first IDE prototype.
 Install dependencies on Fedora:
 
 ```bash
-sudo dnf install make gcc-c++ tree neovim git nodejs npm util-linux unzip
+sudo dnf install make gcc-c++ neovim git nodejs npm util-linux unzip
 ```
 
 Or use one command setup:
@@ -49,13 +48,15 @@ cargo run
 
 ## Config (`vimai.toml`)
 
-On first run, VIMAI creates a `vimai.toml` file in the project root. You can edit it to change default startup commands (including window `W2`), all app shortcuts, and the managed Neovim IDE stack used by the editor pane.
+VIMAI reads the repo-local `vimai.toml` file on startup. This repository already ships one in the project root; edit it to change startup commands, shortcuts, explorer behavior, and the managed Neovim IDE stack used by the editor pane.
 
 ```toml
 [commands]
-pane1_left = "tree"
+pane1_left = "explorer"
 pane2_right_top = "${managed_neovim_command}"
 pane3_right_bottom = ""
+sidebar_default = "explorer"
+output_default = "explorer"
 
 [shortcuts]
 split_vertical = ["${base_shortcut}+v"]
@@ -73,22 +74,29 @@ quit = ["${base_shortcut}+q"]
 help = ["${base_shortcut}+m"]
 nav_up = ["k", "up"]
 nav_down = ["j", "down"]
+nav_page_up = ["ctrl+b", "pageup"]
+nav_page_down = ["ctrl+f", "pagedown"]
 nav_open = ["enter", "right"]
+nav_left = ["h", "left"]
+nav_right = ["l", "right"]
 file_search_popup = ["${base_shortcut}+e"]
 log_clear = ["gg d G", "d G", ": % d"]
 log_top = ["g g"]
 log_bottom = ["G"]
 output_open = ["enter"]
+
+[explorer.shortcuts]
 tree_up = ["k", "up"]
 tree_down = ["j", "down"]
 tree_open = ["l"]
-tree_parent = ["esc", "left"]
+tree_toggle = [" "]
+tree_parent = ["esc", "left", "backspace"]
 tree_create_dir_prefix = ["n"]
 tree_create_dir = ["d"]
 tree_create_file = ["f"]
 
 [state]
-load_state_file = true
+load_state_file = false
 
 [workspace]
 base_path = "/"
@@ -108,11 +116,15 @@ preset = "javascript"
 id = "typescript"
 preset = "typescript"
 
+[aicoder]
+endpoint = "http://127.0.0.1:11434/api/generate"
+model = "qwen3.5:9b"
+
 [extensions]
 
 ```
 
-The managed Neovim runtime bootstraps `lazy.nvim`, `mason.nvim`, `nvim-lspconfig`, `nvim-cmp`, `LuaSnip`, `none-ls.nvim`, `none-ls-extras.nvim`, `nvim-dap`, and Treesitter automatically inside the `NVIM_APPNAME` profile you configure. The default profile installs a JS/TS IDE stack with `vtsls`, `eslint`, `prettierd`, `eslint_d`, and `js-debug-adapter`.
+The managed Neovim runtime is generated under `~/.config/<app_name>/` and bootstraps `lazy.nvim`, `mason.nvim`, `nvim-lspconfig`, `nvim-cmp`, `LuaSnip`, `none-ls.nvim`, `none-ls-extras.nvim`, `nvim-dap`, and Treesitter inside the configured `NVIM_APPNAME` profile. The default profile installs a JS/TS IDE stack with `vtsls`, `eslint`, `prettierd`, `eslint_d`, and `js-debug-adapter`. If the debug adapter is still installing, startup stays silent and DAP wiring is skipped until the executable becomes available.
 
 To add another language, add another `[[neovim.languages]]` block. If the Mason package name differs from the LSP or formatter name, add the exact package to either `mason_packages` on that language block or `extra_mason_packages` under `[neovim]`.
 
@@ -165,7 +177,7 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 - Launch app and confirm default 3-pane starting geometry + status bar:
 	- `cargo run`
  - Split focused panes repeatedly (use the configured `base_shortcut`, default `${base_shortcut}`, e.g. `${base_shortcut}+V` / `${base_shortcut}+S`) and confirm each split creates a new visible pane.
-- Press `${base_shortcut}+?` and confirm shortcuts overlay appears/closes.
+- Press `${base_shortcut}+M` and confirm shortcuts overlay appears/closes.
 - Drag any split boundary with mouse and confirm panes resize live.
 - Right-click and confirm terminal-native context behavior remains available when not dragging splits.
 - Confirm pane titles show pane number and command prefix (example: `P7 nvim`).
@@ -181,9 +193,11 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 
 - Terminal UI with a bottom status bar and fully dynamic visible panes
 - Default startup layout: left 1/3, right side split top 2/3 + bottom 1/3
- - Default Output area: single logical window `W5` containing two visible tabs side-by-side: `T1` (primary Output, left, 1/3 width) and `T2` (buffered log, right, 2/3 width).
+- Default output area: single logical window `W5` containing two visible tabs side-by-side: `T1` (primary Output, left, 1/3 width) and `T2` (buffered log, right, 2/3 width)
 - Sidebar extensions: explorer, search, git, and aicoder
-- If persisted layout is missing explorer window `W1`, startup self-heals to default layout so `W1 tree` is visible.
+- If persisted layout is missing explorer window `W1`, startup self-heals to the default layout so the explorer pane is visible.
+- The editor pane uses `commands.pane2_right_top`, which defaults to `${managed_neovim_command}` and resolves to `NVIM_APPNAME=<app_name> nvim -p`.
+- The managed Neovim profile is regenerated at startup from the checked-in Lua runtime and current `vimai.toml` language/tool settings.
 - Unlimited visible panes via recursive splitting (no fixed pane count)
 - Keyboard controls:
 	- `${base_shortcut}+V` split focused pane vertically
@@ -194,35 +208,23 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 	- `${base_shortcut}+P` focus previous pane
 	- `${base_shortcut}+W` close focused pane (except last pane)
 	- `${base_shortcut}+R` reset layout to default 3-pane structure
-	- `${base_shortcut}+?` toggle shortcuts help overlay
+	- `${base_shortcut}+M` toggle shortcuts help overlay
 	- `${base_shortcut}+Q` quit app
 - Shortcut policy is documented in [docs/neovim-shortcuts-reference.md](docs/neovim-shortcuts-reference.md) and avoids default Neovim keyspace collisions.
-	- terminal-native text selection, cut/copy/paste context options, and right-click behavior (like normal terminal apps)
-	- drag-resize is disabled while native terminal mouse behavior is active
-	- right-click uses terminal/system context menu
-	- `j` / `k` move selection up/down
-	- `Up` / `Down` also move selection up/down in nav and tree panes
-	- `n` then `d` starts new directory creation in selected folder context
-	- `n` then `f` starts new file creation in selected folder context
-	- while creating, type name then press `Enter`; press `Esc` to cancel
-	- `Esc` or `Left` goes one folder up (parent directory)
-	- `Enter`, `Right`, or click toggles selected folder collapse/expand
-	- `Enter` or click on a file opens it in right `P2` pane using `nvim`
-	- git sidebar behavior:
-	- `j` / `k` or arrows move between git actions and changed files
-	- `Enter` runs the selected git action
-	- `Enter` on an unstaged file stages it; `Enter` on a staged file unstages it
-	- `Right` or `o` opens the selected changed file in the editor pane
-	- `d` toggles an inline diff preview for the selected changed file
-	- local branches are listed in the sidebar; `Enter` switches to the selected branch
-	- `new branch` opens an inline prompt and creates the branch with checkout
-	- clone and clone-recursive prompts accept `<repo-url> [directory]`
-	- commit opens an inline commit-message prompt before running `git commit -m`
-	- fetch, pull, push, stage-all, unstage-all, and refresh are available from the sidebar
- - Window title format: `W<id> <cmd-prefix> | cmd:<last-command>`
- - 	- Tab labels in pane headers use a `T` prefix (for tab previews, e.g. `T2`) while window identifiers in status and commands use `W` (e.g. `W5`).
+- Explorer behavior:
+	- `j` / `k` and arrow keys move selection
+	- `n` then `d` starts directory creation; `n` then `f` starts file creation
+	- `Esc` / `Left` goes to the parent directory
+	- `Enter` opens or toggles the selected entry; `Right` previews files in the editor pane without moving focus
+- Git behavior:
+	- `j` / `k` and arrow keys move between actions and changed files
+	- `Enter` runs the selected action or toggles stage/unstage for the selected file
+	- `Right` / `o` opens the selected changed file in the editor pane
+	- `d` toggles inline diff preview
+	- branch, clone, fetch, pull, push, commit, stage-all, and unstage-all flows are available from the sidebar
+- Window title format: `W<id> <cmd-prefix> | cmd:<last-command>`
+- Tab labels in pane headers use a `T` prefix while window identifiers in status and commands use `W`.
 - Layout tree, focused pane, and explorer root persist between runs in `.vimai-state.json` when `state.load_state_file = true`
-- Tree pane behavior (when left pane command is `tree`):
 - aicoder sidebar behavior:
 	- attached files are embedded into the next text request from the workspace only
 	- `/read`, `/fetch`, `/run`, `/create`, and `/modify` execute locally, then send a structured tool

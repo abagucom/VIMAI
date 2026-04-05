@@ -27,27 +27,28 @@ This file defines default Neovim keyspaces we avoid intercepting at the app laye
 - `${base_shortcut}+P` focus previous pane
 - `${base_shortcut}+W` close focused pane
 - `${base_shortcut}+R` reset layout
-- `${base_shortcut}+?` shortcuts help overlay
+- `${base_shortcut}+M` shortcuts help overlay
 - `${base_shortcut}+Q` quit app
 
-## Tree pane behavior
+## Explorer pane behavior
 
-When pane command is `tree` (left pane default):
+When the explorer sidebar is active (bundled config default):
 
 - `j` / `k` / `Up` / `Down` move selection
-- `Enter` rebases into the selected directory, or opens the selected file and focuses `W3`
-- `Right` expands the selected directory without rebasing, or opens the selected file in `W3` without focusing it
+- `Enter` opens the selected directory or file in the configured target pane
+- `Right` expands the selected directory without rebasing, or opens the selected file in the target pane without focusing it
 - `l` behaves like `Right`
 - `Esc` / `Left` moves to the parent directory
 - `n` then `d` starts new directory creation
 - `n` then `f` starts new file creation
 - While creating: type the name, `Enter` creates, `Esc` cancels
-- Moving over a file previews it in `W3` without adding it to open editors
-- Opening a file adds it to open editors and runs `nvim -p <file>` in `W3`
+- Moving over a file previews it in the editor pane without adding it to open editors
+- Opening a file adds it to open editors and runs `commands.pane2_right_top` there, which defaults to `${managed_neovim_command}`
 
 ## Config format
 
 - Shortcut entries in `vimai.toml` accept arrays, for example `tree_down = ["j", "down"]`
+- Explorer-specific bindings live under `[explorer.shortcuts]`
 - Multi-step chords are written as space-separated combos, for example `focus_next = ["ctrl+k ctrl+right"]`
 - Nav pane bindings are configurable via `nav_up`, `nav_down`, and `nav_open`
 
