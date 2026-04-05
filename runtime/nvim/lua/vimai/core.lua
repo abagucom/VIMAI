@@ -2,6 +2,9 @@ local M = {}
 
 local RUNTIME_FILE_NAME = "vimai.runtime.json"
 local JS_DEBUG_ADAPTER = "js-debug-adapter"
+local NVIM_012_FEATURE = "nvim-0.12"
+local TREESITTER_MAIN_BRANCH = "main"
+local TREESITTER_LEGACY_BRANCH = "master"
 local FORMAT_AUGROUP = "VimaiFormatOnSave"
 local uv = vim.uv or vim.loop
 
@@ -19,6 +22,10 @@ local function has_value(values, target)
   end
 
   return false
+end
+
+local function get_treesitter_branch()
+  return vim.fn.has(NVIM_012_FEATURE) == 1 and TREESITTER_MAIN_BRANCH or TREESITTER_LEGACY_BRANCH
 end
 
 local function read_runtime_config()
@@ -295,13 +302,30 @@ local function setup_none_ls(runtime, on_attach)
 end
 
 local function setup_treesitter(runtime)
+  local parsers = runtime.treesitter_parsers or {}
+  local auto_install = runtime.auto_install ~= false
+  local ok_configs, treesitter_configs = pcall(require, "nvim-treesitter.configs")
+  if ok_configs then
+    treesitter_configs.setup({
+      ensure_installed = auto_install and parsers or {},
+      auto_install = auto_install,
+      highlight = {
+        enable = true,
+      },
+      indent = {
+        enable = true,
+      },
+    })
+    return
+  end
+
   local ok, treesitter = pcall(require, "nvim-treesitter")
   if not ok then
     return
   end
 
-  if runtime.auto_install ~= false and #(runtime.treesitter_parsers or {}) > 0 then
-    local ok_install = pcall(treesitter.install, runtime.treesitter_parsers, { summary = false })
+  if auto_install and #parsers > 0 then
+    local ok_install = pcall(treesitter.install, parsers, { summary = false })
     if not ok_install then
       notify("vimai: failed to start Treesitter parser installation", vim.log.levels.WARN)
     end
@@ -488,6 +512,7 @@ function M.setup()
     },
     {
       "nvim-treesitter/nvim-treesitter",
+      branch = get_treesitter_branch(),
       build = ":TSUpdate",
       config = function()
         setup_treesitter(runtime)

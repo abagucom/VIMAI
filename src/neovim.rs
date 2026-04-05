@@ -418,9 +418,11 @@ mod tests {
     }
 
     #[test]
-    fn core_lua_template_uses_current_neovim_plugin_apis() {
+    fn core_lua_template_supports_old_and_new_treesitter_apis() {
         assert!(CORE_LUA_TEMPLATE.contains("vim.lsp.config(server_name, server_config)"));
+        assert!(CORE_LUA_TEMPLATE.contains("pcall(require, \"nvim-treesitter.configs\")"));
         assert!(CORE_LUA_TEMPLATE.contains("pcall(require, \"nvim-treesitter\")"));
+        assert!(CORE_LUA_TEMPLATE.contains("branch = get_treesitter_branch()"));
         assert!(CORE_LUA_TEMPLATE.contains("debugger_cmd = { js_debug_adapter }"));
     }
 
