@@ -417,8 +417,9 @@ mod tests {
         assert!(CORE_LUA_TEMPLATE.contains("null_ls_utils.cosmiconfig"));
         assert!(CORE_LUA_TEMPLATE.contains("runtime_condition = function(params)"));
         assert!(CORE_LUA_TEMPLATE.contains("dynamic_command = function(params, done)"));
-        assert!(CORE_LUA_TEMPLATE
-            .contains("configure_none_ls_source(builtin, linter, null_ls_utils, resolve_source_root)"));
+        assert!(CORE_LUA_TEMPLATE.contains(
+            "configure_none_ls_source(builtin, linter, null_ls_utils, resolve_source_root)"
+        ));
     }
 
     #[test]

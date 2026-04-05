@@ -219,6 +219,40 @@
     }
 
     #[test]
+    fn vt100_color_to_ratatui_maps_named_and_indexed_colors() {
+        assert_eq!(App::vt100_color_to_ratatui(vt100::Color::Default), None);
+        assert_eq!(
+            App::vt100_color_to_ratatui(vt100::Color::Idx(1)),
+            Some(Color::Red)
+        );
+        assert_eq!(
+            App::vt100_color_to_ratatui(vt100::Color::Idx(12)),
+            Some(Color::LightBlue)
+        );
+        assert_eq!(
+            App::vt100_color_to_ratatui(vt100::Color::Idx(200)),
+            Some(Color::Indexed(200))
+        );
+        assert_eq!(
+            App::vt100_color_to_ratatui(vt100::Color::Rgb(1, 2, 3)),
+            Some(Color::Rgb(1, 2, 3))
+        );
+    }
+
+    #[test]
+    fn terminal_rows_styled_preserves_vt100_colors() {
+        let mut terminal = vt100::Parser::new(4, 20, 0);
+        terminal.process(b"plain \x1b[31mred\x1b[0m");
+
+        let rows = App::terminal_rows_styled_from_screen(terminal.screen());
+        let first_row = rows.first().expect("first row should exist");
+        let rendered = first_row.spans.iter().map(|span| span.content.as_ref()).collect::<String>();
+
+        assert!(rendered.starts_with("plain red"));
+        assert!(first_row.spans.iter().any(|span| span.style.fg == Some(Color::Red)));
+    }
+
+    #[test]
     fn read_last_n_lines_from_file_basics() {
         let path = Path::new("temp").join("test_read.log");
         let _ = fs::write(&path, "1\n2\n3\n4\n5\n");

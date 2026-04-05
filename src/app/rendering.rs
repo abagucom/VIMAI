@@ -1,5 +1,112 @@
 macro_rules! app_rendering {
     () => {
+    fn vt100_color_to_ratatui(color: vt100::Color) -> Option<Color> {
+        match color {
+            vt100::Color::Default => None,
+            vt100::Color::Idx(index) => Some(match index {
+                0 => Color::Black,
+                1 => Color::Red,
+                2 => Color::Green,
+                3 => Color::Yellow,
+                4 => Color::Blue,
+                5 => Color::Magenta,
+                6 => Color::Cyan,
+                7 => Color::Gray,
+                8 => Color::DarkGray,
+                9 => Color::LightRed,
+                10 => Color::LightGreen,
+                11 => Color::LightYellow,
+                12 => Color::LightBlue,
+                13 => Color::LightMagenta,
+                14 => Color::LightCyan,
+                15 => Color::White,
+                value => Color::Indexed(value),
+            }),
+            vt100::Color::Rgb(red, green, blue) => Some(Color::Rgb(red, green, blue)),
+        }
+    }
+
+    fn vt100_cell_style(cell: &vt100::Cell) -> Style {
+        let mut style = Style::default();
+        let mut foreground = Self::vt100_color_to_ratatui(cell.fgcolor());
+        let mut background = Self::vt100_color_to_ratatui(cell.bgcolor());
+
+        if cell.inverse() {
+            std::mem::swap(&mut foreground, &mut background);
+        }
+
+        if let Some(color) = foreground {
+            style = style.fg(color);
+        }
+        if let Some(color) = background {
+            style = style.bg(color);
+        }
+        if cell.bold() {
+            style = style.add_modifier(Modifier::BOLD);
+        }
+        if cell.italic() {
+            style = style.add_modifier(Modifier::ITALIC);
+        }
+        if cell.underline() {
+            style = style.add_modifier(Modifier::UNDERLINED);
+        }
+
+        style
+    }
+
+    fn terminal_rows_styled_from_screen(screen: &vt100::Screen) -> Vec<Line<'static>> {
+        let (rows, cols) = screen.size();
+        let mut styled_rows = Vec::with_capacity(rows as usize);
+
+        for row in 0..rows {
+            let mut spans = Vec::new();
+            let mut current_text = String::new();
+            let mut current_style = Style::default();
+            let mut has_style = false;
+
+            for col in 0..cols {
+                let Some(cell) = screen.cell(row, col) else {
+                    continue;
+                };
+                if cell.is_wide_continuation() {
+                    continue;
+                }
+
+                let contents = if cell.has_contents() {
+                    cell.contents()
+                } else {
+                    " ".to_string()
+                };
+                let style = Self::vt100_cell_style(cell);
+
+                if !has_style {
+                    current_style = style;
+                    has_style = true;
+                }
+
+                if style == current_style {
+                    current_text.push_str(&contents);
+                } else {
+                    spans.push(Span::styled(std::mem::take(&mut current_text), current_style));
+                    current_text.push_str(&contents);
+                    current_style = style;
+                }
+            }
+
+            if !current_text.is_empty() || spans.is_empty() {
+                spans.push(Span::styled(current_text, current_style));
+            }
+
+            styled_rows.push(Line::from(spans));
+        }
+
+        styled_rows
+    }
+
+    fn terminal_rows_styled(session: &PaneSession) -> Vec<Line<'static>> {
+        Self::terminal_rows_styled_from_screen(session.terminal.screen())
+    }
+
     fn render(&self, frame: &mut Frame<'_>) {
         let content = content_area(frame.area());
         let mut rects = Vec::new();
@@ -235,14 +342,7 @@ macro_rules! app_rendering {
             let body = Paragraph::new(rows_to_show).scroll((0, session.horizontal_scroll as u16));
             frame.render_widget(body, inner);
         } else {
-            let lines = session
-                .terminal
-                .screen()
-                .contents()
-                .lines()
-                .map(|line| line.to_string())
-                .collect::<Vec<String>>();
-            let body = Paragraph::new(lines.join("\n")).wrap(Wrap { trim: false });
+            let body = Paragraph::new(Self::terminal_rows_styled(session)).wrap(Wrap { trim: false });
             frame.render_widget(body, inner);
         }
 
