@@ -58,11 +58,11 @@ impl SidebarExtension for GitSidebar {
 
     fn help_lines(&self, _config: &crate::config::Config) -> Vec<String> {
         vec![
-            "Git: j/k or arrows move, Enter runs the selected action".to_string(),
-            "Git: Enter on changed files stages or unstages them".to_string(),
-            "Git: Right or o opens the selected changed file".to_string(),
+            format!("Git: {}/{} move, {} runs the selected action", _config.shortcuts.nav_down, _config.shortcuts.nav_up, _config.shortcuts.nav_open),
+            format!("Git: {} on changed files stages or unstages them", _config.shortcuts.nav_open),
+            format!("Git: {} or o opens the selected changed file", _config.shortcuts.nav_right),
             "Git: d toggles a diff preview for the selected changed file".to_string(),
-            "Git: Enter on a branch switches to it; new branch opens an inline prompt".to_string(),
+            format!("Git: {} on a branch switches to it; new branch opens an inline prompt", _config.shortcuts.nav_open),
             "Git: search branches filters the list and allows selecting a branch".to_string(),
             "Git: clone prompt accepts '<repo-url> [directory]'".to_string(),
         ]

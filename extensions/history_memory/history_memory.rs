@@ -107,7 +107,7 @@ impl SidebarExtension for HistoryMemoryExtension {
         lines
     }
     fn help_lines(&self, _config: &crate::config::Config) -> Vec<String> {
-        vec!["History: j/k to navigate, Enter to open file, x to remove".to_string()]
+        vec![format!("History: {}/{} to navigate, {} to open file, x to remove", _config.shortcuts.nav_down, _config.shortcuts.nav_up, _config.shortcuts.nav_open)]
     }
 
     fn handle_key(

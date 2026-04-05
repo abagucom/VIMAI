@@ -62,7 +62,7 @@ impl SidebarExtension for SearchSidebar {
     }
 
     fn help_lines(&self, _config: &crate::config::Config) -> Vec<String> {
-        vec!["Search: type to search, j/k or arrows move, Enter opens selected result".to_string()]
+        vec![format!("Search: type to search, {}/{} move, {} opens selected result", _config.shortcuts.nav_down, _config.shortcuts.nav_up, _config.shortcuts.nav_open)]
     }
 
     fn handle_key(

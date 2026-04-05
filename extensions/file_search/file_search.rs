@@ -67,7 +67,7 @@ impl crate::extensions::SidebarExtension for FileSearchPopup {
     }
 
     fn help_lines(&self, _config: &crate::config::Config) -> Vec<String> {
-        vec!["File Search: Type to filter, arrows or j/k to move, Enter to open".to_string()]
+        vec![format!("File Search: Type to filter, {}/{} to move, {} to open", _config.shortcuts.nav_down, _config.shortcuts.nav_up, _config.shortcuts.nav_open)]
     }
 
     fn handle_key(

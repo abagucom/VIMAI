@@ -342,25 +342,18 @@ macro_rules! app_bootstrap_and_events {
                     {
                         return should_quit;
                     }
-                    if key.modifiers.is_empty() {
-                        match key.code {
-                            KeyCode::Down | KeyCode::Char('j') => {
-                                let max = self.get_shortcuts_help_lines().len().saturating_sub(1);
-                                self.shortcuts_help_selected = self.shortcuts_help_selected.saturating_add(1).min(max);
-                                return false;
-                            }
-                            KeyCode::Up | KeyCode::Char('k') => {
-                                self.shortcuts_help_selected = self.shortcuts_help_selected.saturating_sub(1);
-                                return false;
-                            }
-                            KeyCode::Enter => {
-                                if let Some(should_quit) = self.execute_shortcuts_help_action(self.shortcuts_help_selected) {
-                                    return should_quit;
-                                }
-                                return false;
-                            }
-                            _ => {}
+                    if crate::extensions::matches_shortcut_bindings(key.code, key.modifiers, &self.config.shortcuts.nav_down) {
+                        let max = self.get_shortcuts_help_lines().len().saturating_sub(1);
+                        self.shortcuts_help_selected = self.shortcuts_help_selected.saturating_add(1).min(max);
+                        return false;
+                    } else if crate::extensions::matches_shortcut_bindings(key.code, key.modifiers, &self.config.shortcuts.nav_up) {
+                        self.shortcuts_help_selected = self.shortcuts_help_selected.saturating_sub(1);
+                        return false;
+                    } else if crate::extensions::matches_shortcut_bindings(key.code, key.modifiers, &self.config.shortcuts.nav_open) {
+                        if let Some(should_quit) = self.execute_shortcuts_help_action(self.shortcuts_help_selected) {
+                            return should_quit;
                         }
+                        return false;
                     }
                     return false;
                 }
