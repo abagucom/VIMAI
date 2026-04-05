@@ -349,20 +349,22 @@ macro_rules! app_rendering {
             STATUS_HEIGHT,
         );
         let shortcuts = &self.config.shortcuts;
+        let bfmt = |s: &crate::config::ShortcutBindings| s.to_string().replace(&shortcuts.base_shortcut, "base");
         let controls = format!(
-            "{} split-v | {} split-h | {} wider | {} narrower | {} taller | {} shorter | {} focus-next | {} focus-prev | {} close | {} reset | {} help | {} quit",
-            &shortcuts.split_vertical,
-            &shortcuts.split_horizontal,
-            &shortcuts.resize_width_increase,
-            &shortcuts.resize_width_decrease,
-            &shortcuts.resize_height_increase,
-            &shortcuts.resize_height_decrease,
-            &shortcuts.focus_next,
-            &shortcuts.focus_previous,
-            &shortcuts.close_pane,
-            &shortcuts.reset_layout,
-            &shortcuts.help,
-            &shortcuts.quit
+            "base={} | {} split-v | {} split-h | {} wider | {} narrower | {} taller | {} shorter | {} focus-next | {} focus-prev | {} close | {} reset | {} help | {} quit",
+            &shortcuts.base_shortcut,
+            bfmt(&shortcuts.split_vertical),
+            bfmt(&shortcuts.split_horizontal),
+            bfmt(&shortcuts.resize_width_increase),
+            bfmt(&shortcuts.resize_width_decrease),
+            bfmt(&shortcuts.resize_height_increase),
+            bfmt(&shortcuts.resize_height_decrease),
+            bfmt(&shortcuts.focus_next),
+            bfmt(&shortcuts.focus_previous),
+            bfmt(&shortcuts.close_pane),
+            bfmt(&shortcuts.reset_layout),
+            bfmt(&shortcuts.help),
+            bfmt(&shortcuts.quit)
         );
         let focused_pane = self.state.focused;
         let focused_cmd = self
