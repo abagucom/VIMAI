@@ -112,7 +112,7 @@ preset = "typescript"
 
 ```
 
-The managed Neovim runtime bootstraps `lazy.nvim`, `mason.nvim`, `nvim-lspconfig`, `nvim-cmp`, `LuaSnip`, `none-ls.nvim`, `nvim-dap`, and Treesitter automatically inside the `NVIM_APPNAME` profile you configure. The default profile installs a JS/TS IDE stack with `vtsls`, `eslint`, `prettierd`, `eslint_d`, and `js-debug-adapter`.
+The managed Neovim runtime bootstraps `lazy.nvim`, `mason.nvim`, `nvim-lspconfig`, `nvim-cmp`, `LuaSnip`, `none-ls.nvim`, `none-ls-extras.nvim`, `nvim-dap`, and Treesitter automatically inside the `NVIM_APPNAME` profile you configure. The default profile installs a JS/TS IDE stack with `vtsls`, `eslint`, `prettierd`, `eslint_d`, and `js-debug-adapter`.
 
 To add another language, add another `[[neovim.languages]]` block. If the Mason package name differs from the LSP or formatter name, add the exact package to either `mason_packages` on that language block or `extra_mason_packages` under `[neovim]`.
 

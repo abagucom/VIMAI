@@ -402,4 +402,12 @@ mod tests {
             .custom_lua_files
             .contains(&"/workspace/lua/custom.lua".to_string()));
     }
+
+    #[test]
+    fn core_lua_template_loads_none_ls_extras() {
+        assert!(CORE_LUA_TEMPLATE.contains("nvimtools/none-ls-extras.nvim"));
+        assert!(
+            CORE_LUA_TEMPLATE.contains("pcall(require, \"none-ls.\" .. method .. \".\" .. name)")
+        );
+    }
 }

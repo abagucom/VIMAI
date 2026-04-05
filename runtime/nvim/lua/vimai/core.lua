@@ -209,6 +209,22 @@ local function setup_lsp(runtime, on_attach)
   end
 end
 
+local function load_none_ls_source(null_ls, method, name)
+  local ok_extra, extra_source = pcall(require, "none-ls." .. method .. "." .. name)
+  if ok_extra then
+    return extra_source
+  end
+
+  local ok_builtin, builtin_source = pcall(function()
+    return null_ls.builtins[method][name]
+  end)
+  if ok_builtin then
+    return builtin_source
+  end
+
+  return nil
+end
+
 local function setup_none_ls(runtime, on_attach)
   local ok, null_ls = pcall(require, "null-ls")
   if not ok then
@@ -217,7 +233,7 @@ local function setup_none_ls(runtime, on_attach)
 
   local sources = {}
   for _, formatter in ipairs(runtime.none_ls_formatters or {}) do
-    local builtin = null_ls.builtins.formatting[formatter]
+    local builtin = load_none_ls_source(null_ls, "formatting", formatter)
     if builtin then
       table.insert(sources, builtin)
     else
@@ -226,7 +242,7 @@ local function setup_none_ls(runtime, on_attach)
   end
 
   for _, linter in ipairs(runtime.none_ls_linters or {}) do
-    local builtin = null_ls.builtins.diagnostics[linter]
+    local builtin = load_none_ls_source(null_ls, "diagnostics", linter)
     if builtin then
       table.insert(sources, builtin)
     else
@@ -401,7 +417,10 @@ function M.setup()
     },
     {
       "nvimtools/none-ls.nvim",
-      dependencies = { "nvim-lua/plenary.nvim" },
+      dependencies = {
+        "nvim-lua/plenary.nvim",
+        "nvimtools/none-ls-extras.nvim",
+      },
       config = function()
         setup_none_ls(runtime, on_attach)
       end,
