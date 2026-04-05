@@ -103,7 +103,7 @@ use portable_pty::{CommandBuilder, NativePtySystem, PtySize, PtySystem};
 use ratatui::{
     prelude::*,
     widgets::Wrap,
-    widgets::{Block, Borders, Clear, Paragraph},
+    widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph},
 };
 
 use crate::extensions::SidebarExtension;
@@ -159,6 +159,7 @@ pub struct App {
     last_area: Rect,
     status_message: String,
     show_shortcuts_help: bool,
+    shortcuts_help_selected: usize,
     sidebar: crate::extensions::SidebarHost,
     output_sidebar: crate::extensions::OutputSidebar,
     pane_error: Option<PaneError>,

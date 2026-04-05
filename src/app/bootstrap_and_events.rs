@@ -117,6 +117,7 @@ macro_rules! app_bootstrap_and_events {
             last_area: Rect::new(0, 0, 0, 0),
             status_message: String::new(),
             show_shortcuts_help: false,
+            shortcuts_help_selected: 0,
             sidebar,
             output_sidebar,
             pane_error: None,
@@ -335,6 +336,24 @@ macro_rules! app_bootstrap_and_events {
                         self.pending_shortcut.clear();
                         self.show_shortcuts_help = false;
                         return false;
+                    }
+                    match key.code {
+                        KeyCode::Down | KeyCode::Char('j') => {
+                            let max = self.get_shortcuts_help_lines().len().saturating_sub(1);
+                            self.shortcuts_help_selected = self.shortcuts_help_selected.saturating_add(1).min(max);
+                            return false;
+                        }
+                        KeyCode::Up | KeyCode::Char('k') => {
+                            self.shortcuts_help_selected = self.shortcuts_help_selected.saturating_sub(1);
+                            return false;
+                        }
+                        KeyCode::Enter => {
+                            if let Some(should_quit) = self.execute_shortcuts_help_action(self.shortcuts_help_selected) {
+                                return should_quit;
+                            }
+                            return false;
+                        }
+                        _ => {}
                     }
                     if let Some(should_quit) =
                         self.handle_global_shortcut_key(key.code, key.modifiers)

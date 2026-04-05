@@ -76,6 +76,7 @@
             last_area: Rect::new(0, 0, 100, 40),
             status_message: String::new(),
             show_shortcuts_help: false,
+            shortcuts_help_selected: 0,
             sidebar: crate::extensions::SidebarHost::new(root, &persisted, &config),
             output_sidebar: crate::extensions::OutputSidebar::new_with_view_order(&[], None),
             pane_error: None,

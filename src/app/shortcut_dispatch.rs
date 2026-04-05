@@ -127,5 +127,64 @@ macro_rules! app_shortcut_dispatch {
             .into_iter()
             .any(|binding| shortcut_bindings_have_prefix(sequence, binding))
     }
+
+    fn get_shortcuts_help_lines(&self) -> Vec<String> {
+        let shortcuts = &self.config.shortcuts;
+        let mut lines = vec![
+            format!("{} : split vertically", &shortcuts.split_vertical),
+            format!("{} : split horizontally", &shortcuts.split_horizontal),
+            format!("{} : focus next pane", &shortcuts.focus_next),
+            format!("{} : focus previous pane", &shortcuts.focus_previous),
+            format!("{} : close focused pane", &shortcuts.close_pane),
+            format!("{} : reset layout", &shortcuts.reset_layout),
+            format!(
+                "{} : increase focused pane width",
+                &shortcuts.resize_width_increase
+            ),
+            format!(
+                "{} : decrease focused pane width",
+                &shortcuts.resize_width_decrease
+            ),
+            format!(
+                "{} : increase focused pane height",
+                &shortcuts.resize_height_increase
+            ),
+            format!(
+                "{} : decrease focused pane height",
+                &shortcuts.resize_height_decrease
+            ),
+            format!("{} : toggle this help", &shortcuts.help),
+            format!("{} : quit app", &shortcuts.quit),
+        ];
+        lines.extend(self.sidebar.help_lines(&self.config));
+        lines.push("Mouse: drag split to resize, click to focus".to_string());
+        lines.push("Mouse: native terminal selection/context menu".to_string());
+        lines.push("Reference: docs/neovim-shortcuts-reference.md".to_string());
+        lines
+    }
+
+    fn execute_shortcuts_help_action(&mut self, index: usize) -> Option<bool> {
+        self.show_shortcuts_help = false;
+        match index {
+            0 => { self.split_focused(SplitDirection::Vertical); Some(false) }
+            1 => { self.split_focused(SplitDirection::Horizontal); Some(false) }
+            2 => { self.cycle_focus(); Some(false) }
+            3 => { self.cycle_focus_previous(); Some(false) }
+            4 => { self.close_focused_pane(); Some(false) }
+            5 => { 
+                if let Err(error) = self.reset_layout() {
+                    self.status_message = error.to_string();
+                }
+                Some(false) 
+            }
+            6 => { self.resize_focused_pane_width(PANE_WIDTH_RESIZE_STEP); Some(false) }
+            7 => { self.resize_focused_pane_width(-PANE_WIDTH_RESIZE_STEP); Some(false) }
+            8 => { self.resize_focused_pane_height(PANE_HEIGHT_RESIZE_STEP); Some(false) }
+            9 => { self.resize_focused_pane_height(-PANE_HEIGHT_RESIZE_STEP); Some(false) }
+            10 => { self.show_shortcuts_help = !self.show_shortcuts_help; Some(false) }
+            11 => { Some(true) }
+            _ => { Some(false) }
+        }
+    }
     };
 }

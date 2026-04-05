@@ -394,41 +394,24 @@ macro_rules! app_rendering {
             .title("Shortcuts")
             .borders(Borders::ALL)
             .border_style(Style::default().fg(Color::Yellow));
-        let inner = block.inner(area);
+        
         frame.render_widget(Clear, area);
-        frame.render_widget(block, area);
-        let shortcuts = &self.config.shortcuts;
-        let mut lines = vec![
-            format!("{} : split vertically", &shortcuts.split_vertical),
-            format!("{} : split horizontally", &shortcuts.split_horizontal),
-            format!("{} : focus next pane", &shortcuts.focus_next),
-            format!("{} : focus previous pane", &shortcuts.focus_previous),
-            format!("{} : close focused pane", &shortcuts.close_pane),
-            format!("{} : reset layout", &shortcuts.reset_layout),
-            format!(
-                "{} : increase focused pane width",
-                &shortcuts.resize_width_increase
-            ),
-            format!(
-                "{} : decrease focused pane width",
-                &shortcuts.resize_width_decrease
-            ),
-            format!(
-                "{} : increase focused pane height",
-                &shortcuts.resize_height_increase
-            ),
-            format!(
-                "{} : decrease focused pane height",
-                &shortcuts.resize_height_decrease
-            ),
-            format!("{} : toggle this help", &shortcuts.help),
-            format!("{} : quit app", &shortcuts.quit),
-        ];
-        lines.extend(self.sidebar.help_lines(&self.config));
-        lines.push("Mouse: drag split to resize, click to focus".to_string());
-        lines.push("Mouse: native terminal selection/context menu".to_string());
-        lines.push("Reference: docs/neovim-shortcuts-reference.md".to_string());
-        frame.render_widget(Paragraph::new(lines.join("\n")), inner);
+        
+        let lines = self.get_shortcuts_help_lines();
+        let list_items: Vec<ListItem> = lines
+            .into_iter()
+            .map(|l| ListItem::new(Line::from(l)))
+            .collect();
+            
+        let list = List::new(list_items)
+            .block(block)
+            .highlight_style(Style::default().add_modifier(Modifier::REVERSED))
+            .highlight_symbol(">> ");
+            
+        let mut list_state = ListState::default();
+        list_state.select(Some(self.shortcuts_help_selected));
+        
+        frame.render_stateful_widget(list, area, &mut list_state);
     }
 
     fn render_pane_error(&self, frame: &mut Frame<'_>) {

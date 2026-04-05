@@ -188,10 +188,15 @@ mod tests {
     use crossterm::event::{KeyCode, KeyModifiers};
     use ratatui::layout::Rect;
 
-    fn fresh_store() {
+    use std::sync::Mutex;
+    static TEST_MUTEX: Mutex<()> = Mutex::new(());
+
+    fn fresh_store() -> std::sync::MutexGuard<'static, ()> {
+        let guard = TEST_MUTEX.lock().unwrap();
         let store_ref = get_global_history();
         let mut store = store_ref.write().unwrap();
         *store = HistoryStore::default();
+        guard
     }
 
     // ── estimate_tokens ────────────────────────────────────────────────────────
@@ -234,7 +239,7 @@ mod tests {
 
     #[test]
     fn update_history_appends_items() {
-        fresh_store();
+        let _guard = fresh_store();
         update_history("request1".to_string(), "response1".to_string());
         update_history("request2".to_string(), "response2".to_string());
         let (_, items) = get_history_content();
@@ -245,7 +250,7 @@ mod tests {
 
     #[test]
     fn update_summary_sets_summary() {
-        fresh_store();
+        let _guard = fresh_store();
         update_summary("this is the summary".to_string());
         let (summary, _) = get_history_content();
         assert_eq!(summary, Some("this is the summary".to_string()));
@@ -253,7 +258,7 @@ mod tests {
 
     #[test]
     fn get_history_content_returns_both_fields() {
-        fresh_store();
+        let _guard = fresh_store();
         update_summary("s".to_string());
         update_history("q".to_string(), "a".to_string());
         let (summary, items) = get_history_content();
@@ -273,7 +278,7 @@ mod tests {
 
     #[test]
     fn render_lines_contains_header() {
-        fresh_store();
+        let _guard = fresh_store();
         let ext = HistoryMemoryExtension::new(Path::new("/tmp"));
         let lines = ext.render_lines(80);
         let combined: String = lines.iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n");
@@ -282,7 +287,7 @@ mod tests {
 
     #[test]
     fn render_lines_shows_no_summary_message_when_empty() {
-        fresh_store();
+        let _guard = fresh_store();
         let ext = HistoryMemoryExtension::new(Path::new("/tmp"));
         let lines = ext.render_lines(80);
         let combined: String = lines.iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n");
@@ -291,7 +296,7 @@ mod tests {
 
     #[test]
     fn render_lines_shows_summary_when_set() {
-        fresh_store();
+        let _guard = fresh_store();
         update_summary("great summary here".to_string());
         let ext = HistoryMemoryExtension::new(Path::new("/tmp"));
         let lines = ext.render_lines(80);
@@ -301,7 +306,7 @@ mod tests {
 
     #[test]
     fn render_lines_shows_history_items() {
-        fresh_store();
+        let _guard = fresh_store();
         update_history("my question".to_string(), "my answer".to_string());
         let ext = HistoryMemoryExtension::new(Path::new("/tmp"));
         let lines = ext.render_lines(80);
@@ -312,7 +317,7 @@ mod tests {
 
     #[test]
     fn render_lines_shows_empty_history_when_no_items() {
-        fresh_store();
+        let _guard = fresh_store();
         let ext = HistoryMemoryExtension::new(Path::new("/tmp"));
         let lines = ext.render_lines(80);
         let combined: String = lines.iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n");
@@ -362,7 +367,7 @@ mod tests {
 
     #[test]
     fn persist_state_serializes_current_global_store() {
-        fresh_store();
+        let _guard = fresh_store();
         update_summary("saved summary".to_string());
         update_history("q".to_string(), "a".to_string());
         let ext = HistoryMemoryExtension::new(Path::new("/tmp"));
@@ -376,7 +381,7 @@ mod tests {
 
     #[test]
     fn restore_state_loads_persisted_data_into_global_store() {
-        fresh_store();
+        let _guard = fresh_store();
         let old_state = serde_json::json!({
             "summary": "restored summary",
             "items": [["request", "response"]]
@@ -390,7 +395,7 @@ mod tests {
 
     #[test]
     fn restore_state_with_none_is_a_noop() {
-        fresh_store();
+        let _guard = fresh_store();
         update_summary("keep me".to_string());
         let mut ext = HistoryMemoryExtension::new(Path::new("/tmp"));
         ext.restore_state(Path::new("/tmp"), None);
