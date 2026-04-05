@@ -2,6 +2,14 @@ local M = {}
 
 local RUNTIME_FILE_NAME = "vimai.runtime.json"
 local JS_DEBUG_ADAPTER = "js-debug-adapter"
+local NULL_LS_ESLINT_CONFIG_FIELD = "eslintConfig"
+local NULL_LS_ESLINT_MODULE = "eslint"
+local NULL_LS_ESLINT_SOURCE = "eslint"
+local NULL_LS_ESLINT_D_SOURCE = "eslint_d"
+local NULL_LS_PRETTIER_MODULE = "prettier"
+local NULL_LS_PRETTIERD_SOURCE = "prettierd"
+local NODE_BIN_DIRECTORY = ".bin"
+local NODE_MODULES_DIRECTORY = "node_modules"
 local NVIM_012_FEATURE = "nvim-0.12"
 local TREESITTER_MAIN_BRANCH = "main"
 local TREESITTER_LEGACY_BRANCH = "master"
@@ -266,15 +274,102 @@ local function load_none_ls_source(null_ls, method, name)
   return nil
 end
 
+local function is_eslint_none_ls_source(name)
+  return name == NULL_LS_ESLINT_SOURCE or name == NULL_LS_ESLINT_D_SOURCE
+end
+
+local function get_project_scoped_none_ls_config(name)
+  if is_eslint_none_ls_source(name) then
+    return NULL_LS_ESLINT_MODULE, NULL_LS_ESLINT_CONFIG_FIELD
+  end
+
+  if name == NULL_LS_PRETTIERD_SOURCE then
+    return NULL_LS_PRETTIER_MODULE, nil
+  end
+
+  return nil, nil
+end
+
+local function resolve_local_node_modules_command(null_ls_utils, bufname, root, command)
+  if not bufname or bufname == "" or not root or not command then
+    return nil
+  end
+
+  for dir in vim.fs.parents(bufname) do
+    local executable = null_ls_utils.path.join(dir, NODE_MODULES_DIRECTORY, NODE_BIN_DIRECTORY, command)
+    if vim.fn.executable(executable) == 1 then
+      return executable
+    end
+
+    if dir == root then
+      break
+    end
+  end
+
+  return nil
+end
+
+local function configure_none_ls_source(source, name, null_ls_utils, resolve_source_root)
+  local module_name = get_project_scoped_none_ls_config(name)
+  if not source or type(source.with) ~= "function" or not module_name then
+    return source
+  end
+
+  return source.with({
+    cwd = function(params)
+      return resolve_source_root(name, params)
+    end,
+    runtime_condition = function(params)
+      return resolve_source_root(name, params) ~= nil
+    end,
+    dynamic_command = function(params, done)
+      local root = resolve_source_root(name, params)
+      local command =
+        resolve_local_node_modules_command(null_ls_utils, params.bufname, root, params.command)
+      done(command or params.command)
+    end,
+  })
+end
+
 local function setup_none_ls(runtime, on_attach)
   local ok, null_ls = pcall(require, "null-ls")
   if not ok then
     return
   end
 
+  local null_ls_helpers = require("null-ls.helpers")
+  local null_ls_utils = require("null-ls.utils")
+  local cached_source_roots = {}
+  local resolve_source_root = function(name, params)
+    local resolver = cached_source_roots[name]
+    if not resolver then
+      local module_name, package_field = get_project_scoped_none_ls_config(name)
+      if not module_name then
+        return nil
+      end
+
+      local find_root = null_ls_utils.cosmiconfig(module_name, package_field)
+      local cached_root = null_ls_helpers.cache.by_bufnr(function(cache_params)
+        if not cache_params.bufname or cache_params.bufname == "" then
+          return nil
+        end
+
+        return find_root(cache_params.bufname)
+      end)
+      resolver = function(inner_params)
+        local root = cached_root(inner_params)
+        return root ~= false and root or nil
+      end
+      cached_source_roots[name] = resolver
+    end
+
+    return resolver(params)
+  end
+
   local sources = {}
   for _, formatter in ipairs(runtime.none_ls_formatters or {}) do
     local builtin = load_none_ls_source(null_ls, "formatting", formatter)
+    builtin = configure_none_ls_source(builtin, formatter, null_ls_utils, resolve_source_root)
     if builtin then
       table.insert(sources, builtin)
     else
@@ -284,6 +379,7 @@ local function setup_none_ls(runtime, on_attach)
 
   for _, linter in ipairs(runtime.none_ls_linters or {}) do
     local builtin = load_none_ls_source(null_ls, "diagnostics", linter)
+    builtin = configure_none_ls_source(builtin, linter, null_ls_utils, resolve_source_root)
     if builtin then
       table.insert(sources, builtin)
     else

@@ -412,6 +412,16 @@ mod tests {
     }
 
     #[test]
+    fn core_lua_template_guards_eslint_sources_without_project_root() {
+        assert!(CORE_LUA_TEMPLATE.contains("NULL_LS_PRETTIERD_SOURCE"));
+        assert!(CORE_LUA_TEMPLATE.contains("null_ls_utils.cosmiconfig"));
+        assert!(CORE_LUA_TEMPLATE.contains("runtime_condition = function(params)"));
+        assert!(CORE_LUA_TEMPLATE.contains("dynamic_command = function(params, done)"));
+        assert!(CORE_LUA_TEMPLATE
+            .contains("configure_none_ls_source(builtin, linter, null_ls_utils, resolve_source_root)"));
+    }
+
+    #[test]
     fn core_lua_template_supports_old_and_new_mason_lspconfig_apis() {
         assert!(CORE_LUA_TEMPLATE.contains("type(mason_lspconfig.setup_handlers) == \"function\""));
         assert!(CORE_LUA_TEMPLATE.contains("automatic_enable = false"));
