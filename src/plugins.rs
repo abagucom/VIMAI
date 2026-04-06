@@ -139,7 +139,7 @@ pub trait SidebarExtension: Send {
     fn as_any_mut(&mut self) -> &mut dyn Any;
 }
 
-include!("extensions_worker_runtime.rs");
+include!("plugins_worker_runtime.rs");
 
 pub struct SidebarHost {
     active_view: String,
@@ -399,9 +399,9 @@ mod tests {
     }
 }
 
-include!("extensions_sidebar_host.rs");
-include!("extensions_manager.rs");
-include!("extensions_output.rs");
+include!("plugins_sidebar_host.rs");
+include!("plugins_manager.rs");
+include!("plugins_output.rs");
 
 pub fn execute_pipeline_with_env(
     pipeline: &[String],

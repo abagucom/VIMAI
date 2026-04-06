@@ -349,7 +349,7 @@ impl GitSidebar {
     git_view_builder!();
 }
 
-include!("sidebar_extension.rs");
+include!("sidebar_plugin.rs");
 
 #[cfg(test)]
 mod tests {
