@@ -148,7 +148,7 @@ All plugins must be created under the `plugins/` directory only, including out-o
 
 ## Plugins
 
-Rust sidebar plugins are auto-discovered from the `plugins/` directory at build time. To add a new built-in plugin, add a new `.rs` file there and expose a `create_extension(cwd, persisted)` factory that returns `Box<dyn SidebarExtension>`, plus a `SIDEBAR_NAV_ORDER` constant to control where it appears in the nav list.
+Rust sidebar plugins are auto-discovered from the `plugins/` directory at build time. To add a new built-in plugin, add a new `.rs` file there and expose a `create_plugin(cwd, persisted)` factory that returns `Box<dyn SidebarPlugin>`, plus a `SIDEBAR_NAV_ORDER` constant to control where it appears in the nav list.
 
 The built-in `aicoder` sidebar acts like a local copilot front-end for the ollama endpoint. It also supports command-style tool actions inside the sidebar:
 

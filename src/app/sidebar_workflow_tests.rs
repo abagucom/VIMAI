@@ -6,7 +6,7 @@
     #[cfg(unix)]
     use std::os::unix::fs::{symlink, PermissionsExt};
 
-    use crate::plugins::search::SEARCH_SIDEBAR_EXTENSION_ID;
+    use crate::plugins::search::SEARCH_SIDEBAR_PLUGIN_ID;
 
     fn create_test_dir(prefix: &str) -> PathBuf {
         let now = SystemTime::now()
@@ -87,7 +87,7 @@
             pane_error: None,
             drag_split_index: None,
             pending_shortcut: Vec::new(),
-            extension_manager: crate::plugins::ExtensionManager::new(),
+            plugin_manager: crate::plugins::PluginManager::new(),
             last_output_selected: None,
             file_search_popup: crate::plugins::file_search::FileSearchPopup::new(
                 root.to_path_buf(),
@@ -126,9 +126,9 @@
     }
 
     fn focus_search_sidebar(app: &mut App) {
-        select_sidebar_view(app, SEARCH_SIDEBAR_EXTENSION_ID);
+        select_sidebar_view(app, SEARCH_SIDEBAR_PLUGIN_ID);
         assert!(!app.handle_normal_key(KeyCode::Enter, KeyModifiers::NONE));
-        assert_eq!(app.sidebar.active_view_id(), SEARCH_SIDEBAR_EXTENSION_ID);
+        assert_eq!(app.sidebar.active_view_id(), SEARCH_SIDEBAR_PLUGIN_ID);
         assert_eq!(app.state.focused, SIDEBAR_PANE_ID);
     }
 
@@ -171,7 +171,7 @@
     fn nav_panel_click_switches_to_search_sidebar() {
         let mut app = create_test_app(Path::new("/"));
         app.state.focused = NAV_PANE_ID;
-        let (column, row) = nav_click_position_for_view(&app, SEARCH_SIDEBAR_EXTENSION_ID);
+        let (column, row) = nav_click_position_for_view(&app, SEARCH_SIDEBAR_PLUGIN_ID);
 
         app.handle_mouse_event(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
@@ -180,7 +180,7 @@
             modifiers: KeyModifiers::NONE,
         });
 
-        assert_eq!(app.sidebar.active_view_id(), SEARCH_SIDEBAR_EXTENSION_ID);
+        assert_eq!(app.sidebar.active_view_id(), SEARCH_SIDEBAR_PLUGIN_ID);
         assert_eq!(app.state.focused, SIDEBAR_PANE_ID);
     }
 
@@ -213,13 +213,13 @@
         focus_search_sidebar(&mut app);
 
         let persisted = app.build_persisted_state();
-        assert_eq!(persisted.sidebar_active_view, SEARCH_SIDEBAR_EXTENSION_ID);
+        assert_eq!(persisted.sidebar_active_view, SEARCH_SIDEBAR_PLUGIN_ID);
         assert!(persisted
-            .sidebar_extension_state
+            .sidebar_plugin_state
             .contains_key(&initial_view_id));
         assert!(persisted
-            .sidebar_extension_state
-            .contains_key(SEARCH_SIDEBAR_EXTENSION_ID));
+            .sidebar_plugin_state
+            .contains_key(SEARCH_SIDEBAR_PLUGIN_ID));
     }
 
     #[test]

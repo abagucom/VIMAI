@@ -29,7 +29,7 @@ pub struct PersistedState {
     )]
     pub sidebar_active_view: String,
     #[serde(default)]
-    pub sidebar_extension_state: std::collections::BTreeMap<String, serde_json::Value>,
+    pub sidebar_plugin_state: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
 impl Default for PersistedState {
@@ -40,7 +40,7 @@ impl Default for PersistedState {
             layout: None,
             pane_commands: std::collections::BTreeMap::new(),
             sidebar_active_view: default_sidebar_view_id(),
-            sidebar_extension_state: std::collections::BTreeMap::new(),
+            sidebar_plugin_state: std::collections::BTreeMap::new(),
         }
     }
 }
@@ -65,7 +65,7 @@ impl AppState {
         layout: LayoutNode,
         pane_commands: std::collections::BTreeMap<PaneId, String>,
         sidebar_active_view: String,
-        sidebar_extension_state: std::collections::BTreeMap<String, serde_json::Value>,
+        sidebar_plugin_state: std::collections::BTreeMap<String, serde_json::Value>,
     ) -> PersistedState {
         PersistedState {
             next_pane_id: self.next_pane_id,
@@ -73,7 +73,7 @@ impl AppState {
             layout: Some(layout),
             pane_commands,
             sidebar_active_view,
-            sidebar_extension_state,
+            sidebar_plugin_state,
         }
     }
 }

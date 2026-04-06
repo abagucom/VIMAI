@@ -7,13 +7,13 @@ type ModuleEntry = (String, PathBuf);
 const MOD_RS: &str = "mod.rs";
 
 fn main() {
-    let extensions_dir = extensions_dir();
+    let plugins_dir = plugins_dir();
     let generated_path = generated_path();
 
-    println!("cargo:rerun-if-changed={}", extensions_dir.display());
+    println!("cargo:rerun-if-changed={}", plugins_dir.display());
 
-    let modules = discover_modules(&extensions_dir);
-    let generated = build_generated_extensions_source(&modules);
+    let modules = discover_modules(&plugins_dir);
+    let generated = build_generated_plugins_source(&modules);
 
     fs::write(generated_path, generated).expect("generated plugins file should be written");
 }
@@ -22,17 +22,17 @@ fn manifest_dir() -> PathBuf {
     PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("manifest dir should exist"))
 }
 
-fn extensions_dir() -> PathBuf {
+fn plugins_dir() -> PathBuf {
     manifest_dir().join("plugins")
 }
 
 fn generated_path() -> PathBuf {
     PathBuf::from(env::var("OUT_DIR").expect("out dir should exist"))
-        .join("generated_extensions.rs")
+        .join("generated_plugins.rs")
 }
 
-fn discover_modules(extensions_dir: &Path) -> Vec<ModuleEntry> {
-    let mut entries = read_sorted_entries(extensions_dir);
+fn discover_modules(plugins_dir: &Path) -> Vec<ModuleEntry> {
+    let mut entries = read_sorted_entries(plugins_dir);
     let mut modules = Vec::new();
 
     for path in entries.drain(..) {
@@ -92,7 +92,7 @@ fn module_name_from_dir(path: &Path) -> String {
         .to_string()
 }
 
-fn build_generated_extensions_source(modules: &[ModuleEntry]) -> String {
+fn build_generated_plugins_source(modules: &[ModuleEntry]) -> String {
     let mut generated = String::new();
     append_module_declarations(&mut generated, modules);
     append_registration_function(&mut generated, modules);
@@ -115,12 +115,12 @@ fn escaped_module_path(path: &Path) -> String {
 
 fn append_registration_function(generated: &mut String, modules: &[ModuleEntry]) {
     generated.push_str(
-        "\npub(crate) fn register_generated_extensions(\n    host: &mut SidebarHost,\n    cwd: &Path,\n    persisted: &crate::state::PersistedState,\n    config: &crate::config::Config,\n) {\n    let mut plugins = vec![\n",
+        "\npub(crate) fn register_generated_plugins(\n    host: &mut SidebarHost,\n    cwd: &Path,\n    persisted: &crate::state::PersistedState,\n    config: &crate::config::Config,\n) {\n    let mut plugins = vec![\n",
     );
 
     for (module_name, _) in modules {
         generated.push_str(&format!(
-            "        ({module_name}::SIDEBAR_NAV_ORDER, {module_name}::create_extension(cwd, persisted, config)),\n"
+            "        ({module_name}::SIDEBAR_NAV_ORDER, {module_name}::create_plugin(cwd, persisted, config)),\n"
         ));
     }
 

@@ -13,7 +13,7 @@ impl SidebarHost {
             workspace_roots: vec![cwd.to_path_buf()],
         };
 
-        register_generated_extensions(&mut host, cwd, persisted, config);
+        register_generated_plugins(&mut host, cwd, persisted, config);
 
         if host.active_view.is_empty() {
             host.active_view = normalize_sidebar_view_id(&config.commands.sidebar_default);
@@ -28,7 +28,7 @@ impl SidebarHost {
         host
     }
 
-    fn register(&mut self, plugin: Box<dyn SidebarExtension>) {
+    fn register(&mut self, plugin: Box<dyn SidebarPlugin>) {
         let id = plugin.id().to_string();
         if !self.view_order.iter().any(|value| value == &id) {
             self.view_order.push(id.clone());
@@ -262,7 +262,7 @@ impl SidebarHost {
         self.active_view.clone()
     }
 
-    pub fn persisted_extension_state(&self) -> BTreeMap<String, Value> {
+    pub fn persisted_plugin_state(&self) -> BTreeMap<String, Value> {
         self.view_order
             .iter()
             .filter_map(|view_id| {
@@ -293,7 +293,7 @@ impl SidebarHost {
         None
     }
 
-    pub fn extension_mut<T: 'static>(&mut self, id: &str) -> Option<&mut T> {
+    pub fn plugin_mut<T: 'static>(&mut self, id: &str) -> Option<&mut T> {
         let _ = id;
         None
     }

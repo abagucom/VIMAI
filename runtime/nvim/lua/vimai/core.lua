@@ -539,7 +539,7 @@ local function setup_dap(runtime)
       "pwa-chrome",
       "pwa-msedge",
       "node-terminal",
-      "pwa-extensionHost",
+      "pwa-pluginHost",
     },
   })
 

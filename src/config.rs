@@ -19,7 +19,7 @@ pub struct Config {
     pub neovim: crate::neovim::NeovimConfig,
     pub plugins: std::collections::HashMap<String, String>,
     #[serde(flatten)]
-    pub extension_configs: std::collections::HashMap<String, serde_json::Value>,
+    pub plugin_configs: std::collections::HashMap<String, serde_json::Value>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -46,7 +46,7 @@ pub struct StateConfig {
 pub struct GitConfig {
     pub default_path: String,
     #[serde(flatten)]
-    pub extension_fields: std::collections::HashMap<String, serde_json::Value>,
+    pub plugin_fields: std::collections::HashMap<String, serde_json::Value>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -243,8 +243,8 @@ impl Config {
             .rewrite_command_for_workspace(cwd, &self.commands.pane2_right_top);
     }
 
-    pub fn get_extension_config<T: serde::de::DeserializeOwned + Default>(&self, id: &str) -> T {
-        self.extension_configs
+    pub fn get_plugin_config<T: serde::de::DeserializeOwned + Default>(&self, id: &str) -> T {
+        self.plugin_configs
             .get(id)
             .cloned()
             .and_then(|v| serde_json::from_value(v).ok())
@@ -388,7 +388,7 @@ impl Default for Config {
             workspace: WorkspaceConfig::default(),
             neovim: crate::neovim::NeovimConfig::default(),
             plugins: std::collections::HashMap::new(),
-            extension_configs: std::collections::HashMap::new(),
+            plugin_configs: std::collections::HashMap::new(),
         }
     }
 }
@@ -468,7 +468,7 @@ impl Default for GitConfig {
     fn default() -> Self {
         Self {
             default_path: "/".to_string(),
-            extension_fields: std::collections::HashMap::new(),
+            plugin_fields: std::collections::HashMap::new(),
         }
     }
 }

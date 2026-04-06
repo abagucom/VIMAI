@@ -9,7 +9,7 @@ macro_rules! app_shortcut_dispatch {
             self.layout.clone(),
             pane_commands,
             self.sidebar.persisted_active_view(),
-            self.sidebar.persisted_extension_state(),
+            self.sidebar.persisted_plugin_state(),
         )
     }
 

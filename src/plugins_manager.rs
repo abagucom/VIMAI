@@ -1,4 +1,4 @@
-impl ExtensionManager {
+impl PluginManager {
     pub fn new() -> Self {
         let (tx, rx) = mpsc::channel();
         Self {
@@ -8,14 +8,14 @@ impl ExtensionManager {
         }
     }
 
-    pub fn inject_event(&self, name: &str, message: ExtensionEventMessage) {
-        let _ = self.tx.send(ExtensionEvent {
+    pub fn inject_event(&self, name: &str, message: PluginEventMessage) {
+        let _ = self.tx.send(PluginEvent {
             name: name.to_string(),
             message,
         });
     }
 
-    pub fn start_extension(&mut self, name: &str, command_str: &str) -> anyhow::Result<()> {
+    pub fn start_plugin(&mut self, name: &str, command_str: &str) -> anyhow::Result<()> {
         let parts: Vec<&str> = command_str.split_whitespace().collect();
         if parts.is_empty() {
             return Err(anyhow::anyhow!("Empty command string"));
@@ -41,14 +41,14 @@ impl ExtensionManager {
                     .ok();
                 for line in reader.lines().map_while(Result::ok) {
                     if let Ok(msg) = serde_json::from_str::<RpcMessage>(&line) {
-                        let _ = tx.send(ExtensionEvent {
+                        let _ = tx.send(PluginEvent {
                             name: name_clone.clone(),
-                            message: ExtensionEventMessage::Rpc(msg),
+                            message: PluginEventMessage::Rpc(msg),
                         });
                     } else {
-                        let _ = tx.send(ExtensionEvent {
+                        let _ = tx.send(PluginEvent {
                             name: name_clone.clone(),
-                            message: ExtensionEventMessage::Stdout(line.clone()),
+                            message: PluginEventMessage::Stdout(line.clone()),
                         });
                     }
                     if let Some(file) = log_file.as_mut() {
@@ -70,9 +70,9 @@ impl ExtensionManager {
                     .open(std::path::Path::new("temp").join(format!("{}.log", log_name)))
                     .ok();
                 for line in reader.lines().map_while(Result::ok) {
-                    let _ = tx.send(ExtensionEvent {
+                    let _ = tx.send(PluginEvent {
                         name: name_clone.clone(),
-                        message: ExtensionEventMessage::Stderr(line.clone()),
+                        message: PluginEventMessage::Stderr(line.clone()),
                     });
                     if let Some(file) = log_file.as_mut() {
                         let _ = writeln!(file, "[stderr] {}", line);
@@ -82,7 +82,7 @@ impl ExtensionManager {
         }
 
         self.plugins
-            .insert(name.to_string(), ExtensionProcess { child });
+            .insert(name.to_string(), PluginProcess { child });
 
         Ok(())
     }

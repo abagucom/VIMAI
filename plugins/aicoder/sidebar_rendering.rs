@@ -1,7 +1,7 @@
 macro_rules! aicoder_sidebar_rendering {
     () => {
     fn id(&self) -> &'static str {
-        CODER_SIDEBAR_EXTENSION_ID
+        CODER_SIDEBAR_PLUGIN_ID
     }
 
     fn on_open_files_changed(&mut self, files: Vec<PathBuf>) {

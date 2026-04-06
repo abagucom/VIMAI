@@ -27,7 +27,7 @@ enum FileSearchBackgroundEvent {
     },
 }
 
-impl crate::plugins::SidebarExtension for FileSearchPopup {
+impl crate::plugins::SidebarPlugin for FileSearchPopup {
     fn id(&self) -> &'static str {
         "file_search"
     }
@@ -164,12 +164,12 @@ pub struct FileSearchPopup {
 
 pub const SIDEBAR_NAV_ORDER: usize = 100;
 
-pub fn create_extension(
+pub fn create_plugin(
     cwd: &Path,
     _persisted: &crate::state::PersistedState,
     config: &crate::config::Config,
-) -> Box<dyn crate::plugins::SidebarExtension> {
-    let file_search_config = if let Some(config_val) = config.extension_configs.get("file_search") {
+) -> Box<dyn crate::plugins::SidebarPlugin> {
+    let file_search_config = if let Some(config_val) = config.plugin_configs.get("file_search") {
         serde_json::from_value(config_val.clone()).unwrap_or_default()
     } else {
         FileSearchConfig::default()
@@ -183,7 +183,7 @@ fn centered_rect(width: u16, height: u16, area: ratatui::prelude::Rect) -> ratat
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::plugins::SidebarExtension;
+    use crate::plugins::SidebarPlugin;
     use crossterm::event::{KeyCode, KeyModifiers};
 
     use std::fs;
@@ -317,7 +317,7 @@ mod tests {
 
     #[test]
     fn handle_click_with_results_opens_file() {
-        use crate::plugins::SidebarExtension;
+        use crate::plugins::SidebarPlugin;
         let cwd = test_cwd();
         let mut popup = FileSearchPopup::new(cwd);
         popup.show();
@@ -335,7 +335,7 @@ mod tests {
 
     #[test]
     fn handle_click_empty_results_returns_empty() {
-        use crate::plugins::SidebarExtension;
+        use crate::plugins::SidebarPlugin;
         let cwd = test_cwd();
         let mut popup = FileSearchPopup::new(cwd);
         popup.show();
@@ -348,7 +348,7 @@ mod tests {
 
     #[test]
     fn restore_state_is_noop() {
-        use crate::plugins::SidebarExtension;
+        use crate::plugins::SidebarPlugin;
         let cwd = test_cwd();
         let mut popup = FileSearchPopup::new(cwd.clone());
         popup.input = "existing".to_string();
@@ -357,11 +357,11 @@ mod tests {
         assert_eq!(popup.input, "existing");
     }
 
-    // ── SidebarExtension trait methods ────────────────────────────────────
+    // ── SidebarPlugin trait methods ────────────────────────────────────
 
     #[test]
     fn id_and_label_return_correct_values() {
-        use crate::plugins::SidebarExtension;
+        use crate::plugins::SidebarPlugin;
         let cwd = test_cwd();
         let popup = FileSearchPopup::new(cwd);
         assert_eq!(popup.id(), "file_search");
@@ -371,7 +371,7 @@ mod tests {
 
     #[test]
     fn handle_key_esc_hides_popup() {
-        use crate::plugins::SidebarExtension;
+        use crate::plugins::SidebarPlugin;
         let cwd = test_cwd();
         let mut popup = FileSearchPopup::new(cwd);
         popup.show();
@@ -383,7 +383,7 @@ mod tests {
 
     #[test]
     fn handle_key_char_types_into_input() {
-        use crate::plugins::SidebarExtension;
+        use crate::plugins::SidebarPlugin;
         let cwd = test_cwd();
         let mut popup = FileSearchPopup::new(cwd);
         popup.show();
@@ -443,7 +443,7 @@ impl FileSearchPopup {
         let config = self.config.clone();
         let tx = self.job_tx.clone();
 
-        if crate::plugins::extension_jobs_run_inline() {
+        if crate::plugins::plugin_jobs_run_inline() {
             self.apply_background_event(run_file_search_job(request_id, cwd, query, config));
             return;
         }

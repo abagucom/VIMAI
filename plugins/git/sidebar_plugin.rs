@@ -1,10 +1,10 @@
-impl SidebarExtension for GitSidebar {
+impl SidebarPlugin for GitSidebar {
     fn id(&self) -> &'static str {
-        GIT_SIDEBAR_EXTENSION_ID
+        GIT_SIDEBAR_PLUGIN_ID
     }
 
     fn label(&self) -> &'static str {
-        GIT_SIDEBAR_EXTENSION_ID
+        GIT_SIDEBAR_PLUGIN_ID
     }
 
     fn command_label(&self) -> String {
@@ -13,7 +13,7 @@ impl SidebarExtension for GitSidebar {
                 return format!("git ({})", repo.branch);
             }
         }
-        GIT_SIDEBAR_EXTENSION_ID.to_string()
+        GIT_SIDEBAR_PLUGIN_ID.to_string()
     }
 
     fn render_lines(&self, _inner_width: u16) -> Vec<Line<'static>> {

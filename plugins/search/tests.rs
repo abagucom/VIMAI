@@ -180,7 +180,7 @@ mod tests {
         let commands = sidebar.handle_key(KeyCode::Esc, KeyModifiers::NONE, &config);
         assert!(matches!(
             commands.as_slice(),
-            [SidebarCommand::ActivateView(id)] if id == EXPLORER_SIDEBAR_EXTENSION_ID
+            [SidebarCommand::ActivateView(id)] if id == EXPLORER_SIDEBAR_PLUGIN_ID
         ));
     }
 

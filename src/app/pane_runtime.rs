@@ -117,7 +117,7 @@ macro_rules! app_pane_runtime {
                 let text = String::from_utf8_lossy(&stripped).to_string();
                 append_output(&mut session.lines, &mut session.partial_line, &text);
 
-                self.extension_manager
+                self.plugin_manager
                     .broadcast_notification(&crate::rpc::RpcNotification {
                         jsonrpc: "2.0".to_string(),
                         method: "on_pane_output".to_string(),
@@ -130,10 +130,10 @@ macro_rules! app_pane_runtime {
         }
     }
 
-    fn process_extension_events(&mut self) {
-        while let Ok(event) = self.extension_manager.rx.try_recv() {
+    fn process_plugin_events(&mut self) {
+        while let Ok(event) = self.plugin_manager.rx.try_recv() {
             match event.message {
-                crate::plugins::ExtensionEventMessage::Rpc(msg) => match msg {
+                crate::plugins::PluginEventMessage::Rpc(msg) => match msg {
                     crate::rpc::RpcMessage::Request(req) => {
                         self.status_message = format!("Ext Req {}: {}", event.name, req.method);
                     }
@@ -172,8 +172,8 @@ macro_rules! app_pane_runtime {
                     }
                     _ => {}
                 },
-                crate::plugins::ExtensionEventMessage::Stdout(text)
-                | crate::plugins::ExtensionEventMessage::Stderr(text) => {
+                crate::plugins::PluginEventMessage::Stdout(text)
+                | crate::plugins::PluginEventMessage::Stderr(text) => {
                     let needle_path = format!("temp/{}.log", event.name);
                     let needle_buffer = format!("buffer-log:{}", event.name);
                     for session in self.panes.values_mut() {

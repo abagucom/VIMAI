@@ -136,7 +136,7 @@ impl OutputSidebar {
     }
 }
 
-impl SidebarExtension for OutputSidebar {
+impl SidebarPlugin for OutputSidebar {
     fn id(&self) -> &'static str {
         "output"
     }

@@ -14,11 +14,11 @@ use ratatui::{layout::Rect, prelude::Position, text::{Line, Span}, style::{Color
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{SidebarCommand, SidebarExtension};
+use super::{SidebarCommand, SidebarPlugin};
 use crate::app::matches_key_combo;
 use tui_markdown;
 
-pub const CODER_SIDEBAR_EXTENSION_ID: &str = "aicoder";
+pub const CODER_SIDEBAR_PLUGIN_ID: &str = "aicoder";
 pub const SIDEBAR_NAV_ORDER: usize = 40;
 
 const CODER_LABEL: &str = "aicoder";
@@ -33,7 +33,7 @@ static OUTPUT_TOKENS_TOTAL: AtomicUsize = AtomicUsize::new(0);
 fn aicoder_log(message: &str) {
     let in_tokens = INPUT_TOKENS_TOTAL.load(Ordering::Relaxed);
     let out_tokens = OUTPUT_TOKENS_TOTAL.load(Ordering::Relaxed);
-    crate::plugins::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[Token In: {}, Out: {}] {}", in_tokens, out_tokens, message));
+    crate::plugins::plugin_log(CODER_SIDEBAR_PLUGIN_ID, &format!("[Token In: {}, Out: {}] {}", in_tokens, out_tokens, message));
 }
 const CODER_ENDPOINT_PATH: &str = "/ai";
 const CODER_HTTP_METHOD: &str = "POST";
@@ -301,16 +301,16 @@ pub struct CoderSidebar {
     use_thinking_model: bool,
 }
 
-pub(crate) fn create_extension(
+pub(crate) fn create_plugin(
     cwd: &Path,
     persisted: &crate::state::PersistedState,
     config: &crate::config::Config,
-) -> Box<dyn SidebarExtension> {
+) -> Box<dyn SidebarPlugin> {
     let endpoint = CoderEndpoint::from_url(&config.aicoder.endpoint);
 
     Box::new(CoderSidebar::new(
         cwd,
-        persisted.sidebar_extension_state.get(CODER_SIDEBAR_EXTENSION_ID),
+        persisted.sidebar_plugin_state.get(CODER_SIDEBAR_PLUGIN_ID),
         endpoint,
         config.aicoder.model.clone(),
         config.aicoder.use_thinking_model,
@@ -426,7 +426,7 @@ impl CoderSidebar {
     aicoder_attachment_picker_and_rendering!();
 }
 
-impl SidebarExtension for CoderSidebar {
+impl SidebarPlugin for CoderSidebar {
     aicoder_sidebar_rendering!();
     aicoder_keyboard_controls!();
     aicoder_mouse_controls!();

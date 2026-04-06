@@ -145,7 +145,7 @@ use ratatui::{
     widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph},
 };
 
-use crate::plugins::SidebarExtension;
+use crate::plugins::SidebarPlugin;
 use crate::{
     input,
     layout::{
@@ -204,7 +204,7 @@ pub struct App {
     pane_error: Option<PaneError>,
     drag_split_index: Option<usize>,
     pending_shortcut: Vec<KeyComboEvent>,
-    extension_manager: crate::plugins::ExtensionManager,
+    plugin_manager: crate::plugins::PluginManager,
     last_output_selected: Option<String>,
     file_search_popup: crate::plugins::file_search::FileSearchPopup,
     pub last_log_poll: Instant,

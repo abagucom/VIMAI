@@ -476,7 +476,7 @@
     fn id_label_command_label_are_correct() {
         let dir = create_temp_dir("explorer-id");
         let sidebar = make_sidebar(&dir);
-        assert_eq!(sidebar.id(), EXPLORER_SIDEBAR_EXTENSION_ID);
+        assert_eq!(sidebar.id(), EXPLORER_SIDEBAR_PLUGIN_ID);
         assert_eq!(sidebar.label(), "explorer");
         assert_eq!(sidebar.command_label(), "explorer");
         let _ = fs::remove_dir_all(&dir);

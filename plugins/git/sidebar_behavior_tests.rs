@@ -116,9 +116,9 @@
     fn command_label_includes_branch_when_repo_is_present() {
         let root = PathBuf::from("/tmp/dummy-label-git");
         let mut sidebar = GitSidebar::new_with_config(&root, None, GitConfig::default());
-        assert_eq!(sidebar.command_label(), GIT_SIDEBAR_EXTENSION_ID);
-        assert_eq!(sidebar.id(), GIT_SIDEBAR_EXTENSION_ID);
-        assert_eq!(sidebar.label(), GIT_SIDEBAR_EXTENSION_ID);
+        assert_eq!(sidebar.command_label(), GIT_SIDEBAR_PLUGIN_ID);
+        assert_eq!(sidebar.id(), GIT_SIDEBAR_PLUGIN_ID);
+        assert_eq!(sidebar.label(), GIT_SIDEBAR_PLUGIN_ID);
 
         set_repo_state(&mut sidebar, GitRepositoryState {
             repo_root: root.clone(),

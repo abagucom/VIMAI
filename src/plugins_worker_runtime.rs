@@ -38,8 +38,8 @@ pub(crate) fn sidebar_worker_stats(id: &str) -> Option<SidebarWorkerStatsSnapsho
     stats.read().ok().map(|snapshot| snapshot.clone())
 }
 
-pub(crate) fn extension_jobs_run_inline() -> bool {
-    cfg!(test) || std::env::var("VIMAI_INLINE_EXTENSION_JOBS").is_ok()
+pub(crate) fn plugin_jobs_run_inline() -> bool {
+    cfg!(test) || std::env::var("VIMAI_INLINE_PLUGIN_JOBS").is_ok()
 }
 
 enum SidebarWorkerMessage {
@@ -133,7 +133,7 @@ struct SidebarViewHandle {
 }
 
 impl SidebarViewHandle {
-    fn new(plugin: Box<dyn SidebarExtension>) -> Self {
+    fn new(plugin: Box<dyn SidebarPlugin>) -> Self {
         let id = plugin.id().to_string();
         let label = plugin.label().to_string();
         let thread_name = format!("sidebar-{id}");
@@ -314,11 +314,11 @@ fn decrement_worker_queue_depth(
 
 fn run_sidebar_worker(
     id: String,
-    mut plugin: Box<dyn SidebarExtension>,
+    mut plugin: Box<dyn SidebarPlugin>,
     rx: Receiver<SidebarWorkerMessage>,
     stats: std::sync::Arc<std::sync::RwLock<SidebarWorkerStatsSnapshot>>,
 ) {
-    extension_log(&id, "worker thread started");
+    plugin_log(&id, "worker thread started");
     while let Ok(message) = rx.recv() {
         let request = message.label().to_string();
         if matches!(message, SidebarWorkerMessage::Shutdown) {
@@ -396,5 +396,5 @@ fn run_sidebar_worker(
         );
         decrement_worker_queue_depth(&stats);
     }
-    extension_log(&id, "worker thread stopped");
+    plugin_log(&id, "worker thread stopped");
 }

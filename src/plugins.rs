@@ -1,4 +1,4 @@
-impl Default for ExtensionManager {
+impl Default for PluginManager {
     fn default() -> Self {
         Self::new()
     }
@@ -20,26 +20,26 @@ use crate::{config::ShortcutsConfig, rpc::RpcMessage};
 pub(crate) use crate::input::{is_plain_text_input, matches_key_combo, matches_shortcut_bindings};
 pub(crate) use crate::ui::{contains_point, cursor_position_in_area};
 
-include!(concat!(env!("OUT_DIR"), "/generated_extensions.rs"));
+include!(concat!(env!("OUT_DIR"), "/generated_plugins.rs"));
 
-pub enum ExtensionEventMessage {
+pub enum PluginEventMessage {
     Rpc(crate::rpc::RpcMessage),
     Stdout(String),
     Stderr(String),
 }
 
-pub struct ExtensionEvent {
+pub struct PluginEvent {
     pub name: String,
-    pub message: ExtensionEventMessage,
+    pub message: PluginEventMessage,
 }
 
-pub struct ExtensionManager {
-    plugins: HashMap<String, ExtensionProcess>,
-    pub rx: Receiver<ExtensionEvent>,
-    tx: Sender<ExtensionEvent>,
+pub struct PluginManager {
+    plugins: HashMap<String, PluginProcess>,
+    pub rx: Receiver<PluginEvent>,
+    tx: Sender<PluginEvent>,
 }
 
-struct ExtensionProcess {
+struct PluginProcess {
     child: std::process::Child,
 }
 
@@ -84,7 +84,7 @@ pub enum SidebarCommand {
     SetWorkspaceRoots(Vec<PathBuf>),
 }
 
-pub trait SidebarExtension: Send {
+pub trait SidebarPlugin: Send {
     fn id(&self) -> &'static str;
 
     fn label(&self) -> &'static str;
@@ -150,7 +150,7 @@ pub struct SidebarHost {
     workspace_roots: Vec<PathBuf>,
 }
 
-pub fn extension_log(id: &str, message: &str) {
+pub fn plugin_log(id: &str, message: &str) {
     let _ = (|| {
         let dir = std::path::Path::new("temp");
         if !dir.exists() {
@@ -189,7 +189,7 @@ mod tests {
         sidebar_worker_stats(id).expect("worker stats should exist")
     }
 
-    impl SidebarExtension for WorkerStatsTestSidebar {
+    impl SidebarPlugin for WorkerStatsTestSidebar {
         fn id(&self) -> &'static str {
             "worker-stats-test"
         }
@@ -232,11 +232,11 @@ mod tests {
     }
 
     #[test]
-    fn extension_log_writes_file() {
+    fn plugin_log_writes_file() {
         let id = "test-ext-log";
         let path = Path::new("temp").join(format!("{}.log", id));
         let _ = fs::remove_file(&path);
-        extension_log(id, "hello world");
+        plugin_log(id, "hello world");
         let content = fs::read_to_string(&path).expect("log file should exist");
         assert!(content.contains("hello world"));
         let _ = fs::remove_file(&path);
@@ -278,12 +278,12 @@ mod tests {
 
     #[test]
     fn inject_event_places_event_on_queue() {
-        let mgr = ExtensionManager::new();
-        mgr.inject_event("x", ExtensionEventMessage::Stdout("o".to_string()));
+        let mgr = PluginManager::new();
+        mgr.inject_event("x", PluginEventMessage::Stdout("o".to_string()));
         let ev = mgr.rx.try_recv().expect("event should be received");
         assert_eq!(ev.name, "x");
         match ev.message {
-            ExtensionEventMessage::Stdout(s) => assert_eq!(s, "o"),
+            PluginEventMessage::Stdout(s) => assert_eq!(s, "o"),
             _ => panic!("unexpected message variant"),
         }
     }

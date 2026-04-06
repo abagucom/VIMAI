@@ -19,10 +19,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use super::{
     contains_point, cursor_position_in_area,
-    SidebarCommand, SidebarExtension,
+    SidebarCommand, SidebarPlugin,
 };
 use crate::config::ShortcutBindings;
-pub const EXPLORER_SIDEBAR_EXTENSION_ID: &str = "explorer";
+pub const EXPLORER_SIDEBAR_PLUGIN_ID: &str = "explorer";
 pub const SIDEBAR_NAV_ORDER: usize = 0;
 pub const MAX_EXPLORER_ITEMS: usize = 5000;
 pub const EXPLORER_CREATE_PROMPT_PREFIX: &str = "new ";
@@ -329,24 +329,24 @@ struct ExplorerSidebar {
     new_prefix_pending: bool,
 }
 fn explorer_log(message: &str) {
-    crate::plugins::extension_log(EXPLORER_SIDEBAR_EXTENSION_ID, message);
+    crate::plugins::plugin_log(EXPLORER_SIDEBAR_PLUGIN_ID, message);
 }
-pub(crate) fn create_extension(
+pub(crate) fn create_plugin(
     cwd: &Path,
     persisted: &crate::state::PersistedState,
     config: &crate::config::Config,
-) -> Box<dyn SidebarExtension> {
-    let mut explorer_config: ExplorerConfig = config.get_extension_config(EXPLORER_SIDEBAR_EXTENSION_ID);
+) -> Box<dyn SidebarPlugin> {
+    let mut explorer_config: ExplorerConfig = config.get_plugin_config(EXPLORER_SIDEBAR_PLUGIN_ID);
     explorer_config.expand_placeholders(&config.shortcuts.base_shortcut);
     explorer_config.apply_ai_commit_defaults(&config.aicoder);
     let s = ExplorerSidebar::new(
         cwd,
         persisted
-            .sidebar_extension_state
-            .get(EXPLORER_SIDEBAR_EXTENSION_ID),
+            .sidebar_plugin_state
+            .get(EXPLORER_SIDEBAR_PLUGIN_ID),
         explorer_config,
     );
-    crate::plugins::extension_log(EXPLORER_SIDEBAR_EXTENSION_ID, "initialized");
+    crate::plugins::plugin_log(EXPLORER_SIDEBAR_PLUGIN_ID, "initialized");
     Box::new(s)
 }
 

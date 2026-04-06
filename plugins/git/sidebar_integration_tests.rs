@@ -14,7 +14,7 @@
     }
 
     fn git_output_log_text() -> String {
-        let path = Path::new("temp").join(format!("{}.log", GIT_SIDEBAR_EXTENSION_ID));
+        let path = Path::new("temp").join(format!("{}.log", GIT_SIDEBAR_PLUGIN_ID));
         fs::read_to_string(path).unwrap_or_default()
     }
 

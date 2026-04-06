@@ -16,11 +16,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{
-	contains_point, cursor_position_in_area, explorer::EXPLORER_SIDEBAR_EXTENSION_ID,
-	SidebarCommand, SidebarExtension,
+	contains_point, cursor_position_in_area, explorer::EXPLORER_SIDEBAR_PLUGIN_ID,
+	SidebarCommand, SidebarPlugin,
 };
 
-pub const SEARCH_SIDEBAR_EXTENSION_ID: &str = "search";
+pub const SEARCH_SIDEBAR_PLUGIN_ID: &str = "search";
 pub const SIDEBAR_NAV_ORDER: usize = 10;
 
 pub const SEARCH_MAX_RESULTS: usize = 300;
@@ -138,12 +138,12 @@ enum SearchBackgroundEvent {
 	},
 }
 
-pub(crate) fn create_extension(
+pub(crate) fn create_plugin(
 	cwd: &Path,
 	persisted: &crate::state::PersistedState,
 	config: &crate::config::Config,
-) -> Box<dyn SidebarExtension> {
-	let search_config = if let Some(config_val) = config.extension_configs.get(SEARCH_SIDEBAR_EXTENSION_ID) {
+) -> Box<dyn SidebarPlugin> {
+	let search_config = if let Some(config_val) = config.plugin_configs.get(SEARCH_SIDEBAR_PLUGIN_ID) {
 		serde_json::from_value(config_val.clone()).unwrap_or_default()
 	} else {
 		SearchConfig::default()
@@ -151,11 +151,11 @@ pub(crate) fn create_extension(
 	let s = SearchSidebar::new(
 		cwd,
 		persisted
-			.sidebar_extension_state
-			.get(SEARCH_SIDEBAR_EXTENSION_ID),
+			.sidebar_plugin_state
+			.get(SEARCH_SIDEBAR_PLUGIN_ID),
 		search_config,
 	);
-	crate::plugins::extension_log(SEARCH_SIDEBAR_EXTENSION_ID, "initialized");
+	crate::plugins::plugin_log(SEARCH_SIDEBAR_PLUGIN_ID, "initialized");
 	Box::new(s)
 }
 
@@ -200,7 +200,7 @@ impl SearchSidebar {
 		let case_sensitive = self.state.case_sensitive;
 		let whole_word = self.state.whole_word;
 
-		if crate::plugins::extension_jobs_run_inline() {
+		if crate::plugins::plugin_jobs_run_inline() {
 			self.handle_background_event(run_search_replace_job(
 				request_id,
 				cwd,
@@ -307,7 +307,7 @@ impl SearchSidebar {
 		let case_sensitive = self.state.case_sensitive;
 		let whole_word = self.state.whole_word;
 
-		if crate::plugins::extension_jobs_run_inline() {
+		if crate::plugins::plugin_jobs_run_inline() {
 			self.handle_background_event(run_search_refresh_job(
 				request_id,
 				cwd,

@@ -1,6 +1,6 @@
-impl SidebarExtension for ExplorerSidebar {
+impl SidebarPlugin for ExplorerSidebar {
     fn id(&self) -> &'static str {
-        EXPLORER_SIDEBAR_EXTENSION_ID
+        EXPLORER_SIDEBAR_PLUGIN_ID
     }
     fn label(&self) -> &'static str {
         "explorer"

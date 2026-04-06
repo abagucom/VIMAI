@@ -1,6 +1,6 @@
-impl SidebarExtension for SearchSidebar {
+impl SidebarPlugin for SearchSidebar {
     fn id(&self) -> &'static str {
-        SEARCH_SIDEBAR_EXTENSION_ID
+        SEARCH_SIDEBAR_PLUGIN_ID
     }
 
     fn label(&self) -> &'static str {
@@ -75,7 +75,7 @@ impl SidebarExtension for SearchSidebar {
         match code {
             KeyCode::Esc => {
                 if self.state.query.trim().is_empty() && self.state.replacement.is_empty() {
-                    vec![SidebarCommand::ActivateView(EXPLORER_SIDEBAR_EXTENSION_ID.to_string())]
+                    vec![SidebarCommand::ActivateView(EXPLORER_SIDEBAR_PLUGIN_ID.to_string())]
                 } else if !self.state.replacement.is_empty() {
                     self.state.replacement.clear();
                     Vec::new()

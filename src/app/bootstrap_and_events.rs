@@ -96,7 +96,7 @@ macro_rules! app_bootstrap_and_events {
         state.next_pane_id = next_id;
         crate::layout::activate_tab(&mut layout, state.focused);
 
-        let extension_manager = crate::plugins::ExtensionManager::new();
+        let plugin_manager = crate::plugins::PluginManager::new();
         let sidebar = crate::plugins::SidebarHost::new(cwd, &persisted, &config);
 
         let output_sidebar = crate::plugins::OutputSidebar::new_with_view_order(
@@ -105,14 +105,14 @@ macro_rules! app_bootstrap_and_events {
         );
 
         let file_search_config =
-            if let Some(config_val) = config.extension_configs.get("file_search") {
+            if let Some(config_val) = config.plugin_configs.get("file_search") {
                 serde_json::from_value(config_val.clone()).unwrap_or_default()
             } else {
                 crate::plugins::file_search::FileSearchConfig::default()
             };
 
         let mut app = Self {
-            extension_manager,
+            plugin_manager,
             config,
             state,
             state_path,
@@ -157,7 +157,7 @@ macro_rules! app_bootstrap_and_events {
     pub fn run(&mut self) -> Result<()> {
         let plugins = self.config.plugins.clone();
         for (name, cmd) in plugins {
-            if let Err(e) = self.extension_manager.start_extension(&name, &cmd) {
+            if let Err(e) = self.plugin_manager.start_plugin(&name, &cmd) {
                 self.status_message = format!("Plugin failed: {}", e);
             }
         }
@@ -182,7 +182,7 @@ macro_rules! app_bootstrap_and_events {
                 }
                 let nav_after_output = self.sidebar.nav_selected_view_id().to_string();
                 let out_sel = self.output_sidebar.get_selected_id().unwrap_or_default();
-                crate::plugins::extension_log(
+                crate::plugins::plugin_log(
                     "trace",
                     &format!(
                         "after_output_nav: nav={} output={}",
@@ -196,7 +196,7 @@ macro_rules! app_bootstrap_and_events {
                 }
                 let nav_after_nav = self.sidebar.nav_selected_view_id().to_string();
                 let out_sel_after_nav = self.output_sidebar.get_selected_id().unwrap_or_default();
-                crate::plugins::extension_log(
+                crate::plugins::plugin_log(
                     "trace",
                     &format!(
                         "after_nav_nav: nav={} output={}",
@@ -204,7 +204,7 @@ macro_rules! app_bootstrap_and_events {
                     ),
                 );
 
-                crate::plugins::extension_log("trace", "demo_complete");
+                crate::plugins::plugin_log("trace", "demo_complete");
                 should_quit = true;
             }
             let size = terminal.size()?;
@@ -226,7 +226,7 @@ macro_rules! app_bootstrap_and_events {
             if self.cull_terminated_panes() {
                 should_quit = true;
             }
-            self.process_extension_events();
+            self.process_plugin_events();
             let sidebar_effects = self.sidebar.poll_background_effects();
             if !sidebar_effects.is_empty() {
                 self.apply_sidebar_effects(sidebar_effects);
@@ -323,7 +323,7 @@ macro_rules! app_bootstrap_and_events {
                 self.handle_mouse_event(mouse)
             }
             Event::Key(key) if key.kind == KeyEventKind::Press => {
-                self.extension_manager
+                self.plugin_manager
                     .broadcast_notification(&crate::rpc::RpcNotification {
                         jsonrpc: "2.0".to_string(),
                         method: "on_key_press".to_string(),

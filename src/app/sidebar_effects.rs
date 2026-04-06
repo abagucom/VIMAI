@@ -92,11 +92,11 @@ macro_rules! app_sidebar_effects {
         }
 
         for id in activate_views {
-            self.activate_extension_log_view(&id);
+            self.activate_plugin_log_view(&id);
         }
     }
 
-    fn activate_extension_log_view(&mut self, id: &str) {
+    fn activate_plugin_log_view(&mut self, id: &str) {
         let mut tail_pane_id = None;
         for (pane_id, session) in &self.panes {
             if session.last_command.contains("tail -n +1 -F temp/")
@@ -177,13 +177,13 @@ macro_rules! app_sidebar_effects {
     fn clear_pane_logs(&mut self, pane_id: PaneId) {
         if let Some(session) = self.panes.get_mut(&pane_id) {
             if session.last_command.starts_with("buffer-log:") {
-                let extension_id = session.last_command.trim_start_matches("buffer-log:");
-                let path = std::path::Path::new("temp").join(format!("{}.log", extension_id));
+                let plugin_id = session.last_command.trim_start_matches("buffer-log:");
+                let path = std::path::Path::new("temp").join(format!("{}.log", plugin_id));
                 let _ = std::fs::write(&path, "");
                 session.lines.clear();
                 session.log_cache = None;
                 session.scroll = 0;
-                self.status_message = format!("Cleared logs for {}", extension_id);
+                self.status_message = format!("Cleared logs for {}", plugin_id);
             }
         }
     }

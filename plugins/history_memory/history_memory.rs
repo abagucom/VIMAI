@@ -5,9 +5,9 @@ use ratatui::{layout::Rect, text::{Line, Span}, style::{Style, Color}};
 use crossterm::event::{KeyCode, KeyModifiers};
 use std::sync::{Arc, RwLock, OnceLock};
 
-use super::{SidebarCommand, SidebarExtension};
+use super::{SidebarCommand, SidebarPlugin};
 
-pub const SIDEBAR_EXTENSION_ID: &str = "history_memory";
+pub const SIDEBAR_PLUGIN_ID: &str = "history_memory";
 pub const SIDEBAR_NAV_ORDER: usize = 99; 
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -24,12 +24,12 @@ pub fn get_global_history() -> Arc<RwLock<HistoryStore>> {
     }).clone()
 }
 
-pub(crate) struct HistoryMemoryExtension {
+pub(crate) struct HistoryMemoryPlugin {
     _cwd: PathBuf,
     scroll: usize,
 }
 
-impl HistoryMemoryExtension {
+impl HistoryMemoryPlugin {
     pub fn new(cwd: &Path) -> Self {
         Self {
             _cwd: cwd.to_path_buf(),
@@ -38,19 +38,19 @@ impl HistoryMemoryExtension {
     }
 }
 
-pub(crate) fn create_extension(
+pub(crate) fn create_plugin(
     cwd: &Path,
     persisted: &crate::state::PersistedState,
     _config: &crate::config::Config,
-) -> Box<dyn SidebarExtension> {
-    let mut ext = Box::new(HistoryMemoryExtension::new(cwd));
-    ext.restore_state(cwd, persisted.sidebar_extension_state.get(SIDEBAR_EXTENSION_ID));
+) -> Box<dyn SidebarPlugin> {
+    let mut ext = Box::new(HistoryMemoryPlugin::new(cwd));
+    ext.restore_state(cwd, persisted.sidebar_plugin_state.get(SIDEBAR_PLUGIN_ID));
     ext
 }
 
-impl SidebarExtension for HistoryMemoryExtension {
+impl SidebarPlugin for HistoryMemoryPlugin {
     fn id(&self) -> &'static str {
-        SIDEBAR_EXTENSION_ID
+        SIDEBAR_PLUGIN_ID
     }
 
     fn label(&self) -> &'static str {
@@ -266,11 +266,11 @@ mod tests {
         assert_eq!(items.len(), 1);
     }
 
-    // ── HistoryMemoryExtension::new ────────────────────────────────────────
+    // ── HistoryMemoryPlugin::new ────────────────────────────────────────
 
     #[test]
-    fn new_extension_has_zero_scroll() {
-        let ext = HistoryMemoryExtension::new(Path::new("/tmp"));
+    fn new_plugin_has_zero_scroll() {
+        let ext = HistoryMemoryPlugin::new(Path::new("/tmp"));
         assert_eq!(ext.scroll(), 0);
     }
 
@@ -279,7 +279,7 @@ mod tests {
     #[test]
     fn render_lines_contains_header() {
         let _guard = fresh_store();
-        let ext = HistoryMemoryExtension::new(Path::new("/tmp"));
+        let ext = HistoryMemoryPlugin::new(Path::new("/tmp"));
         let lines = ext.render_lines(80);
         let combined: String = lines.iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n");
         assert!(combined.contains("Conversation Summary Memory"));
@@ -288,7 +288,7 @@ mod tests {
     #[test]
     fn render_lines_shows_no_summary_message_when_empty() {
         let _guard = fresh_store();
-        let ext = HistoryMemoryExtension::new(Path::new("/tmp"));
+        let ext = HistoryMemoryPlugin::new(Path::new("/tmp"));
         let lines = ext.render_lines(80);
         let combined: String = lines.iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n");
         assert!(combined.contains("No summary yet"));
@@ -298,7 +298,7 @@ mod tests {
     fn render_lines_shows_summary_when_set() {
         let _guard = fresh_store();
         update_summary("great summary here".to_string());
-        let ext = HistoryMemoryExtension::new(Path::new("/tmp"));
+        let ext = HistoryMemoryPlugin::new(Path::new("/tmp"));
         let lines = ext.render_lines(80);
         let combined: String = lines.iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n");
         assert!(combined.contains("great summary here"));
@@ -308,7 +308,7 @@ mod tests {
     fn render_lines_shows_history_items() {
         let _guard = fresh_store();
         update_history("my question".to_string(), "my answer".to_string());
-        let ext = HistoryMemoryExtension::new(Path::new("/tmp"));
+        let ext = HistoryMemoryPlugin::new(Path::new("/tmp"));
         let lines = ext.render_lines(80);
         let combined: String = lines.iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n");
         assert!(combined.contains("my question"));
@@ -318,7 +318,7 @@ mod tests {
     #[test]
     fn render_lines_shows_empty_history_when_no_items() {
         let _guard = fresh_store();
-        let ext = HistoryMemoryExtension::new(Path::new("/tmp"));
+        let ext = HistoryMemoryPlugin::new(Path::new("/tmp"));
         let lines = ext.render_lines(80);
         let combined: String = lines.iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n");
         assert!(combined.contains("History is empty"));
@@ -328,7 +328,7 @@ mod tests {
 
     #[test]
     fn handle_key_nav_up_decrements_scroll() {
-        let mut ext = HistoryMemoryExtension::new(Path::new("/tmp"));
+        let mut ext = HistoryMemoryPlugin::new(Path::new("/tmp"));
         ext.scroll = 5;
         let config = crate::config::Config::default();
         // nav_up decrements scroll
@@ -338,7 +338,7 @@ mod tests {
 
     #[test]
     fn handle_key_nav_down_increments_scroll() {
-        let mut ext = HistoryMemoryExtension::new(Path::new("/tmp"));
+        let mut ext = HistoryMemoryPlugin::new(Path::new("/tmp"));
         let config = crate::config::Config::default();
         ext.handle_key(KeyCode::Down, KeyModifiers::NONE, &config);
         assert_eq!(ext.scroll, 1);
@@ -346,7 +346,7 @@ mod tests {
 
     #[test]
     fn handle_key_nav_up_does_not_underflow() {
-        let mut ext = HistoryMemoryExtension::new(Path::new("/tmp"));
+        let mut ext = HistoryMemoryPlugin::new(Path::new("/tmp"));
         ext.scroll = 0;
         let config = crate::config::Config::default();
         ext.handle_key(KeyCode::Up, KeyModifiers::NONE, &config);
@@ -357,7 +357,7 @@ mod tests {
 
     #[test]
     fn handle_click_returns_empty_commands() {
-        let mut ext = HistoryMemoryExtension::new(Path::new("/tmp"));
+        let mut ext = HistoryMemoryPlugin::new(Path::new("/tmp"));
         let inner = Rect::new(0, 0, 80, 40);
         let effects = ext.handle_click(inner, 5, 5);
         assert!(effects.is_empty());
@@ -370,7 +370,7 @@ mod tests {
         let _guard = fresh_store();
         update_summary("saved summary".to_string());
         update_history("q".to_string(), "a".to_string());
-        let ext = HistoryMemoryExtension::new(Path::new("/tmp"));
+        let ext = HistoryMemoryPlugin::new(Path::new("/tmp"));
         let persisted = ext.persist_state();
         assert!(persisted.is_some());
         let val = persisted.unwrap();
@@ -386,7 +386,7 @@ mod tests {
             "summary": "restored summary",
             "items": [["request", "response"]]
         });
-        let mut ext = HistoryMemoryExtension::new(Path::new("/tmp"));
+        let mut ext = HistoryMemoryPlugin::new(Path::new("/tmp"));
         ext.restore_state(Path::new("/tmp"), Some(&old_state));
         let (summary, items) = get_history_content();
         assert_eq!(summary, Some("restored summary".to_string()));
@@ -397,7 +397,7 @@ mod tests {
     fn restore_state_with_none_is_a_noop() {
         let _guard = fresh_store();
         update_summary("keep me".to_string());
-        let mut ext = HistoryMemoryExtension::new(Path::new("/tmp"));
+        let mut ext = HistoryMemoryPlugin::new(Path::new("/tmp"));
         ext.restore_state(Path::new("/tmp"), None);
         let (summary, _) = get_history_content();
         assert_eq!(summary, Some("keep me".to_string()));
@@ -407,8 +407,8 @@ mod tests {
 
     #[test]
     fn id_and_label_return_correct_values() {
-        let ext = HistoryMemoryExtension::new(Path::new("/tmp"));
-        assert_eq!(ext.id(), SIDEBAR_EXTENSION_ID);
+        let ext = HistoryMemoryPlugin::new(Path::new("/tmp"));
+        assert_eq!(ext.id(), SIDEBAR_PLUGIN_ID);
         assert_eq!(ext.label(), "history_memory");
         assert_eq!(ext.command_label(), "history");
     }

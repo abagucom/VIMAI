@@ -13,9 +13,9 @@ use ratatui::{layout::Rect, prelude::Position, text::Line};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{contains_point, cursor_position_in_area, execute_pipeline_with_env, SidebarCommand, SidebarExtension};
+use super::{contains_point, cursor_position_in_area, execute_pipeline_with_env, SidebarCommand, SidebarPlugin};
 
-pub const GIT_SIDEBAR_EXTENSION_ID: &str = "git";
+pub const GIT_SIDEBAR_PLUGIN_ID: &str = "git";
 pub const SIDEBAR_NAV_ORDER: usize = 20;
 
 const GIT_BINARY: &str = "git";
@@ -276,17 +276,17 @@ pub struct GitSidebar {
     background_in_progress: bool,
 }
 
-pub(crate) fn create_extension(
+pub(crate) fn create_plugin(
     cwd: &Path,
     persisted: &crate::state::PersistedState,
     config: &crate::config::Config,
-) -> Box<dyn SidebarExtension> {
+) -> Box<dyn SidebarPlugin> {
     let git_config: GitConfig = serde_json::to_value(&config.git)
         .ok()
         .and_then(|value| serde_json::from_value(value).ok())
         .unwrap_or_default();
     let explorer_ai_fallback: ExplorerGitAiCommitFallbackConfig =
-        config.get_extension_config("explorer");
+        config.get_plugin_config("explorer");
     let ai_commit = resolve_git_ai_commit_config(
         &git_config.ai_commit,
         &explorer_ai_fallback.ai_commit,
@@ -295,12 +295,12 @@ pub(crate) fn create_extension(
     let s = GitSidebar::new_with_ai_commit_config(
         cwd,
         persisted
-            .sidebar_extension_state
-            .get(GIT_SIDEBAR_EXTENSION_ID),
+            .sidebar_plugin_state
+            .get(GIT_SIDEBAR_PLUGIN_ID),
         git_config,
         ai_commit,
     );
-    crate::plugins::extension_log(GIT_SIDEBAR_EXTENSION_ID, "initialized");
+    crate::plugins::plugin_log(GIT_SIDEBAR_PLUGIN_ID, "initialized");
     Box::new(s)
 }
 
