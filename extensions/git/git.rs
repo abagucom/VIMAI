@@ -300,7 +300,7 @@ pub(crate) fn create_extension(
         git_config,
         ai_commit,
     );
-    crate::extensions::extension_log(GIT_SIDEBAR_EXTENSION_ID, "initialized");
+    crate::plugins::extension_log(GIT_SIDEBAR_EXTENSION_ID, "initialized");
     Box::new(s)
 }
 

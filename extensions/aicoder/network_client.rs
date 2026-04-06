@@ -198,7 +198,7 @@ fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options:
 
                         if let Some(t) = thinking_text {
                             if !t.is_empty() {
-                                OUTPUT_TOKENS_TOTAL.fetch_add(crate::extensions::history_memory::estimate_tokens(t), Ordering::Relaxed);
+                                OUTPUT_TOKENS_TOTAL.fetch_add(crate::plugins::history_memory::estimate_tokens(t), Ordering::Relaxed);
                             }
                             if !t.is_empty() && !in_thought_block {
                                 in_thought_block = true;
@@ -209,7 +209,7 @@ fn post_to_ai_stream(endpoint: &CoderEndpoint, model: &str, body: &str, options:
                         
                         if let Some(c) = content_text {
                             if !c.is_empty() {
-                                OUTPUT_TOKENS_TOTAL.fetch_add(crate::extensions::history_memory::estimate_tokens(c), Ordering::Relaxed);
+                                OUTPUT_TOKENS_TOTAL.fetch_add(crate::plugins::history_memory::estimate_tokens(c), Ordering::Relaxed);
                             }
                             if !c.is_empty() && in_thought_block {
                                 in_thought_block = false;

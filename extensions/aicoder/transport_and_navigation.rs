@@ -39,7 +39,7 @@ macro_rules! aicoder_transport_and_navigation {
         let cwd = self.cwd.clone();
         
         
-        let (current_summary, history) = crate::extensions::history_memory::get_history_content();
+        let (current_summary, history) = crate::plugins::history_memory::get_history_content();
         let trigger_pct = self.summary_trigger_percent;
         let buffer_pct = self.output_buffer_percent;
         let summary_pct = self.summary_percent;
@@ -59,7 +59,7 @@ macro_rules! aicoder_transport_and_navigation {
                 aicoder_log(&format!("[send_remote_request] history item {}: req_len={}, resp_len={}", idx, req.len(), resp.len()));
             }
             let full_payload = format!("{}{}", final_history_block, body);
-            let total_tokens = crate::extensions::history_memory::estimate_tokens(&full_payload);
+            let total_tokens = crate::plugins::history_memory::estimate_tokens(&full_payload);
             INPUT_TOKENS_TOTAL.store(total_tokens, Ordering::Relaxed);
             
             let mut request_body_with_history = full_payload;

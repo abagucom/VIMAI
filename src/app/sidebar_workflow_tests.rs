@@ -6,7 +6,7 @@
     #[cfg(unix)]
     use std::os::unix::fs::{symlink, PermissionsExt};
 
-    use crate::extensions::search::SEARCH_SIDEBAR_EXTENSION_ID;
+    use crate::plugins::search::SEARCH_SIDEBAR_EXTENSION_ID;
 
     fn create_test_dir(prefix: &str) -> PathBuf {
         let now = SystemTime::now()
@@ -82,14 +82,14 @@
             status_message: String::new(),
             show_shortcuts_help: false,
             shortcuts_help_selected: 0,
-            sidebar: crate::extensions::SidebarHost::new(root, &persisted, &config),
-            output_sidebar: crate::extensions::OutputSidebar::new_with_view_order(&[], None),
+            sidebar: crate::plugins::SidebarHost::new(root, &persisted, &config),
+            output_sidebar: crate::plugins::OutputSidebar::new_with_view_order(&[], None),
             pane_error: None,
             drag_split_index: None,
             pending_shortcut: Vec::new(),
-            extension_manager: crate::extensions::ExtensionManager::new(),
+            extension_manager: crate::plugins::ExtensionManager::new(),
             last_output_selected: None,
-            file_search_popup: crate::extensions::file_search::FileSearchPopup::new(
+            file_search_popup: crate::plugins::file_search::FileSearchPopup::new(
                 root.to_path_buf(),
             ),
             last_log_poll: Instant::now(),
@@ -517,7 +517,7 @@
         fs::write(&path, "fn main() {}\n").expect("preview file should be written");
 
         let mut app = create_test_app(&root);
-        app.apply_sidebar_effects(vec![crate::extensions::SidebarEffect::OpenFile {
+        app.apply_sidebar_effects(vec![crate::plugins::SidebarEffect::OpenFile {
             path: path.clone(),
             line_number: None,
             focus: false,
@@ -535,7 +535,7 @@
         fs::write(&path, "fn main() {}\n").expect("focused file should be written");
 
         let mut app = create_test_app(&root);
-        app.apply_sidebar_effects(vec![crate::extensions::SidebarEffect::OpenFile {
+        app.apply_sidebar_effects(vec![crate::plugins::SidebarEffect::OpenFile {
             path: path.clone(),
             line_number: None,
             focus: true,
@@ -554,7 +554,7 @@
 
         let mut app = create_test_app(&root);
         app.state.focused = SIDEBAR_PANE_ID;
-        app.apply_sidebar_effects(vec![crate::extensions::SidebarEffect::OpenFile {
+        app.apply_sidebar_effects(vec![crate::plugins::SidebarEffect::OpenFile {
             path: path.clone(),
             line_number: None,
             focus: false,

@@ -51,23 +51,23 @@ You want Linux-first, terminal-native behavior with VS Code-like pane convention
 - Rewrote shortcut processing system to support full keycombo strings dynamically via `crossterm` modifiers parsing.
 - App shortcuts and tree explorer navigation keys (`j`, `k`, `enter`, `esc`, etc.) are now fully configurable via `vimai.toml`.
 - Updated `P2` default command to `nvim -p`.
-- **Implemented Out-of-Process RPC Extension System**:
-  - Extensions run in backgound processes, communicating with VIMAI via JSON-RPC 2.0 over standard I/O.
-  - VIMAI exposes new config table `[extensions]` in `vimai.toml` to register executables (e.g. `test_ext = "python3 ext.py"`).
+- **Implemented Out-of-Process RPC Plugin System**:
+  - Plugins run in backgound processes, communicating with VIMAI via JSON-RPC 2.0 over standard I/O.
+  - VIMAI exposes new config table `[plugins]` in `vimai.toml` to register executables (e.g. `test_ext = "python3 ext.py"`).
   - Main app loop broadcasts notifications (`on_key_press`, `on_pane_output`) strictly non-blocking.
-  - Implemented initial Host handlers for extensions manipulating the UI: `vimai.pane.write`, `vimai.pane.split`, `vimai.show_status_message`.
+  - Implemented initial Host handlers for plugins manipulating the UI: `vimai.pane.write`, `vimai.pane.split`, `vimai.show_status_message`.
 
-**Extension System Plan (Out-of-Process RPC)**
-- **Architecture**: Run extensions as separate background processes (like VSCode or Neovim RPC plugins). 
-- **Protocol**: JSON-RPC 2.0 over standard input/output streams between the core Rust TUI app and extension processes.
-- **Capability**: Allows extensions to be written in any language (Rust, Python, Node.js, etc.). Extensions can freely use their own REST API libraries (e.g., `reqwest` in Rust or `requests`/`aiohttp` in Python) natively in the background without freezing the main TUI thread.
-- **Integration**: The app will broadcast UI events (keys, mouse, pane focus) as JSON-RPC notifications and handle incoming JSON-RPC commands from extensions (e.g., `create_pane`, `write_pane_input`).
-- **Placement Rule**: All extension implementations, including out-of-process extensions in Python or other languages, must be created under `extensions/` only.
+**Plugin System Plan (Out-of-Process RPC)**
+- **Architecture**: Run plugins as separate background processes (like VSCode or Neovim RPC plugins). 
+- **Protocol**: JSON-RPC 2.0 over standard input/output streams between the core Rust TUI app and plugin processes.
+- **Capability**: Allows plugins to be written in any language (Rust, Python, Node.js, etc.). Plugins can freely use their own REST API libraries (e.g., `reqwest` in Rust or `requests`/`aiohttp` in Python) natively in the background without freezing the main TUI thread.
+- **Integration**: The app will broadcast UI events (keys, mouse, pane focus) as JSON-RPC notifications and handle incoming JSON-RPC commands from plugins (e.g., `create_pane`, `write_pane_input`).
+- **Placement Rule**: All plugin implementations, including out-of-process plugins in Python or other languages, must be created under `plugins/` only.
 
 **Neovim Full Compatibility Guarantee**
 To ensure Neovim runs natively and flawlessly inside VIMAI, the app must serve strictly as a transparent PTY host. It must never intercept, restrict, or interfere with:
 1. **Pure Lua/Vimscript Plugins**: Immediate compatibility with plugin managers (lazy.nvim, packer) downloading to `~/.local/share/nvim/site/pack` and running natively.
-2. **Heavy Extensions (LSPs, Telescope, Treesitter)** requiring external system dependencies:
+2. **Heavy Plugins (LSPs, Telescope, Treesitter)** requiring external system dependencies:
    - **LSP Servers (Code Autocomplete)**: Must allow Neovim to freely spawn background language servers (Node.js, pip/Python, Go, etc.).
    - **Treesitter (Syntax Highlighting)**: Must allow Neovim to invoke system C compilers (`gcc` or `clang`) to compile syntax parsers on the fly.
    - **Telescope (Fuzzy Finding)**: Must allow Neovim to execute OS-level search binaries like `ripgrep` (`rg`) and `fd`.

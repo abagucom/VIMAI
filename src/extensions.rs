@@ -34,7 +34,7 @@ pub struct ExtensionEvent {
 }
 
 pub struct ExtensionManager {
-    extensions: HashMap<String, ExtensionProcess>,
+    plugins: HashMap<String, ExtensionProcess>,
     pub rx: Receiver<ExtensionEvent>,
     tx: Sender<ExtensionEvent>,
 }

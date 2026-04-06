@@ -1,9 +1,9 @@
 macro_rules! app_sidebar_effects {
     () => {
-    fn apply_sidebar_effects(&mut self, effects: Vec<crate::extensions::SidebarEffect>) {
+    fn apply_sidebar_effects(&mut self, effects: Vec<crate::plugins::SidebarEffect>) {
         for effect in effects {
             match effect {
-                crate::extensions::SidebarEffect::OpenFile {
+                crate::plugins::SidebarEffect::OpenFile {
                     path,
                     line_number: _,
                     focus,
@@ -12,26 +12,26 @@ macro_rules! app_sidebar_effects {
                     self.sidebar.track_open_file(&path, add_to_open_editors);
                     self.open_file_in_target_pane(&path, focus, add_to_open_editors);
                 }
-                crate::extensions::SidebarEffect::RunCommand { pane_id, command } => {
+                crate::plugins::SidebarEffect::RunCommand { pane_id, command } => {
                     self.run_command_in_pane(pane_id, &command, true);
                 }
-                crate::extensions::SidebarEffect::SetStatus(message) => {
+                crate::plugins::SidebarEffect::SetStatus(message) => {
                     self.status_message = message.unwrap_or_default();
                 }
-                crate::extensions::SidebarEffect::SetError(message) => match message {
+                crate::plugins::SidebarEffect::SetError(message) => match message {
                     Some(message) => self.set_pane_error(SIDEBAR_PANE_ID, message),
                     None => self.clear_pane_error(),
                 },
-                crate::extensions::SidebarEffect::FocusTarget => {
+                crate::plugins::SidebarEffect::FocusTarget => {
                     self.state.focused = FILE_OPEN_TARGET_PANE_ID;
                     crate::layout::activate_tab(&mut self.layout, self.state.focused);
                 }
-                crate::extensions::SidebarEffect::SetWorkspacePath(path) => {
+                crate::plugins::SidebarEffect::SetWorkspacePath(path) => {
                     self.cwd = path.clone();
                     self.sidebar.reset(&self.cwd);
                     self.status_message = format!("Workspace set to {}", self.cwd.display());
                 }
-                crate::extensions::SidebarEffect::SetWorkspaceRoots(roots) => {
+                crate::plugins::SidebarEffect::SetWorkspaceRoots(roots) => {
                     self.sidebar.set_workspace_roots(roots);
                     self.status_message = format!(
                         "Workspace roots updated ({} folders)",
@@ -42,47 +42,47 @@ macro_rules! app_sidebar_effects {
         }
     }
 
-    fn handle_output_sidebar_commands(&mut self, commands: Vec<crate::extensions::SidebarCommand>) {
+    fn handle_output_sidebar_commands(&mut self, commands: Vec<crate::plugins::SidebarCommand>) {
         let mut effects = Vec::new();
         let mut activate_views = Vec::new();
 
         for command in commands {
             match command {
-                crate::extensions::SidebarCommand::ActivateView(id) => activate_views.push(id),
-                crate::extensions::SidebarCommand::OpenFile {
+                crate::plugins::SidebarCommand::ActivateView(id) => activate_views.push(id),
+                crate::plugins::SidebarCommand::OpenFile {
                     path,
                     line_number,
                     focus,
                     add_to_open_editors,
-                } => effects.push(crate::extensions::SidebarEffect::OpenFile {
+                } => effects.push(crate::plugins::SidebarEffect::OpenFile {
                     path,
                     line_number,
                     focus,
                     add_to_open_editors,
                 }),
-                crate::extensions::SidebarCommand::RunCommand { pane_id, command } => {
-                    effects.push(crate::extensions::SidebarEffect::RunCommand { pane_id, command })
+                crate::plugins::SidebarCommand::RunCommand { pane_id, command } => {
+                    effects.push(crate::plugins::SidebarEffect::RunCommand { pane_id, command })
                 }
-                crate::extensions::SidebarCommand::SetStatus(message) => {
-                    effects.push(crate::extensions::SidebarEffect::SetStatus(Some(message)))
+                crate::plugins::SidebarCommand::SetStatus(message) => {
+                    effects.push(crate::plugins::SidebarEffect::SetStatus(Some(message)))
                 }
-                crate::extensions::SidebarCommand::ClearStatus => {
-                    effects.push(crate::extensions::SidebarEffect::SetStatus(None))
+                crate::plugins::SidebarCommand::ClearStatus => {
+                    effects.push(crate::plugins::SidebarEffect::SetStatus(None))
                 }
-                crate::extensions::SidebarCommand::SetError(message) => {
-                    effects.push(crate::extensions::SidebarEffect::SetError(Some(message)))
+                crate::plugins::SidebarCommand::SetError(message) => {
+                    effects.push(crate::plugins::SidebarEffect::SetError(Some(message)))
                 }
-                crate::extensions::SidebarCommand::ClearError => {
-                    effects.push(crate::extensions::SidebarEffect::SetError(None))
+                crate::plugins::SidebarCommand::ClearError => {
+                    effects.push(crate::plugins::SidebarEffect::SetError(None))
                 }
-                crate::extensions::SidebarCommand::FocusTarget => {
-                    effects.push(crate::extensions::SidebarEffect::FocusTarget)
+                crate::plugins::SidebarCommand::FocusTarget => {
+                    effects.push(crate::plugins::SidebarEffect::FocusTarget)
                 }
-                crate::extensions::SidebarCommand::SetWorkspacePath(path) => {
-                    effects.push(crate::extensions::SidebarEffect::SetWorkspacePath(path))
+                crate::plugins::SidebarCommand::SetWorkspacePath(path) => {
+                    effects.push(crate::plugins::SidebarEffect::SetWorkspacePath(path))
                 }
-                crate::extensions::SidebarCommand::SetWorkspaceRoots(roots) => {
-                    effects.push(crate::extensions::SidebarEffect::SetWorkspaceRoots(roots))
+                crate::plugins::SidebarCommand::SetWorkspaceRoots(roots) => {
+                    effects.push(crate::plugins::SidebarEffect::SetWorkspaceRoots(roots))
                 }
             }
         }

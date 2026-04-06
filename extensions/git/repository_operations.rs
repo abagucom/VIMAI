@@ -117,7 +117,7 @@ macro_rules! git_repository_operations {
         let config = self.config.clone();
         let tx = self.background_tx.clone();
 
-        if crate::extensions::extension_jobs_run_inline() {
+        if crate::plugins::extension_jobs_run_inline() {
             self.handle_background_event(build_git_refresh_event_from_result(
                 request_id,
                 roots,
@@ -155,7 +155,7 @@ macro_rules! git_repository_operations {
         let relative_path = relative_path.to_string();
         let tx = self.background_tx.clone();
 
-        if crate::extensions::extension_jobs_run_inline() {
+        if crate::plugins::extension_jobs_run_inline() {
             self.handle_background_event(run_git_diff_job(
                 request_id,
                 config,
@@ -280,7 +280,7 @@ macro_rules! git_repository_operations {
         let config = self.config.clone();
         let tx = self.background_tx.clone();
 
-        if crate::extensions::extension_jobs_run_inline() {
+        if crate::plugins::extension_jobs_run_inline() {
             self.handle_background_event(run_git_clone_job(
                 request_id,
                 cwd,
@@ -334,7 +334,7 @@ macro_rules! git_repository_operations {
         let config = self.config.clone();
         let tx = self.background_tx.clone();
 
-        if crate::extensions::extension_jobs_run_inline() {
+        if crate::plugins::extension_jobs_run_inline() {
             self.handle_background_event(run_git_refresh_job(request_id, roots, config, message));
             return self.take_pending_commands();
         }
@@ -406,7 +406,7 @@ macro_rules! git_repository_operations {
         let config = self.config.clone();
         let tx = self.background_tx.clone();
 
-        if crate::extensions::extension_jobs_run_inline() {
+        if crate::plugins::extension_jobs_run_inline() {
             self.handle_background_event(run_git_pipeline_job(
                 request_id,
                 repo_path,
@@ -668,7 +668,7 @@ fn run_git_diff_job(
 }
 
 fn log_git_sidebar_automation_message(kind: GitAiCommitLogKind, message: &str) {
-    crate::extensions::extension_log(
+    crate::plugins::extension_log(
         GIT_SIDEBAR_EXTENSION_ID,
         &format!("{}{}", git_ai_commit_log_prefix(kind), message),
     );

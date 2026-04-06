@@ -18,7 +18,7 @@ macro_rules! app_input_dispatch {
 
             let produced_open_file = effects
                 .iter()
-                .any(|e| matches!(e, crate::extensions::SidebarEffect::OpenFile { .. }));
+                .any(|e| matches!(e, crate::plugins::SidebarEffect::OpenFile { .. }));
             let triggered_nav_open =
                 matches!(code, KeyCode::Enter | KeyCode::Right) && modifiers.is_empty();
             if produced_open_file || (triggered_nav_open && !effects.is_empty()) {
@@ -62,7 +62,7 @@ macro_rules! app_input_dispatch {
 
         if let Some(session) = self.panes.get_mut(&self.state.focused) {
             if session.last_command.starts_with("buffer-log:") {
-                if crate::extensions::matches_shortcut_bindings(
+                if crate::plugins::matches_shortcut_bindings(
                     code,
                     modifiers,
                     &self.config.shortcuts.nav_up,
@@ -74,7 +74,7 @@ macro_rules! app_input_dispatch {
                     }
                     return true;
                 }
-                if crate::extensions::matches_shortcut_bindings(
+                if crate::plugins::matches_shortcut_bindings(
                     code,
                     modifiers,
                     &self.config.shortcuts.nav_down,
@@ -87,7 +87,7 @@ macro_rules! app_input_dispatch {
                     }
                     return true;
                 }
-                if crate::extensions::matches_shortcut_bindings(
+                if crate::plugins::matches_shortcut_bindings(
                     code,
                     modifiers,
                     &self.config.shortcuts.nav_page_up,
@@ -96,7 +96,7 @@ macro_rules! app_input_dispatch {
                     session.cursor_y = session.cursor_y.saturating_add(20);
                     return true;
                 }
-                if crate::extensions::matches_shortcut_bindings(
+                if crate::plugins::matches_shortcut_bindings(
                     code,
                     modifiers,
                     &self.config.shortcuts.nav_page_down,
@@ -109,7 +109,7 @@ macro_rules! app_input_dispatch {
                     session.cursor_y = session.cursor_y.saturating_sub(20);
                     return true;
                 }
-                if crate::extensions::matches_shortcut_bindings(
+                if crate::plugins::matches_shortcut_bindings(
                     code,
                     modifiers,
                     &self.config.shortcuts.nav_right,
@@ -139,7 +139,7 @@ macro_rules! app_input_dispatch {
                     }
                     return true;
                 }
-                if crate::extensions::matches_shortcut_bindings(
+                if crate::plugins::matches_shortcut_bindings(
                     code,
                     modifiers,
                     &self.config.shortcuts.nav_left,

@@ -15,7 +15,7 @@ fn main() {
     let modules = discover_modules(&extensions_dir);
     let generated = build_generated_extensions_source(&modules);
 
-    fs::write(generated_path, generated).expect("generated extensions file should be written");
+    fs::write(generated_path, generated).expect("generated plugins file should be written");
 }
 
 fn manifest_dir() -> PathBuf {
@@ -23,7 +23,7 @@ fn manifest_dir() -> PathBuf {
 }
 
 fn extensions_dir() -> PathBuf {
-    manifest_dir().join("extensions")
+    manifest_dir().join("plugins")
 }
 
 fn generated_path() -> PathBuf {
@@ -46,7 +46,7 @@ fn discover_modules(extensions_dir: &Path) -> Vec<ModuleEntry> {
 
 fn read_sorted_entries(dir: &Path) -> Vec<PathBuf> {
     let mut entries = fs::read_dir(dir)
-        .expect("extensions dir should be readable")
+        .expect("plugins dir should be readable")
         .filter_map(|entry| entry.ok())
         .map(|entry| entry.path())
         .collect::<Vec<PathBuf>>();
@@ -75,7 +75,7 @@ fn discover_module(path: &Path) -> Option<ModuleEntry> {
 }
 
 fn is_rust_source(path: &Path) -> bool {
-    path.extension().is_some_and(|ext| ext == "rs")
+    path.plugin().is_some_and(|ext| ext == "rs")
 }
 
 fn module_name_from_file(path: &Path) -> String {
@@ -115,7 +115,7 @@ fn escaped_module_path(path: &Path) -> String {
 
 fn append_registration_function(generated: &mut String, modules: &[ModuleEntry]) {
     generated.push_str(
-        "\npub(crate) fn register_generated_extensions(\n    host: &mut SidebarHost,\n    cwd: &Path,\n    persisted: &crate::state::PersistedState,\n    config: &crate::config::Config,\n) {\n    let mut extensions = vec![\n",
+        "\npub(crate) fn register_generated_extensions(\n    host: &mut SidebarHost,\n    cwd: &Path,\n    persisted: &crate::state::PersistedState,\n    config: &crate::config::Config,\n) {\n    let mut plugins = vec![\n",
     );
 
     for (module_name, _) in modules {
@@ -125,7 +125,7 @@ fn append_registration_function(generated: &mut String, modules: &[ModuleEntry])
     }
 
     generated.push_str(
-        "    ];\n    extensions.sort_by_key(|(order, _)| *order);\n    for (_, extension) in extensions {\n        host.register(extension);\n    }\n}\n",
+        "    ];\n    plugins.sort_by_key(|(order, _)| *order);\n    for (_, plugin) in plugins {\n        host.register(plugin);\n    }\n}\n",
     );
 }
 

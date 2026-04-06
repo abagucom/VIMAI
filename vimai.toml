@@ -91,7 +91,7 @@ unstage_all = ["git reset HEAD"]
 [file_search.commands]
 list = ["find . -maxdepth 6 -not -path '*/.*' -ipath \"*$QUERY*\""]
 
-[extensions]
+[plugins]
 
 [neovim]
 enabled = true

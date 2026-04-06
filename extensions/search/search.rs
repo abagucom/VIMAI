@@ -1,4 +1,4 @@
-// VIMAI Search Extension - Pipeline Based
+// VIMAI Search Plugin - Pipeline Based
 use std::{
 	any::Any,
 	cmp,
@@ -155,7 +155,7 @@ pub(crate) fn create_extension(
 			.get(SEARCH_SIDEBAR_EXTENSION_ID),
 		search_config,
 	);
-	crate::extensions::extension_log(SEARCH_SIDEBAR_EXTENSION_ID, "initialized");
+	crate::plugins::extension_log(SEARCH_SIDEBAR_EXTENSION_ID, "initialized");
 	Box::new(s)
 }
 
@@ -200,7 +200,7 @@ impl SearchSidebar {
 		let case_sensitive = self.state.case_sensitive;
 		let whole_word = self.state.whole_word;
 
-		if crate::extensions::extension_jobs_run_inline() {
+		if crate::plugins::extension_jobs_run_inline() {
 			self.handle_background_event(run_search_replace_job(
 				request_id,
 				cwd,
@@ -307,7 +307,7 @@ impl SearchSidebar {
 		let case_sensitive = self.state.case_sensitive;
 		let whole_word = self.state.whole_word;
 
-		if crate::extensions::extension_jobs_run_inline() {
+		if crate::plugins::extension_jobs_run_inline() {
 			self.handle_background_event(run_search_refresh_job(
 				request_id,
 				cwd,

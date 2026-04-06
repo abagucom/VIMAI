@@ -75,7 +75,7 @@
         let repo_root = Path::new("/tmp/repo");
         let parsed = parse_git_status(
             repo_root,
-            "## main...origin/main [ahead 2, behind 1]\nM  src/app.rs\n M README.md\n?? extensions/git.rs\n",
+            "## main...origin/main [ahead 2, behind 1]\nM  src/app.rs\n M README.md\n?? plugins/git.rs\n",
             "main\nfeature\n",
         );
         assert_eq!(parsed.branch, "main");
@@ -88,7 +88,7 @@
         assert_eq!(parsed.staged.len(), 1);
         assert_eq!(parsed.unstaged.len(), 2);
         assert_eq!(parsed.staged[0].relative_path, "src/app.rs");
-        assert_eq!(parsed.unstaged[1].relative_path, "extensions/git.rs");
+        assert_eq!(parsed.unstaged[1].relative_path, "plugins/git.rs");
     }
 
     #[test]

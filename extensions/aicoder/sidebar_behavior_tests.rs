@@ -19,11 +19,11 @@
 
     #[test]
     fn test_estimate_tokens() {
-        assert_eq!(crate::extensions::history_memory::estimate_tokens(""), 0);
-        assert_eq!(crate::extensions::history_memory::estimate_tokens("abcd"), 1);
-        assert_eq!(crate::extensions::history_memory::estimate_tokens("abcde"), 2);
+        assert_eq!(crate::plugins::history_memory::estimate_tokens(""), 0);
+        assert_eq!(crate::plugins::history_memory::estimate_tokens("abcd"), 1);
+        assert_eq!(crate::plugins::history_memory::estimate_tokens("abcde"), 2);
         assert_eq!(
-            crate::extensions::history_memory::estimate_tokens(&"a".repeat(400)),
+            crate::plugins::history_memory::estimate_tokens(&"a".repeat(400)),
             100
         );
     }

@@ -230,7 +230,7 @@ impl ExplorerSidebar {
         let config = self.config.clone();
         let tx = self.refresh_tx.clone();
 
-        if crate::extensions::extension_jobs_run_inline() {
+        if crate::plugins::extension_jobs_run_inline() {
             self.handle_refresh_event(run_explorer_refresh_job(
                 request_id,
                 roots,

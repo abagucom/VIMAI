@@ -2,7 +2,7 @@ impl ExtensionManager {
     pub fn new() -> Self {
         let (tx, rx) = mpsc::channel();
         Self {
-            extensions: HashMap::new(),
+            plugins: HashMap::new(),
             rx,
             tx,
         }
@@ -81,7 +81,7 @@ impl ExtensionManager {
             });
         }
 
-        self.extensions
+        self.plugins
             .insert(name.to_string(), ExtensionProcess { child });
 
         Ok(())
@@ -90,7 +90,7 @@ impl ExtensionManager {
     pub fn broadcast_notification(&mut self, notification: &crate::rpc::RpcNotification) {
         if let Ok(json) = serde_json::to_string(notification) {
             let msg = format!("{}\n", json);
-            for ext in self.extensions.values_mut() {
+            for ext in self.plugins.values_mut() {
                 if let Some(stdin) = ext.child.stdin.as_mut() {
                     let _ = stdin.write_all(msg.as_bytes());
                     let _ = stdin.flush();

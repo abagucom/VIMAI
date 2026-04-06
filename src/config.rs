@@ -17,7 +17,7 @@ pub struct Config {
     pub workspace: WorkspaceConfig,
     #[serde(default)]
     pub neovim: crate::neovim::NeovimConfig,
-    pub extensions: std::collections::HashMap<String, String>,
+    pub plugins: std::collections::HashMap<String, String>,
     #[serde(flatten)]
     pub extension_configs: std::collections::HashMap<String, serde_json::Value>,
 }
@@ -387,7 +387,7 @@ impl Default for Config {
             git: GitConfig::default(),
             workspace: WorkspaceConfig::default(),
             neovim: crate::neovim::NeovimConfig::default(),
-            extensions: std::collections::HashMap::new(),
+            plugins: std::collections::HashMap::new(),
             extension_configs: std::collections::HashMap::new(),
         }
     }
@@ -603,7 +603,7 @@ default_path = "/"
 [workspace]
 base_path = "/"
 
-[extensions]
+[plugins]
 "#;
 
         fs::write(&path, toml).expect("config fixture should be written");
@@ -711,7 +711,7 @@ default_path = "/"
 [workspace]
 base_path = "/"
 
-[extensions]
+[plugins]
 "#;
 
         fs::write(&path, toml).expect("legacy config fixture should be written");
@@ -792,7 +792,7 @@ default_show_mode = "raw"
 [git]
 default_path = "/"
 
-[extensions]
+[plugins]
 "#;
 
         fs::write(&path, toml).expect("missing workspace fixture should be written");

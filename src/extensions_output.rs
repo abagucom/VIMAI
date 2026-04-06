@@ -53,7 +53,7 @@ impl OutputSidebar {
     pub fn list_lines(&self) -> Vec<String> {
         let mut lines = Vec::new();
         lines.push("Output".to_string());
-        lines.push("Select extension:".to_string());
+        lines.push("Select plugin:".to_string());
         for (i, id) in self.view_ids.iter().enumerate() {
             let marker = if i == self.selected { ">" } else { " " };
             lines.push(format!("{} {}", marker, id));
@@ -82,7 +82,7 @@ impl OutputSidebar {
         {
             if let Ok(txt) = String::from_utf8(psout.stdout) {
                 for line in txt.lines() {
-                    if line.contains(&format!("--extension-worker {}", id)) {
+                    if line.contains(&format!("--plugin-worker {}", id)) {
                         let parts: Vec<&str> = line.split_whitespace().collect();
                         if let Ok(pid) = parts[0].parse::<u32>() {
                             if let Ok(info) = std::process::Command::new("ps")
@@ -105,7 +105,7 @@ impl OutputSidebar {
     }
 
     fn runtime_lines_for(&self, id: &str) -> Vec<String> {
-        if let Some(stats) = crate::extensions::sidebar_worker_stats(id) {
+        if let Some(stats) = crate::plugins::sidebar_worker_stats(id) {
             let average_request_time_ms = if stats.requests_handled == 0 {
                 0
             } else {
@@ -150,7 +150,7 @@ impl SidebarExtension for OutputSidebar {
     fn render_lines(&self, _inner_width: u16) -> Vec<Line<'static>> {
         let mut lines = Vec::new();
         lines.push(Line::from("Output"));
-        lines.push(Line::from("Select extension:"));
+        lines.push(Line::from("Select plugin:"));
         for (i, id) in self.view_ids.iter().enumerate() {
             let marker = if i == self.selected { ">" } else { " " };
             lines.push(Line::from(format!("{} {}", marker, id)));

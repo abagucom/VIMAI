@@ -189,7 +189,7 @@ macro_rules! aicoder_mouse_controls {
 macro_rules! aicoder_sidebar_state {
     () => {
     fn on_activated(&mut self) -> Vec<SidebarCommand> {
-        aicoder_log("[on_activated] extension became active");
+        aicoder_log("[on_activated] plugin became active");
         vec![SidebarCommand::ClearError, SidebarCommand::SetStatus(CODER_READY_STATUS.to_string())]
     }
 

@@ -801,7 +801,7 @@ fn build_explorer_lines(
     lines
 }
 fn explorer_ai_commit_log_prefix(kind: ExplorerAiCommitLogKind) -> &'static str {
-    crate::extensions::git::git_ai_commit_log_prefix(kind)
+    crate::plugins::git::git_ai_commit_log_prefix(kind)
 }
 fn append_explorer_git_status_spans(
     spans: &mut Vec<Span<'static>>,
@@ -963,7 +963,7 @@ fn undo_last_commit_for_explorer_repositories(
     let log = |kind: ExplorerAiCommitLogKind, message: &str| {
         log_explorer_ai_commit(tx, kind, message.to_string());
     };
-    let result = crate::extensions::git::undo_last_commit_for_repositories(
+    let result = crate::plugins::git::undo_last_commit_for_repositories(
         repo_roots,
         mode,
         Some(&log),
@@ -978,7 +978,7 @@ fn revert_explorer_repositories_to_last_commit(
     let log = |kind: ExplorerAiCommitLogKind, message: &str| {
         log_explorer_ai_commit(tx, kind, message.to_string());
     };
-    let result = crate::extensions::git::revert_repositories_to_last_commit(
+    let result = crate::plugins::git::revert_repositories_to_last_commit(
         repo_roots,
         Some(&log),
         EXPLORER_GIT_AUTOMATION_MESSAGES,
@@ -992,7 +992,7 @@ fn fetch_and_merge_main_or_master_for_explorer_repositories(
     let log = |kind: ExplorerAiCommitLogKind, message: &str| {
         log_explorer_ai_commit(tx, kind, message.to_string());
     };
-    let result = crate::extensions::git::fetch_and_merge_main_or_master_for_repositories(
+    let result = crate::plugins::git::fetch_and_merge_main_or_master_for_repositories(
         repo_roots,
         Some(&log),
         EXPLORER_GIT_AUTOMATION_MESSAGES,
@@ -1007,7 +1007,7 @@ fn commit_all_explorer_repositories(
     let log = |kind: ExplorerAiCommitLogKind, message: &str| {
         log_explorer_ai_commit(tx, kind, message.to_string());
     };
-    let result = crate::extensions::git::commit_all_repositories(
+    let result = crate::plugins::git::commit_all_repositories(
         repo_roots,
         ai_commit,
         Some(&log),
@@ -1028,7 +1028,7 @@ fn log_explorer_ai_commit(
         }));
     }
 }
-fn format_explorer_commit_all_status(result: &crate::extensions::git::GitCommitAllResult) -> String {
+fn format_explorer_commit_all_status(result: &crate::plugins::git::GitCommitAllResult) -> String {
     if result.commit_messages.is_empty() {
         EXPLORER_NO_CHANGES_STATUS.to_string()
     } else if result.commit_messages.len() == 1 {
@@ -1039,7 +1039,7 @@ fn format_explorer_commit_all_status(result: &crate::extensions::git::GitCommitA
 }
 
 fn format_explorer_undo_last_commit_status(
-    result: &crate::extensions::git::GitRepositoryListResult,
+    result: &crate::plugins::git::GitRepositoryListResult,
     mode: ExplorerUndoLastCommitMode,
 ) -> String {
     if result.repositories.len() == 1 {
@@ -1072,7 +1072,7 @@ fn format_explorer_undo_last_commit_status(
 }
 
 fn format_explorer_revert_to_last_commit_status(
-    result: &crate::extensions::git::GitRepositoryListResult,
+    result: &crate::plugins::git::GitRepositoryListResult,
 ) -> String {
     if result.repositories.len() == 1 {
         return format!(
@@ -1087,7 +1087,7 @@ fn format_explorer_revert_to_last_commit_status(
 }
 
 fn format_explorer_fetch_and_merge_status(
-    result: &crate::extensions::git::GitFetchMergeResult,
+    result: &crate::plugins::git::GitFetchMergeResult,
 ) -> String {
     if result.merged_targets.len() == 1 {
         return format!("explorer: merged {} into current branch", result.merged_targets[0]);
@@ -1383,7 +1383,7 @@ fn create_explorer_entry(cwd: &Path, mode: ExplorerCreateMode, name: &str, _conf
         ExplorerCreateMode::File => std::fs::File::create(path).map(|_| ()),
     }
 }
-use crate::extensions::{is_plain_text_input, matches_key_combo, matches_shortcut_bindings};
+use crate::plugins::{is_plain_text_input, matches_key_combo, matches_shortcut_bindings};
 fn is_valid_new_entry_name(name: &str) -> bool {
     let trimmed = name.trim();
     !trimmed.is_empty() && !trimmed.contains('/') && trimmed.chars().all(is_valid_new_entry_char)

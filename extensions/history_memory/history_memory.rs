@@ -117,9 +117,9 @@ impl SidebarExtension for HistoryMemoryExtension {
         config: &crate::config::Config,
     ) -> Vec<SidebarCommand> {
         let shortcuts = &config.shortcuts;
-        if crate::extensions::matches_shortcut_bindings(code, modifiers, &shortcuts.nav_up) {
+        if crate::plugins::matches_shortcut_bindings(code, modifiers, &shortcuts.nav_up) {
             self.scroll = self.scroll.saturating_sub(1);
-        } else if crate::extensions::matches_shortcut_bindings(code, modifiers, &shortcuts.nav_down) {
+        } else if crate::plugins::matches_shortcut_bindings(code, modifiers, &shortcuts.nav_down) {
             self.scroll = self.scroll.saturating_add(1);
         }
         vec![]

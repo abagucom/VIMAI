@@ -28,12 +28,12 @@ impl SidebarHost {
         host
     }
 
-    fn register(&mut self, extension: Box<dyn SidebarExtension>) {
-        let id = extension.id().to_string();
+    fn register(&mut self, plugin: Box<dyn SidebarExtension>) {
+        let id = plugin.id().to_string();
         if !self.view_order.iter().any(|value| value == &id) {
             self.view_order.push(id.clone());
         }
-        self.views.insert(id, SidebarViewHandle::new(extension));
+        self.views.insert(id, SidebarViewHandle::new(plugin));
     }
 
     pub fn notify_open_files_changed(&mut self, files: Vec<PathBuf>) {
@@ -288,7 +288,7 @@ impl SidebarHost {
         self.view_order.clone()
     }
 
-    pub fn extension<T: 'static>(&self, id: &str) -> Option<&T> {
+    pub fn plugin<T: 'static>(&self, id: &str) -> Option<&T> {
         let _ = id;
         None
     }

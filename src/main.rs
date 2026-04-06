@@ -1,6 +1,6 @@
 mod app;
 pub mod config;
-pub mod extensions;
+pub mod plugins;
 mod input;
 mod layout;
 pub mod neovim;
@@ -15,7 +15,7 @@ use app::App;
 
 fn extension_worker_id(args: &[String]) -> Option<&str> {
     match args {
-        [_, flag, worker_id, ..] if flag == "--extension-worker" => Some(worker_id.as_str()),
+        [_, flag, worker_id, ..] if flag == "--plugin-worker" => Some(worker_id.as_str()),
         _ => None,
     }
 }
@@ -54,7 +54,7 @@ mod tests {
     fn extension_worker_id_detects_worker_mode() {
         let args = vec![
             "vimai".to_string(),
-            "--extension-worker".to_string(),
+            "--plugin-worker".to_string(),
             "git".to_string(),
         ];
         assert_eq!(extension_worker_id(&args), Some("git"));

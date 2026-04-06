@@ -96,10 +96,10 @@ macro_rules! app_bootstrap_and_events {
         state.next_pane_id = next_id;
         crate::layout::activate_tab(&mut layout, state.focused);
 
-        let extension_manager = crate::extensions::ExtensionManager::new();
-        let sidebar = crate::extensions::SidebarHost::new(cwd, &persisted, &config);
+        let extension_manager = crate::plugins::ExtensionManager::new();
+        let sidebar = crate::plugins::SidebarHost::new(cwd, &persisted, &config);
 
-        let output_sidebar = crate::extensions::OutputSidebar::new_with_view_order(
+        let output_sidebar = crate::plugins::OutputSidebar::new_with_view_order(
             &sidebar.view_ids(),
             Some(&config.commands.output_default),
         );
@@ -108,7 +108,7 @@ macro_rules! app_bootstrap_and_events {
             if let Some(config_val) = config.extension_configs.get("file_search") {
                 serde_json::from_value(config_val.clone()).unwrap_or_default()
             } else {
-                crate::extensions::file_search::FileSearchConfig::default()
+                crate::plugins::file_search::FileSearchConfig::default()
             };
 
         let mut app = Self {
@@ -132,7 +132,7 @@ macro_rules! app_bootstrap_and_events {
             drag_split_index: None,
             pending_shortcut: Vec::new(),
             last_output_selected: None,
-            file_search_popup: crate::extensions::file_search::FileSearchPopup::new_with_config(
+            file_search_popup: crate::plugins::file_search::FileSearchPopup::new_with_config(
                 cwd.to_path_buf(),
                 file_search_config,
             ),
@@ -155,10 +155,10 @@ macro_rules! app_bootstrap_and_events {
     }
 
     pub fn run(&mut self) -> Result<()> {
-        let extensions = self.config.extensions.clone();
-        for (name, cmd) in extensions {
+        let plugins = self.config.plugins.clone();
+        for (name, cmd) in plugins {
             if let Err(e) = self.extension_manager.start_extension(&name, &cmd) {
-                self.status_message = format!("Extension failed: {}", e);
+                self.status_message = format!("Plugin failed: {}", e);
             }
         }
 
@@ -182,7 +182,7 @@ macro_rules! app_bootstrap_and_events {
                 }
                 let nav_after_output = self.sidebar.nav_selected_view_id().to_string();
                 let out_sel = self.output_sidebar.get_selected_id().unwrap_or_default();
-                crate::extensions::extension_log(
+                crate::plugins::extension_log(
                     "trace",
                     &format!(
                         "after_output_nav: nav={} output={}",
@@ -196,7 +196,7 @@ macro_rules! app_bootstrap_and_events {
                 }
                 let nav_after_nav = self.sidebar.nav_selected_view_id().to_string();
                 let out_sel_after_nav = self.output_sidebar.get_selected_id().unwrap_or_default();
-                crate::extensions::extension_log(
+                crate::plugins::extension_log(
                     "trace",
                     &format!(
                         "after_nav_nav: nav={} output={}",
@@ -204,7 +204,7 @@ macro_rules! app_bootstrap_and_events {
                     ),
                 );
 
-                crate::extensions::extension_log("trace", "demo_complete");
+                crate::plugins::extension_log("trace", "demo_complete");
                 should_quit = true;
             }
             let size = terminal.size()?;
@@ -350,14 +350,14 @@ macro_rules! app_bootstrap_and_events {
                     {
                         return should_quit;
                     }
-                    if crate::extensions::matches_shortcut_bindings(key.code, key.modifiers, &self.config.shortcuts.nav_down) {
+                    if crate::plugins::matches_shortcut_bindings(key.code, key.modifiers, &self.config.shortcuts.nav_down) {
                         let max = self.get_shortcuts_help_lines().len().saturating_sub(1);
                         self.shortcuts_help_selected = self.shortcuts_help_selected.saturating_add(1).min(max);
                         return false;
-                    } else if crate::extensions::matches_shortcut_bindings(key.code, key.modifiers, &self.config.shortcuts.nav_up) {
+                    } else if crate::plugins::matches_shortcut_bindings(key.code, key.modifiers, &self.config.shortcuts.nav_up) {
                         self.shortcuts_help_selected = self.shortcuts_help_selected.saturating_sub(1);
                         return false;
-                    } else if crate::extensions::matches_shortcut_bindings(key.code, key.modifiers, &self.config.shortcuts.nav_open) {
+                    } else if crate::plugins::matches_shortcut_bindings(key.code, key.modifiers, &self.config.shortcuts.nav_open) {
                         if let Some(should_quit) = self.execute_shortcuts_help_action(self.shortcuts_help_selected) {
                             return should_quit;
                         }

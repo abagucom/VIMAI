@@ -96,7 +96,7 @@ pub const EXPLORER_OLLAMA_PROMPT_KEY: &str = "prompt";
 pub const EXPLORER_OLLAMA_STREAM_KEY: &str = "stream";
 pub const EXPLORER_OLLAMA_CHAT_SEGMENT: &str = "chat";
 pub const EXPLORER_OLLAMA_GENERATE_SEGMENT: &str = "generate";
-pub const EXPLORER_AI_COMMIT_TIMEOUT_SECS: u64 = crate::extensions::git::GIT_AI_COMMIT_TIMEOUT_SECS;
+pub const EXPLORER_AI_COMMIT_TIMEOUT_SECS: u64 = crate::plugins::git::GIT_AI_COMMIT_TIMEOUT_SECS;
 pub const EXPLORER_AI_COMMIT_PROMPT: &str = "Write a single concise git commit subject in imperative mood, maximum 72 characters, summarizing the staged diff below. Reply with only the commit subject. Do not use quotes, bullets, code fences, or extra commentary.";
 pub const EXPLORER_AI_COMMIT_PREFIX: &str = "commit message:";
 pub const EXPLORER_NO_GIT_REPOSITORY_ERROR: &str = "explorer: no git repository detected for current trees";
@@ -119,8 +119,8 @@ pub const EXPLORER_GIT_BRANCH_SHOW_CURRENT_ARGS: [&str; 2] = ["branch", "--show-
 pub const EXPLORER_GIT_COMMIT_COUNT_ARGS: [&str; 3] = ["rev-list", "--count", "HEAD"];
 pub const EXPLORER_GIT_MAIN_BRANCH: &str = "main";
 pub const EXPLORER_GIT_MASTER_BRANCH: &str = "master";
-const EXPLORER_GIT_AUTOMATION_MESSAGES: crate::extensions::git::GitAutomationMessages<'static> =
-    crate::extensions::git::GitAutomationMessages {
+const EXPLORER_GIT_AUTOMATION_MESSAGES: crate::plugins::git::GitAutomationMessages<'static> =
+    crate::plugins::git::GitAutomationMessages {
         ai_commit_config_error: EXPLORER_AI_COMMIT_CONFIG_ERROR,
         ai_commit_empty_message_error: EXPLORER_AI_COMMIT_EMPTY_MESSAGE_ERROR,
         no_commits_error: EXPLORER_GIT_NO_COMMITS_ERROR,
@@ -172,7 +172,7 @@ struct ExplorerConfirmationState {
     action: ExplorerConfirmationAction,
     root_index: usize,
 }
-type ExplorerUndoLastCommitMode = crate::extensions::git::GitUndoLastCommitMode;
+type ExplorerUndoLastCommitMode = crate::plugins::git::GitUndoLastCommitMode;
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
 pub struct ExplorerConfig {
@@ -211,7 +211,7 @@ pub struct ExplorerShortcutsConfig {
     pub tree_create_dir: ShortcutBindings,
     pub tree_create_file: ShortcutBindings,
 }
-pub type ExplorerAiCommitConfig = crate::extensions::git::GitAiCommitConfig;
+pub type ExplorerAiCommitConfig = crate::plugins::git::GitAiCommitConfig;
 
 impl Default for ExplorerCommandsConfig {
     fn default() -> Self {
@@ -281,7 +281,7 @@ struct ExplorerGitStatus {
     modified: bool,
     untracked: bool,
 }
-type ExplorerAiCommitLogKind = crate::extensions::git::GitAiCommitLogKind;
+type ExplorerAiCommitLogKind = crate::plugins::git::GitAiCommitLogKind;
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct ExplorerAiCommitLogEntry {
     kind: ExplorerAiCommitLogKind,
@@ -329,7 +329,7 @@ struct ExplorerSidebar {
     new_prefix_pending: bool,
 }
 fn explorer_log(message: &str) {
-    crate::extensions::extension_log(EXPLORER_SIDEBAR_EXTENSION_ID, message);
+    crate::plugins::extension_log(EXPLORER_SIDEBAR_EXTENSION_ID, message);
 }
 pub(crate) fn create_extension(
     cwd: &Path,
@@ -346,7 +346,7 @@ pub(crate) fn create_extension(
             .get(EXPLORER_SIDEBAR_EXTENSION_ID),
         explorer_config,
     );
-    crate::extensions::extension_log(EXPLORER_SIDEBAR_EXTENSION_ID, "initialized");
+    crate::plugins::extension_log(EXPLORER_SIDEBAR_EXTENSION_ID, "initialized");
     Box::new(s)
 }
 

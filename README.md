@@ -120,7 +120,7 @@ preset = "typescript"
 endpoint = "http://127.0.0.1:11434/api/generate"
 model = "qwen3.5:9b"
 
-[extensions]
+[plugins]
 
 ```
 
@@ -144,11 +144,11 @@ Each shortcut entry accepts one or more bindings, so you can assign both Vim-sty
 
 Set `state.load_state_file = false` to start with a fresh layout on every launch and skip reading or writing `.vimai-state.json`.
 
-All extensions must be created under the `extensions/` directory only, including out-of-process extensions written in Python or other languages.
+All plugins must be created under the `plugins/` directory only, including out-of-process plugins written in Python or other languages.
 
-## Extensions
+## Plugins
 
-Rust sidebar extensions are auto-discovered from the `extensions/` directory at build time. To add a new built-in extension, add a new `.rs` file there and expose a `create_extension(cwd, persisted)` factory that returns `Box<dyn SidebarExtension>`, plus a `SIDEBAR_NAV_ORDER` constant to control where it appears in the nav list.
+Rust sidebar plugins are auto-discovered from the `plugins/` directory at build time. To add a new built-in plugin, add a new `.rs` file there and expose a `create_extension(cwd, persisted)` factory that returns `Box<dyn SidebarExtension>`, plus a `SIDEBAR_NAV_ORDER` constant to control where it appears in the nav list.
 
 The built-in `aicoder` sidebar acts like a local copilot front-end for the ollama endpoint. It also supports command-style tool actions inside the sidebar:
 
@@ -156,7 +156,7 @@ The built-in `aicoder` sidebar acts like a local copilot front-end for the ollam
 - `/modify path :: find :: replace` performs one exact replacement in a file. Use escaped `\n` for multi-line text.
 - `/clear` clears the aicoder transcript.
 
-Out-of-process extensions should also live in the same `extensions/` directory and can be started from the `[extensions]` table in `vimai.toml`.
+Out-of-process plugins should also live in the same `plugins/` directory and can be started from the `[plugins]` table in `vimai.toml`.
 
 ## Run (release)
 
@@ -194,7 +194,7 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 - Terminal UI with a bottom status bar and fully dynamic visible panes
 - Default startup layout: left 1/3, right side split top 2/3 + bottom 1/3
 - Default output area: single logical window `W5` containing two visible tabs side-by-side: `T1` (primary Output, left, 1/3 width) and `T2` (buffered log, right, 2/3 width)
-- Sidebar extensions: explorer, search, git, and aicoder
+- Sidebar plugins: explorer, search, git, and aicoder
 - If persisted layout is missing explorer window `W1`, startup self-heals to the default layout so the explorer pane is visible.
 - The editor pane uses `commands.pane2_right_top`, which defaults to `${managed_neovim_command}` and resolves to `NVIM_APPNAME=<app_name> nvim -p`.
 - The managed Neovim profile is regenerated at startup from the checked-in Lua runtime and current `vimai.toml` language/tool settings.

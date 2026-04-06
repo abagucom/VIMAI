@@ -133,9 +133,9 @@ struct SidebarViewHandle {
 }
 
 impl SidebarViewHandle {
-    fn new(extension: Box<dyn SidebarExtension>) -> Self {
-        let id = extension.id().to_string();
-        let label = extension.label().to_string();
+    fn new(plugin: Box<dyn SidebarExtension>) -> Self {
+        let id = plugin.id().to_string();
+        let label = plugin.label().to_string();
         let thread_name = format!("sidebar-{id}");
         let stats = std::sync::Arc::new(std::sync::RwLock::new(SidebarWorkerStatsSnapshot {
             label: label.clone(),
@@ -152,7 +152,7 @@ impl SidebarViewHandle {
         let worker_stats = stats.clone();
         let worker = thread::Builder::new()
             .name(thread_name)
-            .spawn(move || run_sidebar_worker(worker_id, extension, rx, worker_stats))
+            .spawn(move || run_sidebar_worker(worker_id, plugin, rx, worker_stats))
             .expect("sidebar worker thread should start");
         Self {
             id,
@@ -314,7 +314,7 @@ fn decrement_worker_queue_depth(
 
 fn run_sidebar_worker(
     id: String,
-    mut extension: Box<dyn SidebarExtension>,
+    mut plugin: Box<dyn SidebarExtension>,
     rx: Receiver<SidebarWorkerMessage>,
     stats: std::sync::Arc<std::sync::RwLock<SidebarWorkerStatsSnapshot>>,
 ) {
@@ -330,23 +330,23 @@ fn run_sidebar_worker(
 
         match message {
             SidebarWorkerMessage::CommandLabel { reply } => {
-                let _ = reply.send(extension.command_label());
+                let _ = reply.send(plugin.command_label());
             }
             SidebarWorkerMessage::RenderLines { inner_width, reply } => {
-                let _ = reply.send(extension.render_lines(inner_width));
+                let _ = reply.send(plugin.render_lines(inner_width));
             }
             SidebarWorkerMessage::Scroll { reply } => {
-                let _ = reply.send(extension.scroll());
+                let _ = reply.send(plugin.scroll());
             }
             SidebarWorkerMessage::UpdateViewport { inner, reply } => {
-                extension.update_viewport(inner);
+                plugin.update_viewport(inner);
                 let _ = reply.send(());
             }
             SidebarWorkerMessage::CursorPosition { inner, reply } => {
-                let _ = reply.send(extension.cursor_position(inner));
+                let _ = reply.send(plugin.cursor_position(inner));
             }
             SidebarWorkerMessage::HelpLines { config, reply } => {
-                let _ = reply.send(extension.help_lines(&config));
+                let _ = reply.send(plugin.help_lines(&config));
             }
             SidebarWorkerMessage::HandleKey {
                 code,
@@ -354,7 +354,7 @@ fn run_sidebar_worker(
                 config,
                 reply,
             } => {
-                let _ = reply.send(extension.handle_key(code, modifiers, &config));
+                let _ = reply.send(plugin.handle_key(code, modifiers, &config));
             }
             SidebarWorkerMessage::HandleClick {
                 inner,
@@ -362,28 +362,28 @@ fn run_sidebar_worker(
                 row,
                 reply,
             } => {
-                let _ = reply.send(extension.handle_click(inner, column, row));
+                let _ = reply.send(plugin.handle_click(inner, column, row));
             }
             SidebarWorkerMessage::OnActivated { reply } => {
-                let _ = reply.send(extension.on_activated());
+                let _ = reply.send(plugin.on_activated());
             }
             SidebarWorkerMessage::PersistState { reply } => {
-                let _ = reply.send(extension.persist_state());
+                let _ = reply.send(plugin.persist_state());
             }
             SidebarWorkerMessage::RestoreState { cwd, state, reply } => {
-                extension.restore_state(&cwd, state.as_ref());
+                plugin.restore_state(&cwd, state.as_ref());
                 let _ = reply.send(());
             }
             SidebarWorkerMessage::OnRootsChanged { roots, reply } => {
-                extension.on_roots_changed(roots);
+                plugin.on_roots_changed(roots);
                 let _ = reply.send(());
             }
             SidebarWorkerMessage::OnOpenFilesChanged { files, reply } => {
-                extension.on_open_files_changed(files);
+                plugin.on_open_files_changed(files);
                 let _ = reply.send(());
             }
             SidebarWorkerMessage::PollBackgroundCommands { reply } => {
-                let _ = reply.send(extension.poll_background_commands());
+                let _ = reply.send(plugin.poll_background_commands());
             }
             SidebarWorkerMessage::Shutdown => {}
         }

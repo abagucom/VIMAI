@@ -109,9 +109,9 @@ macro_rules! aicoder_sidebar_actions {
             if final_content.starts_with("SUMMARY_UPDATE:") {
                 if let Some(idx) = final_content.find("\nBODY:") {
                     let summary = final_content["SUMMARY_UPDATE:".len()..idx].to_string();
-                    crate::extensions::history_memory::update_summary(summary.clone());
+                    crate::plugins::history_memory::update_summary(summary.clone());
                     final_content = final_content[idx + "\nBODY:".len()..].to_string().trim().to_string();
-                    aicoder_log(&format!("[commit_streaming_response] updated summary memory via history_memory extension: {} chars", summary.len()));
+                    aicoder_log(&format!("[commit_streaming_response] updated summary memory via history_memory plugin: {} chars", summary.len()));
                 }
             }
             
@@ -122,7 +122,7 @@ macro_rules! aicoder_sidebar_actions {
                     self.push_transcript(CODER_TOOL_PREFIX, &format!("[Tokens: In={}, Out={}]", in_toks, out_toks));
                 }
                 if let Some(req) = self.last_request_payload.take() {
-                    crate::extensions::history_memory::update_history(req, formatted);
+                    crate::plugins::history_memory::update_history(req, formatted);
                 }
             }
         }

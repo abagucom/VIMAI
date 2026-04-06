@@ -33,7 +33,7 @@ static OUTPUT_TOKENS_TOTAL: AtomicUsize = AtomicUsize::new(0);
 fn aicoder_log(message: &str) {
     let in_tokens = INPUT_TOKENS_TOTAL.load(Ordering::Relaxed);
     let out_tokens = OUTPUT_TOKENS_TOTAL.load(Ordering::Relaxed);
-    crate::extensions::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[Token In: {}, Out: {}] {}", in_tokens, out_tokens, message));
+    crate::plugins::extension_log(CODER_SIDEBAR_EXTENSION_ID, &format!("[Token In: {}, Out: {}] {}", in_tokens, out_tokens, message));
 }
 const CODER_ENDPOINT_PATH: &str = "/ai";
 const CODER_HTTP_METHOD: &str = "POST";
