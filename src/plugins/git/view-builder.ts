@@ -2,7 +2,7 @@ import { GitItem, GitItemType } from './git.types.js';
 import * as constants from './git.constants.js';
 
 export class GitViewBuilder {
-    static buildItems(status: any, branches: any, currentBranch: string): GitItem[] {
+    static buildItems(status: any, branches: any, currentBranch: string, searchQuery: string = ''): GitItem[] {
         const items: GitItem[] = [];
 
         items.push({ type: GitItemType.Header, label: `Branch: ${currentBranch}` });
@@ -17,7 +17,7 @@ export class GitViewBuilder {
 
         // Staged
         items.push({ type: GitItemType.Header, label: constants.GIT_STAGED_HEADER });
-        if (status.staged.length > 0) {
+        if (status && status.staged.length > 0) {
             status.staged.forEach((f: string) => items.push({ type: GitItemType.File, label: f, staged: true }));
         } else {
             items.push({ type: GitItemType.Header, label: constants.GIT_EMPTY_STAGED });
@@ -25,28 +25,53 @@ export class GitViewBuilder {
 
         // Unstaged
         items.push({ type: GitItemType.Header, label: constants.GIT_UNSTAGED_HEADER });
-        const unstaged = [...status.modified, ...status.not_added];
-        if (unstaged.length > 0) {
-            unstaged.forEach((f: string) => items.push({ type: GitItemType.File, label: f, staged: false }));
-        } else {
-            items.push({ type: GitItemType.Header, label: constants.GIT_EMPTY_UNSTAGED });
+        if (status) {
+            const unstaged = [...status.modified, ...status.not_added];
+            if (unstaged.length > 0) {
+                unstaged.forEach((f: string) => items.push({ type: GitItemType.File, label: f, staged: false }));
+            } else {
+                items.push({ type: GitItemType.Header, label: constants.GIT_EMPTY_UNSTAGED });
+            }
         }
 
         // Branches
         items.push({ type: GitItemType.Header, label: constants.GIT_BRANCHES_HEADER });
+        const query = searchQuery.toLowerCase();
         branches.all.forEach((b: string) => {
             if (b !== currentBranch) {
-                items.push({ type: GitItemType.Branch, label: b });
+                if (!query || b.toLowerCase().includes(query)) {
+                    items.push({ type: GitItemType.Branch, label: b });
+                }
             }
         });
 
         return items;
     }
 
-    static renderLines(items: GitItem[], selectedIndex: number): string[] {
-        return items.map((item, i) => {
+    static renderLines(items: GitItem[], selectedIndex: number, diffPreview: string[] = []): string[] {
+        const lines = items.map((item, i) => {
             const marker = i === selectedIndex ? constants.GIT_SELECTED_MARKER : constants.GIT_UNSELECTED_MARKER;
-            return `${marker} ${item.label}`;
+            let label = item.label;
+            if (item.type === GitItemType.File) {
+                label = ` ${label}`; // indent files
+            }
+            return `${marker} ${label}`;
         });
+
+        if (diffPreview.length > 0) {
+            lines.push('');
+            lines.push(constants.GIT_DIFF_HEADER);
+            diffPreview.forEach(line => {
+                let coloredLine = line;
+                if (line.startsWith('+')) {
+                    coloredLine = `{green-fg}${line}{/green-fg}`;
+                } else if (line.startsWith('-')) {
+                    coloredLine = `{red-fg}${line}{/red-fg}`;
+                }
+                lines.push(`  ${coloredLine}`);
+            });
+        }
+
+        return lines;
     }
 }

@@ -11,3 +11,13 @@ export const AICODER_USER_COLOR = 'green';
 export const AICODER_ASSISTANT_COLOR = 'cyan';
 export const AICODER_SYSTEM_COLOR = 'gray';
 export const AICODER_HIGHLIGHT_COLOR = 'yellow';
+
+export const CODER_TOOL_SYSTEM_PROMPT = `
+You are a powerful AI assistant running in a terminal environment (VIMAI).
+You have access to tools to help the user.
+If a tool call is needed, output: TOOL_CALL: name({"arg1": "val1"})
+Wait for the result from the system before continuing your response.
+Available tools:
+- run_linux: Run a shell command in the workspace.
+- fetch_webpage: Fetch the content of a web page.
+`;

@@ -14,10 +14,13 @@ export class GitPlugin implements SidebarPlugin {
     private service: GitService;
     private items: GitItem[] = [];
     private selected: number = 0;
-    private branches: any = { all: [] };
+    private bStatus: any = null; // using bStatus to avoid conflicting with existing property if any
     private currentBranch: string = '';
     private commitMode: boolean = false;
     private commitMessage: string = '';
+    private diffPreview: string[] = [];
+    private branchSearchQuery: string = '';
+    private branchSearchMode: boolean = false;
 
     constructor(cwd: string) {
         this.service = new GitService(cwd);
@@ -28,24 +31,45 @@ export class GitPlugin implements SidebarPlugin {
 
     async refresh() {
         try {
-            this.status = await this.service.getStatus();
-            this.branches = await this.service.getBranches();
-            this.currentBranch = this.branches.current;
+            const branches = await this.service.getBranches();
+            this.bStatus = await this.service.getStatus();
+            this.currentBranch = branches.current;
             this.rebuildItems();
         } catch (e) {
-            this.status = null;
-            this.items = [{ type: 0, label: constants.GIT_NO_REPOSITORY_LINE }]; // GitItemType.Header = 0
+            this.bStatus = null;
+            this.items = [{ type: 0, label: constants.GIT_NO_REPOSITORY_LINE }]; 
+        }
+    }
+
+    private async updateDiffPreview() {
+        const item = this.items[this.selected];
+        if (item && item.type === GitItemType.File) {
+            try {
+                const diff = await this.service.getDiff(item.label);
+                this.diffPreview = diff.split('\n').slice(0, 30); // Show first 30 lines
+            } catch {
+                this.diffPreview = [];
+            }
+        } else {
+            this.diffPreview = [];
         }
     }
 
     private rebuildItems() {
-        this.items = GitViewBuilder.buildItems(this.status, this.branches, this.currentBranch);
+        const branches = { all: [] }; // Fallback
+        this.service.getBranches().then(b => {
+            this.items = GitViewBuilder.buildItems(this.bStatus, b, this.currentBranch, this.branchSearchQuery);
+        });
+        // Initial build with current state
+        this.items = GitViewBuilder.buildItems(this.bStatus, { all: [] }, this.currentBranch, this.branchSearchQuery);
     }
 
     renderLines(innerWidth: number): string[] {
-        let lines = GitViewBuilder.renderLines(this.items, this.selected);
+        let lines = GitViewBuilder.renderLines(this.items, this.selected, this.diffPreview);
         if (this.commitMode) {
-            lines.unshift(`commit message> ${this.commitMessage}_`);
+            lines.unshift(`{blue-fg}commit message>{/blue-fg} ${this.commitMessage}_`);
+        } else if (this.branchSearchMode) {
+            lines.unshift(`{blue-fg}branch search>{/blue-fg} ${this.branchSearchQuery}_`);
         }
         return lines;
     }
@@ -68,6 +92,22 @@ export class GitPlugin implements SidebarPlugin {
             return [];
         }
 
+        if (this.branchSearchMode) {
+            if (key.name === 'escape' || key.name === 'enter') {
+                this.branchSearchMode = false;
+                if (key.name === 'escape') this.branchSearchQuery = '';
+                this.rebuildItems();
+            } else if (key.name === 'backspace') {
+                this.branchSearchQuery = this.branchSearchQuery.slice(0, -1);
+                this.rebuildItems();
+            } else if (ch && ch.length === 1) {
+                this.branchSearchQuery += ch;
+                this.rebuildItems();
+            }
+            return [];
+        }
+
+        const prevSelected = this.selected;
         const result = GitKeyboardController.handle(
             ch, 
             key, 
@@ -89,7 +129,17 @@ export class GitPlugin implements SidebarPlugin {
             }
         );
 
+        if (ch === '/') {
+            this.branchSearchMode = true;
+            this.branchSearchQuery = '';
+            return [];
+        }
+
         this.selected = result.selected;
+        if (this.selected !== prevSelected) {
+            this.updateDiffPreview();
+        }
+
         const commands = await result.commands;
         if (commands.some(c => c.payload === 'open_commit_prompt')) {
             this.commitMode = true;
