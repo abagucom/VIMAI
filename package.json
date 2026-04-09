@@ -20,8 +20,9 @@
   "devDependencies": {
     "@types/blessed": "^0.1.25",
     "@types/fs-extra": "^11.0.4",
-    "@types/node": "^22.13.1",
+    "@types/node": "^22.19.17",
     "ts-node": "^10.9.2",
-    "typescript": "^5.7.3"
+    "typescript": "^5.7.3",
+    "vitest": "^4.1.4"
   }
 }
