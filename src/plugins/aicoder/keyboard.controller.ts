@@ -15,22 +15,29 @@ export class KeyboardController {
         let { draft, cursorCol } = state;
         const commands: SidebarCommand[] = [];
 
-        if (key.name === 'enter') {
+        const keyName = key?.name || '';
+        const keyFull = key?.full || '';
+
+        if (keyName === 'enter') {
             actions.sendMessage();
-        } else if (key.full === 'C-l') {
+        } else if (keyFull === 'C-l') {
             actions.clearMessages();
-        } else if (key.full === 'C-a') {
+        } else if (keyFull === 'C-a') {
             actions.addAttachment();
-        } else if (key.name === 'left') {
+        } else if (keyName === 'escape') {
+            draft = '';
+            cursorCol = 0;
+            commands.push({ type: SidebarCommandType.ClearError as any });
+        } else if (keyName === 'left') {
             cursorCol = Math.max(0, cursorCol - 1);
-        } else if (key.name === 'right') {
+        } else if (keyName === 'right') {
             cursorCol = Math.min(draft.length, cursorCol + 1);
-        } else if (key.name === 'backspace') {
+        } else if (keyName === 'backspace') {
             if (cursorCol > 0) {
                 draft = draft.slice(0, cursorCol - 1) + draft.slice(cursorCol);
                 cursorCol--;
             }
-        } else if (key.name === 'delete') {
+        } else if (keyName === 'delete') {
             if (cursorCol < draft.length) {
                 draft = draft.slice(0, cursorCol) + draft.slice(cursorCol + 1);
             }

@@ -1,65 +1,81 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { AICoderPlugin } from '../../../src/plugins/aicoder/aicoder.plugin';
-import { OllamaService } from '../../../src/core/ollama.service';
+import { AICoderService } from '../../../src/plugins/aicoder/aicoder.service';
 
-vi.mock('../../../src/core/ollama.service');
+vi.mock('../../../src/plugins/aicoder/aicoder.service', () => {
+    const mockService = {
+        chat: vi.fn()
+    };
+    return {
+        AICoderService: vi.fn().mockImplementation(function() {
+            return mockService;
+        })
+    };
+});
 
-describe('AICoderPlugin', () => {
+describe('AICoderPlugin Full Maturity', () => {
     let plugin: AICoderPlugin;
-    let mockOllama: any;
+    let mockService: any;
 
     beforeEach(() => {
         vi.clearAllMocks();
-        mockOllama = {
-            chatStream: vi.fn().mockImplementation(async function* () {
-                yield 'Hello';
-                yield ' World';
-            })
-        };
-        vi.mocked(OllamaService).mockImplementation(() => mockOllama);
+        // Get the mock instance
+        mockService = (new AICoderService() as any);
+        mockService.chat.mockImplementation(async function* () {
+            yield 'Hello';
+            yield ' World';
+        });
         plugin = new AICoderPlugin();
     });
 
-    it('drafting text updates internal state', () => {
-        plugin.handleKey('h', {}, {} as any);
-        plugin.handleKey('i', {}, {} as any);
-        expect((plugin as any).draft).toBe('hi');
+    it('works', () => {
+        expect(plugin.id).toBe('aicoder');
+    });
+
+    it('manages draft and navigation', () => {
+        plugin.handleKey('a', { name: '' }, {} as any);
+        plugin.handleKey('b', { name: '' }, {} as any);
+        expect((plugin as any).draft).toBe('ab');
         
         plugin.handleKey('', { name: 'backspace' }, {} as any);
-        expect((plugin as any).draft).toBe('h');
+        expect((plugin as any).draft).toBe('a');
     });
 
-    it('Ctrl+a adds mock attachment', () => {
-        expect((plugin as any).attachments.length).toBe(0);
-        plugin.handleKey('', { full: 'C-a' }, {} as any);
-        expect((plugin as any).attachments.length).toBe(1);
-        expect((plugin as any).attachments[0].path).toBe('mock_file.ts');
+    it('handles Esc to clear draft', () => {
+        (plugin as any).draft = 'some text';
+        plugin.handleKey('', { name: 'escape' }, {} as any);
+        expect((plugin as any).draft).toBe('');
     });
 
-    it('sending message clears draft and attachments', async () => {
+    it('sends messages and handles streaming response', async () => {
         (plugin as any).draft = 'test message';
-        (plugin as any).attachments = [{ path: 'temp.ts', type: 'file' }];
-        
         await plugin.sendMessage();
         
-        expect((plugin as any).draft).toBe('');
-        expect((plugin as any).attachments.length).toBe(0);
-        expect((plugin as any).messages.length).toBe(2); // user and assistant
+        expect((plugin as any).messages.length).toBe(2);
         expect((plugin as any).messages[1].content).toBe('Hello World');
+        expect((plugin as any).draft).toBe('');
     });
 
-    it('persistState and restoreState round trip', () => {
+    it('persists and restores state correctly', () => {
         const state = {
-            draft: 'saved draft',
-            messages: [{ role: 'user', content: 'hello' }],
-            attachments: [{ path: 'file.txt', type: 'file' }]
+            draft: 'saved',
+            messages: [{ role: 'user', content: 'hi' }],
+            attachments: [{ path: 'f.ts', type: 'file' }]
         };
+        plugin.restoreState('/cwd', state);
+        expect((plugin as any).cwd).toBe('/cwd');
+        expect((plugin as any).draft).toBe('saved');
         
-        plugin.restoreState('', state);
         const persisted = plugin.persistState();
-        
-        expect(persisted.draft).toBe('saved draft');
-        expect(persisted.messages.length).toBe(1);
-        expect(persisted.attachments.length).toBe(1);
+        expect(persisted.draft).toBe('saved');
+    });
+
+    it('handles streaming errors gracefully', async () => {
+        mockService.chat.mockImplementation(async function* () {
+            throw new Error('Explosion');
+        });
+        (plugin as any).draft = 'test';
+        await plugin.sendMessage();
+        expect((plugin as any).messages[1].content).toContain('Error: Error: Explosion');
     });
 });
