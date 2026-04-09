@@ -1,40 +1,170 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { glob } from 'glob';
+import { minimatch } from 'minimatch';
+import * as yaml from 'js-yaml';
 
 export interface InstructionFile {
     relativePath: string;
     content: string;
 }
 
-export class InstructionService {
-    async loadInstructions(cwd: string, contextPaths: string[]): Promise<string> {
-        const repoInstructions = await this.loadRepoInstructions(cwd);
-        const pathInstructions = await this.loadPathInstructions(cwd, contextPaths);
+interface Frontmatter {
+    applyTo?: string[];
+    excludeAgents?: string[];
+}
 
-        const all = [...repoInstructions, ...pathInstructions];
-        if (all.length === 0) return '';
+export class InstructionService {
+    private readonly AGENT_NAME = 'aicoder';
+
+    async loadInstructions(cwd: string, contextPaths: string[]): Promise<string> {
+        const roots = await this.collectInstructionRoots(cwd, contextPaths);
+        const instructionFiles: InstructionFile[] = [];
+        const seenPaths = new Set<string>();
+
+        for (const root of roots) {
+            // Repo instructions
+            const repoFile = await this.loadRepoInstructions(root);
+            if (repoFile && !seenPaths.has(repoFile.relativePath)) {
+                instructionFiles.push(repoFile);
+                seenPaths.add(repoFile.relativePath);
+            }
+
+            // Path-specific instructions
+            const pathFiles = await this.loadPathInstructions(root, contextPaths);
+            for (const file of pathFiles) {
+                if (!seenPaths.has(file.relativePath)) {
+                    instructionFiles.push(file);
+                    seenPaths.add(file.relativePath);
+                }
+            }
+        }
+
+        if (instructionFiles.length === 0) return '';
 
         let output = '### Copilot Instructions\n\n';
-        for (const file of all) {
+        for (const file of instructionFiles) {
             output += `File: ${file.relativePath}\n---\n${file.content}\n\n`;
         }
         return output;
     }
 
-    private async loadRepoInstructions(cwd: string): Promise<InstructionFile[]> {
-        const p = path.join(cwd, '.github', 'copilot-instructions.md');
+    private async collectInstructionRoots(cwd: string, contextPaths: string[]): Promise<string[]> {
+        const roots = new Set<string>();
+        if (contextPaths.length === 0) {
+            roots.add(await this.resolveInstructionRoot(cwd));
+        } else {
+            for (const p of contextPaths) {
+                const absolutePath = path.isAbsolute(p) ? p : path.join(cwd, p);
+                try {
+                    roots.add(await this.resolveInstructionRoot(absolutePath));
+                } catch {
+                    roots.add(await this.resolveInstructionRoot(cwd));
+                }
+            }
+        }
+        return Array.from(roots);
+    }
+
+    private async resolveInstructionRoot(startPath: string): Promise<string> {
+        let current: string;
+        try {
+            const stats = await fs.stat(startPath);
+            current = stats.isFile() ? path.dirname(startPath) : startPath;
+        } catch {
+            current = path.dirname(startPath);
+        }
+
+        while (current !== path.dirname(current)) {
+            const githubPath = path.join(current, '.github');
+            const gitPath = path.join(current, '.git');
+            try {
+                const [ghStats, gitStats] = await Promise.allSettled([
+                    fs.stat(githubPath),
+                    fs.stat(gitPath)
+                ]);
+                if ((ghStats.status === 'fulfilled' && ghStats.value.isDirectory()) || 
+                    (gitStats.status === 'fulfilled' && gitStats.value.isDirectory())) {
+                    return current;
+                }
+            } catch {}
+            current = path.dirname(current);
+        }
+        return current;
+    }
+
+    private async loadRepoInstructions(root: string): Promise<InstructionFile | null> {
+        const p = path.join(root, '.github', 'copilot-instructions.md');
         try {
             const content = await fs.readFile(p, 'utf-8');
-            return [{ relativePath: '.github/copilot-instructions.md', content: content.trim() }];
+            return { relativePath: path.relative(root, p), content: content.trim() };
         } catch {
-            return [];
+            return null;
         }
     }
 
-    private async loadPathInstructions(cwd: string, contextPaths: string[]): Promise<InstructionFile[]> {
-        // Implementation of pattern matching for .github/prompts/*.prompt.md would go here
-        // For now, let's just look for a default one if it exists or mock it
-        return [];
+    private async loadPathInstructions(root: string, contextPaths: string[]): Promise<InstructionFile[]> {
+        const promptsDir = path.join(root, '.github', 'prompts');
+        try {
+            const stats = await fs.stat(promptsDir);
+            if (!stats.isDirectory()) return [];
+        } catch {
+            return [];
+        }
+
+        // Using glob v10/v11 API
+        const files = await glob('**/*.prompt.md', { cwd: promptsDir, absolute: true });
+        const matched: InstructionFile[] = [];
+
+        for (const file of files) {
+            try {
+                const content = await fs.readFile(file, 'utf-8');
+                const parsed = this.parsePromptFile(content);
+
+                if (!parsed.body) continue;
+
+                // Check excludeAgents
+                if (parsed.frontmatter.excludeAgents?.includes(this.AGENT_NAME)) {
+                    continue;
+                }
+
+                // Check applyTo
+                const patterns = parsed.frontmatter.applyTo || [];
+                if (patterns.length > 0) {
+                    const isMatch = contextPaths.some(cp => {
+                        // Normalize path for matching (relative to root)
+                        const relPath = path.relative(root, path.isAbsolute(cp) ? cp : path.join(root, cp));
+                        return patterns.some(pattern => minimatch(relPath, pattern));
+                    });
+                    if (!isMatch) continue;
+                }
+
+                matched.push({
+                    relativePath: path.relative(root, file),
+                    content: parsed.body
+                });
+            } catch (e) {
+                console.error(`Error parsing instruction file ${file}:`, e);
+            }
+        }
+
+        return matched;
+    }
+
+    private parsePromptFile(content: string): { frontmatter: Frontmatter, body: string } {
+        // Try to find frontmatter between --- and ---
+        const fmRegex = /^---\r?\n([\s\S]*?)\n---\r?\n([\s\S]*)$/;
+        const match = content.match(fmRegex);
+        
+        if (!match) {
+            return { frontmatter: {}, body: content.trim() };
+        }
+
+        try {
+            const fm = yaml.load(match[1]) as Frontmatter;
+            return { frontmatter: fm || {}, body: match[2].trim() };
+        } catch {
+            return { frontmatter: {}, body: match[2].trim() };
+        }
     }
 }
