@@ -27,8 +27,7 @@ fn plugins_dir() -> PathBuf {
 }
 
 fn generated_path() -> PathBuf {
-    PathBuf::from(env::var("OUT_DIR").expect("out dir should exist"))
-        .join("generated_plugins.rs")
+    PathBuf::from(env::var("OUT_DIR").expect("out dir should exist")).join("generated_plugins.rs")
 }
 
 fn discover_modules(plugins_dir: &Path) -> Vec<ModuleEntry> {
@@ -75,7 +74,7 @@ fn discover_module(path: &Path) -> Option<ModuleEntry> {
 }
 
 fn is_rust_source(path: &Path) -> bool {
-    path.plugin().is_some_and(|ext| ext == "rs")
+    path.extension().is_some_and(|ext| ext == "rs")
 }
 
 fn module_name_from_file(path: &Path) -> String {

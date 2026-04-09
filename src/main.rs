@@ -1,9 +1,9 @@
 mod app;
 pub mod config;
-pub mod plugins;
 mod input;
 mod layout;
 pub mod neovim;
+pub mod plugins;
 mod state;
 
 use std::env;
