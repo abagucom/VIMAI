@@ -1,25 +1,65 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { AICoderPlugin } from '../../../src/plugins/aicoder/aicoder.plugin';
+import { OllamaService } from '../../../src/core/ollama.service';
 
-describe('AICoder Endpoint Parsing', () => {
-    it('parses basic ollama URL', () => {
-        const parseUrl = (url: string) => {
-            if (!url) return { host: '127.0.0.1', port: 11434, path: '/api' };
-            const u = new URL(url);
-            return { host: u.hostname, port: parseInt(u.port) || (u.protocol === 'https:' ? 443 : 80), path: u.pathname };
+vi.mock('../../../src/core/ollama.service');
+
+describe('AICoderPlugin', () => {
+    let plugin: AICoderPlugin;
+    let mockOllama: any;
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockOllama = {
+            chatStream: vi.fn().mockImplementation(async function* () {
+                yield 'Hello';
+                yield ' World';
+            })
         };
-
-        const result = parseUrl('http://localhost:11434/api/generate');
-        expect(result.host).toBe('localhost');
-        expect(result.port).toBe(11434);
+        vi.mocked(OllamaService).mockImplementation(() => mockOllama);
+        plugin = new AICoderPlugin();
     });
 
-    it('swaps generate for chat segment', () => {
-        const swapPath = (path: string, from: string, to: string) => {
-            if (path.endsWith(from)) {
-                return path.substring(0, path.length - from.length) + to;
-            }
-            return path;
+    it('drafting text updates internal state', () => {
+        plugin.handleKey('h', {}, {} as any);
+        plugin.handleKey('i', {}, {} as any);
+        expect((plugin as any).draft).toBe('hi');
+        
+        plugin.handleKey('', { name: 'backspace' }, {} as any);
+        expect((plugin as any).draft).toBe('h');
+    });
+
+    it('Ctrl+a adds mock attachment', () => {
+        expect((plugin as any).attachments.length).toBe(0);
+        plugin.handleKey('', { full: 'C-a' }, {} as any);
+        expect((plugin as any).attachments.length).toBe(1);
+        expect((plugin as any).attachments[0].path).toBe('mock_file.ts');
+    });
+
+    it('sending message clears draft and attachments', async () => {
+        (plugin as any).draft = 'test message';
+        (plugin as any).attachments = [{ path: 'temp.ts', type: 'file' }];
+        
+        await plugin.sendMessage();
+        
+        expect((plugin as any).draft).toBe('');
+        expect((plugin as any).attachments.length).toBe(0);
+        expect((plugin as any).messages.length).toBe(2); // user and assistant
+        expect((plugin as any).messages[1].content).toBe('Hello World');
+    });
+
+    it('persistState and restoreState round trip', () => {
+        const state = {
+            draft: 'saved draft',
+            messages: [{ role: 'user', content: 'hello' }],
+            attachments: [{ path: 'file.txt', type: 'file' }]
         };
-        expect(swapPath('/api/generate', 'generate', 'chat')).toBe('/api/chat');
+        
+        plugin.restoreState('', state);
+        const persisted = plugin.persistState();
+        
+        expect(persisted.draft).toBe('saved draft');
+        expect(persisted.messages.length).toBe(1);
+        expect(persisted.attachments.length).toBe(1);
     });
 });

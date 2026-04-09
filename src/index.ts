@@ -9,6 +9,8 @@ import { ExplorerPlugin } from './plugins/explorer/explorer.plugin.js';
 import { GitPlugin } from './plugins/git/git.plugin.js';
 import { AICoderPlugin } from './plugins/aicoder/aicoder.plugin.js';
 import { SearchPlugin } from './plugins/search/search.plugin.js';
+import { FileSearchPlugin } from './plugins/search/file_search.plugin.js';
+import { HistoryMemoryPlugin } from './plugins/history_memory/history_memory.plugin.js';
 
 
 class VimaiApp {
@@ -56,6 +58,8 @@ class VimaiApp {
         this.sidebarHost.registerPlugin(new GitPlugin(this.cwd));
         this.sidebarHost.registerPlugin(new AICoderPlugin());
         this.sidebarHost.registerPlugin(new SearchPlugin(this.cwd));
+        this.sidebarHost.registerPlugin(new FileSearchPlugin(this.cwd));
+        this.sidebarHost.registerPlugin(new HistoryMemoryPlugin());
 
         
         this.refreshSidebar();

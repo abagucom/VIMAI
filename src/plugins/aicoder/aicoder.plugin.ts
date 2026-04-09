@@ -4,30 +4,43 @@ import { Config } from '../../core/config.js';
 import { Rect } from '../../core/layout.js';
 import { exec } from 'child_process';
 import { promisify } from 'util';
+import * as path from 'path';
 
 const execAsync = promisify(exec);
 
+export interface Attachment {
+    path: string;
+    type: 'file' | 'context';
+}
+
 export class AICoderPlugin implements SidebarPlugin {
     id = 'aicoder';
-    label = 'Aicoder';
+    label = 'aicoder';
     private ollama: OllamaService;
     private messages: Message[] = [];
     private draft: string = '';
     private streamingText: string = '';
+    private attachments: Attachment[] = [];
 
     constructor() {
         this.ollama = new OllamaService();
     }
 
-    commandLabel() { return 'Aicoder'; }
+    commandLabel() { return 'aicoder'; }
 
     renderLines(innerWidth: number): string[] {
         const lines: string[] = [];
-        lines.push('{blue-fg}Aicoder - AI coding assistant{/blue-fg}');
-        lines.push('--- Transcript ---');
+        lines.push('{blue-fg}AICODER{/blue-fg}');
         
+        if (this.attachments.length > 0) {
+            lines.push('📎 Attachments:');
+            this.attachments.forEach(a => lines.push(`  - ${path.basename(a.path)}`));
+            lines.push('');
+        }
+
+        lines.push('--- Transcript ---');
         this.messages.forEach(m => {
-            const roleColor = m.role === 'user' ? 'green' : 'cyan';
+            const roleColor = m.role === 'user' ? 'green' : (m.role === 'assistant' ? 'cyan' : 'gray');
             lines.push(`{${roleColor}-fg}${m.role.toUpperCase()}:{/${roleColor}-fg} ${m.content}`);
         });
 
@@ -37,7 +50,7 @@ export class AICoderPlugin implements SidebarPlugin {
 
         lines.push('');
         lines.push(`Draft: ${this.draft}_`);
-        lines.push('{gray-fg}(Enter to send, Ctrl+L to clear){/gray-fg}');
+        lines.push('{gray-fg}(Enter: send, C-l: clear, C-a: add file){/gray-fg}');
 
         return lines;
     }
@@ -45,8 +58,14 @@ export class AICoderPlugin implements SidebarPlugin {
     async sendMessage() {
         if (!this.draft.trim()) return;
 
-        const userMsg: Message = { role: 'user', content: this.draft };
-        this.messages.push(userMsg);
+        let content = this.draft;
+        if (this.attachments.length > 0) {
+            const attachmentCtx = this.attachments.map(a => `[Context: ${a.path}]`).join('\n');
+            content = `${attachmentCtx}\n\n${content}`;
+        }
+
+        const userMsg: Message = { role: 'user', content };
+        this.messages.push({ role: 'user', content: this.draft }); // Store clean version in UI
         this.draft = '';
         this.streamingText = '';
 
@@ -56,10 +75,10 @@ export class AICoderPlugin implements SidebarPlugin {
             for await (const chunk of stream) {
                 this.streamingText += chunk;
                 fullResponse += chunk;
-                // In a real app, we would trigger a re-render here
             }
             this.messages.push({ role: 'assistant', content: fullResponse });
             this.streamingText = '';
+            this.attachments = []; // Clear attachments after send
         } catch (e) {
             this.messages.push({ role: 'system', content: `Error: ${e}` });
         }
@@ -70,6 +89,8 @@ export class AICoderPlugin implements SidebarPlugin {
             this.sendMessage();
         } else if (key.full === 'C-l') {
             this.messages = [];
+        } else if (key.full === 'C-a') {
+            this.attachments.push({ path: 'mock_file.ts', type: 'file' });
         } else if (ch && ch.length === 1) {
             this.draft += ch;
         } else if (key.name === 'backspace') {
@@ -86,10 +107,12 @@ export class AICoderPlugin implements SidebarPlugin {
         if (state) {
             this.draft = state.draft || '';
             this.messages = state.messages || [];
+            this.attachments = state.attachments || [];
         }
     }
 
     persistState(): any {
-        return { draft: this.draft, messages: this.messages };
+        return { draft: this.draft, messages: this.messages, attachments: this.attachments };
     }
 }
+

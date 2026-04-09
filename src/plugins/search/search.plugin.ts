@@ -23,21 +23,32 @@ export class SearchPlugin implements SidebarPlugin {
     private results: SearchMatch[] = [];
     private selected: number = 0;
     private searched: boolean = false;
+    
+    // Migrated state from Rust
+    private replacement: string = '';
+    private wholeWord: boolean = false;
+    private caseSensitive: boolean = false;
+    private preserveCase: boolean = false;
+    private focus: number = 0; // 0: query, 1: replacement, 2: flags, 3: results
 
     constructor(cwd: string) {
         this.cwd = cwd;
     }
 
-    commandLabel() { return `Search: ${this.query}`; }
+    commandLabel() { return `search ${this.query}`; }
 
     async search(query: string) {
         this.query = query;
+        if (!query.trim()) {
+            this.clearResults();
+            return;
+        }
         this.searched = true;
-        this.results = [];
         
         try {
-            // Using grep -r -n as a base implementation
-            const { stdout } = await execAsync(`grep -r -n "${query}" .`, { cwd: this.cwd });
+            const flags = this.buildSearchFlags();
+            // In a real migration, we'd use rip-grep or similar with these flags
+            const { stdout } = await execAsync(`grep -r -n ${flags} "${query}" .`, { cwd: this.cwd });
             this.results = stdout.split('\n')
                 .filter(line => line.trim())
                 .map(line => this.parseGrepLine(line))
@@ -47,28 +58,17 @@ export class SearchPlugin implements SidebarPlugin {
         }
     }
 
-    async replace(query: string, replacement: string, filePath: string) {
-        try {
-            // Using sed for replacement
-            const absolutePath = path.isAbsolute(filePath) ? filePath : path.join(this.cwd, filePath);
-            await execAsync(`sed -i "s/${query}/${replacement}/g" "${absolutePath}"`);
-            await this.search(this.query);
-        } catch (e) {
-            console.error('Replace failed', e);
-        }
+    private buildSearchFlags(): string {
+        let flags = '';
+        if (!this.caseSensitive) flags += '-i ';
+        if (this.wholeWord) flags += '-w ';
+        return flags.trim();
     }
 
-    async replaceAll(query: string, replacement: string) {
-        try {
-            // Replace in all files that contain the match
-            const files = [...new Set(this.results.map(r => r.path))];
-            for (const file of files) {
-                await execAsync(`sed -i "s/${query}/${replacement}/g" "${file}"`);
-            }
-            await this.search(this.query);
-        } catch (e) {
-            console.error('Replace All failed', e);
-        }
+    clearResults() {
+        this.results = [];
+        this.selected = 0;
+        this.searched = false;
     }
 
     parseGrepLine(line: string): SearchMatch | null {
@@ -80,7 +80,7 @@ export class SearchPlugin implements SidebarPlugin {
         const preview = parts.slice(2).join(':').trim();
         
         return {
-            path: path.join(this.cwd, relativePath),
+            path: path.isAbsolute(relativePath) ? relativePath : path.join(this.cwd, relativePath),
             relative_path: relativePath,
             line_number: lineNumber,
             column: 0,
@@ -90,7 +90,9 @@ export class SearchPlugin implements SidebarPlugin {
 
     renderLines(innerWidth: number): string[] {
         const lines: string[] = [];
-        lines.push(`Query: ${this.query || '(none)'}`);
+        lines.push(`Query: ${this.query}${this.focus === 0 ? '_' : ''}`);
+        lines.push(`Replace: ${this.replacement}${this.focus === 1 ? '_' : ''}`);
+        lines.push(`[${this.wholeWord ? 'X' : ' '}] Whole Word  [${this.caseSensitive ? 'X' : ' '}] Case Sensitive`);
         lines.push('');
         
         if (this.results.length === 0) {
@@ -98,9 +100,10 @@ export class SearchPlugin implements SidebarPlugin {
             return lines;
         }
 
+        lines.push(`${this.results.length} results`);
         this.results.forEach((m, i) => {
-            const prefix = i === this.selected ? '> ' : '  ';
-            lines.push(`${prefix}${m.relative_path}:${m.line_number}`);
+            const marker = i === this.selected && this.focus === 3 ? '> ' : '  ';
+            lines.push(`${marker}${m.relative_path}:${m.line_number}`);
             lines.push(`    ${m.preview.substring(0, innerWidth - 4)}`);
         });
 
@@ -108,13 +111,49 @@ export class SearchPlugin implements SidebarPlugin {
     }
 
     handleKey(ch: string, key: any, config: Config): SidebarCommand[] {
-        if (key.name === 'up') {
-            this.selected = Math.max(0, this.selected - 1);
-        } else if (key.name === 'down') {
-            this.selected = Math.min(this.results.length - 1, this.selected + 1);
-        } else if (key.name === 'enter') {
-            return this.handleSelect(this.selected);
+        if (key.name === 'tab') {
+            this.focus = (this.focus + 1) % 4;
+            return [];
         }
+
+        if (this.focus === 0) {
+            if (key.name === 'backspace') {
+                this.query = this.query.slice(0, -1);
+            } else if (ch && ch.length === 1) {
+                this.query += ch;
+            }
+            if (key.name === 'enter') this.search(this.query);
+        } else if (this.focus === 1) {
+            if (key.name === 'backspace') {
+                this.replacement = this.replacement.slice(0, -1);
+            } else if (ch && ch.length === 1) {
+                this.replacement += ch;
+            }
+        } else if (this.focus === 2) {
+             if (key.name === 'space') {
+                 // Toggle flags (simplified for now)
+                 this.wholeWord = !this.wholeWord;
+             }
+        } else if (this.focus === 3) {
+            if (key.name === 'up') {
+                this.selected = Math.max(0, this.selected - 1);
+            } else if (key.name === 'down') {
+                this.selected = Math.min(this.results.length - 1, this.selected + 1);
+            } else if (key.name === 'enter') {
+                return this.handleSelect(this.selected);
+            }
+        }
+
+        if (key.name === 'escape') {
+            if (this.query || this.results.length > 0) {
+                this.clearResults();
+                this.query = '';
+                return [{ type: SidebarCommandType.ClearStatus }];
+            } else {
+                return [{ type: SidebarCommandType.ActivateView, payload: 'explorer' }];
+            }
+        }
+
         return [];
     }
 
@@ -135,10 +174,22 @@ export class SearchPlugin implements SidebarPlugin {
         if (state) {
             this.query = state.query || '';
             this.results = state.results || [];
+            this.replacement = state.replacement || '';
+            this.wholeWord = !!state.wholeWord;
+            this.caseSensitive = !!state.caseSensitive;
+            this.preserveCase = !!state.preserveCase;
         }
     }
 
     persistState(): any {
-        return { query: this.query, results: this.results };
+        return { 
+            query: this.query, 
+            results: this.results,
+            replacement: this.replacement,
+            wholeWord: this.wholeWord,
+            caseSensitive: this.caseSensitive,
+            preserveCase: this.preserveCase
+        };
     }
 }
+

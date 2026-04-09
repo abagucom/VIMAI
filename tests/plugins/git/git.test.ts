@@ -1,40 +1,57 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import * as fs from 'fs-extra';
-import * as path from 'path';
-import * as os from 'os';
-import { execSync } from 'child_process';
-import { GitPlugin } from '../../../src/plugins/git/git.plugin';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { GitPlugin, GitItemType } from '../../../src/plugins/git/git.plugin';
+import { simpleGit } from 'simple-git';
+
+vi.mock('simple-git');
 
 describe('GitPlugin', () => {
-    let testDir: string;
+    const root = '/workspace';
+    let plugin: GitPlugin;
+    let mockGit: any;
 
     beforeEach(async () => {
-        testDir = path.join(os.tmpdir(), `vimai-git-test-${Date.now()}`);
-        await fs.ensureDir(testDir);
-        execSync('git init', { cwd: testDir });
-        execSync('git config user.email "test@example.com"', { cwd: testDir });
-        execSync('git config user.name "Test User"', { cwd: testDir });
-    });
-
-    afterEach(async () => {
-        await fs.remove(testDir);
-    });
-
-    it('detects git status', async () => {
-        await fs.writeFile(path.join(testDir, 'file1.txt'), 'hello');
+        vi.clearAllMocks();
+        mockGit = {
+            status: vi.fn().mockResolvedValue({
+                staged: ['staged.txt'],
+                modified: ['modified.txt'],
+                not_added: ['new.txt']
+            }),
+            branch: vi.fn().mockResolvedValue({ current: 'main', all: ['main', 'dev'] })
+        };
+        vi.mocked(simpleGit).mockReturnValue(mockGit);
         
-        const plugin = new GitPlugin(testDir);
-        await plugin.refresh();
-
-        const lines = plugin.renderLines(40);
-        expect(lines.some(l => l.includes('file1.txt'))).toBe(true);
+        plugin = new GitPlugin(root);
+        await new Promise(r => setTimeout(r, 10)); // Wait for refresh
     });
 
-    it('shows current branch', async () => {
-        const plugin = new GitPlugin(testDir);
-        await plugin.refresh();
+    it('initial load builds items', () => {
+        const items = (plugin as any).items;
+        expect(items.some((i: any) => i.label === 'Branch: main')).toBe(true);
+        expect(items.some((i: any) => i.label === 'staged.txt')).toBe(true);
+        expect(items.some((i: any) => i.label === 'modified.txt')).toBe(true);
+        expect(items.some((i: any) => i.label === 'new.txt')).toBe(true);
+    });
 
-        const lines = plugin.renderLines(40);
-        expect(lines[0]).toMatch(/Branch: (master|main)/);
+    it('handleKey j/k updates selection', () => {
+        expect((plugin as any).selected).toBe(0);
+        plugin.handleKey('', { name: 'down' }, {} as any);
+        expect((plugin as any).selected).toBe(1);
+        plugin.handleKey('', { name: 'up' }, {} as any);
+        expect((plugin as any).selected).toBe(0);
+    });
+
+    it('handleKey Enter on Refresh action triggers refresh', async () => {
+        (plugin as any).selected = 1; // Refresh action index
+        mockGit.status.mockClear();
+        
+        plugin.handleKey('', { name: 'enter' }, {} as any);
+        expect(mockGit.status).toHaveBeenCalled();
+    });
+
+    it('persistState and restoreState round trip', () => {
+        plugin.restoreState(root, { selected: 10 });
+        const persisted = plugin.persistState();
+        expect(persisted.selected).toBe(10);
     });
 });
