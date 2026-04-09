@@ -14,9 +14,10 @@ export class GitPlugin implements SidebarPlugin {
     private service: GitService;
     private items: GitItem[] = [];
     private selected: number = 0;
-    private status: any = null;
     private branches: any = { all: [] };
     private currentBranch: string = '';
+    private commitMode: boolean = false;
+    private commitMessage: string = '';
 
     constructor(cwd: string) {
         this.service = new GitService(cwd);
@@ -42,10 +43,31 @@ export class GitPlugin implements SidebarPlugin {
     }
 
     renderLines(innerWidth: number): string[] {
-        return GitViewBuilder.renderLines(this.items, this.selected);
+        let lines = GitViewBuilder.renderLines(this.items, this.selected);
+        if (this.commitMode) {
+            lines.unshift(`commit message> ${this.commitMessage}_`);
+        }
+        return lines;
     }
 
     async handleKey(ch: string, key: any, config: Config): Promise<SidebarCommand[]> {
+        if (this.commitMode) {
+            if (key.name === 'escape') {
+                this.commitMode = false;
+                this.commitMessage = '';
+            } else if (key.name === 'enter') {
+                await this.service.commit(this.commitMessage);
+                this.commitMode = false;
+                this.commitMessage = '';
+                await this.refresh();
+            } else if (key.name === 'backspace') {
+                this.commitMessage = this.commitMessage.slice(0, -1);
+            } else if (ch && ch.length === 1) {
+                this.commitMessage += ch;
+            }
+            return [];
+        }
+
         const result = GitKeyboardController.handle(
             ch, 
             key, 
@@ -55,14 +77,25 @@ export class GitPlugin implements SidebarPlugin {
                     this.items[this.selected], 
                     this.service, 
                     () => this.refresh(), 
-                    (action) => GitActions.execute(action, this.service, () => this.refresh())
+                    (action) => {
+                        if (action === 'commit') {
+                            this.commitMode = true;
+                            return Promise.resolve([]);
+                        }
+                        return GitActions.execute(action, this.service, () => this.refresh());
+                    }
                 ),
                 refresh: () => this.refresh() 
             }
         );
 
         this.selected = result.selected;
-        return await result.commands;
+        const commands = await result.commands;
+        if (commands.some(c => c.payload === 'open_commit_prompt')) {
+            this.commitMode = true;
+            return [];
+        }
+        return commands;
     }
 
     handleClick(area: Rect, col: number, row: number): SidebarCommand[] {

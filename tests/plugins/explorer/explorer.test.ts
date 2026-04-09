@@ -78,4 +78,57 @@ describe('ExplorerPlugin', () => {
         expect(persisted.roots).toEqual(['/a']);
         expect(persisted.selected).toBe(5);
     });
+
+    it('handles new file creation workflow', async () => {
+        // Press 'n'
+        plugin.handleKey('n', { name: 'n' }, {} as any);
+        expect((plugin as any).prefixPending).toBe(true);
+        expect(plugin.renderLines(80)[0]).toContain('new> d:directory | f:file');
+
+        // Press 'f'
+        plugin.handleKey('f', { name: '' }, {} as any);
+        expect((plugin as any).createMode).toBe('file');
+        
+        // Type name
+        plugin.handleKey('t', { name: '' }, {} as any);
+        plugin.handleKey('e', { name: '' }, {} as any);
+        plugin.handleKey('s', { name: '' }, {} as any);
+        plugin.handleKey('t', { name: '' }, {} as any);
+        expect((plugin as any).createName).toBe('test');
+        expect(plugin.renderLines(80)[0]).toContain('new file> test');
+
+        // Press Enter
+        vi.mocked(fs.ensureFile).mockResolvedValue(undefined as any);
+        plugin.handleKey('', { name: 'enter' }, {} as any);
+        
+        // Refresh should be called and createMode cleared
+        await new Promise(r => setTimeout(r, 20));
+        expect(fs.ensureFile).toHaveBeenCalled();
+        expect((plugin as any).createMode).toBe(null);
+    });
+
+    it('handles new directory creation workflow', async () => {
+        plugin.handleKey('n', { name: 'n' }, {} as any);
+        plugin.handleKey('d', { name: '' }, {} as any);
+        expect((plugin as any).createMode).toBe('dir');
+
+        plugin.handleKey('m', { name: '' }, {} as any);
+        plugin.handleKey('y', { name: '' }, {} as any);
+        
+        vi.mocked(fs.ensureDir).mockResolvedValue(undefined as any);
+        plugin.handleKey('', { name: 'enter' }, {} as any);
+        
+        await new Promise(r => setTimeout(r, 20));
+        expect(fs.ensureDir).toHaveBeenCalled();
+    });
+
+    it('cancels creation with escape', () => {
+        plugin.handleKey('n', { name: 'n' }, {} as any);
+        plugin.handleKey('f', { name: '' }, {} as any);
+        (plugin as any).createName = 'partial';
+        
+        plugin.handleKey('', { name: 'escape' }, {} as any);
+        expect((plugin as any).createMode).toBe(null);
+        expect((plugin as any).createName).toBe('');
+    });
 });

@@ -17,7 +17,7 @@ export const ConfigSchema = z.object({
         pane3_right_bottom: z.string().default(''),
         sidebar_default: z.string().default('explorer'),
         output_default: z.string().default('explorer'),
-    }),
+    }).default({}),
     shortcuts: z.object({
         base_shortcut: z.string().default('alt+shift'),
         split_vertical: ShortcutBindingsSchema.default(['${base_shortcut}+v']),
@@ -38,6 +38,7 @@ export const ConfigSchema = z.object({
         nav_page_up: ShortcutBindingsSchema.default(['ctrl+b', 'pageup']),
         nav_page_down: ShortcutBindingsSchema.default(['ctrl+f', 'pagedown']),
         nav_open: ShortcutBindingsSchema.default(['enter', 'right']),
+        nav_open_alt: ShortcutBindingsSchema.default(['l', 'right']),
         nav_left: ShortcutBindingsSchema.default(['h', 'left']),
         nav_right: ShortcutBindingsSchema.default(['l', 'right']),
         file_search_popup: ShortcutBindingsSchema.default(['${base_shortcut}+e']),
@@ -45,7 +46,7 @@ export const ConfigSchema = z.object({
         log_top: ShortcutBindingsSchema.default(['g g']),
         log_bottom: ShortcutBindingsSchema.default(['G']),
         output_open: ShortcutBindingsSchema.default(['enter']),
-    }),
+    }).default({}),
     aicoder: z.object({
         endpoint: z.string().default('http://127.0.0.1:11434/api/generate'),
         model: z.string().default('model'),
@@ -58,7 +59,7 @@ export const ConfigSchema = z.object({
         output_buffer_percent: z.number().default(0.5),
         summary_percent: z.number().default(0.2),
         default_show_mode: z.string().default('parsed'),
-    }),
+    }).default({}),
     git: z.object({
         default_path: z.string().default('/'),
     }).default({}),

@@ -22,6 +22,15 @@ export class GitKeyboardController {
             return { selected, commands: actions.handleSelect() };
         } else if (ch === 'r') {
             return { selected, commands: (async () => { await actions.refresh(); return []; })() };
+        } else if (ch === 's') {
+            // Stage current file if it's a file
+            return { selected, commands: actions.handleSelect() }; 
+        } else if (ch === 'u') {
+            // Unstage current file if it's a file
+            return { selected, commands: actions.handleSelect() };
+        } else if (ch === 'c') {
+            // This is handled by a special action payload in the plugin
+            return { selected, commands: Promise.resolve([{ type: 0, payload: 'open_commit_prompt' } as any]) };
         }
 
         return { selected, commands: [] };

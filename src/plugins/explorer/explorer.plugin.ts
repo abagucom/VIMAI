@@ -14,6 +14,9 @@ export class ExplorerPlugin implements SidebarPlugin {
     private expanded: Set<string> = new Set();
     private items: ExplorerEntry[] = [];
     private selected: number = 0;
+    private createMode: 'file' | 'dir' | null = null;
+    private createName: string = '';
+    private prefixPending: boolean = false;
 
     constructor(cwd: string) {
         this.service = new ExplorerService();
@@ -31,11 +34,47 @@ export class ExplorerPlugin implements SidebarPlugin {
     }
 
     renderLines(innerWidth: number): string[] {
-        return ExplorerViewBuilder.renderLines(this.items, this.selected, this.expanded);
+        let lines = ExplorerViewBuilder.renderLines(this.items, this.selected, this.expanded);
+        if (this.createMode) {
+            lines.unshift(`new ${this.createMode}> ${this.createName}_`);
+        } else if (this.prefixPending) {
+            lines.unshift("new> d:directory | f:file | Esc:cancel");
+        }
+        return lines;
     }
 
     handleKey(ch: string, key: any, config: Config): SidebarCommand[] {
+        if (this.createMode) {
+            if (key.name === 'escape') {
+                this.createMode = null;
+                this.createName = '';
+            } else if (key.name === 'enter') {
+                this.commitCreate();
+            } else if (key.name === 'backspace') {
+                this.createName = this.createName.slice(0, -1);
+            } else if (ch && ch.length === 1) {
+                this.createName += ch;
+            }
+            return [];
+        }
+
+        if (this.prefixPending) {
+            if (ch === 'f') {
+                this.createMode = 'file';
+                this.prefixPending = false;
+            } else if (ch === 'd') {
+                this.createMode = 'dir';
+                this.prefixPending = false;
+            } else if (key.name === 'escape') {
+                this.prefixPending = false;
+            }
+            return [];
+        }
+
         switch (key.name) {
+            case 'n':
+                this.prefixPending = true;
+                break;
             case 'j':
             case 'down':
                 this.selected = Math.min(this.items.length - 1, this.selected + 1);
@@ -55,6 +94,17 @@ export class ExplorerPlugin implements SidebarPlugin {
                 return this.handleSelectSync();
         }
         return [];
+    }
+
+    private async commitCreate() {
+        if (!this.createName) return;
+        const item = this.items[this.selected];
+        const baseDir = (item && item.isDir) ? item.path : this.roots[0];
+        
+        await this.service.createEntry(baseDir, this.createName, this.createMode === 'dir');
+        this.createMode = null;
+        this.createName = '';
+        this.refresh();
     }
 
     private handleLeft() {

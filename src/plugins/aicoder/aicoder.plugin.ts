@@ -20,6 +20,10 @@ export class AICoderPlugin implements SidebarPlugin {
     private modelOpen: boolean = false;
     private optionsOpen: boolean = false;
     private cwd: string = '';
+    private messages: any[] = [];
+    private attachments: any[] = [];
+    private draft: string = '';
+    private streamingText: string = '';
 
     constructor() {
         this.service = new AICoderService();
@@ -58,12 +62,13 @@ export class AICoderPlugin implements SidebarPlugin {
                 addAttachment: () => { this.attachments.push({ path: 'mock_file.ts', type: 'file' }); }
             }
         );
-
         this.draft = result.draft;
         this.nav.resetCursor(result.cursorCol);
         
         return result.commands;
     }
+
+
 
     async sendMessage() {
         if (!this.draft.trim()) return;

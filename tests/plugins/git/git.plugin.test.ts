@@ -13,6 +13,9 @@ describe('GitPlugin', () => {
         mockService = {
             getStatus: vi.fn().mockResolvedValue({ staged: [], modified: [], not_added: [] }),
             getBranches: vi.fn().mockResolvedValue({ current: 'main', all: ['main'] }),
+            commit: vi.fn(),
+            stageFile: vi.fn(),
+            unstageFile: vi.fn(),
         };
         vi.mocked(GitService).mockImplementation(function() {
             return mockService;
@@ -37,5 +40,32 @@ describe('GitPlugin', () => {
         
         await plugin.handleKey('', { name: 'enter' }, {} as any);
         expect(mockService.getStatus).toHaveBeenCalled();
+    });
+
+    it('typing c opens commit prompt and enter commits', async () => {
+        await plugin.handleKey('c', { name: '' }, {} as any);
+        expect((plugin as any).commitMode).toBe(true);
+
+        await plugin.handleKey('f', { name: '' }, {} as any);
+        await plugin.handleKey('i', { name: '' }, {} as any);
+        await plugin.handleKey('x', { name: '' }, {} as any);
+        expect((plugin as any).commitMessage).toBe('fix');
+
+        mockService.commit.mockResolvedValue(undefined as any);
+        await plugin.handleKey('', { name: 'enter' }, {} as any);
+        
+        expect(mockService.commit).toHaveBeenCalledWith('fix');
+        expect((plugin as any).commitMode).toBe(false);
+    });
+
+    it('typing s on a file stages it', async () => {
+        const fileItem = { type: 1, label: 'file.ts', staged: false }; // GitItemType.File = 1
+        (plugin as any).items = [fileItem];
+        (plugin as any).selected = 0;
+
+        mockService.stageFile.mockResolvedValue(undefined as any);
+        await plugin.handleKey('s', { name: '' }, {} as any);
+        
+        expect(mockService.stageFile).toHaveBeenCalledWith('file.ts');
     });
 });

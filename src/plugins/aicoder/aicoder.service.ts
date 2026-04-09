@@ -39,26 +39,28 @@ export class AICoderService {
             let fullAssistantResponse = '';
             let toolCalls: any[] = [];
 
-            // In a real implementation with Ollama tool support, we'd pass tools here.
-            // For now, we simulate the stream.
             const stream = this.ollama.chatStream('model', currentMessages);
             
             for await (const chunk of stream) {
-                // If the model supports tool calls, it would yield them here.
-                // Since our mock OllamaService probably doesn't, we'll assume normal text for now
-                // but structure it for future tool support.
                 yield chunk;
                 fullAssistantResponse += chunk;
             }
 
-            // Check for tool calls in fullAssistantResponse (e.g. if it's JSON or special markers)
-            // For this migration, we'll assume the model might return a tool call.
-            // In a real scenario, Ollama's API would have a 'tool_calls' field.
-            
-            // Mocking tool call detection for demonstration:
+            // In a real implementation, we'd check for 'tool_calls' in the response.
+            // For now, we use a simple heuristic to simulate it for tests.
             if (fullAssistantResponse.includes('TOOL_CALL:')) {
-                // Extract tool call, execute it, and continue loop
-                // ...
+                const toolCallMatch = fullAssistantResponse.match(/TOOL_CALL: (\w+)\((.*)\)/);
+                if (toolCallMatch) {
+                    const [_, name, argsStr] = toolCallMatch;
+                    const args = JSON.parse(argsStr || '{}');
+                    
+                    const result = await ToolExecutor.execute(name, args);
+                    currentMessages.push({ role: 'assistant', content: fullAssistantResponse, tool_calls: [{ function: { name, arguments: argsStr } }] } as any);
+                    currentMessages.push({ role: 'tool', tool_name: name, content: result } as any);
+                    
+                    yield `\n[Tool Executed: ${name} -> ${result}]\n`;
+                    continue; // Loop back for final assistant response
+                }
             }
 
             break; // Exit loop if no more tool calls

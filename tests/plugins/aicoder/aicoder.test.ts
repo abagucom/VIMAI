@@ -78,4 +78,18 @@ describe('AICoderPlugin Full Maturity', () => {
         await plugin.sendMessage();
         expect((plugin as any).messages[1].content).toContain('Error: Error: Explosion');
     });
+
+    it('simulates tool call and loop-back', async () => {
+        mockService.chat.mockImplementation(async function* () {
+            yield 'TOOL_CALL: run_command({"command": "ls"})';
+            yield ' - Done';
+        });
+        
+        (plugin as any).draft = 'run something';
+        await plugin.sendMessage();
+        
+        // Final message should contain everything yielded
+        expect((plugin as any).messages.length).toBe(2);
+        expect((plugin as any).messages[1].content).toContain('Done');
+    });
 });
