@@ -11,6 +11,11 @@ export const AICODER_USER_COLOR = 'green';
 export const AICODER_ASSISTANT_COLOR = 'cyan';
 export const AICODER_SYSTEM_COLOR = 'gray';
 export const AICODER_HIGHLIGHT_COLOR = 'yellow';
+export const AICODER_ERROR_COLOR = 'red';
+
+export const CODER_READY_STATUS = 'Ready';
+export const CODER_MODEL_SWITCHED_PREFIX = 'Model switched to: ';
+export const CODER_ATTACH_ERROR = 'Error attaching file';
 
 export const CODER_TOOL_SYSTEM_PROMPT = `
 You are a powerful AI assistant running in a terminal environment (VIMAI).

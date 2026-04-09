@@ -34,7 +34,7 @@ export class GitPlugin implements SidebarPlugin {
             const branches = await this.service.getBranches();
             this.bStatus = await this.service.getStatus();
             this.currentBranch = branches.current;
-            this.rebuildItems();
+            await this.rebuildItems();
         } catch (e) {
             this.bStatus = null;
             this.items = [{ type: 0, label: constants.GIT_NO_REPOSITORY_LINE }]; 
@@ -43,10 +43,10 @@ export class GitPlugin implements SidebarPlugin {
 
     private async updateDiffPreview() {
         const item = this.items[this.selected];
-        if (item && item.type === GitItemType.File) {
+        if (item && (item as any).type === 2) { // File
             try {
                 const diff = await this.service.getDiff(item.label);
-                this.diffPreview = diff.split('\n').slice(0, 30); // Show first 30 lines
+                this.diffPreview = diff.split('\n').filter(l => l.trim()).slice(0, 30);
             } catch {
                 this.diffPreview = [];
             }
@@ -55,13 +55,10 @@ export class GitPlugin implements SidebarPlugin {
         }
     }
 
-    private rebuildItems() {
-        const branches = { all: [] }; // Fallback
-        this.service.getBranches().then(b => {
-            this.items = GitViewBuilder.buildItems(this.bStatus, b, this.currentBranch, this.branchSearchQuery);
-        });
-        // Initial build with current state
-        this.items = GitViewBuilder.buildItems(this.bStatus, { all: [] }, this.currentBranch, this.branchSearchQuery);
+    private async rebuildItems() {
+        const branches = await this.service.getBranches();
+        const remoteSummary = GitService.formatRemoteSummary(this.bStatus?.ahead || 0, this.bStatus?.behind || 0);
+        this.items = GitViewBuilder.buildItems(this.bStatus, branches, this.currentBranch, this.branchSearchQuery, remoteSummary);
     }
 
     renderLines(innerWidth: number): string[] {

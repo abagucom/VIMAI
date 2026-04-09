@@ -49,7 +49,7 @@ export class ExplorerPlugin implements SidebarPlugin {
                 this.createMode = null;
                 this.createName = '';
             } else if (key.name === 'enter') {
-                this.commitCreate();
+                return this.commitCreate();
             } else if (key.name === 'backspace') {
                 this.createName = this.createName.slice(0, -1);
             } else if (ch && ch.length === 1) {
@@ -96,15 +96,21 @@ export class ExplorerPlugin implements SidebarPlugin {
         return [];
     }
 
-    private async commitCreate() {
-        if (!this.createName) return;
+    private async commitCreate(): Promise<SidebarCommand[]> {
+        if (!this.createName || this.createName.includes('/')) {
+            const error = !this.createName ? "Name cannot be empty" : "Name cannot contain slashes";
+            this.createMode = null;
+            this.createName = '';
+            return [{ type: 'SetError' as any, payload: error }];
+        }
         const item = this.items[this.selected];
         const baseDir = (item && item.isDir) ? item.path : this.roots[0];
         
         await this.service.createEntry(baseDir, this.createName, this.createMode === 'dir');
         this.createMode = null;
         this.createName = '';
-        this.refresh();
+        await this.refresh();
+        return [];
     }
 
     private handleLeft() {

@@ -2,10 +2,10 @@ import { GitItem, GitItemType } from './git.types.js';
 import * as constants from './git.constants.js';
 
 export class GitViewBuilder {
-    static buildItems(status: any, branches: any, currentBranch: string, searchQuery: string = ''): GitItem[] {
+    static buildItems(status: any, branches: any, currentBranch: string, searchQuery: string = '', remoteSummary: string = ''): GitItem[] {
         const items: GitItem[] = [];
 
-        items.push({ type: GitItemType.Header, label: `Branch: ${currentBranch}` });
+        items.push({ type: GitItemType.Header, label: `Branch: {yellow-fg}${currentBranch}{/yellow-fg}${remoteSummary}` });
         
         // Actions
         items.push({ type: GitItemType.Header, label: constants.GIT_ACTIONS_HEADER });

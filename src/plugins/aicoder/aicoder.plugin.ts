@@ -13,12 +13,19 @@ export class AICoderPlugin implements SidebarPlugin {
     label = 'aicoder';
     private service: AICoderService;
     private nav: NavigationService;
-    private availableModels: string[] = ['llama3', 'qwen2.5', 'codegemma'];
+    private availableModels: string[] = ['llama3', 'qwen2.5', 'codegemma', 'deepseek-r1', 'mistral'];
     private selectedModelIdx: number = 0;
-    private options: Record<string, any> = { temperature: 0.7, top_p: 0.9 };
+    private options: Record<string, any> = { 
+        temperature: 0.7, 
+        top_p: 0.9,
+        top_k: 40,
+        num_ctx: 2048,
+        repeat_penalty: 1.1
+    };
     private providerOpen: boolean = false;
     private modelOpen: boolean = false;
     private optionsOpen: boolean = false;
+    private markdownParsed: boolean = true;
     private cwd: string = '';
     private messages: any[] = [];
     private attachments: any[] = [];
@@ -46,7 +53,9 @@ export class AICoderPlugin implements SidebarPlugin {
                 options: this.options,
                 modelOpen: this.modelOpen,
                 optionsOpen: this.optionsOpen,
-                providerOpen: this.providerOpen
+                providerOpen: this.providerOpen,
+                availableModels: this.availableModels,
+                markdownParsed: this.markdownParsed
             }
         );
     }
@@ -65,10 +74,15 @@ export class AICoderPlugin implements SidebarPlugin {
         this.draft = result.draft;
         this.nav.resetCursor(result.cursorCol);
         
+        // Handle vertical movement (from NavigationService)
+        if (key?.name === 'up') {
+            this.nav.moveCursorVertical(-1, this.messages.length * 2, 20); // Simplified totalLines
+        } else if (key?.name === 'down') {
+            this.nav.moveCursorVertical(1, this.messages.length * 2, 20);
+        }
+
         return result.commands;
     }
-
-
 
     async sendMessage() {
         if (!this.draft.trim()) return;
@@ -98,14 +112,65 @@ export class AICoderPlugin implements SidebarPlugin {
 
     handleClick(area: Rect, col: number, row: number): SidebarCommand[] {
         // Logic to toggle menus based on click coordinates
-        // For now, simple toggles if clicked in header/footer area
-        if (row < 2) {
-            this.providerOpen = !this.providerOpen;
-            if (this.providerOpen) {
-                this.modelOpen = false;
-                this.optionsOpen = false;
+        // Row 0 is the header: AICODER | Provider: Ollama | Model: ... | View: ...
+        if (row === 0) {
+            const lineText = `AICODER | Provider: Ollama | Model: ${this.availableModels[this.selectedModelIdx]} | View: ${this.markdownParsed ? 'Parsed' : 'Raw'}`;
+            const parts = lineText.split('|');
+            let currentPos = 0;
+            for (let i = 0; i < parts.length; i++) {
+                const partLen = parts[i].length;
+                if (col >= currentPos && col < currentPos + partLen) {
+                    if (parts[i].includes('Provider')) {
+                        this.providerOpen = !this.providerOpen;
+                        if (this.providerOpen) { this.modelOpen = false; this.optionsOpen = false; }
+                    } else if (parts[i].includes('Model')) {
+                        this.modelOpen = !this.modelOpen;
+                        if (this.modelOpen) { this.providerOpen = false; this.optionsOpen = false; }
+                    } else if (parts[i].includes('View')) {
+                        this.markdownParsed = !this.markdownParsed;
+                    }
+                    return [];
+                }
+                currentPos += partLen + 1;
             }
         }
+
+        // Row 1-N if Model Menu is open
+        if (this.modelOpen && row >= 1 && row <= this.availableModels.length + 1) {
+            const idx = row - 2; // Offset for header and border
+            if (idx >= 0 && idx < this.availableModels.length) {
+                this.selectedModelIdx = idx;
+                this.modelOpen = false;
+                return [{ type: 'SetStatus' as any, payload: `Model switched to: ${this.availableModels[idx]}` }];
+            }
+        }
+
+        // Options toggling
+        if (row === (this.modelOpen ? this.availableModels.length + 2 : 1)) {
+            if (col < 15) { // Clicking "Options: [+]"
+                this.optionsOpen = !this.optionsOpen;
+                if (this.optionsOpen) { this.modelOpen = false; this.providerOpen = false; }
+                return [];
+            }
+        }
+
+        // Parameter adjustment in Options menu
+        if (this.optionsOpen && row > 1 && row < 8) {
+            const optKeys = ['temperature', 'top_p', 'top_k', 'num_ctx', 'repeat_penalty'];
+            const keyIdx = row - (this.modelOpen ? this.availableModels.length + 3 : 2);
+            if (keyIdx >= 0 && keyIdx < optKeys.length) {
+                const key = optKeys[keyIdx];
+                if (key === 'num_ctx') {
+                    this.options[key] = this.options[key] >= 32768 ? 512 : this.options[key] * 2;
+                } else if (key === 'top_k') {
+                    this.options[key] = this.options[key] >= 100 ? 10 : this.options[key] + 10;
+                } else {
+                    this.options[key] = Number((this.options[key] + 0.1).toFixed(1));
+                    if (this.options[key] > 2.0) this.options[key] = 0.0;
+                }
+            }
+        }
+
         return [];
     }
 

@@ -24,7 +24,7 @@ export interface SidebarPlugin {
     label: string;
     commandLabel(): string;
     renderLines(innerWidth: number): string[];
-    handleKey(ch: string, key: any, config: Config): SidebarCommand[];
+    handleKey(ch: string, key: any, config: Config): SidebarCommand[] | Promise<SidebarCommand[]>;
     handleClick(area: Rect, col: number, row: number): SidebarCommand[];
     restoreState(cwd: string, state: any): void;
     persistState(): any;

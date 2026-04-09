@@ -57,4 +57,23 @@ describe('ExplorerPlugin', () => {
         await new Promise(r => setTimeout(r, 50));
         expect(fs.ensureFile).toHaveBeenCalled();
     });
+
+    it('clamps selection to zero on negative move', () => {
+        (plugin as any).selected = 1;
+        plugin.handleKey('', { name: 'up' }, {} as any);
+        expect((plugin as any).selected).toBe(0);
+        plugin.handleKey('', { name: 'up' }, {} as any);
+        expect((plugin as any).selected).toBe(0);
+    });
+
+    it('rejects invalid file names with slashes', async () => {
+        plugin.handleKey('n', { name: 'n' }, {} as any);
+        plugin.handleKey('a', { name: '' }, {} as any);
+        plugin.handleKey('/', { name: '' }, {} as any);
+        plugin.handleKey('b', { name: '' }, {} as any);
+        
+        const commands = await plugin.handleKey('', { name: 'enter' }, {} as any);
+        expect(commands.some(c => (c as any).type === 'SetError')).toBe(true);
+        expect(fs.ensureFile).not.toHaveBeenCalled();
+    });
 });

@@ -45,4 +45,11 @@ describe('GitService', () => {
         await service.unstageAll();
         expect(mockGit.reset).toHaveBeenCalledWith(['HEAD']);
     });
+
+    it('formatRemoteSummary matches Rust granularity', () => {
+        expect(GitService.formatRemoteSummary(0, 0)).toBe('');
+        expect(GitService.formatRemoteSummary(1, 0)).toBe(' | ahead 1');
+        expect(GitService.formatRemoteSummary(0, 2)).toBe(' | behind 2');
+        expect(GitService.formatRemoteSummary(1, 2)).toBe(' | ahead 1 behind 2');
+    });
 });

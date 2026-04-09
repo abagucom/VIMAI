@@ -92,4 +92,41 @@ describe('AICoderPlugin Full Maturity', () => {
         expect((plugin as any).messages.length).toBe(2);
         expect((plugin as any).messages[1].content).toContain('Done');
     });
+
+    it('handles vertical navigation correctly', () => {
+        (plugin as any).messages = [{ role: 'user', content: 'test' }];
+        plugin.handleKey('', { name: 'down' }, {} as any);
+        expect((plugin as any).nav.getCursorRow()).toBe(1);
+        plugin.handleKey('', { name: 'up' }, {} as any);
+        expect((plugin as any).nav.getCursorRow()).toBe(0);
+    });
+
+    it('toggles menus via handleClick', () => {
+        // Mock click on "Model" part of header (approx col 40)
+        plugin.handleClick({} as any, 40, 0);
+        expect((plugin as any).modelOpen).toBe(true);
+        expect((plugin as any).providerOpen).toBe(false);
+
+        // Mock click on "Provider" part (approx col 15)
+        plugin.handleClick({} as any, 15, 0);
+        expect((plugin as any).providerOpen).toBe(true);
+        expect((plugin as any).modelOpen).toBe(false);
+    });
+
+    it('adjusts parameters via handleClick in Options menu', () => {
+        (plugin as any).optionsOpen = true;
+        const initialTemp = (plugin as any).options.temperature;
+        
+        // Mock click on temperature line (row 2 if modelOpen is false)
+        plugin.handleClick({} as any, 5, 2);
+        expect((plugin as any).options.temperature).toBeCloseTo(initialTemp + 0.1);
+    });
+
+    it('switches models via handleClick in Model menu', () => {
+        (plugin as any).modelOpen = true;
+        // Mock click on second model (row 3)
+        plugin.handleClick({} as any, 5, 3);
+        expect((plugin as any).selectedModelIdx).toBe(1);
+        expect((plugin as any).modelOpen).toBe(false);
+    });
 });

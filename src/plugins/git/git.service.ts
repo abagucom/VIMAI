@@ -63,4 +63,11 @@ export class GitService {
         }
         return await this.git.diff();
     }
+
+    static formatRemoteSummary(ahead: number, behind: number): string {
+        if (ahead === 0 && behind === 0) return '';
+        if (ahead > 0 && behind === 0) return ` | ahead ${ahead}`;
+        if (ahead === 0 && behind > 0) return ` | behind ${behind}`;
+        return ` | ahead ${ahead} behind ${behind}`;
+    }
 }
