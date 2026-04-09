@@ -9,12 +9,15 @@ export const ShortcutBindingsSchema = z.union([
 ]);
 
 export type ShortcutBindings = z.infer<typeof ShortcutBindingsSchema>;
+export const MANAGED_NEOVIM_COMMAND_PLACEHOLDER = '${managed_neovim_command}';
+
+const CommandPipelineSchema = z.array(z.string());
 
 type PluginValue = string | number | boolean | PluginValue[] | { [key: string]: PluginValue };
 
 const DEFAULT_COMMANDS = {
     pane1_left: 'explorer',
-    pane2_right_top: 'nvim -p',
+    pane2_right_top: MANAGED_NEOVIM_COMMAND_PLACEHOLDER,
     pane3_right_bottom: '',
     sidebar_default: 'explorer',
     output_default: 'explorer',
@@ -73,9 +76,84 @@ const DEFAULT_NEOVIM_CONFIG = {
     app_name: 'vimai',
     base_command: 'nvim -p',
     auto_install: true,
+    format_on_save: true,
+    extra_mason_packages: [] as string[],
+    custom_lua_files: [] as string[],
+    lsp_settings: {} as Record<string, PluginValue>,
+    languages: [
+        { id: 'javascript', preset: 'javascript', treesitter: [], lsp_servers: [], formatters: [], linters: [], debuggers: [], mason_packages: [] },
+        { id: 'typescript', preset: 'typescript', treesitter: [], lsp_servers: [], formatters: [], linters: [], debuggers: [], mason_packages: [] },
+    ],
 };
 
 const DEFAULT_PLUGINS: Record<string, PluginValue> = {};
+
+const DEFAULT_EXPLORER_AI_COMMIT = {
+    model: 'qwen3.5:0.8b',
+    use_thinking_model: false,
+    timeout_secs: 300,
+};
+
+const DEFAULT_EXPLORER_COMMANDS = {
+    walk: ['ls -a -tr -F', "grep -v '^\\.\\.\\?/$'"],
+    create_dir: ['mkdir -p'],
+    create_file: ['touch'],
+    realpath: ['realpath'],
+    item_type: ['test -d "$ITEM" && echo dir || echo file'],
+};
+
+const DEFAULT_EXPLORER_SHORTCUTS = {
+    tree_up: ['k', 'up'],
+    tree_down: ['j', 'down'],
+    tree_open: ['l'],
+    tree_toggle: [' '],
+    tree_parent: ['esc', 'left', 'backspace'],
+    tree_create_dir_prefix: ['n'],
+    tree_create_dir: ['d'],
+    tree_create_file: ['f'],
+};
+
+const DEFAULT_SEARCH_FLAGS = {
+    case_insensitive: '-i',
+    whole_word: '-w',
+};
+
+const DEFAULT_SEARCH_COMMANDS = {
+    search: ['grep $FLAGS -rnE "$QUERY" .', 'head -n 300'],
+    replace: ['sed -i "s/$QUERY/$REPLACEMENT/g" "$FILE"'],
+    replace_all: ['grep $FLAGS -lRE "$QUERY" . | xargs sed -i "s/$QUERY/$REPLACEMENT/g"'],
+};
+
+const DEFAULT_GIT_COMMANDS = {
+    status: ['git status --branch --porcelain=1'],
+    branches: ["git branch --format='%(refname:short)'"],
+    add: ['git add -- "$FILE"'],
+    reset: ['git reset HEAD -- "$FILE"'],
+    commit: ['git commit -m "$MESSAGE"'],
+    commit_all_modified: ['git commit -am "$MESSAGE"'],
+    commit_all: ['git add --all', 'git commit -m "$MESSAGE"'],
+    checkout: ['git checkout "$BRANCH"'],
+    diff: ['git diff -- "$FILE"'],
+    diff_staged: ['git diff --cached -- "$FILE"'],
+    fetch: ['git fetch --all --prune'],
+    pull: ['git pull --ff-only'],
+    push: ['git push'],
+    branch_create: ['git checkout -b "$BRANCH"'],
+    stage_all: ['git add --all'],
+    unstage_all: ['git reset HEAD'],
+};
+
+const DEFAULT_FILE_SEARCH_COMMANDS = {
+    list: ['find . -maxdepth 6 -not -path "*/.*" -ipath "*$QUERY*"'],
+};
+
+const DEFAULT_STATE_CONFIG = {
+    load_state_file: true,
+};
+
+const DEFAULT_WORKSPACE_CONFIG = {
+    base_path: '/',
+};
 
 const PluginValueSchema: z.ZodType<PluginValue> = z.lazy(() =>
     z.union([
@@ -94,6 +172,31 @@ const CommandsSchema = z.object({
     sidebar_default: z.string().default('explorer'),
     output_default: z.string().default('explorer'),
 }).default(DEFAULT_COMMANDS);
+
+const ExplorerAiCommitSchema = z.object({
+    model: z.string().default(DEFAULT_EXPLORER_AI_COMMIT.model),
+    use_thinking_model: z.boolean().default(DEFAULT_EXPLORER_AI_COMMIT.use_thinking_model),
+    timeout_secs: z.number().default(DEFAULT_EXPLORER_AI_COMMIT.timeout_secs),
+}).default(DEFAULT_EXPLORER_AI_COMMIT);
+
+const ExplorerCommandsSchema = z.object({
+    walk: CommandPipelineSchema.default(DEFAULT_EXPLORER_COMMANDS.walk),
+    create_dir: CommandPipelineSchema.default(DEFAULT_EXPLORER_COMMANDS.create_dir),
+    create_file: CommandPipelineSchema.default(DEFAULT_EXPLORER_COMMANDS.create_file),
+    realpath: CommandPipelineSchema.default(DEFAULT_EXPLORER_COMMANDS.realpath),
+    item_type: CommandPipelineSchema.default(DEFAULT_EXPLORER_COMMANDS.item_type),
+}).default(DEFAULT_EXPLORER_COMMANDS);
+
+const ExplorerShortcutsSchema = z.object({
+    tree_up: ShortcutBindingsSchema.default(DEFAULT_EXPLORER_SHORTCUTS.tree_up),
+    tree_down: ShortcutBindingsSchema.default(DEFAULT_EXPLORER_SHORTCUTS.tree_down),
+    tree_open: ShortcutBindingsSchema.default(DEFAULT_EXPLORER_SHORTCUTS.tree_open),
+    tree_toggle: ShortcutBindingsSchema.default(DEFAULT_EXPLORER_SHORTCUTS.tree_toggle),
+    tree_parent: ShortcutBindingsSchema.default(DEFAULT_EXPLORER_SHORTCUTS.tree_parent),
+    tree_create_dir_prefix: ShortcutBindingsSchema.default(DEFAULT_EXPLORER_SHORTCUTS.tree_create_dir_prefix),
+    tree_create_dir: ShortcutBindingsSchema.default(DEFAULT_EXPLORER_SHORTCUTS.tree_create_dir),
+    tree_create_file: ShortcutBindingsSchema.default(DEFAULT_EXPLORER_SHORTCUTS.tree_create_file),
+}).default(DEFAULT_EXPLORER_SHORTCUTS);
 
 const ShortcutsSchema = z.object({
     base_shortcut: z.string().default('alt+shift'),
@@ -139,20 +242,101 @@ const AICoderConfigSchema = z.object({
     default_show_mode: z.string().default('parsed'),
 }).default(DEFAULT_AICODER_CONFIG);
 
+const SearchFlagsSchema = z.object({
+    case_insensitive: z.string().default(DEFAULT_SEARCH_FLAGS.case_insensitive),
+    whole_word: z.string().default(DEFAULT_SEARCH_FLAGS.whole_word),
+}).default(DEFAULT_SEARCH_FLAGS);
+
+const SearchCommandsSchema = z.object({
+    search: CommandPipelineSchema.default(DEFAULT_SEARCH_COMMANDS.search),
+    replace: CommandPipelineSchema.default(DEFAULT_SEARCH_COMMANDS.replace),
+    replace_all: CommandPipelineSchema.default(DEFAULT_SEARCH_COMMANDS.replace_all),
+}).default(DEFAULT_SEARCH_COMMANDS);
+
+const GitCommandsSchema = z.object({
+    status: CommandPipelineSchema.default(DEFAULT_GIT_COMMANDS.status),
+    branches: CommandPipelineSchema.default(DEFAULT_GIT_COMMANDS.branches),
+    add: CommandPipelineSchema.default(DEFAULT_GIT_COMMANDS.add),
+    reset: CommandPipelineSchema.default(DEFAULT_GIT_COMMANDS.reset),
+    commit: CommandPipelineSchema.default(DEFAULT_GIT_COMMANDS.commit),
+    commit_all_modified: CommandPipelineSchema.default(DEFAULT_GIT_COMMANDS.commit_all_modified),
+    commit_all: CommandPipelineSchema.default(DEFAULT_GIT_COMMANDS.commit_all),
+    checkout: CommandPipelineSchema.default(DEFAULT_GIT_COMMANDS.checkout),
+    diff: CommandPipelineSchema.default(DEFAULT_GIT_COMMANDS.diff),
+    diff_staged: CommandPipelineSchema.default(DEFAULT_GIT_COMMANDS.diff_staged),
+    fetch: CommandPipelineSchema.default(DEFAULT_GIT_COMMANDS.fetch),
+    pull: CommandPipelineSchema.default(DEFAULT_GIT_COMMANDS.pull),
+    push: CommandPipelineSchema.default(DEFAULT_GIT_COMMANDS.push),
+    branch_create: CommandPipelineSchema.default(DEFAULT_GIT_COMMANDS.branch_create),
+    stage_all: CommandPipelineSchema.default(DEFAULT_GIT_COMMANDS.stage_all),
+    unstage_all: CommandPipelineSchema.default(DEFAULT_GIT_COMMANDS.unstage_all),
+}).default(DEFAULT_GIT_COMMANDS);
+
+const FileSearchCommandsSchema = z.object({
+    list: CommandPipelineSchema.default(DEFAULT_FILE_SEARCH_COMMANDS.list),
+}).default(DEFAULT_FILE_SEARCH_COMMANDS);
+
+const NeovimLanguageSchema = z.object({
+    id: z.string().default(''),
+    preset: z.string().default(''),
+    treesitter: z.array(z.string()).default([]),
+    lsp_servers: z.array(z.string()).default([]),
+    formatters: z.array(z.string()).default([]),
+    linters: z.array(z.string()).default([]),
+    debuggers: z.array(z.string()).default([]),
+    mason_packages: z.array(z.string()).default([]),
+});
+
 export const ConfigSchema = z.object({
     commands: CommandsSchema,
     shortcuts: ShortcutsSchema,
+    explorer: z.object({
+        show_second_explorer_toggle: z.boolean().default(true),
+        ai_commit: ExplorerAiCommitSchema,
+        commands: ExplorerCommandsSchema,
+        shortcuts: ExplorerShortcutsSchema,
+    }).default({
+        show_second_explorer_toggle: true,
+        ai_commit: DEFAULT_EXPLORER_AI_COMMIT,
+        commands: DEFAULT_EXPLORER_COMMANDS,
+        shortcuts: DEFAULT_EXPLORER_SHORTCUTS,
+    }),
+    search: z.object({
+        flags: SearchFlagsSchema,
+        commands: SearchCommandsSchema,
+    }).default({
+        flags: DEFAULT_SEARCH_FLAGS,
+        commands: DEFAULT_SEARCH_COMMANDS,
+    }),
     aicoder: AICoderConfigSchema,
     git: z.object({
         default_path: z.string().default('/'),
-    }).default(DEFAULT_GIT_CONFIG),
+        commands: GitCommandsSchema,
+    }).default({
+        default_path: DEFAULT_GIT_CONFIG.default_path,
+        commands: DEFAULT_GIT_COMMANDS,
+    }),
+    file_search: z.object({
+        commands: FileSearchCommandsSchema,
+    }).default({ commands: DEFAULT_FILE_SEARCH_COMMANDS }),
+    state: z.object({
+        load_state_file: z.boolean().default(DEFAULT_STATE_CONFIG.load_state_file),
+    }).default(DEFAULT_STATE_CONFIG),
     neovim: z.object({
         enabled: z.boolean().default(true),
         app_name: z.string().default('vimai'),
         base_command: z.string().default('nvim -p'),
         auto_install: z.boolean().default(true),
+        format_on_save: z.boolean().default(true),
+        extra_mason_packages: z.array(z.string()).default([]),
+        custom_lua_files: z.array(z.string()).default([]),
+        lsp_settings: z.record(z.string(), PluginValueSchema).default({}),
+        languages: z.array(NeovimLanguageSchema).default(DEFAULT_NEOVIM_CONFIG.languages),
     }).default(DEFAULT_NEOVIM_CONFIG),
     plugins: z.record(z.string(), PluginValueSchema).default(DEFAULT_PLUGINS),
+    workspace: z.object({
+        base_path: z.string().default(DEFAULT_WORKSPACE_CONFIG.base_path),
+    }).default(DEFAULT_WORKSPACE_CONFIG),
 });
 
 export type Config = z.infer<typeof ConfigSchema>;

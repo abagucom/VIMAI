@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { SearchPlugin, SearchMatch } from '../../../src/plugins/search/search.plugin';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { SearchPlugin } from '../../../src/plugins/search/search.plugin';
 import * as path from 'path';
 
 describe('SearchPlugin', () => {
@@ -8,6 +8,10 @@ describe('SearchPlugin', () => {
 
     beforeEach(() => {
         plugin = new SearchPlugin(root);
+        (plugin as any).service = {
+            executeSearch: vi.fn().mockResolvedValue([]),
+            executeReplace: vi.fn().mockResolvedValue(1),
+        };
     });
 
     it('parseGrepLine resolves relative and absolute paths', () => {
@@ -46,12 +50,12 @@ describe('SearchPlugin', () => {
     });
 
     it('handleKey navigation in results focus', () => {
-        (plugin as any).focus = 3; // Results focus
+        (plugin as any).focus = 5; // Results focus
         (plugin as any).results = [{ relative_path: 'a' }, { relative_path: 'b' }];
-        
+
         plugin.handleKey('', { name: 'down' }, {} as any);
         expect((plugin as any).selected).toBe(1);
-        
+
         plugin.handleKey('', { name: 'up' }, {} as any);
         expect((plugin as any).selected).toBe(0);
     });
@@ -65,19 +69,23 @@ describe('SearchPlugin', () => {
         plugin.handleKey('', { name: 'tab' }, {} as any);
         expect((plugin as any).focus).toBe(3);
         plugin.handleKey('', { name: 'tab' }, {} as any);
+        expect((plugin as any).focus).toBe(4);
+        plugin.handleKey('', { name: 'tab' }, {} as any);
+        expect((plugin as any).focus).toBe(5);
+        plugin.handleKey('', { name: 'tab' }, {} as any);
         expect((plugin as any).focus).toBe(0);
     });
 
-    it('handleKey escape behavior', () => {
+    it('handleKey escape behavior', async () => {
         (plugin as any).query = 'todo';
         (plugin as any).results = [{ relative_path: 'a' }];
-        
-        const commands = plugin.handleKey('', { name: 'escape' }, {} as any);
+
+        const commands = await plugin.handleKey('', { name: 'escape' }, {} as any);
         expect(commands).toEqual([{ type: 'ClearStatus' }]);
         expect((plugin as any).query).toBe('');
         expect((plugin as any).results.length).toBe(0);
 
-        const nextCommands = plugin.handleKey('', { name: 'escape' }, {} as any);
+        const nextCommands = await plugin.handleKey('', { name: 'escape' }, {} as any);
         expect(nextCommands).toEqual([{ type: 'ActivateView', payload: 'explorer' }]);
     });
 
@@ -92,6 +100,11 @@ describe('SearchPlugin', () => {
         };
 
         const plugin2 = new SearchPlugin(root);
+        const executeSearch = vi.fn().mockResolvedValue([{ relative_path: 'test', path: '/workspace/test', line_number: 1, column: 1, preview: 'preview' }]);
+        (plugin2 as any).service = {
+            executeSearch,
+            executeReplace: vi.fn().mockResolvedValue(1),
+        };
         plugin2.restoreState(root, state);
 
         const persisted = plugin2.persistState();
@@ -100,16 +113,32 @@ describe('SearchPlugin', () => {
         expect(persisted.wholeWord).toBe(true);
         expect(persisted.caseSensitive).toBe(true);
         expect(persisted.results).toEqual(state.results);
+        expect(executeSearch).toHaveBeenCalledWith(root, 'query-test', true, true);
     });
 
     it('search clears results for blank query', async () => {
         (plugin as any).results = [{ relative_path: 'a' }];
         (plugin as any).searched = true;
-        
+
         await plugin.search('   ');
-        
+
         expect((plugin as any).results.length).toBe(0);
         expect((plugin as any).searched).toBe(false);
+    });
+
+    it('replace selected uses the active result file', async () => {
+        const executeReplace = vi.fn().mockResolvedValue(1);
+        const executeSearch = vi.fn().mockResolvedValue([]);
+        (plugin as any).service = { executeSearch, executeReplace };
+        (plugin as any).query = 'todo';
+        (plugin as any).replacement = 'done';
+        (plugin as any).results = [{ path: '/workspace/file.ts', relative_path: 'file.ts', line_number: 2, column: 1, preview: 'todo' }];
+        (plugin as any).focus = 1;
+
+        const commands = await plugin.handleKey('', { name: 'enter' }, {} as any);
+
+        expect(executeReplace).toHaveBeenCalledWith(root, 'todo', 'done', false, false, false, ['/workspace/file.ts']);
+        expect(commands).toEqual([{ type: 'SetStatus', payload: 'search: replace operation completed' }]);
     });
 });
 

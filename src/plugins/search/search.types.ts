@@ -11,5 +11,9 @@ export interface SearchState {
     replacement: string;
     wholeWord: boolean;
     caseSensitive: boolean;
+    preserveCase: boolean;
+    selected: number;
+    scroll: number;
+    searched: boolean;
     results: SearchMatch[];
 }

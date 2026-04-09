@@ -1,6 +1,8 @@
 import { SidebarPlugin, SidebarCommand } from '../../core/plugins.js';
 import { Config } from '../../core/config.js';
 import { Rect } from '../../core/layout.js';
+import fs from 'fs-extra';
+import path from 'path';
 import { AICoderService } from './aicoder.service.js';
 import { AICoderViewBuilder } from './view-builder.js';
 import { NavigationService } from './navigation.service.js';
@@ -15,8 +17,8 @@ export class AICoderPlugin implements SidebarPlugin {
     private nav: NavigationService;
     private availableModels: string[] = ['llama3', 'qwen2.5', 'codegemma', 'deepseek-r1', 'mistral'];
     private selectedModelIdx: number = 0;
-    private options: Record<string, any> = { 
-        temperature: 0.7, 
+    private options: Record<string, any> = {
+        temperature: 0.7,
         top_p: 0.9,
         top_k: 40,
         num_ctx: 2048,
@@ -39,12 +41,40 @@ export class AICoderPlugin implements SidebarPlugin {
 
     commandLabel() { return 'aicoder'; }
 
+    private getRenderedLineCount(innerWidth: number = 80): number {
+        return AICoderViewBuilder.renderLines(
+            this.messages,
+            this.attachments,
+            this.draft,
+            this.streamingText,
+            innerWidth,
+            this.nav.getScroll(),
+            this.nav.getCursorCol(),
+            {
+                model: this.availableModels[this.selectedModelIdx],
+                options: this.options,
+                modelOpen: this.modelOpen,
+                optionsOpen: this.optionsOpen,
+                providerOpen: this.providerOpen,
+                availableModels: this.availableModels,
+                markdownParsed: this.markdownParsed,
+            }
+        ).length;
+    }
+
+    private addAttachment() {
+        const workspaceRoot = this.cwd || process.cwd();
+        const preferredPath = path.join(workspaceRoot, 'vimai.toml');
+        const attachmentPath = fs.existsSync(preferredPath) ? preferredPath : workspaceRoot;
+        this.attachments.push({ path: attachmentPath, type: 'context' });
+    }
+
     renderLines(innerWidth: number): string[] {
         return AICoderViewBuilder.renderLines(
-            this.messages, 
-            this.attachments, 
-            this.draft, 
-            this.streamingText, 
+            this.messages,
+            this.attachments,
+            this.draft,
+            this.streamingText,
             innerWidth,
             this.nav.getScroll(),
             this.nav.getCursorCol(),
@@ -62,23 +92,24 @@ export class AICoderPlugin implements SidebarPlugin {
 
     async handleKey(ch: string, key: any, config: Config): Promise<SidebarCommand[]> {
         const result = KeyboardController.handle(
-            ch, 
-            key, 
+            ch,
+            key,
             { draft: this.draft, cursorCol: this.nav.getCursorCol() },
             {
                 sendMessage: () => this.sendMessage(),
                 clearMessages: () => { this.messages = []; },
-                addAttachment: () => { this.attachments.push({ path: 'mock_file.ts', type: 'file' }); }
+                addAttachment: () => { this.addAttachment(); }
             }
         );
         this.draft = result.draft;
         this.nav.resetCursor(result.cursorCol);
-        
+
         // Handle vertical movement (from NavigationService)
+        const totalLines = Math.max(1, this.getRenderedLineCount());
         if (key?.name === 'up') {
-            this.nav.moveCursorVertical(-1, this.messages.length * 2, 20); // Simplified totalLines
+            this.nav.moveCursorVertical(-1, totalLines, 20);
         } else if (key?.name === 'down') {
-            this.nav.moveCursorVertical(1, this.messages.length * 2, 20);
+            this.nav.moveCursorVertical(1, totalLines, 20);
         }
 
         return result.commands;
@@ -90,7 +121,7 @@ export class AICoderPlugin implements SidebarPlugin {
         const originalDraft = this.draft;
         const userMsg = { role: 'user' as const, content: originalDraft };
         this.messages.push(userMsg);
-        
+
         this.draft = '';
         this.nav.resetCursor(0);
         this.streamingText = '';
@@ -187,9 +218,9 @@ export class AICoderPlugin implements SidebarPlugin {
     }
 
     persistState(): any {
-        return { 
-            draft: this.draft, 
-            messages: this.messages, 
+        return {
+            draft: this.draft,
+            messages: this.messages,
             attachments: this.attachments,
             selectedModelIdx: this.selectedModelIdx,
             options: this.options

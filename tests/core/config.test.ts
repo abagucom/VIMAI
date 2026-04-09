@@ -43,4 +43,37 @@ split_vertical = "\${base_shortcut}+v"
         const config = await ConfigManager.load(configPath);
         expect(config.shortcuts.split_vertical).toEqual(['ctrl+v']);
     });
+
+    it('loads nested migration config sections', async () => {
+        const tomlContent = `
+[search.flags]
+case_insensitive = "-i"
+whole_word = "-w"
+
+[git]
+default_path = "/tmp"
+
+[neovim]
+format_on_save = false
+extra_mason_packages = ["stylua"]
+custom_lua_files = ["lua/custom.lua"]
+
+[[neovim.languages]]
+id = "lua"
+treesitter = ["lua"]
+lsp_servers = ["lua_ls"]
+formatters = ["stylua"]
+`;
+        const configPath = path.join(testDir, 'vimai.toml');
+        await fs.writeFile(configPath, tomlContent);
+
+        const config = await ConfigManager.load(configPath);
+        expect(config.commands.pane2_right_top).toBe('${managed_neovim_command}');
+        expect(config.search.flags.case_insensitive).toBe('-i');
+        expect(config.git.default_path).toBe('/tmp');
+        expect(config.neovim.format_on_save).toBe(false);
+        expect(config.neovim.extra_mason_packages).toEqual(['stylua']);
+        expect(config.neovim.custom_lua_files).toEqual(['lua/custom.lua']);
+        expect(config.neovim.languages.some(language => language.id === 'lua')).toBe(true);
+    });
 });

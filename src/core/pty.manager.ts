@@ -10,7 +10,7 @@ export class PtyManager {
     this.shell = process.env.SHELL || (process.platform === 'win32' ? 'powershell.exe' : 'bash');
   }
 
-  spawn(cwd: string = process.cwd()) {
+  spawn(cwd: string = process.cwd(), startupCommand: string = '') {
     try {
       const ptyProcess = pty.spawn(this.shell, [], {
         name: 'xterm-color',
@@ -19,6 +19,10 @@ export class PtyManager {
         cwd: cwd,
         env: process.env as any
       });
+
+      if (startupCommand.trim()) {
+        ptyProcess.write(`${startupCommand}\r`);
+      }
 
       return ptyProcess;
     } catch (error) {

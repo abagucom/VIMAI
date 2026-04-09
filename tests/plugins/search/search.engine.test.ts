@@ -48,4 +48,36 @@ describe('SearchEngine', () => {
         const content = await fs.readFile(path.join(testDir, 'test1.txt'), 'utf-8');
         expect(content).toContain('Hi world');
     });
+
+    it('preserves replacement case when requested', async () => {
+        const replacedCount = await SearchEngine.replace(testDir, 'hello', 'done', {
+            caseSensitive: false,
+            wholeWord: false,
+            maxResults: 10,
+            maxFileBytes: 1000,
+            preserveCase: true,
+        });
+
+        expect(replacedCount).toBe(2);
+        const lower = await fs.readFile(path.join(testDir, 'test1.txt'), 'utf-8');
+        const upper = await fs.readFile(path.join(testDir, 'test2.txt'), 'utf-8');
+        expect(lower).toContain('Done world');
+        expect(upper).toContain('DONE WORLD');
+    });
+
+    it('limits replacements to the provided target files', async () => {
+        const firstFile = path.join(testDir, 'test1.txt');
+        const secondFile = path.join(testDir, 'test2.txt');
+        const replacedCount = await SearchEngine.replace(testDir, 'world', 'planet', {
+            caseSensitive: false,
+            wholeWord: false,
+            maxResults: 10,
+            maxFileBytes: 1000,
+            targetFiles: [firstFile],
+        });
+
+        expect(replacedCount).toBe(1);
+        expect(await fs.readFile(firstFile, 'utf-8')).toContain('planet');
+        expect(await fs.readFile(secondFile, 'utf-8')).toContain('WORLD');
+    });
 });

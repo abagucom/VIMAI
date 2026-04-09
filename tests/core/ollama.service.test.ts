@@ -1,0 +1,47 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { OllamaService } from '../../src/core/ollama.service.js';
+import { Ollama } from 'ollama';
+
+vi.mock('ollama', () => ({
+    Ollama: vi.fn(),
+}));
+
+describe('OllamaService', () => {
+    let mockClient: { chat: ReturnType<typeof vi.fn>; list: ReturnType<typeof vi.fn> };
+
+    beforeEach(() => {
+        mockClient = {
+            chat: vi.fn(),
+            list: vi.fn().mockResolvedValue({ models: [{ name: 'qwen' }] }),
+        };
+        vi.mocked(Ollama).mockImplementation(function MockOllama() {
+            return mockClient as any;
+        } as any);
+    });
+
+    it('streams chat responses chunk by chunk', async () => {
+        mockClient.chat.mockResolvedValue((async function* () {
+            yield { message: { content: 'Hello' } };
+            yield { message: { content: ' World' } };
+        })());
+
+        const service = new OllamaService('http://example');
+        const chunks: string[] = [];
+        for await (const chunk of service.chatStream('model', [{ role: 'user', content: 'hi' }])) {
+            chunks.push(chunk);
+        }
+
+        expect(chunks).toEqual(['Hello', ' World']);
+        expect(mockClient.chat).toHaveBeenCalledWith({
+            model: 'model',
+            messages: [{ role: 'user', content: 'hi' }],
+            stream: true,
+        });
+    });
+
+    it('lists available models', async () => {
+        const service = new OllamaService();
+        await expect(service.listModels()).resolves.toEqual({ models: [{ name: 'qwen' }] });
+        expect(mockClient.list).toHaveBeenCalled();
+    });
+});

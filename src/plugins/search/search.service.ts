@@ -6,17 +6,27 @@ export class SearchService {
         return SearchEngine.search(cwd, query, {
             caseSensitive,
             wholeWord,
-            maxResults: 1000,
+            maxResults: 300,
             maxFileBytes: 1024 * 1024 // 1MB
         });
     }
 
-    async executeReplace(cwd: string, query: string, replacement: string, caseSensitive: boolean, wholeWord: boolean): Promise<number> {
+    async executeReplace(
+        cwd: string,
+        query: string,
+        replacement: string,
+        caseSensitive: boolean,
+        wholeWord: boolean,
+        preserveCase: boolean,
+        targetFiles?: string[]
+    ): Promise<number> {
         return SearchEngine.replace(cwd, query, replacement, {
             caseSensitive,
             wholeWord,
-            maxResults: 1000,
-            maxFileBytes: 1024 * 1024
+            maxResults: 300,
+            maxFileBytes: 1024 * 1024,
+            preserveCase,
+            targetFiles,
         });
     }
 }

@@ -10,52 +10,72 @@ export class TextUtils {
      */
     static wrapText(text: string, width: number): string[] {
         if (width <= 0) return [text];
-        
-        const lines = text.split('\n');
+        if (text.length === 0) return [''];
+
         const wrapped: string[] = [];
 
-        for (const line of lines) {
-            if (line.length === 0) {
-                wrapped.push('');
-                continue;
+        for (const line of text.split('\n')) {
+            const chunks = line.match(/\S+\s*|\s+/g) ?? [''];
+            let currentLine = '';
+            let currentLength = 0;
+
+            for (const chunk of chunks) {
+                const chunkLength = chunk.length;
+                if (currentLength + chunkLength > width) {
+                    if (currentLength > 0) {
+                        wrapped.push(currentLine);
+                        currentLine = '';
+                        currentLength = 0;
+                    }
+
+                    if (chunkLength > width) {
+                        for (const character of chunk) {
+                            if (currentLength === width) {
+                                wrapped.push(currentLine);
+                                currentLine = '';
+                                currentLength = 0;
+                            }
+
+                            currentLine += character;
+                            currentLength += 1;
+                        }
+
+                        if (!currentLine.trim()) {
+                            currentLine = '';
+                            currentLength = 0;
+                        }
+                    } else {
+                        currentLine = chunk;
+                        currentLength = chunkLength;
+                    }
+                } else {
+                    currentLine += chunk;
+                    currentLength += chunkLength;
+                }
             }
 
-            let remaining = line;
-            while (remaining.length > 0) {
-                if (remaining.length <= width) {
-                    wrapped.push(remaining);
-                    break;
-                }
-
-                // Try to find last space within width
-                let breakIdx = remaining.lastIndexOf(' ', width);
-                if (breakIdx === -1 || breakIdx === 0) {
-                    // Force break at width
-                    breakIdx = width;
-                }
-
-                wrapped.push(remaining.substring(0, breakIdx).trimEnd());
-                remaining = remaining.substring(breakIdx).trimStart();
+            if (currentLine || wrapped.length === 0) {
+                wrapped.push(currentLine);
             }
         }
 
-        return wrapped;
+        return wrapped.length > 0 ? wrapped : [''];
     }
 
     /**
      * Map a cursor position in the original text to a position in wrapped lines.
      */
     static getWrappedCursor(
-        text: string, 
-        originalCol: number, 
-        width: number, 
+        text: string,
+        originalCol: number,
+        width: number,
         prefix: string = ''
     ): { line: number; col: number } {
         const fullLine = prefix + text;
         const wrapped = this.wrapText(fullLine, width);
-        
+
         const absoluteCol = prefix.length + originalCol;
-        
+
         let consumed = 0;
         for (let i = 0; i < wrapped.length; i++) {
             const lineLen = wrapped[i].length;
@@ -63,10 +83,8 @@ export class TextUtils {
                 return { line: i, col: absoluteCol - consumed };
             }
             consumed += lineLen;
-            // Accounting for the fact that we stripped spaces in wrapText if it was a break
-            // This is a simplification. The Rust logic was more robust.
         }
-        
+
         return { line: Math.max(0, wrapped.length - 1), col: wrapped[wrapped.length - 1]?.length || 0 };
     }
 }

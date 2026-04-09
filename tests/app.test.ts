@@ -1,9 +1,14 @@
 import { describe, it, expect } from 'vitest';
+import { VimaiApp } from '../src/app/app.js';
 // Note: In a real app we'd import the App class, but many logic helpers 
 // were moved to separate modules in TS (like LayoutManager).
 // I'll test those logic pieces here.
 
 describe('Application Logic', () => {
+    it('registers all built-in sidebar plugins', () => {
+        expect(VimaiApp.builtinPluginIds()).toEqual(['explorer', 'file_search', 'search', 'git', 'history_memory', 'aicoder']);
+    });
+
     it('centeredRect keeps requested size when possible', () => {
         // This was formerly in app.rs
         const centeredRect = (width: number, height: number, area: { x: number, y: number, width: number, height: number }) => {

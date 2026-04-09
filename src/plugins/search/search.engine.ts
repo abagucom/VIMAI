@@ -7,6 +7,8 @@ export interface SearchOptions {
     wholeWord: boolean;
     maxResults: number;
     maxFileBytes: number;
+    preserveCase?: boolean;
+    targetFiles?: string[];
 }
 
 export class SearchEngine {
@@ -83,19 +85,39 @@ export class SearchEngine {
 
     static async replace(cwd: string, query: string, replacement: string, options: SearchOptions): Promise<number> {
         const regex = this.buildRegex(query, options);
-        const files = await this.collectFiles(cwd);
+        const files = options.targetFiles && options.targetFiles.length > 0
+            ? options.targetFiles
+            : await this.collectFiles(cwd);
         let replacedCount = 0;
 
         for (const file of files) {
             try {
                 const content = await fs.readFile(file, 'utf-8');
-                const updated = content.replace(regex, replacement);
+                const updated = content.replace(regex, (match: string) => this.applyReplacement(match, replacement, !!options.preserveCase));
                 if (updated !== content) {
                     await fs.writeFile(file, updated);
                     replacedCount++;
                 }
-            } catch {}
+            } catch { }
         }
         return replacedCount;
+    }
+
+    private static applyReplacement(match: string, replacement: string, preserveCase: boolean): string {
+        if (!preserveCase) {
+            return replacement;
+        }
+
+        if (match === match.toUpperCase()) {
+            return replacement.toUpperCase();
+        }
+        if (match === match.toLowerCase()) {
+            return replacement.toLowerCase();
+        }
+        if (match[0] === match[0].toUpperCase() && match.slice(1) === match.slice(1).toLowerCase()) {
+            return replacement.charAt(0).toUpperCase() + replacement.slice(1).toLowerCase();
+        }
+
+        return replacement;
     }
 }

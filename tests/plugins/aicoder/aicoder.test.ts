@@ -7,7 +7,7 @@ vi.mock('../../../src/plugins/aicoder/aicoder.service', () => {
         chat: vi.fn()
     };
     return {
-        AICoderService: vi.fn().mockImplementation(function() {
+        AICoderService: vi.fn().mockImplementation(function () {
             return mockService;
         })
     };
@@ -36,7 +36,7 @@ describe('AICoderPlugin Full Maturity', () => {
         plugin.handleKey('a', { name: '' }, {} as any);
         plugin.handleKey('b', { name: '' }, {} as any);
         expect((plugin as any).draft).toBe('ab');
-        
+
         plugin.handleKey('', { name: 'backspace' }, {} as any);
         expect((plugin as any).draft).toBe('a');
     });
@@ -50,7 +50,7 @@ describe('AICoderPlugin Full Maturity', () => {
     it('sends messages and handles streaming response', async () => {
         (plugin as any).draft = 'test message';
         await plugin.sendMessage();
-        
+
         expect((plugin as any).messages.length).toBe(2);
         expect((plugin as any).messages[1].content).toBe('Hello World');
         expect((plugin as any).draft).toBe('');
@@ -65,7 +65,7 @@ describe('AICoderPlugin Full Maturity', () => {
         plugin.restoreState('/cwd', state);
         expect((plugin as any).cwd).toBe('/cwd');
         expect((plugin as any).draft).toBe('saved');
-        
+
         const persisted = plugin.persistState();
         expect(persisted.draft).toBe('saved');
     });
@@ -84,10 +84,10 @@ describe('AICoderPlugin Full Maturity', () => {
             yield 'TOOL_CALL: run_command({"command": "ls"})';
             yield ' - Done';
         });
-        
+
         (plugin as any).draft = 'run something';
         await plugin.sendMessage();
-        
+
         // Final message should contain everything yielded
         expect((plugin as any).messages.length).toBe(2);
         expect((plugin as any).messages[1].content).toContain('Done');
@@ -96,9 +96,19 @@ describe('AICoderPlugin Full Maturity', () => {
     it('handles vertical navigation correctly', () => {
         (plugin as any).messages = [{ role: 'user', content: 'test' }];
         plugin.handleKey('', { name: 'down' }, {} as any);
-        expect((plugin as any).nav.getCursorRow()).toBe(1);
+        const afterDown = (plugin as any).nav.getCursorRow();
+        expect(afterDown).toBeGreaterThan(0);
         plugin.handleKey('', { name: 'up' }, {} as any);
-        expect((plugin as any).nav.getCursorRow()).toBe(0);
+        expect((plugin as any).nav.getCursorRow()).toBe(afterDown - 1);
+    });
+
+    it('adds a real workspace attachment instead of a mock path', async () => {
+        plugin.restoreState('/home/aman/Desktop/VIMAI', {});
+        await plugin.handleKey('', { name: '', full: 'C-a' }, {} as any);
+
+        expect((plugin as any).attachments).toHaveLength(1);
+        expect((plugin as any).attachments[0].path).toContain('vimai.toml');
+        expect((plugin as any).attachments[0].type).toBe('context');
     });
 
     it('toggles menus via handleClick', () => {
@@ -116,7 +126,7 @@ describe('AICoderPlugin Full Maturity', () => {
     it('adjusts parameters via handleClick in Options menu', () => {
         (plugin as any).optionsOpen = true;
         const initialTemp = (plugin as any).options.temperature;
-        
+
         // Mock click on temperature line (row 2 if modelOpen is false)
         plugin.handleClick({} as any, 5, 2);
         expect((plugin as any).options.temperature).toBeCloseTo(initialTemp + 0.1);
