@@ -62,6 +62,12 @@ export const ConfigSchema = z.object({
     git: z.object({
         default_path: z.string().default('/'),
     }).default({}),
+    neovim: z.object({
+        enabled: z.boolean().default(true),
+        app_name: z.string().default('vimai'),
+        base_command: z.string().default('nvim -p'),
+        auto_install: z.boolean().default(true),
+    }).default({}),
     plugins: z.record(z.string()).default({}),
 });
 

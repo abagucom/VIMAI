@@ -1,0 +1,13 @@
+export const EXPLORER_SIDEBAR_PLUGIN_ID = 'explorer';
+export const SIDEBAR_NAV_ORDER = 0;
+
+export const EXPLORER_TREE_SECTION_LABEL = 'Trees';
+export const EXPLORER_OPEN_EDITORS_SECTION_LABEL = 'OPEN EDITORS';
+
+export const EXPLORER_GIT_STAGED_MARKER = 'A';
+export const EXPLORER_GIT_MODIFIED_MARKER = '*';
+export const EXPLORER_GIT_UNTRACKED_MARKER = 'U';
+export const EXPLORER_GIT_EMPTY_MARKER = ' ';
+
+export const EXPLORER_SELECTED_MARKER = '>';
+export const EXPLORER_UNSELECTED_MARKER = ' ';

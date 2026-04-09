@@ -1,27 +1,22 @@
-import * as fs from 'fs-extra';
-import * as path from 'path';
 import { SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../core/plugins.js';
 import { Config } from '../../core/config.js';
 import { Rect } from '../../core/layout.js';
-
-export interface ExplorerEntry {
-    path: string;
-    isDir: boolean;
-    depth: number;
-    rootIndex: number;
-}
+import { ExplorerService } from './explorer.service.js';
+import { ExplorerViewBuilder } from './view-builder.js';
+import { ExplorerEntry } from './explorer.types.js';
+import * as constants from './explorer.constants.js';
 
 export class ExplorerPlugin implements SidebarPlugin {
-    id = 'explorer';
+    id = constants.EXPLORER_SIDEBAR_PLUGIN_ID;
     label = 'explorer';
+    private service: ExplorerService;
     private roots: string[];
     private expanded: Set<string> = new Set();
     private items: ExplorerEntry[] = [];
     private selected: number = 0;
-    private openFiles: string[] = [];
-    private expandedGitActions: Set<number> = new Set();
 
     constructor(cwd: string) {
+        this.service = new ExplorerService();
         this.roots = [cwd];
         this.refresh();
     }
@@ -29,42 +24,14 @@ export class ExplorerPlugin implements SidebarPlugin {
     commandLabel() { return 'explorer'; }
 
     async refresh() {
-        this.items = [];
-        for (let i = 0; i < this.roots.length; i++) {
-            await this.scanDir(this.roots[i], 0, i);
-        }
+        this.items = await this.service.scanRoots(this.roots, this.expanded);
         if (this.selected >= this.items.length) {
             this.selected = Math.max(0, this.items.length - 1);
         }
     }
 
-    private async scanDir(dir: string, depth: number, rootIndex: number) {
-        try {
-            const files = await fs.readdir(dir);
-            for (const file of files) {
-                const fullPath = path.join(dir, file);
-                let isDir = false;
-                try {
-                    const stat = await fs.stat(fullPath);
-                    isDir = stat.isDirectory();
-                } catch (e) {}
-
-                this.items.push({ path: fullPath, isDir, depth, rootIndex });
-                if (isDir && this.expanded.has(fullPath)) {
-                    await this.scanDir(fullPath, depth + 1, rootIndex);
-                }
-            }
-        } catch (e) {}
-    }
-
     renderLines(innerWidth: number): string[] {
-        return this.items.map((item, i) => {
-            const indent = '  '.repeat(item.depth);
-            const marker = i === this.selected ? '> ' : '  ';
-            const prefix = item.isDir ? (this.expanded.has(item.path) ? '▼ ' : '▶ ') : '  ';
-            const name = path.basename(item.path);
-            return `${marker}${indent}${prefix}${name}`;
-        });
+        return ExplorerViewBuilder.renderLines(this.items, this.selected, this.expanded);
     }
 
     handleKey(ch: string, key: any, config: Config): SidebarCommand[] {
@@ -86,9 +53,6 @@ export class ExplorerPlugin implements SidebarPlugin {
                 return this.handleRight();
             case 'enter':
                 return this.handleSelectSync();
-            case 'space':
-                // Toggle expansion or something else?
-                break;
         }
         return [];
     }
@@ -135,7 +99,6 @@ export class ExplorerPlugin implements SidebarPlugin {
         }
     }
 
-    // Keep async version for compatibility if needed, but redirects to sync logic
     async handleSelect(index: number): Promise<SidebarCommand[]> {
         this.selected = index;
         return this.handleSelectSync();
@@ -162,4 +125,3 @@ export class ExplorerPlugin implements SidebarPlugin {
         };
     }
 }
-
