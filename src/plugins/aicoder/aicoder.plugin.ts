@@ -1,8 +1,10 @@
-import { SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../core/plugins.js';
+import { SidebarPlugin, SidebarCommand } from '../../core/plugins.js';
 import { Config } from '../../core/config.js';
 import { Rect } from '../../core/layout.js';
 import { AICoderService } from './aicoder.service.js';
 import { AICoderViewBuilder } from './view-builder.js';
+import { NavigationService } from './navigation.service.js';
+import { KeyboardController } from './keyboard.controller.js';
 import { Attachment } from './aicoder.types.js';
 import * as constants from './aicoder.constants.js';
 
@@ -10,6 +12,7 @@ export class AICoderPlugin implements SidebarPlugin {
     id = constants.AICODER_SIDEBAR_PLUGIN_ID;
     label = 'aicoder';
     private service: AICoderService;
+    private nav: NavigationService;
     private messages: any[] = [];
     private draft: string = '';
     private streamingText: string = '';
@@ -17,6 +20,7 @@ export class AICoderPlugin implements SidebarPlugin {
 
     constructor() {
         this.service = new AICoderService();
+        this.nav = new NavigationService();
     }
 
     commandLabel() { return 'aicoder'; }
@@ -27,26 +31,31 @@ export class AICoderPlugin implements SidebarPlugin {
             this.attachments, 
             this.draft, 
             this.streamingText, 
-            innerWidth
+            innerWidth,
+            this.nav.getScroll(),
+            this.nav.getCursorCol()
         );
     }
 
     async handleKey(ch: string, key: any, config: Config): Promise<SidebarCommand[]> {
-        if (key.name === 'enter') {
-            await this.sendMessage();
-        } else if (key.full === 'C-l') {
-            this.messages = [];
-        } else if (key.full === 'C-a') {
-            this.attachments.push({ path: 'mock_file.ts', type: 'file' });
-        } else if (ch && ch.length === 1) {
-            this.draft += ch;
-        } else if (key.name === 'backspace') {
-            this.draft = this.draft.slice(0, -1);
-        }
-        return [];
+        const result = KeyboardController.handle(
+            ch, 
+            key, 
+            { draft: this.draft, cursorCol: this.nav.getCursorCol() },
+            {
+                sendMessage: () => this.sendMessage(),
+                clearMessages: () => { this.messages = []; },
+                addAttachment: () => { this.attachments.push({ path: 'mock_file.ts', type: 'file' }); }
+            }
+        );
+
+        this.draft = result.draft;
+        this.nav.resetCursor(result.cursorCol);
+        
+        return result.commands;
     }
 
-    private async sendMessage() {
+    async sendMessage() {
         if (!this.draft.trim()) return;
 
         const originalDraft = this.draft;
@@ -54,6 +63,7 @@ export class AICoderPlugin implements SidebarPlugin {
         this.messages.push(userMsg);
         
         this.draft = '';
+        this.nav.resetCursor(0);
         this.streamingText = '';
 
         try {
@@ -80,6 +90,7 @@ export class AICoderPlugin implements SidebarPlugin {
             this.draft = state.draft || '';
             this.messages = state.messages || [];
             this.attachments = state.attachments || [];
+            this.nav.resetCursor(this.draft.length);
         }
     }
 

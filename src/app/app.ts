@@ -3,12 +3,14 @@ import * as path from 'path';
 import { ConfigManager } from '../core/config.js';
 import { StateManager } from '../core/state.js';
 import { PtyManager } from '../core/pty.manager.js';
-import { SidebarHost, SidebarCommandType } from '../core/plugins.js';
+import { SidebarHost } from '../core/plugins.js';
+import { PaneManager } from '../core/pane.js';
+import { JobManager } from '../core/job.manager.js';
 import { ExplorerPlugin } from '../plugins/explorer/explorer.plugin.js';
 import { GitPlugin } from '../plugins/git/git.plugin.js';
 import { AICoderPlugin } from '../plugins/aicoder/aicoder.plugin.js';
 import { AppRenderer } from './rendering.js';
-import { InputDispatcher } from './input-dispatch.js';
+import { EventManager } from './event.manager.js';
 import { NeovimService } from '../core/neovim.service.js';
 
 export class VimaiApp {
@@ -17,6 +19,8 @@ export class VimaiApp {
     private terminalBox: blessed.Widgets.LogElement;
     private ptyManager: PtyManager;
     private sidebarHost: SidebarHost;
+    private paneManager: PaneManager;
+    private jobManager: JobManager;
     private currentPty: any = null;
     private cwd: string;
 
@@ -24,13 +28,21 @@ export class VimaiApp {
         this.cwd = cwd;
         this.ptyManager = new PtyManager();
         this.sidebarHost = new SidebarHost();
+        this.paneManager = new PaneManager();
+        this.jobManager = new JobManager();
 
         this.screen = AppRenderer.createScreen();
         this.sidebar = AppRenderer.createSidebar(this.screen);
         this.terminalBox = AppRenderer.createTerminalBox(this.screen);
 
         this.setupPlugins();
-        this.setupEvents();
+        EventManager.setup(
+            this.screen, 
+            this.sidebar, 
+            this.terminalBox, 
+            this.sidebarHost, 
+            () => this.refreshSidebar()
+        );
     }
 
     private setupPlugins() {
@@ -49,44 +61,16 @@ export class VimaiApp {
         this.screen.render();
     }
 
-    private setupEvents() {
-        InputDispatcher.setupGlobalKeys(
-            this.screen, 
-            () => process.exit(0),
-            () => {
-                const ids = this.sidebarHost.getAllPluginIds();
-                const current = this.sidebarHost.getActiveView()?.id;
-                const nextIdx = (ids.indexOf(current!) + 1) % ids.length;
-                this.sidebarHost.activateView(ids[nextIdx]);
-                this.refreshSidebar();
-            }
-        );
-
-        InputDispatcher.setupTerminalInput(this.screen, this.currentPty, this.sidebar);
-
-        this.sidebar.on('select', async (item, index) => {
-            const plugin = this.sidebarHost.getActiveView();
-            if (plugin?.id === 'explorer') {
-                const commands = await (plugin as ExplorerPlugin).handleSelect(index);
-                commands.forEach(cmd => {
-                    if (cmd.type === SidebarCommandType.OpenFile) {
-                        this.terminalBox.log(`{yellow-fg}Opening file: ${cmd.payload.path}{/yellow-fg}`);
-                    }
-                });
-                this.refreshSidebar();
-            }
-        });
-    }
-
     async run() {
         const config = await ConfigManager.load(path.join(this.cwd, 'vimai.toml'));
         await StateManager.load(this.cwd);
 
-        // Neovim isolated setup
         await NeovimService.ensureRuntime(this.cwd, config.neovim);
         
+        const mainPane = this.paneManager.createPane();
         this.currentPty = this.ptyManager.spawn(this.cwd);
         this.currentPty.onData((data: string) => {
+            mainPane.addData(data);
             this.terminalBox.add(data);
             this.screen.render();
         });

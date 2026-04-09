@@ -1,9 +1,11 @@
-import { SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../core/plugins.js';
+import { SidebarPlugin, SidebarCommand } from '../../core/plugins.js';
 import { Config } from '../../core/config.js';
 import { Rect } from '../../core/layout.js';
 import { GitService } from './git.service.js';
 import { GitViewBuilder } from './view-builder.js';
-import { GitItem, GitItemType } from './git.types.js';
+import { GitItem } from './git.types.js';
+import { GitKeyboardController } from './keyboard.controller.js';
+import { GitActions } from './git.actions.js';
 import * as constants from './git.constants.js';
 
 export class GitPlugin implements SidebarPlugin {
@@ -31,7 +33,7 @@ export class GitPlugin implements SidebarPlugin {
             this.rebuildItems();
         } catch (e) {
             this.status = null;
-            this.items = [{ type: GitItemType.Header, label: constants.GIT_NO_REPOSITORY_LINE }];
+            this.items = [{ type: 0, label: constants.GIT_NO_REPOSITORY_LINE }]; // GitItemType.Header = 0
         }
     }
 
@@ -44,58 +46,23 @@ export class GitPlugin implements SidebarPlugin {
     }
 
     async handleKey(ch: string, key: any, config: Config): Promise<SidebarCommand[]> {
-        if (key.name === 'up' || ch === 'k') {
-            this.selected = Math.max(0, this.selected - 1);
-        } else if (key.name === 'down' || ch === 'j') {
-            this.selected = Math.min(this.items.length - 1, this.selected + 1);
-        } else if (key.name === 'enter') {
-            return await this.handleSelect();
-        }
-        return [];
-    }
+        const result = GitKeyboardController.handle(
+            ch, 
+            key, 
+            { selected: this.selected, totalItems: this.items.length },
+            { 
+                handleSelect: () => GitActions.handleItemSelect(
+                    this.items[this.selected], 
+                    this.service, 
+                    () => this.refresh(), 
+                    (action) => GitActions.execute(action, this.service, () => this.refresh())
+                ),
+                refresh: () => this.refresh() 
+            }
+        );
 
-    private async handleSelect(): Promise<SidebarCommand[]> {
-        const item = this.items[this.selected];
-        if (!item) return [];
-
-        switch (item.type) {
-            case GitItemType.Action:
-                return await this.executeAction(item.payload);
-            case GitItemType.File:
-                if (item.staged) {
-                    await this.service.unstageFile(item.label);
-                } else {
-                    await this.service.stageFile(item.label);
-                }
-                await this.refresh();
-                break;
-            case GitItemType.Branch:
-                await this.service.checkout(item.label);
-                await this.refresh();
-                break;
-        }
-        return [];
-    }
-
-    private async executeAction(action: string): Promise<SidebarCommand[]> {
-        switch (action) {
-            case 'refresh':
-                await this.refresh();
-                break;
-            case 'stage_all':
-                await this.service.stageAll();
-                await this.refresh();
-                break;
-            case 'commit':
-                return [{ type: SidebarCommandType.SetStatus, payload: 'Commit logic not yet granularly ported' }];
-            case 'push':
-                await this.service.push();
-                return [{ type: SidebarCommandType.SetStatus, payload: 'Pushed changes' }];
-            case 'pull':
-                await this.service.pull();
-                return [{ type: SidebarCommandType.SetStatus, payload: 'Pulled changes' }];
-        }
-        return [];
+        this.selected = result.selected;
+        return await result.commands;
     }
 
     handleClick(area: Rect, col: number, row: number): SidebarCommand[] {
