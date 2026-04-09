@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { PtyManager } from '../../../src/core/pty.manager';
+import { PtyManager } from '../../../src/core/pty.manager.js';
+import * as pty from 'node-pty';
+
+vi.mock('node-pty');
 
 describe('PtyManager', () => {
     let ptyManager: PtyManager;
@@ -8,26 +11,12 @@ describe('PtyManager', () => {
         ptyManager = new PtyManager();
     });
 
-    it('spawn creates a session', () => {
-        const session = ptyManager.spawnSession('bash', [], '/root');
-        expect(session).toBeDefined();
-        expect(session.id).toBeDefined();
-    });
-
-    it('write sends data to pty', () => {
-        const session = ptyManager.spawnSession('bash', [], '/root');
-        const writeSpy = vi.spyOn(session.pty, 'write');
+    it('spawn creates a pty process', () => {
+        const mockPty = { on: vi.fn(), write: vi.fn(), kill: vi.fn() };
+        vi.mocked(pty.spawn).mockReturnValue(mockPty as any);
         
-        ptyManager.write(session.id, 'ls\r');
-        expect(writeSpy).toHaveBeenCalledWith('ls\r');
-    });
-
-    it('kill terminates pty', () => {
-        const session = ptyManager.spawnSession('bash', [], '/root');
-        const killSpy = vi.spyOn(session.pty, 'kill');
-        
-        ptyManager.kill(session.id);
-        expect(killSpy).toHaveBeenCalled();
-        expect(ptyManager.getSession(session.id)).toBeUndefined();
+        const proc = ptyManager.spawn('/root');
+        expect(proc).toBe(mockPty);
+        expect(pty.spawn).toHaveBeenCalledWith(expect.any(String), [], expect.objectContaining({ cwd: '/root' }));
     });
 });

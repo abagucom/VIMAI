@@ -1,6 +1,5 @@
 import { exec } from 'child_process';
 import { promisify } from 'util';
-import axios from 'axios';
 
 const execAsync = promisify(exec);
 
@@ -79,10 +78,11 @@ export class ToolExecutor {
 
     private static async fetchWebpage(url: string): Promise<string> {
         try {
-            const response = await axios.get(url);
+            const response = await fetch(url);
+            const data = await response.text();
             return JSON.stringify({
                 url,
-                content: response.data
+                content: data
             });
         } catch (error: any) {
             return JSON.stringify({

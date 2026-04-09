@@ -1,9 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { LayoutManager, SplitDirection, LayoutNode, Rect } from '../../src/core/layout';
+import { LayoutManager, SplitDirection, LayoutNode, Rect, clampRatio } from '../../src/core/layout.js';
 
 describe('LayoutManager', () => {
     it('clampRatio bounds', () => {
-        const { clampRatio } = require('../../src/core/layout');
         expect(clampRatio(0.01)).toBe(0.1);
         expect(clampRatio(0.99)).toBe(0.85);
     });

@@ -28,6 +28,8 @@ export class ExplorerService {
                 }
             }
         } catch (e) {}
+    }
+
     async createEntry(dir: string, name: string, isDir: boolean): Promise<void> {
         const fullPath = path.join(dir, name);
         if (isDir) {

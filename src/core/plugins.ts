@@ -40,8 +40,8 @@ export class SidebarHost {
         if (!this.activeViewId) this.activeViewId = plugin.id;
     }
 
-    getActiveView(): SidebarPlugin | undefined {
-        return this.views.get(this.activeViewId);
+    getActiveView(): SidebarPlugin | null {
+        return this.views.get(this.activeViewId) || null;
     }
 
     activateView(id: string) {

@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import * as fs from 'fs-extra';
+import fs from 'fs-extra';
 import * as path from 'path';
 import * as os from 'os';
-import { ConfigManager } from '../../src/core/config';
+import { ConfigManager } from '../../src/core/config.js';
 
 describe('ConfigManager', () => {
     let testDir: string;

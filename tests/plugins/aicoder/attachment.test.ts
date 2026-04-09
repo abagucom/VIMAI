@@ -1,6 +1,16 @@
 import { describe, it, expect, vi } from 'vitest';
 import { AICoderService } from '../../../src/plugins/aicoder/aicoder.service.js';
 
+vi.mock('../../../src/core/ollama.service.js', () => {
+    return {
+        OllamaService: vi.fn().mockImplementation(function() {
+            return {
+                chatStream: vi.fn().mockImplementation(async function* () { yield 'hello'; })
+            };
+        })
+    };
+});
+
 describe('AICoder Attachment Handling', () => {
     it('should include attachment context in the last user message', async () => {
         const service = new AICoderService();
