@@ -43,7 +43,7 @@ export class ExplorerPlugin implements SidebarPlugin {
         return lines;
     }
 
-    handleKey(ch: string, key: any, config: Config): SidebarCommand[] {
+    handleKey(ch: string, key: any, config: Config): SidebarCommand[] | Promise<SidebarCommand[]> {
         if (this.createMode) {
             if (key.name === 'escape') {
                 this.createMode = null;
@@ -77,7 +77,9 @@ export class ExplorerPlugin implements SidebarPlugin {
                 break;
             case 'j':
             case 'down':
-                this.selected = Math.min(this.items.length - 1, this.selected + 1);
+                if (this.items.length > 0) {
+                    this.selected = Math.min(this.items.length - 1, this.selected + 1);
+                }
                 break;
             case 'k':
             case 'up':
@@ -97,11 +99,12 @@ export class ExplorerPlugin implements SidebarPlugin {
     }
 
     private async commitCreate(): Promise<SidebarCommand[]> {
-        if (!this.createName || this.createName.includes('/')) {
-            const error = !this.createName ? "Name cannot be empty" : "Name cannot contain slashes";
+        const currentName = this.createName;
+        if (!currentName || currentName.includes('/')) {
+            const error = !currentName ? "Name cannot be empty" : "Name cannot contain slashes";
             this.createMode = null;
             this.createName = '';
-            return [{ type: 'SetError' as any, payload: error }];
+            return [{ type: SidebarCommandType.SetError, payload: error }];
         }
         const item = this.items[this.selected];
         const baseDir = (item && item.isDir) ? item.path : this.roots[0];
