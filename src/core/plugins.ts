@@ -1,4 +1,3 @@
-import { KeyCode, KeyModifiers } from 'blessed';
 import { Config } from './config.js';
 import { Rect } from './layout.js';
 

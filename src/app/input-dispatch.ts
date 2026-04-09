@@ -8,8 +8,9 @@ export class InputDispatcher {
 
     static setupTerminalInput(screen: blessed.Widgets.Screen, pty: any, sidebar: blessed.Widgets.ListElement) {
         screen.on('keypress', (ch, key) => {
-            if (pty && !sidebar.focused) {
-                pty.write(ch || key.sequence);
+            const input = ch ?? key.sequence;
+            if (pty && screen.focused !== sidebar && input) {
+                pty.write(input);
             }
         });
     }

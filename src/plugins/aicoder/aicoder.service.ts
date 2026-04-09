@@ -13,13 +13,23 @@ export class AICoderService {
         this.instructions = new InstructionService();
     }
 
+    private getLastUserMessageIndex(messages: Message[]): number {
+        for (let index = messages.length - 1; index >= 0; index -= 1) {
+            if (messages[index].role === 'user') {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
     async *chat(
         cwd: string,
-        messages: Message[], 
+        messages: Message[],
         attachments: Attachment[]
     ): AsyncGenerator<string> {
         let currentMessages = [...messages];
-        
+
         // Add tool system prompt
         currentMessages = [{ role: 'system', content: constants.CODER_TOOL_SYSTEM_PROMPT }, ...currentMessages];
 
@@ -32,11 +42,11 @@ export class AICoderService {
         // Add attachment context
         if (attachments.length > 0) {
             const attachmentCtx = attachments.map(a => `[Context File: ${a.path}]`).join('\n');
-            const lastMsgIdx = currentMessages.findLastIndex(m => m.role === 'user');
+            const lastMsgIdx = this.getLastUserMessageIndex(currentMessages);
             if (lastMsgIdx !== -1) {
-                currentMessages[lastMsgIdx] = { 
-                    ...currentMessages[lastMsgIdx], 
-                    content: `${attachmentCtx}\n\n${currentMessages[lastMsgIdx].content}` 
+                currentMessages[lastMsgIdx] = {
+                    ...currentMessages[lastMsgIdx],
+                    content: `${attachmentCtx}\n\n${currentMessages[lastMsgIdx].content}`
                 };
             }
         }
@@ -44,7 +54,7 @@ export class AICoderService {
         while (true) {
             let fullAssistantResponse = '';
             const stream = this.ollama.chatStream('model', currentMessages);
-            
+
             for await (const chunk of stream) {
                 yield chunk;
                 fullAssistantResponse += chunk;
@@ -60,11 +70,11 @@ export class AICoderService {
                 } catch {
                     args = { error: 'Failed to parse arguments' };
                 }
-                
+
                 const result = await ToolExecutor.execute(cwd, { name, arguments: args });
                 currentMessages.push({ role: 'assistant', content: fullAssistantResponse });
                 currentMessages.push({ role: 'system', content: `[Tool Result: ${result}]` });
-                
+
                 yield `\n[Tool Executed: ${name}]\n`;
                 continue; // Loop back for final assistant response
             }

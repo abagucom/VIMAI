@@ -1,5 +1,4 @@
 import * as pty from 'node-pty';
-import { os } from 'os';
 
 /**
  * Handles terminal sessions, replacing the Rust portable-pty logic.

@@ -1,4 +1,4 @@
-import * as fs from 'fs-extra';
+import fs from 'fs-extra';
 import * as path from 'path';
 import { ExplorerEntry } from './explorer.types.js';
 
@@ -20,14 +20,14 @@ export class ExplorerService {
                 try {
                     const stat = await fs.stat(fullPath);
                     isDir = stat.isDirectory();
-                } catch (e) {}
+                } catch (e) { }
 
                 items.push({ path: fullPath, isDir, depth, rootIndex });
                 if (isDir && expanded.has(fullPath)) {
                     await this.scanDir(fullPath, depth + 1, rootIndex, expanded, items);
                 }
             }
-        } catch (e) {}
+        } catch (e) { }
     }
 
     async createEntry(dir: string, name: string, isDir: boolean): Promise<void> {

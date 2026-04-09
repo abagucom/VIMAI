@@ -16,7 +16,7 @@ import { NeovimService } from '../core/neovim.service.js';
 export class VimaiApp {
     private screen: blessed.Widgets.Screen;
     private sidebar: blessed.Widgets.ListElement;
-    private terminalBox: blessed.Widgets.LogElement;
+    private terminalBox: blessed.Widgets.Log;
     private ptyManager: PtyManager;
     private sidebarHost: SidebarHost;
     private paneManager: PaneManager;
@@ -37,10 +37,10 @@ export class VimaiApp {
 
         this.setupPlugins();
         EventManager.setup(
-            this.screen, 
-            this.sidebar, 
-            this.terminalBox, 
-            this.sidebarHost, 
+            this.screen,
+            this.sidebar,
+            this.terminalBox,
+            this.sidebarHost,
             () => this.refreshSidebar()
         );
     }
@@ -66,12 +66,12 @@ export class VimaiApp {
         await StateManager.load(this.cwd);
 
         await NeovimService.ensureRuntime(this.cwd, config.neovim);
-        
+
         const mainPane = this.paneManager.createPane();
         this.currentPty = this.ptyManager.spawn(this.cwd);
         this.currentPty.onData((data: string) => {
             mainPane.addData(data);
-            this.terminalBox.add(data);
+            this.terminalBox.log(data);
             this.screen.render();
         });
 

@@ -7,12 +7,12 @@ export class EventManager {
     static setup(
         screen: blessed.Widgets.Screen,
         sidebar: blessed.Widgets.ListElement,
-        terminalBox: blessed.Widgets.LogElement,
+        terminalBox: blessed.Widgets.Log,
         sidebarHost: SidebarHost,
         refreshSidebar: () => void
     ) {
         InputDispatcher.setupGlobalKeys(
-            screen, 
+            screen,
             () => process.exit(0),
             () => {
                 const ids = sidebarHost.getAllPluginIds();

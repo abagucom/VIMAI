@@ -5,8 +5,8 @@ export class GitViewBuilder {
     static buildItems(status: any, branches: any, currentBranch: string, searchQuery: string = '', remoteSummary: string = ''): GitItem[] {
         const items: GitItem[] = [];
 
-        items.push({ type: GitItemType.Header, label: `Branch: {yellow-fg}${currentBranch}{/yellow-fg}${remoteSummary}` });
-        
+        items.push({ type: GitItemType.Header, label: `Branch: ${currentBranch}${remoteSummary}` });
+
         // Actions
         items.push({ type: GitItemType.Header, label: constants.GIT_ACTIONS_HEADER });
         items.push({ type: GitItemType.Action, label: constants.GIT_REFRESH_LABEL, payload: 'refresh' });
@@ -51,11 +51,7 @@ export class GitViewBuilder {
     static renderLines(items: GitItem[], selectedIndex: number, diffPreview: string[] = []): string[] {
         const lines = items.map((item, i) => {
             const marker = i === selectedIndex ? constants.GIT_SELECTED_MARKER : constants.GIT_UNSELECTED_MARKER;
-            let label = item.label;
-            if (item.type === GitItemType.File) {
-                label = ` ${label}`; // indent files
-            }
-            return `${marker} ${label}`;
+            return `${marker} ${item.label}`;
         });
 
         if (diffPreview.length > 0) {

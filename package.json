@@ -7,6 +7,7 @@
     "start": "tsc && node dist/index.js",
     "build": "tsc",
     "dev": "ts-node src/index.ts",
+    "lint": "tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {

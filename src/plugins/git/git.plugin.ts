@@ -37,7 +37,7 @@ export class GitPlugin implements SidebarPlugin {
             await this.rebuildItems();
         } catch (e) {
             this.bStatus = null;
-            this.items = [{ type: 0, label: constants.GIT_NO_REPOSITORY_LINE }]; 
+            this.items = [{ type: 0, label: constants.GIT_NO_REPOSITORY_LINE }];
         }
     }
 
@@ -106,23 +106,17 @@ export class GitPlugin implements SidebarPlugin {
 
         const prevSelected = this.selected;
         const result = GitKeyboardController.handle(
-            ch, 
-            key, 
+            ch,
+            key,
             { selected: this.selected, totalItems: this.items.length },
-            { 
+            {
                 handleSelect: () => GitActions.handleItemSelect(
-                    this.items[this.selected], 
-                    this.service, 
-                    () => this.refresh(), 
-                    (action) => {
-                        if (action === 'commit') {
-                            this.commitMode = true;
-                            return Promise.resolve([]);
-                        }
-                        return GitActions.execute(action, this.service, () => this.refresh());
-                    }
+                    this.items[this.selected],
+                    this.service,
+                    () => this.refresh(),
+                    (action) => GitActions.execute(action, this.service, () => this.refresh())
                 ),
-                refresh: () => this.refresh() 
+                refresh: () => this.refresh()
             }
         );
 

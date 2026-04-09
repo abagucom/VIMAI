@@ -4,7 +4,7 @@ import { GitItem, GitItemType } from './git.types.js';
 
 export class GitActions {
     static async handleItemSelect(
-        item: GitItem, 
+        item: GitItem,
         service: GitService,
         refresh: () => Promise<void>,
         executeAction: (action: string) => Promise<SidebarCommand[]>
@@ -31,8 +31,8 @@ export class GitActions {
     }
 
     static async execute(
-        action: string, 
-        service: GitService, 
+        action: string,
+        service: GitService,
         refresh: () => Promise<void>
     ): Promise<SidebarCommand[]> {
         switch (action) {
@@ -44,7 +44,7 @@ export class GitActions {
                 await refresh();
                 break;
             case 'commit':
-                return [{ type: SidebarCommandType.SetStatus, payload: 'Commit logic not yet granularly ported' }];
+                return [{ type: SidebarCommandType.FocusTarget, payload: 'open_commit_prompt' }];
             case 'push':
                 await service.push();
                 return [{ type: SidebarCommandType.SetStatus, payload: 'Pushed changes' }];

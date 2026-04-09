@@ -1,6 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { NeovimService } from '../../../src/core/neovim.service.js';
-import * as path from 'path';
+import { describe, it, expect } from 'vitest';
+import { NeovimService } from '../../src/core/neovim.service.js';
 
 describe('NeovimService', () => {
     it('buildLaunchCommand generates env vars', () => {
