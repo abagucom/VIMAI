@@ -11,14 +11,35 @@ export class AICoderViewBuilder {
         streamingText: string,
         innerWidth: number,
         scrollIdx: number,
-        cursorCol: number
+        cursorCol: number,
+        uiState?: {
+            model: string;
+            options: any;
+            modelOpen: boolean;
+            optionsOpen: boolean;
+            providerOpen: boolean;
+        }
     ): string[] {
         const lines: string[] = [];
         const width = Math.max(innerWidth, 10);
 
-        // Header
-        lines.push(`{blue-fg}${constants.AICODER_HEADER}{/blue-fg}`);
+        // Header with Menu
+        if (uiState) {
+            let headerMenu = `{blue-fg}${constants.AICODER_HEADER}{/blue-fg} | `;
+            headerMenu += `Model: {yellow-fg}${uiState.model}{/yellow-fg} | `;
+            headerMenu += `Options: {yellow-fg}${uiState.optionsOpen ? '[-]' : '[+]'}{/yellow-fg}`;
+            lines.push(headerMenu);
+
+            if (uiState.optionsOpen) {
+                lines.push(`  {gray-fg}temp: ${uiState.options.temperature}{/gray-fg}`);
+                lines.push(`  {gray-fg}top_p: ${uiState.options.top_p}{/gray-fg}`);
+            }
+        } else {
+            lines.push(`{blue-fg}${constants.AICODER_HEADER}{/blue-fg}`);
+        }
         
+        lines.push('');
+
         // Attachments
         if (attachments.length > 0) {
             lines.push(constants.AICODER_ATTACHMENTS_LABEL);

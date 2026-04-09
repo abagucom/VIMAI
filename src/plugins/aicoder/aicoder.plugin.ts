@@ -13,10 +13,13 @@ export class AICoderPlugin implements SidebarPlugin {
     label = 'aicoder';
     private service: AICoderService;
     private nav: NavigationService;
-    private messages: any[] = [];
-    private draft: string = '';
-    private streamingText: string = '';
-    private attachments: Attachment[] = [];
+    private availableModels: string[] = ['llama3', 'qwen2.5', 'codegemma'];
+    private selectedModelIdx: number = 0;
+    private options: Record<string, any> = { temperature: 0.7, top_p: 0.9 };
+    private providerOpen: boolean = false;
+    private modelOpen: boolean = false;
+    private optionsOpen: boolean = false;
+    private cwd: string = '';
 
     constructor() {
         this.service = new AICoderService();
@@ -33,7 +36,14 @@ export class AICoderPlugin implements SidebarPlugin {
             this.streamingText, 
             innerWidth,
             this.nav.getScroll(),
-            this.nav.getCursorCol()
+            this.nav.getCursorCol(),
+            {
+                model: this.availableModels[this.selectedModelIdx],
+                options: this.options,
+                modelOpen: this.modelOpen,
+                optionsOpen: this.optionsOpen,
+                providerOpen: this.providerOpen
+            }
         );
     }
 
@@ -59,7 +69,7 @@ export class AICoderPlugin implements SidebarPlugin {
         if (!this.draft.trim()) return;
 
         const originalDraft = this.draft;
-        const userMsg = { role: 'user', content: originalDraft };
+        const userMsg = { role: 'user' as const, content: originalDraft };
         this.messages.push(userMsg);
         
         this.draft = '';
@@ -67,7 +77,7 @@ export class AICoderPlugin implements SidebarPlugin {
         this.streamingText = '';
 
         try {
-            const stream = this.service.chat(this.messages, this.attachments);
+            const stream = this.service.chat(this.cwd, this.messages, this.attachments);
             let fullResponse = '';
             for await (const chunk of stream) {
                 this.streamingText += chunk;
@@ -82,19 +92,37 @@ export class AICoderPlugin implements SidebarPlugin {
     }
 
     handleClick(area: Rect, col: number, row: number): SidebarCommand[] {
+        // Logic to toggle menus based on click coordinates
+        // For now, simple toggles if clicked in header/footer area
+        if (row < 2) {
+            this.providerOpen = !this.providerOpen;
+            if (this.providerOpen) {
+                this.modelOpen = false;
+                this.optionsOpen = false;
+            }
+        }
         return [];
     }
 
     restoreState(cwd: string, state: any): void {
+        this.cwd = cwd;
         if (state) {
             this.draft = state.draft || '';
             this.messages = state.messages || [];
             this.attachments = state.attachments || [];
+            this.selectedModelIdx = state.selectedModelIdx || 0;
+            this.options = state.options || this.options;
             this.nav.resetCursor(this.draft.length);
         }
     }
 
     persistState(): any {
-        return { draft: this.draft, messages: this.messages, attachments: this.attachments };
+        return { 
+            draft: this.draft, 
+            messages: this.messages, 
+            attachments: this.attachments,
+            selectedModelIdx: this.selectedModelIdx,
+            options: this.options
+        };
     }
 }
