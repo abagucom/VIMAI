@@ -1,6 +1,16 @@
+import { readFileSync } from 'fs';
+import path from 'path';
 import { describe, it, expect } from 'vitest';
 import { VimaiApp } from '../src/app/app.js';
 import { ConfigManager, ConfigSchema } from '../src/core/config.js';
+
+const TS_CONFIG_PATH = path.resolve(process.cwd(), 'tsconfig.json');
+
+type TsNodeConfigFile = {
+    'ts-node'?: {
+        experimentalResolver?: boolean;
+    };
+};
 
 describe('Application Logic', () => {
     it('registers all built-in sidebar plugins', () => {
@@ -38,6 +48,12 @@ describe('Application Logic', () => {
         expect(lines.some(line => line.includes('split vertically'))).toBe(true);
         expect(lines.some(line => line.includes('toggle shortcuts help'))).toBe(true);
         expect(lines.at(-1)).toContain('docs/neovim-shortcuts-reference.md');
+    });
+
+    it('enables ts-node experimentalResolver for source .js imports', () => {
+        const config = JSON.parse(readFileSync(TS_CONFIG_PATH, 'utf8')) as TsNodeConfigFile;
+
+        expect(config['ts-node']?.experimentalResolver).toBe(true);
     });
 
     it('centeredRect keeps requested size when possible', () => {
