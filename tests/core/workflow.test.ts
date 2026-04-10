@@ -1,15 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { NeovimService } from '../../src/core/neovim.service.js';
 
-// Mocking some of the logic that was in app.rs
 describe('App Sidebar Workflow Logic', () => {
 
     it('buildNvimPaneOpenCommand escapes vimscript paths', () => {
-        const preview = NeovimService.buildPaneOpenCommand("dir/it's.rs", false);
-        expect(preview).toBe("\x1b:execute 'hide edit ' . fnameescape('dir/it''s.rs')");
+        const preview = NeovimService.buildPaneOpenCommand("dir/it's.ts", false);
+        expect(preview).toBe("\x1b:execute 'hide edit ' . fnameescape('dir/it''s.ts')");
 
-        const drop = NeovimService.buildPaneOpenCommand("dir/it's.rs", true);
-        expect(drop).toBe("\x1b:execute 'tab drop ' . fnameescape('dir/it''s.rs')");
+        const drop = NeovimService.buildPaneOpenCommand("dir/it's.ts", true);
+        expect(drop).toBe("\x1b:execute 'tab drop ' . fnameescape('dir/it''s.ts')");
     });
 
     it('commandMatchesShell pattern checks', () => {

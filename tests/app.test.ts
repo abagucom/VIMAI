@@ -1,9 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { VimaiApp } from '../src/app/app.js';
 import { ConfigManager, ConfigSchema } from '../src/core/config.js';
-// Note: In a real app we'd import the App class, but many logic helpers 
-// were moved to separate modules in TS (like LayoutManager).
-// I'll test those logic pieces here.
 
 describe('Application Logic', () => {
     it('registers all built-in sidebar plugins', () => {
@@ -44,7 +41,6 @@ describe('Application Logic', () => {
     });
 
     it('centeredRect keeps requested size when possible', () => {
-        // This was formerly in app.rs
         const centeredRect = (width: number, height: number, area: { x: number, y: number, width: number, height: number }) => {
             const popup_width = Math.min(width, area.width - 2);
             const popup_height = Math.min(height, area.height - 2);

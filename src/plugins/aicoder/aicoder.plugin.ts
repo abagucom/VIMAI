@@ -20,6 +20,7 @@ const DEFAULT_AICODER_ENDPOINT = 'http://127.0.0.1:11434/api/generate';
 const DEFAULT_AICODER_MODEL = 'model';
 const DEFAULT_AICODER_TOKEN_COUNT = 2048;
 const LOWEST_AICODER_TOKEN_COUNT = 512;
+const DEFAULT_AVAILABLE_MODELS = ['llama3', 'qwen2.5', 'codegemma', 'deepseek-r1', 'mistral'];
 const MODEL_REFRESH_STATUS = 'Refreshed available models';
 const MODEL_REFRESH_ERROR = 'Unable to refresh models';
 const AICODER_REQUEST_LIMIT_MESSAGE = 'Error: request limit reached';
@@ -81,7 +82,7 @@ export class AICoderPlugin implements SidebarPlugin {
     constructor() {
         this.service = new AICoderService(DEFAULT_AICODER_ENDPOINT);
         this.nav = new NavigationService();
-        this.availableModels = [DEFAULT_AICODER_MODEL];
+        this.availableModels = [DEFAULT_AICODER_MODEL, ...DEFAULT_AVAILABLE_MODELS];
     }
 
     commandLabel() { return 'aicoder'; }
@@ -99,21 +100,48 @@ export class AICoderPlugin implements SidebarPlugin {
         return `(Enter: send, ${AICODER_CLEAR_SHORTCUT}: clear, ${this.runtimeState.attachShortcut.join(' | ')}: attach, ${this.runtimeState.refreshShortcut.join(' | ')}: refresh models)`;
     }
 
-    private applyRuntimeConfig(config: Config): void {
+    private matchesShortcut(key: any, bindings: string[]): boolean {
+        if (InputDispatcher.matchesShortcutBindings(key, bindings)) {
+            return true;
+        }
+
+        const normalizedFull = String(key?.full || '')
+            .toLowerCase()
+            .replace(/^c-/, 'ctrl+')
+            .replace(/^m-/, 'alt+');
+
+        if (normalizedFull && bindings.some(binding => binding.toLowerCase() === normalizedFull)) {
+            return true;
+        }
+
+        const sequence = typeof key?.sequence === 'string' ? key.sequence : '';
+        return sequence.length === 1 && bindings.some(binding => binding === sequence);
+    }
+
+    private applyRuntimeConfig(config?: Partial<Config>): void {
+        const aicoderConfig = config?.aicoder;
+        if (!aicoderConfig) {
+            if (!this.hasAppliedConfig) {
+                this.markdownParsed = this.runtimeState.defaultShowMode.toLowerCase() !== 'raw';
+                this.hasAppliedConfig = true;
+            }
+            return;
+        }
+
         const previousConfiguredModel = this.runtimeState.model;
-        const nextTokenCount = AICoderPlugin.parseTokenCount(config.aicoder.token_count);
+        const nextTokenCount = AICoderPlugin.parseTokenCount(aicoderConfig.token_count);
 
         this.runtimeState = {
-            endpoint: config.aicoder.endpoint,
-            model: config.aicoder.model,
-            useThinkingModel: config.aicoder.use_thinking_model,
-            noOfParallelRequests: Math.max(1, config.aicoder.no_of_parallel_requests),
-            attachShortcut: [...config.aicoder.attach_shortcut],
-            refreshShortcut: [...config.aicoder.refresh_shortcut],
-            summaryTriggerPercent: config.aicoder.summary_trigger_percent,
-            outputBufferPercent: config.aicoder.output_buffer_percent,
-            summaryPercent: config.aicoder.summary_percent,
-            defaultShowMode: config.aicoder.default_show_mode,
+            endpoint: aicoderConfig.endpoint,
+            model: aicoderConfig.model,
+            useThinkingModel: aicoderConfig.use_thinking_model,
+            noOfParallelRequests: Math.max(1, aicoderConfig.no_of_parallel_requests),
+            attachShortcut: [...aicoderConfig.attach_shortcut],
+            refreshShortcut: [...aicoderConfig.refresh_shortcut],
+            summaryTriggerPercent: aicoderConfig.summary_trigger_percent,
+            outputBufferPercent: aicoderConfig.output_buffer_percent,
+            summaryPercent: aicoderConfig.summary_percent,
+            defaultShowMode: aicoderConfig.default_show_mode,
         };
 
         this.service.setEndpoint(this.runtimeState.endpoint);
@@ -238,12 +266,12 @@ export class AICoderPlugin implements SidebarPlugin {
     async handleKey(ch: string, key: any, config: Config): Promise<SidebarCommand[]> {
         this.applyRuntimeConfig(config);
 
-        if (InputDispatcher.matchesShortcutBindings(key, this.runtimeState.attachShortcut)) {
+        if (this.matchesShortcut(key, this.runtimeState.attachShortcut)) {
             this.addAttachment();
             return [];
         }
 
-        if (this.modelOpen && InputDispatcher.matchesShortcutBindings(key, this.runtimeState.refreshShortcut)) {
+        if (this.modelOpen && this.matchesShortcut(key, this.runtimeState.refreshShortcut)) {
             try {
                 await this.refreshAvailableModels();
                 return [{ type: 'SetStatus' as any, payload: MODEL_REFRESH_STATUS }];

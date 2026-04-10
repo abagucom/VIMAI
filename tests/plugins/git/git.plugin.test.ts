@@ -124,7 +124,7 @@ describe('GitPlugin', () => {
         await plugin.handleKey('o', { name: '' }, {} as any);
         await plugin.handleKey('', { name: 'enter' }, {} as any);
 
-        expect(mockService.clone).toHaveBeenCalledWith('https://example.com/repo', undefined, false);
+        expect(mockService.clone).toHaveBeenCalledWith('https://example.com', 'repo', false);
     });
 
     it('opens the selected file and toggles diff preview', async () => {

@@ -15,14 +15,14 @@ describe('SearchPlugin', () => {
     });
 
     it('parseGrepLine resolves relative and absolute paths', () => {
-        const relativeLine = 'src/lib.rs:5:hello world';
+        const relativeLine = 'src/lib.ts:5:hello world';
         const relativeMatch = plugin.parseGrepLine(relativeLine);
-        expect(relativeMatch?.relative_path).toBe('src/lib.rs');
-        expect(relativeMatch?.path).toBe(path.join(root, 'src/lib.rs'));
+        expect(relativeMatch?.relative_path).toBe('src/lib.ts');
+        expect(relativeMatch?.path).toBe(path.join(root, 'src/lib.ts'));
 
-        const absoluteLine = '/tmp/app.rs:9:world';
+        const absoluteLine = '/tmp/app.ts:9:world';
         const absoluteMatch = plugin.parseGrepLine(absoluteLine);
-        expect(absoluteMatch?.path).toBe('/tmp/app.rs');
+        expect(absoluteMatch?.path).toBe('/tmp/app.ts');
         expect(absoluteMatch?.preview).toBe('world');
     });
 

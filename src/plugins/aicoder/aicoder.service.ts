@@ -67,7 +67,7 @@ export class AICoderService {
         cwd: string,
         messages: Message[],
         attachments: Attachment[],
-        runtimeConfig: AICoderRuntimeConfig,
+        runtimeConfig: AICoderRuntimeConfig = { endpoint: DEFAULT_AICODER_ENDPOINT, model: 'model' },
     ): AsyncGenerator<string> {
         this.setEndpoint(runtimeConfig.endpoint);
         let currentMessages = [...messages];

@@ -31,34 +31,34 @@ describe('InstructionService', () => {
     it('should load path-specific instructions matching context paths', async () => {
         const promptsDir = path.join(tempDir, '.github', 'prompts');
         await fs.ensureDir(promptsDir);
-        
+
         await fs.writeFile(path.join(promptsDir, 'typescript.prompt.md'), `---
 applyTo:
   - "**/*.ts"
 ---
 TypeScript specific logic`);
 
-        await fs.writeFile(path.join(promptsDir, 'rust.prompt.md'), `---
+        await fs.writeFile(path.join(promptsDir, 'markdown.prompt.md'), `---
 applyTo:
-  - "**/*.rs"
+    - "**/*.md"
 ---
-Rust specific logic`);
+Markdown specific logic`);
 
         // Case 1: TS file in context
         const resultTS = await service.loadInstructions(tempDir, ['src/main.ts']);
         expect(resultTS).toContain('TypeScript specific logic');
-        expect(resultTS).not.toContain('Rust specific logic');
+        expect(resultTS).not.toContain('Markdown specific logic');
 
-        // Case 2: RS file in context
-        const resultRS = await service.loadInstructions(tempDir, ['src/lib.rs']);
-        expect(resultRS).not.toContain('TypeScript specific logic');
-        expect(resultRS).toContain('Rust specific logic');
+        // Case 2: Markdown file in context
+        const resultMarkdown = await service.loadInstructions(tempDir, ['docs/readme.md']);
+        expect(resultMarkdown).not.toContain('TypeScript specific logic');
+        expect(resultMarkdown).toContain('Markdown specific logic');
     });
 
     it('should respect excludeAgents in frontmatter', async () => {
         const promptsDir = path.join(tempDir, '.github', 'prompts');
         await fs.ensureDir(promptsDir);
-        
+
         await fs.writeFile(path.join(promptsDir, 'test.prompt.md'), `---
 excludeAgents:
   - aicoder
@@ -72,7 +72,7 @@ Should be excluded`);
     it('should discover instruction root in parent directories', async () => {
         const rootDir = path.join(tempDir, 'root');
         const subDir = path.join(rootDir, 'sub', 'deep');
-        
+
         await fs.ensureDir(path.join(rootDir, '.git'));
         await fs.ensureDir(path.join(rootDir, '.github'));
         await fs.writeFile(path.join(rootDir, '.github', 'copilot-instructions.md'), 'Root instructions');
