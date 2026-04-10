@@ -5,9 +5,9 @@ import { TextUtils } from './text_utils.js';
 
 export class AICoderViewBuilder {
     static renderLines(
-        messages: any[], 
-        attachments: Attachment[], 
-        draft: string, 
+        messages: any[],
+        attachments: Attachment[],
+        draft: string,
         streamingText: string,
         innerWidth: number,
         scrollIdx: number,
@@ -20,6 +20,7 @@ export class AICoderViewBuilder {
             providerOpen: boolean;
             availableModels: string[];
             markdownParsed: boolean;
+            hintLine?: string;
         }
     ): string[] {
         const lines: string[] = [];
@@ -54,7 +55,7 @@ export class AICoderViewBuilder {
             lines.push(`  {gray-fg}num_ctx:       ${opts.num_ctx}{/gray-fg}`);
             lines.push(`  {gray-fg}repeat_penalty: ${opts.repeat_penalty.toFixed(1)}{/gray-fg}`);
         }
-        
+
         lines.push('{gray-fg}' + '─'.repeat(width) + '{/gray-fg}');
 
         // Attachments
@@ -74,7 +75,7 @@ export class AICoderViewBuilder {
             const roleColor = m.role === 'user' ? constants.AICODER_USER_COLOR : (m.role === 'assistant' ? constants.AICODER_ASSISTANT_COLOR : constants.AICODER_SYSTEM_COLOR);
             const prefix = `{${roleColor}-fg}${m.role.toUpperCase()}:{/${roleColor}-fg} `;
             const wrapped = TextUtils.wrapText(m.content, width - (m.role.length + 2));
-            
+
             if (wrapped.length > 0) {
                 transcriptLines.push(`${prefix}${wrapped[0]}`);
                 for (let i = 1; i < wrapped.length; i++) {
@@ -119,7 +120,7 @@ export class AICoderViewBuilder {
             }
         });
 
-        lines.push(`{${constants.AICODER_SYSTEM_COLOR}-fg}${constants.AICODER_HINT}{/${constants.AICODER_SYSTEM_COLOR}-fg}`);
+        lines.push(`{${constants.AICODER_SYSTEM_COLOR}-fg}${uiState.hintLine || constants.AICODER_HINT}{/${constants.AICODER_SYSTEM_COLOR}-fg}`);
 
         return lines;
     }

@@ -21,6 +21,7 @@ describe('GitService', () => {
             fetch: vi.fn(),
             checkout: vi.fn(),
             diff: vi.fn(),
+            raw: vi.fn(),
         };
         vi.mocked(simpleGit).mockReturnValue(mockGit);
         service = new GitService('/root');
@@ -51,5 +52,28 @@ describe('GitService', () => {
         expect(GitService.formatRemoteSummary(1, 0)).toBe(' | ahead 1');
         expect(GitService.formatRemoteSummary(0, 2)).toBe(' | behind 2');
         expect(GitService.formatRemoteSummary(1, 2)).toBe(' | ahead 1 behind 2');
+    });
+
+    it('supports commit-all, branch creation, and clone flows', async () => {
+        await service.commitAllModified('tracked');
+        expect(mockGit.raw).toHaveBeenCalledWith(['commit', '-am', 'tracked']);
+
+        await service.createBranch('feature');
+        expect(mockGit.raw).toHaveBeenCalledWith(['checkout', '-b', 'feature']);
+
+        await service.clone('https://example/repo.git', 'repo', true);
+        expect(mockGit.raw).toHaveBeenCalledWith(['clone', '--recursive', 'https://example/repo.git', 'repo']);
+    });
+
+    it('supports destructive undo helpers and remote merge flow', async () => {
+        mockGit.branch.mockResolvedValue({ all: ['origin/main'] });
+
+        await service.discardUncommittedChanges();
+        expect(mockGit.raw).toHaveBeenCalledWith(['reset', '--hard', 'HEAD']);
+        expect(mockGit.raw).toHaveBeenCalledWith(['clean', '-fd']);
+
+        await service.fetchAndMergeMainOrMaster();
+        expect(mockGit.fetch).toHaveBeenCalled();
+        expect(mockGit.raw).toHaveBeenCalledWith(['merge', '--ff-only', 'origin/main']);
     });
 });

@@ -4,13 +4,53 @@ import { ToolExecutor } from './aicoder.tools.js';
 import { InstructionService } from './instruction.service.js';
 import * as constants from './aicoder.constants.js';
 
+const DEFAULT_AICODER_ENDPOINT = 'http://127.0.0.1:11434/api/generate';
+
+export interface AICoderRuntimeConfig {
+    endpoint: string;
+    model: string;
+}
+
 export class AICoderService {
     private ollama: OllamaService;
     private instructions: InstructionService;
+    private host: string;
 
-    constructor() {
-        this.ollama = new OllamaService();
+    constructor(endpoint: string = DEFAULT_AICODER_ENDPOINT) {
+        this.host = AICoderService.resolveHost(endpoint);
+        this.ollama = new OllamaService(this.host);
         this.instructions = new InstructionService();
+    }
+
+    private static resolveHost(endpoint: string): string {
+        try {
+            const url = new URL(endpoint);
+            return `${url.protocol}//${url.host}`;
+        } catch {
+            return 'http://127.0.0.1:11434';
+        }
+    }
+
+    setEndpoint(endpoint: string): void {
+        const nextHost = AICoderService.resolveHost(endpoint);
+        if (nextHost === this.host) {
+            return;
+        }
+
+        this.host = nextHost;
+        this.ollama = new OllamaService(this.host);
+    }
+
+    async listModels(endpoint: string): Promise<string[]> {
+        this.setEndpoint(endpoint);
+        const response = await this.ollama.listModels();
+        if (!response || !Array.isArray(response.models)) {
+            return [];
+        }
+
+        return response.models
+            .map(model => typeof model?.name === 'string' ? model.name : '')
+            .filter(Boolean);
     }
 
     private getLastUserMessageIndex(messages: Message[]): number {
@@ -26,8 +66,10 @@ export class AICoderService {
     async *chat(
         cwd: string,
         messages: Message[],
-        attachments: Attachment[]
+        attachments: Attachment[],
+        runtimeConfig: AICoderRuntimeConfig,
     ): AsyncGenerator<string> {
+        this.setEndpoint(runtimeConfig.endpoint);
         let currentMessages = [...messages];
 
         // Add tool system prompt
@@ -53,7 +95,7 @@ export class AICoderService {
 
         while (true) {
             let fullAssistantResponse = '';
-            const stream = this.ollama.chatStream('model', currentMessages);
+            const stream = this.ollama.chatStream(runtimeConfig.model, currentMessages);
 
             for await (const chunk of stream) {
                 yield chunk;

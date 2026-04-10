@@ -2,10 +2,11 @@ import { SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../core/pl
 import { Config } from '../../core/config.js';
 import { Rect } from '../../core/layout.js';
 import * as path from 'path';
-import { exec } from 'child_process';
-import { promisify } from 'util';
+import { executeShellPipeline } from '../../core/shell.pipeline.js';
 
-const execAsync = promisify(exec);
+const DEFAULT_FILE_SEARCH_COMMANDS = ['find . -maxdepth 6 -not -path \"*/.*\" -ipath \"*$QUERY*\"'];
+const FILE_SEARCH_RESULT_LIMIT = 15;
+const FILE_SEARCH_EMPTY_STATE = 'Type to find files...';
 
 export class FileSearchPlugin implements SidebarPlugin {
     id = 'file_search';
@@ -15,6 +16,7 @@ export class FileSearchPlugin implements SidebarPlugin {
     private results: string[] = [];
     private selected: number = 0;
     private visible: boolean = false;
+    private lastConfig: Config | null = null;
 
     constructor(cwd: string) {
         this.cwd = cwd;
@@ -22,21 +24,31 @@ export class FileSearchPlugin implements SidebarPlugin {
 
     commandLabel() { return 'file search'; }
 
-    async search(query: string) {
+    async search(query: string, config?: Config) {
         this.query = query;
+        if (config) {
+            this.lastConfig = config;
+        }
+
         if (!query.trim()) {
             this.results = [];
+            this.selected = 0;
             return;
         }
 
         try {
-            // Using find as a simple implementation
-            const { stdout } = await execAsync(`find . -maxdepth 3 -name "*${query}*"`, { cwd: this.cwd });
+            const listCommands = this.lastConfig?.file_search.commands.list || DEFAULT_FILE_SEARCH_COMMANDS;
+            const stdout = await executeShellPipeline(listCommands, {
+                cwd: this.cwd,
+                env: { QUERY: query },
+            });
             this.results = stdout.split('\n')
                 .filter(line => line.trim() && !line.includes('node_modules'))
                 .map(line => line.replace('./', ''));
+            this.selected = Math.min(this.selected, Math.max(0, this.results.length - 1));
         } catch (e) {
             this.results = [];
+            this.selected = 0;
         }
     }
 
@@ -46,11 +58,11 @@ export class FileSearchPlugin implements SidebarPlugin {
         lines.push('');
 
         if (this.results.length === 0) {
-            lines.push('Type to find files...');
+            lines.push(FILE_SEARCH_EMPTY_STATE);
             return lines;
         }
 
-        this.results.slice(0, 15).forEach((res, i) => {
+        this.results.slice(0, FILE_SEARCH_RESULT_LIMIT).forEach((res, i) => {
             const marker = i === this.selected ? '> ' : '  ';
             lines.push(`${marker}${res}`);
         });
@@ -59,6 +71,7 @@ export class FileSearchPlugin implements SidebarPlugin {
     }
 
     handleKey(ch: string, key: any, config: Config): SidebarCommand[] {
+        this.lastConfig = config;
         if (key.name === 'up') {
             this.selected = Math.max(0, this.selected - 1);
         } else if (key.name === 'down') {
@@ -73,10 +86,10 @@ export class FileSearchPlugin implements SidebarPlugin {
             }
         } else if (key.name === 'backspace') {
             this.query = this.query.slice(0, -1);
-            this.search(this.query);
+            void this.search(this.query, config);
         } else if (ch && ch.length === 1) {
             this.query += ch;
-            this.search(this.query);
+            void this.search(this.query, config);
         } else if (key.name === 'escape') {
             return [{ type: SidebarCommandType.ActivateView, payload: 'explorer' }];
         }
@@ -99,7 +112,7 @@ export class FileSearchPlugin implements SidebarPlugin {
         if (roots.length > 0) {
             this.cwd = roots[0];
             if (this.query.trim()) {
-                void this.search(this.query);
+                void this.search(this.query, this.lastConfig || undefined);
             }
         }
     }

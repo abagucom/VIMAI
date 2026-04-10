@@ -1,24 +1,24 @@
 # VIMAI
 
-VIMAI is now a Rust terminal-first IDE prototype.
+VIMAI is a TypeScript terminal-first IDE prototype. The current runtime, plugin system, tests, and build pipeline are all Node.js based.
 
 ## Prerequisites (Linux)
 
-- `rustup` / Rust stable toolchain
+- `nodejs` and `npm`
 - `gcc-c++` or `build-essential`
+- `python3`
 - `make`
 - `neovim`
 - `git`
-- `nodejs` + `npm`
-- `util-linux` (for `script`, used by smoke PTY probe)
+- `util-linux`
 
 Install dependencies on Fedora:
 
 ```bash
-sudo dnf install make gcc-c++ neovim git nodejs npm util-linux unzip
+sudo dnf install make gcc-c++ python3 neovim git nodejs npm util-linux unzip
 ```
 
-Or use one command setup:
+Or use the installer:
 
 ```bash
 ./scripts/install.sh
@@ -30,20 +30,50 @@ Or use one command setup:
 ./scripts/install.sh
 ```
 
-## Hot Reload (Development)
+## Development
 
-To run the app with automatic hot-reloading on file changes:
+Install workspace dependencies:
 
 ```bash
-cargo watch -q -c -s 'cargo run; kill $PPID'
+npm install
 ```
 
-*(Requires `cargo-watch`: run `cargo install cargo-watch` if not installed)*
-
-## Run
+Run the app from TypeScript sources:
 
 ```bash
-cargo run
+npm run dev
+```
+
+Build the compiled output:
+
+```bash
+npm run build
+```
+
+Build and launch the compiled app:
+
+```bash
+npm start
+```
+
+## Validation
+
+Run the TypeScript checks:
+
+```bash
+npm run lint
+```
+
+Run the test suite:
+
+```bash
+npm test
+```
+
+Run the full verification flow used during migration work:
+
+```bash
+npm run lint && npm test
 ```
 
 ## Config (`vimai.toml`)
@@ -148,41 +178,25 @@ All plugins must be created under the `plugins/` directory only, including out-o
 
 ## Plugins
 
-Rust sidebar plugins are auto-discovered from the `plugins/` directory at build time. To add a new built-in plugin, add a new `.rs` file there and expose a `create_plugin(cwd, persisted)` factory that returns `Box<dyn SidebarPlugin>`, plus a `SIDEBAR_NAV_ORDER` constant to control where it appears in the nav list.
+Built-in sidebar plugins are implemented in TypeScript under `src/plugins/` and registered from `src/app/app.ts`. Out-of-process plugins should still live in the top-level `plugins/` directory and can be started from the `[plugins]` table in `vimai.toml`.
 
-The built-in `aicoder` sidebar acts like a local copilot front-end for the ollama endpoint. It also supports command-style tool actions inside the sidebar:
+The built-in `aicoder` sidebar acts like a local copilot front-end for the Ollama endpoint. It also supports command-style tool actions inside the sidebar:
 
 - `/create path :: content` creates a file. Use escaped `\n` for multi-line content.
 - `/modify path :: find :: replace` performs one exact replacement in a file. Use escaped `\n` for multi-line text.
 - `/clear` clears the aicoder transcript.
 
-Out-of-process plugins should also live in the same `plugins/` directory and can be started from the `[plugins]` table in `vimai.toml`.
-
-## Run (release)
-
-```bash
-cargo run --release
-```
-
-## Test
-
-```bash
-cargo test
-```
-
-This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo build --release`, and a short PTY startup check (using `script` when available, otherwise `python3` PTY fallback).
+The aicoder runtime now honors the `vimai.toml` aicoder settings for endpoint, model, token count, attach shortcut, refresh shortcut, history summary thresholds, and default raw/parsed output mode.
 
 ## Verification checklist
 
 - Launch app and confirm default 3-pane starting geometry + status bar:
-	- `cargo run`
- - Split focused panes repeatedly (use the configured `base_shortcut`, default `${base_shortcut}`, e.g. `${base_shortcut}+V` / `${base_shortcut}+S`) and confirm each split creates a new visible pane.
+	- `npm run dev`
+- Split focused panes repeatedly (use the configured `base_shortcut`, default `${base_shortcut}`, e.g. `${base_shortcut}+V` / `${base_shortcut}+S`) and confirm each split creates a new visible pane.
 - Press `${base_shortcut}+M` and confirm shortcuts overlay appears/closes.
-- Drag any split boundary with mouse and confirm panes resize live.
-- Right-click and confirm terminal-native context behavior remains available when not dragging splits.
 - Confirm pane titles show pane number and command prefix (example: `P7 nvim`).
 - Restart app and confirm focused pane, layout tree, compact mode, and explorer root persist.
- - Press `${base_shortcut}+R` to reset layout and confirm default 3-pane layout returns.
+- Press `${base_shortcut}+R` to reset layout and confirm default 3-pane layout returns.
 
 ## Terminal compatibility
 
@@ -221,11 +235,18 @@ This smoke flow runs `cargo fmt --all`, `cargo test`, `cargo check`, `cargo buil
 	- `Enter` runs the selected action or toggles stage/unstage for the selected file
 	- `Right` / `o` opens the selected changed file in the editor pane
 	- `d` toggles inline diff preview
-	- branch, clone, fetch, pull, push, commit, stage-all, and unstage-all flows are available from the sidebar
+	- fetch, pull, push, stage-all, unstage-all, commit, tracked commit, full commit, clone, clone --recursive, branch creation, branch search, undo, revert, and fetch-and-merge flows are available from the sidebar
 - Window title format: `W<id> <cmd-prefix> | cmd:<last-command>`
 - Tab labels in pane headers use a `T` prefix while window identifiers in status and commands use `W`.
 - Layout tree, focused pane, and explorer root persist between runs in `.vimai-state.json` when `state.load_state_file = true`
 - aicoder sidebar behavior:
 	- attached files are embedded into the next text request from the workspace only
+	- attach and model refresh shortcuts come from `vimai.toml`
+	- history responses are mirrored into the history sidebar and summarized once the configured context threshold is crossed
 	- `/read`, `/fetch`, `/run`, `/create`, and `/modify` execute locally, then send a structured tool
+
 ## Tests
+
+- `tests/app.test.ts` covers app-level helpers and startup defaults.
+- `tests/core/*.test.ts` covers layout, state, PTY, Neovim, config, plugin host, and workflow helpers.
+- `tests/plugins/**/*.test.ts` covers explorer, search, git, output, history memory, and aicoder plugin behavior.

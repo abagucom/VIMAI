@@ -2,14 +2,13 @@
 
 set -euo pipefail
 
-REQUIRED_COMMANDS=(rustc cargo)
-APT_PACKAGES=(build-essential neovim curl ca-certificates util-linux git nodejs npm unzip)
-DNF_PACKAGES=(make gcc-c++ neovim curl ca-certificates util-linux git nodejs npm unzip)
-PACMAN_PACKAGES=(base-devel neovim curl ca-certificates util-linux git nodejs npm unzip)
-ZYPPER_PACKAGES=(make gcc-c++ neovim curl ca-certificates util-linux git nodejs npm unzip)
-RUST_ENV_FILE="$HOME/.cargo/env"
-RUST_PROFILE_SNIPPET='[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"'
-HOT_RELOAD_WATCHER_CRATE="cargo-watch"
+REQUIRED_COMMANDS=(node npm git nvim python3)
+APT_PACKAGES=(build-essential python3 make neovim git nodejs npm util-linux unzip)
+DNF_PACKAGES=(make gcc-c++ python3 neovim git nodejs npm util-linux unzip)
+PACMAN_PACKAGES=(base-devel python neovim git nodejs npm util-linux unzip)
+ZYPPER_PACKAGES=(make gcc-c++ python3 neovim git nodejs npm util-linux unzip)
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 log() {
   printf '[install] %s\n' "$1"
@@ -72,87 +71,8 @@ install_system_packages() {
     return
   fi
 
-  log "Unsupported Linux package manager. Install prerequisites manually: Rust toolchain, make/gcc-c++ (or build-essential), neovim, curl, ca-certificates, util-linux, git, nodejs, npm, unzip."
+  log "Unsupported Linux package manager. Install prerequisites manually: nodejs, npm, git, neovim, python3, util-linux, and a C/C++ toolchain."
   exit 1
-}
-
-install_rust_with_rustup() {
-  if command_exists curl; then
-    log "Installing Rust toolchain with rustup."
-    curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y
-    return
-  fi
-
-  log "curl is required to install Rust automatically. Install Rust manually and rerun."
-  exit 1
-}
-
-source_rust_env() {
-  if [ -f "$RUST_ENV_FILE" ]; then
-    # shellcheck source=/dev/null
-    . "$RUST_ENV_FILE"
-  fi
-}
-
-append_profile_snippet_if_missing() {
-  local profile_path
-  profile_path="$1"
-  if [ ! -f "$profile_path" ]; then
-    touch "$profile_path"
-  fi
-  if ! grep -Fq "$RUST_PROFILE_SNIPPET" "$profile_path"; then
-    printf '\n%s\n' "$RUST_PROFILE_SNIPPET" >> "$profile_path"
-    log "Updated shell profile: $profile_path"
-  fi
-}
-
-ensure_rust_env_persisted() {
-  append_profile_snippet_if_missing "$HOME/.profile"
-  append_profile_snippet_if_missing "$HOME/.bashrc"
-  append_profile_snippet_if_missing "$HOME/.zshrc"
-}
-
-ensure_rustup_default_stable() {
-  if ! command_exists rustup; then
-    return
-  fi
-  if rustup show active-toolchain >/dev/null 2>&1; then
-    return
-  fi
-  log "Configuring rustup default toolchain to stable."
-  rustup default stable
-}
-
-ensure_rust_toolchain() {
-  local cargo_home_bin
-  cargo_home_bin="$HOME/.cargo/bin"
-  source_rust_env
-
-  if command_exists rustc && command_exists cargo; then
-    ensure_rustup_default_stable
-    log "Using rustc $(rustc --version)."
-    log "Using cargo $(cargo --version)."
-    return
-  fi
-
-  log "Rust toolchain not found."
-  install_rust_with_rustup
-
-  if [ -d "$cargo_home_bin" ] && [[ ":$PATH:" != *":$cargo_home_bin:"* ]]; then
-    export PATH="$cargo_home_bin:$PATH"
-  fi
-
-  source_rust_env
-
-  if ! command_exists rustc || ! command_exists cargo; then
-    log "Rust install completed but rustc/cargo not found in PATH. Restart shell and rerun script."
-    exit 1
-  fi
-
-  ensure_rustup_default_stable
-
-  log "Using rustc $(rustc --version)."
-  log "Using cargo $(cargo --version)."
 }
 
 ensure_required_commands() {
@@ -171,21 +91,9 @@ ensure_required_commands() {
   fi
 }
 
-ensure_hot_reload_watcher() {
-  if cargo watch --version >/dev/null 2>&1; then
-    log "Using hot reload watcher: $(cargo watch --version | head -n 1)."
-    return
-  fi
-
-  log "Installing hot reload watcher with cargo: $HOT_RELOAD_WATCHER_CRATE"
-  cargo install --locked "$HOT_RELOAD_WATCHER_CRATE"
-
-  if ! cargo watch --version >/dev/null 2>&1; then
-    log "Hot reload watcher installation completed but cargo-watch is not in PATH. Restart shell and rerun installer."
-    exit 1
-  fi
-
-  log "Using hot reload watcher: $(cargo watch --version | head -n 1)."
+install_node_dependencies() {
+  log "Installing Node.js dependencies in $REPO_ROOT."
+  (cd "$REPO_ROOT" && npm install)
 }
 
 main() {
@@ -197,16 +105,11 @@ main() {
   log "Installing Linux system prerequisites."
   install_system_packages
 
-  log "Validating Rust toolchain."
-  ensure_rust_toolchain
+  log "Validating required commands."
   ensure_required_commands
-  ensure_rust_env_persisted
-  ensure_hot_reload_watcher
+  install_node_dependencies
 
-  log "Fetching Rust dependencies."
-  cargo fetch
-
-  log "Install complete. Run: cargo run"
+  log "Install complete. Run: npm run dev"
 }
 
 main

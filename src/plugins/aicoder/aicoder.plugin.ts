@@ -9,19 +9,47 @@ import { NavigationService } from './navigation.service.js';
 import { KeyboardController } from './keyboard.controller.js';
 import { Attachment } from './aicoder.types.js';
 import * as constants from './aicoder.constants.js';
+import { InputDispatcher } from '../../app/input-dispatch.js';
+import {
+    recomputeHistorySummary,
+    updateHistoryMemory,
+    updateHistorySummary,
+} from '../history_memory/history_memory.plugin.js';
+
+const DEFAULT_AICODER_ENDPOINT = 'http://127.0.0.1:11434/api/generate';
+const DEFAULT_AICODER_MODEL = 'model';
+const DEFAULT_AICODER_TOKEN_COUNT = 2048;
+const LOWEST_AICODER_TOKEN_COUNT = 512;
+const MODEL_REFRESH_STATUS = 'Refreshed available models';
+const MODEL_REFRESH_ERROR = 'Unable to refresh models';
+const AICODER_REQUEST_LIMIT_MESSAGE = 'Error: request limit reached';
+const AICODER_CLEAR_SHORTCUT = 'C-l';
+
+interface AICoderRuntimeState {
+    endpoint: string;
+    model: string;
+    useThinkingModel: boolean;
+    noOfParallelRequests: number;
+    attachShortcut: string[];
+    refreshShortcut: string[];
+    summaryTriggerPercent: number;
+    outputBufferPercent: number;
+    summaryPercent: number;
+    defaultShowMode: string;
+}
 
 export class AICoderPlugin implements SidebarPlugin {
     id = constants.AICODER_SIDEBAR_PLUGIN_ID;
     label = 'aicoder';
     private service: AICoderService;
     private nav: NavigationService;
-    private availableModels: string[] = ['llama3', 'qwen2.5', 'codegemma', 'deepseek-r1', 'mistral'];
+    private availableModels: string[] = [];
     private selectedModelIdx: number = 0;
     private options: Record<string, any> = {
         temperature: 0.7,
         top_p: 0.9,
         top_k: 40,
-        num_ctx: 2048,
+        num_ctx: DEFAULT_AICODER_TOKEN_COUNT,
         repeat_penalty: 1.1
     };
     private providerOpen: boolean = false;
@@ -34,13 +62,121 @@ export class AICoderPlugin implements SidebarPlugin {
     private openFiles: string[] = [];
     private draft: string = '';
     private streamingText: string = '';
+    private runtimeState: AICoderRuntimeState = {
+        endpoint: DEFAULT_AICODER_ENDPOINT,
+        model: DEFAULT_AICODER_MODEL,
+        useThinkingModel: true,
+        noOfParallelRequests: 1,
+        attachShortcut: ['@'],
+        refreshShortcut: ['ctrl+r'],
+        summaryTriggerPercent: 0.8,
+        outputBufferPercent: 0.5,
+        summaryPercent: 0.2,
+        defaultShowMode: 'parsed',
+    };
+    private hasAppliedConfig: boolean = false;
+    private userSelectedModel: boolean = false;
+    private activeRequests: number = 0;
 
     constructor() {
-        this.service = new AICoderService();
+        this.service = new AICoderService(DEFAULT_AICODER_ENDPOINT);
         this.nav = new NavigationService();
+        this.availableModels = [DEFAULT_AICODER_MODEL];
     }
 
     commandLabel() { return 'aicoder'; }
+
+    private static parseTokenCount(tokenCount: string): number {
+        if (tokenCount === 'lowest') {
+            return LOWEST_AICODER_TOKEN_COUNT;
+        }
+
+        const parsed = Number.parseInt(tokenCount, 10);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_AICODER_TOKEN_COUNT;
+    }
+
+    private buildHintLine(): string {
+        return `(Enter: send, ${AICODER_CLEAR_SHORTCUT}: clear, ${this.runtimeState.attachShortcut.join(' | ')}: attach, ${this.runtimeState.refreshShortcut.join(' | ')}: refresh models)`;
+    }
+
+    private applyRuntimeConfig(config: Config): void {
+        const previousConfiguredModel = this.runtimeState.model;
+        const nextTokenCount = AICoderPlugin.parseTokenCount(config.aicoder.token_count);
+
+        this.runtimeState = {
+            endpoint: config.aicoder.endpoint,
+            model: config.aicoder.model,
+            useThinkingModel: config.aicoder.use_thinking_model,
+            noOfParallelRequests: Math.max(1, config.aicoder.no_of_parallel_requests),
+            attachShortcut: [...config.aicoder.attach_shortcut],
+            refreshShortcut: [...config.aicoder.refresh_shortcut],
+            summaryTriggerPercent: config.aicoder.summary_trigger_percent,
+            outputBufferPercent: config.aicoder.output_buffer_percent,
+            summaryPercent: config.aicoder.summary_percent,
+            defaultShowMode: config.aicoder.default_show_mode,
+        };
+
+        this.service.setEndpoint(this.runtimeState.endpoint);
+        this.options = {
+            ...this.options,
+            num_ctx: nextTokenCount,
+        };
+
+        if (!this.hasAppliedConfig) {
+            this.markdownParsed = this.runtimeState.defaultShowMode.toLowerCase() !== 'raw';
+        }
+
+        if (!this.availableModels.includes(this.runtimeState.model)) {
+            this.availableModels = [this.runtimeState.model, ...this.availableModels.filter(model => model !== this.runtimeState.model)];
+        }
+
+        if (!this.userSelectedModel || previousConfiguredModel !== this.runtimeState.model) {
+            this.selectedModelIdx = Math.max(0, this.availableModels.indexOf(this.runtimeState.model));
+        }
+
+        this.hasAppliedConfig = true;
+    }
+
+    private selectedModel(): string {
+        return this.availableModels[this.selectedModelIdx] || this.runtimeState.model;
+    }
+
+    private async refreshAvailableModels(): Promise<void> {
+        try {
+            const models = await this.service.listModels(this.runtimeState.endpoint);
+            if (models.length === 0) {
+                return;
+            }
+
+            const selectedModel = this.selectedModel();
+            this.availableModels = [this.runtimeState.model, ...models.filter(model => model !== this.runtimeState.model)];
+            const preferredModel = this.userSelectedModel ? selectedModel : this.runtimeState.model;
+            const preferredIndex = this.availableModels.indexOf(preferredModel);
+            this.selectedModelIdx = preferredIndex === -1 ? 0 : preferredIndex;
+        } catch {
+            if (!this.availableModels.includes(this.runtimeState.model)) {
+                this.availableModels = [this.runtimeState.model];
+                this.selectedModelIdx = 0;
+            }
+        }
+    }
+
+    private parseSummaryResponse(content: string): { summary: string | null; body: string } {
+        if (!content.startsWith('SUMMARY_UPDATE:')) {
+            return { summary: null, body: content };
+        }
+
+        const bodyMarker = '\nBODY:';
+        const markerIndex = content.indexOf(bodyMarker);
+        if (markerIndex === -1) {
+            return { summary: content.slice('SUMMARY_UPDATE:'.length).trim() || null, body: '' };
+        }
+
+        return {
+            summary: content.slice('SUMMARY_UPDATE:'.length, markerIndex).trim() || null,
+            body: content.slice(markerIndex + bodyMarker.length).trim(),
+        };
+    }
 
     private getRenderedLineCount(innerWidth: number = 80): number {
         return AICoderViewBuilder.renderLines(
@@ -52,13 +188,14 @@ export class AICoderPlugin implements SidebarPlugin {
             this.nav.getScroll(),
             this.nav.getCursorCol(),
             {
-                model: this.availableModels[this.selectedModelIdx],
+                model: this.selectedModel(),
                 options: this.options,
                 modelOpen: this.modelOpen,
                 optionsOpen: this.optionsOpen,
                 providerOpen: this.providerOpen,
                 availableModels: this.availableModels,
                 markdownParsed: this.markdownParsed,
+                hintLine: this.buildHintLine(),
             }
         ).length;
     }
@@ -86,18 +223,35 @@ export class AICoderPlugin implements SidebarPlugin {
             this.nav.getScroll(),
             this.nav.getCursorCol(),
             {
-                model: this.availableModels[this.selectedModelIdx],
+                model: this.selectedModel(),
                 options: this.options,
                 modelOpen: this.modelOpen,
                 optionsOpen: this.optionsOpen,
                 providerOpen: this.providerOpen,
                 availableModels: this.availableModels,
-                markdownParsed: this.markdownParsed
+                markdownParsed: this.markdownParsed,
+                hintLine: this.buildHintLine(),
             }
         );
     }
 
     async handleKey(ch: string, key: any, config: Config): Promise<SidebarCommand[]> {
+        this.applyRuntimeConfig(config);
+
+        if (InputDispatcher.matchesShortcutBindings(key, this.runtimeState.attachShortcut)) {
+            this.addAttachment();
+            return [];
+        }
+
+        if (this.modelOpen && InputDispatcher.matchesShortcutBindings(key, this.runtimeState.refreshShortcut)) {
+            try {
+                await this.refreshAvailableModels();
+                return [{ type: 'SetStatus' as any, payload: MODEL_REFRESH_STATUS }];
+            } catch {
+                return [{ type: 'SetError' as any, payload: MODEL_REFRESH_ERROR }];
+            }
+        }
+
         const result = KeyboardController.handle(
             ch,
             key,
@@ -124,6 +278,10 @@ export class AICoderPlugin implements SidebarPlugin {
 
     async sendMessage() {
         if (!this.draft.trim()) return;
+        if (this.activeRequests >= this.runtimeState.noOfParallelRequests) {
+            this.messages.push({ role: 'system', content: AICODER_REQUEST_LIMIT_MESSAGE });
+            return;
+        }
 
         const originalDraft = this.draft;
         const userMsg = { role: 'user' as const, content: originalDraft };
@@ -132,20 +290,48 @@ export class AICoderPlugin implements SidebarPlugin {
         this.draft = '';
         this.nav.resetCursor(0);
         this.streamingText = '';
+        this.activeRequests += 1;
 
         try {
-            const stream = this.service.chat(this.cwd, this.messages, this.attachments);
+            const stream = this.service.chat(this.cwd, this.messages, this.attachments, {
+                endpoint: this.runtimeState.endpoint,
+                model: this.selectedModel(),
+            });
             let fullResponse = '';
             for await (const chunk of stream) {
                 this.streamingText += chunk;
                 fullResponse += chunk;
             }
-            this.messages.push({ role: 'assistant', content: fullResponse });
+            const parsedResponse = this.parseSummaryResponse(fullResponse.trim());
+            if (parsedResponse.summary) {
+                updateHistorySummary(parsedResponse.summary);
+            }
+
+            if (parsedResponse.body) {
+                this.messages.push({ role: 'assistant', content: parsedResponse.body });
+                updateHistoryMemory(originalDraft, parsedResponse.body);
+                recomputeHistorySummary(
+                    this.options.num_ctx,
+                    this.runtimeState.summaryTriggerPercent,
+                    this.runtimeState.outputBufferPercent,
+                    this.runtimeState.summaryPercent,
+                );
+            }
             this.streamingText = '';
             this.attachments = [];
         } catch (e) {
             this.messages.push({ role: 'system', content: `Error: ${e}` });
+        } finally {
+            this.activeRequests = Math.max(0, this.activeRequests - 1);
         }
+    }
+
+    onActivated(): SidebarCommand[] {
+        if (this.availableModels.length <= 1) {
+            void this.refreshAvailableModels();
+        }
+
+        return [];
     }
 
     handleClick(area: Rect, col: number, row: number): SidebarCommand[] {
@@ -178,6 +364,7 @@ export class AICoderPlugin implements SidebarPlugin {
             const idx = row - 2; // Offset for header and border
             if (idx >= 0 && idx < this.availableModels.length) {
                 this.selectedModelIdx = idx;
+                this.userSelectedModel = true;
                 this.modelOpen = false;
                 return [{ type: 'SetStatus' as any, payload: `Model switched to: ${this.availableModels[idx]}` }];
             }
@@ -220,6 +407,7 @@ export class AICoderPlugin implements SidebarPlugin {
             this.attachments = state.attachments || [];
             this.selectedModelIdx = state.selectedModelIdx || 0;
             this.options = state.options || this.options;
+            this.userSelectedModel = typeof state.selectedModelIdx === 'number';
             this.nav.resetCursor(this.draft.length);
         }
     }

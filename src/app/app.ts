@@ -95,6 +95,13 @@ export class VimaiApp {
         };
     }
 
+    static resolveInitialSidebarView(
+        defaults: { pane1_left: string; sidebar_default: string },
+        persistedView: string,
+    ): string {
+        return persistedView || defaults.pane1_left || defaults.sidebar_default;
+    }
+
     static buildShortcutHelpLines(config: Config): string[] {
         return [
             `${config.shortcuts.file_search_popup.join(' | ')} : open file search`,
@@ -176,7 +183,10 @@ export class VimaiApp {
             : '';
         this.startupCommands = { primary: editorCommand, secondary: secondaryEditorCommand };
         this.sidebarHost.setWorkspaceRoots([launchCwd]);
-        const activationCommands = this.sidebarHost.activateView(persistedState.sidebar_active_view || config.commands.sidebar_default);
+        const activationCommands = this.sidebarHost.activateView(VimaiApp.resolveInitialSidebarView(
+            config.commands,
+            persistedState.sidebar_active_view || '',
+        ));
         this.refreshSidebar();
         await this.applySidebarCommands(activationCommands);
 

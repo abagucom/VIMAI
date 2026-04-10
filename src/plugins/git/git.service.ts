@@ -36,6 +36,15 @@ export class GitService {
         await this.git.commit(message);
     }
 
+    async commitAllModified(message: string) {
+        await this.git.raw(['commit', '-am', message]);
+    }
+
+    async commitAll(message: string) {
+        await this.git.add('.');
+        await this.git.commit(message);
+    }
+
     async push() {
         await this.git.push();
     }
@@ -52,14 +61,43 @@ export class GitService {
         await this.git.checkout(branch);
     }
 
+    async createBranch(branch: string) {
+        await this.git.raw(['checkout', '-b', branch]);
+    }
+
+    async clone(target: string, directory?: string, recursive: boolean = false) {
+        const args = ['clone', ...(recursive ? ['--recursive'] : []), target, ...(directory ? [directory] : [])];
+        await this.git.raw(args);
+    }
+
     async undoLastCommit(mode: GitUndoMode) {
         const flag = `--${mode}`;
         await this.git.reset([flag, 'HEAD~1']);
     }
 
-    async getDiff(filepath?: string): Promise<string> {
-        if (filepath) {
-            return await this.git.diff([filepath]);
+    async discardUncommittedChanges() {
+        await this.git.raw(['reset', '--hard', 'HEAD']);
+        await this.git.raw(['clean', '-fd']);
+    }
+
+    async fetchAndMergeMainOrMaster() {
+        await this.git.fetch();
+        const remoteBranches = await this.git.branch(['-r']);
+        const target = remoteBranches.all.includes('origin/main')
+            ? 'origin/main'
+            : (remoteBranches.all.includes('origin/master') ? 'origin/master' : '');
+
+        if (!target) {
+            throw new Error('No origin/main or origin/master branch available');
+        }
+
+        await this.git.raw(['merge', '--ff-only', target]);
+    }
+
+    async getDiff(filepath?: string, staged: boolean = false): Promise<string> {
+        const args = [...(staged ? ['--cached'] : []), ...(filepath ? [filepath] : [])];
+        if (args.length > 0) {
+            return await this.git.diff(args);
         }
         return await this.git.diff();
     }

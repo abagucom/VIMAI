@@ -1,10 +1,16 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { AICoderPlugin } from '../../../src/plugins/aicoder/aicoder.plugin';
 import { AICoderService } from '../../../src/plugins/aicoder/aicoder.service';
+import {
+    clearHistoryStoreForTest,
+    getHistorySnapshot,
+} from '../../../src/plugins/history_memory/history_memory.plugin';
 
 vi.mock('../../../src/plugins/aicoder/aicoder.service', () => {
     const mockService = {
-        chat: vi.fn()
+        chat: vi.fn(),
+        listModels: vi.fn().mockResolvedValue(['qwen3.5:9b', 'deepseek-r1']),
+        setEndpoint: vi.fn(),
     };
     return {
         AICoderService: vi.fn().mockImplementation(function () {
@@ -19,6 +25,7 @@ describe('AICoderPlugin Full Maturity', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        clearHistoryStoreForTest();
         // Get the mock instance
         mockService = (new AICoderService() as any);
         mockService.chat.mockImplementation(async function* () {
@@ -54,6 +61,7 @@ describe('AICoderPlugin Full Maturity', () => {
         expect((plugin as any).messages.length).toBe(2);
         expect((plugin as any).messages[1].content).toBe('Hello World');
         expect((plugin as any).draft).toBe('');
+        expect(getHistorySnapshot().items[0]).toEqual({ request: 'test message', response: 'Hello World' });
     });
 
     it('persists and restores state correctly', () => {
@@ -104,19 +112,72 @@ describe('AICoderPlugin Full Maturity', () => {
 
     it('adds a real workspace attachment instead of a mock path', async () => {
         plugin.restoreState('/home/aman/Desktop/VIMAI', {});
-        await plugin.handleKey('', { name: '', full: 'C-a' }, {} as any);
+        await plugin.handleKey('@', { name: '@', full: '@', sequence: '@', ctrl: false, meta: false, shift: false }, {
+            aicoder: {
+                endpoint: 'http://127.0.0.1:11434/api/generate',
+                model: 'qwen3.5:9b',
+                use_thinking_model: true,
+                token_count: '32768',
+                no_of_parallel_requests: 1,
+                attach_shortcut: ['@'],
+                refresh_shortcut: ['ctrl+r'],
+                summary_trigger_percent: 0.8,
+                output_buffer_percent: 0.5,
+                summary_percent: 0.2,
+                default_show_mode: 'raw',
+            },
+        } as any);
 
         expect((plugin as any).attachments).toHaveLength(1);
         expect((plugin as any).attachments[0].path).toContain('vimai.toml');
         expect((plugin as any).attachments[0].type).toBe('context');
+        expect((plugin as any).markdownParsed).toBe(false);
+        expect((plugin as any).options.num_ctx).toBe(32768);
     });
 
     it('prefers the most recent open file as an attachment', async () => {
         plugin.restoreState('/home/aman/Desktop/VIMAI', {});
         plugin.onOpenFilesChanged?.(['/tmp/a.ts', '/tmp/b.ts']);
-        await plugin.handleKey('', { name: '', full: 'C-a' }, {} as any);
+        await plugin.handleKey('@', { name: '@', full: '@', sequence: '@', ctrl: false, meta: false, shift: false }, {
+            aicoder: {
+                endpoint: 'http://127.0.0.1:11434/api/generate',
+                model: 'qwen3.5:9b',
+                use_thinking_model: true,
+                token_count: '32768',
+                no_of_parallel_requests: 1,
+                attach_shortcut: ['@'],
+                refresh_shortcut: ['ctrl+r'],
+                summary_trigger_percent: 0.8,
+                output_buffer_percent: 0.5,
+                summary_percent: 0.2,
+                default_show_mode: 'parsed',
+            },
+        } as any);
 
         expect((plugin as any).attachments[0]).toEqual({ path: '/tmp/b.ts', type: 'file' });
+    });
+
+    it('refreshes models from the configured endpoint when the refresh shortcut is used', async () => {
+        (plugin as any).modelOpen = true;
+
+        const commands = await plugin.handleKey('', { name: 'r', full: 'C-r', sequence: '\u0012', ctrl: true, meta: false, shift: false }, {
+            aicoder: {
+                endpoint: 'http://127.0.0.1:11434/api/generate',
+                model: 'qwen3.5:9b',
+                use_thinking_model: true,
+                token_count: '32768',
+                no_of_parallel_requests: 1,
+                attach_shortcut: ['@'],
+                refresh_shortcut: ['ctrl+r'],
+                summary_trigger_percent: 0.8,
+                output_buffer_percent: 0.5,
+                summary_percent: 0.2,
+                default_show_mode: 'parsed',
+            },
+        } as any);
+
+        expect(mockService.listModels).toHaveBeenCalledWith('http://127.0.0.1:11434/api/generate');
+        expect(commands).toEqual([{ type: 'SetStatus', payload: 'Refreshed available models' }]);
     });
 
     it('toggles menus via handleClick', () => {

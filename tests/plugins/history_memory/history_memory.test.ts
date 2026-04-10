@@ -1,23 +1,30 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { HistoryMemoryPlugin } from '../../../src/plugins/history_memory/history_memory.plugin';
+import {
+    clearHistoryStoreForTest,
+    estimateTokens,
+    getHistorySnapshot,
+    HistoryMemoryPlugin,
+    recomputeHistorySummary,
+} from '../../../src/plugins/history_memory/history_memory.plugin';
 
 describe('HistoryMemoryPlugin', () => {
     let plugin: HistoryMemoryPlugin;
 
     beforeEach(() => {
+        clearHistoryStoreForTest();
         plugin = new HistoryMemoryPlugin();
     });
 
     it('updateHistory appends items', () => {
         plugin.updateHistory('req1', 'res1');
         plugin.updateHistory('req2', 'res2');
-        expect((plugin as any).items.length).toBe(2);
-        expect((plugin as any).items[0].request).toBe('req1');
+        expect(getHistorySnapshot().items.length).toBe(2);
+        expect(getHistorySnapshot().items[0].request).toBe('req1');
     });
 
     it('updateSummary sets summary', () => {
         plugin.updateSummary('cool summary');
-        expect((plugin as any).summary).toBe('cool summary');
+        expect(getHistorySnapshot().summary).toBe('cool summary');
     });
 
     it('renderLines shows summary and history', () => {
@@ -37,5 +44,18 @@ describe('HistoryMemoryPlugin', () => {
         };
         plugin.restoreState('', state);
         expect(plugin.persistState()).toEqual(state);
+    });
+
+    it('estimates tokens with the Rust-era approximation', () => {
+        expect(estimateTokens('')).toBe(0);
+        expect(estimateTokens('abcd')).toBe(1);
+        expect(estimateTokens('abcde')).toBe(2);
+    });
+
+    it('recomputes the summary when history crosses the configured threshold', () => {
+        plugin.updateHistory('hello'.repeat(80), 'world'.repeat(80));
+        recomputeHistorySummary(256, 0.5, 0.1, 0.2);
+
+        expect(getHistorySnapshot().summary).toContain('Turn 1');
     });
 });

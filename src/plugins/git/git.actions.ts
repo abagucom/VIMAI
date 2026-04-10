@@ -1,6 +1,16 @@
 import { SidebarCommand, SidebarCommandType } from '../../core/plugins.js';
 import { GitService } from './git.service.js';
-import { GitItem, GitItemType } from './git.types.js';
+import { GitItem, GitItemType, GitUndoMode } from './git.types.js';
+
+const GIT_FETCH_STATUS = 'Fetched changes';
+const GIT_PULL_STATUS = 'Pulled changes';
+const GIT_PUSH_STATUS = 'Pushed changes';
+const GIT_UNSTAGE_ALL_STATUS = 'Unstaged all changes';
+const GIT_UNDO_STATUS = 'Undid last commit';
+const GIT_UNDO_AND_UNSTAGE_STATUS = 'Undid last commit and unstaged changes';
+const GIT_UNDO_HARD_STATUS = 'Undid last commit and discarded changes';
+const GIT_REVERT_STATUS = 'Discarded uncommitted changes';
+const GIT_FETCH_AND_MERGE_STATUS = 'Fetched and merged origin/main or origin/master';
 
 export class GitActions {
     static async handleItemSelect(
@@ -39,18 +49,58 @@ export class GitActions {
             case 'refresh':
                 await refresh();
                 break;
+            case 'fetch':
+                await service.fetch();
+                await refresh();
+                return [{ type: SidebarCommandType.SetStatus, payload: GIT_FETCH_STATUS }];
             case 'stage_all':
                 await service.stageAll();
                 await refresh();
                 break;
+            case 'unstage_all':
+                await service.unstageAll();
+                await refresh();
+                return [{ type: SidebarCommandType.SetStatus, payload: GIT_UNSTAGE_ALL_STATUS }];
             case 'commit':
                 return [{ type: SidebarCommandType.FocusTarget, payload: 'open_commit_prompt' }];
+            case 'commit_all_modified':
+                return [{ type: SidebarCommandType.FocusTarget, payload: 'open_commit_all_modified_prompt' }];
+            case 'commit_all':
+                return [{ type: SidebarCommandType.FocusTarget, payload: 'open_commit_all_prompt' }];
             case 'push':
                 await service.push();
-                return [{ type: SidebarCommandType.SetStatus, payload: 'Pushed changes' }];
+                return [{ type: SidebarCommandType.SetStatus, payload: GIT_PUSH_STATUS }];
             case 'pull':
                 await service.pull();
-                return [{ type: SidebarCommandType.SetStatus, payload: 'Pulled changes' }];
+                return [{ type: SidebarCommandType.SetStatus, payload: GIT_PULL_STATUS }];
+            case 'undo_last_commit':
+                await service.undoLastCommit(GitUndoMode.Soft);
+                await refresh();
+                return [{ type: SidebarCommandType.SetStatus, payload: GIT_UNDO_STATUS }];
+            case 'undo_last_commit_unstage_all':
+                await service.undoLastCommit(GitUndoMode.Mixed);
+                await refresh();
+                return [{ type: SidebarCommandType.SetStatus, payload: GIT_UNDO_AND_UNSTAGE_STATUS }];
+            case 'undo_last_commit_hard':
+                await service.undoLastCommit(GitUndoMode.Hard);
+                await refresh();
+                return [{ type: SidebarCommandType.SetStatus, payload: GIT_UNDO_HARD_STATUS }];
+            case 'revert_to_last_commit':
+                await service.discardUncommittedChanges();
+                await refresh();
+                return [{ type: SidebarCommandType.SetStatus, payload: GIT_REVERT_STATUS }];
+            case 'fetch_and_merge_main_or_master':
+                await service.fetchAndMergeMainOrMaster();
+                await refresh();
+                return [{ type: SidebarCommandType.SetStatus, payload: GIT_FETCH_AND_MERGE_STATUS }];
+            case 'new_branch':
+                return [{ type: SidebarCommandType.FocusTarget, payload: 'open_branch_prompt' }];
+            case 'search_branches':
+                return [{ type: SidebarCommandType.FocusTarget, payload: 'open_branch_search_prompt' }];
+            case 'clone':
+                return [{ type: SidebarCommandType.FocusTarget, payload: 'open_clone_prompt' }];
+            case 'clone_recursive':
+                return [{ type: SidebarCommandType.FocusTarget, payload: 'open_clone_recursive_prompt' }];
         }
         return [];
     }

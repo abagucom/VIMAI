@@ -22,6 +22,18 @@ describe('Application Logic', () => {
         )).toEqual({ primary: 'nvim', secondary: '' });
     });
 
+    it('prefers pane1_left when resolving the initial sidebar view', () => {
+        expect(VimaiApp.resolveInitialSidebarView(
+            { pane1_left: 'git', sidebar_default: 'explorer' },
+            ''
+        )).toBe('git');
+
+        expect(VimaiApp.resolveInitialSidebarView(
+            { pane1_left: 'git', sidebar_default: 'explorer' },
+            'search'
+        )).toBe('search');
+    });
+
     it('lists shortcut help lines from expanded config bindings', () => {
         const config = ConfigManager.expandPlaceholders(ConfigSchema.parse({}));
         const lines = VimaiApp.buildShortcutHelpLines(config);

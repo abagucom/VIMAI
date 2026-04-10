@@ -1,35 +1,54 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FileSearchPlugin } from '../../../src/plugins/search/file_search.plugin';
-import { exec } from 'child_process';
+import fs from 'fs-extra';
+import os from 'os';
+import path from 'path';
 
-vi.mock('child_process');
+const CUSTOM_FILE_SEARCH_COMMAND = ['printf "./custom-match.ts\\n"'];
+
+function buildConfig(listCommands: string[] = ['find . -maxdepth 6 -not -path "*/.*" -ipath "*$QUERY*"']): any {
+    return {
+        file_search: {
+            commands: {
+                list: listCommands,
+            },
+        },
+    };
+}
 
 describe('FileSearchPlugin', () => {
-    const root = '/workspace';
+    let root: string;
     let plugin: FileSearchPlugin;
 
-    beforeEach(() => {
-        vi.clearAllMocks();
+    beforeEach(async () => {
+        root = await fs.mkdtemp(path.join(os.tmpdir(), 'vimai-file-search-'));
+        await fs.ensureDir(path.join(root, 'src'));
+        await fs.writeFile(path.join(root, 'src', 'target-file.ts'), 'console.log("ok")');
+        await fs.writeFile(path.join(root, 'README.md'), '# test');
         plugin = new FileSearchPlugin(root);
     });
 
-    it('search updates results from stdout', async () => {
-        const { promisify } = require('util');
-        // This is tricky because we mock exec, but execAsync is built from it
-        // and its already imported in the plugin.
-        // Let's just mock the results directly for now or fix the mock.
-        // Actually, just testing the internal state after a mock call.
-
-        (plugin as any).results = ['a.ts', 'b.ts'];
-        plugin.handleKey('', { name: 'down' }, {} as any);
-        expect((plugin as any).selected).toBe(1);
+    afterEach(async () => {
+        await fs.remove(root);
     });
 
-    it('handleKey Enter returns OpenFile command', () => {
+    it('search uses the configured list command and updates results', async () => {
+        await plugin.search('target', buildConfig());
+
+        expect((plugin as any).results).toContain('src/target-file.ts');
+    });
+
+    it('supports overriding the file search command from config', async () => {
+        await plugin.search('ignored', buildConfig(CUSTOM_FILE_SEARCH_COMMAND));
+
+        expect((plugin as any).results).toEqual(['custom-match.ts']);
+    });
+
+    it('handleKey Enter returns OpenFile command', async () => {
         (plugin as any).results = ['test.ts'];
         (plugin as any).selected = 0;
 
-        const commands = plugin.handleKey('', { name: 'enter' }, {} as any);
+        const commands = plugin.handleKey('', { name: 'enter' }, buildConfig() as any);
         expect(commands[0].type).toBe('OpenFile');
         expect(commands[0].payload.path).toContain('test.ts');
     });

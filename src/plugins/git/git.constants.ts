@@ -34,6 +34,7 @@ export const GIT_FETCH_AND_MERGE_MAIN_OR_MASTER_LABEL = 'fetch & merge main/mast
 export const GIT_NEW_BRANCH_LABEL = 'new branch';
 export const GIT_SEARCH_BRANCHES_LABEL = 'search branches';
 export const GIT_CLONE_LABEL = 'clone';
+export const GIT_CLONE_RECURSIVE_LABEL = 'clone --recursive';
 
 export const GIT_SELECTED_MARKER = '>';
 export const GIT_UNSELECTED_MARKER = ' ';
