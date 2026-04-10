@@ -1,5 +1,8 @@
 # Copilot instructions
 
+## Overview
+1. This is a terminal first application built specifically for containers. All features multiple work using keyboard shortcuts.
+
 ## Basic Principles
 1. **Autonomy**: Take charge. Choose the best path based on best practices and proceed without asking for options. Only report back when the code is working and the pipeline is green. Try all possible options wherever you stuck on a question and see what works and keep whatever is working. Never ask me for any option. Use all routes possible to see which one is right, which is better, which is faster.
 2. **Proper testing**: Always update tests cases to include new features and updated scenarios. Always run npm run lint && npm run test before reporting completion. Test file name should always be same as the src file name with .test suffix. For example, if the src file is app.rs, the test file should be app.test.rs.
