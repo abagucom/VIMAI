@@ -1,0 +1,200 @@
+import { describe, expect, it, vi } from 'vitest';
+import { EventManager } from '../../src/app/event.manager.js';
+import { ConfigManager, ConfigSchema } from '../../src/core/config.js';
+import { SidebarCommandType } from '../../src/core/plugins.js';
+
+function createTargets() {
+    const screenHandlers = new Map<string, Array<(...args: any[]) => void>>();
+    const sidebarHandlers = new Map<string, Array<(...args: any[]) => void>>();
+
+    const screen: any = {
+        focused: null,
+        on: vi.fn((event: string, handler: (...args: any[]) => void) => {
+            screenHandlers.set(event, [...(screenHandlers.get(event) || []), handler]);
+        }),
+    };
+
+    const sidebar: any = {
+        on: vi.fn((event: string, handler: (...args: any[]) => void) => {
+            sidebarHandlers.set(event, [...(sidebarHandlers.get(event) || []), handler]);
+        }),
+        focus: vi.fn(() => {
+            screen.focused = sidebar;
+        }),
+    };
+
+    return {
+        screen,
+        sidebar,
+        emitScreen(event: string, ...args: any[]) {
+            for (const handler of screenHandlers.get(event) || []) {
+                handler(...args);
+            }
+        },
+        emitSidebar(event: string, ...args: any[]) {
+            for (const handler of sidebarHandlers.get(event) || []) {
+                handler(...args);
+            }
+        },
+    };
+}
+
+function createConfig() {
+    const config = ConfigManager.expandPlaceholders(ConfigSchema.parse({}));
+    config.shortcuts.file_search_popup = ['ctrl+e'];
+    config.shortcuts.help = ['ctrl+m'];
+    config.shortcuts.quit = ['ctrl+q'];
+    return config;
+}
+
+function createActions() {
+    return {
+        onQuit: vi.fn(async () => undefined),
+        onToggleHelp: vi.fn(),
+        onSplitVertical: vi.fn(),
+        onSplitHorizontal: vi.fn(),
+        onNewTab: vi.fn(),
+        onFocusNext: vi.fn(),
+        onFocusPrevious: vi.fn(),
+        onClosePane: vi.fn(),
+        onResetLayout: vi.fn(),
+        onResizeWidthIncrease: vi.fn(),
+        onResizeWidthDecrease: vi.fn(),
+        onResizeHeightIncrease: vi.fn(),
+        onResizeHeightDecrease: vi.fn(),
+    };
+}
+
+async function flushAsyncWork(): Promise<void> {
+    await new Promise(resolve => setImmediate(resolve));
+}
+
+describe('EventManager', () => {
+    it('activates file search and focuses the sidebar for the configured shortcut', async () => {
+        const { screen, sidebar, emitScreen } = createTargets();
+        const executeCommands = vi.fn().mockResolvedValue(undefined);
+        const refreshSidebar = vi.fn();
+        const sidebarHost = {
+            getActiveView: vi.fn().mockReturnValue({ id: 'search' }),
+            handleActiveKey: vi.fn(),
+        } as any;
+
+        EventManager.setup(
+            screen,
+            sidebar,
+            sidebarHost,
+            createConfig(),
+            () => null,
+            () => true,
+            executeCommands,
+            refreshSidebar,
+            createActions(),
+        );
+
+        emitScreen('keypress', '', { sequence: 'e', ctrl: true, name: 'e' });
+        await flushAsyncWork();
+
+        expect(executeCommands).toHaveBeenCalledWith([
+            { type: SidebarCommandType.ActivateView, payload: 'file_search' },
+        ]);
+        expect(sidebar.focus).toHaveBeenCalled();
+        expect(refreshSidebar).toHaveBeenCalled();
+    });
+
+    it('routes plain text input to the focused pane PTY', async () => {
+        const { screen, sidebar, emitScreen } = createTargets();
+        const write = vi.fn();
+
+        EventManager.setup(
+            screen,
+            sidebar,
+            { getActiveView: vi.fn().mockReturnValue(null), handleActiveKey: vi.fn() } as any,
+            createConfig(),
+            () => ({ write }),
+            () => true,
+            vi.fn().mockResolvedValue(undefined),
+            vi.fn(),
+            createActions(),
+        );
+
+        screen.focused = { id: 'pane' };
+        emitScreen('keypress', 'x', { sequence: 'x', name: 'x' });
+        await flushAsyncWork();
+
+        expect(write).toHaveBeenCalledWith('x');
+    });
+
+    it('delegates sidebar keypresses to the active plugin and refreshes the sidebar', async () => {
+        const { screen, sidebar, emitSidebar } = createTargets();
+        const executeCommands = vi.fn().mockResolvedValue(undefined);
+        const refreshSidebar = vi.fn();
+        const handleActiveKey = vi.fn().mockResolvedValue([
+            { type: SidebarCommandType.SetStatus, payload: 'ok' },
+        ]);
+        const sidebarHost = {
+            getActiveView: vi.fn().mockReturnValue({ id: 'git' }),
+            handleActiveKey,
+        } as any;
+
+        EventManager.setup(
+            screen,
+            sidebar,
+            sidebarHost,
+            createConfig(),
+            () => null,
+            () => true,
+            executeCommands,
+            refreshSidebar,
+            createActions(),
+        );
+
+        emitSidebar('keypress', 'j', { sequence: 'j', name: 'j' });
+        await flushAsyncWork();
+
+        expect(handleActiveKey).toHaveBeenCalledWith('j', { sequence: 'j', name: 'j' }, expect.any(Object));
+        expect(executeCommands).toHaveBeenCalledWith([
+            { type: SidebarCommandType.SetStatus, payload: 'ok' },
+        ]);
+        expect(refreshSidebar).toHaveBeenCalled();
+    });
+
+    it('executes explorer select actions through the sidebar host workflow', async () => {
+        const { screen, sidebar, emitSidebar } = createTargets();
+        const executeCommands = vi.fn().mockResolvedValue(undefined);
+        const refreshSidebar = vi.fn();
+        const handleSelect = vi.fn().mockResolvedValue([
+            {
+                type: SidebarCommandType.OpenFile,
+                payload: { path: '/workspace/file.ts', focus: true, add_to_open_editors: true },
+            },
+        ]);
+        const sidebarHost = {
+            getActiveView: vi.fn().mockReturnValue({ id: 'explorer', handleSelect }),
+            handleActiveKey: vi.fn(),
+        } as any;
+
+        EventManager.setup(
+            screen,
+            sidebar,
+            sidebarHost,
+            createConfig(),
+            () => null,
+            () => true,
+            executeCommands,
+            refreshSidebar,
+            createActions(),
+        );
+
+        emitSidebar('select', null, 2);
+        await flushAsyncWork();
+
+        expect(handleSelect).toHaveBeenCalledWith(2);
+        expect(executeCommands).toHaveBeenCalledWith([
+            {
+                type: SidebarCommandType.OpenFile,
+                payload: { path: '/workspace/file.ts', focus: true, add_to_open_editors: true },
+            },
+        ]);
+        expect(refreshSidebar).toHaveBeenCalled();
+    });
+});

@@ -33,4 +33,12 @@ describe('StateManager', () => {
         expect(reloaded.focused).toBe(42);
         expect(reloaded.sidebar_active_view).toBe('search');
     });
+
+    it('falls back to defaults when the state file contains invalid json', async () => {
+        await fs.writeFile(path.join(testDir, STATE_FILE_NAME), '{invalid json');
+
+        const reloaded = await StateManager.load(testDir);
+
+        expect(reloaded).toEqual(StateManager.defaultState());
+    });
 });

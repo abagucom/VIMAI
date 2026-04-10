@@ -58,6 +58,26 @@ describe('PaneManager', () => {
         expect(manager.getNextPaneId()).toBe(8);
     });
 
+    it('self-heals invalid focused pane ids and next pane ids during restore', () => {
+        const manager = new PaneManager();
+        manager.restore(
+            {
+                layout: {
+                    type: 'TabGroup',
+                    active: 0,
+                    panes: [PRIMARY_PANE_ID, SECONDARY_PANE_ID],
+                },
+                focused: 99,
+                nextPaneId: 1,
+                paneCommands: {},
+            },
+            { primary: 'nvim', secondary: 'htop' },
+        );
+
+        expect(manager.getActivePaneId()).toBe(PRIMARY_PANE_ID);
+        expect(manager.getNextPaneId()).toBe(4);
+    });
+
     it('supports split tab focus close and resize operations', () => {
         const manager = new PaneManager();
         manager.reset({ primary: 'nvim', secondary: '' });

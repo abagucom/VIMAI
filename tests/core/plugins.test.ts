@@ -66,6 +66,16 @@ describe('SidebarHost', () => {
         expect(plugin.openFiles).toEqual(['/workspace/src/app.ts']);
     });
 
+    it('does not track preview opens when addToOpenEditors is false', () => {
+        const plugin = new MockPlugin();
+        host.registerPlugin(plugin);
+
+        host.trackOpenFile('/workspace/src/preview.ts', false);
+
+        expect(host.hasOpenFile('/workspace/src/preview.ts')).toBe(false);
+        expect(plugin.openFiles).toEqual([]);
+    });
+
     it('writes plugin logs to temp files', async () => {
         pluginLog('sidebar-host-test', 'hello world');
 

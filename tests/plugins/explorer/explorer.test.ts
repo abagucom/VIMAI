@@ -37,7 +37,7 @@ describe('ExplorerPlugin', () => {
 
     it('handleKey j/k updates selection', () => {
         expect((plugin as any).selected).toBe(0);
-        plugin.handleKey('', { name: 'j' }, {} as any);
+        void plugin.handleKey('', { name: 'j' }, {} as any);
         expect((plugin as any).selected).toBe(1);
     });
 
@@ -52,18 +52,77 @@ describe('ExplorerPlugin', () => {
 
     it('clamps selection to zero on negative move', () => {
         (plugin as any).selected = 1;
-        plugin.handleKey('', { name: 'up' }, {} as any);
+        void plugin.handleKey('', { name: 'up' }, {} as any);
         expect((plugin as any).selected).toBe(0);
-        plugin.handleKey('', { name: 'up' }, {} as any);
+        void plugin.handleKey('', { name: 'up' }, {} as any);
         expect((plugin as any).selected).toBe(0);
     });
 
+    it('opens files in the background when navigating right on a file', async () => {
+        const commands = await plugin.handleKey('', { name: 'right' }, {} as any);
+
+        expect(commands).toEqual([
+            {
+                type: 'OpenFile',
+                payload: {
+                    path: '/workspace/file1.ts',
+                    focus: false,
+                    add_to_open_editors: true,
+                },
+            },
+        ]);
+    });
+
+    it('expands directories without rebasing the root when navigating right', async () => {
+        (plugin as any).selected = 1;
+
+        const commands = await plugin.handleKey('', { name: 'right' }, {} as any);
+
+        expect(commands).toEqual([]);
+        expect(plugin.persistState().roots).toEqual(['/workspace']);
+        expect(plugin.persistState().expanded).toContain('/workspace/subdir');
+    });
+
+    it('rebases the workspace root when opening a directory with enter', async () => {
+        (plugin as any).selected = 1;
+
+        const commands = await plugin.handleKey('', { name: 'enter' }, {} as any);
+
+        expect(commands).toEqual([{ type: 'SetWorkspacePath', payload: '/workspace/subdir' }]);
+        expect(plugin.persistState().roots).toEqual(['/workspace/subdir']);
+    });
+
+    it('waits for refresh completion before resolving directory navigation', async () => {
+        let releaseRefresh: (() => void) | null = null;
+        mockService.scanRoots.mockImplementationOnce(() => new Promise(resolve => {
+            releaseRefresh = () => resolve([
+                { path: '/workspace/file1.ts', isDir: false, depth: 0, rootIndex: 0 },
+                { path: '/workspace/subdir', isDir: true, depth: 0, rootIndex: 0 },
+            ]);
+        }));
+        (plugin as any).selected = 1;
+
+        let resolved = false;
+        const pending = plugin.handleKey('', { name: 'right' }, {} as any).then(result => {
+            resolved = true;
+            return result;
+        });
+
+        await Promise.resolve();
+        expect(resolved).toBe(false);
+
+        releaseRefresh?.();
+        await pending;
+
+        expect(resolved).toBe(true);
+    });
+
     it('rejects invalid file names with slashes', async () => {
-        plugin.handleKey('n', { name: 'n' }, {} as any);
-        plugin.handleKey('f', { name: 'f' }, {} as any); // Missed this!
-        plugin.handleKey('a', { name: '' }, {} as any);
-        plugin.handleKey('/', { name: '' }, {} as any);
-        plugin.handleKey('b', { name: '' }, {} as any);
+        await plugin.handleKey('n', { name: 'n' }, {} as any);
+        await plugin.handleKey('f', { name: 'f' }, {} as any);
+        await plugin.handleKey('a', { name: '' }, {} as any);
+        await plugin.handleKey('/', { name: '' }, {} as any);
+        await plugin.handleKey('b', { name: '' }, {} as any);
 
         const commands = await plugin.handleKey('', { name: 'enter' }, {} as any);
         expect(commands.some((c: any) => c.type === 'SetError')).toBe(true);

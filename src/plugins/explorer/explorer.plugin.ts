@@ -43,7 +43,7 @@ export class ExplorerPlugin implements SidebarPlugin {
         return lines;
     }
 
-    handleKey(ch: string, key: any, config: Config): SidebarCommand[] | Promise<SidebarCommand[]> {
+    async handleKey(ch: string, key: any, config: Config): Promise<SidebarCommand[]> {
         if (this.createMode) {
             if (key.name === 'escape') {
                 this.createMode = null;
@@ -87,13 +87,13 @@ export class ExplorerPlugin implements SidebarPlugin {
                 break;
             case 'h':
             case 'left':
-                this.handleLeft();
+                await this.handleLeft();
                 break;
             case 'l':
             case 'right':
                 return this.handleRight();
             case 'enter':
-                return this.handleSelectSync();
+                return this.handleSelectedItem();
         }
         return [];
     }
@@ -116,21 +116,21 @@ export class ExplorerPlugin implements SidebarPlugin {
         return [];
     }
 
-    private handleLeft() {
+    private async handleLeft(): Promise<void> {
         const item = this.items[this.selected];
         if (item && item.isDir && this.expanded.has(item.path)) {
             this.expanded.delete(item.path);
-            this.refresh();
+            await this.refresh();
         }
     }
 
-    private handleRight(): SidebarCommand[] {
+    private async handleRight(): Promise<SidebarCommand[]> {
         const item = this.items[this.selected];
         if (!item) return [];
         if (item.isDir) {
             if (!this.expanded.has(item.path)) {
                 this.expanded.add(item.path);
-                this.refresh();
+                await this.refresh();
             }
         } else {
             return [{
@@ -141,14 +141,14 @@ export class ExplorerPlugin implements SidebarPlugin {
         return [];
     }
 
-    private handleSelectSync(): SidebarCommand[] {
+    private async handleSelectedItem(): Promise<SidebarCommand[]> {
         const item = this.items[this.selected];
         if (!item) return [];
         if (item.isDir) {
             this.roots = [item.path];
             this.expanded.clear();
             this.selected = 0;
-            this.refresh();
+            await this.refresh();
             return [{ type: SidebarCommandType.SetWorkspacePath, payload: item.path }];
         } else {
             return [{
@@ -160,7 +160,7 @@ export class ExplorerPlugin implements SidebarPlugin {
 
     async handleSelect(index: number): Promise<SidebarCommand[]> {
         this.selected = index;
-        return this.handleSelectSync();
+        return this.handleSelectedItem();
     }
 
     handleClick(area: Rect, col: number, row: number): SidebarCommand[] {
