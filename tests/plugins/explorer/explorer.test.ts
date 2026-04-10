@@ -11,7 +11,7 @@ vi.mock('../../../src/plugins/explorer/explorer.service', () => {
         createEntry: vi.fn().mockResolvedValue(undefined)
     };
     return {
-        ExplorerService: vi.fn().mockImplementation(function() {
+        ExplorerService: vi.fn().mockImplementation(function () {
             return mockService;
         })
     };
@@ -45,7 +45,7 @@ describe('ExplorerPlugin', () => {
         plugin.handleKey('n', { name: 'n' }, {} as any);
         plugin.handleKey('f', { name: '' }, {} as any);
         plugin.handleKey('t', { name: '' }, {} as any);
-        
+
         await plugin.handleKey('', { name: 'enter' }, {} as any);
         expect(mockService.createEntry).toHaveBeenCalled();
     });
@@ -64,9 +64,16 @@ describe('ExplorerPlugin', () => {
         plugin.handleKey('a', { name: '' }, {} as any);
         plugin.handleKey('/', { name: '' }, {} as any);
         plugin.handleKey('b', { name: '' }, {} as any);
-        
+
         const commands = await plugin.handleKey('', { name: 'enter' }, {} as any);
         expect(commands.some((c: any) => c.type === 'SetError')).toBe(true);
         expect(mockService.createEntry).not.toHaveBeenCalled();
+    });
+
+    it('updates roots when the host workspace changes', async () => {
+        plugin.onRootsChanged?.(['/alternate']);
+        await plugin.refresh();
+
+        expect(mockService.scanRoots).toHaveBeenLastCalledWith(['/alternate'], expect.any(Set));
     });
 });

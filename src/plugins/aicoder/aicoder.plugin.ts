@@ -31,6 +31,7 @@ export class AICoderPlugin implements SidebarPlugin {
     private cwd: string = '';
     private messages: any[] = [];
     private attachments: any[] = [];
+    private openFiles: string[] = [];
     private draft: string = '';
     private streamingText: string = '';
 
@@ -63,6 +64,12 @@ export class AICoderPlugin implements SidebarPlugin {
     }
 
     private addAttachment() {
+        const preferredOpenFile = this.openFiles[this.openFiles.length - 1];
+        if (preferredOpenFile) {
+            this.attachments.push({ path: preferredOpenFile, type: 'file' });
+            return;
+        }
+
         const workspaceRoot = this.cwd || process.cwd();
         const preferredPath = path.join(workspaceRoot, 'vimai.toml');
         const attachmentPath = fs.existsSync(preferredPath) ? preferredPath : workspaceRoot;
@@ -214,6 +221,16 @@ export class AICoderPlugin implements SidebarPlugin {
             this.selectedModelIdx = state.selectedModelIdx || 0;
             this.options = state.options || this.options;
             this.nav.resetCursor(this.draft.length);
+        }
+    }
+
+    onOpenFilesChanged(files: string[]): void {
+        this.openFiles = [...files];
+    }
+
+    onRootsChanged(roots: string[]): void {
+        if (roots.length > 0) {
+            this.cwd = roots[0];
         }
     }
 

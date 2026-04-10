@@ -13,17 +13,33 @@ export class EventManager {
         config: Config,
         getCurrentPty: () => any,
         executeCommands: (commands: any[]) => Promise<void>,
-        refreshSidebar: () => void
+        refreshSidebar: () => void,
+        onQuit: () => Promise<void>
     ) {
         InputDispatcher.setupGlobalKeys(
             screen,
-            () => process.exit(0),
-            () => {
-                const ids = sidebarHost.getAllPluginIds();
-                const current = sidebarHost.getActiveView()?.id;
-                const nextIdx = (ids.indexOf(current!) + 1) % ids.length;
-                sidebarHost.activateView(ids[nextIdx]);
-                refreshSidebar();
+            {
+                quit: config.shortcuts.quit,
+                focusNext: config.shortcuts.focus_next,
+                focusPrevious: config.shortcuts.focus_previous,
+            },
+            {
+                onQuit: () => { void onQuit(); },
+                onFocusNext: () => {
+                    const ids = sidebarHost.getAllPluginIds();
+                    const current = sidebarHost.getActiveView()?.id;
+                    const nextIdx = (ids.indexOf(current!) + 1) % ids.length;
+                    sidebarHost.activateView(ids[nextIdx]);
+                    refreshSidebar();
+                },
+                onFocusPrevious: () => {
+                    const ids = sidebarHost.getAllPluginIds();
+                    const current = sidebarHost.getActiveView()?.id;
+                    const currentIndex = ids.indexOf(current!);
+                    const previousIdx = currentIndex <= 0 ? ids.length - 1 : currentIndex - 1;
+                    sidebarHost.activateView(ids[previousIdx]);
+                    refreshSidebar();
+                },
             }
         );
 
@@ -36,12 +52,11 @@ export class EventManager {
                 return;
             }
 
-            const plugin = sidebarHost.getActiveView();
-            if (!plugin) {
+            if (!sidebarHost.getActiveView()) {
                 return;
             }
 
-            const commands = await plugin.handleKey(ch ?? '', key, config);
+            const commands = await sidebarHost.handleActiveKey(ch ?? '', key, config);
             await executeCommands(commands);
             refreshSidebar();
         });

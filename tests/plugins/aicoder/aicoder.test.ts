@@ -111,6 +111,14 @@ describe('AICoderPlugin Full Maturity', () => {
         expect((plugin as any).attachments[0].type).toBe('context');
     });
 
+    it('prefers the most recent open file as an attachment', async () => {
+        plugin.restoreState('/home/aman/Desktop/VIMAI', {});
+        plugin.onOpenFilesChanged?.(['/tmp/a.ts', '/tmp/b.ts']);
+        await plugin.handleKey('', { name: '', full: 'C-a' }, {} as any);
+
+        expect((plugin as any).attachments[0]).toEqual({ path: '/tmp/b.ts', type: 'file' });
+    });
+
     it('toggles menus via handleClick', () => {
         // Mock click on "Model" part of header (approx col 40)
         plugin.handleClick({} as any, 40, 0);

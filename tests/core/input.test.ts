@@ -27,4 +27,35 @@ describe('Input Parsing Logic', () => {
         expect(InputDispatcher.isPlainTextInput({ shift: true })).toBe(true);
         expect(InputDispatcher.isPlainTextInput({ ctrl: true })).toBe(false);
     });
+
+    it('setupGlobalKeys honors configured bindings', () => {
+        let keypressHandler: ((ch: string | undefined, key: any) => void) | undefined;
+        const screen = {
+            on: (_event: string, handler: (ch: string | undefined, key: any) => void) => {
+                keypressHandler = handler;
+            },
+        } as any;
+
+        let quitCount = 0;
+        let nextCount = 0;
+        let previousCount = 0;
+
+        InputDispatcher.setupGlobalKeys(
+            screen,
+            { quit: ['ctrl+q'], focusNext: ['tab'], focusPrevious: ['shift+tab'] },
+            {
+                onQuit: () => { quitCount += 1; },
+                onFocusNext: () => { nextCount += 1; },
+                onFocusPrevious: () => { previousCount += 1; },
+            }
+        );
+
+        keypressHandler?.('', { sequence: 'q', ctrl: true, name: 'q' });
+        keypressHandler?.('', { name: 'tab' });
+        keypressHandler?.('', { name: 'tab', shift: true });
+
+        expect(quitCount).toBe(1);
+        expect(nextCount).toBe(1);
+        expect(previousCount).toBe(1);
+    });
 });

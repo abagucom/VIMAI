@@ -108,7 +108,7 @@ export class ExplorerPlugin implements SidebarPlugin {
         }
         const item = this.items[this.selected];
         const baseDir = (item && item.isDir) ? item.path : this.roots[0];
-        
+
         await this.service.createEntry(baseDir, this.createName, this.createMode === 'dir');
         this.createMode = null;
         this.createName = '';
@@ -172,12 +172,25 @@ export class ExplorerPlugin implements SidebarPlugin {
             this.expanded = new Set(state.expanded || []);
             this.roots = state.roots || [cwd];
             this.selected = state.selected || 0;
-            this.refresh();
+        } else {
+            this.roots = [cwd];
         }
+        this.refresh();
+    }
+
+    onRootsChanged(roots: string[]): void {
+        if (roots.length === 0) {
+            return;
+        }
+
+        this.roots = [...roots];
+        this.expanded.clear();
+        this.selected = 0;
+        void this.refresh();
     }
 
     persistState(): any {
-        return { 
+        return {
             expanded: Array.from(this.expanded),
             roots: this.roots,
             selected: this.selected

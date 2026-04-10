@@ -6,7 +6,19 @@ import { VimaiApp } from '../src/app/app.js';
 
 describe('Application Logic', () => {
     it('registers all built-in sidebar plugins', () => {
-        expect(VimaiApp.builtinPluginIds()).toEqual(['explorer', 'file_search', 'search', 'git', 'history_memory', 'aicoder']);
+        expect(VimaiApp.builtinPluginIds()).toEqual(['explorer', 'file_search', 'search', 'git', 'history_memory', 'aicoder', 'output']);
+    });
+
+    it('prefers persisted pane commands over config defaults', () => {
+        expect(VimaiApp.resolveStartupCommands(
+            { pane2_right_top: 'nvim', pane3_right_bottom: 'htop' },
+            { 2: 'hx', 3: 'git status' }
+        )).toEqual({ primary: 'hx', secondary: 'git status' });
+
+        expect(VimaiApp.resolveStartupCommands(
+            { pane2_right_top: 'nvim', pane3_right_bottom: '' },
+            {}
+        )).toEqual({ primary: 'nvim', secondary: '' });
     });
 
     it('centeredRect keeps requested size when possible', () => {

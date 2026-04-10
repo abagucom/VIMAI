@@ -44,7 +44,7 @@ export class FileSearchPlugin implements SidebarPlugin {
         const lines: string[] = [];
         lines.push(`Open File: ${this.query}_`);
         lines.push('');
-        
+
         if (this.results.length === 0) {
             lines.push('Type to find files...');
             return lines;
@@ -64,13 +64,13 @@ export class FileSearchPlugin implements SidebarPlugin {
         } else if (key.name === 'down') {
             this.selected = Math.min(this.results.length - 1, this.selected + 1);
         } else if (key.name === 'enter') {
-             const res = this.results[this.selected];
-             if (res) {
-                 return [{
-                     type: SidebarCommandType.OpenFile,
-                     payload: { path: path.join(this.cwd, res), focus: true }
-                 }];
-             }
+            const res = this.results[this.selected];
+            if (res) {
+                return [{
+                    type: SidebarCommandType.OpenFile,
+                    payload: { path: path.join(this.cwd, res), focus: true, add_to_open_editors: true }
+                }];
+            }
         } else if (key.name === 'backspace') {
             this.query = this.query.slice(0, -1);
             this.search(this.query);
@@ -88,9 +88,19 @@ export class FileSearchPlugin implements SidebarPlugin {
     }
 
     restoreState(cwd: string, state: any): void {
+        this.cwd = cwd;
         if (state) {
             this.query = state.query || '';
             this.results = state.results || [];
+        }
+    }
+
+    onRootsChanged(roots: string[]): void {
+        if (roots.length > 0) {
+            this.cwd = roots[0];
+            if (this.query.trim()) {
+                void this.search(this.query);
+            }
         }
     }
 

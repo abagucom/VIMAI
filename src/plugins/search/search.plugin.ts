@@ -227,6 +227,7 @@ export class SearchPlugin implements SidebarPlugin {
     }
 
     restoreState(cwd: string, state: any): void {
+        this.cwd = cwd;
         if (state) {
             this.query = state.query || '';
             this.results = state.results || [];
@@ -238,6 +239,17 @@ export class SearchPlugin implements SidebarPlugin {
             if (this.query.trim()) {
                 void this.search(this.query);
             }
+        }
+    }
+
+    onRootsChanged(roots: string[]): void {
+        if (roots.length === 0) {
+            return;
+        }
+
+        this.cwd = roots[0];
+        if (this.query.trim()) {
+            void this.search(this.query);
         }
     }
 

@@ -85,9 +85,26 @@ export class InputDispatcher {
             && actualModifiers.shift === target.modifiers.shift;
     }
 
-    static setupGlobalKeys(screen: blessed.Widgets.Screen, onQuit: () => void, onTab: () => void) {
-        screen.key(['q', 'C-c'], onQuit);
-        screen.key(['tab'], onTab);
+    static setupGlobalKeys(
+        screen: blessed.Widgets.Screen,
+        bindings: { quit: string[]; focusNext: string[]; focusPrevious: string[] },
+        actions: { onQuit: () => void; onFocusNext: () => void; onFocusPrevious: () => void }
+    ) {
+        screen.on('keypress', (_ch, key) => {
+            if (key.full === 'C-c' || this.matchesShortcutBindings(key, bindings.quit)) {
+                actions.onQuit();
+                return;
+            }
+
+            if (this.matchesShortcutBindings(key, bindings.focusNext)) {
+                actions.onFocusNext();
+                return;
+            }
+
+            if (this.matchesShortcutBindings(key, bindings.focusPrevious)) {
+                actions.onFocusPrevious();
+            }
+        });
     }
 
     static setupTerminalInput(screen: blessed.Widgets.Screen, ptyOrGetter: any, sidebar: blessed.Widgets.ListElement) {

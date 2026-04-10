@@ -144,9 +144,21 @@ export class GitPlugin implements SidebarPlugin {
     }
 
     restoreState(cwd: string, state: any): void {
+        this.service = new GitService(cwd);
         if (state && state.selected !== undefined) {
             this.selected = state.selected;
         }
+        void this.refresh();
     }
+
+    onRootsChanged(roots: string[]): void {
+        if (roots.length === 0) {
+            return;
+        }
+
+        this.service = new GitService(roots[0]);
+        void this.refresh();
+    }
+
     persistState(): any { return { selected: this.selected }; }
 }

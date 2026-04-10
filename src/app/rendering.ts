@@ -29,4 +29,18 @@ export class AppRenderer {
             ...theme.mainContent as any
         });
     }
+
+    static createSecondaryTerminalBox(parent: blessed.Widgets.Screen) {
+        return blessed.log({
+            parent: parent,
+            label: ' TERMINAL 2 ',
+            top: '70%',
+            left: '25%',
+            width: '75%',
+            height: '30%',
+            scrollable: true,
+            alwaysScroll: true,
+            ...theme.mainContent as any
+        });
+    }
 }

@@ -19,7 +19,7 @@ describe('FileSearchPlugin', () => {
         // and its already imported in the plugin.
         // Let's just mock the results directly for now or fix the mock.
         // Actually, just testing the internal state after a mock call.
-        
+
         (plugin as any).results = ['a.ts', 'b.ts'];
         plugin.handleKey('', { name: 'down' }, {} as any);
         expect((plugin as any).selected).toBe(1);
@@ -28,7 +28,7 @@ describe('FileSearchPlugin', () => {
     it('handleKey Enter returns OpenFile command', () => {
         (plugin as any).results = ['test.ts'];
         (plugin as any).selected = 0;
-        
+
         const commands = plugin.handleKey('', { name: 'enter' }, {} as any);
         expect(commands[0].type).toBe('OpenFile');
         expect(commands[0].payload.path).toContain('test.ts');
@@ -38,5 +38,10 @@ describe('FileSearchPlugin', () => {
         const state = { query: 'test', results: ['file.ts'] };
         plugin.restoreState(root, state);
         expect(plugin.persistState()).toEqual(state);
+    });
+
+    it('updates cwd when the host workspace changes', () => {
+        plugin.onRootsChanged?.(['/alternate']);
+        expect((plugin as any).cwd).toBe('/alternate');
     });
 });

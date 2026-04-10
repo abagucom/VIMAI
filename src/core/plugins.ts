@@ -1,5 +1,109 @@
+import fs from 'fs-extra';
+import path from 'path';
 import { Config } from './config.js';
 import { Rect } from './layout.js';
+
+const TEMP_DIRECTORY = 'temp';
+
+export interface SidebarWorkerStatsSnapshot {
+    label: string;
+    busy: boolean;
+    queueDepth: number;
+    peakQueueDepth: number;
+    requestsHandled: number;
+    totalBusyTimeMs: number;
+    maxRequestTimeMs: number;
+    lastRequest: string;
+    lastRequestTimeMs: number;
+}
+
+const SIDEBAR_WORKER_REGISTRY = new Map<string, SidebarWorkerStatsSnapshot>();
+
+function createSidebarWorkerStats(label: string): SidebarWorkerStatsSnapshot {
+    return {
+        label,
+        busy: false,
+        queueDepth: 0,
+        peakQueueDepth: 0,
+        requestsHandled: 0,
+        totalBusyTimeMs: 0,
+        maxRequestTimeMs: 0,
+        lastRequest: 'idle',
+        lastRequestTimeMs: 0,
+    };
+}
+
+function ensureSidebarWorkerStats(id: string, label: string): SidebarWorkerStatsSnapshot {
+    const existing = SIDEBAR_WORKER_REGISTRY.get(id);
+    if (existing) {
+        if (label) {
+            existing.label = label;
+        }
+        return existing;
+    }
+
+    const created = createSidebarWorkerStats(label);
+    SIDEBAR_WORKER_REGISTRY.set(id, created);
+    return created;
+}
+
+function beginSidebarRequest(id: string, label: string): number {
+    const stats = ensureSidebarWorkerStats(id, label);
+    stats.queueDepth += 1;
+    stats.peakQueueDepth = Math.max(stats.peakQueueDepth, stats.queueDepth);
+    stats.busy = true;
+    stats.lastRequest = label;
+    return Date.now();
+}
+
+function endSidebarRequest(id: string, startedAt: number): void {
+    const stats = SIDEBAR_WORKER_REGISTRY.get(id);
+    if (!stats) {
+        return;
+    }
+
+    const elapsed = Math.max(0, Date.now() - startedAt);
+    stats.queueDepth = Math.max(0, stats.queueDepth - 1);
+    stats.busy = stats.queueDepth > 0;
+    stats.requestsHandled += 1;
+    stats.totalBusyTimeMs += elapsed;
+    stats.maxRequestTimeMs = Math.max(stats.maxRequestTimeMs, elapsed);
+    stats.lastRequestTimeMs = elapsed;
+}
+
+function recordSidebarRequest<T>(id: string, label: string, callback: () => T): T {
+    const startedAt = beginSidebarRequest(id, label);
+    try {
+        return callback();
+    } finally {
+        endSidebarRequest(id, startedAt);
+    }
+}
+
+async function recordSidebarRequestAsync<T>(id: string, label: string, callback: () => Promise<T>): Promise<T> {
+    const startedAt = beginSidebarRequest(id, label);
+    try {
+        return await callback();
+    } finally {
+        endSidebarRequest(id, startedAt);
+    }
+}
+
+export function getSidebarWorkerStats(id: string): SidebarWorkerStatsSnapshot | undefined {
+    const stats = SIDEBAR_WORKER_REGISTRY.get(id);
+    return stats ? { ...stats } : undefined;
+}
+
+export function clearSidebarWorkerStatsForTest(): void {
+    SIDEBAR_WORKER_REGISTRY.clear();
+}
+
+export function pluginLog(id: string, message: string): void {
+    const logDirectory = path.join(process.cwd(), TEMP_DIRECTORY);
+    const logPath = path.join(logDirectory, `${id}.log`);
+    fs.ensureDirSync(logDirectory);
+    fs.appendFileSync(logPath, `${new Date().toISOString()} ${message}\n`);
+}
 
 export enum SidebarCommandType {
     ActivateView = 'ActivateView',
@@ -28,30 +132,110 @@ export interface SidebarPlugin {
     restoreState(cwd: string, state: any): void;
     persistState(): any;
     onActivated?(): SidebarCommand[];
+    onOpenFilesChanged?(files: string[]): void;
+    onRootsChanged?(roots: string[]): void;
+    onViewOrderChanged?(viewIds: string[]): void;
 }
 
 export class SidebarHost {
     private views: Map<string, SidebarPlugin> = new Map();
     private activeViewId: string = '';
+    private openFiles: Set<string> = new Set();
+    private workspaceRoots: string[] = [];
 
     registerPlugin(plugin: SidebarPlugin) {
         this.views.set(plugin.id, plugin);
         if (!this.activeViewId) this.activeViewId = plugin.id;
+        ensureSidebarWorkerStats(plugin.id, plugin.label);
+        plugin.onOpenFilesChanged?.(this.openFilePaths());
+        plugin.onRootsChanged?.([...this.workspaceRoots]);
+        this.notifyViewOrderChanged();
     }
 
     getActiveView(): SidebarPlugin | null {
         return this.views.get(this.activeViewId) || null;
     }
 
+    getActiveViewId(): string {
+        return this.activeViewId;
+    }
+
     activateView(id: string) {
         if (this.views.has(id)) {
             this.activeViewId = id;
-            return this.getActiveView()?.onActivated?.() || [];
+            const view = this.getActiveView();
+            return view ? recordSidebarRequest(view.id, 'on_activated', () => view.onActivated?.() || []) : [];
         }
         return [];
     }
 
     getAllPluginIds(): string[] {
         return Array.from(this.views.keys());
+    }
+
+    renderActiveLines(innerWidth: number): string[] {
+        const view = this.getActiveView();
+        return view ? recordSidebarRequest(view.id, 'render_lines', () => view.renderLines(innerWidth)) : [];
+    }
+
+    async handleActiveKey(ch: string, key: any, config: Config): Promise<SidebarCommand[]> {
+        const view = this.getActiveView();
+        return view
+            ? recordSidebarRequestAsync(view.id, 'handle_key', async () => await Promise.resolve(view.handleKey(ch, key, config)))
+            : [];
+    }
+
+    persistedPluginState(): Record<string, unknown> {
+        return Array.from(this.views.entries()).reduce<Record<string, unknown>>((state, [id, plugin]) => {
+            state[id] = plugin.persistState();
+            return state;
+        }, {});
+    }
+
+    trackOpenFile(filePath: string, addToOpenEditors: boolean): void {
+        if (!addToOpenEditors) {
+            return;
+        }
+
+        this.openFiles.add(filePath);
+        const files = this.openFilePaths();
+        for (const plugin of this.views.values()) {
+            plugin.onOpenFilesChanged?.(files);
+        }
+    }
+
+    hasOpenFile(filePath: string): boolean {
+        return this.openFiles.has(filePath);
+    }
+
+    openFilePaths(): string[] {
+        return Array.from(this.openFiles);
+    }
+
+    setWorkspaceRoots(roots: string[]): void {
+        this.workspaceRoots = [...roots];
+        for (const plugin of this.views.values()) {
+            plugin.onRootsChanged?.([...this.workspaceRoots]);
+        }
+    }
+
+    getWorkspaceRoots(): string[] {
+        return [...this.workspaceRoots];
+    }
+
+    reset(cwd: string): void {
+        for (const plugin of this.views.values()) {
+            plugin.restoreState(cwd, undefined);
+        }
+        this.activeViewId = this.getAllPluginIds()[0] || '';
+        this.openFiles.clear();
+        this.setWorkspaceRoots([cwd]);
+    }
+
+    private notifyViewOrderChanged(): void {
+        const viewIds = this.getAllPluginIds();
+        for (const plugin of this.views.values()) {
+            plugin.onViewOrderChanged?.(viewIds);
+        }
     }
 }

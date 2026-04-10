@@ -17,7 +17,7 @@ describe('GitPlugin', () => {
             stageFile: vi.fn(),
             unstageFile: vi.fn(),
         };
-        vi.mocked(GitService).mockImplementation(function() {
+        vi.mocked(GitService).mockImplementation(function () {
             return mockService;
         } as any);
 
@@ -37,7 +37,7 @@ describe('GitPlugin', () => {
         // Find refresh action index
         const refreshIndex = (plugin as any).items.findIndex((i: any) => i.payload === 'refresh');
         (plugin as any).selected = refreshIndex;
-        
+
         await plugin.handleKey('', { name: 'enter' }, {} as any);
         expect(mockService.getStatus).toHaveBeenCalled();
     });
@@ -53,7 +53,7 @@ describe('GitPlugin', () => {
 
         mockService.commit.mockResolvedValue(undefined as any);
         await plugin.handleKey('', { name: 'enter' }, {} as any);
-        
+
         expect(mockService.commit).toHaveBeenCalledWith('fix');
         expect((plugin as any).commitMode).toBe(false);
     });
@@ -65,7 +65,14 @@ describe('GitPlugin', () => {
 
         mockService.stageFile.mockResolvedValue(undefined as any);
         await plugin.handleKey('s', { name: '' }, {} as any);
-        
+
         expect(mockService.stageFile).toHaveBeenCalledWith('file.ts');
+    });
+
+    it('rebuilds the git service when workspace roots change', async () => {
+        plugin.onRootsChanged?.(['/alternate']);
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(vi.mocked(GitService)).toHaveBeenLastCalledWith('/alternate');
     });
 });
