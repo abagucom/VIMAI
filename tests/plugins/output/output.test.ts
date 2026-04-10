@@ -64,5 +64,7 @@ describe('OutputPlugin', () => {
         expect(lines.some(line => line.includes('status line'))).toBe(true);
         expect(lines).toContain('Runtime: built-in runtime');
         expect(lines.some(line => line.includes('Queue depth:'))).toBe(true);
+        expect(plugin.selectedSummaryLines()).toContain('Selected: git');
+        expect(plugin.selectedLogLines()).toContain('Logs for: git');
     });
 });

@@ -26,6 +26,15 @@ export class AppRenderer {
         });
     }
 
+    static createSidebarNav(parent: blessed.Widgets.Screen) {
+        return blessed.list({
+            parent,
+            label: ' NAV ',
+            mouse: true,
+            ...theme.sidebar as any,
+        });
+    }
+
     static createTerminalBox(parent: blessed.Widgets.Screen) {
         return blessed.log({
             parent: parent,

@@ -3,10 +3,15 @@ import { LayoutManager, LayoutNode, SplitDirection } from './layout.js';
 
 export type PaneId = number;
 
-export const PRIMARY_PANE_ID = 2;
-export const SECONDARY_PANE_ID = 3;
-export const DEFAULT_NEXT_PANE_ID = 4;
-export const DEFAULT_SECONDARY_SPLIT_RATIO = 0.7;
+export const NAV_PANE_ID = 1;
+export const SIDEBAR_PANE_ID = 2;
+export const PRIMARY_PANE_ID = 3;
+export const SECONDARY_PANE_ID = 4;
+export const OUTPUT_PANE_ID = 5;
+export const BUFFER_LOG_PANE_ID = 6;
+export const DEFAULT_NEXT_PANE_ID = 7;
+export const DEFAULT_SECONDARY_SPLIT_RATIO = 2 / 3;
+export const DEFAULT_OUTPUT_SPLIT_RATIO = 0.25;
 export const PANE_WIDTH_RESIZE_STEP = 0.05;
 export const PANE_HEIGHT_RESIZE_STEP = 0.05;
 
@@ -41,13 +46,17 @@ export class Pane extends EventEmitter {
     clear() {
         this.buffer = [];
     }
+
+    setBuffer(entries: string[]) {
+        this.buffer = entries.slice(-1000);
+    }
 }
 
 export class PaneManager {
     private panes: Map<PaneId, Pane> = new Map();
     private activePaneId: PaneId = PRIMARY_PANE_ID;
     private nextPaneId: PaneId = DEFAULT_NEXT_PANE_ID;
-    private layout: LayoutNode = { type: 'TabGroup', active: 0, panes: [PRIMARY_PANE_ID] };
+    private layout: LayoutNode = this.defaultLayout();
 
     createPane(type: PaneType = PaneType.Terminal, id: PaneId = this.allocatePaneId()): Pane {
         const pane = new Pane(id, type);
@@ -260,20 +269,12 @@ export class PaneManager {
         if (layout && this.isLayoutNode(layout)) {
             const ids: number[] = [];
             LayoutManager.collectLeafIds(layout, ids);
-            if (ids.length > 0) {
+            if (ids.length > 0 && !this.shouldResetToDefaultLayout(ids)) {
                 return layout;
             }
         }
 
-        return startupCommands.secondary.trim()
-            ? {
-                type: 'Split',
-                direction: SplitDirection.Horizontal,
-                ratio: DEFAULT_SECONDARY_SPLIT_RATIO,
-                first: { type: 'TabGroup', active: 0, panes: [PRIMARY_PANE_ID] },
-                second: { type: 'TabGroup', active: 0, panes: [SECONDARY_PANE_ID] },
-            }
-            : { type: 'TabGroup', active: 0, panes: [PRIMARY_PANE_ID] };
+        return this.defaultLayout();
     }
 
     private defaultCommandForPane(id: PaneId, startupCommands: PaneStartupCommands): string {
@@ -285,6 +286,37 @@ export class PaneManager {
             default:
                 return '';
         }
+    }
+
+    private defaultLayout(): LayoutNode {
+        return {
+            type: 'Split',
+            direction: SplitDirection.Horizontal,
+            ratio: DEFAULT_SECONDARY_SPLIT_RATIO,
+            first: {
+                type: 'Split',
+                direction: SplitDirection.Vertical,
+                ratio: DEFAULT_SECONDARY_SPLIT_RATIO,
+                first: { type: 'TabGroup', active: 0, panes: [PRIMARY_PANE_ID] },
+                second: { type: 'TabGroup', active: 0, panes: [SECONDARY_PANE_ID] },
+            },
+            second: {
+                type: 'Split',
+                direction: SplitDirection.Vertical,
+                ratio: DEFAULT_OUTPUT_SPLIT_RATIO,
+                first: { type: 'TabGroup', active: 0, panes: [OUTPUT_PANE_ID] },
+                second: { type: 'TabGroup', active: 0, panes: [BUFFER_LOG_PANE_ID] },
+            },
+        };
+    }
+
+    private shouldResetToDefaultLayout(ids: number[]): boolean {
+        const idSet = new Set(ids);
+        const requiredPaneIds = [PRIMARY_PANE_ID, SECONDARY_PANE_ID, OUTPUT_PANE_ID, BUFFER_LOG_PANE_ID];
+
+        return idSet.has(NAV_PANE_ID)
+            || idSet.has(SIDEBAR_PANE_ID)
+            || requiredPaneIds.some(paneId => !idSet.has(paneId));
     }
 
     private isLayoutNode(value: unknown): value is LayoutNode {

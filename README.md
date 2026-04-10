@@ -190,13 +190,13 @@ The aicoder runtime now honors the `vimai.toml` aicoder settings for endpoint, m
 
 ## Verification checklist
 
-- Launch app and confirm default 3-pane starting geometry + status bar:
+- Launch app and confirm the default six-region startup geometry: nav, sidebar, editor target, secondary terminal, output, and buffered logs:
 	- `npm run dev`
 - Split focused panes repeatedly (use the configured `base_shortcut`, default `${base_shortcut}`, e.g. `${base_shortcut}+V` / `${base_shortcut}+S`) and confirm each split creates a new visible pane.
 - Press `${base_shortcut}+M` and confirm shortcuts overlay appears/closes.
 - Confirm pane titles show pane number and command prefix (example: `P7 nvim`).
 - Restart app and confirm focused pane, layout tree, compact mode, and explorer root persist.
-- Press `${base_shortcut}+R` to reset layout and confirm default 3-pane layout returns.
+- Press `${base_shortcut}+R` to reset layout and confirm the default reserved layout returns.
 
 ## Terminal compatibility
 
@@ -206,8 +206,8 @@ The aicoder runtime now honors the `vimai.toml` aicoder settings for endpoint, m
 ## Current MVP behavior
 
 - Terminal UI with a bottom status bar and fully dynamic visible panes
-- Default startup layout: left 1/3, right side split top 2/3 + bottom 1/3
-- Default output area: single logical window `W5` containing two visible tabs side-by-side: `T1` (primary Output, left, 1/3 width) and `T2` (buffered log, right, 2/3 width)
+- Default startup layout: left sidebar column split into navigation + active sidebar, with the content area split into editor target, secondary terminal, output, and buffered logs
+- Default output area: dedicated output and buffered-log panes are restored on startup alongside the editor and secondary terminal panes
 - Sidebar plugins: explorer, search, git, and aicoder
 - If persisted layout is missing explorer window `W1`, startup self-heals to the default layout so the explorer pane is visible.
 - The editor pane uses `commands.pane2_right_top`, which defaults to `${managed_neovim_command}` and resolves to `NVIM_APPNAME=<app_name> nvim -p`.
@@ -221,7 +221,7 @@ The aicoder runtime now honors the `vimai.toml` aicoder settings for endpoint, m
 	- `${base_shortcut}+N` focus next pane
 	- `${base_shortcut}+P` focus previous pane
 	- `${base_shortcut}+W` close focused pane (except last pane)
-	- `${base_shortcut}+R` reset layout to default 3-pane structure
+	- `${base_shortcut}+R` reset layout to the default reserved-pane structure
 	- `${base_shortcut}+M` toggle shortcuts help overlay
 	- `${base_shortcut}+Q` quit app
 - Shortcut policy is documented in [docs/neovim-shortcuts-reference.md](docs/neovim-shortcuts-reference.md) and avoids default Neovim keyspace collisions.

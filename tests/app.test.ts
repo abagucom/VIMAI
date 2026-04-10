@@ -3,6 +3,7 @@ import path from 'path';
 import { describe, it, expect } from 'vitest';
 import { VimaiApp } from '../src/app/app.js';
 import { ConfigManager, ConfigSchema } from '../src/core/config.js';
+import { PRIMARY_PANE_ID, SECONDARY_PANE_ID } from '../src/core/pane.js';
 
 const TS_CONFIG_PATH = path.resolve(process.cwd(), 'tsconfig.json');
 
@@ -20,13 +21,25 @@ describe('Application Logic', () => {
     it('prefers persisted pane commands over config defaults', () => {
         expect(VimaiApp.resolveStartupCommands(
             { pane2_right_top: 'nvim', pane3_right_bottom: 'htop' },
-            { 2: 'hx', 3: 'git status' }
+            { [PRIMARY_PANE_ID]: 'hx', [SECONDARY_PANE_ID]: 'git status' }
         )).toEqual({ primary: 'hx', secondary: 'git status' });
 
         expect(VimaiApp.resolveStartupCommands(
             { pane2_right_top: 'nvim', pane3_right_bottom: '' },
             {}
         )).toEqual({ primary: 'nvim', secondary: '' });
+    });
+
+    it('migrates legacy persisted pane commands into the reserved pane ids', () => {
+        expect(VimaiApp.resolveStartupCommands(
+            { pane2_right_top: 'nvim', pane3_right_bottom: 'htop' },
+            { 2: 'hx', 3: 'git status' },
+            {
+                type: 'TabGroup',
+                active: 0,
+                panes: [2, 3],
+            },
+        )).toEqual({ primary: 'hx', secondary: 'git status' });
     });
 
     it('prefers pane1_left when resolving the initial sidebar view', () => {
@@ -39,6 +52,16 @@ describe('Application Logic', () => {
             { pane1_left: 'git', sidebar_default: 'explorer' },
             'search'
         )).toBe('search');
+    });
+
+    it('routes editor opens to the dedicated primary pane when available', () => {
+        expect(VimaiApp.resolveOpenTargetPaneId([
+            PRIMARY_PANE_ID,
+            SECONDARY_PANE_ID,
+            9,
+        ], SECONDARY_PANE_ID)).toBe(PRIMARY_PANE_ID);
+
+        expect(VimaiApp.resolveOpenTargetPaneId([9], 9)).toBe(9);
     });
 
     it('lists shortcut help lines from expanded config bindings', () => {

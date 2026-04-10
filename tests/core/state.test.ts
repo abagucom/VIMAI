@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, it, expect } from 'vitest';
 import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
+import { DEFAULT_NEXT_PANE_ID, PRIMARY_PANE_ID } from '../../src/core/pane.js';
 import { STATE_FILE_NAME, StateManager } from '../../src/core/state.js';
 
 describe('StateManager', () => {
@@ -17,8 +18,8 @@ describe('StateManager', () => {
 
     it('default state has seed values', () => {
         const state = StateManager.defaultState();
-        expect(state.focused).toBe(2);
-        expect(state.next_pane_id).toBe(4);
+        expect(state.focused).toBe(PRIMARY_PANE_ID);
+        expect(state.next_pane_id).toBe(DEFAULT_NEXT_PANE_ID);
     });
 
     it('saves and reloads persisted state from disk', async () => {

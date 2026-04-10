@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { SplitDirection } from '../../src/core/layout.js';
 import {
+    BUFFER_LOG_PANE_ID,
+    DEFAULT_NEXT_PANE_ID,
+    OUTPUT_PANE_ID,
     Pane,
     PaneManager,
     PaneType,
@@ -45,37 +48,51 @@ describe('PaneManager', () => {
         expect(manager.getAllPanes()).toHaveLength(2);
     });
 
-    it('restores default startup panes and persisted commands', () => {
+    it('restores reserved startup panes and persisted commands', () => {
         const manager = new PaneManager();
         manager.restore(
-            { layout: null, focused: PRIMARY_PANE_ID, nextPaneId: 8, paneCommands: { 2: 'hx', 3: 'git status' } },
+            { layout: null, focused: PRIMARY_PANE_ID, nextPaneId: 8, paneCommands: { 3: 'hx', 4: 'git status' } },
             { primary: 'nvim', secondary: 'htop' },
         );
 
+        expect(manager.getAllPanes().map(pane => pane.id)).toEqual([
+            PRIMARY_PANE_ID,
+            SECONDARY_PANE_ID,
+            OUTPUT_PANE_ID,
+            BUFFER_LOG_PANE_ID,
+        ]);
         expect(manager.getPane(PRIMARY_PANE_ID)?.lastCommand).toBe('hx');
         expect(manager.getPane(SECONDARY_PANE_ID)?.lastCommand).toBe('git status');
+        expect(manager.getPane(OUTPUT_PANE_ID)?.lastCommand).toBe('');
+        expect(manager.getPane(BUFFER_LOG_PANE_ID)?.lastCommand).toBe('');
         expect(manager.getActivePaneId()).toBe(PRIMARY_PANE_ID);
         expect(manager.getNextPaneId()).toBe(8);
     });
 
-    it('self-heals invalid focused pane ids and next pane ids during restore', () => {
+    it('self-heals legacy content layouts into the reserved pane topology', () => {
         const manager = new PaneManager();
         manager.restore(
             {
                 layout: {
                     type: 'TabGroup',
                     active: 0,
-                    panes: [PRIMARY_PANE_ID, SECONDARY_PANE_ID],
+                    panes: [2, 3],
                 },
-                focused: 99,
+                focused: 2,
                 nextPaneId: 1,
                 paneCommands: {},
             },
             { primary: 'nvim', secondary: 'htop' },
         );
 
+        expect(manager.getAllPanes().map(pane => pane.id)).toEqual([
+            PRIMARY_PANE_ID,
+            SECONDARY_PANE_ID,
+            OUTPUT_PANE_ID,
+            BUFFER_LOG_PANE_ID,
+        ]);
         expect(manager.getActivePaneId()).toBe(PRIMARY_PANE_ID);
-        expect(manager.getNextPaneId()).toBe(4);
+        expect(manager.getNextPaneId()).toBe(DEFAULT_NEXT_PANE_ID);
     });
 
     it('supports split tab focus close and resize operations', () => {

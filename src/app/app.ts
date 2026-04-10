@@ -2,12 +2,14 @@ import * as blessed from 'blessed';
 import * as path from 'path';
 import fs from 'fs-extra';
 import { Config, ConfigManager } from '../core/config.js';
-import { LayoutManager, Rect, SplitDirection } from '../core/layout.js';
+import { LayoutManager, LayoutNode, Rect, SplitDirection } from '../core/layout.js';
 import { PluginManager } from '../core/plugin.manager.js';
 import { PersistedState, StateManager } from '../core/state.js';
 import { PtyManager } from '../core/pty.manager.js';
 import { SidebarCommand, SidebarCommandType, SidebarHost } from '../core/plugins.js';
 import {
+    BUFFER_LOG_PANE_ID,
+    OUTPUT_PANE_ID,
     PANE_HEIGHT_RESIZE_STEP,
     PANE_WIDTH_RESIZE_STEP,
     PRIMARY_PANE_ID,
@@ -34,12 +36,19 @@ const MAX_PANE_LABEL_COMMAND_LENGTH = 28;
 const MIN_CONTENT_HEIGHT = 4;
 const MIN_CONTENT_WIDTH = 8;
 const MIN_SIDEBAR_WIDTH = 24;
+const MIN_SIDEBAR_NAV_HEIGHT = 4;
 const SIDEBAR_WIDTH_RATIO = 0.25;
+const SIDEBAR_NAV_HEIGHT_RATIO = 0.3;
+const OUTPUT_PANE_LABEL = 'OUTPUT';
+const BUFFER_LOG_PANE_LABEL = 'LOGS';
+const LEGACY_PRIMARY_PANE_ID = 2;
+const LEGACY_SECONDARY_PANE_ID = 3;
 
 type PtySession = ReturnType<PtyManager['spawn']>;
 
 export class VimaiApp {
     private screen: blessed.Widgets.Screen;
+    private sidebarNav: blessed.Widgets.ListElement;
     private sidebar: blessed.Widgets.ListElement;
     private helpBox: blessed.Widgets.BoxElement;
     private ptyManager: PtyManager;
@@ -57,6 +66,8 @@ export class VimaiApp {
     private helpVisible: boolean = false;
     private focusTargetBeforeHelp: 'pane' | 'sidebar' = 'pane';
     private initialState: PersistedState = StateManager.defaultState();
+    private outputPlugin: OutputPlugin | null = null;
+    private syncingSidebarNav: boolean = false;
 
     constructor(cwd: string) {
         this.cwd = cwd;
@@ -68,8 +79,16 @@ export class VimaiApp {
         this.jobManager = new JobManager();
 
         this.screen = AppRenderer.createScreen();
+        this.sidebarNav = AppRenderer.createSidebarNav(this.screen);
         this.sidebar = AppRenderer.createSidebar(this.screen);
         this.helpBox = AppRenderer.createHelpBox(this.screen);
+        this.sidebarNav.on('select', (_item, index) => {
+            if (this.syncingSidebarNav) {
+                return;
+            }
+
+            void this.activateSidebarViewAt(index);
+        });
         this.helpBox.on('keypress', (_ch, key) => {
             if (key.name === 'enter' || key.name === 'escape') {
                 this.toggleHelp(false);
@@ -87,12 +106,77 @@ export class VimaiApp {
 
     static resolveStartupCommands(
         defaults: { pane2_right_top: string; pane3_right_bottom: string },
-        persistedCommands: Record<number, string>
+        persistedCommands: Record<number, string>,
+        layout: LayoutNode | null = null,
     ): { primary: string; secondary: string } {
+        const normalizedCommands = this.normalizePaneCommandState(persistedCommands, layout);
         return {
-            primary: persistedCommands[2] || defaults.pane2_right_top,
-            secondary: persistedCommands[3] || defaults.pane3_right_bottom,
+            primary: normalizedCommands[PRIMARY_PANE_ID] || defaults.pane2_right_top,
+            secondary: normalizedCommands[PRIMARY_PANE_ID + 1] || defaults.pane3_right_bottom,
         };
+    }
+
+    static normalizePaneCommandState(
+        persistedCommands: Record<number, string>,
+        layout: LayoutNode | null,
+    ): Record<number, string> {
+        const normalizedCommands = { ...persistedCommands };
+        if (!this.usesLegacyPaneLayout(layout) && normalizedCommands[LEGACY_PRIMARY_PANE_ID] === undefined) {
+            return normalizedCommands;
+        }
+
+        if (persistedCommands[LEGACY_PRIMARY_PANE_ID]) {
+            normalizedCommands[PRIMARY_PANE_ID] = persistedCommands[LEGACY_PRIMARY_PANE_ID];
+        }
+
+        if (persistedCommands[LEGACY_SECONDARY_PANE_ID]) {
+            normalizedCommands[PRIMARY_PANE_ID + 1] = persistedCommands[LEGACY_SECONDARY_PANE_ID];
+        }
+
+        delete normalizedCommands[LEGACY_PRIMARY_PANE_ID];
+        return normalizedCommands;
+    }
+
+    static normalizeFocusedPaneId(focusedPaneId: PaneId, layout: LayoutNode | null): PaneId {
+        if (!this.usesLegacyPaneLayout(layout)) {
+            return focusedPaneId;
+        }
+
+        if (focusedPaneId === LEGACY_PRIMARY_PANE_ID) {
+            return PRIMARY_PANE_ID;
+        }
+
+        if (focusedPaneId === LEGACY_SECONDARY_PANE_ID) {
+            return PRIMARY_PANE_ID + 1;
+        }
+
+        return focusedPaneId;
+    }
+
+    static resolveOpenTargetPaneId(availablePaneIds: PaneId[], activePaneId: PaneId): PaneId | null {
+        if (availablePaneIds.includes(PRIMARY_PANE_ID)) {
+            return PRIMARY_PANE_ID;
+        }
+
+        if (availablePaneIds.includes(activePaneId)) {
+            return activePaneId;
+        }
+
+        return availablePaneIds[0] ?? null;
+    }
+
+    static buildSidebarNavigationLines(viewIds: string[], activeViewId: string): string[] {
+        return viewIds.map(viewId => `${viewId === activeViewId ? '>' : ' '} ${viewId}`);
+    }
+
+    private static usesLegacyPaneLayout(layout: LayoutNode | null): boolean {
+        if (!layout) {
+            return false;
+        }
+
+        const paneIds: number[] = [];
+        LayoutManager.collectLeafIds(layout, paneIds);
+        return paneIds.includes(LEGACY_PRIMARY_PANE_ID);
     }
 
     static resolveInitialSidebarView(
@@ -123,6 +207,7 @@ export class VimaiApp {
     }
 
     private createBuiltinPlugins(outputDefault: string) {
+        this.outputPlugin = new OutputPlugin(outputDefault);
         return [
             new ExplorerPlugin(this.cwd),
             new FileSearchPlugin(this.cwd),
@@ -130,7 +215,7 @@ export class VimaiApp {
             new GitPlugin(this.cwd),
             new HistoryMemoryPlugin(),
             new AICoderPlugin(),
-            new OutputPlugin(outputDefault),
+            this.outputPlugin,
         ];
     }
 
@@ -142,16 +227,38 @@ export class VimaiApp {
     }
 
     private refreshSidebar() {
+        const viewIds = this.sidebarHost.getAllPluginIds();
+        const activeViewId = this.sidebarHost.getActiveViewId();
+        this.syncingSidebarNav = true;
+        this.sidebarNav.setItems(VimaiApp.buildSidebarNavigationLines(viewIds, activeViewId));
+        const activeIndex = Math.max(0, viewIds.indexOf(activeViewId));
+        this.sidebarNav.select(activeIndex);
+        this.syncingSidebarNav = false;
+
         const plugin = this.sidebarHost.getActiveView();
         if (plugin) {
             this.sidebar.setLabel(` ${plugin.label.toUpperCase()} `);
             this.sidebar.setItems(this.sidebarHost.renderActiveLines(Math.max(1, this.toNumber(this.sidebar.width, MIN_SIDEBAR_WIDTH) - 2)));
         }
 
+        this.refreshManagedPanes();
+
         if (this.helpVisible) {
             this.helpBox.setFront();
         }
         this.screen.render();
+    }
+
+    private async activateSidebarViewAt(index: number): Promise<void> {
+        const viewId = this.sidebarHost.getAllPluginIds()[index];
+        if (!viewId) {
+            return;
+        }
+
+        const activationCommands = this.sidebarHost.activateView(viewId);
+        await this.applySidebarCommands(activationCommands);
+        this.sidebar.focus();
+        this.refreshSidebar();
     }
 
     private async resolveLaunchCwd(defaultPath: string): Promise<string> {
@@ -176,7 +283,11 @@ export class VimaiApp {
 
         const launchCwd = await this.resolveLaunchCwd(config.git.default_path);
         this.launchCwd = launchCwd;
-        const startupCommands = VimaiApp.resolveStartupCommands(config.commands, persistedState.pane_commands);
+        const startupCommands = VimaiApp.resolveStartupCommands(
+            config.commands,
+            persistedState.pane_commands,
+            persistedState.layout,
+        );
         const editorCommand = NeovimService.rewriteCommandForWorkspace(this.cwd, config.neovim, startupCommands.primary);
         const secondaryEditorCommand = startupCommands.secondary
             ? NeovimService.rewriteCommandForWorkspace(this.cwd, config.neovim, startupCommands.secondary)
@@ -301,12 +412,13 @@ export class VimaiApp {
     }
 
     private initializePaneRuntime(state: PersistedState): void {
+        const normalizedPaneCommands = VimaiApp.normalizePaneCommandState(state.pane_commands, state.layout);
         const panes = this.paneManager.restore(
             {
                 layout: state.layout,
-                focused: state.focused,
+                focused: VimaiApp.normalizeFocusedPaneId(state.focused, state.layout),
                 nextPaneId: state.next_pane_id,
-                paneCommands: state.pane_commands,
+                paneCommands: normalizedPaneCommands,
             },
             this.startupCommands,
         );
@@ -319,6 +431,11 @@ export class VimaiApp {
     }
 
     private startPaneSession(pane: Pane): void {
+        if (this.isManagedPane(pane.id)) {
+            this.refreshManagedPane(pane.id);
+            return;
+        }
+
         if (this.panePtys.has(pane.id)) {
             return;
         }
@@ -329,6 +446,7 @@ export class VimaiApp {
             pane.addData(data);
             const box = this.ensurePaneBox(pane);
             box.log(data);
+            this.refreshManagedPanes();
             if (this.helpVisible) {
                 this.helpBox.setFront();
             }
@@ -372,6 +490,14 @@ export class VimaiApp {
 
     private buildPaneLabel(pane: Pane): string {
         const prefix = pane.id === this.paneManager.getActivePaneId() ? '*' : ' ';
+        if (pane.id === OUTPUT_PANE_ID) {
+            return ` ${prefix} ${OUTPUT_PANE_LABEL} `;
+        }
+
+        if (pane.id === BUFFER_LOG_PANE_ID) {
+            return ` ${prefix} ${BUFFER_LOG_PANE_LABEL} `;
+        }
+
         const command = pane.lastCommand.trim();
         const displayCommand = command.length > MAX_PANE_LABEL_COMMAND_LENGTH
             ? `${command.slice(0, MAX_PANE_LABEL_COMMAND_LENGTH - 1)}…`
@@ -425,6 +551,8 @@ export class VimaiApp {
         if (focusActivePane && !this.helpVisible) {
             this.focusActivePaneBox();
         }
+
+        this.refreshManagedPanes();
 
         if (this.helpVisible) {
             this.helpBox.setFront();
@@ -505,7 +633,11 @@ export class VimaiApp {
     }
 
     private openFileInTargetPane(filePath: string, focus: boolean, addToOpenEditors: boolean): void {
-        const pane = this.paneManager.getPane(PRIMARY_PANE_ID) ?? this.paneManager.getActivePane();
+        const targetPaneId = VimaiApp.resolveOpenTargetPaneId(
+            this.paneManager.getAllPanes().map(pane => pane.id),
+            this.paneManager.getActivePaneId(),
+        );
+        const pane = targetPaneId === null ? undefined : this.paneManager.getPane(targetPaneId);
         if (!pane) {
             return;
         }
@@ -556,7 +688,10 @@ export class VimaiApp {
     }
 
     private appendSystemMessage(message: string, isError: boolean = false): void {
-        const pane = this.paneManager.getActivePane() ?? this.paneManager.getPane(PRIMARY_PANE_ID) ?? this.paneManager.getAllPanes()[0];
+        const activePane = this.paneManager.getActivePane();
+        const pane = activePane && !this.isManagedPane(activePane.id)
+            ? activePane
+            : this.paneManager.getPane(PRIMARY_PANE_ID) ?? this.paneManager.getAllPanes().find(candidate => !this.isManagedPane(candidate.id));
         if (!pane) {
             return;
         }
@@ -607,11 +742,18 @@ export class VimaiApp {
         const screenWidth = this.toNumber(this.screen.width, 120);
         const screenHeight = this.toNumber(this.screen.height, 40);
         const sidebarWidth = Math.max(MIN_SIDEBAR_WIDTH, Math.floor(screenWidth * SIDEBAR_WIDTH_RATIO));
+        const desiredNavHeight = Math.max(MIN_SIDEBAR_NAV_HEIGHT, Math.floor(screenHeight * SIDEBAR_NAV_HEIGHT_RATIO));
+        const sidebarNavHeight = Math.min(Math.max(1, screenHeight - 1), desiredNavHeight);
 
-        this.sidebar.top = 0;
+        this.sidebarNav.top = 0;
+        this.sidebarNav.left = 0;
+        this.sidebarNav.width = sidebarWidth;
+        this.sidebarNav.height = sidebarNavHeight;
+
+        this.sidebar.top = sidebarNavHeight;
         this.sidebar.left = 0;
         this.sidebar.width = sidebarWidth;
-        this.sidebar.height = screenHeight;
+        this.sidebar.height = Math.max(1, screenHeight - sidebarNavHeight);
 
         return {
             x: sidebarWidth,
@@ -619,6 +761,30 @@ export class VimaiApp {
             width: Math.max(1, screenWidth - sidebarWidth),
             height: screenHeight,
         };
+    }
+
+    private isManagedPane(paneId: PaneId): boolean {
+        return paneId === OUTPUT_PANE_ID || paneId === BUFFER_LOG_PANE_ID;
+    }
+
+    private refreshManagedPanes(): void {
+        this.refreshManagedPane(OUTPUT_PANE_ID);
+        this.refreshManagedPane(BUFFER_LOG_PANE_ID);
+    }
+
+    private refreshManagedPane(paneId: PaneId): void {
+        const pane = this.paneManager.getPane(paneId);
+        if (!pane) {
+            return;
+        }
+
+        const lines = paneId === OUTPUT_PANE_ID
+            ? this.outputPlugin?.selectedSummaryLines() ?? ['Runtime: unavailable']
+            : this.outputPlugin?.selectedLogLines() ?? ['Logs unavailable'];
+
+        pane.setBuffer(lines);
+        const box = this.ensurePaneBox(pane);
+        box.setContent(lines.join('\n'));
     }
 
     private toNumber(value: number | string | undefined, fallback: number): number {

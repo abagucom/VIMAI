@@ -68,11 +68,9 @@ export class OutputPlugin implements SidebarPlugin {
             return lines;
         }
 
-        const logLines = this.readLogsFor(selectedId);
         lines.push('');
-        lines.push(`Logs for: ${selectedId}`);
-        lines.push(...logLines.slice(Math.max(0, logLines.length - OUTPUT_LOG_LIMIT)));
-        lines.push(...this.runtimeLinesFor(selectedId));
+        lines.push(...this.selectedLogLines());
+        lines.push(...this.selectedSummaryLines());
         return lines;
     }
 
@@ -127,6 +125,28 @@ export class OutputPlugin implements SidebarPlugin {
 
     persistState(): any {
         return [...this.viewIds];
+    }
+
+    selectedSummaryLines(): string[] {
+        const selectedId = this.getSelectedId();
+        if (!selectedId) {
+            return ['Runtime: unavailable'];
+        }
+
+        return [`Selected: ${selectedId}`, ...this.runtimeLinesFor(selectedId)];
+    }
+
+    selectedLogLines(limit: number = OUTPUT_LOG_LIMIT): string[] {
+        const selectedId = this.getSelectedId();
+        if (!selectedId) {
+            return ['Logs unavailable'];
+        }
+
+        const logLines = this.readLogsFor(selectedId);
+        return [
+            `Logs for: ${selectedId}`,
+            ...logLines.slice(Math.max(0, logLines.length - limit)),
+        ];
     }
 
     private readLogsFor(id: string): string[] {
