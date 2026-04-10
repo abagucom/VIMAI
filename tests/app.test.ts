@@ -3,7 +3,7 @@ import path from 'path';
 import { describe, it, expect } from 'vitest';
 import { VimaiApp } from '../src/app/app.js';
 import { ConfigManager, ConfigSchema } from '../src/core/config.js';
-import { PRIMARY_PANE_ID, SECONDARY_PANE_ID } from '../src/core/pane.js';
+import { OUTPUT_PANE_ID, PRIMARY_PANE_ID, SECONDARY_PANE_ID } from '../src/core/pane.js';
 
 const TS_CONFIG_PATH = path.resolve(process.cwd(), 'tsconfig.json');
 
@@ -64,11 +64,38 @@ describe('Application Logic', () => {
         expect(VimaiApp.resolveOpenTargetPaneId([9], 9)).toBe(9);
     });
 
+    it('builds a focus ring that includes nav, sidebar, and content panes', () => {
+        expect(VimaiApp.buildFocusTargets([
+            PRIMARY_PANE_ID,
+            SECONDARY_PANE_ID,
+            OUTPUT_PANE_ID,
+        ])).toEqual([
+            'sidebarNav',
+            'sidebar',
+            PRIMARY_PANE_ID,
+            SECONDARY_PANE_ID,
+            OUTPUT_PANE_ID,
+        ]);
+    });
+
+    it('resolves adjacent focus targets across side panels and panes', () => {
+        const focusTargets = VimaiApp.buildFocusTargets([
+            PRIMARY_PANE_ID,
+            SECONDARY_PANE_ID,
+            OUTPUT_PANE_ID,
+        ]);
+
+        expect(VimaiApp.resolveRelativeFocusTarget(focusTargets, 'sidebar', 1)).toBe(PRIMARY_PANE_ID);
+        expect(VimaiApp.resolveRelativeFocusTarget(focusTargets, PRIMARY_PANE_ID, -1)).toBe('sidebar');
+        expect(VimaiApp.resolveRelativeFocusTarget(focusTargets, 'sidebarNav', -1)).toBe(OUTPUT_PANE_ID);
+    });
+
     it('lists shortcut help lines from expanded config bindings', () => {
         const config = ConfigManager.expandPlaceholders(ConfigSchema.parse({}));
         const lines = VimaiApp.buildShortcutHelpLines(config);
 
         expect(lines.some(line => line.includes('split vertically'))).toBe(true);
+        expect(lines.some(line => line.includes('focus next panel'))).toBe(true);
         expect(lines.some(line => line.includes('toggle shortcuts help'))).toBe(true);
         expect(lines.at(-1)).toContain('docs/neovim-shortcuts-reference.md');
     });

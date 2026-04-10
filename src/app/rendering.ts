@@ -30,6 +30,7 @@ export class AppRenderer {
         return blessed.list({
             parent,
             label: ' NAV ',
+            keys: true,
             mouse: true,
             ...theme.sidebar as any,
         });

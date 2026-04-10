@@ -218,8 +218,8 @@ The aicoder runtime now honors the `vimai.toml` aicoder settings for endpoint, m
 	- `${base_shortcut}+S` split focused pane horizontally
 	- `${base_shortcut}+L` increase focused pane width by 5%
 	- `${base_shortcut}+H` decrease focused pane width by 5%
-	- `${base_shortcut}+N` focus next pane
-	- `${base_shortcut}+P` focus previous pane
+	- `${base_shortcut}+N` focus next panel, including NAV and the active sidebar
+	- `${base_shortcut}+P` focus previous panel, including NAV and the active sidebar
 	- `${base_shortcut}+W` close focused pane (except last pane)
 	- `${base_shortcut}+R` reset layout to the default reserved-pane structure
 	- `${base_shortcut}+M` toggle shortcuts help overlay

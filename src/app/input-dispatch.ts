@@ -214,12 +214,16 @@ export class InputDispatcher {
     }
 
     private static normalizeActualKey(key: blessed.Widgets.Events.IKeyEventArg): string {
+        const name = typeof key.name === 'string' ? key.name.toLowerCase() : '';
+        if (NAMED_SEQUENCE_KEYS.has(name)) {
+            return SHIFT_NORMALIZATION_MAP[name] || name;
+        }
+
         const sequence = typeof key.sequence === 'string' ? key.sequence : '';
         if (sequence.length === 1) {
             return sequence.length === 1 ? sequence.toLowerCase() : sequence;
         }
 
-        const name = typeof key.name === 'string' ? key.name.toLowerCase() : '';
         return SHIFT_NORMALIZATION_MAP[name] || name;
     }
 

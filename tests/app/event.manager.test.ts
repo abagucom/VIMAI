@@ -5,12 +5,29 @@ import { SidebarCommandType } from '../../src/core/plugins.js';
 
 function createTargets() {
     const screenHandlers = new Map<string, Array<(...args: any[]) => void>>();
+    const sidebarNavHandlers = new Map<string, Array<(...args: any[]) => void>>();
     const sidebarHandlers = new Map<string, Array<(...args: any[]) => void>>();
 
     const screen: any = {
         focused: null,
+        render: vi.fn(),
         on: vi.fn((event: string, handler: (...args: any[]) => void) => {
             screenHandlers.set(event, [...(screenHandlers.get(event) || []), handler]);
+        }),
+    };
+
+    const sidebarNav: any = {
+        selected: 0,
+        items: [{ id: 'explorer' }, { id: 'git' }, { id: 'search' }],
+        height: 6,
+        on: vi.fn((event: string, handler: (...args: any[]) => void) => {
+            sidebarNavHandlers.set(event, [...(sidebarNavHandlers.get(event) || []), handler]);
+        }),
+        focus: vi.fn(() => {
+            screen.focused = sidebarNav;
+        }),
+        select: vi.fn((index: number) => {
+            sidebarNav.selected = index;
         }),
     };
 
@@ -25,9 +42,15 @@ function createTargets() {
 
     return {
         screen,
+        sidebarNav,
         sidebar,
         emitScreen(event: string, ...args: any[]) {
             for (const handler of screenHandlers.get(event) || []) {
+                handler(...args);
+            }
+        },
+        emitSidebarNav(event: string, ...args: any[]) {
+            for (const handler of sidebarNavHandlers.get(event) || []) {
                 handler(...args);
             }
         },
@@ -71,7 +94,7 @@ async function flushAsyncWork(): Promise<void> {
 
 describe('EventManager', () => {
     it('activates file search and focuses the sidebar for the configured shortcut', async () => {
-        const { screen, sidebar, emitScreen } = createTargets();
+        const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
         const executeCommands = vi.fn().mockResolvedValue(undefined);
         const refreshSidebar = vi.fn();
         const sidebarHost = {
@@ -81,6 +104,7 @@ describe('EventManager', () => {
 
         EventManager.setup(
             screen,
+            sidebarNav,
             sidebar,
             sidebarHost,
             createConfig(),
@@ -102,11 +126,12 @@ describe('EventManager', () => {
     });
 
     it('routes plain text input to the focused pane PTY', async () => {
-        const { screen, sidebar, emitScreen } = createTargets();
+        const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
         const write = vi.fn();
 
         EventManager.setup(
             screen,
+            sidebarNav,
             sidebar,
             { getActiveView: vi.fn().mockReturnValue(null), handleActiveKey: vi.fn() } as any,
             createConfig(),
@@ -125,7 +150,7 @@ describe('EventManager', () => {
     });
 
     it('delegates sidebar keypresses to the active plugin and refreshes the sidebar', async () => {
-        const { screen, sidebar, emitSidebar } = createTargets();
+        const { screen, sidebarNav, sidebar, emitSidebar } = createTargets();
         const executeCommands = vi.fn().mockResolvedValue(undefined);
         const refreshSidebar = vi.fn();
         const handleActiveKey = vi.fn().mockResolvedValue([
@@ -138,6 +163,7 @@ describe('EventManager', () => {
 
         EventManager.setup(
             screen,
+            sidebarNav,
             sidebar,
             sidebarHost,
             createConfig(),
@@ -159,7 +185,7 @@ describe('EventManager', () => {
     });
 
     it('executes explorer select actions through the sidebar host workflow', async () => {
-        const { screen, sidebar, emitSidebar } = createTargets();
+        const { screen, sidebarNav, sidebar, emitSidebar } = createTargets();
         const executeCommands = vi.fn().mockResolvedValue(undefined);
         const refreshSidebar = vi.fn();
         const handleSelect = vi.fn().mockResolvedValue([
@@ -175,6 +201,7 @@ describe('EventManager', () => {
 
         EventManager.setup(
             screen,
+            sidebarNav,
             sidebar,
             sidebarHost,
             createConfig(),
@@ -196,5 +223,102 @@ describe('EventManager', () => {
             },
         ]);
         expect(refreshSidebar).toHaveBeenCalled();
+    });
+
+    it('navigates NAV and activates the selected sidebar view', async () => {
+        const { screen, sidebarNav, sidebar, emitSidebarNav } = createTargets();
+        const executeCommands = vi.fn().mockResolvedValue(undefined);
+        const refreshSidebar = vi.fn();
+        const sidebarHost = {
+            getActiveView: vi.fn().mockReturnValue({ id: 'explorer' }),
+            getAllPluginIds: vi.fn().mockReturnValue(['explorer', 'git', 'search']),
+            handleActiveKey: vi.fn(),
+        } as any;
+
+        EventManager.setup(
+            screen,
+            sidebarNav,
+            sidebar,
+            sidebarHost,
+            createConfig(),
+            () => null,
+            () => true,
+            executeCommands,
+            refreshSidebar,
+            createActions(),
+        );
+
+        screen.focused = sidebarNav;
+
+        emitSidebarNav('keypress', 'j', { sequence: 'j', name: 'j' });
+        await flushAsyncWork();
+
+        expect(sidebarNav.select).toHaveBeenCalledWith(1);
+        expect(screen.render).toHaveBeenCalled();
+
+        emitSidebarNav('keypress', '', { sequence: '\r', name: 'enter' });
+        await flushAsyncWork();
+
+        expect(executeCommands).toHaveBeenCalledWith([
+            { type: SidebarCommandType.ActivateView, payload: 'git' },
+        ]);
+        expect(sidebar.focus).toHaveBeenCalled();
+        expect(refreshSidebar).toHaveBeenCalled();
+    });
+
+    it('runs global focus shortcuts while NAV is focused', async () => {
+        const { screen, sidebarNav, sidebar, emitSidebarNav } = createTargets();
+        const actions = createActions();
+
+        EventManager.setup(
+            screen,
+            sidebarNav,
+            sidebar,
+            {
+                getActiveView: vi.fn().mockReturnValue({ id: 'explorer' }),
+                getAllPluginIds: vi.fn().mockReturnValue(['explorer', 'git', 'search']),
+                handleActiveKey: vi.fn(),
+            } as any,
+            createConfig(),
+            () => null,
+            () => true,
+            vi.fn().mockResolvedValue(undefined),
+            vi.fn(),
+            actions,
+        );
+
+        screen.focused = sidebarNav;
+        emitSidebarNav('keypress', 'N', { sequence: 'N', name: 'n', meta: true, shift: true });
+        await flushAsyncWork();
+
+        expect(actions.onFocusNext).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not route NAV-focused input into the terminal PTY', async () => {
+        const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
+        const write = vi.fn();
+
+        EventManager.setup(
+            screen,
+            sidebarNav,
+            sidebar,
+            {
+                getActiveView: vi.fn().mockReturnValue({ id: 'explorer' }),
+                getAllPluginIds: vi.fn().mockReturnValue(['explorer', 'git', 'search']),
+                handleActiveKey: vi.fn(),
+            } as any,
+            createConfig(),
+            () => ({ write }),
+            () => true,
+            vi.fn().mockResolvedValue(undefined),
+            vi.fn(),
+            createActions(),
+        );
+
+        screen.focused = sidebarNav;
+        emitScreen('keypress', 'x', { sequence: 'x', name: 'x' });
+        await flushAsyncWork();
+
+        expect(write).not.toHaveBeenCalled();
     });
 });

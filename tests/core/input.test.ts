@@ -15,6 +15,11 @@ describe('Input Parsing Logic', () => {
         expect(InputDispatcher.matchesKeyCombo({ sequence: 'x', alt: true, meta: true, name: 'x' } as any, 'ctrl+x')).toBe(false);
     });
 
+    it('matches named keys before raw control sequences', () => {
+        expect(InputDispatcher.matchesKeyCombo({ sequence: '\r', name: 'enter' } as any, 'enter')).toBe(true);
+        expect(InputDispatcher.matchesKeyCombo({ sequence: '\t', name: 'tab' } as any, 'tab')).toBe(true);
+    });
+
     it('matchesShortcutBindings checks all candidate bindings', () => {
         const key = { sequence: 'x', ctrl: true, name: 'x' } as any;
         expect(InputDispatcher.matchesShortcutBindings(key, ['ctrl+x', 'g'])).toBe(true);

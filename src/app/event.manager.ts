@@ -4,6 +4,12 @@ import { SidebarHost, SidebarCommandType } from '../core/plugins.js';
 import { ShortcutSequenceTracker } from './input-dispatch.js';
 import { ExplorerPlugin } from '../plugins/explorer/explorer.plugin.js';
 
+type SidebarNavElement = blessed.Widgets.ListElement & {
+    selected?: number;
+    items?: blessed.Widgets.BlessedElement[];
+    height?: number | string;
+};
+
 interface EventManagerActions {
     onQuit: () => Promise<void>;
     onToggleHelp: () => void;
@@ -23,6 +29,7 @@ interface EventManagerActions {
 export class EventManager {
     static setup(
         screen: blessed.Widgets.Screen,
+        sidebarNav: blessed.Widgets.ListElement,
         sidebar: blessed.Widgets.ListElement,
         sidebarHost: SidebarHost,
         config: Config,
@@ -48,6 +55,97 @@ export class EventManager {
             resizeHeightDecrease: config.shortcuts.resize_height_decrease,
             quit: config.shortcuts.quit,
         });
+        const sidebarNavTracker = new ShortcutSequenceTracker({
+            navUp: config.shortcuts.nav_up,
+            navDown: config.shortcuts.nav_down,
+            navPageUp: config.shortcuts.nav_page_up,
+            navPageDown: config.shortcuts.nav_page_down,
+            navOpen: [
+                ...config.shortcuts.nav_open,
+                ...config.shortcuts.nav_open_alt,
+                ...config.shortcuts.nav_right,
+            ],
+            navLeft: config.shortcuts.nav_left,
+        });
+
+        const readSidebarNavState = (): { selected: number; itemCount: number; pageSize: number } => {
+            const nav = sidebarNav as SidebarNavElement;
+            const selected = typeof nav.selected === 'number' ? nav.selected : 0;
+            const itemCount = Array.isArray(nav.items) ? nav.items.length : 0;
+            const rawHeight = typeof nav.height === 'number'
+                ? nav.height
+                : typeof nav.height === 'string'
+                    ? Number.parseInt(nav.height, 10)
+                    : 0;
+
+            return {
+                selected,
+                itemCount,
+                pageSize: Math.max(1, rawHeight > 0 ? rawHeight - 1 : 1),
+            };
+        };
+
+        const moveSidebarNavSelection = (delta: number): void => {
+            const { selected, itemCount } = readSidebarNavState();
+            if (itemCount === 0) {
+                return;
+            }
+
+            const nextIndex = Math.max(0, Math.min(itemCount - 1, selected + delta));
+            sidebarNav.select(nextIndex);
+            screen.render();
+        };
+
+        const activateSidebarNavSelection = async (): Promise<void> => {
+            const { selected, itemCount } = readSidebarNavState();
+            if (itemCount === 0) {
+                return;
+            }
+
+            const viewId = sidebarHost.getAllPluginIds()[selected];
+            if (!viewId) {
+                return;
+            }
+
+            await executeCommands([{ type: SidebarCommandType.ActivateView, payload: viewId }]);
+            sidebar.focus();
+            refreshSidebar();
+        };
+
+        const handleSidebarNavKey = async (key: blessed.Widgets.Events.IKeyEventArg): Promise<boolean> => {
+            const result = sidebarNavTracker.handleKey(key);
+            if (result.pending) {
+                return true;
+            }
+
+            switch (result.matchedAction) {
+                case 'navUp':
+                    moveSidebarNavSelection(-1);
+                    return true;
+                case 'navDown':
+                    moveSidebarNavSelection(1);
+                    return true;
+                case 'navPageUp': {
+                    const { pageSize } = readSidebarNavState();
+                    moveSidebarNavSelection(-pageSize);
+                    return true;
+                }
+                case 'navPageDown': {
+                    const { pageSize } = readSidebarNavState();
+                    moveSidebarNavSelection(pageSize);
+                    return true;
+                }
+                case 'navOpen':
+                    await activateSidebarNavSelection();
+                    return true;
+                case 'navLeft':
+                    sidebar.focus();
+                    screen.render();
+                    return true;
+                default:
+                    return false;
+            }
+        };
 
         const handleGlobalKey = async (key: blessed.Widgets.Events.IKeyEventArg): Promise<boolean> => {
             if (key.full === 'C-c') {
@@ -112,11 +210,11 @@ export class EventManager {
         };
 
         screen.on('keypress', (ch, key) => {
-            if (screen.focused === sidebar) {
-                return;
-            }
-
             void (async () => {
+                if (screen.focused === sidebarNav || screen.focused === sidebar) {
+                    return;
+                }
+
                 if (await handleGlobalKey(key)) {
                     return;
                 }
@@ -130,6 +228,16 @@ export class EventManager {
                 if (pty && input) {
                     pty.write(input);
                 }
+            })();
+        });
+
+        sidebarNav.on('keypress', (_ch, key) => {
+            void (async () => {
+                if (await handleGlobalKey(key)) {
+                    return;
+                }
+
+                await handleSidebarNavKey(key);
             })();
         });
 

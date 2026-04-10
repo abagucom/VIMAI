@@ -43,8 +43,11 @@ const OUTPUT_PANE_LABEL = 'OUTPUT';
 const BUFFER_LOG_PANE_LABEL = 'LOGS';
 const LEGACY_PRIMARY_PANE_ID = 2;
 const LEGACY_SECONDARY_PANE_ID = 3;
+const SIDEBAR_NAV_FOCUS_TARGET = 'sidebarNav';
+const SIDEBAR_FOCUS_TARGET = 'sidebar';
 
 type PtySession = ReturnType<PtyManager['spawn']>;
+type FocusTarget = PaneId | typeof SIDEBAR_NAV_FOCUS_TARGET | typeof SIDEBAR_FOCUS_TARGET;
 
 export class VimaiApp {
     private screen: blessed.Widgets.Screen;
@@ -64,7 +67,7 @@ export class VimaiApp {
     private startupCommands: PaneStartupCommands = { primary: '', secondary: '' };
     private shouldPersistState: boolean = false;
     private helpVisible: boolean = false;
-    private focusTargetBeforeHelp: 'pane' | 'sidebar' = 'pane';
+    private focusTargetBeforeHelp: 'pane' | 'sidebar' | 'sidebarNav' = 'pane';
     private initialState: PersistedState = StateManager.defaultState();
     private outputPlugin: OutputPlugin | null = null;
     private syncingSidebarNav: boolean = false;
@@ -88,6 +91,16 @@ export class VimaiApp {
             }
 
             void this.activateSidebarViewAt(index);
+        });
+        this.sidebarNav.on('click', () => {
+            this.sidebarNav.focus();
+            this.refreshSidebarFocusStyles();
+            this.screen.render();
+        });
+        this.sidebar.on('click', () => {
+            this.sidebar.focus();
+            this.refreshSidebarFocusStyles();
+            this.screen.render();
         });
         this.helpBox.on('keypress', (_ch, key) => {
             if (key.name === 'enter' || key.name === 'escape') {
@@ -169,6 +182,28 @@ export class VimaiApp {
         return viewIds.map(viewId => `${viewId === activeViewId ? '>' : ' '} ${viewId}`);
     }
 
+    static buildFocusTargets(paneIds: PaneId[]): FocusTarget[] {
+        return [SIDEBAR_NAV_FOCUS_TARGET, SIDEBAR_FOCUS_TARGET, ...paneIds];
+    }
+
+    static resolveRelativeFocusTarget(
+        focusTargets: FocusTarget[],
+        currentTarget: FocusTarget,
+        step: 1 | -1,
+    ): FocusTarget | null {
+        if (focusTargets.length === 0) {
+            return null;
+        }
+
+        const currentIndex = focusTargets.findIndex(target => target === currentTarget);
+        if (currentIndex < 0) {
+            return focusTargets[0] ?? null;
+        }
+
+        const nextIndex = (currentIndex + step + focusTargets.length) % focusTargets.length;
+        return focusTargets[nextIndex] ?? null;
+    }
+
     private static usesLegacyPaneLayout(layout: LayoutNode | null): boolean {
         if (!layout) {
             return false;
@@ -192,8 +227,8 @@ export class VimaiApp {
             `${config.shortcuts.split_vertical.join(' | ')} : split vertically`,
             `${config.shortcuts.split_horizontal.join(' | ')} : split horizontally`,
             `${config.shortcuts.new_tab.join(' | ')} : open new tab in focused pane`,
-            `${config.shortcuts.focus_next.join(' | ')} : focus next pane`,
-            `${config.shortcuts.focus_previous.join(' | ')} : focus previous pane`,
+            `${config.shortcuts.focus_next.join(' | ')} : focus next panel`,
+            `${config.shortcuts.focus_previous.join(' | ')} : focus previous panel`,
             `${config.shortcuts.close_pane.join(' | ')} : close focused pane`,
             `${config.shortcuts.reset_layout.join(' | ')} : reset pane layout`,
             `${config.shortcuts.resize_width_increase.join(' | ')} : increase pane width`,
@@ -240,6 +275,8 @@ export class VimaiApp {
             this.sidebar.setLabel(` ${plugin.label.toUpperCase()} `);
             this.sidebar.setItems(this.sidebarHost.renderActiveLines(Math.max(1, this.toNumber(this.sidebar.width, MIN_SIDEBAR_WIDTH) - 2)));
         }
+
+        this.refreshSidebarFocusStyles();
 
         this.refreshManagedPanes();
 
@@ -317,6 +354,7 @@ export class VimaiApp {
 
         EventManager.setup(
             this.screen,
+            this.sidebarNav,
             this.sidebar,
             this.sidebarHost,
             config,
@@ -488,6 +526,16 @@ export class VimaiApp {
         box.style.label = { fg: active ? theme.colors.active : theme.colors.fg };
     }
 
+    private refreshSidebarFocusStyles(): void {
+        const navFocused = this.screen.focused === this.sidebarNav;
+        this.sidebarNav.style.border = { fg: navFocused ? theme.colors.active : theme.colors.border };
+        this.sidebarNav.style.label = { fg: navFocused ? theme.colors.active : theme.colors.border, bold: true };
+
+        const sidebarFocused = this.screen.focused === this.sidebar;
+        this.sidebar.style.border = { fg: sidebarFocused ? theme.colors.active : theme.colors.border };
+        this.sidebar.style.label = { fg: sidebarFocused ? theme.colors.active : theme.colors.border, bold: true };
+    }
+
     private buildPaneLabel(pane: Pane): string {
         const prefix = pane.id === this.paneManager.getActivePaneId() ? '*' : ' ';
         if (pane.id === OUTPUT_PANE_ID) {
@@ -553,6 +601,7 @@ export class VimaiApp {
         }
 
         this.refreshManagedPanes();
+        this.refreshSidebarFocusStyles();
 
         if (this.helpVisible) {
             this.helpBox.setFront();
@@ -570,15 +619,61 @@ export class VimaiApp {
     }
 
     private focusNextPane(): void {
-        if (this.paneManager.cycleFocus() !== null) {
-            this.syncPaneLayout(true);
-        }
+        this.focusRelativeTarget(1);
     }
 
     private focusPreviousPane(): void {
-        if (this.paneManager.cycleFocusPrevious() !== null) {
-            this.syncPaneLayout(true);
+        this.focusRelativeTarget(-1);
+    }
+
+    private focusRelativeTarget(step: 1 | -1): void {
+        const nextTarget = VimaiApp.resolveRelativeFocusTarget(
+            this.buildFocusTargets(),
+            this.currentFocusTarget(),
+            step,
+        );
+        if (nextTarget === null) {
+            return;
         }
+
+        this.focusTarget(nextTarget);
+    }
+
+    private buildFocusTargets(): FocusTarget[] {
+        const paneIds: PaneId[] = [];
+        LayoutManager.collectLeafIds(this.paneManager.getLayout(), paneIds);
+        return VimaiApp.buildFocusTargets(paneIds);
+    }
+
+    private currentFocusTarget(): FocusTarget {
+        if (this.screen.focused === this.sidebarNav) {
+            return SIDEBAR_NAV_FOCUS_TARGET;
+        }
+
+        if (this.screen.focused === this.sidebar) {
+            return SIDEBAR_FOCUS_TARGET;
+        }
+
+        return this.paneManager.getActivePaneId();
+    }
+
+    private focusTarget(target: FocusTarget): void {
+        if (target === SIDEBAR_NAV_FOCUS_TARGET) {
+            this.sidebarNav.focus();
+            this.refreshSidebarFocusStyles();
+            this.screen.render();
+            return;
+        }
+
+        if (target === SIDEBAR_FOCUS_TARGET) {
+            this.sidebar.focus();
+            this.refreshSidebarFocusStyles();
+            this.screen.render();
+            return;
+        }
+
+        this.paneManager.setActivePane(target);
+        this.syncPaneLayout(true);
     }
 
     private splitFocusedPane(direction: SplitDirection): void {
@@ -668,7 +763,11 @@ export class VimaiApp {
         }
 
         if (nextVisible) {
-            this.focusTargetBeforeHelp = this.screen.focused === this.sidebar ? 'sidebar' : 'pane';
+            this.focusTargetBeforeHelp = this.screen.focused === this.sidebarNav
+                ? 'sidebarNav'
+                : this.screen.focused === this.sidebar
+                    ? 'sidebar'
+                    : 'pane';
             this.helpBox.setContent(VimaiApp.buildShortcutHelpLines(this.config).join('\n'));
             this.helpVisible = true;
             this.helpBox.show();
@@ -677,13 +776,16 @@ export class VimaiApp {
         } else {
             this.helpVisible = false;
             this.helpBox.hide();
-            if (this.focusTargetBeforeHelp === 'sidebar') {
+            if (this.focusTargetBeforeHelp === 'sidebarNav') {
+                this.sidebarNav.focus();
+            } else if (this.focusTargetBeforeHelp === 'sidebar') {
                 this.sidebar.focus();
             } else {
                 this.focusActivePaneBox();
             }
         }
 
+        this.refreshSidebarFocusStyles();
         this.screen.render();
     }
 

@@ -23,8 +23,8 @@ This file defines default Neovim keyspaces we avoid intercepting at the app laye
 - `${base_shortcut}+S` split horizontal
 - `${base_shortcut}+L` increase focused pane width by 5%
 - `${base_shortcut}+H` decrease focused pane width by 5%
-- `${base_shortcut}+N` focus next pane
-- `${base_shortcut}+P` focus previous pane
+- `${base_shortcut}+N` focus next panel (`NAV -> sidebar -> content panes`)
+- `${base_shortcut}+P` focus previous panel (`content panes -> sidebar -> NAV`)
 - `${base_shortcut}+W` close focused pane
 - `${base_shortcut}+R` reset layout
 - `${base_shortcut}+M` shortcuts help overlay
