@@ -1,8 +1,4 @@
-target
+dist
 temp
-.vimai/
-.vimai-temp
 .vimai-state.json
-Cargo.lock
-__pycache__
 node_modules

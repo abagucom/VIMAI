@@ -82,7 +82,7 @@ export class AppRenderer {
             mouse: true,
             keys: true,
             tags: true,
-            border: { type: 'line', fg: theme.colors.active },
+            border: { type: 'line' },
             style: {
                 fg: theme.colors.fg,
                 bg: theme.colors.bg,
