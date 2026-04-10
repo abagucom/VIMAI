@@ -90,6 +90,11 @@ describe('Application Logic', () => {
         expect(VimaiApp.resolveRelativeFocusTarget(focusTargets, 'sidebarNav', -1)).toBe(OUTPUT_PANE_ID);
     });
 
+    it('builds sidebar panel labels with the active marker', () => {
+        expect(VimaiApp.buildSidebarPanelLabel('nav', true)).toBe(' * NAV ');
+        expect(VimaiApp.buildSidebarPanelLabel('explorer', false)).toBe('   EXPLORER ');
+    });
+
     it('lists shortcut help lines from expanded config bindings', () => {
         const config = ConfigManager.expandPlaceholders(ConfigSchema.parse({}));
         const lines = VimaiApp.buildShortcutHelpLines(config);

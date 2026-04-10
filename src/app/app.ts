@@ -94,12 +94,12 @@ export class VimaiApp {
         });
         this.sidebarNav.on('click', () => {
             this.sidebarNav.focus();
-            this.refreshSidebarFocusStyles();
+            this.refreshFocusStyles();
             this.screen.render();
         });
         this.sidebar.on('click', () => {
             this.sidebar.focus();
-            this.refreshSidebarFocusStyles();
+            this.refreshFocusStyles();
             this.screen.render();
         });
         this.helpBox.on('keypress', (_ch, key) => {
@@ -180,6 +180,10 @@ export class VimaiApp {
 
     static buildSidebarNavigationLines(viewIds: string[], activeViewId: string): string[] {
         return viewIds.map(viewId => `${viewId === activeViewId ? '>' : ' '} ${viewId}`);
+    }
+
+    static buildSidebarPanelLabel(label: string, isActive: boolean): string {
+        return ` ${isActive ? '*' : ' '} ${label.toUpperCase()} `;
     }
 
     static buildFocusTargets(paneIds: PaneId[]): FocusTarget[] {
@@ -272,11 +276,10 @@ export class VimaiApp {
 
         const plugin = this.sidebarHost.getActiveView();
         if (plugin) {
-            this.sidebar.setLabel(` ${plugin.label.toUpperCase()} `);
             this.sidebar.setItems(this.sidebarHost.renderActiveLines(Math.max(1, this.toNumber(this.sidebar.width, MIN_SIDEBAR_WIDTH) - 2)));
         }
 
-        this.refreshSidebarFocusStyles();
+        this.refreshFocusStyles();
 
         this.refreshManagedPanes();
 
@@ -520,24 +523,43 @@ export class VimaiApp {
     }
 
     private updatePaneBox(box: blessed.Widgets.Log, pane: Pane): void {
-        const active = pane.id === this.paneManager.getActivePaneId();
-        box.setLabel(this.buildPaneLabel(pane));
-        box.style.border = { fg: active ? theme.colors.active : theme.colors.border };
-        box.style.label = { fg: active ? theme.colors.active : theme.colors.fg };
+        const focused = this.screen.focused === box;
+        box.setLabel(this.buildPaneLabel(pane, focused));
+        box.style.border = { fg: theme.colors.border };
+        box.style.label = { fg: theme.colors.fg };
+    }
+
+    private refreshPaneFocusStyles(): void {
+        for (const [paneId, box] of this.paneBoxes.entries()) {
+            const pane = this.paneManager.getPane(paneId);
+            if (!pane) {
+                continue;
+            }
+
+            this.updatePaneBox(box, pane);
+        }
     }
 
     private refreshSidebarFocusStyles(): void {
         const navFocused = this.screen.focused === this.sidebarNav;
-        this.sidebarNav.style.border = { fg: navFocused ? theme.colors.active : theme.colors.border };
-        this.sidebarNav.style.label = { fg: navFocused ? theme.colors.active : theme.colors.border, bold: true };
+        this.sidebarNav.setLabel(VimaiApp.buildSidebarPanelLabel('NAV', navFocused));
+        this.sidebarNav.style.border = { fg: theme.colors.border };
+        this.sidebarNav.style.label = { fg: theme.colors.border, bold: true };
 
         const sidebarFocused = this.screen.focused === this.sidebar;
-        this.sidebar.style.border = { fg: sidebarFocused ? theme.colors.active : theme.colors.border };
-        this.sidebar.style.label = { fg: sidebarFocused ? theme.colors.active : theme.colors.border, bold: true };
+        const sidebarLabel = this.sidebarHost.getActiveView()?.label ?? 'explorer';
+        this.sidebar.setLabel(VimaiApp.buildSidebarPanelLabel(sidebarLabel, sidebarFocused));
+        this.sidebar.style.border = { fg: theme.colors.border };
+        this.sidebar.style.label = { fg: theme.colors.border, bold: true };
     }
 
-    private buildPaneLabel(pane: Pane): string {
-        const prefix = pane.id === this.paneManager.getActivePaneId() ? '*' : ' ';
+    private refreshFocusStyles(): void {
+        this.refreshPaneFocusStyles();
+        this.refreshSidebarFocusStyles();
+    }
+
+    private buildPaneLabel(pane: Pane, isFocused: boolean = false): string {
+        const prefix = isFocused ? '*' : ' ';
         if (pane.id === OUTPUT_PANE_ID) {
             return ` ${prefix} ${OUTPUT_PANE_LABEL} `;
         }
@@ -601,7 +623,7 @@ export class VimaiApp {
         }
 
         this.refreshManagedPanes();
-        this.refreshSidebarFocusStyles();
+        this.refreshFocusStyles();
 
         if (this.helpVisible) {
             this.helpBox.setFront();
@@ -660,14 +682,14 @@ export class VimaiApp {
     private focusTarget(target: FocusTarget): void {
         if (target === SIDEBAR_NAV_FOCUS_TARGET) {
             this.sidebarNav.focus();
-            this.refreshSidebarFocusStyles();
+            this.refreshFocusStyles();
             this.screen.render();
             return;
         }
 
         if (target === SIDEBAR_FOCUS_TARGET) {
             this.sidebar.focus();
-            this.refreshSidebarFocusStyles();
+            this.refreshFocusStyles();
             this.screen.render();
             return;
         }
@@ -785,7 +807,7 @@ export class VimaiApp {
             }
         }
 
-        this.refreshSidebarFocusStyles();
+        this.refreshFocusStyles();
         this.screen.render();
     }
 
