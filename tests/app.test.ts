@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { VimaiApp } from '../src/app/app.js';
+import { ConfigManager, ConfigSchema } from '../src/core/config.js';
 // Note: In a real app we'd import the App class, but many logic helpers 
 // were moved to separate modules in TS (like LayoutManager).
 // I'll test those logic pieces here.
@@ -19,6 +20,15 @@ describe('Application Logic', () => {
             { pane2_right_top: 'nvim', pane3_right_bottom: '' },
             {}
         )).toEqual({ primary: 'nvim', secondary: '' });
+    });
+
+    it('lists shortcut help lines from expanded config bindings', () => {
+        const config = ConfigManager.expandPlaceholders(ConfigSchema.parse({}));
+        const lines = VimaiApp.buildShortcutHelpLines(config);
+
+        expect(lines.some(line => line.includes('split vertically'))).toBe(true);
+        expect(lines.some(line => line.includes('toggle shortcuts help'))).toBe(true);
+        expect(lines.at(-1)).toContain('docs/neovim-shortcuts-reference.md');
     });
 
     it('centeredRect keeps requested size when possible', () => {

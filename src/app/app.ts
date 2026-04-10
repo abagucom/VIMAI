@@ -1,12 +1,21 @@
 import * as blessed from 'blessed';
 import * as path from 'path';
 import fs from 'fs-extra';
-import { ConfigManager } from '../core/config.js';
+import { Config, ConfigManager } from '../core/config.js';
+import { LayoutManager, Rect, SplitDirection } from '../core/layout.js';
 import { PluginManager } from '../core/plugin.manager.js';
 import { PersistedState, StateManager } from '../core/state.js';
 import { PtyManager } from '../core/pty.manager.js';
 import { SidebarCommand, SidebarCommandType, SidebarHost } from '../core/plugins.js';
-import { PaneManager } from '../core/pane.js';
+import {
+    PANE_HEIGHT_RESIZE_STEP,
+    PANE_WIDTH_RESIZE_STEP,
+    PRIMARY_PANE_ID,
+    Pane,
+    PaneId,
+    PaneManager,
+    PaneStartupCommands,
+} from '../core/pane.js';
 import { JobManager } from '../core/job.manager.js';
 import { ExplorerPlugin } from '../plugins/explorer/explorer.plugin.js';
 import { FileSearchPlugin } from '../plugins/search/file_search.plugin.js';
@@ -18,27 +27,40 @@ import { OutputPlugin } from '../plugins/output/output.plugin.js';
 import { AppRenderer } from './rendering.js';
 import { EventManager } from './event.manager.js';
 import { NeovimService } from '../core/neovim.service.js';
+import { theme } from '../ui/theme.js';
+
+const HELP_FOOTER = 'Press Enter or Esc to close. Reference: docs/neovim-shortcuts-reference.md';
+const MAX_PANE_LABEL_COMMAND_LENGTH = 28;
+const MIN_CONTENT_HEIGHT = 4;
+const MIN_CONTENT_WIDTH = 8;
+const MIN_SIDEBAR_WIDTH = 24;
+const SIDEBAR_WIDTH_RATIO = 0.25;
+
+type PtySession = ReturnType<PtyManager['spawn']>;
 
 export class VimaiApp {
     private screen: blessed.Widgets.Screen;
     private sidebar: blessed.Widgets.ListElement;
-    private terminalBox: blessed.Widgets.Log;
-    private secondaryTerminalBox: blessed.Widgets.Log;
+    private helpBox: blessed.Widgets.BoxElement;
     private ptyManager: PtyManager;
     private pluginManager: PluginManager;
     private sidebarHost: SidebarHost;
     private paneManager: PaneManager;
     private jobManager: JobManager;
-    private currentPty: any = null;
-    private secondaryPty: any = null;
+    private paneBoxes: Map<PaneId, blessed.Widgets.Log> = new Map();
+    private panePtys: Map<PaneId, PtySession> = new Map();
+    private config: Config | null = null;
     private cwd: string;
-    private editorCommand: string = '';
-    private secondaryEditorCommand: string = '';
+    private launchCwd: string;
+    private startupCommands: PaneStartupCommands = { primary: '', secondary: '' };
     private shouldPersistState: boolean = false;
+    private helpVisible: boolean = false;
+    private focusTargetBeforeHelp: 'pane' | 'sidebar' = 'pane';
     private initialState: PersistedState = StateManager.defaultState();
 
     constructor(cwd: string) {
         this.cwd = cwd;
+        this.launchCwd = cwd;
         this.ptyManager = new PtyManager();
         this.pluginManager = new PluginManager();
         this.sidebarHost = new SidebarHost();
@@ -47,9 +69,15 @@ export class VimaiApp {
 
         this.screen = AppRenderer.createScreen();
         this.sidebar = AppRenderer.createSidebar(this.screen);
-        this.terminalBox = AppRenderer.createTerminalBox(this.screen);
-        this.secondaryTerminalBox = AppRenderer.createSecondaryTerminalBox(this.screen);
-        this.secondaryTerminalBox.hide();
+        this.helpBox = AppRenderer.createHelpBox(this.screen);
+        this.helpBox.on('keypress', (_ch, key) => {
+            if (key.name === 'enter' || key.name === 'escape') {
+                this.toggleHelp(false);
+            }
+        });
+        this.helpBox.on('click', () => {
+            this.toggleHelp(false);
+        });
         this.sidebar.focus();
     }
 
@@ -65,6 +93,26 @@ export class VimaiApp {
             primary: persistedCommands[2] || defaults.pane2_right_top,
             secondary: persistedCommands[3] || defaults.pane3_right_bottom,
         };
+    }
+
+    static buildShortcutHelpLines(config: Config): string[] {
+        return [
+            `${config.shortcuts.file_search_popup.join(' | ')} : open file search`,
+            `${config.shortcuts.split_vertical.join(' | ')} : split vertically`,
+            `${config.shortcuts.split_horizontal.join(' | ')} : split horizontally`,
+            `${config.shortcuts.new_tab.join(' | ')} : open new tab in focused pane`,
+            `${config.shortcuts.focus_next.join(' | ')} : focus next pane`,
+            `${config.shortcuts.focus_previous.join(' | ')} : focus previous pane`,
+            `${config.shortcuts.close_pane.join(' | ')} : close focused pane`,
+            `${config.shortcuts.reset_layout.join(' | ')} : reset pane layout`,
+            `${config.shortcuts.resize_width_increase.join(' | ')} : increase pane width`,
+            `${config.shortcuts.resize_width_decrease.join(' | ')} : decrease pane width`,
+            `${config.shortcuts.resize_height_increase.join(' | ')} : increase pane height`,
+            `${config.shortcuts.resize_height_decrease.join(' | ')} : decrease pane height`,
+            `${config.shortcuts.help.join(' | ')} : toggle shortcuts help`,
+            `${config.shortcuts.quit.join(' | ')} : quit app`,
+            HELP_FOOTER,
+        ];
     }
 
     private createBuiltinPlugins(outputDefault: string) {
@@ -90,7 +138,11 @@ export class VimaiApp {
         const plugin = this.sidebarHost.getActiveView();
         if (plugin) {
             this.sidebar.setLabel(` ${plugin.label.toUpperCase()} `);
-            this.sidebar.setItems(this.sidebarHost.renderActiveLines(this.sidebar.width as number));
+            this.sidebar.setItems(this.sidebarHost.renderActiveLines(Math.max(1, this.toNumber(this.sidebar.width, MIN_SIDEBAR_WIDTH) - 2)));
+        }
+
+        if (this.helpVisible) {
+            this.helpBox.setFront();
         }
         this.screen.render();
     }
@@ -105,6 +157,7 @@ export class VimaiApp {
 
     async run() {
         const config = await ConfigManager.load(path.join(this.cwd, 'vimai.toml'));
+        this.config = config;
         this.shouldPersistState = config.state.load_state_file;
         const persistedState = config.state.load_state_file
             ? await StateManager.load(this.cwd)
@@ -115,16 +168,17 @@ export class VimaiApp {
         this.setupPlugins(persistedState, config.commands.output_default);
 
         const launchCwd = await this.resolveLaunchCwd(config.git.default_path);
+        this.launchCwd = launchCwd;
         const startupCommands = VimaiApp.resolveStartupCommands(config.commands, persistedState.pane_commands);
         const editorCommand = NeovimService.rewriteCommandForWorkspace(this.cwd, config.neovim, startupCommands.primary);
         const secondaryEditorCommand = startupCommands.secondary
             ? NeovimService.rewriteCommandForWorkspace(this.cwd, config.neovim, startupCommands.secondary)
             : '';
-        this.editorCommand = editorCommand;
-        this.secondaryEditorCommand = secondaryEditorCommand;
+        this.startupCommands = { primary: editorCommand, secondary: secondaryEditorCommand };
         this.sidebarHost.setWorkspaceRoots([launchCwd]);
-        this.sidebarHost.activateView(persistedState.sidebar_active_view || config.commands.sidebar_default);
+        const activationCommands = this.sidebarHost.activateView(persistedState.sidebar_active_view || config.commands.sidebar_default);
         this.refreshSidebar();
+        await this.applySidebarCommands(activationCommands);
 
         for (const [name, pluginCommand] of Object.entries(config.plugins)) {
             if (typeof pluginCommand !== 'string') {
@@ -134,47 +188,42 @@ export class VimaiApp {
             try {
                 this.pluginManager.startPlugin(name, pluginCommand);
             } catch (error) {
-                this.terminalBox.log(`{red-fg}Plugin failed: ${String(error)}{/red-fg}`);
+                this.appendSystemMessage(`Plugin failed: ${String(error)}`, true);
             }
         }
 
-        const mainPane = this.paneManager.createPane();
-        mainPane.lastCommand = editorCommand;
-        this.currentPty = this.ptyManager.spawn(launchCwd, editorCommand);
-        this.currentPty.onData((data: string) => {
-            mainPane.addData(data);
-            this.terminalBox.log(data);
-            this.screen.render();
-        });
-
-        if (secondaryEditorCommand.trim()) {
-            this.terminalBox.height = '70%' as any;
-            this.secondaryTerminalBox.show();
-
-            const secondaryPane = this.paneManager.createPane();
-            secondaryPane.lastCommand = secondaryEditorCommand;
-            this.secondaryPty = this.ptyManager.spawn(launchCwd, secondaryEditorCommand);
-            this.secondaryPty.onData((data: string) => {
-                secondaryPane.addData(data);
-                this.secondaryTerminalBox.log(data);
-                this.screen.render();
-            });
-        } else {
-            this.terminalBox.height = '100%' as any;
-            this.secondaryTerminalBox.hide();
-        }
+        this.initializePaneRuntime(persistedState);
 
         EventManager.setup(
             this.screen,
             this.sidebar,
-            this.terminalBox,
             this.sidebarHost,
             config,
-            () => this.currentPty,
+            () => this.getFocusedPty(),
+            () => !this.helpVisible,
             async commands => this.applySidebarCommands(commands),
             () => this.refreshSidebar(),
-            async () => this.shutdown()
+            {
+                onQuit: async () => this.shutdown(),
+                onToggleHelp: () => this.toggleHelp(),
+                onSplitVertical: () => this.splitFocusedPane(SplitDirection.Vertical),
+                onSplitHorizontal: () => this.splitFocusedPane(SplitDirection.Horizontal),
+                onNewTab: () => this.addTabToFocusedPane(),
+                onFocusNext: () => this.focusNextPane(),
+                onFocusPrevious: () => this.focusPreviousPane(),
+                onClosePane: () => this.closeFocusedPane(),
+                onResetLayout: () => this.resetPaneRuntime(),
+                onResizeWidthIncrease: () => this.resizeFocusedPaneWidth(PANE_WIDTH_RESIZE_STEP),
+                onResizeWidthDecrease: () => this.resizeFocusedPaneWidth(-PANE_WIDTH_RESIZE_STEP),
+                onResizeHeightIncrease: () => this.resizeFocusedPaneHeight(PANE_HEIGHT_RESIZE_STEP),
+                onResizeHeightDecrease: () => this.resizeFocusedPaneHeight(-PANE_HEIGHT_RESIZE_STEP),
+            },
         );
+
+        this.screen.on('resize', () => {
+            this.syncPaneLayout(false);
+            this.refreshSidebar();
+        });
 
         this.screen.render();
     }
@@ -184,37 +233,42 @@ export class VimaiApp {
             switch (command.type) {
                 case SidebarCommandType.ActivateView:
                     if (typeof command.payload === 'string') {
-                        this.sidebarHost.activateView(command.payload);
+                        const activationCommands = this.sidebarHost.activateView(command.payload);
+                        await this.applySidebarCommands(activationCommands);
                     }
                     break;
                 case SidebarCommandType.OpenFile:
                     if (command.payload?.path) {
-                        this.terminalBox.log(`{yellow-fg}Opening file: ${command.payload.path}{/yellow-fg}`);
                         this.sidebarHost.trackOpenFile(command.payload.path, command.payload.add_to_open_editors !== false);
-                        if (this.currentPty && this.editorCommand.includes('nvim')) {
-                            const paneCommand = NeovimService.buildPaneOpenCommand(command.payload.path, command.payload.focus !== false);
-                            this.currentPty.write(`${paneCommand}\r`);
-                        }
+                        this.openFileInTargetPane(
+                            command.payload.path,
+                            command.payload.focus !== false,
+                            command.payload.add_to_open_editors !== false,
+                        );
                     }
                     break;
                 case SidebarCommandType.RunCommand:
-                    if (typeof command.payload === 'string' && this.currentPty) {
-                        this.currentPty.write(`${command.payload}\r`);
+                    if (typeof command.payload === 'string') {
+                        const pty = this.getFocusedPty();
+                        if (pty) {
+                            pty.write(`${command.payload}\r`);
+                        }
                     }
                     break;
                 case SidebarCommandType.SetStatus:
                     if (command.payload) {
-                        this.terminalBox.log(String(command.payload));
+                        this.appendSystemMessage(String(command.payload));
                     }
                     break;
                 case SidebarCommandType.SetError:
                     if (command.payload) {
-                        this.terminalBox.log(`{red-fg}${String(command.payload)}{/red-fg}`);
+                        this.appendSystemMessage(String(command.payload), true);
                     }
                     break;
                 case SidebarCommandType.SetWorkspacePath:
                     if (typeof command.payload === 'string') {
                         this.cwd = command.payload;
+                        this.launchCwd = command.payload;
                         this.sidebarHost.setWorkspaceRoots([command.payload]);
                     }
                     break;
@@ -228,20 +282,347 @@ export class VimaiApp {
 
     private async shutdown(): Promise<void> {
         if (this.shouldPersistState) {
-            await StateManager.save(this.cwd, {
-                ...this.initialState,
-                pane_commands: {
-                    ...this.initialState.pane_commands,
-                    2: this.editorCommand,
-                    3: this.secondaryEditorCommand,
-                },
-                sidebar_active_view: this.sidebarHost.getActiveViewId(),
-                sidebar_plugin_state: this.sidebarHost.persistedPluginState(),
-            });
+            await StateManager.save(this.cwd, this.buildPersistedState());
         }
 
-        this.secondaryPty?.kill?.();
+        this.disposeAllPaneSessions();
         this.pluginManager.stopAll();
         process.exit(0);
+    }
+
+    private initializePaneRuntime(state: PersistedState): void {
+        const panes = this.paneManager.restore(
+            {
+                layout: state.layout,
+                focused: state.focused,
+                nextPaneId: state.next_pane_id,
+                paneCommands: state.pane_commands,
+            },
+            this.startupCommands,
+        );
+
+        for (const pane of panes) {
+            this.startPaneSession(pane);
+        }
+
+        this.syncPaneLayout(false);
+    }
+
+    private startPaneSession(pane: Pane): void {
+        if (this.panePtys.has(pane.id)) {
+            return;
+        }
+
+        const pty = this.ptyManager.spawn(this.launchCwd, pane.lastCommand);
+        this.panePtys.set(pane.id, pty);
+        pty.onData((data: string) => {
+            pane.addData(data);
+            const box = this.ensurePaneBox(pane);
+            box.log(data);
+            if (this.helpVisible) {
+                this.helpBox.setFront();
+            }
+            this.screen.render();
+        });
+    }
+
+    private ensurePaneBox(pane: Pane): blessed.Widgets.Log {
+        const existing = this.paneBoxes.get(pane.id);
+        if (existing) {
+            this.updatePaneBox(existing, pane);
+            return existing;
+        }
+
+        const box = AppRenderer.createPaneBox(this.screen, this.buildPaneLabel(pane));
+        for (const entry of pane.buffer) {
+            box.log(entry);
+        }
+
+        box.on('click', () => {
+            this.paneManager.setActivePane(pane.id);
+            this.syncPaneLayout(true);
+        });
+
+        box.on('focus', () => {
+            this.paneManager.setActivePane(pane.id);
+            this.syncPaneLayout(false);
+        });
+
+        this.paneBoxes.set(pane.id, box);
+        this.updatePaneBox(box, pane);
+        return box;
+    }
+
+    private updatePaneBox(box: blessed.Widgets.Log, pane: Pane): void {
+        const active = pane.id === this.paneManager.getActivePaneId();
+        box.setLabel(this.buildPaneLabel(pane));
+        box.style.border = { fg: active ? theme.colors.active : theme.colors.border };
+        box.style.label = { fg: active ? theme.colors.active : theme.colors.fg };
+    }
+
+    private buildPaneLabel(pane: Pane): string {
+        const prefix = pane.id === this.paneManager.getActivePaneId() ? '*' : ' ';
+        const command = pane.lastCommand.trim();
+        const displayCommand = command.length > MAX_PANE_LABEL_COMMAND_LENGTH
+            ? `${command.slice(0, MAX_PANE_LABEL_COMMAND_LENGTH - 1)}…`
+            : command;
+        return displayCommand
+            ? ` ${prefix} PANE ${pane.id} ${displayCommand} `
+            : ` ${prefix} PANE ${pane.id} `;
+    }
+
+    private syncPaneLayout(focusActivePane: boolean): void {
+        const contentArea = this.contentArea();
+        const rects: Array<[PaneId, Rect]> = [];
+        LayoutManager.computeLayoutRects(this.paneManager.getLayout(), contentArea, rects);
+        const visiblePaneIds = new Set(rects.map(([paneId]) => paneId));
+
+        for (const pane of this.paneManager.getAllPanes()) {
+            this.ensurePaneBox(pane);
+        }
+
+        for (const [paneId, rect] of rects) {
+            const pane = this.paneManager.getPane(paneId);
+            if (!pane) {
+                continue;
+            }
+
+            const box = this.ensurePaneBox(pane);
+            AppRenderer.applyRect(box, {
+                x: rect.x,
+                y: rect.y,
+                width: Math.max(MIN_CONTENT_WIDTH, rect.width),
+                height: Math.max(MIN_CONTENT_HEIGHT, rect.height),
+            });
+            box.show();
+            this.updatePaneBox(box, pane);
+
+            const pty = this.panePtys.get(paneId);
+            if (pty?.resize) {
+                pty.resize(
+                    Math.max(1, this.toNumber(box.width, rect.width) - 2),
+                    Math.max(1, this.toNumber(box.height, rect.height) - 2),
+                );
+            }
+        }
+
+        for (const [paneId, box] of this.paneBoxes.entries()) {
+            if (!visiblePaneIds.has(paneId)) {
+                box.hide();
+            }
+        }
+
+        if (focusActivePane && !this.helpVisible) {
+            this.focusActivePaneBox();
+        }
+
+        if (this.helpVisible) {
+            this.helpBox.setFront();
+        }
+
+        this.screen.render();
+    }
+
+    private focusActivePaneBox(): void {
+        const box = this.paneBoxes.get(this.paneManager.getActivePaneId());
+        if (box) {
+            box.focus();
+            box.setFront();
+        }
+    }
+
+    private focusNextPane(): void {
+        if (this.paneManager.cycleFocus() !== null) {
+            this.syncPaneLayout(true);
+        }
+    }
+
+    private focusPreviousPane(): void {
+        if (this.paneManager.cycleFocusPrevious() !== null) {
+            this.syncPaneLayout(true);
+        }
+    }
+
+    private splitFocusedPane(direction: SplitDirection): void {
+        const pane = this.paneManager.splitFocused(direction);
+        if (!pane) {
+            return;
+        }
+
+        this.startPaneSession(pane);
+        this.syncPaneLayout(true);
+    }
+
+    private addTabToFocusedPane(): void {
+        const pane = this.paneManager.addTabFocused();
+        if (!pane) {
+            return;
+        }
+
+        this.startPaneSession(pane);
+        this.syncPaneLayout(true);
+    }
+
+    private closeFocusedPane(): void {
+        const pane = this.paneManager.closeFocusedPane();
+        if (!pane) {
+            return;
+        }
+
+        this.disposePaneSession(pane.id);
+        this.syncPaneLayout(true);
+    }
+
+    private resetPaneRuntime(): void {
+        this.disposeAllPaneSessions();
+        const panes = this.paneManager.reset(this.startupCommands);
+        for (const pane of panes) {
+            this.startPaneSession(pane);
+        }
+        this.syncPaneLayout(true);
+    }
+
+    private resizeFocusedPaneWidth(step: number): void {
+        if (this.paneManager.resizeFocusedWidth(step)) {
+            this.syncPaneLayout(true);
+        }
+    }
+
+    private resizeFocusedPaneHeight(step: number): void {
+        if (this.paneManager.resizeFocusedHeight(step)) {
+            this.syncPaneLayout(true);
+        }
+    }
+
+    private openFileInTargetPane(filePath: string, focus: boolean, addToOpenEditors: boolean): void {
+        const pane = this.paneManager.getPane(PRIMARY_PANE_ID) ?? this.paneManager.getActivePane();
+        if (!pane) {
+            return;
+        }
+
+        const pty = this.panePtys.get(pane.id);
+        if (!pty) {
+            return;
+        }
+
+        if (pane.lastCommand.includes('nvim')) {
+            const paneCommand = NeovimService.buildPaneOpenCommand(filePath, addToOpenEditors);
+            pty.write(`${paneCommand}\r`);
+        } else {
+            const openCommand = NeovimService.buildOpenCommand(this.startupCommands.primary, filePath);
+            pty.write(`${openCommand}\r`);
+        }
+
+        if (focus) {
+            this.paneManager.setActivePane(pane.id);
+            this.syncPaneLayout(true);
+        }
+    }
+
+    private toggleHelp(force?: boolean): void {
+        const nextVisible = force ?? !this.helpVisible;
+        if (nextVisible === this.helpVisible || !this.config) {
+            return;
+        }
+
+        if (nextVisible) {
+            this.focusTargetBeforeHelp = this.screen.focused === this.sidebar ? 'sidebar' : 'pane';
+            this.helpBox.setContent(VimaiApp.buildShortcutHelpLines(this.config).join('\n'));
+            this.helpVisible = true;
+            this.helpBox.show();
+            this.helpBox.setFront();
+            this.helpBox.focus();
+        } else {
+            this.helpVisible = false;
+            this.helpBox.hide();
+            if (this.focusTargetBeforeHelp === 'sidebar') {
+                this.sidebar.focus();
+            } else {
+                this.focusActivePaneBox();
+            }
+        }
+
+        this.screen.render();
+    }
+
+    private appendSystemMessage(message: string, isError: boolean = false): void {
+        const pane = this.paneManager.getActivePane() ?? this.paneManager.getPane(PRIMARY_PANE_ID) ?? this.paneManager.getAllPanes()[0];
+        if (!pane) {
+            return;
+        }
+
+        const formatted = isError ? `{red-fg}${message}{/red-fg}` : message;
+        pane.addData(formatted);
+        const box = this.ensurePaneBox(pane);
+        box.log(formatted);
+        this.screen.render();
+    }
+
+    private getFocusedPty(): PtySession | null {
+        return this.panePtys.get(this.paneManager.getActivePaneId()) ?? null;
+    }
+
+    private disposePaneSession(paneId: PaneId): void {
+        const pty = this.panePtys.get(paneId);
+        pty?.kill?.();
+        this.panePtys.delete(paneId);
+
+        const box = this.paneBoxes.get(paneId);
+        box?.destroy();
+        this.paneBoxes.delete(paneId);
+    }
+
+    private disposeAllPaneSessions(): void {
+        for (const paneId of Array.from(this.panePtys.keys())) {
+            this.disposePaneSession(paneId);
+        }
+    }
+
+    private buildPersistedState(): PersistedState {
+        return {
+            ...this.initialState,
+            next_pane_id: this.paneManager.getNextPaneId(),
+            focused: this.paneManager.getActivePaneId(),
+            layout: this.paneManager.getLayout(),
+            pane_commands: {
+                ...this.initialState.pane_commands,
+                ...this.paneManager.getPaneCommandState(),
+            },
+            sidebar_active_view: this.sidebarHost.getActiveViewId(),
+            sidebar_plugin_state: this.sidebarHost.persistedPluginState(),
+        };
+    }
+
+    private contentArea(): Rect {
+        const screenWidth = this.toNumber(this.screen.width, 120);
+        const screenHeight = this.toNumber(this.screen.height, 40);
+        const sidebarWidth = Math.max(MIN_SIDEBAR_WIDTH, Math.floor(screenWidth * SIDEBAR_WIDTH_RATIO));
+
+        this.sidebar.top = 0;
+        this.sidebar.left = 0;
+        this.sidebar.width = sidebarWidth;
+        this.sidebar.height = screenHeight;
+
+        return {
+            x: sidebarWidth,
+            y: 0,
+            width: Math.max(1, screenWidth - sidebarWidth),
+            height: screenHeight,
+        };
+    }
+
+    private toNumber(value: number | string | undefined, fallback: number): number {
+        if (typeof value === 'number') {
+            return value;
+        }
+
+        if (typeof value === 'string') {
+            const parsed = Number.parseInt(value, 10);
+            if (Number.isFinite(parsed)) {
+                return parsed;
+            }
+        }
+
+        return fallback;
     }
 }

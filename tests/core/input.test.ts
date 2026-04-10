@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { InputDispatcher } from '../../src/app/input-dispatch.js';
+import { InputDispatcher, ShortcutSequenceTracker } from '../../src/app/input-dispatch.js';
 
 describe('Input Parsing Logic', () => {
     it('parseKeyCombo supports common keys and modifiers', () => {
@@ -20,6 +20,18 @@ describe('Input Parsing Logic', () => {
         expect(InputDispatcher.matchesShortcutBindings(key, ['ctrl+x', 'g'])).toBe(true);
         const plain = { sequence: 'g', name: 'g' } as any;
         expect(InputDispatcher.matchesShortcutBindings(plain, ['ctrl+x', 'g'])).toBe(true);
+    });
+
+    it('parseShortcutSequence expands chord-style bindings', () => {
+        const parsed = InputDispatcher.parseShortcutSequence('gg d G');
+        expect(parsed.map(combo => combo.key)).toEqual(['g', 'g', 'd', 'g']);
+        expect(parsed[3].modifiers.shift).toBe(true);
+    });
+
+    it('matchesShortcutSequence and prefixes support multi-step bindings', () => {
+        const sequence = InputDispatcher.parseShortcutSequence('ctrl+k ctrl+right');
+        expect(InputDispatcher.matchesShortcutSequence(sequence, ['ctrl+k ctrl+right'])).toBe(true);
+        expect(InputDispatcher.shortcutBindingsHavePrefix(sequence.slice(0, 1), ['ctrl+k ctrl+right'])).toBe(true);
     });
 
     it('isPlainTextInput allows shift only', () => {
@@ -57,5 +69,15 @@ describe('Input Parsing Logic', () => {
         expect(quitCount).toBe(1);
         expect(nextCount).toBe(1);
         expect(previousCount).toBe(1);
+    });
+
+    it('tracks pending shortcut sequences until they match or reset', () => {
+        const tracker = new ShortcutSequenceTracker({ top: ['g g'], bottom: ['shift+g'] });
+
+        expect(tracker.handleKey({ sequence: 'g', name: 'g' } as any)).toEqual({ matchedAction: null, pending: true });
+        expect(tracker.handleKey({ sequence: 'g', name: 'g' } as any)).toEqual({ matchedAction: 'top', pending: false });
+
+        expect(tracker.handleKey({ sequence: 'x', name: 'x' } as any)).toEqual({ matchedAction: null, pending: false });
+        expect(tracker.handleKey({ sequence: 'G', name: 'g', shift: true } as any)).toEqual({ matchedAction: 'bottom', pending: false });
     });
 });

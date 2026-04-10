@@ -1,15 +1,17 @@
 import * as fs from 'fs-extra';
 import * as path from 'path';
+import { LayoutNode } from './layout.js';
+import { DEFAULT_NEXT_PANE_ID, PRIMARY_PANE_ID } from './pane.js';
 
 export type PaneId = number;
 
 export interface PersistedState {
     next_pane_id: PaneId;
     focused: PaneId;
-    layout: any | null; // Will refine once layout is migrated
+    layout: LayoutNode | null;
     pane_commands: Record<PaneId, string>;
     sidebar_active_view: string;
-    sidebar_plugin_state: Record<string, any>;
+    sidebar_plugin_state: Record<string, unknown>;
 }
 
 export const STATE_FILE_NAME = '.vimai-state.json';
@@ -17,8 +19,8 @@ export const STATE_FILE_NAME = '.vimai-state.json';
 export class StateManager {
     static defaultState(): PersistedState {
         return {
-            next_pane_id: 5,
-            focused: 2,
+            next_pane_id: DEFAULT_NEXT_PANE_ID,
+            focused: PRIMARY_PANE_ID,
             layout: null,
             pane_commands: {},
             sidebar_active_view: '',

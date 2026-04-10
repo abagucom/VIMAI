@@ -11,7 +11,30 @@ export interface ParsedKeyCombo {
     modifiers: InputModifiers;
 }
 
-const SPECIAL_SHIFT_CHARACTERS = new Set(['?', '{', '}', '+', '|']);
+export interface ShortcutSequenceResult {
+    matchedAction: string | null;
+    pending: boolean;
+}
+
+const SPECIAL_SHIFT_CHARACTERS = new Set(['?', '{', '}', '+', '|', ':', '%']);
+const NAMED_SEQUENCE_KEYS = new Set([
+    'backspace',
+    'delete',
+    'down',
+    'end',
+    'enter',
+    'esc',
+    'escape',
+    'home',
+    'insert',
+    'left',
+    'pagedown',
+    'pageup',
+    'right',
+    'space',
+    'tab',
+    'up',
+]);
 const SHIFT_NORMALIZATION_MAP: Record<string, string> = {
     '?': '/',
     '{': '[',
@@ -27,7 +50,8 @@ export class InputDispatcher {
         const parsed: ParsedKeyCombo = { key: '', modifiers: emptyModifiers() };
 
         for (const segment of combo.split('+')) {
-            const part = segment.trim().toLowerCase();
+            const rawPart = segment.trim();
+            const part = rawPart.toLowerCase();
             switch (part) {
                 case 'ctrl':
                     parsed.modifiers.ctrl = true;
@@ -43,7 +67,19 @@ export class InputDispatcher {
                     parsed.key = 'escape';
                     break;
                 default:
-                    parsed.key = part.length === 1 ? part : part;
+                    if (rawPart.length === 1 && /^[A-Z]$/.test(rawPart)) {
+                        parsed.modifiers.shift = true;
+                        parsed.key = rawPart.toLowerCase();
+                        break;
+                    }
+
+                    if (rawPart.length === 1 && SPECIAL_SHIFT_CHARACTERS.has(rawPart)) {
+                        parsed.modifiers.shift = true;
+                        parsed.key = rawPart;
+                        break;
+                    }
+
+                    parsed.key = part;
                     break;
             }
         }
@@ -55,23 +91,48 @@ export class InputDispatcher {
         return !modifiers.ctrl && !modifiers.alt;
     }
 
+    static keyEventToCombo(key: blessed.Widgets.Events.IKeyEventArg): ParsedKeyCombo {
+        return {
+            key: this.normalizeActualKey(key),
+            modifiers: this.extractModifiers(key),
+        };
+    }
+
+    static parseShortcutSequence(binding: string): ParsedKeyCombo[] {
+        return this.tokenizeShortcutSequence(binding).map(token => this.parseKeyCombo(token));
+    }
+
     static matchesShortcutBindings(key: blessed.Widgets.Events.IKeyEventArg, bindings: string[]): boolean {
         return bindings.some(binding => this.matchesKeyCombo(key, binding));
     }
 
+    static matchesShortcutSequence(sequence: ParsedKeyCombo[], bindings: string[]): boolean {
+        return bindings.some(binding => {
+            const target = this.parseShortcutSequence(binding);
+            return sequence.length === target.length && sequence.every((combo, index) => this.matchesParsedCombo(combo, target[index]));
+        });
+    }
+
+    static shortcutBindingsHavePrefix(sequence: ParsedKeyCombo[], bindings: string[]): boolean {
+        return bindings.some(binding => {
+            const target = this.parseShortcutSequence(binding);
+            return sequence.length < target.length && sequence.every((combo, index) => this.matchesParsedCombo(combo, target[index]));
+        });
+    }
+
     static matchesKeyCombo(key: blessed.Widgets.Events.IKeyEventArg, combo: string): boolean {
         const target = this.parseKeyCombo(combo);
-        const actualModifiers = this.extractModifiers(key);
-        let actualKey = this.normalizeActualKey(key);
+        const actual = this.keyEventToCombo(key);
+        let actualKey = actual.key;
         let targetKey = target.key;
 
-        if (actualKey === '/' && actualModifiers.shift && targetKey === '?') {
+        if (actualKey === '/' && actual.modifiers.shift && targetKey === '?') {
             actualKey = '?';
         }
-        if (actualKey === '{' && actualModifiers.shift && targetKey === '[') {
+        if (actualKey === '{' && actual.modifiers.shift && targetKey === '[') {
             actualKey = '[';
         }
-        if (actualKey === '}' && actualModifiers.shift && targetKey === ']') {
+        if (actualKey === '}' && actual.modifiers.shift && targetKey === ']') {
             actualKey = ']';
         }
 
@@ -80,9 +141,9 @@ export class InputDispatcher {
         }
 
         return actualKey === targetKey
-            && actualModifiers.ctrl === target.modifiers.ctrl
-            && actualModifiers.alt === target.modifiers.alt
-            && actualModifiers.shift === target.modifiers.shift;
+            && actual.modifiers.ctrl === target.modifiers.ctrl
+            && actual.modifiers.alt === target.modifiers.alt
+            && actual.modifiers.shift === target.modifiers.shift;
     }
 
     static setupGlobalKeys(
@@ -90,19 +151,36 @@ export class InputDispatcher {
         bindings: { quit: string[]; focusNext: string[]; focusPrevious: string[] },
         actions: { onQuit: () => void; onFocusNext: () => void; onFocusPrevious: () => void }
     ) {
+        const tracker = new ShortcutSequenceTracker({
+            quit: bindings.quit,
+            focusNext: bindings.focusNext,
+            focusPrevious: bindings.focusPrevious,
+        });
+
         screen.on('keypress', (_ch, key) => {
-            if (key.full === 'C-c' || this.matchesShortcutBindings(key, bindings.quit)) {
+            if (key.full === 'C-c') {
+                tracker.reset();
                 actions.onQuit();
                 return;
             }
 
-            if (this.matchesShortcutBindings(key, bindings.focusNext)) {
-                actions.onFocusNext();
+            const result = tracker.handleKey(key);
+            if (result.pending) {
                 return;
             }
 
-            if (this.matchesShortcutBindings(key, bindings.focusPrevious)) {
-                actions.onFocusPrevious();
+            switch (result.matchedAction) {
+                case 'quit':
+                    actions.onQuit();
+                    return;
+                case 'focusNext':
+                    actions.onFocusNext();
+                    return;
+                case 'focusPrevious':
+                    actions.onFocusPrevious();
+                    return;
+                default:
+                    return;
             }
         });
     }
@@ -143,5 +221,91 @@ export class InputDispatcher {
 
         const name = typeof key.name === 'string' ? key.name.toLowerCase() : '';
         return SHIFT_NORMALIZATION_MAP[name] || name;
+    }
+
+    private static matchesParsedCombo(actual: ParsedKeyCombo, target: ParsedKeyCombo): boolean {
+        return actual.key === target.key
+            && actual.modifiers.ctrl === target.modifiers.ctrl
+            && actual.modifiers.alt === target.modifiers.alt
+            && actual.modifiers.shift === target.modifiers.shift;
+    }
+
+    private static tokenizeShortcutSequence(binding: string): string[] {
+        return binding
+            .trim()
+            .split(/\s+/)
+            .filter(Boolean)
+            .flatMap(token => this.expandSequenceToken(token));
+    }
+
+    private static expandSequenceToken(token: string): string[] {
+        const normalized = token.toLowerCase();
+        if (token.includes('+') || token.length === 1 || NAMED_SEQUENCE_KEYS.has(normalized) || /^f\d+$/i.test(token)) {
+            return [token];
+        }
+
+        return token.split('');
+    }
+}
+
+export class ShortcutSequenceTracker {
+    private pending: ParsedKeyCombo[] = [];
+    private bindings: Record<string, string[]>;
+    private actionOrder: string[];
+
+    constructor(bindings: Record<string, string[]>) {
+        this.bindings = bindings;
+        this.actionOrder = Object.keys(bindings);
+    }
+
+    reset(): void {
+        this.pending = [];
+    }
+
+    handleKey(key: blessed.Widgets.Events.IKeyEventArg): ShortcutSequenceResult {
+        const combo = InputDispatcher.keyEventToCombo(key);
+
+        if (this.pending.length > 0) {
+            const candidate = [...this.pending, combo];
+            const matchedAction = this.findExactMatch(candidate);
+            if (matchedAction) {
+                this.pending = [];
+                return { matchedAction, pending: false };
+            }
+
+            if (this.hasPrefix(candidate)) {
+                this.pending = candidate;
+                return { matchedAction: null, pending: true };
+            }
+
+            this.pending = [];
+        }
+
+        const sequence = [combo];
+        const matchedAction = this.findExactMatch(sequence);
+        if (matchedAction) {
+            return { matchedAction, pending: false };
+        }
+
+        if (this.hasPrefix(sequence)) {
+            this.pending = sequence;
+            return { matchedAction: null, pending: true };
+        }
+
+        return { matchedAction: null, pending: false };
+    }
+
+    private findExactMatch(sequence: ParsedKeyCombo[]): string | null {
+        for (const action of this.actionOrder) {
+            if (InputDispatcher.matchesShortcutSequence(sequence, this.bindings[action])) {
+                return action;
+            }
+        }
+
+        return null;
+    }
+
+    private hasPrefix(sequence: ParsedKeyCombo[]): boolean {
+        return this.actionOrder.some(action => InputDispatcher.shortcutBindingsHavePrefix(sequence, this.bindings[action]));
     }
 }

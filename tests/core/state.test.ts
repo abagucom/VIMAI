@@ -18,7 +18,7 @@ describe('StateManager', () => {
     it('default state has seed values', () => {
         const state = StateManager.defaultState();
         expect(state.focused).toBe(2);
-        expect(state.next_pane_id).toBe(5);
+        expect(state.next_pane_id).toBe(4);
     });
 
     it('saves and reloads persisted state from disk', async () => {
