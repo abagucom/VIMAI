@@ -230,6 +230,42 @@ describe('EventManager', () => {
         expect(refreshSidebar).toHaveBeenCalled();
     });
 
+    it('delegates keypresses to the active sidebar plugin when a sidebar child keeps focus after rerender', async () => {
+        const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
+        const executeCommands = vi.fn().mockResolvedValue(undefined);
+        const refreshSidebar = vi.fn();
+        const handleActiveKey = vi.fn().mockResolvedValue([
+            { type: SidebarCommandType.SetStatus, payload: 'typed' },
+        ]);
+        const sidebarHost = {
+            getActiveView: vi.fn().mockReturnValue({ id: 'aicoder' }),
+            handleActiveKey,
+        } as any;
+
+        EventManager.setup(
+            screen,
+            sidebarNav,
+            sidebar,
+            sidebarHost,
+            createConfig(),
+            () => ({ write: vi.fn() }),
+            () => true,
+            executeCommands,
+            refreshSidebar,
+            createActions(),
+        );
+
+        screen.focused = { parent: sidebar } as any;
+        emitScreen('keypress', 'n', { sequence: 'n', name: 'n' });
+        await flushAsyncWork();
+
+        expect(handleActiveKey).toHaveBeenCalledWith('n', expect.objectContaining({ name: 'n' }), expect.any(Object));
+        expect(executeCommands).toHaveBeenCalledWith([
+            { type: SidebarCommandType.SetStatus, payload: 'typed' },
+        ]);
+        expect(refreshSidebar).toHaveBeenCalled();
+    });
+
     it('executes explorer preview actions through the sidebar host workflow', async () => {
         const { screen, sidebarNav, sidebar, emitSidebar } = createTargets();
         const executeCommands = vi.fn().mockResolvedValue(undefined);

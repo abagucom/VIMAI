@@ -153,6 +153,34 @@ export class EventManager {
             }
         };
 
+        const isFocusedWithin = (target: blessed.Widgets.BlessedElement): boolean => {
+            let current: blessed.Widgets.BlessedElement | null = screen.focused as blessed.Widgets.BlessedElement | null;
+
+            while (current) {
+                if (current === target) {
+                    return true;
+                }
+
+                current = (current.parent as blessed.Widgets.BlessedElement | undefined) ?? null;
+            }
+
+            return false;
+        };
+
+        const handleFocusedSidebarKey = async (ch: string, key: blessed.Widgets.Events.IKeyEventArg): Promise<void> => {
+            if (await handleGlobalKey(key)) {
+                return;
+            }
+
+            if (!sidebarHost.getActiveView()) {
+                return;
+            }
+
+            const commands = await sidebarHost.handleActiveKey(ch, key, config);
+            await executeCommands(commands);
+            refreshSidebar();
+        };
+
         const handleGlobalKey = async (key: blessed.Widgets.Events.IKeyEventArg): Promise<boolean> => {
             if (key.full === 'C-c') {
                 shortcutTracker.reset();
@@ -254,6 +282,20 @@ export class EventManager {
                     return;
                 }
 
+                if (isFocusedWithin(sidebarNav)) {
+                    if (await handleGlobalKey(key)) {
+                        return;
+                    }
+
+                    await handleSidebarNavKey(key);
+                    return;
+                }
+
+                if (isFocusedWithin(sidebar)) {
+                    await handleFocusedSidebarKey(ch ?? '', key);
+                    return;
+                }
+
                 if (await handleGlobalKey(key)) {
                     return;
                 }
@@ -284,17 +326,7 @@ export class EventManager {
         sidebar.removeAllListeners('keypress');
         sidebar.on('keypress', (ch, key) => {
             void (async () => {
-                if (await handleGlobalKey(key)) {
-                    return;
-                }
-
-                if (!sidebarHost.getActiveView()) {
-                    return;
-                }
-
-                const commands = await sidebarHost.handleActiveKey(ch ?? '', key, config);
-                await executeCommands(commands);
-                refreshSidebar();
+                await handleFocusedSidebarKey(ch ?? '', key);
             })();
         });
 
