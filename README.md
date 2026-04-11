@@ -67,7 +67,23 @@ npm start
 
 ## Container run with Podman
 
-Build the image from the repo root:
+Use the helper script from the repo root:
+
+```bash
+./scripts/podman.sh build
+./scripts/podman.sh run
+```
+
+For live development against your local checkout:
+
+```bash
+./scripts/podman.sh dev-setup
+./scripts/podman.sh dev
+```
+
+The helper uses fixed container names with `--replace`, so rerunning it replaces the previous container instead of accumulating stale ones.
+
+If you want the raw Podman commands, build the image from the repo root:
 
 ```bash
 podman build -t vimai .
@@ -78,31 +94,31 @@ The checked-in `env.dev` sets `VIMAI_AICODER_ENDPOINT=http://127.0.0.1:11434/api
 Run the app with an interactive terminal:
 
 ```bash
-podman run --rm -it --network=host vimai
+podman run --rm -it --replace --name vimai-app --network=host vimai
 ```
 
 If you want to force the startup command explicitly instead of using the image default:
 
 ```bash
-podman run --rm -it --network=host vimai npm start
+podman run --rm -it --replace --name vimai-app --network=host vimai npm start
 ```
 
 ### Bind-mounted dev run
 
-Use a bind mount for the repo and a named volume for container-managed dependencies. Populate the volume once:
+Use a bind mount for the repo and a named volume for container-managed dependencies. Populate the volume from the existing lockfile once:
 
 ```bash
-podman run --rm -it --network=host \
+podman run --rm -it --replace --name vimai-dev-setup --network=host \
 	--mount type=bind,src="$(pwd)",target=/workspace,Z \
 	--mount type=volume,src=vimai-node_modules,target=/workspace/node_modules \
 	--mount type=volume,src=vimai-runtime,target=/workspace/.vimai \
-	vimai npm install
+	vimai npm ci
 ```
 
 Then start the watch mode against the mounted source tree:
 
 ```bash
-podman run --rm -it --network=host \
+podman run --rm -it --replace --name vimai-dev --network=host \
 	--mount type=bind,src="$(pwd)",target=/workspace,Z \
 	--mount type=volume,src=vimai-node_modules,target=/workspace/node_modules \
 	--mount type=volume,src=vimai-runtime,target=/workspace/.vimai \
