@@ -266,6 +266,41 @@ describe('EventManager', () => {
         expect(refreshSidebar).toHaveBeenCalled();
     });
 
+    it('lets Blessed handle plain arrow movement in NAV so selection does not double-step', async () => {
+        const { screen, sidebarNav, sidebar, emitSidebarNav } = createTargets();
+        const executeCommands = vi.fn().mockResolvedValue(undefined);
+        const refreshSidebar = vi.fn();
+        const sidebarHost = {
+            getActiveView: vi.fn().mockReturnValue({ id: 'explorer' }),
+            getAllPluginIds: vi.fn().mockReturnValue(['explorer', 'git', 'search']),
+            handleActiveKey: vi.fn(),
+        } as any;
+
+        EventManager.setup(
+            screen,
+            sidebarNav,
+            sidebar,
+            sidebarHost,
+            createConfig(),
+            () => null,
+            () => true,
+            executeCommands,
+            refreshSidebar,
+            createActions(),
+        );
+
+        screen.focused = sidebarNav;
+        sidebarNav.select.mockClear();
+        screen.render.mockClear();
+
+        emitSidebarNav('keypress', '', { sequence: '\u001b[B', name: 'down' });
+        await flushAsyncWork();
+
+        expect(sidebarNav.select).not.toHaveBeenCalled();
+        expect(executeCommands).not.toHaveBeenCalled();
+        expect(refreshSidebar).not.toHaveBeenCalled();
+    });
+
     it('runs global focus shortcuts while NAV is focused', async () => {
         const { screen, sidebarNav, sidebar, emitSidebarNav } = createTargets();
         const actions = createActions();

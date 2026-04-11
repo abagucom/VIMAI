@@ -112,6 +112,11 @@ export class EventManager {
             refreshSidebar();
         };
 
+        const usesBuiltInSidebarNavArrowMovement = (
+            key: blessed.Widgets.Events.IKeyEventArg,
+            direction: 'up' | 'down',
+        ): boolean => key.name === direction && !key.ctrl && !key.meta && !key.shift;
+
         const handleSidebarNavKey = async (key: blessed.Widgets.Events.IKeyEventArg): Promise<boolean> => {
             const result = sidebarNavTracker.handleKey(key);
             if (result.pending) {
@@ -120,9 +125,15 @@ export class EventManager {
 
             switch (result.matchedAction) {
                 case 'navUp':
+                    if (usesBuiltInSidebarNavArrowMovement(key, 'up')) {
+                        return true;
+                    }
                     moveSidebarNavSelection(-1);
                     return true;
                 case 'navDown':
+                    if (usesBuiltInSidebarNavArrowMovement(key, 'down')) {
+                        return true;
+                    }
                     moveSidebarNavSelection(1);
                     return true;
                 case 'navPageUp': {
