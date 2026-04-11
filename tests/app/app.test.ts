@@ -103,7 +103,7 @@ vi.mock('../../src/core/pty.manager.js', () => ({
 }));
 
 import { VimaiApp } from '../../src/app/app.js';
-import { PRIMARY_PANE_ID } from '../../src/core/pane.js';
+import { BUFFER_LOG_PANE_ID, OUTPUT_PANE_ID, PRIMARY_PANE_ID } from '../../src/core/pane.js';
 
 async function flushAsyncWork(): Promise<void> {
     await new Promise(resolve => setImmediate(resolve));
@@ -315,5 +315,54 @@ describe('VimaiApp NAV selection', () => {
         expect((app as any).refreshManagedPanes).toHaveBeenCalledTimes(1);
         expect((app as any).refreshSidebar).not.toHaveBeenCalled();
         expect((app as any).applySidebarCommands).not.toHaveBeenCalled();
+    });
+
+    it('focuses the logs pane when output pane enter returns a focus command', async () => {
+        const app = new VimaiApp('/workspace');
+        const handlePaneKey = vi.fn().mockReturnValue([{ type: 'FocusTarget', payload: BUFFER_LOG_PANE_ID }]);
+
+        (app as any).config = { shortcuts: {} };
+        (app as any).outputPlugin = { handlePaneKey };
+        (app as any).applySidebarCommands = vi.fn().mockResolvedValue(undefined);
+        (app as any).refreshSidebar = vi.fn();
+
+        await (app as any).handleOutputPaneKey('', { name: 'enter', sequence: '\r' }, 8);
+
+        expect((app as any).applySidebarCommands).toHaveBeenCalledWith([{ type: 'FocusTarget', payload: BUFFER_LOG_PANE_ID }]);
+        expect((app as any).refreshSidebar).toHaveBeenCalledTimes(1);
+    });
+
+    it('moves focus back to output and scrolls within logs pane using navigation shortcuts', async () => {
+        const app = new VimaiApp('/workspace');
+        const box = {
+            scroll: vi.fn(),
+            setScroll: vi.fn(),
+            getScroll: vi.fn().mockReturnValue(3),
+        } as any;
+        const focusTarget = vi.fn();
+        const render = vi.fn();
+        const setScroll = vi.fn();
+
+        (app as any).config = {
+            shortcuts: {
+                nav_left: ['h', 'left'],
+                nav_up: ['k', 'up'],
+                nav_down: ['j', 'down'],
+                nav_page_up: ['ctrl+b', 'pageup'],
+                nav_page_down: ['ctrl+f', 'pagedown'],
+                log_top: ['g g'],
+                log_bottom: ['G'],
+            },
+        };
+        (app as any).outputPlugin = { setScroll, scroll: vi.fn().mockReturnValue(0) };
+        (app as any).focusTarget = focusTarget;
+        (app as any).screen = { render };
+
+        await (app as any).handleLogPaneKey('', { name: 'up', sequence: '\u001b[A' }, box, 8);
+        expect(box.scroll).toHaveBeenCalledWith(-1);
+        expect(setScroll).toHaveBeenCalledWith(3);
+
+        await (app as any).handleLogPaneKey('', { name: 'left', sequence: '\u001b[D' }, box, 8);
+        expect(focusTarget).toHaveBeenCalledWith(OUTPUT_PANE_ID);
     });
 });

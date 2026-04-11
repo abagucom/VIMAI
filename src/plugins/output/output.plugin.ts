@@ -4,6 +4,7 @@ import { Config } from '../../core/config.js';
 import { Rect } from '../../core/layout.js';
 import { SidebarCommand, SidebarCommandType, SidebarPlugin, getSidebarWorkerStats } from '../../core/plugins.js';
 import { InputDispatcher } from '../../app/input-dispatch.js';
+import { BUFFER_LOG_PANE_ID } from '../../core/pane.js';
 
 const OUTPUT_PLUGIN_ID = 'output';
 const OUTPUT_LOG_LIMIT = 20;
@@ -99,8 +100,14 @@ export class OutputPlugin implements SidebarPlugin {
             return [];
         }
 
-        if (InputDispatcher.matchesShortcutBindings(key, config.shortcuts.output_open) && this.getSelectedId()) {
-            return [{ type: SidebarCommandType.ActivateView, payload: this.getSelectedId() }];
+        if (
+            this.getSelectedId()
+            && (
+                InputDispatcher.matchesShortcutBindings(key, config.shortcuts.output_open)
+                || InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_right)
+            )
+        ) {
+            return [{ type: SidebarCommandType.FocusTarget, payload: BUFFER_LOG_PANE_ID }];
         }
 
         return null;
@@ -223,9 +230,11 @@ export class OutputPlugin implements SidebarPlugin {
     private moveSelection(delta: number): void {
         if (this.viewIds.length === 0) {
             this.selected = 0;
+            this.setScroll(0);
             return;
         }
 
         this.selected = Math.max(0, Math.min(this.viewIds.length - 1, this.selected + delta));
+        this.setScroll(0);
     }
 }

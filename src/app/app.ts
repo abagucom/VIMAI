@@ -28,6 +28,7 @@ import { HistoryMemoryPlugin } from '../plugins/history_memory/history_memory.pl
 import { OutputPlugin } from '../plugins/output/output.plugin.js';
 import { AppRenderer } from './rendering.js';
 import { EventManager } from './event.manager.js';
+import { InputDispatcher } from './input-dispatch.js';
 import { NeovimService } from '../core/neovim.service.js';
 import { theme } from '../ui/theme.js';
 
@@ -54,6 +55,9 @@ type SidebarListElement = blessed.Widgets.ListElement & { vimaiSyncingSelection?
 type PaneBoxElement = blessed.Widgets.BoxElement & {
     write?(data: string): void;
     log?(data: string): void;
+    scroll?(offset: number, always?: boolean): void;
+    setScroll?(offset: number): void;
+    getScroll?(): number;
 };
 
 const SHELL_FALLBACK_PATTERNS = [
@@ -483,9 +487,17 @@ export class VimaiApp {
                         this.sidebarHost.setWorkspaceRoots([command.payload]);
                     }
                     break;
+                case SidebarCommandType.FocusTarget:
+                    if (
+                        typeof command.payload === 'number'
+                        || command.payload === SIDEBAR_NAV_FOCUS_TARGET
+                        || command.payload === SIDEBAR_FOCUS_TARGET
+                    ) {
+                        this.focusTarget(command.payload as FocusTarget);
+                    }
+                    break;
                 case SidebarCommandType.ClearStatus:
                 case SidebarCommandType.ClearError:
-                case SidebarCommandType.FocusTarget:
                     break;
             }
         }
@@ -596,6 +608,12 @@ export class VimaiApp {
         if (pane.id === OUTPUT_PANE_ID) {
             box.on('keypress', (ch, key) => {
                 void this.handleOutputPaneKey(ch ?? '', key, this.toNumber(box.height, 1));
+            });
+        }
+
+        if (pane.id === BUFFER_LOG_PANE_ID) {
+            box.on('keypress', (ch, key) => {
+                void this.handleLogPaneKey(ch ?? '', key, box, this.toNumber(box.height, 1));
             });
         }
 
@@ -1033,6 +1051,9 @@ export class VimaiApp {
         pane.setBuffer(lines);
         const box = this.ensurePaneBox(pane);
         box.setContent(lines.join('\n'));
+        if (paneId === BUFFER_LOG_PANE_ID) {
+            box.setScroll?.(this.outputPlugin?.scroll() ?? 0);
+        }
     }
 
     private async handleOutputPaneKey(ch: string, key: blessed.Widgets.Events.IKeyEventArg, paneHeight: number): Promise<void> {
@@ -1052,6 +1073,41 @@ export class VimaiApp {
         }
 
         this.refreshManagedPanes();
+        this.screen.render();
+    }
+
+    private async handleLogPaneKey(
+        _ch: string,
+        key: blessed.Widgets.Events.IKeyEventArg,
+        box: PaneBoxElement,
+        paneHeight: number,
+    ): Promise<void> {
+        if (!this.config || !this.outputPlugin) {
+            return;
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, this.config.shortcuts.nav_left)) {
+            this.focusTarget(OUTPUT_PANE_ID);
+            return;
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, this.config.shortcuts.nav_up)) {
+            box.scroll?.(-1);
+        } else if (InputDispatcher.matchesShortcutBindings(key, this.config.shortcuts.nav_down)) {
+            box.scroll?.(1);
+        } else if (InputDispatcher.matchesShortcutBindings(key, this.config.shortcuts.nav_page_up)) {
+            box.scroll?.(-Math.max(1, paneHeight - 1));
+        } else if (InputDispatcher.matchesShortcutBindings(key, this.config.shortcuts.nav_page_down)) {
+            box.scroll?.(Math.max(1, paneHeight - 1));
+        } else if (InputDispatcher.matchesShortcutBindings(key, this.config.shortcuts.log_top)) {
+            box.setScroll?.(0);
+        } else if (InputDispatcher.matchesShortcutBindings(key, this.config.shortcuts.log_bottom)) {
+            box.setScroll?.(Number.MAX_SAFE_INTEGER);
+        } else {
+            return;
+        }
+
+        this.outputPlugin.setScroll(box.getScroll?.() ?? this.outputPlugin.scroll());
         this.screen.render();
     }
 
