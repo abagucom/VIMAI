@@ -38,10 +38,16 @@ Install workspace dependencies:
 npm install
 ```
 
-Run the app from TypeScript sources:
+Run the app from TypeScript sources with automatic restart on source, runtime, plugin, or config changes:
 
 ```bash
 npm run dev
+```
+
+Run the TypeScript entrypoint once without the watcher:
+
+```bash
+npm run dev:run
 ```
 
 Build the compiled output:

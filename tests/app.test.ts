@@ -6,11 +6,17 @@ import { ConfigManager, ConfigSchema } from '../src/core/config.js';
 import { OUTPUT_PANE_ID, PRIMARY_PANE_ID, SECONDARY_PANE_ID } from '../src/core/pane.js';
 
 const TS_CONFIG_PATH = path.resolve(process.cwd(), 'tsconfig.json');
+const PACKAGE_JSON_PATH = path.resolve(process.cwd(), 'package.json');
 
 type TsNodeConfigFile = {
     'ts-node'?: {
         experimentalResolver?: boolean;
     };
+};
+
+type PackageJsonFile = {
+    scripts?: Record<string, string>;
+    devDependencies?: Record<string, string>;
 };
 
 describe('Application Logic', () => {
@@ -109,6 +115,15 @@ describe('Application Logic', () => {
         const config = JSON.parse(readFileSync(TS_CONFIG_PATH, 'utf8')) as TsNodeConfigFile;
 
         expect(config['ts-node']?.experimentalResolver).toBe(true);
+    });
+
+    it('runs dev through nodemon while keeping the direct ts-node entrypoint available', () => {
+        const packageJson = JSON.parse(readFileSync(PACKAGE_JSON_PATH, 'utf8')) as PackageJsonFile;
+
+        expect(packageJson.scripts?.dev).toContain('nodemon');
+        expect(packageJson.scripts?.dev).toContain('npm run dev:run');
+        expect(packageJson.scripts?.['dev:run']).toBe('ts-node src/index.ts');
+        expect(packageJson.devDependencies?.nodemon).toBeTypeOf('string');
     });
 
     it('centeredRect keeps requested size when possible', () => {
