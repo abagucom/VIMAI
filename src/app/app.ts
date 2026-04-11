@@ -49,6 +49,7 @@ const SIDEBAR_FOCUS_TARGET = 'sidebar';
 
 type PtySession = ReturnType<PtyManager['spawn']>;
 type FocusTarget = PaneId | typeof SIDEBAR_NAV_FOCUS_TARGET | typeof SIDEBAR_FOCUS_TARGET;
+type SidebarListElement = blessed.Widgets.ListElement & { vimaiSyncingSelection?: boolean };
 
 export class VimaiApp {
     private screen: blessed.Widgets.Screen;
@@ -277,7 +278,19 @@ export class VimaiApp {
 
         const plugin = this.sidebarHost.getActiveView();
         if (plugin) {
-            this.sidebar.setItems(this.sidebarHost.renderActiveLines(Math.max(1, this.toNumber(this.sidebar.width, MIN_SIDEBAR_WIDTH) - 2)));
+            const sidebar = this.sidebar as SidebarListElement;
+            sidebar.vimaiSyncingSelection = true;
+
+            try {
+                this.sidebar.setItems(this.sidebarHost.renderActiveLines(Math.max(1, this.toNumber(this.sidebar.width, MIN_SIDEBAR_WIDTH) - 2)));
+
+                const selectedIndex = plugin.selectedIndex?.();
+                if (typeof selectedIndex === 'number') {
+                    this.sidebar.select(selectedIndex);
+                }
+            } finally {
+                sidebar.vimaiSyncingSelection = false;
+            }
         }
 
         this.refreshFocusStyles();

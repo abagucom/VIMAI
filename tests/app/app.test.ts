@@ -22,6 +22,8 @@ const sidebarNav = {
     }),
     setItems: vi.fn(),
     select: vi.fn(),
+    setLabel: vi.fn(),
+    style: {},
 } as any;
 
 const sidebar = {
@@ -32,6 +34,7 @@ const sidebar = {
         screen.focused = sidebar;
     }),
     setItems: vi.fn(),
+    select: vi.fn(),
     setLabel: vi.fn(),
     style: {},
 } as any;
@@ -107,5 +110,26 @@ describe('VimaiApp NAV selection', () => {
 
         expect((app as any).buildPaneLabel({ id: PRIMARY_PANE_ID, lastCommand: 'nvim -p' }, false)).toBe('   EDITOR ');
         expect((app as any).buildPaneLabel({ id: PRIMARY_PANE_ID, lastCommand: 'nvim -p' }, true)).toBe(' * EDITOR ');
+    });
+
+    it('syncs explorer selection into the sidebar list without leaving the sync flag set', () => {
+        const app = new VimaiApp('/workspace');
+
+        (app as any).refreshManagedPanes = vi.fn();
+        (app as any).sidebarHost = {
+            getAllPluginIds: vi.fn().mockReturnValue(['explorer']),
+            getActiveViewId: vi.fn().mockReturnValue('explorer'),
+            getActiveView: vi.fn().mockReturnValue({ id: 'explorer', label: 'explorer', selectedIndex: () => 1 }),
+            renderActiveLines: vi.fn().mockReturnValue(['  file1.ts', '> subdir']),
+        };
+
+        sidebar.setItems.mockClear();
+        sidebar.select.mockClear();
+
+        (app as any).refreshSidebar();
+
+        expect(sidebar.setItems).toHaveBeenCalledWith(['  file1.ts', '> subdir']);
+        expect(sidebar.select).toHaveBeenCalledWith(1);
+        expect(sidebar.vimaiSyncingSelection).toBe(false);
     });
 });

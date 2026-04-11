@@ -48,6 +48,10 @@ export class ExplorerPlugin implements SidebarPlugin {
         return lines;
     }
 
+    selectedIndex(): number {
+        return this.selected;
+    }
+
     async handleKey(ch: string, key: any, config: Config): Promise<SidebarCommand[]> {
         if (this.createMode) {
             if (key.name === 'escape') {

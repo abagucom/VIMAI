@@ -38,6 +38,7 @@ function createTargets() {
         focus: vi.fn(() => {
             screen.focused = sidebar;
         }),
+        vimaiSyncingSelection: false,
     };
 
     return {
@@ -223,6 +224,38 @@ describe('EventManager', () => {
             },
         ]);
         expect(refreshSidebar).toHaveBeenCalled();
+    });
+
+    it('ignores programmatic sidebar selection sync while refreshing explorer content', async () => {
+        const { screen, sidebarNav, sidebar, emitSidebar } = createTargets();
+        const executeCommands = vi.fn().mockResolvedValue(undefined);
+        const refreshSidebar = vi.fn();
+        const handleSelect = vi.fn().mockResolvedValue([]);
+        const sidebarHost = {
+            getActiveView: vi.fn().mockReturnValue({ id: 'explorer', handleSelect }),
+            handleActiveKey: vi.fn(),
+        } as any;
+
+        EventManager.setup(
+            screen,
+            sidebarNav,
+            sidebar,
+            sidebarHost,
+            createConfig(),
+            () => null,
+            () => true,
+            executeCommands,
+            refreshSidebar,
+            createActions(),
+        );
+
+        sidebar.vimaiSyncingSelection = true;
+        emitSidebar('select item', null, 1);
+        await flushAsyncWork();
+
+        expect(handleSelect).not.toHaveBeenCalled();
+        expect(executeCommands).not.toHaveBeenCalled();
+        expect(refreshSidebar).not.toHaveBeenCalled();
     });
 
     it('navigates NAV and activates the selected sidebar view', async () => {

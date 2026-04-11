@@ -127,6 +127,7 @@ export interface SidebarPlugin {
     label: string;
     commandLabel(): string;
     renderLines(innerWidth: number): string[];
+    selectedIndex?(): number | null;
     handleKey(ch: string, key: any, config: Config): SidebarCommand[] | Promise<SidebarCommand[]>;
     handleClick(area: Rect, col: number, row: number): SidebarCommand[];
     restoreState(cwd: string, state: any): void;

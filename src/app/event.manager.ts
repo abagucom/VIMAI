@@ -10,6 +10,10 @@ type SidebarNavElement = blessed.Widgets.ListElement & {
     height?: number | string;
 };
 
+type SidebarElement = blessed.Widgets.ListElement & {
+    vimaiSyncingSelection?: boolean;
+};
+
 interface EventManagerActions {
     onQuit: () => Promise<void>;
     onToggleHelp: () => void;
@@ -270,6 +274,10 @@ export class EventManager {
 
         sidebar.on('select item', (_item, index) => {
             void (async () => {
+                if ((sidebar as SidebarElement).vimaiSyncingSelection) {
+                    return;
+                }
+
                 const plugin = sidebarHost.getActiveView();
                 if (plugin?.id === 'explorer') {
                     const commands = await (plugin as ExplorerPlugin).handleSelect(index);
