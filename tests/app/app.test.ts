@@ -59,6 +59,7 @@ vi.mock('../../src/app/rendering.js', () => ({
 }));
 
 import { VimaiApp } from '../../src/app/app.js';
+import { PRIMARY_PANE_ID } from '../../src/core/pane.js';
 
 async function flushAsyncWork(): Promise<void> {
     await new Promise(resolve => setImmediate(resolve));
@@ -99,5 +100,12 @@ describe('VimaiApp NAV selection', () => {
         expect(applySidebarCommands).toHaveBeenCalledWith([]);
         expect(refreshSidebar).toHaveBeenCalledTimes(1);
         expect(sidebar.focus).not.toHaveBeenCalled();
+    });
+
+    it('labels pane 3 as editor', () => {
+        const app = new VimaiApp('/workspace');
+
+        expect((app as any).buildPaneLabel({ id: PRIMARY_PANE_ID, lastCommand: 'nvim -p' }, false)).toBe('   EDITOR ');
+        expect((app as any).buildPaneLabel({ id: PRIMARY_PANE_ID, lastCommand: 'nvim -p' }, true)).toBe(' * EDITOR ');
     });
 });

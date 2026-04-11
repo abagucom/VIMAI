@@ -268,7 +268,7 @@ export class EventManager {
             })();
         });
 
-        sidebar.on('select', (_item, index) => {
+        sidebar.on('select item', (_item, index) => {
             void (async () => {
                 const plugin = sidebarHost.getActiveView();
                 if (plugin?.id === 'explorer') {

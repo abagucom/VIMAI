@@ -6,6 +6,11 @@ import { ExplorerViewBuilder } from './view-builder.js';
 import { ExplorerEntry } from './explorer.types.js';
 import * as constants from './explorer.constants.js';
 
+const OPEN_FILE_FOCUS = true;
+const OPEN_FILE_ADD_TO_OPEN_EDITORS = true;
+const PREVIEW_FILE_FOCUS = false;
+const PREVIEW_FILE_ADD_TO_OPEN_EDITORS = false;
+
 export class ExplorerPlugin implements SidebarPlugin {
     id = constants.EXPLORER_SIDEBAR_PLUGIN_ID;
     label = 'explorer';
@@ -76,14 +81,12 @@ export class ExplorerPlugin implements SidebarPlugin {
                 this.prefixPending = true;
                 break;
             case 'j':
+                return this.moveSelection(1);
             case 'down':
-                if (this.items.length > 0) {
-                    this.selected = Math.min(this.items.length - 1, this.selected + 1);
-                }
                 break;
             case 'k':
+                return this.moveSelection(-1);
             case 'up':
-                this.selected = Math.max(0, this.selected - 1);
                 break;
             case 'h':
             case 'left':
@@ -133,10 +136,7 @@ export class ExplorerPlugin implements SidebarPlugin {
                 await this.refresh();
             }
         } else {
-            return [{
-                type: SidebarCommandType.OpenFile,
-                payload: { path: item.path, focus: false, add_to_open_editors: true }
-            }];
+            return this.buildOpenFileCommand(item.path, PREVIEW_FILE_FOCUS, OPEN_FILE_ADD_TO_OPEN_EDITORS);
         }
         return [];
     }
@@ -151,16 +151,38 @@ export class ExplorerPlugin implements SidebarPlugin {
             await this.refresh();
             return [{ type: SidebarCommandType.SetWorkspacePath, payload: item.path }];
         } else {
-            return [{
-                type: SidebarCommandType.OpenFile,
-                payload: { path: item.path, focus: true, add_to_open_editors: true }
-            }];
+            return this.buildOpenFileCommand(item.path, OPEN_FILE_FOCUS, OPEN_FILE_ADD_TO_OPEN_EDITORS);
         }
     }
 
     async handleSelect(index: number): Promise<SidebarCommand[]> {
         this.selected = index;
-        return this.handleSelectedItem();
+        return this.previewSelectedItem();
+    }
+
+    private moveSelection(delta: number): SidebarCommand[] {
+        if (this.items.length === 0) {
+            return [];
+        }
+
+        this.selected = Math.max(0, Math.min(this.items.length - 1, this.selected + delta));
+        return this.previewSelectedItem();
+    }
+
+    private previewSelectedItem(): SidebarCommand[] {
+        const item = this.items[this.selected];
+        if (!item || item.isDir) {
+            return [];
+        }
+
+        return this.buildOpenFileCommand(item.path, PREVIEW_FILE_FOCUS, PREVIEW_FILE_ADD_TO_OPEN_EDITORS);
+    }
+
+    private buildOpenFileCommand(filePath: string, focus: boolean, addToOpenEditors: boolean): SidebarCommand[] {
+        return [{
+            type: SidebarCommandType.OpenFile,
+            payload: { path: filePath, focus, add_to_open_editors: addToOpenEditors }
+        }];
     }
 
     handleClick(area: Rect, col: number, row: number): SidebarCommand[] {

@@ -41,6 +41,24 @@ describe('ExplorerPlugin', () => {
         expect((plugin as any).selected).toBe(1);
     });
 
+    it('previews the selected file when navigating with j/k', async () => {
+        const commands = await plugin.handleKey('', { name: 'j' }, {} as any);
+
+        expect(commands).toEqual([]);
+
+        const previousCommands = await plugin.handleKey('', { name: 'k' }, {} as any);
+        expect(previousCommands).toEqual([
+            {
+                type: 'OpenFile',
+                payload: {
+                    path: '/workspace/file1.ts',
+                    focus: false,
+                    add_to_open_editors: false,
+                },
+            },
+        ]);
+    });
+
     it('handles new file creation workflow', async () => {
         plugin.handleKey('n', { name: 'n' }, {} as any);
         plugin.handleKey('f', { name: '' }, {} as any);
@@ -52,9 +70,9 @@ describe('ExplorerPlugin', () => {
 
     it('clamps selection to zero on negative move', () => {
         (plugin as any).selected = 1;
-        void plugin.handleKey('', { name: 'up' }, {} as any);
+        void plugin.handleKey('', { name: 'k' }, {} as any);
         expect((plugin as any).selected).toBe(0);
-        void plugin.handleKey('', { name: 'up' }, {} as any);
+        void plugin.handleKey('', { name: 'k' }, {} as any);
         expect((plugin as any).selected).toBe(0);
     });
 
@@ -90,6 +108,28 @@ describe('ExplorerPlugin', () => {
 
         expect(commands).toEqual([{ type: 'SetWorkspacePath', payload: '/workspace/subdir' }]);
         expect(plugin.persistState().roots).toEqual(['/workspace/subdir']);
+    });
+
+    it('previews file selection changes without rebasing or focusing the editor pane', async () => {
+        const commands = await plugin.handleSelect(0);
+
+        expect(commands).toEqual([
+            {
+                type: 'OpenFile',
+                payload: {
+                    path: '/workspace/file1.ts',
+                    focus: false,
+                    add_to_open_editors: false,
+                },
+            },
+        ]);
+    });
+
+    it('does not open directories when selection changes', async () => {
+        const commands = await plugin.handleSelect(1);
+
+        expect(commands).toEqual([]);
+        expect(plugin.persistState().roots).toEqual(['/workspace']);
     });
 
     it('waits for refresh completion before resolving directory navigation', async () => {

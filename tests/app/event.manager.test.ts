@@ -184,14 +184,14 @@ describe('EventManager', () => {
         expect(refreshSidebar).toHaveBeenCalled();
     });
 
-    it('executes explorer select actions through the sidebar host workflow', async () => {
+    it('executes explorer preview actions through the sidebar host workflow', async () => {
         const { screen, sidebarNav, sidebar, emitSidebar } = createTargets();
         const executeCommands = vi.fn().mockResolvedValue(undefined);
         const refreshSidebar = vi.fn();
         const handleSelect = vi.fn().mockResolvedValue([
             {
                 type: SidebarCommandType.OpenFile,
-                payload: { path: '/workspace/file.ts', focus: true, add_to_open_editors: true },
+                payload: { path: '/workspace/file.ts', focus: false, add_to_open_editors: false },
             },
         ]);
         const sidebarHost = {
@@ -212,14 +212,14 @@ describe('EventManager', () => {
             createActions(),
         );
 
-        emitSidebar('select', null, 2);
+        emitSidebar('select item', null, 2);
         await flushAsyncWork();
 
         expect(handleSelect).toHaveBeenCalledWith(2);
         expect(executeCommands).toHaveBeenCalledWith([
             {
                 type: SidebarCommandType.OpenFile,
-                payload: { path: '/workspace/file.ts', focus: true, add_to_open_editors: true },
+                payload: { path: '/workspace/file.ts', focus: false, add_to_open_editors: false },
             },
         ]);
         expect(refreshSidebar).toHaveBeenCalled();

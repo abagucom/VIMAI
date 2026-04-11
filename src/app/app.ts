@@ -39,6 +39,7 @@ const MIN_SIDEBAR_WIDTH = 24;
 const MIN_SIDEBAR_NAV_HEIGHT = 4;
 const SIDEBAR_WIDTH_RATIO = 0.25;
 const SIDEBAR_NAV_HEIGHT_RATIO = 0.3;
+const EDITOR_PANE_LABEL = 'EDITOR';
 const OUTPUT_PANE_LABEL = 'OUTPUT';
 const BUFFER_LOG_PANE_LABEL = 'LOGS';
 const LEGACY_PRIMARY_PANE_ID = 2;
@@ -558,15 +559,19 @@ export class VimaiApp {
     }
 
     private buildPaneLabel(pane: Pane, isFocused: boolean = false): string {
-        const prefix = isFocused ? '*' : ' ';
+        if (pane.id === PRIMARY_PANE_ID) {
+            return this.buildNamedPaneLabel(EDITOR_PANE_LABEL, isFocused);
+        }
+
         if (pane.id === OUTPUT_PANE_ID) {
-            return ` ${prefix} ${OUTPUT_PANE_LABEL} `;
+            return this.buildNamedPaneLabel(OUTPUT_PANE_LABEL, isFocused);
         }
 
         if (pane.id === BUFFER_LOG_PANE_ID) {
-            return ` ${prefix} ${BUFFER_LOG_PANE_LABEL} `;
+            return this.buildNamedPaneLabel(BUFFER_LOG_PANE_LABEL, isFocused);
         }
 
+        const prefix = isFocused ? '*' : ' ';
         const command = pane.lastCommand.trim();
         const displayCommand = command.length > MAX_PANE_LABEL_COMMAND_LENGTH
             ? `${command.slice(0, MAX_PANE_LABEL_COMMAND_LENGTH - 1)}…`
@@ -574,6 +579,11 @@ export class VimaiApp {
         return displayCommand
             ? ` ${prefix} PANE ${pane.id} ${displayCommand} `
             : ` ${prefix} PANE ${pane.id} `;
+    }
+
+    private buildNamedPaneLabel(label: string, isFocused: boolean): string {
+        const prefix = isFocused ? '*' : ' ';
+        return ` ${prefix} ${label} `;
     }
 
     private syncPaneLayout(focusActivePane: boolean): void {
