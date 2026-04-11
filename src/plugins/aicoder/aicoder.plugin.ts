@@ -1,4 +1,4 @@
-import { formatLogPath, pluginLog, SidebarPlugin, SidebarCommand } from '../../core/plugins.js';
+import { formatLogPath, pluginLog, pluginLogPath, SidebarPlugin, SidebarCommand } from '../../core/plugins.js';
 import { Config } from '../../core/config.js';
 import { Rect } from '../../core/layout.js';
 import fs from 'fs-extra';
@@ -25,6 +25,10 @@ const MODEL_REFRESH_STATUS = 'Refreshed available models';
 const MODEL_REFRESH_ERROR = 'Unable to refresh models';
 const AICODER_REQUEST_LIMIT_MESSAGE = 'Error: request limit reached';
 const AICODER_LOG_PROMPT_PREVIEW_LENGTH = 80;
+const AICODER_LOG_THINKING_PREFIX = 'thinking> ';
+const AICODER_LOG_ASSISTANT_PREFIX = 'assistant> ';
+
+type StreamingLogKind = 'thinking' | 'assistant';
 
 interface AICoderRuntimeState {
     endpoint: string;
@@ -80,6 +84,7 @@ export class AICoderPlugin implements SidebarPlugin {
     private userSelectedModel: boolean = false;
     private activeRequests: number = 0;
     private requestRender: () => void;
+    private activeStreamingLogKind: StreamingLogKind | null = null;
 
     constructor(requestRender: () => void = () => undefined) {
         this.requestRender = requestRender;
@@ -109,18 +114,54 @@ export class AICoderPlugin implements SidebarPlugin {
         this.requestRender();
     }
 
+    private ensureStreamingLog(kind: StreamingLogKind): void {
+        if (this.activeStreamingLogKind === kind) {
+            return;
+        }
+
+        this.finalizeStreamingLog();
+        const logPath = pluginLogPath(this.id);
+        fs.ensureDirSync(path.dirname(logPath));
+        fs.appendFileSync(
+            logPath,
+            `${new Date().toISOString()} ${kind === 'thinking' ? AICODER_LOG_THINKING_PREFIX : AICODER_LOG_ASSISTANT_PREFIX}`,
+        );
+        this.activeStreamingLogKind = kind;
+    }
+
+    private appendStreamingLog(kind: StreamingLogKind, text: string): void {
+        if (!text) {
+            return;
+        }
+
+        this.ensureStreamingLog(kind);
+        fs.appendFileSync(pluginLogPath(this.id), text);
+    }
+
+    private finalizeStreamingLog(): void {
+        if (this.activeStreamingLogKind === null) {
+            return;
+        }
+
+        fs.appendFileSync(pluginLogPath(this.id), '\n');
+        this.activeStreamingLogKind = null;
+    }
+
     private clearStreamingState(): void {
         this.streamingText = '';
         this.streamingThinkingText = '';
+        this.finalizeStreamingLog();
     }
 
     private appendStreamingChunk(chunk: { content?: string; thinking?: string }): void {
         if (chunk.thinking) {
             this.streamingThinkingText += chunk.thinking;
+            this.appendStreamingLog('thinking', chunk.thinking);
         }
 
         if (chunk.content) {
             this.streamingText += chunk.content;
+            this.appendStreamingLog('assistant', chunk.content);
         }
 
         this.notifyRender();

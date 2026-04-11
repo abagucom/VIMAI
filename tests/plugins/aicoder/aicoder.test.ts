@@ -99,6 +99,7 @@ describe('AICoderPlugin Full Maturity', () => {
         const content = await fs.readFile(logPath, 'utf-8');
         expect(content).toContain('attached /tmp/example.ts');
         expect(content).toContain('sent prompt with 1 attachments using qwen3.5:9b (thinking on): Explain the change');
+        expect(content).toContain('assistant> Hello World');
         expect(content).toContain('received response from');
     });
 
@@ -258,9 +259,14 @@ describe('AICoderPlugin Full Maturity', () => {
         expect(plugin.renderLines(80).some(line => line.includes('THINKING:'))).toBe(true);
         expect(plugin.renderLines(80).some(line => line.includes('Reasoning in public'))).toBe(true);
 
+        const streamingLogContent = await fs.readFile(logPath, 'utf-8');
+        expect(streamingLogContent).toContain('thinking> Reasoning in public');
+
         releaseStream?.();
         await pending;
 
+        const finalLogContent = await fs.readFile(logPath, 'utf-8');
+        expect(finalLogContent).toContain('assistant> Final answer');
         expect((plugin as any).messages.at(-1)?.content).toBe('Final answer');
         expect((plugin as any).streamingThinkingText).toBe('');
         expect((plugin as any).streamingText).toBe('');
