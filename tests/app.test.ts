@@ -112,6 +112,15 @@ describe('Application Logic', () => {
         expect(lines.at(-1)).toContain('docs/neovim-shortcuts-reference.md');
     });
 
+    it('builds a status bar line from configured shortcuts including help', () => {
+        const config = ConfigManager.expandPlaceholders(ConfigSchema.parse({}));
+        const line = VimaiApp.buildStatusBarContent(config);
+
+        expect(line).toContain(`Search ${config.shortcuts.file_search_popup.join(' | ')}`);
+        expect(line).toContain(`Help ${config.shortcuts.help.join(' | ')}`);
+        expect(line).toContain(`Quit ${config.shortcuts.quit.join(' | ')}`);
+    });
+
     it('enables ts-node experimentalResolver for source .js imports', () => {
         const config = JSON.parse(readFileSync(TS_CONFIG_PATH, 'utf8')) as TsNodeConfigFile;
 
@@ -149,10 +158,6 @@ describe('Application Logic', () => {
     });
 
     it('contentArea reserves status line', () => {
-        const contentArea = (area: { width: number, height: number }) => {
-            return { ...area, height: area.height - 1 };
-        };
-        const area = { x: 0, y: 0, width: 100, height: 20 };
-        expect(contentArea(area).height).toBe(19);
+        expect(VimaiApp.layoutHeight(20)).toBe(19);
     });
 });

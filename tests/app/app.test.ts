@@ -50,11 +50,16 @@ const helpBox = {
     setContent: vi.fn(),
 } as any;
 
+const statusBar = {
+    setContent: vi.fn(),
+} as any;
+
 vi.mock('../../src/app/rendering.js', () => ({
     AppRenderer: {
         createScreen: () => screen,
         createSidebarNav: () => sidebarNav,
         createSidebar: () => sidebar,
+        createStatusBar: () => statusBar,
         createHelpBox: () => helpBox,
         createPaneBox: vi.fn(),
         createManagedPaneBox: vi.fn(),
@@ -132,5 +137,29 @@ describe('VimaiApp NAV selection', () => {
         expect(sidebar.setItems).toHaveBeenCalledWith(['  file1.ts', '> subdir']);
         expect(sidebar.select).toHaveBeenCalledWith(1);
         expect(sidebar.vimaiSyncingSelection).toBe(false);
+    });
+
+    it('updates the status bar from configured shortcuts', () => {
+        const app = new VimaiApp('/workspace');
+
+        (app as any).config = {
+            shortcuts: {
+                split_vertical: ['alt+shift+v'],
+                split_horizontal: ['alt+shift+s'],
+                focus_next: ['alt+shift+n'],
+                focus_previous: ['alt+shift+p'],
+                file_search_popup: ['alt+shift+e'],
+                help: ['alt+shift+m'],
+                quit: ['alt+shift+q'],
+            },
+        };
+
+        statusBar.setContent.mockClear();
+
+        (app as any).refreshStatusBar();
+
+        expect(statusBar.setContent).toHaveBeenCalledWith(
+            'Search alt+shift+e  |  Split alt+shift+v/alt+shift+s  |  Focus alt+shift+n/alt+shift+p  |  Help alt+shift+m  |  Quit alt+shift+q'
+        );
     });
 });

@@ -105,6 +105,20 @@ export class AppRenderer {
         });
     }
 
+    static createStatusBar(parent: blessed.Widgets.Screen) {
+        return blessed.box({
+            parent,
+            left: 0,
+            bottom: 0,
+            width: '100%',
+            height: 1,
+            tags: false,
+            mouse: false,
+            keys: false,
+            ...theme.statusBar as any,
+        });
+    }
+
     static createHelpBox(parent: blessed.Widgets.Screen) {
         return blessed.box({
             parent,

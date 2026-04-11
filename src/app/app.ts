@@ -39,6 +39,7 @@ const MIN_SIDEBAR_WIDTH = 24;
 const MIN_SIDEBAR_NAV_HEIGHT = 4;
 const SIDEBAR_WIDTH_RATIO = 0.25;
 const SIDEBAR_NAV_HEIGHT_RATIO = 0.3;
+const STATUS_BAR_HEIGHT = 1;
 const EDITOR_PANE_LABEL = 'EDITOR';
 const OUTPUT_PANE_LABEL = 'OUTPUT';
 const BUFFER_LOG_PANE_LABEL = 'LOGS';
@@ -59,6 +60,7 @@ export class VimaiApp {
     private screen: blessed.Widgets.Screen;
     private sidebarNav: blessed.Widgets.ListElement;
     private sidebar: blessed.Widgets.ListElement;
+    private statusBar: blessed.Widgets.BoxElement;
     private helpBox: blessed.Widgets.BoxElement;
     private ptyManager: PtyManager;
     private pluginManager: PluginManager;
@@ -90,6 +92,7 @@ export class VimaiApp {
         this.screen = AppRenderer.createScreen();
         this.sidebarNav = AppRenderer.createSidebarNav(this.screen);
         this.sidebar = AppRenderer.createSidebar(this.screen);
+        this.statusBar = AppRenderer.createStatusBar(this.screen);
         this.helpBox = AppRenderer.createHelpBox(this.screen);
         this.sidebarNav.on('select item', (_item, index) => {
             if (this.syncingSidebarNav) {
@@ -251,6 +254,28 @@ export class VimaiApp {
         ];
     }
 
+    static buildStatusBarContent(config: Config): string {
+        const splitVertical = config.shortcuts.split_vertical.join(' | ');
+        const splitHorizontal = config.shortcuts.split_horizontal.join(' | ');
+        const focusNext = config.shortcuts.focus_next.join(' | ');
+        const focusPrevious = config.shortcuts.focus_previous.join(' | ');
+        const fileSearch = config.shortcuts.file_search_popup.join(' | ');
+        const help = config.shortcuts.help.join(' | ');
+        const quit = config.shortcuts.quit.join(' | ');
+
+        return [
+            `Search ${fileSearch}`,
+            `Split ${splitVertical}/${splitHorizontal}`,
+            `Focus ${focusNext}/${focusPrevious}`,
+            `Help ${help}`,
+            `Quit ${quit}`,
+        ].join('  |  ');
+    }
+
+    static layoutHeight(screenHeight: number): number {
+        return Math.max(1, screenHeight - STATUS_BAR_HEIGHT);
+    }
+
     private createBuiltinPlugins(outputDefault: string) {
         this.outputPlugin = new OutputPlugin(outputDefault);
         return [
@@ -297,6 +322,7 @@ export class VimaiApp {
             }
         }
 
+        this.refreshStatusBar();
         this.refreshFocusStyles();
 
         this.refreshManagedPanes();
@@ -906,9 +932,10 @@ export class VimaiApp {
     private contentArea(): Rect {
         const screenWidth = this.toNumber(this.screen.width, 120);
         const screenHeight = this.toNumber(this.screen.height, 40);
+        const layoutHeight = VimaiApp.layoutHeight(screenHeight);
         const sidebarWidth = Math.max(MIN_SIDEBAR_WIDTH, Math.floor(screenWidth * SIDEBAR_WIDTH_RATIO));
-        const desiredNavHeight = Math.max(MIN_SIDEBAR_NAV_HEIGHT, Math.floor(screenHeight * SIDEBAR_NAV_HEIGHT_RATIO));
-        const sidebarNavHeight = Math.min(Math.max(1, screenHeight - 1), desiredNavHeight);
+        const desiredNavHeight = Math.max(MIN_SIDEBAR_NAV_HEIGHT, Math.floor(layoutHeight * SIDEBAR_NAV_HEIGHT_RATIO));
+        const sidebarNavHeight = Math.min(Math.max(1, layoutHeight - 1), desiredNavHeight);
 
         this.sidebarNav.top = 0;
         this.sidebarNav.left = 0;
@@ -918,13 +945,20 @@ export class VimaiApp {
         this.sidebar.top = sidebarNavHeight;
         this.sidebar.left = 0;
         this.sidebar.width = sidebarWidth;
-        this.sidebar.height = Math.max(1, screenHeight - sidebarNavHeight);
+        this.sidebar.height = Math.max(1, layoutHeight - sidebarNavHeight);
+
+        this.statusBar.top = layoutHeight;
+        this.statusBar.left = 0;
+        this.statusBar.width = screenWidth;
+        this.statusBar.height = STATUS_BAR_HEIGHT;
+
+        this.refreshStatusBar();
 
         return {
             x: sidebarWidth,
             y: 0,
             width: Math.max(1, screenWidth - sidebarWidth),
-            height: screenHeight,
+            height: layoutHeight,
         };
     }
 
@@ -965,5 +999,13 @@ export class VimaiApp {
         }
 
         return fallback;
+    }
+
+    private refreshStatusBar(): void {
+        if (!this.config) {
+            return;
+        }
+
+        this.statusBar.setContent(VimaiApp.buildStatusBarContent(this.config));
     }
 }

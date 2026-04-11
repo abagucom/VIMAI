@@ -30,8 +30,15 @@ export const theme = {
     height: '100%',
     border: { type: 'line', fg: '#414868' },
     style: {
-       bg: '#1a1b26'
+      bg: '#1a1b26'
     },
     label: { fg: '#bb9af7' }
+  },
+  statusBar: {
+    style: {
+      fg: '#1a1b26',
+      bg: '#7aa2f7',
+      bold: true,
+    },
   }
 };
