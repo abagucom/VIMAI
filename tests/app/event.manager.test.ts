@@ -169,6 +169,32 @@ describe('EventManager', () => {
         expect(write).toHaveBeenCalledWith('x');
     });
 
+    it('runs pane resize actions for configured alt+shift shortcuts while a pane is focused', async () => {
+        const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
+        const actions = createActions();
+
+        EventManager.setup(
+            screen,
+            sidebarNav,
+            sidebar,
+            { getActiveView: vi.fn().mockReturnValue(null), handleActiveKey: vi.fn() } as any,
+            createConfig(),
+            () => null,
+            () => true,
+            vi.fn().mockResolvedValue(undefined),
+            vi.fn(),
+            actions,
+        );
+
+        screen.focused = { id: 'pane' };
+        emitScreen('keypress', '', { sequence: '\u001bL', meta: true, name: 'l', full: 'M-L' });
+        emitScreen('keypress', '', { sequence: '\u001bK', meta: true, name: 'k', full: 'M-K' });
+        await flushAsyncWork();
+
+        expect(actions.onResizeWidthIncrease).toHaveBeenCalledTimes(1);
+        expect(actions.onResizeHeightIncrease).toHaveBeenCalledTimes(1);
+    });
+
     it('delegates sidebar keypresses to the active plugin and refreshes the sidebar', async () => {
         const { screen, sidebarNav, sidebar, emitSidebar } = createTargets();
         const executeCommands = vi.fn().mockResolvedValue(undefined);

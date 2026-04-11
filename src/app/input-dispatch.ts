@@ -202,6 +202,21 @@ export class InputDispatcher {
             shift: !!key.shift,
         };
 
+        const full = typeof key.full === 'string' ? key.full : '';
+        const fullTokens = this.fullKeyTokens(full);
+
+        if (!modifiers.ctrl && fullTokens.some(token => token.toLowerCase() === 'c')) {
+            modifiers.ctrl = true;
+        }
+
+        if (!modifiers.alt && fullTokens.some(token => token.toLowerCase() === 'm')) {
+            modifiers.alt = true;
+        }
+
+        if (!modifiers.shift && (fullTokens.some(token => token.toLowerCase() === 's') || this.fullKeyIndicatesShift(fullTokens))) {
+            modifiers.shift = true;
+        }
+
         const sequence = typeof key.sequence === 'string' ? key.sequence : '';
         if (sequence.length === 1) {
             const character = sequence;
@@ -224,7 +239,22 @@ export class InputDispatcher {
             return sequence.length === 1 ? sequence.toLowerCase() : sequence;
         }
 
+        const fullKeyToken = this.fullKeyTokens(typeof key.full === 'string' ? key.full : '').at(-1);
+        if (fullKeyToken) {
+            const normalizedFullKey = fullKeyToken.toLowerCase();
+            return SHIFT_NORMALIZATION_MAP[normalizedFullKey] || normalizedFullKey;
+        }
+
         return SHIFT_NORMALIZATION_MAP[name] || name;
+    }
+
+    private static fullKeyTokens(full: string): string[] {
+        return full.split('-').map(token => token.trim()).filter(Boolean);
+    }
+
+    private static fullKeyIndicatesShift(tokens: string[]): boolean {
+        const lastToken = tokens[tokens.length - 1] || '';
+        return (lastToken.length === 1 && /[A-Z]/.test(lastToken)) || SPECIAL_SHIFT_CHARACTERS.has(lastToken);
     }
 
     private static matchesParsedCombo(actual: ParsedKeyCombo, target: ParsedKeyCombo): boolean {

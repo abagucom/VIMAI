@@ -302,6 +302,10 @@ describe('VimaiApp NAV selection', () => {
                 split_horizontal: ['alt+shift+s'],
                 focus_next: ['alt+shift+n'],
                 focus_previous: ['alt+shift+p'],
+                resize_width_increase: ['alt+shift+l'],
+                resize_width_decrease: ['alt+shift+h'],
+                resize_height_increase: ['alt+shift+k'],
+                resize_height_decrease: ['alt+shift+j'],
                 file_search_popup: ['alt+shift+e'],
                 help: ['alt+shift+m'],
                 quit: ['alt+shift+q'],
@@ -313,7 +317,7 @@ describe('VimaiApp NAV selection', () => {
         (app as any).refreshStatusBar();
 
         expect(statusBar.setContent).toHaveBeenCalledWith(
-            'Search alt+shift+e  |  Split alt+shift+v/alt+shift+s  |  Focus alt+shift+n/alt+shift+p  |  Help alt+shift+m  |  Quit alt+shift+q'
+            'Search alt+shift+e  |  Split alt+shift+v/alt+shift+s  |  Resize W alt+shift+l/alt+shift+h H alt+shift+k/alt+shift+j  |  Focus alt+shift+n/alt+shift+p  |  Help alt+shift+m  |  Quit alt+shift+q'
         );
     });
 

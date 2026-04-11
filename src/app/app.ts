@@ -267,6 +267,10 @@ export class VimaiApp {
     static buildStatusBarContent(config: Config): string {
         const splitVertical = config.shortcuts.split_vertical.join(' | ');
         const splitHorizontal = config.shortcuts.split_horizontal.join(' | ');
+        const resizeWidthIncrease = config.shortcuts.resize_width_increase.join(' | ');
+        const resizeWidthDecrease = config.shortcuts.resize_width_decrease.join(' | ');
+        const resizeHeightIncrease = config.shortcuts.resize_height_increase.join(' | ');
+        const resizeHeightDecrease = config.shortcuts.resize_height_decrease.join(' | ');
         const focusNext = config.shortcuts.focus_next.join(' | ');
         const focusPrevious = config.shortcuts.focus_previous.join(' | ');
         const fileSearch = config.shortcuts.file_search_popup.join(' | ');
@@ -276,6 +280,7 @@ export class VimaiApp {
         return [
             `Search ${fileSearch}`,
             `Split ${splitVertical}/${splitHorizontal}`,
+            `Resize W ${resizeWidthIncrease}/${resizeWidthDecrease} H ${resizeHeightIncrease}/${resizeHeightDecrease}`,
             `Focus ${focusNext}/${focusPrevious}`,
             `Help ${help}`,
             `Quit ${quit}`,

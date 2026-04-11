@@ -15,6 +15,11 @@ describe('Input Parsing Logic', () => {
         expect(InputDispatcher.matchesKeyCombo({ sequence: 'x', alt: true, meta: true, name: 'x' } as any, 'ctrl+x')).toBe(false);
     });
 
+    it('matches alt+shift shortcuts when meta keys arrive as escape-prefixed uppercase sequences', () => {
+        expect(InputDispatcher.matchesKeyCombo({ sequence: '\u001bL', meta: true, name: 'l', full: 'M-L' } as any, 'alt+shift+l')).toBe(true);
+        expect(InputDispatcher.matchesKeyCombo({ sequence: '\u001bK', meta: true, name: 'k', full: 'M-K' } as any, 'alt+shift+k')).toBe(true);
+    });
+
     it('matches named keys before raw control sequences', () => {
         expect(InputDispatcher.matchesKeyCombo({ sequence: '\r', name: 'enter' } as any, 'enter')).toBe(true);
         expect(InputDispatcher.matchesKeyCombo({ sequence: '\t', name: 'tab' } as any, 'tab')).toBe(true);

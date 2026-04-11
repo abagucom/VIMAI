@@ -117,6 +117,7 @@ describe('Application Logic', () => {
         const line = VimaiApp.buildStatusBarContent(config);
 
         expect(line).toContain(`Search ${config.shortcuts.file_search_popup.join(' | ')}`);
+        expect(line).toContain(`Resize W ${config.shortcuts.resize_width_increase.join(' | ')}/${config.shortcuts.resize_width_decrease.join(' | ')} H ${config.shortcuts.resize_height_increase.join(' | ')}/${config.shortcuts.resize_height_decrease.join(' | ')}`);
         expect(line).toContain(`Help ${config.shortcuts.help.join(' | ')}`);
         expect(line).toContain(`Quit ${config.shortcuts.quit.join(' | ')}`);
     });
