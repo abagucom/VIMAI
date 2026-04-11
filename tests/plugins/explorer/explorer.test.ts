@@ -145,6 +145,18 @@ describe('ExplorerPlugin', () => {
         expect(plugin.persistState().expanded).toContain('/workspace/subdir');
     });
 
+    it.each(['left', 'escape'])('collapses an expanded folder before going to the parent when navigating with %s', async keyName => {
+        (plugin as any).selected = 1;
+        await plugin.handleKey('', { name: 'right' }, {} as any);
+
+        const commands = await plugin.handleKey('', { name: keyName }, {} as any);
+
+        expect(commands).toEqual([]);
+        expect(plugin.persistState().roots).toEqual(['/workspace']);
+        expect(plugin.persistState().expanded).not.toContain('/workspace/subdir');
+        expect((plugin as any).selected).toBe(1);
+    });
+
     it('rebases the workspace root when opening a directory with enter', async () => {
         (plugin as any).selected = 1;
 
@@ -154,7 +166,20 @@ describe('ExplorerPlugin', () => {
         expect(plugin.persistState().roots).toEqual(['/workspace/subdir']);
     });
 
-    it.each(['left', 'h', 'escape'])('shows the parent folder when navigating with %s', async keyName => {
+    it.each(['left', 'escape'])('shows the parent folder when a selected folder is already collapsed and navigating with %s', async keyName => {
+        (plugin as any).selected = 1;
+
+        const commands = await plugin.handleKey('', { name: keyName }, {} as any);
+
+        expect(commands).toEqual([{ type: 'SetWorkspacePath', payload: '/' }]);
+        expect(plugin.persistState().roots).toEqual(['/']);
+        expect((plugin as any).items).toEqual([
+            { path: '/workspace', isDir: true, depth: 0, rootIndex: 0 },
+            { path: '/tmp', isDir: true, depth: 0, rootIndex: 0 },
+        ]);
+    });
+
+    it.each(['left', 'h', 'escape', 'backspace'])('shows the parent folder when navigating from a file with %s', async keyName => {
         const commands = await plugin.handleKey('', { name: keyName }, {} as any);
 
         expect(commands).toEqual([{ type: 'SetWorkspacePath', payload: '/' }]);

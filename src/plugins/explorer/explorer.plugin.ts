@@ -103,7 +103,7 @@ export class ExplorerPlugin implements SidebarPlugin {
             case 'left':
             case 'escape':
             case 'backspace':
-                return this.showParentFolder();
+                return this.handleNavigateLeft();
             case 'l':
             case 'right':
                 return this.handleRight();
@@ -148,6 +148,17 @@ export class ExplorerPlugin implements SidebarPlugin {
         await this.refresh();
 
         return [{ type: SidebarCommandType.SetWorkspacePath, payload: parentPath }];
+    }
+
+    private async handleNavigateLeft(): Promise<SidebarCommand[]> {
+        const item = this.items[this.selected];
+        if (item?.isDir && this.expanded.has(item.path)) {
+            this.expanded.delete(item.path);
+            await this.refresh();
+            return [];
+        }
+
+        return this.showParentFolder();
     }
 
     private async handleRight(): Promise<SidebarCommand[]> {
