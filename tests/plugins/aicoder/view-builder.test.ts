@@ -167,6 +167,44 @@ describe('AICoderViewBuilder', () => {
         expect(lines.some(line => line.includes('┃'))).toBe(false);
     });
 
+    it('renders transcript row selections with visible highlighting', () => {
+        const lines = AICoderViewBuilder.renderLines(
+            [{ role: 'assistant', content: 'Selected transcript line' }],
+            [],
+            '',
+            '',
+            '',
+            60,
+            0,
+            0,
+            {
+                provider: 'Ollama',
+                availableProviders: ['Ollama'],
+                model: 'qwen3.5:9b',
+                options: {
+                    temperature: 0.7,
+                    top_p: 0.9,
+                    top_k: 40,
+                    num_ctx: 2048,
+                    repeat_penalty: 1.1,
+                },
+                modelOpen: false,
+                optionsOpen: false,
+                selectedOptionIdx: 0,
+                providerOpen: false,
+                availableModels: ['qwen3.5:9b'],
+                markdownParsed: true,
+                selectedHeaderSection: 'model',
+                selectedRow: 1,
+                transcriptSelectionStartRow: 0,
+                transcriptSelectionEndRow: 0,
+            },
+            8,
+        );
+
+        expect(lines.some(line => line.includes('{white-bg}ASSISTANT: Selected transcript line{/white-bg}'))).toBe(true);
+    });
+
     it('renders thinking chunks while a streamed response is in progress', () => {
         const lines = AICoderViewBuilder.renderLines(
             [],

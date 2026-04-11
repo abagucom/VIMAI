@@ -153,6 +153,9 @@ export interface SidebarPlugin {
     waitUntilReady?(): Promise<void>;
     handleKey(ch: string, key: any, config: Config): SidebarCommand[] | Promise<SidebarCommand[]>;
     handleClick(area: Rect, col: number, row: number): SidebarCommand[];
+    handleMouseDown?(area: Rect, col: number, row: number): SidebarCommand[];
+    handleMouseDrag?(area: Rect, col: number, row: number): SidebarCommand[];
+    handleMouseUp?(area: Rect, col: number, row: number): SidebarCommand[];
     restoreState(cwd: string, state: any): void;
     persistState(): any;
     onActivated?(): SidebarCommand[];

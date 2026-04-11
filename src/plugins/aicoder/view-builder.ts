@@ -4,6 +4,10 @@ import { AICoderHeaderSection, AICoderMessage, AICoderViewLayout, AICoderViewRow
 import { TextUtils } from './text_utils.js';
 
 export class AICoderViewBuilder {
+    private static plainText(line: string): string {
+        return line.replace(/\{[^}]+\}/g, '');
+    }
+
     private static promptSelectionRange(uiState: AICoderViewState): { start: number; end: number } | null {
         if (
             typeof uiState.promptSelectionStart !== 'number'
@@ -17,6 +21,24 @@ export class AICoderViewBuilder {
             start: Math.min(uiState.promptSelectionStart, uiState.promptSelectionEnd),
             end: Math.max(uiState.promptSelectionStart, uiState.promptSelectionEnd),
         };
+    }
+
+    private static transcriptSelectionRange(uiState: AICoderViewState): { start: number; end: number } | null {
+        if (
+            typeof uiState.transcriptSelectionStartRow !== 'number'
+            || typeof uiState.transcriptSelectionEndRow !== 'number'
+        ) {
+            return null;
+        }
+
+        return {
+            start: Math.min(uiState.transcriptSelectionStartRow, uiState.transcriptSelectionEndRow),
+            end: Math.max(uiState.transcriptSelectionStartRow, uiState.transcriptSelectionEndRow),
+        };
+    }
+
+    private static decorateSelection(text: string): string {
+        return `{${constants.AICODER_SELECTION_FOREGROUND_COLOR}-fg}{${constants.AICODER_SELECTION_BACKGROUND_COLOR}-bg}${text}{/${constants.AICODER_SELECTION_BACKGROUND_COLOR}-bg}{/${constants.AICODER_SELECTION_FOREGROUND_COLOR}-fg}`;
     }
 
     private static decorateComposerLine(
@@ -64,6 +86,7 @@ export class AICoderViewBuilder {
             {
                 line: `{${constants.AICODER_SYSTEM_COLOR}-fg}┌${headerLabel}${topBorderFill}┐{/${constants.AICODER_SYSTEM_COLOR}-fg}`,
                 kind: 'prompt',
+                plainText: `┌${headerLabel}${topBorderFill}┐`,
             },
         ];
 
@@ -88,6 +111,9 @@ export class AICoderViewBuilder {
             rows.push({
                 line: `{${constants.AICODER_SYSTEM_COLOR}-fg}│{/${constants.AICODER_SYSTEM_COLOR}-fg} ${content} {${constants.AICODER_SYSTEM_COLOR}-fg}│{/${constants.AICODER_SYSTEM_COLOR}-fg}`,
                 kind: 'prompt',
+                plainText: `│ ${segment.text.padEnd(composerWidth)} │`,
+                textStart: segment.start,
+                textEnd: segment.end,
             });
         });
 
@@ -105,6 +131,7 @@ export class AICoderViewBuilder {
             .flatMap(line => TextUtils.wrapText(line, contentWidth).map(segment => ({
                 line: `{gray-fg}${segment}{/gray-fg}`,
                 kind: 'content' as const,
+                plainText: segment,
             })));
     }
 
@@ -119,12 +146,15 @@ export class AICoderViewBuilder {
         return [{
             line: `{${constants.AICODER_HIGHLIGHT_COLOR}-fg}STATUS:{/${constants.AICODER_HIGHLIGHT_COLOR}-fg} ${constants.AICODER_REQUEST_PROGRESS_LABEL} ${elapsedSeconds}s ${frame}`,
             kind: 'content',
+            plainText: `STATUS: ${constants.AICODER_REQUEST_PROGRESS_LABEL} ${elapsedSeconds}s ${frame}`,
         }];
     }
 
     private static appendMessageRows(label: string, color: string, text: string, contentWidth: number, pending: boolean = false): AICoderViewRow[] {
         if (!text) {
-            return pending ? [{ line: `{${color}-fg}${label}:{/${color}-fg} {blink}█{/blink}`, kind: 'content' }] : [];
+            return pending
+                ? [{ line: `{${color}-fg}${label}:{/${color}-fg} {blink}█{/blink}`, kind: 'content', plainText: `${label}: █` }]
+                : [];
         }
 
         const prefix = `{${color}-fg}${label}:{/${color}-fg} `;
@@ -133,13 +163,14 @@ export class AICoderViewBuilder {
             return pending ? [{ line: `${prefix}{blink}█{/blink}`, kind: 'content' }] : [];
         }
 
-        const rows: AICoderViewRow[] = [{ line: `${prefix}${wrapped[0]}`, kind: 'content' }];
+        const rows: AICoderViewRow[] = [{ line: `${prefix}${wrapped[0]}`, kind: 'content', plainText: `${label}: ${wrapped[0]}` }];
         for (let index = 1; index < wrapped.length; index += 1) {
-            rows.push({ line: ' '.repeat(label.length + 2) + wrapped[index], kind: 'content' });
+            rows.push({ line: ' '.repeat(label.length + 2) + wrapped[index], kind: 'content', plainText: ' '.repeat(label.length + 2) + wrapped[index] });
         }
 
         if (pending) {
             rows[rows.length - 1].line += ' {blink}█{/blink}';
+            rows[rows.length - 1].plainText = `${rows[rows.length - 1].plainText ?? ''} █`;
         }
 
         return rows;
@@ -189,12 +220,13 @@ export class AICoderViewBuilder {
         const horizontalLabel = '─'.repeat(labelWidth + 2);
         const horizontalValue = '─'.repeat(valueWidth + 2);
         const rows: AICoderViewRow[] = [
-            { line: `{gray-fg}┌${horizontalLabel}┬${horizontalValue}┐{/gray-fg}`, kind: 'content' },
+            { line: `{gray-fg}┌${horizontalLabel}┬${horizontalValue}┐{/gray-fg}`, kind: 'content', plainText: `┌${horizontalLabel}┬${horizontalValue}┐` },
             {
                 line: `{gray-fg}│{/gray-fg} ${constants.AICODER_METADATA_FIELD_LABEL.padEnd(labelWidth)} {gray-fg}│{/gray-fg} ${constants.AICODER_METADATA_VALUE_LABEL.padEnd(valueWidth)} {gray-fg}│{/gray-fg}`,
                 kind: 'content',
+                plainText: `│ ${constants.AICODER_METADATA_FIELD_LABEL.padEnd(labelWidth)} │ ${constants.AICODER_METADATA_VALUE_LABEL.padEnd(valueWidth)} │`,
             },
-            { line: `{gray-fg}├${horizontalLabel}┼${horizontalValue}┤{/gray-fg}`, kind: 'content' },
+            { line: `{gray-fg}├${horizontalLabel}┼${horizontalValue}┤{/gray-fg}`, kind: 'content', plainText: `├${horizontalLabel}┼${horizontalValue}┤` },
         ];
 
         entries.forEach(entry => {
@@ -202,17 +234,19 @@ export class AICoderViewBuilder {
             rows.push({
                 line: `{gray-fg}│{/gray-fg} ${entry.label.padEnd(labelWidth)} {gray-fg}│{/gray-fg} ${(wrappedValue[0] || '').padEnd(valueWidth)} {gray-fg}│{/gray-fg}`,
                 kind: 'content',
+                plainText: `│ ${entry.label.padEnd(labelWidth)} │ ${(wrappedValue[0] || '').padEnd(valueWidth)} │`,
             });
 
             for (let index = 1; index < wrappedValue.length; index += 1) {
                 rows.push({
                     line: `{gray-fg}│{/gray-fg} ${' '.repeat(labelWidth)} {gray-fg}│{/gray-fg} ${wrappedValue[index].padEnd(valueWidth)} {gray-fg}│{/gray-fg}`,
                     kind: 'content',
+                    plainText: `│ ${' '.repeat(labelWidth)} │ ${wrappedValue[index].padEnd(valueWidth)} │`,
                 });
             }
         });
 
-        rows.push({ line: `{gray-fg}└${horizontalLabel}┴${horizontalValue}┘{/gray-fg}`, kind: 'content' });
+        rows.push({ line: `{gray-fg}└${horizontalLabel}┴${horizontalValue}┘{/gray-fg}`, kind: 'content', plainText: `└${horizontalLabel}┴${horizontalValue}┘` });
         return rows;
     }
 
@@ -329,6 +363,7 @@ export class AICoderViewBuilder {
                     line: constants.metadataToggleText(uiState.markdownParsed, !!m.metadataOpen),
                     kind: 'metadata-toggle',
                     messageIndex,
+                    plainText: AICoderViewBuilder.plainText(constants.metadataToggleText(uiState.markdownParsed, !!m.metadataOpen)),
                 });
                 if (m.metadataOpen) {
                     transcriptRows.push(...(
@@ -345,11 +380,34 @@ export class AICoderViewBuilder {
             transcriptRows.push(...AICoderViewBuilder.appendMessageRows('ASSISTANT', constants.AICODER_ASSISTANT_COLOR, streamingText, contentWidth, true));
         }
 
+        const indexedTranscriptRows = transcriptRows.map((row, transcriptIndex) => ({
+            ...row,
+            transcriptIndex,
+            plainText: row.plainText ?? AICoderViewBuilder.plainText(row.line),
+        }));
+
         const composerRows = AICoderViewBuilder.renderComposerRows(draft, cursorCol, contentWidth, uiState);
         const transcriptViewportHeight = Math.max(0, viewportHeight - fixedRows.length - composerRows.length);
-        const maxTranscriptScroll = Math.max(0, transcriptRows.length - transcriptViewportHeight);
+        const maxTranscriptScroll = Math.max(0, indexedTranscriptRows.length - transcriptViewportHeight);
         const transcriptScroll = Math.max(0, Math.min(scrollIdx, maxTranscriptScroll));
-        const visibleTranscriptRows = transcriptRows.slice(transcriptScroll, transcriptScroll + transcriptViewportHeight);
+        const transcriptSelection = AICoderViewBuilder.transcriptSelectionRange(uiState);
+        const visibleTranscriptRows = indexedTranscriptRows
+            .slice(transcriptScroll, transcriptScroll + transcriptViewportHeight)
+            .map(row => {
+                if (
+                    !transcriptSelection
+                    || typeof row.transcriptIndex !== 'number'
+                    || row.transcriptIndex < transcriptSelection.start
+                    || row.transcriptIndex > transcriptSelection.end
+                ) {
+                    return row;
+                }
+
+                return {
+                    ...row,
+                    line: AICoderViewBuilder.decorateSelection(row.plainText ?? ''),
+                };
+            });
         const spacerCount = Math.max(0, transcriptViewportHeight - visibleTranscriptRows.length);
         const rows = [
             ...fixedRows,
@@ -361,7 +419,7 @@ export class AICoderViewBuilder {
         return {
             rows,
             fixedRows,
-            transcriptRows,
+            transcriptRows: indexedTranscriptRows,
             composerRows,
             transcriptViewportHeight,
             transcriptScroll,

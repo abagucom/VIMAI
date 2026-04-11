@@ -41,6 +41,7 @@ function createTargets() {
     };
 
     const sidebar: any = {
+        lpos: { xi: 10, yi: 4, xl: 50, yl: 24 },
         on: vi.fn((event: string, handler: (...args: any[]) => void) => {
             sidebarHandlers.set(event, [...(sidebarHandlers.get(event) || []), handler]);
         }),
@@ -244,15 +245,17 @@ describe('EventManager', () => {
         expect(refreshSidebar).toHaveBeenCalled();
     });
 
-    it('routes AICoder sidebar row selection through the plugin click handler', async () => {
+    it('routes AICoder mouse events through plugin mouse handlers with relative coordinates', async () => {
         const { screen, sidebarNav, sidebar, emitSidebar } = createTargets();
         const executeCommands = vi.fn().mockResolvedValue(undefined);
         const refreshSidebar = vi.fn();
-        const handleClick = vi.fn().mockReturnValue([
+        const handleMouseDown = vi.fn().mockReturnValue([]);
+        const handleMouseDrag = vi.fn().mockReturnValue([]);
+        const handleMouseUp = vi.fn().mockReturnValue([
             { type: SidebarCommandType.SetStatus, payload: 'options toggled' },
         ]);
         const sidebarHost = {
-            getActiveView: vi.fn().mockReturnValue({ id: 'aicoder', handleClick }),
+            getActiveView: vi.fn().mockReturnValue({ id: 'aicoder', handleMouseDown, handleMouseDrag, handleMouseUp }),
             handleActiveKey: vi.fn(),
         } as any;
 
@@ -269,10 +272,14 @@ describe('EventManager', () => {
             createActions(),
         );
 
-        emitSidebar('select item', null, 1);
+        emitSidebar('mousedown', { x: 15, y: 8 });
+        emitSidebar('mousemove', { x: 18, y: 10 });
+        emitSidebar('mouseup', { x: 19, y: 11 });
         await flushAsyncWork();
 
-        expect(handleClick).toHaveBeenCalledWith(expect.anything(), 0, 1);
+        expect(handleMouseDown).toHaveBeenCalledWith(expect.anything(), 4, 3);
+        expect(handleMouseDrag).toHaveBeenCalledWith(expect.anything(), 7, 5);
+        expect(handleMouseUp).toHaveBeenCalledWith(expect.anything(), 8, 6);
         expect(executeCommands).toHaveBeenCalledWith([
             { type: SidebarCommandType.SetStatus, payload: 'options toggled' },
         ]);

@@ -31,6 +31,16 @@ const AICODER_LOG_PROMPT_PREVIEW_LENGTH = 80;
 const AICODER_LOG_THINKING_PREFIX = 'thinking> ';
 const AICODER_LOG_ASSISTANT_PREFIX = 'assistant> ';
 const AICODER_PROVIDER_SWITCHED_PREFIX = 'Provider switched to: ';
+const AICODER_SELECTION_LOG_ACTION = 'selected';
+const AICODER_COPY_LOG_ACTION = 'copied';
+const AICODER_CUT_LOG_ACTION = 'cut';
+const AICODER_PASTE_LOG_ACTION = 'pasted';
+const AICODER_PROMPT_SCOPE = 'prompt';
+const AICODER_TRANSCRIPT_SCOPE = 'transcript';
+const AICODER_GENERIC_MOUSE_SCOPE = 'generic';
+const AICODER_PROMPT_MOUSE_SCOPE = 'prompt';
+const AICODER_TRANSCRIPT_MOUSE_SCOPE = 'transcript';
+const AICODER_COMPOSER_CONTENT_OFFSET = 2;
 const DEFAULT_AICODER_TEMPERATURE = 0.7;
 const DEFAULT_AICODER_TOP_P = 0.9;
 const DEFAULT_AICODER_TOP_K = 40;
@@ -58,6 +68,16 @@ type AICoderSelection =
     | { row: number; kind: 'metadata-toggle'; messageIndex: number }
     | { row: number; kind: 'prompt' }
     | { row: number; kind: 'content' };
+
+type AICoderClipboardScope = typeof AICODER_PROMPT_SCOPE | typeof AICODER_TRANSCRIPT_SCOPE;
+type AICoderMouseScope = typeof AICODER_GENERIC_MOUSE_SCOPE | typeof AICODER_PROMPT_MOUSE_SCOPE | typeof AICODER_TRANSCRIPT_MOUSE_SCOPE;
+
+interface AICoderMouseInteraction {
+    scope: AICoderMouseScope;
+    moved: boolean;
+    anchorPromptOffset?: number;
+    anchorTranscriptIndex?: number;
+}
 
 function createDefaultOptions(numCtx: number): AICoderOptions {
     return {
@@ -110,9 +130,12 @@ export class AICoderPlugin implements SidebarPlugin {
     private openFiles: string[] = [];
     private draft: string = '';
     private promptSelectionAnchorCol: number | null = null;
+    private transcriptSelectionStartRow: number | null = null;
+    private transcriptSelectionEndRow: number | null = null;
     private lastInnerWidth: number = DEFAULT_AICODER_SIDEBAR_WIDTH;
     private lastViewportHeight: number = DEFAULT_AICODER_VIEWPORT_HEIGHT;
     private transcriptScroll: number = 0;
+    private mouseInteraction: AICoderMouseInteraction | null = null;
     private runtimeState: AICoderRuntimeState = {
         endpoint: DEFAULT_AICODER_ENDPOINT,
         model: DEFAULT_AICODER_MODEL,
@@ -167,6 +190,10 @@ export class AICoderPlugin implements SidebarPlugin {
         return normalized.length > AICODER_LOG_PROMPT_PREVIEW_LENGTH
             ? `${normalized.slice(0, AICODER_LOG_PROMPT_PREVIEW_LENGTH - 3)}...`
             : normalized;
+    }
+
+    private logTextInteraction(action: string, scope: AICoderClipboardScope, text: string): void {
+        this.log(`${scope} ${action} (${text.length} chars): ${JSON.stringify(text)}`);
     }
 
     private notifyRender(): void {
@@ -382,6 +409,26 @@ export class AICoderPlugin implements SidebarPlugin {
         this.promptSelectionAnchorCol = null;
     }
 
+    private transcriptSelectionRange(): { start: number; end: number } | null {
+        if (this.transcriptSelectionStartRow === null || this.transcriptSelectionEndRow === null) {
+            return null;
+        }
+
+        return {
+            start: Math.min(this.transcriptSelectionStartRow, this.transcriptSelectionEndRow),
+            end: Math.max(this.transcriptSelectionStartRow, this.transcriptSelectionEndRow),
+        };
+    }
+
+    private clearTranscriptSelection(): void {
+        this.transcriptSelectionStartRow = null;
+        this.transcriptSelectionEndRow = null;
+    }
+
+    private clearMouseInteraction(): void {
+        this.mouseInteraction = null;
+    }
+
     private buildViewLayout(
         innerWidth: number = this.lastInnerWidth,
         selectedRow: number = this.selectedRow(),
@@ -412,6 +459,8 @@ export class AICoderPlugin implements SidebarPlugin {
                 selectedRow,
                 promptSelectionStart: promptSelection?.start,
                 promptSelectionEnd: promptSelection?.end,
+                transcriptSelectionStartRow: this.transcriptSelectionStartRow ?? undefined,
+                transcriptSelectionEndRow: this.transcriptSelectionEndRow ?? undefined,
             },
             viewportHeight,
         );
@@ -641,7 +690,36 @@ export class AICoderPlugin implements SidebarPlugin {
         return this.draft.slice(selection.start, selection.end);
     }
 
+    private selectedTranscriptText(): string | null {
+        const selection = this.transcriptSelectionRange();
+        if (!selection) {
+            return null;
+        }
+
+        const layout = this.buildViewLayout(this.lastInnerWidth, this.selectedRow(), this.lastViewportHeight);
+        const selectedRows = layout.transcriptRows.slice(selection.start, selection.end + 1);
+        if (selectedRows.length === 0) {
+            return null;
+        }
+
+        return selectedRows.map(row => row.plainText ?? '').join('\n');
+    }
+
+    private setTranscriptSelection(startRow: number, endRow: number, shouldLog: boolean = false): void {
+        this.clearPromptSelection();
+        this.transcriptSelectionStartRow = startRow;
+        this.transcriptSelectionEndRow = endRow;
+
+        if (shouldLog) {
+            const text = this.selectedTranscriptText();
+            if (text) {
+                this.logTextInteraction(AICODER_SELECTION_LOG_ACTION, AICODER_TRANSCRIPT_SCOPE, text);
+            }
+        }
+    }
+
     private replacePromptSelection(replacement: string): void {
+        this.clearTranscriptSelection();
         const selection = this.promptSelectionRange();
         if (!selection) {
             const cursorCol = this.nav.getCursorCol();
@@ -659,8 +737,22 @@ export class AICoderPlugin implements SidebarPlugin {
     }
 
     private selectAllPrompt(): void {
+        this.clearTranscriptSelection();
         this.promptSelectionAnchorCol = 0;
         this.nav.resetCursor(this.draft.length);
+        const text = this.selectedPromptText();
+        if (text) {
+            this.logTextInteraction(AICODER_SELECTION_LOG_ACTION, AICODER_PROMPT_SCOPE, text);
+        }
+    }
+
+    private selectAllTranscript(): void {
+        const layout = this.buildViewLayout(this.lastInnerWidth, this.selectedRow(), this.lastViewportHeight);
+        if (layout.transcriptRows.length === 0) {
+            return;
+        }
+
+        this.setTranscriptSelection(0, layout.transcriptRows.length - 1, true);
     }
 
     private copyPromptSelection(): SidebarCommand[] {
@@ -671,6 +763,22 @@ export class AICoderPlugin implements SidebarPlugin {
 
         try {
             ClipboardService.writeText(text);
+            this.logTextInteraction(AICODER_COPY_LOG_ACTION, AICODER_PROMPT_SCOPE, text);
+            return [];
+        } catch (error) {
+            return [{ type: 'SetError' as any, payload: `${constants.AICODER_CLIPBOARD_COPY_ERROR_PREFIX}${String(error)}` }];
+        }
+    }
+
+    private copyTranscriptSelection(): SidebarCommand[] {
+        const text = this.selectedTranscriptText();
+        if (!text) {
+            return [];
+        }
+
+        try {
+            ClipboardService.writeText(text);
+            this.logTextInteraction(AICODER_COPY_LOG_ACTION, AICODER_TRANSCRIPT_SCOPE, text);
             return [];
         } catch (error) {
             return [{ type: 'SetError' as any, payload: `${constants.AICODER_CLIPBOARD_COPY_ERROR_PREFIX}${String(error)}` }];
@@ -686,6 +794,7 @@ export class AICoderPlugin implements SidebarPlugin {
         try {
             ClipboardService.writeText(text);
             this.replacePromptSelection('');
+            this.logTextInteraction(AICODER_CUT_LOG_ACTION, AICODER_PROMPT_SCOPE, text);
             return [];
         } catch (error) {
             return [{ type: 'SetError' as any, payload: `${constants.AICODER_CLIPBOARD_CUT_ERROR_PREFIX}${String(error)}` }];
@@ -700,35 +809,151 @@ export class AICoderPlugin implements SidebarPlugin {
             }
 
             this.replacePromptSelection(text);
+            this.logTextInteraction(AICODER_PASTE_LOG_ACTION, AICODER_PROMPT_SCOPE, text);
             return [];
         } catch (error) {
             return [{ type: 'SetError' as any, payload: `${constants.AICODER_CLIPBOARD_PASTE_ERROR_PREFIX}${String(error)}` }];
         }
     }
 
-    private handlePromptClipboardShortcut(key: any, selection: AICoderSelection): SidebarCommand[] | null {
-        if (selection.kind !== 'prompt') {
-            return null;
-        }
+    private hasTranscriptSelection(): boolean {
+        return this.transcriptSelectionRange() !== null;
+    }
+
+    private selectionTargetsTranscript(selection: AICoderSelection): boolean {
+        const row = this.viewRowAt(selection.row, this.lastInnerWidth, this.lastViewportHeight);
+        return typeof row?.transcriptIndex === 'number';
+    }
+
+    private handleClipboardShortcut(key: any, selection: AICoderSelection): SidebarCommand[] | null {
+        const promptSelected = selection.kind === 'prompt';
+        const transcriptSelected = this.hasTranscriptSelection() || this.selectionTargetsTranscript(selection);
 
         if (this.matchesShortcut(key, constants.AICODER_SELECT_ALL_SHORTCUTS)) {
-            this.selectAllPrompt();
+            if (promptSelected) {
+                this.selectAllPrompt();
+                return [];
+            }
+
+            if (transcriptSelected) {
+                this.selectAllTranscript();
+            }
+
             return [];
         }
 
         if (this.matchesShortcut(key, constants.AICODER_COPY_SHORTCUTS)) {
-            return this.copyPromptSelection();
+            if (promptSelected) {
+                return this.copyPromptSelection();
+            }
+
+            if (transcriptSelected) {
+                return this.copyTranscriptSelection();
+            }
+
+            return [];
         }
 
         if (this.matchesShortcut(key, constants.AICODER_CUT_SHORTCUTS)) {
-            return this.cutPromptSelection();
+            return promptSelected ? this.cutPromptSelection() : [];
         }
 
         if (this.matchesShortcut(key, constants.AICODER_PASTE_SHORTCUTS)) {
-            return this.pastePromptClipboard();
+            return promptSelected ? this.pastePromptClipboard() : [];
         }
 
         return null;
+    }
+
+    private promptRowsRange(layout: AICoderViewLayout): { start: number; end: number } | null {
+        if (layout.composerRows.length <= 1) {
+            return null;
+        }
+
+        return {
+            start: layout.rows.length - layout.composerRows.length + 1,
+            end: layout.rows.length - 1,
+        };
+    }
+
+    private transcriptRowsRange(layout: AICoderViewLayout): { start: number; end: number } | null {
+        const visibleCount = Math.min(
+            layout.transcriptViewportHeight,
+            Math.max(0, layout.transcriptRows.length - layout.transcriptScroll),
+        );
+
+        if (visibleCount === 0) {
+            return null;
+        }
+
+        return {
+            start: layout.fixedRows.length,
+            end: layout.fixedRows.length + visibleCount - 1,
+        };
+    }
+
+    private promptPointerTarget(
+        row: number,
+        col: number,
+        clampToComposer: boolean,
+        innerWidth: number = this.lastInnerWidth,
+        viewportHeight: number = this.lastViewportHeight,
+    ): { row: number; offset: number } | null {
+        const layout = this.buildViewLayout(innerWidth, this.selectedRow(), viewportHeight);
+        const range = this.promptRowsRange(layout);
+        if (!range) {
+            return null;
+        }
+
+        if (!clampToComposer && (row < range.start || row > range.end)) {
+            return null;
+        }
+
+        const targetRow = Math.max(range.start, Math.min(range.end, row));
+        const targetViewRow = layout.rows[targetRow];
+        if (!targetViewRow || targetViewRow.kind !== 'prompt' || typeof targetViewRow.textStart !== 'number' || typeof targetViewRow.textEnd !== 'number') {
+            return null;
+        }
+
+        const contentCol = Math.max(0, col - constants.AICODER_ROW_MARKER_WIDTH - AICODER_COMPOSER_CONTENT_OFFSET);
+        const textOffset = Math.max(
+            targetViewRow.textStart,
+            Math.min(targetViewRow.textEnd, targetViewRow.textStart + contentCol),
+        );
+
+        return { row: targetRow, offset: textOffset };
+    }
+
+    private transcriptPointerTarget(
+        row: number,
+        clampToTranscript: boolean,
+        innerWidth: number = this.lastInnerWidth,
+        viewportHeight: number = this.lastViewportHeight,
+    ): { row: number; transcriptIndex: number } | null {
+        const layout = this.buildViewLayout(innerWidth, this.selectedRow(), viewportHeight);
+        const range = this.transcriptRowsRange(layout);
+        if (!range) {
+            return null;
+        }
+
+        if (!clampToTranscript && (row < range.start || row > range.end)) {
+            return null;
+        }
+
+        const targetRow = Math.max(range.start, Math.min(range.end, row));
+        const targetViewRow = layout.rows[targetRow];
+        if (!targetViewRow || typeof targetViewRow.transcriptIndex !== 'number') {
+            return null;
+        }
+
+        return { row: targetRow, transcriptIndex: targetViewRow.transcriptIndex };
+    }
+
+    private logPromptSelectionIfPresent(): void {
+        const text = this.selectedPromptText();
+        if (text) {
+            this.logTextInteraction(AICODER_SELECTION_LOG_ACTION, AICODER_PROMPT_SCOPE, text);
+        }
     }
 
     private moveHeaderSection(step: 1 | -1): void {
@@ -1174,6 +1399,8 @@ export class AICoderPlugin implements SidebarPlugin {
                 selectedRow: this.selectedRow(),
                 promptSelectionStart: promptSelection?.start,
                 promptSelectionEnd: promptSelection?.end,
+                transcriptSelectionStartRow: this.transcriptSelectionStartRow ?? undefined,
+                transcriptSelectionEndRow: this.transcriptSelectionEndRow ?? undefined,
             },
             viewportHeight,
         );
@@ -1263,7 +1490,8 @@ export class AICoderPlugin implements SidebarPlugin {
             }
         }
 
-        const clipboardCommands = this.handlePromptClipboardShortcut(key, selection);
+        const previousPromptSelection = this.promptSelectionRange();
+        const clipboardCommands = this.handleClipboardShortcut(key, selection);
         if (clipboardCommands !== null) {
             return clipboardCommands;
         }
@@ -1292,6 +1520,18 @@ export class AICoderPlugin implements SidebarPlugin {
         this.promptSelectionAnchorCol = result.selectionAnchorCol;
         this.nav.resetCursor(result.cursorCol);
         this.clampTranscriptScroll();
+
+        const nextPromptSelection = this.promptSelectionRange();
+        if (
+            nextPromptSelection
+            && (
+                !previousPromptSelection
+                || previousPromptSelection.start !== nextPromptSelection.start
+                || previousPromptSelection.end !== nextPromptSelection.end
+            )
+        ) {
+            this.logPromptSelectionIfPresent();
+        }
 
         return result.commands;
     }
@@ -1327,6 +1567,8 @@ export class AICoderPlugin implements SidebarPlugin {
 
         this.draft = '';
         this.clearPromptSelection();
+        this.clearTranscriptSelection();
+        this.clearMouseInteraction();
         this.nav.resetCursor(0);
         this.attachments = [];
         this.activeRequests += 1;
@@ -1394,10 +1636,21 @@ export class AICoderPlugin implements SidebarPlugin {
     }
 
     handleClick(area: Rect, col: number, row: number): SidebarCommand[] {
+        this.clearMouseInteraction();
         const totalLines = Math.max(1, this.getRenderedLineCount());
         const clickedRow = this.viewRowAt(row)?.kind === 'spacer'
             ? this.lastPromptRowIndex()
             : row;
+
+        const clickedViewRow = this.viewRowAt(clickedRow);
+        if (clickedViewRow?.kind !== 'prompt') {
+            this.clearPromptSelection();
+        }
+
+        if (typeof clickedViewRow?.transcriptIndex !== 'number') {
+            this.clearTranscriptSelection();
+        }
+
         this.setCursorRow(clickedRow, totalLines);
 
         if (clickedRow === 0) {
@@ -1420,10 +1673,126 @@ export class AICoderPlugin implements SidebarPlugin {
         return [];
     }
 
+    handleMouseDown(area: Rect, col: number, row: number): SidebarCommand[] {
+        const totalLines = Math.max(1, this.getRenderedLineCount());
+        const promptTarget = this.promptPointerTarget(row, col, false);
+        if (promptTarget) {
+            this.clearTranscriptSelection();
+            this.promptSelectionAnchorCol = promptTarget.offset;
+            this.nav.resetCursor(promptTarget.offset, promptTarget.row);
+            this.mouseInteraction = {
+                scope: AICODER_PROMPT_MOUSE_SCOPE,
+                moved: false,
+                anchorPromptOffset: promptTarget.offset,
+            };
+            return [];
+        }
+
+        const transcriptTarget = this.transcriptPointerTarget(row, false);
+        if (transcriptTarget) {
+            this.setTranscriptSelection(transcriptTarget.transcriptIndex, transcriptTarget.transcriptIndex);
+            this.setCursorRow(transcriptTarget.row, totalLines);
+            this.mouseInteraction = {
+                scope: AICODER_TRANSCRIPT_MOUSE_SCOPE,
+                moved: false,
+                anchorTranscriptIndex: transcriptTarget.transcriptIndex,
+            };
+            return [];
+        }
+
+        this.mouseInteraction = {
+            scope: AICODER_GENERIC_MOUSE_SCOPE,
+            moved: false,
+        };
+        return [];
+    }
+
+    handleMouseDrag(area: Rect, col: number, row: number): SidebarCommand[] {
+        if (!this.mouseInteraction) {
+            return [];
+        }
+
+        const totalLines = Math.max(1, this.getRenderedLineCount());
+        this.mouseInteraction.moved = true;
+
+        if (this.mouseInteraction.scope === AICODER_PROMPT_MOUSE_SCOPE) {
+            const promptTarget = this.promptPointerTarget(row, col, true);
+            if (!promptTarget) {
+                return [];
+            }
+
+            this.clearTranscriptSelection();
+            this.promptSelectionAnchorCol = this.mouseInteraction.anchorPromptOffset ?? promptTarget.offset;
+            this.nav.resetCursor(promptTarget.offset, promptTarget.row);
+            return [];
+        }
+
+        if (this.mouseInteraction.scope === AICODER_TRANSCRIPT_MOUSE_SCOPE) {
+            const transcriptTarget = this.transcriptPointerTarget(row, true);
+            if (!transcriptTarget) {
+                return [];
+            }
+
+            this.setTranscriptSelection(this.mouseInteraction.anchorTranscriptIndex ?? transcriptTarget.transcriptIndex, transcriptTarget.transcriptIndex);
+            this.setCursorRow(transcriptTarget.row, totalLines);
+            return [];
+        }
+
+        return [];
+    }
+
+    handleMouseUp(area: Rect, col: number, row: number): SidebarCommand[] {
+        const interaction = this.mouseInteraction;
+        this.mouseInteraction = null;
+
+        if (!interaction) {
+            return this.handleClick(area, col, row);
+        }
+
+        if (interaction.scope === AICODER_PROMPT_MOUSE_SCOPE) {
+            const promptTarget = this.promptPointerTarget(row, col, true);
+            if (!promptTarget) {
+                this.clearPromptSelection();
+                return [];
+            }
+
+            this.clearTranscriptSelection();
+            this.promptSelectionAnchorCol = interaction.anchorPromptOffset ?? promptTarget.offset;
+            this.nav.resetCursor(promptTarget.offset, promptTarget.row);
+
+            if (this.promptSelectionRange()) {
+                this.logPromptSelectionIfPresent();
+                return [];
+            }
+
+            this.clearPromptSelection();
+            return [];
+        }
+
+        if (interaction.scope === AICODER_TRANSCRIPT_MOUSE_SCOPE) {
+            const transcriptTarget = this.transcriptPointerTarget(row, true);
+            if (!transcriptTarget) {
+                return [];
+            }
+
+            this.setTranscriptSelection(
+                interaction.anchorTranscriptIndex ?? transcriptTarget.transcriptIndex,
+                transcriptTarget.transcriptIndex,
+                true,
+            );
+            this.setCursorRow(transcriptTarget.row, Math.max(1, this.getRenderedLineCount()));
+            return [];
+        }
+
+        return this.handleClick(area, col, row);
+    }
+
     restoreState(cwd: string, state: any): void {
         this.cwd = cwd;
         this.transcriptScroll = 0;
         this.clearPromptSelection();
+        this.clearTranscriptSelection();
+        this.clearMouseInteraction();
         if (state) {
             this.draft = state.draft || '';
             this.messages = state.messages || [];

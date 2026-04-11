@@ -30,6 +30,8 @@ interface EventManagerActions {
     onResizeHeightDecrease: () => void;
 }
 
+const SIDEBAR_BORDER_OFFSET = 1;
+
 export class EventManager {
     static setup(
         screen: blessed.Widgets.Screen,
@@ -213,6 +215,39 @@ export class EventManager {
             }
         };
 
+        let sidebarMouseActive = false;
+
+        const sidebarMousePosition = (mouse: blessed.Widgets.Events.IMouseEventArg): { col: number; row: number } | null => {
+            const bounds = (sidebar as SidebarElement).lpos;
+            if (!bounds || typeof mouse?.x !== 'number' || typeof mouse?.y !== 'number') {
+                return null;
+            }
+
+            return {
+                col: mouse.x - bounds.xi - SIDEBAR_BORDER_OFFSET,
+                row: mouse.y - bounds.yi - SIDEBAR_BORDER_OFFSET,
+            };
+        };
+
+        const runAICoderMouseHandler = async (
+            handler: 'handleMouseDown' | 'handleMouseDrag' | 'handleMouseUp',
+            mouse: blessed.Widgets.Events.IMouseEventArg,
+        ): Promise<void> => {
+            const plugin = sidebarHost.getActiveView();
+            if (plugin?.id !== 'aicoder' || typeof plugin[handler] !== 'function') {
+                return;
+            }
+
+            const position = sidebarMousePosition(mouse);
+            if (!position) {
+                return;
+            }
+
+            const commands = plugin[handler]({} as any, position.col, position.row);
+            await executeCommands(commands);
+            refreshSidebar();
+        };
+
         screen.on('keypress', (ch, key) => {
             void (async () => {
                 if (screen.focused === sidebarNav || screen.focused === sidebar) {
@@ -263,6 +298,45 @@ export class EventManager {
             })();
         });
 
+        sidebar.on('mousedown', mouse => {
+            void (async () => {
+                sidebarMouseActive = true;
+                await runAICoderMouseHandler('handleMouseDown', mouse);
+            })();
+        });
+
+        sidebar.on('mousemove', mouse => {
+            void (async () => {
+                if (!sidebarMouseActive) {
+                    return;
+                }
+
+                await runAICoderMouseHandler('handleMouseDrag', mouse);
+            })();
+        });
+
+        sidebar.on('mouseup', mouse => {
+            void (async () => {
+                if (!sidebarMouseActive) {
+                    return;
+                }
+
+                sidebarMouseActive = false;
+                await runAICoderMouseHandler('handleMouseUp', mouse);
+            })();
+        });
+
+        screen.on('mouseup', mouse => {
+            void (async () => {
+                if (!sidebarMouseActive) {
+                    return;
+                }
+
+                sidebarMouseActive = false;
+                await runAICoderMouseHandler('handleMouseUp', mouse);
+            })();
+        });
+
         sidebar.on('select item', (_item, index) => {
             void (async () => {
                 if ((sidebar as SidebarElement).vimaiSyncingSelection) {
@@ -275,12 +349,6 @@ export class EventManager {
                     await executeCommands(commands);
                     refreshSidebar();
                     return;
-                }
-
-                if (plugin?.id === 'aicoder') {
-                    const commands = plugin.handleClick({} as any, 0, index);
-                    await executeCommands(commands);
-                    refreshSidebar();
                 }
             })();
         });

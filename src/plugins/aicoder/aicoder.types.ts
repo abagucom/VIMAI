@@ -14,6 +14,10 @@ export interface AICoderViewRow {
     kind: AICoderViewRowKind;
     index?: number;
     messageIndex?: number;
+    plainText?: string;
+    textStart?: number;
+    textEnd?: number;
+    transcriptIndex?: number;
 }
 
 export interface AICoderViewLayout {
@@ -40,6 +44,8 @@ export interface AICoderViewState {
     selectedRow: number;
     promptSelectionStart?: number;
     promptSelectionEnd?: number;
+    transcriptSelectionStartRow?: number;
+    transcriptSelectionEndRow?: number;
 }
 
 export interface AICoderMessage {

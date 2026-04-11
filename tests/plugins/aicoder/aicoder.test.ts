@@ -12,7 +12,7 @@ vi.mock('clipboardy', () => ({
 
 import { AICoderPlugin } from '../../../src/plugins/aicoder/aicoder.plugin';
 import { AICoderService } from '../../../src/plugins/aicoder/aicoder.service';
-import { AICODER_OPTION_DEFINITIONS } from '../../../src/plugins/aicoder/aicoder.constants';
+import { AICODER_OPTION_DEFINITIONS, AICODER_ROW_MARKER_WIDTH } from '../../../src/plugins/aicoder/aicoder.constants';
 import {
     clearHistoryStoreForTest,
     getHistorySnapshot,
@@ -460,6 +460,64 @@ describe('AICoderPlugin Full Maturity', () => {
         await plugin.handleKey('', { name: 'v', full: 'C-v', sequence: '\u0016', ctrl: true, meta: false, shift: false }, aicoderConfig);
         expect((plugin as any).draft).toBe('pasted text');
         expect((plugin as any).nav.getCursorCol()).toBe('pasted text'.length);
+    });
+
+    it('supports mouse prompt selection and logs selection copy and paste activity', async () => {
+        (plugin as any).draft = 'alpha beta gamma';
+        const lines = plugin.renderLines(80, 8);
+        const promptRow = lines.findIndex(line => line.includes('alpha beta gamma'));
+
+        expect(promptRow).toBeGreaterThan(-1);
+
+        plugin.handleMouseDown?.({} as any, AICODER_ROW_MARKER_WIDTH + 2 + 6, promptRow);
+        plugin.handleMouseDrag?.({} as any, AICODER_ROW_MARKER_WIDTH + 2 + 10, promptRow);
+        plugin.handleMouseUp?.({} as any, AICODER_ROW_MARKER_WIDTH + 2 + 10, promptRow);
+
+        expect((plugin as any).selectedPromptText()).toBe('beta');
+
+        await plugin.handleKey('', { name: 'c', full: 'C-S-c', sequence: 'C', ctrl: true, meta: false, shift: true }, aicoderConfig);
+        expect(mockClipboard.writeSync).toHaveBeenLastCalledWith('beta');
+
+        mockClipboard.readSync.mockReturnValue(' delta');
+        (plugin as any).clearPromptSelection();
+        (plugin as any).nav.resetCursor((plugin as any).draft.length);
+        await plugin.handleKey('', { name: 'v', full: 'C-v', sequence: '\u0016', ctrl: true, meta: false, shift: false }, aicoderConfig);
+
+        expect((plugin as any).draft).toBe('alpha beta gamma delta');
+
+        const content = await fs.readFile(logPath, 'utf-8');
+        expect(content).toContain('prompt selected');
+        expect(content).toContain('"beta"');
+        expect(content).toContain('prompt copied');
+        expect(content).toContain('prompt pasted');
+        expect(content).toContain('" delta"');
+    });
+
+    it('supports transcript drag selection and copying with logs', async () => {
+        (plugin as any).messages = [
+            { role: 'assistant', content: 'alpha response' },
+            { role: 'user', content: 'beta request' },
+        ];
+
+        const lines = plugin.renderLines(80, 10);
+        const firstTranscriptRow = lines.findIndex(line => line.includes('alpha response'));
+        const secondTranscriptRow = lines.findIndex(line => line.includes('beta request'));
+
+        expect(firstTranscriptRow).toBeGreaterThan(-1);
+        expect(secondTranscriptRow).toBeGreaterThan(firstTranscriptRow);
+
+        plugin.handleMouseDown?.({} as any, 0, firstTranscriptRow);
+        plugin.handleMouseDrag?.({} as any, 0, secondTranscriptRow);
+        plugin.handleMouseUp?.({} as any, 0, secondTranscriptRow);
+
+        await plugin.handleKey('', { name: 'c', full: 'C-S-c', sequence: 'C', ctrl: true, meta: false, shift: true }, aicoderConfig);
+
+        expect(mockClipboard.writeSync).toHaveBeenLastCalledWith('ASSISTANT: alpha response\nUSER: beta request');
+
+        const content = await fs.readFile(logPath, 'utf-8');
+        expect(content).toContain('transcript selected');
+        expect(content).toContain('ASSISTANT: alpha response\\nUSER: beta request');
+        expect(content).toContain('transcript copied');
     });
 
     it('resets options from the menu without losing the configured defaults', async () => {
