@@ -3,6 +3,7 @@ import path from 'path';
 import { Config } from '../../core/config.js';
 import { Rect } from '../../core/layout.js';
 import { SidebarCommand, SidebarCommandType, SidebarPlugin, getSidebarWorkerStats } from '../../core/plugins.js';
+import { InputDispatcher } from '../../app/input-dispatch.js';
 
 const OUTPUT_PLUGIN_ID = 'output';
 const OUTPUT_LOG_LIMIT = 20;
@@ -76,27 +77,33 @@ export class OutputPlugin implements SidebarPlugin {
 
     listLines(): string[] {
         const lines = ['Output', 'Select plugin:'];
-        for (let index = 0; index < this.viewIds.length; index += 1) {
-            const marker = index === this.selected ? '>' : ' ';
-            lines.push(`${marker} ${this.viewIds[index]}`);
-        }
+        lines.push(...this.navigationLines());
         return lines;
     }
 
+    navigationLines(): string[] {
+        return this.viewIds.map((viewId, index) => `${index === this.selected ? '>' : ' '} ${viewId}`);
+    }
+
     handleKey(ch: string, key: any, _config: Config): SidebarCommand[] {
-        const keyName = key?.name || ch;
-        if (keyName === 'up' || ch === 'k') {
-            this.selected = Math.max(0, this.selected - 1);
-            return [];
-        }
-        if (keyName === 'down' || ch === 'j') {
-            this.selected = Math.min(Math.max(0, this.viewIds.length - 1), this.selected + 1);
-            return [];
-        }
-        if ((keyName === 'enter' || keyName === 'right') && this.getSelectedId()) {
+        this.applyNavigationKey(key, _config, this.viewIds.length);
+        if (InputDispatcher.matchesShortcutBindings(key, _config.shortcuts.output_open) && this.getSelectedId()) {
             return [{ type: SidebarCommandType.ActivateView, payload: this.getSelectedId() }];
         }
         return [];
+    }
+
+    handlePaneKey(ch: string, key: any, config: Config, pageSize: number): SidebarCommand[] | null {
+        const handledNavigation = this.applyNavigationKey(key, config, pageSize);
+        if (handledNavigation) {
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, config.shortcuts.output_open) && this.getSelectedId()) {
+            return [{ type: SidebarCommandType.ActivateView, payload: this.getSelectedId() }];
+        }
+
+        return null;
     }
 
     handleClick(_area: Rect, _col: number, row: number): SidebarCommand[] {
@@ -149,6 +156,14 @@ export class OutputPlugin implements SidebarPlugin {
         ];
     }
 
+    detailLines(limit: number = OUTPUT_LOG_LIMIT): string[] {
+        return [
+            ...this.selectedSummaryLines(),
+            '',
+            ...this.selectedLogLines(limit),
+        ];
+    }
+
     private readLogsFor(id: string): string[] {
         const logPath = path.join(process.cwd(), 'temp', `${id}.log`);
         if (!fs.existsSync(logPath)) {
@@ -179,5 +194,38 @@ export class OutputPlugin implements SidebarPlugin {
             `Max op: ${stats.maxRequestTimeMs} ms`,
             `Busy total: ${stats.totalBusyTimeMs} ms`,
         ];
+    }
+
+    private applyNavigationKey(key: any, config: Config, pageSize: number): boolean {
+        if (InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_up)) {
+            this.moveSelection(-1);
+            return true;
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_down)) {
+            this.moveSelection(1);
+            return true;
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_page_up)) {
+            this.moveSelection(-Math.max(1, pageSize));
+            return true;
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_page_down)) {
+            this.moveSelection(Math.max(1, pageSize));
+            return true;
+        }
+
+        return false;
+    }
+
+    private moveSelection(delta: number): void {
+        if (this.viewIds.length === 0) {
+            this.selected = 0;
+            return;
+        }
+
+        this.selected = Math.max(0, Math.min(this.viewIds.length - 1, this.selected + delta));
     }
 }

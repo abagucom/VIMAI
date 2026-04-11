@@ -3,6 +3,7 @@ import fs from 'fs-extra';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { OutputPlugin } from '../../../src/plugins/output/output.plugin.js';
 import { SidebarHost, SidebarPlugin, clearSidebarWorkerStatsForTest, pluginLog } from '../../../src/core/plugins.js';
+import { ConfigManager, ConfigSchema } from '../../../src/core/config.js';
 
 class MockPlugin implements SidebarPlugin {
     constructor(public id: string, public label: string = id) { }
@@ -16,6 +17,7 @@ class MockPlugin implements SidebarPlugin {
 
 describe('OutputPlugin', () => {
     const gitLogPath = path.join(process.cwd(), 'temp', 'git.log');
+    const config = ConfigManager.expandPlaceholders(ConfigSchema.parse({}));
 
     beforeEach(() => {
         clearSidebarWorkerStatsForTest();
@@ -35,17 +37,29 @@ describe('OutputPlugin', () => {
         plugin.setSelectedById('git');
         expect(plugin.selectedIndex()).toBe(1);
         expect(plugin.getSelectedId()).toBe('git');
+        expect(plugin.navigationLines()).toEqual(['  explorer', '> git']);
     });
 
     it('navigates and activates selected output view', () => {
         const plugin = new OutputPlugin('explorer');
         plugin.onViewOrderChanged(['explorer', 'git', 'output']);
 
-        plugin.handleKey('', { name: 'down' }, {} as any);
+        plugin.handleKey('', { name: 'down', sequence: '\u001b[B' }, config);
         expect(plugin.getSelectedId()).toBe('git');
 
-        const commands = plugin.handleKey('', { name: 'enter' }, {} as any);
+        const commands = plugin.handleKey('', { name: 'enter', sequence: '\r' }, config);
         expect(commands).toEqual([{ type: 'ActivateView', payload: 'git' }]);
+    });
+
+    it('navigates the output pane independently using nav shortcuts', () => {
+        const plugin = new OutputPlugin('explorer');
+        plugin.onViewOrderChanged(['explorer', 'git', 'search', 'output']);
+
+        const commands = plugin.handlePaneKey('', { name: 'down', sequence: '\u001b[B' }, config, 2);
+
+        expect(commands).toEqual([]);
+        expect(plugin.getSelectedId()).toBe('git');
+        expect(plugin.navigationLines()).toEqual(['  explorer', '> git', '  search']);
     });
 
     it('renders logs and built-in runtime lines', () => {
@@ -66,5 +80,6 @@ describe('OutputPlugin', () => {
         expect(lines.some(line => line.includes('Queue depth:'))).toBe(true);
         expect(plugin.selectedSummaryLines()).toContain('Selected: git');
         expect(plugin.selectedLogLines()).toContain('Logs for: git');
+        expect(plugin.detailLines()).toContain('Selected: git');
     });
 });

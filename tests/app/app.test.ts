@@ -79,7 +79,19 @@ vi.mock('../../src/app/rendering.js', () => ({
         createStatusBar: () => statusBar,
         createHelpBox: () => helpBox,
         createPaneBox: vi.fn(),
-        createManagedPaneBox: vi.fn(),
+        createManagedPaneBox: vi.fn((_screenArg: any, _label: string) => ({
+            on: vi.fn(),
+            focus: vi.fn(),
+            setFront: vi.fn(),
+            setLabel: vi.fn(),
+            setContent: vi.fn(),
+            show: vi.fn(),
+            hide: vi.fn(),
+            destroy: vi.fn(),
+            style: {},
+            width: 20,
+            height: 8,
+        })),
         applyRect: vi.fn(),
     },
 }));
@@ -266,5 +278,42 @@ describe('VimaiApp NAV selection', () => {
         spawnedPtys[0].exitHandler?.();
 
         expect((app as any).panePtys.has(PRIMARY_PANE_ID)).toBe(false);
+    });
+
+    it('renders output pane navigation lines independently from the active NAV view', () => {
+        const app = new VimaiApp('/workspace');
+        const outputPane = { id: 5, setBuffer: vi.fn(), buffer: [] } as any;
+
+        (app as any).paneManager = {
+            getPane: vi.fn().mockImplementation((paneId: number) => paneId === 5 ? outputPane : undefined),
+        };
+        (app as any).outputPlugin = {
+            navigationLines: vi.fn().mockReturnValue(['  explorer', '> git', '  search']),
+            detailLines: vi.fn().mockReturnValue(['Selected: git']),
+        };
+        (app as any).ensurePaneBox = vi.fn().mockReturnValue({ setContent: vi.fn() });
+
+        (app as any).refreshManagedPane(5);
+
+        expect(outputPane.setBuffer).toHaveBeenCalledWith(['  explorer', '> git', '  search']);
+        expect((app as any).outputPlugin.navigationLines).toHaveBeenCalledTimes(1);
+    });
+
+    it('updates output pane selection without changing the active NAV view', async () => {
+        const app = new VimaiApp('/workspace');
+        const handlePaneKey = vi.fn().mockReturnValue([]);
+
+        (app as any).config = { shortcuts: {} };
+        (app as any).outputPlugin = { handlePaneKey };
+        (app as any).refreshManagedPanes = vi.fn();
+        (app as any).refreshSidebar = vi.fn();
+        (app as any).applySidebarCommands = vi.fn();
+
+        await (app as any).handleOutputPaneKey('', { name: 'down', sequence: '\u001b[B' }, 8);
+
+        expect(handlePaneKey).toHaveBeenCalledWith('', { name: 'down', sequence: '\u001b[B' }, { shortcuts: {} }, 7);
+        expect((app as any).refreshManagedPanes).toHaveBeenCalledTimes(1);
+        expect((app as any).refreshSidebar).not.toHaveBeenCalled();
+        expect((app as any).applySidebarCommands).not.toHaveBeenCalled();
     });
 });

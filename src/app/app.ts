@@ -593,6 +593,12 @@ export class VimaiApp {
             this.syncPaneLayout(false);
         });
 
+        if (pane.id === OUTPUT_PANE_ID) {
+            box.on('keypress', (ch, key) => {
+                void this.handleOutputPaneKey(ch ?? '', key, this.toNumber(box.height, 1));
+            });
+        }
+
         this.paneBoxes.set(pane.id, box);
         this.updatePaneBox(box, pane);
         return box;
@@ -1021,12 +1027,32 @@ export class VimaiApp {
         }
 
         const lines = paneId === OUTPUT_PANE_ID
-            ? this.outputPlugin?.selectedSummaryLines() ?? ['Runtime: unavailable']
-            : this.outputPlugin?.selectedLogLines() ?? ['Logs unavailable'];
+            ? this.outputPlugin?.navigationLines() ?? ['No views available']
+            : this.outputPlugin?.detailLines() ?? ['Logs unavailable'];
 
         pane.setBuffer(lines);
         const box = this.ensurePaneBox(pane);
         box.setContent(lines.join('\n'));
+    }
+
+    private async handleOutputPaneKey(ch: string, key: blessed.Widgets.Events.IKeyEventArg, paneHeight: number): Promise<void> {
+        if (!this.config || !this.outputPlugin) {
+            return;
+        }
+
+        const commands = this.outputPlugin.handlePaneKey(ch, key, this.config, Math.max(1, paneHeight - 1));
+        if (commands === null) {
+            return;
+        }
+
+        if (commands.length > 0) {
+            await this.applySidebarCommands(commands);
+            this.refreshSidebar();
+            return;
+        }
+
+        this.refreshManagedPanes();
+        this.screen.render();
     }
 
     private toNumber(value: number | string | undefined, fallback: number): number {
