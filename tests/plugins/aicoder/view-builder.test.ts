@@ -28,7 +28,7 @@ describe('AICoderViewBuilder', () => {
                 selectedOptionIdx: 0,
                 providerOpen: false,
                 availableModels: ['qwen3.5:9b'],
-                markdownParsed: false,
+                markdownParsed: true,
                 selectedHeaderSection: 'model',
                 selectedRow: 4,
             },
@@ -73,6 +73,7 @@ describe('AICoderViewBuilder', () => {
 
         expect(lines.some(line => line.includes('THINKING:'))).toBe(true);
         expect(lines.some(line => line.includes('Working through the answer'))).toBe(true);
+        expect(lines.some(line => line.includes('ASSISTANT:'))).toBe(false);
     });
 
     it('shows a request-sent progress line before the first response chunk arrives', () => {
@@ -191,15 +192,15 @@ describe('AICoderViewBuilder', () => {
                 selectedOptionIdx: 0,
                 providerOpen: false,
                 availableModels: ['qwen3.5:9b'],
-                markdownParsed: false,
+                markdownParsed: true,
                 selectedHeaderSection: 'model',
                 selectedRow: 4,
             },
         );
 
-        expect(lines[0]).toContain('Provider: Ollama[+]');
-        expect(lines[0]).toContain('Model:qwen3.5:9b[+]');
-        expect(lines.some(line => line.includes('Metadata: {yellow-fg}[-]'))).toBe(true);
+        expect(lines[0]).toContain('Provider: Ollama {yellow-fg}[+]{/yellow-fg}');
+        expect(lines[0]).toContain('Model: qwen3.5:9b {yellow-fg}[+]{/yellow-fg}');
+        expect(lines.some(line => line.includes('Metadata: Parsed {yellow-fg}[-]{/yellow-fg}'))).toBe(true);
         expect(lines.some(line => line.includes('prompt tokens'))).toBe(true);
         expect(lines.some(line => line.includes('response tokens'))).toBe(true);
         expect(lines.some(line => line.includes('250.00 ms'))).toBe(true);
@@ -237,9 +238,55 @@ describe('AICoderViewBuilder', () => {
             },
         );
 
-        expect(lines[0]).toContain('Provider: Ollama[+]');
-        expect(lines[0]).toContain('>Model:qwen3.5:9b[+]');
+        expect(lines[0]).toContain('Provider: Ollama {yellow-fg}[+]{/yellow-fg}');
+        expect(lines[0]).toContain('>Model: qwen3.5:9b {yellow-fg}[+]{/yellow-fg}');
         expect(lines[0]).not.toContain('{yellow-bg}');
+    });
+
+    it('renders raw metadata when parsed mode is disabled', () => {
+        const lines = AICoderViewBuilder.renderLines(
+            [{
+                role: 'assistant',
+                content: 'Final answer',
+                metadata: {
+                    model: 'qwen3.5:9b',
+                    eval_count: 96,
+                    done: true,
+                },
+                metadataOpen: true,
+            }],
+            [],
+            '',
+            '',
+            '',
+            70,
+            0,
+            0,
+            {
+                provider: 'Ollama',
+                availableProviders: ['Ollama'],
+                model: 'qwen3.5:9b',
+                options: {
+                    temperature: 0.7,
+                    top_p: 0.9,
+                    top_k: 40,
+                    num_ctx: 2048,
+                    repeat_penalty: 1.1,
+                },
+                modelOpen: false,
+                optionsOpen: false,
+                selectedOptionIdx: 0,
+                providerOpen: false,
+                availableModels: ['qwen3.5:9b'],
+                markdownParsed: false,
+                selectedHeaderSection: 'model',
+                selectedRow: 4,
+            },
+        );
+
+        expect(lines.some(line => line.includes('Metadata: Raw {yellow-fg}[-]{/yellow-fg}'))).toBe(true);
+        expect(lines.some(line => line.includes('"model": "qwen3.5:9b"'))).toBe(true);
+        expect(lines.some(line => line.includes('prompt tokens'))).toBe(false);
     });
 
     it('renders the reset row when the options panel is open', () => {

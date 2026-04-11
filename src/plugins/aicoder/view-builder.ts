@@ -4,6 +4,20 @@ import { AICoderHeaderSection, AICoderMessage, AICoderViewRow, AICoderViewState,
 import { TextUtils } from './text_utils.js';
 
 export class AICoderViewBuilder {
+    private static renderRawMetadata(metadata: NonNullable<AICoderMessage['metadata']>, contentWidth: number): AICoderViewRow[] {
+        const raw = JSON.stringify(metadata, null, 2);
+        if (!raw) {
+            return [];
+        }
+
+        return raw
+            .split('\n')
+            .flatMap(line => TextUtils.wrapText(line, contentWidth).map(segment => ({
+                line: `{gray-fg}${segment}{/gray-fg}`,
+                kind: 'content' as const,
+            })));
+    }
+
     private static pendingProgressLine(message: AICoderMessage): AICoderViewRow[] {
         const startedAt = typeof message.requestStartedAt === 'number' ? message.requestStartedAt : Date.now();
         const elapsedSeconds = Math.max(0, (Date.now() - startedAt) / 1000).toFixed(1);
@@ -135,8 +149,7 @@ export class AICoderViewBuilder {
         };
 
         let headerLine = `${renderHeaderSection('provider', constants.providerHeaderText(uiState.provider, uiState.providerOpen))} | `;
-        headerLine += `${renderHeaderSection('model', constants.modelHeaderText(uiState.model, uiState.modelOpen))} | `;
-        headerLine += `${renderHeaderSection('view', constants.viewHeaderText(uiState.markdownParsed))}`;
+        headerLine += `${renderHeaderSection('model', constants.modelHeaderText(uiState.model, uiState.modelOpen))}`;
         rows.push({ line: headerLine, kind: 'header' });
 
         if (uiState.providerOpen) {
@@ -169,7 +182,7 @@ export class AICoderViewBuilder {
             rows.push({ line: `{blue-fg}└────────────────────────────────┘{/blue-fg}`, kind: 'content' });
         }
 
-        rows.push({ line: `Options: {yellow-fg}${constants.toggleIndicator(uiState.optionsOpen)}{/yellow-fg}`, kind: 'options-toggle' });
+        rows.push({ line: constants.labeledToggleText('Options', uiState.optionsOpen), kind: 'options-toggle' });
         if (uiState.optionsOpen) {
             const opts = uiState.options;
             constants.AICODER_OPTION_DEFINITIONS.forEach((option, index) => {
@@ -209,19 +222,29 @@ export class AICoderViewBuilder {
             }
 
             const roleColor = m.role === 'user' ? constants.AICODER_USER_COLOR : (m.role === 'assistant' ? constants.AICODER_ASSISTANT_COLOR : constants.AICODER_SYSTEM_COLOR);
-            const messageRows = AICoderViewBuilder.appendMessageRows(m.role.toUpperCase(), roleColor, m.content, contentWidth, !!m.pending && !m.awaitingResponse);
+            const messageRows = AICoderViewBuilder.appendMessageRows(
+                m.role.toUpperCase(),
+                roleColor,
+                m.content,
+                contentWidth,
+                !!m.pending && !m.awaitingResponse && !!m.content.trim(),
+            );
             if (messageRows.length > 0) {
                 transcriptRows.push(...messageRows);
             }
 
             if (m.role === 'assistant' && m.metadata) {
                 transcriptRows.push({
-                    line: `${constants.AICODER_METADATA_LABEL}: {yellow-fg}${constants.toggleIndicator(!!m.metadataOpen)}{/yellow-fg}`,
+                    line: constants.metadataToggleText(uiState.markdownParsed, !!m.metadataOpen),
                     kind: 'metadata-toggle',
                     messageIndex,
                 });
                 if (m.metadataOpen) {
-                    transcriptRows.push(...AICoderViewBuilder.renderMetadataTable(m.metadata, contentWidth));
+                    transcriptRows.push(...(
+                        uiState.markdownParsed
+                            ? AICoderViewBuilder.renderMetadataTable(m.metadata, contentWidth)
+                            : AICoderViewBuilder.renderRawMetadata(m.metadata, contentWidth)
+                    ));
                 }
             }
         });

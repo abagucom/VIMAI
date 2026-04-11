@@ -5,7 +5,7 @@ export interface Attachment {
     type: 'file' | 'context';
 }
 
-export type AICoderHeaderSection = 'provider' | 'model' | 'view';
+export type AICoderHeaderSection = 'provider' | 'model';
 
 export type AICoderViewRowKind = 'header' | 'provider-item' | 'model-item' | 'options-toggle' | 'option-item' | 'metadata-toggle' | 'prompt' | 'content';
 

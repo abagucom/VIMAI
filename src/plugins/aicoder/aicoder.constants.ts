@@ -67,18 +67,34 @@ export function toggleIndicator(open: boolean): string {
 	return open ? AICODER_EXPANDED_INDICATOR : AICODER_COLLAPSED_INDICATOR;
 }
 
-export function providerHeaderText(provider: string, open: boolean): string {
-	return `${AICODER_PROVIDER_LABEL}: ${provider}${toggleIndicator(open)}`;
+export function yellowToggleIndicator(open: boolean): string {
+	return `{yellow-fg}${toggleIndicator(open)}{/yellow-fg}`;
 }
 
-export function modelHeaderText(model: string, open: boolean): string {
-	return `${AICODER_MODEL_LABEL}:${model}${toggleIndicator(open)}`;
+export function labeledToggleText(label: string, open: boolean): string {
+	return `${label}: ${yellowToggleIndicator(open)}`;
 }
 
-export function viewHeaderText(markdownParsed: boolean): string {
+export function labeledValueToggleText(label: string, value: string, open: boolean): string {
+	return `${label}: ${value} ${yellowToggleIndicator(open)}`;
+}
+
+export function showModeText(markdownParsed: boolean): string {
 	return markdownParsed ? 'Parsed' : 'Raw';
 }
 
-export function metadataToggleText(open: boolean): string {
-	return `${AICODER_METADATA_LABEL}: ${toggleIndicator(open)}`;
+export function providerHeaderText(provider: string, open: boolean): string {
+	return labeledValueToggleText(AICODER_PROVIDER_LABEL, provider, open);
+}
+
+export function modelHeaderText(model: string, open: boolean): string {
+	return labeledValueToggleText(AICODER_MODEL_LABEL, model, open);
+}
+
+export function viewHeaderText(markdownParsed: boolean): string {
+	return showModeText(markdownParsed);
+}
+
+export function metadataToggleText(markdownParsed: boolean, open: boolean): string {
+	return labeledValueToggleText(AICODER_METADATA_LABEL, showModeText(markdownParsed), open);
 }

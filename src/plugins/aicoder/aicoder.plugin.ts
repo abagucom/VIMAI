@@ -353,7 +353,7 @@ export class AICoderPlugin implements SidebarPlugin {
     }
 
     private headerSections(): AICoderHeaderSection[] {
-        return ['provider', 'model', 'view'];
+        return ['provider', 'model'];
     }
 
     private selectedProvider(): string {
@@ -502,19 +502,16 @@ export class AICoderPlugin implements SidebarPlugin {
                 section: 'model',
                 text: `${this.selectedHeaderSection === 'model' ? '>' : ''}${constants.modelHeaderText(this.selectedModel(), this.modelOpen)}`,
             },
-            {
-                section: 'view',
-                text: `${this.selectedHeaderSection === 'view' ? '>' : ''}${constants.viewHeaderText(this.markdownParsed)}`,
-            },
         ];
         let currentCol = 0;
 
         for (const item of sections) {
-            if (adjustedCol >= currentCol && adjustedCol < currentCol + item.text.length) {
+            const visibleLength = item.text.replace(/\{[^}]+\}/g, '').length;
+            if (adjustedCol >= currentCol && adjustedCol < currentCol + visibleLength) {
                 return item.section;
             }
 
-            currentCol += item.text.length + 3;
+            currentCol += visibleLength + 3;
         }
 
         return this.selectedHeaderSection;
@@ -704,6 +701,9 @@ export class AICoderPlugin implements SidebarPlugin {
             case 'option-item':
                 this.adjustSelectedOption(step);
                 return [];
+            case 'metadata-toggle':
+                this.markdownParsed = !this.markdownParsed;
+                return [];
             default:
                 return null;
         }
@@ -717,12 +717,7 @@ export class AICoderPlugin implements SidebarPlugin {
                     return [];
                 }
 
-                if (selection.section === 'model') {
-                    this.toggleModelMenu();
-                    return [];
-                }
-
-                this.markdownParsed = !this.markdownParsed;
+                this.toggleModelMenu();
                 return [];
             case 'provider-item':
                 return this.selectProviderByIndex(selection.index);

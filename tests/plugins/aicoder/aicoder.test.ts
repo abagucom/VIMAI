@@ -84,8 +84,8 @@ describe('AICoderPlugin Full Maturity', () => {
     it('renders the configured model in the header before any keypress', () => {
         const configuredPlugin = new AICoderPlugin(renderSpy, aicoderConfig);
 
-        expect(configuredPlugin.renderLines(80)[0]).toContain('Provider: Ollama[+]');
-        expect(configuredPlugin.renderLines(80)[0]).toContain('Model:qwen3.5:9b[+]');
+        expect(configuredPlugin.renderLines(80)[0]).toContain('Provider: Ollama {yellow-fg}[+]{/yellow-fg}');
+        expect(configuredPlugin.renderLines(80)[0]).toContain('Model: qwen3.5:9b {yellow-fg}[+]{/yellow-fg}');
     });
 
     it('manages draft and navigation', async () => {
@@ -144,8 +144,8 @@ describe('AICoderPlugin Full Maturity', () => {
         });
 
         const collapsedLines = plugin.renderLines(80);
-        expect(collapsedLines[0]).toContain('Provider: Ollama[+]');
-        expect(collapsedLines[0]).toContain('Model:qwen3.5:9b[+]');
+        expect(collapsedLines[0]).toContain('Provider: Ollama {yellow-fg}[+]{/yellow-fg}');
+        expect(collapsedLines[0]).toContain('Model: qwen3.5:9b {yellow-fg}[+]{/yellow-fg}');
         const metadataRow = collapsedLines.findIndex(line => line.includes('Metadata:'));
         expect(metadataRow).toBeGreaterThan(-1);
 
@@ -159,6 +159,36 @@ describe('AICoderPlugin Full Maturity', () => {
 
         await plugin.handleKey('', { name: 'enter', sequence: '\r' }, aicoderConfig);
         expect(plugin.renderLines(80).some(line => line.includes('prompt tokens'))).toBe(false);
+    });
+
+    it('switches metadata between parsed and raw with left and right on the metadata row', async () => {
+        await plugin.handleKey('', { name: '' }, aicoderConfig);
+        (plugin as any).messages = [{
+            role: 'assistant',
+            content: 'Final answer',
+            metadata: {
+                model: 'qwen3.5:9b',
+                eval_count: 42,
+                done: true,
+            },
+            metadataOpen: true,
+        }];
+
+        const metadataRow = plugin.renderLines(80).findIndex(line => line.includes('Metadata: Parsed'));
+        expect(metadataRow).toBeGreaterThan(-1);
+
+        (plugin as any).nav.resetCursor(0, metadataRow);
+        await plugin.handleKey('', { name: 'left', sequence: '\u001b[D' }, aicoderConfig);
+
+        const rawLines = plugin.renderLines(80);
+        expect(rawLines.some(line => line.includes('Metadata: Raw'))).toBe(true);
+        expect(rawLines.some(line => line.includes('"model": "qwen3.5:9b"'))).toBe(true);
+
+        await plugin.handleKey('', { name: 'right', sequence: '\u001b[C' }, aicoderConfig);
+
+        const parsedLines = plugin.renderLines(80);
+        expect(parsedLines.some(line => line.includes('Metadata: Parsed'))).toBe(true);
+        expect(parsedLines.some(line => line.includes('response tokens'))).toBe(true);
     });
 
     it('shows request-sent progress until the first response chunk arrives', async () => {
@@ -312,6 +342,7 @@ describe('AICoderPlugin Full Maturity', () => {
         expect(renderSpy).toHaveBeenCalled();
         expect(plugin.renderLines(80).some(line => line.includes('THINKING:'))).toBe(true);
         expect(plugin.renderLines(80).some(line => line.includes('Reasoning in public'))).toBe(true);
+        expect(plugin.renderLines(80).some(line => line.includes('ASSISTANT:'))).toBe(false);
 
         await (plugin as any).flushPendingLogWrites();
         const streamingLogContent = await fs.readFile(logPath, 'utf-8');
