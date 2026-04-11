@@ -81,12 +81,16 @@ For live development against your local checkout:
 ./scripts/podman.sh dev
 ```
 
-The helper uses fixed container names with `--replace`, so rerunning it replaces the previous container instead of accumulating stale ones.
+The helper uses fixed container names with `--replace`, so rerunning it replaces the previous container instead of accumulating stale ones. Its `build` command also removes the previous image ID when it is no longer in use and prunes dangling VIMAI images after each rebuild.
 
 If you want the raw Podman commands, build the image from the repo root:
 
 ```bash
-podman build -t vimai .
+PREVIOUS_IMAGE_ID="$(podman images --noheading --quiet vimai | head -n 1)"
+podman build --label io.vimai.managed=true -t vimai .
+NEXT_IMAGE_ID="$(podman images --noheading --quiet vimai | head -n 1)"
+if [ -n "$PREVIOUS_IMAGE_ID" ] && [ "$PREVIOUS_IMAGE_ID" != "$NEXT_IMAGE_ID" ]; then podman image rm "$PREVIOUS_IMAGE_ID" || true; fi
+podman image prune -f --filter label=io.vimai.managed=true
 ```
 
 The checked-in `env.dev` sets `VIMAI_AICODER_ENDPOINT=http://127.0.0.1:11434/api/generate`, and `vimai.toml` reads that value. The Podman commands below use `--network=host`, so the container keeps talking to your host Ollama instead of trying to start one inside the image.
