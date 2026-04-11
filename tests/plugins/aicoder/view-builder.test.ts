@@ -13,6 +13,8 @@ describe('AICoderViewBuilder', () => {
             0,
             5,
             {
+                provider: 'Ollama',
+                availableProviders: ['Ollama'],
                 model: 'qwen3.5:9b',
                 options: {
                     temperature: 0.7,
@@ -27,6 +29,8 @@ describe('AICoderViewBuilder', () => {
                 providerOpen: false,
                 availableModels: ['qwen3.5:9b'],
                 markdownParsed: false,
+                selectedHeaderSection: 'model',
+                selectedRow: 4,
             },
         );
 
@@ -46,6 +50,8 @@ describe('AICoderViewBuilder', () => {
             0,
             0,
             {
+                provider: 'Ollama',
+                availableProviders: ['Ollama'],
                 model: 'qwen3.5:9b',
                 options: {
                     temperature: 0.7,
@@ -60,6 +66,8 @@ describe('AICoderViewBuilder', () => {
                 providerOpen: false,
                 availableModels: ['qwen3.5:9b'],
                 markdownParsed: false,
+                selectedHeaderSection: 'model',
+                selectedRow: 3,
             },
         );
 
@@ -78,6 +86,8 @@ describe('AICoderViewBuilder', () => {
             0,
             0,
             {
+                provider: 'Ollama',
+                availableProviders: ['Ollama'],
                 model: 'qwen3.5:9b',
                 options: {
                     temperature: 0.7,
@@ -92,6 +102,8 @@ describe('AICoderViewBuilder', () => {
                 providerOpen: false,
                 availableModels: ['qwen3.5:9b'],
                 markdownParsed: false,
+                selectedHeaderSection: 'model',
+                selectedRow: 3,
             },
         );
 
@@ -110,6 +122,8 @@ describe('AICoderViewBuilder', () => {
             0,
             0,
             {
+                provider: 'Ollama',
+                availableProviders: ['Ollama'],
                 model: 'qwen3.5:9b',
                 options: {
                     temperature: 0.7,
@@ -124,6 +138,8 @@ describe('AICoderViewBuilder', () => {
                 providerOpen: false,
                 availableModels: ['qwen3.5:9b'],
                 markdownParsed: false,
+                selectedHeaderSection: 'model',
+                selectedRow: 1,
             },
         );
 

@@ -7,9 +7,10 @@ import { AICoderService } from './aicoder.service.js';
 import { AICoderViewBuilder } from './view-builder.js';
 import { NavigationService } from './navigation.service.js';
 import { KeyboardController } from './keyboard.controller.js';
-import { AICoderMessage, AICoderOptions, Attachment } from './aicoder.types.js';
+import { AICoderHeaderSection, AICoderMessage, AICoderOptions, Attachment } from './aicoder.types.js';
 import * as constants from './aicoder.constants.js';
 import { InputDispatcher } from '../../app/input-dispatch.js';
+import { TextUtils } from './text_utils.js';
 import {
     recomputeHistorySummary,
     updateHistoryMemory,
@@ -20,13 +21,16 @@ const DEFAULT_AICODER_ENDPOINT = 'http://127.0.0.1:11434/api/generate';
 const DEFAULT_AICODER_MODEL = 'model';
 const DEFAULT_AICODER_TOKEN_COUNT = 2048;
 const LOWEST_AICODER_TOKEN_COUNT = 512;
+const DEFAULT_AICODER_PROVIDER = 'Ollama';
 const DEFAULT_AVAILABLE_MODELS = ['llama3', 'qwen2.5', 'codegemma', 'deepseek-r1', 'mistral'];
+const DEFAULT_AVAILABLE_PROVIDERS = [DEFAULT_AICODER_PROVIDER];
 const MODEL_REFRESH_STATUS = 'Refreshed available models';
 const MODEL_REFRESH_ERROR = 'Unable to refresh models';
 const AICODER_REQUEST_LIMIT_MESSAGE = 'Error: request limit reached';
 const AICODER_LOG_PROMPT_PREVIEW_LENGTH = 80;
 const AICODER_LOG_THINKING_PREFIX = 'thinking> ';
 const AICODER_LOG_ASSISTANT_PREFIX = 'assistant> ';
+const AICODER_PROVIDER_SWITCHED_PREFIX = 'Provider switched to: ';
 const DEFAULT_AICODER_TEMPERATURE = 0.7;
 const DEFAULT_AICODER_TOP_P = 0.9;
 const DEFAULT_AICODER_TOP_K = 40;
@@ -40,8 +44,28 @@ const AICODER_MIN_DECIMAL_OPTION = 0;
 const AICODER_MAX_TEMPERATURE = 2.0;
 const AICODER_MAX_TOP_P = 1.0;
 const AICODER_MAX_REPEAT_PENALTY = 2.0;
+const DEFAULT_AICODER_VIEWPORT_HEIGHT = 20;
+const DEFAULT_AICODER_SIDEBAR_WIDTH = 80;
 
 type StreamingLogKind = 'thinking' | 'assistant';
+
+interface AICoderRowLayout {
+    totalLines: number;
+    providerMenuItemStartRow: number | null;
+    modelMenuItemStartRow: number | null;
+    optionsToggleRow: number;
+    optionsStartRow: number | null;
+    promptStartRow: number;
+}
+
+type AICoderSelection =
+    | { row: number; kind: 'header'; section: AICoderHeaderSection }
+    | { row: number; kind: 'provider-item'; index: number }
+    | { row: number; kind: 'model-item'; index: number }
+    | { row: number; kind: 'options-toggle' }
+    | { row: number; kind: 'option-item'; index: number }
+    | { row: number; kind: 'prompt' }
+    | { row: number; kind: 'content' };
 
 function createDefaultOptions(numCtx: number): AICoderOptions {
     return {
@@ -58,6 +82,10 @@ interface AICoderRuntimeState {
     model: string;
     useThinkingModel: boolean;
     noOfParallelRequests: number;
+    navigateUpShortcut: string[];
+    navigateDownShortcut: string[];
+    navigateLeftShortcut: string[];
+    navigateRightShortcut: string[];
     sendShortcut: string[];
     clearShortcut: string[];
     menuShortcut: string[];
@@ -81,6 +109,7 @@ export class AICoderPlugin implements SidebarPlugin {
     private providerOpen: boolean = false;
     private modelOpen: boolean = false;
     private optionsOpen: boolean = false;
+    private selectedHeaderSection: AICoderHeaderSection = 'model';
     private selectedOptionIdx: number = 0;
     private markdownParsed: boolean = true;
     private cwd: string = '';
@@ -88,11 +117,16 @@ export class AICoderPlugin implements SidebarPlugin {
     private attachments: Attachment[] = [];
     private openFiles: string[] = [];
     private draft: string = '';
+    private lastInnerWidth: number = DEFAULT_AICODER_SIDEBAR_WIDTH;
     private runtimeState: AICoderRuntimeState = {
         endpoint: DEFAULT_AICODER_ENDPOINT,
         model: DEFAULT_AICODER_MODEL,
         useThinkingModel: true,
         noOfParallelRequests: 1,
+        navigateUpShortcut: ['up'],
+        navigateDownShortcut: ['down'],
+        navigateLeftShortcut: ['left'],
+        navigateRightShortcut: ['right'],
         sendShortcut: ['enter'],
         clearShortcut: ['ctrl+l'],
         menuShortcut: ['space', 'enter'],
@@ -115,6 +149,7 @@ export class AICoderPlugin implements SidebarPlugin {
         this.requestRender = requestRender;
         this.service = new AICoderService(DEFAULT_AICODER_ENDPOINT);
         this.nav = new NavigationService();
+        this.nav.resetCursor(0);
         this.availableModels = [DEFAULT_AICODER_MODEL, ...DEFAULT_AVAILABLE_MODELS];
     }
 
@@ -255,6 +290,152 @@ export class AICoderPlugin implements SidebarPlugin {
         );
     }
 
+    private headerSections(): AICoderHeaderSection[] {
+        return ['provider', 'model', 'view'];
+    }
+
+    private selectedProvider(): string {
+        return DEFAULT_AVAILABLE_PROVIDERS[0];
+    }
+
+    private promptLineCount(innerWidth: number = this.lastInnerWidth): number {
+        return TextUtils.wrapText(constants.AICODER_DRAFT_PREFIX + this.draft, Math.max(innerWidth, 10)).length;
+    }
+
+    private currentLayout(innerWidth: number = this.lastInnerWidth): AICoderRowLayout {
+        const totalLines = this.getRenderedLineCount(innerWidth);
+        let nextRow = 1;
+
+        let providerMenuItemStartRow: number | null = null;
+        if (this.providerOpen) {
+            providerMenuItemStartRow = nextRow + 1;
+            nextRow += DEFAULT_AVAILABLE_PROVIDERS.length + 2;
+        }
+
+        let modelMenuItemStartRow: number | null = null;
+        if (this.modelOpen) {
+            modelMenuItemStartRow = nextRow + 1;
+            nextRow += this.availableModels.length + 2;
+        }
+
+        const optionsToggleRow = nextRow;
+        nextRow += 1;
+
+        const optionsStartRow = this.optionsOpen ? nextRow : null;
+        if (this.optionsOpen) {
+            nextRow += constants.AICODER_OPTION_DEFINITIONS.length;
+        }
+
+        return {
+            totalLines,
+            providerMenuItemStartRow,
+            modelMenuItemStartRow,
+            optionsToggleRow,
+            optionsStartRow,
+            promptStartRow: Math.max(0, totalLines - this.promptLineCount(innerWidth)),
+        };
+    }
+
+    private effectiveCursorRow(totalLines: number = this.getRenderedLineCount()): number {
+        const cursorRow = this.nav.getCursorRow();
+        if (cursorRow === -1) {
+            return Math.max(0, totalLines - 1);
+        }
+
+        return Math.max(0, Math.min(totalLines - 1, cursorRow));
+    }
+
+    private setCursorRow(row: number, totalLines: number = this.getRenderedLineCount()): void {
+        const nextRow = Math.max(0, Math.min(totalLines - 1, row));
+        this.nav.resetCursor(this.nav.getCursorCol(), nextRow);
+        this.nav.updateScroll(totalLines, DEFAULT_AICODER_VIEWPORT_HEIGHT);
+        this.syncContextSelection();
+    }
+
+    private selectedRow(): number {
+        return this.effectiveCursorRow(this.getRenderedLineCount());
+    }
+
+    selectedIndex(): number | null {
+        return this.selectedRow();
+    }
+
+    private currentSelection(innerWidth: number = this.lastInnerWidth): AICoderSelection {
+        const layout = this.currentLayout(innerWidth);
+        const row = this.effectiveCursorRow(layout.totalLines);
+
+        if (row === 0) {
+            return { row, kind: 'header', section: this.selectedHeaderSection };
+        }
+
+        if (
+            layout.providerMenuItemStartRow !== null
+            && row >= layout.providerMenuItemStartRow
+            && row < layout.providerMenuItemStartRow + DEFAULT_AVAILABLE_PROVIDERS.length
+        ) {
+            return { row, kind: 'provider-item', index: row - layout.providerMenuItemStartRow };
+        }
+
+        if (
+            layout.modelMenuItemStartRow !== null
+            && row >= layout.modelMenuItemStartRow
+            && row < layout.modelMenuItemStartRow + this.availableModels.length
+        ) {
+            return { row, kind: 'model-item', index: row - layout.modelMenuItemStartRow };
+        }
+
+        if (row === layout.optionsToggleRow) {
+            return { row, kind: 'options-toggle' };
+        }
+
+        if (
+            layout.optionsStartRow !== null
+            && row >= layout.optionsStartRow
+            && row < layout.optionsStartRow + constants.AICODER_OPTION_DEFINITIONS.length
+        ) {
+            return { row, kind: 'option-item', index: row - layout.optionsStartRow };
+        }
+
+        if (row >= layout.promptStartRow) {
+            return { row, kind: 'prompt' };
+        }
+
+        return { row, kind: 'content' };
+    }
+
+    private syncContextSelection(): void {
+        const selection = this.currentSelection();
+        if (selection.kind === 'option-item') {
+            this.selectedOptionIdx = selection.index;
+        }
+    }
+
+    private moveHeaderSection(step: 1 | -1): void {
+        const sections = this.headerSections();
+        const currentIndex = sections.indexOf(this.selectedHeaderSection);
+        const nextIndex = (currentIndex + step + sections.length) % sections.length;
+        this.selectedHeaderSection = sections[nextIndex] || 'model';
+    }
+
+    private headerSectionForColumn(col: number): AICoderHeaderSection {
+        const sections: Array<{ section: AICoderHeaderSection; text: string }> = [
+            { section: 'provider', text: `Provider: ${this.selectedProvider()}` },
+            { section: 'model', text: `Model: ${this.selectedModel()}` },
+            { section: 'view', text: `View: ${this.markdownParsed ? 'Parsed' : 'Raw'}` },
+        ];
+        let currentCol = constants.AICODER_HEADER.length + 3;
+
+        for (const item of sections) {
+            if (col >= currentCol && col < currentCol + item.text.length) {
+                return item.section;
+            }
+
+            currentCol += item.text.length + 3;
+        }
+
+        return this.selectedHeaderSection;
+    }
+
     private openOptionsMenu(): void {
         this.optionsOpen = true;
         this.modelOpen = false;
@@ -264,24 +445,6 @@ export class AICoderPlugin implements SidebarPlugin {
 
     private isOptionsToggleKey(key: any): boolean {
         return this.matchesShortcut(key, this.runtimeState.menuShortcut);
-    }
-
-    private shouldOpenOptionsMenu(key: any): boolean {
-        return !this.optionsOpen
-            && !this.modelOpen
-            && !this.providerOpen
-            && this.draft.length === 0
-            && this.isOptionsToggleKey(key);
-    }
-
-    private moveSelectedOption(step: 1 | -1): void {
-        if (constants.AICODER_OPTION_DEFINITIONS.length === 0) {
-            this.selectedOptionIdx = 0;
-            return;
-        }
-
-        this.selectedOptionIdx = (this.selectedOptionIdx + step + constants.AICODER_OPTION_DEFINITIONS.length)
-            % constants.AICODER_OPTION_DEFINITIONS.length;
     }
 
     private adjustDecimalOption(key: constants.AICoderOptionKey, step: 1 | -1, max: number): void {
@@ -332,112 +495,152 @@ export class AICoderPlugin implements SidebarPlugin {
         }
     }
 
-    private handleOptionsKey(key: any, config: Config): SidebarCommand[] {
-        if (key.name === 'escape') {
-            this.optionsOpen = false;
-            return [];
+    private toggleProviderMenu(): void {
+        const shouldOpen = !this.providerOpen;
+        this.providerOpen = shouldOpen;
+        this.modelOpen = false;
+        this.optionsOpen = false;
+
+        if (!shouldOpen) {
+            this.setCursorRow(0);
+            return;
         }
 
-        if (InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_up)) {
-            this.moveSelectedOption(-1);
-            return [];
-        }
-
-        if (InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_down)) {
-            this.moveSelectedOption(1);
-            return [];
-        }
-
-        if (this.isOptionsToggleKey(key)) {
-            this.optionsOpen = false;
-            return [];
-        }
-
-        if (InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_left)) {
-            this.adjustSelectedOption(-1);
-            return [];
-        }
-
-        if (InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_right)) {
-            this.adjustSelectedOption(1);
-            return [];
-        }
-
-        return [];
+        const layout = this.currentLayout();
+        this.setCursorRow(layout.providerMenuItemStartRow ?? 0, layout.totalLines);
     }
 
-    private handleModelMenuKey(key: any, config: Config): SidebarCommand[] | null {
-        if (!this.modelOpen) {
-            return null;
+    private toggleModelMenu(): void {
+        const shouldOpen = !this.modelOpen;
+        this.modelOpen = shouldOpen;
+        this.providerOpen = false;
+        this.optionsOpen = false;
+
+        if (!shouldOpen) {
+            this.setCursorRow(0);
+            return;
         }
 
-        if (key.name === 'escape' || InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_left)) {
-            this.modelOpen = false;
-            return [];
-        }
-
-        if (this.availableModels.length === 0) {
-            return [];
-        }
-
-        if (InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_up)) {
-            this.selectedModelIdx = (this.selectedModelIdx - 1 + this.availableModels.length) % this.availableModels.length;
-            return [];
-        }
-
-        if (InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_down)) {
-            this.selectedModelIdx = (this.selectedModelIdx + 1) % this.availableModels.length;
-            return [];
-        }
-
-        if (InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_right) || this.isOptionsToggleKey(key)) {
-            this.userSelectedModel = true;
-            this.modelOpen = false;
-            return [{ type: 'SetStatus' as any, payload: `Model switched to: ${this.selectedModel()}` }];
-        }
-
-        return [];
+        const layout = this.currentLayout();
+        this.setCursorRow(layout.modelMenuItemStartRow ?? 0, layout.totalLines);
     }
 
-    private handleProviderMenuKey(key: any, config: Config): SidebarCommand[] | null {
-        if (!this.providerOpen) {
-            return null;
+    private toggleOptionsMenu(): void {
+        const layoutBeforeToggle = this.currentLayout();
+        const shouldOpen = !this.optionsOpen;
+        this.optionsOpen = shouldOpen;
+        this.providerOpen = false;
+        this.modelOpen = false;
+
+        if (!shouldOpen) {
+            this.setCursorRow(layoutBeforeToggle.optionsToggleRow, layoutBeforeToggle.totalLines);
+            return;
         }
 
-        if (
-            key.name === 'escape'
-            || this.isOptionsToggleKey(key)
-            || InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_left)
-            || InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_right)
-        ) {
-            this.providerOpen = false;
-            return [];
-        }
-
-        return [];
+        this.openOptionsMenu();
+        const layout = this.currentLayout();
+        this.setCursorRow(layout.optionsStartRow ?? layout.optionsToggleRow, layout.totalLines);
     }
 
-    private handleMenuKey(key: any, config: Config): SidebarCommand[] | null {
-        const providerCommands = this.handleProviderMenuKey(key, config);
-        if (providerCommands !== null) {
-            return providerCommands;
-        }
-
-        const modelCommands = this.handleModelMenuKey(key, config);
-        if (modelCommands !== null) {
-            return modelCommands;
-        }
-
-        if (this.optionsOpen) {
-            return this.handleOptionsKey(key, config);
-        }
-
-        if (this.shouldOpenOptionsMenu(key)) {
-            this.openOptionsMenu();
+    private selectModelByIndex(index: number): SidebarCommand[] {
+        if (index < 0 || index >= this.availableModels.length) {
             return [];
         }
 
-        return null;
+        this.selectedModelIdx = index;
+        this.userSelectedModel = true;
+        this.modelOpen = false;
+        this.setCursorRow(0);
+        return [{ type: 'SetStatus' as any, payload: `Model switched to: ${this.selectedModel()}` }];
+    }
+
+    private selectProviderByIndex(index: number): SidebarCommand[] {
+        if (index < 0 || index >= DEFAULT_AVAILABLE_PROVIDERS.length) {
+            return [];
+        }
+
+        this.providerOpen = false;
+        this.setCursorRow(0);
+        return [{ type: 'SetStatus' as any, payload: `${AICODER_PROVIDER_SWITCHED_PREFIX}${DEFAULT_AVAILABLE_PROVIDERS[index]}` }];
+    }
+
+    private matchesNavigateUp(key: any): boolean {
+        return this.matchesShortcut(key, this.runtimeState.navigateUpShortcut);
+    }
+
+    private matchesNavigateDown(key: any): boolean {
+        return this.matchesShortcut(key, this.runtimeState.navigateDownShortcut);
+    }
+
+    private matchesNavigateLeft(key: any): boolean {
+        return this.matchesShortcut(key, this.runtimeState.navigateLeftShortcut);
+    }
+
+    private matchesNavigateRight(key: any): boolean {
+        return this.matchesShortcut(key, this.runtimeState.navigateRightShortcut);
+    }
+
+    private handleHorizontalNavigation(step: 1 | -1, selection: AICoderSelection): SidebarCommand[] | null {
+        switch (selection.kind) {
+            case 'header':
+                this.moveHeaderSection(step);
+                return [];
+            case 'provider-item':
+                if (step < 0) {
+                    this.providerOpen = false;
+                    this.setCursorRow(0);
+                    return [];
+                }
+                return [];
+            case 'model-item':
+                if (step < 0) {
+                    this.modelOpen = false;
+                    this.setCursorRow(0);
+                    return [];
+                }
+                return [];
+            case 'option-item':
+                this.adjustSelectedOption(step);
+                return [];
+            default:
+                return null;
+        }
+    }
+
+    private handleActionKey(selection: AICoderSelection): SidebarCommand[] | null {
+        switch (selection.kind) {
+            case 'header':
+                if (selection.section === 'provider') {
+                    this.toggleProviderMenu();
+                    return [];
+                }
+
+                if (selection.section === 'model') {
+                    this.toggleModelMenu();
+                    return [];
+                }
+
+                this.markdownParsed = !this.markdownParsed;
+                return [];
+            case 'provider-item':
+                return this.selectProviderByIndex(selection.index);
+            case 'model-item':
+                return this.selectModelByIndex(selection.index);
+            case 'options-toggle':
+                this.toggleOptionsMenu();
+                return [];
+            case 'option-item': {
+                const option = constants.AICODER_OPTION_DEFINITIONS[selection.index];
+                if (option?.key === 'reset') {
+                    this.resetOptions();
+                    return [];
+                }
+
+                return null;
+            }
+            default:
+                return null;
+        }
     }
 
     private static parseTokenCount(tokenCount: string): number {
@@ -486,6 +689,10 @@ export class AICoderPlugin implements SidebarPlugin {
             model: aicoderConfig.model,
             useThinkingModel: aicoderConfig.use_thinking_model,
             noOfParallelRequests: Math.max(1, aicoderConfig.no_of_parallel_requests),
+            navigateUpShortcut: [...aicoderConfig.navigate_up_shortcut],
+            navigateDownShortcut: [...aicoderConfig.navigate_down_shortcut],
+            navigateLeftShortcut: [...aicoderConfig.navigate_left_shortcut],
+            navigateRightShortcut: [...aicoderConfig.navigate_right_shortcut],
             sendShortcut: [...aicoderConfig.send_shortcut],
             clearShortcut: [...aicoderConfig.clear_shortcut],
             menuShortcut: [...aicoderConfig.menu_shortcut],
@@ -565,7 +772,7 @@ export class AICoderPlugin implements SidebarPlugin {
         };
     }
 
-    private getRenderedLineCount(innerWidth: number = 80): number {
+    private getRenderedLineCount(innerWidth: number = this.lastInnerWidth): number {
         return AICoderViewBuilder.renderLines(
             this.messages,
             this.attachments,
@@ -576,6 +783,8 @@ export class AICoderPlugin implements SidebarPlugin {
             this.nav.getScroll(),
             this.nav.getCursorCol(),
             {
+                provider: this.selectedProvider(),
+                availableProviders: DEFAULT_AVAILABLE_PROVIDERS,
                 model: this.selectedModel(),
                 options: this.options,
                 modelOpen: this.modelOpen,
@@ -584,6 +793,8 @@ export class AICoderPlugin implements SidebarPlugin {
                 providerOpen: this.providerOpen,
                 availableModels: this.availableModels,
                 markdownParsed: this.markdownParsed,
+                selectedHeaderSection: this.selectedHeaderSection,
+                selectedRow: this.nav.getCursorRow() === 0 ? 0 : 1,
             }
         ).length;
     }
@@ -604,6 +815,7 @@ export class AICoderPlugin implements SidebarPlugin {
     }
 
     renderLines(innerWidth: number): string[] {
+        this.lastInnerWidth = innerWidth;
         return AICoderViewBuilder.renderLines(
             this.messages,
             this.attachments,
@@ -614,6 +826,8 @@ export class AICoderPlugin implements SidebarPlugin {
             this.nav.getScroll(),
             this.nav.getCursorCol(),
             {
+                provider: this.selectedProvider(),
+                availableProviders: DEFAULT_AVAILABLE_PROVIDERS,
                 model: this.selectedModel(),
                 options: this.options,
                 modelOpen: this.modelOpen,
@@ -622,6 +836,8 @@ export class AICoderPlugin implements SidebarPlugin {
                 providerOpen: this.providerOpen,
                 availableModels: this.availableModels,
                 markdownParsed: this.markdownParsed,
+                selectedHeaderSection: this.selectedHeaderSection,
+                selectedRow: this.selectedRow(),
             }
         );
     }
@@ -643,15 +859,71 @@ export class AICoderPlugin implements SidebarPlugin {
             }
         }
 
-        const menuCommands = this.handleMenuKey(key, config);
-        if (menuCommands !== null) {
-            return menuCommands;
+        const totalLines = Math.max(1, this.getRenderedLineCount());
+        const selection = this.currentSelection();
+
+        if (key?.name === 'escape') {
+            if (this.providerOpen) {
+                this.providerOpen = false;
+                this.setCursorRow(0, totalLines);
+                return [];
+            }
+
+            if (this.modelOpen) {
+                this.modelOpen = false;
+                this.setCursorRow(0, totalLines);
+                return [];
+            }
+
+            if (this.optionsOpen) {
+                const layout = this.currentLayout();
+                this.optionsOpen = false;
+                this.setCursorRow(layout.optionsToggleRow, totalLines);
+                return [];
+            }
+        }
+
+        if (this.matchesNavigateUp(key)) {
+            this.nav.moveCursorVertical(-1, totalLines, DEFAULT_AICODER_VIEWPORT_HEIGHT);
+            this.syncContextSelection();
+            return [];
+        }
+
+        if (this.matchesNavigateDown(key)) {
+            this.nav.moveCursorVertical(1, totalLines, DEFAULT_AICODER_VIEWPORT_HEIGHT);
+            this.syncContextSelection();
+            return [];
+        }
+
+        if (this.matchesNavigateLeft(key)) {
+            const commands = this.handleHorizontalNavigation(-1, selection);
+            if (commands !== null) {
+                return commands;
+            }
+        }
+
+        if (this.matchesNavigateRight(key)) {
+            const commands = this.handleHorizontalNavigation(1, selection);
+            if (commands !== null) {
+                return commands;
+            }
+        }
+
+        if (this.isOptionsToggleKey(key) && selection.kind !== 'prompt') {
+            const commands = this.handleActionKey(selection);
+            if (commands !== null) {
+                return commands;
+            }
         }
 
         const result = KeyboardController.handle(
             ch,
             key,
             { draft: this.draft, cursorCol: this.nav.getCursorCol() },
+            {
+                editingEnabled: selection.kind === 'prompt',
+                sendEnabled: selection.kind === 'prompt',
+            },
             {
                 send: this.runtimeState.sendShortcut,
                 clear: this.runtimeState.clearShortcut,
@@ -666,14 +938,6 @@ export class AICoderPlugin implements SidebarPlugin {
         );
         this.draft = result.draft;
         this.nav.resetCursor(result.cursorCol);
-
-        // Handle vertical movement (from NavigationService)
-        const totalLines = Math.max(1, this.getRenderedLineCount());
-        if (key?.name === 'up') {
-            this.nav.moveCursorVertical(-1, totalLines, 20);
-        } else if (key?.name === 'down') {
-            this.nav.moveCursorVertical(1, totalLines, 20);
-        }
 
         return result.commands;
     }
@@ -760,65 +1024,23 @@ export class AICoderPlugin implements SidebarPlugin {
         return [];
     }
 
-    private optionsToggleRow(): number {
-        return this.modelOpen ? this.availableModels.length + 3 : 1;
-    }
-
-    private optionsStartRow(): number {
-        return this.optionsToggleRow() + 1;
-    }
-
     handleClick(area: Rect, col: number, row: number): SidebarCommand[] {
-        // Logic to toggle menus based on click coordinates
-        // Row 0 is the header: AICODER | Provider: Ollama | Model: ... | View: ...
+        const totalLines = Math.max(1, this.getRenderedLineCount());
+        this.setCursorRow(row, totalLines);
+
         if (row === 0) {
-            const lineText = `AICODER | Provider: Ollama | Model: ${this.availableModels[this.selectedModelIdx]} | View: ${this.markdownParsed ? 'Parsed' : 'Raw'}`;
-            const parts = lineText.split('|');
-            let currentPos = 0;
-            for (let i = 0; i < parts.length; i++) {
-                const partLen = parts[i].length;
-                if (col >= currentPos && col < currentPos + partLen) {
-                    if (parts[i].includes('Provider')) {
-                        this.providerOpen = !this.providerOpen;
-                        if (this.providerOpen) { this.modelOpen = false; this.optionsOpen = false; }
-                    } else if (parts[i].includes('Model')) {
-                        this.modelOpen = !this.modelOpen;
-                        if (this.modelOpen) { this.providerOpen = false; this.optionsOpen = false; }
-                    } else if (parts[i].includes('View')) {
-                        this.markdownParsed = !this.markdownParsed;
-                    }
-                    return [];
-                }
-                currentPos += partLen + 1;
-            }
+            this.selectedHeaderSection = this.headerSectionForColumn(col);
         }
 
-        // Row 1-N if Model Menu is open
-        if (this.modelOpen && row >= 2 && row < this.availableModels.length + 2) {
-            const idx = row - 2; // Offset for header and border
-            if (idx >= 0 && idx < this.availableModels.length) {
-                this.selectedModelIdx = idx;
-                this.userSelectedModel = true;
-                this.modelOpen = false;
-                return [{ type: 'SetStatus' as any, payload: `Model switched to: ${this.availableModels[idx]}` }];
-            }
+        const selection = this.currentSelection();
+        const commands = this.handleActionKey(selection);
+        if (commands !== null) {
+            return commands;
         }
 
-        // Options toggling
-        if (row === this.optionsToggleRow()) {
-            if (this.optionsOpen) {
-                this.optionsOpen = false;
-            } else {
-                this.openOptionsMenu();
-            }
-            return [];
-        }
-
-        // Parameter adjustment in Options menu
-        if (this.optionsOpen && row >= this.optionsStartRow() && row < this.optionsStartRow() + constants.AICODER_OPTION_DEFINITIONS.length) {
-            const keyIdx = row - this.optionsStartRow();
-            if (keyIdx >= 0 && keyIdx < constants.AICODER_OPTION_DEFINITIONS.length) {
-                this.selectedOptionIdx = keyIdx;
+        if (selection.kind === 'option-item') {
+            const option = constants.AICODER_OPTION_DEFINITIONS[selection.index];
+            if (option?.key !== 'reset') {
                 this.adjustSelectedOption(1);
             }
         }

@@ -3,6 +3,8 @@ export interface Attachment {
     type: 'file' | 'context';
 }
 
+export type AICoderHeaderSection = 'provider' | 'model' | 'view';
+
 export interface AICoderMessage {
     role: 'user' | 'assistant' | 'system';
     content: string;

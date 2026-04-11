@@ -6,6 +6,10 @@ export class KeyboardController {
         ch: string,
         key: any,
         state: { draft: string; cursorCol: number },
+        context: {
+            editingEnabled: boolean;
+            sendEnabled: boolean;
+        },
         shortcuts: {
             send: string[];
             clear: string[];
@@ -20,10 +24,12 @@ export class KeyboardController {
 
         const keyName = key?.name || '';
 
-        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.send)) {
+        if (context.sendEnabled && InputDispatcher.matchesShortcutBindings(key, shortcuts.send)) {
             actions.sendMessage();
         } else if (InputDispatcher.matchesShortcutBindings(key, shortcuts.clear)) {
             actions.clearMessages();
+        } else if (!context.editingEnabled) {
+            return { draft, cursorCol, commands };
         } else if (keyName === 'escape') {
             draft = '';
             cursorCol = 0;

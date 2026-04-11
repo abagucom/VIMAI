@@ -34,6 +34,10 @@ describe('AICoderPlugin Full Maturity', () => {
             use_thinking_model: true,
             token_count: '32768',
             no_of_parallel_requests: 1,
+            navigate_up_shortcut: ['up'],
+            navigate_down_shortcut: ['down'],
+            navigate_left_shortcut: ['left'],
+            navigate_right_shortcut: ['right'],
             send_shortcut: ['enter'],
             clear_shortcut: ['ctrl+l'],
             menu_shortcut: ['space', 'enter'],
@@ -77,18 +81,18 @@ describe('AICoderPlugin Full Maturity', () => {
         expect(plugin.id).toBe('aicoder');
     });
 
-    it('manages draft and navigation', () => {
-        plugin.handleKey('a', { name: '' }, {} as any);
-        plugin.handleKey('b', { name: '' }, {} as any);
+    it('manages draft and navigation', async () => {
+        await plugin.handleKey('a', { name: '' }, {} as any);
+        await plugin.handleKey('b', { name: '' }, {} as any);
         expect((plugin as any).draft).toBe('ab');
 
-        plugin.handleKey('', { name: 'backspace' }, {} as any);
+        await plugin.handleKey('', { name: 'backspace' }, {} as any);
         expect((plugin as any).draft).toBe('a');
     });
 
-    it('handles Esc to clear draft', () => {
+    it('handles Esc to clear draft', async () => {
         (plugin as any).draft = 'some text';
-        plugin.handleKey('', { name: 'escape' }, {} as any);
+        await plugin.handleKey('', { name: 'escape' }, {} as any);
         expect((plugin as any).draft).toBe('');
     });
 
@@ -235,19 +239,50 @@ describe('AICoderPlugin Full Maturity', () => {
     });
 
     it('opens and navigates options with keyboard controls', async () => {
+        (plugin as any).nav.resetCursor(0, 1);
         await plugin.handleKey('', { name: 'space', sequence: ' ' }, aicoderConfig);
         expect((plugin as any).optionsOpen).toBe(true);
         expect((plugin as any).selectedOptionIdx).toBe(0);
+        expect((plugin as any).selectedIndex()).toBe(2);
 
-        await plugin.handleKey('', { name: 'j', sequence: 'j' }, aicoderConfig);
+        await plugin.handleKey('', { name: 'down', sequence: '\u001b[B' }, aicoderConfig);
         expect((plugin as any).selectedOptionIdx).toBe(1);
 
         const previousTopP = (plugin as any).options.top_p;
         await plugin.handleKey('', { name: 'right', sequence: '\u001b[C' }, aicoderConfig);
         expect((plugin as any).options.top_p).not.toBe(previousTopP);
 
+        await plugin.handleKey('', { name: 'up', sequence: '\u001b[A' }, aicoderConfig);
+        await plugin.handleKey('', { name: 'up', sequence: '\u001b[A' }, aicoderConfig);
         await plugin.handleKey('', { name: 'enter', sequence: '\r' }, aicoderConfig);
         expect((plugin as any).optionsOpen).toBe(false);
+    });
+
+    it('only toggles options when the options row is selected', async () => {
+        (plugin as any).nav.resetCursor(0, 0);
+        await plugin.handleKey('', { name: 'enter', sequence: '\r' }, aicoderConfig);
+        expect((plugin as any).optionsOpen).toBe(false);
+        expect((plugin as any).modelOpen).toBe(true);
+
+        await plugin.handleKey('', { name: 'left', sequence: '\u001b[D' }, aicoderConfig);
+        await plugin.handleKey('', { name: 'left', sequence: '\u001b[D' }, aicoderConfig);
+        await plugin.handleKey('', { name: 'space', sequence: ' ' }, aicoderConfig);
+        expect((plugin as any).providerOpen).toBe(true);
+
+        await plugin.handleKey('', { name: 'left', sequence: '\u001b[D' }, aicoderConfig);
+        (plugin as any).nav.resetCursor(0, 1);
+        await plugin.handleKey('', { name: 'space', sequence: ' ' }, aicoderConfig);
+        expect((plugin as any).optionsOpen).toBe(true);
+    });
+
+    it('does not treat j and k as AICoder navigation anymore', async () => {
+        (plugin as any).nav.resetCursor(0, 1);
+        await plugin.handleKey('', { name: 'space', sequence: ' ' }, aicoderConfig);
+        expect((plugin as any).selectedOptionIdx).toBe(0);
+
+        await plugin.handleKey('j', { name: 'j', sequence: 'j' }, aicoderConfig);
+        expect((plugin as any).selectedOptionIdx).toBe(0);
+        expect((plugin as any).draft).toBe('');
     });
 
     it('resets options from the menu without losing the configured defaults', async () => {
@@ -257,9 +292,9 @@ describe('AICoderPlugin Full Maturity', () => {
         (plugin as any).options.top_k = 90;
         (plugin as any).options.num_ctx = 4096;
         (plugin as any).optionsOpen = true;
-        (plugin as any).selectedOptionIdx = AICODER_OPTION_DEFINITIONS.length - 1;
+        (plugin as any).nav.resetCursor(0, 2 + AICODER_OPTION_DEFINITIONS.length - 1);
 
-        await plugin.handleKey('', { name: 'right', sequence: '\u001b[C' }, aicoderConfig);
+        await plugin.handleKey('', { name: 'enter', sequence: '\r' }, aicoderConfig);
 
         expect((plugin as any).options).toMatchObject({
             temperature: 0.7,

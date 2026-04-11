@@ -35,6 +35,7 @@ split_vertical = "j"
 split_horizontal = ["j", "down"]
 
 [aicoder]
+navigate_down_shortcut = ["down", "\${base_shortcut}+j"]
 send_shortcut = "enter"
 menu_shortcut = ["space", "\${base_shortcut}+o"]
 `;
@@ -44,6 +45,7 @@ menu_shortcut = ["space", "\${base_shortcut}+o"]
         const config = await ConfigManager.load(configPath);
         expect(config.shortcuts.split_vertical).toEqual(['j']);
         expect(config.shortcuts.split_horizontal).toEqual(['j', 'down']);
+        expect(config.aicoder.navigate_down_shortcut).toEqual(['down', 'alt+shift+j']);
         expect(config.aicoder.send_shortcut).toEqual(['enter']);
         expect(config.aicoder.menu_shortcut).toEqual(['space', 'alt+shift+o']);
     });

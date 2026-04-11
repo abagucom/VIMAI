@@ -1,6 +1,6 @@
 import * as path from 'path';
 import * as constants from './aicoder.constants.js';
-import { AICoderMessage, AICoderOptions, Attachment } from './aicoder.types.js';
+import { AICoderHeaderSection, AICoderMessage, AICoderOptions, Attachment } from './aicoder.types.js';
 import { TextUtils } from './text_utils.js';
 
 export class AICoderViewBuilder {
@@ -14,6 +14,8 @@ export class AICoderViewBuilder {
         scrollIdx: number,
         cursorCol: number,
         uiState: {
+            provider: string;
+            availableProviders: string[];
             model: string;
             options: AICoderOptions;
             modelOpen: boolean;
@@ -22,10 +24,13 @@ export class AICoderViewBuilder {
             providerOpen: boolean;
             availableModels: string[];
             markdownParsed: boolean;
+            selectedHeaderSection: AICoderHeaderSection;
+            selectedRow: number;
         }
     ): string[] {
         const lines: string[] = [];
         const width = Math.max(innerWidth, 10);
+        const isHeaderSelected = uiState.selectedRow === 0;
         const appendMessageLines = (label: string, color: string, text: string, pending: boolean = false): string[] => {
             if (!text) {
                 return pending ? [`{${color}-fg}${label}:{/${color}-fg} {blink}█{/blink}`] : [];
@@ -48,13 +53,31 @@ export class AICoderViewBuilder {
 
             return block;
         };
+        const renderHeaderSection = (section: AICoderHeaderSection, text: string): string => {
+            if (!isHeaderSelected || uiState.selectedHeaderSection !== section) {
+                return text;
+            }
+
+            return `{black-fg}{yellow-bg}${text}{/yellow-bg}{/black-fg}`;
+        };
 
         // Header with Interactive Menus
         let headerLine = `{blue-fg}${constants.AICODER_HEADER}{/blue-fg} | `;
-        headerLine += `Provider: {yellow-fg}Ollama{/yellow-fg} | `;
-        headerLine += `Model: {yellow-fg}${uiState.model}{/yellow-fg} | `;
-        headerLine += `View: {yellow-fg}${uiState.markdownParsed ? 'Parsed' : 'Raw'}{/yellow-fg}`;
+        headerLine += `${renderHeaderSection('provider', `Provider: ${uiState.provider}`)} | `;
+        headerLine += `${renderHeaderSection('model', `Model: ${uiState.model}`)} | `;
+        headerLine += `${renderHeaderSection('view', `View: ${uiState.markdownParsed ? 'Parsed' : 'Raw'}`)}`;
         lines.push(headerLine);
+
+        if (uiState.providerOpen) {
+            lines.push(`{blue-fg}┌── Select Provider ─────────────┐{/blue-fg}`);
+            uiState.availableProviders.forEach(provider => {
+                const isSelected = provider === uiState.provider;
+                const prefix = isSelected ? '{green-fg}> ' : '  ';
+                const suffix = isSelected ? '{/green-fg}' : '';
+                lines.push(`{blue-fg}│{/blue-fg}${prefix}${provider.padEnd(28)}${suffix}{blue-fg}│{/blue-fg}`);
+            });
+            lines.push(`{blue-fg}└───────────────────────────────┘{/blue-fg}`);
+        }
 
         // Model selection dropdown
         if (uiState.modelOpen) {
