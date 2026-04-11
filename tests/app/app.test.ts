@@ -126,6 +126,7 @@ describe('VimaiApp NAV selection', () => {
         const applySidebarCommands = vi.fn().mockResolvedValue(undefined);
         const refreshSidebar = vi.fn();
         const activateView = vi.fn().mockReturnValue([]);
+        const waitForView = vi.fn().mockResolvedValue(undefined);
 
         sidebar.focus.mockClear();
 
@@ -134,6 +135,7 @@ describe('VimaiApp NAV selection', () => {
         (app as any).sidebarHost = {
             getAllPluginIds: vi.fn().mockReturnValue(['explorer', 'search', 'git']),
             activateView,
+            waitForView,
         };
 
         const handlers = sidebarNavHandlers.get('select item') || [];
@@ -143,9 +145,34 @@ describe('VimaiApp NAV selection', () => {
         await flushAsyncWork();
 
         expect(activateView).toHaveBeenCalledWith('search');
+        expect(waitForView).toHaveBeenCalledWith('search');
         expect(applySidebarCommands).toHaveBeenCalledWith([]);
         expect(refreshSidebar).toHaveBeenCalledTimes(1);
         expect(sidebar.focus).not.toHaveBeenCalled();
+    });
+
+    it('waits for active view refresh after changing the workspace root', async () => {
+        const app = new VimaiApp('/workspace');
+        let resolveReady: (() => void) | undefined;
+        const waitForView = vi.fn().mockImplementation(() => new Promise<void>(resolve => {
+            resolveReady = resolve;
+        }));
+
+        (app as any).sidebarHost = {
+            setWorkspaceRoots: vi.fn(),
+            getActiveViewId: vi.fn().mockReturnValue('explorer'),
+            waitForView,
+        };
+
+        const pending = (app as any).applySidebarCommands([{ type: 'SetWorkspacePath', payload: '/workspace/subdir' }]);
+        await Promise.resolve();
+
+        expect(waitForView).toHaveBeenCalledWith('explorer');
+        expect((app as any).cwd).toBe('/workspace/subdir');
+        expect((app as any).launchCwd).toBe('/workspace/subdir');
+
+        resolveReady?.();
+        await pending;
     });
 
     it('labels pane 3 as editor', () => {

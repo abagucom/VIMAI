@@ -1,6 +1,6 @@
 import path from 'path';
 import fs from 'fs-extra';
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
     SidebarHost,
     SidebarPlugin,
@@ -64,6 +64,17 @@ describe('SidebarHost', () => {
         expect(host.hasOpenFile('/workspace/src/app.ts')).toBe(true);
         expect(plugin.roots).toEqual(['/workspace']);
         expect(plugin.openFiles).toEqual(['/workspace/src/app.ts']);
+    });
+
+    it('waits for a plugin readiness hook when available', async () => {
+        const plugin = new MockPlugin();
+        plugin.waitUntilReady = async () => { };
+        const readySpy = vi.spyOn(plugin, 'waitUntilReady');
+        host.registerPlugin(plugin);
+
+        await host.waitForView('mock');
+
+        expect(readySpy).toHaveBeenCalledTimes(1);
     });
 
     it('does not track preview opens when addToOpenEditors is false', () => {

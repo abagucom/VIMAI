@@ -40,14 +40,19 @@ export class GitPlugin implements SidebarPlugin {
     private hasRepository: boolean = false;
     private cwd: string;
     private diffPreviewVisible: boolean = false;
+    private refreshPromise: Promise<void> = Promise.resolve();
 
     constructor(cwd: string) {
         this.cwd = cwd;
         this.service = new GitService(cwd);
-        this.refresh();
+        void this.scheduleRefresh();
     }
 
     commandLabel() { return 'git'; }
+
+    waitUntilReady(): Promise<void> {
+        return this.refreshPromise;
+    }
 
     async refresh() {
         try {
@@ -349,7 +354,7 @@ export class GitPlugin implements SidebarPlugin {
         if (state && state.selected !== undefined) {
             this.selected = state.selected;
         }
-        void this.refresh();
+        void this.scheduleRefresh();
     }
 
     onRootsChanged(roots: string[]): void {
@@ -359,8 +364,13 @@ export class GitPlugin implements SidebarPlugin {
 
         this.cwd = roots[0];
         this.service = new GitService(roots[0]);
-        void this.refresh();
+        void this.scheduleRefresh();
     }
 
     persistState(): any { return { selected: this.selected }; }
+
+    private scheduleRefresh(): Promise<void> {
+        this.refreshPromise = this.refresh();
+        return this.refreshPromise;
+    }
 }

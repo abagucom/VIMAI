@@ -350,6 +350,7 @@ export class VimaiApp {
         }
 
         const activationCommands = this.sidebarHost.activateView(viewId);
+        await this.sidebarHost.waitForView(viewId);
         await this.applySidebarCommands(activationCommands);
         this.refreshSidebar();
     }
@@ -387,10 +388,12 @@ export class VimaiApp {
             : '';
         this.startupCommands = { primary: editorCommand, secondary: secondaryEditorCommand };
         this.sidebarHost.setWorkspaceRoots([launchCwd]);
-        const activationCommands = this.sidebarHost.activateView(VimaiApp.resolveInitialSidebarView(
+        const initialViewId = VimaiApp.resolveInitialSidebarView(
             config.commands,
             persistedState.sidebar_active_view || '',
-        ));
+        );
+        const activationCommands = this.sidebarHost.activateView(initialViewId);
+        await this.sidebarHost.waitForView(initialViewId);
         this.refreshSidebar();
         await this.applySidebarCommands(activationCommands);
 
@@ -449,6 +452,7 @@ export class VimaiApp {
                 case SidebarCommandType.ActivateView:
                     if (typeof command.payload === 'string') {
                         const activationCommands = this.sidebarHost.activateView(command.payload);
+                        await this.sidebarHost.waitForView(command.payload);
                         await this.applySidebarCommands(activationCommands);
                     }
                     break;
@@ -485,6 +489,7 @@ export class VimaiApp {
                         this.cwd = command.payload;
                         this.launchCwd = command.payload;
                         this.sidebarHost.setWorkspaceRoots([command.payload]);
+                        await this.sidebarHost.waitForView(this.sidebarHost.getActiveViewId());
                     }
                     break;
                 case SidebarCommandType.FocusTarget:

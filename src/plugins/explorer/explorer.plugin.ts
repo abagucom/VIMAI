@@ -24,14 +24,19 @@ export class ExplorerPlugin implements SidebarPlugin {
     private createMode: 'file' | 'dir' | null = null;
     private createName: string = '';
     private prefixPending: boolean = false;
+    private refreshPromise: Promise<void> = Promise.resolve();
 
     constructor(cwd: string) {
         this.service = new ExplorerService();
         this.roots = [cwd];
-        this.refresh();
+        void this.scheduleRefresh();
     }
 
     commandLabel() { return 'explorer'; }
+
+    waitUntilReady(): Promise<void> {
+        return this.refreshPromise;
+    }
 
     async refresh() {
         this.items = await this.service.scanRoots(this.roots, this.expanded);
@@ -138,7 +143,7 @@ export class ExplorerPlugin implements SidebarPlugin {
         await this.service.createEntry(baseDir, this.createName, this.createMode === 'dir');
         this.createMode = null;
         this.createName = '';
-        await this.refresh();
+        await this.scheduleRefresh();
         return [];
     }
 
@@ -156,7 +161,7 @@ export class ExplorerPlugin implements SidebarPlugin {
         this.roots = [parentPath];
         this.expanded.clear();
         this.selected = 0;
-        await this.refresh();
+        await this.scheduleRefresh();
 
         return [{ type: SidebarCommandType.SetWorkspacePath, payload: parentPath }];
     }
@@ -165,7 +170,7 @@ export class ExplorerPlugin implements SidebarPlugin {
         const item = this.items[this.selected];
         if (item?.isDir && this.expanded.has(item.path)) {
             this.expanded.delete(item.path);
-            await this.refresh();
+            await this.scheduleRefresh();
             return [];
         }
 
@@ -184,7 +189,7 @@ export class ExplorerPlugin implements SidebarPlugin {
             this.expanded.add(item.path);
         }
 
-        await this.refresh();
+        await this.scheduleRefresh();
         return [];
     }
 
@@ -194,7 +199,7 @@ export class ExplorerPlugin implements SidebarPlugin {
         if (item.isDir) {
             if (!this.expanded.has(item.path)) {
                 this.expanded.add(item.path);
-                await this.refresh();
+                await this.scheduleRefresh();
             }
         } else {
             return this.buildOpenFileCommand(item.path, PREVIEW_FILE_FOCUS, OPEN_FILE_ADD_TO_OPEN_EDITORS);
@@ -209,7 +214,7 @@ export class ExplorerPlugin implements SidebarPlugin {
             this.roots = [item.path];
             this.expanded.clear();
             this.selected = 0;
-            await this.refresh();
+            await this.scheduleRefresh();
             return [{ type: SidebarCommandType.SetWorkspacePath, payload: item.path }];
         } else {
             return this.buildOpenFileCommand(item.path, OPEN_FILE_FOCUS, OPEN_FILE_ADD_TO_OPEN_EDITORS);
@@ -262,7 +267,7 @@ export class ExplorerPlugin implements SidebarPlugin {
         } else {
             this.roots = [cwd];
         }
-        this.refresh();
+        void this.scheduleRefresh();
     }
 
     onRootsChanged(roots: string[]): void {
@@ -273,7 +278,7 @@ export class ExplorerPlugin implements SidebarPlugin {
         this.roots = [...roots];
         this.expanded.clear();
         this.selected = 0;
-        void this.refresh();
+        void this.scheduleRefresh();
     }
 
     persistState(): any {
@@ -282,5 +287,10 @@ export class ExplorerPlugin implements SidebarPlugin {
             roots: this.roots,
             selected: this.selected
         };
+    }
+
+    private scheduleRefresh(): Promise<void> {
+        this.refreshPromise = this.refresh();
+        return this.refreshPromise;
     }
 }
