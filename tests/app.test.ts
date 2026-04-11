@@ -115,11 +115,15 @@ describe('Application Logic', () => {
     it('builds a status bar line from configured shortcuts including help', () => {
         const config = ConfigManager.expandPlaceholders(ConfigSchema.parse({}));
         const line = VimaiApp.buildStatusBarContent(config);
+        const baseShortcut = config.shortcuts.base_shortcut;
+        const toBaseBinding = (binding: string) => binding.replace(`${baseShortcut}+`, 'base+');
 
-        expect(line).toContain(`Search ${config.shortcuts.file_search_popup.join(' | ')}`);
-        expect(line).toContain(`Resize W ${config.shortcuts.resize_width_increase.join(' | ')}/${config.shortcuts.resize_width_decrease.join(' | ')} H ${config.shortcuts.resize_height_increase.join(' | ')}/${config.shortcuts.resize_height_decrease.join(' | ')}`);
-        expect(line).toContain(`Help ${config.shortcuts.help.join(' | ')}`);
-        expect(line).toContain(`Quit ${config.shortcuts.quit.join(' | ')}`);
+        expect(line).toContain(`Base ${baseShortcut}`);
+        expect(line).toContain(`Search ${toBaseBinding(config.shortcuts.file_search_popup[0])}`);
+        expect(line).toContain(`Split ${toBaseBinding(config.shortcuts.split_vertical[0])}/${toBaseBinding(config.shortcuts.split_horizontal[0])}`);
+        expect(line).toContain(`Resize ${toBaseBinding(config.shortcuts.resize_width_decrease[0])}/${toBaseBinding(config.shortcuts.resize_height_decrease[0])}/${toBaseBinding(config.shortcuts.resize_height_increase[0])}/${toBaseBinding(config.shortcuts.resize_width_increase[0])}`);
+        expect(line).toContain(`Help ${toBaseBinding(config.shortcuts.help[0])}`);
+        expect(line).toContain(`Quit ${toBaseBinding(config.shortcuts.quit[0])}`);
     });
 
     it('enables ts-node experimentalResolver for source .js imports', () => {

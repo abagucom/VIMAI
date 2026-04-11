@@ -41,6 +41,11 @@ const MIN_SIDEBAR_NAV_HEIGHT = 4;
 const SIDEBAR_WIDTH_RATIO = 0.25;
 const SIDEBAR_NAV_HEIGHT_RATIO = 0.3;
 const STATUS_BAR_HEIGHT = 1;
+const STATUS_BAR_ACTION_SEPARATOR = '/';
+const STATUS_BAR_BINDING_SEPARATOR = ' | ';
+const STATUS_BAR_SEGMENT_SEPARATOR = '  |  ';
+const STATUS_BAR_BASE_LABEL = 'Base';
+const STATUS_BAR_BASE_ALIAS = 'base';
 const EDITOR_PANE_LABEL = 'EDITOR';
 const OUTPUT_PANE_LABEL = 'OUTPUT';
 const BUFFER_LOG_PANE_LABEL = 'LOGS';
@@ -265,26 +270,45 @@ export class VimaiApp {
     }
 
     static buildStatusBarContent(config: Config): string {
-        const splitVertical = config.shortcuts.split_vertical.join(' | ');
-        const splitHorizontal = config.shortcuts.split_horizontal.join(' | ');
-        const resizeWidthIncrease = config.shortcuts.resize_width_increase.join(' | ');
-        const resizeWidthDecrease = config.shortcuts.resize_width_decrease.join(' | ');
-        const resizeHeightIncrease = config.shortcuts.resize_height_increase.join(' | ');
-        const resizeHeightDecrease = config.shortcuts.resize_height_decrease.join(' | ');
-        const focusNext = config.shortcuts.focus_next.join(' | ');
-        const focusPrevious = config.shortcuts.focus_previous.join(' | ');
-        const fileSearch = config.shortcuts.file_search_popup.join(' | ');
-        const help = config.shortcuts.help.join(' | ');
-        const quit = config.shortcuts.quit.join(' | ');
+        const baseShortcut = config.shortcuts.base_shortcut || '';
+        const formatBindings = (bindings: string[]) => this.formatStatusBarBindings(bindings, baseShortcut);
+        const splitVertical = formatBindings(config.shortcuts.split_vertical);
+        const splitHorizontal = formatBindings(config.shortcuts.split_horizontal);
+        const resize = [
+            formatBindings(config.shortcuts.resize_width_decrease),
+            formatBindings(config.shortcuts.resize_height_decrease),
+            formatBindings(config.shortcuts.resize_height_increase),
+            formatBindings(config.shortcuts.resize_width_increase),
+        ].join(STATUS_BAR_ACTION_SEPARATOR);
+        const focusNext = formatBindings(config.shortcuts.focus_next);
+        const focusPrevious = formatBindings(config.shortcuts.focus_previous);
+        const fileSearch = formatBindings(config.shortcuts.file_search_popup);
+        const help = formatBindings(config.shortcuts.help);
+        const quit = formatBindings(config.shortcuts.quit);
 
         return [
+            `${STATUS_BAR_BASE_LABEL} ${baseShortcut}`,
             `Search ${fileSearch}`,
-            `Split ${splitVertical}/${splitHorizontal}`,
-            `Resize W ${resizeWidthIncrease}/${resizeWidthDecrease} H ${resizeHeightIncrease}/${resizeHeightDecrease}`,
-            `Focus ${focusNext}/${focusPrevious}`,
+            `Split ${splitVertical}${STATUS_BAR_ACTION_SEPARATOR}${splitHorizontal}`,
+            `Resize ${resize}`,
+            `Focus ${focusNext}${STATUS_BAR_ACTION_SEPARATOR}${focusPrevious}`,
             `Help ${help}`,
             `Quit ${quit}`,
-        ].join('  |  ');
+        ].join(STATUS_BAR_SEGMENT_SEPARATOR);
+    }
+
+    private static formatStatusBarBindings(bindings: string[], baseShortcut: string): string {
+        return bindings
+            .map(binding => this.formatStatusBarBinding(binding, baseShortcut))
+            .join(STATUS_BAR_BINDING_SEPARATOR);
+    }
+
+    private static formatStatusBarBinding(binding: string, baseShortcut: string): string {
+        const basePrefix = baseShortcut ? `${baseShortcut}+` : '';
+        if (basePrefix && binding.startsWith(basePrefix)) {
+            return `${STATUS_BAR_BASE_ALIAS}+${binding.slice(basePrefix.length)}`;
+        }
+        return binding === baseShortcut ? STATUS_BAR_BASE_ALIAS : binding;
     }
 
     static layoutHeight(screenHeight: number): number {

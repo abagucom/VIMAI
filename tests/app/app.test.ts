@@ -298,6 +298,7 @@ describe('VimaiApp NAV selection', () => {
 
         (app as any).config = {
             shortcuts: {
+                base_shortcut: 'alt+shift',
                 split_vertical: ['alt+shift+v'],
                 split_horizontal: ['alt+shift+s'],
                 focus_next: ['alt+shift+n'],
@@ -317,7 +318,7 @@ describe('VimaiApp NAV selection', () => {
         (app as any).refreshStatusBar();
 
         expect(statusBar.setContent).toHaveBeenCalledWith(
-            'Search alt+shift+e  |  Split alt+shift+v/alt+shift+s  |  Resize W alt+shift+l/alt+shift+h H alt+shift+k/alt+shift+j  |  Focus alt+shift+n/alt+shift+p  |  Help alt+shift+m  |  Quit alt+shift+q'
+            'Base alt+shift  |  Search base+e  |  Split base+v/base+s  |  Resize base+h/base+j/base+k/base+l  |  Focus base+n/base+p  |  Help base+m  |  Quit base+q'
         );
     });
 
