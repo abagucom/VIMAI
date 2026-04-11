@@ -117,11 +117,13 @@ describe('Application Logic', () => {
         const line = VimaiApp.buildStatusBarContent(config);
         const baseShortcut = config.shortcuts.base_shortcut;
         const toBaseBinding = (binding: string) => binding.replace(`${baseShortcut}+`, 'base+');
+        const toBaseSeries = (...bindings: string[]) => `base+${bindings.map(binding => binding.replace(`${baseShortcut}+`, '')).join(',')}`;
 
         expect(line).toContain(`Base ${baseShortcut}`);
         expect(line).toContain(`Search ${toBaseBinding(config.shortcuts.file_search_popup[0])}`);
-        expect(line).toContain(`Split ${toBaseBinding(config.shortcuts.split_vertical[0])}/${toBaseBinding(config.shortcuts.split_horizontal[0])}`);
-        expect(line).toContain(`Resize ${toBaseBinding(config.shortcuts.resize_width_decrease[0])}/${toBaseBinding(config.shortcuts.resize_height_decrease[0])}/${toBaseBinding(config.shortcuts.resize_height_increase[0])}/${toBaseBinding(config.shortcuts.resize_width_increase[0])}`);
+        expect(line).toContain(`Split ${toBaseSeries(config.shortcuts.split_vertical[0], config.shortcuts.split_horizontal[0])}`);
+        expect(line).toContain(`Resize ${toBaseSeries(config.shortcuts.resize_width_decrease[0], config.shortcuts.resize_height_decrease[0], config.shortcuts.resize_height_increase[0], config.shortcuts.resize_width_increase[0])}`);
+        expect(line).toContain(`Focus ${toBaseSeries(config.shortcuts.focus_next[0], config.shortcuts.focus_previous[0])}`);
         expect(line).toContain(`Help ${toBaseBinding(config.shortcuts.help[0])}`);
         expect(line).toContain(`Quit ${toBaseBinding(config.shortcuts.quit[0])}`);
     });
