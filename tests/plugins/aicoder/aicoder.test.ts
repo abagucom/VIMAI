@@ -24,19 +24,21 @@ vi.mock('../../../src/plugins/aicoder/aicoder.service', () => {
 describe('AICoderPlugin Full Maturity', () => {
     let plugin: AICoderPlugin;
     let mockService: any;
+    let renderSpy: ReturnType<typeof vi.fn>;
     const logPath = path.join(process.cwd(), 'temp', 'aicoder.log');
 
     beforeEach(async () => {
         vi.clearAllMocks();
         clearHistoryStoreForTest();
         await fs.remove(logPath);
+        renderSpy = vi.fn();
         // Get the mock instance
         mockService = (new AICoderService() as any);
         mockService.chat.mockImplementation(async function* () {
-            yield 'Hello';
-            yield ' World';
+            yield { content: 'Hello' };
+            yield { content: ' World' };
         });
-        plugin = new AICoderPlugin();
+        plugin = new AICoderPlugin(renderSpy);
     });
 
     afterEach(async () => {
@@ -96,7 +98,7 @@ describe('AICoderPlugin Full Maturity', () => {
 
         const content = await fs.readFile(logPath, 'utf-8');
         expect(content).toContain('attached /tmp/example.ts');
-        expect(content).toContain('sent prompt with 1 attachments: Explain the change');
+        expect(content).toContain('sent prompt with 1 attachments using qwen3.5:9b (thinking on): Explain the change');
         expect(content).toContain('received response from');
     });
 
@@ -125,8 +127,8 @@ describe('AICoderPlugin Full Maturity', () => {
 
     it('simulates tool call and loop-back', async () => {
         mockService.chat.mockImplementation(async function* () {
-            yield 'TOOL_CALL: run_command({"command": "ls"})';
-            yield ' - Done';
+            yield { content: 'TOOL_CALL: run_command({"command": "ls"})' };
+            yield { content: ' - Done' };
         });
 
         (plugin as any).draft = 'run something';
@@ -214,6 +216,54 @@ describe('AICoderPlugin Full Maturity', () => {
 
         expect(mockService.listModels).toHaveBeenCalledWith('http://127.0.0.1:11434/api/generate');
         expect(commands).toEqual([{ type: 'SetStatus', payload: 'Refreshed available models' }]);
+    });
+
+    it('streams thinking output immediately and forwards the thinking-mode config', async () => {
+        let releaseStream: (() => void) | null = null;
+        mockService.chat.mockImplementation(async function* (_cwd: string, _messages: unknown[], _attachments: unknown[], runtimeConfig: any) {
+            expect(runtimeConfig).toMatchObject({
+                endpoint: 'http://127.0.0.1:11434/api/generate',
+                model: 'qwen3.5:9b',
+                useThinkingModel: false,
+            });
+
+            yield { thinking: 'Reasoning in public' };
+            await new Promise<void>(resolve => {
+                releaseStream = resolve;
+            });
+            yield { content: 'Final answer' };
+        });
+
+        await plugin.handleKey('', { name: '' }, {
+            aicoder: {
+                endpoint: 'http://127.0.0.1:11434/api/generate',
+                model: 'qwen3.5:9b',
+                use_thinking_model: false,
+                token_count: '32768',
+                no_of_parallel_requests: 1,
+                attach_shortcut: ['@'],
+                refresh_shortcut: ['ctrl+r'],
+                summary_trigger_percent: 0.8,
+                output_buffer_percent: 0.5,
+                summary_percent: 0.2,
+                default_show_mode: 'parsed',
+            },
+        } as any);
+
+        (plugin as any).draft = 'Explain this';
+        const pending = plugin.sendMessage();
+        await new Promise(resolve => setImmediate(resolve));
+
+        expect(renderSpy).toHaveBeenCalled();
+        expect(plugin.renderLines(80).some(line => line.includes('THINKING:'))).toBe(true);
+        expect(plugin.renderLines(80).some(line => line.includes('Reasoning in public'))).toBe(true);
+
+        releaseStream?.();
+        await pending;
+
+        expect((plugin as any).messages.at(-1)?.content).toBe('Final answer');
+        expect((plugin as any).streamingThinkingText).toBe('');
+        expect((plugin as any).streamingText).toBe('');
     });
 
     it('toggles menus via handleClick', () => {

@@ -8,6 +8,7 @@ describe('AICoderViewBuilder', () => {
             [],
             'hello',
             '',
+            '',
             60,
             0,
             5,
@@ -31,5 +32,36 @@ describe('AICoderViewBuilder', () => {
         expect(lines.some(line => line.includes('Enter: send'))).toBe(false);
         expect(lines.some(line => line.includes('refresh models'))).toBe(false);
         expect(lines[lines.length - 1]).toContain('Prompt:');
+    });
+
+    it('renders thinking chunks while a streamed response is in progress', () => {
+        const lines = AICoderViewBuilder.renderLines(
+            [],
+            [],
+            '',
+            '',
+            'Working through the answer',
+            60,
+            0,
+            0,
+            {
+                model: 'qwen3.5:9b',
+                options: {
+                    temperature: 0.7,
+                    top_p: 0.9,
+                    top_k: 40,
+                    num_ctx: 2048,
+                    repeat_penalty: 1.1,
+                },
+                modelOpen: false,
+                optionsOpen: false,
+                providerOpen: false,
+                availableModels: ['qwen3.5:9b'],
+                markdownParsed: false,
+            },
+        );
+
+        expect(lines.some(line => line.includes('THINKING:'))).toBe(true);
+        expect(lines.some(line => line.includes('Working through the answer'))).toBe(true);
     });
 });

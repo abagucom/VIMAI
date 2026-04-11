@@ -3,9 +3,9 @@ import { AICoderService } from '../../../src/plugins/aicoder/aicoder.service.js'
 
 vi.mock('../../../src/core/ollama.service.js', () => {
     return {
-        OllamaService: vi.fn().mockImplementation(function() {
+        OllamaService: vi.fn().mockImplementation(function () {
             return {
-                chatStream: vi.fn().mockImplementation(async function* () { yield 'hello'; })
+                chatStream: vi.fn().mockImplementation(async function* () { yield { content: 'hello' }; })
             };
         })
     };
@@ -22,7 +22,7 @@ describe('AICoder Attachment Handling', () => {
 
         // Mocking chatStream to see what messages it gets
         const chatSpy = vi.spyOn((service as any).ollama, 'chatStream');
-        
+
         const gen = service.chat('/tmp', messages as any, attachments as any);
         await gen.next();
 
@@ -33,7 +33,8 @@ describe('AICoder Attachment Handling', () => {
                     role: 'user',
                     content: expect.stringContaining('[Context File: file1.ts]')
                 })
-            ])
+            ]),
+            true,
         );
     });
 });

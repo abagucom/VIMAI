@@ -294,7 +294,7 @@ export class VimaiApp {
             new SearchPlugin(this.cwd),
             new GitPlugin(this.cwd),
             new HistoryMemoryPlugin(),
-            new AICoderPlugin(),
+            new AICoderPlugin(() => this.refreshSidebar()),
             this.outputPlugin,
         ];
     }

@@ -63,6 +63,7 @@ export class AICoderPlugin implements SidebarPlugin {
     private openFiles: string[] = [];
     private draft: string = '';
     private streamingText: string = '';
+    private streamingThinkingText: string = '';
     private runtimeState: AICoderRuntimeState = {
         endpoint: DEFAULT_AICODER_ENDPOINT,
         model: DEFAULT_AICODER_MODEL,
@@ -78,8 +79,10 @@ export class AICoderPlugin implements SidebarPlugin {
     private hasAppliedConfig: boolean = false;
     private userSelectedModel: boolean = false;
     private activeRequests: number = 0;
+    private requestRender: () => void;
 
-    constructor() {
+    constructor(requestRender: () => void = () => undefined) {
+        this.requestRender = requestRender;
         this.service = new AICoderService(DEFAULT_AICODER_ENDPOINT);
         this.nav = new NavigationService();
         this.availableModels = [DEFAULT_AICODER_MODEL, ...DEFAULT_AVAILABLE_MODELS];
@@ -100,6 +103,27 @@ export class AICoderPlugin implements SidebarPlugin {
         return normalized.length > AICODER_LOG_PROMPT_PREVIEW_LENGTH
             ? `${normalized.slice(0, AICODER_LOG_PROMPT_PREVIEW_LENGTH - 3)}...`
             : normalized;
+    }
+
+    private notifyRender(): void {
+        this.requestRender();
+    }
+
+    private clearStreamingState(): void {
+        this.streamingText = '';
+        this.streamingThinkingText = '';
+    }
+
+    private appendStreamingChunk(chunk: { content?: string; thinking?: string }): void {
+        if (chunk.thinking) {
+            this.streamingThinkingText += chunk.thinking;
+        }
+
+        if (chunk.content) {
+            this.streamingText += chunk.content;
+        }
+
+        this.notifyRender();
     }
 
     private static parseTokenCount(tokenCount: string): number {
@@ -226,6 +250,7 @@ export class AICoderPlugin implements SidebarPlugin {
             this.attachments,
             this.draft,
             this.streamingText,
+            this.streamingThinkingText,
             innerWidth,
             this.nav.getScroll(),
             this.nav.getCursorCol(),
@@ -262,6 +287,7 @@ export class AICoderPlugin implements SidebarPlugin {
             this.attachments,
             this.draft,
             this.streamingText,
+            this.streamingThinkingText,
             innerWidth,
             this.nav.getScroll(),
             this.nav.getCursorCol(),
@@ -323,28 +349,36 @@ export class AICoderPlugin implements SidebarPlugin {
         if (this.activeRequests >= this.runtimeState.noOfParallelRequests) {
             this.messages.push({ role: 'system', content: AICODER_REQUEST_LIMIT_MESSAGE });
             this.log('request ignored because the parallel request limit was reached');
+            this.notifyRender();
             return;
         }
 
         const originalDraft = this.draft;
         const userMsg = { role: 'user' as const, content: originalDraft };
         this.messages.push(userMsg);
-        this.log(`sent prompt with ${this.attachments.length} attachments: ${this.summarizePrompt(originalDraft)}`);
+        this.log(
+            `sent prompt with ${this.attachments.length} attachments using ${this.selectedModel()} `
+            + `(${this.runtimeState.useThinkingModel ? 'thinking on' : 'thinking off'}): ${this.summarizePrompt(originalDraft)}`,
+        );
 
         this.draft = '';
         this.nav.resetCursor(0);
-        this.streamingText = '';
+        this.clearStreamingState();
         this.activeRequests += 1;
+        this.notifyRender();
 
         try {
             const stream = this.service.chat(this.cwd, this.messages, this.attachments, {
                 endpoint: this.runtimeState.endpoint,
                 model: this.selectedModel(),
+                useThinkingModel: this.runtimeState.useThinkingModel,
             });
             let fullResponse = '';
             for await (const chunk of stream) {
-                this.streamingText += chunk;
-                fullResponse += chunk;
+                this.appendStreamingChunk(chunk);
+                if (chunk.content) {
+                    fullResponse += chunk.content;
+                }
             }
             const parsedResponse = this.parseSummaryResponse(fullResponse.trim());
             if (parsedResponse.summary) {
@@ -363,11 +397,14 @@ export class AICoderPlugin implements SidebarPlugin {
                 );
                 this.log(`received response from ${this.selectedModel()} (${parsedResponse.body.length} chars)`);
             }
-            this.streamingText = '';
+            this.clearStreamingState();
             this.attachments = [];
+            this.notifyRender();
         } catch (e) {
+            this.clearStreamingState();
             this.messages.push({ role: 'system', content: `Error: ${e}` });
             this.log(`request failed: ${String(e)}`);
+            this.notifyRender();
         } finally {
             this.activeRequests = Math.max(0, this.activeRequests - 1);
         }

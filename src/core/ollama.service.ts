@@ -5,6 +5,11 @@ export interface Message {
   content: string;
 }
 
+export interface ChatStreamChunk {
+  content?: string;
+  thinking?: string;
+}
+
 /**
  * Portable logic for Ollama interaction.
  * Can be reused in Angular web app without modification.
@@ -16,16 +21,26 @@ export class OllamaService {
     this.ollama = new Ollama({ host });
   }
 
-  async *chatStream(model: string, messages: Message[]) {
+  async *chatStream(model: string, messages: Message[], think: boolean = false): AsyncGenerator<ChatStreamChunk> {
     try {
       const response = await this.ollama.chat({
         model,
         messages,
         stream: true,
+        think,
       });
 
       for await (const part of response) {
-        yield part.message.content;
+        const content = typeof part.message.content === 'string' ? part.message.content : '';
+        const thinking = typeof part.message.thinking === 'string' ? part.message.thinking : '';
+        if (!content && !thinking) {
+          continue;
+        }
+
+        yield {
+          ...(thinking ? { thinking } : {}),
+          ...(content ? { content } : {}),
+        };
       }
     } catch (error) {
       console.error('Ollama Interaction Error:', error);

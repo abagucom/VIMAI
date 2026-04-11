@@ -1,4 +1,4 @@
-import { OllamaService, Message } from '../../core/ollama.service.js';
+import { ChatStreamChunk, OllamaService, Message } from '../../core/ollama.service.js';
 import { Attachment } from './aicoder.types.js';
 import { ToolExecutor } from './aicoder.tools.js';
 import { InstructionService } from './instruction.service.js';
@@ -9,6 +9,7 @@ const DEFAULT_AICODER_ENDPOINT = 'http://127.0.0.1:11434/api/generate';
 export interface AICoderRuntimeConfig {
     endpoint: string;
     model: string;
+    useThinkingModel: boolean;
 }
 
 export class AICoderService {
@@ -67,8 +68,12 @@ export class AICoderService {
         cwd: string,
         messages: Message[],
         attachments: Attachment[],
-        runtimeConfig: AICoderRuntimeConfig = { endpoint: DEFAULT_AICODER_ENDPOINT, model: 'model' },
-    ): AsyncGenerator<string> {
+        runtimeConfig: AICoderRuntimeConfig = {
+            endpoint: DEFAULT_AICODER_ENDPOINT,
+            model: 'model',
+            useThinkingModel: true,
+        },
+    ): AsyncGenerator<ChatStreamChunk> {
         this.setEndpoint(runtimeConfig.endpoint);
         let currentMessages = [...messages];
 
@@ -95,11 +100,17 @@ export class AICoderService {
 
         while (true) {
             let fullAssistantResponse = '';
-            const stream = this.ollama.chatStream(runtimeConfig.model, currentMessages);
+            const stream = this.ollama.chatStream(
+                runtimeConfig.model,
+                currentMessages,
+                runtimeConfig.useThinkingModel,
+            );
 
             for await (const chunk of stream) {
                 yield chunk;
-                fullAssistantResponse += chunk;
+                if (chunk.content) {
+                    fullAssistantResponse += chunk.content;
+                }
             }
 
             // Detect tool calls
@@ -117,7 +128,7 @@ export class AICoderService {
                 currentMessages.push({ role: 'assistant', content: fullAssistantResponse });
                 currentMessages.push({ role: 'system', content: `[Tool Result: ${result}]` });
 
-                yield `\n[Tool Executed: ${name}]\n`;
+                yield { content: `\n[Tool Executed: ${name}]\n` };
                 continue; // Loop back for final assistant response
             }
 

@@ -9,6 +9,7 @@ export class AICoderViewBuilder {
         attachments: Attachment[],
         draft: string,
         streamingText: string,
+        streamingThinkingText: string,
         innerWidth: number,
         scrollIdx: number,
         cursorCol: number,
@@ -24,6 +25,24 @@ export class AICoderViewBuilder {
     ): string[] {
         const lines: string[] = [];
         const width = Math.max(innerWidth, 10);
+        const appendStreamingLines = (label: string, color: string, text: string): string[] => {
+            if (!text) {
+                return [];
+            }
+
+            const prefix = `{${color}-fg}${label}:{/${color}-fg} `;
+            const wrapped = TextUtils.wrapText(text, width - (label.length + 2));
+            if (wrapped.length === 0) {
+                return [];
+            }
+
+            const block = [`${prefix}${wrapped[0]}`];
+            for (let index = 1; index < wrapped.length; index += 1) {
+                block.push(' '.repeat(label.length + 2) + wrapped[index]);
+            }
+
+            return block;
+        };
 
         // Header with Interactive Menus
         let headerLine = `{blue-fg}${constants.AICODER_HEADER}{/blue-fg} | `;
@@ -84,18 +103,13 @@ export class AICoderViewBuilder {
         });
 
         // Streaming
+        transcriptLines.push(...appendStreamingLines('THINKING', constants.AICODER_HIGHLIGHT_COLOR, streamingThinkingText));
         if (streamingText) {
-            const prefix = `{${constants.AICODER_ASSISTANT_COLOR}-fg}ASSISTANT:{/${constants.AICODER_ASSISTANT_COLOR}-fg} `;
-            const wrapped = TextUtils.wrapText(streamingText, width - 11);
-            if (wrapped.length > 0) {
-                transcriptLines.push(`${prefix}${wrapped[0]}`);
-                for (let i = 1; i < wrapped.length; i++) {
-                    transcriptLines.push('           ' + wrapped[i]);
-                }
-            }
-            if (transcriptLines.length > 0) {
-                transcriptLines[transcriptLines.length - 1] += ' {blink}█{/blink}';
-            }
+            transcriptLines.push(...appendStreamingLines('ASSISTANT', constants.AICODER_ASSISTANT_COLOR, streamingText));
+        }
+
+        if ((streamingThinkingText || streamingText) && transcriptLines.length > 0) {
+            transcriptLines[transcriptLines.length - 1] += ' {blink}█{/blink}';
         }
 
         // Apply scroll logic to transcript

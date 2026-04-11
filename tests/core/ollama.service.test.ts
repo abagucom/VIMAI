@@ -21,21 +21,27 @@ describe('OllamaService', () => {
 
     it('streams chat responses chunk by chunk', async () => {
         mockClient.chat.mockResolvedValue((async function* () {
+            yield { message: { thinking: 'Analyzing' } };
             yield { message: { content: 'Hello' } };
             yield { message: { content: ' World' } };
         })());
 
         const service = new OllamaService('http://example');
-        const chunks: string[] = [];
-        for await (const chunk of service.chatStream('model', [{ role: 'user', content: 'hi' }])) {
+        const chunks: Array<{ content?: string; thinking?: string }> = [];
+        for await (const chunk of service.chatStream('model', [{ role: 'user', content: 'hi' }], true)) {
             chunks.push(chunk);
         }
 
-        expect(chunks).toEqual(['Hello', ' World']);
+        expect(chunks).toEqual([
+            { thinking: 'Analyzing' },
+            { content: 'Hello' },
+            { content: ' World' },
+        ]);
         expect(mockClient.chat).toHaveBeenCalledWith({
             model: 'model',
             messages: [{ role: 'user', content: 'hi' }],
             stream: true,
+            think: true,
         });
     });
 
