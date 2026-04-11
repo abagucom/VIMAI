@@ -196,6 +196,18 @@ describe('AICoderPlugin Full Maturity', () => {
         expect(commands).toEqual([{ type: 'SetStatus', payload: 'Refreshed available models' }]);
     });
 
+    it('opens the model menu with installed Ollama models only', async () => {
+        (plugin as any).nav.resetCursor(0, 0);
+
+        await plugin.handleKey('', { name: 'enter', sequence: '\r' }, buildConfig() as any);
+
+        expect(mockService.listModels).toHaveBeenCalledWith('http://127.0.0.1:11434/api/generate');
+        expect((plugin as any).modelOpen).toBe(true);
+        expect((plugin as any).availableModels).toEqual(['qwen3.5:9b', 'deepseek-r1']);
+        expect(plugin.renderLines(80).some(line => line.includes('deepseek-r1'))).toBe(true);
+        expect(plugin.renderLines(80).some(line => line.includes('llama3'))).toBe(false);
+    });
+
     it('streams thinking output immediately and forwards the thinking-mode config', async () => {
         let releaseStream: (() => void) | null = null;
         mockService.chat.mockImplementation(async function* (_cwd: string, _messages: unknown[], _attachments: unknown[], runtimeConfig: any) {
@@ -243,7 +255,10 @@ describe('AICoderPlugin Full Maturity', () => {
         await plugin.handleKey('', { name: 'space', sequence: ' ' }, aicoderConfig);
         expect((plugin as any).optionsOpen).toBe(true);
         expect((plugin as any).selectedOptionIdx).toBe(0);
-        expect((plugin as any).selectedIndex()).toBe(2);
+        expect((plugin as any).selectedIndex()).toBe(1);
+
+        await plugin.handleKey('', { name: 'down', sequence: '\u001b[B' }, aicoderConfig);
+        expect((plugin as any).selectedOptionIdx).toBe(0);
 
         await plugin.handleKey('', { name: 'down', sequence: '\u001b[B' }, aicoderConfig);
         expect((plugin as any).selectedOptionIdx).toBe(1);
@@ -256,6 +271,20 @@ describe('AICoderPlugin Full Maturity', () => {
         await plugin.handleKey('', { name: 'up', sequence: '\u001b[A' }, aicoderConfig);
         await plugin.handleKey('', { name: 'enter', sequence: '\r' }, aicoderConfig);
         expect((plugin as any).optionsOpen).toBe(false);
+    });
+
+    it('collapses options with space from an option row', async () => {
+        (plugin as any).nav.resetCursor(0, 1);
+        await plugin.handleKey('', { name: 'space', sequence: ' ' }, aicoderConfig);
+        await plugin.handleKey('', { name: 'down', sequence: '\u001b[B' }, aicoderConfig);
+
+        expect((plugin as any).optionsOpen).toBe(true);
+        expect((plugin as any).selectedIndex()).toBe(2);
+
+        await plugin.handleKey('', { name: 'space', sequence: ' ' }, aicoderConfig);
+
+        expect((plugin as any).optionsOpen).toBe(false);
+        expect((plugin as any).selectedIndex()).toBe(1);
     });
 
     it('only toggles options when the options row is selected', async () => {
@@ -368,6 +397,7 @@ describe('AICoderPlugin Full Maturity', () => {
     });
 
     it('switches models via handleClick in Model menu', () => {
+        (plugin as any).availableModels = ['qwen3.5:9b', 'deepseek-r1'];
         (plugin as any).modelOpen = true;
         // Mock click on second model (row 3)
         plugin.handleClick({} as any, 5, 3);

@@ -22,7 +22,6 @@ const DEFAULT_AICODER_MODEL = 'model';
 const DEFAULT_AICODER_TOKEN_COUNT = 2048;
 const LOWEST_AICODER_TOKEN_COUNT = 512;
 const DEFAULT_AICODER_PROVIDER = 'Ollama';
-const DEFAULT_AVAILABLE_MODELS = ['llama3', 'qwen2.5', 'codegemma', 'deepseek-r1', 'mistral'];
 const DEFAULT_AVAILABLE_PROVIDERS = [DEFAULT_AICODER_PROVIDER];
 const MODEL_REFRESH_STATUS = 'Refreshed available models';
 const MODEL_REFRESH_ERROR = 'Unable to refresh models';
@@ -150,7 +149,7 @@ export class AICoderPlugin implements SidebarPlugin {
         this.service = new AICoderService(DEFAULT_AICODER_ENDPOINT);
         this.nav = new NavigationService();
         this.nav.resetCursor(0);
-        this.availableModels = [DEFAULT_AICODER_MODEL, ...DEFAULT_AVAILABLE_MODELS];
+        this.availableModels = [DEFAULT_AICODER_MODEL];
     }
 
     commandLabel() { return 'aicoder'; }
@@ -543,7 +542,7 @@ export class AICoderPlugin implements SidebarPlugin {
 
         this.openOptionsMenu();
         const layout = this.currentLayout();
-        this.setCursorRow(layout.optionsStartRow ?? layout.optionsToggleRow, layout.totalLines);
+        this.setCursorRow(layout.optionsToggleRow, layout.totalLines);
     }
 
     private selectModelByIndex(index: number): SidebarCommand[] {
@@ -556,6 +555,11 @@ export class AICoderPlugin implements SidebarPlugin {
         this.modelOpen = false;
         this.setCursorRow(0);
         return [{ type: 'SetStatus' as any, payload: `Model switched to: ${this.selectedModel()}` }];
+    }
+
+    private async openModelMenuWithInstalledModels(): Promise<void> {
+        await this.refreshAvailableModels();
+        this.toggleModelMenu();
     }
 
     private selectProviderByIndex(index: number): SidebarCommand[] {
@@ -711,6 +715,10 @@ export class AICoderPlugin implements SidebarPlugin {
         this.service.setEndpoint(this.runtimeState.endpoint);
         this.defaultOptions = createDefaultOptions(nextTokenCount);
 
+        if (this.availableModels.length === 0 || (this.availableModels.length === 1 && this.availableModels[0] === previousConfiguredModel)) {
+            this.availableModels = [this.runtimeState.model];
+        }
+
         if (!this.hasAppliedConfig) {
             this.markdownParsed = this.runtimeState.defaultShowMode.toLowerCase() !== 'raw';
             this.resetOptions();
@@ -721,12 +729,12 @@ export class AICoderPlugin implements SidebarPlugin {
             };
         }
 
-        if (!this.availableModels.includes(this.runtimeState.model)) {
-            this.availableModels = [this.runtimeState.model, ...this.availableModels.filter(model => model !== this.runtimeState.model)];
-        }
-
         if (!this.userSelectedModel || previousConfiguredModel !== this.runtimeState.model) {
             this.selectedModelIdx = Math.max(0, this.availableModels.indexOf(this.runtimeState.model));
+        }
+
+        if (this.selectedModelIdx >= this.availableModels.length) {
+            this.selectedModelIdx = 0;
         }
 
         this.hasAppliedConfig = true;
@@ -745,13 +753,13 @@ export class AICoderPlugin implements SidebarPlugin {
             }
 
             const selectedModel = this.selectedModel();
-            this.availableModels = [this.runtimeState.model, ...models.filter(model => model !== this.runtimeState.model)];
+            this.availableModels = Array.from(new Set(models));
             const preferredModel = this.userSelectedModel ? selectedModel : this.runtimeState.model;
             const preferredIndex = this.availableModels.indexOf(preferredModel);
             this.selectedModelIdx = preferredIndex === -1 ? 0 : preferredIndex;
             this.log(`loaded ${models.length} models from ${this.runtimeState.endpoint}`);
         } catch {
-            if (!this.availableModels.includes(this.runtimeState.model)) {
+            if (this.availableModels.length === 0) {
                 this.availableModels = [this.runtimeState.model];
                 this.selectedModelIdx = 0;
             }
@@ -911,6 +919,19 @@ export class AICoderPlugin implements SidebarPlugin {
             if (commands !== null) {
                 return commands;
             }
+        }
+
+        if (this.isOptionsToggleKey(key) && this.optionsOpen && selection.kind === 'option-item') {
+            const option = constants.AICODER_OPTION_DEFINITIONS[selection.index];
+            if (option?.key !== 'reset') {
+                this.toggleOptionsMenu();
+                return [];
+            }
+        }
+
+        if (this.isOptionsToggleKey(key) && selection.kind === 'header' && selection.section === 'model' && !this.modelOpen) {
+            await this.openModelMenuWithInstalledModels();
+            return [];
         }
 
         if (this.isOptionsToggleKey(key) && selection.kind !== 'prompt') {
