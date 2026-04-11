@@ -4,10 +4,25 @@ import { ExplorerService } from '../../../src/plugins/explorer/explorer.service.
 
 vi.mock('../../../src/plugins/explorer/explorer.service', () => {
     const mockService = {
-        scanRoots: vi.fn().mockResolvedValue([
-            { path: '/workspace/file1.ts', isDir: false, depth: 0, rootIndex: 0 },
-            { path: '/workspace/subdir', isDir: true, depth: 0, rootIndex: 0 }
-        ]),
+        scanRoots: vi.fn().mockImplementation((roots: string[]) => {
+            if (roots[0] === '/') {
+                return Promise.resolve([
+                    { path: '/workspace', isDir: true, depth: 0, rootIndex: 0 },
+                    { path: '/tmp', isDir: true, depth: 0, rootIndex: 0 },
+                ]);
+            }
+
+            if (roots[0] === '/workspace/subdir') {
+                return Promise.resolve([
+                    { path: '/workspace/subdir/nested.ts', isDir: false, depth: 0, rootIndex: 0 },
+                ]);
+            }
+
+            return Promise.resolve([
+                { path: '/workspace/file1.ts', isDir: false, depth: 0, rootIndex: 0 },
+                { path: '/workspace/subdir', isDir: true, depth: 0, rootIndex: 0 },
+            ]);
+        }),
         createEntry: vi.fn().mockResolvedValue(undefined)
     };
     return {
@@ -68,12 +83,41 @@ describe('ExplorerPlugin', () => {
         expect(mockService.createEntry).toHaveBeenCalled();
     });
 
-    it('clamps selection to zero on negative move', () => {
+    it('wraps selection from top to bottom when navigating backward with k', () => {
+        expect((plugin as any).selected).toBe(0);
+
+        void plugin.handleKey('', { name: 'k' }, {} as any);
+
+        expect((plugin as any).selected).toBe(1);
+    });
+
+    it('wraps selection from bottom to top when navigating forward with j', () => {
         (plugin as any).selected = 1;
-        void plugin.handleKey('', { name: 'k' }, {} as any);
+
+        void plugin.handleKey('', { name: 'j' }, {} as any);
+
         expect((plugin as any).selected).toBe(0);
-        void plugin.handleKey('', { name: 'k' }, {} as any);
+    });
+
+    it('wraps selection at the edges for arrow-key navigation', async () => {
+        let commands = await plugin.handleKey('', { name: 'up' }, {} as any);
+
+        expect((plugin as any).selected).toBe(1);
+        expect(commands).toEqual([]);
+
+        commands = await plugin.handleKey('', { name: 'down' }, {} as any);
+
         expect((plugin as any).selected).toBe(0);
+        expect(commands).toEqual([
+            {
+                type: 'OpenFile',
+                payload: {
+                    path: '/workspace/file1.ts',
+                    focus: false,
+                    add_to_open_editors: false,
+                },
+            },
+        ]);
     });
 
     it('opens files in the background when navigating right on a file', async () => {
@@ -108,6 +152,17 @@ describe('ExplorerPlugin', () => {
 
         expect(commands).toEqual([{ type: 'SetWorkspacePath', payload: '/workspace/subdir' }]);
         expect(plugin.persistState().roots).toEqual(['/workspace/subdir']);
+    });
+
+    it.each(['left', 'h', 'escape'])('shows the parent folder when navigating with %s', async keyName => {
+        const commands = await plugin.handleKey('', { name: keyName }, {} as any);
+
+        expect(commands).toEqual([{ type: 'SetWorkspacePath', payload: '/' }]);
+        expect(plugin.persistState().roots).toEqual(['/']);
+        expect((plugin as any).items).toEqual([
+            { path: '/workspace', isDir: true, depth: 0, rootIndex: 0 },
+            { path: '/tmp', isDir: true, depth: 0, rootIndex: 0 },
+        ]);
     });
 
     it('previews file selection changes without rebasing or focusing the editor pane', async () => {

@@ -5,6 +5,7 @@ import { ExplorerService } from './explorer.service.js';
 import { ExplorerViewBuilder } from './view-builder.js';
 import { ExplorerEntry } from './explorer.types.js';
 import * as constants from './explorer.constants.js';
+import * as path from 'path';
 
 const OPEN_FILE_FOCUS = true;
 const OPEN_FILE_ADD_TO_OPEN_EDITORS = true;
@@ -87,15 +88,22 @@ export class ExplorerPlugin implements SidebarPlugin {
             case 'j':
                 return this.moveSelection(1);
             case 'down':
+                if (this.selected === this.items.length - 1) {
+                    return this.moveSelection(1);
+                }
                 break;
             case 'k':
                 return this.moveSelection(-1);
             case 'up':
+                if (this.selected === 0) {
+                    return this.moveSelection(-1);
+                }
                 break;
             case 'h':
             case 'left':
-                await this.handleLeft();
-                break;
+            case 'escape':
+            case 'backspace':
+                return this.showParentFolder();
             case 'l':
             case 'right':
                 return this.handleRight();
@@ -123,12 +131,23 @@ export class ExplorerPlugin implements SidebarPlugin {
         return [];
     }
 
-    private async handleLeft(): Promise<void> {
-        const item = this.items[this.selected];
-        if (item && item.isDir && this.expanded.has(item.path)) {
-            this.expanded.delete(item.path);
-            await this.refresh();
+    private async showParentFolder(): Promise<SidebarCommand[]> {
+        const currentRoot = this.roots[0];
+        if (!currentRoot) {
+            return [];
         }
+
+        const parentPath = path.dirname(currentRoot);
+        if (parentPath === currentRoot) {
+            return [];
+        }
+
+        this.roots = [parentPath];
+        this.expanded.clear();
+        this.selected = 0;
+        await this.refresh();
+
+        return [{ type: SidebarCommandType.SetWorkspacePath, payload: parentPath }];
     }
 
     private async handleRight(): Promise<SidebarCommand[]> {
@@ -169,7 +188,7 @@ export class ExplorerPlugin implements SidebarPlugin {
             return [];
         }
 
-        this.selected = Math.max(0, Math.min(this.items.length - 1, this.selected + delta));
+        this.selected = (this.selected + delta + this.items.length) % this.items.length;
         return this.previewSelectedItem();
     }
 
