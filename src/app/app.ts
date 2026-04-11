@@ -287,7 +287,7 @@ export class VimaiApp {
     }
 
     private createBuiltinPlugins(outputDefault: string, config: Config) {
-        this.outputPlugin = new OutputPlugin(outputDefault);
+        this.outputPlugin = new OutputPlugin(outputDefault, config.output.logs_pane_line_count);
         return [
             new ExplorerPlugin(this.cwd),
             new FileSearchPlugin(this.cwd),

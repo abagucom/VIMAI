@@ -7,7 +7,7 @@ import { InputDispatcher } from '../../app/input-dispatch.js';
 import { BUFFER_LOG_PANE_ID } from '../../core/pane.js';
 
 const OUTPUT_PLUGIN_ID = 'output';
-const OUTPUT_LOG_LIMIT = 20;
+const DEFAULT_OUTPUT_LOG_LINE_LIMIT = 100;
 
 export class OutputPlugin implements SidebarPlugin {
     id = OUTPUT_PLUGIN_ID;
@@ -16,9 +16,11 @@ export class OutputPlugin implements SidebarPlugin {
     private selected = 0;
     private scrollOffset = 0;
     private defaultTarget: string;
+    private logLineLimit: number;
 
-    constructor(defaultTarget: string = '') {
+    constructor(defaultTarget: string = '', logLineLimit: number = DEFAULT_OUTPUT_LOG_LINE_LIMIT) {
         this.defaultTarget = defaultTarget;
+        this.logLineLimit = Math.max(1, Math.floor(logLineLimit));
     }
 
     commandLabel(): string {
@@ -150,7 +152,7 @@ export class OutputPlugin implements SidebarPlugin {
         return [`Selected: ${selectedId}`, ...this.runtimeLinesFor(selectedId)];
     }
 
-    selectedLogLines(limit: number = OUTPUT_LOG_LIMIT): string[] {
+    selectedLogLines(limit: number = this.logLineLimit): string[] {
         const selectedId = this.getSelectedId();
         if (!selectedId) {
             return ['Logs unavailable'];
@@ -163,7 +165,7 @@ export class OutputPlugin implements SidebarPlugin {
         ];
     }
 
-    detailLines(limit: number = OUTPUT_LOG_LIMIT): string[] {
+    detailLines(limit: number = this.logLineLimit): string[] {
         return [
             ...this.selectedSummaryLines(),
             '',

@@ -95,6 +95,9 @@ list = ["find . -maxdepth 6 -not -path '*/.*' -ipath \"*$QUERY*\""]
 
 [plugins]
 
+[output]
+logs_pane_line_count = 100
+
 [neovim]
 enabled = true
 app_name = "vimai"

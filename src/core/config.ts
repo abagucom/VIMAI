@@ -168,6 +168,10 @@ const DEFAULT_WORKSPACE_CONFIG = {
     base_path: '/',
 };
 
+const DEFAULT_OUTPUT_CONFIG = {
+    logs_pane_line_count: 100,
+};
+
 const PluginValueSchema: z.ZodType<PluginValue> = z.lazy(() =>
     z.union([
         z.string(),
@@ -298,6 +302,10 @@ const FileSearchCommandsSchema = z.object({
     list: CommandPipelineSchema.default(DEFAULT_FILE_SEARCH_COMMANDS.list),
 }).default(DEFAULT_FILE_SEARCH_COMMANDS);
 
+const OutputConfigSchema = z.object({
+    logs_pane_line_count: z.number().int().positive().default(DEFAULT_OUTPUT_CONFIG.logs_pane_line_count),
+}).default(DEFAULT_OUTPUT_CONFIG);
+
 const NeovimLanguageSchema = z.object({
     id: z.string().default(''),
     preset: z.string().default(''),
@@ -356,6 +364,7 @@ export const ConfigSchema = z.object({
         languages: z.array(NeovimLanguageSchema).default(DEFAULT_NEOVIM_CONFIG.languages),
     }).default(DEFAULT_NEOVIM_CONFIG),
     plugins: z.record(z.string(), PluginValueSchema).default(DEFAULT_PLUGINS),
+    output: OutputConfigSchema,
     workspace: z.object({
         base_path: z.string().default(DEFAULT_WORKSPACE_CONFIG.base_path),
     }).default(DEFAULT_WORKSPACE_CONFIG),

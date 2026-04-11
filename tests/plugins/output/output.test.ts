@@ -97,4 +97,20 @@ describe('OutputPlugin', () => {
         expect(plugin.selectedLogLines()).toContain('Logs for: git');
         expect(plugin.detailLines()).toContain('Selected: git');
     });
+
+    it('keeps the configured number of log lines in the logs pane', () => {
+        for (let index = 1; index <= 5; index += 1) {
+            pluginLog('git', `line ${index}`);
+        }
+
+        const plugin = new OutputPlugin('git', 3);
+        plugin.onViewOrderChanged(['git', 'output']);
+
+        expect(plugin.selectedLogLines()).toEqual([
+            'Logs for: git',
+            expect.stringContaining('line 3'),
+            expect.stringContaining('line 4'),
+            expect.stringContaining('line 5'),
+        ]);
+    });
 });
