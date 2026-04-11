@@ -161,6 +161,30 @@ describe('AICoderPlugin Full Maturity', () => {
         expect(plugin.renderLines(80).some(line => line.includes('prompt tokens'))).toBe(false);
     });
 
+    it('shows request-sent progress until the first response chunk arrives', async () => {
+        let releaseStream: (() => void) | null = null;
+        mockService.chat.mockImplementation(async function* () {
+            await new Promise<void>(resolve => {
+                releaseStream = resolve;
+            });
+            yield { content: 'Final answer' };
+        });
+
+        await plugin.handleKey('', { name: '' }, aicoderConfig);
+        (plugin as any).draft = 'Wait for it';
+
+        const pendingRequest = plugin.sendMessage();
+        await new Promise(resolve => setImmediate(resolve));
+
+        expect(plugin.renderLines(80).some(line => line.includes('Request sent to Ollama'))).toBe(true);
+
+        releaseStream?.();
+        await pendingRequest;
+
+        expect(plugin.renderLines(80).some(line => line.includes('Request sent to Ollama'))).toBe(false);
+        expect(plugin.renderLines(80).some(line => line.includes('Final answer'))).toBe(true);
+    });
+
     it('writes readable request and attachment logs', async () => {
         plugin.restoreState('/home/aman/Desktop/VIMAI', {});
         plugin.onOpenFilesChanged?.(['/tmp/example.ts']);

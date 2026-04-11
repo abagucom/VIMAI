@@ -135,6 +135,7 @@ export class AICoderPlugin implements SidebarPlugin {
     private requestRender: () => void;
     private pendingLogWrites: Promise<void> = Promise.resolve();
     private logDirectoryReady: Promise<void> | null = null;
+    private progressTimer: NodeJS.Timeout | null = null;
 
     constructor(requestRender: () => void = () => undefined, initialConfig?: Partial<Config>) {
         this.requestRender = requestRender;
@@ -166,6 +167,49 @@ export class AICoderPlugin implements SidebarPlugin {
 
     private notifyRender(): void {
         this.requestRender();
+    }
+
+    private hasAwaitingResponses(): boolean {
+        return this.messages.some(message => message.pending && message.awaitingResponse);
+    }
+
+    private stopProgressUpdatesIfIdle(): void {
+        if (this.hasAwaitingResponses() || !this.progressTimer) {
+            return;
+        }
+
+        clearInterval(this.progressTimer);
+        this.progressTimer = null;
+    }
+
+    private startProgressUpdates(): void {
+        if (this.progressTimer || !this.hasAwaitingResponses()) {
+            return;
+        }
+
+        this.progressTimer = setInterval(() => {
+            let updated = false;
+            this.messages = this.messages.map(message => {
+                if (!message.pending || !message.awaitingResponse) {
+                    return message;
+                }
+
+                updated = true;
+                return {
+                    ...message,
+                    pendingStatusFrame: ((message.pendingStatusFrame ?? 0) + 1) % constants.AICODER_PROGRESS_FRAMES.length,
+                };
+            });
+
+            if (updated) {
+                this.notifyRender();
+                return;
+            }
+
+            this.stopProgressUpdatesIfIdle();
+        }, constants.AICODER_PROGRESS_INTERVAL_MS);
+
+        this.progressTimer.unref?.();
     }
 
     private ensureLogDirectory(): Promise<void> {
@@ -236,11 +280,14 @@ export class AICoderPlugin implements SidebarPlugin {
         }
 
         const currentMessage = this.messages[messageIndex];
+        const hasVisibleResponse = !!chunk.content || !!chunk.thinking;
         this.messages[messageIndex] = {
             ...currentMessage,
             content: `${currentMessage.content}${chunk.content ?? ''}`,
             thinking: `${currentMessage.thinking ?? ''}${chunk.thinking ?? ''}`,
             metadata: this.mergeMetadata(currentMessage.metadata, chunk.metadata),
+            awaitingResponse: hasVisibleResponse ? false : currentMessage.awaitingResponse,
+            pendingStatusFrame: hasVisibleResponse ? undefined : currentMessage.pendingStatusFrame,
         };
 
         if (chunk.thinking) {
@@ -251,6 +298,7 @@ export class AICoderPlugin implements SidebarPlugin {
             this.appendStreamingLog(requestId, 'assistant', chunk.content);
         }
 
+        this.stopProgressUpdatesIfIdle();
         this.notifyRender();
     }
 
@@ -274,6 +322,8 @@ export class AICoderPlugin implements SidebarPlugin {
             ...(metadata ? { metadata } : {}),
             ...(currentMessage.metadataOpen ? { metadataOpen: currentMessage.metadataOpen } : {}),
         };
+
+        this.stopProgressUpdatesIfIdle();
     }
 
     private failPendingMessage(requestId: string, error: unknown): void {
@@ -282,10 +332,12 @@ export class AICoderPlugin implements SidebarPlugin {
 
         if (messageIndex === -1) {
             this.messages.push({ role: 'system', content });
+            this.stopProgressUpdatesIfIdle();
             return;
         }
 
         this.messages[messageIndex] = { role: 'system', content };
+        this.stopProgressUpdatesIfIdle();
     }
 
     private resetOptions(): void {
@@ -1001,7 +1053,16 @@ export class AICoderPlugin implements SidebarPlugin {
         const requestId = this.createRequestId();
         const requestAttachments = [...this.attachments];
         const userMsg: AICoderMessage = { role: 'user', content: originalDraft, requestId };
-        const assistantMsg: AICoderMessage = { role: 'assistant', content: '', thinking: '', pending: true, requestId };
+        const assistantMsg: AICoderMessage = {
+            role: 'assistant',
+            content: '',
+            thinking: '',
+            pending: true,
+            requestId,
+            awaitingResponse: true,
+            pendingStatusFrame: 0,
+            requestStartedAt: Date.now(),
+        };
         this.messages.push(userMsg, assistantMsg);
         this.log(
             `sent prompt with ${requestAttachments.length} attachments using ${this.selectedModel()} `
@@ -1012,6 +1073,7 @@ export class AICoderPlugin implements SidebarPlugin {
         this.nav.resetCursor(0);
         this.attachments = [];
         this.activeRequests += 1;
+        this.startProgressUpdates();
         this.notifyRender();
 
         try {
@@ -1061,6 +1123,7 @@ export class AICoderPlugin implements SidebarPlugin {
             this.notifyRender();
         } finally {
             this.activeRequests = Math.max(0, this.activeRequests - 1);
+            this.stopProgressUpdatesIfIdle();
         }
     }
 

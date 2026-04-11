@@ -37,6 +37,9 @@ export interface AICoderMessage {
     thinking?: string;
     metadata?: ChatResponseMetadata;
     metadataOpen?: boolean;
+    awaitingResponse?: boolean;
+    pendingStatusFrame?: number;
+    requestStartedAt?: number;
     pending?: boolean;
     requestId?: string;
 }

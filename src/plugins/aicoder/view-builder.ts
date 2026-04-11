@@ -4,6 +4,20 @@ import { AICoderHeaderSection, AICoderMessage, AICoderViewRow, AICoderViewState,
 import { TextUtils } from './text_utils.js';
 
 export class AICoderViewBuilder {
+    private static pendingProgressLine(message: AICoderMessage): AICoderViewRow[] {
+        const startedAt = typeof message.requestStartedAt === 'number' ? message.requestStartedAt : Date.now();
+        const elapsedSeconds = Math.max(0, (Date.now() - startedAt) / 1000).toFixed(1);
+        const frameIndex = typeof message.pendingStatusFrame === 'number'
+            ? message.pendingStatusFrame % constants.AICODER_PROGRESS_FRAMES.length
+            : 0;
+        const frame = constants.AICODER_PROGRESS_FRAMES[frameIndex] ?? constants.AICODER_PROGRESS_FRAMES[0];
+
+        return [{
+            line: `{${constants.AICODER_HIGHLIGHT_COLOR}-fg}STATUS:{/${constants.AICODER_HIGHLIGHT_COLOR}-fg} ${constants.AICODER_REQUEST_PROGRESS_LABEL} ${elapsedSeconds}s ${frame}`,
+            kind: 'content',
+        }];
+    }
+
     private static appendMessageRows(label: string, color: string, text: string, contentWidth: number, pending: boolean = false): AICoderViewRow[] {
         if (!text) {
             return pending ? [{ line: `{${color}-fg}${label}:{/${color}-fg} {blink}█{/blink}`, kind: 'content' }] : [];
@@ -186,12 +200,16 @@ export class AICoderViewBuilder {
 
         const transcriptRows: AICoderViewRow[] = [];
         messages.forEach((m, messageIndex) => {
+            if (m.role === 'assistant' && m.pending && m.awaitingResponse && !m.content.trim() && !(m.thinking ?? '').trim()) {
+                transcriptRows.push(...AICoderViewBuilder.pendingProgressLine(m));
+            }
+
             if (m.role === 'assistant' && typeof m.thinking === 'string' && m.thinking.trim()) {
                 transcriptRows.push(...AICoderViewBuilder.appendMessageRows('THINKING', constants.AICODER_HIGHLIGHT_COLOR, m.thinking, contentWidth, !!m.pending && !m.content.trim()));
             }
 
             const roleColor = m.role === 'user' ? constants.AICODER_USER_COLOR : (m.role === 'assistant' ? constants.AICODER_ASSISTANT_COLOR : constants.AICODER_SYSTEM_COLOR);
-            const messageRows = AICoderViewBuilder.appendMessageRows(m.role.toUpperCase(), roleColor, m.content, contentWidth, !!m.pending);
+            const messageRows = AICoderViewBuilder.appendMessageRows(m.role.toUpperCase(), roleColor, m.content, contentWidth, !!m.pending && !m.awaitingResponse);
             if (messageRows.length > 0) {
                 transcriptRows.push(...messageRows);
             }

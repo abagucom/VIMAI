@@ -75,6 +75,49 @@ describe('AICoderViewBuilder', () => {
         expect(lines.some(line => line.includes('Working through the answer'))).toBe(true);
     });
 
+    it('shows a request-sent progress line before the first response chunk arrives', () => {
+        const lines = AICoderViewBuilder.renderLines(
+            [{
+                role: 'assistant',
+                content: '',
+                pending: true,
+                awaitingResponse: true,
+                pendingStatusFrame: 1,
+                requestStartedAt: Date.now() - 500,
+            }],
+            [],
+            '',
+            '',
+            '',
+            60,
+            0,
+            0,
+            {
+                provider: 'Ollama',
+                availableProviders: ['Ollama'],
+                model: 'qwen3.5:9b',
+                options: {
+                    temperature: 0.7,
+                    top_p: 0.9,
+                    top_k: 40,
+                    num_ctx: 2048,
+                    repeat_penalty: 1.1,
+                },
+                modelOpen: false,
+                optionsOpen: false,
+                selectedOptionIdx: 0,
+                providerOpen: false,
+                availableModels: ['qwen3.5:9b'],
+                markdownParsed: false,
+                selectedHeaderSection: 'model',
+                selectedRow: 3,
+            },
+        );
+
+        expect(lines.some(line => line.includes('Request sent to Ollama'))).toBe(true);
+        expect(lines.some(line => line.includes('ASSISTANT:'))).toBe(false);
+    });
+
     it('renders persisted assistant reasoning after the final answer is stored', () => {
         const lines = AICoderViewBuilder.renderLines(
             [{ role: 'assistant', content: 'Final answer', thinking: 'Reasoning stays visible' }],

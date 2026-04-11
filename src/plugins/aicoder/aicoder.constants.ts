@@ -14,6 +14,9 @@ export const AICODER_METADATA_LABEL = 'Metadata';
 export const AICODER_METADATA_FIELD_LABEL = 'field';
 export const AICODER_METADATA_VALUE_LABEL = 'value';
 export const AICODER_NANOSECONDS_PER_MILLISECOND = 1_000_000;
+export const AICODER_REQUEST_PROGRESS_LABEL = 'Request sent to Ollama';
+export const AICODER_PROGRESS_INTERVAL_MS = 150;
+export const AICODER_PROGRESS_FRAMES = ['|', '/', '-', '\\'] as const;
 
 export const AICODER_METADATA_FIELDS = [
 	{ key: 'model', label: 'model' },
