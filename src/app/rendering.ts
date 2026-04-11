@@ -26,6 +26,7 @@ export class AppRenderer {
             label: ' EXPLORER ',
             keys: true,
             mouse: true,
+            tags: true,
             ...theme.sidebar as any
         });
     }

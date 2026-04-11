@@ -24,7 +24,6 @@ const DEFAULT_AVAILABLE_MODELS = ['llama3', 'qwen2.5', 'codegemma', 'deepseek-r1
 const MODEL_REFRESH_STATUS = 'Refreshed available models';
 const MODEL_REFRESH_ERROR = 'Unable to refresh models';
 const AICODER_REQUEST_LIMIT_MESSAGE = 'Error: request limit reached';
-const AICODER_CLEAR_SHORTCUT = 'C-l';
 const AICODER_LOG_PROMPT_PREVIEW_LENGTH = 80;
 
 interface AICoderRuntimeState {
@@ -110,10 +109,6 @@ export class AICoderPlugin implements SidebarPlugin {
 
         const parsed = Number.parseInt(tokenCount, 10);
         return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_AICODER_TOKEN_COUNT;
-    }
-
-    private buildHintLine(): string {
-        return `(Enter: send, ${AICODER_CLEAR_SHORTCUT}: clear, ${this.runtimeState.attachShortcut.join(' | ')}: attach, ${this.runtimeState.refreshShortcut.join(' | ')}: refresh models)`;
     }
 
     private matchesShortcut(key: any, bindings: string[]): boolean {
@@ -242,7 +237,6 @@ export class AICoderPlugin implements SidebarPlugin {
                 providerOpen: this.providerOpen,
                 availableModels: this.availableModels,
                 markdownParsed: this.markdownParsed,
-                hintLine: this.buildHintLine(),
             }
         ).length;
     }
@@ -279,7 +273,6 @@ export class AICoderPlugin implements SidebarPlugin {
                 providerOpen: this.providerOpen,
                 availableModels: this.availableModels,
                 markdownParsed: this.markdownParsed,
-                hintLine: this.buildHintLine(),
             }
         );
     }

@@ -20,7 +20,6 @@ export class AICoderViewBuilder {
             providerOpen: boolean;
             availableModels: string[];
             markdownParsed: boolean;
-            hintLine?: string;
         }
     ): string[] {
         const lines: string[] = [];
@@ -119,8 +118,6 @@ export class AICoderViewBuilder {
                 lines.push(l);
             }
         });
-
-        lines.push(`{${constants.AICODER_SYSTEM_COLOR}-fg}${uiState.hintLine || constants.AICODER_HINT}{/${constants.AICODER_SYSTEM_COLOR}-fg}`);
 
         return lines;
     }
