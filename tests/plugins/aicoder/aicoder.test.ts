@@ -84,8 +84,8 @@ describe('AICoderPlugin Full Maturity', () => {
     it('renders the configured model in the header before any keypress', () => {
         const configuredPlugin = new AICoderPlugin(renderSpy, aicoderConfig);
 
-        expect(configuredPlugin.renderLines(80)[0]).toContain('Provider: Ollama [+]');
-        expect(configuredPlugin.renderLines(80)[0]).toContain('Model: qwen3.5:9b [+]');
+        expect(configuredPlugin.renderLines(80)[0]).toContain('Provider: Ollama[+]');
+        expect(configuredPlugin.renderLines(80)[0]).toContain('Model:qwen3.5:9b[+]');
     });
 
     it('manages draft and navigation', async () => {
@@ -144,8 +144,8 @@ describe('AICoderPlugin Full Maturity', () => {
         });
 
         const collapsedLines = plugin.renderLines(80);
-        expect(collapsedLines[0]).toContain('Provider: Ollama [+]');
-        expect(collapsedLines[0]).toContain('Model: qwen3.5:9b [+]');
+        expect(collapsedLines[0]).toContain('Provider: Ollama[+]');
+        expect(collapsedLines[0]).toContain('Model:qwen3.5:9b[+]');
         const metadataRow = collapsedLines.findIndex(line => line.includes('Metadata:'));
         expect(metadataRow).toBeGreaterThan(-1);
 

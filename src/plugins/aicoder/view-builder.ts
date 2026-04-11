@@ -117,11 +117,10 @@ export class AICoderViewBuilder {
                 return text;
             }
 
-            return `{black-fg}{yellow-bg}${text}{/yellow-bg}{/black-fg}`;
+            return `>${text}`;
         };
 
-        let headerLine = `{blue-fg}${constants.AICODER_HEADER}{/blue-fg} | `;
-        headerLine += `${renderHeaderSection('provider', constants.providerHeaderText(uiState.provider, uiState.providerOpen))} | `;
+        let headerLine = `${renderHeaderSection('provider', constants.providerHeaderText(uiState.provider, uiState.providerOpen))} | `;
         headerLine += `${renderHeaderSection('model', constants.modelHeaderText(uiState.model, uiState.modelOpen))} | `;
         headerLine += `${renderHeaderSection('view', constants.viewHeaderText(uiState.markdownParsed))}`;
         rows.push({ line: headerLine, kind: 'header' });

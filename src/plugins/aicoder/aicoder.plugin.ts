@@ -442,11 +442,20 @@ export class AICoderPlugin implements SidebarPlugin {
     private headerSectionForColumn(col: number): AICoderHeaderSection {
         const adjustedCol = Math.max(0, col - constants.AICODER_ROW_MARKER_WIDTH);
         const sections: Array<{ section: AICoderHeaderSection; text: string }> = [
-            { section: 'provider', text: constants.providerHeaderText(this.selectedProvider(), this.providerOpen) },
-            { section: 'model', text: constants.modelHeaderText(this.selectedModel(), this.modelOpen) },
-            { section: 'view', text: constants.viewHeaderText(this.markdownParsed) },
+            {
+                section: 'provider',
+                text: `${this.selectedHeaderSection === 'provider' ? '>' : ''}${constants.providerHeaderText(this.selectedProvider(), this.providerOpen)}`,
+            },
+            {
+                section: 'model',
+                text: `${this.selectedHeaderSection === 'model' ? '>' : ''}${constants.modelHeaderText(this.selectedModel(), this.modelOpen)}`,
+            },
+            {
+                section: 'view',
+                text: `${this.selectedHeaderSection === 'view' ? '>' : ''}${constants.viewHeaderText(this.markdownParsed)}`,
+            },
         ];
-        let currentCol = constants.AICODER_HEADER.length + 3;
+        let currentCol = 0;
 
         for (const item of sections) {
             if (adjustedCol >= currentCol && adjustedCol < currentCol + item.text.length) {

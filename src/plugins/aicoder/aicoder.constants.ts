@@ -65,15 +65,15 @@ export function toggleIndicator(open: boolean): string {
 }
 
 export function providerHeaderText(provider: string, open: boolean): string {
-	return `${AICODER_PROVIDER_LABEL}: ${provider} ${toggleIndicator(open)}`;
+	return `${AICODER_PROVIDER_LABEL}: ${provider}${toggleIndicator(open)}`;
 }
 
 export function modelHeaderText(model: string, open: boolean): string {
-	return `${AICODER_MODEL_LABEL}: ${model} ${toggleIndicator(open)}`;
+	return `${AICODER_MODEL_LABEL}:${model}${toggleIndicator(open)}`;
 }
 
 export function viewHeaderText(markdownParsed: boolean): string {
-	return `${AICODER_VIEW_LABEL}: ${markdownParsed ? 'Parsed' : 'Raw'}`;
+	return markdownParsed ? 'Parsed' : 'Raw';
 }
 
 export function metadataToggleText(open: boolean): string {
