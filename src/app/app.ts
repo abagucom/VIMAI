@@ -85,7 +85,7 @@ export class VimaiApp {
         this.sidebarNav = AppRenderer.createSidebarNav(this.screen);
         this.sidebar = AppRenderer.createSidebar(this.screen);
         this.helpBox = AppRenderer.createHelpBox(this.screen);
-        this.sidebarNav.on('select', (_item, index) => {
+        this.sidebarNav.on('select item', (_item, index) => {
             if (this.syncingSidebarNav) {
                 return;
             }
@@ -297,7 +297,6 @@ export class VimaiApp {
 
         const activationCommands = this.sidebarHost.activateView(viewId);
         await this.applySidebarCommands(activationCommands);
-        this.sidebar.focus();
         this.refreshSidebar();
     }
 

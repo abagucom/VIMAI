@@ -1,0 +1,103 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const screenHandlers = new Map<string, Array<(...args: any[]) => void>>();
+const sidebarNavHandlers = new Map<string, Array<(...args: any[]) => void>>();
+const sidebarHandlers = new Map<string, Array<(...args: any[]) => void>>();
+const helpBoxHandlers = new Map<string, Array<(...args: any[]) => void>>();
+
+const screen = {
+    render: vi.fn(),
+    focused: null,
+    on: vi.fn((event: string, handler: (...args: any[]) => void) => {
+        screenHandlers.set(event, [...(screenHandlers.get(event) || []), handler]);
+    }),
+} as any;
+
+const sidebarNav = {
+    on: vi.fn((event: string, handler: (...args: any[]) => void) => {
+        sidebarNavHandlers.set(event, [...(sidebarNavHandlers.get(event) || []), handler]);
+    }),
+    focus: vi.fn(() => {
+        screen.focused = sidebarNav;
+    }),
+    setItems: vi.fn(),
+    select: vi.fn(),
+} as any;
+
+const sidebar = {
+    on: vi.fn((event: string, handler: (...args: any[]) => void) => {
+        sidebarHandlers.set(event, [...(sidebarHandlers.get(event) || []), handler]);
+    }),
+    focus: vi.fn(() => {
+        screen.focused = sidebar;
+    }),
+    setItems: vi.fn(),
+    setLabel: vi.fn(),
+    style: {},
+} as any;
+
+const helpBox = {
+    on: vi.fn((event: string, handler: (...args: any[]) => void) => {
+        helpBoxHandlers.set(event, [...(helpBoxHandlers.get(event) || []), handler]);
+    }),
+    hide: vi.fn(),
+    show: vi.fn(),
+    focus: vi.fn(),
+    setFront: vi.fn(),
+    setContent: vi.fn(),
+} as any;
+
+vi.mock('../../src/app/rendering.js', () => ({
+    AppRenderer: {
+        createScreen: () => screen,
+        createSidebarNav: () => sidebarNav,
+        createSidebar: () => sidebar,
+        createHelpBox: () => helpBox,
+        createPaneBox: vi.fn(),
+        applyRect: vi.fn(),
+    },
+}));
+
+import { VimaiApp } from '../../src/app/app.js';
+
+async function flushAsyncWork(): Promise<void> {
+    await new Promise(resolve => setImmediate(resolve));
+}
+
+describe('VimaiApp NAV selection', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        screenHandlers.clear();
+        sidebarNavHandlers.clear();
+        sidebarHandlers.clear();
+        helpBoxHandlers.clear();
+        screen.focused = null;
+    });
+
+    it('activates the highlighted sidebar view when NAV selection changes', async () => {
+        const app = new VimaiApp('/workspace');
+        const applySidebarCommands = vi.fn().mockResolvedValue(undefined);
+        const refreshSidebar = vi.fn();
+        const activateView = vi.fn().mockReturnValue([]);
+
+        sidebar.focus.mockClear();
+
+        (app as any).applySidebarCommands = applySidebarCommands;
+        (app as any).refreshSidebar = refreshSidebar;
+        (app as any).sidebarHost = {
+            getAllPluginIds: vi.fn().mockReturnValue(['explorer', 'search', 'git']),
+            activateView,
+        };
+
+        const handlers = sidebarNavHandlers.get('select item') || [];
+        expect(handlers.length).toBeGreaterThan(0);
+
+        handlers[0](null, 1);
+        await flushAsyncWork();
+
+        expect(activateView).toHaveBeenCalledWith('search');
+        expect(applySidebarCommands).toHaveBeenCalledWith([]);
+        expect(refreshSidebar).toHaveBeenCalledTimes(1);
+        expect(sidebar.focus).not.toHaveBeenCalled();
+    });
+});
