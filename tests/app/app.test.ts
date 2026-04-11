@@ -1,3 +1,5 @@
+import fs from 'fs-extra';
+import path from 'path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const screenHandlers = new Map<string, Array<(...args: any[]) => void>>();
@@ -173,6 +175,44 @@ describe('VimaiApp NAV selection', () => {
 
         resolveReady?.();
         await pending;
+    });
+
+    it('writes human-readable file activity logs for the active plugin', async () => {
+        const app = new VimaiApp('/workspace');
+        const explorerLogPath = path.join(process.cwd(), 'temp', 'explorer.log');
+
+        await fs.remove(explorerLogPath);
+
+        (app as any).sidebarHost = {
+            getActiveViewId: vi.fn().mockReturnValue('explorer'),
+            trackOpenFile: vi.fn(),
+            waitForView: vi.fn().mockResolvedValue(undefined),
+            setWorkspaceRoots: vi.fn(),
+        };
+        (app as any).openFileInTargetPane = vi.fn();
+
+        await (app as any).applySidebarCommands([
+            { type: 'OpenFile', payload: { path: '/workspace/src/app.ts', focus: false, add_to_open_editors: false } },
+            { type: 'SetWorkspacePath', payload: '/workspace/src' },
+            { type: 'SetStatus', payload: 'Expanded src' },
+        ]);
+
+        const content = await fs.readFile(explorerLogPath, 'utf-8');
+        expect(content).toContain('src/app.ts previewed');
+        expect(content).toContain('changed root to src');
+        expect(content).toContain('Expanded src');
+    });
+
+    it('clears stale built-in plugin logs during setup', async () => {
+        const app = new VimaiApp('/workspace');
+        const explorerLogPath = path.join(process.cwd(), 'temp', 'explorer.log');
+
+        await fs.outputFile(explorerLogPath, 'stale log line\n');
+        (app as any).createBuiltinPlugins = vi.fn().mockReturnValue([]);
+
+        (app as any).setupPlugins({ sidebar_plugin_state: {} }, 'explorer');
+
+        expect(await fs.pathExists(explorerLogPath)).toBe(false);
     });
 
     it('labels pane 3 as editor', () => {

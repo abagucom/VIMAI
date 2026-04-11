@@ -1,9 +1,11 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import fs from 'fs-extra';
+import path from 'path';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { SearchPlugin } from '../../../src/plugins/search/search.plugin';
-import * as path from 'path';
 
 describe('SearchPlugin', () => {
     const root = '/workspace';
+    const logPath = path.join(process.cwd(), 'temp', 'search.log');
     let plugin: SearchPlugin;
 
     beforeEach(() => {
@@ -12,6 +14,10 @@ describe('SearchPlugin', () => {
             executeSearch: vi.fn().mockResolvedValue([]),
             executeReplace: vi.fn().mockResolvedValue(1),
         };
+    });
+
+    afterEach(async () => {
+        await fs.remove(logPath);
     });
 
     it('parseGrepLine resolves relative and absolute paths', () => {
@@ -126,6 +132,21 @@ describe('SearchPlugin', () => {
         expect((plugin as any).searched).toBe(false);
     });
 
+    it('logs readable search activity', async () => {
+        const executeSearch = vi.fn().mockResolvedValue([
+            { path: '/workspace/file.ts', relative_path: 'file.ts', line_number: 1, column: 1, preview: 'todo item' },
+        ]);
+        (plugin as any).service = {
+            executeSearch,
+            executeReplace: vi.fn().mockResolvedValue(1),
+        };
+
+        await plugin.search('todo');
+
+        const content = await fs.readFile(logPath, 'utf-8');
+        expect(content).toContain('found 1 matches for "todo"');
+    });
+
     it('replace selected uses the active result file', async () => {
         const executeReplace = vi.fn().mockResolvedValue(1);
         const executeSearch = vi.fn().mockResolvedValue([]);
@@ -138,7 +159,7 @@ describe('SearchPlugin', () => {
         const commands = await plugin.handleKey('', { name: 'enter' }, {} as any);
 
         expect(executeReplace).toHaveBeenCalledWith(root, 'todo', 'done', false, false, false, ['/workspace/file.ts']);
-        expect(commands).toEqual([{ type: 'SetStatus', payload: 'search: replace operation completed' }]);
+        expect(commands).toEqual([{ type: 'SetStatus', payload: 'Replaced 1 matches in 1 file' }]);
     });
 });
 

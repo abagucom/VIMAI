@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../core/plugins.js';
+import { formatLogPath, pluginLog, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../core/plugins.js';
 import { Config } from '../../core/config.js';
 import { Rect } from '../../core/layout.js';
 import { SearchService } from './search.service.js';
@@ -35,6 +35,14 @@ export class SearchPlugin implements SidebarPlugin {
         this.service = new SearchService();
     }
 
+    private log(message: string): void {
+        pluginLog(this.id, message);
+    }
+
+    private describePath(targetPath: string): string {
+        return formatLogPath(this.cwd || process.cwd(), targetPath);
+    }
+
     commandLabel() {
         const query = this.query.trim();
         return query ? `search ${query}` : 'search';
@@ -50,6 +58,7 @@ export class SearchPlugin implements SidebarPlugin {
 
         this.results = await this.service.executeSearch(this.cwd, query, this.caseSensitive, this.wholeWord);
         this.selected = Math.min(this.selected, Math.max(0, this.results.length - 1));
+        this.log(`found ${this.results.length} matches for "${query}"`);
     }
 
     private buildSearchFlags(): string {
@@ -63,6 +72,7 @@ export class SearchPlugin implements SidebarPlugin {
         this.results = [];
         this.selected = 0;
         this.searched = false;
+        this.log('cleared search query');
     }
 
     async replaceSelected(all: boolean): Promise<SidebarCommand[]> {
@@ -79,7 +89,7 @@ export class SearchPlugin implements SidebarPlugin {
             return [{ type: SidebarCommandType.SetError, payload: 'No result selected' }];
         }
 
-        await this.service.executeReplace(
+        const replacedCount = await this.service.executeReplace(
             this.cwd,
             query,
             this.replacement,
@@ -89,7 +99,7 @@ export class SearchPlugin implements SidebarPlugin {
             targetFiles
         );
         await this.search(query);
-        return [{ type: SidebarCommandType.SetStatus, payload: 'search: replace operation completed' }];
+        return [{ type: SidebarCommandType.SetStatus, payload: `Replaced ${replacedCount} matches in ${targetFiles.length} file${targetFiles.length === 1 ? '' : 's'}` }];
     }
 
     parseGrepLine(line: string): SearchMatch | null {
@@ -178,16 +188,19 @@ export class SearchPlugin implements SidebarPlugin {
         } else if (this.focus === 2) {
             if (key.name === 'space' || key.name === 'enter') {
                 this.wholeWord = !this.wholeWord;
+                this.log(`whole-word search ${this.wholeWord ? 'enabled' : 'disabled'}`);
                 await this.search(this.query);
             }
         } else if (this.focus === 3) {
             if (key.name === 'space' || key.name === 'enter') {
                 this.caseSensitive = !this.caseSensitive;
+                this.log(`case-sensitive search ${this.caseSensitive ? 'enabled' : 'disabled'}`);
                 await this.search(this.query);
             }
         } else if (this.focus === 4) {
             if (key.name === 'space' || key.name === 'enter') {
                 this.preserveCase = !this.preserveCase;
+                this.log(`preserve-case replace ${this.preserveCase ? 'enabled' : 'disabled'}`);
             }
         } else if (this.focus === 5) {
             if (key.name === 'enter') {
@@ -248,6 +261,7 @@ export class SearchPlugin implements SidebarPlugin {
         }
 
         this.cwd = roots[0];
+        this.log(`changed search root to ${this.describePath(roots[0])}`);
         if (this.query.trim()) {
             void this.search(this.query);
         }

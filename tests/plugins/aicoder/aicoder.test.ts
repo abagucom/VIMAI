@@ -1,4 +1,6 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import fs from 'fs-extra';
+import path from 'path';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { AICoderPlugin } from '../../../src/plugins/aicoder/aicoder.plugin';
 import { AICoderService } from '../../../src/plugins/aicoder/aicoder.service';
 import {
@@ -22,10 +24,12 @@ vi.mock('../../../src/plugins/aicoder/aicoder.service', () => {
 describe('AICoderPlugin Full Maturity', () => {
     let plugin: AICoderPlugin;
     let mockService: any;
+    const logPath = path.join(process.cwd(), 'temp', 'aicoder.log');
 
-    beforeEach(() => {
+    beforeEach(async () => {
         vi.clearAllMocks();
         clearHistoryStoreForTest();
+        await fs.remove(logPath);
         // Get the mock instance
         mockService = (new AICoderService() as any);
         mockService.chat.mockImplementation(async function* () {
@@ -33,6 +37,10 @@ describe('AICoderPlugin Full Maturity', () => {
             yield ' World';
         });
         plugin = new AICoderPlugin();
+    });
+
+    afterEach(async () => {
+        await fs.remove(logPath);
     });
 
     it('works', () => {
@@ -62,6 +70,34 @@ describe('AICoderPlugin Full Maturity', () => {
         expect((plugin as any).messages[1].content).toBe('Hello World');
         expect((plugin as any).draft).toBe('');
         expect(getHistorySnapshot().items[0]).toEqual({ request: 'test message', response: 'Hello World' });
+    });
+
+    it('writes readable request and attachment logs', async () => {
+        plugin.restoreState('/home/aman/Desktop/VIMAI', {});
+        plugin.onOpenFilesChanged?.(['/tmp/example.ts']);
+        await plugin.handleKey('@', { name: '@', full: '@', sequence: '@', ctrl: false, meta: false, shift: false }, {
+            aicoder: {
+                endpoint: 'http://127.0.0.1:11434/api/generate',
+                model: 'qwen3.5:9b',
+                use_thinking_model: true,
+                token_count: '32768',
+                no_of_parallel_requests: 1,
+                attach_shortcut: ['@'],
+                refresh_shortcut: ['ctrl+r'],
+                summary_trigger_percent: 0.8,
+                output_buffer_percent: 0.5,
+                summary_percent: 0.2,
+                default_show_mode: 'parsed',
+            },
+        } as any);
+
+        (plugin as any).draft = 'Explain the change';
+        await plugin.sendMessage();
+
+        const content = await fs.readFile(logPath, 'utf-8');
+        expect(content).toContain('attached /tmp/example.ts');
+        expect(content).toContain('sent prompt with 1 attachments: Explain the change');
+        expect(content).toContain('received response from');
     });
 
     it('persists and restores state correctly', () => {

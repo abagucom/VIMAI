@@ -5,7 +5,9 @@ import {
     SidebarHost,
     SidebarPlugin,
     SidebarCommand,
+    clearPluginLog,
     clearSidebarWorkerStatsForTest,
+    formatLogPath,
     getSidebarWorkerStats,
     pluginLog,
 } from '../../src/core/plugins';
@@ -92,6 +94,16 @@ describe('SidebarHost', () => {
 
         const content = await fs.readFile(logPath, 'utf-8');
         expect(content).toContain('hello world');
+    });
+
+    it('clears plugin logs and formats workspace-relative log paths', async () => {
+        pluginLog('sidebar-host-test', 'stale line');
+        clearPluginLog('sidebar-host-test');
+
+        expect(await fs.pathExists(logPath)).toBe(false);
+        expect(formatLogPath('/workspace', '/workspace/src/app.ts')).toBe('src/app.ts');
+        expect(formatLogPath('/workspace', '/workspace')).toBe('workspace');
+        expect(formatLogPath('/workspace', '/tmp/app.ts')).toBe('/tmp/app.ts');
     });
 
     it('records built-in worker stats for render and key handling', async () => {

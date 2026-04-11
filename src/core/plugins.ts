@@ -4,6 +4,7 @@ import { Config } from './config.js';
 import { Rect } from './layout.js';
 
 const TEMP_DIRECTORY = 'temp';
+const LOG_FILE_EXTENSION = '.log';
 
 export interface SidebarWorkerStatsSnapshot {
     label: string;
@@ -98,9 +99,30 @@ export function clearSidebarWorkerStatsForTest(): void {
     SIDEBAR_WORKER_REGISTRY.clear();
 }
 
+export function pluginLogPath(id: string): string {
+    return path.join(process.cwd(), TEMP_DIRECTORY, `${id}${LOG_FILE_EXTENSION}`);
+}
+
+export function clearPluginLog(id: string): void {
+    fs.removeSync(pluginLogPath(id));
+}
+
+export function formatLogPath(basePath: string, targetPath: string): string {
+    const relativePath = path.relative(basePath, targetPath);
+    if (!relativePath) {
+        return path.basename(targetPath) || targetPath;
+    }
+
+    if (!relativePath.startsWith('..') && !path.isAbsolute(relativePath)) {
+        return relativePath;
+    }
+
+    return targetPath;
+}
+
 export function pluginLog(id: string, message: string): void {
     const logDirectory = path.join(process.cwd(), TEMP_DIRECTORY);
-    const logPath = path.join(logDirectory, `${id}.log`);
+    const logPath = pluginLogPath(id);
     fs.ensureDirSync(logDirectory);
     fs.appendFileSync(logPath, `${new Date().toISOString()} ${message}\n`);
 }

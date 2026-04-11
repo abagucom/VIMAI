@@ -1,4 +1,4 @@
-import { SidebarPlugin, SidebarCommand } from '../../core/plugins.js';
+import { formatLogPath, pluginLog, SidebarPlugin, SidebarCommand } from '../../core/plugins.js';
 import { Config } from '../../core/config.js';
 import { Rect } from '../../core/layout.js';
 import fs from 'fs-extra';
@@ -25,6 +25,7 @@ const MODEL_REFRESH_STATUS = 'Refreshed available models';
 const MODEL_REFRESH_ERROR = 'Unable to refresh models';
 const AICODER_REQUEST_LIMIT_MESSAGE = 'Error: request limit reached';
 const AICODER_CLEAR_SHORTCUT = 'C-l';
+const AICODER_LOG_PROMPT_PREVIEW_LENGTH = 80;
 
 interface AICoderRuntimeState {
     endpoint: string;
@@ -86,6 +87,21 @@ export class AICoderPlugin implements SidebarPlugin {
     }
 
     commandLabel() { return 'aicoder'; }
+
+    private log(message: string): void {
+        pluginLog(this.id, message);
+    }
+
+    private describePath(targetPath: string): string {
+        return formatLogPath(this.cwd || process.cwd(), targetPath);
+    }
+
+    private summarizePrompt(text: string): string {
+        const normalized = text.replace(/\s+/g, ' ').trim();
+        return normalized.length > AICODER_LOG_PROMPT_PREVIEW_LENGTH
+            ? `${normalized.slice(0, AICODER_LOG_PROMPT_PREVIEW_LENGTH - 3)}...`
+            : normalized;
+    }
 
     private static parseTokenCount(tokenCount: string): number {
         if (tokenCount === 'lowest') {
@@ -173,6 +189,7 @@ export class AICoderPlugin implements SidebarPlugin {
         try {
             const models = await this.service.listModels(this.runtimeState.endpoint);
             if (models.length === 0) {
+                this.log('model refresh returned no models');
                 return;
             }
 
@@ -181,11 +198,13 @@ export class AICoderPlugin implements SidebarPlugin {
             const preferredModel = this.userSelectedModel ? selectedModel : this.runtimeState.model;
             const preferredIndex = this.availableModels.indexOf(preferredModel);
             this.selectedModelIdx = preferredIndex === -1 ? 0 : preferredIndex;
+            this.log(`loaded ${models.length} models from ${this.runtimeState.endpoint}`);
         } catch {
             if (!this.availableModels.includes(this.runtimeState.model)) {
                 this.availableModels = [this.runtimeState.model];
                 this.selectedModelIdx = 0;
             }
+            this.log(`model refresh failed for ${this.runtimeState.endpoint}`);
         }
     }
 
@@ -232,6 +251,7 @@ export class AICoderPlugin implements SidebarPlugin {
         const preferredOpenFile = this.openFiles[this.openFiles.length - 1];
         if (preferredOpenFile) {
             this.attachments.push({ path: preferredOpenFile, type: 'file' });
+            this.log(`attached ${this.describePath(preferredOpenFile)}`);
             return;
         }
 
@@ -239,6 +259,7 @@ export class AICoderPlugin implements SidebarPlugin {
         const preferredPath = path.join(workspaceRoot, 'vimai.toml');
         const attachmentPath = fs.existsSync(preferredPath) ? preferredPath : workspaceRoot;
         this.attachments.push({ path: attachmentPath, type: 'context' });
+        this.log(`attached ${this.describePath(attachmentPath)}`);
     }
 
     renderLines(innerWidth: number): string[] {
@@ -308,12 +329,14 @@ export class AICoderPlugin implements SidebarPlugin {
         if (!this.draft.trim()) return;
         if (this.activeRequests >= this.runtimeState.noOfParallelRequests) {
             this.messages.push({ role: 'system', content: AICODER_REQUEST_LIMIT_MESSAGE });
+            this.log('request ignored because the parallel request limit was reached');
             return;
         }
 
         const originalDraft = this.draft;
         const userMsg = { role: 'user' as const, content: originalDraft };
         this.messages.push(userMsg);
+        this.log(`sent prompt with ${this.attachments.length} attachments: ${this.summarizePrompt(originalDraft)}`);
 
         this.draft = '';
         this.nav.resetCursor(0);
@@ -333,6 +356,7 @@ export class AICoderPlugin implements SidebarPlugin {
             const parsedResponse = this.parseSummaryResponse(fullResponse.trim());
             if (parsedResponse.summary) {
                 updateHistorySummary(parsedResponse.summary);
+                this.log('received a summary update');
             }
 
             if (parsedResponse.body) {
@@ -344,11 +368,13 @@ export class AICoderPlugin implements SidebarPlugin {
                     this.runtimeState.outputBufferPercent,
                     this.runtimeState.summaryPercent,
                 );
+                this.log(`received response from ${this.selectedModel()} (${parsedResponse.body.length} chars)`);
             }
             this.streamingText = '';
             this.attachments = [];
         } catch (e) {
             this.messages.push({ role: 'system', content: `Error: ${e}` });
+            this.log(`request failed: ${String(e)}`);
         } finally {
             this.activeRequests = Math.max(0, this.activeRequests - 1);
         }
@@ -447,6 +473,7 @@ export class AICoderPlugin implements SidebarPlugin {
     onRootsChanged(roots: string[]): void {
         if (roots.length > 0) {
             this.cwd = roots[0];
+            this.log(`changed workspace root to ${this.describePath(roots[0])}`);
         }
     }
 

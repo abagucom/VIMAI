@@ -1,4 +1,6 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import fs from 'fs-extra';
+import path from 'path';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
     clearHistoryStoreForTest,
     estimateTokens,
@@ -9,10 +11,15 @@ import {
 
 describe('HistoryMemoryPlugin', () => {
     let plugin: HistoryMemoryPlugin;
+    const logPath = path.join(process.cwd(), 'temp', 'history_memory.log');
 
     beforeEach(() => {
         clearHistoryStoreForTest();
         plugin = new HistoryMemoryPlugin();
+    });
+
+    afterEach(async () => {
+        await fs.remove(logPath);
     });
 
     it('updateHistory appends items', () => {
@@ -57,5 +64,14 @@ describe('HistoryMemoryPlugin', () => {
         recomputeHistorySummary(256, 0.5, 0.1, 0.2);
 
         expect(getHistorySnapshot().summary).toContain('Turn 1');
+    });
+
+    it('logs readable memory updates', async () => {
+        plugin.updateHistory('req', 'res');
+        plugin.updateSummary('summary');
+
+        const content = await fs.readFile(logPath, 'utf-8');
+        expect(content).toContain('saved turn 1 to memory');
+        expect(content).toContain('updated conversation summary');
     });
 });

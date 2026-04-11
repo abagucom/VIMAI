@@ -1,4 +1,4 @@
-import { SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../core/plugins.js';
+import { pluginLog, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../core/plugins.js';
 import { Config } from '../../core/config.js';
 import { Rect } from '../../core/layout.js';
 
@@ -61,10 +61,14 @@ export function restoreHistorySnapshot(state: Partial<HistoryStore> | null | und
 
 export function updateHistoryMemory(request: string, response: string): void {
     globalHistoryStore.items.push({ request, response });
+    pluginLog('history_memory', `saved turn ${globalHistoryStore.items.length} to memory`);
 }
 
 export function updateHistorySummary(summary: string): void {
     globalHistoryStore.summary = summary.trim() || SUMMARY_EMPTY;
+    if (globalHistoryStore.summary) {
+        pluginLog('history_memory', 'updated conversation summary');
+    }
 }
 
 export function recomputeHistorySummary(
@@ -93,6 +97,7 @@ export function recomputeHistorySummary(
     globalHistoryStore.summary = summary.length > summaryBudget
         ? `${summary.slice(0, Math.max(0, summaryBudget - 3)).trimEnd()}...`
         : summary;
+    pluginLog('history_memory', `recomputed summary from ${globalHistoryStore.items.length} turns`);
 }
 
 export class HistoryMemoryPlugin implements SidebarPlugin {

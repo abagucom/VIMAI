@@ -6,7 +6,7 @@ import { LayoutManager, LayoutNode, Rect, SplitDirection } from '../core/layout.
 import { PluginManager } from '../core/plugin.manager.js';
 import { PersistedState, StateManager } from '../core/state.js';
 import { PtyManager } from '../core/pty.manager.js';
-import { SidebarCommand, SidebarCommandType, SidebarHost } from '../core/plugins.js';
+import { clearPluginLog, formatLogPath, pluginLog, SidebarCommand, SidebarCommandType, SidebarHost } from '../core/plugins.js';
 import {
     BUFFER_LOG_PANE_ID,
     OUTPUT_PANE_ID,
@@ -300,6 +300,10 @@ export class VimaiApp {
     }
 
     private setupPlugins(state: PersistedState, outputDefault: string) {
+        for (const pluginId of VimaiApp.builtinPluginIds()) {
+            clearPluginLog(pluginId);
+        }
+
         for (const plugin of this.createBuiltinPlugins(outputDefault)) {
             plugin.restoreState(this.cwd, state.sidebar_plugin_state[plugin.id]);
             this.sidebarHost.registerPlugin(plugin);
@@ -448,6 +452,8 @@ export class VimaiApp {
 
     private async applySidebarCommands(commands: SidebarCommand[]): Promise<void> {
         for (const command of commands) {
+            const sourceViewId = this.sidebarHost.getActiveViewId();
+            this.logSidebarCommand(sourceViewId, command);
             switch (command.type) {
                 case SidebarCommandType.ActivateView:
                     if (typeof command.payload === 'string') {
@@ -506,6 +512,44 @@ export class VimaiApp {
                     break;
             }
         }
+    }
+
+    private logSidebarCommand(sourceViewId: string, command: SidebarCommand): void {
+        if (!sourceViewId) {
+            return;
+        }
+
+        switch (command.type) {
+            case SidebarCommandType.OpenFile:
+                if (command.payload?.path) {
+                    const filePath = this.formatLogFilePath(command.payload.path);
+                    const lineSuffix = typeof command.payload.line_number === 'number' ? `:${command.payload.line_number}` : '';
+                    const action = command.payload.focus === false ? 'previewed' : 'opened';
+                    pluginLog(sourceViewId, `${filePath}${lineSuffix} ${action}`);
+                }
+                break;
+            case SidebarCommandType.SetWorkspacePath:
+                if (typeof command.payload === 'string') {
+                    pluginLog(sourceViewId, `changed root to ${this.formatLogFilePath(command.payload)}`);
+                }
+                break;
+            case SidebarCommandType.SetStatus:
+                if (command.payload) {
+                    pluginLog(sourceViewId, String(command.payload));
+                }
+                break;
+            case SidebarCommandType.SetError:
+                if (command.payload) {
+                    pluginLog(sourceViewId, `Error: ${String(command.payload)}`);
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
+    private formatLogFilePath(targetPath: string): string {
+        return formatLogPath(this.cwd || this.launchCwd || process.cwd(), targetPath);
     }
 
     private async shutdown(): Promise<void> {

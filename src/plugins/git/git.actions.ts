@@ -1,4 +1,4 @@
-import { SidebarCommand, SidebarCommandType } from '../../core/plugins.js';
+import { pluginLog, SidebarCommand, SidebarCommandType } from '../../core/plugins.js';
 import { GitService } from './git.service.js';
 import { GitItem, GitItemType, GitUndoMode } from './git.types.js';
 
@@ -27,13 +27,16 @@ export class GitActions {
             case GitItemType.File:
                 if (item.staged) {
                     await service.unstageFile(item.label);
+                    pluginLog('git', `unstaged ${item.label}`);
                 } else {
                     await service.stageFile(item.label);
+                    pluginLog('git', `staged ${item.label}`);
                 }
                 await refresh();
                 break;
             case GitItemType.Branch:
                 await service.checkout(item.label);
+                pluginLog('git', `checked out branch ${item.label}`);
                 await refresh();
                 break;
         }
@@ -48,6 +51,7 @@ export class GitActions {
         switch (action) {
             case 'refresh':
                 await refresh();
+                pluginLog('git', 'refreshed repository status');
                 break;
             case 'fetch':
                 await service.fetch();

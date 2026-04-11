@@ -1,4 +1,4 @@
-import { SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../core/plugins.js';
+import { formatLogPath, pluginLog, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../core/plugins.js';
 import { Config } from '../../core/config.js';
 import { Rect } from '../../core/layout.js';
 import { ExplorerService } from './explorer.service.js';
@@ -12,6 +12,8 @@ const OPEN_FILE_FOCUS = true;
 const OPEN_FILE_ADD_TO_OPEN_EDITORS = true;
 const PREVIEW_FILE_FOCUS = false;
 const PREVIEW_FILE_ADD_TO_OPEN_EDITORS = false;
+const EXPLORER_DIRECTORY_LABEL = 'directory';
+const EXPLORER_FILE_LABEL = 'file';
 
 export class ExplorerPlugin implements SidebarPlugin {
     id = constants.EXPLORER_SIDEBAR_PLUGIN_ID;
@@ -36,6 +38,14 @@ export class ExplorerPlugin implements SidebarPlugin {
 
     waitUntilReady(): Promise<void> {
         return this.refreshPromise;
+    }
+
+    private log(message: string): void {
+        pluginLog(this.id, message);
+    }
+
+    private describePath(targetPath: string): string {
+        return formatLogPath(this.roots[0] || process.cwd(), targetPath);
     }
 
     async refresh() {
@@ -139,11 +149,14 @@ export class ExplorerPlugin implements SidebarPlugin {
         }
         const item = this.items[this.selected];
         const baseDir = (item && item.isDir) ? item.path : this.roots[0];
+        const createdPath = path.join(baseDir, this.createName);
+        const createMode = this.createMode;
 
         await this.service.createEntry(baseDir, this.createName, this.createMode === 'dir');
         this.createMode = null;
         this.createName = '';
         await this.scheduleRefresh();
+        this.log(`created ${createMode === 'dir' ? EXPLORER_DIRECTORY_LABEL : EXPLORER_FILE_LABEL} ${this.describePath(createdPath)}`);
         return [];
     }
 
@@ -171,6 +184,7 @@ export class ExplorerPlugin implements SidebarPlugin {
         if (item?.isDir && this.expanded.has(item.path)) {
             this.expanded.delete(item.path);
             await this.scheduleRefresh();
+            this.log(`collapsed ${this.describePath(item.path)}`);
             return [];
         }
 
@@ -185,11 +199,13 @@ export class ExplorerPlugin implements SidebarPlugin {
 
         if (this.expanded.has(item.path)) {
             this.expanded.delete(item.path);
+            await this.scheduleRefresh();
+            this.log(`collapsed ${this.describePath(item.path)}`);
         } else {
             this.expanded.add(item.path);
+            await this.scheduleRefresh();
+            this.log(`expanded ${this.describePath(item.path)}`);
         }
-
-        await this.scheduleRefresh();
         return [];
     }
 
@@ -200,6 +216,7 @@ export class ExplorerPlugin implements SidebarPlugin {
             if (!this.expanded.has(item.path)) {
                 this.expanded.add(item.path);
                 await this.scheduleRefresh();
+                this.log(`expanded ${this.describePath(item.path)}`);
             }
         } else {
             return this.buildOpenFileCommand(item.path, PREVIEW_FILE_FOCUS, OPEN_FILE_ADD_TO_OPEN_EDITORS);
@@ -278,7 +295,9 @@ export class ExplorerPlugin implements SidebarPlugin {
         this.roots = [...roots];
         this.expanded.clear();
         this.selected = 0;
-        void this.scheduleRefresh();
+        void this.scheduleRefresh().then(() => {
+            this.log(`loaded ${this.items.length} entries from ${this.describePath(this.roots[0])}`);
+        });
     }
 
     persistState(): any {

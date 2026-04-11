@@ -19,6 +19,7 @@ function buildConfig(listCommands: string[] = ['find . -maxdepth 6 -not -path "*
 describe('FileSearchPlugin', () => {
     let root: string;
     let plugin: FileSearchPlugin;
+    const logPath = path.join(process.cwd(), 'temp', 'file_search.log');
 
     beforeEach(async () => {
         root = await fs.mkdtemp(path.join(os.tmpdir(), 'vimai-file-search-'));
@@ -30,6 +31,7 @@ describe('FileSearchPlugin', () => {
 
     afterEach(async () => {
         await fs.remove(root);
+        await fs.remove(logPath);
     });
 
     it('search uses the configured list command and updates results', async () => {
@@ -42,6 +44,13 @@ describe('FileSearchPlugin', () => {
         await plugin.search('ignored', buildConfig(CUSTOM_FILE_SEARCH_COMMAND));
 
         expect((plugin as any).results).toEqual(['custom-match.ts']);
+    });
+
+    it('logs readable file search activity', async () => {
+        await plugin.search('target', buildConfig());
+
+        const content = await fs.readFile(logPath, 'utf-8');
+        expect(content).toContain('found 1 files for "target"');
     });
 
     it('handleKey Enter returns OpenFile command', async () => {
