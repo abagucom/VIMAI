@@ -93,8 +93,12 @@ export function labeledValueToggleText(label: string, value: string, open: boole
 	return `${label}: ${value} ${yellowToggleIndicator(open)}`;
 }
 
-export function showModeText(markdownParsed: boolean): string {
-	return markdownParsed ? 'Parsed' : 'Raw';
+export function labeledValueText(label: string, value: string): string {
+	return `${label}: ${value}`;
+}
+
+export function showModeText(metadataParsed: boolean): string {
+	return metadataParsed ? 'Parsed' : 'Raw';
 }
 
 export function providerHeaderText(provider: string, open: boolean): string {
@@ -105,10 +109,14 @@ export function modelHeaderText(model: string, open: boolean): string {
 	return labeledValueToggleText(AICODER_MODEL_LABEL, model, open);
 }
 
-export function viewHeaderText(markdownParsed: boolean): string {
-	return showModeText(markdownParsed);
+export function viewHeaderText(metadataParsed: boolean): string {
+	return showModeText(metadataParsed);
 }
 
-export function metadataToggleText(markdownParsed: boolean, open: boolean): string {
-	return labeledValueToggleText(AICODER_METADATA_LABEL, showModeText(markdownParsed), open);
+export function metadataToggleText(open: boolean): string {
+	return labeledToggleText(AICODER_METADATA_LABEL, open);
+}
+
+export function metadataViewText(metadataParsed: boolean): string {
+	return labeledValueText(AICODER_VIEW_LABEL, `{yellow-fg}${showModeText(metadataParsed)}{/yellow-fg}`);
 }

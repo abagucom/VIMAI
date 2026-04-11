@@ -8,6 +8,10 @@ export class AICoderViewBuilder {
         return line.replace(/\{[^}]+\}/g, '');
     }
 
+    private static attachMessageIndex(rows: AICoderViewRow[], messageIndex: number): AICoderViewRow[] {
+        return rows.map(row => ({ ...row, messageIndex }));
+    }
+
     private static promptSelectionRange(uiState: AICoderViewState): { start: number; end: number } | null {
         if (
             typeof uiState.promptSelectionStart !== 'number'
@@ -359,17 +363,25 @@ export class AICoderViewBuilder {
             }
 
             if (m.role === 'assistant' && m.metadata) {
+                const metadataToggleLine = constants.metadataToggleText(!!m.metadataOpen);
                 transcriptRows.push({
-                    line: constants.metadataToggleText(uiState.markdownParsed, !!m.metadataOpen),
+                    line: metadataToggleLine,
                     kind: 'metadata-toggle',
                     messageIndex,
-                    plainText: AICoderViewBuilder.plainText(constants.metadataToggleText(uiState.markdownParsed, !!m.metadataOpen)),
+                    plainText: AICoderViewBuilder.plainText(metadataToggleLine),
                 });
                 if (m.metadataOpen) {
+                    const metadataViewLine = constants.metadataViewText(uiState.metadataParsed);
+                    transcriptRows.push({
+                        line: metadataViewLine,
+                        kind: 'metadata-view-toggle',
+                        messageIndex,
+                        plainText: AICoderViewBuilder.plainText(metadataViewLine),
+                    });
                     transcriptRows.push(...(
-                        uiState.markdownParsed
-                            ? AICoderViewBuilder.renderMetadataTable(m.metadata, contentWidth)
-                            : AICoderViewBuilder.renderRawMetadata(m.metadata, contentWidth)
+                        uiState.metadataParsed
+                            ? AICoderViewBuilder.attachMessageIndex(AICoderViewBuilder.renderMetadataTable(m.metadata, contentWidth), messageIndex)
+                            : AICoderViewBuilder.attachMessageIndex(AICoderViewBuilder.renderRawMetadata(m.metadata, contentWidth), messageIndex)
                     ));
                 }
             }

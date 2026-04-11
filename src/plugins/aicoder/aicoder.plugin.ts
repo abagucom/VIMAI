@@ -66,6 +66,7 @@ type AICoderSelection =
     | { row: number; kind: 'options-toggle' }
     | { row: number; kind: 'option-item'; index: number }
     | { row: number; kind: 'metadata-toggle'; messageIndex: number }
+    | { row: number; kind: 'metadata-view-toggle'; messageIndex: number }
     | { row: number; kind: 'prompt' }
     | { row: number; kind: 'content' };
 
@@ -123,7 +124,7 @@ export class AICoderPlugin implements SidebarPlugin {
     private optionsOpen: boolean = false;
     private selectedHeaderSection: AICoderHeaderSection = 'model';
     private selectedOptionIdx: number = 0;
-    private markdownParsed: boolean = true;
+    private metadataParsed: boolean = true;
     private cwd: string = '';
     private messages: AICoderMessage[] = [];
     private attachments: Attachment[] = [];
@@ -454,7 +455,7 @@ export class AICoderPlugin implements SidebarPlugin {
                 selectedOptionIdx: this.selectedOptionIdx,
                 providerOpen: this.providerOpen,
                 availableModels: this.availableModels,
-                markdownParsed: this.markdownParsed,
+                metadataParsed: this.metadataParsed,
                 selectedHeaderSection: this.selectedHeaderSection,
                 selectedRow,
                 promptSelectionStart: promptSelection?.start,
@@ -619,6 +620,10 @@ export class AICoderPlugin implements SidebarPlugin {
 
         if (viewRow.kind === 'metadata-toggle') {
             return { row, kind: 'metadata-toggle', messageIndex: viewRow.messageIndex ?? -1 };
+        }
+
+        if (viewRow.kind === 'metadata-view-toggle') {
+            return { row, kind: 'metadata-view-toggle', messageIndex: viewRow.messageIndex ?? -1 };
         }
 
         if (viewRow.kind === 'prompt') {
@@ -1048,6 +1053,55 @@ export class AICoderPlugin implements SidebarPlugin {
         }
     }
 
+    private isMessageMetadataOpen(messageIndex: number): boolean {
+        return !!this.messages[messageIndex]?.metadataOpen;
+    }
+
+    private ensureTranscriptIndexVisible(targetIndex: number): void {
+        const layout = this.buildViewLayout(this.lastInnerWidth, this.selectedRow(), this.lastViewportHeight);
+        if (layout.transcriptViewportHeight <= 0 || targetIndex < 0) {
+            return;
+        }
+
+        if (targetIndex < this.transcriptScroll) {
+            this.transcriptScroll = targetIndex;
+        } else if (targetIndex >= this.transcriptScroll + layout.transcriptViewportHeight) {
+            this.transcriptScroll = targetIndex - layout.transcriptViewportHeight + 1;
+        }
+
+        this.clampTranscriptScroll();
+    }
+
+    private firstVisibleMetadataTranscriptIndex(messageIndex: number): number | null {
+        const layout = this.buildViewLayout(this.lastInnerWidth, this.selectedRow(), this.lastViewportHeight);
+        const metadataViewIndex = layout.transcriptRows.findIndex(row => row.kind === 'metadata-view-toggle' && row.messageIndex === messageIndex);
+        if (metadataViewIndex === -1) {
+            return null;
+        }
+
+        const metadataContentIndexes = layout.transcriptRows.reduce<number[]>((indexes, row, index) => {
+            if (index > metadataViewIndex && row.messageIndex === messageIndex && row.kind === 'content') {
+                indexes.push(index);
+            }
+
+            return indexes;
+        }, []);
+
+        if (metadataContentIndexes.length === 0) {
+            return metadataViewIndex;
+        }
+
+        const preferredMetadataIndex = metadataContentIndexes[1] ?? metadataContentIndexes[0];
+        return preferredMetadataIndex;
+    }
+
+    private ensureMetadataVisible(messageIndex: number): void {
+        const transcriptIndex = this.firstVisibleMetadataTranscriptIndex(messageIndex);
+        if (transcriptIndex !== null) {
+            this.ensureTranscriptIndexVisible(transcriptIndex);
+        }
+    }
+
     private toggleMessageMetadata(messageIndex: number): void {
         if (messageIndex < 0 || messageIndex >= this.messages.length) {
             return;
@@ -1058,10 +1112,25 @@ export class AICoderPlugin implements SidebarPlugin {
             return;
         }
 
+        const shouldOpen = !message.metadataOpen;
         this.messages[messageIndex] = {
             ...message,
-            metadataOpen: !message.metadataOpen,
+            metadataOpen: shouldOpen,
         };
+
+        if (shouldOpen) {
+            this.ensureMetadataVisible(messageIndex);
+            return;
+        }
+
+        this.clampTranscriptScroll();
+    }
+
+    private toggleMetadataViewMode(messageIndex: number): void {
+        this.metadataParsed = !this.metadataParsed;
+        if (this.isMessageMetadataOpen(messageIndex)) {
+            this.ensureMetadataVisible(messageIndex);
+        }
     }
 
     private toggleProviderMenu(): void {
@@ -1174,7 +1243,12 @@ export class AICoderPlugin implements SidebarPlugin {
                 this.adjustSelectedOption(step);
                 return [];
             case 'metadata-toggle':
-                this.markdownParsed = !this.markdownParsed;
+                if ((step > 0 && !this.isMessageMetadataOpen(selection.messageIndex)) || (step < 0 && this.isMessageMetadataOpen(selection.messageIndex))) {
+                    this.toggleMessageMetadata(selection.messageIndex);
+                }
+                return [];
+            case 'metadata-view-toggle':
+                this.toggleMetadataViewMode(selection.messageIndex);
                 return [];
             default:
                 return null;
@@ -1209,6 +1283,9 @@ export class AICoderPlugin implements SidebarPlugin {
             }
             case 'metadata-toggle':
                 this.toggleMessageMetadata(selection.messageIndex);
+                return [];
+            case 'metadata-view-toggle':
+                this.toggleMetadataViewMode(selection.messageIndex);
                 return [];
             default:
                 return null;
@@ -1246,7 +1323,7 @@ export class AICoderPlugin implements SidebarPlugin {
         const aicoderConfig = config?.aicoder;
         if (!aicoderConfig) {
             if (!this.hasAppliedConfig) {
-                this.markdownParsed = this.runtimeState.defaultShowMode.toLowerCase() !== 'raw';
+                this.metadataParsed = this.runtimeState.defaultShowMode.toLowerCase() !== 'raw';
                 this.hasAppliedConfig = true;
             }
             return;
@@ -1284,7 +1361,7 @@ export class AICoderPlugin implements SidebarPlugin {
         }
 
         if (!this.hasAppliedConfig) {
-            this.markdownParsed = this.runtimeState.defaultShowMode.toLowerCase() !== 'raw';
+            this.metadataParsed = this.runtimeState.defaultShowMode.toLowerCase() !== 'raw';
             this.resetOptions();
         } else if (this.options.num_ctx === previousDefaultOptions.num_ctx) {
             this.options = {
@@ -1394,7 +1471,7 @@ export class AICoderPlugin implements SidebarPlugin {
                 selectedOptionIdx: this.selectedOptionIdx,
                 providerOpen: this.providerOpen,
                 availableModels: this.availableModels,
-                markdownParsed: this.markdownParsed,
+                metadataParsed: this.metadataParsed,
                 selectedHeaderSection: this.selectedHeaderSection,
                 selectedRow: this.selectedRow(),
                 promptSelectionStart: promptSelection?.start,

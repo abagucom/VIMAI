@@ -7,7 +7,7 @@ export interface Attachment {
 
 export type AICoderHeaderSection = 'provider' | 'model';
 
-export type AICoderViewRowKind = 'header' | 'provider-item' | 'model-item' | 'options-toggle' | 'option-item' | 'metadata-toggle' | 'prompt' | 'spacer' | 'content';
+export type AICoderViewRowKind = 'header' | 'provider-item' | 'model-item' | 'options-toggle' | 'option-item' | 'metadata-toggle' | 'metadata-view-toggle' | 'prompt' | 'spacer' | 'content';
 
 export interface AICoderViewRow {
     line: string;
@@ -39,7 +39,7 @@ export interface AICoderViewState {
     selectedOptionIdx: number;
     providerOpen: boolean;
     availableModels: string[];
-    markdownParsed: boolean;
+    metadataParsed: boolean;
     selectedHeaderSection: AICoderHeaderSection;
     selectedRow: number;
     promptSelectionStart?: number;

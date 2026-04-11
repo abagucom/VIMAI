@@ -166,6 +166,8 @@ describe('AICoderPlugin Full Maturity', () => {
         await plugin.handleKey('', { name: 'space', sequence: ' ' }, aicoderConfig);
 
         const expandedLines = plugin.renderLines(80);
+        expect(expandedLines.some(line => line.includes('Metadata: {yellow-fg}[-]{/yellow-fg}'))).toBe(true);
+        expect(expandedLines.some(line => line.includes('View: {yellow-fg}Parsed{/yellow-fg}'))).toBe(true);
         expect(expandedLines.some(line => line.includes('prompt tokens'))).toBe(true);
         expect(expandedLines.some(line => line.includes('response tokens'))).toBe(true);
         expect(expandedLines.some(line => line.includes('125.00 ms'))).toBe(true);
@@ -174,7 +176,7 @@ describe('AICoderPlugin Full Maturity', () => {
         expect(plugin.renderLines(80).some(line => line.includes('prompt tokens'))).toBe(false);
     });
 
-    it('switches metadata between parsed and raw with left and right on the metadata row', async () => {
+    it('switches metadata between parsed and raw on the separate view row', async () => {
         await plugin.handleKey('', { name: '' }, aicoderConfig);
         (plugin as any).messages = [{
             role: 'assistant',
@@ -187,21 +189,49 @@ describe('AICoderPlugin Full Maturity', () => {
             metadataOpen: true,
         }];
 
-        const metadataRow = plugin.renderLines(80).findIndex(line => line.includes('Metadata: Parsed'));
-        expect(metadataRow).toBeGreaterThan(-1);
+        const metadataViewRow = plugin.renderLines(80).findIndex(line => line.includes('View: {yellow-fg}Parsed{/yellow-fg}'));
+        expect(metadataViewRow).toBeGreaterThan(-1);
 
-        (plugin as any).nav.resetCursor(0, metadataRow);
+        (plugin as any).nav.resetCursor(0, metadataViewRow);
         await plugin.handleKey('', { name: 'left', sequence: '\u001b[D' }, aicoderConfig);
 
         const rawLines = plugin.renderLines(80);
-        expect(rawLines.some(line => line.includes('Metadata: Raw'))).toBe(true);
+        expect(rawLines.some(line => line.includes('View: {yellow-fg}Raw{/yellow-fg}'))).toBe(true);
         expect(rawLines.some(line => line.includes('"model": "qwen3.5:9b"'))).toBe(true);
 
         await plugin.handleKey('', { name: 'right', sequence: '\u001b[C' }, aicoderConfig);
 
         const parsedLines = plugin.renderLines(80);
-        expect(parsedLines.some(line => line.includes('Metadata: Parsed'))).toBe(true);
+        expect(parsedLines.some(line => line.includes('View: {yellow-fg}Parsed{/yellow-fg}'))).toBe(true);
         expect(parsedLines.some(line => line.includes('response tokens'))).toBe(true);
+    });
+
+    it('reveals metadata content immediately after expanding it in a short viewport', async () => {
+        await plugin.handleKey('', { name: '' }, aicoderConfig);
+        (plugin as any).messages = [{
+            role: 'assistant',
+            content: 'line one line two line three line four',
+            metadata: {
+                model: 'qwen3.5:9b',
+                prompt_eval_count: 18,
+                eval_count: 42,
+                total_duration: 125_000_000,
+                done: true,
+            },
+            metadataOpen: false,
+        }];
+
+        const collapsedLines = plugin.renderLines(50, 9);
+        const metadataRow = collapsedLines.findIndex(line => line.includes('Metadata:'));
+
+        expect(metadataRow).toBeGreaterThan(-1);
+
+        (plugin as any).nav.resetCursor(0, metadataRow);
+        await plugin.handleKey('', { name: 'space', sequence: ' ' }, aicoderConfig);
+
+        const expandedLines = plugin.renderLines(50, 9);
+        expect(expandedLines.some(line => line.includes('View: {yellow-fg}Parsed{/yellow-fg}'))).toBe(true);
+        expect(expandedLines.some(line => line.includes('field'))).toBe(true);
     });
 
     it('shows request-sent progress until the first response chunk arrives', async () => {
@@ -299,7 +329,7 @@ describe('AICoderPlugin Full Maturity', () => {
         expect((plugin as any).attachments).toHaveLength(1);
         expect((plugin as any).attachments[0].path).toContain('vimai.toml');
         expect((plugin as any).attachments[0].type).toBe('context');
-        expect((plugin as any).markdownParsed).toBe(false);
+        expect((plugin as any).metadataParsed).toBe(false);
         expect((plugin as any).options.num_ctx).toBe(32768);
     });
 

@@ -30,7 +30,7 @@ describe('AICoderViewBuilder', () => {
                 selectedOptionIdx: 0,
                 providerOpen: false,
                 availableModels: ['qwen3.5:9b'],
-                markdownParsed: true,
+                metadataParsed: true,
                 selectedHeaderSection: 'model',
                 selectedRow: 4,
             },
@@ -68,7 +68,7 @@ describe('AICoderViewBuilder', () => {
                 selectedOptionIdx: 0,
                 providerOpen: false,
                 availableModels: ['qwen3.5:9b'],
-                markdownParsed: true,
+                metadataParsed: true,
                 selectedHeaderSection: 'model',
                 selectedRow: 11,
             },
@@ -116,7 +116,7 @@ describe('AICoderViewBuilder', () => {
                 selectedOptionIdx: 0,
                 providerOpen: false,
                 availableModels: ['qwen3.5:9b'],
-                markdownParsed: true,
+                metadataParsed: true,
                 selectedHeaderSection: 'model',
                 selectedRow: 13,
             },
@@ -154,7 +154,7 @@ describe('AICoderViewBuilder', () => {
                 selectedOptionIdx: 0,
                 providerOpen: false,
                 availableModels: ['qwen3.5:9b'],
-                markdownParsed: true,
+                metadataParsed: true,
                 selectedHeaderSection: 'model',
                 selectedRow: 6,
                 promptSelectionStart: 0,
@@ -193,7 +193,7 @@ describe('AICoderViewBuilder', () => {
                 selectedOptionIdx: 0,
                 providerOpen: false,
                 availableModels: ['qwen3.5:9b'],
-                markdownParsed: true,
+                metadataParsed: true,
                 selectedHeaderSection: 'model',
                 selectedRow: 1,
                 transcriptSelectionStartRow: 0,
@@ -231,7 +231,7 @@ describe('AICoderViewBuilder', () => {
                 selectedOptionIdx: 0,
                 providerOpen: false,
                 availableModels: ['qwen3.5:9b'],
-                markdownParsed: false,
+                metadataParsed: false,
                 selectedHeaderSection: 'model',
                 selectedRow: 3,
             },
@@ -275,7 +275,7 @@ describe('AICoderViewBuilder', () => {
                 selectedOptionIdx: 0,
                 providerOpen: false,
                 availableModels: ['qwen3.5:9b'],
-                markdownParsed: false,
+                metadataParsed: false,
                 selectedHeaderSection: 'model',
                 selectedRow: 3,
             },
@@ -311,7 +311,7 @@ describe('AICoderViewBuilder', () => {
                 selectedOptionIdx: 0,
                 providerOpen: false,
                 availableModels: ['qwen3.5:9b'],
-                markdownParsed: false,
+                metadataParsed: false,
                 selectedHeaderSection: 'model',
                 selectedRow: 3,
             },
@@ -358,7 +358,7 @@ describe('AICoderViewBuilder', () => {
                 selectedOptionIdx: 0,
                 providerOpen: false,
                 availableModels: ['qwen3.5:9b'],
-                markdownParsed: true,
+                metadataParsed: true,
                 selectedHeaderSection: 'model',
                 selectedRow: 4,
             },
@@ -366,7 +366,8 @@ describe('AICoderViewBuilder', () => {
 
         expect(lines[0]).toContain('Provider: Ollama {yellow-fg}[+]{/yellow-fg}');
         expect(lines[0]).toContain('Model: qwen3.5:9b {yellow-fg}[+]{/yellow-fg}');
-        expect(lines.some(line => line.includes('Metadata: Parsed {yellow-fg}[-]{/yellow-fg}'))).toBe(true);
+        expect(lines.some(line => line.includes('Metadata: {yellow-fg}[-]{/yellow-fg}'))).toBe(true);
+        expect(lines.some(line => line.includes('View: {yellow-fg}Parsed{/yellow-fg}'))).toBe(true);
         expect(lines.some(line => line.includes('prompt tokens'))).toBe(true);
         expect(lines.some(line => line.includes('response tokens'))).toBe(true);
         expect(lines.some(line => line.includes('250.00 ms'))).toBe(true);
@@ -398,7 +399,7 @@ describe('AICoderViewBuilder', () => {
                 selectedOptionIdx: 0,
                 providerOpen: false,
                 availableModels: ['qwen3.5:9b'],
-                markdownParsed: false,
+                metadataParsed: false,
                 selectedHeaderSection: 'model',
                 selectedRow: 0,
             },
@@ -444,13 +445,14 @@ describe('AICoderViewBuilder', () => {
                 selectedOptionIdx: 0,
                 providerOpen: false,
                 availableModels: ['qwen3.5:9b'],
-                markdownParsed: false,
+                metadataParsed: false,
                 selectedHeaderSection: 'model',
                 selectedRow: 4,
             },
         );
 
-        expect(lines.some(line => line.includes('Metadata: Raw {yellow-fg}[-]{/yellow-fg}'))).toBe(true);
+        expect(lines.some(line => line.includes('Metadata: {yellow-fg}[-]{/yellow-fg}'))).toBe(true);
+        expect(lines.some(line => line.includes('View: {yellow-fg}Raw{/yellow-fg}'))).toBe(true);
         expect(lines.some(line => line.includes('"model": "qwen3.5:9b"'))).toBe(true);
         expect(lines.some(line => line.includes('prompt tokens'))).toBe(false);
     });
@@ -481,7 +483,7 @@ describe('AICoderViewBuilder', () => {
                 selectedOptionIdx: 5,
                 providerOpen: false,
                 availableModels: ['qwen3.5:9b'],
-                markdownParsed: false,
+                metadataParsed: false,
                 selectedHeaderSection: 'model',
                 selectedRow: 1,
             },
@@ -516,7 +518,7 @@ describe('AICoderViewBuilder', () => {
                 selectedOptionIdx: 0,
                 providerOpen: false,
                 availableModels: ['qwen3.5:9b'],
-                markdownParsed: false,
+                metadataParsed: false,
                 selectedHeaderSection: 'model',
                 selectedRow: 3,
             },
