@@ -38,7 +38,7 @@ Install workspace dependencies:
 npm install
 ```
 
-Run the app from TypeScript sources with automatic restart on source, runtime, plugin, or config changes:
+Run the app from TypeScript sources with direct terminal input and automatic restart on source, runtime, plugin, or config changes:
 
 ```bash
 npm run dev
@@ -49,6 +49,8 @@ Run the TypeScript entrypoint once without the watcher:
 ```bash
 npm run dev:run
 ```
+
+The watcher forwards stdin directly to the app, so Vim-style navigation keys continue to work normally.
 
 Build the compiled output:
 

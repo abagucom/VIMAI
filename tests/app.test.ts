@@ -121,6 +121,7 @@ describe('Application Logic', () => {
         const packageJson = JSON.parse(readFileSync(PACKAGE_JSON_PATH, 'utf8')) as PackageJsonFile;
 
         expect(packageJson.scripts?.dev).toContain('nodemon');
+        expect(packageJson.scripts?.dev).toContain('--no-stdin');
         expect(packageJson.scripts?.dev).toContain('npm run dev:run');
         expect(packageJson.scripts?.['dev:run']).toBe('ts-node src/index.ts');
         expect(packageJson.devDependencies?.nodemon).toBeTypeOf('string');
