@@ -271,6 +271,40 @@ describe('AICoderPlugin Full Maturity', () => {
         expect(plugin.renderLines(80).some(line => line.includes('Final answer'))).toBe(true);
     });
 
+    it('keeps past transcript rows visible while a streamed response continues after scrolling up', async () => {
+        let releaseStream: (() => void) | null = null;
+        mockService.chat.mockImplementation(async function* () {
+            yield { content: 'Latest' };
+            await new Promise<void>(resolve => {
+                releaseStream = resolve;
+            });
+            yield { content: ' update' };
+        });
+
+        await plugin.handleKey('', { name: '' }, aicoderConfig);
+        (plugin as any).messages = Array.from({ length: 8 }, (_value, index) => ({
+            role: 'assistant',
+            content: `history ${index}`,
+        }));
+        (plugin as any).draft = 'scroll test';
+
+        const pendingRequest = plugin.sendMessage();
+        await new Promise(resolve => setImmediate(resolve));
+
+        plugin.renderLines(50, 9);
+        for (let index = 0; index < 20; index += 1) {
+            await plugin.handleKey('', { name: 'up', sequence: '\u001b[A' }, aicoderConfig);
+        }
+
+        expect(plugin.renderLines(50, 9).some(line => line.includes('history 0'))).toBe(true);
+
+        expect(releaseStream).not.toBeNull();
+        releaseStream!();
+        await pendingRequest;
+
+        expect(plugin.renderLines(50, 9).some(line => line.includes('history 0'))).toBe(true);
+    });
+
     it('writes readable request and attachment logs', async () => {
         plugin.restoreState('/home/aman/Desktop/VIMAI', {});
         plugin.onOpenFilesChanged?.(['/tmp/example.ts']);

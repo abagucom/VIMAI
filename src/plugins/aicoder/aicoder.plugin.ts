@@ -141,6 +141,7 @@ export class AICoderPlugin implements SidebarPlugin {
     private lastInnerWidth: number = DEFAULT_AICODER_SIDEBAR_WIDTH;
     private lastViewportHeight: number = DEFAULT_AICODER_VIEWPORT_HEIGHT;
     private transcriptScroll: number = 0;
+    private followTranscriptOutput: boolean = true;
     private mouseInteraction: AICoderMouseInteraction | null = null;
     private runtimeState: AICoderRuntimeState = {
         endpoint: DEFAULT_AICODER_ENDPOINT,
@@ -351,7 +352,7 @@ export class AICoderPlugin implements SidebarPlugin {
         }
 
         this.stopProgressUpdatesIfIdle();
-        this.scrollTranscriptToBottom();
+        this.syncTranscriptAfterContentChange();
         this.notifyRender();
     }
 
@@ -377,7 +378,7 @@ export class AICoderPlugin implements SidebarPlugin {
         };
 
         this.stopProgressUpdatesIfIdle();
-        this.scrollTranscriptToBottom();
+        this.syncTranscriptAfterContentChange();
     }
 
     private failPendingMessage(requestId: string, error: unknown): void {
@@ -392,7 +393,7 @@ export class AICoderPlugin implements SidebarPlugin {
 
         this.messages[messageIndex] = { role: 'system', content };
         this.stopProgressUpdatesIfIdle();
-        this.scrollTranscriptToBottom();
+        this.syncTranscriptAfterContentChange();
     }
 
     private resetOptions(): void {
@@ -502,6 +503,30 @@ export class AICoderPlugin implements SidebarPlugin {
         const layout = this.buildViewLayout(this.lastInnerWidth, this.nav.getCursorRow() === 0 ? 0 : 1, this.lastViewportHeight);
         const maxScroll = Math.max(0, layout.transcriptRows.length - layout.transcriptViewportHeight);
         this.transcriptScroll = Math.max(0, Math.min(this.transcriptScroll, maxScroll));
+    }
+
+    private isTranscriptAtBottom(): boolean {
+        const layout = this.buildViewLayout(this.lastInnerWidth, this.nav.getCursorRow() === 0 ? 0 : 1, this.lastViewportHeight);
+        const maxScroll = Math.max(0, layout.transcriptRows.length - layout.transcriptViewportHeight);
+        return this.transcriptScroll >= maxScroll;
+    }
+
+    private updateTranscriptFollowStateAfterNavigation(step: 1 | -1): void {
+        if (step < 0) {
+            this.followTranscriptOutput = false;
+            return;
+        }
+
+        this.followTranscriptOutput = this.currentSelection().kind === 'prompt' && this.isTranscriptAtBottom();
+    }
+
+    private syncTranscriptAfterContentChange(): void {
+        if (this.followTranscriptOutput) {
+            this.scrollTranscriptToBottom();
+            return;
+        }
+
+        this.clampTranscriptScroll();
     }
 
     private scrollTranscriptToBottom(): void {
@@ -677,6 +702,7 @@ export class AICoderPlugin implements SidebarPlugin {
             if (rows[nextRow]?.kind !== 'spacer') {
                 this.nav.resetCursor(this.nav.getCursorCol(), nextRow);
                 this.syncContextSelection();
+                this.updateTranscriptFollowStateAfterNavigation(step);
                 return;
             }
         }
@@ -697,6 +723,7 @@ export class AICoderPlugin implements SidebarPlugin {
             this.transcriptScroll -= 1;
             this.nav.resetCursor(this.nav.getCursorCol(), currentRow);
             this.syncContextSelection();
+            this.updateTranscriptFollowStateAfterNavigation(step);
             return;
         }
 
@@ -704,6 +731,7 @@ export class AICoderPlugin implements SidebarPlugin {
             this.transcriptScroll += 1;
             this.nav.resetCursor(this.nav.getCursorCol(), currentRow);
             this.syncContextSelection();
+            this.updateTranscriptFollowStateAfterNavigation(step);
         }
     }
 
@@ -735,6 +763,7 @@ export class AICoderPlugin implements SidebarPlugin {
         this.clearPromptSelection();
         this.transcriptSelectionStartRow = startRow;
         this.transcriptSelectionEndRow = endRow;
+        this.followTranscriptOutput = false;
 
         if (shouldLog) {
             const text = this.selectedTranscriptText();
@@ -1235,7 +1264,7 @@ export class AICoderPlugin implements SidebarPlugin {
         this.messages.push(userMsg, assistantMsg);
         this.activeRequests += 1;
         this.startProgressUpdates();
-        this.scrollTranscriptToBottom();
+        this.syncTranscriptAfterContentChange();
         this.notifyRender();
 
         this.log(
@@ -1763,6 +1792,7 @@ export class AICoderPlugin implements SidebarPlugin {
         this.clearMouseInteraction();
         this.nav.resetCursor(0);
         this.attachments = [];
+        this.followTranscriptOutput = true;
         this.scrollTranscriptToBottom();
         this.notifyRender();
         this.dispatchQueuedPrompts();
@@ -1935,6 +1965,7 @@ export class AICoderPlugin implements SidebarPlugin {
     restoreState(cwd: string, state: any): void {
         this.cwd = cwd;
         this.transcriptScroll = 0;
+        this.followTranscriptOutput = true;
         this.clearPromptSelection();
         this.clearTranscriptSelection();
         this.clearMouseInteraction();
