@@ -4,15 +4,26 @@ import * as path from 'path';
 import * as os from 'os';
 import { ConfigManager } from '../../src/core/config.js';
 
+const TEST_AICODER_ENDPOINT_ENV = 'VIMAI_TEST_AICODER_ENDPOINT';
+
 describe('ConfigManager', () => {
     let testDir: string;
+    let previousTestEndpointEnv: string | undefined;
 
     beforeEach(async () => {
         testDir = path.join(os.tmpdir(), `vimai-test-${Date.now()}`);
         await fs.ensureDir(testDir);
+        previousTestEndpointEnv = process.env[TEST_AICODER_ENDPOINT_ENV];
+        delete process.env[TEST_AICODER_ENDPOINT_ENV];
     });
 
     afterEach(async () => {
+        if (previousTestEndpointEnv === undefined) {
+            delete process.env[TEST_AICODER_ENDPOINT_ENV];
+        } else {
+            process.env[TEST_AICODER_ENDPOINT_ENV] = previousTestEndpointEnv;
+        }
+
         await fs.remove(testDir);
     });
 
@@ -79,5 +90,31 @@ formatters = ["stylua"]
         expect(config.neovim.extra_mason_packages).toEqual(['stylua']);
         expect(config.neovim.custom_lua_files).toEqual(['lua/custom.lua']);
         expect(config.neovim.languages.some(language => language.id === 'lua')).toBe(true);
+    });
+
+    it('loads the aicoder endpoint from env.dev placeholders', async () => {
+        const tomlContent = `
+[aicoder]
+endpoint = "\${env:${TEST_AICODER_ENDPOINT_ENV}}"
+`;
+        const configPath = path.join(testDir, 'vimai.toml');
+        const envPath = path.join(testDir, 'env.dev');
+        await fs.writeFile(configPath, tomlContent);
+        await fs.writeFile(envPath, `${TEST_AICODER_ENDPOINT_ENV}=http://127.0.0.1:22440/api/generate\n`);
+
+        const config = await ConfigManager.load(configPath);
+        expect(config.aicoder.endpoint).toBe('http://127.0.0.1:22440/api/generate');
+    });
+
+    it('falls back when an env placeholder default is provided', async () => {
+        const tomlContent = `
+[aicoder]
+endpoint = "\${env:${TEST_AICODER_ENDPOINT_ENV}:-http://127.0.0.1:11434/api/generate}"
+`;
+        const configPath = path.join(testDir, 'vimai.toml');
+        await fs.writeFile(configPath, tomlContent);
+
+        const config = await ConfigManager.load(configPath);
+        expect(config.aicoder.endpoint).toBe('http://127.0.0.1:11434/api/generate');
     });
 });

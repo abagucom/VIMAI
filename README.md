@@ -73,7 +73,9 @@ Build the image from the repo root:
 podman build -t vimai .
 ```
 
-Run the app with an interactive terminal. The default `vimai.toml` points AICoder at `127.0.0.1:11434`, so `--network=host` keeps that host-side Ollama endpoint reachable from the container:
+The checked-in `env.dev` sets `VIMAI_AICODER_ENDPOINT=http://127.0.0.1:11434/api/generate`, and `vimai.toml` reads that value. The Podman commands below use `--network=host`, so the container keeps talking to your host Ollama instead of trying to start one inside the image.
+
+Run the app with an interactive terminal:
 
 ```bash
 podman run --rm -it --network=host vimai
@@ -84,6 +86,30 @@ If you want to force the startup command explicitly instead of using the image d
 ```bash
 podman run --rm -it --network=host vimai npm start
 ```
+
+### Bind-mounted dev run
+
+Use a bind mount for the repo and a named volume for container-managed dependencies. Populate the volume once:
+
+```bash
+podman run --rm -it --network=host \
+	--mount type=bind,src="$(pwd)",target=/workspace,Z \
+	--mount type=volume,src=vimai-node_modules,target=/workspace/node_modules \
+	--mount type=volume,src=vimai-runtime,target=/workspace/.vimai \
+	vimai npm install
+```
+
+Then start the watch mode against the mounted source tree:
+
+```bash
+podman run --rm -it --network=host \
+	--mount type=bind,src="$(pwd)",target=/workspace,Z \
+	--mount type=volume,src=vimai-node_modules,target=/workspace/node_modules \
+	--mount type=volume,src=vimai-runtime,target=/workspace/.vimai \
+	vimai npm run dev
+```
+
+If you want to point the container at a different host-side Ollama endpoint, change `VIMAI_AICODER_ENDPOINT` in `env.dev` before starting the container.
 
 ## Validation
 
@@ -176,7 +202,7 @@ id = "typescript"
 preset = "typescript"
 
 [aicoder]
-endpoint = "http://127.0.0.1:11434/api/generate"
+endpoint = "${env:VIMAI_AICODER_ENDPOINT:-http://127.0.0.1:11434/api/generate}"
 model = "qwen3.5:9b"
 
 [plugins]

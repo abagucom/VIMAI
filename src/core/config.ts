@@ -1,6 +1,7 @@
 import * as fs from 'fs-extra';
 import * as path from 'path';
 import * as toml from 'toml';
+import { parseEnv } from 'node:util';
 import { z } from 'zod';
 
 export const ShortcutBindingsSchema = z.union([
@@ -10,6 +11,9 @@ export const ShortcutBindingsSchema = z.union([
 
 export type ShortcutBindings = z.infer<typeof ShortcutBindingsSchema>;
 export const MANAGED_NEOVIM_COMMAND_PLACEHOLDER = '${managed_neovim_command}';
+const DEFAULT_ENV_FILE_NAME = 'env.dev';
+const ENV_PLACEHOLDER_REGEX = /\$\{env:([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g;
+const DEFAULT_AICODER_ENDPOINT = 'http://127.0.0.1:11434/api/generate';
 
 const CommandPipelineSchema = z.array(z.string());
 
@@ -54,7 +58,7 @@ const DEFAULT_SHORTCUTS = {
 };
 
 const DEFAULT_AICODER_CONFIG = {
-    endpoint: 'http://127.0.0.1:11434/api/generate',
+    endpoint: DEFAULT_AICODER_ENDPOINT,
     model: 'model',
     use_thinking_model: true,
     token_count: '2048',
@@ -233,7 +237,7 @@ const ShortcutsSchema = z.object({
 }).default(DEFAULT_SHORTCUTS);
 
 const AICoderConfigSchema = z.object({
-    endpoint: z.string().default('http://127.0.0.1:11434/api/generate'),
+    endpoint: z.string().default(DEFAULT_AICODER_ENDPOINT),
     model: z.string().default('model'),
     use_thinking_model: z.boolean().default(true),
     token_count: z.string().default('2048'),
@@ -347,19 +351,39 @@ export type Config = z.infer<typeof ConfigSchema>;
 
 export class ConfigManager {
     static async load(configPath: string): Promise<Config> {
+        const envBindings = await this.loadEnvBindings(configPath);
         if (!await fs.pathExists(configPath)) {
-            return ConfigSchema.parse({});
+            return this.expandPlaceholders(ConfigSchema.parse({}), envBindings);
         }
 
         const content = await fs.readFile(configPath, 'utf-8');
         const raw = toml.parse(content);
         const config = ConfigSchema.parse(raw || {});
-        return this.expandPlaceholders(config);
+        return this.expandPlaceholders(config, envBindings);
     }
 
-    static expandPlaceholders(config: Config): Config {
+    private static async loadEnvBindings(configPath: string): Promise<NodeJS.Dict<string>> {
+        const envFilePath = path.join(path.dirname(configPath), DEFAULT_ENV_FILE_NAME);
+        if (!await fs.pathExists(envFilePath)) {
+            return { ...process.env };
+        }
+
+        const content = await fs.readFile(envFilePath, 'utf-8');
+        const fileBindings = content.trim().length > 0 ? parseEnv(content) : {};
+        return { ...fileBindings, ...process.env };
+    }
+
+    private static expandEnvPlaceholders(value: string, envBindings: NodeJS.Dict<string>): string {
+        return value.replace(ENV_PLACEHOLDER_REGEX, (match, envName: string, fallback?: string) => {
+            const envValue = envBindings[envName];
+            return envValue ?? fallback ?? match;
+        });
+    }
+
+    static expandPlaceholders(config: Config, envBindings: NodeJS.Dict<string> = process.env): Config {
         const base = config.shortcuts.base_shortcut;
         const expand = (bindings: string[]) => (Array.isArray(bindings) ? bindings : []).map(b => b.replace(/\$\{base_shortcut\}/g, base));
+        const expandEnv = (value: string) => this.expandEnvPlaceholders(value, envBindings);
 
         const expandedShortcuts: Config['shortcuts'] = {
             ...config.shortcuts,
@@ -413,6 +437,7 @@ export class ConfigManager {
             },
             aicoder: {
                 ...config.aicoder,
+                endpoint: expandEnv(config.aicoder.endpoint),
                 attach_shortcut: expand(config.aicoder.attach_shortcut),
                 refresh_shortcut: expand(config.aicoder.refresh_shortcut),
             }
