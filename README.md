@@ -65,6 +65,26 @@ Build and launch the compiled app:
 npm start
 ```
 
+## Container run with Podman
+
+Build the image from the repo root:
+
+```bash
+podman build -t vimai .
+```
+
+Run the app with an interactive terminal. The default `vimai.toml` points AICoder at `127.0.0.1:11434`, so `--network=host` keeps that host-side Ollama endpoint reachable from the container:
+
+```bash
+podman run --rm -it --network=host vimai
+```
+
+If you want to force the startup command explicitly instead of using the image default:
+
+```bash
+podman run --rm -it --network=host vimai npm start
+```
+
 ## Validation
 
 Run the TypeScript checks:
