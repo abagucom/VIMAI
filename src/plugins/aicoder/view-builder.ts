@@ -1,6 +1,6 @@
 import * as path from 'path';
 import * as constants from './aicoder.constants.js';
-import { AICoderHeaderSection, AICoderMessage, AICoderViewLayout, AICoderViewRow, AICoderViewState, Attachment } from './aicoder.types.js';
+import { AICoderHeaderSection, AICoderMessage, AICoderQueuedPrompt, AICoderViewLayout, AICoderViewRow, AICoderViewState, Attachment } from './aicoder.types.js';
 import { TextUtils } from './text_utils.js';
 
 export class AICoderViewBuilder {
@@ -66,55 +66,63 @@ export class AICoderViewBuilder {
         return text.padEnd(composerWidth);
     }
 
-    private static renderComposerRows(
-        draft: string,
-        cursorCol: number,
+    private static renderPromptBoxRows(
+        text: string,
+        label: string,
+        kind: 'prompt' | 'queued-prompt',
         contentWidth: number,
-        uiState: AICoderViewState,
+        cursorCol: number | null,
+        selectionStart: number | null,
+        selectionEnd: number | null,
     ): AICoderViewRow[] {
         const composerWidth = Math.max(contentWidth - 4, 1);
-        const label = ` ${constants.AICODER_COMPOSER_LABEL} `;
-        const wrappedDraft = TextUtils.wrapTextWithOffsets(draft, composerWidth);
-        const { line: cursorLine, col: cursorColumn } = TextUtils.getWrappedCursor(draft, cursorCol, composerWidth);
-        const visibleLineCount = Math.max(1, Math.min(constants.AICODER_COMPOSER_MAX_VISIBLE_LINES, wrappedDraft.length));
-        const maxStartLine = Math.max(0, wrappedDraft.length - visibleLineCount);
-        const visibleStartLine = Math.max(0, Math.min(maxStartLine, cursorLine - visibleLineCount + 1));
-        const visibleEndLine = Math.min(wrappedDraft.length, visibleStartLine + visibleLineCount);
-        const scrollLabel = wrappedDraft.length > visibleLineCount
-            ? ` ${visibleStartLine + 1}-${visibleEndLine}/${wrappedDraft.length} `
+        const headerLabelBase = ` ${label} `;
+        const wrappedText = TextUtils.wrapTextWithOffsets(text, composerWidth);
+        const cursor = cursorCol === null
+            ? { line: 0, col: 0 }
+            : TextUtils.getWrappedCursor(text, cursorCol, composerWidth);
+        const visibleLineCount = Math.max(1, Math.min(constants.AICODER_COMPOSER_MAX_VISIBLE_LINES, wrappedText.length));
+        const maxStartLine = Math.max(0, wrappedText.length - visibleLineCount);
+        const visibleStartLine = cursorCol === null
+            ? 0
+            : Math.max(0, Math.min(maxStartLine, cursor.line - visibleLineCount + 1));
+        const visibleEndLine = Math.min(wrappedText.length, visibleStartLine + visibleLineCount);
+        const scrollLabel = wrappedText.length > visibleLineCount
+            ? ` ${visibleStartLine + 1}-${visibleEndLine}/${wrappedText.length} `
             : '';
-        const headerLabel = `${label}${scrollLabel}`;
+        const headerLabel = `${headerLabelBase}${scrollLabel}`;
         const topBorderFill = '─'.repeat(Math.max(0, composerWidth + 2 - headerLabel.length));
-        const selectionRange = AICoderViewBuilder.promptSelectionRange(uiState);
         const rows: AICoderViewRow[] = [
             {
                 line: `{${constants.AICODER_SYSTEM_COLOR}-fg}┌${headerLabel}${topBorderFill}┐{/${constants.AICODER_SYSTEM_COLOR}-fg}`,
-                kind: 'prompt',
+                kind,
                 plainText: `┌${headerLabel}${topBorderFill}┐`,
             },
         ];
 
-        wrappedDraft.slice(visibleStartLine, visibleEndLine).forEach((segment, visibleIndex) => {
+        wrappedText.slice(visibleStartLine, visibleEndLine).forEach((segment, visibleIndex) => {
             const absoluteLineIndex = visibleStartLine + visibleIndex;
-            const localSelectionStart = selectionRange
-                ? Math.max(0, Math.min(segment.text.length, selectionRange.start - segment.start))
-                : null;
-            const localSelectionEnd = selectionRange
-                ? Math.max(0, Math.min(segment.text.length, selectionRange.end - segment.start))
-                : null;
+            const localSelectionStart = selectionStart === null
+                ? null
+                : Math.max(0, Math.min(segment.text.length, selectionStart - segment.start));
+            const localSelectionEnd = selectionEnd === null
+                ? null
+                : Math.max(0, Math.min(segment.text.length, selectionEnd - segment.start));
             const hasSelection = typeof localSelectionStart === 'number'
                 && typeof localSelectionEnd === 'number'
                 && localSelectionEnd > localSelectionStart;
-            const content = AICoderViewBuilder.decorateComposerLine(
-                segment.text,
-                composerWidth,
-                !selectionRange && absoluteLineIndex === cursorLine ? cursorColumn : null,
-                hasSelection ? localSelectionStart : null,
-                hasSelection ? localSelectionEnd : null,
-            );
+            const content = kind === 'prompt'
+                ? AICoderViewBuilder.decorateComposerLine(
+                    segment.text,
+                    composerWidth,
+                    selectionStart === null && selectionEnd === null && absoluteLineIndex === cursor.line ? cursor.col : null,
+                    hasSelection ? localSelectionStart : null,
+                    hasSelection ? localSelectionEnd : null,
+                )
+                : segment.text.padEnd(composerWidth);
             rows.push({
                 line: `{${constants.AICODER_SYSTEM_COLOR}-fg}│{/${constants.AICODER_SYSTEM_COLOR}-fg} ${content} {${constants.AICODER_SYSTEM_COLOR}-fg}│{/${constants.AICODER_SYSTEM_COLOR}-fg}`,
-                kind: 'prompt',
+                kind,
                 plainText: `│ ${segment.text.padEnd(composerWidth)} │`,
                 textStart: segment.start,
                 textEnd: segment.end,
@@ -122,6 +130,36 @@ export class AICoderViewBuilder {
         });
 
         return rows;
+    }
+
+    private static renderComposerRows(
+        draft: string,
+        cursorCol: number,
+        contentWidth: number,
+        uiState: AICoderViewState,
+    ): AICoderViewRow[] {
+        const selectionRange = AICoderViewBuilder.promptSelectionRange(uiState);
+        return AICoderViewBuilder.renderPromptBoxRows(
+            draft,
+            constants.AICODER_COMPOSER_LABEL,
+            'prompt',
+            contentWidth,
+            cursorCol,
+            selectionRange?.start ?? null,
+            selectionRange?.end ?? null,
+        );
+    }
+
+    private static renderQueuedPromptRows(prompt: AICoderQueuedPrompt, position: number, contentWidth: number): AICoderViewRow[] {
+        return AICoderViewBuilder.renderPromptBoxRows(
+            prompt.content,
+            constants.queuedPromptHeaderText(position, prompt.attachments.length),
+            'queued-prompt',
+            contentWidth,
+            null,
+            null,
+            null,
+        );
     }
 
     private static renderRawMetadata(metadata: NonNullable<AICoderMessage['metadata']>, contentWidth: number): AICoderViewRow[] {
@@ -398,7 +436,8 @@ export class AICoderViewBuilder {
             plainText: row.plainText ?? AICoderViewBuilder.plainText(row.line),
         }));
 
-        const composerRows = AICoderViewBuilder.renderComposerRows(draft, cursorCol, contentWidth, uiState);
+        const queuedPromptRows = (uiState.queuedPrompts ?? []).flatMap((prompt, index) => AICoderViewBuilder.renderQueuedPromptRows(prompt, index + 1, contentWidth));
+        const composerRows = [...queuedPromptRows, ...AICoderViewBuilder.renderComposerRows(draft, cursorCol, contentWidth, uiState)];
         const transcriptViewportHeight = Math.max(0, viewportHeight - fixedRows.length - composerRows.length);
         const maxTranscriptScroll = Math.max(0, indexedTranscriptRows.length - transcriptViewportHeight);
         const transcriptScroll = Math.max(0, Math.min(scrollIdx, maxTranscriptScroll));

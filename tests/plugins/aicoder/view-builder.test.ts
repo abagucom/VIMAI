@@ -82,6 +82,55 @@ describe('AICoderViewBuilder', () => {
         expect(lines[lines.length - 1]).toContain('┃');
     });
 
+    it('renders queued prompt boxes above the active composer', () => {
+        const lines = AICoderViewBuilder.renderLines(
+            [],
+            [],
+            'active prompt',
+            '',
+            '',
+            48,
+            0,
+            'active prompt'.length,
+            {
+                provider: 'Ollama',
+                availableProviders: ['Ollama'],
+                model: 'qwen3.5:9b',
+                options: {
+                    temperature: 0.7,
+                    top_p: 0.9,
+                    top_k: 40,
+                    num_ctx: 2048,
+                    repeat_penalty: 1.1,
+                },
+                modelOpen: false,
+                optionsOpen: false,
+                selectedOptionIdx: 0,
+                providerOpen: false,
+                availableModels: ['qwen3.5:9b'],
+                metadataParsed: true,
+                queuedPrompts: [
+                    { id: '1', content: 'queued first prompt', attachments: [] },
+                    { id: '2', content: 'queued second prompt', attachments: [{ path: '/tmp/example.ts', type: 'file' }] },
+                ],
+                selectedHeaderSection: 'model',
+                selectedRow: 8,
+            },
+            14,
+        );
+
+        const queuedFirstRow = lines.findIndex(line => line.includes('Queued 1'));
+        const queuedSecondRow = lines.findIndex(line => line.includes('Queued 2'));
+        const activePromptRow = lines.findIndex(line => line.includes('┌ Prompt'));
+
+        expect(queuedFirstRow).toBeGreaterThan(-1);
+        expect(queuedSecondRow).toBeGreaterThan(queuedFirstRow);
+        expect(activePromptRow).toBeGreaterThan(queuedSecondRow);
+        expect(lines.some(line => line.includes('queued first prompt'))).toBe(true);
+        expect(lines.some(line => line.includes('1 attachment'))).toBe(true);
+        expect(lines.some(line => line.includes('active prompt'))).toBe(true);
+    });
+
     it('caps the composer height and keeps the cursor on the visible tail of long prompts', () => {
         const draft = 'line one line two line three line four line five line six line seven line eight line nine line ten line eleven line twelve line thirteen line fourteen line fifteen line sixteen line seventeen line eighteen line nineteen line twenty';
         const innerWidth = 30;

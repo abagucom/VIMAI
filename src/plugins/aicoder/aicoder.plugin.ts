@@ -9,7 +9,7 @@ import { ClipboardService } from './clipboard.service.js';
 import { AICoderViewBuilder } from './view-builder.js';
 import { NavigationService } from './navigation.service.js';
 import { KeyboardController } from './keyboard.controller.js';
-import { AICoderHeaderSection, AICoderMessage, AICoderOptions, AICoderViewLayout, AICoderViewRow, Attachment } from './aicoder.types.js';
+import { AICoderHeaderSection, AICoderMessage, AICoderOptions, AICoderQueuedPrompt, AICoderViewLayout, AICoderViewRow, Attachment } from './aicoder.types.js';
 import * as constants from './aicoder.constants.js';
 import { InputDispatcher } from '../../app/input-dispatch.js';
 import {
@@ -26,11 +26,11 @@ const DEFAULT_AICODER_PROVIDER = 'Ollama';
 const DEFAULT_AVAILABLE_PROVIDERS = [DEFAULT_AICODER_PROVIDER];
 const MODEL_REFRESH_STATUS = 'Refreshed available models';
 const MODEL_REFRESH_ERROR = 'Unable to refresh models';
-const AICODER_REQUEST_LIMIT_MESSAGE = 'Error: request limit reached';
 const AICODER_LOG_PROMPT_PREVIEW_LENGTH = 80;
 const AICODER_LOG_THINKING_PREFIX = 'thinking> ';
 const AICODER_LOG_ASSISTANT_PREFIX = 'assistant> ';
 const AICODER_PROVIDER_SWITCHED_PREFIX = 'Provider switched to: ';
+const AICODER_QUEUED_PROMPT_LOG_PREFIX = 'queued prompt';
 const AICODER_SELECTION_LOG_ACTION = 'selected';
 const AICODER_COPY_LOG_ACTION = 'copied';
 const AICODER_CUT_LOG_ACTION = 'cut';
@@ -110,6 +110,10 @@ interface AICoderRuntimeState {
     defaultShowMode: string;
 }
 
+interface QueuedPromptEntry extends AICoderQueuedPrompt {
+    onSettled?: () => void;
+}
+
 export class AICoderPlugin implements SidebarPlugin {
     id = constants.AICODER_SIDEBAR_PLUGIN_ID;
     label = 'aicoder';
@@ -130,6 +134,7 @@ export class AICoderPlugin implements SidebarPlugin {
     private attachments: Attachment[] = [];
     private openFiles: string[] = [];
     private draft: string = '';
+    private promptQueue: QueuedPromptEntry[] = [];
     private promptSelectionAnchorCol: number | null = null;
     private transcriptSelectionStartRow: number | null = null;
     private transcriptSelectionEndRow: number | null = null;
@@ -160,6 +165,7 @@ export class AICoderPlugin implements SidebarPlugin {
     private userSelectedModel: boolean = false;
     private activeRequests: number = 0;
     private nextRequestId: number = 1;
+    private nextQueuedPromptId: number = 1;
     private requestRender: () => void;
     private pendingLogWrites: Promise<void> = Promise.resolve();
     private logDirectoryReady: Promise<void> | null = null;
@@ -277,6 +283,20 @@ export class AICoderPlugin implements SidebarPlugin {
         const requestId = String(this.nextRequestId);
         this.nextRequestId += 1;
         return requestId;
+    }
+
+    private createQueuedPromptId(): string {
+        const promptId = String(this.nextQueuedPromptId);
+        this.nextQueuedPromptId += 1;
+        return promptId;
+    }
+
+    private viewQueuedPrompts(): AICoderQueuedPrompt[] {
+        return this.promptQueue.map(prompt => ({
+            id: prompt.id,
+            content: prompt.content,
+            attachments: [...prompt.attachments],
+        }));
     }
 
     private findPendingMessageIndex(requestId: string): number {
@@ -456,6 +476,7 @@ export class AICoderPlugin implements SidebarPlugin {
                 providerOpen: this.providerOpen,
                 availableModels: this.availableModels,
                 metadataParsed: this.metadataParsed,
+                queuedPrompts: this.viewQueuedPrompts(),
                 selectedHeaderSection: this.selectedHeaderSection,
                 selectedRow,
                 promptSelectionStart: promptSelection?.start,
@@ -871,13 +892,21 @@ export class AICoderPlugin implements SidebarPlugin {
     }
 
     private promptRowsRange(layout: AICoderViewLayout): { start: number; end: number } | null {
-        if (layout.composerRows.length <= 1) {
+        const promptRows = layout.rows.reduce<number[]>((indexes, row, index) => {
+            if (row.kind === 'prompt') {
+                indexes.push(index);
+            }
+
+            return indexes;
+        }, []);
+
+        if (promptRows.length <= 1) {
             return null;
         }
 
         return {
-            start: layout.rows.length - layout.composerRows.length + 1,
-            end: layout.rows.length - 1,
+            start: promptRows[1] ?? promptRows[0],
+            end: promptRows[promptRows.length - 1] ?? promptRows[0],
         };
     }
 
@@ -1177,6 +1206,98 @@ export class AICoderPlugin implements SidebarPlugin {
         this.setCursorRow(this.rowIndexFor('options-toggle'));
     }
 
+    private dispatchQueuedPrompts(): void {
+        while (this.activeRequests < this.runtimeState.noOfParallelRequests && this.promptQueue.length > 0) {
+            const nextPrompt = this.promptQueue.shift();
+            if (!nextPrompt) {
+                return;
+            }
+
+            void this.executeQueuedPrompt(nextPrompt);
+        }
+    }
+
+    private async executeQueuedPrompt(prompt: QueuedPromptEntry): Promise<void> {
+        const requestId = this.createRequestId();
+        const requestAttachments = [...prompt.attachments];
+        const userMsg: AICoderMessage = { role: 'user', content: prompt.content, requestId };
+        const assistantMsg: AICoderMessage = {
+            role: 'assistant',
+            content: '',
+            thinking: '',
+            pending: true,
+            requestId,
+            awaitingResponse: true,
+            pendingStatusFrame: 0,
+            requestStartedAt: Date.now(),
+        };
+
+        this.messages.push(userMsg, assistantMsg);
+        this.activeRequests += 1;
+        this.startProgressUpdates();
+        this.scrollTranscriptToBottom();
+        this.notifyRender();
+
+        this.log(
+            `sent prompt with ${requestAttachments.length} attachments using ${this.selectedModel()} `
+            + `(${this.runtimeState.useThinkingModel ? 'thinking on' : 'thinking off'}): ${this.summarizePrompt(prompt.content)}`,
+        );
+
+        try {
+            const stream = this.service.chat(this.cwd, this.buildRequestMessages(requestId), requestAttachments, {
+                endpoint: this.runtimeState.endpoint,
+                model: this.selectedModel(),
+                useThinkingModel: this.runtimeState.useThinkingModel,
+            });
+            let fullResponse = '';
+            let fullThinking = '';
+            let metadata: ChatResponseMetadata | undefined;
+            for await (const chunk of stream) {
+                this.updatePendingMessage(requestId, chunk);
+                if (chunk.content) {
+                    fullResponse += chunk.content;
+                }
+                if (chunk.thinking) {
+                    fullThinking += chunk.thinking;
+                }
+                metadata = this.mergeMetadata(metadata, chunk.metadata);
+            }
+
+            const completedThinkingText = fullThinking.trim();
+            const parsedResponse = this.parseSummaryResponse(fullResponse.trim());
+            if (parsedResponse.summary) {
+                updateHistorySummary(parsedResponse.summary);
+                this.log('received a summary update');
+            }
+
+            this.finalizePendingMessage(requestId, parsedResponse.body, completedThinkingText, metadata);
+            await this.flushPendingLogWrites();
+
+            if (parsedResponse.body) {
+                updateHistoryMemory(prompt.content, parsedResponse.body);
+                recomputeHistorySummary(
+                    this.options.num_ctx,
+                    this.runtimeState.summaryTriggerPercent,
+                    this.runtimeState.outputBufferPercent,
+                    this.runtimeState.summaryPercent,
+                );
+                this.log(`received response from ${this.selectedModel()} (${parsedResponse.body.length} chars)`);
+            }
+
+            this.notifyRender();
+        } catch (error) {
+            this.failPendingMessage(requestId, error);
+            await this.flushPendingLogWrites();
+            this.log(`request failed: ${String(error)}`);
+            this.notifyRender();
+        } finally {
+            this.activeRequests = Math.max(0, this.activeRequests - 1);
+            this.stopProgressUpdatesIfIdle();
+            prompt.onSettled?.();
+            this.dispatchQueuedPrompts();
+        }
+    }
+
     private selectModelByIndex(index: number): SidebarCommand[] {
         if (index < 0 || index >= this.availableModels.length) {
             return [];
@@ -1379,6 +1500,10 @@ export class AICoderPlugin implements SidebarPlugin {
         }
 
         this.hasAppliedConfig = true;
+
+        if (this.promptQueue.length > 0 && this.activeRequests < this.runtimeState.noOfParallelRequests) {
+            this.dispatchQueuedPrompts();
+        }
     }
 
     private selectedModel(): string {
@@ -1472,6 +1597,7 @@ export class AICoderPlugin implements SidebarPlugin {
                 providerOpen: this.providerOpen,
                 availableModels: this.availableModels,
                 metadataParsed: this.metadataParsed,
+                queuedPrompts: this.viewQueuedPrompts(),
                 selectedHeaderSection: this.selectedHeaderSection,
                 selectedRow: this.selectedRow(),
                 promptSelectionStart: promptSelection?.start,
@@ -1614,33 +1740,22 @@ export class AICoderPlugin implements SidebarPlugin {
     }
 
     async sendMessage() {
-        if (!this.draft.trim()) return;
-        if (this.activeRequests >= this.runtimeState.noOfParallelRequests) {
-            this.messages.push({ role: 'system', content: AICODER_REQUEST_LIMIT_MESSAGE });
-            this.log('request ignored because the parallel request limit was reached');
-            this.notifyRender();
+        if (!this.draft.trim()) {
             return;
         }
 
-        const originalDraft = this.draft;
-        const requestId = this.createRequestId();
-        const requestAttachments = [...this.attachments];
-        const userMsg: AICoderMessage = { role: 'user', content: originalDraft, requestId };
-        const assistantMsg: AICoderMessage = {
-            role: 'assistant',
-            content: '',
-            thinking: '',
-            pending: true,
-            requestId,
-            awaitingResponse: true,
-            pendingStatusFrame: 0,
-            requestStartedAt: Date.now(),
+        const queuedPrompt: QueuedPromptEntry = {
+            id: this.createQueuedPromptId(),
+            content: this.draft,
+            attachments: [...this.attachments],
         };
-        this.messages.push(userMsg, assistantMsg);
-        this.log(
-            `sent prompt with ${requestAttachments.length} attachments using ${this.selectedModel()} `
-            + `(${this.runtimeState.useThinkingModel ? 'thinking on' : 'thinking off'}): ${this.summarizePrompt(originalDraft)}`,
-        );
+        const queuePosition = this.promptQueue.length + 1;
+        const completion = new Promise<void>(resolve => {
+            queuedPrompt.onSettled = resolve;
+        });
+
+        this.promptQueue.push(queuedPrompt);
+        this.log(`${AICODER_QUEUED_PROMPT_LOG_PREFIX} ${queuePosition}: ${this.summarizePrompt(queuedPrompt.content)}`);
 
         this.draft = '';
         this.clearPromptSelection();
@@ -1648,66 +1763,19 @@ export class AICoderPlugin implements SidebarPlugin {
         this.clearMouseInteraction();
         this.nav.resetCursor(0);
         this.attachments = [];
-        this.activeRequests += 1;
-        this.startProgressUpdates();
         this.scrollTranscriptToBottom();
         this.notifyRender();
+        this.dispatchQueuedPrompts();
 
-        try {
-            const stream = this.service.chat(this.cwd, this.buildRequestMessages(requestId), requestAttachments, {
-                endpoint: this.runtimeState.endpoint,
-                model: this.selectedModel(),
-                useThinkingModel: this.runtimeState.useThinkingModel,
-            });
-            let fullResponse = '';
-            let fullThinking = '';
-            let metadata: ChatResponseMetadata | undefined;
-            for await (const chunk of stream) {
-                this.updatePendingMessage(requestId, chunk);
-                if (chunk.content) {
-                    fullResponse += chunk.content;
-                }
-                if (chunk.thinking) {
-                    fullThinking += chunk.thinking;
-                }
-                metadata = this.mergeMetadata(metadata, chunk.metadata);
-            }
-            const completedThinkingText = fullThinking.trim();
-            const parsedResponse = this.parseSummaryResponse(fullResponse.trim());
-            if (parsedResponse.summary) {
-                updateHistorySummary(parsedResponse.summary);
-                this.log('received a summary update');
-            }
-
-            this.finalizePendingMessage(requestId, parsedResponse.body, completedThinkingText, metadata);
-            await this.flushPendingLogWrites();
-
-            if (parsedResponse.body) {
-                updateHistoryMemory(originalDraft, parsedResponse.body);
-                recomputeHistorySummary(
-                    this.options.num_ctx,
-                    this.runtimeState.summaryTriggerPercent,
-                    this.runtimeState.outputBufferPercent,
-                    this.runtimeState.summaryPercent,
-                );
-                this.log(`received response from ${this.selectedModel()} (${parsedResponse.body.length} chars)`);
-            }
-            this.notifyRender();
-        } catch (e) {
-            this.failPendingMessage(requestId, e);
-            await this.flushPendingLogWrites();
-            this.log(`request failed: ${String(e)}`);
-            this.notifyRender();
-        } finally {
-            this.activeRequests = Math.max(0, this.activeRequests - 1);
-            this.stopProgressUpdatesIfIdle();
-        }
+        return completion;
     }
 
     onActivated(): SidebarCommand[] {
         if (this.availableModels.length <= 1) {
             void this.refreshAvailableModels();
         }
+
+        this.dispatchQueuedPrompts();
 
         return [];
     }
@@ -1874,10 +1942,23 @@ export class AICoderPlugin implements SidebarPlugin {
             this.draft = state.draft || '';
             this.messages = state.messages || [];
             this.attachments = state.attachments || [];
+            this.promptQueue = Array.isArray(state.promptQueue)
+                ? state.promptQueue.map((prompt: Partial<AICoderQueuedPrompt>) => ({
+                    id: typeof prompt.id === 'string' ? prompt.id : this.createQueuedPromptId(),
+                    content: typeof prompt.content === 'string' ? prompt.content : '',
+                    attachments: Array.isArray(prompt.attachments) ? prompt.attachments : [],
+                }))
+                : [];
             this.selectedModelIdx = state.selectedModelIdx || 0;
             this.options = state.options || this.options;
             this.userSelectedModel = typeof state.selectedModelIdx === 'number';
             this.nav.resetCursor(this.draft.length);
+
+            const maxPromptId = this.promptQueue.reduce((result, prompt) => {
+                const parsedId = Number.parseInt(prompt.id, 10);
+                return Number.isFinite(parsedId) ? Math.max(result, parsedId) : result;
+            }, 0);
+            this.nextQueuedPromptId = Math.max(this.nextQueuedPromptId, maxPromptId + 1);
         }
 
         this.scrollTranscriptToBottom();
@@ -1899,6 +1980,7 @@ export class AICoderPlugin implements SidebarPlugin {
             draft: this.draft,
             messages: this.messages,
             attachments: this.attachments,
+            promptQueue: this.viewQueuedPrompts(),
             selectedModelIdx: this.selectedModelIdx,
             options: this.options
         };

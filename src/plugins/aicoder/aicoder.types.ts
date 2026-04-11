@@ -5,9 +5,15 @@ export interface Attachment {
     type: 'file' | 'context';
 }
 
+export interface AICoderQueuedPrompt {
+    id: string;
+    content: string;
+    attachments: Attachment[];
+}
+
 export type AICoderHeaderSection = 'provider' | 'model';
 
-export type AICoderViewRowKind = 'header' | 'provider-item' | 'model-item' | 'options-toggle' | 'option-item' | 'metadata-toggle' | 'metadata-view-toggle' | 'prompt' | 'spacer' | 'content';
+export type AICoderViewRowKind = 'header' | 'provider-item' | 'model-item' | 'options-toggle' | 'option-item' | 'metadata-toggle' | 'metadata-view-toggle' | 'prompt' | 'queued-prompt' | 'spacer' | 'content';
 
 export interface AICoderViewRow {
     line: string;
@@ -40,6 +46,7 @@ export interface AICoderViewState {
     providerOpen: boolean;
     availableModels: string[];
     metadataParsed: boolean;
+    queuedPrompts?: AICoderQueuedPrompt[];
     selectedHeaderSection: AICoderHeaderSection;
     selectedRow: number;
     promptSelectionStart?: number;
@@ -73,4 +80,5 @@ export interface AICoderState {
     draft: string;
     messages: AICoderMessage[];
     attachments: Attachment[];
+    promptQueue?: AICoderQueuedPrompt[];
 }

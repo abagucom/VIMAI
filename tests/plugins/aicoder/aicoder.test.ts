@@ -279,14 +279,17 @@ describe('AICoderPlugin Full Maturity', () => {
         const state = {
             draft: 'saved',
             messages: [{ role: 'user', content: 'hi' }],
-            attachments: [{ path: 'f.ts', type: 'file' }]
+            attachments: [{ path: 'f.ts', type: 'file' }],
+            promptQueue: [{ id: '1', content: 'queued next', attachments: [] }],
         };
         plugin.restoreState('/cwd', state);
         expect((plugin as any).cwd).toBe('/cwd');
         expect((plugin as any).draft).toBe('saved');
+        expect((plugin as any).promptQueue).toHaveLength(1);
 
         const persisted = plugin.persistState();
         expect(persisted.draft).toBe('saved');
+        expect(persisted.promptQueue).toEqual([{ id: '1', content: 'queued next', attachments: [] }]);
     });
 
     it('handles streaming errors gracefully', async () => {
@@ -613,14 +616,60 @@ describe('AICoderPlugin Full Maturity', () => {
         expect((plugin as any).messages.filter((message: any) => message.role === 'assistant').map((message: any) => message.content)).toEqual(['Alpha done', 'Beta done']);
     });
 
+    it('queues prompts in separate boxes and starts the next one after the current response completes', async () => {
+        let releaseFirst: (() => void) | null = null;
+        const secondStarted = vi.fn();
+
+        mockService.chat.mockImplementation(async function* (_cwd: string, messages: Array<{ role: string; content: string }>) {
+            const prompt = messages.at(-1)?.content;
+            if (prompt === 'first') {
+                yield { content: 'Alpha' };
+                await new Promise<void>(resolve => {
+                    releaseFirst = resolve;
+                });
+                yield { content: ' done' };
+                return;
+            }
+
+            secondStarted();
+            yield { content: 'Beta done' };
+        });
+
+        await plugin.handleKey('', { name: '' }, aicoderConfig);
+
+        (plugin as any).draft = 'first';
+        const firstRequest = plugin.sendMessage();
+        await new Promise(resolve => setImmediate(resolve));
+
+        (plugin as any).draft = 'second';
+        const secondRequest = plugin.sendMessage();
+        await new Promise(resolve => setImmediate(resolve));
+
+        expect(secondStarted).not.toHaveBeenCalled();
+        expect((plugin as any).promptQueue).toHaveLength(1);
+        expect(plugin.renderLines(80, 12).some(line => line.includes('Queued 1'))).toBe(true);
+        expect(plugin.renderLines(80, 12).some(line => line.includes('second'))).toBe(true);
+
+        expect(releaseFirst).not.toBeNull();
+        releaseFirst!();
+        await firstRequest;
+        await secondRequest;
+
+        expect(secondStarted).toHaveBeenCalledTimes(1);
+        expect((plugin as any).promptQueue).toHaveLength(0);
+        expect((plugin as any).messages.filter((message: any) => message.role === 'assistant').map((message: any) => message.content)).toEqual(['Alpha done', 'Beta done']);
+    });
+
     it('toggles menus via handleClick', () => {
-        // Mock click on "Model" part of header (approx col 40)
-        plugin.handleClick({} as any, 40, 0);
+        const visibleHeader = plugin.renderLines(80)[0].replace(/\{[^}]+\}/g, '');
+        const modelCol = visibleHeader.indexOf('Model:') + 1;
+        const providerCol = visibleHeader.indexOf('Provider:') + 1;
+
+        plugin.handleClick({} as any, modelCol, 0);
         expect((plugin as any).modelOpen).toBe(true);
         expect((plugin as any).providerOpen).toBe(false);
 
-        // Mock click on "Provider" part (approx col 15)
-        plugin.handleClick({} as any, 15, 0);
+        plugin.handleClick({} as any, providerCol, 0);
         expect((plugin as any).providerOpen).toBe(true);
         expect((plugin as any).modelOpen).toBe(false);
     });
