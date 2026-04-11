@@ -1,11 +1,11 @@
 import * as path from 'path';
 import * as constants from './aicoder.constants.js';
-import { Attachment } from './aicoder.types.js';
+import { AICoderMessage, AICoderOptions, Attachment } from './aicoder.types.js';
 import { TextUtils } from './text_utils.js';
 
 export class AICoderViewBuilder {
     static renderLines(
-        messages: any[],
+        messages: AICoderMessage[],
         attachments: Attachment[],
         draft: string,
         streamingText: string,
@@ -15,7 +15,7 @@ export class AICoderViewBuilder {
         cursorCol: number,
         uiState: {
             model: string;
-            options: any;
+            options: AICoderOptions;
             modelOpen: boolean;
             optionsOpen: boolean;
             selectedOptionIdx: number;
@@ -26,20 +26,24 @@ export class AICoderViewBuilder {
     ): string[] {
         const lines: string[] = [];
         const width = Math.max(innerWidth, 10);
-        const appendStreamingLines = (label: string, color: string, text: string): string[] => {
+        const appendMessageLines = (label: string, color: string, text: string, pending: boolean = false): string[] => {
             if (!text) {
-                return [];
+                return pending ? [`{${color}-fg}${label}:{/${color}-fg} {blink}█{/blink}`] : [];
             }
 
             const prefix = `{${color}-fg}${label}:{/${color}-fg} `;
             const wrapped = TextUtils.wrapText(text, width - (label.length + 2));
             if (wrapped.length === 0) {
-                return [];
+                return pending ? [`${prefix}{blink}█{/blink}`] : [];
             }
 
             const block = [`${prefix}${wrapped[0]}`];
             for (let index = 1; index < wrapped.length; index += 1) {
                 block.push(' '.repeat(label.length + 2) + wrapped[index]);
+            }
+
+            if (pending) {
+                block[block.length - 1] += ' {blink}█{/blink}';
             }
 
             return block;
@@ -70,6 +74,11 @@ export class AICoderViewBuilder {
             const opts = uiState.options;
             constants.AICODER_OPTION_DEFINITIONS.forEach((option, index) => {
                 const marker = index === uiState.selectedOptionIdx ? '{yellow-fg}>{/yellow-fg}' : ' ';
+                if (option.key === 'reset') {
+                    lines.push(`${marker} {gray-fg}${option.label}{/gray-fg}`);
+                    return;
+                }
+
                 const rawValue = opts[option.key];
                 const value = typeof rawValue === 'number' && !Number.isInteger(rawValue)
                     ? rawValue.toFixed(1)
@@ -95,29 +104,20 @@ export class AICoderViewBuilder {
         const transcriptLines: string[] = [];
         messages.forEach(m => {
             if (m.role === 'assistant' && typeof m.thinking === 'string' && m.thinking.trim()) {
-                transcriptLines.push(...appendStreamingLines('THINKING', constants.AICODER_HIGHLIGHT_COLOR, m.thinking));
+                transcriptLines.push(...appendMessageLines('THINKING', constants.AICODER_HIGHLIGHT_COLOR, m.thinking, !!m.pending && !m.content.trim()));
             }
 
             const roleColor = m.role === 'user' ? constants.AICODER_USER_COLOR : (m.role === 'assistant' ? constants.AICODER_ASSISTANT_COLOR : constants.AICODER_SYSTEM_COLOR);
-            const prefix = `{${roleColor}-fg}${m.role.toUpperCase()}:{/${roleColor}-fg} `;
-            const wrapped = TextUtils.wrapText(m.content, width - (m.role.length + 2));
-
-            if (wrapped.length > 0) {
-                transcriptLines.push(`${prefix}${wrapped[0]}`);
-                for (let i = 1; i < wrapped.length; i++) {
-                    transcriptLines.push(' '.repeat(m.role.length + 2) + wrapped[i]);
-                }
+            const messageLines = appendMessageLines(m.role.toUpperCase(), roleColor, m.content, !!m.pending);
+            if (messageLines.length > 0) {
+                transcriptLines.push(...messageLines);
             }
         });
 
         // Streaming
-        transcriptLines.push(...appendStreamingLines('THINKING', constants.AICODER_HIGHLIGHT_COLOR, streamingThinkingText));
+        transcriptLines.push(...appendMessageLines('THINKING', constants.AICODER_HIGHLIGHT_COLOR, streamingThinkingText));
         if (streamingText) {
-            transcriptLines.push(...appendStreamingLines('ASSISTANT', constants.AICODER_ASSISTANT_COLOR, streamingText));
-        }
-
-        if ((streamingThinkingText || streamingText) && transcriptLines.length > 0) {
-            transcriptLines[transcriptLines.length - 1] += ' {blink}█{/blink}';
+            transcriptLines.push(...appendMessageLines('ASSISTANT', constants.AICODER_ASSISTANT_COLOR, streamingText, true));
         }
 
         // Apply scroll logic to transcript

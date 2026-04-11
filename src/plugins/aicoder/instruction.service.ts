@@ -22,16 +22,24 @@ export class InstructionService {
         const instructionFiles: InstructionFile[] = [];
         const seenPaths = new Set<string>();
 
-        for (const root of roots) {
-            // Repo instructions
-            const repoFile = await this.loadRepoInstructions(root);
+        const rootFiles = await Promise.all(roots.map(async root => {
+            const [repoFile, pathFiles] = await Promise.all([
+                this.loadRepoInstructions(root),
+                this.loadPathInstructions(root, contextPaths),
+            ]);
+
+            return {
+                repoFile,
+                pathFiles,
+            };
+        }));
+
+        for (const { repoFile, pathFiles } of rootFiles) {
             if (repoFile && !seenPaths.has(repoFile.relativePath)) {
                 instructionFiles.push(repoFile);
                 seenPaths.add(repoFile.relativePath);
             }
 
-            // Path-specific instructions
-            const pathFiles = await this.loadPathInstructions(root, contextPaths);
             for (const file of pathFiles) {
                 if (!seenPaths.has(file.relativePath)) {
                     instructionFiles.push(file);
@@ -54,14 +62,17 @@ export class InstructionService {
         if (contextPaths.length === 0) {
             roots.add(await this.resolveInstructionRoot(cwd));
         } else {
-            for (const p of contextPaths) {
+            const fallbackRoot = await this.resolveInstructionRoot(cwd);
+            const resolvedRoots = await Promise.all(contextPaths.map(async p => {
                 const absolutePath = path.isAbsolute(p) ? p : path.join(cwd, p);
                 try {
-                    roots.add(await this.resolveInstructionRoot(absolutePath));
+                    return await this.resolveInstructionRoot(absolutePath);
                 } catch {
-                    roots.add(await this.resolveInstructionRoot(cwd));
+                    return fallbackRoot;
                 }
-            }
+            }));
+
+            resolvedRoots.forEach(root => roots.add(root));
         }
         return Array.from(roots);
     }
@@ -83,11 +94,11 @@ export class InstructionService {
                     fs.stat(githubPath),
                     fs.stat(gitPath)
                 ]);
-                if ((ghStats.status === 'fulfilled' && ghStats.value.isDirectory()) || 
+                if ((ghStats.status === 'fulfilled' && ghStats.value.isDirectory()) ||
                     (gitStats.status === 'fulfilled' && gitStats.value.isDirectory())) {
                     return current;
                 }
-            } catch {}
+            } catch { }
             current = path.dirname(current);
         }
         return current;
@@ -114,48 +125,48 @@ export class InstructionService {
 
         // Using glob v10/v11 API
         const files = await glob('**/*.prompt.md', { cwd: promptsDir, absolute: true });
-        const matched: InstructionFile[] = [];
-
-        for (const file of files) {
+        const matched = await Promise.all(files.map(async file => {
             try {
                 const content = await fs.readFile(file, 'utf-8');
                 const parsed = this.parsePromptFile(content);
 
-                if (!parsed.body) continue;
-
-                // Check excludeAgents
-                if (parsed.frontmatter.excludeAgents?.includes(this.AGENT_NAME)) {
-                    continue;
+                if (!parsed.body) {
+                    return null;
                 }
 
-                // Check applyTo
+                if (parsed.frontmatter.excludeAgents?.includes(this.AGENT_NAME)) {
+                    return null;
+                }
+
                 const patterns = parsed.frontmatter.applyTo || [];
                 if (patterns.length > 0) {
                     const isMatch = contextPaths.some(cp => {
-                        // Normalize path for matching (relative to root)
                         const relPath = path.relative(root, path.isAbsolute(cp) ? cp : path.join(root, cp));
                         return patterns.some(pattern => minimatch(relPath, pattern));
                     });
-                    if (!isMatch) continue;
+                    if (!isMatch) {
+                        return null;
+                    }
                 }
 
-                matched.push({
+                return {
                     relativePath: path.relative(root, file),
-                    content: parsed.body
-                });
+                    content: parsed.body,
+                } satisfies InstructionFile;
             } catch (e) {
                 console.error(`Error parsing instruction file ${file}:`, e);
+                return null;
             }
-        }
+        }));
 
-        return matched;
+        return matched.filter((file): file is InstructionFile => file !== null);
     }
 
     private parsePromptFile(content: string): { frontmatter: Frontmatter, body: string } {
         // Try to find frontmatter between --- and ---
         const fmRegex = /^---\r?\n([\s\S]*?)\n---\r?\n([\s\S]*)$/;
         const match = content.match(fmRegex);
-        
+
         if (!match) {
             return { frontmatter: {}, body: content.trim() };
         }

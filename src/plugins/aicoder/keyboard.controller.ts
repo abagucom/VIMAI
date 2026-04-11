@@ -1,29 +1,29 @@
 import { SidebarCommand, SidebarCommandType } from '../../core/plugins.js';
-import { Config } from '../../core/config.js';
+import { InputDispatcher } from '../../app/input-dispatch.js';
 
 export class KeyboardController {
     static handle(
-        ch: string, 
-        key: any, 
+        ch: string,
+        key: any,
         state: { draft: string; cursorCol: number },
-        actions: { 
-            sendMessage: () => Promise<void>; 
+        shortcuts: {
+            send: string[];
+            clear: string[];
+        },
+        actions: {
+            sendMessage: () => Promise<void>;
             clearMessages: () => void;
-            addAttachment: () => void;
         }
     ): { draft: string; cursorCol: number; commands: SidebarCommand[] } {
         let { draft, cursorCol } = state;
         const commands: SidebarCommand[] = [];
 
         const keyName = key?.name || '';
-        const keyFull = key?.full || '';
 
-        if (keyName === 'enter') {
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.send)) {
             actions.sendMessage();
-        } else if (keyFull === 'C-l') {
+        } else if (InputDispatcher.matchesShortcutBindings(key, shortcuts.clear)) {
             actions.clearMessages();
-        } else if (keyFull === 'C-a') {
-            actions.addAttachment();
         } else if (keyName === 'escape') {
             draft = '';
             cursorCol = 0;

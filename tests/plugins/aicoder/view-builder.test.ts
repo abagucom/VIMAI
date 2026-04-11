@@ -98,4 +98,35 @@ describe('AICoderViewBuilder', () => {
         expect(lines.some(line => line.includes('Reasoning stays visible'))).toBe(true);
         expect(lines.some(line => line.includes('Final answer'))).toBe(true);
     });
+
+    it('renders the reset row when the options panel is open', () => {
+        const lines = AICoderViewBuilder.renderLines(
+            [],
+            [],
+            '',
+            '',
+            '',
+            60,
+            0,
+            0,
+            {
+                model: 'qwen3.5:9b',
+                options: {
+                    temperature: 0.7,
+                    top_p: 0.9,
+                    top_k: 40,
+                    num_ctx: 2048,
+                    repeat_penalty: 1.1,
+                },
+                modelOpen: false,
+                optionsOpen: true,
+                selectedOptionIdx: 5,
+                providerOpen: false,
+                availableModels: ['qwen3.5:9b'],
+                markdownParsed: false,
+            },
+        );
+
+        expect(lines.some(line => line.includes('reset values'))).toBe(true);
+    });
 });

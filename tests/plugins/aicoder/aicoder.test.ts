@@ -3,6 +3,7 @@ import path from 'path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { AICoderPlugin } from '../../../src/plugins/aicoder/aicoder.plugin';
 import { AICoderService } from '../../../src/plugins/aicoder/aicoder.service';
+import { AICODER_OPTION_DEFINITIONS } from '../../../src/plugins/aicoder/aicoder.constants';
 import {
     clearHistoryStoreForTest,
     getHistorySnapshot,
@@ -26,6 +27,31 @@ describe('AICoderPlugin Full Maturity', () => {
     let mockService: any;
     let renderSpy: ReturnType<typeof vi.fn>;
     const logPath = path.join(process.cwd(), 'temp', 'aicoder.log');
+    const buildConfig = (overrides: Partial<any> = {}) => ({
+        aicoder: {
+            endpoint: 'http://127.0.0.1:11434/api/generate',
+            model: 'qwen3.5:9b',
+            use_thinking_model: true,
+            token_count: '32768',
+            no_of_parallel_requests: 1,
+            send_shortcut: ['enter'],
+            clear_shortcut: ['ctrl+l'],
+            menu_shortcut: ['space', 'enter'],
+            attach_shortcut: ['@'],
+            refresh_shortcut: ['ctrl+r'],
+            summary_trigger_percent: 0.8,
+            output_buffer_percent: 0.5,
+            summary_percent: 0.2,
+            default_show_mode: 'parsed',
+            ...overrides,
+        },
+        shortcuts: {
+            nav_up: ['k', 'up'],
+            nav_down: ['j', 'down'],
+            nav_left: ['h', 'left'],
+            nav_right: ['l', 'right'],
+        },
+    });
 
     beforeEach(async () => {
         vi.clearAllMocks();
@@ -45,27 +71,7 @@ describe('AICoderPlugin Full Maturity', () => {
         await fs.remove(logPath);
     });
 
-    const aicoderConfig = {
-        aicoder: {
-            endpoint: 'http://127.0.0.1:11434/api/generate',
-            model: 'qwen3.5:9b',
-            use_thinking_model: true,
-            token_count: '32768',
-            no_of_parallel_requests: 1,
-            attach_shortcut: ['@'],
-            refresh_shortcut: ['ctrl+r'],
-            summary_trigger_percent: 0.8,
-            output_buffer_percent: 0.5,
-            summary_percent: 0.2,
-            default_show_mode: 'parsed',
-        },
-        shortcuts: {
-            nav_up: ['k', 'up'],
-            nav_down: ['j', 'down'],
-            nav_left: ['h', 'left'],
-            nav_right: ['l', 'right'],
-        },
-    } as any;
+    const aicoderConfig = buildConfig() as any;
 
     it('works', () => {
         expect(plugin.id).toBe('aicoder');
@@ -99,21 +105,7 @@ describe('AICoderPlugin Full Maturity', () => {
     it('writes readable request and attachment logs', async () => {
         plugin.restoreState('/home/aman/Desktop/VIMAI', {});
         plugin.onOpenFilesChanged?.(['/tmp/example.ts']);
-        await plugin.handleKey('@', { name: '@', full: '@', sequence: '@', ctrl: false, meta: false, shift: false }, {
-            aicoder: {
-                endpoint: 'http://127.0.0.1:11434/api/generate',
-                model: 'qwen3.5:9b',
-                use_thinking_model: true,
-                token_count: '32768',
-                no_of_parallel_requests: 1,
-                attach_shortcut: ['@'],
-                refresh_shortcut: ['ctrl+r'],
-                summary_trigger_percent: 0.8,
-                output_buffer_percent: 0.5,
-                summary_percent: 0.2,
-                default_show_mode: 'parsed',
-            },
-        } as any);
+        await plugin.handleKey('@', { name: '@', full: '@', sequence: '@', ctrl: false, meta: false, shift: false }, buildConfig() as any);
 
         (plugin as any).draft = 'Explain the change';
         await plugin.sendMessage();
@@ -121,7 +113,8 @@ describe('AICoderPlugin Full Maturity', () => {
         const content = await fs.readFile(logPath, 'utf-8');
         expect(content).toContain('attached /tmp/example.ts');
         expect(content).toContain('sent prompt with 1 attachments using qwen3.5:9b (thinking on): Explain the change');
-        expect(content).toContain('assistant> Hello World');
+        expect(content).toContain('assistant> Hello');
+        expect(content).toContain('assistant>  World');
         expect(content).toContain('received response from');
     });
 
@@ -173,21 +166,7 @@ describe('AICoderPlugin Full Maturity', () => {
 
     it('adds a real workspace attachment instead of a mock path', async () => {
         plugin.restoreState('/home/aman/Desktop/VIMAI', {});
-        await plugin.handleKey('@', { name: '@', full: '@', sequence: '@', ctrl: false, meta: false, shift: false }, {
-            aicoder: {
-                endpoint: 'http://127.0.0.1:11434/api/generate',
-                model: 'qwen3.5:9b',
-                use_thinking_model: true,
-                token_count: '32768',
-                no_of_parallel_requests: 1,
-                attach_shortcut: ['@'],
-                refresh_shortcut: ['ctrl+r'],
-                summary_trigger_percent: 0.8,
-                output_buffer_percent: 0.5,
-                summary_percent: 0.2,
-                default_show_mode: 'raw',
-            },
-        } as any);
+        await plugin.handleKey('@', { name: '@', full: '@', sequence: '@', ctrl: false, meta: false, shift: false }, buildConfig({ default_show_mode: 'raw' }) as any);
 
         expect((plugin as any).attachments).toHaveLength(1);
         expect((plugin as any).attachments[0].path).toContain('vimai.toml');
@@ -199,21 +178,7 @@ describe('AICoderPlugin Full Maturity', () => {
     it('prefers the most recent open file as an attachment', async () => {
         plugin.restoreState('/home/aman/Desktop/VIMAI', {});
         plugin.onOpenFilesChanged?.(['/tmp/a.ts', '/tmp/b.ts']);
-        await plugin.handleKey('@', { name: '@', full: '@', sequence: '@', ctrl: false, meta: false, shift: false }, {
-            aicoder: {
-                endpoint: 'http://127.0.0.1:11434/api/generate',
-                model: 'qwen3.5:9b',
-                use_thinking_model: true,
-                token_count: '32768',
-                no_of_parallel_requests: 1,
-                attach_shortcut: ['@'],
-                refresh_shortcut: ['ctrl+r'],
-                summary_trigger_percent: 0.8,
-                output_buffer_percent: 0.5,
-                summary_percent: 0.2,
-                default_show_mode: 'parsed',
-            },
-        } as any);
+        await plugin.handleKey('@', { name: '@', full: '@', sequence: '@', ctrl: false, meta: false, shift: false }, buildConfig() as any);
 
         expect((plugin as any).attachments[0]).toEqual({ path: '/tmp/b.ts', type: 'file' });
     });
@@ -221,21 +186,7 @@ describe('AICoderPlugin Full Maturity', () => {
     it('refreshes models from the configured endpoint when the refresh shortcut is used', async () => {
         (plugin as any).modelOpen = true;
 
-        const commands = await plugin.handleKey('', { name: 'r', full: 'C-r', sequence: '\u0012', ctrl: true, meta: false, shift: false }, {
-            aicoder: {
-                endpoint: 'http://127.0.0.1:11434/api/generate',
-                model: 'qwen3.5:9b',
-                use_thinking_model: true,
-                token_count: '32768',
-                no_of_parallel_requests: 1,
-                attach_shortcut: ['@'],
-                refresh_shortcut: ['ctrl+r'],
-                summary_trigger_percent: 0.8,
-                output_buffer_percent: 0.5,
-                summary_percent: 0.2,
-                default_show_mode: 'parsed',
-            },
-        } as any);
+        const commands = await plugin.handleKey('', { name: 'r', full: 'C-r', sequence: '\u0012', ctrl: true, meta: false, shift: false }, buildConfig() as any);
 
         expect(mockService.listModels).toHaveBeenCalledWith('http://127.0.0.1:11434/api/generate');
         expect(commands).toEqual([{ type: 'SetStatus', payload: 'Refreshed available models' }]);
@@ -257,21 +208,7 @@ describe('AICoderPlugin Full Maturity', () => {
             yield { content: 'Final answer' };
         });
 
-        await plugin.handleKey('', { name: '' }, {
-            aicoder: {
-                endpoint: 'http://127.0.0.1:11434/api/generate',
-                model: 'qwen3.5:9b',
-                use_thinking_model: false,
-                token_count: '32768',
-                no_of_parallel_requests: 1,
-                attach_shortcut: ['@'],
-                refresh_shortcut: ['ctrl+r'],
-                summary_trigger_percent: 0.8,
-                output_buffer_percent: 0.5,
-                summary_percent: 0.2,
-                default_show_mode: 'parsed',
-            },
-        } as any);
+        await plugin.handleKey('', { name: '' }, buildConfig({ use_thinking_model: false }) as any);
 
         (plugin as any).draft = 'Explain this';
         const pending = plugin.sendMessage();
@@ -281,6 +218,7 @@ describe('AICoderPlugin Full Maturity', () => {
         expect(plugin.renderLines(80).some(line => line.includes('THINKING:'))).toBe(true);
         expect(plugin.renderLines(80).some(line => line.includes('Reasoning in public'))).toBe(true);
 
+        await (plugin as any).flushPendingLogWrites();
         const streamingLogContent = await fs.readFile(logPath, 'utf-8');
         expect(streamingLogContent).toContain('thinking> Reasoning in public');
 
@@ -294,8 +232,6 @@ describe('AICoderPlugin Full Maturity', () => {
             thinking: 'Reasoning in public',
         });
         expect(plugin.renderLines(80).some(line => line.includes('Reasoning in public'))).toBe(true);
-        expect((plugin as any).streamingThinkingText).toBe('');
-        expect((plugin as any).streamingText).toBe('');
     });
 
     it('opens and navigates options with keyboard controls', async () => {
@@ -310,8 +246,69 @@ describe('AICoderPlugin Full Maturity', () => {
         await plugin.handleKey('', { name: 'right', sequence: '\u001b[C' }, aicoderConfig);
         expect((plugin as any).options.top_p).not.toBe(previousTopP);
 
-        await plugin.handleKey('', { name: 'escape', sequence: '\u001b' }, aicoderConfig);
+        await plugin.handleKey('', { name: 'enter', sequence: '\r' }, aicoderConfig);
         expect((plugin as any).optionsOpen).toBe(false);
+    });
+
+    it('resets options from the menu without losing the configured defaults', async () => {
+        await plugin.handleKey('', { name: '' }, aicoderConfig);
+
+        (plugin as any).options.temperature = 1.3;
+        (plugin as any).options.top_k = 90;
+        (plugin as any).options.num_ctx = 4096;
+        (plugin as any).optionsOpen = true;
+        (plugin as any).selectedOptionIdx = AICODER_OPTION_DEFINITIONS.length - 1;
+
+        await plugin.handleKey('', { name: 'right', sequence: '\u001b[C' }, aicoderConfig);
+
+        expect((plugin as any).options).toMatchObject({
+            temperature: 0.7,
+            top_k: 40,
+            num_ctx: 32768,
+        });
+    });
+
+    it('keeps concurrent requests isolated when parallel requests are enabled', async () => {
+        let releaseFirst: (() => void) | null = null;
+        let releaseSecond: (() => void) | null = null;
+        mockService.chat.mockImplementation(async function* (_cwd: string, messages: Array<{ role: string; content: string }>) {
+            const prompt = messages.at(-1)?.content;
+            if (prompt === 'first') {
+                yield { content: 'Alpha' };
+                await new Promise<void>(resolve => {
+                    releaseFirst = resolve;
+                });
+                yield { content: ' done' };
+                return;
+            }
+
+            yield { content: 'Beta' };
+            await new Promise<void>(resolve => {
+                releaseSecond = resolve;
+            });
+            yield { content: ' done' };
+        });
+
+        await plugin.handleKey('', { name: '' }, buildConfig({ no_of_parallel_requests: 2 }) as any);
+
+        (plugin as any).draft = 'first';
+        const firstRequest = plugin.sendMessage();
+        await new Promise(resolve => setImmediate(resolve));
+
+        (plugin as any).draft = 'second';
+        const secondRequest = plugin.sendMessage();
+        await new Promise(resolve => setImmediate(resolve));
+
+        expect((plugin as any).messages.filter((message: any) => message.pending)).toHaveLength(2);
+        expect(plugin.renderLines(80).some(line => line.includes('Alpha'))).toBe(true);
+        expect(plugin.renderLines(80).some(line => line.includes('Beta'))).toBe(true);
+
+        releaseSecond?.();
+        await secondRequest;
+        releaseFirst?.();
+        await firstRequest;
+
+        expect((plugin as any).messages.filter((message: any) => message.role === 'assistant').map((message: any) => message.content)).toEqual(['Alpha done', 'Beta done']);
     });
 
     it('toggles menus via handleClick', () => {

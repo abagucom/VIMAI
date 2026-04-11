@@ -33,6 +33,10 @@ describe('ConfigManager', () => {
 base_shortcut = "alt+shift"
 split_vertical = "j"
 split_horizontal = ["j", "down"]
+
+[aicoder]
+send_shortcut = "enter"
+menu_shortcut = ["space", "\${base_shortcut}+o"]
 `;
         const configPath = path.join(testDir, 'vimai.toml');
         await fs.writeFile(configPath, tomlContent);
@@ -40,6 +44,8 @@ split_horizontal = ["j", "down"]
         const config = await ConfigManager.load(configPath);
         expect(config.shortcuts.split_vertical).toEqual(['j']);
         expect(config.shortcuts.split_horizontal).toEqual(['j', 'down']);
+        expect(config.aicoder.send_shortcut).toEqual(['enter']);
+        expect(config.aicoder.menu_shortcut).toEqual(['space', 'alt+shift+o']);
     });
 
     it('shortcut placeholders are expanded', async () => {

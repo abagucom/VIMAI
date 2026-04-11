@@ -7,7 +7,7 @@ import { AICoderService } from './aicoder.service.js';
 import { AICoderViewBuilder } from './view-builder.js';
 import { NavigationService } from './navigation.service.js';
 import { KeyboardController } from './keyboard.controller.js';
-import { Attachment } from './aicoder.types.js';
+import { AICoderMessage, AICoderOptions, Attachment } from './aicoder.types.js';
 import * as constants from './aicoder.constants.js';
 import { InputDispatcher } from '../../app/input-dispatch.js';
 import {
@@ -27,7 +27,10 @@ const AICODER_REQUEST_LIMIT_MESSAGE = 'Error: request limit reached';
 const AICODER_LOG_PROMPT_PREVIEW_LENGTH = 80;
 const AICODER_LOG_THINKING_PREFIX = 'thinking> ';
 const AICODER_LOG_ASSISTANT_PREFIX = 'assistant> ';
-const AICODER_OPTIONS_TOGGLE_BINDINGS = ['space', 'enter'];
+const DEFAULT_AICODER_TEMPERATURE = 0.7;
+const DEFAULT_AICODER_TOP_P = 0.9;
+const DEFAULT_AICODER_TOP_K = 40;
+const DEFAULT_AICODER_REPEAT_PENALTY = 1.1;
 const AICODER_TOP_K_MIN = 10;
 const AICODER_TOP_K_MAX = 100;
 const AICODER_TOP_K_STEP = 10;
@@ -40,11 +43,24 @@ const AICODER_MAX_REPEAT_PENALTY = 2.0;
 
 type StreamingLogKind = 'thinking' | 'assistant';
 
+function createDefaultOptions(numCtx: number): AICoderOptions {
+    return {
+        temperature: DEFAULT_AICODER_TEMPERATURE,
+        top_p: DEFAULT_AICODER_TOP_P,
+        top_k: DEFAULT_AICODER_TOP_K,
+        num_ctx: numCtx,
+        repeat_penalty: DEFAULT_AICODER_REPEAT_PENALTY,
+    };
+}
+
 interface AICoderRuntimeState {
     endpoint: string;
     model: string;
     useThinkingModel: boolean;
     noOfParallelRequests: number;
+    sendShortcut: string[];
+    clearShortcut: string[];
+    menuShortcut: string[];
     attachShortcut: string[];
     refreshShortcut: string[];
     summaryTriggerPercent: number;
@@ -60,30 +76,26 @@ export class AICoderPlugin implements SidebarPlugin {
     private nav: NavigationService;
     private availableModels: string[] = [];
     private selectedModelIdx: number = 0;
-    private options: Record<string, any> = {
-        temperature: 0.7,
-        top_p: 0.9,
-        top_k: 40,
-        num_ctx: DEFAULT_AICODER_TOKEN_COUNT,
-        repeat_penalty: 1.1
-    };
+    private defaultOptions: AICoderOptions = createDefaultOptions(DEFAULT_AICODER_TOKEN_COUNT);
+    private options: AICoderOptions = createDefaultOptions(DEFAULT_AICODER_TOKEN_COUNT);
     private providerOpen: boolean = false;
     private modelOpen: boolean = false;
     private optionsOpen: boolean = false;
     private selectedOptionIdx: number = 0;
     private markdownParsed: boolean = true;
     private cwd: string = '';
-    private messages: any[] = [];
-    private attachments: any[] = [];
+    private messages: AICoderMessage[] = [];
+    private attachments: Attachment[] = [];
     private openFiles: string[] = [];
     private draft: string = '';
-    private streamingText: string = '';
-    private streamingThinkingText: string = '';
     private runtimeState: AICoderRuntimeState = {
         endpoint: DEFAULT_AICODER_ENDPOINT,
         model: DEFAULT_AICODER_MODEL,
         useThinkingModel: true,
         noOfParallelRequests: 1,
+        sendShortcut: ['enter'],
+        clearShortcut: ['ctrl+l'],
+        menuShortcut: ['space', 'enter'],
         attachShortcut: ['@'],
         refreshShortcut: ['ctrl+r'],
         summaryTriggerPercent: 0.8,
@@ -94,8 +106,10 @@ export class AICoderPlugin implements SidebarPlugin {
     private hasAppliedConfig: boolean = false;
     private userSelectedModel: boolean = false;
     private activeRequests: number = 0;
+    private nextRequestId: number = 1;
     private requestRender: () => void;
-    private activeStreamingLogKind: StreamingLogKind | null = null;
+    private pendingLogWrites: Promise<void> = Promise.resolve();
+    private logDirectoryReady: Promise<void> | null = null;
 
     constructor(requestRender: () => void = () => undefined) {
         this.requestRender = requestRender;
@@ -125,43 +139,120 @@ export class AICoderPlugin implements SidebarPlugin {
         this.requestRender();
     }
 
-    private ensureStreamingLog(kind: StreamingLogKind): void {
-        if (this.activeStreamingLogKind === kind) {
-            return;
+    private ensureLogDirectory(): Promise<void> {
+        if (!this.logDirectoryReady) {
+            this.logDirectoryReady = fs.ensureDir(path.dirname(pluginLogPath(this.id)));
         }
 
-        this.finalizeStreamingLog();
-        const logPath = pluginLogPath(this.id);
-        fs.ensureDirSync(path.dirname(logPath));
-        fs.appendFileSync(
-            logPath,
-            `${new Date().toISOString()} ${kind === 'thinking' ? AICODER_LOG_THINKING_PREFIX : AICODER_LOG_ASSISTANT_PREFIX}`,
-        );
-        this.activeStreamingLogKind = kind;
+        return this.logDirectoryReady;
     }
 
-    private appendStreamingLog(kind: StreamingLogKind, text: string): void {
+    private queueLogWrite(line: string): void {
+        const logPath = pluginLogPath(this.id);
+        this.pendingLogWrites = this.pendingLogWrites.then(async () => {
+            await this.ensureLogDirectory();
+            await fs.appendFile(logPath, line);
+        });
+    }
+
+    private appendStreamingLog(requestId: string, kind: StreamingLogKind, text: string): void {
         if (!text) {
             return;
         }
 
-        this.ensureStreamingLog(kind);
-        fs.appendFileSync(pluginLogPath(this.id), text);
+        const prefix = kind === 'thinking' ? AICODER_LOG_THINKING_PREFIX : AICODER_LOG_ASSISTANT_PREFIX;
+        this.queueLogWrite(`${new Date().toISOString()} [${requestId}] ${prefix}${text}\n`);
     }
 
-    private finalizeStreamingLog(): void {
-        if (this.activeStreamingLogKind === null) {
+    private flushPendingLogWrites(): Promise<void> {
+        return this.pendingLogWrites;
+    }
+
+    private createRequestId(): string {
+        const requestId = String(this.nextRequestId);
+        this.nextRequestId += 1;
+        return requestId;
+    }
+
+    private findPendingMessageIndex(requestId: string): number {
+        return this.messages.findIndex(message => message.pending && message.requestId === requestId);
+    }
+
+    private isRequestPending(requestId: string | undefined): boolean {
+        return typeof requestId === 'string' && this.messages.some(message => message.pending && message.requestId === requestId);
+    }
+
+    private buildRequestMessages(requestId: string): Array<{ role: AICoderMessage['role']; content: string }> {
+        return this.messages
+            .filter(message => !message.pending)
+            .filter(message => !message.requestId || message.requestId === requestId || !this.isRequestPending(message.requestId))
+            .map(message => ({ role: message.role, content: message.content }));
+    }
+
+    private updatePendingMessage(requestId: string, chunk: { content?: string; thinking?: string }): void {
+        const messageIndex = this.findPendingMessageIndex(requestId);
+        if (messageIndex === -1) {
             return;
         }
 
-        fs.appendFileSync(pluginLogPath(this.id), '\n');
-        this.activeStreamingLogKind = null;
+        const currentMessage = this.messages[messageIndex];
+        this.messages[messageIndex] = {
+            ...currentMessage,
+            content: `${currentMessage.content}${chunk.content ?? ''}`,
+            thinking: `${currentMessage.thinking ?? ''}${chunk.thinking ?? ''}`,
+        };
+
+        if (chunk.thinking) {
+            this.appendStreamingLog(requestId, 'thinking', chunk.thinking);
+        }
+
+        if (chunk.content) {
+            this.appendStreamingLog(requestId, 'assistant', chunk.content);
+        }
+
+        this.notifyRender();
     }
 
-    private clearStreamingState(): void {
-        this.streamingText = '';
-        this.streamingThinkingText = '';
-        this.finalizeStreamingLog();
+    private finalizePendingMessage(requestId: string, body: string, thinking: string): void {
+        const messageIndex = this.findPendingMessageIndex(requestId);
+        if (messageIndex === -1) {
+            return;
+        }
+
+        if (!body && !thinking) {
+            this.messages.splice(messageIndex, 1);
+            return;
+        }
+
+        this.messages[messageIndex] = {
+            role: 'assistant',
+            content: body,
+            ...(thinking ? { thinking } : {}),
+        };
+    }
+
+    private failPendingMessage(requestId: string, error: unknown): void {
+        const messageIndex = this.findPendingMessageIndex(requestId);
+        const content = `Error: ${String(error)}`;
+
+        if (messageIndex === -1) {
+            this.messages.push({ role: 'system', content });
+            return;
+        }
+
+        this.messages[messageIndex] = { role: 'system', content };
+    }
+
+    private resetOptions(): void {
+        this.options = { ...this.defaultOptions };
+    }
+
+    private activeRequestIds(): Set<string> {
+        return new Set(
+            this.messages
+                .filter(message => message.pending && typeof message.requestId === 'string')
+                .map(message => message.requestId as string),
+        );
     }
 
     private openOptionsMenu(): void {
@@ -172,7 +263,7 @@ export class AICoderPlugin implements SidebarPlugin {
     }
 
     private isOptionsToggleKey(key: any): boolean {
-        return InputDispatcher.matchesShortcutBindings(key, AICODER_OPTIONS_TOGGLE_BINDINGS);
+        return this.matchesShortcut(key, this.runtimeState.menuShortcut);
     }
 
     private shouldOpenOptionsMenu(key: any): boolean {
@@ -235,6 +326,9 @@ export class AICoderPlugin implements SidebarPlugin {
                     : (currentValue <= LOWEST_AICODER_TOKEN_COUNT ? AICODER_MAX_CONTEXT_SIZE : Math.max(LOWEST_AICODER_TOKEN_COUNT, Math.floor(currentValue / 2)));
                 return;
             }
+            case 'reset':
+                this.resetOptions();
+                return;
         }
     }
 
@@ -254,12 +348,17 @@ export class AICoderPlugin implements SidebarPlugin {
             return [];
         }
 
+        if (this.isOptionsToggleKey(key)) {
+            this.optionsOpen = false;
+            return [];
+        }
+
         if (InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_left)) {
             this.adjustSelectedOption(-1);
             return [];
         }
 
-        if (InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_right) || this.isOptionsToggleKey(key)) {
+        if (InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_right)) {
             this.adjustSelectedOption(1);
             return [];
         }
@@ -341,20 +440,6 @@ export class AICoderPlugin implements SidebarPlugin {
         return null;
     }
 
-    private appendStreamingChunk(chunk: { content?: string; thinking?: string }): void {
-        if (chunk.thinking) {
-            this.streamingThinkingText += chunk.thinking;
-            this.appendStreamingLog('thinking', chunk.thinking);
-        }
-
-        if (chunk.content) {
-            this.streamingText += chunk.content;
-            this.appendStreamingLog('assistant', chunk.content);
-        }
-
-        this.notifyRender();
-    }
-
     private static parseTokenCount(tokenCount: string): number {
         if (tokenCount === 'lowest') {
             return LOWEST_AICODER_TOKEN_COUNT;
@@ -394,12 +479,16 @@ export class AICoderPlugin implements SidebarPlugin {
 
         const previousConfiguredModel = this.runtimeState.model;
         const nextTokenCount = AICoderPlugin.parseTokenCount(aicoderConfig.token_count);
+        const previousDefaultOptions = this.defaultOptions;
 
         this.runtimeState = {
             endpoint: aicoderConfig.endpoint,
             model: aicoderConfig.model,
             useThinkingModel: aicoderConfig.use_thinking_model,
             noOfParallelRequests: Math.max(1, aicoderConfig.no_of_parallel_requests),
+            sendShortcut: [...aicoderConfig.send_shortcut],
+            clearShortcut: [...aicoderConfig.clear_shortcut],
+            menuShortcut: [...aicoderConfig.menu_shortcut],
             attachShortcut: [...aicoderConfig.attach_shortcut],
             refreshShortcut: [...aicoderConfig.refresh_shortcut],
             summaryTriggerPercent: aicoderConfig.summary_trigger_percent,
@@ -409,13 +498,16 @@ export class AICoderPlugin implements SidebarPlugin {
         };
 
         this.service.setEndpoint(this.runtimeState.endpoint);
-        this.options = {
-            ...this.options,
-            num_ctx: nextTokenCount,
-        };
+        this.defaultOptions = createDefaultOptions(nextTokenCount);
 
         if (!this.hasAppliedConfig) {
             this.markdownParsed = this.runtimeState.defaultShowMode.toLowerCase() !== 'raw';
+            this.resetOptions();
+        } else if (this.options.num_ctx === previousDefaultOptions.num_ctx) {
+            this.options = {
+                ...this.options,
+                num_ctx: this.defaultOptions.num_ctx,
+            };
         }
 
         if (!this.availableModels.includes(this.runtimeState.model)) {
@@ -478,8 +570,8 @@ export class AICoderPlugin implements SidebarPlugin {
             this.messages,
             this.attachments,
             this.draft,
-            this.streamingText,
-            this.streamingThinkingText,
+            '',
+            '',
             innerWidth,
             this.nav.getScroll(),
             this.nav.getCursorCol(),
@@ -516,8 +608,8 @@ export class AICoderPlugin implements SidebarPlugin {
             this.messages,
             this.attachments,
             this.draft,
-            this.streamingText,
-            this.streamingThinkingText,
+            '',
+            '',
             innerWidth,
             this.nav.getScroll(),
             this.nav.getCursorCol(),
@@ -561,9 +653,15 @@ export class AICoderPlugin implements SidebarPlugin {
             key,
             { draft: this.draft, cursorCol: this.nav.getCursorCol() },
             {
+                send: this.runtimeState.sendShortcut,
+                clear: this.runtimeState.clearShortcut,
+            },
+            {
                 sendMessage: () => this.sendMessage(),
-                clearMessages: () => { this.messages = []; },
-                addAttachment: () => { this.addAttachment(); }
+                clearMessages: () => {
+                    const activeRequestIds = this.activeRequestIds();
+                    this.messages = this.messages.filter(message => typeof message.requestId === 'string' && activeRequestIds.has(message.requestId));
+                },
             }
         );
         this.draft = result.draft;
@@ -590,46 +688,48 @@ export class AICoderPlugin implements SidebarPlugin {
         }
 
         const originalDraft = this.draft;
-        const userMsg = { role: 'user' as const, content: originalDraft };
-        this.messages.push(userMsg);
+        const requestId = this.createRequestId();
+        const requestAttachments = [...this.attachments];
+        const userMsg: AICoderMessage = { role: 'user', content: originalDraft, requestId };
+        const assistantMsg: AICoderMessage = { role: 'assistant', content: '', thinking: '', pending: true, requestId };
+        this.messages.push(userMsg, assistantMsg);
         this.log(
-            `sent prompt with ${this.attachments.length} attachments using ${this.selectedModel()} `
+            `sent prompt with ${requestAttachments.length} attachments using ${this.selectedModel()} `
             + `(${this.runtimeState.useThinkingModel ? 'thinking on' : 'thinking off'}): ${this.summarizePrompt(originalDraft)}`,
         );
 
         this.draft = '';
         this.nav.resetCursor(0);
-        this.clearStreamingState();
+        this.attachments = [];
         this.activeRequests += 1;
         this.notifyRender();
 
         try {
-            const stream = this.service.chat(this.cwd, this.messages, this.attachments, {
+            const stream = this.service.chat(this.cwd, this.buildRequestMessages(requestId), requestAttachments, {
                 endpoint: this.runtimeState.endpoint,
                 model: this.selectedModel(),
                 useThinkingModel: this.runtimeState.useThinkingModel,
             });
             let fullResponse = '';
+            let fullThinking = '';
             for await (const chunk of stream) {
-                this.appendStreamingChunk(chunk);
+                this.updatePendingMessage(requestId, chunk);
                 if (chunk.content) {
                     fullResponse += chunk.content;
                 }
+                if (chunk.thinking) {
+                    fullThinking += chunk.thinking;
+                }
             }
-            const completedThinkingText = this.streamingThinkingText.trim();
+            const completedThinkingText = fullThinking.trim();
             const parsedResponse = this.parseSummaryResponse(fullResponse.trim());
             if (parsedResponse.summary) {
                 updateHistorySummary(parsedResponse.summary);
                 this.log('received a summary update');
             }
 
-            if (parsedResponse.body || completedThinkingText) {
-                this.messages.push({
-                    role: 'assistant',
-                    content: parsedResponse.body,
-                    ...(completedThinkingText ? { thinking: completedThinkingText } : {}),
-                });
-            }
+            this.finalizePendingMessage(requestId, parsedResponse.body, completedThinkingText);
+            await this.flushPendingLogWrites();
 
             if (parsedResponse.body) {
                 updateHistoryMemory(originalDraft, parsedResponse.body);
@@ -641,12 +741,10 @@ export class AICoderPlugin implements SidebarPlugin {
                 );
                 this.log(`received response from ${this.selectedModel()} (${parsedResponse.body.length} chars)`);
             }
-            this.clearStreamingState();
-            this.attachments = [];
             this.notifyRender();
         } catch (e) {
-            this.clearStreamingState();
-            this.messages.push({ role: 'system', content: `Error: ${e}` });
+            this.failPendingMessage(requestId, e);
+            await this.flushPendingLogWrites();
             this.log(`request failed: ${String(e)}`);
             this.notifyRender();
         } finally {
@@ -660,6 +758,14 @@ export class AICoderPlugin implements SidebarPlugin {
         }
 
         return [];
+    }
+
+    private optionsToggleRow(): number {
+        return this.modelOpen ? this.availableModels.length + 3 : 1;
+    }
+
+    private optionsStartRow(): number {
+        return this.optionsToggleRow() + 1;
     }
 
     handleClick(area: Rect, col: number, row: number): SidebarCommand[] {
@@ -688,7 +794,7 @@ export class AICoderPlugin implements SidebarPlugin {
         }
 
         // Row 1-N if Model Menu is open
-        if (this.modelOpen && row >= 1 && row <= this.availableModels.length + 1) {
+        if (this.modelOpen && row >= 2 && row < this.availableModels.length + 2) {
             const idx = row - 2; // Offset for header and border
             if (idx >= 0 && idx < this.availableModels.length) {
                 this.selectedModelIdx = idx;
@@ -699,7 +805,7 @@ export class AICoderPlugin implements SidebarPlugin {
         }
 
         // Options toggling
-        if (row === (this.modelOpen ? this.availableModels.length + 2 : 1)) {
+        if (row === this.optionsToggleRow()) {
             if (this.optionsOpen) {
                 this.optionsOpen = false;
             } else {
@@ -709,8 +815,8 @@ export class AICoderPlugin implements SidebarPlugin {
         }
 
         // Parameter adjustment in Options menu
-        if (this.optionsOpen && row > 1 && row < constants.AICODER_OPTION_DEFINITIONS.length + 2) {
-            const keyIdx = row - (this.modelOpen ? this.availableModels.length + 3 : 2);
+        if (this.optionsOpen && row >= this.optionsStartRow() && row < this.optionsStartRow() + constants.AICODER_OPTION_DEFINITIONS.length) {
+            const keyIdx = row - this.optionsStartRow();
             if (keyIdx >= 0 && keyIdx < constants.AICODER_OPTION_DEFINITIONS.length) {
                 this.selectedOptionIdx = keyIdx;
                 this.adjustSelectedOption(1);

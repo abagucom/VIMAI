@@ -7,13 +7,15 @@ export const AICODER_ATTACHMENTS_LABEL = '📎 Attachments:';
 export const AICODER_DRAFT_PREFIX = 'Prompt: ';
 
 export type AICoderOptionKey = 'temperature' | 'top_p' | 'top_k' | 'num_ctx' | 'repeat_penalty';
+export type AICoderOptionId = AICoderOptionKey | 'reset';
 
-export const AICODER_OPTION_DEFINITIONS: Array<{ key: AICoderOptionKey; label: string }> = [
+export const AICODER_OPTION_DEFINITIONS: Array<{ key: AICoderOptionId; label: string }> = [
 	{ key: 'temperature', label: 'temperature' },
 	{ key: 'top_p', label: 'top_p' },
 	{ key: 'top_k', label: 'top_k' },
 	{ key: 'num_ctx', label: 'context size' },
 	{ key: 'repeat_penalty', label: 'repeat penalty' },
+	{ key: 'reset', label: 'reset values' },
 ];
 
 export const AICODER_USER_COLOR = 'green';
