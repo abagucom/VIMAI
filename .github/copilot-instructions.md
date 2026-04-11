@@ -5,7 +5,7 @@
 
 ## Basic Principles
 1. **Autonomy**: Take charge. Choose the best path based on best practices and proceed without asking for options. Only report back when the code is working and the pipeline is green. Try all possible options wherever you stuck on a question and see what works and keep whatever is working. Never ask me for any option. Use all routes possible to see which one is right, which is better, which is faster.
-2. **Proper testing**: Always update tests cases to include new features and updated scenarios. Always run npm run lint && npm run test before reporting completion. Test file name should always be same as the src file name with .test suffix. For example, if the src file is app.rs, the test file should be app.test.rs.
+2. **Proper testing**: Always update tests cases to include new features and updated scenarios. Always run npm run lint && npm run test before reporting completion. Test file name should always be same as the src file name with .test suffix. For example, if the src file is app.ts, the test file should be app.test.ts.
 3. **Simplicity**: 
    - Keep code compact and simple. No unnecessary fallbacks, if-else blocks, try-catch, defaults, or formatting unless explicitly requested.
    - For one line of code use expressions, ternary operators, and inline returns and avoid methods unless it is being reused.
@@ -16,7 +16,7 @@
    - Always declare a const or literal at top of the file for any string or number that you are using anywhere.
    - Never leave useless methods and variable in code, they eat RAM and so money. Never redeclare same variable e.g. private static reprocessorIntervalMs = REPROCESSOR_INTERVAL_MS; instead directly use original one.
    - Never use while true or infinite loops, there must be a condition in the loop.
-   - When file becomes more than 500 lines, split it into multiple files. For example, if you have a file called app.rs which has more than 500 lines, split it into multiple files like appController.rs, appService.rs, appUtils.rs etc.
+   - When file becomes more than 500 lines, split it into multiple files. For example, if you have a file called app.ts which has more than 500 lines, split it into multiple files like appController.ts, appService.ts, appUtils.ts etc.
    - Never write to root level directories like /tmp, /dev/null for intermediate tasks, always use "temp" directory in the project itself.
    - Any plugin implementation must live in the `plugins/` directory only. Do not create plugins under `scripts/` or any other folder.
 
