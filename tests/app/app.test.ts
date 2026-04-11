@@ -54,6 +54,23 @@ const statusBar = {
     setContent: vi.fn(),
 } as any;
 
+const spawnedPtys: Array<any> = [];
+const spawnPty = vi.fn((cwd: string, startupCommand: string) => {
+    const session = {
+        cwd,
+        startupCommand,
+        write: vi.fn(),
+        kill: vi.fn(),
+        onData: vi.fn(),
+        onExit: vi.fn((handler: () => void) => {
+            session.exitHandler = handler;
+        }),
+        exitHandler: undefined as (() => void) | undefined,
+    };
+    spawnedPtys.push(session);
+    return session;
+});
+
 vi.mock('../../src/app/rendering.js', () => ({
     AppRenderer: {
         createScreen: () => screen,
@@ -64,6 +81,12 @@ vi.mock('../../src/app/rendering.js', () => ({
         createPaneBox: vi.fn(),
         createManagedPaneBox: vi.fn(),
         applyRect: vi.fn(),
+    },
+}));
+
+vi.mock('../../src/core/pty.manager.js', () => ({
+    PtyManager: class {
+        spawn = spawnPty;
     },
 }));
 
@@ -82,6 +105,8 @@ describe('VimaiApp NAV selection', () => {
         sidebarHandlers.clear();
         helpBoxHandlers.clear();
         screen.focused = null;
+        spawnedPtys.length = 0;
+        spawnPty.mockClear();
     });
 
     it('activates the highlighted sidebar view when NAV selection changes', async () => {
@@ -161,5 +186,50 @@ describe('VimaiApp NAV selection', () => {
         expect(statusBar.setContent).toHaveBeenCalledWith(
             'Search alt+shift+e  |  Split alt+shift+v/alt+shift+s  |  Focus alt+shift+n/alt+shift+p  |  Help alt+shift+m  |  Quit alt+shift+q'
         );
+    });
+
+    it('restarts the editor pane on a file when the neovim session has already exited', () => {
+        const app = new VimaiApp('/workspace');
+        const pane = {
+            id: PRIMARY_PANE_ID,
+            lastCommand: 'NVIM_APPNAME=vimai nvim -p',
+            clear: vi.fn(),
+            buffer: [],
+            addData: vi.fn(),
+        } as any;
+
+        (app as any).startupCommands = { primary: 'NVIM_APPNAME=vimai nvim -p', secondary: '' };
+        (app as any).paneManager = {
+            getAllPanes: vi.fn().mockReturnValue([pane]),
+            getActivePaneId: vi.fn().mockReturnValue(PRIMARY_PANE_ID),
+            getPane: vi.fn().mockReturnValue(pane),
+            setActivePane: vi.fn(),
+            getLayout: vi.fn().mockReturnValue({ type: 'TabGroup', active: 0, panes: [PRIMARY_PANE_ID] }),
+        };
+        (app as any).syncPaneLayout = vi.fn();
+
+        (app as any).openFileInTargetPane('/workspace/example.ts', false, false);
+
+        expect(pane.clear).toHaveBeenCalledTimes(1);
+        expect(spawnPty).toHaveBeenCalledWith('/workspace', "NVIM_APPNAME=vimai nvim -p '/workspace/example.ts'");
+        expect((app as any).syncPaneLayout).toHaveBeenCalledWith(false);
+    });
+
+    it('drops a finished neovim session from the pane map when the PTY exits', () => {
+        const app = new VimaiApp('/workspace');
+        const pane = {
+            id: PRIMARY_PANE_ID,
+            lastCommand: 'NVIM_APPNAME=vimai nvim -p',
+            buffer: [],
+            addData: vi.fn(),
+        } as any;
+
+        (app as any).startPaneSession(pane);
+
+        expect((app as any).panePtys.get(PRIMARY_PANE_ID)).toBe(spawnedPtys[0]);
+
+        spawnedPtys[0].exitHandler?.();
+
+        expect((app as any).panePtys.has(PRIMARY_PANE_ID)).toBe(false);
     });
 });

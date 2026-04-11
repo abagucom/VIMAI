@@ -1,4 +1,5 @@
 import * as pty from 'node-pty';
+import { NeovimService } from './neovim.service.js';
 
 /**
  * Handles terminal sessions, replacing the Rust portable-pty logic.
@@ -20,8 +21,10 @@ export class PtyManager {
         env: process.env as any
       });
 
-      if (startupCommand.trim()) {
-        ptyProcess.write(`${startupCommand}\r`);
+      const command = startupCommand.trim();
+      if (command) {
+        const initialCommand = NeovimService.isLaunchCommand(command) ? `exec ${command}` : command;
+        ptyProcess.write(`${initialCommand}\r`);
       }
 
       return ptyProcess;

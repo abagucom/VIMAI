@@ -524,7 +524,11 @@ export class VimaiApp {
             return;
         }
 
-        const pty = this.ptyManager.spawn(this.launchCwd, pane.lastCommand);
+        this.spawnPaneSession(pane, pane.lastCommand);
+    }
+
+    private spawnPaneSession(pane: Pane, startupCommand: string): PtySession {
+        const pty = this.ptyManager.spawn(this.launchCwd, startupCommand);
         this.panePtys.set(pane.id, pty);
         pty.onData((data: string) => {
             pane.addData(data);
@@ -536,6 +540,21 @@ export class VimaiApp {
             }
             this.screen.render();
         });
+
+        pty.onExit?.(() => {
+            if (this.panePtys.get(pane.id) === pty) {
+                this.panePtys.delete(pane.id);
+            }
+        });
+
+        return pty;
+    }
+
+    private restartPaneSession(pane: Pane, startupCommand: string, focus: boolean): void {
+        pane.clear();
+        this.disposePaneSession(pane.id);
+        this.spawnPaneSession(pane, startupCommand);
+        this.syncPaneLayout(focus);
     }
 
     private ensurePaneBox(pane: Pane): PaneBoxElement {
@@ -824,10 +843,15 @@ export class VimaiApp {
 
         const pty = this.panePtys.get(pane.id);
         if (!pty) {
+            const reopenBaseCommand = NeovimService.isLaunchCommand(pane.lastCommand)
+                ? pane.lastCommand
+                : this.startupCommands.primary;
+            const reopenCommand = NeovimService.buildOpenCommand(reopenBaseCommand, filePath);
+            this.restartPaneSession(pane, reopenCommand, focus);
             return;
         }
 
-        if (pane.lastCommand.includes('nvim')) {
+        if (NeovimService.isLaunchCommand(pane.lastCommand)) {
             const paneCommand = NeovimService.buildPaneOpenCommand(filePath, addToOpenEditors);
             pty.write(`${paneCommand}\r`);
         } else {

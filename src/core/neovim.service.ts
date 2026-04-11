@@ -72,6 +72,10 @@ export class NeovimService {
     private static WORKSPACE_RUNTIME_ROOT_DIR = '.vimai';
     private static WORKSPACE_NEOVIM_DIRECTORY = 'nvim';
 
+    static isLaunchCommand(command: string): boolean {
+        return /\bnvim(?:\s|$)/.test(command.trim());
+    }
+
     static async ensureRuntime(cwd: string, config: NeovimConfig): Promise<void> {
         if (!config.enabled) return;
 

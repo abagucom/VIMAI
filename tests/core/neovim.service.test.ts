@@ -36,6 +36,8 @@ describe('NeovimService', () => {
         expect(NeovimService.buildOpenCommand('NVIM_APPNAME=vimai nvim -p', "dir with space/it's.ts")).toBe("NVIM_APPNAME=vimai nvim -p 'dir with space/it'\\''s.ts'");
         expect(NeovimService.buildPaneOpenCommand("dir/it's.ts", false)).toBe("\x1b:execute 'hide edit ' . fnameescape('dir/it''s.ts')");
         expect(NeovimService.buildPaneOpenCommand("dir/it's.ts", true)).toBe("\x1b:execute 'tab drop ' . fnameescape('dir/it''s.ts')");
+        expect(NeovimService.isLaunchCommand('NVIM_APPNAME=vimai nvim -p')).toBe(true);
+        expect(NeovimService.isLaunchCommand('bash')).toBe(false);
     });
 
     it('ensureRuntime writes the managed runtime config with merged presets', async () => {
