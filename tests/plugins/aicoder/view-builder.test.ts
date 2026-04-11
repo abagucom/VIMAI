@@ -23,6 +23,7 @@ describe('AICoderViewBuilder', () => {
                 },
                 modelOpen: false,
                 optionsOpen: false,
+                selectedOptionIdx: 0,
                 providerOpen: false,
                 availableModels: ['qwen3.5:9b'],
                 markdownParsed: false,
@@ -55,6 +56,7 @@ describe('AICoderViewBuilder', () => {
                 },
                 modelOpen: false,
                 optionsOpen: false,
+                selectedOptionIdx: 0,
                 providerOpen: false,
                 availableModels: ['qwen3.5:9b'],
                 markdownParsed: false,
@@ -63,5 +65,37 @@ describe('AICoderViewBuilder', () => {
 
         expect(lines.some(line => line.includes('THINKING:'))).toBe(true);
         expect(lines.some(line => line.includes('Working through the answer'))).toBe(true);
+    });
+
+    it('renders persisted assistant reasoning after the final answer is stored', () => {
+        const lines = AICoderViewBuilder.renderLines(
+            [{ role: 'assistant', content: 'Final answer', thinking: 'Reasoning stays visible' }],
+            [],
+            '',
+            '',
+            '',
+            60,
+            0,
+            0,
+            {
+                model: 'qwen3.5:9b',
+                options: {
+                    temperature: 0.7,
+                    top_p: 0.9,
+                    top_k: 40,
+                    num_ctx: 2048,
+                    repeat_penalty: 1.1,
+                },
+                modelOpen: false,
+                optionsOpen: false,
+                selectedOptionIdx: 0,
+                providerOpen: false,
+                availableModels: ['qwen3.5:9b'],
+                markdownParsed: false,
+            },
+        );
+
+        expect(lines.some(line => line.includes('Reasoning stays visible'))).toBe(true);
+        expect(lines.some(line => line.includes('Final answer'))).toBe(true);
     });
 });

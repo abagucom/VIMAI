@@ -274,6 +274,13 @@ export class EventManager {
                     const commands = await (plugin as ExplorerPlugin).handleSelect(index);
                     await executeCommands(commands);
                     refreshSidebar();
+                    return;
+                }
+
+                if (plugin?.id === 'aicoder') {
+                    const commands = plugin.handleClick({} as any, 0, index);
+                    await executeCommands(commands);
+                    refreshSidebar();
                 }
             })();
         });

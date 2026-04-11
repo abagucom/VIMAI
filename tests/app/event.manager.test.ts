@@ -244,6 +244,41 @@ describe('EventManager', () => {
         expect(refreshSidebar).toHaveBeenCalled();
     });
 
+    it('routes AICoder sidebar row selection through the plugin click handler', async () => {
+        const { screen, sidebarNav, sidebar, emitSidebar } = createTargets();
+        const executeCommands = vi.fn().mockResolvedValue(undefined);
+        const refreshSidebar = vi.fn();
+        const handleClick = vi.fn().mockReturnValue([
+            { type: SidebarCommandType.SetStatus, payload: 'options toggled' },
+        ]);
+        const sidebarHost = {
+            getActiveView: vi.fn().mockReturnValue({ id: 'aicoder', handleClick }),
+            handleActiveKey: vi.fn(),
+        } as any;
+
+        EventManager.setup(
+            screen,
+            sidebarNav,
+            sidebar,
+            sidebarHost,
+            createConfig(),
+            () => null,
+            () => true,
+            executeCommands,
+            refreshSidebar,
+            createActions(),
+        );
+
+        emitSidebar('select item', null, 1);
+        await flushAsyncWork();
+
+        expect(handleClick).toHaveBeenCalledWith(expect.anything(), 0, 1);
+        expect(executeCommands).toHaveBeenCalledWith([
+            { type: SidebarCommandType.SetStatus, payload: 'options toggled' },
+        ]);
+        expect(refreshSidebar).toHaveBeenCalled();
+    });
+
     it('ignores programmatic sidebar selection sync while refreshing explorer content', async () => {
         const { screen, sidebarNav, sidebar, emitSidebar } = createTargets();
         const executeCommands = vi.fn().mockResolvedValue(undefined);

@@ -18,6 +18,7 @@ export class AICoderViewBuilder {
             options: any;
             modelOpen: boolean;
             optionsOpen: boolean;
+            selectedOptionIdx: number;
             providerOpen: boolean;
             availableModels: string[];
             markdownParsed: boolean;
@@ -67,11 +68,14 @@ export class AICoderViewBuilder {
         lines.push(`Options: {yellow-fg}${uiState.optionsOpen ? '[-]' : '[+]'}{/yellow-fg}`);
         if (uiState.optionsOpen) {
             const opts = uiState.options;
-            lines.push(`  {gray-fg}temperature:   ${opts.temperature.toFixed(1)}{/gray-fg}`);
-            lines.push(`  {gray-fg}top_p:         ${opts.top_p.toFixed(1)}{/gray-fg}`);
-            lines.push(`  {gray-fg}top_k:         ${opts.top_k}{/gray-fg}`);
-            lines.push(`  {gray-fg}num_ctx:       ${opts.num_ctx}{/gray-fg}`);
-            lines.push(`  {gray-fg}repeat_penalty: ${opts.repeat_penalty.toFixed(1)}{/gray-fg}`);
+            constants.AICODER_OPTION_DEFINITIONS.forEach((option, index) => {
+                const marker = index === uiState.selectedOptionIdx ? '{yellow-fg}>{/yellow-fg}' : ' ';
+                const rawValue = opts[option.key];
+                const value = typeof rawValue === 'number' && !Number.isInteger(rawValue)
+                    ? rawValue.toFixed(1)
+                    : String(rawValue);
+                lines.push(`${marker} {gray-fg}${option.label.padEnd(14)}: ${value}{/gray-fg}`);
+            });
         }
 
         lines.push('{gray-fg}' + '─'.repeat(width) + '{/gray-fg}');
@@ -90,6 +94,10 @@ export class AICoderViewBuilder {
         lines.push(constants.AICODER_TRANSCRIPT_HEADER);
         const transcriptLines: string[] = [];
         messages.forEach(m => {
+            if (m.role === 'assistant' && typeof m.thinking === 'string' && m.thinking.trim()) {
+                transcriptLines.push(...appendStreamingLines('THINKING', constants.AICODER_HIGHLIGHT_COLOR, m.thinking));
+            }
+
             const roleColor = m.role === 'user' ? constants.AICODER_USER_COLOR : (m.role === 'assistant' ? constants.AICODER_ASSISTANT_COLOR : constants.AICODER_SYSTEM_COLOR);
             const prefix = `{${roleColor}-fg}${m.role.toUpperCase()}:{/${roleColor}-fg} `;
             const wrapped = TextUtils.wrapText(m.content, width - (m.role.length + 2));

@@ -27,6 +27,16 @@ const AICODER_REQUEST_LIMIT_MESSAGE = 'Error: request limit reached';
 const AICODER_LOG_PROMPT_PREVIEW_LENGTH = 80;
 const AICODER_LOG_THINKING_PREFIX = 'thinking> ';
 const AICODER_LOG_ASSISTANT_PREFIX = 'assistant> ';
+const AICODER_OPTIONS_TOGGLE_BINDINGS = ['space', 'enter'];
+const AICODER_TOP_K_MIN = 10;
+const AICODER_TOP_K_MAX = 100;
+const AICODER_TOP_K_STEP = 10;
+const AICODER_MAX_CONTEXT_SIZE = 32768;
+const AICODER_DECIMAL_STEP = 0.1;
+const AICODER_MIN_DECIMAL_OPTION = 0;
+const AICODER_MAX_TEMPERATURE = 2.0;
+const AICODER_MAX_TOP_P = 1.0;
+const AICODER_MAX_REPEAT_PENALTY = 2.0;
 
 type StreamingLogKind = 'thinking' | 'assistant';
 
@@ -60,6 +70,7 @@ export class AICoderPlugin implements SidebarPlugin {
     private providerOpen: boolean = false;
     private modelOpen: boolean = false;
     private optionsOpen: boolean = false;
+    private selectedOptionIdx: number = 0;
     private markdownParsed: boolean = true;
     private cwd: string = '';
     private messages: any[] = [];
@@ -151,6 +162,183 @@ export class AICoderPlugin implements SidebarPlugin {
         this.streamingText = '';
         this.streamingThinkingText = '';
         this.finalizeStreamingLog();
+    }
+
+    private openOptionsMenu(): void {
+        this.optionsOpen = true;
+        this.modelOpen = false;
+        this.providerOpen = false;
+        this.selectedOptionIdx = Math.max(0, Math.min(this.selectedOptionIdx, constants.AICODER_OPTION_DEFINITIONS.length - 1));
+    }
+
+    private isOptionsToggleKey(key: any): boolean {
+        return InputDispatcher.matchesShortcutBindings(key, AICODER_OPTIONS_TOGGLE_BINDINGS);
+    }
+
+    private shouldOpenOptionsMenu(key: any): boolean {
+        return !this.optionsOpen
+            && !this.modelOpen
+            && !this.providerOpen
+            && this.draft.length === 0
+            && this.isOptionsToggleKey(key);
+    }
+
+    private moveSelectedOption(step: 1 | -1): void {
+        if (constants.AICODER_OPTION_DEFINITIONS.length === 0) {
+            this.selectedOptionIdx = 0;
+            return;
+        }
+
+        this.selectedOptionIdx = (this.selectedOptionIdx + step + constants.AICODER_OPTION_DEFINITIONS.length)
+            % constants.AICODER_OPTION_DEFINITIONS.length;
+    }
+
+    private adjustDecimalOption(key: constants.AICoderOptionKey, step: 1 | -1, max: number): void {
+        const currentValue = Number(this.options[key] ?? AICODER_MIN_DECIMAL_OPTION);
+        let nextValue = Number((currentValue + (step * AICODER_DECIMAL_STEP)).toFixed(1));
+        if (nextValue > max) {
+            nextValue = AICODER_MIN_DECIMAL_OPTION;
+        } else if (nextValue < AICODER_MIN_DECIMAL_OPTION) {
+            nextValue = max;
+        }
+
+        this.options[key] = nextValue;
+    }
+
+    private adjustSelectedOption(step: 1 | -1): void {
+        const option = constants.AICODER_OPTION_DEFINITIONS[this.selectedOptionIdx];
+        if (!option) {
+            return;
+        }
+
+        switch (option.key) {
+            case 'temperature':
+                this.adjustDecimalOption(option.key, step, AICODER_MAX_TEMPERATURE);
+                return;
+            case 'top_p':
+                this.adjustDecimalOption(option.key, step, AICODER_MAX_TOP_P);
+                return;
+            case 'repeat_penalty':
+                this.adjustDecimalOption(option.key, step, AICODER_MAX_REPEAT_PENALTY);
+                return;
+            case 'top_k': {
+                const currentValue = Number(this.options.top_k ?? AICODER_TOP_K_MIN);
+                this.options.top_k = step > 0
+                    ? (currentValue >= AICODER_TOP_K_MAX ? AICODER_TOP_K_MIN : currentValue + AICODER_TOP_K_STEP)
+                    : (currentValue <= AICODER_TOP_K_MIN ? AICODER_TOP_K_MAX : currentValue - AICODER_TOP_K_STEP);
+                return;
+            }
+            case 'num_ctx': {
+                const currentValue = Number(this.options.num_ctx ?? LOWEST_AICODER_TOKEN_COUNT);
+                this.options.num_ctx = step > 0
+                    ? (currentValue >= AICODER_MAX_CONTEXT_SIZE ? LOWEST_AICODER_TOKEN_COUNT : currentValue * 2)
+                    : (currentValue <= LOWEST_AICODER_TOKEN_COUNT ? AICODER_MAX_CONTEXT_SIZE : Math.max(LOWEST_AICODER_TOKEN_COUNT, Math.floor(currentValue / 2)));
+                return;
+            }
+        }
+    }
+
+    private handleOptionsKey(key: any, config: Config): SidebarCommand[] {
+        if (key.name === 'escape') {
+            this.optionsOpen = false;
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_up)) {
+            this.moveSelectedOption(-1);
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_down)) {
+            this.moveSelectedOption(1);
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_left)) {
+            this.adjustSelectedOption(-1);
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_right) || this.isOptionsToggleKey(key)) {
+            this.adjustSelectedOption(1);
+            return [];
+        }
+
+        return [];
+    }
+
+    private handleModelMenuKey(key: any, config: Config): SidebarCommand[] | null {
+        if (!this.modelOpen) {
+            return null;
+        }
+
+        if (key.name === 'escape' || InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_left)) {
+            this.modelOpen = false;
+            return [];
+        }
+
+        if (this.availableModels.length === 0) {
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_up)) {
+            this.selectedModelIdx = (this.selectedModelIdx - 1 + this.availableModels.length) % this.availableModels.length;
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_down)) {
+            this.selectedModelIdx = (this.selectedModelIdx + 1) % this.availableModels.length;
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_right) || this.isOptionsToggleKey(key)) {
+            this.userSelectedModel = true;
+            this.modelOpen = false;
+            return [{ type: 'SetStatus' as any, payload: `Model switched to: ${this.selectedModel()}` }];
+        }
+
+        return [];
+    }
+
+    private handleProviderMenuKey(key: any, config: Config): SidebarCommand[] | null {
+        if (!this.providerOpen) {
+            return null;
+        }
+
+        if (
+            key.name === 'escape'
+            || this.isOptionsToggleKey(key)
+            || InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_left)
+            || InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_right)
+        ) {
+            this.providerOpen = false;
+            return [];
+        }
+
+        return [];
+    }
+
+    private handleMenuKey(key: any, config: Config): SidebarCommand[] | null {
+        const providerCommands = this.handleProviderMenuKey(key, config);
+        if (providerCommands !== null) {
+            return providerCommands;
+        }
+
+        const modelCommands = this.handleModelMenuKey(key, config);
+        if (modelCommands !== null) {
+            return modelCommands;
+        }
+
+        if (this.optionsOpen) {
+            return this.handleOptionsKey(key, config);
+        }
+
+        if (this.shouldOpenOptionsMenu(key)) {
+            this.openOptionsMenu();
+            return [];
+        }
+
+        return null;
     }
 
     private appendStreamingChunk(chunk: { content?: string; thinking?: string }): void {
@@ -300,6 +488,7 @@ export class AICoderPlugin implements SidebarPlugin {
                 options: this.options,
                 modelOpen: this.modelOpen,
                 optionsOpen: this.optionsOpen,
+                selectedOptionIdx: this.selectedOptionIdx,
                 providerOpen: this.providerOpen,
                 availableModels: this.availableModels,
                 markdownParsed: this.markdownParsed,
@@ -337,6 +526,7 @@ export class AICoderPlugin implements SidebarPlugin {
                 options: this.options,
                 modelOpen: this.modelOpen,
                 optionsOpen: this.optionsOpen,
+                selectedOptionIdx: this.selectedOptionIdx,
                 providerOpen: this.providerOpen,
                 availableModels: this.availableModels,
                 markdownParsed: this.markdownParsed,
@@ -359,6 +549,11 @@ export class AICoderPlugin implements SidebarPlugin {
             } catch {
                 return [{ type: 'SetError' as any, payload: MODEL_REFRESH_ERROR }];
             }
+        }
+
+        const menuCommands = this.handleMenuKey(key, config);
+        if (menuCommands !== null) {
+            return menuCommands;
         }
 
         const result = KeyboardController.handle(
@@ -421,14 +616,22 @@ export class AICoderPlugin implements SidebarPlugin {
                     fullResponse += chunk.content;
                 }
             }
+            const completedThinkingText = this.streamingThinkingText.trim();
             const parsedResponse = this.parseSummaryResponse(fullResponse.trim());
             if (parsedResponse.summary) {
                 updateHistorySummary(parsedResponse.summary);
                 this.log('received a summary update');
             }
 
+            if (parsedResponse.body || completedThinkingText) {
+                this.messages.push({
+                    role: 'assistant',
+                    content: parsedResponse.body,
+                    ...(completedThinkingText ? { thinking: completedThinkingText } : {}),
+                });
+            }
+
             if (parsedResponse.body) {
-                this.messages.push({ role: 'assistant', content: parsedResponse.body });
                 updateHistoryMemory(originalDraft, parsedResponse.body);
                 recomputeHistorySummary(
                     this.options.num_ctx,
@@ -497,27 +700,20 @@ export class AICoderPlugin implements SidebarPlugin {
 
         // Options toggling
         if (row === (this.modelOpen ? this.availableModels.length + 2 : 1)) {
-            if (col < 15) { // Clicking "Options: [+]"
-                this.optionsOpen = !this.optionsOpen;
-                if (this.optionsOpen) { this.modelOpen = false; this.providerOpen = false; }
-                return [];
+            if (this.optionsOpen) {
+                this.optionsOpen = false;
+            } else {
+                this.openOptionsMenu();
             }
+            return [];
         }
 
         // Parameter adjustment in Options menu
-        if (this.optionsOpen && row > 1 && row < 8) {
-            const optKeys = ['temperature', 'top_p', 'top_k', 'num_ctx', 'repeat_penalty'];
+        if (this.optionsOpen && row > 1 && row < constants.AICODER_OPTION_DEFINITIONS.length + 2) {
             const keyIdx = row - (this.modelOpen ? this.availableModels.length + 3 : 2);
-            if (keyIdx >= 0 && keyIdx < optKeys.length) {
-                const key = optKeys[keyIdx];
-                if (key === 'num_ctx') {
-                    this.options[key] = this.options[key] >= 32768 ? 512 : this.options[key] * 2;
-                } else if (key === 'top_k') {
-                    this.options[key] = this.options[key] >= 100 ? 10 : this.options[key] + 10;
-                } else {
-                    this.options[key] = Number((this.options[key] + 0.1).toFixed(1));
-                    if (this.options[key] > 2.0) this.options[key] = 0.0;
-                }
+            if (keyIdx >= 0 && keyIdx < constants.AICODER_OPTION_DEFINITIONS.length) {
+                this.selectedOptionIdx = keyIdx;
+                this.adjustSelectedOption(1);
             }
         }
 

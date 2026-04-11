@@ -75,7 +75,10 @@ export class AICoderService {
         },
     ): AsyncGenerator<ChatStreamChunk> {
         this.setEndpoint(runtimeConfig.endpoint);
-        let currentMessages = [...messages];
+        let currentMessages = messages.map(message => ({
+            role: message.role,
+            content: message.content,
+        }));
 
         // Add tool system prompt
         currentMessages = [{ role: 'system', content: constants.CODER_TOOL_SYSTEM_PROMPT }, ...currentMessages];

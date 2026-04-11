@@ -45,6 +45,28 @@ describe('AICoderPlugin Full Maturity', () => {
         await fs.remove(logPath);
     });
 
+    const aicoderConfig = {
+        aicoder: {
+            endpoint: 'http://127.0.0.1:11434/api/generate',
+            model: 'qwen3.5:9b',
+            use_thinking_model: true,
+            token_count: '32768',
+            no_of_parallel_requests: 1,
+            attach_shortcut: ['@'],
+            refresh_shortcut: ['ctrl+r'],
+            summary_trigger_percent: 0.8,
+            output_buffer_percent: 0.5,
+            summary_percent: 0.2,
+            default_show_mode: 'parsed',
+        },
+        shortcuts: {
+            nav_up: ['k', 'up'],
+            nav_down: ['j', 'down'],
+            nav_left: ['h', 'left'],
+            nav_right: ['l', 'right'],
+        },
+    } as any;
+
     it('works', () => {
         expect(plugin.id).toBe('aicoder');
     });
@@ -267,9 +289,29 @@ describe('AICoderPlugin Full Maturity', () => {
 
         const finalLogContent = await fs.readFile(logPath, 'utf-8');
         expect(finalLogContent).toContain('assistant> Final answer');
-        expect((plugin as any).messages.at(-1)?.content).toBe('Final answer');
+        expect((plugin as any).messages.at(-1)).toMatchObject({
+            content: 'Final answer',
+            thinking: 'Reasoning in public',
+        });
+        expect(plugin.renderLines(80).some(line => line.includes('Reasoning in public'))).toBe(true);
         expect((plugin as any).streamingThinkingText).toBe('');
         expect((plugin as any).streamingText).toBe('');
+    });
+
+    it('opens and navigates options with keyboard controls', async () => {
+        await plugin.handleKey('', { name: 'space', sequence: ' ' }, aicoderConfig);
+        expect((plugin as any).optionsOpen).toBe(true);
+        expect((plugin as any).selectedOptionIdx).toBe(0);
+
+        await plugin.handleKey('', { name: 'j', sequence: 'j' }, aicoderConfig);
+        expect((plugin as any).selectedOptionIdx).toBe(1);
+
+        const previousTopP = (plugin as any).options.top_p;
+        await plugin.handleKey('', { name: 'right', sequence: '\u001b[C' }, aicoderConfig);
+        expect((plugin as any).options.top_p).not.toBe(previousTopP);
+
+        await plugin.handleKey('', { name: 'escape', sequence: '\u001b' }, aicoderConfig);
+        expect((plugin as any).optionsOpen).toBe(false);
     });
 
     it('toggles menus via handleClick', () => {
