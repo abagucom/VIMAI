@@ -2,6 +2,23 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ExplorerPlugin } from '../../../src/plugins/explorer/explorer.plugin.js';
 import { ExplorerService } from '../../../src/plugins/explorer/explorer.service.js';
 
+const explorerConfig = {
+    explorer: {
+        shortcuts: {
+            tree_up: ['k', 'up'],
+            tree_down: ['j', 'down'],
+            tree_open: ['l', 'right'],
+            tree_select: ['enter'],
+            tree_toggle: ['space'],
+            tree_parent: ['h', 'esc', 'left', 'backspace'],
+            tree_cancel: ['esc'],
+            tree_create_dir_prefix: ['n'],
+            tree_create_dir: ['d'],
+            tree_create_file: ['f'],
+        },
+    },
+} as any;
+
 vi.mock('../../../src/plugins/explorer/explorer.service', () => {
     const mockService = {
         scanRoots: vi.fn().mockImplementation((roots: string[]) => {
@@ -52,16 +69,16 @@ describe('ExplorerPlugin', () => {
 
     it('handleKey j/k updates selection', () => {
         expect((plugin as any).selected).toBe(0);
-        void plugin.handleKey('', { name: 'j' }, {} as any);
+        void plugin.handleKey('', { name: 'j', sequence: 'j' }, explorerConfig);
         expect((plugin as any).selected).toBe(1);
     });
 
     it('previews the selected file when navigating with j/k', async () => {
-        const commands = await plugin.handleKey('', { name: 'j' }, {} as any);
+        const commands = await plugin.handleKey('', { name: 'j', sequence: 'j' }, explorerConfig);
 
         expect(commands).toEqual([]);
 
-        const previousCommands = await plugin.handleKey('', { name: 'k' }, {} as any);
+        const previousCommands = await plugin.handleKey('', { name: 'k', sequence: 'k' }, explorerConfig);
         expect(previousCommands).toEqual([
             {
                 type: 'OpenFile',
@@ -75,18 +92,18 @@ describe('ExplorerPlugin', () => {
     });
 
     it('handles new file creation workflow', async () => {
-        plugin.handleKey('n', { name: 'n' }, {} as any);
-        plugin.handleKey('f', { name: '' }, {} as any);
-        plugin.handleKey('t', { name: '' }, {} as any);
+        plugin.handleKey('n', { name: 'n', sequence: 'n' }, explorerConfig);
+        plugin.handleKey('f', { name: 'f', sequence: 'f' }, explorerConfig);
+        plugin.handleKey('t', { name: '', sequence: 't' }, explorerConfig);
 
-        await plugin.handleKey('', { name: 'enter' }, {} as any);
+        await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
         expect(mockService.createEntry).toHaveBeenCalled();
     });
 
     it('wraps selection from top to bottom when navigating backward with k', () => {
         expect((plugin as any).selected).toBe(0);
 
-        void plugin.handleKey('', { name: 'k' }, {} as any);
+        void plugin.handleKey('', { name: 'k', sequence: 'k' }, explorerConfig);
 
         expect((plugin as any).selected).toBe(1);
     });
@@ -94,18 +111,18 @@ describe('ExplorerPlugin', () => {
     it('wraps selection from bottom to top when navigating forward with j', () => {
         (plugin as any).selected = 1;
 
-        void plugin.handleKey('', { name: 'j' }, {} as any);
+        void plugin.handleKey('', { name: 'j', sequence: 'j' }, explorerConfig);
 
         expect((plugin as any).selected).toBe(0);
     });
 
     it('wraps selection at the edges for arrow-key navigation', async () => {
-        let commands = await plugin.handleKey('', { name: 'up' }, {} as any);
+        let commands = await plugin.handleKey('', { name: 'up', sequence: '\u001b[A' }, explorerConfig);
 
         expect((plugin as any).selected).toBe(1);
         expect(commands).toEqual([]);
 
-        commands = await plugin.handleKey('', { name: 'down' }, {} as any);
+        commands = await plugin.handleKey('', { name: 'down', sequence: '\u001b[B' }, explorerConfig);
 
         expect((plugin as any).selected).toBe(0);
         expect(commands).toEqual([
@@ -121,7 +138,7 @@ describe('ExplorerPlugin', () => {
     });
 
     it('opens files in the background when navigating right on a file', async () => {
-        const commands = await plugin.handleKey('', { name: 'right' }, {} as any);
+        const commands = await plugin.handleKey('', { name: 'right', sequence: '\u001b[C' }, explorerConfig);
 
         expect(commands).toEqual([
             {
@@ -138,7 +155,7 @@ describe('ExplorerPlugin', () => {
     it('expands directories without rebasing the root when navigating right', async () => {
         (plugin as any).selected = 1;
 
-        const commands = await plugin.handleKey('', { name: 'right' }, {} as any);
+        const commands = await plugin.handleKey('', { name: 'right', sequence: '\u001b[C' }, explorerConfig);
 
         expect(commands).toEqual([]);
         expect(plugin.persistState().roots).toEqual(['/workspace']);
@@ -147,9 +164,9 @@ describe('ExplorerPlugin', () => {
 
     it.each(['left', 'escape'])('collapses an expanded folder before going to the parent when navigating with %s', async keyName => {
         (plugin as any).selected = 1;
-        await plugin.handleKey('', { name: 'right' }, {} as any);
+        await plugin.handleKey('', { name: 'right', sequence: '\u001b[C' }, explorerConfig);
 
-        const commands = await plugin.handleKey('', { name: keyName }, {} as any);
+        const commands = await plugin.handleKey('', { name: keyName, sequence: keyName === 'escape' ? '\u001b' : '\u001b[D' }, explorerConfig);
 
         expect(commands).toEqual([]);
         expect(plugin.persistState().roots).toEqual(['/workspace']);
@@ -160,7 +177,7 @@ describe('ExplorerPlugin', () => {
     it('rebases the workspace root when opening a directory with enter', async () => {
         (plugin as any).selected = 1;
 
-        const commands = await plugin.handleKey('', { name: 'enter' }, {} as any);
+        const commands = await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
 
         expect(commands).toEqual([{ type: 'SetWorkspacePath', payload: '/workspace/subdir' }]);
         expect(plugin.persistState().roots).toEqual(['/workspace/subdir']);
@@ -169,7 +186,7 @@ describe('ExplorerPlugin', () => {
     it.each(['left', 'escape'])('shows the parent folder when a selected folder is already collapsed and navigating with %s', async keyName => {
         (plugin as any).selected = 1;
 
-        const commands = await plugin.handleKey('', { name: keyName }, {} as any);
+        const commands = await plugin.handleKey('', { name: keyName, sequence: keyName === 'escape' ? '\u001b' : '\u001b[D' }, explorerConfig);
 
         expect(commands).toEqual([{ type: 'SetWorkspacePath', payload: '/' }]);
         expect(plugin.persistState().roots).toEqual(['/']);
@@ -180,7 +197,12 @@ describe('ExplorerPlugin', () => {
     });
 
     it.each(['left', 'h', 'escape', 'backspace'])('shows the parent folder when navigating from a file with %s', async keyName => {
-        const commands = await plugin.handleKey('', { name: keyName }, {} as any);
+        const sequence = keyName === 'escape'
+            ? '\u001b'
+            : keyName === 'backspace'
+                ? '\u007f'
+                : keyName;
+        const commands = await plugin.handleKey('', { name: keyName, sequence }, explorerConfig);
 
         expect(commands).toEqual([{ type: 'SetWorkspacePath', payload: '/' }]);
         expect(plugin.persistState().roots).toEqual(['/']);
@@ -223,7 +245,7 @@ describe('ExplorerPlugin', () => {
         (plugin as any).selected = 1;
 
         let resolved = false;
-        const pending = plugin.handleKey('', { name: 'right' }, {} as any).then(result => {
+        const pending = plugin.handleKey('', { name: 'right', sequence: '\u001b[C' }, explorerConfig).then(result => {
             resolved = true;
             return result;
         });
@@ -238,15 +260,29 @@ describe('ExplorerPlugin', () => {
     });
 
     it('rejects invalid file names with slashes', async () => {
-        await plugin.handleKey('n', { name: 'n' }, {} as any);
-        await plugin.handleKey('f', { name: 'f' }, {} as any);
-        await plugin.handleKey('a', { name: '' }, {} as any);
-        await plugin.handleKey('/', { name: '' }, {} as any);
-        await plugin.handleKey('b', { name: '' }, {} as any);
+        await plugin.handleKey('n', { name: 'n', sequence: 'n' }, explorerConfig);
+        await plugin.handleKey('f', { name: 'f', sequence: 'f' }, explorerConfig);
+        await plugin.handleKey('a', { name: '', sequence: 'a' }, explorerConfig);
+        await plugin.handleKey('/', { name: '', sequence: '/' }, explorerConfig);
+        await plugin.handleKey('b', { name: '', sequence: 'b' }, explorerConfig);
 
-        const commands = await plugin.handleKey('', { name: 'enter' }, {} as any);
+        const commands = await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
         expect(commands.some((c: any) => c.type === 'SetError')).toBe(true);
         expect(mockService.createEntry).not.toHaveBeenCalled();
+    });
+
+    it('toggles folder expansion with the configured tree_toggle binding', async () => {
+        (plugin as any).selected = 1;
+
+        let commands = await plugin.handleKey(' ', { name: 'space', sequence: ' ' }, explorerConfig);
+
+        expect(commands).toEqual([]);
+        expect(plugin.persistState().expanded).toContain('/workspace/subdir');
+
+        commands = await plugin.handleKey(' ', { name: 'space', sequence: ' ' }, explorerConfig);
+
+        expect(commands).toEqual([]);
+        expect(plugin.persistState().expanded).not.toContain('/workspace/subdir');
     });
 
     it('updates roots when the host workspace changes', async () => {

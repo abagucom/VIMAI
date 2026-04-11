@@ -6,6 +6,7 @@ import { ExplorerViewBuilder } from './view-builder.js';
 import { ExplorerEntry } from './explorer.types.js';
 import * as constants from './explorer.constants.js';
 import * as path from 'path';
+import { InputDispatcher } from '../../app/input-dispatch.js';
 
 const OPEN_FILE_FOCUS = true;
 const OPEN_FILE_ADD_TO_OPEN_EDITORS = true;
@@ -54,8 +55,10 @@ export class ExplorerPlugin implements SidebarPlugin {
     }
 
     async handleKey(ch: string, key: any, config: Config): Promise<SidebarCommand[]> {
+        const shortcuts = config.explorer.shortcuts;
+
         if (this.createMode) {
-            if (key.name === 'escape') {
+            if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_cancel)) {
                 this.createMode = null;
                 this.createName = '';
             } else if (key.name === 'enter') {
@@ -69,47 +72,55 @@ export class ExplorerPlugin implements SidebarPlugin {
         }
 
         if (this.prefixPending) {
-            if (ch === 'f') {
+            if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_create_file)) {
                 this.createMode = 'file';
                 this.prefixPending = false;
-            } else if (ch === 'd') {
+            } else if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_create_dir)) {
                 this.createMode = 'dir';
                 this.prefixPending = false;
-            } else if (key.name === 'escape') {
+            } else if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_cancel)) {
                 this.prefixPending = false;
             }
             return [];
         }
 
-        switch (key.name) {
-            case 'n':
-                this.prefixPending = true;
-                break;
-            case 'j':
-                return this.moveSelection(1);
-            case 'down':
-                if (this.selected === this.items.length - 1) {
-                    return this.moveSelection(1);
-                }
-                break;
-            case 'k':
-                return this.moveSelection(-1);
-            case 'up':
-                if (this.selected === 0) {
-                    return this.moveSelection(-1);
-                }
-                break;
-            case 'h':
-            case 'left':
-            case 'escape':
-            case 'backspace':
-                return this.handleNavigateLeft();
-            case 'l':
-            case 'right':
-                return this.handleRight();
-            case 'enter':
-                return this.handleSelectedItem();
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_create_dir_prefix)) {
+            this.prefixPending = true;
+            return [];
         }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_up)) {
+            if (this.usesBuiltInVerticalMovement(key, 'up')) {
+                return this.selected === 0 ? this.moveSelection(-1) : [];
+            }
+
+            return this.moveSelection(-1);
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_down)) {
+            if (this.usesBuiltInVerticalMovement(key, 'down')) {
+                return this.selected === this.items.length - 1 ? this.moveSelection(1) : [];
+            }
+
+            return this.moveSelection(1);
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_parent)) {
+            return this.handleNavigateLeft();
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_toggle)) {
+            return this.toggleSelectedDirectory();
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_open)) {
+            return this.handleRight();
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_select)) {
+            return this.handleSelectedItem();
+        }
+
         return [];
     }
 
@@ -159,6 +170,22 @@ export class ExplorerPlugin implements SidebarPlugin {
         }
 
         return this.showParentFolder();
+    }
+
+    private async toggleSelectedDirectory(): Promise<SidebarCommand[]> {
+        const item = this.items[this.selected];
+        if (!item?.isDir) {
+            return [];
+        }
+
+        if (this.expanded.has(item.path)) {
+            this.expanded.delete(item.path);
+        } else {
+            this.expanded.add(item.path);
+        }
+
+        await this.refresh();
+        return [];
     }
 
     private async handleRight(): Promise<SidebarCommand[]> {
@@ -217,6 +244,10 @@ export class ExplorerPlugin implements SidebarPlugin {
             type: SidebarCommandType.OpenFile,
             payload: { path: filePath, focus, add_to_open_editors: addToOpenEditors }
         }];
+    }
+
+    private usesBuiltInVerticalMovement(key: { name?: string; ctrl?: boolean; meta?: boolean; shift?: boolean }, direction: 'up' | 'down'): boolean {
+        return key.name === direction && !key.ctrl && !key.meta && !key.shift;
     }
 
     handleClick(area: Rect, col: number, row: number): SidebarCommand[] {

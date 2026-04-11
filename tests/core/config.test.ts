@@ -36,12 +36,16 @@ split_horizontal = ["j", "down"]
 [shortcuts]
 base_shortcut = "ctrl"
 split_vertical = "\${base_shortcut}+v"
+
+[explorer.shortcuts]
+tree_parent = ["\${base_shortcut}+h", "left"]
 `;
         const configPath = path.join(testDir, 'vimai.toml');
         await fs.writeFile(configPath, tomlContent);
 
         const config = await ConfigManager.load(configPath);
         expect(config.shortcuts.split_vertical).toEqual(['ctrl+v']);
+        expect(config.explorer.shortcuts.tree_parent).toEqual(['ctrl+h', 'left']);
     });
 
     it('loads nested migration config sections', async () => {

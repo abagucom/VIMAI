@@ -105,9 +105,11 @@ const DEFAULT_EXPLORER_COMMANDS = {
 const DEFAULT_EXPLORER_SHORTCUTS = {
     tree_up: ['k', 'up'],
     tree_down: ['j', 'down'],
-    tree_open: ['l'],
-    tree_toggle: [' '],
-    tree_parent: ['esc', 'left', 'backspace'],
+    tree_open: ['l', 'right'],
+    tree_select: ['enter'],
+    tree_toggle: ['space'],
+    tree_parent: ['h', 'esc', 'left', 'backspace'],
+    tree_cancel: ['esc'],
     tree_create_dir_prefix: ['n'],
     tree_create_dir: ['d'],
     tree_create_file: ['f'],
@@ -191,8 +193,10 @@ const ExplorerShortcutsSchema = z.object({
     tree_up: ShortcutBindingsSchema.default(DEFAULT_EXPLORER_SHORTCUTS.tree_up),
     tree_down: ShortcutBindingsSchema.default(DEFAULT_EXPLORER_SHORTCUTS.tree_down),
     tree_open: ShortcutBindingsSchema.default(DEFAULT_EXPLORER_SHORTCUTS.tree_open),
+    tree_select: ShortcutBindingsSchema.default(DEFAULT_EXPLORER_SHORTCUTS.tree_select),
     tree_toggle: ShortcutBindingsSchema.default(DEFAULT_EXPLORER_SHORTCUTS.tree_toggle),
     tree_parent: ShortcutBindingsSchema.default(DEFAULT_EXPLORER_SHORTCUTS.tree_parent),
+    tree_cancel: ShortcutBindingsSchema.default(DEFAULT_EXPLORER_SHORTCUTS.tree_cancel),
     tree_create_dir_prefix: ShortcutBindingsSchema.default(DEFAULT_EXPLORER_SHORTCUTS.tree_create_dir_prefix),
     tree_create_dir: ShortcutBindingsSchema.default(DEFAULT_EXPLORER_SHORTCUTS.tree_create_dir),
     tree_create_file: ShortcutBindingsSchema.default(DEFAULT_EXPLORER_SHORTCUTS.tree_create_file),
@@ -387,9 +391,26 @@ export class ConfigManager {
             output_open: expand(config.shortcuts.output_open),
         };
 
+        const expandedExplorerShortcuts: Config['explorer']['shortcuts'] = {
+            tree_up: expand(config.explorer.shortcuts.tree_up),
+            tree_down: expand(config.explorer.shortcuts.tree_down),
+            tree_open: expand(config.explorer.shortcuts.tree_open),
+            tree_select: expand(config.explorer.shortcuts.tree_select),
+            tree_toggle: expand(config.explorer.shortcuts.tree_toggle),
+            tree_parent: expand(config.explorer.shortcuts.tree_parent),
+            tree_cancel: expand(config.explorer.shortcuts.tree_cancel),
+            tree_create_dir_prefix: expand(config.explorer.shortcuts.tree_create_dir_prefix),
+            tree_create_dir: expand(config.explorer.shortcuts.tree_create_dir),
+            tree_create_file: expand(config.explorer.shortcuts.tree_create_file),
+        };
+
         return {
             ...config,
             shortcuts: expandedShortcuts,
+            explorer: {
+                ...config.explorer,
+                shortcuts: expandedExplorerShortcuts,
+            },
             aicoder: {
                 ...config.aicoder,
                 attach_shortcut: expand(config.aicoder.attach_shortcut),
