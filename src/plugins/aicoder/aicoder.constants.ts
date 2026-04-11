@@ -4,7 +4,7 @@ export const SIDEBAR_NAV_ORDER = 30;
 export const AICODER_HEADER = 'AICODER';
 export const AICODER_TRANSCRIPT_HEADER = '--- Transcript ---';
 export const AICODER_ATTACHMENTS_LABEL = '📎 Attachments:';
-export const AICODER_DRAFT_PREFIX = 'Draft: ';
+export const AICODER_DRAFT_PREFIX = 'Prompt: ';
 
 export const AICODER_USER_COLOR = 'green';
 export const AICODER_ASSISTANT_COLOR = 'cyan';

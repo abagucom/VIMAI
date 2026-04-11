@@ -137,6 +137,32 @@ describe('ExplorerPlugin', () => {
         ]);
     });
 
+    it('reaches the last explorer item with repeated arrow navigation without skipping it', async () => {
+        (plugin as any).items = [
+            { path: '/workspace/file1.ts', isDir: false, depth: 0, rootIndex: 0 },
+            { path: '/workspace/file2.ts', isDir: false, depth: 0, rootIndex: 0 },
+            { path: '/workspace/subdir', isDir: true, depth: 0, rootIndex: 0 },
+        ];
+        (plugin as any).selected = 0;
+
+        let commands = await plugin.handleKey('', { name: 'down', sequence: '\u001b[B' }, explorerConfig);
+        expect((plugin as any).selected).toBe(1);
+        expect(commands).toEqual([
+            {
+                type: 'OpenFile',
+                payload: {
+                    path: '/workspace/file2.ts',
+                    focus: false,
+                    add_to_open_editors: false,
+                },
+            },
+        ]);
+
+        commands = await plugin.handleKey('', { name: 'down', sequence: '\u001b[B' }, explorerConfig);
+        expect((plugin as any).selected).toBe(2);
+        expect(commands).toEqual([]);
+    });
+
     it('opens files in the background when navigating right on a file', async () => {
         const commands = await plugin.handleKey('', { name: 'right', sequence: '\u001b[C' }, explorerConfig);
 

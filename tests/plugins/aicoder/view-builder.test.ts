@@ -30,6 +30,6 @@ describe('AICoderViewBuilder', () => {
 
         expect(lines.some(line => line.includes('Enter: send'))).toBe(false);
         expect(lines.some(line => line.includes('refresh models'))).toBe(false);
-        expect(lines[lines.length - 1]).toContain('Draft:');
+        expect(lines[lines.length - 1]).toContain('Prompt:');
     });
 });

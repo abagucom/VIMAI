@@ -23,6 +23,15 @@ function createTargets() {
         on: vi.fn((event: string, handler: (...args: any[]) => void) => {
             sidebarNavHandlers.set(event, [...(sidebarNavHandlers.get(event) || []), handler]);
         }),
+        removeAllListeners: vi.fn((event?: string) => {
+            if (!event) {
+                sidebarNavHandlers.clear();
+                return sidebarNav;
+            }
+
+            sidebarNavHandlers.delete(event);
+            return sidebarNav;
+        }),
         focus: vi.fn(() => {
             screen.focused = sidebarNav;
         }),
@@ -34,6 +43,15 @@ function createTargets() {
     const sidebar: any = {
         on: vi.fn((event: string, handler: (...args: any[]) => void) => {
             sidebarHandlers.set(event, [...(sidebarHandlers.get(event) || []), handler]);
+        }),
+        removeAllListeners: vi.fn((event?: string) => {
+            if (!event) {
+                sidebarHandlers.clear();
+                return sidebar;
+            }
+
+            sidebarHandlers.delete(event);
+            return sidebar;
         }),
         focus: vi.fn(() => {
             screen.focused = sidebar;
@@ -299,7 +317,7 @@ describe('EventManager', () => {
         expect(refreshSidebar).toHaveBeenCalled();
     });
 
-    it('lets Blessed handle plain arrow movement in NAV so selection does not double-step', async () => {
+    it('handles plain arrow movement in NAV without relying on Blessed defaults', async () => {
         const { screen, sidebarNav, sidebar, emitSidebarNav } = createTargets();
         const executeCommands = vi.fn().mockResolvedValue(undefined);
         const refreshSidebar = vi.fn();
@@ -329,7 +347,8 @@ describe('EventManager', () => {
         emitSidebarNav('keypress', '', { sequence: '\u001b[B', name: 'down' });
         await flushAsyncWork();
 
-        expect(sidebarNav.select).not.toHaveBeenCalled();
+        expect(sidebarNav.select).toHaveBeenCalledWith(1);
+        expect(screen.render).toHaveBeenCalled();
         expect(executeCommands).not.toHaveBeenCalled();
         expect(refreshSidebar).not.toHaveBeenCalled();
     });

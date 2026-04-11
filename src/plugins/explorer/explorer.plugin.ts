@@ -105,18 +105,10 @@ export class ExplorerPlugin implements SidebarPlugin {
         }
 
         if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_up)) {
-            if (this.usesBuiltInVerticalMovement(key, 'up')) {
-                return this.selected === 0 ? this.moveSelection(-1) : [];
-            }
-
             return this.moveSelection(-1);
         }
 
         if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_down)) {
-            if (this.usesBuiltInVerticalMovement(key, 'down')) {
-                return this.selected === this.items.length - 1 ? this.moveSelection(1) : [];
-            }
-
             return this.moveSelection(1);
         }
 
@@ -266,10 +258,6 @@ export class ExplorerPlugin implements SidebarPlugin {
             type: SidebarCommandType.OpenFile,
             payload: { path: filePath, focus, add_to_open_editors: addToOpenEditors }
         }];
-    }
-
-    private usesBuiltInVerticalMovement(key: { name?: string; ctrl?: boolean; meta?: boolean; shift?: boolean }, direction: 'up' | 'down'): boolean {
-        return key.name === direction && !key.ctrl && !key.meta && !key.shift;
     }
 
     handleClick(area: Rect, col: number, row: number): SidebarCommand[] {

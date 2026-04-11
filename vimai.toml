@@ -1,9 +1,9 @@
 [commands]
-pane1_left = "explorer"
+pane1_left = "aicoder"
 pane2_right_top = "${managed_neovim_command}"
 pane3_right_bottom = ""
-sidebar_default = "explorer"
-output_default = "explorer"
+sidebar_default = "aicoder"
+output_default = "aicoder"
 
 [shortcuts]
 base_shortcut = "alt+shift"
