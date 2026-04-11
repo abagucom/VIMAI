@@ -62,13 +62,19 @@ describe('OutputPlugin', () => {
         expect(plugin.navigationLines()).toEqual(['  explorer', '> git', '  search']);
     });
 
-    it('focuses the logs pane from output pane enter instead of activating the selected plugin', () => {
+    it('focuses the logs pane from output pane open keys instead of activating the selected plugin', () => {
         const plugin = new OutputPlugin('explorer');
         plugin.onViewOrderChanged(['explorer', 'git', 'output']);
 
-        const commands = plugin.handlePaneKey('', { name: 'enter', sequence: '\r' }, config, 2);
-
-        expect(commands).toEqual([{ type: 'FocusTarget', payload: 6 }]);
+        expect(plugin.handlePaneKey('', { name: 'enter', sequence: '\r' }, config, 2)).toEqual([
+            { type: 'FocusTarget', payload: 6 },
+        ]);
+        expect(plugin.handlePaneKey('', { name: 'right', sequence: '\u001b[C' }, config, 2)).toEqual([
+            { type: 'FocusTarget', payload: 6 },
+        ]);
+        expect(plugin.handlePaneKey('', { name: 'l', sequence: 'l' }, config, 2)).toEqual([
+            { type: 'FocusTarget', payload: 6 },
+        ]);
     });
 
     it('renders logs and built-in runtime lines', () => {
