@@ -311,6 +311,8 @@ export class VimaiApp {
     }
 
     private refreshSidebar() {
+        this.contentArea();
+
         const viewIds = this.sidebarHost.getAllPluginIds();
         const activeViewId = this.sidebarHost.getActiveViewId();
         this.syncingSidebarNav = true;

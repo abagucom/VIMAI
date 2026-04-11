@@ -243,6 +243,31 @@ describe('VimaiApp NAV selection', () => {
         expect(sidebar.vimaiSyncingSelection).toBe(false);
     });
 
+    it('computes sidebar geometry before the first plugin render so AICoder gets the real viewport', () => {
+        const app = new VimaiApp('/workspace');
+        const renderActiveLines = vi.fn().mockReturnValue(['  Provider: Ollama [+] | Model: qwen3.5:9b [+]', '  ┌ Prompt ─┐']);
+
+        sidebar.width = undefined;
+        sidebar.height = undefined;
+        sidebar.setItems.mockClear();
+
+        (app as any).sidebarHost = {
+            getAllPluginIds: vi.fn().mockReturnValue(['aicoder']),
+            getActiveViewId: vi.fn().mockReturnValue('aicoder'),
+            getActiveView: vi.fn().mockReturnValue({ id: 'aicoder', label: 'aicoder', selectedIndex: () => 1 }),
+            renderActiveLines,
+        };
+
+        (app as any).refreshManagedPanes = vi.fn();
+        (app as any).refreshSidebar();
+
+        expect(renderActiveLines).toHaveBeenCalledWith(28, 26);
+        expect(sidebar.setItems).toHaveBeenCalledWith([
+            '  Provider: Ollama [+] | Model: qwen3.5:9b [+]',
+            '  ┌ Prompt ─┐',
+        ]);
+    });
+
     it('updates the status bar from configured shortcuts', () => {
         const app = new VimaiApp('/workspace');
 
