@@ -4,6 +4,32 @@ import { AICoderHeaderSection, AICoderMessage, AICoderViewRow, AICoderViewState,
 import { TextUtils } from './text_utils.js';
 
 export class AICoderViewBuilder {
+    private static renderComposerRows(draft: string, cursorCol: number, contentWidth: number): AICoderViewRow[] {
+        const composerWidth = Math.max(contentWidth - 4, 1);
+        const label = ` ${constants.AICODER_COMPOSER_LABEL} `;
+        const topBorderFill = '─'.repeat(Math.max(0, composerWidth + 2 - label.length));
+        const wrappedDraft = TextUtils.wrapText(draft, composerWidth);
+        const { line: cursorLine, col: cursorColumn } = TextUtils.getWrappedCursor(draft, cursorCol, composerWidth);
+        const rows: AICoderViewRow[] = [
+            {
+                line: `{${constants.AICODER_SYSTEM_COLOR}-fg}┌${label}${topBorderFill}┐{/${constants.AICODER_SYSTEM_COLOR}-fg}`,
+                kind: 'prompt',
+            },
+        ];
+
+        wrappedDraft.forEach((segment, index) => {
+            const content = index === cursorLine
+                ? `${segment.slice(0, cursorColumn)}┃${segment.slice(cursorColumn)}`
+                : segment;
+            rows.push({
+                line: `{${constants.AICODER_SYSTEM_COLOR}-fg}│{/${constants.AICODER_SYSTEM_COLOR}-fg} ${content.padEnd(composerWidth)} {${constants.AICODER_SYSTEM_COLOR}-fg}│{/${constants.AICODER_SYSTEM_COLOR}-fg}`,
+                kind: 'prompt',
+            });
+        });
+
+        return rows;
+    }
+
     private static renderRawMetadata(metadata: NonNullable<AICoderMessage['metadata']>, contentWidth: number): AICoderViewRow[] {
         const raw = JSON.stringify(metadata, null, 2);
         if (!raw) {
@@ -136,6 +162,7 @@ export class AICoderViewBuilder {
         scrollIdx: number,
         cursorCol: number,
         uiState: AICoderViewState,
+        viewportHeight: number = constants.AICODER_DEFAULT_VIEWPORT_HEIGHT,
     ): AICoderViewRow[] {
         const rows: AICoderViewRow[] = [];
         const contentWidth = Math.max(innerWidth - constants.AICODER_ROW_MARKER_WIDTH, 8);
@@ -254,21 +281,13 @@ export class AICoderViewBuilder {
             transcriptRows.push(...AICoderViewBuilder.appendMessageRows('ASSISTANT', constants.AICODER_ASSISTANT_COLOR, streamingText, contentWidth, true));
         }
 
-        rows.push(...transcriptRows.slice(scrollIdx));
+        const visibleTranscriptRows = transcriptRows.slice(scrollIdx);
+        const composerRows = AICoderViewBuilder.renderComposerRows(draft, cursorCol, contentWidth);
+        const spacerCount = Math.max(0, viewportHeight - (rows.length + visibleTranscriptRows.length + composerRows.length));
 
-        const promptPrefix = constants.AICODER_DRAFT_PREFIX;
-        const draftLines = TextUtils.wrapText(promptPrefix + draft, contentWidth);
-        const { line: vLine, col: vCol } = TextUtils.getWrappedCursor(draft, cursorCol, contentWidth, promptPrefix);
-
-        draftLines.forEach((l, i) => {
-            if (i === vLine) {
-                const before = l.substring(0, vCol);
-                const after = l.substring(vCol);
-                rows.push({ line: `${before}┃${after}`, kind: 'prompt' });
-            } else {
-                rows.push({ line: l, kind: 'prompt' });
-            }
-        });
+        rows.push(...visibleTranscriptRows);
+        rows.push(...Array.from({ length: spacerCount }, () => ({ line: '', kind: 'spacer' as const })));
+        rows.push(...composerRows);
 
         return rows;
     }
@@ -283,6 +302,7 @@ export class AICoderViewBuilder {
         scrollIdx: number,
         cursorCol: number,
         uiState: AICoderViewState,
+        viewportHeight: number = constants.AICODER_DEFAULT_VIEWPORT_HEIGHT,
     ): string[] {
         const rows = AICoderViewBuilder.buildRows(
             messages,
@@ -294,10 +314,11 @@ export class AICoderViewBuilder {
             scrollIdx,
             cursorCol,
             uiState,
+            viewportHeight,
         );
 
         return rows.map((row, index) => {
-            const marker = index === uiState.selectedRow
+            const marker = index === uiState.selectedRow && row.kind !== 'spacer'
                 ? '{yellow-fg}> {/yellow-fg}'
                 : '  ';
 

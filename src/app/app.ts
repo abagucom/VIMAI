@@ -325,7 +325,10 @@ export class VimaiApp {
             sidebar.vimaiSyncingSelection = true;
 
             try {
-                this.sidebar.setItems(this.sidebarHost.renderActiveLines(Math.max(1, this.toNumber(this.sidebar.width, MIN_SIDEBAR_WIDTH) - 2)));
+                this.sidebar.setItems(this.sidebarHost.renderActiveLines(
+                    Math.max(1, this.toNumber(this.sidebar.width, MIN_SIDEBAR_WIDTH) - 2),
+                    Math.max(1, this.toNumber(this.sidebar.height, MIN_CONTENT_HEIGHT) - 2),
+                ));
 
                 const selectedIndex = plugin.selectedIndex?.();
                 if (typeof selectedIndex === 'number') {

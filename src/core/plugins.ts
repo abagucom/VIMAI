@@ -148,7 +148,7 @@ export interface SidebarPlugin {
     id: string;
     label: string;
     commandLabel(): string;
-    renderLines(innerWidth: number): string[];
+    renderLines(innerWidth: number, viewportHeight?: number): string[];
     selectedIndex?(): number | null;
     waitUntilReady?(): Promise<void>;
     handleKey(ch: string, key: any, config: Config): SidebarCommand[] | Promise<SidebarCommand[]>;
@@ -201,9 +201,9 @@ export class SidebarHost {
         await this.views.get(id)?.waitUntilReady?.();
     }
 
-    renderActiveLines(innerWidth: number): string[] {
+    renderActiveLines(innerWidth: number, viewportHeight?: number): string[] {
         const view = this.getActiveView();
-        return view ? recordSidebarRequest(view.id, 'render_lines', () => view.renderLines(innerWidth)) : [];
+        return view ? recordSidebarRequest(view.id, 'render_lines', () => view.renderLines(innerWidth, viewportHeight)) : [];
     }
 
     async handleActiveKey(ch: string, key: any, config: Config): Promise<SidebarCommand[]> {

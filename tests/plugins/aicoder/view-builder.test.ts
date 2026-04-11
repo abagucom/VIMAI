@@ -36,7 +36,48 @@ describe('AICoderViewBuilder', () => {
 
         expect(lines.some(line => line.includes('Enter: send'))).toBe(false);
         expect(lines.some(line => line.includes('refresh models'))).toBe(false);
-        expect(lines[lines.length - 1]).toContain('Prompt:');
+        expect(lines.some(line => line.includes('┌ Prompt'))).toBe(true);
+        expect(lines[lines.length - 1]).toContain('┃');
+    });
+
+    it('pins the composer to the bottom of the viewport and grows it upward', () => {
+        const lines = AICoderViewBuilder.renderLines(
+            [{ role: 'assistant', content: 'Final answer above the composer' }],
+            [],
+            'A prompt that should wrap across multiple lines in the composer box',
+            '',
+            '',
+            44,
+            0,
+            67,
+            {
+                provider: 'Ollama',
+                availableProviders: ['Ollama'],
+                model: 'qwen3.5:9b',
+                options: {
+                    temperature: 0.7,
+                    top_p: 0.9,
+                    top_k: 40,
+                    num_ctx: 2048,
+                    repeat_penalty: 1.1,
+                },
+                modelOpen: false,
+                optionsOpen: false,
+                selectedOptionIdx: 0,
+                providerOpen: false,
+                availableModels: ['qwen3.5:9b'],
+                markdownParsed: true,
+                selectedHeaderSection: 'model',
+                selectedRow: 11,
+            },
+            12,
+        );
+
+        expect(lines).toHaveLength(12);
+        expect(lines.some(line => line.includes('Final answer above the composer'))).toBe(true);
+        expect(lines[lines.length - 3]).toContain('┌ Prompt');
+        expect(lines[lines.length - 2]).toContain('│');
+        expect(lines[lines.length - 1]).toContain('┃');
     });
 
     it('renders thinking chunks while a streamed response is in progress', () => {

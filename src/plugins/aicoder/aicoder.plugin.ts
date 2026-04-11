@@ -43,7 +43,7 @@ const AICODER_MIN_DECIMAL_OPTION = 0;
 const AICODER_MAX_TEMPERATURE = 2.0;
 const AICODER_MAX_TOP_P = 1.0;
 const AICODER_MAX_REPEAT_PENALTY = 2.0;
-const DEFAULT_AICODER_VIEWPORT_HEIGHT = 20;
+const DEFAULT_AICODER_VIEWPORT_HEIGHT = constants.AICODER_DEFAULT_VIEWPORT_HEIGHT;
 const DEFAULT_AICODER_SIDEBAR_WIDTH = 80;
 
 type StreamingLogKind = 'thinking' | 'assistant';
@@ -109,6 +109,7 @@ export class AICoderPlugin implements SidebarPlugin {
     private openFiles: string[] = [];
     private draft: string = '';
     private lastInnerWidth: number = DEFAULT_AICODER_SIDEBAR_WIDTH;
+    private lastViewportHeight: number = DEFAULT_AICODER_VIEWPORT_HEIGHT;
     private runtimeState: AICoderRuntimeState = {
         endpoint: DEFAULT_AICODER_ENDPOINT,
         model: DEFAULT_AICODER_MODEL,
@@ -360,7 +361,11 @@ export class AICoderPlugin implements SidebarPlugin {
         return DEFAULT_AVAILABLE_PROVIDERS[0];
     }
 
-    private buildViewRows(innerWidth: number = this.lastInnerWidth, selectedRow: number = this.selectedRow()): AICoderViewRow[] {
+    private buildViewRows(
+        innerWidth: number = this.lastInnerWidth,
+        selectedRow: number = this.selectedRow(),
+        viewportHeight: number = this.lastViewportHeight,
+    ): AICoderViewRow[] {
         return AICoderViewBuilder.buildRows(
             this.messages,
             this.attachments,
@@ -384,11 +389,18 @@ export class AICoderPlugin implements SidebarPlugin {
                 selectedHeaderSection: this.selectedHeaderSection,
                 selectedRow,
             },
+            viewportHeight,
         );
     }
 
-    private rowIndexFor(kind: AICoderViewRow['kind'], index?: number, messageIndex?: number, innerWidth: number = this.lastInnerWidth): number {
-        const rows = this.buildViewRows(innerWidth);
+    private rowIndexFor(
+        kind: AICoderViewRow['kind'],
+        index?: number,
+        messageIndex?: number,
+        innerWidth: number = this.lastInnerWidth,
+        viewportHeight: number = this.lastViewportHeight,
+    ): number {
+        const rows = this.buildViewRows(innerWidth, this.selectedRow(), viewportHeight);
         const rowIndex = rows.findIndex(row => {
             if (row.kind !== kind) {
                 return false;
@@ -408,8 +420,50 @@ export class AICoderPlugin implements SidebarPlugin {
         return rowIndex === -1 ? 0 : rowIndex;
     }
 
-    private viewRowAt(row: number, innerWidth: number = this.lastInnerWidth): AICoderViewRow | null {
-        const rows = this.buildViewRows(innerWidth);
+    private lastPromptRowIndex(innerWidth: number = this.lastInnerWidth, viewportHeight: number = this.lastViewportHeight): number {
+        const rows = this.buildViewRows(innerWidth, this.selectedRow(), viewportHeight);
+        for (let index = rows.length - 1; index >= 0; index -= 1) {
+            if (rows[index]?.kind === 'prompt') {
+                return index;
+            }
+        }
+
+        return Math.max(0, rows.length - 1);
+    }
+
+    private normalizeSelectableRow(
+        row: number,
+        totalLines: number,
+        innerWidth: number = this.lastInnerWidth,
+        viewportHeight: number = this.lastViewportHeight,
+    ): number {
+        const clampedRow = Math.max(0, Math.min(totalLines - 1, row));
+        const rows = this.buildViewRows(innerWidth, clampedRow, viewportHeight);
+        if (rows[clampedRow]?.kind !== 'spacer') {
+            return clampedRow;
+        }
+
+        for (let down = clampedRow + 1; down < rows.length; down += 1) {
+            if (rows[down]?.kind !== 'spacer') {
+                return down;
+            }
+        }
+
+        for (let up = clampedRow - 1; up >= 0; up -= 1) {
+            if (rows[up]?.kind !== 'spacer') {
+                return up;
+            }
+        }
+
+        return clampedRow;
+    }
+
+    private viewRowAt(
+        row: number,
+        innerWidth: number = this.lastInnerWidth,
+        viewportHeight: number = this.lastViewportHeight,
+    ): AICoderViewRow | null {
+        const rows = this.buildViewRows(innerWidth, this.selectedRow(), viewportHeight);
         if (rows.length === 0) {
             return null;
         }
@@ -417,24 +471,28 @@ export class AICoderPlugin implements SidebarPlugin {
         return rows[Math.max(0, Math.min(rows.length - 1, row))] ?? null;
     }
 
-    private effectiveCursorRow(totalLines: number = this.getRenderedLineCount()): number {
+    private effectiveCursorRow(
+        totalLines: number = this.getRenderedLineCount(),
+        innerWidth: number = this.lastInnerWidth,
+        viewportHeight: number = this.lastViewportHeight,
+    ): number {
         const cursorRow = this.nav.getCursorRow();
         if (cursorRow === -1) {
             return Math.max(0, totalLines - 1);
         }
 
-        return Math.max(0, Math.min(totalLines - 1, cursorRow));
+        return this.normalizeSelectableRow(cursorRow, totalLines, innerWidth, viewportHeight);
     }
 
     private setCursorRow(row: number, totalLines: number = this.getRenderedLineCount()): void {
-        const nextRow = Math.max(0, Math.min(totalLines - 1, row));
+        const nextRow = this.normalizeSelectableRow(row, totalLines);
         this.nav.resetCursor(this.nav.getCursorCol(), nextRow);
-        this.nav.updateScroll(totalLines, DEFAULT_AICODER_VIEWPORT_HEIGHT);
+        this.nav.updateScroll(totalLines, this.lastViewportHeight);
         this.syncContextSelection();
     }
 
     private selectedRow(): number {
-        return this.effectiveCursorRow(this.getRenderedLineCount());
+        return this.effectiveCursorRow(this.getRenderedLineCount(), this.lastInnerWidth, this.lastViewportHeight);
     }
 
     selectedIndex(): number | null {
@@ -442,9 +500,9 @@ export class AICoderPlugin implements SidebarPlugin {
     }
 
     private currentSelection(innerWidth: number = this.lastInnerWidth): AICoderSelection {
-        const totalLines = Math.max(1, this.getRenderedLineCount(innerWidth));
-        const row = this.effectiveCursorRow(totalLines);
-        const viewRow = this.viewRowAt(row, innerWidth);
+        const totalLines = Math.max(1, this.getRenderedLineCount(innerWidth, this.lastViewportHeight));
+        const row = this.effectiveCursorRow(totalLines, innerWidth, this.lastViewportHeight);
+        const viewRow = this.viewRowAt(row, innerWidth, this.lastViewportHeight);
 
         if (!viewRow || viewRow.kind === 'header') {
             return { row, kind: 'header', section: this.selectedHeaderSection };
@@ -482,6 +540,28 @@ export class AICoderPlugin implements SidebarPlugin {
         if (selection.kind === 'option-item') {
             this.selectedOptionIdx = selection.index;
         }
+    }
+
+    private moveSelectionVertical(step: 1 | -1, totalLines: number): void {
+        const currentRow = this.effectiveCursorRow(totalLines, this.lastInnerWidth, this.lastViewportHeight);
+        const rows = this.buildViewRows(this.lastInnerWidth, currentRow, this.lastViewportHeight);
+        let nextRow = currentRow;
+
+        while (true) {
+            const candidate = Math.max(0, Math.min(totalLines - 1, nextRow + step));
+            if (candidate === nextRow) {
+                break;
+            }
+
+            nextRow = candidate;
+            if (rows[nextRow]?.kind !== 'spacer') {
+                break;
+            }
+        }
+
+        this.nav.resetCursor(this.nav.getCursorCol(), nextRow);
+        this.nav.updateScroll(totalLines, this.lastViewportHeight);
+        this.syncContextSelection();
     }
 
     private moveHeaderSection(step: 1 | -1): void {
@@ -876,8 +956,11 @@ export class AICoderPlugin implements SidebarPlugin {
         };
     }
 
-    private getRenderedLineCount(innerWidth: number = this.lastInnerWidth): number {
-        return this.buildViewRows(innerWidth, this.nav.getCursorRow() === 0 ? 0 : 1).length;
+    private getRenderedLineCount(
+        innerWidth: number = this.lastInnerWidth,
+        viewportHeight: number = this.lastViewportHeight,
+    ): number {
+        return this.buildViewRows(innerWidth, this.nav.getCursorRow() === 0 ? 0 : 1, viewportHeight).length;
     }
 
     private addAttachment() {
@@ -895,8 +978,9 @@ export class AICoderPlugin implements SidebarPlugin {
         this.log(`attached ${this.describePath(attachmentPath)}`);
     }
 
-    renderLines(innerWidth: number): string[] {
+    renderLines(innerWidth: number, viewportHeight: number = this.lastViewportHeight): string[] {
         this.lastInnerWidth = innerWidth;
+        this.lastViewportHeight = viewportHeight;
         return AICoderViewBuilder.renderLines(
             this.messages,
             this.attachments,
@@ -919,7 +1003,8 @@ export class AICoderPlugin implements SidebarPlugin {
                 markdownParsed: this.markdownParsed,
                 selectedHeaderSection: this.selectedHeaderSection,
                 selectedRow: this.selectedRow(),
-            }
+            },
+            viewportHeight,
         );
     }
 
@@ -964,14 +1049,12 @@ export class AICoderPlugin implements SidebarPlugin {
         }
 
         if (this.matchesNavigateUp(key)) {
-            this.nav.moveCursorVertical(-1, totalLines, DEFAULT_AICODER_VIEWPORT_HEIGHT);
-            this.syncContextSelection();
+            this.moveSelectionVertical(-1, totalLines);
             return [];
         }
 
         if (this.matchesNavigateDown(key)) {
-            this.nav.moveCursorVertical(1, totalLines, DEFAULT_AICODER_VIEWPORT_HEIGHT);
-            this.syncContextSelection();
+            this.moveSelectionVertical(1, totalLines);
             return [];
         }
 
@@ -1132,9 +1215,12 @@ export class AICoderPlugin implements SidebarPlugin {
 
     handleClick(area: Rect, col: number, row: number): SidebarCommand[] {
         const totalLines = Math.max(1, this.getRenderedLineCount());
-        this.setCursorRow(row, totalLines);
+        const clickedRow = this.viewRowAt(row)?.kind === 'spacer'
+            ? this.lastPromptRowIndex()
+            : row;
+        this.setCursorRow(clickedRow, totalLines);
 
-        if (row === 0) {
+        if (clickedRow === 0) {
             this.selectedHeaderSection = this.headerSectionForColumn(col);
         }
 

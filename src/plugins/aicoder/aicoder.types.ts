@@ -7,7 +7,7 @@ export interface Attachment {
 
 export type AICoderHeaderSection = 'provider' | 'model';
 
-export type AICoderViewRowKind = 'header' | 'provider-item' | 'model-item' | 'options-toggle' | 'option-item' | 'metadata-toggle' | 'prompt' | 'content';
+export type AICoderViewRowKind = 'header' | 'provider-item' | 'model-item' | 'options-toggle' | 'option-item' | 'metadata-toggle' | 'prompt' | 'spacer' | 'content';
 
 export interface AICoderViewRow {
     line: string;
