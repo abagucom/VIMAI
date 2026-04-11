@@ -7,6 +7,7 @@ export const AICODER_DRAFT_PREFIX = 'Prompt: ';
 export const AICODER_COMPOSER_LABEL = 'Prompt';
 export const AICODER_ROW_MARKER_WIDTH = 2;
 export const AICODER_DEFAULT_VIEWPORT_HEIGHT = 20;
+export const AICODER_COMPOSER_MAX_VISIBLE_LINES = 6;
 export const AICODER_COLLAPSED_INDICATOR = '[+]';
 export const AICODER_EXPANDED_INDICATOR = '[-]';
 export const AICODER_PROVIDER_LABEL = 'Provider';
@@ -50,6 +51,17 @@ export const AICODER_ASSISTANT_COLOR = 'cyan';
 export const AICODER_SYSTEM_COLOR = 'gray';
 export const AICODER_HIGHLIGHT_COLOR = 'yellow';
 export const AICODER_ERROR_COLOR = 'red';
+export const AICODER_SELECTION_FOREGROUND_COLOR = 'black';
+export const AICODER_SELECTION_BACKGROUND_COLOR = 'white';
+
+export const AICODER_SELECT_ALL_SHORTCUTS = ['ctrl+a'];
+export const AICODER_COPY_SHORTCUTS = ['ctrl+shift+c', 'ctrl+insert'];
+export const AICODER_PASTE_SHORTCUTS = ['ctrl+v', 'ctrl+shift+v', 'shift+insert'];
+export const AICODER_CUT_SHORTCUTS = ['ctrl+x', 'shift+delete'];
+
+export const AICODER_CLIPBOARD_COPY_ERROR_PREFIX = 'Unable to copy selection: ';
+export const AICODER_CLIPBOARD_CUT_ERROR_PREFIX = 'Unable to cut selection: ';
+export const AICODER_CLIPBOARD_PASTE_ERROR_PREFIX = 'Unable to paste from clipboard: ';
 
 export const CODER_READY_STATUS = 'Ready';
 export const CODER_MODEL_SWITCHED_PREFIX = 'Model switched to: ';

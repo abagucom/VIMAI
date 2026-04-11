@@ -1,28 +1,92 @@
 import * as path from 'path';
 import * as constants from './aicoder.constants.js';
-import { AICoderHeaderSection, AICoderMessage, AICoderViewRow, AICoderViewState, Attachment } from './aicoder.types.js';
+import { AICoderHeaderSection, AICoderMessage, AICoderViewLayout, AICoderViewRow, AICoderViewState, Attachment } from './aicoder.types.js';
 import { TextUtils } from './text_utils.js';
 
 export class AICoderViewBuilder {
-    private static renderComposerRows(draft: string, cursorCol: number, contentWidth: number): AICoderViewRow[] {
+    private static promptSelectionRange(uiState: AICoderViewState): { start: number; end: number } | null {
+        if (
+            typeof uiState.promptSelectionStart !== 'number'
+            || typeof uiState.promptSelectionEnd !== 'number'
+            || uiState.promptSelectionStart === uiState.promptSelectionEnd
+        ) {
+            return null;
+        }
+
+        return {
+            start: Math.min(uiState.promptSelectionStart, uiState.promptSelectionEnd),
+            end: Math.max(uiState.promptSelectionStart, uiState.promptSelectionEnd),
+        };
+    }
+
+    private static decorateComposerLine(
+        text: string,
+        composerWidth: number,
+        cursorColumn: number | null,
+        selectionStart: number | null,
+        selectionEnd: number | null,
+    ): string {
+        if (typeof selectionStart === 'number' && typeof selectionEnd === 'number' && selectionEnd > selectionStart) {
+            const before = text.slice(0, selectionStart);
+            const selected = text.slice(selectionStart, selectionEnd);
+            const after = text.slice(selectionEnd);
+            return `${before}{${constants.AICODER_SELECTION_FOREGROUND_COLOR}-fg}{${constants.AICODER_SELECTION_BACKGROUND_COLOR}-bg}${selected}{/${constants.AICODER_SELECTION_BACKGROUND_COLOR}-bg}{/${constants.AICODER_SELECTION_FOREGROUND_COLOR}-fg}${after}${' '.repeat(Math.max(0, composerWidth - text.length))}`;
+        }
+
+        if (typeof cursorColumn === 'number') {
+            return `${text.slice(0, cursorColumn)}┃${text.slice(cursorColumn)}`.padEnd(composerWidth);
+        }
+
+        return text.padEnd(composerWidth);
+    }
+
+    private static renderComposerRows(
+        draft: string,
+        cursorCol: number,
+        contentWidth: number,
+        uiState: AICoderViewState,
+    ): AICoderViewRow[] {
         const composerWidth = Math.max(contentWidth - 4, 1);
         const label = ` ${constants.AICODER_COMPOSER_LABEL} `;
-        const topBorderFill = '─'.repeat(Math.max(0, composerWidth + 2 - label.length));
-        const wrappedDraft = TextUtils.wrapText(draft, composerWidth);
+        const wrappedDraft = TextUtils.wrapTextWithOffsets(draft, composerWidth);
         const { line: cursorLine, col: cursorColumn } = TextUtils.getWrappedCursor(draft, cursorCol, composerWidth);
+        const visibleLineCount = Math.max(1, Math.min(constants.AICODER_COMPOSER_MAX_VISIBLE_LINES, wrappedDraft.length));
+        const maxStartLine = Math.max(0, wrappedDraft.length - visibleLineCount);
+        const visibleStartLine = Math.max(0, Math.min(maxStartLine, cursorLine - visibleLineCount + 1));
+        const visibleEndLine = Math.min(wrappedDraft.length, visibleStartLine + visibleLineCount);
+        const scrollLabel = wrappedDraft.length > visibleLineCount
+            ? ` ${visibleStartLine + 1}-${visibleEndLine}/${wrappedDraft.length} `
+            : '';
+        const headerLabel = `${label}${scrollLabel}`;
+        const topBorderFill = '─'.repeat(Math.max(0, composerWidth + 2 - headerLabel.length));
+        const selectionRange = AICoderViewBuilder.promptSelectionRange(uiState);
         const rows: AICoderViewRow[] = [
             {
-                line: `{${constants.AICODER_SYSTEM_COLOR}-fg}┌${label}${topBorderFill}┐{/${constants.AICODER_SYSTEM_COLOR}-fg}`,
+                line: `{${constants.AICODER_SYSTEM_COLOR}-fg}┌${headerLabel}${topBorderFill}┐{/${constants.AICODER_SYSTEM_COLOR}-fg}`,
                 kind: 'prompt',
             },
         ];
 
-        wrappedDraft.forEach((segment, index) => {
-            const content = index === cursorLine
-                ? `${segment.slice(0, cursorColumn)}┃${segment.slice(cursorColumn)}`
-                : segment;
+        wrappedDraft.slice(visibleStartLine, visibleEndLine).forEach((segment, visibleIndex) => {
+            const absoluteLineIndex = visibleStartLine + visibleIndex;
+            const localSelectionStart = selectionRange
+                ? Math.max(0, Math.min(segment.text.length, selectionRange.start - segment.start))
+                : null;
+            const localSelectionEnd = selectionRange
+                ? Math.max(0, Math.min(segment.text.length, selectionRange.end - segment.start))
+                : null;
+            const hasSelection = typeof localSelectionStart === 'number'
+                && typeof localSelectionEnd === 'number'
+                && localSelectionEnd > localSelectionStart;
+            const content = AICoderViewBuilder.decorateComposerLine(
+                segment.text,
+                composerWidth,
+                !selectionRange && absoluteLineIndex === cursorLine ? cursorColumn : null,
+                hasSelection ? localSelectionStart : null,
+                hasSelection ? localSelectionEnd : null,
+            );
             rows.push({
-                line: `{${constants.AICODER_SYSTEM_COLOR}-fg}│{/${constants.AICODER_SYSTEM_COLOR}-fg} ${content.padEnd(composerWidth)} {${constants.AICODER_SYSTEM_COLOR}-fg}│{/${constants.AICODER_SYSTEM_COLOR}-fg}`,
+                line: `{${constants.AICODER_SYSTEM_COLOR}-fg}│{/${constants.AICODER_SYSTEM_COLOR}-fg} ${content} {${constants.AICODER_SYSTEM_COLOR}-fg}│{/${constants.AICODER_SYSTEM_COLOR}-fg}`,
                 kind: 'prompt',
             });
         });
@@ -152,7 +216,7 @@ export class AICoderViewBuilder {
         return rows;
     }
 
-    static buildRows(
+    static buildLayout(
         messages: AICoderMessage[],
         attachments: Attachment[],
         draft: string,
@@ -163,8 +227,8 @@ export class AICoderViewBuilder {
         cursorCol: number,
         uiState: AICoderViewState,
         viewportHeight: number = constants.AICODER_DEFAULT_VIEWPORT_HEIGHT,
-    ): AICoderViewRow[] {
-        const rows: AICoderViewRow[] = [];
+    ): AICoderViewLayout {
+        const fixedRows: AICoderViewRow[] = [];
         const contentWidth = Math.max(innerWidth - constants.AICODER_ROW_MARKER_WIDTH, 8);
         const isHeaderSelected = uiState.selectedRow === 0;
         const renderHeaderSection = (section: AICoderHeaderSection, text: string): string => {
@@ -177,45 +241,45 @@ export class AICoderViewBuilder {
 
         let headerLine = `${renderHeaderSection('provider', constants.providerHeaderText(uiState.provider, uiState.providerOpen))} | `;
         headerLine += `${renderHeaderSection('model', constants.modelHeaderText(uiState.model, uiState.modelOpen))}`;
-        rows.push({ line: headerLine, kind: 'header' });
+        fixedRows.push({ line: headerLine, kind: 'header' });
 
         if (uiState.providerOpen) {
-            rows.push({ line: `{blue-fg}┌── Select Provider ─────────────┐{/blue-fg}`, kind: 'content' });
+            fixedRows.push({ line: `{blue-fg}┌── Select Provider ─────────────┐{/blue-fg}`, kind: 'content' });
             uiState.availableProviders.forEach((provider, index) => {
                 const isSelected = provider === uiState.provider;
                 const prefix = isSelected ? '{green-fg}> ' : '  ';
                 const suffix = isSelected ? '{/green-fg}' : '';
-                rows.push({
+                fixedRows.push({
                     line: `{blue-fg}│{/blue-fg}${prefix}${provider.padEnd(28)}${suffix}{blue-fg}│{/blue-fg}`,
                     kind: 'provider-item',
                     index,
                 });
             });
-            rows.push({ line: `{blue-fg}└───────────────────────────────┘{/blue-fg}`, kind: 'content' });
+            fixedRows.push({ line: `{blue-fg}└───────────────────────────────┘{/blue-fg}`, kind: 'content' });
         }
 
         if (uiState.modelOpen) {
-            rows.push({ line: `{blue-fg}┌── Select Model ────────────────┐{/blue-fg}`, kind: 'content' });
+            fixedRows.push({ line: `{blue-fg}┌── Select Model ────────────────┐{/blue-fg}`, kind: 'content' });
             uiState.availableModels.forEach((m, index) => {
                 const isSelected = m === uiState.model;
                 const prefix = isSelected ? '{green-fg}> ' : '  ';
                 const suffix = isSelected ? '{/green-fg}' : '';
-                rows.push({
+                fixedRows.push({
                     line: `{blue-fg}│{/blue-fg}${prefix}${m.padEnd(30)}${suffix}{blue-fg}│{/blue-fg}`,
                     kind: 'model-item',
                     index,
                 });
             });
-            rows.push({ line: `{blue-fg}└────────────────────────────────┘{/blue-fg}`, kind: 'content' });
+            fixedRows.push({ line: `{blue-fg}└────────────────────────────────┘{/blue-fg}`, kind: 'content' });
         }
 
-        rows.push({ line: constants.labeledToggleText('Options', uiState.optionsOpen), kind: 'options-toggle' });
+        fixedRows.push({ line: constants.labeledToggleText('Options', uiState.optionsOpen), kind: 'options-toggle' });
         if (uiState.optionsOpen) {
             const opts = uiState.options;
             constants.AICODER_OPTION_DEFINITIONS.forEach((option, index) => {
                 const marker = index === uiState.selectedOptionIdx ? '{yellow-fg}>{/yellow-fg}' : ' ';
                 if (option.key === 'reset') {
-                    rows.push({ line: `${marker} {gray-fg}${option.label}{/gray-fg}`, kind: 'option-item', index });
+                    fixedRows.push({ line: `${marker} {gray-fg}${option.label}{/gray-fg}`, kind: 'option-item', index });
                     return;
                 }
 
@@ -223,19 +287,19 @@ export class AICoderViewBuilder {
                 const value = typeof rawValue === 'number' && !Number.isInteger(rawValue)
                     ? rawValue.toFixed(1)
                     : String(rawValue);
-                rows.push({ line: `${marker} {gray-fg}${option.label.padEnd(14)}: ${value}{/gray-fg}`, kind: 'option-item', index });
+                fixedRows.push({ line: `${marker} {gray-fg}${option.label.padEnd(14)}: ${value}{/gray-fg}`, kind: 'option-item', index });
             });
         }
 
-        rows.push({ line: '{gray-fg}' + '─'.repeat(contentWidth) + '{/gray-fg}', kind: 'content' });
+        fixedRows.push({ line: '{gray-fg}' + '─'.repeat(contentWidth) + '{/gray-fg}', kind: 'content' });
 
         if (attachments.length > 0) {
-            rows.push({ line: constants.AICODER_ATTACHMENTS_LABEL, kind: 'content' });
+            fixedRows.push({ line: constants.AICODER_ATTACHMENTS_LABEL, kind: 'content' });
             attachments.forEach(a => {
                 const wrapped = TextUtils.wrapText(`  - ${path.basename(a.path)}`, contentWidth);
-                wrapped.forEach(line => rows.push({ line, kind: 'content' }));
+                wrapped.forEach(line => fixedRows.push({ line, kind: 'content' }));
             });
-            rows.push({ line: '', kind: 'content' });
+            fixedRows.push({ line: '', kind: 'content' });
         }
 
         const transcriptRows: AICoderViewRow[] = [];
@@ -281,15 +345,53 @@ export class AICoderViewBuilder {
             transcriptRows.push(...AICoderViewBuilder.appendMessageRows('ASSISTANT', constants.AICODER_ASSISTANT_COLOR, streamingText, contentWidth, true));
         }
 
-        const visibleTranscriptRows = transcriptRows.slice(scrollIdx);
-        const composerRows = AICoderViewBuilder.renderComposerRows(draft, cursorCol, contentWidth);
-        const spacerCount = Math.max(0, viewportHeight - (rows.length + visibleTranscriptRows.length + composerRows.length));
+        const composerRows = AICoderViewBuilder.renderComposerRows(draft, cursorCol, contentWidth, uiState);
+        const transcriptViewportHeight = Math.max(0, viewportHeight - fixedRows.length - composerRows.length);
+        const maxTranscriptScroll = Math.max(0, transcriptRows.length - transcriptViewportHeight);
+        const transcriptScroll = Math.max(0, Math.min(scrollIdx, maxTranscriptScroll));
+        const visibleTranscriptRows = transcriptRows.slice(transcriptScroll, transcriptScroll + transcriptViewportHeight);
+        const spacerCount = Math.max(0, transcriptViewportHeight - visibleTranscriptRows.length);
+        const rows = [
+            ...fixedRows,
+            ...visibleTranscriptRows,
+            ...Array.from({ length: spacerCount }, () => ({ line: '', kind: 'spacer' as const })),
+            ...composerRows,
+        ];
 
-        rows.push(...visibleTranscriptRows);
-        rows.push(...Array.from({ length: spacerCount }, () => ({ line: '', kind: 'spacer' as const })));
-        rows.push(...composerRows);
+        return {
+            rows,
+            fixedRows,
+            transcriptRows,
+            composerRows,
+            transcriptViewportHeight,
+            transcriptScroll,
+        };
+    }
 
-        return rows;
+    static buildRows(
+        messages: AICoderMessage[],
+        attachments: Attachment[],
+        draft: string,
+        streamingText: string,
+        streamingThinkingText: string,
+        innerWidth: number,
+        scrollIdx: number,
+        cursorCol: number,
+        uiState: AICoderViewState,
+        viewportHeight: number = constants.AICODER_DEFAULT_VIEWPORT_HEIGHT,
+    ): AICoderViewRow[] {
+        return AICoderViewBuilder.buildLayout(
+            messages,
+            attachments,
+            draft,
+            streamingText,
+            streamingThinkingText,
+            innerWidth,
+            scrollIdx,
+            cursorCol,
+            uiState,
+            viewportHeight,
+        ).rows;
     }
 
     static renderLines(

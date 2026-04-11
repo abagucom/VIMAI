@@ -16,6 +16,15 @@ export interface AICoderViewRow {
     messageIndex?: number;
 }
 
+export interface AICoderViewLayout {
+    rows: AICoderViewRow[];
+    fixedRows: AICoderViewRow[];
+    transcriptRows: AICoderViewRow[];
+    composerRows: AICoderViewRow[];
+    transcriptViewportHeight: number;
+    transcriptScroll: number;
+}
+
 export interface AICoderViewState {
     provider: string;
     availableProviders: string[];
@@ -29,6 +38,8 @@ export interface AICoderViewState {
     markdownParsed: boolean;
     selectedHeaderSection: AICoderHeaderSection;
     selectedRow: number;
+    promptSelectionStart?: number;
+    promptSelectionEnd?: number;
 }
 
 export interface AICoderMessage {

@@ -2,10 +2,61 @@ import { SidebarCommand, SidebarCommandType } from '../../core/plugins.js';
 import { InputDispatcher } from '../../app/input-dispatch.js';
 
 export class KeyboardController {
+    private static selectedRange(selectionAnchorCol: number | null, cursorCol: number): { start: number; end: number } | null {
+        if (selectionAnchorCol === null || selectionAnchorCol === cursorCol) {
+            return null;
+        }
+
+        return {
+            start: Math.min(selectionAnchorCol, cursorCol),
+            end: Math.max(selectionAnchorCol, cursorCol),
+        };
+    }
+
+    private static replaceSelection(
+        draft: string,
+        cursorCol: number,
+        selectionAnchorCol: number | null,
+        replacement: string,
+    ): { draft: string; cursorCol: number; selectionAnchorCol: number | null } {
+        const selection = this.selectedRange(selectionAnchorCol, cursorCol);
+        if (!selection) {
+            const nextDraft = draft.slice(0, cursorCol) + replacement + draft.slice(cursorCol);
+            return {
+                draft: nextDraft,
+                cursorCol: cursorCol + replacement.length,
+                selectionAnchorCol: null,
+            };
+        }
+
+        return {
+            draft: draft.slice(0, selection.start) + replacement + draft.slice(selection.end),
+            cursorCol: selection.start + replacement.length,
+            selectionAnchorCol: null,
+        };
+    }
+
+    private static moveCursor(
+        cursorCol: number,
+        nextCursorCol: number,
+        selectionAnchorCol: number | null,
+        extendSelection: boolean,
+    ): { cursorCol: number; selectionAnchorCol: number | null } {
+        if (!extendSelection) {
+            return { cursorCol: nextCursorCol, selectionAnchorCol: null };
+        }
+
+        const nextAnchor = selectionAnchorCol ?? cursorCol;
+        return {
+            cursorCol: nextCursorCol,
+            selectionAnchorCol: nextAnchor === nextCursorCol ? null : nextAnchor,
+        };
+    }
+
     static handle(
         ch: string,
         key: any,
-        state: { draft: string; cursorCol: number },
+        state: { draft: string; cursorCol: number; selectionAnchorCol: number | null },
         context: {
             editingEnabled: boolean;
             sendEnabled: boolean;
@@ -18,8 +69,8 @@ export class KeyboardController {
             sendMessage: () => Promise<void>;
             clearMessages: () => void;
         }
-    ): { draft: string; cursorCol: number; commands: SidebarCommand[] } {
-        let { draft, cursorCol } = state;
+    ): { draft: string; cursorCol: number; selectionAnchorCol: number | null; commands: SidebarCommand[] } {
+        let { draft, cursorCol, selectionAnchorCol } = state;
         const commands: SidebarCommand[] = [];
 
         const keyName = key?.name || '';
@@ -29,29 +80,53 @@ export class KeyboardController {
         } else if (InputDispatcher.matchesShortcutBindings(key, shortcuts.clear)) {
             actions.clearMessages();
         } else if (!context.editingEnabled) {
-            return { draft, cursorCol, commands };
+            return { draft, cursorCol, selectionAnchorCol, commands };
         } else if (keyName === 'escape') {
             draft = '';
             cursorCol = 0;
+            selectionAnchorCol = null;
             commands.push({ type: SidebarCommandType.ClearError as any });
+        } else if (keyName === 'home') {
+            ({ cursorCol, selectionAnchorCol } = this.moveCursor(cursorCol, 0, selectionAnchorCol, !!key?.shift));
+        } else if (keyName === 'end') {
+            ({ cursorCol, selectionAnchorCol } = this.moveCursor(cursorCol, draft.length, selectionAnchorCol, !!key?.shift));
         } else if (keyName === 'left') {
-            cursorCol = Math.max(0, cursorCol - 1);
+            const selection = this.selectedRange(selectionAnchorCol, cursorCol);
+            ({ cursorCol, selectionAnchorCol } = this.moveCursor(
+                cursorCol,
+                !key?.shift && selection ? selection.start : Math.max(0, cursorCol - 1),
+                selectionAnchorCol,
+                !!key?.shift,
+            ));
         } else if (keyName === 'right') {
-            cursorCol = Math.min(draft.length, cursorCol + 1);
+            const selection = this.selectedRange(selectionAnchorCol, cursorCol);
+            ({ cursorCol, selectionAnchorCol } = this.moveCursor(
+                cursorCol,
+                !key?.shift && selection ? selection.end : Math.min(draft.length, cursorCol + 1),
+                selectionAnchorCol,
+                !!key?.shift,
+            ));
         } else if (keyName === 'backspace') {
-            if (cursorCol > 0) {
+            const selection = this.selectedRange(selectionAnchorCol, cursorCol);
+            if (selection) {
+                ({ draft, cursorCol, selectionAnchorCol } = this.replaceSelection(draft, cursorCol, selectionAnchorCol, ''));
+            } else if (cursorCol > 0) {
                 draft = draft.slice(0, cursorCol - 1) + draft.slice(cursorCol);
                 cursorCol--;
+                selectionAnchorCol = null;
             }
         } else if (keyName === 'delete') {
-            if (cursorCol < draft.length) {
+            const selection = this.selectedRange(selectionAnchorCol, cursorCol);
+            if (selection) {
+                ({ draft, cursorCol, selectionAnchorCol } = this.replaceSelection(draft, cursorCol, selectionAnchorCol, ''));
+            } else if (cursorCol < draft.length) {
                 draft = draft.slice(0, cursorCol) + draft.slice(cursorCol + 1);
+                selectionAnchorCol = null;
             }
         } else if (ch && ch.length === 1) {
-            draft = draft.slice(0, cursorCol) + ch + draft.slice(cursorCol);
-            cursorCol++;
+            ({ draft, cursorCol, selectionAnchorCol } = this.replaceSelection(draft, cursorCol, selectionAnchorCol, ch));
         }
 
-        return { draft, cursorCol, commands };
+        return { draft, cursorCol, selectionAnchorCol, commands };
     }
 }

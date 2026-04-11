@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { AICODER_COMPOSER_MAX_VISIBLE_LINES, AICODER_ROW_MARKER_WIDTH } from '../../../src/plugins/aicoder/aicoder.constants';
 import { AICoderViewBuilder } from '../../../src/plugins/aicoder/view-builder';
+import { TextUtils } from '../../../src/plugins/aicoder/text_utils';
 
 describe('AICoderViewBuilder', () => {
     it('does not render the bottom hint help line', () => {
@@ -78,6 +80,91 @@ describe('AICoderViewBuilder', () => {
         expect(lines[lines.length - 3]).toContain('┌ Prompt');
         expect(lines[lines.length - 2]).toContain('│');
         expect(lines[lines.length - 1]).toContain('┃');
+    });
+
+    it('caps the composer height and keeps the cursor on the visible tail of long prompts', () => {
+        const draft = 'line one line two line three line four line five line six line seven line eight line nine line ten line eleven line twelve line thirteen line fourteen line fifteen line sixteen line seventeen line eighteen line nineteen line twenty';
+        const innerWidth = 30;
+        const composerWidth = innerWidth - AICODER_ROW_MARKER_WIDTH - 4;
+        const totalWrappedLines = TextUtils.wrapTextWithOffsets(draft, composerWidth).length;
+        const expectedVisibleLines = Math.min(totalWrappedLines, AICODER_COMPOSER_MAX_VISIBLE_LINES);
+        const expectedStartLine = totalWrappedLines > AICODER_COMPOSER_MAX_VISIBLE_LINES
+            ? totalWrappedLines - AICODER_COMPOSER_MAX_VISIBLE_LINES + 1
+            : 1;
+        const lines = AICoderViewBuilder.renderLines(
+            [],
+            [],
+            draft,
+            '',
+            '',
+            innerWidth,
+            0,
+            draft.length,
+            {
+                provider: 'Ollama',
+                availableProviders: ['Ollama'],
+                model: 'qwen3.5:9b',
+                options: {
+                    temperature: 0.7,
+                    top_p: 0.9,
+                    top_k: 40,
+                    num_ctx: 2048,
+                    repeat_penalty: 1.1,
+                },
+                modelOpen: false,
+                optionsOpen: false,
+                selectedOptionIdx: 0,
+                providerOpen: false,
+                availableModels: ['qwen3.5:9b'],
+                markdownParsed: true,
+                selectedHeaderSection: 'model',
+                selectedRow: 13,
+            },
+            14,
+        );
+
+        expect(lines.some(line => line.includes(`${expectedStartLine}-${totalWrappedLines}/${totalWrappedLines}`))).toBe(true);
+        expect(lines.filter(line => line.includes('{gray-fg}│{/gray-fg}')).length).toBe(expectedVisibleLines);
+        expect(lines[lines.length - 1]).toContain('┃');
+    });
+
+    it('renders a visible selection inside the composer', () => {
+        const lines = AICoderViewBuilder.renderLines(
+            [],
+            [],
+            'hello world',
+            '',
+            '',
+            40,
+            0,
+            11,
+            {
+                provider: 'Ollama',
+                availableProviders: ['Ollama'],
+                model: 'qwen3.5:9b',
+                options: {
+                    temperature: 0.7,
+                    top_p: 0.9,
+                    top_k: 40,
+                    num_ctx: 2048,
+                    repeat_penalty: 1.1,
+                },
+                modelOpen: false,
+                optionsOpen: false,
+                selectedOptionIdx: 0,
+                providerOpen: false,
+                availableModels: ['qwen3.5:9b'],
+                markdownParsed: true,
+                selectedHeaderSection: 'model',
+                selectedRow: 6,
+                promptSelectionStart: 0,
+                promptSelectionEnd: 5,
+            },
+            10,
+        );
+
+        expect(lines.some(line => line.includes('{white-bg}hello{/white-bg}'))).toBe(true);
+        expect(lines.some(line => line.includes('┃'))).toBe(false);
     });
 
     it('renders thinking chunks while a streamed response is in progress', () => {

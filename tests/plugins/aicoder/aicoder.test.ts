@@ -1,6 +1,15 @@
 import fs from 'fs-extra';
 import path from 'path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import clipboard from 'clipboardy';
+
+vi.mock('clipboardy', () => ({
+    default: {
+        writeSync: vi.fn(),
+        readSync: vi.fn(),
+    },
+}));
+
 import { AICoderPlugin } from '../../../src/plugins/aicoder/aicoder.plugin';
 import { AICoderService } from '../../../src/plugins/aicoder/aicoder.service';
 import { AICODER_OPTION_DEFINITIONS } from '../../../src/plugins/aicoder/aicoder.constants';
@@ -25,7 +34,8 @@ vi.mock('../../../src/plugins/aicoder/aicoder.service', () => {
 describe('AICoderPlugin Full Maturity', () => {
     let plugin: AICoderPlugin;
     let mockService: any;
-    let renderSpy: ReturnType<typeof vi.fn>;
+    const mockClipboard = vi.mocked(clipboard);
+    let renderSpy = vi.fn();
     const logPath = path.join(process.cwd(), 'temp', 'aicoder.log');
     const buildConfig = (overrides: Partial<any> = {}) => ({
         aicoder: {
@@ -64,6 +74,9 @@ describe('AICoderPlugin Full Maturity', () => {
         renderSpy = vi.fn();
         // Get the mock instance
         mockService = (new AICoderService() as any);
+        mockClipboard.writeSync.mockReset();
+        mockClipboard.readSync.mockReset();
+        mockClipboard.readSync.mockReturnValue('');
         mockService.chat.mockImplementation(async function* () {
             yield { content: 'Hello' };
             yield { content: ' World' };
@@ -208,7 +221,8 @@ describe('AICoderPlugin Full Maturity', () => {
 
         expect(plugin.renderLines(80).some(line => line.includes('Request sent to Ollama'))).toBe(true);
 
-        releaseStream?.();
+        expect(releaseStream).not.toBeNull();
+        releaseStream!();
         await pendingRequest;
 
         expect(plugin.renderLines(80).some(line => line.includes('Request sent to Ollama'))).toBe(false);
@@ -270,10 +284,11 @@ describe('AICoderPlugin Full Maturity', () => {
 
     it('handles vertical navigation correctly', () => {
         (plugin as any).messages = [{ role: 'user', content: 'test' }];
-        plugin.handleKey('', { name: 'down' }, {} as any);
+        (plugin as any).nav.resetCursor(0, 0);
+        plugin.handleKey('', { name: 'down', sequence: '\u001b[B' }, buildConfig() as any);
         const afterDown = (plugin as any).nav.getCursorRow();
         expect(afterDown).toBeGreaterThan(0);
-        plugin.handleKey('', { name: 'up' }, {} as any);
+        plugin.handleKey('', { name: 'up', sequence: '\u001b[A' }, buildConfig() as any);
         expect((plugin as any).nav.getCursorRow()).toBe(afterDown - 1);
     });
 
@@ -348,7 +363,8 @@ describe('AICoderPlugin Full Maturity', () => {
         const streamingLogContent = await fs.readFile(logPath, 'utf-8');
         expect(streamingLogContent).toContain('thinking> Reasoning in public');
 
-        releaseStream?.();
+        expect(releaseStream).not.toBeNull();
+        releaseStream!();
         await pending;
 
         const finalLogContent = await fs.readFile(logPath, 'utf-8');
@@ -424,6 +440,28 @@ describe('AICoderPlugin Full Maturity', () => {
         expect((plugin as any).draft).toBe('');
     });
 
+    it('supports selecting, copying, cutting, and pasting in the prompt with system shortcuts', async () => {
+        (plugin as any).draft = 'hello world';
+        (plugin as any).nav.resetCursor('hello world'.length);
+
+        await plugin.handleKey('', { name: 'a', full: 'C-a', sequence: '\u0001', ctrl: true, meta: false, shift: false }, aicoderConfig);
+        expect((plugin as any).promptSelectionAnchorCol).toBe(0);
+        expect((plugin as any).nav.getCursorCol()).toBe(11);
+
+        await plugin.handleKey('', { name: 'c', full: 'C-S-c', sequence: 'C', ctrl: true, meta: false, shift: true }, aicoderConfig);
+        expect(mockClipboard.writeSync).toHaveBeenCalledWith('hello world');
+
+        mockClipboard.writeSync.mockClear();
+        await plugin.handleKey('', { name: 'x', full: 'C-x', sequence: '\u0018', ctrl: true, meta: false, shift: false }, aicoderConfig);
+        expect(mockClipboard.writeSync).toHaveBeenCalledWith('hello world');
+        expect((plugin as any).draft).toBe('');
+
+        mockClipboard.readSync.mockReturnValue('pasted text');
+        await plugin.handleKey('', { name: 'v', full: 'C-v', sequence: '\u0016', ctrl: true, meta: false, shift: false }, aicoderConfig);
+        expect((plugin as any).draft).toBe('pasted text');
+        expect((plugin as any).nav.getCursorCol()).toBe('pasted text'.length);
+    });
+
     it('resets options from the menu without losing the configured defaults', async () => {
         await plugin.handleKey('', { name: '' }, aicoderConfig);
 
@@ -477,9 +515,11 @@ describe('AICoderPlugin Full Maturity', () => {
         expect(plugin.renderLines(80).some(line => line.includes('Alpha'))).toBe(true);
         expect(plugin.renderLines(80).some(line => line.includes('Beta'))).toBe(true);
 
-        releaseSecond?.();
+        expect(releaseSecond).not.toBeNull();
+        releaseSecond!();
         await secondRequest;
-        releaseFirst?.();
+        expect(releaseFirst).not.toBeNull();
+        releaseFirst!();
         await firstRequest;
 
         expect((plugin as any).messages.filter((message: any) => message.role === 'assistant').map((message: any) => message.content)).toEqual(['Alpha done', 'Beta done']);
