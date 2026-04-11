@@ -299,7 +299,10 @@ export class AICoderPlugin implements SidebarPlugin {
     }
 
     private promptLineCount(innerWidth: number = this.lastInnerWidth): number {
-        return TextUtils.wrapText(constants.AICODER_DRAFT_PREFIX + this.draft, Math.max(innerWidth, 10)).length;
+        return TextUtils.wrapText(
+            constants.AICODER_DRAFT_PREFIX + this.draft,
+            Math.max(innerWidth - constants.AICODER_ROW_MARKER_WIDTH, 8),
+        ).length;
     }
 
     private currentLayout(innerWidth: number = this.lastInnerWidth): AICoderRowLayout {
@@ -418,6 +421,7 @@ export class AICoderPlugin implements SidebarPlugin {
     }
 
     private headerSectionForColumn(col: number): AICoderHeaderSection {
+        const adjustedCol = Math.max(0, col - constants.AICODER_ROW_MARKER_WIDTH);
         const sections: Array<{ section: AICoderHeaderSection; text: string }> = [
             { section: 'provider', text: `Provider: ${this.selectedProvider()}` },
             { section: 'model', text: `Model: ${this.selectedModel()}` },
@@ -426,7 +430,7 @@ export class AICoderPlugin implements SidebarPlugin {
         let currentCol = constants.AICODER_HEADER.length + 3;
 
         for (const item of sections) {
-            if (col >= currentCol && col < currentCol + item.text.length) {
+            if (adjustedCol >= currentCol && adjustedCol < currentCol + item.text.length) {
                 return item.section;
             }
 

@@ -29,7 +29,7 @@ export class AICoderViewBuilder {
         }
     ): string[] {
         const lines: string[] = [];
-        const width = Math.max(innerWidth, 10);
+        const contentWidth = Math.max(innerWidth - constants.AICODER_ROW_MARKER_WIDTH, 8);
         const isHeaderSelected = uiState.selectedRow === 0;
         const appendMessageLines = (label: string, color: string, text: string, pending: boolean = false): string[] => {
             if (!text) {
@@ -37,7 +37,7 @@ export class AICoderViewBuilder {
             }
 
             const prefix = `{${color}-fg}${label}:{/${color}-fg} `;
-            const wrapped = TextUtils.wrapText(text, width - (label.length + 2));
+            const wrapped = TextUtils.wrapText(text, contentWidth - (label.length + 2));
             if (wrapped.length === 0) {
                 return pending ? [`${prefix}{blink}█{/blink}`] : [];
             }
@@ -52,6 +52,13 @@ export class AICoderViewBuilder {
             }
 
             return block;
+        };
+        const withRowMarker = (line: string, row: number): string => {
+            const marker = row === uiState.selectedRow
+                ? '{yellow-fg}> {/yellow-fg}'
+                : '  ';
+
+            return `${marker}${line}`;
         };
         const renderHeaderSection = (section: AICoderHeaderSection, text: string): string => {
             if (!isHeaderSelected || uiState.selectedHeaderSection !== section) {
@@ -110,13 +117,13 @@ export class AICoderViewBuilder {
             });
         }
 
-        lines.push('{gray-fg}' + '─'.repeat(width) + '{/gray-fg}');
+        lines.push('{gray-fg}' + '─'.repeat(contentWidth) + '{/gray-fg}');
 
         // Attachments
         if (attachments.length > 0) {
             lines.push(constants.AICODER_ATTACHMENTS_LABEL);
             attachments.forEach(a => {
-                const wrapped = TextUtils.wrapText(`  - ${path.basename(a.path)}`, width);
+                const wrapped = TextUtils.wrapText(`  - ${path.basename(a.path)}`, contentWidth);
                 lines.push(...wrapped);
             });
             lines.push('');
@@ -151,8 +158,8 @@ export class AICoderViewBuilder {
 
         // Draft with Virtual Cursor
         const promptPrefix = constants.AICODER_DRAFT_PREFIX;
-        const draftLines = TextUtils.wrapText(promptPrefix + draft, width);
-        const { line: vLine, col: vCol } = TextUtils.getWrappedCursor(draft, cursorCol, width, promptPrefix);
+        const draftLines = TextUtils.wrapText(promptPrefix + draft, contentWidth);
+        const { line: vLine, col: vCol } = TextUtils.getWrappedCursor(draft, cursorCol, contentWidth, promptPrefix);
 
         draftLines.forEach((l, i) => {
             if (i === vLine) {
@@ -164,6 +171,6 @@ export class AICoderViewBuilder {
             }
         });
 
-        return lines;
+        return lines.map((line, row) => withRowMarker(line, row));
     }
 }

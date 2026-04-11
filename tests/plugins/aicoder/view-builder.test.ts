@@ -145,4 +145,40 @@ describe('AICoderViewBuilder', () => {
 
         expect(lines.some(line => line.includes('reset values'))).toBe(true);
     });
+
+    it('renders a visible gutter marker for the selected row', () => {
+        const lines = AICoderViewBuilder.renderLines(
+            [{ role: 'assistant', content: 'Final answer' }],
+            [],
+            '',
+            '',
+            '',
+            60,
+            0,
+            0,
+            {
+                provider: 'Ollama',
+                availableProviders: ['Ollama'],
+                model: 'qwen3.5:9b',
+                options: {
+                    temperature: 0.7,
+                    top_p: 0.9,
+                    top_k: 40,
+                    num_ctx: 2048,
+                    repeat_penalty: 1.1,
+                },
+                modelOpen: false,
+                optionsOpen: false,
+                selectedOptionIdx: 0,
+                providerOpen: false,
+                availableModels: ['qwen3.5:9b'],
+                markdownParsed: false,
+                selectedHeaderSection: 'model',
+                selectedRow: 3,
+            },
+        );
+
+        expect(lines[3]).toContain('{yellow-fg}> {/yellow-fg}');
+        expect(lines[0].startsWith('  ')).toBe(true);
+    });
 });

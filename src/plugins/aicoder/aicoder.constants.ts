@@ -5,6 +5,7 @@ export const AICODER_HEADER = 'AICODER';
 export const AICODER_TRANSCRIPT_HEADER = '--- Transcript ---';
 export const AICODER_ATTACHMENTS_LABEL = '📎 Attachments:';
 export const AICODER_DRAFT_PREFIX = 'Prompt: ';
+export const AICODER_ROW_MARKER_WIDTH = 2;
 
 export type AICoderOptionKey = 'temperature' | 'top_p' | 'top_k' | 'num_ctx' | 'repeat_penalty';
 export type AICoderOptionId = AICoderOptionKey | 'reset';
