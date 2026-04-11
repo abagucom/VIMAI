@@ -77,6 +77,9 @@ export class KeyboardController {
 
         if (context.sendEnabled && InputDispatcher.matchesShortcutBindings(key, shortcuts.send)) {
             actions.sendMessage();
+            draft = '';
+            cursorCol = 0;
+            selectionAnchorCol = null;
         } else if (InputDispatcher.matchesShortcutBindings(key, shortcuts.clear)) {
             actions.clearMessages();
         } else if (!context.editingEnabled) {

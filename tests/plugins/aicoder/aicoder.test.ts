@@ -126,6 +126,18 @@ describe('AICoderPlugin Full Maturity', () => {
         expect(getHistorySnapshot().items[0]).toEqual({ request: 'test message', response: 'Hello World' });
     });
 
+    it('clears the prompt box immediately when Enter queues a prompt', async () => {
+        await plugin.handleKey('', { name: '' }, aicoderConfig);
+        (plugin as any).draft = 'queued from keyboard';
+        (plugin as any).nav.resetCursor('queued from keyboard'.length);
+
+        await plugin.handleKey('', { name: 'enter', sequence: '\r' }, aicoderConfig);
+
+        expect((plugin as any).draft).toBe('');
+        expect((plugin as any).nav.getCursorCol()).toBe(0);
+        expect((plugin as any).messages[0]).toMatchObject({ role: 'user', content: 'queued from keyboard' });
+    });
+
     it('stores Ollama metadata and toggles it inline under the response', async () => {
         await plugin.handleKey('', { name: '' }, aicoderConfig);
 
