@@ -15,6 +15,7 @@
    - For any new feature create a new method and call that in existing methods, never massively modify existing methods.
    - Always declare a const or literal at top of the file for any string or number that you are using anywhere.
    - Never leave useless methods and variable in code, they eat RAM and so money. Never redeclare same variable e.g. private static reprocessorIntervalMs = REPROCESSOR_INTERVAL_MS; instead directly use original one.
+   - Always hardcode shortcuts and configuration defaults in `vimai.toml`. Treat `vimai.toml` as the single source of truth for those values and do not introduce product defaults only in source files.
    - Never use while true or infinite loops, there must be a condition in the loop.
    - When file becomes more than 500 lines, split it into multiple files. For example, if you have a file called app.ts which has more than 500 lines, split it into multiple files like appController.ts, appService.ts, appUtils.ts etc.
    - Never write to root level directories like /tmp, /dev/null for intermediate tasks, always use "temp" directory in the project itself.
