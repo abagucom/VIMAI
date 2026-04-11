@@ -16,6 +16,7 @@ type TsNodeConfigFile = {
 
 type PackageJsonFile = {
     scripts?: Record<string, string>;
+    dependencies?: Record<string, string>;
     devDependencies?: Record<string, string>;
 };
 
@@ -127,6 +128,7 @@ describe('Application Logic', () => {
         expect(packageJson.scripts?.dev).toContain('--ext ts,js,mjs,cjs,json,lua,toml,dev');
         expect(packageJson.scripts?.dev).toContain('npm run dev:run');
         expect(packageJson.scripts?.['dev:run']).toBe('ts-node src/index.ts');
+        expect(packageJson.dependencies?.['term.js']).toBeTypeOf('string');
         expect(packageJson.devDependencies?.nodemon).toBeTypeOf('string');
     });
 

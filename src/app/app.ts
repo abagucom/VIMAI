@@ -50,6 +50,10 @@ const SIDEBAR_FOCUS_TARGET = 'sidebar';
 type PtySession = ReturnType<PtyManager['spawn']>;
 type FocusTarget = PaneId | typeof SIDEBAR_NAV_FOCUS_TARGET | typeof SIDEBAR_FOCUS_TARGET;
 type SidebarListElement = blessed.Widgets.ListElement & { vimaiSyncingSelection?: boolean };
+type PaneBoxElement = blessed.Widgets.BoxElement & {
+    write?(data: string): void;
+    log?(data: string): void;
+};
 
 export class VimaiApp {
     private screen: blessed.Widgets.Screen;
@@ -61,7 +65,7 @@ export class VimaiApp {
     private sidebarHost: SidebarHost;
     private paneManager: PaneManager;
     private jobManager: JobManager;
-    private paneBoxes: Map<PaneId, blessed.Widgets.Log> = new Map();
+    private paneBoxes: Map<PaneId, PaneBoxElement> = new Map();
     private panePtys: Map<PaneId, PtySession> = new Map();
     private config: Config | null = null;
     private cwd: string;
@@ -499,7 +503,7 @@ export class VimaiApp {
         pty.onData((data: string) => {
             pane.addData(data);
             const box = this.ensurePaneBox(pane);
-            box.log(data);
+            this.appendPaneOutput(box, data);
             this.refreshManagedPanes();
             if (this.helpVisible) {
                 this.helpBox.setFront();
@@ -508,16 +512,18 @@ export class VimaiApp {
         });
     }
 
-    private ensurePaneBox(pane: Pane): blessed.Widgets.Log {
+    private ensurePaneBox(pane: Pane): PaneBoxElement {
         const existing = this.paneBoxes.get(pane.id);
         if (existing) {
             this.updatePaneBox(existing, pane);
             return existing;
         }
 
-        const box = AppRenderer.createPaneBox(this.screen, this.buildPaneLabel(pane));
+        const box = this.isManagedPane(pane.id)
+            ? AppRenderer.createManagedPaneBox(this.screen, this.buildPaneLabel(pane))
+            : AppRenderer.createPaneBox(this.screen, this.buildPaneLabel(pane));
         for (const entry of pane.buffer) {
-            box.log(entry);
+            this.appendPaneOutput(box, entry);
         }
 
         box.on('click', () => {
@@ -535,11 +541,20 @@ export class VimaiApp {
         return box;
     }
 
-    private updatePaneBox(box: blessed.Widgets.Log, pane: Pane): void {
+    private updatePaneBox(box: PaneBoxElement, pane: Pane): void {
         const focused = this.screen.focused === box;
         box.setLabel(this.buildPaneLabel(pane, focused));
         box.style.border = { fg: theme.colors.border };
         box.style.label = { fg: theme.colors.fg };
+    }
+
+    private appendPaneOutput(box: PaneBoxElement, data: string): void {
+        if (typeof box.write === 'function') {
+            box.write(data);
+            return;
+        }
+
+        box.log?.(data);
     }
 
     private refreshPaneFocusStyles(): void {
@@ -843,9 +858,13 @@ export class VimaiApp {
         }
 
         const formatted = isError ? `{red-fg}${message}{/red-fg}` : message;
-        pane.addData(formatted);
+        pane.addData(message);
         const box = this.ensurePaneBox(pane);
-        box.log(formatted);
+        if (typeof box.write === 'function') {
+            box.write(`${message}\r\n`);
+        } else {
+            box.log?.(formatted);
+        }
         this.screen.render();
     }
 

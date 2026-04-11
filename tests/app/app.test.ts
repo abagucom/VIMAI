@@ -57,6 +57,7 @@ vi.mock('../../src/app/rendering.js', () => ({
         createSidebar: () => sidebar,
         createHelpBox: () => helpBox,
         createPaneBox: vi.fn(),
+        createManagedPaneBox: vi.fn(),
         applyRect: vi.fn(),
     },
 }));

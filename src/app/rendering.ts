@@ -7,6 +7,10 @@ const HELP_BOX_LEFT = '20%';
 const HELP_BOX_TOP = '15%';
 const HELP_BOX_WIDTH = '60%';
 
+type TerminalPaneElement = blessed.Widgets.BoxElement & {
+    write(data: string): void;
+};
+
 export class AppRenderer {
     static createScreen() {
         return blessed.screen({
@@ -63,6 +67,28 @@ export class AppRenderer {
     }
 
     static createPaneBox(parent: blessed.Widgets.Screen, label: string) {
+        const terminalFactory = (blessed as any).terminal;
+        if (typeof terminalFactory !== 'function') {
+            throw new Error('Blessed terminal widget is unavailable. Install term.js to render PTY panes.');
+        }
+
+        return terminalFactory({
+            parent,
+            label,
+            top: 0,
+            left: 0,
+            width: 1,
+            height: 1,
+            mouse: true,
+            keys: true,
+            screenKeys: false,
+            cursorBlink: false,
+            handler: () => undefined,
+            ...theme.mainContent as any,
+        }) as TerminalPaneElement;
+    }
+
+    static createManagedPaneBox(parent: blessed.Widgets.Screen, label: string) {
         return blessed.log({
             parent,
             label,
