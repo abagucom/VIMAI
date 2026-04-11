@@ -135,6 +135,7 @@ export class AICoderPlugin implements SidebarPlugin {
     private openFiles: string[] = [];
     private draft: string = '';
     private promptQueue: QueuedPromptEntry[] = [];
+    private activePromptDisplays: AICoderQueuedPrompt[] = [];
     private promptSelectionAnchorCol: number | null = null;
     private transcriptSelectionStartRow: number | null = null;
     private transcriptSelectionEndRow: number | null = null;
@@ -293,6 +294,24 @@ export class AICoderPlugin implements SidebarPlugin {
     }
 
     private viewQueuedPrompts(): AICoderQueuedPrompt[] {
+        const activePrompts = this.activePromptDisplays.map(prompt => ({
+            id: prompt.id,
+            content: prompt.content,
+            attachments: [...prompt.attachments],
+            status: 'active' as const,
+        }));
+
+        const queuedPrompts = this.promptQueue.map(prompt => ({
+            id: prompt.id,
+            content: prompt.content,
+            attachments: [...prompt.attachments],
+            status: 'queued' as const,
+        }));
+
+        return [...activePrompts, ...queuedPrompts];
+    }
+
+    private persistedQueuedPrompts(): AICoderQueuedPrompt[] {
         return this.promptQueue.map(prompt => ({
             id: prompt.id,
             content: prompt.content,
@@ -1261,6 +1280,12 @@ export class AICoderPlugin implements SidebarPlugin {
             requestStartedAt: Date.now(),
         };
 
+        this.activePromptDisplays.push({
+            id: prompt.id,
+            content: prompt.content,
+            attachments: [...prompt.attachments],
+            status: 'active',
+        });
         this.messages.push(userMsg, assistantMsg);
         this.activeRequests += 1;
         this.startProgressUpdates();
@@ -1322,7 +1347,9 @@ export class AICoderPlugin implements SidebarPlugin {
         } finally {
             this.activeRequests = Math.max(0, this.activeRequests - 1);
             this.stopProgressUpdatesIfIdle();
+            this.activePromptDisplays = this.activePromptDisplays.filter(activePrompt => activePrompt.id !== prompt.id);
             prompt.onSettled?.();
+            this.notifyRender();
             this.dispatchQueuedPrompts();
         }
     }
@@ -1966,6 +1993,7 @@ export class AICoderPlugin implements SidebarPlugin {
         this.cwd = cwd;
         this.transcriptScroll = 0;
         this.followTranscriptOutput = true;
+        this.activePromptDisplays = [];
         this.clearPromptSelection();
         this.clearTranscriptSelection();
         this.clearMouseInteraction();
@@ -1978,6 +2006,7 @@ export class AICoderPlugin implements SidebarPlugin {
                     id: typeof prompt.id === 'string' ? prompt.id : this.createQueuedPromptId(),
                     content: typeof prompt.content === 'string' ? prompt.content : '',
                     attachments: Array.isArray(prompt.attachments) ? prompt.attachments : [],
+                    status: 'queued',
                 }))
                 : [];
             this.selectedModelIdx = state.selectedModelIdx || 0;
@@ -2011,7 +2040,7 @@ export class AICoderPlugin implements SidebarPlugin {
             draft: this.draft,
             messages: this.messages,
             attachments: this.attachments,
-            promptQueue: this.viewQueuedPrompts(),
+            promptQueue: this.persistedQueuedPrompts(),
             selectedModelIdx: this.selectedModelIdx,
             options: this.options
         };

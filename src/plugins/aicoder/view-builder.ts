@@ -153,7 +153,7 @@ export class AICoderViewBuilder {
     private static renderQueuedPromptRows(prompt: AICoderQueuedPrompt, position: number, contentWidth: number): AICoderViewRow[] {
         return AICoderViewBuilder.renderPromptBoxRows(
             prompt.content,
-            constants.queuedPromptHeaderText(position, prompt.attachments.length),
+            constants.queuedPromptHeaderText(position, prompt.attachments.length, prompt.status ?? 'queued'),
             'queued-prompt',
             contentWidth,
             null,
@@ -436,7 +436,17 @@ export class AICoderViewBuilder {
             plainText: row.plainText ?? AICoderViewBuilder.plainText(row.line),
         }));
 
-        const queuedPromptRows = (uiState.queuedPrompts ?? []).flatMap((prompt, index) => AICoderViewBuilder.renderQueuedPromptRows(prompt, index + 1, contentWidth));
+        let activePromptPosition = 0;
+        let queuedPromptPosition = 0;
+        const queuedPromptRows = (uiState.queuedPrompts ?? []).flatMap(prompt => {
+            if (prompt.status === 'active') {
+                activePromptPosition += 1;
+                return AICoderViewBuilder.renderQueuedPromptRows(prompt, activePromptPosition, contentWidth);
+            }
+
+            queuedPromptPosition += 1;
+            return AICoderViewBuilder.renderQueuedPromptRows(prompt, queuedPromptPosition, contentWidth);
+        });
         const composerRows = [...queuedPromptRows, ...AICoderViewBuilder.renderComposerRows(draft, cursorCol, contentWidth, uiState)];
         const transcriptViewportHeight = Math.max(0, viewportHeight - fixedRows.length - composerRows.length);
         const maxTranscriptScroll = Math.max(0, indexedTranscriptRows.length - transcriptViewportHeight);

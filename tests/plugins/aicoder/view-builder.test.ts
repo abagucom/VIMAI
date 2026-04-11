@@ -110,7 +110,7 @@ describe('AICoderViewBuilder', () => {
                 availableModels: ['qwen3.5:9b'],
                 metadataParsed: true,
                 queuedPrompts: [
-                    { id: '1', content: 'queued first prompt', attachments: [] },
+                    { id: '1', content: 'sent first prompt', attachments: [], status: 'active' },
                     { id: '2', content: 'queued second prompt', attachments: [{ path: '/tmp/example.ts', type: 'file' }] },
                 ],
                 selectedHeaderSection: 'model',
@@ -119,14 +119,14 @@ describe('AICoderViewBuilder', () => {
             14,
         );
 
-        const queuedFirstRow = lines.findIndex(line => line.includes('Queued 1'));
-        const queuedSecondRow = lines.findIndex(line => line.includes('Queued 2'));
+        const queuedFirstRow = lines.findIndex(line => line.includes('Sent 1'));
+        const queuedSecondRow = lines.findIndex(line => line.includes('Queued 1'));
         const activePromptRow = lines.findIndex(line => line.includes('┌ Prompt'));
 
         expect(queuedFirstRow).toBeGreaterThan(-1);
         expect(queuedSecondRow).toBeGreaterThan(queuedFirstRow);
         expect(activePromptRow).toBeGreaterThan(queuedSecondRow);
-        expect(lines.some(line => line.includes('queued first prompt'))).toBe(true);
+        expect(lines.some(line => line.includes('sent first prompt'))).toBe(true);
         expect(lines.some(line => line.includes('1 attachment'))).toBe(true);
         expect(lines.some(line => line.includes('active prompt'))).toBe(true);
     });

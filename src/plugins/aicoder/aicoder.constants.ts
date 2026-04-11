@@ -6,6 +6,7 @@ export const AICODER_ATTACHMENTS_LABEL = '📎 Attachments:';
 export const AICODER_DRAFT_PREFIX = 'Prompt: ';
 export const AICODER_COMPOSER_LABEL = 'Prompt';
 export const AICODER_QUEUED_PROMPT_LABEL = 'Queued';
+export const AICODER_ACTIVE_PROMPT_LABEL = 'Sent';
 export const AICODER_ROW_MARKER_WIDTH = 2;
 export const AICODER_DEFAULT_VIEWPORT_HEIGHT = 20;
 export const AICODER_COMPOSER_MAX_VISIBLE_LINES = 6;
@@ -125,8 +126,9 @@ export function metadataViewText(metadataParsed: boolean): string {
 	return labeledValueText(AICODER_VIEW_LABEL, `{yellow-fg}${showModeText(metadataParsed)}{/yellow-fg}`);
 }
 
-export function queuedPromptHeaderText(position: number, attachmentCount: number): string {
+export function queuedPromptHeaderText(position: number, attachmentCount: number, status: 'queued' | 'active' = 'queued'): string {
 	const attachmentLabel = attachmentCount === 1 ? AICODER_QUEUE_ATTACHMENT_SINGULAR : AICODER_QUEUE_ATTACHMENT_PLURAL;
 	const attachmentText = attachmentCount > 0 ? `${AICODER_QUEUE_SEPARATOR}${attachmentCount} ${attachmentLabel}` : '';
-	return `${AICODER_QUEUED_PROMPT_LABEL} ${position}${attachmentText}`;
+	const promptLabel = status === 'active' ? AICODER_ACTIVE_PROMPT_LABEL : AICODER_QUEUED_PROMPT_LABEL;
+	return `${promptLabel} ${position}${attachmentText}`;
 }

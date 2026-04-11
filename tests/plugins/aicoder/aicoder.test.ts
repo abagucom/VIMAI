@@ -693,6 +693,9 @@ describe('AICoderPlugin Full Maturity', () => {
 
         expect(secondStarted).not.toHaveBeenCalled();
         expect((plugin as any).promptQueue).toHaveLength(1);
+        expect((plugin as any).activePromptDisplays).toHaveLength(1);
+        expect(plugin.renderLines(80, 12).some(line => line.includes('Sent 1'))).toBe(true);
+        expect(plugin.renderLines(80, 12).some(line => line.includes('first'))).toBe(true);
         expect(plugin.renderLines(80, 12).some(line => line.includes('Queued 1'))).toBe(true);
         expect(plugin.renderLines(80, 12).some(line => line.includes('second'))).toBe(true);
 
@@ -703,7 +706,35 @@ describe('AICoderPlugin Full Maturity', () => {
 
         expect(secondStarted).toHaveBeenCalledTimes(1);
         expect((plugin as any).promptQueue).toHaveLength(0);
+        expect((plugin as any).activePromptDisplays).toHaveLength(0);
         expect((plugin as any).messages.filter((message: any) => message.role === 'assistant').map((message: any) => message.content)).toEqual(['Alpha done', 'Beta done']);
+    });
+
+    it('keeps the sent prompt visible in its own box while the response is still streaming', async () => {
+        let releaseStream: (() => void) | null = null;
+        mockService.chat.mockImplementation(async function* () {
+            yield { thinking: 'Working' };
+            await new Promise<void>(resolve => {
+                releaseStream = resolve;
+            });
+            yield { content: 'Done' };
+        });
+
+        await plugin.handleKey('', { name: '' }, aicoderConfig);
+        (plugin as any).draft = 'visible request';
+
+        const pendingRequest = plugin.sendMessage();
+        await new Promise(resolve => setImmediate(resolve));
+
+        const pendingLines = plugin.renderLines(80, 12);
+        expect(pendingLines.some(line => line.includes('Sent 1'))).toBe(true);
+        expect(pendingLines.some(line => line.includes('visible request'))).toBe(true);
+
+        expect(releaseStream).not.toBeNull();
+        releaseStream!();
+        await pendingRequest;
+
+        expect(plugin.renderLines(80, 12).some(line => line.includes('Sent 1'))).toBe(false);
     });
 
     it('toggles menus via handleClick', () => {

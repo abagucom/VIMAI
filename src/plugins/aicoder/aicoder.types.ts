@@ -9,6 +9,7 @@ export interface AICoderQueuedPrompt {
     id: string;
     content: string;
     attachments: Attachment[];
+    status?: 'queued' | 'active';
 }
 
 export type AICoderHeaderSection = 'provider' | 'model';
