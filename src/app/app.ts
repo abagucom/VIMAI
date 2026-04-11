@@ -286,26 +286,26 @@ export class VimaiApp {
         return Math.max(1, screenHeight - STATUS_BAR_HEIGHT);
     }
 
-    private createBuiltinPlugins(outputDefault: string, config: Config) {
+    private createBuiltinPlugins(outputDefault: string, config: Config, workspaceRoot: string = this.cwd) {
         this.outputPlugin = new OutputPlugin(outputDefault, config.output.logs_pane_line_count);
         return [
-            new ExplorerPlugin(this.cwd),
-            new FileSearchPlugin(this.cwd),
-            new SearchPlugin(this.cwd),
-            new GitPlugin(this.cwd),
+            new ExplorerPlugin(workspaceRoot),
+            new FileSearchPlugin(workspaceRoot),
+            new SearchPlugin(workspaceRoot),
+            new GitPlugin(workspaceRoot),
             new HistoryMemoryPlugin(),
             new AICoderPlugin(() => this.refreshSidebar(), config),
             this.outputPlugin,
         ];
     }
 
-    private setupPlugins(state: PersistedState, outputDefault: string, config: Config) {
+    private setupPlugins(state: PersistedState, outputDefault: string, config: Config, workspaceRoot: string = this.cwd) {
         for (const pluginId of VimaiApp.builtinPluginIds()) {
             clearPluginLog(pluginId);
         }
 
-        for (const plugin of this.createBuiltinPlugins(outputDefault, config)) {
-            plugin.restoreState(this.cwd, state.sidebar_plugin_state[plugin.id]);
+        for (const plugin of this.createBuiltinPlugins(outputDefault, config, workspaceRoot)) {
+            plugin.restoreState(workspaceRoot, state.sidebar_plugin_state[plugin.id]);
             this.sidebarHost.registerPlugin(plugin);
         }
     }
@@ -381,11 +381,12 @@ export class VimaiApp {
             : StateManager.defaultState();
         this.initialState = persistedState;
 
-        await NeovimService.ensureRuntime(this.cwd, config.neovim);
-        this.setupPlugins(persistedState, config.commands.output_default, config);
-
         const launchCwd = await this.resolveLaunchCwd(config.git.default_path);
         this.launchCwd = launchCwd;
+        this.sidebarHost.setWorkspaceRoots([launchCwd]);
+
+        await NeovimService.ensureRuntime(this.cwd, config.neovim);
+        this.setupPlugins(persistedState, config.commands.output_default, config, launchCwd);
         const startupCommands = VimaiApp.resolveStartupCommands(
             config.commands,
             persistedState.pane_commands,
@@ -396,7 +397,6 @@ export class VimaiApp {
             ? NeovimService.rewriteCommandForWorkspace(this.cwd, config.neovim, startupCommands.secondary)
             : '';
         this.startupCommands = { primary: editorCommand, secondary: secondaryEditorCommand };
-        this.sidebarHost.setWorkspaceRoots([launchCwd]);
         const initialViewId = VimaiApp.resolveInitialSidebarView(
             config.commands,
             persistedState.sidebar_active_view || '',

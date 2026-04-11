@@ -215,6 +215,31 @@ describe('VimaiApp NAV selection', () => {
         expect(await fs.pathExists(explorerLogPath)).toBe(false);
     });
 
+    it('initializes sidebar plugins with the configured workspace root before first render', () => {
+        const app = new VimaiApp('/workspace');
+        const restoreState = vi.fn();
+        const onRootsChanged = vi.fn();
+
+        (app as any).createBuiltinPlugins = vi.fn().mockReturnValue([{
+            id: 'explorer',
+            label: 'explorer',
+            commandLabel: vi.fn().mockReturnValue('explorer'),
+            renderLines: vi.fn().mockReturnValue([]),
+            handleKey: vi.fn().mockReturnValue([]),
+            handleClick: vi.fn().mockReturnValue([]),
+            restoreState,
+            persistState: vi.fn().mockReturnValue({}),
+            onRootsChanged,
+        }]);
+
+        (app as any).sidebarHost.setWorkspaceRoots(['/configured']);
+        (app as any).setupPlugins({ sidebar_plugin_state: {} }, 'explorer', { output: { logs_pane_line_count: 100 } }, '/configured');
+
+        expect((app as any).createBuiltinPlugins).toHaveBeenCalledWith('explorer', { output: { logs_pane_line_count: 100 } }, '/configured');
+        expect(restoreState).toHaveBeenCalledWith('/configured', undefined);
+        expect(onRootsChanged).toHaveBeenCalledWith(['/configured']);
+    });
+
     it('labels pane 3 as editor', () => {
         const app = new VimaiApp('/workspace');
 
