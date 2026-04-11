@@ -56,6 +56,11 @@ type PaneBoxElement = blessed.Widgets.BoxElement & {
     log?(data: string): void;
 };
 
+const SHELL_FALLBACK_PATTERNS = [
+    /bash:\s(?:syntax error|command not found|exec:)/i,
+    /(?:^|\r?\n)[^\r\n]*[@:][^\r\n]*[$#]\s*$/m,
+];
+
 export class VimaiApp {
     private screen: blessed.Widgets.Screen;
     private sidebarNav: blessed.Widgets.ListElement;
@@ -79,6 +84,7 @@ export class VimaiApp {
     private initialState: PersistedState = StateManager.defaultState();
     private outputPlugin: OutputPlugin | null = null;
     private syncingSidebarNav: boolean = false;
+    private shellFallbackPaneIds: Set<PaneId> = new Set();
 
     constructor(cwd: string) {
         this.cwd = cwd;
@@ -529,9 +535,13 @@ export class VimaiApp {
 
     private spawnPaneSession(pane: Pane, startupCommand: string): PtySession {
         const pty = this.ptyManager.spawn(this.launchCwd, startupCommand);
+        this.shellFallbackPaneIds.delete(pane.id);
         this.panePtys.set(pane.id, pty);
         pty.onData((data: string) => {
             pane.addData(data);
+            if (NeovimService.isLaunchCommand(pane.lastCommand) && VimaiApp.outputLooksLikeShellFallback(data)) {
+                this.shellFallbackPaneIds.add(pane.id);
+            }
             const box = this.ensurePaneBox(pane);
             this.appendPaneOutput(box, data);
             this.refreshManagedPanes();
@@ -545,6 +555,8 @@ export class VimaiApp {
             if (this.panePtys.get(pane.id) === pty) {
                 this.panePtys.delete(pane.id);
             }
+
+            this.shellFallbackPaneIds.delete(pane.id);
         });
 
         return pty;
@@ -841,6 +853,12 @@ export class VimaiApp {
             return;
         }
 
+        if (NeovimService.isLaunchCommand(pane.lastCommand) && this.shouldRestartNeovimPane(pane.id, pane.buffer)) {
+            const reopenCommand = NeovimService.buildOpenCommand(pane.lastCommand, filePath);
+            this.restartPaneSession(pane, reopenCommand, focus);
+            return;
+        }
+
         const pty = this.panePtys.get(pane.id);
         if (!pty) {
             const reopenBaseCommand = NeovimService.isLaunchCommand(pane.lastCommand)
@@ -926,6 +944,7 @@ export class VimaiApp {
         const pty = this.panePtys.get(paneId);
         pty?.kill?.();
         this.panePtys.delete(paneId);
+        this.shellFallbackPaneIds.delete(paneId);
 
         const box = this.paneBoxes.get(paneId);
         box?.destroy();
@@ -1031,5 +1050,15 @@ export class VimaiApp {
         }
 
         this.statusBar.setContent(VimaiApp.buildStatusBarContent(this.config));
+    }
+
+    private shouldRestartNeovimPane(paneId: PaneId, buffer: string[]): boolean {
+        return !this.panePtys.has(paneId)
+            || this.shellFallbackPaneIds.has(paneId)
+            || VimaiApp.outputLooksLikeShellFallback(buffer.slice(-10).join(''));
+    }
+
+    private static outputLooksLikeShellFallback(output: string): boolean {
+        return SHELL_FALLBACK_PATTERNS.some(pattern => pattern.test(output));
     }
 }

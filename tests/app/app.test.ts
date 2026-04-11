@@ -215,6 +215,41 @@ describe('VimaiApp NAV selection', () => {
         expect((app as any).syncPaneLayout).toHaveBeenCalledWith(false);
     });
 
+    it('restarts the editor pane when buffered output shows a shell fallback prompt', () => {
+        const app = new VimaiApp('/workspace');
+        const stalePty = {
+            write: vi.fn(),
+            kill: vi.fn(),
+        } as any;
+        const pane = {
+            id: PRIMARY_PANE_ID,
+            lastCommand: 'NVIM_APPNAME=vimai nvim -p',
+            clear: vi.fn(),
+            buffer: [
+                "aman@fedora:~/Desktop/test$ execute 'hide edit ' . fnameescape('/workspace/env.dev')\n",
+                'bash: syntax error near unexpected token `(`\n',
+            ],
+            addData: vi.fn(),
+        } as any;
+
+        (app as any).startupCommands = { primary: 'NVIM_APPNAME=vimai nvim -p', secondary: '' };
+        (app as any).paneManager = {
+            getAllPanes: vi.fn().mockReturnValue([pane]),
+            getActivePaneId: vi.fn().mockReturnValue(PRIMARY_PANE_ID),
+            getPane: vi.fn().mockReturnValue(pane),
+            setActivePane: vi.fn(),
+            getLayout: vi.fn().mockReturnValue({ type: 'TabGroup', active: 0, panes: [PRIMARY_PANE_ID] }),
+        };
+        (app as any).panePtys.set(PRIMARY_PANE_ID, stalePty);
+        (app as any).syncPaneLayout = vi.fn();
+
+        (app as any).openFileInTargetPane('/workspace/README.md', false, false);
+
+        expect(stalePty.kill).toHaveBeenCalledTimes(1);
+        expect(stalePty.write).not.toHaveBeenCalled();
+        expect(spawnPty).toHaveBeenCalledWith('/workspace', "NVIM_APPNAME=vimai nvim -p '/workspace/README.md'");
+    });
+
     it('drops a finished neovim session from the pane map when the PTY exits', () => {
         const app = new VimaiApp('/workspace');
         const pane = {

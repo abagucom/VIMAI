@@ -13,7 +13,9 @@ export class PtyManager {
 
   spawn(cwd: string = process.cwd(), startupCommand: string = '') {
     try {
-      const ptyProcess = pty.spawn(this.shell, [], {
+      const command = startupCommand.trim();
+      const shellArgs = this.buildShellArgs(command);
+      const ptyProcess = pty.spawn(this.shell, shellArgs, {
         name: 'xterm-color',
         cols: process.stdout.columns || 80,
         rows: process.stdout.rows || 24,
@@ -21,10 +23,8 @@ export class PtyManager {
         env: process.env as any
       });
 
-      const command = startupCommand.trim();
-      if (command) {
-        const initialCommand = NeovimService.isLaunchCommand(command) ? `exec ${command}` : command;
-        ptyProcess.write(`${initialCommand}\r`);
+      if (command && shellArgs.length === 0) {
+        ptyProcess.write(`${command}\r`);
       }
 
       return ptyProcess;
@@ -32,5 +32,15 @@ export class PtyManager {
       console.error('Failed to spawn PTY:', error);
       throw error;
     }
+  }
+
+  private buildShellArgs(command: string): string[] {
+    if (!command || !NeovimService.isLaunchCommand(command)) {
+      return [];
+    }
+
+    return process.platform === 'win32'
+      ? ['-NoLogo', '-Command', command]
+      : ['-lc', command];
   }
 }
