@@ -129,8 +129,6 @@ export class AICoderViewBuilder {
             lines.push('');
         }
 
-        // Transcript
-        lines.push(constants.AICODER_TRANSCRIPT_HEADER);
         const transcriptLines: string[] = [];
         messages.forEach(m => {
             if (m.role === 'assistant' && typeof m.thinking === 'string' && m.thinking.trim()) {
@@ -153,8 +151,6 @@ export class AICoderViewBuilder {
         // Apply scroll logic to transcript
         const visibleTranscript = transcriptLines.slice(scrollIdx);
         lines.push(...visibleTranscript);
-
-        lines.push('');
 
         // Draft with Virtual Cursor
         const promptPrefix = constants.AICODER_DRAFT_PREFIX;
