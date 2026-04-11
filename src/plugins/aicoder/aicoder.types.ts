@@ -1,3 +1,5 @@
+import { ChatResponseMetadata } from '../../core/ollama.service.js';
+
 export interface Attachment {
     path: string;
     type: 'file' | 'context';
@@ -5,10 +7,36 @@ export interface Attachment {
 
 export type AICoderHeaderSection = 'provider' | 'model' | 'view';
 
+export type AICoderViewRowKind = 'header' | 'provider-item' | 'model-item' | 'options-toggle' | 'option-item' | 'metadata-toggle' | 'prompt' | 'content';
+
+export interface AICoderViewRow {
+    line: string;
+    kind: AICoderViewRowKind;
+    index?: number;
+    messageIndex?: number;
+}
+
+export interface AICoderViewState {
+    provider: string;
+    availableProviders: string[];
+    model: string;
+    options: AICoderOptions;
+    modelOpen: boolean;
+    optionsOpen: boolean;
+    selectedOptionIdx: number;
+    providerOpen: boolean;
+    availableModels: string[];
+    markdownParsed: boolean;
+    selectedHeaderSection: AICoderHeaderSection;
+    selectedRow: number;
+}
+
 export interface AICoderMessage {
     role: 'user' | 'assistant' | 'system';
     content: string;
     thinking?: string;
+    metadata?: ChatResponseMetadata;
+    metadataOpen?: boolean;
     pending?: boolean;
     requestId?: string;
 }

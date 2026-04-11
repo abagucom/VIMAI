@@ -24,10 +24,11 @@ describe('OllamaService', () => {
             yield { message: { thinking: 'Analyzing' } };
             yield { message: { content: 'Hello' } };
             yield { message: { content: ' World' } };
+            yield { model: 'model', eval_count: 21, prompt_eval_count: 7, total_duration: 25_000_000, done: true };
         })());
 
         const service = new OllamaService('http://example');
-        const chunks: Array<{ content?: string; thinking?: string }> = [];
+        const chunks: Array<{ content?: string; thinking?: string; metadata?: Record<string, unknown> }> = [];
         for await (const chunk of service.chatStream('model', [{ role: 'user', content: 'hi' }], true)) {
             chunks.push(chunk);
         }
@@ -36,6 +37,7 @@ describe('OllamaService', () => {
             { thinking: 'Analyzing' },
             { content: 'Hello' },
             { content: ' World' },
+            { metadata: { model: 'model', eval_count: 21, prompt_eval_count: 7, total_duration: 25_000_000, done: true } },
         ]);
         expect(mockClient.chat).toHaveBeenCalledWith({
             model: 'model',

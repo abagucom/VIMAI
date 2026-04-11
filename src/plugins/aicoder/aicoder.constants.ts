@@ -2,10 +2,31 @@ export const AICODER_SIDEBAR_PLUGIN_ID = 'aicoder';
 export const SIDEBAR_NAV_ORDER = 30;
 
 export const AICODER_HEADER = 'AICODER';
-export const AICODER_TRANSCRIPT_HEADER = '--- Transcript ---';
 export const AICODER_ATTACHMENTS_LABEL = '📎 Attachments:';
 export const AICODER_DRAFT_PREFIX = 'Prompt: ';
 export const AICODER_ROW_MARKER_WIDTH = 2;
+export const AICODER_COLLAPSED_INDICATOR = '[+]';
+export const AICODER_EXPANDED_INDICATOR = '[-]';
+export const AICODER_PROVIDER_LABEL = 'Provider';
+export const AICODER_MODEL_LABEL = 'Model';
+export const AICODER_VIEW_LABEL = 'View';
+export const AICODER_METADATA_LABEL = 'Metadata';
+export const AICODER_METADATA_FIELD_LABEL = 'field';
+export const AICODER_METADATA_VALUE_LABEL = 'value';
+export const AICODER_NANOSECONDS_PER_MILLISECOND = 1_000_000;
+
+export const AICODER_METADATA_FIELDS = [
+	{ key: 'model', label: 'model' },
+	{ key: 'created_at', label: 'created at' },
+	{ key: 'done', label: 'done' },
+	{ key: 'done_reason', label: 'done reason' },
+	{ key: 'prompt_eval_count', label: 'prompt tokens' },
+	{ key: 'eval_count', label: 'response tokens' },
+	{ key: 'total_duration', label: 'total duration' },
+	{ key: 'load_duration', label: 'load duration' },
+	{ key: 'prompt_eval_duration', label: 'prompt eval' },
+	{ key: 'eval_duration', label: 'response eval' },
+] as const;
 
 export type AICoderOptionKey = 'temperature' | 'top_p' | 'top_k' | 'num_ctx' | 'repeat_penalty';
 export type AICoderOptionId = AICoderOptionKey | 'reset';
@@ -38,3 +59,23 @@ Available tools:
 - run_linux: Run a shell command in the workspace.
 - fetch_webpage: Fetch the content of a web page.
 `;
+
+export function toggleIndicator(open: boolean): string {
+	return open ? AICODER_EXPANDED_INDICATOR : AICODER_COLLAPSED_INDICATOR;
+}
+
+export function providerHeaderText(provider: string, open: boolean): string {
+	return `${AICODER_PROVIDER_LABEL}: ${provider} ${toggleIndicator(open)}`;
+}
+
+export function modelHeaderText(model: string, open: boolean): string {
+	return `${AICODER_MODEL_LABEL}: ${model} ${toggleIndicator(open)}`;
+}
+
+export function viewHeaderText(markdownParsed: boolean): string {
+	return `${AICODER_VIEW_LABEL}: ${markdownParsed ? 'Parsed' : 'Raw'}`;
+}
+
+export function metadataToggleText(open: boolean): string {
+	return `${AICODER_METADATA_LABEL}: ${toggleIndicator(open)}`;
+}

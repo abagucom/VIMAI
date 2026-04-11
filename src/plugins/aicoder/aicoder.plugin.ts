@@ -1,16 +1,16 @@
 import { formatLogPath, pluginLog, pluginLogPath, SidebarPlugin, SidebarCommand } from '../../core/plugins.js';
 import { Config } from '../../core/config.js';
 import { Rect } from '../../core/layout.js';
+import { ChatResponseMetadata } from '../../core/ollama.service.js';
 import fs from 'fs-extra';
 import path from 'path';
 import { AICoderService } from './aicoder.service.js';
 import { AICoderViewBuilder } from './view-builder.js';
 import { NavigationService } from './navigation.service.js';
 import { KeyboardController } from './keyboard.controller.js';
-import { AICoderHeaderSection, AICoderMessage, AICoderOptions, Attachment } from './aicoder.types.js';
+import { AICoderHeaderSection, AICoderMessage, AICoderOptions, AICoderViewRow, Attachment } from './aicoder.types.js';
 import * as constants from './aicoder.constants.js';
 import { InputDispatcher } from '../../app/input-dispatch.js';
-import { TextUtils } from './text_utils.js';
 import {
     recomputeHistorySummary,
     updateHistoryMemory,
@@ -48,21 +48,13 @@ const DEFAULT_AICODER_SIDEBAR_WIDTH = 80;
 
 type StreamingLogKind = 'thinking' | 'assistant';
 
-interface AICoderRowLayout {
-    totalLines: number;
-    providerMenuItemStartRow: number | null;
-    modelMenuItemStartRow: number | null;
-    optionsToggleRow: number;
-    optionsStartRow: number | null;
-    promptStartRow: number;
-}
-
 type AICoderSelection =
     | { row: number; kind: 'header'; section: AICoderHeaderSection }
     | { row: number; kind: 'provider-item'; index: number }
     | { row: number; kind: 'model-item'; index: number }
     | { row: number; kind: 'options-toggle' }
     | { row: number; kind: 'option-item'; index: number }
+    | { row: number; kind: 'metadata-toggle'; messageIndex: number }
     | { row: number; kind: 'prompt' }
     | { row: number; kind: 'content' };
 
@@ -223,7 +215,18 @@ export class AICoderPlugin implements SidebarPlugin {
             .map(message => ({ role: message.role, content: message.content }));
     }
 
-    private updatePendingMessage(requestId: string, chunk: { content?: string; thinking?: string }): void {
+    private mergeMetadata(current: ChatResponseMetadata | undefined, next: ChatResponseMetadata | undefined): ChatResponseMetadata | undefined {
+        if (!next) {
+            return current;
+        }
+
+        return {
+            ...(current ?? {}),
+            ...next,
+        };
+    }
+
+    private updatePendingMessage(requestId: string, chunk: { content?: string; thinking?: string; metadata?: ChatResponseMetadata }): void {
         const messageIndex = this.findPendingMessageIndex(requestId);
         if (messageIndex === -1) {
             return;
@@ -234,6 +237,7 @@ export class AICoderPlugin implements SidebarPlugin {
             ...currentMessage,
             content: `${currentMessage.content}${chunk.content ?? ''}`,
             thinking: `${currentMessage.thinking ?? ''}${chunk.thinking ?? ''}`,
+            metadata: this.mergeMetadata(currentMessage.metadata, chunk.metadata),
         };
 
         if (chunk.thinking) {
@@ -247,13 +251,15 @@ export class AICoderPlugin implements SidebarPlugin {
         this.notifyRender();
     }
 
-    private finalizePendingMessage(requestId: string, body: string, thinking: string): void {
+    private finalizePendingMessage(requestId: string, body: string, thinking: string, metadata?: ChatResponseMetadata): void {
         const messageIndex = this.findPendingMessageIndex(requestId);
         if (messageIndex === -1) {
             return;
         }
 
-        if (!body && !thinking) {
+        const currentMessage = this.messages[messageIndex];
+
+        if (!body && !thinking && !metadata) {
             this.messages.splice(messageIndex, 1);
             return;
         }
@@ -262,6 +268,8 @@ export class AICoderPlugin implements SidebarPlugin {
             role: 'assistant',
             content: body,
             ...(thinking ? { thinking } : {}),
+            ...(metadata ? { metadata } : {}),
+            ...(currentMessage.metadataOpen ? { metadataOpen: currentMessage.metadataOpen } : {}),
         };
     }
 
@@ -297,45 +305,61 @@ export class AICoderPlugin implements SidebarPlugin {
         return DEFAULT_AVAILABLE_PROVIDERS[0];
     }
 
-    private promptLineCount(innerWidth: number = this.lastInnerWidth): number {
-        return TextUtils.wrapText(
-            constants.AICODER_DRAFT_PREFIX + this.draft,
-            Math.max(innerWidth - constants.AICODER_ROW_MARKER_WIDTH, 8),
-        ).length;
+    private buildViewRows(innerWidth: number = this.lastInnerWidth, selectedRow: number = this.selectedRow()): AICoderViewRow[] {
+        return AICoderViewBuilder.buildRows(
+            this.messages,
+            this.attachments,
+            this.draft,
+            '',
+            '',
+            innerWidth,
+            this.nav.getScroll(),
+            this.nav.getCursorCol(),
+            {
+                provider: this.selectedProvider(),
+                availableProviders: DEFAULT_AVAILABLE_PROVIDERS,
+                model: this.selectedModel(),
+                options: this.options,
+                modelOpen: this.modelOpen,
+                optionsOpen: this.optionsOpen,
+                selectedOptionIdx: this.selectedOptionIdx,
+                providerOpen: this.providerOpen,
+                availableModels: this.availableModels,
+                markdownParsed: this.markdownParsed,
+                selectedHeaderSection: this.selectedHeaderSection,
+                selectedRow,
+            },
+        );
     }
 
-    private currentLayout(innerWidth: number = this.lastInnerWidth): AICoderRowLayout {
-        const totalLines = this.getRenderedLineCount(innerWidth);
-        let nextRow = 1;
+    private rowIndexFor(kind: AICoderViewRow['kind'], index?: number, messageIndex?: number, innerWidth: number = this.lastInnerWidth): number {
+        const rows = this.buildViewRows(innerWidth);
+        const rowIndex = rows.findIndex(row => {
+            if (row.kind !== kind) {
+                return false;
+            }
 
-        let providerMenuItemStartRow: number | null = null;
-        if (this.providerOpen) {
-            providerMenuItemStartRow = nextRow + 1;
-            nextRow += DEFAULT_AVAILABLE_PROVIDERS.length + 2;
+            if (typeof index === 'number' && row.index !== index) {
+                return false;
+            }
+
+            if (typeof messageIndex === 'number' && row.messageIndex !== messageIndex) {
+                return false;
+            }
+
+            return true;
+        });
+
+        return rowIndex === -1 ? 0 : rowIndex;
+    }
+
+    private viewRowAt(row: number, innerWidth: number = this.lastInnerWidth): AICoderViewRow | null {
+        const rows = this.buildViewRows(innerWidth);
+        if (rows.length === 0) {
+            return null;
         }
 
-        let modelMenuItemStartRow: number | null = null;
-        if (this.modelOpen) {
-            modelMenuItemStartRow = nextRow + 1;
-            nextRow += this.availableModels.length + 2;
-        }
-
-        const optionsToggleRow = nextRow;
-        nextRow += 1;
-
-        const optionsStartRow = this.optionsOpen ? nextRow : null;
-        if (this.optionsOpen) {
-            nextRow += constants.AICODER_OPTION_DEFINITIONS.length;
-        }
-
-        return {
-            totalLines,
-            providerMenuItemStartRow,
-            modelMenuItemStartRow,
-            optionsToggleRow,
-            optionsStartRow,
-            promptStartRow: Math.max(0, totalLines - this.promptLineCount(innerWidth)),
-        };
+        return rows[Math.max(0, Math.min(rows.length - 1, row))] ?? null;
     }
 
     private effectiveCursorRow(totalLines: number = this.getRenderedLineCount()): number {
@@ -363,42 +387,35 @@ export class AICoderPlugin implements SidebarPlugin {
     }
 
     private currentSelection(innerWidth: number = this.lastInnerWidth): AICoderSelection {
-        const layout = this.currentLayout(innerWidth);
-        const row = this.effectiveCursorRow(layout.totalLines);
+        const totalLines = Math.max(1, this.getRenderedLineCount(innerWidth));
+        const row = this.effectiveCursorRow(totalLines);
+        const viewRow = this.viewRowAt(row, innerWidth);
 
-        if (row === 0) {
+        if (!viewRow || viewRow.kind === 'header') {
             return { row, kind: 'header', section: this.selectedHeaderSection };
         }
 
-        if (
-            layout.providerMenuItemStartRow !== null
-            && row >= layout.providerMenuItemStartRow
-            && row < layout.providerMenuItemStartRow + DEFAULT_AVAILABLE_PROVIDERS.length
-        ) {
-            return { row, kind: 'provider-item', index: row - layout.providerMenuItemStartRow };
+        if (viewRow.kind === 'provider-item') {
+            return { row, kind: 'provider-item', index: viewRow.index ?? 0 };
         }
 
-        if (
-            layout.modelMenuItemStartRow !== null
-            && row >= layout.modelMenuItemStartRow
-            && row < layout.modelMenuItemStartRow + this.availableModels.length
-        ) {
-            return { row, kind: 'model-item', index: row - layout.modelMenuItemStartRow };
+        if (viewRow.kind === 'model-item') {
+            return { row, kind: 'model-item', index: viewRow.index ?? 0 };
         }
 
-        if (row === layout.optionsToggleRow) {
+        if (viewRow.kind === 'options-toggle') {
             return { row, kind: 'options-toggle' };
         }
 
-        if (
-            layout.optionsStartRow !== null
-            && row >= layout.optionsStartRow
-            && row < layout.optionsStartRow + constants.AICODER_OPTION_DEFINITIONS.length
-        ) {
-            return { row, kind: 'option-item', index: row - layout.optionsStartRow };
+        if (viewRow.kind === 'option-item') {
+            return { row, kind: 'option-item', index: viewRow.index ?? 0 };
         }
 
-        if (row >= layout.promptStartRow) {
+        if (viewRow.kind === 'metadata-toggle') {
+            return { row, kind: 'metadata-toggle', messageIndex: viewRow.messageIndex ?? -1 };
+        }
+
+        if (viewRow.kind === 'prompt') {
             return { row, kind: 'prompt' };
         }
 
@@ -422,9 +439,9 @@ export class AICoderPlugin implements SidebarPlugin {
     private headerSectionForColumn(col: number): AICoderHeaderSection {
         const adjustedCol = Math.max(0, col - constants.AICODER_ROW_MARKER_WIDTH);
         const sections: Array<{ section: AICoderHeaderSection; text: string }> = [
-            { section: 'provider', text: `Provider: ${this.selectedProvider()}` },
-            { section: 'model', text: `Model: ${this.selectedModel()}` },
-            { section: 'view', text: `View: ${this.markdownParsed ? 'Parsed' : 'Raw'}` },
+            { section: 'provider', text: constants.providerHeaderText(this.selectedProvider(), this.providerOpen) },
+            { section: 'model', text: constants.modelHeaderText(this.selectedModel(), this.modelOpen) },
+            { section: 'view', text: constants.viewHeaderText(this.markdownParsed) },
         ];
         let currentCol = constants.AICODER_HEADER.length + 3;
 
@@ -498,6 +515,22 @@ export class AICoderPlugin implements SidebarPlugin {
         }
     }
 
+    private toggleMessageMetadata(messageIndex: number): void {
+        if (messageIndex < 0 || messageIndex >= this.messages.length) {
+            return;
+        }
+
+        const message = this.messages[messageIndex];
+        if (!message || message.role !== 'assistant' || !message.metadata) {
+            return;
+        }
+
+        this.messages[messageIndex] = {
+            ...message,
+            metadataOpen: !message.metadataOpen,
+        };
+    }
+
     private toggleProviderMenu(): void {
         const shouldOpen = !this.providerOpen;
         this.providerOpen = shouldOpen;
@@ -509,8 +542,7 @@ export class AICoderPlugin implements SidebarPlugin {
             return;
         }
 
-        const layout = this.currentLayout();
-        this.setCursorRow(layout.providerMenuItemStartRow ?? 0, layout.totalLines);
+        this.setCursorRow(this.rowIndexFor('provider-item', 0));
     }
 
     private toggleModelMenu(): void {
@@ -524,25 +556,23 @@ export class AICoderPlugin implements SidebarPlugin {
             return;
         }
 
-        const layout = this.currentLayout();
-        this.setCursorRow(layout.modelMenuItemStartRow ?? 0, layout.totalLines);
+        this.setCursorRow(this.rowIndexFor('model-item', 0));
     }
 
     private toggleOptionsMenu(): void {
-        const layoutBeforeToggle = this.currentLayout();
+        const toggleRow = this.rowIndexFor('options-toggle');
         const shouldOpen = !this.optionsOpen;
         this.optionsOpen = shouldOpen;
         this.providerOpen = false;
         this.modelOpen = false;
 
         if (!shouldOpen) {
-            this.setCursorRow(layoutBeforeToggle.optionsToggleRow, layoutBeforeToggle.totalLines);
+            this.setCursorRow(toggleRow);
             return;
         }
 
         this.openOptionsMenu();
-        const layout = this.currentLayout();
-        this.setCursorRow(layout.optionsToggleRow, layout.totalLines);
+        this.setCursorRow(this.rowIndexFor('options-toggle'));
     }
 
     private selectModelByIndex(index: number): SidebarCommand[] {
@@ -646,6 +676,9 @@ export class AICoderPlugin implements SidebarPlugin {
 
                 return null;
             }
+            case 'metadata-toggle':
+                this.toggleMessageMetadata(selection.messageIndex);
+                return [];
             default:
                 return null;
         }
@@ -785,30 +818,7 @@ export class AICoderPlugin implements SidebarPlugin {
     }
 
     private getRenderedLineCount(innerWidth: number = this.lastInnerWidth): number {
-        return AICoderViewBuilder.renderLines(
-            this.messages,
-            this.attachments,
-            this.draft,
-            '',
-            '',
-            innerWidth,
-            this.nav.getScroll(),
-            this.nav.getCursorCol(),
-            {
-                provider: this.selectedProvider(),
-                availableProviders: DEFAULT_AVAILABLE_PROVIDERS,
-                model: this.selectedModel(),
-                options: this.options,
-                modelOpen: this.modelOpen,
-                optionsOpen: this.optionsOpen,
-                selectedOptionIdx: this.selectedOptionIdx,
-                providerOpen: this.providerOpen,
-                availableModels: this.availableModels,
-                markdownParsed: this.markdownParsed,
-                selectedHeaderSection: this.selectedHeaderSection,
-                selectedRow: this.nav.getCursorRow() === 0 ? 0 : 1,
-            }
-        ).length;
+        return this.buildViewRows(innerWidth, this.nav.getCursorRow() === 0 ? 0 : 1).length;
     }
 
     private addAttachment() {
@@ -888,9 +898,8 @@ export class AICoderPlugin implements SidebarPlugin {
             }
 
             if (this.optionsOpen) {
-                const layout = this.currentLayout();
                 this.optionsOpen = false;
-                this.setCursorRow(layout.optionsToggleRow, totalLines);
+                this.setCursorRow(this.rowIndexFor('options-toggle'));
                 return [];
             }
         }
@@ -1001,6 +1010,7 @@ export class AICoderPlugin implements SidebarPlugin {
             });
             let fullResponse = '';
             let fullThinking = '';
+            let metadata: ChatResponseMetadata | undefined;
             for await (const chunk of stream) {
                 this.updatePendingMessage(requestId, chunk);
                 if (chunk.content) {
@@ -1009,6 +1019,7 @@ export class AICoderPlugin implements SidebarPlugin {
                 if (chunk.thinking) {
                     fullThinking += chunk.thinking;
                 }
+                metadata = this.mergeMetadata(metadata, chunk.metadata);
             }
             const completedThinkingText = fullThinking.trim();
             const parsedResponse = this.parseSummaryResponse(fullResponse.trim());
@@ -1017,7 +1028,7 @@ export class AICoderPlugin implements SidebarPlugin {
                 this.log('received a summary update');
             }
 
-            this.finalizePendingMessage(requestId, parsedResponse.body, completedThinkingText);
+            this.finalizePendingMessage(requestId, parsedResponse.body, completedThinkingText, metadata);
             await this.flushPendingLogWrites();
 
             if (parsedResponse.body) {

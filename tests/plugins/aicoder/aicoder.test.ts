@@ -106,6 +106,54 @@ describe('AICoderPlugin Full Maturity', () => {
         expect(getHistorySnapshot().items[0]).toEqual({ request: 'test message', response: 'Hello World' });
     });
 
+    it('stores Ollama metadata and toggles it inline under the response', async () => {
+        await plugin.handleKey('', { name: '' }, aicoderConfig);
+
+        mockService.chat.mockImplementation(async function* () {
+            yield { content: 'Hello World' };
+            yield {
+                metadata: {
+                    model: 'qwen3.5:9b',
+                    prompt_eval_count: 18,
+                    eval_count: 42,
+                    total_duration: 125_000_000,
+                    done: true,
+                },
+            };
+        });
+
+        (plugin as any).draft = 'show metadata';
+        await plugin.sendMessage();
+
+        expect((plugin as any).messages[1]).toMatchObject({
+            content: 'Hello World',
+            metadata: {
+                model: 'qwen3.5:9b',
+                prompt_eval_count: 18,
+                eval_count: 42,
+                total_duration: 125_000_000,
+                done: true,
+            },
+        });
+
+        const collapsedLines = plugin.renderLines(80);
+        expect(collapsedLines[0]).toContain('Provider: Ollama [+]');
+        expect(collapsedLines[0]).toContain('Model: qwen3.5:9b [+]');
+        const metadataRow = collapsedLines.findIndex(line => line.includes('Metadata:'));
+        expect(metadataRow).toBeGreaterThan(-1);
+
+        (plugin as any).nav.resetCursor(0, metadataRow);
+        await plugin.handleKey('', { name: 'space', sequence: ' ' }, aicoderConfig);
+
+        const expandedLines = plugin.renderLines(80);
+        expect(expandedLines.some(line => line.includes('prompt tokens'))).toBe(true);
+        expect(expandedLines.some(line => line.includes('response tokens'))).toBe(true);
+        expect(expandedLines.some(line => line.includes('125.00 ms'))).toBe(true);
+
+        await plugin.handleKey('', { name: 'enter', sequence: '\r' }, aicoderConfig);
+        expect(plugin.renderLines(80).some(line => line.includes('prompt tokens'))).toBe(false);
+    });
+
     it('writes readable request and attachment logs', async () => {
         plugin.restoreState('/home/aman/Desktop/VIMAI', {});
         plugin.onOpenFilesChanged?.(['/tmp/example.ts']);

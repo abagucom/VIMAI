@@ -1,9 +1,238 @@
 import * as path from 'path';
 import * as constants from './aicoder.constants.js';
-import { AICoderHeaderSection, AICoderMessage, AICoderOptions, Attachment } from './aicoder.types.js';
+import { AICoderHeaderSection, AICoderMessage, AICoderViewRow, AICoderViewState, Attachment } from './aicoder.types.js';
 import { TextUtils } from './text_utils.js';
 
 export class AICoderViewBuilder {
+    private static appendMessageRows(label: string, color: string, text: string, contentWidth: number, pending: boolean = false): AICoderViewRow[] {
+        if (!text) {
+            return pending ? [{ line: `{${color}-fg}${label}:{/${color}-fg} {blink}█{/blink}`, kind: 'content' }] : [];
+        }
+
+        const prefix = `{${color}-fg}${label}:{/${color}-fg} `;
+        const wrapped = TextUtils.wrapText(text, contentWidth - (label.length + 2));
+        if (wrapped.length === 0) {
+            return pending ? [{ line: `${prefix}{blink}█{/blink}`, kind: 'content' }] : [];
+        }
+
+        const rows: AICoderViewRow[] = [{ line: `${prefix}${wrapped[0]}`, kind: 'content' }];
+        for (let index = 1; index < wrapped.length; index += 1) {
+            rows.push({ line: ' '.repeat(label.length + 2) + wrapped[index], kind: 'content' });
+        }
+
+        if (pending) {
+            rows[rows.length - 1].line += ' {blink}█{/blink}';
+        }
+
+        return rows;
+    }
+
+    private static formatMetadataValue(
+        key: (typeof constants.AICODER_METADATA_FIELDS)[number]['key'],
+        metadata: NonNullable<AICoderMessage['metadata']>,
+    ): string | null {
+        const rawValue = metadata[key];
+        if (rawValue === undefined) {
+            return null;
+        }
+
+        switch (key) {
+            case 'total_duration':
+            case 'load_duration':
+            case 'prompt_eval_duration':
+            case 'eval_duration':
+                return `${(Number(rawValue) / constants.AICODER_NANOSECONDS_PER_MILLISECOND).toFixed(2)} ms`;
+            case 'done':
+                return rawValue ? 'true' : 'false';
+            default:
+                return String(rawValue);
+        }
+    }
+
+    private static renderMetadataTable(metadata: NonNullable<AICoderMessage['metadata']>, contentWidth: number): AICoderViewRow[] {
+        const entries = constants.AICODER_METADATA_FIELDS.reduce<Array<{ label: string; value: string }>>((result, field) => {
+            const value = AICoderViewBuilder.formatMetadataValue(field.key, metadata);
+            if (typeof value === 'string' && value.length > 0) {
+                result.push({ label: field.label, value });
+            }
+
+            return result;
+        }, []);
+
+        if (entries.length === 0) {
+            return [];
+        }
+
+        const labelWidth = Math.max(
+            constants.AICODER_METADATA_FIELD_LABEL.length,
+            ...entries.map(entry => entry.label.length),
+        );
+        const valueWidth = Math.max(constants.AICODER_METADATA_VALUE_LABEL.length, contentWidth - labelWidth - 7);
+        const horizontalLabel = '─'.repeat(labelWidth + 2);
+        const horizontalValue = '─'.repeat(valueWidth + 2);
+        const rows: AICoderViewRow[] = [
+            { line: `{gray-fg}┌${horizontalLabel}┬${horizontalValue}┐{/gray-fg}`, kind: 'content' },
+            {
+                line: `{gray-fg}│{/gray-fg} ${constants.AICODER_METADATA_FIELD_LABEL.padEnd(labelWidth)} {gray-fg}│{/gray-fg} ${constants.AICODER_METADATA_VALUE_LABEL.padEnd(valueWidth)} {gray-fg}│{/gray-fg}`,
+                kind: 'content',
+            },
+            { line: `{gray-fg}├${horizontalLabel}┼${horizontalValue}┤{/gray-fg}`, kind: 'content' },
+        ];
+
+        entries.forEach(entry => {
+            const wrappedValue = TextUtils.wrapText(entry.value, valueWidth);
+            rows.push({
+                line: `{gray-fg}│{/gray-fg} ${entry.label.padEnd(labelWidth)} {gray-fg}│{/gray-fg} ${(wrappedValue[0] || '').padEnd(valueWidth)} {gray-fg}│{/gray-fg}`,
+                kind: 'content',
+            });
+
+            for (let index = 1; index < wrappedValue.length; index += 1) {
+                rows.push({
+                    line: `{gray-fg}│{/gray-fg} ${' '.repeat(labelWidth)} {gray-fg}│{/gray-fg} ${wrappedValue[index].padEnd(valueWidth)} {gray-fg}│{/gray-fg}`,
+                    kind: 'content',
+                });
+            }
+        });
+
+        rows.push({ line: `{gray-fg}└${horizontalLabel}┴${horizontalValue}┘{/gray-fg}`, kind: 'content' });
+        return rows;
+    }
+
+    static buildRows(
+        messages: AICoderMessage[],
+        attachments: Attachment[],
+        draft: string,
+        streamingText: string,
+        streamingThinkingText: string,
+        innerWidth: number,
+        scrollIdx: number,
+        cursorCol: number,
+        uiState: AICoderViewState,
+    ): AICoderViewRow[] {
+        const rows: AICoderViewRow[] = [];
+        const contentWidth = Math.max(innerWidth - constants.AICODER_ROW_MARKER_WIDTH, 8);
+        const isHeaderSelected = uiState.selectedRow === 0;
+        const renderHeaderSection = (section: AICoderHeaderSection, text: string): string => {
+            if (!isHeaderSelected || uiState.selectedHeaderSection !== section) {
+                return text;
+            }
+
+            return `{black-fg}{yellow-bg}${text}{/yellow-bg}{/black-fg}`;
+        };
+
+        let headerLine = `{blue-fg}${constants.AICODER_HEADER}{/blue-fg} | `;
+        headerLine += `${renderHeaderSection('provider', constants.providerHeaderText(uiState.provider, uiState.providerOpen))} | `;
+        headerLine += `${renderHeaderSection('model', constants.modelHeaderText(uiState.model, uiState.modelOpen))} | `;
+        headerLine += `${renderHeaderSection('view', constants.viewHeaderText(uiState.markdownParsed))}`;
+        rows.push({ line: headerLine, kind: 'header' });
+
+        if (uiState.providerOpen) {
+            rows.push({ line: `{blue-fg}┌── Select Provider ─────────────┐{/blue-fg}`, kind: 'content' });
+            uiState.availableProviders.forEach((provider, index) => {
+                const isSelected = provider === uiState.provider;
+                const prefix = isSelected ? '{green-fg}> ' : '  ';
+                const suffix = isSelected ? '{/green-fg}' : '';
+                rows.push({
+                    line: `{blue-fg}│{/blue-fg}${prefix}${provider.padEnd(28)}${suffix}{blue-fg}│{/blue-fg}`,
+                    kind: 'provider-item',
+                    index,
+                });
+            });
+            rows.push({ line: `{blue-fg}└───────────────────────────────┘{/blue-fg}`, kind: 'content' });
+        }
+
+        if (uiState.modelOpen) {
+            rows.push({ line: `{blue-fg}┌── Select Model ────────────────┐{/blue-fg}`, kind: 'content' });
+            uiState.availableModels.forEach((m, index) => {
+                const isSelected = m === uiState.model;
+                const prefix = isSelected ? '{green-fg}> ' : '  ';
+                const suffix = isSelected ? '{/green-fg}' : '';
+                rows.push({
+                    line: `{blue-fg}│{/blue-fg}${prefix}${m.padEnd(30)}${suffix}{blue-fg}│{/blue-fg}`,
+                    kind: 'model-item',
+                    index,
+                });
+            });
+            rows.push({ line: `{blue-fg}└────────────────────────────────┘{/blue-fg}`, kind: 'content' });
+        }
+
+        rows.push({ line: `Options: {yellow-fg}${constants.toggleIndicator(uiState.optionsOpen)}{/yellow-fg}`, kind: 'options-toggle' });
+        if (uiState.optionsOpen) {
+            const opts = uiState.options;
+            constants.AICODER_OPTION_DEFINITIONS.forEach((option, index) => {
+                const marker = index === uiState.selectedOptionIdx ? '{yellow-fg}>{/yellow-fg}' : ' ';
+                if (option.key === 'reset') {
+                    rows.push({ line: `${marker} {gray-fg}${option.label}{/gray-fg}`, kind: 'option-item', index });
+                    return;
+                }
+
+                const rawValue = opts[option.key];
+                const value = typeof rawValue === 'number' && !Number.isInteger(rawValue)
+                    ? rawValue.toFixed(1)
+                    : String(rawValue);
+                rows.push({ line: `${marker} {gray-fg}${option.label.padEnd(14)}: ${value}{/gray-fg}`, kind: 'option-item', index });
+            });
+        }
+
+        rows.push({ line: '{gray-fg}' + '─'.repeat(contentWidth) + '{/gray-fg}', kind: 'content' });
+
+        if (attachments.length > 0) {
+            rows.push({ line: constants.AICODER_ATTACHMENTS_LABEL, kind: 'content' });
+            attachments.forEach(a => {
+                const wrapped = TextUtils.wrapText(`  - ${path.basename(a.path)}`, contentWidth);
+                wrapped.forEach(line => rows.push({ line, kind: 'content' }));
+            });
+            rows.push({ line: '', kind: 'content' });
+        }
+
+        const transcriptRows: AICoderViewRow[] = [];
+        messages.forEach((m, messageIndex) => {
+            if (m.role === 'assistant' && typeof m.thinking === 'string' && m.thinking.trim()) {
+                transcriptRows.push(...AICoderViewBuilder.appendMessageRows('THINKING', constants.AICODER_HIGHLIGHT_COLOR, m.thinking, contentWidth, !!m.pending && !m.content.trim()));
+            }
+
+            const roleColor = m.role === 'user' ? constants.AICODER_USER_COLOR : (m.role === 'assistant' ? constants.AICODER_ASSISTANT_COLOR : constants.AICODER_SYSTEM_COLOR);
+            const messageRows = AICoderViewBuilder.appendMessageRows(m.role.toUpperCase(), roleColor, m.content, contentWidth, !!m.pending);
+            if (messageRows.length > 0) {
+                transcriptRows.push(...messageRows);
+            }
+
+            if (m.role === 'assistant' && m.metadata) {
+                transcriptRows.push({
+                    line: `${constants.AICODER_METADATA_LABEL}: {yellow-fg}${constants.toggleIndicator(!!m.metadataOpen)}{/yellow-fg}`,
+                    kind: 'metadata-toggle',
+                    messageIndex,
+                });
+                if (m.metadataOpen) {
+                    transcriptRows.push(...AICoderViewBuilder.renderMetadataTable(m.metadata, contentWidth));
+                }
+            }
+        });
+
+        transcriptRows.push(...AICoderViewBuilder.appendMessageRows('THINKING', constants.AICODER_HIGHLIGHT_COLOR, streamingThinkingText, contentWidth));
+        if (streamingText) {
+            transcriptRows.push(...AICoderViewBuilder.appendMessageRows('ASSISTANT', constants.AICODER_ASSISTANT_COLOR, streamingText, contentWidth, true));
+        }
+
+        rows.push(...transcriptRows.slice(scrollIdx));
+
+        const promptPrefix = constants.AICODER_DRAFT_PREFIX;
+        const draftLines = TextUtils.wrapText(promptPrefix + draft, contentWidth);
+        const { line: vLine, col: vCol } = TextUtils.getWrappedCursor(draft, cursorCol, contentWidth, promptPrefix);
+
+        draftLines.forEach((l, i) => {
+            if (i === vLine) {
+                const before = l.substring(0, vCol);
+                const after = l.substring(vCol);
+                rows.push({ line: `${before}┃${after}`, kind: 'prompt' });
+            } else {
+                rows.push({ line: l, kind: 'prompt' });
+            }
+        });
+
+        return rows;
+    }
+
     static renderLines(
         messages: AICoderMessage[],
         attachments: Attachment[],
@@ -13,160 +242,26 @@ export class AICoderViewBuilder {
         innerWidth: number,
         scrollIdx: number,
         cursorCol: number,
-        uiState: {
-            provider: string;
-            availableProviders: string[];
-            model: string;
-            options: AICoderOptions;
-            modelOpen: boolean;
-            optionsOpen: boolean;
-            selectedOptionIdx: number;
-            providerOpen: boolean;
-            availableModels: string[];
-            markdownParsed: boolean;
-            selectedHeaderSection: AICoderHeaderSection;
-            selectedRow: number;
-        }
+        uiState: AICoderViewState,
     ): string[] {
-        const lines: string[] = [];
-        const contentWidth = Math.max(innerWidth - constants.AICODER_ROW_MARKER_WIDTH, 8);
-        const isHeaderSelected = uiState.selectedRow === 0;
-        const appendMessageLines = (label: string, color: string, text: string, pending: boolean = false): string[] => {
-            if (!text) {
-                return pending ? [`{${color}-fg}${label}:{/${color}-fg} {blink}█{/blink}`] : [];
-            }
+        const rows = AICoderViewBuilder.buildRows(
+            messages,
+            attachments,
+            draft,
+            streamingText,
+            streamingThinkingText,
+            innerWidth,
+            scrollIdx,
+            cursorCol,
+            uiState,
+        );
 
-            const prefix = `{${color}-fg}${label}:{/${color}-fg} `;
-            const wrapped = TextUtils.wrapText(text, contentWidth - (label.length + 2));
-            if (wrapped.length === 0) {
-                return pending ? [`${prefix}{blink}█{/blink}`] : [];
-            }
-
-            const block = [`${prefix}${wrapped[0]}`];
-            for (let index = 1; index < wrapped.length; index += 1) {
-                block.push(' '.repeat(label.length + 2) + wrapped[index]);
-            }
-
-            if (pending) {
-                block[block.length - 1] += ' {blink}█{/blink}';
-            }
-
-            return block;
-        };
-        const withRowMarker = (line: string, row: number): string => {
-            const marker = row === uiState.selectedRow
+        return rows.map((row, index) => {
+            const marker = index === uiState.selectedRow
                 ? '{yellow-fg}> {/yellow-fg}'
                 : '  ';
 
-            return `${marker}${line}`;
-        };
-        const renderHeaderSection = (section: AICoderHeaderSection, text: string): string => {
-            if (!isHeaderSelected || uiState.selectedHeaderSection !== section) {
-                return text;
-            }
-
-            return `{black-fg}{yellow-bg}${text}{/yellow-bg}{/black-fg}`;
-        };
-
-        // Header with Interactive Menus
-        let headerLine = `{blue-fg}${constants.AICODER_HEADER}{/blue-fg} | `;
-        headerLine += `${renderHeaderSection('provider', `Provider: ${uiState.provider}`)} | `;
-        headerLine += `${renderHeaderSection('model', `Model: ${uiState.model}`)} | `;
-        headerLine += `${renderHeaderSection('view', `View: ${uiState.markdownParsed ? 'Parsed' : 'Raw'}`)}`;
-        lines.push(headerLine);
-
-        if (uiState.providerOpen) {
-            lines.push(`{blue-fg}┌── Select Provider ─────────────┐{/blue-fg}`);
-            uiState.availableProviders.forEach(provider => {
-                const isSelected = provider === uiState.provider;
-                const prefix = isSelected ? '{green-fg}> ' : '  ';
-                const suffix = isSelected ? '{/green-fg}' : '';
-                lines.push(`{blue-fg}│{/blue-fg}${prefix}${provider.padEnd(28)}${suffix}{blue-fg}│{/blue-fg}`);
-            });
-            lines.push(`{blue-fg}└───────────────────────────────┘{/blue-fg}`);
-        }
-
-        // Model selection dropdown
-        if (uiState.modelOpen) {
-            lines.push(`{blue-fg}┌── Select Model ────────────────┐{/blue-fg}`);
-            uiState.availableModels.forEach(m => {
-                const isSelected = m === uiState.model;
-                const prefix = isSelected ? '{green-fg}> ' : '  ';
-                const suffix = isSelected ? '{/green-fg}' : '';
-                lines.push(`{blue-fg}│{/blue-fg}${prefix}${m.padEnd(30)}${suffix}{blue-fg}│{/blue-fg}`);
-            });
-            lines.push(`{blue-fg}└────────────────────────────────┘{/blue-fg}`);
-        }
-
-        // Options details
-        lines.push(`Options: {yellow-fg}${uiState.optionsOpen ? '[-]' : '[+]'}{/yellow-fg}`);
-        if (uiState.optionsOpen) {
-            const opts = uiState.options;
-            constants.AICODER_OPTION_DEFINITIONS.forEach((option, index) => {
-                const marker = index === uiState.selectedOptionIdx ? '{yellow-fg}>{/yellow-fg}' : ' ';
-                if (option.key === 'reset') {
-                    lines.push(`${marker} {gray-fg}${option.label}{/gray-fg}`);
-                    return;
-                }
-
-                const rawValue = opts[option.key];
-                const value = typeof rawValue === 'number' && !Number.isInteger(rawValue)
-                    ? rawValue.toFixed(1)
-                    : String(rawValue);
-                lines.push(`${marker} {gray-fg}${option.label.padEnd(14)}: ${value}{/gray-fg}`);
-            });
-        }
-
-        lines.push('{gray-fg}' + '─'.repeat(contentWidth) + '{/gray-fg}');
-
-        // Attachments
-        if (attachments.length > 0) {
-            lines.push(constants.AICODER_ATTACHMENTS_LABEL);
-            attachments.forEach(a => {
-                const wrapped = TextUtils.wrapText(`  - ${path.basename(a.path)}`, contentWidth);
-                lines.push(...wrapped);
-            });
-            lines.push('');
-        }
-
-        const transcriptLines: string[] = [];
-        messages.forEach(m => {
-            if (m.role === 'assistant' && typeof m.thinking === 'string' && m.thinking.trim()) {
-                transcriptLines.push(...appendMessageLines('THINKING', constants.AICODER_HIGHLIGHT_COLOR, m.thinking, !!m.pending && !m.content.trim()));
-            }
-
-            const roleColor = m.role === 'user' ? constants.AICODER_USER_COLOR : (m.role === 'assistant' ? constants.AICODER_ASSISTANT_COLOR : constants.AICODER_SYSTEM_COLOR);
-            const messageLines = appendMessageLines(m.role.toUpperCase(), roleColor, m.content, !!m.pending);
-            if (messageLines.length > 0) {
-                transcriptLines.push(...messageLines);
-            }
+            return `${marker}${row.line}`;
         });
-
-        // Streaming
-        transcriptLines.push(...appendMessageLines('THINKING', constants.AICODER_HIGHLIGHT_COLOR, streamingThinkingText));
-        if (streamingText) {
-            transcriptLines.push(...appendMessageLines('ASSISTANT', constants.AICODER_ASSISTANT_COLOR, streamingText, true));
-        }
-
-        // Apply scroll logic to transcript
-        const visibleTranscript = transcriptLines.slice(scrollIdx);
-        lines.push(...visibleTranscript);
-
-        // Draft with Virtual Cursor
-        const promptPrefix = constants.AICODER_DRAFT_PREFIX;
-        const draftLines = TextUtils.wrapText(promptPrefix + draft, contentWidth);
-        const { line: vLine, col: vCol } = TextUtils.getWrappedCursor(draft, cursorCol, contentWidth, promptPrefix);
-
-        draftLines.forEach((l, i) => {
-            if (i === vLine) {
-                const before = l.substring(0, vCol);
-                const after = l.substring(vCol);
-                lines.push(`${before}┃${after}`);
-            } else {
-                lines.push(l);
-            }
-        });
-
-        return lines.map((line, row) => withRowMarker(line, row));
     }
 }

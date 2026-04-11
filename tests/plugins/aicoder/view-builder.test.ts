@@ -111,6 +111,57 @@ describe('AICoderViewBuilder', () => {
         expect(lines.some(line => line.includes('Final answer'))).toBe(true);
     });
 
+    it('shows provider and model toggles in the header and renders metadata tables inline', () => {
+        const lines = AICoderViewBuilder.renderLines(
+            [{
+                role: 'assistant',
+                content: 'Final answer',
+                metadata: {
+                    model: 'qwen3.5:9b',
+                    prompt_eval_count: 32,
+                    eval_count: 96,
+                    total_duration: 250_000_000,
+                    done: true,
+                },
+                metadataOpen: true,
+            }],
+            [],
+            '',
+            '',
+            '',
+            70,
+            0,
+            0,
+            {
+                provider: 'Ollama',
+                availableProviders: ['Ollama'],
+                model: 'qwen3.5:9b',
+                options: {
+                    temperature: 0.7,
+                    top_p: 0.9,
+                    top_k: 40,
+                    num_ctx: 2048,
+                    repeat_penalty: 1.1,
+                },
+                modelOpen: false,
+                optionsOpen: false,
+                selectedOptionIdx: 0,
+                providerOpen: false,
+                availableModels: ['qwen3.5:9b'],
+                markdownParsed: false,
+                selectedHeaderSection: 'model',
+                selectedRow: 4,
+            },
+        );
+
+        expect(lines[0]).toContain('Provider: Ollama [+]');
+        expect(lines[0]).toContain('Model: qwen3.5:9b [+]');
+        expect(lines.some(line => line.includes('Metadata: {yellow-fg}[-]'))).toBe(true);
+        expect(lines.some(line => line.includes('prompt tokens'))).toBe(true);
+        expect(lines.some(line => line.includes('response tokens'))).toBe(true);
+        expect(lines.some(line => line.includes('250.00 ms'))).toBe(true);
+    });
+
     it('renders the reset row when the options panel is open', () => {
         const lines = AICoderViewBuilder.renderLines(
             [],
