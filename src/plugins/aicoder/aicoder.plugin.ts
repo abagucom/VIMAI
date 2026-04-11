@@ -136,12 +136,15 @@ export class AICoderPlugin implements SidebarPlugin {
     private pendingLogWrites: Promise<void> = Promise.resolve();
     private logDirectoryReady: Promise<void> | null = null;
 
-    constructor(requestRender: () => void = () => undefined) {
+    constructor(requestRender: () => void = () => undefined, initialConfig?: Partial<Config>) {
         this.requestRender = requestRender;
         this.service = new AICoderService(DEFAULT_AICODER_ENDPOINT);
         this.nav = new NavigationService();
         this.nav.resetCursor(0);
         this.availableModels = [DEFAULT_AICODER_MODEL];
+        if (initialConfig) {
+            this.applyRuntimeConfig(initialConfig);
+        }
     }
 
     commandLabel() { return 'aicoder'; }

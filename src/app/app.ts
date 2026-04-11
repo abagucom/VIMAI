@@ -286,7 +286,7 @@ export class VimaiApp {
         return Math.max(1, screenHeight - STATUS_BAR_HEIGHT);
     }
 
-    private createBuiltinPlugins(outputDefault: string) {
+    private createBuiltinPlugins(outputDefault: string, config: Config) {
         this.outputPlugin = new OutputPlugin(outputDefault);
         return [
             new ExplorerPlugin(this.cwd),
@@ -294,17 +294,17 @@ export class VimaiApp {
             new SearchPlugin(this.cwd),
             new GitPlugin(this.cwd),
             new HistoryMemoryPlugin(),
-            new AICoderPlugin(() => this.refreshSidebar()),
+            new AICoderPlugin(() => this.refreshSidebar(), config),
             this.outputPlugin,
         ];
     }
 
-    private setupPlugins(state: PersistedState, outputDefault: string) {
+    private setupPlugins(state: PersistedState, outputDefault: string, config: Config) {
         for (const pluginId of VimaiApp.builtinPluginIds()) {
             clearPluginLog(pluginId);
         }
 
-        for (const plugin of this.createBuiltinPlugins(outputDefault)) {
+        for (const plugin of this.createBuiltinPlugins(outputDefault, config)) {
             plugin.restoreState(this.cwd, state.sidebar_plugin_state[plugin.id]);
             this.sidebarHost.registerPlugin(plugin);
         }
@@ -377,7 +377,7 @@ export class VimaiApp {
         this.initialState = persistedState;
 
         await NeovimService.ensureRuntime(this.cwd, config.neovim);
-        this.setupPlugins(persistedState, config.commands.output_default);
+        this.setupPlugins(persistedState, config.commands.output_default, config);
 
         const launchCwd = await this.resolveLaunchCwd(config.git.default_path);
         this.launchCwd = launchCwd;

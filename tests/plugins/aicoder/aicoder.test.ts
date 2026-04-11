@@ -81,6 +81,13 @@ describe('AICoderPlugin Full Maturity', () => {
         expect(plugin.id).toBe('aicoder');
     });
 
+    it('renders the configured model in the header before any keypress', () => {
+        const configuredPlugin = new AICoderPlugin(renderSpy, aicoderConfig);
+
+        expect(configuredPlugin.renderLines(80)[0]).toContain('Provider: Ollama [+]');
+        expect(configuredPlugin.renderLines(80)[0]).toContain('Model: qwen3.5:9b [+]');
+    });
+
     it('manages draft and navigation', async () => {
         await plugin.handleKey('a', { name: '' }, {} as any);
         await plugin.handleKey('b', { name: '' }, {} as any);
