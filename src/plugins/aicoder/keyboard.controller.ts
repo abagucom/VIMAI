@@ -126,9 +126,10 @@ export class KeyboardController {
                 draft = draft.slice(0, cursorCol) + draft.slice(cursorCol + 1);
                 selectionAnchorCol = null;
             }
-        } else if (ch && ch.length === 1) {
+        } else if (ch && ch.length === 1 && ch.charCodeAt(0) >= 32) {
             ({ draft, cursorCol, selectionAnchorCol } = this.replaceSelection(draft, cursorCol, selectionAnchorCol, ch));
         }
+
 
         return { draft, cursorCol, selectionAnchorCol, commands };
     }

@@ -110,6 +110,32 @@ describe('AICoderPlugin Full Maturity', () => {
         expect((plugin as any).draft).toBe('a');
     });
 
+    it('allows typing multiple chars after sendMessage (hidden-typing regression)', async () => {
+        // Simulate a full conversation: type, send, type again
+        await plugin.handleKey('', { name: '' }, aicoderConfig);
+        (plugin as any).draft = 'first message';
+        await plugin.sendMessage();
+        await new Promise(resolve => setImmediate(resolve));
+
+        // After send: draft is '', cursorRow = -1 (sticky bottom)
+        expect((plugin as any).draft).toBe('');
+
+        // Simulate typing three characters with realistic key shape (full property set)
+        await plugin.handleKey('h', { name: 'h', full: 'h', sequence: 'h' }, aicoderConfig);
+        expect((plugin as any).draft).toBe('h');
+
+        await plugin.handleKey('i', { name: 'i', full: 'i', sequence: 'i' }, aicoderConfig);
+        expect((plugin as any).draft).toBe('hi');
+
+        await plugin.handleKey('!', { name: '!', full: '!', sequence: '!' }, aicoderConfig);
+        expect((plugin as any).draft).toBe('hi!');
+
+        // Rendered Prompt box should show the draft
+        const lines = plugin.renderLines(80, 20);
+        expect(lines.some(line => line.includes('hi!'))).toBe(true);
+    });
+
+
     it('handles Esc to clear draft', async () => {
         (plugin as any).draft = 'some text';
         await plugin.handleKey('', { name: 'escape' }, {} as any);

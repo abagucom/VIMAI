@@ -638,7 +638,9 @@ export class AICoderPlugin implements SidebarPlugin {
     ): number {
         const cursorRow = this.nav.getCursorRow();
         if (cursorRow === -1) {
-            return Math.max(0, totalLines - 1);
+            // Sticky bottom: start from the last row but skip spacers so we always
+            // land on a real selectable row (e.g. the prompt composer).
+            return this.normalizeSelectableRow(Math.max(0, totalLines - 1), totalLines, innerWidth, viewportHeight);
         }
 
         return this.normalizeSelectableRow(cursorRow, totalLines, innerWidth, viewportHeight);
@@ -799,14 +801,14 @@ export class AICoderPlugin implements SidebarPlugin {
         if (!selection) {
             const cursorCol = this.nav.getCursorCol();
             this.draft = this.draft.slice(0, cursorCol) + replacement + this.draft.slice(cursorCol);
-            this.nav.resetCursor(cursorCol + replacement.length);
+            this.nav.resetCursor(cursorCol + replacement.length, this.nav.getCursorRow());
             this.clearPromptSelection();
             this.clampTranscriptScroll();
             return;
         }
 
         this.draft = this.draft.slice(0, selection.start) + replacement + this.draft.slice(selection.end);
-        this.nav.resetCursor(selection.start + replacement.length);
+        this.nav.resetCursor(selection.start + replacement.length, this.nav.getCursorRow());
         this.clearPromptSelection();
         this.clampTranscriptScroll();
     }
@@ -814,7 +816,7 @@ export class AICoderPlugin implements SidebarPlugin {
     private selectAllPrompt(): void {
         this.clearTranscriptSelection();
         this.promptSelectionAnchorCol = 0;
-        this.nav.resetCursor(this.draft.length);
+        this.nav.resetCursor(this.draft.length, this.nav.getCursorRow());
         const text = this.selectedPromptText();
         if (text) {
             this.logTextInteraction(AICODER_SELECTION_LOG_ACTION, AICODER_PROMPT_SCOPE, text);
@@ -1640,6 +1642,8 @@ export class AICoderPlugin implements SidebarPlugin {
         this.lastViewportHeight = viewportHeight;
         const promptSelection = this.promptSelectionRange();
         this.clampTranscriptScroll();
+        // Debug: log render state
+        this.log(`[render] draft=${JSON.stringify(this.draft)} msgs=${this.messages.length} userMsgs=${JSON.stringify(this.messages.filter(m=>m.role==='user').map(m=>m.content.slice(0,20)))}`);
         return AICoderViewBuilder.renderLines(
             this.messages,
             this.attachments,
@@ -1784,10 +1788,14 @@ export class AICoderPlugin implements SidebarPlugin {
         );
         this.draft = result.draft;
         this.promptSelectionAnchorCol = result.selectionAnchorCol;
-        this.nav.resetCursor(result.cursorCol);
+        this.nav.resetCursor(result.cursorCol, this.nav.getCursorRow());
         this.clampTranscriptScroll();
 
+        // Debug: log per-keystroke state to trace hidden-typing issue
+        this.log(`[dbg] key=${JSON.stringify(ch)} sel=${selection.kind} editingEnabled=${selection.kind === 'prompt'} draft=${JSON.stringify(this.draft)} cursorRow=${this.nav.getCursorRow()}`);
+
         const nextPromptSelection = this.promptSelectionRange();
+
         if (
             nextPromptSelection
             && (

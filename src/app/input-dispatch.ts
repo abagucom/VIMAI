@@ -30,11 +30,17 @@ const NAMED_SEQUENCE_KEYS = new Set([
     'left',
     'pagedown',
     'pageup',
+    'return',
     'right',
     'space',
     'tab',
     'up',
 ]);
+// Blessed sends key.name='return' for CR (\r) and 'enter' for LF (\n).
+// We canonicalize both to 'enter' so shortcut bindings work uniformly.
+const KEY_NAME_ALIASES: Record<string, string> = {
+    return: 'enter',
+};
 const SHIFT_NORMALIZATION_MAP: Record<string, string> = {
     '?': '/',
     '{': '[',
@@ -230,8 +236,12 @@ export class InputDispatcher {
 
     private static normalizeActualKey(key: blessed.Widgets.Events.IKeyEventArg): string {
         const name = typeof key.name === 'string' ? key.name.toLowerCase() : '';
+        // Check named keys FIRST — before sequence length, because Enter has name='enter'
+        // but sequence='\r' (length 1), which would otherwise return '\r' instead of 'enter'.
+        // Blessed sends 'return' (CR) or 'enter' (LF) for the Enter key; canonicalize both.
         if (NAMED_SEQUENCE_KEYS.has(name)) {
-            return SHIFT_NORMALIZATION_MAP[name] || name;
+            const canonical = KEY_NAME_ALIASES[name] || name;
+            return SHIFT_NORMALIZATION_MAP[canonical] || canonical;
         }
 
         const sequence = typeof key.sequence === 'string' ? key.sequence : '';
@@ -247,6 +257,7 @@ export class InputDispatcher {
 
         return SHIFT_NORMALIZATION_MAP[name] || name;
     }
+
 
     private static fullKeyTokens(full: string): string[] {
         return full.split('-').map(token => token.trim()).filter(Boolean);
