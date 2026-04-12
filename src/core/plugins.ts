@@ -156,6 +156,8 @@ export interface SidebarPlugin {
     handleMouseDown?(area: Rect, col: number, row: number): SidebarCommand[];
     handleMouseDrag?(area: Rect, col: number, row: number): SidebarCommand[];
     handleMouseUp?(area: Rect, col: number, row: number): SidebarCommand[];
+    handleWheelUp?(area: Rect, col: number, row: number): SidebarCommand[];
+    handleWheelDown?(area: Rect, col: number, row: number): SidebarCommand[];
     restoreState(cwd: string, state: any): void;
     persistState(): any;
     onActivated?(): SidebarCommand[];

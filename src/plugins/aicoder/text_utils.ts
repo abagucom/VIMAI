@@ -55,7 +55,7 @@ export class TextUtils {
                 }
             }
 
-            if (currentLine || wrapped.length === 0) {
+            if (currentLine !== '' || wrapped.length === 0 || line === '') {
                 wrapped.push(currentLine);
             }
         }
@@ -140,7 +140,7 @@ export class TextUtils {
                 }
             }
 
-            if (currentLine || wrapped.length === 0) {
+            if (currentLine !== '' || wrapped.length === 0 || sourceLine === '') {
                 wrapped.push({
                     text: currentLine,
                     start: currentStart,

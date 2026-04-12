@@ -705,9 +705,37 @@ export class AICoderPlugin implements SidebarPlugin {
         }
     }
 
-    private moveSelectionVertical(step: 1 | -1, totalLines: number): void {
+    private moveSelectionVertical(step: -1 | 1, totalLines: number): void {
         const currentRow = this.effectiveCursorRow(totalLines, this.lastInnerWidth, this.lastViewportHeight);
         const layout = this.buildViewLayout(this.lastInnerWidth, currentRow, this.lastViewportHeight);
+
+        const visibleTranscriptCount = Math.min(
+            layout.transcriptViewportHeight,
+            Math.max(0, layout.transcriptRows.length - layout.transcriptScroll),
+        );
+
+        if (visibleTranscriptCount > 0) {
+            const transcriptStartRow = layout.fixedRows.length;
+            const transcriptEndRow = transcriptStartRow + visibleTranscriptCount - 1;
+            const maxTranscriptScroll = Math.max(0, layout.transcriptRows.length - layout.transcriptViewportHeight);
+
+            if (step < 0 && currentRow === transcriptStartRow && layout.transcriptScroll > 0) {
+                this.transcriptScroll -= 1;
+                this.nav.resetCursor(this.nav.getCursorCol(), currentRow);
+                this.syncContextSelection();
+                this.updateTranscriptFollowStateAfterNavigation(step);
+                return;
+            }
+
+            if (step > 0 && currentRow === transcriptEndRow && layout.transcriptScroll < maxTranscriptScroll) {
+                this.transcriptScroll += 1;
+                this.nav.resetCursor(this.nav.getCursorCol(), currentRow);
+                this.syncContextSelection();
+                this.updateTranscriptFollowStateAfterNavigation(step);
+                return;
+            }
+        }
+
         const rows = layout.rows;
         let nextRow = currentRow;
 
@@ -724,33 +752,6 @@ export class AICoderPlugin implements SidebarPlugin {
                 this.updateTranscriptFollowStateAfterNavigation(step);
                 return;
             }
-        }
-
-        const visibleTranscriptCount = Math.min(
-            layout.transcriptViewportHeight,
-            Math.max(0, layout.transcriptRows.length - layout.transcriptScroll),
-        );
-        if (visibleTranscriptCount === 0) {
-            return;
-        }
-
-        const transcriptStartRow = layout.fixedRows.length;
-        const transcriptEndRow = transcriptStartRow + visibleTranscriptCount - 1;
-        const maxTranscriptScroll = Math.max(0, layout.transcriptRows.length - layout.transcriptViewportHeight);
-
-        if (step < 0 && currentRow === transcriptStartRow && layout.transcriptScroll > 0) {
-            this.transcriptScroll -= 1;
-            this.nav.resetCursor(this.nav.getCursorCol(), currentRow);
-            this.syncContextSelection();
-            this.updateTranscriptFollowStateAfterNavigation(step);
-            return;
-        }
-
-        if (step > 0 && currentRow === transcriptEndRow && layout.transcriptScroll < maxTranscriptScroll) {
-            this.transcriptScroll += 1;
-            this.nav.resetCursor(this.nav.getCursorCol(), currentRow);
-            this.syncContextSelection();
-            this.updateTranscriptFollowStateAfterNavigation(step);
         }
     }
 
@@ -1381,11 +1382,17 @@ export class AICoderPlugin implements SidebarPlugin {
         return [{ type: 'SetStatus' as any, payload: `${AICODER_PROVIDER_SWITCHED_PREFIX}${DEFAULT_AVAILABLE_PROVIDERS[index]}` }];
     }
 
-    private matchesNavigateUp(key: any): boolean {
+    private matchesNavigateUp(key: any, selectionKind?: string): boolean {
+        if (selectionKind === 'prompt' && key?.full && key.full.length === 1) {
+            return false;
+        }
         return this.matchesShortcut(key, this.runtimeState.navigateUpShortcut);
     }
 
-    private matchesNavigateDown(key: any): boolean {
+    private matchesNavigateDown(key: any, selectionKind?: string): boolean {
+        if (selectionKind === 'prompt' && key?.full && key.full.length === 1) {
+            return false;
+        }
         return this.matchesShortcut(key, this.runtimeState.navigateDownShortcut);
     }
 
@@ -1705,12 +1712,12 @@ export class AICoderPlugin implements SidebarPlugin {
             }
         }
 
-        if (this.matchesNavigateUp(key)) {
+        if (this.matchesNavigateUp(key, selection.kind)) {
             this.moveSelectionVertical(-1, totalLines);
             return [];
         }
 
-        if (this.matchesNavigateDown(key)) {
+        if (this.matchesNavigateDown(key, selection.kind)) {
             this.moveSelectionVertical(1, totalLines);
             return [];
         }
@@ -1987,6 +1994,37 @@ export class AICoderPlugin implements SidebarPlugin {
         }
 
         return this.handleClick(area, col, row);
+    }
+
+    handleWheelUp(area: Rect, col: number, row: number): SidebarCommand[] {
+        this.followTranscriptOutput = false;
+        const totalLines = Math.max(1, this.getRenderedLineCount());
+        const maxTranscriptScroll = Math.max(0, this.buildViewLayout(this.lastInnerWidth, this.selectedRow(), this.lastViewportHeight).transcriptRows.length - this.lastViewportHeight);
+        
+        this.transcriptScroll = Math.max(0, this.transcriptScroll - 3);
+        const transcriptStartRow = this.buildViewLayout(this.lastInnerWidth, this.selectedRow(), this.lastViewportHeight).fixedRows.length;
+        this.setCursorRow(Math.max(0, transcriptStartRow), totalLines);
+        this.clampTranscriptScroll();
+        return [];
+    }
+
+    handleWheelDown(area: Rect, col: number, row: number): SidebarCommand[] {
+        const totalLines = Math.max(1, this.getRenderedLineCount());
+        const layout = this.buildViewLayout(this.lastInnerWidth, this.selectedRow(), this.lastViewportHeight);
+        const maxScroll = Math.max(0, layout.transcriptRows.length - layout.transcriptViewportHeight);
+        
+        this.transcriptScroll = Math.min(maxScroll, this.transcriptScroll + 3);
+        const transcriptStartRow = layout.fixedRows.length;
+        this.setCursorRow(Math.max(0, transcriptStartRow), totalLines);
+        
+        if (this.transcriptScroll >= maxScroll) {
+            this.followTranscriptOutput = true;
+        } else {
+            this.followTranscriptOutput = false;
+        }
+        
+        this.clampTranscriptScroll();
+        return [];
     }
 
     restoreState(cwd: string, state: any): void {

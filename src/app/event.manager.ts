@@ -258,7 +258,7 @@ export class EventManager {
         };
 
         const runAICoderMouseHandler = async (
-            handler: 'handleMouseDown' | 'handleMouseDrag' | 'handleMouseUp',
+            handler: 'handleMouseDown' | 'handleMouseDrag' | 'handleMouseUp' | 'handleWheelDown' | 'handleWheelUp',
             mouse: blessed.Widgets.Events.IMouseEventArg,
         ): Promise<void> => {
             const plugin = sidebarHost.getActiveView();
@@ -355,6 +355,18 @@ export class EventManager {
 
                 sidebarMouseActive = false;
                 await runAICoderMouseHandler('handleMouseUp', mouse);
+            })();
+        });
+
+        sidebar.on('wheeldown', mouse => {
+            void (async () => {
+                await runAICoderMouseHandler('handleWheelDown', mouse);
+            })();
+        });
+
+        sidebar.on('wheelup', mouse => {
+            void (async () => {
+                await runAICoderMouseHandler('handleWheelUp', mouse);
             })();
         });
 
