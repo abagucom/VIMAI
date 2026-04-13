@@ -1,5 +1,5 @@
-import { SidebarCommand, SidebarCommandType } from '../../core/plugins.js';
-import { InputDispatcher } from '../../app/input-dispatch.js';
+import { SidebarCommand, SidebarCommandType } from '../../src/core/plugins.js';
+import { InputDispatcher } from '../../src/app/input-dispatch.js';
 
 export class KeyboardController {
     private static selectedRange(selectionAnchorCol: number | null, cursorCol: number): { start: number; end: number } | null {

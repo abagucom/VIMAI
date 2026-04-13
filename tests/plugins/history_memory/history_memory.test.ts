@@ -7,7 +7,7 @@ import {
     getHistorySnapshot,
     HistoryMemoryPlugin,
     recomputeHistorySummary,
-} from '../../../src/plugins/history_memory/history_memory.plugin';
+} from '../../../plugins/history_memory/history_memory.plugin';
 
 describe('HistoryMemoryPlugin', () => {
     let plugin: HistoryMemoryPlugin;

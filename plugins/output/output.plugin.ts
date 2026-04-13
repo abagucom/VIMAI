@@ -1,17 +1,30 @@
 import fs from 'fs-extra';
 import path from 'path';
-import { Config } from '../../core/config.js';
-import { Rect } from '../../core/layout.js';
-import { SidebarCommand, SidebarCommandType, SidebarPlugin, getSidebarWorkerStats } from '../../core/plugins.js';
-import { InputDispatcher } from '../../app/input-dispatch.js';
-import { BUFFER_LOG_PANE_ID } from '../../core/pane.js';
+import { Config } from '../../src/core/config.js';
+import { Rect } from '../../src/core/layout.js';
+import {
+    BuiltinPluginContext,
+    OutputPanePlugin,
+    SidebarCommand,
+    SidebarCommandType,
+    getSidebarWorkerStats,
+} from '../../src/core/plugins.js';
+import { InputDispatcher } from '../../src/app/input-dispatch.js';
+import { BUFFER_LOG_PANE_ID } from '../../src/core/pane.js';
 
 const OUTPUT_PLUGIN_ID = 'output';
 const DEFAULT_OUTPUT_LOG_LINE_LIMIT = 100;
 
-export class OutputPlugin implements SidebarPlugin {
-    id = OUTPUT_PLUGIN_ID;
-    label = OUTPUT_PLUGIN_ID;
+export const pluginId = OUTPUT_PLUGIN_ID;
+export const pluginOrder = 70;
+
+export function createBuiltinPlugin(context: BuiltinPluginContext): OutputPlugin {
+    return new OutputPlugin(context.outputDefault, context.config.output.logs_pane_line_count);
+}
+
+export class OutputPlugin implements OutputPanePlugin {
+    id = pluginId;
+    label = pluginId;
     private viewIds: string[] = [];
     private selected = 0;
     private scrollOffset = 0;

@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { GitPlugin } from '../../../src/plugins/git/git.plugin';
-import { GitService } from '../../../src/plugins/git/git.service';
+import { GitPlugin } from '../../../plugins/git/git.plugin';
+import { GitService } from '../../../plugins/git/git.service';
 
-vi.mock('../../../src/plugins/git/git.service');
+vi.mock('../../../plugins/git/git.service');
 
 describe('GitPlugin', () => {
     let plugin: GitPlugin;

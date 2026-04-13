@@ -2,7 +2,6 @@ import * as blessed from 'blessed';
 import { Config } from '../core/config.js';
 import { SidebarHost, SidebarCommandType } from '../core/plugins.js';
 import { ShortcutSequenceTracker } from './input-dispatch.js';
-import { ExplorerPlugin } from '../plugins/explorer/explorer.plugin.js';
 
 type SidebarNavElement = blessed.Widgets.ListElement & {
     selected?: number;
@@ -288,12 +287,12 @@ export class EventManager {
             };
         };
 
-        const runAICoderMouseHandler = async (
+        const runSidebarMouseHandler = async (
             handler: 'handleMouseDown' | 'handleMouseDrag' | 'handleMouseUp' | 'handleWheelDown' | 'handleWheelUp',
             mouse: blessed.Widgets.Events.IMouseEventArg,
         ): Promise<void> => {
             const plugin = sidebarHost.getActiveView();
-            if (plugin?.id !== 'aicoder' || typeof plugin[handler] !== 'function') {
+            if (!plugin || typeof plugin[handler] !== 'function') {
                 return;
             }
 
@@ -364,7 +363,7 @@ export class EventManager {
         sidebar.on('mousedown', mouse => {
             void (async () => {
                 sidebarMouseActive = true;
-                await runAICoderMouseHandler('handleMouseDown', mouse);
+                await runSidebarMouseHandler('handleMouseDown', mouse);
             })();
         });
 
@@ -374,7 +373,7 @@ export class EventManager {
                     return;
                 }
 
-                await runAICoderMouseHandler('handleMouseDrag', mouse);
+                await runSidebarMouseHandler('handleMouseDrag', mouse);
             })();
         });
 
@@ -385,19 +384,19 @@ export class EventManager {
                 }
 
                 sidebarMouseActive = false;
-                await runAICoderMouseHandler('handleMouseUp', mouse);
+                await runSidebarMouseHandler('handleMouseUp', mouse);
             })();
         });
 
         sidebar.on('wheeldown', mouse => {
             void (async () => {
-                await runAICoderMouseHandler('handleWheelDown', mouse);
+                await runSidebarMouseHandler('handleWheelDown', mouse);
             })();
         });
 
         sidebar.on('wheelup', mouse => {
             void (async () => {
-                await runAICoderMouseHandler('handleWheelUp', mouse);
+                await runSidebarMouseHandler('handleWheelUp', mouse);
             })();
         });
 
@@ -408,7 +407,7 @@ export class EventManager {
                 }
 
                 sidebarMouseActive = false;
-                await runAICoderMouseHandler('handleMouseUp', mouse);
+                await runSidebarMouseHandler('handleMouseUp', mouse);
             })();
         });
 
@@ -419,11 +418,10 @@ export class EventManager {
                 }
 
                 const plugin = sidebarHost.getActiveView();
-                if (plugin?.id === 'explorer') {
-                    const commands = await (plugin as ExplorerPlugin).handleSelect(index);
+                if (typeof plugin?.handleSelect === 'function') {
+                    const commands = await Promise.resolve(plugin.handleSelect(index));
                     await executeCommands(commands);
                     refreshSidebar();
-                    return;
                 }
             })();
         });

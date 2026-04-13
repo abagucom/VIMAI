@@ -1,12 +1,12 @@
-import { formatLogPath, pluginLog, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../core/plugins.js';
-import { Config } from '../../core/config.js';
-import { Rect } from '../../core/layout.js';
+import { BuiltinPluginContext, formatLogPath, pluginLog, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../src/core/plugins.js';
+import { Config } from '../../src/core/config.js';
+import { Rect } from '../../src/core/layout.js';
 import { ExplorerService } from './explorer.service.js';
 import { ExplorerViewBuilder } from './view-builder.js';
 import { ExplorerEntry } from './explorer.types.js';
 import * as constants from './explorer.constants.js';
 import * as path from 'path';
-import { InputDispatcher } from '../../app/input-dispatch.js';
+import { InputDispatcher } from '../../src/app/input-dispatch.js';
 
 const OPEN_FILE_FOCUS = true;
 const OPEN_FILE_ADD_TO_OPEN_EDITORS = true;
@@ -15,8 +15,15 @@ const PREVIEW_FILE_ADD_TO_OPEN_EDITORS = false;
 const EXPLORER_DIRECTORY_LABEL = 'directory';
 const EXPLORER_FILE_LABEL = 'file';
 
+export const pluginId = constants.EXPLORER_SIDEBAR_PLUGIN_ID;
+export const pluginOrder = 10;
+
+export function createBuiltinPlugin(context: BuiltinPluginContext): ExplorerPlugin {
+    return new ExplorerPlugin(context.workspaceRoot);
+}
+
 export class ExplorerPlugin implements SidebarPlugin {
-    id = constants.EXPLORER_SIDEBAR_PLUGIN_ID;
+    id = pluginId;
     label = 'explorer';
     private service: ExplorerService;
     private roots: string[];

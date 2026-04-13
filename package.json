@@ -2,11 +2,11 @@
   "name": "vimai-ts",
   "version": "1.0.0",
   "description": "TS migration of VIMAI TUI",
-  "main": "dist/index.js",
+  "main": "dist/src/index.js",
   "scripts": {
-    "start": "tsc && node dist/index.js",
+    "start": "tsc && node dist/src/index.js",
     "build": "tsc",
-    "dev": "nodemon --no-stdin --watch src --watch runtime --watch vimai.toml --watch env.dev --ext ts,js,mjs,cjs,json,lua,toml,dev --exec \"npm run dev:run\"",
+    "dev": "nodemon --no-stdin --watch src --watch plugins --watch runtime --watch vimai.toml --watch env.dev --ext ts,js,mjs,cjs,json,lua,toml,dev --exec \"npm run dev:run\"",
     "dev:run": "ts-node src/index.ts",
     "lint": "tsc --noEmit",
     "test": "vitest run"

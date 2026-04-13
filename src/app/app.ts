@@ -2,11 +2,23 @@ import * as blessed from 'blessed';
 import * as path from 'path';
 import fs from 'fs-extra';
 import { Config, ConfigManager } from '../core/config.js';
+import { BuiltinPluginLoader } from '../core/builtin-plugin-loader.js';
 import { LayoutManager, LayoutNode, Rect, SplitDirection } from '../core/layout.js';
 import { PluginManager } from '../core/plugin.manager.js';
 import { PersistedState, StateManager } from '../core/state.js';
 import { PtyManager } from '../core/pty.manager.js';
-import { clearPluginLog, formatLogPath, pluginLog, SidebarCommand, SidebarCommandType, SidebarHost } from '../core/plugins.js';
+import {
+    clearPluginLog,
+    formatLogPath,
+    isOutputPanePlugin,
+    isPaletteExecutionPlugin,
+    pluginLog,
+    OutputPanePlugin,
+    SidebarCommand,
+    SidebarCommandType,
+    SidebarHost,
+    SidebarPlugin,
+} from '../core/plugins.js';
 import {
     BUFFER_LOG_PANE_ID,
     OUTPUT_PANE_ID,
@@ -19,14 +31,6 @@ import {
     PaneStartupCommands,
 } from '../core/pane.js';
 import { JobManager } from '../core/job.manager.js';
-import { ExplorerPlugin } from '../plugins/explorer/explorer.plugin.js';
-import { FileSearchPlugin } from '../plugins/search/file_search.plugin.js';
-import { SearchPlugin } from '../plugins/search/search.plugin.js';
-import { GitPlugin } from '../plugins/git/git.plugin.js';
-import { AICoderPlugin } from '../plugins/aicoder/aicoder.plugin.js';
-import { HistoryMemoryPlugin } from '../plugins/history_memory/history_memory.plugin.js';
-import { OutputPlugin } from '../plugins/output/output.plugin.js';
-import { CommandPalettePlugin } from '../plugins/command_palette/command_palette.plugin.js';
 import { AppRenderer } from './rendering.js';
 import { EventManager } from './event.manager.js';
 import { InputDispatcher } from './input-dispatch.js';
@@ -54,6 +58,7 @@ const LEGACY_PRIMARY_PANE_ID = 2;
 const LEGACY_SECONDARY_PANE_ID = 3;
 const SIDEBAR_NAV_FOCUS_TARGET = 'sidebarNav';
 const SIDEBAR_FOCUS_TARGET = 'sidebar';
+const DEFAULT_BUILTIN_PLUGIN_IDS = ['explorer', 'file_search', 'search', 'git', 'history_memory', 'aicoder', 'output', 'command_palette'];
 
 type PtySession = ReturnType<PtyManager['spawn']>;
 type FocusTarget = PaneId | typeof SIDEBAR_NAV_FOCUS_TARGET | typeof SIDEBAR_FOCUS_TARGET;
@@ -92,7 +97,8 @@ export class VimaiApp {
     private helpVisible: boolean = false;
     private focusTargetBeforeHelp: 'pane' | 'sidebar' | 'sidebarNav' = 'pane';
     private initialState: PersistedState = StateManager.defaultState();
-    private outputPlugin: OutputPlugin | null = null;
+    private outputPlugin: OutputPanePlugin | null = null;
+    private builtinPluginLoadErrors: string[] = [];
     private syncingSidebarNav: boolean = false;
     private shellFallbackPaneIds: Set<PaneId> = new Set();
 
@@ -139,7 +145,8 @@ export class VimaiApp {
     }
 
     static builtinPluginIds(): string[] {
-        return ['explorer', 'file_search', 'search', 'git', 'history_memory', 'aicoder', 'output', 'command_palette'];
+        const discoveredPluginIds = BuiltinPluginLoader.discoverPluginIds();
+        return discoveredPluginIds.length > 0 ? discoveredPluginIds : DEFAULT_BUILTIN_PLUGIN_IDS;
     }
 
     static resolveStartupCommands(
@@ -335,21 +342,27 @@ export class VimaiApp {
         return Math.max(1, screenHeight - STATUS_BAR_HEIGHT);
     }
 
-    private createBuiltinPlugins(outputDefault: string, config: Config, workspaceRoot: string = this.cwd) {
-        this.outputPlugin = new OutputPlugin(outputDefault, config.output.logs_pane_line_count);
-        return [
-            new ExplorerPlugin(workspaceRoot),
-            new FileSearchPlugin(workspaceRoot),
-            new SearchPlugin(workspaceRoot),
-            new GitPlugin(workspaceRoot),
-            new HistoryMemoryPlugin(),
-            new AICoderPlugin(() => this.refreshSidebar(), config),
-            this.outputPlugin,
-            new CommandPalettePlugin(workspaceRoot, config),
-        ];
+    private createBuiltinPlugins(outputDefault: string, config: Config, workspaceRoot: string = this.cwd): SidebarPlugin[] {
+        this.outputPlugin = null;
+        const { plugins, errors } = BuiltinPluginLoader.loadPlugins({
+            workspaceRoot,
+            outputDefault,
+            config,
+            requestRender: () => this.refreshSidebar(),
+        });
+
+        this.builtinPluginLoadErrors = errors.map(error => `Builtin plugin failed: ${error}`);
+
+        for (const plugin of plugins) {
+            if (isOutputPanePlugin(plugin)) {
+                this.outputPlugin = plugin;
+            }
+        }
+
+        return plugins;
     }
 
-    private setupPlugins(state: PersistedState, outputDefault: string, config: Config, workspaceRoot: string = this.cwd) {
+    private setupPlugins(state: PersistedState, outputDefault: string, config: Config, workspaceRoot: string = this.cwd): string[] {
         for (const pluginId of VimaiApp.builtinPluginIds()) {
             clearPluginLog(pluginId);
         }
@@ -358,6 +371,8 @@ export class VimaiApp {
             plugin.restoreState(workspaceRoot, state.sidebar_plugin_state[plugin.id]);
             this.sidebarHost.registerPlugin(plugin);
         }
+
+        return [...this.builtinPluginLoadErrors];
     }
 
     private refreshSidebar() {
@@ -425,6 +440,7 @@ export class VimaiApp {
     async run() {
         const config = await ConfigManager.load(path.join(this.cwd, 'vimai.toml'));
         this.config = config;
+        const startupErrors: string[] = [];
         this.shouldPersistState = config.state.load_state_file;
         const persistedState = config.state.load_state_file
             ? await StateManager.load(this.cwd)
@@ -436,7 +452,7 @@ export class VimaiApp {
         this.sidebarHost.setWorkspaceRoots([launchCwd]);
 
         await NeovimService.ensureRuntime(this.cwd, config.neovim);
-        this.setupPlugins(persistedState, config.commands.output_default, config, launchCwd);
+        startupErrors.push(...this.setupPlugins(persistedState, config.commands.output_default, config, launchCwd));
         const startupCommands = VimaiApp.resolveStartupCommands(
             config.commands,
             persistedState.pane_commands,
@@ -464,11 +480,14 @@ export class VimaiApp {
             try {
                 this.pluginManager.startPlugin(name, pluginCommand);
             } catch (error) {
-                this.appendSystemMessage(`Plugin failed: ${String(error)}`, true);
+                startupErrors.push(`Plugin failed: ${String(error)}`);
             }
         }
 
         this.initializePaneRuntime(persistedState);
+        for (const startupError of startupErrors) {
+            this.appendSystemMessage(startupError, true);
+        }
 
         EventManager.setup(
             this.screen,
@@ -590,8 +609,8 @@ export class VimaiApp {
                 case SidebarCommandType.ExecutePaletteItem:
                     if (typeof command.payload === 'number' && this.config) {
                         const palettePlugin = this.sidebarHost.getPlugin('command_palette');
-                        if (palettePlugin && typeof (palettePlugin as any).executeByIndex === 'function') {
-                            const paletteCommands = (palettePlugin as any).executeByIndex(command.payload, this.config);
+                        if (isPaletteExecutionPlugin(palettePlugin)) {
+                            const paletteCommands = palettePlugin.executeByIndex(command.payload, this.config);
                             await this.applySidebarCommands(paletteCommands);
                         }
                     }

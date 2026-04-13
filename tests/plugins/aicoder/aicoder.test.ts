@@ -10,15 +10,15 @@ vi.mock('clipboardy', () => ({
     },
 }));
 
-import { AICoderPlugin } from '../../../src/plugins/aicoder/aicoder.plugin';
-import { AICoderService } from '../../../src/plugins/aicoder/aicoder.service';
-import { AICODER_OPTION_DEFINITIONS, AICODER_ROW_MARKER_WIDTH } from '../../../src/plugins/aicoder/aicoder.constants';
+import { AICoderPlugin } from '../../../plugins/aicoder/aicoder.plugin';
+import { AICoderService } from '../../../plugins/aicoder/aicoder.service';
+import { AICODER_OPTION_DEFINITIONS, AICODER_ROW_MARKER_WIDTH } from '../../../plugins/aicoder/aicoder.constants';
 import {
     clearHistoryStoreForTest,
     getHistorySnapshot,
-} from '../../../src/plugins/history_memory/history_memory.plugin';
+} from '../../../plugins/history_memory/history_memory.plugin';
 
-vi.mock('../../../src/plugins/aicoder/aicoder.service', () => {
+vi.mock('../../../plugins/aicoder/aicoder.service', () => {
     const mockService = {
         chat: vi.fn(),
         listModels: vi.fn().mockResolvedValue(['qwen3.5:9b', 'deepseek-r1']),

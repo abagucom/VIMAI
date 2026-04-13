@@ -176,6 +176,19 @@ export interface SidebarCommand {
     payload?: any;
 }
 
+export interface BuiltinPluginContext {
+    workspaceRoot: string;
+    outputDefault: string;
+    config: Config;
+    requestRender: () => void;
+}
+
+export interface BuiltinPluginModule {
+    pluginId: string;
+    pluginOrder?: number;
+    createBuiltinPlugin(context: BuiltinPluginContext): SidebarPlugin;
+}
+
 export interface SidebarPlugin {
     id: string;
     label: string;
@@ -185,6 +198,13 @@ export interface SidebarPlugin {
     waitUntilReady?(): Promise<void>;
     handleKey(ch: string, key: any, config: Config): SidebarCommand[] | Promise<SidebarCommand[]>;
     handleClick(area: Rect, col: number, row: number): SidebarCommand[];
+    handleSelect?(index: number): SidebarCommand[] | Promise<SidebarCommand[]>;
+    navigationLines?(): string[];
+    detailLines?(limit?: number): string[];
+    scroll?(): number;
+    setScroll?(value: number): void;
+    handlePaneKey?(ch: string, key: any, config: Config, pageSize: number): SidebarCommand[] | null;
+    executeByIndex?(index: number, config: Config): SidebarCommand[];
     handleMouseDown?(area: Rect, col: number, row: number): SidebarCommand[];
     handleMouseDrag?(area: Rect, col: number, row: number): SidebarCommand[];
     handleMouseUp?(area: Rect, col: number, row: number): SidebarCommand[];
@@ -196,6 +216,33 @@ export interface SidebarPlugin {
     onOpenFilesChanged?(files: string[]): void;
     onRootsChanged?(roots: string[]): void;
     onViewOrderChanged?(viewIds: string[]): void;
+}
+
+export interface OutputPanePlugin extends SidebarPlugin {
+    navigationLines(): string[];
+    detailLines(limit?: number): string[];
+    scroll(): number;
+    setScroll(value: number): void;
+    handlePaneKey(ch: string, key: any, config: Config, pageSize: number): SidebarCommand[] | null;
+}
+
+export interface PaletteExecutionPlugin extends SidebarPlugin {
+    executeByIndex(index: number, config: Config): SidebarCommand[];
+}
+
+export function isOutputPanePlugin(plugin: SidebarPlugin | null): plugin is OutputPanePlugin {
+    return Boolean(
+        plugin
+        && typeof plugin.navigationLines === 'function'
+        && typeof plugin.detailLines === 'function'
+        && typeof plugin.scroll === 'function'
+        && typeof plugin.setScroll === 'function'
+        && typeof plugin.handlePaneKey === 'function'
+    );
+}
+
+export function isPaletteExecutionPlugin(plugin: SidebarPlugin | null): plugin is PaletteExecutionPlugin {
+    return Boolean(plugin && typeof plugin.executeByIndex === 'function');
 }
 
 export class SidebarHost {

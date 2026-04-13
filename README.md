@@ -253,7 +253,7 @@ All plugins must be created under the `plugins/` directory only, including out-o
 
 ## Plugins
 
-Built-in sidebar plugins are implemented in TypeScript under `src/plugins/` and registered from `src/app/app.ts`. Out-of-process plugins should still live in the top-level `plugins/` directory and can be started from the `[plugins]` table in `vimai.toml`.
+Built-in sidebar plugins are implemented in TypeScript under `plugins/` and discovered at runtime by the core app. The code under `src/` no longer imports builtin plugin classes directly, so missing or broken plugins degrade functionality instead of breaking startup. Out-of-process plugins are still started from the `[plugins]` table in `vimai.toml`.
 
 The built-in `aicoder` sidebar acts like a local copilot front-end for the Ollama endpoint. It also supports command-style tool actions inside the sidebar:
 

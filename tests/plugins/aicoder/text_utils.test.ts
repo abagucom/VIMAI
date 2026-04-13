@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { TextUtils } from '../../../src/plugins/aicoder/text_utils.js';
+import { TextUtils } from '../../../plugins/aicoder/text_utils.js';
 
 describe('TextUtils', () => {
     it('wrapText splits words across lines', () => {

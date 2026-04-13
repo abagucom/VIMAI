@@ -1,0 +1,100 @@
+import { BuiltinPluginContext, SidebarCommand, SidebarPlugin } from '../../src/core/plugins.js';
+import { Config } from '../../src/core/config.js';
+import { Rect } from '../../src/core/layout.js';
+import {
+    clearHistoryStoreForTest,
+    estimateTokens,
+    getHistorySnapshot,
+    recomputeHistorySummary,
+    restoreHistorySnapshot,
+    updateHistoryMemory,
+    updateHistorySummary,
+} from '../../src/core/history-memory.js';
+
+export {
+    clearHistoryStoreForTest,
+    estimateTokens,
+    getHistorySnapshot,
+    recomputeHistorySummary,
+    restoreHistorySnapshot,
+    updateHistoryMemory,
+    updateHistorySummary,
+} from '../../src/core/history-memory.js';
+
+export const pluginId = 'history_memory';
+export const pluginOrder = 50;
+
+export function createBuiltinPlugin(_context: BuiltinPluginContext): HistoryMemoryPlugin {
+    return new HistoryMemoryPlugin();
+}
+
+export class HistoryMemoryPlugin implements SidebarPlugin {
+    id = pluginId;
+    label = 'history';
+    private scrollOffset: number = 0;
+
+    constructor() { }
+
+    commandLabel() { return 'history'; }
+
+    renderLines(innerWidth: number): string[] {
+        const snapshot = getHistorySnapshot();
+        const lines: string[] = [];
+        lines.push('{blue-fg}Conversation Summary Memory{/blue-fg}');
+        lines.push('');
+
+        if (snapshot.summary) {
+            lines.push(`Summary: ${snapshot.summary}`);
+        } else {
+            lines.push('{gray-fg}No summary yet{/gray-fg}');
+        }
+
+        lines.push('');
+        lines.push('--- Recent History ---');
+
+        if (snapshot.items.length === 0) {
+            lines.push('History is empty');
+        } else {
+            snapshot.items.forEach(item => {
+                lines.push(`Q: ${item.request.substring(0, innerWidth - 4)}`);
+                lines.push(`A: ${item.response.substring(0, innerWidth - 4)}`);
+                lines.push('');
+            });
+        }
+
+        return lines.slice(this.scrollOffset);
+    }
+
+    handleKey(_ch: string, key: any, _config: Config): SidebarCommand[] {
+        if (key.name === 'up') {
+            this.scrollOffset = Math.max(0, this.scrollOffset - 1);
+        } else if (key.name === 'down') {
+            this.scrollOffset += 1;
+        }
+        return [];
+    }
+
+    handleClick(_area: Rect, _col: number, _row: number): SidebarCommand[] {
+        return [];
+    }
+
+    restoreState(_cwd: string, state: any): void {
+        restoreHistorySnapshot(state);
+    }
+
+    persistState(): any {
+        return getHistorySnapshot();
+    }
+
+    updateHistory(request: string, response: string) {
+        updateHistoryMemory(request, response);
+    }
+
+    updateSummary(summary: string) {
+        updateHistorySummary(summary);
+    }
+
+    recomputeSummary(maxContextTokens: number, summaryTriggerPercent: number, outputBufferPercent: number, summaryPercent: number) {
+        recomputeHistorySummary(maxContextTokens, summaryTriggerPercent, outputBufferPercent, summaryPercent);
+    }
+}

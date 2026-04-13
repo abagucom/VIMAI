@@ -1,7 +1,7 @@
 import * as path from 'path';
-import { formatLogPath, pluginLog, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../core/plugins.js';
-import { Config } from '../../core/config.js';
-import { Rect } from '../../core/layout.js';
+import { BuiltinPluginContext, formatLogPath, pluginLog, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../src/core/plugins.js';
+import { Config } from '../../src/core/config.js';
+import { Rect } from '../../src/core/layout.js';
 import { SearchService } from './search.service.js';
 import * as constants from './search.constants.js';
 
@@ -13,8 +13,15 @@ export interface SearchMatch {
     preview: string;
 }
 
+export const pluginId = 'search';
+export const pluginOrder = 30;
+
+export function createBuiltinPlugin(context: BuiltinPluginContext): SearchPlugin {
+    return new SearchPlugin(context.workspaceRoot);
+}
+
 export class SearchPlugin implements SidebarPlugin {
-    id = 'search';
+    id = pluginId;
     label = 'Search';
     private cwd: string;
     private service: SearchService;

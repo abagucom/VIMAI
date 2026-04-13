@@ -1,6 +1,6 @@
-import { formatLogPath, pluginLog, SidebarPlugin, SidebarCommand } from '../../core/plugins.js';
-import { Config } from '../../core/config.js';
-import { Rect } from '../../core/layout.js';
+import { BuiltinPluginContext, formatLogPath, pluginLog, SidebarPlugin, SidebarCommand } from '../../src/core/plugins.js';
+import { Config } from '../../src/core/config.js';
+import { Rect } from '../../src/core/layout.js';
 import path from 'path';
 import { GitService } from './git.service.js';
 import { GitViewBuilder } from './view-builder.js';
@@ -25,8 +25,15 @@ const GIT_COMMIT_SUCCESS_MESSAGE = 'Created commit';
 const GIT_COMMIT_ALL_MODIFIED_SUCCESS_MESSAGE = 'Committed tracked changes';
 const GIT_COMMIT_ALL_SUCCESS_MESSAGE = 'Committed all changes';
 
+export const pluginId = constants.GIT_SIDEBAR_PLUGIN_ID;
+export const pluginOrder = 40;
+
+export function createBuiltinPlugin(context: BuiltinPluginContext): GitPlugin {
+    return new GitPlugin(context.workspaceRoot);
+}
+
 export class GitPlugin implements SidebarPlugin {
-    id = constants.GIT_SIDEBAR_PLUGIN_ID;
+    id = pluginId;
     label = constants.GIT_TITLE;
     private service: GitService;
     private items: GitItem[] = [];

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { ExplorerPlugin } from '../../../src/plugins/explorer/explorer.plugin.js';
-import { ExplorerService } from '../../../src/plugins/explorer/explorer.service.js';
+import { ExplorerPlugin } from '../../../plugins/explorer/explorer.plugin.js';
+import { ExplorerService } from '../../../plugins/explorer/explorer.service.js';
 
 const explorerConfig = {
     explorer: {
@@ -19,7 +19,7 @@ const explorerConfig = {
     },
 } as any;
 
-vi.mock('../../../src/plugins/explorer/explorer.service', () => {
+vi.mock('../../../plugins/explorer/explorer.service', () => {
     const mockService = {
         scanRoots: vi.fn().mockImplementation((roots: string[]) => {
             if (roots[0] === '/') {

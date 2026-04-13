@@ -1,4 +1,4 @@
-import { pluginLog, SidebarCommand, SidebarCommandType } from '../../core/plugins.js';
+import { pluginLog, SidebarCommand, SidebarCommandType } from '../../src/core/plugins.js';
 import { GitService } from './git.service.js';
 import { GitItem, GitItemType, GitUndoMode } from './git.types.js';
 

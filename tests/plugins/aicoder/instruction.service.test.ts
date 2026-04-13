@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs-extra';
 import * as path from 'path';
 import * as os from 'os';
-import { InstructionService } from '../../../src/plugins/aicoder/instruction.service.js';
+import { InstructionService } from '../../../plugins/aicoder/instruction.service.js';
 
 describe('InstructionService', () => {
     let tempDir: string;

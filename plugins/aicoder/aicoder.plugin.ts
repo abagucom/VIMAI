@@ -1,7 +1,7 @@
-import { formatLogPath, pluginLog, pluginLogPath, SidebarPlugin, SidebarCommand } from '../../core/plugins.js';
-import { Config } from '../../core/config.js';
-import { Rect } from '../../core/layout.js';
-import { ChatResponseMetadata } from '../../core/ollama.service.js';
+import { BuiltinPluginContext, formatLogPath, pluginLog, pluginLogPath, SidebarPlugin, SidebarCommand } from '../../src/core/plugins.js';
+import { Config } from '../../src/core/config.js';
+import { Rect } from '../../src/core/layout.js';
+import { ChatResponseMetadata } from '../../src/core/ollama.service.js';
 import fs from 'fs-extra';
 import path from 'path';
 import { AICoderService } from './aicoder.service.js';
@@ -11,12 +11,12 @@ import { NavigationService } from './navigation.service.js';
 import { KeyboardController } from './keyboard.controller.js';
 import { AICoderHeaderSection, AICoderMessage, AICoderOptions, AICoderQueuedPrompt, AICoderViewLayout, AICoderViewRow, Attachment } from './aicoder.types.js';
 import * as constants from './aicoder.constants.js';
-import { InputDispatcher } from '../../app/input-dispatch.js';
+import { InputDispatcher } from '../../src/app/input-dispatch.js';
 import {
     recomputeHistorySummary,
     updateHistoryMemory,
     updateHistorySummary,
-} from '../history_memory/history_memory.plugin.js';
+} from '../../src/core/history-memory.js';
 
 const DEFAULT_AICODER_ENDPOINT = 'http://127.0.0.1:11434/api/generate';
 const DEFAULT_AICODER_MODEL = 'model';
@@ -56,6 +56,13 @@ const AICODER_MAX_TOP_P = 1.0;
 const AICODER_MAX_REPEAT_PENALTY = 2.0;
 const DEFAULT_AICODER_VIEWPORT_HEIGHT = constants.AICODER_DEFAULT_VIEWPORT_HEIGHT;
 const DEFAULT_AICODER_SIDEBAR_WIDTH = 80;
+
+export const pluginId = constants.AICODER_SIDEBAR_PLUGIN_ID;
+export const pluginOrder = 60;
+
+export function createBuiltinPlugin(context: BuiltinPluginContext): AICoderPlugin {
+    return new AICoderPlugin(context.requestRender, context.config);
+}
 
 type StreamingLogKind = 'thinking' | 'assistant';
 
@@ -115,7 +122,7 @@ interface QueuedPromptEntry extends AICoderQueuedPrompt {
 }
 
 export class AICoderPlugin implements SidebarPlugin {
-    id = constants.AICODER_SIDEBAR_PLUGIN_ID;
+    id = pluginId;
     label = 'aicoder';
     private service: AICoderService;
     private nav: NavigationService;
@@ -1643,7 +1650,7 @@ export class AICoderPlugin implements SidebarPlugin {
         const promptSelection = this.promptSelectionRange();
         this.clampTranscriptScroll();
         // Debug: log render state
-        this.log(`[render] draft=${JSON.stringify(this.draft)} msgs=${this.messages.length} userMsgs=${JSON.stringify(this.messages.filter(m=>m.role==='user').map(m=>m.content.slice(0,20)))}`);
+        this.log(`[render] draft=${JSON.stringify(this.draft)} msgs=${this.messages.length} userMsgs=${JSON.stringify(this.messages.filter(m => m.role === 'user').map(m => m.content.slice(0, 20)))}`);
         return AICoderViewBuilder.renderLines(
             this.messages,
             this.attachments,
@@ -2008,7 +2015,7 @@ export class AICoderPlugin implements SidebarPlugin {
         this.followTranscriptOutput = false;
         const totalLines = Math.max(1, this.getRenderedLineCount());
         const maxTranscriptScroll = Math.max(0, this.buildViewLayout(this.lastInnerWidth, this.selectedRow(), this.lastViewportHeight).transcriptRows.length - this.lastViewportHeight);
-        
+
         this.transcriptScroll = Math.max(0, this.transcriptScroll - 3);
         const transcriptStartRow = this.buildViewLayout(this.lastInnerWidth, this.selectedRow(), this.lastViewportHeight).fixedRows.length;
         this.setCursorRow(Math.max(0, transcriptStartRow), totalLines);
@@ -2020,17 +2027,17 @@ export class AICoderPlugin implements SidebarPlugin {
         const totalLines = Math.max(1, this.getRenderedLineCount());
         const layout = this.buildViewLayout(this.lastInnerWidth, this.selectedRow(), this.lastViewportHeight);
         const maxScroll = Math.max(0, layout.transcriptRows.length - layout.transcriptViewportHeight);
-        
+
         this.transcriptScroll = Math.min(maxScroll, this.transcriptScroll + 3);
         const transcriptStartRow = layout.fixedRows.length;
         this.setCursorRow(Math.max(0, transcriptStartRow), totalLines);
-        
+
         if (this.transcriptScroll >= maxScroll) {
             this.followTranscriptOutput = true;
         } else {
             this.followTranscriptOutput = false;
         }
-        
+
         this.clampTranscriptScroll();
         return [];
     }

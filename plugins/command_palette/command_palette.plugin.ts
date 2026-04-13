@@ -1,8 +1,15 @@
-import { SidebarPlugin, SidebarCommand, SidebarCommandType, PALETTE_COMMAND_TYPES } from '../../core/plugins.js';
-import { Config } from '../../core/config.js';
-import { Rect } from '../../core/layout.js';
+import {
+    BuiltinPluginContext,
+    PaletteExecutionPlugin,
+    SidebarCommand,
+    SidebarCommandType,
+    PALETTE_COMMAND_TYPES,
+} from '../../src/core/plugins.js';
+import { Config } from '../../src/core/config.js';
+import { Rect } from '../../src/core/layout.js';
 
-const DEFAULT_RETURN_VIEW_ID = 'explorer';
+export const pluginId = 'command_palette';
+export const pluginOrder = 80;
 
 export interface CommandPaletteCommand {
     id: string;
@@ -11,10 +18,6 @@ export interface CommandPaletteCommand {
     action: () => SidebarCommand[];
 }
 
-/**
- * Convert a snake_case shortcut key to Title Case display label.
- * e.g. "reset_layout" → "Reset Layout"
- */
 function keyToTitle(key: string): string {
     return key
         .split('_')
@@ -22,12 +25,6 @@ function keyToTitle(key: string): string {
         .join(' ');
 }
 
-/**
- * Derive SidebarCommandType from a snake_case shortcut key by converting
- * to PascalCase and looking it up on the enum object.
- * e.g. "reset_layout" → "ResetLayout" → SidebarCommandType.ResetLayout
- * Returns undefined if no matching enum value exists.
- */
 function shortcutIdToCommandType(id: string): SidebarCommandType | undefined {
     const pascalCase = id
         .split('_')
@@ -37,40 +34,40 @@ function shortcutIdToCommandType(id: string): SidebarCommandType | undefined {
     return value as SidebarCommandType | undefined;
 }
 
-export class CommandPalettePlugin implements SidebarPlugin {
-    id = 'command_palette';
-    label = 'command_palette';
+export function createBuiltinPlugin(context: BuiltinPluginContext): CommandPalettePlugin {
+    return new CommandPalettePlugin(context.workspaceRoot, context.config);
+}
+
+export class CommandPalettePlugin implements PaletteExecutionPlugin {
+    id = pluginId;
+    label = pluginId;
     private cwd: string;
     private selected: number = 0;
     private lastConfig: Config | null = null;
+    private returnViewId: string = '';
 
     constructor(cwd: string, config?: Config) {
         this.cwd = cwd;
         this.lastConfig = config ?? null;
     }
 
-    /**
-     * Build the command list dynamically from config.shortcuts.
-     *
-     * For each shortcut key in vimai.toml:
-     *   1. Convert its name to PascalCase → look up SidebarCommandType
-     *   2. Keep it only if the type exists AND is in PALETTE_COMMAND_TYPES
-     *   3. Display name & keybinding come entirely from config — nothing hardcoded
-     *
-     * Order follows the order shortcuts appear in vimai.toml (config key order).
-     */
     private getCommands(): CommandPaletteCommand[] {
-        if (!this.lastConfig) return [];
+        if (!this.lastConfig) {
+            return [];
+        }
 
         const raw = this.lastConfig.shortcuts as unknown as Record<string, unknown>;
         const commands: CommandPaletteCommand[] = [];
 
         for (const [id, value] of Object.entries(raw)) {
-            // Skip non-array values (e.g. base_shortcut is a string)
-            if (!Array.isArray(value)) continue;
+            if (!Array.isArray(value)) {
+                continue;
+            }
 
             const commandType = shortcutIdToCommandType(id);
-            if (!commandType || !PALETTE_COMMAND_TYPES.has(commandType)) continue;
+            if (!commandType || !PALETTE_COMMAND_TYPES.has(commandType)) {
+                continue;
+            }
 
             commands.push({
                 id,
@@ -83,32 +80,34 @@ export class CommandPalettePlugin implements SidebarPlugin {
         return commands;
     }
 
+    private buildReturnViewCommands(): SidebarCommand[] {
+        return this.returnViewId
+            ? [{ type: SidebarCommandType.ActivateView, payload: this.returnViewId }]
+            : [];
+    }
+
     commandLabel() { return 'command palette'; }
 
-    renderLines(innerWidth: number): string[] {
+    renderLines(_innerWidth: number): string[] {
         const commands = this.getCommands();
         const base = this.lastConfig?.shortcuts.base_shortcut ?? 'base';
         const lines: string[] = [];
-        const divider = '  ' + '─'.repeat(Math.max(10, innerWidth - 4));
 
         if (commands.length === 0) {
             lines.push('  No commands available.');
             return lines;
         }
 
-        commands.forEach((cmd, i) => {
-            const isSelected = i === this.selected;
+        commands.forEach((cmd, index) => {
+            const isSelected = index === this.selected;
             const marker = isSelected ? '▶ ' : '  ';
-            const globalKey = `${base}+${i + 1}`;
-
-            // Show command's own shortcuts, filtering out the base+N global key
-            // to avoid redundancy. Join only if there is more than nothing left.
-            const specificKeys = cmd.shortcutKeys.filter(k => k !== globalKey);
-            const shortcutStr = specificKeys.length > 0
+            const globalKey = `${base}+${index + 1}`;
+            const specificKeys = cmd.shortcutKeys.filter(binding => binding !== globalKey);
+            const shortcutLabel = specificKeys.length > 0
                 ? `  [${globalKey} | ${specificKeys.join(' | ')}]`
                 : `  [${globalKey}]`;
 
-            lines.push(`${marker}${i + 1}. ${cmd.label}${shortcutStr}`);
+            lines.push(`${marker}${index + 1}. ${cmd.label}${shortcutLabel}`);
         });
 
         return lines;
@@ -118,7 +117,6 @@ export class CommandPalettePlugin implements SidebarPlugin {
         return this.selected;
     }
 
-    /** Execute command at zero-based index (used by global base+digit shortcuts). */
     executeByIndex(index: number, config: Config): SidebarCommand[] {
         this.lastConfig = config;
         const commands = this.getCommands();
@@ -134,6 +132,10 @@ export class CommandPalettePlugin implements SidebarPlugin {
         return [];
     }
 
+    onViewOrderChanged(viewIds: string[]): void {
+        this.returnViewId = viewIds.find(viewId => viewId !== this.id) ?? '';
+    }
+
     handleKey(ch: string, key: any, config: Config): SidebarCommand[] {
         this.lastConfig = config;
         const commands = this.getCommands();
@@ -143,30 +145,31 @@ export class CommandPalettePlugin implements SidebarPlugin {
         } else if (key.name === 'down' || (ch === 'j' && !key.ctrl)) {
             this.selected = Math.min(commands.length - 1, this.selected + 1);
         } else if (key.name === 'enter') {
-            const cmd = commands[this.selected];
-            if (cmd) {
-                return [...cmd.action(), { type: SidebarCommandType.ActivateView, payload: DEFAULT_RETURN_VIEW_ID }];
+            const command = commands[this.selected];
+            if (command) {
+                return [...command.action(), ...this.buildReturnViewCommands()];
             }
         } else if (ch && /^[1-9]$/.test(ch)) {
             const index = parseInt(ch, 10) - 1;
             if (index >= 0 && index < commands.length) {
                 this.selected = index;
-                const cmd = commands[this.selected];
-                if (cmd) {
-                    return [...cmd.action(), { type: SidebarCommandType.ActivateView, payload: DEFAULT_RETURN_VIEW_ID }];
+                const command = commands[this.selected];
+                if (command) {
+                    return [...command.action(), ...this.buildReturnViewCommands()];
                 }
             }
         } else if (key.name === 'escape') {
-            return [{ type: SidebarCommandType.ActivateView, payload: DEFAULT_RETURN_VIEW_ID }];
+            return this.buildReturnViewCommands();
         }
+
         return [];
     }
 
-    handleClick(area: Rect, col: number, row: number): SidebarCommand[] {
+    handleClick(_area: Rect, _col: number, _row: number): SidebarCommand[] {
         return [];
     }
 
-    restoreState(cwd: string, state: any): void {
+    restoreState(cwd: string, _state: any): void {
         this.cwd = cwd;
         this.selected = 0;
     }

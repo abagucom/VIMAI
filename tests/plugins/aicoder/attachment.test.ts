@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { AICoderService } from '../../../src/plugins/aicoder/aicoder.service.js';
+import { AICoderService } from '../../../plugins/aicoder/aicoder.service.js';
 
 vi.mock('../../../src/core/ollama.service.js', () => {
     return {

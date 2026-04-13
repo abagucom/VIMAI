@@ -1,6 +1,4 @@
-import { pluginLog, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../core/plugins.js';
-import { Config } from '../../core/config.js';
-import { Rect } from '../../core/layout.js';
+import { pluginLog } from './plugins.js';
 
 interface HistoryItem {
     request: string;
@@ -15,7 +13,6 @@ interface HistoryStore {
 const TOKEN_DIVISOR = 4;
 const MIN_SUMMARY_CHARACTERS = 64;
 const SUMMARY_EMPTY = null;
-const MAX_RESPONSE_PREVIEW_LINES = 5;
 
 function createEmptyStore(): HistoryStore {
     return {
@@ -98,71 +95,4 @@ export function recomputeHistorySummary(
         ? `${summary.slice(0, Math.max(0, summaryBudget - 3)).trimEnd()}...`
         : summary;
     pluginLog('history_memory', `recomputed summary from ${globalHistoryStore.items.length} turns`);
-}
-
-export class HistoryMemoryPlugin implements SidebarPlugin {
-    id = 'history_memory';
-    label = 'history';
-    private scroll: number = 0;
-
-    constructor() { }
-
-    commandLabel() { return 'history'; }
-
-    renderLines(innerWidth: number): string[] {
-        const snapshot = getHistorySnapshot();
-        const lines: string[] = [];
-        lines.push('{blue-fg}Conversation Summary Memory{/blue-fg}');
-        lines.push('');
-
-        if (snapshot.summary) {
-            lines.push(`Summary: ${snapshot.summary}`);
-        } else {
-            lines.push('{gray-fg}No summary yet{/gray-fg}');
-        }
-
-        lines.push('');
-        lines.push('--- Recent History ---');
-
-        if (snapshot.items.length === 0) {
-            lines.push('History is empty');
-        } else {
-            snapshot.items.forEach(item => {
-                lines.push(`Q: ${item.request.substring(0, innerWidth - 4)}`);
-                lines.push(`A: ${item.response.substring(0, innerWidth - 4)}`);
-                lines.push('');
-            });
-        }
-
-        return lines.slice(this.scroll);
-    }
-
-    handleKey(ch: string, key: any, config: Config): SidebarCommand[] {
-        if (key.name === 'up') {
-            this.scroll = Math.max(0, this.scroll - 1);
-        } else if (key.name === 'down') {
-            this.scroll++;
-        }
-        return [];
-    }
-
-    handleClick(area: Rect, col: number, row: number): SidebarCommand[] {
-        return [];
-    }
-
-    restoreState(cwd: string, state: any): void {
-        restoreHistorySnapshot(state);
-    }
-
-    persistState(): any {
-        return getHistorySnapshot();
-    }
-
-    updateHistory(request: string, response: string) {
-        updateHistoryMemory(request, response);
-    }
-
-    updateSummary(summary: string) {
-        updateHistorySummary(summary);
-    }
 }

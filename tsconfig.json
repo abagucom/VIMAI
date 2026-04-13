@@ -4,7 +4,7 @@
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "outDir": "./dist",
-    "rootDir": "./src",
+    "rootDir": ".",
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
@@ -14,7 +14,8 @@
     "experimentalResolver": true
   },
   "include": [
-    "src/**/*"
+    "src/**/*",
+    "plugins/**/*"
   ],
   "exclude": [
     "node_modules"

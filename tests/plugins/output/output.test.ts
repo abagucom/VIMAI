@@ -1,7 +1,7 @@
 import path from 'path';
 import fs from 'fs-extra';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { OutputPlugin } from '../../../src/plugins/output/output.plugin.js';
+import { OutputPlugin } from '../../../plugins/output/output.plugin.js';
 import { SidebarHost, SidebarPlugin, clearSidebarWorkerStatsForTest, pluginLog } from '../../../src/core/plugins.js';
 import { ConfigManager } from '../../../src/core/config.js';
 

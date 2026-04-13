@@ -1,4 +1,4 @@
-import { ChatStreamChunk, OllamaService, Message } from '../../core/ollama.service.js';
+import { ChatStreamChunk, OllamaService, Message } from '../../src/core/ollama.service.js';
 import { Attachment } from './aicoder.types.js';
 import { ToolExecutor } from './aicoder.tools.js';
 import { InstructionService } from './instruction.service.js';

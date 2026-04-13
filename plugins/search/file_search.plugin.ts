@@ -1,17 +1,24 @@
-import { formatLogPath, pluginLog, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../core/plugins.js';
-import { Config } from '../../core/config.js';
-import { Rect } from '../../core/layout.js';
+import { BuiltinPluginContext, formatLogPath, pluginLog, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../src/core/plugins.js';
+import { Config } from '../../src/core/config.js';
+import { Rect } from '../../src/core/layout.js';
 import * as path from 'path';
-import { executeShellPipeline } from '../../core/shell.pipeline.js';
+import { executeShellPipeline } from '../../src/core/shell.pipeline.js';
 
 const DEFAULT_FILE_SEARCH_COMMANDS = ['find . -maxdepth 6 -not -path \"*/.*\" -ipath \"*$QUERY*\"'];
 const FILE_SEARCH_RESULT_LIMIT = 15;
 const FILE_SEARCH_EMPTY_STATE = 'Type to find files...';
 const FILE_SEARCH_RESULT_LABEL = 'files';
 
+export const pluginId = 'file_search';
+export const pluginOrder = 20;
+
+export function createBuiltinPlugin(context: BuiltinPluginContext): FileSearchPlugin {
+    return new FileSearchPlugin(context.workspaceRoot);
+}
+
 export class FileSearchPlugin implements SidebarPlugin {
-    id = 'file_search';
-    label = 'file_search';
+    id = pluginId;
+    label = pluginId;
     private cwd: string;
     private query: string = '';
     private results: string[] = [];

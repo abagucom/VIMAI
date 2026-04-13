@@ -1,4 +1,4 @@
-import { ChatResponseMetadata } from '../../core/ollama.service.js';
+import { ChatResponseMetadata } from '../../src/core/ollama.service.js';
 
 export interface Attachment {
     path: string;

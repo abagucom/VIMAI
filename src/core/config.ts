@@ -14,7 +14,22 @@ export const MANAGED_NEOVIM_COMMAND_PLACEHOLDER = '${managed_neovim_command}';
 const DEFAULT_CONFIG_FILE_NAME = 'vimai.toml';
 const DEFAULT_ENV_FILE_NAME = 'env.dev';
 const ENV_PLACEHOLDER_REGEX = /\$\{env:([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g;
-const BUNDLED_DEFAULT_CONFIG_PATH = path.resolve(__dirname, '..', '..', DEFAULT_CONFIG_FILE_NAME);
+
+function resolveBundledDefaultConfigPath(): string {
+    const candidates = [
+        path.resolve(__dirname, '..', '..', DEFAULT_CONFIG_FILE_NAME),
+        path.resolve(__dirname, '..', '..', '..', DEFAULT_CONFIG_FILE_NAME),
+    ];
+
+    const matchedPath = candidates.find(candidate => fs.existsSync(candidate));
+    if (!matchedPath) {
+        throw new Error(`Unable to locate bundled config template ${DEFAULT_CONFIG_FILE_NAME}`);
+    }
+
+    return matchedPath;
+}
+
+const BUNDLED_DEFAULT_CONFIG_PATH = resolveBundledDefaultConfigPath();
 
 const CommandPipelineSchema = z.array(z.string());
 

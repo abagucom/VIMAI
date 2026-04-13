@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { GitViewBuilder } from '../../../src/plugins/git/view-builder';
-import { GitItemType } from '../../../src/plugins/git/git.types';
+import { GitViewBuilder } from '../../../plugins/git/view-builder';
+import { GitItemType } from '../../../plugins/git/git.types';
 
 describe('GitViewBuilder', () => {
     const mockStatus = {

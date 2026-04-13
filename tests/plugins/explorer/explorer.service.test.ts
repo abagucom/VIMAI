@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { ExplorerService } from '../../../src/plugins/explorer/explorer.service.js';
+import { ExplorerService } from '../../../plugins/explorer/explorer.service.js';
 import fs from 'fs-extra';
 
 vi.mock('fs-extra');
