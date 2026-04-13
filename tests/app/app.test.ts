@@ -321,7 +321,7 @@ describe('VimaiApp NAV selection', () => {
         (app as any).refreshStatusBar();
 
         expect(statusBar.setContent).toHaveBeenCalledWith(
-            'Base alt+shift  |  Search base+e  |  Palette base+c  |  Split base+v,s  |  Resize base+h,j,k,l  |  Focus base+n,p  |  Reset base+r  |  Save WS base+w  |  Help base+m  |  Quit base+q'
+            'Base alt+shift  |  File Search base+e | Search base+f  |  Palette base+c  |  Split base+v,s  |  Resize base+h,j,k,l  |  Focus base+n,p  |  Reset base+r  |  Save WS base+w  |  Help base+m  |  Quit base+q'
         );
     });
 
