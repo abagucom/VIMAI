@@ -93,6 +93,17 @@ describe('ExplorerPlugin', () => {
         expect(plugin.selectedIndex()).toBe(2);
     });
 
+    it('renders a divider between the workspace save location and the folder list', async () => {
+        await plugin.beginWorkspaceShortcutSave('/picker', 'demo');
+
+        const lines = plugin.renderLines(12);
+
+        expect(lines[0]).toBe('save workspace> demo_');
+        expect(lines[1]).toBe('location> /picker');
+        expect(lines[2]).toBe('────────────');
+        expect(lines[3]).toContain('projects');
+    });
+
     it('handleKey j/k updates selection', () => {
         expect((plugin as any).selected).toBe(0);
         void plugin.handleKey('', { name: 'j', sequence: 'j' }, explorerConfig);
@@ -348,7 +359,7 @@ describe('ExplorerPlugin', () => {
         await plugin.beginWorkspaceShortcutOpen('/picker');
         (plugin as any).selected = 1;
 
-        const commands = await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
+        const commands = await plugin.handleSelect(2).then(async () => plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig));
 
         expect(commands).toEqual([
             {
@@ -393,10 +404,10 @@ describe('ExplorerPlugin', () => {
     it('enters the selected directory before saving when navigating right in workspace save mode', async () => {
         await plugin.beginWorkspaceShortcutSave('/picker', 'demo');
 
-        let commands = await plugin.handleKey('', { name: 'down', sequence: '\u001b[B' }, explorerConfig);
+        let commands = await plugin.handleSelect(3);
 
         expect(commands).toEqual([]);
-        expect(plugin.selectedIndex()).toBe(0);
+        expect(plugin.selectedIndex()).toBe(3);
 
         commands = await plugin.handleKey('', { name: 'right', sequence: '\u001b[C' }, explorerConfig);
 

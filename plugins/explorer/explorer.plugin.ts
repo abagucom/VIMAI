@@ -94,6 +94,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     renderLines(innerWidth: number): string[] {
         let lines = ExplorerViewBuilder.renderLines(this.items, this.selected, this.expanded);
         if (this.workspaceMode === 'save') {
+            lines.unshift(this.buildExplorerHeaderDivider(innerWidth));
             lines.unshift(`${WORKSPACE_SAVE_LOCATION_PREFIX} ${this.currentWorkspaceRoot()}`);
             lines.unshift(`${WORKSPACE_SAVE_PROMPT} ${this.workspaceSaveName}_`);
         } else if (this.workspaceMode === 'open') {
@@ -111,7 +112,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 
     selectedIndex(): number | null {
         return this.selected >= 0 && this.selected < this.items.length
-            ? this.selected + this.standardExplorerHeaderLineCount()
+            ? this.selected + this.nonItemPrefixLineCount()
             : null;
     }
 
@@ -447,7 +448,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     async handleSelect(index: number): Promise<SidebarCommand[]> {
-        const itemIndex = index - this.standardExplorerHeaderLineCount();
+        const itemIndex = index - this.nonItemPrefixLineCount();
 
         if (itemIndex < 0 || itemIndex >= this.items.length) {
             return [];
@@ -559,8 +560,16 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         return EXPLORER_HEADER_DIVIDER_CHARACTER.repeat(Math.max(1, innerWidth));
     }
 
-    private standardExplorerHeaderLineCount(): number {
-        return !this.workspaceMode && !this.createMode && !this.prefixPending ? 2 : 0;
+    private nonItemPrefixLineCount(): number {
+        if (this.workspaceMode === 'save') {
+            return 3;
+        }
+
+        if (this.workspaceMode === 'open' || this.createMode || this.prefixPending) {
+            return 1;
+        }
+
+        return 2;
     }
 
     private moveSelectionWithoutPreview(delta: number): void {
