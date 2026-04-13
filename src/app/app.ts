@@ -342,7 +342,7 @@ export class VimaiApp {
             new HistoryMemoryPlugin(),
             new AICoderPlugin(() => this.refreshSidebar(), config),
             this.outputPlugin,
-            new CommandPalettePlugin(workspaceRoot),
+            new CommandPalettePlugin(workspaceRoot, config),
         ];
     }
 

@@ -2,6 +2,8 @@ import { SidebarPlugin, SidebarCommand, SidebarCommandType, PALETTE_COMMAND_TYPE
 import { Config } from '../../core/config.js';
 import { Rect } from '../../core/layout.js';
 
+const DEFAULT_RETURN_VIEW_ID = 'explorer';
+
 export interface CommandPaletteCommand {
     id: string;
     label: string;
@@ -42,8 +44,9 @@ export class CommandPalettePlugin implements SidebarPlugin {
     private selected: number = 0;
     private lastConfig: Config | null = null;
 
-    constructor(cwd: string) {
+    constructor(cwd: string, config?: Config) {
         this.cwd = cwd;
+        this.lastConfig = config ?? null;
     }
 
     /**
@@ -154,7 +157,7 @@ export class CommandPalettePlugin implements SidebarPlugin {
         } else if (key.name === 'enter') {
             const cmd = commands[this.selected];
             if (cmd) {
-                return [...cmd.action(), { type: SidebarCommandType.ActivateView, payload: 'explorer' }];
+                return [...cmd.action(), { type: SidebarCommandType.ActivateView, payload: DEFAULT_RETURN_VIEW_ID }];
             }
         } else if (ch && /^[1-9]$/.test(ch)) {
             const index = parseInt(ch, 10) - 1;
@@ -162,11 +165,11 @@ export class CommandPalettePlugin implements SidebarPlugin {
                 this.selected = index;
                 const cmd = commands[this.selected];
                 if (cmd) {
-                    return [...cmd.action(), { type: SidebarCommandType.ActivateView, payload: 'explorer' }];
+                    return [...cmd.action(), { type: SidebarCommandType.ActivateView, payload: DEFAULT_RETURN_VIEW_ID }];
                 }
             }
         } else if (key.name === 'escape') {
-            return [{ type: SidebarCommandType.ActivateView, payload: 'explorer' }];
+            return [{ type: SidebarCommandType.ActivateView, payload: DEFAULT_RETURN_VIEW_ID }];
         }
         return [];
     }
