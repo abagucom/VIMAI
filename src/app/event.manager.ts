@@ -23,7 +23,7 @@ interface EventManagerActions {
     onFocusNext: () => void;
     onFocusPrevious: () => void;
     onClosePane: () => void;
-    onResetLayout: () => void;
+    onResetLayout: () => Promise<void> | void;
     onResizeWidthIncrease: () => void;
     onResizeWidthDecrease: () => void;
     onResizeHeightIncrease: () => void;
@@ -240,7 +240,7 @@ export class EventManager {
                     actions.onClosePane();
                     return true;
                 case 'resetLayout':
-                    actions.onResetLayout();
+                    await actions.onResetLayout();
                     return true;
                 case 'resizeWidthIncrease':
                     actions.onResizeWidthIncrease();

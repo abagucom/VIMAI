@@ -379,6 +379,38 @@ describe('VimaiApp NAV selection', () => {
         expect(saveWorkspaceFile).toHaveBeenCalledWith('/picker/demo.workspace');
     });
 
+    it('resets layout back to the default workspace root', async () => {
+        const app = new VimaiApp('/workspace');
+        const pane = { id: PRIMARY_PANE_ID } as any;
+        const setWorkspaceRoots = vi.fn();
+        const waitForView = vi.fn().mockResolvedValue(undefined);
+
+        (app as any).defaultWorkspaceRoot = '/workspace';
+        (app as any).cwd = '/workspace/subdir';
+        (app as any).launchCwd = '/workspace/subdir';
+        (app as any).disposeAllPaneSessions = vi.fn();
+        (app as any).refreshSidebar = vi.fn();
+        (app as any).syncPaneLayout = vi.fn();
+        (app as any).startPaneSession = vi.fn();
+        (app as any).paneManager = {
+            reset: vi.fn().mockReturnValue([pane]),
+        };
+        (app as any).sidebarHost = {
+            setWorkspaceRoots,
+            getActiveViewId: vi.fn().mockReturnValue('explorer'),
+            waitForView,
+        };
+
+        await (app as any).resetPaneRuntime();
+
+        expect((app as any).cwd).toBe('/workspace');
+        expect((app as any).launchCwd).toBe('/workspace');
+        expect(setWorkspaceRoots).toHaveBeenCalledWith(['/workspace']);
+        expect(waitForView).toHaveBeenCalledWith('explorer');
+        expect((app as any).paneManager.reset).toHaveBeenCalledWith((app as any).startupCommands);
+        expect((app as any).startPaneSession).toHaveBeenCalledWith(pane);
+    });
+
     it('resolves the workspace picker root relative to the current workspace', async () => {
         const workspaceParent = path.join(process.cwd(), 'temp', 'workspace-browser-root');
         const workspaceRoot = path.join(workspaceParent, 'project');

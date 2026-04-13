@@ -103,6 +103,7 @@ export class VimaiApp {
     private config: Config | null = null;
     private cwd: string;
     private launchCwd: string;
+    private defaultWorkspaceRoot: string;
     private startupCommands: PaneStartupCommands = { primary: '', secondary: '' };
     private shouldPersistState: boolean = false;
     private helpVisible: boolean = false;
@@ -118,6 +119,7 @@ export class VimaiApp {
     constructor(cwd: string) {
         this.cwd = cwd;
         this.launchCwd = cwd;
+        this.defaultWorkspaceRoot = cwd;
         this.ptyManager = new PtyManager();
         this.pluginManager = new PluginManager();
         this.sidebarHost = new SidebarHost();
@@ -462,6 +464,7 @@ export class VimaiApp {
 
         const launchCwd = await this.resolveLaunchCwd(config.git.default_path);
         this.launchCwd = launchCwd;
+        this.defaultWorkspaceRoot = launchCwd;
         this.sidebarHost.setWorkspaceRoots([launchCwd]);
 
         await NeovimService.ensureRuntime(this.cwd, config.neovim);
@@ -612,7 +615,7 @@ export class VimaiApp {
                     }
                     break;
                 case SidebarCommandType.ResetLayout:
-                    this.resetPaneRuntime();
+                    await this.resetPaneRuntime();
                     break;
                 case SidebarCommandType.SplitVertical:
                     this.splitFocusedPane(SplitDirection.Vertical);
@@ -799,6 +802,7 @@ export class VimaiApp {
         this.initialState = state;
         this.cwd = workspaceRoot;
         this.launchCwd = workspaceRoot;
+        this.defaultWorkspaceRoot = workspaceRoot;
         this.sidebarHost.setWorkspaceRoots([workspaceRoot], false);
 
         for (const pluginId of this.sidebarHost.getAllPluginIds()) {
@@ -1185,12 +1189,21 @@ export class VimaiApp {
         this.syncPaneLayout(true);
     }
 
-    private resetPaneRuntime(): void {
+    private async resetPaneRuntime(): Promise<void> {
+        const workspaceRoot = path.resolve(this.defaultWorkspaceRoot || this.launchCwd || this.cwd || process.cwd());
+
         this.disposeAllPaneSessions();
+        this.cwd = workspaceRoot;
+        this.launchCwd = workspaceRoot;
+        this.sidebarHost.setWorkspaceRoots([workspaceRoot]);
+        await this.sidebarHost.waitForView(this.sidebarHost.getActiveViewId());
+
         const panes = this.paneManager.reset(this.startupCommands);
         for (const pane of panes) {
             this.startPaneSession(pane);
         }
+
+        this.refreshSidebar();
         this.syncPaneLayout(true);
     }
 
