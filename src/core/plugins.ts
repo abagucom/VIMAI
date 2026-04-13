@@ -145,6 +145,7 @@ export enum SidebarCommandType {
     FocusPrevious = 'FocusPrevious',
     ClosePane = 'ClosePane',
     NewTab = 'NewTab',
+    ExecutePaletteItem = 'ExecutePaletteItem',
 }
 
 export interface SidebarCommand {
@@ -195,6 +196,10 @@ export class SidebarHost {
 
     getActiveViewId(): string {
         return this.activeViewId;
+    }
+
+    getPlugin(id: string): SidebarPlugin | null {
+        return this.views.get(id) || null;
     }
 
     activateView(id: string) {

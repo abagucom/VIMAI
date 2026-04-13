@@ -293,7 +293,7 @@ export class VimaiApp {
         return [
             `${STATUS_BAR_BASE_LABEL} ${baseShortcut}`,
             `Search ${fileSearch}`,
-            `Palette ${palette}`,
+            `Palette ${palette} | ${baseShortcut}+[1-8]`,
             `Split ${split}`,
             `Resize ${resize}`,
             `Focus ${focus}`,
@@ -583,6 +583,15 @@ export class VimaiApp {
                     break;
                 case SidebarCommandType.NewTab:
                     this.addTabToFocusedPane();
+                    break;
+                case SidebarCommandType.ExecutePaletteItem:
+                    if (typeof command.payload === 'number' && this.config) {
+                        const palettePlugin = this.sidebarHost.getPlugin('command_palette');
+                        if (palettePlugin && typeof (palettePlugin as any).executeByIndex === 'function') {
+                            const paletteCommands = (palettePlugin as any).executeByIndex(command.payload, this.config);
+                            await this.applySidebarCommands(paletteCommands);
+                        }
+                    }
                     break;
                 case SidebarCommandType.ClearStatus:
                 case SidebarCommandType.ClearError:

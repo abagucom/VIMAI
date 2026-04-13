@@ -79,13 +79,14 @@ export class CommandPalettePlugin implements SidebarPlugin {
 
     renderLines(innerWidth: number): string[] {
         const commands = this.getCommands();
+        const base = this.lastConfig?.shortcuts.base_shortcut ?? 'base';
         const lines: string[] = [];
         const divider = '  ' + '─'.repeat(Math.max(10, innerWidth - 4));
 
         lines.push('  COMMAND PALETTE');
         lines.push(divider);
-        lines.push('  Type number to run instantly  ↑/↓ navigate');
-        lines.push('  Enter to run selected  Esc to close');
+        lines.push(`  ${base}+[1-8]  Run directly from anywhere`);
+        lines.push('  ↑/↓ navigate  Enter run  Esc close');
         lines.push(divider);
         lines.push('');
 
@@ -97,9 +98,14 @@ export class CommandPalettePlugin implements SidebarPlugin {
         commands.forEach((cmd, i) => {
             const isSelected = i === this.selected;
             const marker = isSelected ? '▶ ' : '  ';
-            const shortcutStr = cmd.shortcutKeys.length > 0
-                ? `  [${cmd.shortcutKeys.join(' | ')}]`
+            const globalKey = `${base}+${i + 1}`;
+            // Show the command-specific shortcut if it differs from the palette item
+            const specificShortcut = cmd.shortcutKeys.length > 0
+                ? cmd.shortcutKeys.join(' | ')
                 : '';
+            const shortcutStr = specificShortcut
+                ? `  [${globalKey} | ${specificShortcut}]`
+                : `  [${globalKey}]`;
             lines.push(`${marker}${i + 1}. ${cmd.description}${shortcutStr}`);
         });
 
@@ -112,6 +118,17 @@ export class CommandPalettePlugin implements SidebarPlugin {
 
     selectedIndex(): number | null {
         return this.selected;
+    }
+
+    /** Execute command at zero-based index directly (used by global base+digit shortcuts). */
+    executeByIndex(index: number, config: Config): SidebarCommand[] {
+        this.lastConfig = config;
+        const commands = this.getCommands();
+        if (index >= 0 && index < commands.length) {
+            this.selected = index;
+            return commands[index].action();
+        }
+        return [];
     }
 
     onActivated(): SidebarCommand[] {

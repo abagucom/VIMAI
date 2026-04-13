@@ -46,6 +46,11 @@ export class EventManager {
         refreshSidebar: () => void,
         actions: EventManagerActions,
     ) {
+        const paletteItemBindings: Record<string, string[]> = {};
+        for (let i = 1; i <= 9; i++) {
+            paletteItemBindings[`paletteItem${i}`] = [`${config.shortcuts.base_shortcut}+${i}`];
+        }
+
         const shortcutTracker = new ShortcutSequenceTracker({
             fileSearchPopup: config.shortcuts.file_search_popup,
             commandPalette: config.shortcuts.command_palette,
@@ -63,6 +68,7 @@ export class EventManager {
             resizeHeightDecrease: config.shortcuts.resize_height_decrease,
             quit: config.shortcuts.quit,
             saveWorkspace: config.shortcuts.save_workspace,
+            ...paletteItemBindings,
         });
         const sidebarNavTracker = new ShortcutSequenceTracker({
             navUp: config.shortcuts.nav_up,
@@ -249,8 +255,16 @@ export class EventManager {
                 case 'quit':
                     await actions.onQuit();
                     return true;
-                default:
+                default: {
+                    // Handle dynamic paletteItem1..9
+                    const paletteMatch = result.matchedAction?.match(/^paletteItem(\d)$/);
+                    if (paletteMatch) {
+                        const index = parseInt(paletteMatch[1], 10) - 1;
+                        await executeCommands([{ type: SidebarCommandType.ExecutePaletteItem, payload: index }]);
+                        return true;
+                    }
                     return false;
+                }
             }
         };
 
