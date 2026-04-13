@@ -135,6 +135,14 @@ describe('AICoderPlugin Full Maturity', () => {
         expect(lines.some(line => line.includes('hi!'))).toBe(true);
     });
 
+    it('allows uppercase prompt input without triggering clipboard shortcuts', async () => {
+        await plugin.handleKey('C', { name: 'c', full: 'C', sequence: 'C', ctrl: false, meta: false, shift: true }, aicoderConfig);
+        await plugin.handleKey('M', { name: 'm', full: 'M', sequence: 'M', ctrl: false, meta: false, shift: true }, aicoderConfig);
+
+        expect((plugin as any).draft).toBe('CM');
+        expect(mockClipboard.writeSync).not.toHaveBeenCalled();
+    });
+
 
     it('handles Esc to clear draft', async () => {
         (plugin as any).draft = 'some text';

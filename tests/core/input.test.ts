@@ -20,6 +20,22 @@ describe('Input Parsing Logic', () => {
         expect(InputDispatcher.matchesKeyCombo({ sequence: '\u001bK', meta: true, name: 'k', full: 'M-K' } as any, 'alt+shift+k')).toBe(true);
     });
 
+    it('does not infer ctrl or alt from plain uppercase letters', () => {
+        const upperC = InputDispatcher.keyEventToCombo({ sequence: 'C', name: 'c', full: 'C' } as any);
+        const upperM = InputDispatcher.keyEventToCombo({ sequence: 'M', name: 'm', full: 'M' } as any);
+
+        expect(upperC).toEqual({
+            key: 'c',
+            modifiers: { ctrl: false, alt: false, shift: true },
+        });
+        expect(upperM).toEqual({
+            key: 'm',
+            modifiers: { ctrl: false, alt: false, shift: true },
+        });
+        expect(InputDispatcher.matchesKeyCombo({ sequence: 'C', name: 'c', full: 'C' } as any, 'ctrl+shift+c')).toBe(false);
+        expect(InputDispatcher.matchesKeyCombo({ sequence: 'M', name: 'm', full: 'M' } as any, 'alt+shift+m')).toBe(false);
+    });
+
     it('matches named keys before raw control sequences', () => {
         expect(InputDispatcher.matchesKeyCombo({ sequence: '\r', name: 'enter' } as any, 'enter')).toBe(true);
         expect(InputDispatcher.matchesKeyCombo({ sequence: '\t', name: 'tab' } as any, 'tab')).toBe(true);

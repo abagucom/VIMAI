@@ -210,16 +210,17 @@ export class InputDispatcher {
 
         const full = typeof key.full === 'string' ? key.full : '';
         const fullTokens = this.fullKeyTokens(full);
+        const modifierTokens = this.fullModifierTokens(fullTokens);
 
-        if (!modifiers.ctrl && fullTokens.some(token => token.toLowerCase() === 'c')) {
+        if (!modifiers.ctrl && modifierTokens.includes('c')) {
             modifiers.ctrl = true;
         }
 
-        if (!modifiers.alt && fullTokens.some(token => token.toLowerCase() === 'm')) {
+        if (!modifiers.alt && modifierTokens.includes('m')) {
             modifiers.alt = true;
         }
 
-        if (!modifiers.shift && (fullTokens.some(token => token.toLowerCase() === 's') || this.fullKeyIndicatesShift(fullTokens))) {
+        if (!modifiers.shift && (modifierTokens.includes('s') || this.fullKeyIndicatesShift(fullTokens))) {
             modifiers.shift = true;
         }
 
@@ -261,6 +262,10 @@ export class InputDispatcher {
 
     private static fullKeyTokens(full: string): string[] {
         return full.split('-').map(token => token.trim()).filter(Boolean);
+    }
+
+    private static fullModifierTokens(tokens: string[]): string[] {
+        return tokens.slice(0, -1).map(token => token.toLowerCase());
     }
 
     private static fullKeyIndicatesShift(tokens: string[]): boolean {

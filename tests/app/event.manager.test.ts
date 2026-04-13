@@ -299,6 +299,40 @@ describe('EventManager', () => {
         expect(refreshSidebar).toHaveBeenCalled();
     });
 
+    it('does not treat a plain uppercase M as the global help shortcut inside the sidebar', async () => {
+        const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
+        const executeCommands = vi.fn().mockResolvedValue(undefined);
+        const refreshSidebar = vi.fn();
+        const actions = createActions();
+        const handleActiveKey = vi.fn().mockResolvedValue([]);
+        const sidebarHost = {
+            getActiveView: vi.fn().mockReturnValue({ id: 'aicoder' }),
+            handleActiveKey,
+        } as any;
+        const config = createConfig();
+        config.shortcuts.help = ['alt+shift+m'];
+
+        EventManager.setup(
+            screen,
+            sidebarNav,
+            sidebar,
+            sidebarHost,
+            config,
+            () => ({ write: vi.fn() }),
+            () => true,
+            executeCommands,
+            refreshSidebar,
+            actions,
+        );
+
+        screen.focused = { parent: sidebar } as any;
+        emitScreen('keypress', 'M', { sequence: 'M', name: 'm', full: 'M', ctrl: false, meta: false, shift: true });
+        await flushAsyncWork();
+
+        expect(actions.onToggleHelp).not.toHaveBeenCalled();
+        expect(handleActiveKey).toHaveBeenCalledWith('M', expect.objectContaining({ name: 'm', full: 'M' }), expect.any(Object));
+    });
+
     it('executes explorer preview actions through the sidebar host workflow', async () => {
         const { screen, sidebarNav, sidebar, emitSidebar } = createTargets();
         const executeCommands = vi.fn().mockResolvedValue(undefined);
