@@ -64,7 +64,7 @@ const SIDEBAR_FOCUS_TARGET = 'sidebar';
 const DEFAULT_BUILTIN_PLUGIN_IDS = ['explorer', 'file_search', 'search', 'git', 'history_memory', 'aicoder', 'output', 'command_palette'];
 const COMMAND_PALETTE_PLUGIN_ID = 'command_palette';
 const EXPLORER_PLUGIN_ID = 'explorer';
-const DEFAULT_WORKSPACE_BROWSER_ROOT = '/';
+const DEFAULT_WORKSPACE_BROWSER_PATH = '..';
 const WORKSPACE_PICKER_UNAVAILABLE_MESSAGE = 'Explorer workspace picker is unavailable.';
 const WORKSPACE_OPEN_FAILED_PREFIX = 'Failed to open workspace';
 const WORKSPACE_OPENED_PREFIX = 'Workspace opened from';
@@ -743,16 +743,24 @@ export class VimaiApp {
     }
 
     private async resolveWorkspaceBrowserRoot(): Promise<string> {
-        const configuredBasePath = this.config?.workspace.base_path?.trim() || DEFAULT_WORKSPACE_BROWSER_ROOT;
-        if (configuredBasePath && await fs.pathExists(configuredBasePath)) {
-            return configuredBasePath;
+        const baseWorkspaceRoot = path.resolve(this.launchCwd || this.cwd || process.cwd());
+        const configuredBasePath = this.config?.workspace.base_path?.trim() || DEFAULT_WORKSPACE_BROWSER_PATH;
+        const resolvedConfiguredPath = path.resolve(baseWorkspaceRoot, configuredBasePath);
+
+        if (await fs.pathExists(resolvedConfiguredPath)) {
+            return resolvedConfiguredPath;
         }
 
-        if (this.launchCwd && await fs.pathExists(this.launchCwd)) {
-            return this.launchCwd;
+        const parentWorkspaceRoot = path.dirname(baseWorkspaceRoot);
+        if (await fs.pathExists(parentWorkspaceRoot)) {
+            return parentWorkspaceRoot;
         }
 
-        return this.cwd;
+        if (await fs.pathExists(baseWorkspaceRoot)) {
+            return baseWorkspaceRoot;
+        }
+
+        return process.cwd();
     }
 
     private async saveWorkspaceFile(filePath: string): Promise<void> {

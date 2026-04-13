@@ -379,6 +379,22 @@ describe('VimaiApp NAV selection', () => {
         expect(saveWorkspaceFile).toHaveBeenCalledWith('/picker/demo.workspace');
     });
 
+    it('resolves the workspace picker root relative to the current workspace', async () => {
+        const workspaceParent = path.join(process.cwd(), 'temp', 'workspace-browser-root');
+        const workspaceRoot = path.join(workspaceParent, 'project');
+        const app = new VimaiApp(workspaceRoot);
+
+        await fs.ensureDir(workspaceRoot);
+
+        (app as any).config = { workspace: { base_path: '..' } };
+        (app as any).cwd = workspaceRoot;
+        (app as any).launchCwd = workspaceRoot;
+
+        expect(await (app as any).resolveWorkspaceBrowserRoot()).toBe(workspaceParent);
+
+        await fs.remove(workspaceParent);
+    });
+
     it('restarts the editor pane on a file when the neovim session has already exited', () => {
         const app = new VimaiApp('/workspace');
         const pane = {

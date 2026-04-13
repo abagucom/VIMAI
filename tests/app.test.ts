@@ -137,7 +137,7 @@ describe('Application Logic', () => {
         expect(config['ts-node']?.experimentalResolver).toBe(true);
     });
 
-    it('runs dev through nodemon while keeping the direct ts-node entrypoint available', () => {
+    it('runs dev through nodemon with lint and tests before the direct ts-node entrypoint', () => {
         const packageJson = JSON.parse(readFileSync(PACKAGE_JSON_PATH, 'utf8')) as PackageJsonFile;
 
         expect(packageJson.scripts?.dev).toContain('nodemon');
@@ -145,7 +145,8 @@ describe('Application Logic', () => {
         expect(packageJson.scripts?.dev).toContain('--watch vimai.toml');
         expect(packageJson.scripts?.dev).toContain('--watch env.dev');
         expect(packageJson.scripts?.dev).toContain('--ext ts,js,mjs,cjs,json,lua,toml,dev');
-        expect(packageJson.scripts?.dev).toContain('npm run dev:run');
+        expect(packageJson.scripts?.dev).toContain('npm run dev:check; kill $PPID');
+        expect(packageJson.scripts?.['dev:check']).toBe('npm run lint && npm run test && npm run dev:run');
         expect(packageJson.scripts?.['dev:run']).toBe('ts-node src/index.ts');
         expect(packageJson.dependencies?.['term.js']).toBeTypeOf('string');
         expect(packageJson.devDependencies?.nodemon).toBeTypeOf('string');

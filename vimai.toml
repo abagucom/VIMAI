@@ -151,4 +151,4 @@ default_show_mode = "parsed" # Values can be raw or parsed
 default_path = "/home/aman/Desktop/test"
 
 [workspace]
-base_path = "/"
+base_path = ".."
