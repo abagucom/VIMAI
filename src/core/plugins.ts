@@ -148,6 +148,29 @@ export enum SidebarCommandType {
     ExecutePaletteItem = 'ExecutePaletteItem',
 }
 
+/**
+ * Set of SidebarCommandTypes that are user-facing actions eligible
+ * to appear in the command palette.
+ *
+ * Adding a new actionable shortcut requires:
+ *   1. A matching entry in SidebarCommandType (PascalCase of the vimai.toml key)
+ *   2. Adding that value here
+ *   3. A handler in app.ts → applySidebarCommands
+ *   4. The shortcut key in vimai.toml
+ *
+ * No shortcut key names need to be hardcoded anywhere else.
+ */
+export const PALETTE_COMMAND_TYPES = new Set<SidebarCommandType>([
+    SidebarCommandType.SaveWorkspace,
+    SidebarCommandType.ResetLayout,
+    SidebarCommandType.SplitVertical,
+    SidebarCommandType.SplitHorizontal,
+    SidebarCommandType.FocusNext,
+    SidebarCommandType.FocusPrevious,
+    SidebarCommandType.ClosePane,
+    SidebarCommandType.NewTab,
+]);
+
 export interface SidebarCommand {
     type: SidebarCommandType;
     payload?: any;

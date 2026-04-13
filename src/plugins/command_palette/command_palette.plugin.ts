@@ -1,12 +1,38 @@
-import { SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../core/plugins.js';
+import { SidebarPlugin, SidebarCommand, SidebarCommandType, PALETTE_COMMAND_TYPES } from '../../core/plugins.js';
 import { Config } from '../../core/config.js';
 import { Rect } from '../../core/layout.js';
 
 export interface CommandPaletteCommand {
     id: string;
-    description: string;
+    label: string;
     shortcutKeys: string[];
     action: () => SidebarCommand[];
+}
+
+/**
+ * Convert a snake_case shortcut key to Title Case display label.
+ * e.g. "reset_layout" → "Reset Layout"
+ */
+function keyToTitle(key: string): string {
+    return key
+        .split('_')
+        .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+        .join(' ');
+}
+
+/**
+ * Derive SidebarCommandType from a snake_case shortcut key by converting
+ * to PascalCase and looking it up on the enum object.
+ * e.g. "reset_layout" → "ResetLayout" → SidebarCommandType.ResetLayout
+ * Returns undefined if no matching enum value exists.
+ */
+function shortcutIdToCommandType(id: string): SidebarCommandType | undefined {
+    const pascalCase = id
+        .split('_')
+        .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+        .join('');
+    const value = (SidebarCommandType as unknown as Record<string, string>)[pascalCase];
+    return value as SidebarCommandType | undefined;
 }
 
 export class CommandPalettePlugin implements SidebarPlugin {
@@ -20,59 +46,38 @@ export class CommandPalettePlugin implements SidebarPlugin {
         this.cwd = cwd;
     }
 
+    /**
+     * Build the command list dynamically from config.shortcuts.
+     *
+     * For each shortcut key in vimai.toml:
+     *   1. Convert its name to PascalCase → look up SidebarCommandType
+     *   2. Keep it only if the type exists AND is in PALETTE_COMMAND_TYPES
+     *   3. Display name & keybinding come entirely from config — nothing hardcoded
+     *
+     * Order follows the order shortcuts appear in vimai.toml (config key order).
+     */
     private getCommands(): CommandPaletteCommand[] {
         if (!this.lastConfig) return [];
-        const s = this.lastConfig.shortcuts;
-        return [
-            {
-                id: 'save_workspace',
-                description: 'Save Workspace',
-                shortcutKeys: s.save_workspace || [],
-                action: () => [{ type: SidebarCommandType.SaveWorkspace }],
-            },
-            {
-                id: 'reset_layout',
-                description: 'Reset Pane Layout',
-                shortcutKeys: s.reset_layout || [],
-                action: () => [{ type: SidebarCommandType.ResetLayout }],
-            },
-            {
-                id: 'split_vertical',
-                description: 'Split Pane Vertically',
-                shortcutKeys: s.split_vertical || [],
-                action: () => [{ type: SidebarCommandType.SplitVertical }],
-            },
-            {
-                id: 'split_horizontal',
-                description: 'Split Pane Horizontally',
-                shortcutKeys: s.split_horizontal || [],
-                action: () => [{ type: SidebarCommandType.SplitHorizontal }],
-            },
-            {
-                id: 'focus_next',
-                description: 'Focus Next Pane',
-                shortcutKeys: s.focus_next || [],
-                action: () => [{ type: SidebarCommandType.FocusNext }],
-            },
-            {
-                id: 'focus_previous',
-                description: 'Focus Previous Pane',
-                shortcutKeys: s.focus_previous || [],
-                action: () => [{ type: SidebarCommandType.FocusPrevious }],
-            },
-            {
-                id: 'close_pane',
-                description: 'Close Focused Pane',
-                shortcutKeys: s.close_pane || [],
-                action: () => [{ type: SidebarCommandType.ClosePane }],
-            },
-            {
-                id: 'new_tab',
-                description: 'New Tab in Focused Pane',
-                shortcutKeys: s.new_tab || [],
-                action: () => [{ type: SidebarCommandType.NewTab }],
-            },
-        ];
+
+        const raw = this.lastConfig.shortcuts as unknown as Record<string, unknown>;
+        const commands: CommandPaletteCommand[] = [];
+
+        for (const [id, value] of Object.entries(raw)) {
+            // Skip non-array values (e.g. base_shortcut is a string)
+            if (!Array.isArray(value)) continue;
+
+            const commandType = shortcutIdToCommandType(id);
+            if (!commandType || !PALETTE_COMMAND_TYPES.has(commandType)) continue;
+
+            commands.push({
+                id,
+                label: keyToTitle(id),
+                shortcutKeys: value as string[],
+                action: () => [{ type: commandType }],
+            });
+        }
+
+        return commands;
     }
 
     commandLabel() { return 'command palette'; }
@@ -80,12 +85,13 @@ export class CommandPalettePlugin implements SidebarPlugin {
     renderLines(innerWidth: number): string[] {
         const commands = this.getCommands();
         const base = this.lastConfig?.shortcuts.base_shortcut ?? 'base';
+        const rangeStr = commands.length > 1 ? `1-${commands.length}` : '1';
         const lines: string[] = [];
         const divider = '  ' + '─'.repeat(Math.max(10, innerWidth - 4));
 
         lines.push('  COMMAND PALETTE');
         lines.push(divider);
-        lines.push(`  ${base}+[1-8]  Run directly from anywhere`);
+        lines.push(`  ${base}+[${rangeStr}]  Run directly from anywhere`);
         lines.push('  ↑/↓ navigate  Enter run  Esc close');
         lines.push(divider);
         lines.push('');
@@ -99,14 +105,15 @@ export class CommandPalettePlugin implements SidebarPlugin {
             const isSelected = i === this.selected;
             const marker = isSelected ? '▶ ' : '  ';
             const globalKey = `${base}+${i + 1}`;
+
+            // Show command's own shortcuts, filtering out the base+N global key
+            // to avoid redundancy. Join only if there is more than nothing left.
             const specificKeys = cmd.shortcutKeys.filter(k => k !== globalKey);
-            let shortcutStr: string;
-            if (specificKeys.length > 0) {
-                shortcutStr = `  [${globalKey} | ${specificKeys.join(' | ')}]`;
-            } else {
-                shortcutStr = `  [${globalKey}]`;
-            }
-            lines.push(`${marker}${i + 1}. ${cmd.description}${shortcutStr}`);
+            const shortcutStr = specificKeys.length > 0
+                ? `  [${globalKey} | ${specificKeys.join(' | ')}]`
+                : `  [${globalKey}]`;
+
+            lines.push(`${marker}${i + 1}. ${cmd.label}${shortcutStr}`);
         });
 
         lines.push('');
@@ -120,7 +127,7 @@ export class CommandPalettePlugin implements SidebarPlugin {
         return this.selected;
     }
 
-    /** Execute command at zero-based index directly (used by global base+digit shortcuts). */
+    /** Execute command at zero-based index (used by global base+digit shortcuts). */
     executeByIndex(index: number, config: Config): SidebarCommand[] {
         this.lastConfig = config;
         const commands = this.getCommands();
@@ -147,11 +154,9 @@ export class CommandPalettePlugin implements SidebarPlugin {
         } else if (key.name === 'enter') {
             const cmd = commands[this.selected];
             if (cmd) {
-                // Execute then go back to explorer
                 return [...cmd.action(), { type: SidebarCommandType.ActivateView, payload: 'explorer' }];
             }
         } else if (ch && /^[1-9]$/.test(ch)) {
-            // Digit press = instantly select & execute that command
             const index = parseInt(ch, 10) - 1;
             if (index >= 0 && index < commands.length) {
                 this.selected = index;
