@@ -26,6 +26,7 @@ import { GitPlugin } from '../plugins/git/git.plugin.js';
 import { AICoderPlugin } from '../plugins/aicoder/aicoder.plugin.js';
 import { HistoryMemoryPlugin } from '../plugins/history_memory/history_memory.plugin.js';
 import { OutputPlugin } from '../plugins/output/output.plugin.js';
+import { CommandPalettePlugin } from '../plugins/command_palette/command_palette.plugin.js';
 import { AppRenderer } from './rendering.js';
 import { EventManager } from './event.manager.js';
 import { InputDispatcher } from './input-dispatch.js';
@@ -138,7 +139,7 @@ export class VimaiApp {
     }
 
     static builtinPluginIds(): string[] {
-        return ['explorer', 'file_search', 'search', 'git', 'history_memory', 'aicoder', 'output'];
+        return ['explorer', 'file_search', 'search', 'git', 'history_memory', 'aicoder', 'output', 'command_palette'];
     }
 
     static resolveStartupCommands(
@@ -251,6 +252,7 @@ export class VimaiApp {
 
     static buildShortcutHelpLines(config: Config): string[] {
         return [
+            `${config.shortcuts.command_palette.join(' | ')} : open command palette`,
             `${config.shortcuts.file_search_popup.join(' | ')} : open file search`,
             `${config.shortcuts.split_vertical.join(' | ')} : split vertically`,
             `${config.shortcuts.split_horizontal.join(' | ')} : split horizontally`,
@@ -263,6 +265,7 @@ export class VimaiApp {
             `${config.shortcuts.resize_width_decrease.join(' | ')} : decrease pane width`,
             `${config.shortcuts.resize_height_increase.join(' | ')} : increase pane height`,
             `${config.shortcuts.resize_height_decrease.join(' | ')} : decrease pane height`,
+            `${config.shortcuts.save_workspace.join(' | ')} : save workspace`,
             `${config.shortcuts.help.join(' | ')} : toggle shortcuts help`,
             `${config.shortcuts.quit.join(' | ')} : quit app`,
             HELP_FOOTER,
@@ -281,6 +284,7 @@ export class VimaiApp {
         ]);
         const focus = formatBindings([...config.shortcuts.focus_next, ...config.shortcuts.focus_previous]);
         const fileSearch = formatBindings(config.shortcuts.file_search_popup);
+        const palette = formatBindings(config.shortcuts.command_palette);
         const help = formatBindings(config.shortcuts.help);
         const quit = formatBindings(config.shortcuts.quit);
         const reset = formatBindings(config.shortcuts.reset_layout);
@@ -289,6 +293,7 @@ export class VimaiApp {
         return [
             `${STATUS_BAR_BASE_LABEL} ${baseShortcut}`,
             `Search ${fileSearch}`,
+            `Palette ${palette}`,
             `Split ${split}`,
             `Resize ${resize}`,
             `Focus ${focus}`,
@@ -337,6 +342,7 @@ export class VimaiApp {
             new HistoryMemoryPlugin(),
             new AICoderPlugin(() => this.refreshSidebar(), config),
             this.outputPlugin,
+            new CommandPalettePlugin(workspaceRoot),
         ];
     }
 
@@ -553,6 +559,30 @@ export class VimaiApp {
                     ) {
                         this.focusTarget(command.payload as FocusTarget);
                     }
+                    break;
+                case SidebarCommandType.SaveWorkspace:
+                    await this.saveWorkspace();
+                    break;
+                case SidebarCommandType.ResetLayout:
+                    this.resetPaneRuntime();
+                    break;
+                case SidebarCommandType.SplitVertical:
+                    this.splitFocusedPane(SplitDirection.Vertical);
+                    break;
+                case SidebarCommandType.SplitHorizontal:
+                    this.splitFocusedPane(SplitDirection.Horizontal);
+                    break;
+                case SidebarCommandType.FocusNext:
+                    this.focusNextPane();
+                    break;
+                case SidebarCommandType.FocusPrevious:
+                    this.focusPreviousPane();
+                    break;
+                case SidebarCommandType.ClosePane:
+                    this.closeFocusedPane();
+                    break;
+                case SidebarCommandType.NewTab:
+                    this.addTabToFocusedPane();
                     break;
                 case SidebarCommandType.ClearStatus:
                 case SidebarCommandType.ClearError:

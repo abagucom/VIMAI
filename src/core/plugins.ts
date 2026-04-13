@@ -137,6 +137,14 @@ export enum SidebarCommandType {
     ClearError = 'ClearError',
     FocusTarget = 'FocusTarget',
     SetWorkspacePath = 'SetWorkspacePath',
+    SaveWorkspace = 'SaveWorkspace',
+    ResetLayout = 'ResetLayout',
+    SplitVertical = 'SplitVertical',
+    SplitHorizontal = 'SplitHorizontal',
+    FocusNext = 'FocusNext',
+    FocusPrevious = 'FocusPrevious',
+    ClosePane = 'ClosePane',
+    NewTab = 'NewTab',
 }
 
 export interface SidebarCommand {
