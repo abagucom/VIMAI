@@ -62,6 +62,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     private workspaceMode: WorkspaceMode | null = null;
     private workspaceSnapshot: ExplorerWorkspaceSnapshot | null = null;
     private workspaceSaveName: string = '';
+    private suppressNextSelectEvent: boolean = false;
 
     constructor(cwd: string) {
         this.service = new ExplorerService();
@@ -322,7 +323,8 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         }
 
         const targetPath = path.join(this.currentWorkspaceRoot(), this.workspaceFileName(currentName));
-        await this.exitWorkspaceMode(true);
+        this.suppressNextSelectEvent = true;
+        await this.exitWorkspaceMode(false);
         this.log(`saving ${WORKSPACE_FILE_LABEL} ${this.describePath(targetPath)}`);
         return [{ type: SidebarCommandType.SaveWorkspaceFile, payload: { path: targetPath } }];
     }
@@ -448,6 +450,11 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     async handleSelect(index: number): Promise<SidebarCommand[]> {
+        if (this.suppressNextSelectEvent) {
+            this.suppressNextSelectEvent = false;
+            return [];
+        }
+
         const itemIndex = index - this.nonItemPrefixLineCount();
 
         if (itemIndex < 0 || itemIndex >= this.items.length) {

@@ -427,6 +427,50 @@ describe('VimaiApp NAV selection', () => {
         await fs.remove(workspaceParent);
     });
 
+    it('shows the saved workspace path in the status bar notice', async () => {
+        const app = new VimaiApp('/workspace');
+        const targetDir = path.join(process.cwd(), 'temp', 'workspace-save-notice');
+        const targetPath = path.join(targetDir, 'demo.workspace');
+
+        await fs.ensureDir(targetDir);
+
+        (app as any).config = {
+            shortcuts: {
+                base_shortcut: 'alt+shift',
+                split_vertical: ['alt+shift+v'],
+                split_horizontal: ['alt+shift+s'],
+                focus_next: ['alt+shift+n'],
+                focus_previous: ['alt+shift+p'],
+                resize_width_increase: ['alt+shift+l'],
+                resize_width_decrease: ['alt+shift+h'],
+                resize_height_increase: ['alt+shift+k'],
+                resize_height_decrease: ['alt+shift+j'],
+                file_search_popup: ['alt+shift+e'],
+                search: ['alt+shift+f'],
+                command_palette: ['alt+shift+c'],
+                reset_layout: ['alt+shift+r'],
+                save_workspace: ['alt+shift+w'],
+                help: ['alt+shift+m'],
+                quit: ['alt+shift+q'],
+            },
+        };
+        (app as any).launchCwd = '/workspace';
+        (app as any).pendingWorkspaceShortcutState = StateManager.defaultState();
+        (app as any).paneManager = {
+            getActivePane: vi.fn().mockReturnValue(undefined),
+            getPane: vi.fn().mockReturnValue(undefined),
+            getAllPanes: vi.fn().mockReturnValue([]),
+        };
+
+        statusBar.setContent.mockClear();
+
+        await (app as any).saveWorkspaceFile(targetPath);
+
+        expect(statusBar.setContent).toHaveBeenLastCalledWith(expect.stringContaining(`Workspace saved to ${targetPath}.`));
+
+        await fs.remove(targetDir);
+    });
+
     it('restarts the editor pane on a file when the neovim session has already exited', () => {
         const app = new VimaiApp('/workspace');
         const pane = {

@@ -425,4 +425,14 @@ describe('ExplorerPlugin', () => {
             },
         ]);
     });
+
+    it('ignores the first list selection event immediately after saving a workspace', async () => {
+        await plugin.beginWorkspaceShortcutSave('/picker', 'demo');
+
+        await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
+        const commands = await plugin.handleSelect(2);
+
+        expect(commands).toEqual([]);
+        expect(plugin.selectedIndex()).toBeNull();
+    });
 });

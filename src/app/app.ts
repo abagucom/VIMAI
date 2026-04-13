@@ -115,6 +115,7 @@ export class VimaiApp {
     private shellFallbackPaneIds: Set<PaneId> = new Set();
     private pendingWorkspaceShortcutState: PersistedState | null = null;
     private workspaceShortcutPath: string | null = null;
+    private statusBarNotice: string = '';
 
     constructor(cwd: string) {
         this.cwd = cwd;
@@ -1293,11 +1294,15 @@ export class VimaiApp {
     }
 
     private appendSystemMessage(message: string, isError: boolean = false): void {
+        this.statusBarNotice = isError ? `Error: ${message}` : message;
+        this.refreshStatusBar();
+
         const activePane = this.paneManager.getActivePane();
         const pane = activePane && !this.isManagedPane(activePane.id)
             ? activePane
             : this.paneManager.getPane(PRIMARY_PANE_ID) ?? this.paneManager.getAllPanes().find(candidate => !this.isManagedPane(candidate.id));
         if (!pane) {
+            this.screen.render();
             return;
         }
 
@@ -1483,7 +1488,12 @@ export class VimaiApp {
             return;
         }
 
-        this.statusBar.setContent(VimaiApp.buildStatusBarContent(this.config));
+        const baseContent = VimaiApp.buildStatusBarContent(this.config);
+        this.statusBar.setContent(
+            this.statusBarNotice
+                ? `${baseContent}${STATUS_BAR_SEGMENT_SEPARATOR}${this.statusBarNotice}`
+                : baseContent,
+        );
     }
 
     private shouldRestartNeovimPane(paneId: PaneId, buffer: string[]): boolean {
