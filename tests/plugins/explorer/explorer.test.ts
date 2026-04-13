@@ -426,6 +426,31 @@ describe('ExplorerPlugin', () => {
         ]);
     });
 
+    it('restores the live explorer root and shows a saved notice after workspace save completes', async () => {
+        await plugin.beginWorkspaceShortcutSave('/picker', 'demo');
+
+        await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
+        await plugin.completeWorkspaceShortcutSave('/picker/demo.workspace');
+
+        expect(plugin.persistState().roots).toEqual(['/workspace']);
+
+        const lines = plugin.renderLines(18);
+
+        expect(lines[0]).toBe('saved> Workspace saved to /picker/demo.workspace.');
+        expect(lines[1]).toBe('/workspace');
+    });
+
+    it('shows workspace save failures inline without leaving save mode', async () => {
+        await plugin.beginWorkspaceShortcutSave('/picker', 'demo');
+        await plugin.failWorkspaceShortcutSave('Workspace save failed: disk full');
+
+        const lines = plugin.renderLines(12);
+
+        expect(lines[0]).toBe('error> Workspace save failed: disk full');
+        expect(lines[1]).toBe('save workspace> demo_');
+        expect(lines[2]).toBe('location> /picker');
+    });
+
     it('ignores the first list selection event immediately after saving a workspace', async () => {
         await plugin.beginWorkspaceShortcutSave('/picker', 'demo');
 
@@ -434,5 +459,17 @@ describe('ExplorerPlugin', () => {
 
         expect(commands).toEqual([]);
         expect(plugin.selectedIndex()).toBeNull();
+    });
+
+    it('ignores the first list selection event after restoring explorer state on save success', async () => {
+        await plugin.beginWorkspaceShortcutSave('/picker', 'demo');
+
+        await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
+        await plugin.completeWorkspaceShortcutSave('/picker/demo.workspace');
+        const commands = await plugin.handleSelect(3);
+
+        expect(commands).toEqual([]);
+        expect(plugin.persistState().roots).toEqual(['/workspace']);
+        expect(plugin.selectedIndex()).toBe(3);
     });
 });

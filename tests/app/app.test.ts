@@ -471,6 +471,38 @@ describe('VimaiApp NAV selection', () => {
         await fs.remove(targetDir);
     });
 
+    it('notifies explorer to show the saved workspace path inline after saving', async () => {
+        const app = new VimaiApp('/workspace');
+        const targetDir = path.join(process.cwd(), 'temp', 'workspace-inline-save-notice');
+        const targetPath = path.join(targetDir, 'demo.workspace');
+        const picker = {
+            beginWorkspaceShortcutSave: vi.fn().mockResolvedValue(undefined),
+            beginWorkspaceShortcutOpen: vi.fn().mockResolvedValue(undefined),
+            completeWorkspaceShortcutSave: vi.fn().mockResolvedValue(undefined),
+            failWorkspaceShortcutSave: vi.fn().mockResolvedValue(undefined),
+        };
+
+        await fs.ensureDir(targetDir);
+
+        (app as any).sidebarHost = {
+            getPlugin: vi.fn().mockReturnValue(picker),
+        };
+        (app as any).launchCwd = '/workspace';
+        (app as any).pendingWorkspaceShortcutState = StateManager.defaultState();
+        (app as any).paneManager = {
+            getActivePane: vi.fn().mockReturnValue(undefined),
+            getPane: vi.fn().mockReturnValue(undefined),
+            getAllPanes: vi.fn().mockReturnValue([]),
+        };
+
+        await (app as any).saveWorkspaceFile(targetPath);
+
+        expect(picker.completeWorkspaceShortcutSave).toHaveBeenCalledWith(targetPath);
+        expect(picker.failWorkspaceShortcutSave).not.toHaveBeenCalled();
+
+        await fs.remove(targetDir);
+    });
+
     it('restarts the editor pane on a file when the neovim session has already exited', () => {
         const app = new VimaiApp('/workspace');
         const pane = {

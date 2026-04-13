@@ -31,6 +31,8 @@ const WORKSPACE_EMPTY_NAME_ERROR = 'Workspace file name cannot be empty';
 const WORKSPACE_SLASH_ERROR = 'Workspace file name cannot contain slashes';
 const WORKSPACE_SELECTION_ERROR = `Select a ${WORKSPACE_SHORTCUT_EXTENSION} file.`;
 const EXPLORER_HEADER_DIVIDER_CHARACTER = '─';
+const WORKSPACE_SAVED_NOTICE_PREFIX = 'saved>';
+const WORKSPACE_ERROR_NOTICE_PREFIX = 'error>';
 
 type WorkspaceMode = 'open' | 'save';
 
@@ -62,6 +64,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     private workspaceMode: WorkspaceMode | null = null;
     private workspaceSnapshot: ExplorerWorkspaceSnapshot | null = null;
     private workspaceSaveName: string = '';
+    private workspaceNotice: string = '';
     private suppressNextSelectEvent: boolean = false;
 
     constructor(cwd: string) {
@@ -108,6 +111,11 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
             lines.unshift(this.buildExplorerHeaderDivider(innerWidth));
             lines.unshift(this.currentWorkspaceRoot());
         }
+
+        if (this.workspaceNotice) {
+            lines.unshift(this.workspaceNotice);
+        }
+
         return lines;
     }
 
@@ -123,6 +131,24 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 
     async beginWorkspaceShortcutOpen(browserRoot: string): Promise<void> {
         await this.enterWorkspaceMode('open', browserRoot, '');
+    }
+
+    async completeWorkspaceShortcutSave(savedPath: string): Promise<void> {
+        this.workspaceNotice = `${WORKSPACE_SAVED_NOTICE_PREFIX} Workspace saved to ${savedPath}.`;
+        this.suppressNextSelectEvent = true;
+
+        if (this.workspaceMode === 'save') {
+            await this.exitWorkspaceMode(true);
+            return;
+        }
+
+        await this.scheduleRefresh();
+    }
+
+    async failWorkspaceShortcutSave(message: string): Promise<void> {
+        this.workspaceNotice = `${WORKSPACE_ERROR_NOTICE_PREFIX} ${message}`;
+        this.suppressNextSelectEvent = true;
+        await this.scheduleRefresh();
     }
 
     async handleKey(ch: string, key: any, config: Config): Promise<SidebarCommand[]> {
@@ -324,7 +350,6 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 
         const targetPath = path.join(this.currentWorkspaceRoot(), this.workspaceFileName(currentName));
         this.suppressNextSelectEvent = true;
-        await this.exitWorkspaceMode(false);
         this.log(`saving ${WORKSPACE_FILE_LABEL} ${this.describePath(targetPath)}`);
         return [{ type: SidebarCommandType.SaveWorkspaceFile, payload: { path: targetPath } }];
     }
@@ -503,9 +528,11 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         this.workspaceMode = null;
         this.workspaceSnapshot = null;
         this.workspaceSaveName = '';
+        this.workspaceNotice = '';
         this.createMode = null;
         this.createName = '';
         this.prefixPending = false;
+        this.suppressNextSelectEvent = false;
         if (state) {
             this.expanded = new Set(state.expanded || []);
             this.roots = state.roots || [cwd];
@@ -521,6 +548,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
             return;
         }
 
+        this.workspaceNotice = '';
         this.roots = [...roots];
         this.expanded.clear();
         this.selected = 0;
@@ -568,15 +596,17 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     private nonItemPrefixLineCount(): number {
+        const workspaceNoticeLineCount = this.workspaceNotice ? 1 : 0;
+
         if (this.workspaceMode === 'save') {
-            return 3;
+            return workspaceNoticeLineCount + 3;
         }
 
         if (this.workspaceMode === 'open' || this.createMode || this.prefixPending) {
-            return 1;
+            return workspaceNoticeLineCount + 1;
         }
 
-        return 2;
+        return workspaceNoticeLineCount + 2;
     }
 
     private moveSelectionWithoutPreview(delta: number): void {
@@ -602,6 +632,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 
         this.workspaceMode = mode;
         this.workspaceSaveName = defaultFileName;
+        this.workspaceNotice = '';
         this.createMode = null;
         this.createName = '';
         this.prefixPending = false;

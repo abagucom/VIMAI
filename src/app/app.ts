@@ -734,9 +734,14 @@ export class VimaiApp {
         this.refreshSidebar();
     }
 
-    private async activateWorkspacePicker(): Promise<WorkspaceShortcutPickerPlugin | null> {
+    private getWorkspaceShortcutPicker(): WorkspaceShortcutPickerPlugin | null {
         const picker = this.sidebarHost.getPlugin(EXPLORER_PLUGIN_ID);
-        if (!isWorkspaceShortcutPickerPlugin(picker)) {
+        return isWorkspaceShortcutPickerPlugin(picker) ? picker : null;
+    }
+
+    private async activateWorkspacePicker(): Promise<WorkspaceShortcutPickerPlugin | null> {
+        const picker = this.getWorkspaceShortcutPicker();
+        if (!picker) {
             return null;
         }
 
@@ -769,15 +774,18 @@ export class VimaiApp {
 
     private async saveWorkspaceFile(filePath: string): Promise<void> {
         const state = this.pendingWorkspaceShortcutState ?? this.buildPersistedState();
+        const picker = this.getWorkspaceShortcutPicker();
 
         try {
             const savedPath = await WorkspaceShortcutManager.save(filePath, this.launchCwd || this.cwd, state);
             this.workspaceShortcutPath = savedPath;
+            this.pendingWorkspaceShortcutState = null;
+            await picker?.completeWorkspaceShortcutSave?.(savedPath);
             this.appendSystemMessage(`${WORKSPACE_SAVED_PREFIX} ${savedPath}.`);
         } catch (error) {
-            this.appendSystemMessage(this.formatWorkspaceCommandError(WORKSPACE_SAVE_FAILED_PREFIX, error), true);
-        } finally {
-            this.pendingWorkspaceShortcutState = null;
+            const errorMessage = this.formatWorkspaceCommandError(WORKSPACE_SAVE_FAILED_PREFIX, error);
+            await picker?.failWorkspaceShortcutSave?.(errorMessage);
+            this.appendSystemMessage(errorMessage, true);
         }
     }
 

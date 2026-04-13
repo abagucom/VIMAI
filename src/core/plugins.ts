@@ -236,6 +236,8 @@ export interface PaletteExecutionPlugin extends SidebarPlugin {
 export interface WorkspaceShortcutPickerPlugin extends SidebarPlugin {
     beginWorkspaceShortcutSave(browserRoot: string, defaultFileName: string): Promise<void> | void;
     beginWorkspaceShortcutOpen(browserRoot: string): Promise<void> | void;
+    completeWorkspaceShortcutSave?(savedPath: string): Promise<void> | void;
+    failWorkspaceShortcutSave?(message: string): Promise<void> | void;
 }
 
 export function isOutputPanePlugin(plugin: SidebarPlugin | null): plugin is OutputPanePlugin {
