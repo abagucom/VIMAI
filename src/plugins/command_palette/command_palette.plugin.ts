@@ -99,13 +99,13 @@ export class CommandPalettePlugin implements SidebarPlugin {
             const isSelected = i === this.selected;
             const marker = isSelected ? '▶ ' : '  ';
             const globalKey = `${base}+${i + 1}`;
-            // Show the command-specific shortcut if it differs from the palette item
-            const specificShortcut = cmd.shortcutKeys.length > 0
-                ? cmd.shortcutKeys.join(' | ')
-                : '';
-            const shortcutStr = specificShortcut
-                ? `  [${globalKey} | ${specificShortcut}]`
-                : `  [${globalKey}]`;
+            const specificKeys = cmd.shortcutKeys.filter(k => k !== globalKey);
+            let shortcutStr: string;
+            if (specificKeys.length > 0) {
+                shortcutStr = `  [${globalKey} | ${specificKeys.join(' | ')}]`;
+            } else {
+                shortcutStr = `  [${globalKey}]`;
+            }
             lines.push(`${marker}${i + 1}. ${cmd.description}${shortcutStr}`);
         });
 
