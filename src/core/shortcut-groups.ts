@@ -1,0 +1,17 @@
+export const STATUS_BAR_SHORTCUT_IDS = new Set<string>([
+    'file_search_popup',
+    'search',
+    'command_palette',
+    'split_vertical',
+    'split_horizontal',
+    'resize_width_decrease',
+    'resize_height_decrease',
+    'resize_height_increase',
+    'resize_width_increase',
+    'focus_next',
+    'focus_previous',
+    'reset_layout',
+    'save_workspace',
+    'help',
+    'quit',
+]);

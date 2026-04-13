@@ -12,12 +12,14 @@ import {
     formatLogPath,
     isOutputPanePlugin,
     isPaletteExecutionPlugin,
+    isWorkspaceShortcutPickerPlugin,
     pluginLog,
     OutputPanePlugin,
     SidebarCommand,
     SidebarCommandType,
     SidebarHost,
     SidebarPlugin,
+    WorkspaceShortcutPickerPlugin,
 } from '../core/plugins.js';
 import {
     BUFFER_LOG_PANE_ID,
@@ -36,6 +38,7 @@ import { EventManager } from './event.manager.js';
 import { InputDispatcher } from './input-dispatch.js';
 import { NeovimService } from '../core/neovim.service.js';
 import { theme } from '../ui/theme.js';
+import { WorkspaceShortcutManager } from '../core/workspace-shortcut.js';
 
 const HELP_FOOTER = 'Press Enter or Esc to close. Reference: docs/neovim-shortcuts-reference.md';
 const MAX_PANE_LABEL_COMMAND_LENGTH = 28;
@@ -59,6 +62,14 @@ const LEGACY_SECONDARY_PANE_ID = 3;
 const SIDEBAR_NAV_FOCUS_TARGET = 'sidebarNav';
 const SIDEBAR_FOCUS_TARGET = 'sidebar';
 const DEFAULT_BUILTIN_PLUGIN_IDS = ['explorer', 'file_search', 'search', 'git', 'history_memory', 'aicoder', 'output', 'command_palette'];
+const COMMAND_PALETTE_PLUGIN_ID = 'command_palette';
+const EXPLORER_PLUGIN_ID = 'explorer';
+const DEFAULT_WORKSPACE_BROWSER_ROOT = '/';
+const WORKSPACE_PICKER_UNAVAILABLE_MESSAGE = 'Explorer workspace picker is unavailable.';
+const WORKSPACE_OPEN_FAILED_PREFIX = 'Failed to open workspace';
+const WORKSPACE_OPENED_PREFIX = 'Workspace opened from';
+const WORKSPACE_SAVE_FAILED_PREFIX = 'Failed to save workspace';
+const WORKSPACE_SAVED_PREFIX = 'Workspace saved to';
 
 type PtySession = ReturnType<PtyManager['spawn']>;
 type FocusTarget = PaneId | typeof SIDEBAR_NAV_FOCUS_TARGET | typeof SIDEBAR_FOCUS_TARGET;
@@ -101,6 +112,8 @@ export class VimaiApp {
     private builtinPluginLoadErrors: string[] = [];
     private syncingSidebarNav: boolean = false;
     private shellFallbackPaneIds: Set<PaneId> = new Set();
+    private pendingWorkspaceShortcutState: PersistedState | null = null;
+    private workspaceShortcutPath: string | null = null;
 
     constructor(cwd: string) {
         this.cwd = cwd;
@@ -547,6 +560,14 @@ export class VimaiApp {
                         );
                     }
                     break;
+                case SidebarCommandType.OpenWorkspacePicker:
+                    await this.openWorkspacePicker();
+                    break;
+                case SidebarCommandType.OpenWorkspaceFile:
+                    if (command.payload?.path) {
+                        await this.openWorkspaceFile(String(command.payload.path));
+                    }
+                    break;
                 case SidebarCommandType.RunCommand:
                     if (typeof command.payload === 'string') {
                         const pty = this.getFocusedPty();
@@ -585,6 +606,11 @@ export class VimaiApp {
                 case SidebarCommandType.SaveWorkspace:
                     await this.saveWorkspace();
                     break;
+                case SidebarCommandType.SaveWorkspaceFile:
+                    if (command.payload?.path) {
+                        await this.saveWorkspaceFile(String(command.payload.path));
+                    }
+                    break;
                 case SidebarCommandType.ResetLayout:
                     this.resetPaneRuntime();
                     break;
@@ -608,7 +634,7 @@ export class VimaiApp {
                     break;
                 case SidebarCommandType.ExecutePaletteItem:
                     if (typeof command.payload === 'number' && this.config) {
-                        const palettePlugin = this.sidebarHost.getPlugin('command_palette');
+                        const palettePlugin = this.sidebarHost.getPlugin(COMMAND_PALETTE_PLUGIN_ID);
                         if (isPaletteExecutionPlugin(palettePlugin)) {
                             const paletteCommands = palettePlugin.executeByIndex(command.payload, this.config);
                             await this.applySidebarCommands(paletteCommands);
@@ -651,6 +677,16 @@ export class VimaiApp {
                     pluginLog(sourceViewId, `Error: ${String(command.payload)}`);
                 }
                 break;
+            case SidebarCommandType.OpenWorkspaceFile:
+                if (command.payload?.path) {
+                    pluginLog(sourceViewId, `opened workspace ${this.formatLogFilePath(command.payload.path)}`);
+                }
+                break;
+            case SidebarCommandType.SaveWorkspaceFile:
+                if (command.payload?.path) {
+                    pluginLog(sourceViewId, `saved workspace ${this.formatLogFilePath(command.payload.path)}`);
+                }
+                break;
             default:
                 break;
         }
@@ -661,8 +697,141 @@ export class VimaiApp {
     }
 
     private async saveWorkspace(): Promise<void> {
-        await StateManager.save(this.cwd, this.buildPersistedState());
-        this.appendSystemMessage('Workspace saved successfully.');
+        if (!this.config) {
+            return;
+        }
+
+        this.pendingWorkspaceShortcutState = this.buildPersistedState();
+        const picker = await this.activateWorkspacePicker();
+        if (!picker) {
+            this.pendingWorkspaceShortcutState = null;
+            this.appendSystemMessage(WORKSPACE_PICKER_UNAVAILABLE_MESSAGE, true);
+            return;
+        }
+
+        await picker.beginWorkspaceShortcutSave(
+            await this.resolveWorkspaceBrowserRoot(),
+            WorkspaceShortcutManager.defaultFileName(this.launchCwd || this.cwd, this.workspaceShortcutPath),
+        );
+
+        this.sidebar.focus();
+        this.refreshSidebar();
+    }
+
+    private async openWorkspacePicker(): Promise<void> {
+        const picker = await this.activateWorkspacePicker();
+        if (!picker) {
+            this.appendSystemMessage(WORKSPACE_PICKER_UNAVAILABLE_MESSAGE, true);
+            return;
+        }
+
+        await picker.beginWorkspaceShortcutOpen(await this.resolveWorkspaceBrowserRoot());
+        this.sidebar.focus();
+        this.refreshSidebar();
+    }
+
+    private async activateWorkspacePicker(): Promise<WorkspaceShortcutPickerPlugin | null> {
+        const picker = this.sidebarHost.getPlugin(EXPLORER_PLUGIN_ID);
+        if (!isWorkspaceShortcutPickerPlugin(picker)) {
+            return null;
+        }
+
+        const activationCommands = this.sidebarHost.activateView(EXPLORER_PLUGIN_ID);
+        await this.sidebarHost.waitForView(EXPLORER_PLUGIN_ID);
+        await this.applySidebarCommands(activationCommands);
+        return picker;
+    }
+
+    private async resolveWorkspaceBrowserRoot(): Promise<string> {
+        const configuredBasePath = this.config?.workspace.base_path?.trim() || DEFAULT_WORKSPACE_BROWSER_ROOT;
+        if (configuredBasePath && await fs.pathExists(configuredBasePath)) {
+            return configuredBasePath;
+        }
+
+        if (this.launchCwd && await fs.pathExists(this.launchCwd)) {
+            return this.launchCwd;
+        }
+
+        return this.cwd;
+    }
+
+    private async saveWorkspaceFile(filePath: string): Promise<void> {
+        const state = this.pendingWorkspaceShortcutState ?? this.buildPersistedState();
+
+        try {
+            const savedPath = await WorkspaceShortcutManager.save(filePath, this.launchCwd || this.cwd, state);
+            this.workspaceShortcutPath = savedPath;
+            this.appendSystemMessage(`${WORKSPACE_SAVED_PREFIX} ${savedPath}.`);
+        } catch (error) {
+            this.appendSystemMessage(this.formatWorkspaceCommandError(WORKSPACE_SAVE_FAILED_PREFIX, error), true);
+        } finally {
+            this.pendingWorkspaceShortcutState = null;
+        }
+    }
+
+    private async openWorkspaceFile(filePath: string): Promise<void> {
+        try {
+            const workspaceShortcut = await WorkspaceShortcutManager.load(filePath);
+            await this.restoreWorkspace(workspaceShortcut.workspaceRoot, workspaceShortcut.state);
+            this.workspaceShortcutPath = workspaceShortcut.filePath;
+            this.pendingWorkspaceShortcutState = null;
+            this.appendSystemMessage(`${WORKSPACE_OPENED_PREFIX} ${workspaceShortcut.filePath}.`);
+        } catch (error) {
+            this.appendSystemMessage(this.formatWorkspaceCommandError(WORKSPACE_OPEN_FAILED_PREFIX, error), true);
+        }
+    }
+
+    private async restoreWorkspace(workspaceRoot: string, state: PersistedState): Promise<void> {
+        if (!this.config) {
+            return;
+        }
+
+        this.disposeAllPaneSessions();
+        this.sidebarHost.clearOpenFiles();
+        this.initialState = state;
+        this.cwd = workspaceRoot;
+        this.launchCwd = workspaceRoot;
+        this.sidebarHost.setWorkspaceRoots([workspaceRoot], false);
+
+        for (const pluginId of this.sidebarHost.getAllPluginIds()) {
+            const plugin = this.sidebarHost.getPlugin(pluginId);
+            plugin?.restoreState(workspaceRoot, state.sidebar_plugin_state[pluginId]);
+        }
+
+        const viewId = this.resolveRestoredSidebarViewId(state.sidebar_active_view || '');
+        const activationCommands = viewId ? this.sidebarHost.activateView(viewId) : [];
+        if (viewId) {
+            await this.sidebarHost.waitForView(viewId);
+        }
+
+        this.initializePaneRuntime(state);
+        await this.applySidebarCommands(activationCommands);
+        this.refreshSidebar();
+    }
+
+    private resolveRestoredSidebarViewId(persistedView: string): string {
+        if (!this.config) {
+            return this.sidebarHost.getAllPluginIds()[0] || '';
+        }
+
+        const preferredViewId = VimaiApp.resolveInitialSidebarView(this.config.commands, persistedView);
+        if (this.sidebarHost.getPlugin(preferredViewId)) {
+            return preferredViewId;
+        }
+
+        if (this.sidebarHost.getPlugin(this.config.commands.pane1_left)) {
+            return this.config.commands.pane1_left;
+        }
+
+        if (this.sidebarHost.getPlugin(this.config.commands.sidebar_default)) {
+            return this.config.commands.sidebar_default;
+        }
+
+        return this.sidebarHost.getAllPluginIds()[0] || '';
+    }
+
+    private formatWorkspaceCommandError(prefix: string, error: unknown): string {
+        return `${prefix}: ${error instanceof Error ? error.message : String(error)}`;
     }
 
     private async shutdown(): Promise<void> {

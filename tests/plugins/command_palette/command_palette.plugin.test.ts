@@ -4,19 +4,23 @@ import { CommandPalettePlugin } from '../../../plugins/command_palette/command_p
 
 const WORKSPACE_ROOT = '/workspace';
 const EMPTY_COMMANDS_LINE = '  No commands available.';
+const OPEN_WORKSPACE_LABEL = 'Open Workspace';
+const OPEN_WORKSPACE_SHORTCUT = '[alt+shift+1]';
+const NEW_TAB_LABEL = 'New Tab';
 const SPLIT_VERTICAL_LABEL = 'Split Vertical';
-const SPLIT_VERTICAL_SHORTCUT = '[alt+shift+1 | alt+shift+v]';
 const config = ConfigManager.defaults();
 
 describe('CommandPalettePlugin', () => {
-    it('renders commands on the first draw when config is available at startup', () => {
+    it('renders non-status commands plus open workspace on the first draw when config is available at startup', () => {
         const plugin = new CommandPalettePlugin(WORKSPACE_ROOT, config);
 
         const lines = plugin.renderLines(80);
 
         expect(lines).not.toContain(EMPTY_COMMANDS_LINE);
-        expect(lines.some(line => line.includes(SPLIT_VERTICAL_LABEL))).toBe(true);
-        expect(lines.some(line => line.includes(SPLIT_VERTICAL_SHORTCUT))).toBe(true);
+        expect(lines.some(line => line.includes(OPEN_WORKSPACE_LABEL))).toBe(true);
+        expect(lines.some(line => line.includes(OPEN_WORKSPACE_SHORTCUT))).toBe(true);
+        expect(lines.some(line => line.includes(NEW_TAB_LABEL))).toBe(true);
+        expect(lines.some(line => line.includes(SPLIT_VERTICAL_LABEL))).toBe(false);
     });
 
     it('returns to any available non-palette view instead of hardcoding explorer', () => {
@@ -26,6 +30,16 @@ describe('CommandPalettePlugin', () => {
 
         expect(plugin.handleKey('', { name: 'escape' }, config)).toEqual([
             { type: 'ActivateView', payload: 'git' },
+        ]);
+    });
+
+    it('opens the workspace picker without returning to the previous view', () => {
+        const plugin = new CommandPalettePlugin(WORKSPACE_ROOT, config);
+
+        plugin.onViewOrderChanged?.(['command_palette', 'git']);
+
+        expect(plugin.executeByIndex(0, config)).toEqual([
+            { type: 'OpenWorkspacePicker' },
         ]);
     });
 });

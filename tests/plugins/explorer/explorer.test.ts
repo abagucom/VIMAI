@@ -29,6 +29,20 @@ vi.mock('../../../plugins/explorer/explorer.service', () => {
                 ]);
             }
 
+            if (roots[0] === '/picker') {
+                return Promise.resolve([
+                    { path: '/picker/projects', isDir: true, depth: 0, rootIndex: 0 },
+                    { path: '/picker/example.workspace', isDir: false, depth: 0, rootIndex: 0 },
+                    { path: '/picker/readme.md', isDir: false, depth: 0, rootIndex: 0 },
+                ]);
+            }
+
+            if (roots[0] === '/picker/projects') {
+                return Promise.resolve([
+                    { path: '/picker/projects/demo.workspace', isDir: false, depth: 0, rootIndex: 0 },
+                ]);
+            }
+
             if (roots[0] === '/workspace/subdir') {
                 return Promise.resolve([
                     { path: '/workspace/subdir/nested.ts', isDir: false, depth: 0, rootIndex: 0 },
@@ -316,5 +330,45 @@ describe('ExplorerPlugin', () => {
         await plugin.refresh();
 
         expect(mockService.scanRoots).toHaveBeenLastCalledWith(['/alternate'], expect.any(Set));
+    });
+
+    it('opens workspace files from the dedicated workspace picker mode', async () => {
+        await plugin.beginWorkspaceShortcutOpen('/picker');
+        (plugin as any).selected = 1;
+
+        const commands = await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
+
+        expect(commands).toEqual([
+            {
+                type: 'OpenWorkspaceFile',
+                payload: {
+                    path: '/picker/example.workspace',
+                },
+            },
+        ]);
+    });
+
+    it('rebases locally inside workspace picker mode without emitting a live workspace root change', async () => {
+        await plugin.beginWorkspaceShortcutOpen('/picker');
+
+        const commands = await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
+
+        expect(commands).toEqual([]);
+        expect(plugin.persistState().roots).toEqual(['/picker/projects']);
+    });
+
+    it('saves workspace files inside the selected directory in workspace save mode', async () => {
+        await plugin.beginWorkspaceShortcutSave('/picker', 'demo');
+
+        const commands = await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
+
+        expect(commands).toEqual([
+            {
+                type: 'SaveWorkspaceFile',
+                payload: {
+                    path: '/picker/projects/demo.workspace',
+                },
+            },
+        ]);
     });
 });

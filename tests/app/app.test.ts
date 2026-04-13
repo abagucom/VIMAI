@@ -106,6 +106,7 @@ vi.mock('../../src/core/pty.manager.js', () => ({
 
 import { VimaiApp } from '../../src/app/app.js';
 import { BUFFER_LOG_PANE_ID, OUTPUT_PANE_ID, PRIMARY_PANE_ID } from '../../src/core/pane.js';
+import { StateManager } from '../../src/core/state.js';
 
 async function flushAsyncWork(): Promise<void> {
     await new Promise(resolve => setImmediate(resolve));
@@ -324,6 +325,58 @@ describe('VimaiApp NAV selection', () => {
         expect(statusBar.setContent).toHaveBeenCalledWith(
             'Base alt+shift  |  File Search base+e  |  Search base+f  |  Palette base+c  |  Split base+v,s  |  Resize base+h,j,k,l  |  Focus base+n,p  |  Reset base+r  |  Save WS base+w  |  Help base+m  |  Quit base+q'
         );
+    });
+
+    it('prompts explorer to save workspace shortcuts through the workspace picker', async () => {
+        const app = new VimaiApp('/workspace');
+        const picker = {
+            beginWorkspaceShortcutSave: vi.fn().mockResolvedValue(undefined),
+            beginWorkspaceShortcutOpen: vi.fn().mockResolvedValue(undefined),
+        };
+        const snapshot = {
+            ...StateManager.defaultState(),
+            sidebar_active_view: 'git',
+        };
+
+        sidebar.focus.mockClear();
+
+        (app as any).config = { workspace: { base_path: '/picker-root' } };
+        (app as any).buildPersistedState = vi.fn().mockReturnValue(snapshot);
+        (app as any).resolveWorkspaceBrowserRoot = vi.fn().mockResolvedValue('/picker-root');
+        (app as any).applySidebarCommands = vi.fn().mockResolvedValue(undefined);
+        (app as any).refreshSidebar = vi.fn();
+        (app as any).sidebarHost = {
+            getPlugin: vi.fn().mockReturnValue(picker),
+            activateView: vi.fn().mockReturnValue([]),
+            waitForView: vi.fn().mockResolvedValue(undefined),
+        };
+
+        await (app as any).saveWorkspace();
+
+        expect((app as any).pendingWorkspaceShortcutState).toBe(snapshot);
+        expect(picker.beginWorkspaceShortcutSave).toHaveBeenCalledWith('/picker-root', 'workspace.workspace');
+        expect(sidebar.focus).toHaveBeenCalledTimes(1);
+    });
+
+    it('routes workspace picker commands through applySidebarCommands', async () => {
+        const app = new VimaiApp('/workspace');
+        const openWorkspacePicker = vi.fn().mockResolvedValue(undefined);
+        const openWorkspaceFile = vi.fn().mockResolvedValue(undefined);
+        const saveWorkspaceFile = vi.fn().mockResolvedValue(undefined);
+
+        (app as any).openWorkspacePicker = openWorkspacePicker;
+        (app as any).openWorkspaceFile = openWorkspaceFile;
+        (app as any).saveWorkspaceFile = saveWorkspaceFile;
+
+        await (app as any).applySidebarCommands([
+            { type: 'OpenWorkspacePicker' },
+            { type: 'OpenWorkspaceFile', payload: { path: '/picker/demo.workspace' } },
+            { type: 'SaveWorkspaceFile', payload: { path: '/picker/demo.workspace' } },
+        ]);
+
+        expect(openWorkspacePicker).toHaveBeenCalledTimes(1);
+        expect(openWorkspaceFile).toHaveBeenCalledWith('/picker/demo.workspace');
+        expect(saveWorkspaceFile).toHaveBeenCalledWith('/picker/demo.workspace');
     });
 
     it('restarts the editor pane on a file when the neovim session has already exited', () => {

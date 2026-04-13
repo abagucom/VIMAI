@@ -130,6 +130,8 @@ export function pluginLog(id: string, message: string): void {
 export enum SidebarCommandType {
     ActivateView = 'ActivateView',
     OpenFile = 'OpenFile',
+    OpenWorkspacePicker = 'OpenWorkspacePicker',
+    OpenWorkspaceFile = 'OpenWorkspaceFile',
     RunCommand = 'RunCommand',
     SetStatus = 'SetStatus',
     ClearStatus = 'ClearStatus',
@@ -138,6 +140,7 @@ export enum SidebarCommandType {
     FocusTarget = 'FocusTarget',
     SetWorkspacePath = 'SetWorkspacePath',
     SaveWorkspace = 'SaveWorkspace',
+    SaveWorkspaceFile = 'SaveWorkspaceFile',
     ResetLayout = 'ResetLayout',
     SplitVertical = 'SplitVertical',
     SplitHorizontal = 'SplitHorizontal',
@@ -230,6 +233,11 @@ export interface PaletteExecutionPlugin extends SidebarPlugin {
     executeByIndex(index: number, config: Config): SidebarCommand[];
 }
 
+export interface WorkspaceShortcutPickerPlugin extends SidebarPlugin {
+    beginWorkspaceShortcutSave(browserRoot: string, defaultFileName: string): Promise<void> | void;
+    beginWorkspaceShortcutOpen(browserRoot: string): Promise<void> | void;
+}
+
 export function isOutputPanePlugin(plugin: SidebarPlugin | null): plugin is OutputPanePlugin {
     return Boolean(
         plugin
@@ -243,6 +251,14 @@ export function isOutputPanePlugin(plugin: SidebarPlugin | null): plugin is Outp
 
 export function isPaletteExecutionPlugin(plugin: SidebarPlugin | null): plugin is PaletteExecutionPlugin {
     return Boolean(plugin && typeof plugin.executeByIndex === 'function');
+}
+
+export function isWorkspaceShortcutPickerPlugin(plugin: SidebarPlugin | null): plugin is WorkspaceShortcutPickerPlugin {
+    return Boolean(
+        plugin
+        && typeof (plugin as WorkspaceShortcutPickerPlugin).beginWorkspaceShortcutSave === 'function'
+        && typeof (plugin as WorkspaceShortcutPickerPlugin).beginWorkspaceShortcutOpen === 'function'
+    );
 }
 
 export class SidebarHost {
@@ -328,8 +344,20 @@ export class SidebarHost {
         return Array.from(this.openFiles);
     }
 
-    setWorkspaceRoots(roots: string[]): void {
+    clearOpenFiles(): void {
+        this.openFiles.clear();
+        const files = this.openFilePaths();
+        for (const plugin of this.views.values()) {
+            plugin.onOpenFilesChanged?.(files);
+        }
+    }
+
+    setWorkspaceRoots(roots: string[], notifyPlugins: boolean = true): void {
         this.workspaceRoots = [...roots];
+        if (!notifyPlugins) {
+            return;
+        }
+
         for (const plugin of this.views.values()) {
             plugin.onRootsChanged?.([...this.workspaceRoots]);
         }

@@ -7,6 +7,10 @@ import {
 } from '../../src/core/plugins.js';
 import { Config } from '../../src/core/config.js';
 import { Rect } from '../../src/core/layout.js';
+import { STATUS_BAR_SHORTCUT_IDS } from '../../src/core/shortcut-groups.js';
+
+const OPEN_WORKSPACE_COMMAND_ID = 'open_workspace';
+const OPEN_WORKSPACE_COMMAND_LABEL = 'Open Workspace';
 
 export const pluginId = 'command_palette';
 export const pluginOrder = 80;
@@ -15,6 +19,7 @@ export interface CommandPaletteCommand {
     id: string;
     label: string;
     shortcutKeys: string[];
+    returnToPreviousView: boolean;
     action: () => SidebarCommand[];
 }
 
@@ -51,16 +56,40 @@ export class CommandPalettePlugin implements PaletteExecutionPlugin {
         this.lastConfig = config ?? null;
     }
 
-    private getCommands(): CommandPaletteCommand[] {
-        if (!this.lastConfig) {
+    private static openWorkspaceCommand(): CommandPaletteCommand {
+        return {
+            id: OPEN_WORKSPACE_COMMAND_ID,
+            label: OPEN_WORKSPACE_COMMAND_LABEL,
+            shortcutKeys: [],
+            returnToPreviousView: false,
+            action: () => [{ type: SidebarCommandType.OpenWorkspacePicker }],
+        };
+    }
+
+    private executeCommand(command: CommandPaletteCommand | undefined): SidebarCommand[] {
+        if (!command) {
             return [];
         }
 
+        return command.returnToPreviousView
+            ? [...command.action(), ...this.buildReturnViewCommands()]
+            : command.action();
+    }
+
+    private getCommands(): CommandPaletteCommand[] {
+        const commands: CommandPaletteCommand[] = [CommandPalettePlugin.openWorkspaceCommand()];
+        if (!this.lastConfig) {
+            return commands;
+        }
+
         const raw = this.lastConfig.shortcuts as unknown as Record<string, unknown>;
-        const commands: CommandPaletteCommand[] = [];
 
         for (const [id, value] of Object.entries(raw)) {
             if (!Array.isArray(value)) {
+                continue;
+            }
+
+            if (STATUS_BAR_SHORTCUT_IDS.has(id)) {
                 continue;
             }
 
@@ -73,6 +102,7 @@ export class CommandPalettePlugin implements PaletteExecutionPlugin {
                 id,
                 label: keyToTitle(id),
                 shortcutKeys: value as string[],
+                returnToPreviousView: true,
                 action: () => [{ type: commandType }],
             });
         }
@@ -122,7 +152,7 @@ export class CommandPalettePlugin implements PaletteExecutionPlugin {
         const commands = this.getCommands();
         if (index >= 0 && index < commands.length) {
             this.selected = index;
-            return commands[index].action();
+            return this.executeCommand(commands[index]);
         }
         return [];
     }
@@ -147,7 +177,7 @@ export class CommandPalettePlugin implements PaletteExecutionPlugin {
         } else if (key.name === 'enter') {
             const command = commands[this.selected];
             if (command) {
-                return [...command.action(), ...this.buildReturnViewCommands()];
+                return this.executeCommand(command);
             }
         } else if (ch && /^[1-9]$/.test(ch)) {
             const index = parseInt(ch, 10) - 1;
@@ -155,7 +185,7 @@ export class CommandPalettePlugin implements PaletteExecutionPlugin {
                 this.selected = index;
                 const command = commands[this.selected];
                 if (command) {
-                    return [...command.action(), ...this.buildReturnViewCommands()];
+                    return this.executeCommand(command);
                 }
             }
         } else if (key.name === 'escape') {

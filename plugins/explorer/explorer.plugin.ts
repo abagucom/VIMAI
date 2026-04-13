@@ -1,4 +1,12 @@
-import { BuiltinPluginContext, formatLogPath, pluginLog, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../src/core/plugins.js';
+import {
+    BuiltinPluginContext,
+    formatLogPath,
+    pluginLog,
+    SidebarPlugin,
+    SidebarCommand,
+    SidebarCommandType,
+    WorkspaceShortcutPickerPlugin,
+} from '../../src/core/plugins.js';
 import { Config } from '../../src/core/config.js';
 import { Rect } from '../../src/core/layout.js';
 import { ExplorerService } from './explorer.service.js';
@@ -7,6 +15,7 @@ import { ExplorerEntry } from './explorer.types.js';
 import * as constants from './explorer.constants.js';
 import * as path from 'path';
 import { InputDispatcher } from '../../src/app/input-dispatch.js';
+import { WORKSPACE_SHORTCUT_EXTENSION } from '../../src/core/workspace-shortcut.js';
 
 const OPEN_FILE_FOCUS = true;
 const OPEN_FILE_ADD_TO_OPEN_EDITORS = true;
@@ -14,6 +23,21 @@ const PREVIEW_FILE_FOCUS = false;
 const PREVIEW_FILE_ADD_TO_OPEN_EDITORS = false;
 const EXPLORER_DIRECTORY_LABEL = 'directory';
 const EXPLORER_FILE_LABEL = 'file';
+const WORKSPACE_FILE_LABEL = 'workspace file';
+const WORKSPACE_OPEN_PROMPT = `open workspace> select a ${WORKSPACE_SHORTCUT_EXTENSION} file and press Enter`;
+const WORKSPACE_SAVE_PROMPT = 'save workspace>';
+const WORKSPACE_SAVE_LOCATION_PREFIX = 'location>';
+const WORKSPACE_EMPTY_NAME_ERROR = 'Workspace file name cannot be empty';
+const WORKSPACE_SLASH_ERROR = 'Workspace file name cannot contain slashes';
+const WORKSPACE_SELECTION_ERROR = `Select a ${WORKSPACE_SHORTCUT_EXTENSION} file.`;
+
+type WorkspaceMode = 'open' | 'save';
+
+interface ExplorerWorkspaceSnapshot {
+    roots: string[];
+    expanded: string[];
+    selected: number;
+}
 
 export const pluginId = constants.EXPLORER_SIDEBAR_PLUGIN_ID;
 export const pluginOrder = 10;
@@ -22,7 +46,7 @@ export function createBuiltinPlugin(context: BuiltinPluginContext): ExplorerPlug
     return new ExplorerPlugin(context.workspaceRoot);
 }
 
-export class ExplorerPlugin implements SidebarPlugin {
+export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlugin {
     id = pluginId;
     label = 'explorer';
     private service: ExplorerService;
@@ -34,6 +58,9 @@ export class ExplorerPlugin implements SidebarPlugin {
     private createName: string = '';
     private prefixPending: boolean = false;
     private refreshPromise: Promise<void> = Promise.resolve();
+    private workspaceMode: WorkspaceMode | null = null;
+    private workspaceSnapshot: ExplorerWorkspaceSnapshot | null = null;
+    private workspaceSaveName: string = '';
 
     constructor(cwd: string) {
         this.service = new ExplorerService();
@@ -56,7 +83,8 @@ export class ExplorerPlugin implements SidebarPlugin {
     }
 
     async refresh() {
-        this.items = await this.service.scanRoots(this.roots, this.expanded);
+        const scannedItems = await this.service.scanRoots(this.roots, this.expanded);
+        this.items = this.filterItemsForMode(scannedItems);
         if (this.selected >= this.items.length) {
             this.selected = Math.max(0, this.items.length - 1);
         }
@@ -64,7 +92,12 @@ export class ExplorerPlugin implements SidebarPlugin {
 
     renderLines(innerWidth: number): string[] {
         let lines = ExplorerViewBuilder.renderLines(this.items, this.selected, this.expanded);
-        if (this.createMode) {
+        if (this.workspaceMode === 'save') {
+            lines.unshift(`${WORKSPACE_SAVE_LOCATION_PREFIX} ${this.workspaceDirectory()}`);
+            lines.unshift(`${WORKSPACE_SAVE_PROMPT} ${this.workspaceSaveName}_`);
+        } else if (this.workspaceMode === 'open') {
+            lines.unshift(WORKSPACE_OPEN_PROMPT);
+        } else if (this.createMode) {
             lines.unshift(`new ${this.createMode}> ${this.createName}_`);
         } else if (this.prefixPending) {
             lines.unshift("new> d:directory | f:file | Esc:cancel");
@@ -76,8 +109,24 @@ export class ExplorerPlugin implements SidebarPlugin {
         return this.selected;
     }
 
+    async beginWorkspaceShortcutSave(browserRoot: string, defaultFileName: string): Promise<void> {
+        await this.enterWorkspaceMode('save', browserRoot, defaultFileName);
+    }
+
+    async beginWorkspaceShortcutOpen(browserRoot: string): Promise<void> {
+        await this.enterWorkspaceMode('open', browserRoot, '');
+    }
+
     async handleKey(ch: string, key: any, config: Config): Promise<SidebarCommand[]> {
         const shortcuts = config.explorer.shortcuts;
+
+        if (this.workspaceMode === 'save') {
+            return this.handleWorkspaceSaveKey(ch, key, shortcuts);
+        }
+
+        if (this.workspaceMode === 'open') {
+            return this.handleWorkspaceOpenKey(key, shortcuts);
+        }
 
         if (this.createMode) {
             if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_cancel)) {
@@ -138,6 +187,102 @@ export class ExplorerPlugin implements SidebarPlugin {
         return [];
     }
 
+    private async handleWorkspaceSaveKey(
+        ch: string,
+        key: any,
+        shortcuts: Config['explorer']['shortcuts'],
+    ): Promise<SidebarCommand[]> {
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_cancel)) {
+            await this.exitWorkspaceMode(true);
+            return [];
+        }
+
+        if (key.name === 'enter') {
+            return this.commitWorkspaceSave();
+        }
+
+        if (key.name === 'backspace') {
+            this.workspaceSaveName = this.workspaceSaveName.slice(0, -1);
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_up)) {
+            this.moveSelectionWithoutPreview(-1);
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_down)) {
+            this.moveSelectionWithoutPreview(1);
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_parent)) {
+            await this.navigateLeftLocally();
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_toggle)) {
+            await this.toggleSelectedDirectoryLocally();
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_open)) {
+            await this.expandSelectedDirectoryLocally();
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_select) && key.name !== 'enter') {
+            await this.rebaseIntoSelectedDirectoryLocally();
+            return [];
+        }
+
+        if (ch && ch.length === 1) {
+            this.workspaceSaveName += ch;
+        }
+
+        return [];
+    }
+
+    private async handleWorkspaceOpenKey(
+        key: any,
+        shortcuts: Config['explorer']['shortcuts'],
+    ): Promise<SidebarCommand[]> {
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_cancel)) {
+            await this.exitWorkspaceMode(true);
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_up)) {
+            this.moveSelectionWithoutPreview(-1);
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_down)) {
+            this.moveSelectionWithoutPreview(1);
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_parent)) {
+            await this.navigateLeftLocally();
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_toggle)) {
+            await this.toggleSelectedDirectoryLocally();
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_open)) {
+            return this.handleWorkspaceOpenSecondaryAction();
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_select)) {
+            return this.handleWorkspaceOpenPrimaryAction();
+        }
+
+        return [];
+    }
+
     private async commitCreate(): Promise<SidebarCommand[]> {
         const currentName = this.createName;
         if (!currentName || currentName.includes('/')) {
@@ -157,6 +302,64 @@ export class ExplorerPlugin implements SidebarPlugin {
         await this.scheduleRefresh();
         this.log(`created ${createMode === 'dir' ? EXPLORER_DIRECTORY_LABEL : EXPLORER_FILE_LABEL} ${this.describePath(createdPath)}`);
         return [];
+    }
+
+    private async commitWorkspaceSave(): Promise<SidebarCommand[]> {
+        const currentName = this.workspaceSaveName.trim();
+        if (!currentName) {
+            return [{ type: SidebarCommandType.SetError, payload: WORKSPACE_EMPTY_NAME_ERROR }];
+        }
+
+        if (currentName.includes('/') || currentName.includes('\\')) {
+            return [{ type: SidebarCommandType.SetError, payload: WORKSPACE_SLASH_ERROR }];
+        }
+
+        const targetPath = path.join(this.workspaceDirectory(), this.workspaceFileName(currentName));
+        await this.exitWorkspaceMode(true);
+        this.log(`saving ${WORKSPACE_FILE_LABEL} ${this.describePath(targetPath)}`);
+        return [{ type: SidebarCommandType.SaveWorkspaceFile, payload: { path: targetPath } }];
+    }
+
+    private async handleWorkspaceOpenPrimaryAction(): Promise<SidebarCommand[]> {
+        const item = this.items[this.selected];
+        if (!item) {
+            return [];
+        }
+
+        if (item.isDir) {
+            await this.rebaseIntoSelectedDirectoryLocally();
+            return [];
+        }
+
+        return this.openSelectedWorkspaceFile();
+    }
+
+    private async handleWorkspaceOpenSecondaryAction(): Promise<SidebarCommand[]> {
+        const item = this.items[this.selected];
+        if (!item) {
+            return [];
+        }
+
+        if (item.isDir) {
+            await this.expandSelectedDirectoryLocally();
+            return [];
+        }
+
+        return this.openSelectedWorkspaceFile();
+    }
+
+    private openSelectedWorkspaceFile(): SidebarCommand[] {
+        const item = this.items[this.selected];
+        if (!item || item.isDir) {
+            return [];
+        }
+
+        if (!this.isWorkspaceFile(item.path)) {
+            return [{ type: SidebarCommandType.SetError, payload: WORKSPACE_SELECTION_ERROR }];
+        }
+
+        this.log(`opening ${WORKSPACE_FILE_LABEL} ${this.describePath(item.path)}`);
+        return [{ type: SidebarCommandType.OpenWorkspaceFile, payload: { path: item.path } }];
     }
 
     private async showParentFolder(): Promise<SidebarCommand[]> {
@@ -239,6 +442,11 @@ export class ExplorerPlugin implements SidebarPlugin {
 
     async handleSelect(index: number): Promise<SidebarCommand[]> {
         this.selected = index;
+
+        if (this.workspaceMode) {
+            return [];
+        }
+
         return this.previewSelectedItem();
     }
 
@@ -272,6 +480,12 @@ export class ExplorerPlugin implements SidebarPlugin {
     }
 
     restoreState(cwd: string, state: any): void {
+        this.workspaceMode = null;
+        this.workspaceSnapshot = null;
+        this.workspaceSaveName = '';
+        this.createMode = null;
+        this.createName = '';
+        this.prefixPending = false;
         if (state) {
             this.expanded = new Set(state.expanded || []);
             this.roots = state.roots || [cwd];
@@ -301,6 +515,145 @@ export class ExplorerPlugin implements SidebarPlugin {
             roots: this.roots,
             selected: this.selected
         };
+    }
+
+    private filterItemsForMode(items: ExplorerEntry[]): ExplorerEntry[] {
+        if (this.workspaceMode === 'save') {
+            return items.filter(item => item.isDir);
+        }
+
+        if (this.workspaceMode === 'open') {
+            return items.filter(item => item.isDir || this.isWorkspaceFile(item.path));
+        }
+
+        return items;
+    }
+
+    private isWorkspaceFile(filePath: string): boolean {
+        return filePath.endsWith(WORKSPACE_SHORTCUT_EXTENSION);
+    }
+
+    private workspaceFileName(fileName: string): string {
+        return fileName.endsWith(WORKSPACE_SHORTCUT_EXTENSION)
+            ? fileName
+            : `${fileName}${WORKSPACE_SHORTCUT_EXTENSION}`;
+    }
+
+    private workspaceDirectory(): string {
+        const item = this.items[this.selected];
+        if (item?.isDir) {
+            return item.path;
+        }
+
+        return this.roots[0] || process.cwd();
+    }
+
+    private moveSelectionWithoutPreview(delta: number): void {
+        if (this.items.length === 0) {
+            return;
+        }
+
+        this.selected = (this.selected + delta + this.items.length) % this.items.length;
+    }
+
+    private async enterWorkspaceMode(mode: WorkspaceMode, browserRoot: string, defaultFileName: string): Promise<void> {
+        if (!this.workspaceSnapshot) {
+            this.workspaceSnapshot = {
+                roots: [...this.roots],
+                expanded: Array.from(this.expanded),
+                selected: this.selected,
+            };
+        }
+
+        this.workspaceMode = mode;
+        this.workspaceSaveName = defaultFileName;
+        this.createMode = null;
+        this.createName = '';
+        this.prefixPending = false;
+        this.roots = [browserRoot];
+        this.expanded.clear();
+        this.selected = 0;
+        await this.scheduleRefresh();
+    }
+
+    private async exitWorkspaceMode(restoreSnapshot: boolean): Promise<void> {
+        const snapshot = this.workspaceSnapshot;
+        this.workspaceMode = null;
+        this.workspaceSaveName = '';
+        this.workspaceSnapshot = null;
+
+        if (restoreSnapshot && snapshot) {
+            this.roots = [...snapshot.roots];
+            this.expanded = new Set(snapshot.expanded);
+            this.selected = snapshot.selected;
+        }
+
+        await this.scheduleRefresh();
+    }
+
+    private async navigateLeftLocally(): Promise<void> {
+        const item = this.items[this.selected];
+        if (item?.isDir && this.expanded.has(item.path)) {
+            this.expanded.delete(item.path);
+            await this.scheduleRefresh();
+            return;
+        }
+
+        await this.showParentFolderLocally();
+    }
+
+    private async expandSelectedDirectoryLocally(): Promise<void> {
+        const item = this.items[this.selected];
+        if (!item?.isDir || this.expanded.has(item.path)) {
+            return;
+        }
+
+        this.expanded.add(item.path);
+        await this.scheduleRefresh();
+    }
+
+    private async toggleSelectedDirectoryLocally(): Promise<void> {
+        const item = this.items[this.selected];
+        if (!item?.isDir) {
+            return;
+        }
+
+        if (this.expanded.has(item.path)) {
+            this.expanded.delete(item.path);
+        } else {
+            this.expanded.add(item.path);
+        }
+
+        await this.scheduleRefresh();
+    }
+
+    private async rebaseIntoSelectedDirectoryLocally(): Promise<void> {
+        const item = this.items[this.selected];
+        if (!item?.isDir) {
+            return;
+        }
+
+        this.roots = [item.path];
+        this.expanded.clear();
+        this.selected = 0;
+        await this.scheduleRefresh();
+    }
+
+    private async showParentFolderLocally(): Promise<void> {
+        const currentRoot = this.roots[0];
+        if (!currentRoot) {
+            return;
+        }
+
+        const parentPath = path.dirname(currentRoot);
+        if (parentPath === currentRoot) {
+            return;
+        }
+
+        this.roots = [parentPath];
+        this.expanded.clear();
+        this.selected = 0;
+        await this.scheduleRefresh();
     }
 
     private scheduleRefresh(): Promise<void> {
