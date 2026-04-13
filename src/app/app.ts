@@ -254,6 +254,7 @@ export class VimaiApp {
         return [
             `${config.shortcuts.command_palette.join(' | ')} : open command palette`,
             `${config.shortcuts.file_search_popup.join(' | ')} : open file search`,
+            `${config.shortcuts.search.join(' | ')} : open search`,
             `${config.shortcuts.split_vertical.join(' | ')} : split vertically`,
             `${config.shortcuts.split_horizontal.join(' | ')} : split horizontally`,
             `${config.shortcuts.new_tab.join(' | ')} : open new tab in focused pane`,
@@ -284,6 +285,7 @@ export class VimaiApp {
         ]);
         const focus = formatBindings([...config.shortcuts.focus_next, ...config.shortcuts.focus_previous]);
         const fileSearch = formatBindings(config.shortcuts.file_search_popup);
+        const search = formatBindings(config.shortcuts.search);
         const palette = formatBindings(config.shortcuts.command_palette);
         const help = formatBindings(config.shortcuts.help);
         const quit = formatBindings(config.shortcuts.quit);
@@ -292,7 +294,8 @@ export class VimaiApp {
 
         return [
             `${STATUS_BAR_BASE_LABEL} ${baseShortcut}`,
-            `Search ${fileSearch}`,
+            `File Search ${fileSearch}`,
+            `Search ${search}`,
             `Palette ${palette}`,
             `Split ${split}`,
             `Resize ${resize}`,

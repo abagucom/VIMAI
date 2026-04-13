@@ -85,6 +85,7 @@ function createTargets() {
 function createConfig() {
     const config = ConfigManager.expandPlaceholders(ConfigSchema.parse({}));
     config.shortcuts.file_search_popup = ['ctrl+e'];
+    config.shortcuts.search = ['ctrl+f'];
     config.shortcuts.help = ['ctrl+m'];
     config.shortcuts.quit = ['ctrl+q'];
     return config;
@@ -140,6 +141,38 @@ describe('EventManager', () => {
 
         expect(executeCommands).toHaveBeenCalledWith([
             { type: SidebarCommandType.ActivateView, payload: 'file_search' },
+        ]);
+        expect(sidebar.focus).toHaveBeenCalled();
+        expect(refreshSidebar).toHaveBeenCalled();
+    });
+
+    it('activates search and focuses the sidebar for the configured shortcut', async () => {
+        const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
+        const executeCommands = vi.fn().mockResolvedValue(undefined);
+        const refreshSidebar = vi.fn();
+        const sidebarHost = {
+            getActiveView: vi.fn().mockReturnValue({ id: 'file_search' }),
+            handleActiveKey: vi.fn(),
+        } as any;
+
+        EventManager.setup(
+            screen,
+            sidebarNav,
+            sidebar,
+            sidebarHost,
+            createConfig(),
+            () => null,
+            () => true,
+            executeCommands,
+            refreshSidebar,
+            createActions(),
+        );
+
+        emitScreen('keypress', '', { sequence: 'f', ctrl: true, name: 'f' });
+        await flushAsyncWork();
+
+        expect(executeCommands).toHaveBeenCalledWith([
+            { type: SidebarCommandType.ActivateView, payload: 'search' },
         ]);
         expect(sidebar.focus).toHaveBeenCalled();
         expect(refreshSidebar).toHaveBeenCalled();

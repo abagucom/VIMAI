@@ -53,6 +53,7 @@ export class EventManager {
 
         const shortcutTracker = new ShortcutSequenceTracker({
             fileSearchPopup: config.shortcuts.file_search_popup,
+            search: config.shortcuts.search,
             commandPalette: config.shortcuts.command_palette,
             help: config.shortcuts.help,
             splitVertical: config.shortcuts.split_vertical,
@@ -205,6 +206,11 @@ export class EventManager {
             switch (result.matchedAction) {
                 case 'fileSearchPopup':
                     await executeCommands([{ type: SidebarCommandType.ActivateView, payload: 'file_search' }]);
+                    sidebar.focus();
+                    refreshSidebar();
+                    return true;
+                case 'search':
+                    await executeCommands([{ type: SidebarCommandType.ActivateView, payload: 'search' }]);
                     sidebar.focus();
                     refreshSidebar();
                     return true;

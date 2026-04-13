@@ -106,6 +106,8 @@ describe('Application Logic', () => {
         const config = ConfigManager.expandPlaceholders(ConfigSchema.parse({}));
         const lines = VimaiApp.buildShortcutHelpLines(config);
 
+        expect(lines.some(line => line.includes('open file search'))).toBe(true);
+        expect(lines.some(line => line.includes('open search'))).toBe(true);
         expect(lines.some(line => line.includes('split vertically'))).toBe(true);
         expect(lines.some(line => line.includes('focus next panel'))).toBe(true);
         expect(lines.some(line => line.includes('toggle shortcuts help'))).toBe(true);
@@ -120,7 +122,8 @@ describe('Application Logic', () => {
         const toBaseSeries = (...bindings: string[]) => `base+${bindings.map(binding => binding.replace(`${baseShortcut}+`, '')).join(',')}`;
 
         expect(line).toContain(`Base ${baseShortcut}`);
-        expect(line).toContain(`Search ${toBaseBinding(config.shortcuts.file_search_popup[0])}`);
+        expect(line).toContain(`File Search ${toBaseBinding(config.shortcuts.file_search_popup[0])}`);
+        expect(line).toContain(`Search ${toBaseBinding(config.shortcuts.search[0])}`);
         expect(line).toContain(`Split ${toBaseSeries(config.shortcuts.split_vertical[0], config.shortcuts.split_horizontal[0])}`);
         expect(line).toContain(`Resize ${toBaseSeries(config.shortcuts.resize_width_decrease[0], config.shortcuts.resize_height_decrease[0], config.shortcuts.resize_height_increase[0], config.shortcuts.resize_width_increase[0])}`);
         expect(line).toContain(`Focus ${toBaseSeries(config.shortcuts.focus_next[0], config.shortcuts.focus_previous[0])}`);
