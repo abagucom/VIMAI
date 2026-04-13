@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigManager, ConfigSchema } from '../../../src/core/config.js';
+import { ConfigManager } from '../../../src/core/config.js';
 import { CommandPalettePlugin } from '../../../src/plugins/command_palette/command_palette.plugin.js';
 
 const WORKSPACE_ROOT = '/workspace';
 const EMPTY_COMMANDS_LINE = '  No commands available.';
 const SPLIT_VERTICAL_LABEL = 'Split Vertical';
 const SPLIT_VERTICAL_SHORTCUT = '[alt+shift+1 | alt+shift+v]';
-const config = ConfigManager.expandPlaceholders(ConfigSchema.parse({}));
+const config = ConfigManager.defaults();
 
 describe('CommandPalettePlugin', () => {
     it('renders commands on the first draw when config is available at startup', () => {

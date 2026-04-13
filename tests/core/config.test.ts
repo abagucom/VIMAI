@@ -67,6 +67,20 @@ tree_parent = ["\${base_shortcut}+h", "left"]
         expect(config.explorer.shortcuts.tree_parent).toEqual(['ctrl+h', 'left']);
     });
 
+    it('fills missing sections from the bundled vimai template', async () => {
+        const tomlContent = `
+[shortcuts]
+base_shortcut = "ctrl"
+`;
+        const configPath = path.join(testDir, 'vimai.toml');
+        await fs.writeFile(configPath, tomlContent);
+
+        const config = await ConfigManager.load(configPath);
+        expect(config.commands.pane1_left).toBe('aicoder');
+        expect(config.state.load_state_file).toBe(false);
+        expect(config.shortcuts.search).toEqual(['ctrl+f']);
+    });
+
     it('loads nested migration config sections', async () => {
         const tomlContent = `
 [search.flags]

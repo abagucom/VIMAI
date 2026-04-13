@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { EventManager } from '../../src/app/event.manager.js';
-import { ConfigManager, ConfigSchema } from '../../src/core/config.js';
+import { ConfigManager } from '../../src/core/config.js';
 import { SidebarCommandType } from '../../src/core/plugins.js';
 
 function createTargets() {
@@ -83,7 +83,7 @@ function createTargets() {
 }
 
 function createConfig() {
-    const config = ConfigManager.expandPlaceholders(ConfigSchema.parse({}));
+    const config = ConfigManager.defaults();
     config.shortcuts.file_search_popup = ['ctrl+e'];
     config.shortcuts.search = ['ctrl+f'];
     config.shortcuts.help = ['ctrl+m'];

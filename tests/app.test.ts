@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import path from 'path';
 import { describe, it, expect } from 'vitest';
 import { VimaiApp } from '../src/app/app.js';
-import { ConfigManager, ConfigSchema } from '../src/core/config.js';
+import { ConfigManager } from '../src/core/config.js';
 import { OUTPUT_PANE_ID, PRIMARY_PANE_ID, SECONDARY_PANE_ID } from '../src/core/pane.js';
 
 const TS_CONFIG_PATH = path.resolve(process.cwd(), 'tsconfig.json');
@@ -103,7 +103,7 @@ describe('Application Logic', () => {
     });
 
     it('lists shortcut help lines from expanded config bindings', () => {
-        const config = ConfigManager.expandPlaceholders(ConfigSchema.parse({}));
+        const config = ConfigManager.defaults();
         const lines = VimaiApp.buildShortcutHelpLines(config);
 
         expect(lines.some(line => line.includes('open file search'))).toBe(true);
@@ -115,7 +115,7 @@ describe('Application Logic', () => {
     });
 
     it('builds a status bar line from configured shortcuts including help', () => {
-        const config = ConfigManager.expandPlaceholders(ConfigSchema.parse({}));
+        const config = ConfigManager.defaults();
         const line = VimaiApp.buildStatusBarContent(config);
         const baseShortcut = config.shortcuts.base_shortcut;
         const toBaseBinding = (binding: string) => binding.replace(`${baseShortcut}+`, 'base+');

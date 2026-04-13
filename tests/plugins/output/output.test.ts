@@ -3,7 +3,7 @@ import fs from 'fs-extra';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { OutputPlugin } from '../../../src/plugins/output/output.plugin.js';
 import { SidebarHost, SidebarPlugin, clearSidebarWorkerStatsForTest, pluginLog } from '../../../src/core/plugins.js';
-import { ConfigManager, ConfigSchema } from '../../../src/core/config.js';
+import { ConfigManager } from '../../../src/core/config.js';
 
 class MockPlugin implements SidebarPlugin {
     constructor(public id: string, public label: string = id) { }
@@ -17,7 +17,7 @@ class MockPlugin implements SidebarPlugin {
 
 describe('OutputPlugin', () => {
     const gitLogPath = path.join(process.cwd(), 'temp', 'git.log');
-    const config = ConfigManager.expandPlaceholders(ConfigSchema.parse({}));
+    const config = ConfigManager.defaults();
 
     beforeEach(() => {
         clearSidebarWorkerStatsForTest();
