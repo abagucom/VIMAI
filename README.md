@@ -38,7 +38,7 @@ Install workspace dependencies:
 npm install
 ```
 
-Run the app from TypeScript sources with direct terminal input and automatic restart on watched source, runtime, and root config file changes:
+Run the app from TypeScript sources with direct terminal input and automatic restart on watched source, runtime, and root config file changes. Each cycle runs lint first, then tests, then launches the app, and the watcher exits as soon as that command chain ends:
 
 ```bash
 npm run dev
@@ -51,7 +51,7 @@ npm run dev:run
 ```
 
 The watcher forwards stdin directly to the app, so Vim-style navigation keys continue to work normally.
-Nodemon also needs an explicit extension list in this setup because it is executing `npm run dev:run`; without that, it falls back to `js,mjs,cjs,json` and misses `.ts` and `.lua` edits.
+Nodemon also needs an explicit extension list in this setup because it is executing `npm run dev:check`; without that, it falls back to `js,mjs,cjs,json` and misses `.ts` and `.lua` edits.
 
 Build the compiled output:
 
@@ -204,7 +204,7 @@ tree_create_file = ["f"]
 load_state_file = false
 
 [workspace]
-base_path = "/"
+base_path = ".."
 
 [neovim]
 enabled = true
