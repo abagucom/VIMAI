@@ -30,6 +30,7 @@ const WORKSPACE_SAVE_LOCATION_PREFIX = 'location>';
 const WORKSPACE_EMPTY_NAME_ERROR = 'Workspace file name cannot be empty';
 const WORKSPACE_SLASH_ERROR = 'Workspace file name cannot contain slashes';
 const WORKSPACE_SELECTION_ERROR = `Select a ${WORKSPACE_SHORTCUT_EXTENSION} file.`;
+const EXPLORER_HEADER_DIVIDER_CHARACTER = '─';
 
 type WorkspaceMode = 'open' | 'save';
 
@@ -101,12 +102,17 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
             lines.unshift(`new ${this.createMode}> ${this.createName}_`);
         } else if (this.prefixPending) {
             lines.unshift("new> d:directory | f:file | Esc:cancel");
+        } else {
+            lines.unshift(this.buildExplorerHeaderDivider(innerWidth));
+            lines.unshift(this.currentWorkspaceRoot());
         }
         return lines;
     }
 
     selectedIndex(): number | null {
-        return this.selected >= 0 ? this.selected : null;
+        return this.selected >= 0 && this.selected < this.items.length
+            ? this.selected + this.standardExplorerHeaderLineCount()
+            : null;
     }
 
     async beginWorkspaceShortcutSave(browserRoot: string, defaultFileName: string): Promise<void> {
@@ -441,7 +447,13 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     async handleSelect(index: number): Promise<SidebarCommand[]> {
-        this.selected = index;
+        const itemIndex = index - this.standardExplorerHeaderLineCount();
+
+        if (itemIndex < 0 || itemIndex >= this.items.length) {
+            return [];
+        }
+
+        this.selected = itemIndex;
 
         if (this.workspaceMode) {
             return [];
@@ -541,6 +553,14 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 
     private currentWorkspaceRoot(): string {
         return this.roots[0] || process.cwd();
+    }
+
+    private buildExplorerHeaderDivider(innerWidth: number): string {
+        return EXPLORER_HEADER_DIVIDER_CHARACTER.repeat(Math.max(1, innerWidth));
+    }
+
+    private standardExplorerHeaderLineCount(): number {
+        return !this.workspaceMode && !this.createMode && !this.prefixPending ? 2 : 0;
     }
 
     private moveSelectionWithoutPreview(delta: number): void {

@@ -130,7 +130,7 @@ export class CommandPalettePlugin implements PaletteExecutionPlugin {
 
         commands.forEach((cmd, index) => {
             const isSelected = index === this.selected;
-            const marker = isSelected ? '▶ ' : '  ';
+            const marker = isSelected ? '> ' : '  ';
             const globalKey = `${base}+${index + 1}`;
             const specificKeys = cmd.shortcutKeys.filter(binding => binding !== globalKey);
             const shortcutLabel = specificKeys.length > 0

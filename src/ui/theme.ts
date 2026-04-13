@@ -17,9 +17,22 @@ export const theme = {
     style: {
       fg: '#a9b1d6',
       bg: '#1a1b26',
+      item: {
+        fg: '#a9b1d6',
+        bg: '#1a1b26',
+      },
       selected: {
-        bg: '#33467c',
-        bold: true
+        fg: '#a9b1d6',
+        bg: '#1a1b26',
+        bold: false,
+      },
+      focus: {
+        fg: '#a9b1d6',
+        bg: '#1a1b26',
+      },
+      hover: {
+        fg: '#a9b1d6',
+        bg: '#1a1b26',
       },
       label: { fg: '#7aa2f7', bold: true }
     }

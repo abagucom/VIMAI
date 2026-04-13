@@ -81,6 +81,18 @@ describe('ExplorerPlugin', () => {
         expect((plugin as any).items[1].path).toContain('subdir');
     });
 
+    it('renders the absolute root path and divider above explorer items', () => {
+        const lines = plugin.renderLines(12);
+
+        expect(lines[0]).toBe('/workspace');
+        expect(lines[1]).toBe('────────────');
+        expect(lines[2]).toContain('file1.ts');
+    });
+
+    it('offsets the selected row index to account for explorer header lines', () => {
+        expect(plugin.selectedIndex()).toBe(2);
+    });
+
     it('handleKey j/k updates selection', () => {
         expect((plugin as any).selected).toBe(0);
         void plugin.handleKey('', { name: 'j', sequence: 'j' }, explorerConfig);
@@ -253,7 +265,7 @@ describe('ExplorerPlugin', () => {
     });
 
     it('previews file selection changes without rebasing or focusing the editor pane', async () => {
-        const commands = await plugin.handleSelect(0);
+        const commands = await plugin.handleSelect(2);
 
         expect(commands).toEqual([
             {
@@ -268,7 +280,7 @@ describe('ExplorerPlugin', () => {
     });
 
     it('does not open directories when selection changes', async () => {
-        const commands = await plugin.handleSelect(1);
+        const commands = await plugin.handleSelect(3);
 
         expect(commands).toEqual([]);
         expect(plugin.persistState().roots).toEqual(['/workspace']);
