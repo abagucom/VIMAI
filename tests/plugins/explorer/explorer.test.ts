@@ -372,10 +372,21 @@ describe('ExplorerPlugin', () => {
         ]);
     });
 
+    it('starts workspace save mode with no child entry selected so Enter saves in the current root', async () => {
+        await plugin.beginWorkspaceShortcutSave('/picker', 'demo');
+
+        expect(plugin.selectedIndex()).toBeNull();
+    });
+
     it('enters the selected directory before saving when navigating right in workspace save mode', async () => {
         await plugin.beginWorkspaceShortcutSave('/picker', 'demo');
 
-        let commands = await plugin.handleKey('', { name: 'right', sequence: '\u001b[C' }, explorerConfig);
+        let commands = await plugin.handleKey('', { name: 'down', sequence: '\u001b[B' }, explorerConfig);
+
+        expect(commands).toEqual([]);
+        expect(plugin.selectedIndex()).toBe(0);
+
+        commands = await plugin.handleKey('', { name: 'right', sequence: '\u001b[C' }, explorerConfig);
 
         expect(commands).toEqual([]);
         expect(plugin.persistState().roots).toEqual(['/picker/projects']);

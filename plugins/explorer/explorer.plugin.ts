@@ -105,8 +105,8 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         return lines;
     }
 
-    selectedIndex(): number {
-        return this.selected;
+    selectedIndex(): number | null {
+        return this.selected >= 0 ? this.selected : null;
     }
 
     async beginWorkspaceShortcutSave(browserRoot: string, defaultFileName: string): Promise<void> {
@@ -548,7 +548,11 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
             return;
         }
 
-        this.selected = (this.selected + delta + this.items.length) % this.items.length;
+        const initialIndex = this.selected < 0
+            ? (delta > 0 ? 0 : this.items.length - 1)
+            : (this.selected + delta + this.items.length) % this.items.length;
+
+        this.selected = initialIndex;
     }
 
     private async enterWorkspaceMode(mode: WorkspaceMode, browserRoot: string, defaultFileName: string): Promise<void> {
@@ -567,7 +571,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         this.prefixPending = false;
         this.roots = [browserRoot];
         this.expanded.clear();
-        this.selected = 0;
+        this.selected = mode === 'save' ? -1 : 0;
         await this.scheduleRefresh();
     }
 
