@@ -17,6 +17,7 @@ type SidebarElement = blessed.Widgets.ListElement & {
 interface EventManagerActions {
     onQuit: () => Promise<void>;
     onToggleHelp: () => void;
+    onSaveWorkspace: () => Promise<void>;
     onSplitVertical: () => void;
     onSplitHorizontal: () => void;
     onNewTab: () => void;
@@ -60,6 +61,7 @@ export class EventManager {
             resizeHeightIncrease: config.shortcuts.resize_height_increase,
             resizeHeightDecrease: config.shortcuts.resize_height_decrease,
             quit: config.shortcuts.quit,
+            saveWorkspace: config.shortcuts.save_workspace,
         });
         const sidebarNavTracker = new ShortcutSequenceTracker({
             navUp: config.shortcuts.nav_up,
@@ -234,6 +236,9 @@ export class EventManager {
                     return true;
                 case 'resizeHeightDecrease':
                     actions.onResizeHeightDecrease();
+                    return true;
+                case 'saveWorkspace':
+                    await actions.onSaveWorkspace();
                     return true;
                 case 'quit':
                     await actions.onQuit();

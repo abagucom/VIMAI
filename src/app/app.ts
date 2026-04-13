@@ -283,6 +283,8 @@ export class VimaiApp {
         const fileSearch = formatBindings(config.shortcuts.file_search_popup);
         const help = formatBindings(config.shortcuts.help);
         const quit = formatBindings(config.shortcuts.quit);
+        const reset = formatBindings(config.shortcuts.reset_layout);
+        const saveWS = formatBindings(config.shortcuts.save_workspace);
 
         return [
             `${STATUS_BAR_BASE_LABEL} ${baseShortcut}`,
@@ -290,6 +292,8 @@ export class VimaiApp {
             `Split ${split}`,
             `Resize ${resize}`,
             `Focus ${focus}`,
+            `Reset ${reset}`,
+            `Save WS ${saveWS}`,
             `Help ${help}`,
             `Quit ${quit}`,
         ].join(STATUS_BAR_SEGMENT_SEPARATOR);
@@ -470,6 +474,7 @@ export class VimaiApp {
             {
                 onQuit: async () => this.shutdown(),
                 onToggleHelp: () => this.toggleHelp(),
+                onSaveWorkspace: async () => this.saveWorkspace(),
                 onSplitVertical: () => this.splitFocusedPane(SplitDirection.Vertical),
                 onSplitHorizontal: () => this.splitFocusedPane(SplitDirection.Horizontal),
                 onNewTab: () => this.addTabToFocusedPane(),
@@ -592,6 +597,11 @@ export class VimaiApp {
 
     private formatLogFilePath(targetPath: string): string {
         return formatLogPath(this.cwd || this.launchCwd || process.cwd(), targetPath);
+    }
+
+    private async saveWorkspace(): Promise<void> {
+        await StateManager.save(this.cwd, this.buildPersistedState());
+        this.appendSystemMessage('Workspace saved successfully.');
     }
 
     private async shutdown(): Promise<void> {
