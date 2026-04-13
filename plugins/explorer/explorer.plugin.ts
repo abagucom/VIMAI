@@ -93,7 +93,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     renderLines(innerWidth: number): string[] {
         let lines = ExplorerViewBuilder.renderLines(this.items, this.selected, this.expanded);
         if (this.workspaceMode === 'save') {
-            lines.unshift(`${WORKSPACE_SAVE_LOCATION_PREFIX} ${this.workspaceDirectory()}`);
+            lines.unshift(`${WORKSPACE_SAVE_LOCATION_PREFIX} ${this.currentWorkspaceRoot()}`);
             lines.unshift(`${WORKSPACE_SAVE_PROMPT} ${this.workspaceSaveName}_`);
         } else if (this.workspaceMode === 'open') {
             lines.unshift(WORKSPACE_OPEN_PROMPT);
@@ -227,7 +227,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         }
 
         if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_open)) {
-            await this.expandSelectedDirectoryLocally();
+            await this.rebaseIntoSelectedDirectoryLocally();
             return [];
         }
 
@@ -314,7 +314,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
             return [{ type: SidebarCommandType.SetError, payload: WORKSPACE_SLASH_ERROR }];
         }
 
-        const targetPath = path.join(this.workspaceDirectory(), this.workspaceFileName(currentName));
+        const targetPath = path.join(this.currentWorkspaceRoot(), this.workspaceFileName(currentName));
         await this.exitWorkspaceMode(true);
         this.log(`saving ${WORKSPACE_FILE_LABEL} ${this.describePath(targetPath)}`);
         return [{ type: SidebarCommandType.SaveWorkspaceFile, payload: { path: targetPath } }];
@@ -539,12 +539,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
             : `${fileName}${WORKSPACE_SHORTCUT_EXTENSION}`;
     }
 
-    private workspaceDirectory(): string {
-        const item = this.items[this.selected];
-        if (item?.isDir) {
-            return item.path;
-        }
-
+    private currentWorkspaceRoot(): string {
         return this.roots[0] || process.cwd();
     }
 

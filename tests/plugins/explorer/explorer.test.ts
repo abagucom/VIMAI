@@ -357,10 +357,30 @@ describe('ExplorerPlugin', () => {
         expect(plugin.persistState().roots).toEqual(['/picker/projects']);
     });
 
-    it('saves workspace files inside the selected directory in workspace save mode', async () => {
+    it('saves workspace files inside the current workspace browser root in save mode', async () => {
         await plugin.beginWorkspaceShortcutSave('/picker', 'demo');
 
         const commands = await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
+
+        expect(commands).toEqual([
+            {
+                type: 'SaveWorkspaceFile',
+                payload: {
+                    path: '/picker/demo.workspace',
+                },
+            },
+        ]);
+    });
+
+    it('enters the selected directory before saving when navigating right in workspace save mode', async () => {
+        await plugin.beginWorkspaceShortcutSave('/picker', 'demo');
+
+        let commands = await plugin.handleKey('', { name: 'right', sequence: '\u001b[C' }, explorerConfig);
+
+        expect(commands).toEqual([]);
+        expect(plugin.persistState().roots).toEqual(['/picker/projects']);
+
+        commands = await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
 
         expect(commands).toEqual([
             {
