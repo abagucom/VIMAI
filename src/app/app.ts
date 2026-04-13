@@ -293,7 +293,7 @@ export class VimaiApp {
         return [
             `${STATUS_BAR_BASE_LABEL} ${baseShortcut}`,
             `Search ${fileSearch}`,
-            `Palette ${palette} | ${baseShortcut}+[1-8]`,
+            `Palette ${palette}`,
             `Split ${split}`,
             `Resize ${resize}`,
             `Focus ${focus}`,
