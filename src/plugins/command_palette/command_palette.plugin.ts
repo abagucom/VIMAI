@@ -88,16 +88,8 @@ export class CommandPalettePlugin implements SidebarPlugin {
     renderLines(innerWidth: number): string[] {
         const commands = this.getCommands();
         const base = this.lastConfig?.shortcuts.base_shortcut ?? 'base';
-        const rangeStr = commands.length > 1 ? `1-${commands.length}` : '1';
         const lines: string[] = [];
         const divider = '  ' + '─'.repeat(Math.max(10, innerWidth - 4));
-
-        lines.push('  COMMAND PALETTE');
-        lines.push(divider);
-        lines.push(`  ${base}+[${rangeStr}]  Run directly from anywhere`);
-        lines.push('  ↑/↓ navigate  Enter run  Esc close');
-        lines.push(divider);
-        lines.push('');
 
         if (commands.length === 0) {
             lines.push('  No commands available.');
@@ -118,10 +110,6 @@ export class CommandPalettePlugin implements SidebarPlugin {
 
             lines.push(`${marker}${i + 1}. ${cmd.label}${shortcutStr}`);
         });
-
-        lines.push('');
-        lines.push(divider);
-        lines.push(`  ${this.selected + 1}/${commands.length} selected`);
 
         return lines;
     }
