@@ -33,6 +33,7 @@ const WORKSPACE_SELECTION_ERROR = `Select a ${WORKSPACE_SHORTCUT_EXTENSION} file
 const EXPLORER_HEADER_DIVIDER_CHARACTER = '─';
 const WORKSPACE_SAVED_NOTICE_PREFIX = 'saved>';
 const WORKSPACE_ERROR_NOTICE_PREFIX = 'error>';
+const WRAP_BREAK_CHARACTERS = [' ', '/', '\\', '-', '_'];
 
 type WorkspaceMode = 'open' | 'save';
 
@@ -65,6 +66,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     private workspaceSnapshot: ExplorerWorkspaceSnapshot | null = null;
     private workspaceSaveName: string = '';
     private workspaceNotice: string = '';
+    private renderedPrefixLineCount: number = 0;
     private suppressNextSelectEvent: boolean = false;
 
     constructor(cwd: string) {
@@ -96,27 +98,13 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     renderLines(innerWidth: number): string[] {
-        let lines = ExplorerViewBuilder.renderLines(this.items, this.selected, this.expanded);
-        if (this.workspaceMode === 'save') {
-            lines.unshift(this.buildExplorerHeaderDivider(innerWidth));
-            lines.unshift(`${WORKSPACE_SAVE_LOCATION_PREFIX} ${this.currentWorkspaceRoot()}`);
-            lines.unshift(`${WORKSPACE_SAVE_PROMPT} ${this.workspaceSaveName}_`);
-        } else if (this.workspaceMode === 'open') {
-            lines.unshift(WORKSPACE_OPEN_PROMPT);
-        } else if (this.createMode) {
-            lines.unshift(`new ${this.createMode}> ${this.createName}_`);
-        } else if (this.prefixPending) {
-            lines.unshift("new> d:directory | f:file | Esc:cancel");
-        } else {
-            lines.unshift(this.buildExplorerHeaderDivider(innerWidth));
-            lines.unshift(this.currentWorkspaceRoot());
-        }
+        const prefixLines = this.buildPrefixLines(innerWidth);
+        this.renderedPrefixLineCount = prefixLines.length;
 
-        if (this.workspaceNotice) {
-            lines.unshift(this.workspaceNotice);
-        }
-
-        return lines;
+        return [
+            ...prefixLines,
+            ...ExplorerViewBuilder.renderLines(this.items, this.selected, this.expanded),
+        ];
     }
 
     selectedIndex(): number | null {
@@ -135,6 +123,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 
     async completeWorkspaceShortcutSave(savedPath: string): Promise<void> {
         this.workspaceNotice = `${WORKSPACE_SAVED_NOTICE_PREFIX} Workspace saved to ${savedPath}.`;
+        this.renderedPrefixLineCount = 0;
         this.suppressNextSelectEvent = true;
 
         if (this.workspaceMode === 'save') {
@@ -147,6 +136,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 
     async failWorkspaceShortcutSave(message: string): Promise<void> {
         this.workspaceNotice = `${WORKSPACE_ERROR_NOTICE_PREFIX} ${message}`;
+        this.renderedPrefixLineCount = 0;
         this.suppressNextSelectEvent = true;
         await this.scheduleRefresh();
     }
@@ -529,6 +519,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         this.workspaceSnapshot = null;
         this.workspaceSaveName = '';
         this.workspaceNotice = '';
+        this.renderedPrefixLineCount = 0;
         this.createMode = null;
         this.createName = '';
         this.prefixPending = false;
@@ -549,6 +540,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         }
 
         this.workspaceNotice = '';
+        this.renderedPrefixLineCount = 0;
         this.roots = [...roots];
         this.expanded.clear();
         this.selected = 0;
@@ -596,6 +588,10 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     private nonItemPrefixLineCount(): number {
+        if (this.renderedPrefixLineCount > 0) {
+            return this.renderedPrefixLineCount;
+        }
+
         const workspaceNoticeLineCount = this.workspaceNotice ? 1 : 0;
 
         if (this.workspaceMode === 'save') {
@@ -633,6 +629,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         this.workspaceMode = mode;
         this.workspaceSaveName = defaultFileName;
         this.workspaceNotice = '';
+        this.renderedPrefixLineCount = 0;
         this.createMode = null;
         this.createName = '';
         this.prefixPending = false;
@@ -647,6 +644,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         this.workspaceMode = null;
         this.workspaceSaveName = '';
         this.workspaceSnapshot = null;
+        this.renderedPrefixLineCount = 0;
 
         if (restoreSnapshot && snapshot) {
             this.roots = [...snapshot.roots];
@@ -725,5 +723,79 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     private scheduleRefresh(): Promise<void> {
         this.refreshPromise = this.refresh();
         return this.refreshPromise;
+    }
+
+    private buildPrefixLines(innerWidth: number): string[] {
+        const prefixLines: string[] = [];
+
+        if (this.workspaceNotice) {
+            prefixLines.push(...this.wrapPrefixLine(this.workspaceNotice, innerWidth));
+        }
+
+        if (this.workspaceMode === 'save') {
+            prefixLines.push(...this.wrapPrefixLine(`${WORKSPACE_SAVE_PROMPT} ${this.workspaceSaveName}_`, innerWidth));
+            prefixLines.push(...this.wrapPrefixLine(`${WORKSPACE_SAVE_LOCATION_PREFIX} ${this.currentWorkspaceRoot()}`, innerWidth));
+            prefixLines.push(this.buildExplorerHeaderDivider(innerWidth));
+            return prefixLines;
+        }
+
+        if (this.workspaceMode === 'open') {
+            prefixLines.push(...this.wrapPrefixLine(WORKSPACE_OPEN_PROMPT, innerWidth));
+            return prefixLines;
+        }
+
+        if (this.createMode) {
+            prefixLines.push(...this.wrapPrefixLine(`new ${this.createMode}> ${this.createName}_`, innerWidth));
+            return prefixLines;
+        }
+
+        if (this.prefixPending) {
+            prefixLines.push(...this.wrapPrefixLine('new> d:directory | f:file | Esc:cancel', innerWidth));
+            return prefixLines;
+        }
+
+        prefixLines.push(...this.wrapPrefixLine(this.currentWorkspaceRoot(), innerWidth));
+        prefixLines.push(this.buildExplorerHeaderDivider(innerWidth));
+        return prefixLines;
+    }
+
+    private wrapPrefixLine(line: string, innerWidth: number): string[] {
+        const width = Math.max(1, innerWidth);
+        if (line.length <= width || line === this.buildExplorerHeaderDivider(innerWidth)) {
+            return [line];
+        }
+
+        const wrappedLines: string[] = [];
+        let remaining = line;
+
+        while (remaining.length > width) {
+            const wrapIndex = this.findWrapIndex(remaining, width);
+            wrappedLines.push(remaining.slice(0, wrapIndex).trimEnd());
+            remaining = remaining.slice(wrapIndex).trimStart();
+        }
+
+        if (remaining) {
+            wrappedLines.push(remaining);
+        }
+
+        return wrappedLines.length > 0 ? wrappedLines : [''];
+    }
+
+    private findWrapIndex(line: string, width: number): number {
+        let wrapIndex = width;
+
+        for (const breakCharacter of WRAP_BREAK_CHARACTERS) {
+            const characterIndex = line.lastIndexOf(breakCharacter, width - 1);
+            if (characterIndex < 0) {
+                continue;
+            }
+
+            const candidateIndex = breakCharacter === ' ' ? characterIndex : characterIndex + 1;
+            if (candidateIndex > Math.floor(width / 2)) {
+                wrapIndex = Math.max(wrapIndex === width ? 0 : wrapIndex, candidateIndex);
+            }
+        }
+
+        return wrapIndex > 0 ? wrapIndex : width;
     }
 }

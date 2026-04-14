@@ -709,7 +709,7 @@ export class VimaiApp {
         const picker = await this.activateWorkspacePicker();
         if (!picker) {
             this.pendingWorkspaceShortcutState = null;
-            this.appendSystemMessage(WORKSPACE_PICKER_UNAVAILABLE_MESSAGE, true);
+            this.setStatusNotice(WORKSPACE_PICKER_UNAVAILABLE_MESSAGE, true);
             return;
         }
 
@@ -725,7 +725,7 @@ export class VimaiApp {
     private async openWorkspacePicker(): Promise<void> {
         const picker = await this.activateWorkspacePicker();
         if (!picker) {
-            this.appendSystemMessage(WORKSPACE_PICKER_UNAVAILABLE_MESSAGE, true);
+            this.setStatusNotice(WORKSPACE_PICKER_UNAVAILABLE_MESSAGE, true);
             return;
         }
 
@@ -781,11 +781,11 @@ export class VimaiApp {
             this.workspaceShortcutPath = savedPath;
             this.pendingWorkspaceShortcutState = null;
             await picker?.completeWorkspaceShortcutSave?.(savedPath);
-            this.appendSystemMessage(`${WORKSPACE_SAVED_PREFIX} ${savedPath}.`);
+            this.setStatusNotice(`${WORKSPACE_SAVED_PREFIX} ${savedPath}.`);
         } catch (error) {
             const errorMessage = this.formatWorkspaceCommandError(WORKSPACE_SAVE_FAILED_PREFIX, error);
             await picker?.failWorkspaceShortcutSave?.(errorMessage);
-            this.appendSystemMessage(errorMessage, true);
+            this.setStatusNotice(errorMessage, true);
         }
     }
 
@@ -795,9 +795,9 @@ export class VimaiApp {
             await this.restoreWorkspace(workspaceShortcut.workspaceRoot, workspaceShortcut.state);
             this.workspaceShortcutPath = workspaceShortcut.filePath;
             this.pendingWorkspaceShortcutState = null;
-            this.appendSystemMessage(`${WORKSPACE_OPENED_PREFIX} ${workspaceShortcut.filePath}.`);
+            this.setStatusNotice(`${WORKSPACE_OPENED_PREFIX} ${workspaceShortcut.filePath}.`);
         } catch (error) {
-            this.appendSystemMessage(this.formatWorkspaceCommandError(WORKSPACE_OPEN_FAILED_PREFIX, error), true);
+            this.setStatusNotice(this.formatWorkspaceCommandError(WORKSPACE_OPEN_FAILED_PREFIX, error), true);
         }
     }
 
@@ -1301,9 +1301,14 @@ export class VimaiApp {
         this.screen.render();
     }
 
-    private appendSystemMessage(message: string, isError: boolean = false): void {
+    private setStatusNotice(message: string, isError: boolean = false): void {
         this.statusBarNotice = isError ? `Error: ${message}` : message;
         this.refreshStatusBar();
+        this.screen.render();
+    }
+
+    private appendSystemMessage(message: string, isError: boolean = false): void {
+        this.setStatusNotice(message, isError);
 
         const activePane = this.paneManager.getActivePane();
         const pane = activePane && !this.isManagedPane(activePane.id)

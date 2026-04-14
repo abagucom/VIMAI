@@ -431,6 +431,10 @@ describe('VimaiApp NAV selection', () => {
         const app = new VimaiApp('/workspace');
         const targetDir = path.join(process.cwd(), 'temp', 'workspace-save-notice');
         const targetPath = path.join(targetDir, 'demo.workspace');
+        const pane = {
+            id: PRIMARY_PANE_ID,
+            addData: vi.fn(),
+        } as any;
 
         await fs.ensureDir(targetDir);
 
@@ -457,16 +461,19 @@ describe('VimaiApp NAV selection', () => {
         (app as any).launchCwd = '/workspace';
         (app as any).pendingWorkspaceShortcutState = StateManager.defaultState();
         (app as any).paneManager = {
-            getActivePane: vi.fn().mockReturnValue(undefined),
-            getPane: vi.fn().mockReturnValue(undefined),
-            getAllPanes: vi.fn().mockReturnValue([]),
+            getActivePane: vi.fn().mockReturnValue(pane),
+            getPane: vi.fn().mockReturnValue(pane),
+            getAllPanes: vi.fn().mockReturnValue([pane]),
         };
+        (app as any).ensurePaneBox = vi.fn();
 
         statusBar.setContent.mockClear();
 
         await (app as any).saveWorkspaceFile(targetPath);
 
         expect(statusBar.setContent).toHaveBeenLastCalledWith(expect.stringContaining(`Workspace saved to ${targetPath}.`));
+        expect(pane.addData).not.toHaveBeenCalled();
+        expect((app as any).ensurePaneBox).not.toHaveBeenCalled();
 
         await fs.remove(targetDir);
     });

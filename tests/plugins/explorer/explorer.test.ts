@@ -96,11 +96,11 @@ describe('ExplorerPlugin', () => {
     it('renders a divider between the workspace save location and the folder list', async () => {
         await plugin.beginWorkspaceShortcutSave('/picker', 'demo');
 
-        const lines = plugin.renderLines(12);
+        const lines = plugin.renderLines(24);
 
         expect(lines[0]).toBe('save workspace> demo_');
         expect(lines[1]).toBe('location> /picker');
-        expect(lines[2]).toBe('────────────');
+        expect(lines[2]).toBe('────────────────────────');
         expect(lines[3]).toContain('projects');
     });
 
@@ -434,17 +434,32 @@ describe('ExplorerPlugin', () => {
 
         expect(plugin.persistState().roots).toEqual(['/workspace']);
 
-        const lines = plugin.renderLines(18);
+        const lines = plugin.renderLines(80);
 
         expect(lines[0]).toBe('saved> Workspace saved to /picker/demo.workspace.');
         expect(lines[1]).toBe('/workspace');
+    });
+
+    it('wraps long explorer notices without breaking selection offsets', async () => {
+        await plugin.beginWorkspaceShortcutSave('/picker', 'demo');
+
+        await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
+        await plugin.completeWorkspaceShortcutSave('/picker/projects/demo.workspace');
+
+        const lines = plugin.renderLines(12);
+        const selectedLineIndex = lines.findIndex(line => line.includes('file1.ts'));
+
+        expect(lines[0].startsWith('saved>')).toBe(true);
+        expect(lines.slice(0, selectedLineIndex).every(line => line.length <= 12)).toBe(true);
+        expect(selectedLineIndex).toBeGreaterThan(2);
+        expect(plugin.selectedIndex()).toBe(selectedLineIndex);
     });
 
     it('shows workspace save failures inline without leaving save mode', async () => {
         await plugin.beginWorkspaceShortcutSave('/picker', 'demo');
         await plugin.failWorkspaceShortcutSave('Workspace save failed: disk full');
 
-        const lines = plugin.renderLines(12);
+        const lines = plugin.renderLines(80);
 
         expect(lines[0]).toBe('error> Workspace save failed: disk full');
         expect(lines[1]).toBe('save workspace> demo_');
