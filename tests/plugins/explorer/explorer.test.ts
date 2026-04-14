@@ -12,6 +12,10 @@ const explorerConfig = {
             tree_toggle: ['space'],
             tree_parent: ['h', 'esc', 'left', 'backspace'],
             tree_cancel: ['esc'],
+            tree_open_prefix: ['o'],
+            tree_open_file: ['f'],
+            tree_open_dir: ['d'],
+            tree_open_workspace: ['w'],
             tree_create_dir_prefix: ['n'],
             tree_create_dir: ['d'],
             tree_create_file: ['f'],
@@ -135,6 +139,15 @@ describe('ExplorerPlugin', () => {
 
         await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
         expect(mockService.createEntry).toHaveBeenCalled();
+    });
+
+    it('shows the explorer open prompt after the open prefix shortcut', async () => {
+        await plugin.handleKey('o', { name: 'o', sequence: 'o' }, explorerConfig);
+
+        const lines = plugin.renderLines(80);
+
+        expect(lines[0]).toBe('open> f:file | d:folder | w:workspace | Esc:cancel');
+        expect(plugin.selectedIndex()).toBe(1);
     });
 
     it('wraps selection from top to bottom when navigating backward with k', () => {
@@ -288,6 +301,41 @@ describe('ExplorerPlugin', () => {
                 },
             },
         ]);
+    });
+
+    it('opens the selected file from the explorer open prompt', async () => {
+        await plugin.handleKey('o', { name: 'o', sequence: 'o' }, explorerConfig);
+
+        const commands = await plugin.handleKey('f', { name: 'f', sequence: 'f' }, explorerConfig);
+
+        expect(commands).toEqual([
+            {
+                type: 'OpenFile',
+                payload: {
+                    path: '/workspace/file1.ts',
+                    focus: true,
+                    add_to_open_editors: true,
+                },
+            },
+        ]);
+    });
+
+    it('opens the selected folder from the explorer open prompt', async () => {
+        await plugin.handleSelect(3);
+        await plugin.handleKey('o', { name: 'o', sequence: 'o' }, explorerConfig);
+
+        const commands = await plugin.handleKey('d', { name: 'd', sequence: 'd' }, explorerConfig);
+
+        expect(commands).toEqual([{ type: 'SetWorkspacePath', payload: '/workspace/subdir' }]);
+        expect(plugin.persistState().roots).toEqual(['/workspace/subdir']);
+    });
+
+    it('opens the workspace picker from the explorer open prompt', async () => {
+        await plugin.handleKey('o', { name: 'o', sequence: 'o' }, explorerConfig);
+
+        const commands = await plugin.handleKey('w', { name: 'w', sequence: 'w' }, explorerConfig);
+
+        expect(commands).toEqual([{ type: 'OpenWorkspacePicker' }]);
     });
 
     it('does not open directories when selection changes', async () => {

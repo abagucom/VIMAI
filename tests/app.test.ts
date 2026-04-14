@@ -111,6 +111,11 @@ describe('Application Logic', () => {
         expect(lines.some(line => line.includes('split vertically'))).toBe(true);
         expect(lines.some(line => line.includes('focus next panel'))).toBe(true);
         expect(lines.some(line => line.includes('toggle shortcuts help'))).toBe(true);
+        expect(lines.some(line => line.includes('Explorer only:'))).toBe(true);
+        expect(lines.some(line => line.includes('o then f') && line.includes('open selected file from explorer'))).toBe(true);
+        expect(lines.some(line => line.includes('o then w') && line.includes('open workspace picker from explorer'))).toBe(true);
+        expect(lines.some(line => line.includes('n then f') && line.includes('create file from explorer'))).toBe(true);
+        expect(lines.some(line => line.includes('n then d') && line.includes('create folder from explorer'))).toBe(true);
         expect(lines.at(-1)).toContain('docs/neovim-shortcuts-reference.md');
     });
 

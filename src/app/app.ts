@@ -70,6 +70,13 @@ const WORKSPACE_OPEN_FAILED_PREFIX = 'Failed to open workspace';
 const WORKSPACE_OPENED_PREFIX = 'Workspace opened from';
 const WORKSPACE_SAVE_FAILED_PREFIX = 'Failed to save workspace';
 const WORKSPACE_SAVED_PREFIX = 'Workspace saved to';
+const EXPLORER_SHORTCUTS_HEADER = 'Explorer only:';
+const EXPLORER_OPEN_PROMPT_HELP = 'show explorer open prompt';
+const EXPLORER_OPEN_FILE_HELP = 'open selected file from explorer';
+const EXPLORER_OPEN_FOLDER_HELP = 'open selected folder from explorer';
+const EXPLORER_OPEN_WORKSPACE_HELP = 'open workspace picker from explorer';
+const EXPLORER_CREATE_FILE_HELP = 'create file from explorer';
+const EXPLORER_CREATE_FOLDER_HELP = 'create folder from explorer';
 
 type PtySession = ReturnType<PtyManager['spawn']>;
 type FocusTarget = PaneId | typeof SIDEBAR_NAV_FOCUS_TARGET | typeof SIDEBAR_FOCUS_TARGET;
@@ -292,8 +299,23 @@ export class VimaiApp {
             `${config.shortcuts.save_workspace.join(' | ')} : save workspace`,
             `${config.shortcuts.help.join(' | ')} : toggle shortcuts help`,
             `${config.shortcuts.quit.join(' | ')} : quit app`,
+            EXPLORER_SHORTCUTS_HEADER,
+            `${this.formatHelpChord(config.explorer.shortcuts.tree_open_prefix)} : ${EXPLORER_OPEN_PROMPT_HELP}`,
+            `${this.formatHelpChord(config.explorer.shortcuts.tree_open_prefix, config.explorer.shortcuts.tree_open_file)} : ${EXPLORER_OPEN_FILE_HELP}`,
+            `${this.formatHelpChord(config.explorer.shortcuts.tree_open_prefix, config.explorer.shortcuts.tree_open_dir)} : ${EXPLORER_OPEN_FOLDER_HELP}`,
+            `${this.formatHelpChord(config.explorer.shortcuts.tree_open_prefix, config.explorer.shortcuts.tree_open_workspace)} : ${EXPLORER_OPEN_WORKSPACE_HELP}`,
+            `${this.formatHelpChord(config.explorer.shortcuts.tree_create_dir_prefix, config.explorer.shortcuts.tree_create_file)} : ${EXPLORER_CREATE_FILE_HELP}`,
+            `${this.formatHelpChord(config.explorer.shortcuts.tree_create_dir_prefix, config.explorer.shortcuts.tree_create_dir)} : ${EXPLORER_CREATE_FOLDER_HELP}`,
             HELP_FOOTER,
         ];
+    }
+
+    private static formatHelpChord(prefixBindings: string[], actionBindings: string[] = []): string {
+        if (actionBindings.length === 0) {
+            return prefixBindings.join(' | ');
+        }
+
+        return prefixBindings.flatMap(prefixBinding => actionBindings.map(actionBinding => `${prefixBinding} then ${actionBinding}`)).join(' | ');
     }
 
     static buildStatusBarContent(config: Config): string {

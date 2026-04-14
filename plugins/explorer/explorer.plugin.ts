@@ -30,6 +30,9 @@ const WORKSPACE_SAVE_LOCATION_PREFIX = 'location>';
 const WORKSPACE_EMPTY_NAME_ERROR = 'Workspace file name cannot be empty';
 const WORKSPACE_SLASH_ERROR = 'Workspace file name cannot contain slashes';
 const WORKSPACE_SELECTION_ERROR = `Select a ${WORKSPACE_SHORTCUT_EXTENSION} file.`;
+const EXPLORER_OPEN_ACTION_PROMPT = 'open> f:file | d:folder | w:workspace | Esc:cancel';
+const EXPLORER_OPEN_FILE_ERROR = 'Select a file to open.';
+const EXPLORER_OPEN_DIRECTORY_ERROR = 'Select a folder to open.';
 const EXPLORER_HEADER_DIVIDER_CHARACTER = '─';
 const WORKSPACE_SAVED_NOTICE_PREFIX = 'saved>';
 const WORKSPACE_ERROR_NOTICE_PREFIX = 'error>';
@@ -60,6 +63,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     private selected: number = 0;
     private createMode: 'file' | 'dir' | null = null;
     private createName: string = '';
+    private openPending: boolean = false;
     private prefixPending: boolean = false;
     private refreshPromise: Promise<void> = Promise.resolve();
     private workspaceMode: WorkspaceMode | null = null;
@@ -152,6 +156,10 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
             return this.handleWorkspaceOpenKey(key, shortcuts);
         }
 
+        if (this.openPending) {
+            return this.handleOpenPendingKey(key, shortcuts);
+        }
+
         if (this.createMode) {
             if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_cancel)) {
                 this.createMode = null;
@@ -180,7 +188,14 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         }
 
         if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_create_dir_prefix)) {
+            this.openPending = false;
             this.prefixPending = true;
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_open_prefix)) {
+            this.prefixPending = false;
+            this.openPending = true;
             return [];
         }
 
@@ -302,6 +317,33 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 
         if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_select)) {
             return this.handleWorkspaceOpenPrimaryAction();
+        }
+
+        return [];
+    }
+
+    private async handleOpenPendingKey(
+        key: any,
+        shortcuts: Config['explorer']['shortcuts'],
+    ): Promise<SidebarCommand[]> {
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_cancel)) {
+            this.openPending = false;
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_open_file)) {
+            this.openPending = false;
+            return this.openSelectedFile();
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_open_dir)) {
+            this.openPending = false;
+            return this.openSelectedDirectory();
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_open_workspace)) {
+            this.openPending = false;
+            return [{ type: SidebarCommandType.OpenWorkspacePicker }];
         }
 
         return [];
@@ -450,6 +492,24 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         return [];
     }
 
+    private openSelectedFile(): SidebarCommand[] | Promise<SidebarCommand[]> {
+        const item = this.items[this.selected];
+        if (!item || item.isDir) {
+            return [{ type: SidebarCommandType.SetError, payload: EXPLORER_OPEN_FILE_ERROR }];
+        }
+
+        return this.handleSelectedItem();
+    }
+
+    private openSelectedDirectory(): SidebarCommand[] | Promise<SidebarCommand[]> {
+        const item = this.items[this.selected];
+        if (!item?.isDir) {
+            return [{ type: SidebarCommandType.SetError, payload: EXPLORER_OPEN_DIRECTORY_ERROR }];
+        }
+
+        return this.handleSelectedItem();
+    }
+
     private async handleSelectedItem(): Promise<SidebarCommand[]> {
         const item = this.items[this.selected];
         if (!item) return [];
@@ -522,6 +582,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         this.renderedPrefixLineCount = 0;
         this.createMode = null;
         this.createName = '';
+        this.openPending = false;
         this.prefixPending = false;
         this.suppressNextSelectEvent = false;
         if (state) {
@@ -544,6 +605,9 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         this.roots = [...roots];
         this.expanded.clear();
         this.selected = 0;
+        this.openPending = false;
+        this.prefixPending = false;
+        this.createMode = null;
         void this.scheduleRefresh().then(() => {
             this.log(`loaded ${this.items.length} entries from ${this.describePath(this.roots[0])}`);
         });
@@ -598,7 +662,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
             return workspaceNoticeLineCount + 3;
         }
 
-        if (this.workspaceMode === 'open' || this.createMode || this.prefixPending) {
+        if (this.workspaceMode === 'open' || this.createMode || this.openPending || this.prefixPending) {
             return workspaceNoticeLineCount + 1;
         }
 
@@ -632,6 +696,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         this.renderedPrefixLineCount = 0;
         this.createMode = null;
         this.createName = '';
+        this.openPending = false;
         this.prefixPending = false;
         this.roots = [browserRoot];
         this.expanded.clear();
@@ -746,6 +811,11 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 
         if (this.createMode) {
             prefixLines.push(...this.wrapPrefixLine(`new ${this.createMode}> ${this.createName}_`, innerWidth));
+            return prefixLines;
+        }
+
+        if (this.openPending) {
+            prefixLines.push(...this.wrapPrefixLine(EXPLORER_OPEN_ACTION_PROMPT, innerWidth));
             return prefixLines;
         }
 

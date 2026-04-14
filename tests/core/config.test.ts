@@ -58,6 +58,7 @@ split_vertical = "\${base_shortcut}+v"
 
 [explorer.shortcuts]
 tree_parent = ["\${base_shortcut}+h", "left"]
+tree_open_prefix = "\${base_shortcut}+o"
 `;
         const configPath = path.join(testDir, 'vimai.toml');
         await fs.writeFile(configPath, tomlContent);
@@ -65,6 +66,7 @@ tree_parent = ["\${base_shortcut}+h", "left"]
         const config = await ConfigManager.load(configPath);
         expect(config.shortcuts.split_vertical).toEqual(['ctrl+v']);
         expect(config.explorer.shortcuts.tree_parent).toEqual(['ctrl+h', 'left']);
+        expect(config.explorer.shortcuts.tree_open_prefix).toEqual(['ctrl+o']);
     });
 
     it('fills missing sections from the bundled vimai template', async () => {
