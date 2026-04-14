@@ -24,40 +24,49 @@ const explorerConfig = {
 } as any;
 
 vi.mock('../../../plugins/explorer/explorer.service', () => {
+    const scanEntries = (roots: string[]) => {
+        if (roots[0] === '/') {
+            return [
+                { path: '/workspace', isDir: true, depth: 0, rootIndex: 0 },
+                { path: '/tmp', isDir: true, depth: 0, rootIndex: 0 },
+            ];
+        }
+
+        if (roots[0] === '/picker') {
+            return [
+                { path: '/picker/projects', isDir: true, depth: 0, rootIndex: 0 },
+                { path: '/picker/example.workspace', isDir: false, depth: 0, rootIndex: 0 },
+                { path: '/picker/readme.md', isDir: false, depth: 0, rootIndex: 0 },
+            ];
+        }
+
+        if (roots[0] === '/picker/projects') {
+            return [
+                { path: '/picker/projects/demo.workspace', isDir: false, depth: 0, rootIndex: 0 },
+            ];
+        }
+
+        if (roots[0] === '/workspace/subdir') {
+            return [
+                { path: '/workspace/subdir/nested.ts', isDir: false, depth: 0, rootIndex: 0 },
+            ];
+        }
+
+        return [
+            { path: '/workspace/file1.ts', isDir: false, depth: 0, rootIndex: 0 },
+            { path: '/workspace/subdir', isDir: true, depth: 0, rootIndex: 0 },
+        ];
+    };
+
     const mockService = {
-        scanRoots: vi.fn().mockImplementation((roots: string[]) => {
-            if (roots[0] === '/') {
-                return Promise.resolve([
-                    { path: '/workspace', isDir: true, depth: 0, rootIndex: 0 },
-                    { path: '/tmp', isDir: true, depth: 0, rootIndex: 0 },
-                ]);
-            }
-
-            if (roots[0] === '/picker') {
-                return Promise.resolve([
-                    { path: '/picker/projects', isDir: true, depth: 0, rootIndex: 0 },
-                    { path: '/picker/example.workspace', isDir: false, depth: 0, rootIndex: 0 },
-                    { path: '/picker/readme.md', isDir: false, depth: 0, rootIndex: 0 },
-                ]);
-            }
-
-            if (roots[0] === '/picker/projects') {
-                return Promise.resolve([
-                    { path: '/picker/projects/demo.workspace', isDir: false, depth: 0, rootIndex: 0 },
-                ]);
-            }
-
-            if (roots[0] === '/workspace/subdir') {
-                return Promise.resolve([
-                    { path: '/workspace/subdir/nested.ts', isDir: false, depth: 0, rootIndex: 0 },
-                ]);
-            }
-
-            return Promise.resolve([
-                { path: '/workspace/file1.ts', isDir: false, depth: 0, rootIndex: 0 },
-                { path: '/workspace/subdir', isDir: true, depth: 0, rootIndex: 0 },
-            ]);
-        }),
+        scanRoots: vi.fn().mockImplementation((roots: string[]) => Promise.resolve(scanEntries(roots))),
+        scanDirectoryContents: vi.fn().mockImplementation((dir: string, depth: number, rootIndex: number) => Promise.resolve(
+            scanEntries([dir]).map(item => ({
+                ...item,
+                depth: item.depth + depth,
+                rootIndex,
+            }))
+        )),
         createEntry: vi.fn().mockResolvedValue(undefined)
     };
     return {
@@ -303,31 +312,20 @@ describe('ExplorerPlugin', () => {
         ]);
     });
 
-    it('opens the selected file from the explorer open prompt', async () => {
+    it('starts the external file picker from the explorer open prompt', async () => {
         await plugin.handleKey('o', { name: 'o', sequence: 'o' }, explorerConfig);
 
         const commands = await plugin.handleKey('f', { name: 'f', sequence: 'f' }, explorerConfig);
 
-        expect(commands).toEqual([
-            {
-                type: 'OpenFile',
-                payload: {
-                    path: '/workspace/file1.ts',
-                    focus: true,
-                    add_to_open_editors: true,
-                },
-            },
-        ]);
+        expect(commands).toEqual([{ type: 'OpenExternalFilePicker' }]);
     });
 
-    it('opens the selected folder from the explorer open prompt', async () => {
-        await plugin.handleSelect(3);
+    it('starts the external folder picker from the explorer open prompt', async () => {
         await plugin.handleKey('o', { name: 'o', sequence: 'o' }, explorerConfig);
 
         const commands = await plugin.handleKey('d', { name: 'd', sequence: 'd' }, explorerConfig);
 
-        expect(commands).toEqual([{ type: 'SetWorkspacePath', payload: '/workspace/subdir' }]);
-        expect(plugin.persistState().roots).toEqual(['/workspace/subdir']);
+        expect(commands).toEqual([{ type: 'OpenExternalFolderPicker' }]);
     });
 
     it('opens the workspace picker from the explorer open prompt', async () => {
@@ -338,6 +336,56 @@ describe('ExplorerPlugin', () => {
         expect(commands).toEqual([{ type: 'OpenWorkspacePicker' }]);
     });
 
+    it('browses from the external file picker and adds the selected file under External', async () => {
+        await plugin.beginExternalFilePicker('/picker');
+
+        let lines = plugin.renderLines(80);
+
+        expect(lines[0]).toBe('open file> select a file and press Enter');
+        expect(lines[1]).toBe('location> /picker');
+
+        await plugin.handleSelect(4);
+        let commands = await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
+
+        expect(commands).toEqual([
+            {
+                type: 'OpenFile',
+                payload: {
+                    path: '/picker/example.workspace',
+                    focus: true,
+                    add_to_open_editors: true,
+                },
+            },
+        ]);
+        expect(plugin.persistState().roots).toEqual(['/workspace']);
+
+        lines = plugin.renderLines(80);
+        expect(lines).toContain('External');
+        expect(lines.some(line => line.includes('example.workspace'))).toBe(true);
+    });
+
+    it('adds the selected folder under External and lets it expand and collapse', async () => {
+        await plugin.beginExternalFolderPicker('/picker');
+
+        const commands = await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
+
+        expect(commands).toEqual([]);
+        expect(plugin.persistState().roots).toEqual(['/workspace']);
+
+        let lines = plugin.renderLines(80);
+        expect(lines).toContain('External');
+        expect(lines.some(line => line.includes('▼ projects'))).toBe(true);
+        expect(lines.some(line => line.includes('demo.workspace'))).toBe(true);
+
+        await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
+        lines = plugin.renderLines(80);
+        expect(lines.some(line => line.includes('▶ projects'))).toBe(true);
+
+        await plugin.handleKey(' ', { name: 'space', sequence: ' ' }, explorerConfig);
+        lines = plugin.renderLines(80);
+        expect(lines.some(line => line.includes('▼ projects'))).toBe(true);
+    });
+
     it('does not open directories when selection changes', async () => {
         const commands = await plugin.handleSelect(3);
 
@@ -346,7 +394,7 @@ describe('ExplorerPlugin', () => {
     });
 
     it('waits for refresh completion before resolving directory navigation', async () => {
-        let releaseRefresh: (() => void) | null = null;
+        let releaseRefresh: () => void = () => undefined;
         mockService.scanRoots.mockImplementationOnce(() => new Promise(resolve => {
             releaseRefresh = () => resolve([
                 { path: '/workspace/file1.ts', isDir: false, depth: 0, rootIndex: 0 },
@@ -364,7 +412,7 @@ describe('ExplorerPlugin', () => {
         await Promise.resolve();
         expect(resolved).toBe(false);
 
-        releaseRefresh?.();
+        releaseRefresh();
         await pending;
 
         expect(resolved).toBe(true);

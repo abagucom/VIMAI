@@ -66,14 +66,15 @@ const COMMAND_PALETTE_PLUGIN_ID = 'command_palette';
 const EXPLORER_PLUGIN_ID = 'explorer';
 const DEFAULT_WORKSPACE_BROWSER_PATH = '..';
 const WORKSPACE_PICKER_UNAVAILABLE_MESSAGE = 'Explorer workspace picker is unavailable.';
+const EXTERNAL_PICKER_UNAVAILABLE_MESSAGE = 'Explorer external picker is unavailable.';
 const WORKSPACE_OPEN_FAILED_PREFIX = 'Failed to open workspace';
 const WORKSPACE_OPENED_PREFIX = 'Workspace opened from';
 const WORKSPACE_SAVE_FAILED_PREFIX = 'Failed to save workspace';
 const WORKSPACE_SAVED_PREFIX = 'Workspace saved to';
 const EXPLORER_SHORTCUTS_HEADER = 'Explorer only:';
-const EXPLORER_OPEN_PROMPT_HELP = 'show explorer open prompt';
-const EXPLORER_OPEN_FILE_HELP = 'open selected file from explorer';
-const EXPLORER_OPEN_FOLDER_HELP = 'open selected folder from explorer';
+const EXPLORER_OPEN_PROMPT_HELP = 'show explorer external open prompt';
+const EXPLORER_OPEN_FILE_HELP = 'browse and open external file from explorer';
+const EXPLORER_OPEN_FOLDER_HELP = 'browse and add external folder from explorer';
 const EXPLORER_OPEN_WORKSPACE_HELP = 'open workspace picker from explorer';
 const EXPLORER_CREATE_FILE_HELP = 'create file from explorer';
 const EXPLORER_CREATE_FOLDER_HELP = 'create folder from explorer';
@@ -586,6 +587,12 @@ export class VimaiApp {
                         );
                     }
                     break;
+                case SidebarCommandType.OpenExternalFilePicker:
+                    await this.openExternalFilePicker();
+                    break;
+                case SidebarCommandType.OpenExternalFolderPicker:
+                    await this.openExternalFolderPicker();
+                    break;
                 case SidebarCommandType.OpenWorkspacePicker:
                     await this.openWorkspacePicker();
                     break;
@@ -752,6 +759,30 @@ export class VimaiApp {
         }
 
         await picker.beginWorkspaceShortcutOpen(await this.resolveWorkspaceBrowserRoot());
+        this.sidebar.focus();
+        this.refreshSidebar();
+    }
+
+    private async openExternalFilePicker(): Promise<void> {
+        const picker = await this.activateWorkspacePicker();
+        if (!picker?.beginExternalFilePicker) {
+            this.setStatusNotice(EXTERNAL_PICKER_UNAVAILABLE_MESSAGE, true);
+            return;
+        }
+
+        await picker.beginExternalFilePicker(await this.resolveWorkspaceBrowserRoot());
+        this.sidebar.focus();
+        this.refreshSidebar();
+    }
+
+    private async openExternalFolderPicker(): Promise<void> {
+        const picker = await this.activateWorkspacePicker();
+        if (!picker?.beginExternalFolderPicker) {
+            this.setStatusNotice(EXTERNAL_PICKER_UNAVAILABLE_MESSAGE, true);
+            return;
+        }
+
+        await picker.beginExternalFolderPicker(await this.resolveWorkspaceBrowserRoot());
         this.sidebar.focus();
         this.refreshSidebar();
     }

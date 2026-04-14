@@ -78,7 +78,7 @@ base_shortcut = "ctrl"
         await fs.writeFile(configPath, tomlContent);
 
         const config = await ConfigManager.load(configPath);
-        expect(config.commands.pane1_left).toBe('aicoder');
+        expect(config.commands.pane1_left).toBe('explorer');
         expect(config.state.load_state_file).toBe(false);
         expect(config.shortcuts.search).toEqual(['ctrl+f']);
     });

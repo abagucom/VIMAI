@@ -130,6 +130,8 @@ export function pluginLog(id: string, message: string): void {
 export enum SidebarCommandType {
     ActivateView = 'ActivateView',
     OpenFile = 'OpenFile',
+    OpenExternalFilePicker = 'OpenExternalFilePicker',
+    OpenExternalFolderPicker = 'OpenExternalFolderPicker',
     OpenWorkspacePicker = 'OpenWorkspacePicker',
     OpenWorkspaceFile = 'OpenWorkspaceFile',
     RunCommand = 'RunCommand',
@@ -236,6 +238,8 @@ export interface PaletteExecutionPlugin extends SidebarPlugin {
 export interface WorkspaceShortcutPickerPlugin extends SidebarPlugin {
     beginWorkspaceShortcutSave(browserRoot: string, defaultFileName: string): Promise<void> | void;
     beginWorkspaceShortcutOpen(browserRoot: string): Promise<void> | void;
+    beginExternalFilePicker?(browserRoot: string): Promise<void> | void;
+    beginExternalFolderPicker?(browserRoot: string): Promise<void> | void;
     completeWorkspaceShortcutSave?(savedPath: string): Promise<void> | void;
     failWorkspaceShortcutSave?(message: string): Promise<void> | void;
 }

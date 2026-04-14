@@ -11,6 +11,12 @@ export class ExplorerService {
         return items;
     }
 
+    async scanDirectoryContents(dir: string, depth: number, rootIndex: number, expanded: Set<string>): Promise<ExplorerEntry[]> {
+        const items: ExplorerEntry[] = [];
+        await this.scanDir(dir, depth, rootIndex, expanded, items);
+        return items;
+    }
+
     private async scanDir(dir: string, depth: number, rootIndex: number, expanded: Set<string>, items: ExplorerEntry[]) {
         try {
             const files = await fs.readdir(dir);

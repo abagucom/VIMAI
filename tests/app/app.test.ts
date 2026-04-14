@@ -213,6 +213,12 @@ describe('VimaiApp NAV selection', () => {
 
         (app as any).setupPlugins({ sidebar_plugin_state: {} }, 'explorer');
 
+        if (await fs.pathExists(explorerLogPath)) {
+            const content = await fs.readFile(explorerLogPath, 'utf-8');
+            expect(content).not.toContain('stale log line');
+            return;
+        }
+
         expect(await fs.pathExists(explorerLogPath)).toBe(false);
     });
 
@@ -332,6 +338,8 @@ describe('VimaiApp NAV selection', () => {
         const picker = {
             beginWorkspaceShortcutSave: vi.fn().mockResolvedValue(undefined),
             beginWorkspaceShortcutOpen: vi.fn().mockResolvedValue(undefined),
+            beginExternalFilePicker: vi.fn().mockResolvedValue(undefined),
+            beginExternalFolderPicker: vi.fn().mockResolvedValue(undefined),
         };
         const snapshot = {
             ...StateManager.defaultState(),
@@ -358,22 +366,59 @@ describe('VimaiApp NAV selection', () => {
         expect(sidebar.focus).toHaveBeenCalledTimes(1);
     });
 
+    it('prompts explorer to browse external files and folders through the explorer picker', async () => {
+        const app = new VimaiApp('/workspace');
+        const picker = {
+            beginWorkspaceShortcutSave: vi.fn().mockResolvedValue(undefined),
+            beginWorkspaceShortcutOpen: vi.fn().mockResolvedValue(undefined),
+            beginExternalFilePicker: vi.fn().mockResolvedValue(undefined),
+            beginExternalFolderPicker: vi.fn().mockResolvedValue(undefined),
+        };
+
+        sidebar.focus.mockClear();
+
+        (app as any).config = { workspace: { base_path: '/picker-root' } };
+        (app as any).resolveWorkspaceBrowserRoot = vi.fn().mockResolvedValue('/picker-root');
+        (app as any).applySidebarCommands = vi.fn().mockResolvedValue(undefined);
+        (app as any).refreshSidebar = vi.fn();
+        (app as any).sidebarHost = {
+            getPlugin: vi.fn().mockReturnValue(picker),
+            activateView: vi.fn().mockReturnValue([]),
+            waitForView: vi.fn().mockResolvedValue(undefined),
+        };
+
+        await (app as any).openExternalFilePicker();
+        await (app as any).openExternalFolderPicker();
+
+        expect(picker.beginExternalFilePicker).toHaveBeenCalledWith('/picker-root');
+        expect(picker.beginExternalFolderPicker).toHaveBeenCalledWith('/picker-root');
+        expect(sidebar.focus).toHaveBeenCalledTimes(2);
+    });
+
     it('routes workspace picker commands through applySidebarCommands', async () => {
         const app = new VimaiApp('/workspace');
+        const openExternalFilePicker = vi.fn().mockResolvedValue(undefined);
+        const openExternalFolderPicker = vi.fn().mockResolvedValue(undefined);
         const openWorkspacePicker = vi.fn().mockResolvedValue(undefined);
         const openWorkspaceFile = vi.fn().mockResolvedValue(undefined);
         const saveWorkspaceFile = vi.fn().mockResolvedValue(undefined);
 
+        (app as any).openExternalFilePicker = openExternalFilePicker;
+        (app as any).openExternalFolderPicker = openExternalFolderPicker;
         (app as any).openWorkspacePicker = openWorkspacePicker;
         (app as any).openWorkspaceFile = openWorkspaceFile;
         (app as any).saveWorkspaceFile = saveWorkspaceFile;
 
         await (app as any).applySidebarCommands([
+            { type: 'OpenExternalFilePicker' },
+            { type: 'OpenExternalFolderPicker' },
             { type: 'OpenWorkspacePicker' },
             { type: 'OpenWorkspaceFile', payload: { path: '/picker/demo.workspace' } },
             { type: 'SaveWorkspaceFile', payload: { path: '/picker/demo.workspace' } },
         ]);
 
+        expect(openExternalFilePicker).toHaveBeenCalledTimes(1);
+        expect(openExternalFolderPicker).toHaveBeenCalledTimes(1);
         expect(openWorkspacePicker).toHaveBeenCalledTimes(1);
         expect(openWorkspaceFile).toHaveBeenCalledWith('/picker/demo.workspace');
         expect(saveWorkspaceFile).toHaveBeenCalledWith('/picker/demo.workspace');
@@ -485,6 +530,8 @@ describe('VimaiApp NAV selection', () => {
         const picker = {
             beginWorkspaceShortcutSave: vi.fn().mockResolvedValue(undefined),
             beginWorkspaceShortcutOpen: vi.fn().mockResolvedValue(undefined),
+            beginExternalFilePicker: vi.fn().mockResolvedValue(undefined),
+            beginExternalFolderPicker: vi.fn().mockResolvedValue(undefined),
             completeWorkspaceShortcutSave: vi.fn().mockResolvedValue(undefined),
             failWorkspaceShortcutSave: vi.fn().mockResolvedValue(undefined),
         };

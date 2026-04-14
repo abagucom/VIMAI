@@ -4,8 +4,12 @@ import { CommandPalettePlugin } from '../../../plugins/command_palette/command_p
 
 const WORKSPACE_ROOT = '/workspace';
 const EMPTY_COMMANDS_LINE = '  No commands available.';
+const OPEN_FILE_LABEL = 'Open File';
+const OPEN_FOLDER_LABEL = 'Open Folder';
 const OPEN_WORKSPACE_LABEL = 'Open Workspace';
-const OPEN_WORKSPACE_SHORTCUT = '[alt+shift+1]';
+const OPEN_FILE_SHORTCUT = '[alt+shift+1]';
+const OPEN_FOLDER_SHORTCUT = '[alt+shift+2]';
+const OPEN_WORKSPACE_SHORTCUT = '[alt+shift+3]';
 const NEW_TAB_LABEL = 'New Tab';
 const SPLIT_VERTICAL_LABEL = 'Split Vertical';
 const config = ConfigManager.defaults();
@@ -17,7 +21,11 @@ describe('CommandPalettePlugin', () => {
         const lines = plugin.renderLines(80);
 
         expect(lines).not.toContain(EMPTY_COMMANDS_LINE);
+        expect(lines.some(line => line.includes(OPEN_FILE_LABEL))).toBe(true);
+        expect(lines.some(line => line.includes(OPEN_FOLDER_LABEL))).toBe(true);
         expect(lines.some(line => line.includes(OPEN_WORKSPACE_LABEL))).toBe(true);
+        expect(lines.some(line => line.includes(OPEN_FILE_SHORTCUT))).toBe(true);
+        expect(lines.some(line => line.includes(OPEN_FOLDER_SHORTCUT))).toBe(true);
         expect(lines.some(line => line.includes(OPEN_WORKSPACE_SHORTCUT))).toBe(true);
         expect(lines.some(line => line.includes(NEW_TAB_LABEL))).toBe(true);
         expect(lines.some(line => line.includes(SPLIT_VERTICAL_LABEL))).toBe(false);
@@ -33,12 +41,18 @@ describe('CommandPalettePlugin', () => {
         ]);
     });
 
-    it('opens the workspace picker without returning to the previous view', () => {
+    it('opens the explicit external and workspace picker commands without returning to the previous view', () => {
         const plugin = new CommandPalettePlugin(WORKSPACE_ROOT, config);
 
         plugin.onViewOrderChanged?.(['command_palette', 'git']);
 
         expect(plugin.executeByIndex(0, config)).toEqual([
+            { type: 'OpenExternalFilePicker' },
+        ]);
+        expect(plugin.executeByIndex(1, config)).toEqual([
+            { type: 'OpenExternalFolderPicker' },
+        ]);
+        expect(plugin.executeByIndex(2, config)).toEqual([
             { type: 'OpenWorkspacePicker' },
         ]);
     });

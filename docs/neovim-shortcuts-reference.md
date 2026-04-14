@@ -39,11 +39,16 @@ When the explorer sidebar is active (bundled config default):
 - `Right` expands the selected directory without rebasing, or opens the selected file in the target pane without focusing it
 - `l` behaves like `Right`
 - `Esc` / `Left` moves to the parent directory
+- `o` shows the explorer external-open prompt
+- `o` then `f` browses from the configured parent folder and adds the selected external file under `External`, then opens it in the editor
+- `o` then `d` browses from the configured parent folder and adds the selected external folder under `External`
+- `o` then `w` opens the workspace picker from explorer
 - `n` then `d` starts new directory creation
 - `n` then `f` starts new file creation
 - While creating: type the name, `Enter` creates, `Esc` cancels
 - Moving over a file previews it in the editor pane without adding it to open editors
 - Opening a file adds it to open editors and runs `commands.pane2_right_top` there, which defaults to `${managed_neovim_command}`
+- External folders appear under the `External` section and can be expanded/collapsed without rebasing the workspace root
 
 ## Config format
 

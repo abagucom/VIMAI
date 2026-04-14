@@ -11,7 +11,7 @@ import { Config } from '../../src/core/config.js';
 import { Rect } from '../../src/core/layout.js';
 import { ExplorerService } from './explorer.service.js';
 import { ExplorerViewBuilder } from './view-builder.js';
-import { ExplorerEntry } from './explorer.types.js';
+import { ExplorerEntry, ExplorerExternalEntry } from './explorer.types.js';
 import * as constants from './explorer.constants.js';
 import * as path from 'path';
 import { InputDispatcher } from '../../src/app/input-dispatch.js';
@@ -24,9 +24,13 @@ const PREVIEW_FILE_ADD_TO_OPEN_EDITORS = false;
 const EXPLORER_DIRECTORY_LABEL = 'directory';
 const EXPLORER_FILE_LABEL = 'file';
 const WORKSPACE_FILE_LABEL = 'workspace file';
+const EXTERNAL_SECTION_LABEL = 'External';
 const WORKSPACE_OPEN_PROMPT = `open workspace> select a ${WORKSPACE_SHORTCUT_EXTENSION} file and press Enter`;
 const WORKSPACE_SAVE_PROMPT = 'save workspace>';
 const WORKSPACE_SAVE_LOCATION_PREFIX = 'location>';
+const EXTERNAL_FILE_PROMPT = 'open file> select a file and press Enter';
+const EXTERNAL_FOLDER_PROMPT = 'open folder> select a folder and press Enter';
+const EXTERNAL_LOCATION_PREFIX = 'location>';
 const WORKSPACE_EMPTY_NAME_ERROR = 'Workspace file name cannot be empty';
 const WORKSPACE_SLASH_ERROR = 'Workspace file name cannot contain slashes';
 const WORKSPACE_SELECTION_ERROR = `Select a ${WORKSPACE_SHORTCUT_EXTENSION} file.`;
@@ -39,6 +43,7 @@ const WORKSPACE_ERROR_NOTICE_PREFIX = 'error>';
 const WRAP_BREAK_CHARACTERS = [' ', '/', '\\', '-', '_'];
 
 type WorkspaceMode = 'open' | 'save';
+type ExternalPickerMode = 'file' | 'folder';
 
 interface ExplorerWorkspaceSnapshot {
     roots: string[];
@@ -60,6 +65,8 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     private roots: string[];
     private expanded: Set<string> = new Set();
     private items: ExplorerEntry[] = [];
+    private workspaceItemCount: number = 0;
+    private externalEntries: ExplorerExternalEntry[] = [];
     private selected: number = 0;
     private createMode: 'file' | 'dir' | null = null;
     private createName: string = '';
@@ -67,6 +74,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     private prefixPending: boolean = false;
     private refreshPromise: Promise<void> = Promise.resolve();
     private workspaceMode: WorkspaceMode | null = null;
+    private externalPickerMode: ExternalPickerMode | null = null;
     private workspaceSnapshot: ExplorerWorkspaceSnapshot | null = null;
     private workspaceSaveName: string = '';
     private workspaceNotice: string = '';
@@ -94,8 +102,13 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     async refresh() {
-        const scannedItems = await this.service.scanRoots(this.roots, this.expanded);
-        this.items = this.filterItemsForMode(scannedItems);
+        const scannedItems = this.filterItemsForMode(await this.service.scanRoots(this.roots, this.expanded));
+        const externalItems = this.shouldRenderExternalEntries()
+            ? await this.buildExternalItems()
+            : [];
+
+        this.workspaceItemCount = scannedItems.length;
+        this.items = [...scannedItems, ...externalItems];
         if (this.selected >= this.items.length) {
             this.selected = Math.max(0, this.items.length - 1);
         }
@@ -104,17 +117,31 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     renderLines(innerWidth: number): string[] {
         const prefixLines = this.buildPrefixLines(innerWidth);
         this.renderedPrefixLineCount = prefixLines.length;
-
-        return [
+        const workspaceItems = this.items.slice(0, this.workspaceItemCount);
+        const externalItems = this.items.slice(this.workspaceItemCount);
+        const workspaceSelected = this.selected < this.workspaceItemCount ? this.selected : -1;
+        const externalSelected = this.selected >= this.workspaceItemCount
+            ? this.selected - this.workspaceItemCount
+            : -1;
+        const lines = [
             ...prefixLines,
-            ...ExplorerViewBuilder.renderLines(this.items, this.selected, this.expanded),
+            ...ExplorerViewBuilder.renderLines(workspaceItems, workspaceSelected, this.expanded),
         ];
+
+        if (externalItems.length > 0 && this.shouldRenderExternalEntries()) {
+            lines.push(EXTERNAL_SECTION_LABEL);
+            lines.push(...ExplorerViewBuilder.renderLines(externalItems, externalSelected, this.expanded));
+        }
+
+        return lines;
     }
 
     selectedIndex(): number | null {
-        return this.selected >= 0 && this.selected < this.items.length
-            ? this.selected + this.nonItemPrefixLineCount()
-            : null;
+        if (this.selected < 0 || this.selected >= this.items.length) {
+            return null;
+        }
+
+        return this.selected + this.nonItemPrefixLineCount() + this.externalSectionOffsetForSelection();
     }
 
     async beginWorkspaceShortcutSave(browserRoot: string, defaultFileName: string): Promise<void> {
@@ -123,6 +150,14 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 
     async beginWorkspaceShortcutOpen(browserRoot: string): Promise<void> {
         await this.enterWorkspaceMode('open', browserRoot, '');
+    }
+
+    async beginExternalFilePicker(browserRoot: string): Promise<void> {
+        await this.enterExternalPickerMode('file', browserRoot);
+    }
+
+    async beginExternalFolderPicker(browserRoot: string): Promise<void> {
+        await this.enterExternalPickerMode('folder', browserRoot);
     }
 
     async completeWorkspaceShortcutSave(savedPath: string): Promise<void> {
@@ -154,6 +189,14 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 
         if (this.workspaceMode === 'open') {
             return this.handleWorkspaceOpenKey(key, shortcuts);
+        }
+
+        if (this.externalPickerMode === 'file') {
+            return this.handleExternalFilePickerKey(key, shortcuts);
+        }
+
+        if (this.externalPickerMode === 'folder') {
+            return this.handleExternalFolderPickerKey(key, shortcuts);
         }
 
         if (this.openPending) {
@@ -333,17 +376,98 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 
         if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_open_file)) {
             this.openPending = false;
-            return this.openSelectedFile();
+            return [{ type: SidebarCommandType.OpenExternalFilePicker }];
         }
 
         if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_open_dir)) {
             this.openPending = false;
-            return this.openSelectedDirectory();
+            return [{ type: SidebarCommandType.OpenExternalFolderPicker }];
         }
 
         if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_open_workspace)) {
             this.openPending = false;
             return [{ type: SidebarCommandType.OpenWorkspacePicker }];
+        }
+
+        return [];
+    }
+
+    private async handleExternalFilePickerKey(
+        key: any,
+        shortcuts: Config['explorer']['shortcuts'],
+    ): Promise<SidebarCommand[]> {
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_cancel)) {
+            await this.exitExternalPickerMode(true);
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_up)) {
+            this.moveSelectionWithoutPreview(-1);
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_down)) {
+            this.moveSelectionWithoutPreview(1);
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_parent)) {
+            await this.navigateLeftLocally();
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_toggle)) {
+            await this.toggleSelectedDirectoryLocally();
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_open)) {
+            return this.handleExternalFileSecondaryAction();
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_select)) {
+            return this.handleExternalFilePrimaryAction();
+        }
+
+        return [];
+    }
+
+    private async handleExternalFolderPickerKey(
+        key: any,
+        shortcuts: Config['explorer']['shortcuts'],
+    ): Promise<SidebarCommand[]> {
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_cancel)) {
+            await this.exitExternalPickerMode(true);
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_up)) {
+            this.moveSelectionWithoutPreview(-1);
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_down)) {
+            this.moveSelectionWithoutPreview(1);
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_parent)) {
+            await this.navigateLeftLocally();
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_toggle)) {
+            await this.toggleSelectedDirectoryLocally();
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_open)) {
+            await this.rebaseIntoSelectedDirectoryLocally();
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_select)) {
+            return this.confirmExternalFolderSelection();
         }
 
         return [];
@@ -414,6 +538,34 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         return this.openSelectedWorkspaceFile();
     }
 
+    private async handleExternalFilePrimaryAction(): Promise<SidebarCommand[]> {
+        const item = this.items[this.selected];
+        if (!item) {
+            return [];
+        }
+
+        if (item.isDir) {
+            await this.rebaseIntoSelectedDirectoryLocally();
+            return [];
+        }
+
+        return this.confirmExternalFileSelection();
+    }
+
+    private async handleExternalFileSecondaryAction(): Promise<SidebarCommand[]> {
+        const item = this.items[this.selected];
+        if (!item) {
+            return [];
+        }
+
+        if (item.isDir) {
+            await this.expandSelectedDirectoryLocally();
+            return [];
+        }
+
+        return this.confirmExternalFileSelection();
+    }
+
     private openSelectedWorkspaceFile(): SidebarCommand[] {
         const item = this.items[this.selected];
         if (!item || item.isDir) {
@@ -456,6 +608,10 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
             return [];
         }
 
+        if (item?.scope === 'external') {
+            return this.handleExternalNavigateLeft(item);
+        }
+
         return this.showParentFolder();
     }
 
@@ -492,28 +648,15 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         return [];
     }
 
-    private openSelectedFile(): SidebarCommand[] | Promise<SidebarCommand[]> {
-        const item = this.items[this.selected];
-        if (!item || item.isDir) {
-            return [{ type: SidebarCommandType.SetError, payload: EXPLORER_OPEN_FILE_ERROR }];
-        }
-
-        return this.handleSelectedItem();
-    }
-
-    private openSelectedDirectory(): SidebarCommand[] | Promise<SidebarCommand[]> {
-        const item = this.items[this.selected];
-        if (!item?.isDir) {
-            return [{ type: SidebarCommandType.SetError, payload: EXPLORER_OPEN_DIRECTORY_ERROR }];
-        }
-
-        return this.handleSelectedItem();
-    }
-
     private async handleSelectedItem(): Promise<SidebarCommand[]> {
         const item = this.items[this.selected];
         if (!item) return [];
         if (item.isDir) {
+            if (item.scope === 'external') {
+                await this.toggleSelectedDirectory();
+                return [];
+            }
+
             this.roots = [item.path];
             this.expanded.clear();
             this.selected = 0;
@@ -530,7 +673,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
             return [];
         }
 
-        const itemIndex = index - this.nonItemPrefixLineCount();
+        const itemIndex = this.selectableItemIndexFromRow(index);
 
         if (itemIndex < 0 || itemIndex >= this.items.length) {
             return [];
@@ -538,7 +681,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 
         this.selected = itemIndex;
 
-        if (this.workspaceMode) {
+        if (this.workspaceMode || this.externalPickerMode) {
             return [];
         }
 
@@ -584,13 +727,18 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         this.createName = '';
         this.openPending = false;
         this.prefixPending = false;
+        this.externalPickerMode = null;
         this.suppressNextSelectEvent = false;
         if (state) {
             this.expanded = new Set(state.expanded || []);
             this.roots = state.roots || [cwd];
             this.selected = state.selected || 0;
+            this.externalEntries = Array.isArray(state.externalEntries)
+                ? state.externalEntries.filter((entry: ExplorerExternalEntry | null | undefined): entry is ExplorerExternalEntry => Boolean(entry?.path && typeof entry.isDir === 'boolean'))
+                : [];
         } else {
             this.roots = [cwd];
+            this.externalEntries = [];
         }
         void this.scheduleRefresh();
     }
@@ -608,6 +756,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         this.openPending = false;
         this.prefixPending = false;
         this.createMode = null;
+        this.externalPickerMode = null;
         void this.scheduleRefresh().then(() => {
             this.log(`loaded ${this.items.length} entries from ${this.describePath(this.roots[0])}`);
         });
@@ -617,7 +766,8 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         return {
             expanded: Array.from(this.expanded),
             roots: this.roots,
-            selected: this.selected
+            selected: this.selected,
+            externalEntries: this.externalEntries,
         };
     }
 
@@ -628,6 +778,10 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 
         if (this.workspaceMode === 'open') {
             return items.filter(item => item.isDir || this.isWorkspaceFile(item.path));
+        }
+
+        if (this.externalPickerMode === 'folder') {
+            return items.filter(item => item.isDir);
         }
 
         return items;
@@ -659,6 +813,10 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         const workspaceNoticeLineCount = this.workspaceNotice ? 1 : 0;
 
         if (this.workspaceMode === 'save') {
+            return workspaceNoticeLineCount + 3;
+        }
+
+        if (this.externalPickerMode) {
             return workspaceNoticeLineCount + 3;
         }
 
@@ -698,9 +856,34 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         this.createName = '';
         this.openPending = false;
         this.prefixPending = false;
+        this.externalPickerMode = null;
         this.roots = [browserRoot];
         this.expanded.clear();
         this.selected = mode === 'save' ? -1 : 0;
+        await this.scheduleRefresh();
+    }
+
+    private async enterExternalPickerMode(mode: ExternalPickerMode, browserRoot: string): Promise<void> {
+        if (!this.workspaceSnapshot) {
+            this.workspaceSnapshot = {
+                roots: [...this.roots],
+                expanded: Array.from(this.expanded),
+                selected: this.selected,
+            };
+        }
+
+        this.workspaceMode = null;
+        this.externalPickerMode = mode;
+        this.workspaceSaveName = '';
+        this.workspaceNotice = '';
+        this.renderedPrefixLineCount = 0;
+        this.createMode = null;
+        this.createName = '';
+        this.openPending = false;
+        this.prefixPending = false;
+        this.roots = [browserRoot];
+        this.expanded.clear();
+        this.selected = 0;
         await this.scheduleRefresh();
     }
 
@@ -708,6 +891,21 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         const snapshot = this.workspaceSnapshot;
         this.workspaceMode = null;
         this.workspaceSaveName = '';
+        this.workspaceSnapshot = null;
+        this.renderedPrefixLineCount = 0;
+
+        if (restoreSnapshot && snapshot) {
+            this.roots = [...snapshot.roots];
+            this.expanded = new Set(snapshot.expanded);
+            this.selected = snapshot.selected;
+        }
+
+        await this.scheduleRefresh();
+    }
+
+    private async exitExternalPickerMode(restoreSnapshot: boolean): Promise<void> {
+        const snapshot = this.workspaceSnapshot;
+        this.externalPickerMode = null;
         this.workspaceSnapshot = null;
         this.renderedPrefixLineCount = 0;
 
@@ -804,6 +1002,20 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
             return prefixLines;
         }
 
+        if (this.externalPickerMode === 'file') {
+            prefixLines.push(...this.wrapPrefixLine(EXTERNAL_FILE_PROMPT, innerWidth));
+            prefixLines.push(...this.wrapPrefixLine(`${EXTERNAL_LOCATION_PREFIX} ${this.currentWorkspaceRoot()}`, innerWidth));
+            prefixLines.push(this.buildExplorerHeaderDivider(innerWidth));
+            return prefixLines;
+        }
+
+        if (this.externalPickerMode === 'folder') {
+            prefixLines.push(...this.wrapPrefixLine(EXTERNAL_FOLDER_PROMPT, innerWidth));
+            prefixLines.push(...this.wrapPrefixLine(`${EXTERNAL_LOCATION_PREFIX} ${this.currentWorkspaceRoot()}`, innerWidth));
+            prefixLines.push(this.buildExplorerHeaderDivider(innerWidth));
+            return prefixLines;
+        }
+
         if (this.workspaceMode === 'open') {
             prefixLines.push(...this.wrapPrefixLine(WORKSPACE_OPEN_PROMPT, innerWidth));
             return prefixLines;
@@ -867,5 +1079,120 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         }
 
         return wrapIndex > 0 ? wrapIndex : width;
+    }
+
+    private shouldRenderExternalEntries(): boolean {
+        return !this.workspaceMode && !this.externalPickerMode;
+    }
+
+    private externalSectionOffsetForSelection(): number {
+        return this.hasExternalSection() && this.selected >= this.workspaceItemCount ? 1 : 0;
+    }
+
+    private hasExternalSection(): boolean {
+        return this.shouldRenderExternalEntries() && this.items.length > this.workspaceItemCount;
+    }
+
+    private selectableItemIndexFromRow(rowIndex: number): number {
+        const itemIndex = rowIndex - this.nonItemPrefixLineCount();
+        if (!this.hasExternalSection()) {
+            return itemIndex;
+        }
+
+        if (itemIndex === this.workspaceItemCount) {
+            return -1;
+        }
+
+        return itemIndex > this.workspaceItemCount ? itemIndex - 1 : itemIndex;
+    }
+
+    private async buildExternalItems(): Promise<ExplorerEntry[]> {
+        const items: ExplorerEntry[] = [];
+
+        for (let index = 0; index < this.externalEntries.length; index++) {
+            const entry = this.externalEntries[index];
+            const rootItem: ExplorerEntry = {
+                path: entry.path,
+                isDir: entry.isDir,
+                depth: 0,
+                rootIndex: index,
+                scope: 'external',
+                externalRootPath: entry.isDir ? entry.path : undefined,
+            };
+
+            items.push(rootItem);
+
+            if (!entry.isDir || !this.expanded.has(entry.path)) {
+                continue;
+            }
+
+            const childItems = await this.service.scanDirectoryContents(entry.path, 1, index, this.expanded);
+            items.push(...childItems.map(item => ({
+                ...item,
+                scope: 'external' as const,
+                externalRootPath: entry.path,
+            })));
+        }
+
+        return items;
+    }
+
+    private async confirmExternalFileSelection(): Promise<SidebarCommand[]> {
+        const item = this.items[this.selected];
+        if (!item || item.isDir) {
+            return [{ type: SidebarCommandType.SetError, payload: EXPLORER_OPEN_FILE_ERROR }];
+        }
+
+        this.addExternalEntry(item.path, false);
+        await this.exitExternalPickerMode(true);
+        this.selectExternalEntry(item.path, false);
+        this.log(`opened external ${EXPLORER_FILE_LABEL} ${item.path}`);
+        return this.buildOpenFileCommand(item.path, OPEN_FILE_FOCUS, OPEN_FILE_ADD_TO_OPEN_EDITORS);
+    }
+
+    private async confirmExternalFolderSelection(): Promise<SidebarCommand[]> {
+        const item = this.items[this.selected];
+        if (!item?.isDir) {
+            return [{ type: SidebarCommandType.SetError, payload: EXPLORER_OPEN_DIRECTORY_ERROR }];
+        }
+
+        this.addExternalEntry(item.path, true);
+        await this.exitExternalPickerMode(true);
+        this.expanded.add(item.path);
+        await this.scheduleRefresh();
+        this.selectExternalEntry(item.path, true);
+        this.log(`added external ${EXPLORER_DIRECTORY_LABEL} ${item.path}`);
+        return [];
+    }
+
+    private addExternalEntry(targetPath: string, isDir: boolean): void {
+        const alreadyTracked = this.externalEntries.some(entry => entry.path === targetPath && entry.isDir === isDir);
+        if (alreadyTracked) {
+            return;
+        }
+
+        this.externalEntries = [...this.externalEntries, { path: targetPath, isDir }];
+    }
+
+    private selectExternalEntry(targetPath: string, isDir: boolean): void {
+        const externalIndex = this.items.findIndex(item => item.path === targetPath && item.isDir === isDir && item.scope === 'external' && item.depth === 0);
+        if (externalIndex >= 0) {
+            this.selected = externalIndex;
+        }
+    }
+
+    private async handleExternalNavigateLeft(item: ExplorerEntry): Promise<SidebarCommand[]> {
+        const parentPath = item.depth > 0
+            ? path.dirname(item.path)
+            : item.externalRootPath ?? item.path;
+
+        if (item.depth > 0 || (item.externalRootPath && item.path !== item.externalRootPath)) {
+            const parentIndex = this.items.findIndex(candidate => candidate.path === parentPath && candidate.isDir && candidate.scope === 'external');
+            if (parentIndex >= 0) {
+                this.selected = parentIndex;
+            }
+        }
+
+        return [];
     }
 }

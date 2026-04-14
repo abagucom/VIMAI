@@ -10,6 +10,10 @@ import { Rect } from '../../src/core/layout.js';
 import { STATUS_BAR_SHORTCUT_IDS } from '../../src/core/shortcut-groups.js';
 
 const OPEN_WORKSPACE_COMMAND_ID = 'open_workspace';
+const OPEN_EXTERNAL_FILE_COMMAND_ID = 'open_external_file';
+const OPEN_EXTERNAL_FOLDER_COMMAND_ID = 'open_external_folder';
+const OPEN_EXTERNAL_FILE_COMMAND_LABEL = 'Open File';
+const OPEN_EXTERNAL_FOLDER_COMMAND_LABEL = 'Open Folder';
 const OPEN_WORKSPACE_COMMAND_LABEL = 'Open Workspace';
 
 export const pluginId = 'command_palette';
@@ -66,6 +70,26 @@ export class CommandPalettePlugin implements PaletteExecutionPlugin {
         };
     }
 
+    private static openExternalFileCommand(): CommandPaletteCommand {
+        return {
+            id: OPEN_EXTERNAL_FILE_COMMAND_ID,
+            label: OPEN_EXTERNAL_FILE_COMMAND_LABEL,
+            shortcutKeys: [],
+            returnToPreviousView: false,
+            action: () => [{ type: SidebarCommandType.OpenExternalFilePicker }],
+        };
+    }
+
+    private static openExternalFolderCommand(): CommandPaletteCommand {
+        return {
+            id: OPEN_EXTERNAL_FOLDER_COMMAND_ID,
+            label: OPEN_EXTERNAL_FOLDER_COMMAND_LABEL,
+            shortcutKeys: [],
+            returnToPreviousView: false,
+            action: () => [{ type: SidebarCommandType.OpenExternalFolderPicker }],
+        };
+    }
+
     private executeCommand(command: CommandPaletteCommand | undefined): SidebarCommand[] {
         if (!command) {
             return [];
@@ -77,7 +101,11 @@ export class CommandPalettePlugin implements PaletteExecutionPlugin {
     }
 
     private getCommands(): CommandPaletteCommand[] {
-        const commands: CommandPaletteCommand[] = [CommandPalettePlugin.openWorkspaceCommand()];
+        const commands: CommandPaletteCommand[] = [
+            CommandPalettePlugin.openExternalFileCommand(),
+            CommandPalettePlugin.openExternalFolderCommand(),
+            CommandPalettePlugin.openWorkspaceCommand(),
+        ];
         if (!this.lastConfig) {
             return commands;
         }
