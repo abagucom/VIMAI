@@ -308,10 +308,6 @@ export class EventManager {
 
         screen.on('keypress', (ch, key) => {
             void (async () => {
-                if (screen.focused === sidebarNav || screen.focused === sidebar) {
-                    return;
-                }
-
                 if (isFocusedWithin(sidebarNav)) {
                     if (await handleGlobalKey(key)) {
                         return;
@@ -339,24 +335,6 @@ export class EventManager {
                 if (pty && input) {
                     pty.write(input);
                 }
-            })();
-        });
-
-        sidebarNav.removeAllListeners('keypress');
-        sidebarNav.on('keypress', (_ch, key) => {
-            void (async () => {
-                if (await handleGlobalKey(key)) {
-                    return;
-                }
-
-                await handleSidebarNavKey(key);
-            })();
-        });
-
-        sidebar.removeAllListeners('keypress');
-        sidebar.on('keypress', (ch, key) => {
-            void (async () => {
-                await handleFocusedSidebarKey(ch ?? '', key);
             })();
         });
 

@@ -25,7 +25,17 @@ describe('AppRenderer', () => {
 
         expect(listMock).toHaveBeenCalledWith(expect.objectContaining({
             label: ' EXPLORER ',
+            keys: false,
             tags: true,
+        }));
+    });
+
+    it('disables Blessed keyboard selection for the nav list', () => {
+        AppRenderer.createSidebarNav({} as any);
+
+        expect(listMock).toHaveBeenCalledWith(expect.objectContaining({
+            label: ' NAV ',
+            keys: false,
         }));
     });
 });

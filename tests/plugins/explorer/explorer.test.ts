@@ -1,3 +1,4 @@
+import fs from 'fs-extra';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ExplorerPlugin } from '../../../plugins/explorer/explorer.plugin.js';
 import { ExplorerService } from '../../../plugins/explorer/explorer.service.js';
@@ -309,6 +310,25 @@ describe('ExplorerPlugin', () => {
         ]);
     });
 
+    it('honors the first manual folder selection after going back to the parent folder', async () => {
+        const commandsToParent = await plugin.handleKey('', { name: 'backspace', sequence: '\u007f' }, explorerConfig);
+
+        expect(commandsToParent).toEqual([{ type: 'SetWorkspacePath', payload: '/' }]);
+        expect(plugin.persistState().roots).toEqual(['/']);
+
+        const lines = plugin.renderLines(80);
+        const secondFolderRow = lines.findIndex(line => line.includes('tmp'));
+
+        const selectCommands = await plugin.handleSelect(secondFolderRow);
+
+        expect(selectCommands).toEqual([]);
+
+        const openCommands = await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
+
+        expect(openCommands).toEqual([{ type: 'SetWorkspacePath', payload: '/tmp' }]);
+        expect(plugin.persistState().roots).toEqual(['/tmp']);
+    });
+
     it('previews file selection changes without rebasing or focusing the editor pane', async () => {
         const commands = await plugin.handleSelect(2);
 
@@ -322,6 +342,19 @@ describe('ExplorerPlugin', () => {
                 },
             },
         ]);
+    });
+
+    it('logs when a selected dir becomes selectable', async () => {
+        const appendFileSyncSpy = vi.spyOn(fs, 'appendFileSync').mockImplementation(() => undefined);
+        const commands = await plugin.handleKey('', { name: 'j', sequence: 'j' }, explorerConfig);
+
+        expect(commands).toEqual([]);
+        expect(appendFileSyncSpy).toHaveBeenCalledWith(
+            expect.stringContaining('explorer.log'),
+            expect.stringContaining('subdir is selectable'),
+        );
+
+        appendFileSyncSpy.mockRestore();
     });
 
     it('starts the external file picker from the explorer open prompt', async () => {

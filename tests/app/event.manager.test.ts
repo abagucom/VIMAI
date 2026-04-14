@@ -228,8 +228,8 @@ describe('EventManager', () => {
         expect(actions.onResizeHeightIncrease).toHaveBeenCalledTimes(1);
     });
 
-    it('delegates sidebar keypresses to the active plugin and refreshes the sidebar', async () => {
-        const { screen, sidebarNav, sidebar, emitSidebar } = createTargets();
+    it('does not attach direct widget keypress handlers to sidebar lists', async () => {
+        const { screen, sidebarNav, sidebar } = createTargets();
         const executeCommands = vi.fn().mockResolvedValue(undefined);
         const refreshSidebar = vi.fn();
         const handleActiveKey = vi.fn().mockResolvedValue([
@@ -253,12 +253,42 @@ describe('EventManager', () => {
             createActions(),
         );
 
-        emitSidebar('keypress', 'j', { sequence: 'j', name: 'j' });
+        expect(sidebar.on).not.toHaveBeenCalledWith('keypress', expect.any(Function));
+        expect(sidebarNav.on).not.toHaveBeenCalledWith('keypress', expect.any(Function));
+    });
+
+    it('routes screen keypresses to the active sidebar plugin when the sidebar itself has focus', async () => {
+        const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
+        const executeCommands = vi.fn().mockResolvedValue(undefined);
+        const refreshSidebar = vi.fn();
+        const handleActiveKey = vi.fn().mockResolvedValue([
+            { type: SidebarCommandType.SetStatus, payload: 'focused sidebar' },
+        ]);
+        const sidebarHost = {
+            getActiveView: vi.fn().mockReturnValue({ id: 'explorer' }),
+            handleActiveKey,
+        } as any;
+
+        EventManager.setup(
+            screen,
+            sidebarNav,
+            sidebar,
+            sidebarHost,
+            createConfig(),
+            () => null,
+            () => true,
+            executeCommands,
+            refreshSidebar,
+            createActions(),
+        );
+
+        screen.focused = sidebar;
+        emitScreen('keypress', 'j', { sequence: 'j', name: 'j' });
         await flushAsyncWork();
 
         expect(handleActiveKey).toHaveBeenCalledWith('j', { sequence: 'j', name: 'j' }, expect.any(Object));
         expect(executeCommands).toHaveBeenCalledWith([
-            { type: SidebarCommandType.SetStatus, payload: 'ok' },
+            { type: SidebarCommandType.SetStatus, payload: 'focused sidebar' },
         ]);
         expect(refreshSidebar).toHaveBeenCalled();
     });
@@ -448,7 +478,7 @@ describe('EventManager', () => {
     });
 
     it('navigates NAV and activates the selected sidebar view', async () => {
-        const { screen, sidebarNav, sidebar, emitSidebarNav } = createTargets();
+        const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
         const executeCommands = vi.fn().mockResolvedValue(undefined);
         const refreshSidebar = vi.fn();
         const sidebarHost = {
@@ -472,13 +502,13 @@ describe('EventManager', () => {
 
         screen.focused = sidebarNav;
 
-        emitSidebarNav('keypress', 'j', { sequence: 'j', name: 'j' });
+        emitScreen('keypress', 'j', { sequence: 'j', name: 'j' });
         await flushAsyncWork();
 
         expect(sidebarNav.select).toHaveBeenCalledWith(1);
         expect(screen.render).toHaveBeenCalled();
 
-        emitSidebarNav('keypress', '', { sequence: '\r', name: 'enter' });
+        emitScreen('keypress', '', { sequence: '\r', name: 'enter' });
         await flushAsyncWork();
 
         expect(executeCommands).toHaveBeenCalledWith([
@@ -488,8 +518,44 @@ describe('EventManager', () => {
         expect(refreshSidebar).toHaveBeenCalled();
     });
 
+    it('routes screen keypresses to nav handling when nav itself has focus', async () => {
+        const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
+        const executeCommands = vi.fn().mockResolvedValue(undefined);
+        const refreshSidebar = vi.fn();
+        const sidebarHost = {
+            getActiveView: vi.fn().mockReturnValue({ id: 'explorer' }),
+            getAllPluginIds: vi.fn().mockReturnValue(['explorer', 'git', 'search']),
+            handleActiveKey: vi.fn(),
+        } as any;
+
+        EventManager.setup(
+            screen,
+            sidebarNav,
+            sidebar,
+            sidebarHost,
+            createConfig(),
+            () => null,
+            () => true,
+            executeCommands,
+            refreshSidebar,
+            createActions(),
+        );
+
+        screen.focused = sidebarNav;
+        emitScreen('keypress', '', { sequence: 'j', name: 'j' });
+        emitScreen('keypress', '', { sequence: '\r', name: 'enter' });
+        await flushAsyncWork();
+
+        expect(sidebarNav.select).toHaveBeenCalledWith(1);
+        expect(executeCommands).toHaveBeenCalledWith([
+            { type: SidebarCommandType.ActivateView, payload: 'git' },
+        ]);
+        expect(sidebar.focus).toHaveBeenCalled();
+        expect(refreshSidebar).toHaveBeenCalled();
+    });
+
     it('handles plain arrow movement in NAV without relying on Blessed defaults', async () => {
-        const { screen, sidebarNav, sidebar, emitSidebarNav } = createTargets();
+        const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
         const executeCommands = vi.fn().mockResolvedValue(undefined);
         const refreshSidebar = vi.fn();
         const sidebarHost = {
@@ -515,7 +581,7 @@ describe('EventManager', () => {
         sidebarNav.select.mockClear();
         screen.render.mockClear();
 
-        emitSidebarNav('keypress', '', { sequence: '\u001b[B', name: 'down' });
+        emitScreen('keypress', '', { sequence: '\u001b[B', name: 'down' });
         await flushAsyncWork();
 
         expect(sidebarNav.select).toHaveBeenCalledWith(1);
@@ -525,7 +591,7 @@ describe('EventManager', () => {
     });
 
     it('runs global focus shortcuts while NAV is focused', async () => {
-        const { screen, sidebarNav, sidebar, emitSidebarNav } = createTargets();
+        const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
         const actions = createActions();
 
         EventManager.setup(
@@ -546,7 +612,7 @@ describe('EventManager', () => {
         );
 
         screen.focused = sidebarNav;
-        emitSidebarNav('keypress', 'N', { sequence: 'N', name: 'n', meta: true, shift: true });
+        emitScreen('keypress', 'N', { sequence: 'N', name: 'n', meta: true, shift: true });
         await flushAsyncWork();
 
         expect(actions.onFocusNext).toHaveBeenCalledTimes(1);

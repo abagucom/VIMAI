@@ -40,6 +40,7 @@ const EXPLORER_OPEN_DIRECTORY_ERROR = 'Select a dir to open.';
 const EXPLORER_REMOVE_EXTERNAL_ERROR = 'Select an external file or dir to remove.';
 const EXPLORER_HEADER_DIVIDER_CHARACTER = '─';
 const EXPLORER_REMOVED_NOTICE_PREFIX = 'removed>';
+const EXPLORER_SELECTABLE_LOG_SUFFIX = 'is selectable';
 const WORKSPACE_SAVED_NOTICE_PREFIX = 'saved>';
 const WORKSPACE_ERROR_NOTICE_PREFIX = 'error>';
 const WRAP_BREAK_CHARACTERS = [' ', '/', '\\', '-', '_'];
@@ -711,7 +712,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     async handleSelect(index: number): Promise<SidebarCommand[]> {
-        if (this.suppressNextSelectEvent) {
+        if (this.shouldIgnoreSelectEvent(index)) {
             this.suppressNextSelectEvent = false;
             return [];
         }
@@ -731,6 +732,19 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         return this.previewSelectedItem();
     }
 
+    private shouldIgnoreSelectEvent(index: number): boolean {
+        if (!this.suppressNextSelectEvent) {
+            return false;
+        }
+
+        const expectedIndex = this.selectedIndex();
+        if (expectedIndex === null) {
+            return true;
+        }
+
+        return index === expectedIndex;
+    }
+
     private moveSelection(delta: number): SidebarCommand[] {
         if (this.items.length === 0) {
             return [];
@@ -742,11 +756,20 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 
     private previewSelectedItem(): SidebarCommand[] {
         const item = this.items[this.selected];
-        if (!item || item.isDir) {
+        if (!item) {
+            return [];
+        }
+
+        if (item.isDir) {
+            this.logSelectableDirectory(item.path);
             return [];
         }
 
         return this.buildOpenFileCommand(item.path, PREVIEW_FILE_FOCUS, PREVIEW_FILE_ADD_TO_OPEN_EDITORS);
+    }
+
+    private logSelectableDirectory(targetPath: string): void {
+        this.log(`${this.describePath(targetPath)} ${EXPLORER_SELECTABLE_LOG_SUFFIX}`);
     }
 
     private buildOpenFileCommand(filePath: string, focus: boolean, addToOpenEditors: boolean): SidebarCommand[] {

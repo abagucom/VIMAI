@@ -24,7 +24,7 @@ export class AppRenderer {
         return blessed.list({
             parent: parent,
             label: ' EXPLORER ',
-            keys: true,
+            keys: false,
             mouse: true,
             tags: true,
             ...theme.sidebar as any
@@ -35,7 +35,7 @@ export class AppRenderer {
         return blessed.list({
             parent,
             label: ' NAV ',
-            keys: true,
+            keys: false,
             mouse: true,
             ...theme.sidebar as any,
         });
