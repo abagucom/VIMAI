@@ -270,6 +270,31 @@ describe('ExplorerPlugin', () => {
         expect(plugin.persistState().roots).toEqual(['/workspace/subdir']);
     });
 
+    it('ignores a duplicate enter while rebasing into a selected dir', async () => {
+        (plugin as any).items = [
+            { path: '/workspace/alpha', isDir: true, depth: 0, rootIndex: 0 },
+            { path: '/workspace/subdir', isDir: true, depth: 0, rootIndex: 0 },
+        ];
+        (plugin as any).workspaceItemCount = 2;
+        (plugin as any).selected = 1;
+
+        let releaseRefresh: (() => void) | undefined;
+        mockService.scanRoots.mockImplementationOnce(() => new Promise(resolve => {
+            releaseRefresh = () => resolve([
+                { path: '/workspace/subdir/nested.ts', isDir: false, depth: 0, rootIndex: 0 },
+            ]);
+        }));
+
+        const firstEnter = plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
+        const secondEnter = plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
+
+        releaseRefresh?.();
+
+        await expect(firstEnter).resolves.toEqual([{ type: 'SetWorkspacePath', payload: '/workspace/subdir' }]);
+        await expect(secondEnter).resolves.toEqual([]);
+        expect(plugin.persistState().roots).toEqual(['/workspace/subdir']);
+    });
+
     it('ignores the first list selection event immediately after rebasing into a directory with enter', async () => {
         (plugin as any).selected = 1;
 

@@ -83,6 +83,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     private workspaceNotice: string = '';
     private renderedPrefixLineCount: number = 0;
     private suppressNextSelectEvent: boolean = false;
+    private directoryTransitionInFlight: boolean = false;
 
     constructor(cwd: string) {
         this.service = new ExplorerService();
@@ -633,13 +634,15 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
             return [];
         }
 
-        this.roots = [parentPath];
-        this.expanded.clear();
-        this.selected = 0;
-        this.suppressNextSelectEvent = true;
-        await this.scheduleRefresh();
+        return this.runDirectoryTransition(async () => {
+            this.roots = [parentPath];
+            this.expanded.clear();
+            this.selected = 0;
+            this.suppressNextSelectEvent = true;
+            await this.scheduleRefresh();
 
-        return [{ type: SidebarCommandType.SetWorkspacePath, payload: parentPath }];
+            return [{ type: SidebarCommandType.SetWorkspacePath, payload: parentPath }];
+        }, []);
     }
 
     private async handleNavigateLeft(): Promise<SidebarCommand[]> {
@@ -700,12 +703,14 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
                 return [];
             }
 
-            this.roots = [item.path];
-            this.expanded.clear();
-            this.selected = 0;
-            this.suppressNextSelectEvent = true;
-            await this.scheduleRefresh();
-            return [{ type: SidebarCommandType.SetWorkspacePath, payload: item.path }];
+            return this.runDirectoryTransition(async () => {
+                this.roots = [item.path];
+                this.expanded.clear();
+                this.selected = 0;
+                this.suppressNextSelectEvent = true;
+                await this.scheduleRefresh();
+                return [{ type: SidebarCommandType.SetWorkspacePath, payload: item.path }];
+            }, []);
         } else {
             return this.buildOpenFileCommand(item.path, OPEN_FILE_FOCUS, OPEN_FILE_ADD_TO_OPEN_EDITORS);
         }
@@ -770,6 +775,20 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 
     private logSelectableDirectory(targetPath: string): void {
         this.log(`${this.describePath(targetPath)} ${EXPLORER_SELECTABLE_LOG_SUFFIX}`);
+    }
+
+    private async runDirectoryTransition<T>(action: () => Promise<T>, fallback: T): Promise<T> {
+        if (this.directoryTransitionInFlight) {
+            return fallback;
+        }
+
+        this.directoryTransitionInFlight = true;
+
+        try {
+            return await action();
+        } finally {
+            this.directoryTransitionInFlight = false;
+        }
     }
 
     private buildOpenFileCommand(filePath: string, focus: boolean, addToOpenEditors: boolean): SidebarCommand[] {
