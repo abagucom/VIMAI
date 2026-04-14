@@ -102,6 +102,25 @@ describe('Application Logic', () => {
         expect(VimaiApp.buildSidebarPanelLabel('explorer', false)).toBe('   EXPLORER ');
     });
 
+    it('builds sidebar navigation lines and normalizes legacy focused pane ids', () => {
+        expect(VimaiApp.buildSidebarNavigationLines(['explorer', 'git'], 'git')).toEqual([
+            '  explorer',
+            '> git',
+        ]);
+
+        expect(VimaiApp.normalizeFocusedPaneId(2, {
+            type: 'TabGroup',
+            active: 0,
+            panes: [2, 3],
+        } as any)).toBe(PRIMARY_PANE_ID);
+        expect(VimaiApp.normalizeFocusedPaneId(3, {
+            type: 'TabGroup',
+            active: 0,
+            panes: [2, 3],
+        } as any)).toBe(SECONDARY_PANE_ID);
+        expect(VimaiApp.normalizeFocusedPaneId(9, null)).toBe(9);
+    });
+
     it('lists shortcut help lines from expanded config bindings', () => {
         const config = ConfigManager.defaults();
         const lines = VimaiApp.buildShortcutHelpLines(config);

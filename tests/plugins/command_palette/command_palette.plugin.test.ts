@@ -63,4 +63,38 @@ describe('CommandPalettePlugin', () => {
             { type: 'OpenWorkspacePicker' },
         ]);
     });
+
+    it('supports navigation, enter execution, activation reset, and numeric selection', () => {
+        const plugin = new CommandPalettePlugin(WORKSPACE_ROOT, config);
+
+        expect(plugin.commandLabel()).toBe('command palette');
+        expect(plugin.selectedIndex()).toBe(0);
+
+        expect(plugin.handleKey('j', { name: 'j', ctrl: false }, config)).toEqual([]);
+        expect(plugin.selectedIndex()).toBe(1);
+
+        expect(plugin.handleKey('', { name: 'enter' }, config)).toEqual([
+            { type: 'OpenExternalFolderPicker' },
+        ]);
+
+        expect(plugin.handleKey('4', { name: '4' }, config)).toEqual([
+            { type: 'OpenWorkspacePicker' },
+        ]);
+        expect(plugin.selectedIndex()).toBe(3);
+
+        plugin.onActivated();
+        expect(plugin.selectedIndex()).toBe(0);
+    });
+
+    it('restores state, ignores invalid executeByIndex values, and keeps handleClick/persistState inert', () => {
+        const plugin = new CommandPalettePlugin('/workspace/old', config);
+
+        plugin.restoreState('/workspace/new', {});
+
+        expect((plugin as any).cwd).toBe('/workspace/new');
+        expect(plugin.selectedIndex()).toBe(0);
+        expect(plugin.executeByIndex(99, config)).toEqual([]);
+        expect(plugin.handleClick({} as any, 0, 0)).toEqual([]);
+        expect(plugin.persistState()).toEqual({});
+    });
 });

@@ -333,6 +333,88 @@ describe('VimaiApp NAV selection', () => {
         );
     });
 
+    it('resolves the launch cwd from an existing default path and falls back to the app cwd', async () => {
+        const app = new VimaiApp('/workspace');
+        const pathExistsSpy = vi.spyOn(fs, 'pathExists')
+            .mockImplementationOnce(async () => true)
+            .mockImplementationOnce(async () => false);
+
+        await expect((app as any).resolveLaunchCwd('/workspace/default')).resolves.toBe('/workspace/default');
+        await expect((app as any).resolveLaunchCwd('/missing')).resolves.toBe('/workspace');
+
+        pathExistsSpy.mockRestore();
+    });
+
+    it('formats log paths and workspace command errors for readable output', () => {
+        const app = new VimaiApp('/workspace');
+
+        expect((app as any).formatLogFilePath('/workspace/src/app.ts')).toBe('src/app.ts');
+        expect((app as any).formatWorkspaceCommandError('Failed', new Error('boom'))).toBe('Failed: boom');
+        expect((app as any).formatWorkspaceCommandError('Failed', 'bad')).toBe('Failed: bad');
+    });
+
+    it('resolves restored sidebar views through preferred, configured, and fallback ids', () => {
+        const app = new VimaiApp('/workspace');
+
+        (app as any).config = {
+            commands: {
+                pane1_left: 'git',
+                sidebar_default: 'search',
+            },
+        };
+        (app as any).sidebarHost = {
+            getPlugin: vi.fn((id: string) => {
+                if (id === 'history_memory' || id === 'git' || id === 'search') {
+                    return { id };
+                }
+
+                return null;
+            }),
+            getAllPluginIds: vi.fn().mockReturnValue(['explorer', 'git', 'search']),
+        };
+
+        expect((app as any).resolveRestoredSidebarViewId('history_memory')).toBe('history_memory');
+
+        (app as any).sidebarHost.getPlugin = vi.fn((id: string) => id === 'git' ? { id } : null);
+        expect((app as any).resolveRestoredSidebarViewId('missing')).toBe('git');
+
+        (app as any).config.commands.pane1_left = 'missing';
+        (app as any).sidebarHost.getPlugin = vi.fn((id: string) => id === 'search' ? { id } : null);
+        expect((app as any).resolveRestoredSidebarViewId('missing')).toBe('search');
+
+        (app as any).config.commands.sidebar_default = 'missing-too';
+        (app as any).sidebarHost.getPlugin = vi.fn().mockReturnValue(null);
+        expect((app as any).resolveRestoredSidebarViewId('missing')).toBe('explorer');
+    });
+
+    it('parses numeric values and detects neovim shell fallback output', () => {
+        const app = new VimaiApp('/workspace');
+
+        expect((app as any).toNumber(5, 1)).toBe(5);
+        expect((app as any).toNumber('12', 1)).toBe(12);
+        expect((app as any).toNumber('nope', 7)).toBe(7);
+
+        expect((VimaiApp as any).outputLooksLikeShellFallback('bash: command not found')).toBe(true);
+        expect((VimaiApp as any).outputLooksLikeShellFallback('aman@fedora:~$')).toBe(true);
+        expect((VimaiApp as any).outputLooksLikeShellFallback('normal editor output')).toBe(false);
+    });
+
+    it('restarts neovim panes when no pty, shell fallback state, or shell-like output is present', () => {
+        const app = new VimaiApp('/workspace');
+
+        (app as any).panePtys = new Map();
+        (app as any).shellFallbackPaneIds = new Set();
+        expect((app as any).shouldRestartNeovimPane(PRIMARY_PANE_ID, ['clean output'])).toBe(true);
+
+        (app as any).panePtys = new Map([[PRIMARY_PANE_ID, {}]]);
+        (app as any).shellFallbackPaneIds = new Set([PRIMARY_PANE_ID]);
+        expect((app as any).shouldRestartNeovimPane(PRIMARY_PANE_ID, ['clean output'])).toBe(true);
+
+        (app as any).shellFallbackPaneIds = new Set();
+        expect((app as any).shouldRestartNeovimPane(PRIMARY_PANE_ID, ['aman@fedora:~$'])).toBe(true);
+        expect((app as any).shouldRestartNeovimPane(PRIMARY_PANE_ID, ['clean output'])).toBe(false);
+    });
+
     it('prompts explorer to save workspace shortcuts through the workspace picker', async () => {
         const app = new VimaiApp('/workspace');
         const picker = {

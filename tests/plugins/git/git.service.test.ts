@@ -37,6 +37,33 @@ describe('GitService', () => {
         expect(mockGit.add).toHaveBeenCalledWith('test.txt');
     });
 
+    it('covers simple git command wrappers', async () => {
+        await service.getBranches();
+        expect(mockGit.branch).toHaveBeenCalledWith();
+
+        await service.stageAll();
+        expect(mockGit.add).toHaveBeenCalledWith('.');
+
+        await service.commit('message');
+        expect(mockGit.commit).toHaveBeenCalledWith('message');
+
+        await service.commitAll('all message');
+        expect(mockGit.add).toHaveBeenCalledWith('.');
+        expect(mockGit.commit).toHaveBeenCalledWith('all message');
+
+        await service.push();
+        expect(mockGit.push).toHaveBeenCalledTimes(1);
+
+        await service.pull();
+        expect(mockGit.pull).toHaveBeenCalledTimes(1);
+
+        await service.fetch();
+        expect(mockGit.fetch).toHaveBeenCalledTimes(1);
+
+        await service.checkout('feature');
+        expect(mockGit.checkout).toHaveBeenCalledWith('feature');
+    });
+
     it('unstageFile calls git.reset', async () => {
         await service.unstageFile('test.txt');
         expect(mockGit.reset).toHaveBeenCalledWith(['HEAD', 'test.txt']);
@@ -63,6 +90,9 @@ describe('GitService', () => {
 
         await service.clone('https://example/repo.git', 'repo', true);
         expect(mockGit.raw).toHaveBeenCalledWith(['clone', '--recursive', 'https://example/repo.git', 'repo']);
+
+        await service.clone('https://example/repo.git');
+        expect(mockGit.raw).toHaveBeenCalledWith(['clone', 'https://example/repo.git']);
     });
 
     it('supports destructive undo helpers and remote merge flow', async () => {
@@ -75,5 +105,28 @@ describe('GitService', () => {
         await service.fetchAndMergeMainOrMaster();
         expect(mockGit.fetch).toHaveBeenCalled();
         expect(mockGit.raw).toHaveBeenCalledWith(['merge', '--ff-only', 'origin/main']);
+    });
+
+    it('covers undo, diff, and alternate remote-merge branches', async () => {
+        mockGit.diff.mockResolvedValue('diff output');
+        mockGit.branch.mockResolvedValueOnce({ all: ['origin/master'] });
+
+        await service.undoLastCommit('soft' as any);
+        expect(mockGit.reset).toHaveBeenCalledWith(['--soft', 'HEAD~1']);
+
+        await expect(service.getDiff()).resolves.toBe('diff output');
+        expect(mockGit.diff).toHaveBeenCalledWith();
+
+        await expect(service.getDiff('file.ts', true)).resolves.toBe('diff output');
+        expect(mockGit.diff).toHaveBeenCalledWith(['--cached', 'file.ts']);
+
+        await service.fetchAndMergeMainOrMaster();
+        expect(mockGit.raw).toHaveBeenCalledWith(['merge', '--ff-only', 'origin/master']);
+    });
+
+    it('throws when no main or master remote branch exists', async () => {
+        mockGit.branch.mockResolvedValue({ all: ['origin/feature'] });
+
+        await expect(service.fetchAndMergeMainOrMaster()).rejects.toThrow('No origin/main or origin/master branch available');
     });
 });
