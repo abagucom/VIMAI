@@ -21,7 +21,7 @@ const OPEN_FILE_FOCUS = true;
 const OPEN_FILE_ADD_TO_OPEN_EDITORS = true;
 const PREVIEW_FILE_FOCUS = false;
 const PREVIEW_FILE_ADD_TO_OPEN_EDITORS = false;
-const EXPLORER_DIRECTORY_LABEL = 'directory';
+const EXPLORER_DIRECTORY_LABEL = 'dir';
 const EXPLORER_FILE_LABEL = 'file';
 const WORKSPACE_FILE_LABEL = 'workspace file';
 const EXTERNAL_SECTION_LABEL = 'External';
@@ -29,15 +29,17 @@ const WORKSPACE_OPEN_PROMPT = `open workspace> select a ${WORKSPACE_SHORTCUT_EXT
 const WORKSPACE_SAVE_PROMPT = 'save workspace>';
 const WORKSPACE_SAVE_LOCATION_PREFIX = 'location>';
 const EXTERNAL_FILE_PROMPT = 'open file> select a file and press Enter';
-const EXTERNAL_FOLDER_PROMPT = 'open folder> select a folder and press Enter';
+const EXTERNAL_DIR_PROMPT = 'open dir> select a dir and press Enter';
 const EXTERNAL_LOCATION_PREFIX = 'location>';
 const WORKSPACE_EMPTY_NAME_ERROR = 'Workspace file name cannot be empty';
 const WORKSPACE_SLASH_ERROR = 'Workspace file name cannot contain slashes';
 const WORKSPACE_SELECTION_ERROR = `Select a ${WORKSPACE_SHORTCUT_EXTENSION} file.`;
-const EXPLORER_OPEN_ACTION_PROMPT = 'open> f:file | d:folder | w:workspace | Esc:cancel';
+const EXPLORER_OPEN_ACTION_PROMPT = 'open> f:file | d:dir | w:workspace | Esc:cancel';
 const EXPLORER_OPEN_FILE_ERROR = 'Select a file to open.';
-const EXPLORER_OPEN_DIRECTORY_ERROR = 'Select a folder to open.';
+const EXPLORER_OPEN_DIRECTORY_ERROR = 'Select a dir to open.';
+const EXPLORER_REMOVE_EXTERNAL_ERROR = 'Select an external file or dir to remove.';
 const EXPLORER_HEADER_DIVIDER_CHARACTER = '─';
+const EXPLORER_REMOVED_NOTICE_PREFIX = 'removed>';
 const WORKSPACE_SAVED_NOTICE_PREFIX = 'saved>';
 const WORKSPACE_ERROR_NOTICE_PREFIX = 'error>';
 const WRAP_BREAK_CHARACTERS = [' ', '/', '\\', '-', '_'];
@@ -180,6 +182,41 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         await this.scheduleRefresh();
     }
 
+    async removeSelectedExternalEntry(): Promise<SidebarCommand[]> {
+        const item = this.items[this.selected];
+        if (!item || item.scope !== 'external') {
+            this.workspaceNotice = `${WORKSPACE_ERROR_NOTICE_PREFIX} ${EXPLORER_REMOVE_EXTERNAL_ERROR}`;
+            this.renderedPrefixLineCount = 0;
+            this.suppressNextSelectEvent = true;
+            await this.scheduleRefresh();
+            return [];
+        }
+
+        const externalRootPath = item.externalRootPath ?? item.path;
+        const externalEntry = this.externalEntries.find(entry => entry.path === externalRootPath);
+        if (!externalEntry) {
+            this.workspaceNotice = `${WORKSPACE_ERROR_NOTICE_PREFIX} ${EXPLORER_REMOVE_EXTERNAL_ERROR}`;
+            this.renderedPrefixLineCount = 0;
+            this.suppressNextSelectEvent = true;
+            await this.scheduleRefresh();
+            return [];
+        }
+
+        this.externalEntries = this.externalEntries.filter(entry => entry.path !== externalRootPath);
+        for (const expandedPath of Array.from(this.expanded)) {
+            if (expandedPath === externalRootPath || expandedPath.startsWith(`${externalRootPath}${path.sep}`)) {
+                this.expanded.delete(expandedPath);
+            }
+        }
+
+        this.workspaceNotice = `${EXPLORER_REMOVED_NOTICE_PREFIX} Removed external ${externalEntry.isDir ? 'dir' : 'file'} ${externalRootPath}`;
+        this.renderedPrefixLineCount = 0;
+        this.suppressNextSelectEvent = true;
+        await this.scheduleRefresh();
+        this.log(`removed external ${externalEntry.isDir ? EXPLORER_DIRECTORY_LABEL : EXPLORER_FILE_LABEL} ${externalRootPath}`);
+        return [];
+    }
+
     async handleKey(ch: string, key: any, config: Config): Promise<SidebarCommand[]> {
         const shortcuts = config.explorer.shortcuts;
 
@@ -256,6 +293,10 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 
         if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_toggle)) {
             return this.toggleSelectedDirectory();
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_remove_external)) {
+            return this.removeSelectedExternalEntry();
         }
 
         if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_open)) {
@@ -594,6 +635,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         this.roots = [parentPath];
         this.expanded.clear();
         this.selected = 0;
+        this.suppressNextSelectEvent = true;
         await this.scheduleRefresh();
 
         return [{ type: SidebarCommandType.SetWorkspacePath, payload: parentPath }];
@@ -660,6 +702,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
             this.roots = [item.path];
             this.expanded.clear();
             this.selected = 0;
+            this.suppressNextSelectEvent = true;
             await this.scheduleRefresh();
             return [{ type: SidebarCommandType.SetWorkspacePath, payload: item.path }];
         } else {
@@ -1010,7 +1053,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         }
 
         if (this.externalPickerMode === 'folder') {
-            prefixLines.push(...this.wrapPrefixLine(EXTERNAL_FOLDER_PROMPT, innerWidth));
+            prefixLines.push(...this.wrapPrefixLine(EXTERNAL_DIR_PROMPT, innerWidth));
             prefixLines.push(...this.wrapPrefixLine(`${EXTERNAL_LOCATION_PREFIX} ${this.currentWorkspaceRoot()}`, innerWidth));
             prefixLines.push(this.buildExplorerHeaderDivider(innerWidth));
             return prefixLines;
@@ -1143,9 +1186,12 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
             return [{ type: SidebarCommandType.SetError, payload: EXPLORER_OPEN_FILE_ERROR }];
         }
 
+        const liveWorkspaceState = this.captureLiveWorkspaceState();
         this.addExternalEntry(item.path, false);
-        await this.exitExternalPickerMode(true);
-        this.selectExternalEntry(item.path, false);
+        await this.exitExternalPickerMode(false);
+        this.restoreLiveWorkspaceState(liveWorkspaceState);
+        this.suppressNextSelectEvent = true;
+        await this.scheduleRefresh();
         this.log(`opened external ${EXPLORER_FILE_LABEL} ${item.path}`);
         return this.buildOpenFileCommand(item.path, OPEN_FILE_FOCUS, OPEN_FILE_ADD_TO_OPEN_EDITORS);
     }
@@ -1156,13 +1202,37 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
             return [{ type: SidebarCommandType.SetError, payload: EXPLORER_OPEN_DIRECTORY_ERROR }];
         }
 
+        const liveWorkspaceState = this.captureLiveWorkspaceState();
         this.addExternalEntry(item.path, true);
-        await this.exitExternalPickerMode(true);
+        await this.exitExternalPickerMode(false);
+        this.restoreLiveWorkspaceState(liveWorkspaceState);
         this.expanded.add(item.path);
+        this.suppressNextSelectEvent = true;
         await this.scheduleRefresh();
-        this.selectExternalEntry(item.path, true);
         this.log(`added external ${EXPLORER_DIRECTORY_LABEL} ${item.path}`);
         return [];
+    }
+
+    private captureLiveWorkspaceState(): ExplorerWorkspaceSnapshot {
+        if (this.workspaceSnapshot) {
+            return {
+                roots: [...this.workspaceSnapshot.roots],
+                expanded: [...this.workspaceSnapshot.expanded],
+                selected: this.workspaceSnapshot.selected,
+            };
+        }
+
+        return {
+            roots: [...this.roots],
+            expanded: Array.from(this.expanded),
+            selected: this.selected,
+        };
+    }
+
+    private restoreLiveWorkspaceState(snapshot: ExplorerWorkspaceSnapshot): void {
+        this.roots = [...snapshot.roots];
+        this.expanded = new Set(snapshot.expanded);
+        this.selected = snapshot.selected;
     }
 
     private addExternalEntry(targetPath: string, isDir: boolean): void {

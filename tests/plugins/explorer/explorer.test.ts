@@ -16,6 +16,7 @@ const explorerConfig = {
             tree_open_file: ['f'],
             tree_open_dir: ['d'],
             tree_open_workspace: ['w'],
+            tree_remove_external: ['r'],
             tree_create_dir_prefix: ['n'],
             tree_create_dir: ['d'],
             tree_create_file: ['f'],
@@ -155,7 +156,7 @@ describe('ExplorerPlugin', () => {
 
         const lines = plugin.renderLines(80);
 
-        expect(lines[0]).toBe('open> f:file | d:folder | w:workspace | Esc:cancel');
+        expect(lines[0]).toBe('open> f:file | d:dir | w:workspace | Esc:cancel');
         expect(plugin.selectedIndex()).toBe(1);
     });
 
@@ -268,6 +269,17 @@ describe('ExplorerPlugin', () => {
         expect(plugin.persistState().roots).toEqual(['/workspace/subdir']);
     });
 
+    it('ignores the first list selection event immediately after rebasing into a directory with enter', async () => {
+        (plugin as any).selected = 1;
+
+        await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
+        const commands = await plugin.handleSelect(2);
+
+        expect(commands).toEqual([]);
+        expect(plugin.persistState().roots).toEqual(['/workspace/subdir']);
+        expect(plugin.selectedIndex()).toBe(2);
+    });
+
     it.each(['left', 'escape'])('shows the parent folder when a selected folder is already collapsed and navigating with %s', async keyName => {
         (plugin as any).selected = 1;
 
@@ -364,6 +376,41 @@ describe('ExplorerPlugin', () => {
         expect(lines.some(line => line.includes('example.workspace'))).toBe(true);
     });
 
+    it('keeps the current workspace dir as the base when adding an external file from the picker', async () => {
+        plugin.onRootsChanged?.(['/workspace/subdir']);
+        await plugin.refresh();
+
+        await plugin.beginExternalFilePicker('/picker');
+        await plugin.handleSelect(4);
+
+        const commands = await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
+
+        expect(commands).toEqual([
+            {
+                type: 'OpenFile',
+                payload: {
+                    path: '/picker/example.workspace',
+                    focus: true,
+                    add_to_open_editors: true,
+                },
+            },
+        ]);
+        expect(plugin.persistState().roots).toEqual(['/workspace/subdir']);
+
+        const lines = plugin.renderLines(80);
+        expect(lines[0]).toBe('/workspace/subdir');
+        expect(lines).toContain('External');
+        expect(lines.some(line => line.includes('example.workspace'))).toBe(true);
+    });
+
+    it('renders dir wording in the external dir picker prompt', async () => {
+        await plugin.beginExternalFolderPicker('/picker');
+
+        const lines = plugin.renderLines(80);
+
+        expect(lines[0]).toBe('open dir> select a dir and press Enter');
+    });
+
     it('adds the selected folder under External and lets it expand and collapse', async () => {
         await plugin.beginExternalFolderPicker('/picker');
 
@@ -377,13 +424,71 @@ describe('ExplorerPlugin', () => {
         expect(lines.some(line => line.includes('▼ projects'))).toBe(true);
         expect(lines.some(line => line.includes('demo.workspace'))).toBe(true);
 
+        const externalDirRow = lines.findIndex(line => line.includes('projects'));
+
+        await plugin.handleSelect(externalDirRow);
+        await plugin.handleSelect(externalDirRow);
         await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
         lines = plugin.renderLines(80);
         expect(lines.some(line => line.includes('▶ projects'))).toBe(true);
 
+        await plugin.handleSelect(externalDirRow);
         await plugin.handleKey(' ', { name: 'space', sequence: ' ' }, explorerConfig);
         lines = plugin.renderLines(80);
         expect(lines.some(line => line.includes('▼ projects'))).toBe(true);
+    });
+
+    it('keeps the current workspace dir as the base when adding the first external dir from the picker', async () => {
+        plugin.onRootsChanged?.(['/workspace/subdir']);
+        await plugin.refresh();
+
+        await plugin.beginExternalFolderPicker('/');
+
+        const commands = await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
+
+        expect(commands).toEqual([]);
+        expect(plugin.persistState().roots).toEqual(['/workspace/subdir']);
+
+        const lines = plugin.renderLines(80);
+        expect(lines[0]).toBe('/workspace/subdir');
+        expect(lines).toContain('External');
+        expect(lines.some(line => line.includes('workspace'))).toBe(true);
+    });
+
+    it('removes the selected external file or dir with the remove shortcut', async () => {
+        await plugin.beginExternalFilePicker('/picker');
+        await plugin.handleSelect(4);
+        await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
+
+        await plugin.beginExternalFolderPicker('/picker');
+        await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
+
+        let lines = plugin.renderLines(80);
+        expect(lines).toContain('External');
+        expect(lines.some(line => line.includes('example.workspace'))).toBe(true);
+        expect(lines.some(line => line.includes('projects'))).toBe(true);
+
+        const externalFileRow = lines.findIndex(line => line.includes('example.workspace'));
+
+        await plugin.handleSelect(externalFileRow);
+        await plugin.handleSelect(externalFileRow);
+        let commands = await plugin.handleKey('r', { name: 'r', sequence: 'r' }, explorerConfig);
+
+        expect(commands).toEqual([]);
+        lines = plugin.renderLines(80);
+        expect(lines[0]).toBe('removed> Removed external file /picker/example.workspace');
+        expect(lines.slice(1).some(line => line.includes('example.workspace'))).toBe(false);
+        expect(lines.slice(1).some(line => line.includes('projects'))).toBe(true);
+
+        const externalDirRow = lines.findIndex(line => line.includes('projects'));
+
+        await plugin.handleSelect(externalDirRow);
+        commands = await plugin.handleKey('r', { name: 'r', sequence: 'r' }, explorerConfig);
+
+        expect(commands).toEqual([]);
+        lines = plugin.renderLines(80);
+        expect(lines[0]).toBe('removed> Removed external dir /picker/projects');
+        expect(lines.slice(1)).not.toContain('External');
     });
 
     it('does not open directories when selection changes', async () => {

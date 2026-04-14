@@ -340,6 +340,7 @@ describe('VimaiApp NAV selection', () => {
             beginWorkspaceShortcutOpen: vi.fn().mockResolvedValue(undefined),
             beginExternalFilePicker: vi.fn().mockResolvedValue(undefined),
             beginExternalFolderPicker: vi.fn().mockResolvedValue(undefined),
+            removeSelectedExternalEntry: vi.fn().mockResolvedValue([]),
         };
         const snapshot = {
             ...StateManager.defaultState(),
@@ -399,12 +400,14 @@ describe('VimaiApp NAV selection', () => {
         const app = new VimaiApp('/workspace');
         const openExternalFilePicker = vi.fn().mockResolvedValue(undefined);
         const openExternalFolderPicker = vi.fn().mockResolvedValue(undefined);
+        const removeExternalEntry = vi.fn().mockResolvedValue(undefined);
         const openWorkspacePicker = vi.fn().mockResolvedValue(undefined);
         const openWorkspaceFile = vi.fn().mockResolvedValue(undefined);
         const saveWorkspaceFile = vi.fn().mockResolvedValue(undefined);
 
         (app as any).openExternalFilePicker = openExternalFilePicker;
         (app as any).openExternalFolderPicker = openExternalFolderPicker;
+        (app as any).removeExternalEntry = removeExternalEntry;
         (app as any).openWorkspacePicker = openWorkspacePicker;
         (app as any).openWorkspaceFile = openWorkspaceFile;
         (app as any).saveWorkspaceFile = saveWorkspaceFile;
@@ -412,6 +415,7 @@ describe('VimaiApp NAV selection', () => {
         await (app as any).applySidebarCommands([
             { type: 'OpenExternalFilePicker' },
             { type: 'OpenExternalFolderPicker' },
+            { type: 'RemoveExternal' },
             { type: 'OpenWorkspacePicker' },
             { type: 'OpenWorkspaceFile', payload: { path: '/picker/demo.workspace' } },
             { type: 'SaveWorkspaceFile', payload: { path: '/picker/demo.workspace' } },
@@ -419,9 +423,35 @@ describe('VimaiApp NAV selection', () => {
 
         expect(openExternalFilePicker).toHaveBeenCalledTimes(1);
         expect(openExternalFolderPicker).toHaveBeenCalledTimes(1);
+        expect(removeExternalEntry).toHaveBeenCalledTimes(1);
         expect(openWorkspacePicker).toHaveBeenCalledTimes(1);
         expect(openWorkspaceFile).toHaveBeenCalledWith('/picker/demo.workspace');
         expect(saveWorkspaceFile).toHaveBeenCalledWith('/picker/demo.workspace');
+    });
+
+    it('removes the selected external entry through the explorer picker', async () => {
+        const app = new VimaiApp('/workspace');
+        const picker = {
+            beginWorkspaceShortcutSave: vi.fn().mockResolvedValue(undefined),
+            beginWorkspaceShortcutOpen: vi.fn().mockResolvedValue(undefined),
+            removeSelectedExternalEntry: vi.fn().mockResolvedValue([]),
+        };
+
+        sidebar.focus.mockClear();
+
+        (app as any).applySidebarCommands = vi.fn().mockResolvedValue(undefined);
+        (app as any).refreshSidebar = vi.fn();
+        (app as any).sidebarHost = {
+            getPlugin: vi.fn().mockReturnValue(picker),
+            activateView: vi.fn().mockReturnValue([]),
+            waitForView: vi.fn().mockResolvedValue(undefined),
+        };
+
+        await (app as any).removeExternalEntry();
+
+        expect(picker.removeSelectedExternalEntry).toHaveBeenCalledTimes(1);
+        expect((app as any).applySidebarCommands).toHaveBeenCalledWith([]);
+        expect(sidebar.focus).toHaveBeenCalledTimes(1);
     });
 
     it('resets layout back to the default workspace root', async () => {

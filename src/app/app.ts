@@ -67,6 +67,7 @@ const EXPLORER_PLUGIN_ID = 'explorer';
 const DEFAULT_WORKSPACE_BROWSER_PATH = '..';
 const WORKSPACE_PICKER_UNAVAILABLE_MESSAGE = 'Explorer workspace picker is unavailable.';
 const EXTERNAL_PICKER_UNAVAILABLE_MESSAGE = 'Explorer external picker is unavailable.';
+const EXTERNAL_REMOVE_UNAVAILABLE_MESSAGE = 'Explorer external removal is unavailable.';
 const WORKSPACE_OPEN_FAILED_PREFIX = 'Failed to open workspace';
 const WORKSPACE_OPENED_PREFIX = 'Workspace opened from';
 const WORKSPACE_SAVE_FAILED_PREFIX = 'Failed to save workspace';
@@ -74,10 +75,11 @@ const WORKSPACE_SAVED_PREFIX = 'Workspace saved to';
 const EXPLORER_SHORTCUTS_HEADER = 'Explorer only:';
 const EXPLORER_OPEN_PROMPT_HELP = 'show explorer external open prompt';
 const EXPLORER_OPEN_FILE_HELP = 'browse and open external file from explorer';
-const EXPLORER_OPEN_FOLDER_HELP = 'browse and add external folder from explorer';
+const EXPLORER_OPEN_DIR_HELP = 'browse and add external dir from explorer';
 const EXPLORER_OPEN_WORKSPACE_HELP = 'open workspace picker from explorer';
 const EXPLORER_CREATE_FILE_HELP = 'create file from explorer';
-const EXPLORER_CREATE_FOLDER_HELP = 'create folder from explorer';
+const EXPLORER_CREATE_DIR_HELP = 'create dir from explorer';
+const EXPLORER_REMOVE_EXTERNAL_HELP = 'remove selected external file or dir';
 
 type PtySession = ReturnType<PtyManager['spawn']>;
 type FocusTarget = PaneId | typeof SIDEBAR_NAV_FOCUS_TARGET | typeof SIDEBAR_FOCUS_TARGET;
@@ -303,10 +305,11 @@ export class VimaiApp {
             EXPLORER_SHORTCUTS_HEADER,
             `${this.formatHelpChord(config.explorer.shortcuts.tree_open_prefix)} : ${EXPLORER_OPEN_PROMPT_HELP}`,
             `${this.formatHelpChord(config.explorer.shortcuts.tree_open_prefix, config.explorer.shortcuts.tree_open_file)} : ${EXPLORER_OPEN_FILE_HELP}`,
-            `${this.formatHelpChord(config.explorer.shortcuts.tree_open_prefix, config.explorer.shortcuts.tree_open_dir)} : ${EXPLORER_OPEN_FOLDER_HELP}`,
+            `${this.formatHelpChord(config.explorer.shortcuts.tree_open_prefix, config.explorer.shortcuts.tree_open_dir)} : ${EXPLORER_OPEN_DIR_HELP}`,
             `${this.formatHelpChord(config.explorer.shortcuts.tree_open_prefix, config.explorer.shortcuts.tree_open_workspace)} : ${EXPLORER_OPEN_WORKSPACE_HELP}`,
             `${this.formatHelpChord(config.explorer.shortcuts.tree_create_dir_prefix, config.explorer.shortcuts.tree_create_file)} : ${EXPLORER_CREATE_FILE_HELP}`,
-            `${this.formatHelpChord(config.explorer.shortcuts.tree_create_dir_prefix, config.explorer.shortcuts.tree_create_dir)} : ${EXPLORER_CREATE_FOLDER_HELP}`,
+            `${this.formatHelpChord(config.explorer.shortcuts.tree_create_dir_prefix, config.explorer.shortcuts.tree_create_dir)} : ${EXPLORER_CREATE_DIR_HELP}`,
+            `${config.explorer.shortcuts.tree_remove_external.join(' | ')} : ${EXPLORER_REMOVE_EXTERNAL_HELP}`,
             HELP_FOOTER,
         ];
     }
@@ -593,6 +596,9 @@ export class VimaiApp {
                 case SidebarCommandType.OpenExternalFolderPicker:
                     await this.openExternalFolderPicker();
                     break;
+                case SidebarCommandType.RemoveExternal:
+                    await this.removeExternalEntry();
+                    break;
                 case SidebarCommandType.OpenWorkspacePicker:
                     await this.openWorkspacePicker();
                     break;
@@ -783,6 +789,18 @@ export class VimaiApp {
         }
 
         await picker.beginExternalFolderPicker(await this.resolveWorkspaceBrowserRoot());
+        this.sidebar.focus();
+        this.refreshSidebar();
+    }
+
+    private async removeExternalEntry(): Promise<void> {
+        const picker = await this.activateWorkspacePicker();
+        if (!picker?.removeSelectedExternalEntry) {
+            this.setStatusNotice(EXTERNAL_REMOVE_UNAVAILABLE_MESSAGE, true);
+            return;
+        }
+
+        await this.applySidebarCommands(await Promise.resolve(picker.removeSelectedExternalEntry()));
         this.sidebar.focus();
         this.refreshSidebar();
     }

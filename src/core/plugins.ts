@@ -132,6 +132,7 @@ export enum SidebarCommandType {
     OpenFile = 'OpenFile',
     OpenExternalFilePicker = 'OpenExternalFilePicker',
     OpenExternalFolderPicker = 'OpenExternalFolderPicker',
+    RemoveExternal = 'RemoveExternal',
     OpenWorkspacePicker = 'OpenWorkspacePicker',
     OpenWorkspaceFile = 'OpenWorkspaceFile',
     RunCommand = 'RunCommand',
@@ -240,6 +241,7 @@ export interface WorkspaceShortcutPickerPlugin extends SidebarPlugin {
     beginWorkspaceShortcutOpen(browserRoot: string): Promise<void> | void;
     beginExternalFilePicker?(browserRoot: string): Promise<void> | void;
     beginExternalFolderPicker?(browserRoot: string): Promise<void> | void;
+    removeSelectedExternalEntry?(): Promise<SidebarCommand[]> | SidebarCommand[];
     completeWorkspaceShortcutSave?(savedPath: string): Promise<void> | void;
     failWorkspaceShortcutSave?(message: string): Promise<void> | void;
 }
