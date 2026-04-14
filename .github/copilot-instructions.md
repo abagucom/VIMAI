@@ -15,11 +15,13 @@
    - For any new feature create a new method and call that in existing methods, never massively modify existing methods.
    - Always declare a const or literal at top of the file for any string or number that you are using anywhere.
    - Never leave useless methods and variable in code, they eat RAM and so money. Never redeclare same variable e.g. private static reprocessorIntervalMs = REPROCESSOR_INTERVAL_MS; instead directly use original one.
-   - Always hardcode shortcuts and configuration defaults in `vimai.toml`. Treat `vimai.toml` as the single source of truth for those values and do not introduce product defaults only in source files.
    - Never use while true or infinite loops, there must be a condition in the loop.
    - When file becomes more than 500 lines, split it into multiple files. For example, if you have a file called app.ts which has more than 500 lines, split it into multiple files like appController.ts, appService.ts, appUtils.ts etc.
    - Never write to root level directories like /tmp, /dev/null for intermediate tasks, always use "temp" directory in the project itself.
    - Any plugin implementation must live in the `plugins/` directory only. Do not create plugins under `scripts/` or any other folder.
+6. **Shortcuts**:
+   - Always hardcode shortcuts in `vimai.toml` and never use dynamic shortcuts. For example, if you have a shortcut for opening a file, it should be hardcoded in `vimai.toml` and not generated dynamically based on some conditions.
+   - Add all shortcuts in command palette and documentation. For example, if you have a shortcut for opening a file, it should be added in command palette and documentation with proper description.
 
 ## Debugging & Error Handling
 1. **Log Everything**: Use logs instead of comments to explain code flow. Log variable values and command outputs extensively.
