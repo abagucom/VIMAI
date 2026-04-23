@@ -43,18 +43,42 @@ const EXPLORER_GIT_REPOSITORY_ERROR = 'No git repository found for the current e
 const EXPLORER_GIT_STAGE_ALL_LOG_PREFIX = 'staged all changes in';
 const EXPLORER_GIT_STAGE_ALL_SUCCESS = 'Staged all changes.';
 const EXPLORER_GIT_STAGE_ALL_AND_COMMIT_LOG_PREFIX = 'staged all changes and committed in';
-const EXPLORER_GIT_STAGE_ALL_AND_COMMIT_SUCCESS_PREFIX = 'Staged all changes and committed';
+const EXPLORER_GIT_STAGE_ALL_AND_COMMIT_SUCCESS = 'Staged all changes and committed.';
 const EXPLORER_GIT_COMMIT_STAGED_LOG_PREFIX = 'committed staged changes in';
-const EXPLORER_GIT_COMMIT_STAGED_SUCCESS_PREFIX = 'Committed staged changes';
+const EXPLORER_GIT_COMMIT_STAGED_SUCCESS = 'Committed staged changes.';
+const EXPLORER_GIT_UNSTAGE_ALL_LOG_PREFIX = 'unstaged all changes in';
+const EXPLORER_GIT_UNSTAGE_ALL_SUCCESS = 'Unstaged all changes.';
+const EXPLORER_GIT_UNSTAGE_SELECTED_LOG_PREFIX = 'unstaged staged files in';
+const EXPLORER_GIT_UNSTAGE_SELECTED_SUCCESS = 'Unstaged selected staged files.';
 const EXPLORER_HEADER_DIVIDER_CHARACTER = '─';
 const EXPLORER_REMOVED_NOTICE_PREFIX = 'removed>';
 const EXPLORER_SELECTABLE_LOG_SUFFIX = 'is selectable';
 const WORKSPACE_SAVED_NOTICE_PREFIX = 'saved>';
 const WORKSPACE_ERROR_NOTICE_PREFIX = 'error>';
+const EXPLORER_GIT_STAGED_FILES_COLLAPSED_PREFIX = '▶ ';
+const EXPLORER_GIT_STAGED_FILES_EXPANDED_PREFIX = '▼ ';
+const EXPLORER_GIT_STAGED_FILE_INDENT = '  ';
+const EXPLORER_GIT_STAGED_FILE_SELECTED_MARKER = '[x]';
+const EXPLORER_GIT_STAGED_FILE_UNSELECTED_MARKER = '[ ]';
+const EXPLORER_GIT_STAGED_FILES_EMPTY_LABEL = 'No staged files';
+const EXPLORER_GIT_ACTION_MESSAGE_PREFIX = 'msg> ';
+const EXPLORER_GIT_ACTION_MESSAGE_INDENT = '    ';
+const RED_TAG_OPEN = '{red-fg}';
+const RED_TAG_CLOSE = '{/red-fg}';
 const WRAP_BREAK_CHARACTERS = [' ', '/', '\\', '-', '_'];
 
 type WorkspaceMode = 'open' | 'save';
 type ExternalPickerMode = 'file' | 'folder';
+
+type ExplorerSelectableEntry =
+    | { kind: 'item'; itemIndex: number }
+    | { kind: 'action'; actionId: ExplorerGitActionId }
+    | { kind: 'staged-file'; filePath: string };
+
+interface ExplorerContentRow {
+    line: string;
+    selectableIndex: number | null;
+}
 
 interface ExplorerWorkspaceSnapshot {
     roots: string[];
@@ -93,6 +117,12 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     private suppressNextSelectEvent: boolean = false;
     private directoryTransitionInFlight: boolean = false;
     private gitActionRunner: ExplorerGitActionRunner;
+    private stagedFilesExpanded: boolean = false;
+    private stagedFiles: string[] = [];
+    private selectedStagedFiles: Set<string> = new Set();
+    private gitActionMessages: Partial<Record<ExplorerGitActionId, string>> = {};
+    private lastRenderedContentRows: ExplorerContentRow[] = [];
+    private lastRenderedInnerWidth: number = 80;
 
     constructor(cwd: string) {
         this.gitActionRunner = new ExplorerGitActionRunner();
@@ -124,6 +154,8 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 
         this.workspaceItemCount = scannedItems.length;
         this.items = await this.service.decorateGitStatuses([...scannedItems, ...externalItems], gitStatusRoots);
+        await this.refreshGitActionState();
+        this.lastRenderedContentRows = [];
         const selectableCount = this.currentSelectableCount();
         if (selectableCount === 0) {
             this.selected = -1;
@@ -135,41 +167,18 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     renderLines(innerWidth: number): string[] {
         const prefixLines = this.buildPrefixLines(innerWidth);
         this.renderedPrefixLineCount = prefixLines.length;
-        const workspaceItems = this.items.slice(0, this.workspaceItemCount);
-        const externalItems = this.items.slice(this.workspaceItemCount);
-        const workspaceSelected = this.isItemSelection() && this.selected < this.workspaceItemCount ? this.selected : -1;
-        const externalSelected = this.isItemSelection() && this.selected >= this.workspaceItemCount
-            ? this.selected - this.workspaceItemCount
-            : -1;
-        const selectedActionIndex = this.selectedGitActionIndex();
-        const lines = [
-            ...prefixLines,
-            ...ExplorerViewBuilder.renderLines(workspaceItems, workspaceSelected, this.expanded),
-        ];
-
-        if (externalItems.length > 0 && this.shouldRenderExternalEntries()) {
-            lines.push(EXTERNAL_SECTION_LABEL);
-            lines.push(...ExplorerViewBuilder.renderLines(externalItems, externalSelected, this.expanded));
-        }
-
-        if (this.hasGitActionSection()) {
-            lines.push(this.buildExplorerHeaderDivider(innerWidth));
-            lines.push(...ExplorerViewBuilder.renderActionLines(this.currentGitActions().map(action => action.label), selectedActionIndex));
-        }
-
-        return lines;
+        this.lastRenderedInnerWidth = innerWidth;
+        this.lastRenderedContentRows = this.buildContentRows(innerWidth);
+        return [...prefixLines, ...this.lastRenderedContentRows.map(row => row.line)];
     }
 
     selectedIndex(): number | null {
-        const selectableCount = this.currentSelectableCount();
-        if (this.selected < 0 || this.selected >= selectableCount) {
+        if (this.selected < 0 || this.selected >= this.currentSelectableCount()) {
             return null;
         }
 
-        return this.selected
-            + this.nonItemPrefixLineCount()
-            + this.externalSectionOffsetForSelection()
-            + this.gitActionDividerOffsetForSelection();
+        const rowIndex = this.currentContentRows().findIndex(row => row.selectableIndex === this.selected);
+        return rowIndex < 0 ? null : this.nonItemPrefixLineCount() + rowIndex;
     }
 
     async beginWorkspaceShortcutSave(browserRoot: string, defaultFileName: string): Promise<void> {
@@ -209,7 +218,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     async removeSelectedExternalEntry(): Promise<SidebarCommand[]> {
-        const item = this.items[this.selected];
+        const item = this.selectedItem();
         if (!item || item.scope !== 'external') {
             this.workspaceNotice = `${WORKSPACE_ERROR_NOTICE_PREFIX} ${EXPLORER_REMOVE_EXTERNAL_ERROR}`;
             this.renderedPrefixLineCount = 0;
@@ -548,7 +557,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
             this.createName = '';
             return [{ type: SidebarCommandType.SetError, payload: error }];
         }
-        const item = this.items[this.selected];
+        const item = this.selectedItem();
         const baseDir = (item && item.isDir) ? item.path : this.roots[0];
         const createdPath = path.join(baseDir, this.createName);
         const createMode = this.createMode;
@@ -578,7 +587,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     private async handleWorkspaceOpenPrimaryAction(): Promise<SidebarCommand[]> {
-        const item = this.items[this.selected];
+        const item = this.selectedItem();
         if (!item) {
             return [];
         }
@@ -592,7 +601,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     private async handleWorkspaceOpenSecondaryAction(): Promise<SidebarCommand[]> {
-        const item = this.items[this.selected];
+        const item = this.selectedItem();
         if (!item) {
             return [];
         }
@@ -606,7 +615,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     private async handleExternalFilePrimaryAction(): Promise<SidebarCommand[]> {
-        const item = this.items[this.selected];
+        const item = this.selectedItem();
         if (!item) {
             return [];
         }
@@ -620,7 +629,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     private async handleExternalFileSecondaryAction(): Promise<SidebarCommand[]> {
-        const item = this.items[this.selected];
+        const item = this.selectedItem();
         if (!item) {
             return [];
         }
@@ -634,7 +643,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     private openSelectedWorkspaceFile(): SidebarCommand[] {
-        const item = this.items[this.selected];
+        const item = this.selectedItem();
         if (!item || item.isDir) {
             return [];
         }
@@ -670,11 +679,28 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     private async handleNavigateLeft(): Promise<SidebarCommand[]> {
-        if (this.selectedGitAction()) {
+        const stagedFilePath = this.selectedStagedFilePath();
+        if (stagedFilePath) {
+            this.selectGitAction('staged-files');
             return [];
         }
 
-        const item = this.items[this.selected];
+        const selectedGitAction = this.selectedGitAction();
+        if (selectedGitAction?.id === 'staged-files') {
+            if (!this.stagedFilesExpanded) {
+                return [];
+            }
+
+            this.stagedFilesExpanded = false;
+            await this.scheduleRefresh();
+            return [];
+        }
+
+        if (selectedGitAction) {
+            return [];
+        }
+
+        const item = this.selectedItem();
         if (item?.isDir && this.expanded.has(item.path)) {
             this.expanded.delete(item.path);
             await this.scheduleRefresh();
@@ -690,7 +716,20 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     private async toggleSelectedDirectory(): Promise<SidebarCommand[]> {
-        const item = this.items[this.selected];
+        const stagedFilePath = this.selectedStagedFilePath();
+        if (stagedFilePath) {
+            this.toggleStagedFileSelection(stagedFilePath);
+            return [];
+        }
+
+        const selectedGitAction = this.selectedGitAction();
+        if (selectedGitAction?.id === 'staged-files') {
+            this.stagedFilesExpanded = !this.stagedFilesExpanded;
+            await this.scheduleRefresh();
+            return [];
+        }
+
+        const item = this.selectedItem();
         if (!item?.isDir) {
             return [];
         }
@@ -708,12 +747,25 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     private async handleRight(config: Config): Promise<SidebarCommand[]> {
+        if (this.selectedStagedFilePath()) {
+            return [];
+        }
+
         const selectedGitAction = this.selectedGitAction();
         if (selectedGitAction) {
+            if (selectedGitAction.id === 'staged-files') {
+                if (!this.stagedFilesExpanded) {
+                    this.stagedFilesExpanded = true;
+                    await this.scheduleRefresh();
+                }
+
+                return [];
+            }
+
             return this.executeGitAction(selectedGitAction.id, config);
         }
 
-        const item = this.items[this.selected];
+        const item = this.selectedItem();
         if (!item) return [];
         if (item.isDir) {
             if (!this.expanded.has(item.path)) {
@@ -728,12 +780,23 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     private async handleSelectedItem(config: Config): Promise<SidebarCommand[]> {
+        const stagedFilePath = this.selectedStagedFilePath();
+        if (stagedFilePath) {
+            return this.unstageSelectedStagedFiles();
+        }
+
         const selectedGitAction = this.selectedGitAction();
         if (selectedGitAction) {
+            if (selectedGitAction.id === 'staged-files') {
+                this.stagedFilesExpanded = !this.stagedFilesExpanded;
+                await this.scheduleRefresh();
+                return [];
+            }
+
             return this.executeGitAction(selectedGitAction.id, config);
         }
 
-        const item = this.items[this.selected];
+        const item = this.selectedItem();
         if (!item) return [];
         if (item.isDir) {
             if (item.scope === 'external') {
@@ -760,7 +823,9 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
             return [];
         }
 
-        const itemIndex = this.selectableIndexFromRow(index);
+        const rowIndex = index - this.nonItemPrefixLineCount();
+        const row = rowIndex >= 0 ? this.currentContentRows()[rowIndex] : null;
+        const itemIndex = row?.selectableIndex ?? -1;
 
         if (itemIndex < 0 || itemIndex >= this.currentSelectableCount()) {
             return [];
@@ -801,11 +866,11 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     private previewSelectedItem(): SidebarCommand[] {
-        if (this.selectedGitAction()) {
+        if (this.selectedGitAction() || this.selectedStagedFilePath()) {
             return [];
         }
 
-        const item = this.items[this.selected];
+        const item = this.selectedItem();
         if (!item) {
             return [];
         }
@@ -1050,7 +1115,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     private async navigateLeftLocally(): Promise<void> {
-        const item = this.items[this.selected];
+        const item = this.selectedItem();
         if (item?.isDir && this.expanded.has(item.path)) {
             this.expanded.delete(item.path);
             await this.scheduleRefresh();
@@ -1061,7 +1126,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     private async expandSelectedDirectoryLocally(): Promise<void> {
-        const item = this.items[this.selected];
+        const item = this.selectedItem();
         if (!item?.isDir || this.expanded.has(item.path)) {
             return;
         }
@@ -1071,7 +1136,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     private async toggleSelectedDirectoryLocally(): Promise<void> {
-        const item = this.items[this.selected];
+        const item = this.selectedItem();
         if (!item?.isDir) {
             return;
         }
@@ -1086,7 +1151,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     private async rebaseIntoSelectedDirectoryLocally(): Promise<void> {
-        const item = this.items[this.selected];
+        const item = this.selectedItem();
         if (!item?.isDir) {
             return;
         }
@@ -1216,14 +1281,6 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         return !this.workspaceMode && !this.externalPickerMode;
     }
 
-    private externalSectionOffsetForSelection(): number {
-        return this.hasExternalSection() && this.selected >= this.workspaceItemCount ? 1 : 0;
-    }
-
-    private gitActionDividerOffsetForSelection(): number {
-        return this.hasGitActionSection() && this.selected >= this.items.length ? 1 : 0;
-    }
-
     private hasExternalSection(): boolean {
         return this.shouldRenderExternalEntries() && this.items.length > this.workspaceItemCount;
     }
@@ -1233,7 +1290,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     private currentSelectableCount(): number {
-        return this.items.length + this.currentGitActions().length;
+        return this.currentSelectableEntries().length;
     }
 
     private currentGitActions(): readonly ExplorerGitAction[] {
@@ -1242,47 +1299,189 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
             : EXPLORER_GIT_ACTIONS;
     }
 
-    private isItemSelection(): boolean {
-        return this.selected >= 0 && this.selected < this.items.length;
+    private currentSelectableEntries(): ExplorerSelectableEntry[] {
+        const entries: ExplorerSelectableEntry[] = this.items.map((_, itemIndex) => ({ kind: 'item', itemIndex }));
+
+        for (const action of this.currentGitActions()) {
+            entries.push({ kind: 'action', actionId: action.id });
+
+            if (action.id !== 'staged-files' || !this.stagedFilesExpanded) {
+                continue;
+            }
+
+            entries.push(...this.stagedFiles.map(filePath => ({ kind: 'staged-file' as const, filePath })));
+        }
+
+        return entries;
+    }
+
+    private currentSelectableEntry(): ExplorerSelectableEntry | null {
+        const entries = this.currentSelectableEntries();
+        return this.selected >= 0 && this.selected < entries.length ? entries[this.selected] ?? null : null;
+    }
+
+    private selectedItem(): ExplorerEntry | null {
+        const entry = this.currentSelectableEntry();
+        return entry?.kind === 'item' ? this.items[entry.itemIndex] ?? null : null;
     }
 
     private selectedGitAction(): ExplorerGitAction | null {
-        const gitActionIndex = this.selectedGitActionIndex();
-        return gitActionIndex >= 0 ? this.currentGitActions()[gitActionIndex] ?? null : null;
+        const entry = this.currentSelectableEntry();
+        return entry?.kind === 'action'
+            ? this.currentGitActions().find(action => action.id === entry.actionId) ?? null
+            : null;
     }
 
-    private selectedGitActionIndex(): number {
-        const gitActionIndex = this.selected - this.items.length;
-        return gitActionIndex >= 0 && gitActionIndex < this.currentGitActions().length ? gitActionIndex : -1;
+    private selectedStagedFilePath(): string | null {
+        const entry = this.currentSelectableEntry();
+        return entry?.kind === 'staged-file' ? entry.filePath : null;
     }
 
-    private selectableIndexFromRow(rowIndex: number): number {
-        let itemIndex = rowIndex - this.nonItemPrefixLineCount();
-        if (itemIndex < 0) {
-            return -1;
+    private currentContentRows(): ExplorerContentRow[] {
+        return this.lastRenderedContentRows.length > 0
+            ? this.lastRenderedContentRows
+            : this.buildContentRows(this.lastRenderedInnerWidth);
+    }
+
+    private buildContentRows(innerWidth: number): ExplorerContentRow[] {
+        const rows: ExplorerContentRow[] = [];
+        const workspaceItems = this.items.slice(0, this.workspaceItemCount);
+        const externalItems = this.items.slice(this.workspaceItemCount);
+        const workspaceSelectedIndex = this.selectedItem()?.scope !== 'external' && this.selected >= 0 && this.selected < this.workspaceItemCount
+            ? this.selected
+            : -1;
+        const externalSelectedIndex = this.selectedItem()?.scope === 'external'
+            ? this.selected - this.workspaceItemCount
+            : -1;
+
+        for (const line of ExplorerViewBuilder.renderLines(workspaceItems, workspaceSelectedIndex, this.expanded)) {
+            rows.push({ line, selectableIndex: rows.filter(row => row.selectableIndex !== null).length });
         }
 
-        if (this.hasExternalSection()) {
-            if (itemIndex === this.workspaceItemCount) {
-                return -1;
-            }
-
-            if (itemIndex > this.workspaceItemCount) {
-                itemIndex -= 1;
+        if (externalItems.length > 0 && this.shouldRenderExternalEntries()) {
+            rows.push({ line: EXTERNAL_SECTION_LABEL, selectableIndex: null });
+            for (const line of ExplorerViewBuilder.renderLines(externalItems, externalSelectedIndex, this.expanded)) {
+                rows.push({ line, selectableIndex: rows.filter(row => row.selectableIndex !== null).length });
             }
         }
 
         if (this.hasGitActionSection()) {
-            if (itemIndex === this.items.length) {
-                return -1;
+            rows.push({ line: this.buildExplorerHeaderDivider(innerWidth), selectableIndex: null });
+            rows.push(...this.buildGitActionRows(innerWidth, rows.filter(row => row.selectableIndex !== null).length));
+        }
+
+        return rows;
+    }
+
+    private buildGitActionRows(innerWidth: number, startSelectableIndex: number): ExplorerContentRow[] {
+        const rows: ExplorerContentRow[] = [];
+        let selectableIndex = startSelectableIndex;
+
+        for (const action of this.currentGitActions()) {
+            const actionSelectableIndex = selectableIndex;
+            rows.push({
+                line: ExplorerViewBuilder.renderActionLines([this.renderGitActionLabel(action)], actionSelectableIndex === this.selected ? 0 : -1)[0],
+                selectableIndex: actionSelectableIndex,
+            });
+            selectableIndex += 1;
+
+            if (action.id === 'staged-files' && this.stagedFilesExpanded) {
+                if (this.stagedFiles.length === 0) {
+                    rows.push({
+                        line: `${constants.EXPLORER_UNSELECTED_MARKER} ${EXPLORER_GIT_STAGED_FILE_INDENT}${EXPLORER_GIT_STAGED_FILES_EMPTY_LABEL}`,
+                        selectableIndex: null,
+                    });
+                }
+
+                for (const filePath of this.stagedFiles) {
+                    rows.push({
+                        line: this.buildStagedFileLine(filePath, selectableIndex === this.selected),
+                        selectableIndex,
+                    });
+                    selectableIndex += 1;
+                }
             }
 
-            if (itemIndex > this.items.length) {
-                itemIndex -= 1;
+            const actionMessage = this.gitActionMessages[action.id];
+            if (actionMessage && actionSelectableIndex === this.selected) {
+                rows.push(...this.buildGitActionMessageRows(actionMessage, innerWidth));
             }
         }
 
-        return itemIndex;
+        return rows;
+    }
+
+    private buildStagedFileLine(filePath: string, isFocused: boolean): string {
+        const marker = isFocused ? constants.EXPLORER_SELECTED_MARKER : constants.EXPLORER_UNSELECTED_MARKER;
+        const selectionMarker = this.selectedStagedFiles.has(filePath)
+            ? EXPLORER_GIT_STAGED_FILE_SELECTED_MARKER
+            : EXPLORER_GIT_STAGED_FILE_UNSELECTED_MARKER;
+        return `${marker} ${EXPLORER_GIT_STAGED_FILE_INDENT}${RED_TAG_OPEN}-${RED_TAG_CLOSE} ${selectionMarker} ${filePath}`;
+    }
+
+    private buildGitActionMessageRows(message: string, innerWidth: number): ExplorerContentRow[] {
+        const wrappedMessageLines = this.wrapPrefixLine(
+            `${EXPLORER_GIT_ACTION_MESSAGE_PREFIX}${message}`,
+            Math.max(1, innerWidth - EXPLORER_GIT_ACTION_MESSAGE_INDENT.length),
+        );
+
+        return wrappedMessageLines.map(line => ({
+            line: `${EXPLORER_GIT_ACTION_MESSAGE_INDENT}${line}`,
+            selectableIndex: null,
+        }));
+    }
+
+    private renderGitActionLabel(action: ExplorerGitAction): string {
+        if (action.id !== 'staged-files') {
+            return action.label;
+        }
+
+        const prefix = this.stagedFilesExpanded
+            ? EXPLORER_GIT_STAGED_FILES_EXPANDED_PREFIX
+            : EXPLORER_GIT_STAGED_FILES_COLLAPSED_PREFIX;
+        return `${prefix}${action.label}`;
+    }
+
+    private toggleStagedFileSelection(filePath: string): void {
+        if (this.selectedStagedFiles.has(filePath)) {
+            this.selectedStagedFiles.delete(filePath);
+            return;
+        }
+
+        this.selectedStagedFiles.add(filePath);
+    }
+
+    private selectGitAction(actionId: ExplorerGitActionId): void {
+        const selectableIndex = this.currentSelectableEntries().findIndex(entry => entry.kind === 'action' && entry.actionId === actionId);
+        if (selectableIndex >= 0) {
+            this.selected = selectableIndex;
+        }
+    }
+
+    private async refreshGitActionState(): Promise<void> {
+        if (!this.hasGitActionSection()) {
+            this.stagedFiles = [];
+            this.stagedFilesExpanded = false;
+            this.selectedStagedFiles.clear();
+            return;
+        }
+
+        const repoRoot = await this.service.resolveGitRepoRoot(this.currentWorkspaceRoot());
+        if (!repoRoot) {
+            this.stagedFiles = [];
+            this.stagedFilesExpanded = false;
+            this.selectedStagedFiles.clear();
+            return;
+        }
+
+        this.stagedFiles = await this.gitActionRunner.getStagedFiles(repoRoot);
+        if (this.stagedFiles.length === 0) {
+            this.stagedFilesExpanded = false;
+        }
+
+        this.selectedStagedFiles = new Set(
+            [...this.selectedStagedFiles].filter(filePath => this.stagedFiles.includes(filePath)),
+        );
     }
 
     private async buildExternalItems(): Promise<ExplorerEntry[]> {
@@ -1317,7 +1516,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     private async confirmExternalFileSelection(): Promise<SidebarCommand[]> {
-        const item = this.items[this.selected];
+        const item = this.selectedItem();
         if (!item || item.isDir) {
             return [{ type: SidebarCommandType.SetError, payload: EXPLORER_OPEN_FILE_ERROR }];
         }
@@ -1333,7 +1532,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     private async confirmExternalFolderSelection(): Promise<SidebarCommand[]> {
-        const item = this.items[this.selected];
+        const item = this.selectedItem();
         if (!item?.isDir) {
             return [{ type: SidebarCommandType.SetError, payload: EXPLORER_OPEN_DIRECTORY_ERROR }];
         }
@@ -1402,6 +1601,35 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         return [];
     }
 
+    private async unstageSelectedStagedFiles(): Promise<SidebarCommand[]> {
+        const repoRoot = await this.service.resolveGitRepoRoot(this.currentWorkspaceRoot());
+        if (!repoRoot) {
+            return [{ type: SidebarCommandType.SetError, payload: EXPLORER_GIT_REPOSITORY_ERROR }];
+        }
+
+        const selectedFilePath = this.selectedStagedFilePath();
+        const filePaths = this.selectedStagedFiles.size > 0
+            ? [...this.selectedStagedFiles]
+            : selectedFilePath
+                ? [selectedFilePath]
+                : [];
+
+        if (filePaths.length === 0) {
+            return [];
+        }
+
+        try {
+            await this.gitActionRunner.unstageFiles(repoRoot, filePaths);
+            this.selectedStagedFiles.clear();
+            this.selectGitAction('staged-files');
+            await this.scheduleRefresh();
+            this.log(`${EXPLORER_GIT_UNSTAGE_SELECTED_LOG_PREFIX} ${this.describePath(repoRoot)}: ${filePaths.join(', ')}`);
+            return [{ type: SidebarCommandType.SetStatus, payload: EXPLORER_GIT_UNSTAGE_SELECTED_SUCCESS }];
+        } catch (error) {
+            return [{ type: SidebarCommandType.SetError, payload: error instanceof Error ? error.message : String(error) }];
+        }
+    }
+
     private async executeGitAction(actionId: ExplorerGitActionId, config: Config): Promise<SidebarCommand[]> {
         const repoRoot = await this.service.resolveGitRepoRoot(this.currentWorkspaceRoot());
         if (!repoRoot) {
@@ -1417,16 +1645,26 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
                     return [{ type: SidebarCommandType.SetStatus, payload: EXPLORER_GIT_STAGE_ALL_SUCCESS }];
                 case 'stage-all-and-commit': {
                     const commitMessage = await this.gitActionRunner.stageAllAndCommit(repoRoot, config);
+                    this.gitActionMessages[actionId] = commitMessage;
                     await this.scheduleRefresh();
                     this.log(`${EXPLORER_GIT_STAGE_ALL_AND_COMMIT_LOG_PREFIX} ${this.describePath(repoRoot)}: ${commitMessage}`);
-                    return [{ type: SidebarCommandType.SetStatus, payload: `${EXPLORER_GIT_STAGE_ALL_AND_COMMIT_SUCCESS_PREFIX}: ${commitMessage}` }];
+                    return [{ type: SidebarCommandType.SetStatus, payload: EXPLORER_GIT_STAGE_ALL_AND_COMMIT_SUCCESS }];
                 }
                 case 'commit-staged': {
                     const commitMessage = await this.gitActionRunner.commitStaged(repoRoot, config);
+                    this.gitActionMessages[actionId] = commitMessage;
                     await this.scheduleRefresh();
                     this.log(`${EXPLORER_GIT_COMMIT_STAGED_LOG_PREFIX} ${this.describePath(repoRoot)}: ${commitMessage}`);
-                    return [{ type: SidebarCommandType.SetStatus, payload: `${EXPLORER_GIT_COMMIT_STAGED_SUCCESS_PREFIX}: ${commitMessage}` }];
+                    return [{ type: SidebarCommandType.SetStatus, payload: EXPLORER_GIT_COMMIT_STAGED_SUCCESS }];
                 }
+                case 'unstage-all':
+                    await this.gitActionRunner.unstageAll(repoRoot);
+                    this.selectedStagedFiles.clear();
+                    await this.scheduleRefresh();
+                    this.log(`${EXPLORER_GIT_UNSTAGE_ALL_LOG_PREFIX} ${this.describePath(repoRoot)}`);
+                    return [{ type: SidebarCommandType.SetStatus, payload: EXPLORER_GIT_UNSTAGE_ALL_SUCCESS }];
+                case 'staged-files':
+                    return [];
                 default:
                     return [];
             }

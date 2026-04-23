@@ -5,6 +5,8 @@ const mockCommit = vi.fn();
 const mockCommitAll = vi.fn();
 const mockGetStatus = vi.fn();
 const mockStageAll = vi.fn();
+const mockUnstageAll = vi.fn();
+const mockUnstageFile = vi.fn();
 const mockChatStream = vi.fn();
 
 vi.mock('../../../plugins/git/git.service', () => ({
@@ -12,6 +14,8 @@ vi.mock('../../../plugins/git/git.service', () => ({
         return {
             getStatus: mockGetStatus,
             stageAll: mockStageAll,
+            unstageAll: mockUnstageAll,
+            unstageFile: mockUnstageFile,
             commitAll: mockCommitAll,
             commit: mockCommit,
         };
@@ -93,5 +97,36 @@ describe('ExplorerGitActionRunner', () => {
         expect(mockCommit).toHaveBeenCalledWith('fix: commit staged explorer changes');
         expect(userMessage).toContain('M. src/app.ts');
         expect(userMessage).not.toContain('src/clean.ts');
+    });
+
+    it('returns the staged file list from git status', async () => {
+        mockGetStatus.mockResolvedValue({
+            files: [
+                { path: 'src/app.ts', index: 'M', working_dir: ' ' },
+                { path: 'src/clean.ts', index: ' ', working_dir: 'M' },
+                { path: 'README.md', index: 'A', working_dir: ' ' },
+            ],
+        });
+
+        const runner = new ExplorerGitActionRunner();
+
+        await expect(runner.getStagedFiles('/workspace')).resolves.toEqual(['src/app.ts', 'README.md']);
+    });
+
+    it('unstages all changes through the git service', async () => {
+        const runner = new ExplorerGitActionRunner();
+
+        await runner.unstageAll('/workspace');
+
+        expect(mockUnstageAll).toHaveBeenCalledTimes(1);
+    });
+
+    it('unstages each requested staged file', async () => {
+        const runner = new ExplorerGitActionRunner();
+
+        await runner.unstageFiles('/workspace', ['src/app.ts', 'README.md']);
+
+        expect(mockUnstageFile).toHaveBeenNthCalledWith(1, 'src/app.ts');
+        expect(mockUnstageFile).toHaveBeenNthCalledWith(2, 'README.md');
     });
 });

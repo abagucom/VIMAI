@@ -24,7 +24,7 @@ const GIT_RENAME_SEPARATOR = ' -> ';
 const GIT_STATUS_PLACEHOLDER = '.';
 const GIT_UNTRACKED_STATUS = '?';
 
-export type ExplorerGitActionId = 'stage-all' | 'stage-all-and-commit' | 'commit-staged';
+export type ExplorerGitActionId = 'stage-all' | 'stage-all-and-commit' | 'commit-staged' | 'unstage-all' | 'staged-files';
 
 export interface ExplorerGitAction {
     id: ExplorerGitActionId;
@@ -35,6 +35,8 @@ export const EXPLORER_GIT_ACTIONS: readonly ExplorerGitAction[] = [
     { id: 'stage-all', label: constants.EXPLORER_GIT_ACTION_STAGE_ALL_LABEL },
     { id: 'stage-all-and-commit', label: constants.EXPLORER_GIT_ACTION_STAGE_ALL_AND_COMMIT_LABEL },
     { id: 'commit-staged', label: constants.EXPLORER_GIT_ACTION_COMMIT_STAGED_LABEL },
+    { id: 'unstage-all', label: constants.EXPLORER_GIT_ACTION_UNSTAGE_ALL_LABEL },
+    { id: 'staged-files', label: constants.EXPLORER_GIT_ACTION_STAGED_FILES_LABEL },
 ];
 
 export class ExplorerGitActionRunner {
@@ -48,6 +50,18 @@ export class ExplorerGitActionRunner {
 
     async stageAll(repoRoot: string): Promise<void> {
         await new GitService(repoRoot).stageAll();
+    }
+
+    async unstageAll(repoRoot: string): Promise<void> {
+        await new GitService(repoRoot).unstageAll();
+    }
+
+    async unstageFiles(repoRoot: string, filePaths: string[]): Promise<void> {
+        const gitService = new GitService(repoRoot);
+
+        for (const filePath of filePaths) {
+            await gitService.unstageFile(filePath);
+        }
     }
 
     async stageAllAndCommit(repoRoot: string, config: Config): Promise<string> {
@@ -76,6 +90,11 @@ export class ExplorerGitActionRunner {
         return commitMessage;
     }
 
+    async getStagedFiles(repoRoot: string): Promise<string[]> {
+        const status = await new GitService(repoRoot).getStatus();
+        return this.collectStagedPaths(status);
+    }
+
     private static resolveHost(endpoint: string): string {
         try {
             const url = new URL(endpoint);
@@ -99,6 +118,12 @@ export class ExplorerGitActionRunner {
         return status.files
             .filter(file => stagedOnly ? this.isStagedFile(file) : this.isChangedFile(file))
             .map(file => this.formatChangedFile(file));
+    }
+
+    private collectStagedPaths(status: StatusResult): string[] {
+        return status.files
+            .filter(file => this.isStagedFile(file))
+            .map(file => file.path);
     }
 
     private isChangedFile(file: FileStatusResult): boolean {

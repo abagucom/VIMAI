@@ -5,8 +5,11 @@ import { ExplorerService } from '../../../plugins/explorer/explorer.service.js';
 
 const EXPLORER_DIVIDER_80 = '─'.repeat(80);
 const mockCommitStaged = vi.fn().mockResolvedValue('feat: commit staged explorer changes');
+const mockGetStagedFiles = vi.fn().mockResolvedValue([]);
 const mockStageAll = vi.fn().mockResolvedValue(undefined);
 const mockStageAllAndCommit = vi.fn().mockResolvedValue('feat: stage and commit explorer changes');
+const mockUnstageAll = vi.fn().mockResolvedValue(undefined);
+const mockUnstageFiles = vi.fn().mockResolvedValue(undefined);
 
 const explorerConfig = {
     aicoder: {
@@ -43,12 +46,17 @@ vi.mock('../../../plugins/explorer/explorer.git-actions', () => ({
         { id: 'stage-all', label: 'Stage All' },
         { id: 'stage-all-and-commit', label: 'Stage All and Commit' },
         { id: 'commit-staged', label: 'Commit Staged' },
+        { id: 'unstage-all', label: 'Unstage All' },
+        { id: 'staged-files', label: 'Staged Files' },
     ],
     ExplorerGitActionRunner: vi.fn().mockImplementation(function () {
         return {
+            getStagedFiles: mockGetStagedFiles,
             stageAll: mockStageAll,
             stageAllAndCommit: mockStageAllAndCommit,
             commitStaged: mockCommitStaged,
+            unstageAll: mockUnstageAll,
+            unstageFiles: mockUnstageFiles,
         };
     }),
 }));
@@ -115,6 +123,7 @@ describe('ExplorerPlugin', () => {
 
     beforeEach(async () => {
         vi.clearAllMocks();
+        mockGetStagedFiles.mockResolvedValue([]);
         plugin = new ExplorerPlugin(root);
         mockService = (plugin as any).service;
         await plugin.refresh();
@@ -141,6 +150,8 @@ describe('ExplorerPlugin', () => {
         expect(lines[5]).toBe('  Stage All');
         expect(lines[6]).toBe('  Stage All and Commit');
         expect(lines[7]).toBe('  Commit Staged');
+        expect(lines[8]).toBe('  Unstage All');
+        expect(lines[9]).toBe('  ▶ Staged Files');
     });
 
     it('renders git badges for modified and staged explorer entries', async () => {
@@ -221,11 +232,11 @@ describe('ExplorerPlugin', () => {
 
         void plugin.handleKey('', { name: 'k', sequence: 'k' }, explorerConfig);
 
-        expect((plugin as any).selected).toBe(4);
+        expect((plugin as any).selected).toBe(6);
     });
 
     it('wraps selection from bottom to top when navigating forward with j', () => {
-        (plugin as any).selected = 4;
+        (plugin as any).selected = 6;
 
         void plugin.handleKey('', { name: 'j', sequence: 'j' }, explorerConfig);
 
@@ -235,7 +246,7 @@ describe('ExplorerPlugin', () => {
     it('wraps selection at the edges for arrow-key navigation', async () => {
         let commands = await plugin.handleKey('', { name: 'up', sequence: '\u001b[A' }, explorerConfig);
 
-        expect((plugin as any).selected).toBe(4);
+        expect((plugin as any).selected).toBe(6);
         expect(commands).toEqual([]);
 
         commands = await plugin.handleKey('', { name: 'down', sequence: '\u001b[B' }, explorerConfig);
@@ -325,7 +336,11 @@ describe('ExplorerPlugin', () => {
         const commands = await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
 
         expect(mockStageAllAndCommit).toHaveBeenCalledWith('/workspace', explorerConfig);
-        expect(commands).toEqual([{ type: 'SetStatus', payload: 'Staged all changes and committed: feat: stage and commit explorer changes' }]);
+        expect(commands).toEqual([{ type: 'SetStatus', payload: 'Staged all changes and committed.' }]);
+
+        const lines = plugin.renderLines(80);
+        expect(lines[6]).toBe('> Stage All and Commit');
+        expect(lines[7]).toBe('    msg> feat: stage and commit explorer changes');
     });
 
     it('executes commit staged from the explorer git action list', async () => {
@@ -334,7 +349,43 @@ describe('ExplorerPlugin', () => {
         const commands = await plugin.handleKey('', { name: 'right', sequence: '\u001b[C' }, explorerConfig);
 
         expect(mockCommitStaged).toHaveBeenCalledWith('/workspace', explorerConfig);
-        expect(commands).toEqual([{ type: 'SetStatus', payload: 'Committed staged changes: feat: commit staged explorer changes' }]);
+        expect(commands).toEqual([{ type: 'SetStatus', payload: 'Committed staged changes.' }]);
+    });
+
+    it('executes unstage all from the explorer git action list', async () => {
+        (plugin as any).selected = 5;
+
+        const commands = await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
+
+        expect(mockUnstageAll).toHaveBeenCalledWith('/workspace');
+        expect(commands).toEqual([{ type: 'SetStatus', payload: 'Unstaged all changes.' }]);
+    });
+
+    it('expands staged files and unstages the selected staged files', async () => {
+        mockGetStagedFiles.mockResolvedValue(['src/app.ts', 'README.md']);
+        await plugin.refresh();
+        (plugin as any).selected = 6;
+
+        await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
+
+        let lines = plugin.renderLines(80);
+        expect(lines[9]).toBe('> ▼ Staged Files');
+        expect(lines[10]).toBe('    {red-fg}-{/red-fg} [ ] src/app.ts');
+        expect(lines[11]).toBe('    {red-fg}-{/red-fg} [ ] README.md');
+
+        await plugin.handleSelect(10);
+        await plugin.handleKey(' ', { name: 'space', sequence: ' ' }, explorerConfig);
+        await plugin.handleSelect(11);
+        await plugin.handleKey(' ', { name: 'space', sequence: ' ' }, explorerConfig);
+
+        lines = plugin.renderLines(80);
+        expect(lines[10]).toBe('    {red-fg}-{/red-fg} [x] src/app.ts');
+        expect(lines[11]).toBe('>   {red-fg}-{/red-fg} [x] README.md');
+
+        const commands = await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
+
+        expect(mockUnstageFiles).toHaveBeenCalledWith('/workspace', ['src/app.ts', 'README.md']);
+        expect(commands).toEqual([{ type: 'SetStatus', payload: 'Unstaged selected staged files.' }]);
     });
 
     it('expands directories without rebasing the root when navigating right', async () => {
