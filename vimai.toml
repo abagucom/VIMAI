@@ -135,7 +135,7 @@ preset = "typescript"
 
 [aicoder]
 endpoint = "${env:VIMAI_AICODER_ENDPOINT:-http://127.0.0.1:11434/api/generate}"
-model = "qwen3.5:9b"
+model = "qwen3.5:2b"
 use_thinking_model = true
 token_count = "512" # Can be set to word lowest
 no_of_parallel_requests = 1
