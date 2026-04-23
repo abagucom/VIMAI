@@ -74,6 +74,10 @@ export class ExplorerService {
         }
     }
 
+    async resolveGitRepoRoot(targetPath: string): Promise<string | null> {
+        return this.findContainingGitRepoRoot(targetPath);
+    }
+
     async decorateGitStatuses(items: ExplorerEntry[], roots: string[]): Promise<ExplorerEntry[]> {
         if (items.length === 0) {
             return items;

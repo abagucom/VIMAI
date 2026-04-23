@@ -9,6 +9,7 @@ import {
 } from '../../src/core/plugins.js';
 import { Config } from '../../src/core/config.js';
 import { Rect } from '../../src/core/layout.js';
+import { EXPLORER_GIT_ACTIONS, ExplorerGitAction, ExplorerGitActionId, ExplorerGitActionRunner } from './explorer.git-actions.js';
 import { ExplorerService } from './explorer.service.js';
 import { ExplorerViewBuilder } from './view-builder.js';
 import { ExplorerEntry, ExplorerExternalEntry } from './explorer.types.js';
@@ -38,6 +39,13 @@ const EXPLORER_OPEN_ACTION_PROMPT = 'open> f:file | d:dir | w:workspace | Esc:ca
 const EXPLORER_OPEN_FILE_ERROR = 'Select a file to open.';
 const EXPLORER_OPEN_DIRECTORY_ERROR = 'Select a dir to open.';
 const EXPLORER_REMOVE_EXTERNAL_ERROR = 'Select an external file or dir to remove.';
+const EXPLORER_GIT_REPOSITORY_ERROR = 'No git repository found for the current explorer root.';
+const EXPLORER_GIT_STAGE_ALL_LOG_PREFIX = 'staged all changes in';
+const EXPLORER_GIT_STAGE_ALL_SUCCESS = 'Staged all changes.';
+const EXPLORER_GIT_STAGE_ALL_AND_COMMIT_LOG_PREFIX = 'staged all changes and committed in';
+const EXPLORER_GIT_STAGE_ALL_AND_COMMIT_SUCCESS_PREFIX = 'Staged all changes and committed';
+const EXPLORER_GIT_COMMIT_STAGED_LOG_PREFIX = 'committed staged changes in';
+const EXPLORER_GIT_COMMIT_STAGED_SUCCESS_PREFIX = 'Committed staged changes';
 const EXPLORER_HEADER_DIVIDER_CHARACTER = '─';
 const EXPLORER_REMOVED_NOTICE_PREFIX = 'removed>';
 const EXPLORER_SELECTABLE_LOG_SUFFIX = 'is selectable';
@@ -84,8 +92,10 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     private renderedPrefixLineCount: number = 0;
     private suppressNextSelectEvent: boolean = false;
     private directoryTransitionInFlight: boolean = false;
+    private gitActionRunner: ExplorerGitActionRunner;
 
     constructor(cwd: string) {
+        this.gitActionRunner = new ExplorerGitActionRunner();
         this.service = new ExplorerService();
         this.roots = [cwd];
         void this.scheduleRefresh();
@@ -114,8 +124,11 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 
         this.workspaceItemCount = scannedItems.length;
         this.items = await this.service.decorateGitStatuses([...scannedItems, ...externalItems], gitStatusRoots);
-        if (this.selected >= this.items.length) {
-            this.selected = Math.max(0, this.items.length - 1);
+        const selectableCount = this.currentSelectableCount();
+        if (selectableCount === 0) {
+            this.selected = -1;
+        } else if (this.selected >= selectableCount) {
+            this.selected = selectableCount - 1;
         }
     }
 
@@ -124,10 +137,11 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         this.renderedPrefixLineCount = prefixLines.length;
         const workspaceItems = this.items.slice(0, this.workspaceItemCount);
         const externalItems = this.items.slice(this.workspaceItemCount);
-        const workspaceSelected = this.selected < this.workspaceItemCount ? this.selected : -1;
-        const externalSelected = this.selected >= this.workspaceItemCount
+        const workspaceSelected = this.isItemSelection() && this.selected < this.workspaceItemCount ? this.selected : -1;
+        const externalSelected = this.isItemSelection() && this.selected >= this.workspaceItemCount
             ? this.selected - this.workspaceItemCount
             : -1;
+        const selectedActionIndex = this.selectedGitActionIndex();
         const lines = [
             ...prefixLines,
             ...ExplorerViewBuilder.renderLines(workspaceItems, workspaceSelected, this.expanded),
@@ -138,15 +152,24 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
             lines.push(...ExplorerViewBuilder.renderLines(externalItems, externalSelected, this.expanded));
         }
 
+        if (this.hasGitActionSection()) {
+            lines.push(this.buildExplorerHeaderDivider(innerWidth));
+            lines.push(...ExplorerViewBuilder.renderActionLines(this.currentGitActions().map(action => action.label), selectedActionIndex));
+        }
+
         return lines;
     }
 
     selectedIndex(): number | null {
-        if (this.selected < 0 || this.selected >= this.items.length) {
+        const selectableCount = this.currentSelectableCount();
+        if (this.selected < 0 || this.selected >= selectableCount) {
             return null;
         }
 
-        return this.selected + this.nonItemPrefixLineCount() + this.externalSectionOffsetForSelection();
+        return this.selected
+            + this.nonItemPrefixLineCount()
+            + this.externalSectionOffsetForSelection()
+            + this.gitActionDividerOffsetForSelection();
     }
 
     async beginWorkspaceShortcutSave(browserRoot: string, defaultFileName: string): Promise<void> {
@@ -303,11 +326,11 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         }
 
         if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_open)) {
-            return this.handleRight();
+            return this.handleRight(config);
         }
 
         if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_select)) {
-            return this.handleSelectedItem();
+            return this.handleSelectedItem(config);
         }
 
         return [];
@@ -647,6 +670,10 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     private async handleNavigateLeft(): Promise<SidebarCommand[]> {
+        if (this.selectedGitAction()) {
+            return [];
+        }
+
         const item = this.items[this.selected];
         if (item?.isDir && this.expanded.has(item.path)) {
             this.expanded.delete(item.path);
@@ -680,7 +707,12 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         return [];
     }
 
-    private async handleRight(): Promise<SidebarCommand[]> {
+    private async handleRight(config: Config): Promise<SidebarCommand[]> {
+        const selectedGitAction = this.selectedGitAction();
+        if (selectedGitAction) {
+            return this.executeGitAction(selectedGitAction.id, config);
+        }
+
         const item = this.items[this.selected];
         if (!item) return [];
         if (item.isDir) {
@@ -695,7 +727,12 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         return [];
     }
 
-    private async handleSelectedItem(): Promise<SidebarCommand[]> {
+    private async handleSelectedItem(config: Config): Promise<SidebarCommand[]> {
+        const selectedGitAction = this.selectedGitAction();
+        if (selectedGitAction) {
+            return this.executeGitAction(selectedGitAction.id, config);
+        }
+
         const item = this.items[this.selected];
         if (!item) return [];
         if (item.isDir) {
@@ -723,9 +760,9 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
             return [];
         }
 
-        const itemIndex = this.selectableItemIndexFromRow(index);
+        const itemIndex = this.selectableIndexFromRow(index);
 
-        if (itemIndex < 0 || itemIndex >= this.items.length) {
+        if (itemIndex < 0 || itemIndex >= this.currentSelectableCount()) {
             return [];
         }
 
@@ -752,15 +789,22 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     private moveSelection(delta: number): SidebarCommand[] {
-        if (this.items.length === 0) {
+        const selectableCount = this.currentSelectableCount();
+        if (selectableCount === 0) {
             return [];
         }
 
-        this.selected = (this.selected + delta + this.items.length) % this.items.length;
+        this.selected = this.selected < 0
+            ? (delta > 0 ? 0 : selectableCount - 1)
+            : (this.selected + delta + selectableCount) % selectableCount;
         return this.previewSelectedItem();
     }
 
     private previewSelectedItem(): SidebarCommand[] {
+        if (this.selectedGitAction()) {
+            return [];
+        }
+
         const item = this.items[this.selected];
         if (!item) {
             return [];
@@ -914,13 +958,14 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     private moveSelectionWithoutPreview(delta: number): void {
-        if (this.items.length === 0) {
+        const selectableCount = this.currentSelectableCount();
+        if (selectableCount === 0) {
             return;
         }
 
         const initialIndex = this.selected < 0
-            ? (delta > 0 ? 0 : this.items.length - 1)
-            : (this.selected + delta + this.items.length) % this.items.length;
+            ? (delta > 0 ? 0 : selectableCount - 1)
+            : (this.selected + delta + selectableCount) % selectableCount;
 
         this.selected = initialIndex;
     }
@@ -1175,21 +1220,69 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         return this.hasExternalSection() && this.selected >= this.workspaceItemCount ? 1 : 0;
     }
 
+    private gitActionDividerOffsetForSelection(): number {
+        return this.hasGitActionSection() && this.selected >= this.items.length ? 1 : 0;
+    }
+
     private hasExternalSection(): boolean {
         return this.shouldRenderExternalEntries() && this.items.length > this.workspaceItemCount;
     }
 
-    private selectableItemIndexFromRow(rowIndex: number): number {
-        const itemIndex = rowIndex - this.nonItemPrefixLineCount();
-        if (!this.hasExternalSection()) {
-            return itemIndex;
-        }
+    private hasGitActionSection(): boolean {
+        return this.currentGitActions().length > 0;
+    }
 
-        if (itemIndex === this.workspaceItemCount) {
+    private currentSelectableCount(): number {
+        return this.items.length + this.currentGitActions().length;
+    }
+
+    private currentGitActions(): readonly ExplorerGitAction[] {
+        return this.workspaceMode || this.externalPickerMode || this.createMode || this.openPending || this.prefixPending
+            ? []
+            : EXPLORER_GIT_ACTIONS;
+    }
+
+    private isItemSelection(): boolean {
+        return this.selected >= 0 && this.selected < this.items.length;
+    }
+
+    private selectedGitAction(): ExplorerGitAction | null {
+        const gitActionIndex = this.selectedGitActionIndex();
+        return gitActionIndex >= 0 ? this.currentGitActions()[gitActionIndex] ?? null : null;
+    }
+
+    private selectedGitActionIndex(): number {
+        const gitActionIndex = this.selected - this.items.length;
+        return gitActionIndex >= 0 && gitActionIndex < this.currentGitActions().length ? gitActionIndex : -1;
+    }
+
+    private selectableIndexFromRow(rowIndex: number): number {
+        let itemIndex = rowIndex - this.nonItemPrefixLineCount();
+        if (itemIndex < 0) {
             return -1;
         }
 
-        return itemIndex > this.workspaceItemCount ? itemIndex - 1 : itemIndex;
+        if (this.hasExternalSection()) {
+            if (itemIndex === this.workspaceItemCount) {
+                return -1;
+            }
+
+            if (itemIndex > this.workspaceItemCount) {
+                itemIndex -= 1;
+            }
+        }
+
+        if (this.hasGitActionSection()) {
+            if (itemIndex === this.items.length) {
+                return -1;
+            }
+
+            if (itemIndex > this.items.length) {
+                itemIndex -= 1;
+            }
+        }
+
+        return itemIndex;
     }
 
     private async buildExternalItems(): Promise<ExplorerEntry[]> {
@@ -1307,5 +1400,38 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         }
 
         return [];
+    }
+
+    private async executeGitAction(actionId: ExplorerGitActionId, config: Config): Promise<SidebarCommand[]> {
+        const repoRoot = await this.service.resolveGitRepoRoot(this.currentWorkspaceRoot());
+        if (!repoRoot) {
+            return [{ type: SidebarCommandType.SetError, payload: EXPLORER_GIT_REPOSITORY_ERROR }];
+        }
+
+        try {
+            switch (actionId) {
+                case 'stage-all':
+                    await this.gitActionRunner.stageAll(repoRoot);
+                    await this.scheduleRefresh();
+                    this.log(`${EXPLORER_GIT_STAGE_ALL_LOG_PREFIX} ${this.describePath(repoRoot)}`);
+                    return [{ type: SidebarCommandType.SetStatus, payload: EXPLORER_GIT_STAGE_ALL_SUCCESS }];
+                case 'stage-all-and-commit': {
+                    const commitMessage = await this.gitActionRunner.stageAllAndCommit(repoRoot, config);
+                    await this.scheduleRefresh();
+                    this.log(`${EXPLORER_GIT_STAGE_ALL_AND_COMMIT_LOG_PREFIX} ${this.describePath(repoRoot)}: ${commitMessage}`);
+                    return [{ type: SidebarCommandType.SetStatus, payload: `${EXPLORER_GIT_STAGE_ALL_AND_COMMIT_SUCCESS_PREFIX}: ${commitMessage}` }];
+                }
+                case 'commit-staged': {
+                    const commitMessage = await this.gitActionRunner.commitStaged(repoRoot, config);
+                    await this.scheduleRefresh();
+                    this.log(`${EXPLORER_GIT_COMMIT_STAGED_LOG_PREFIX} ${this.describePath(repoRoot)}: ${commitMessage}`);
+                    return [{ type: SidebarCommandType.SetStatus, payload: `${EXPLORER_GIT_COMMIT_STAGED_SUCCESS_PREFIX}: ${commitMessage}` }];
+                }
+                default:
+                    return [];
+            }
+        } catch (error) {
+            return [{ type: SidebarCommandType.SetError, payload: error instanceof Error ? error.message : String(error) }];
+        }
     }
 }

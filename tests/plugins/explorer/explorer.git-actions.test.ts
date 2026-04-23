@@ -1,0 +1,97 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ExplorerGitActionRunner } from '../../../plugins/explorer/explorer.git-actions.js';
+
+const mockCommit = vi.fn();
+const mockCommitAll = vi.fn();
+const mockGetStatus = vi.fn();
+const mockStageAll = vi.fn();
+const mockChatStream = vi.fn();
+
+vi.mock('../../../plugins/git/git.service', () => ({
+    GitService: vi.fn().mockImplementation(function () {
+        return {
+            getStatus: mockGetStatus,
+            stageAll: mockStageAll,
+            commitAll: mockCommitAll,
+            commit: mockCommit,
+        };
+    }),
+}));
+
+vi.mock('../../../src/core/ollama.service', () => ({
+    OllamaService: vi.fn().mockImplementation(function () {
+        return {
+            chatStream: mockChatStream,
+        };
+    }),
+}));
+
+describe('ExplorerGitActionRunner', () => {
+    const config = {
+        explorer: {
+            ai_commit: {
+                model: 'qwen3.5:0.8b',
+                use_thinking_model: false,
+                timeout_secs: 1,
+            },
+        },
+        aicoder: {
+            endpoint: 'http://127.0.0.1:11434/api/generate',
+        },
+    } as any;
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('stages all changes through the git service', async () => {
+        const runner = new ExplorerGitActionRunner();
+
+        await runner.stageAll('/workspace');
+
+        expect(mockStageAll).toHaveBeenCalledTimes(1);
+    });
+
+    it('generates an AI commit message and commits all changed files', async () => {
+        mockGetStatus.mockResolvedValue({
+            files: [
+                { path: 'src/app.ts', index: 'M', working_dir: ' ' },
+                { path: 'README.md', index: '?', working_dir: '?' },
+            ],
+        });
+        mockChatStream.mockImplementation(async function* () {
+            yield { content: 'feat: refresh explorer git actions\n\nextra detail' };
+        });
+
+        const runner = new ExplorerGitActionRunner();
+        const commitMessage = await runner.stageAllAndCommit('/workspace', config);
+        const [, messages] = mockChatStream.mock.calls[0];
+        const userMessage = messages[1]?.content ?? '';
+
+        expect(commitMessage).toBe('feat: refresh explorer git actions');
+        expect(mockCommitAll).toHaveBeenCalledWith('feat: refresh explorer git actions');
+        expect(userMessage).toContain('M. src/app.ts');
+        expect(userMessage).toContain('?? README.md');
+    });
+
+    it('uses only staged files when committing staged changes', async () => {
+        mockGetStatus.mockResolvedValue({
+            files: [
+                { path: 'src/app.ts', index: 'M', working_dir: ' ' },
+                { path: 'src/clean.ts', index: ' ', working_dir: 'M' },
+            ],
+        });
+        mockChatStream.mockImplementation(async function* () {
+            yield { content: 'fix: commit staged explorer changes' };
+        });
+
+        const runner = new ExplorerGitActionRunner();
+        await runner.commitStaged('/workspace', config);
+        const [, messages] = mockChatStream.mock.calls[0];
+        const userMessage = messages[1]?.content ?? '';
+
+        expect(mockCommit).toHaveBeenCalledWith('fix: commit staged explorer changes');
+        expect(userMessage).toContain('M. src/app.ts');
+        expect(userMessage).not.toContain('src/clean.ts');
+    });
+});

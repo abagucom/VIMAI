@@ -25,8 +25,17 @@ describe('ExplorerViewBuilder', () => {
 
         expect(lines).toEqual([
             '  {green-fg}A{/green-fg}   new.ts',
-            '> * ▼ src',
+            '> {green-fg}*{/green-fg} ▼ src',
             '    clean.ts',
+        ]);
+    });
+
+    it('renders selectable git action rows', () => {
+        const lines = ExplorerViewBuilder.renderActionLines(['Stage All', 'Commit Staged'], 1);
+
+        expect(lines).toEqual([
+            '  Stage All',
+            '> Commit Staged',
         ]);
     });
 });

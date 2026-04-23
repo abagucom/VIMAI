@@ -27,6 +27,13 @@ export class ExplorerViewBuilder {
         });
     }
 
+    static renderActionLines(labels: string[], selectedIndex: number): string[] {
+        return labels.map((label, index) => {
+            const marker = index === selectedIndex ? constants.EXPLORER_SELECTED_MARKER : constants.EXPLORER_UNSELECTED_MARKER;
+            return `${marker}${ENTRY_SEPARATOR}${label}`;
+        });
+    }
+
     private static renderGitMarker(gitStatus: ExplorerEntry['gitStatus']): string {
         switch (gitStatus) {
             case 'staged-added':
@@ -34,7 +41,7 @@ export class ExplorerViewBuilder {
             case 'staged-updated':
                 return `${GREEN_TAG_OPEN}${constants.EXPLORER_GIT_STAGED_UPDATED_MARKER}${GREEN_TAG_CLOSE}`;
             case 'modified':
-                return constants.EXPLORER_GIT_CHANGED_MARKER;
+                return `${GREEN_TAG_OPEN}${constants.EXPLORER_GIT_CHANGED_MARKER}${GREEN_TAG_CLOSE}`;
             default:
                 return constants.EXPLORER_GIT_EMPTY_MARKER;
         }

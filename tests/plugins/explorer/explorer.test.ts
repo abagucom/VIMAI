@@ -3,8 +3,21 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ExplorerPlugin } from '../../../plugins/explorer/explorer.plugin.js';
 import { ExplorerService } from '../../../plugins/explorer/explorer.service.js';
 
+const EXPLORER_DIVIDER_80 = '─'.repeat(80);
+const mockCommitStaged = vi.fn().mockResolvedValue('feat: commit staged explorer changes');
+const mockStageAll = vi.fn().mockResolvedValue(undefined);
+const mockStageAllAndCommit = vi.fn().mockResolvedValue('feat: stage and commit explorer changes');
+
 const explorerConfig = {
+    aicoder: {
+        endpoint: 'http://127.0.0.1:11434/api/generate',
+    },
     explorer: {
+        ai_commit: {
+            model: 'qwen3.5:0.8b',
+            use_thinking_model: false,
+            timeout_secs: 30,
+        },
         shortcuts: {
             tree_up: ['k', 'up'],
             tree_down: ['j', 'down'],
@@ -24,6 +37,21 @@ const explorerConfig = {
         },
     },
 } as any;
+
+vi.mock('../../../plugins/explorer/explorer.git-actions', () => ({
+    EXPLORER_GIT_ACTIONS: [
+        { id: 'stage-all', label: 'Stage All' },
+        { id: 'stage-all-and-commit', label: 'Stage All and Commit' },
+        { id: 'commit-staged', label: 'Commit Staged' },
+    ],
+    ExplorerGitActionRunner: vi.fn().mockImplementation(function () {
+        return {
+            stageAll: mockStageAll,
+            stageAllAndCommit: mockStageAllAndCommit,
+            commitStaged: mockCommitStaged,
+        };
+    }),
+}));
 
 vi.mock('../../../plugins/explorer/explorer.service', () => {
     const scanEntries = (roots: string[]) => {
@@ -71,6 +99,7 @@ vi.mock('../../../plugins/explorer/explorer.service', () => {
         )),
         createEntry: vi.fn().mockResolvedValue(undefined),
         decorateGitStatuses: vi.fn().mockImplementation((items: any[]) => Promise.resolve(items)),
+        resolveGitRepoRoot: vi.fn().mockResolvedValue('/workspace'),
     };
     return {
         ExplorerService: vi.fn().mockImplementation(function () {
@@ -105,6 +134,15 @@ describe('ExplorerPlugin', () => {
         expect(lines[2]).toContain('file1.ts');
     });
 
+    it('renders explorer git actions below the tree after a divider', () => {
+        const lines = plugin.renderLines(80);
+
+        expect(lines[4]).toBe(EXPLORER_DIVIDER_80);
+        expect(lines[5]).toBe('  Stage All');
+        expect(lines[6]).toBe('  Stage All and Commit');
+        expect(lines[7]).toBe('  Commit Staged');
+    });
+
     it('renders git badges for modified and staged explorer entries', async () => {
         mockService.decorateGitStatuses.mockResolvedValueOnce([
             { path: '/workspace/file1.ts', isDir: false, depth: 0, rootIndex: 0, gitStatus: 'modified' },
@@ -115,7 +153,7 @@ describe('ExplorerPlugin', () => {
 
         const lines = plugin.renderLines(80);
 
-        expect(lines[2]).toContain('*');
+        expect(lines[2]).toContain('{green-fg}*{/green-fg}');
         expect(lines[2]).toContain('file1.ts');
         expect(lines[3]).toContain('{green-fg}U{/green-fg}');
         expect(lines[3]).toContain('subdir');
@@ -183,11 +221,11 @@ describe('ExplorerPlugin', () => {
 
         void plugin.handleKey('', { name: 'k', sequence: 'k' }, explorerConfig);
 
-        expect((plugin as any).selected).toBe(1);
+        expect((plugin as any).selected).toBe(4);
     });
 
     it('wraps selection from bottom to top when navigating forward with j', () => {
-        (plugin as any).selected = 1;
+        (plugin as any).selected = 4;
 
         void plugin.handleKey('', { name: 'j', sequence: 'j' }, explorerConfig);
 
@@ -197,7 +235,7 @@ describe('ExplorerPlugin', () => {
     it('wraps selection at the edges for arrow-key navigation', async () => {
         let commands = await plugin.handleKey('', { name: 'up', sequence: '\u001b[A' }, explorerConfig);
 
-        expect((plugin as any).selected).toBe(1);
+        expect((plugin as any).selected).toBe(4);
         expect(commands).toEqual([]);
 
         commands = await plugin.handleKey('', { name: 'down', sequence: '\u001b[B' }, explorerConfig);
@@ -241,6 +279,22 @@ describe('ExplorerPlugin', () => {
         expect(commands).toEqual([]);
     });
 
+    it('moves from the last explorer item into the first git action when navigating down', async () => {
+        (plugin as any).items = [
+            { path: '/workspace/file1.ts', isDir: false, depth: 0, rootIndex: 0 },
+            { path: '/workspace/file2.ts', isDir: false, depth: 0, rootIndex: 0 },
+            { path: '/workspace/subdir', isDir: true, depth: 0, rootIndex: 0 },
+        ];
+        (plugin as any).workspaceItemCount = 3;
+        (plugin as any).selected = 2;
+
+        const commands = await plugin.handleKey('', { name: 'down', sequence: '\u001b[B' }, explorerConfig);
+
+        expect((plugin as any).selected).toBe(3);
+        expect(commands).toEqual([]);
+        expect(plugin.selectedIndex()).toBe(6);
+    });
+
     it('opens files in the background when navigating right on a file', async () => {
         const commands = await plugin.handleKey('', { name: 'right', sequence: '\u001b[C' }, explorerConfig);
 
@@ -254,6 +308,33 @@ describe('ExplorerPlugin', () => {
                 },
             },
         ]);
+    });
+
+    it('executes stage all from the explorer git action list', async () => {
+        (plugin as any).selected = 2;
+
+        const commands = await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
+
+        expect(mockStageAll).toHaveBeenCalledWith('/workspace');
+        expect(commands).toEqual([{ type: 'SetStatus', payload: 'Staged all changes.' }]);
+    });
+
+    it('executes stage all and commit from the explorer git action list', async () => {
+        (plugin as any).selected = 3;
+
+        const commands = await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
+
+        expect(mockStageAllAndCommit).toHaveBeenCalledWith('/workspace', explorerConfig);
+        expect(commands).toEqual([{ type: 'SetStatus', payload: 'Staged all changes and committed: feat: stage and commit explorer changes' }]);
+    });
+
+    it('executes commit staged from the explorer git action list', async () => {
+        (plugin as any).selected = 4;
+
+        const commands = await plugin.handleKey('', { name: 'right', sequence: '\u001b[C' }, explorerConfig);
+
+        expect(mockCommitStaged).toHaveBeenCalledWith('/workspace', explorerConfig);
+        expect(commands).toEqual([{ type: 'SetStatus', payload: 'Committed staged changes: feat: commit staged explorer changes' }]);
     });
 
     it('expands directories without rebasing the root when navigating right', async () => {
