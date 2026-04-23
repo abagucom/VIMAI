@@ -120,6 +120,8 @@ describe('VimaiApp NAV selection', () => {
         sidebarHandlers.clear();
         helpBoxHandlers.clear();
         screen.focused = null;
+        screen.width = 120;
+        screen.height = 40;
         spawnedPtys.length = 0;
         spawnPty.mockClear();
     });
@@ -331,6 +333,51 @@ describe('VimaiApp NAV selection', () => {
         expect(statusBar.setContent).toHaveBeenCalledWith(
             'Base alt+shift  |  File Search base+e  |  Search base+f  |  Palette base+c  |  Split base+v,s  |  Resize base+h,j,k,l  |  Focus base+n,p  |  Reset base+r  |  Save WS base+w  |  Help base+m  |  Quit base+q'
         );
+    });
+
+    it('resizes sidebar geometry without moving focus into editor panes', () => {
+        const app = new VimaiApp('/workspace');
+        const paneManager = (app as any).paneManager;
+        const resizeFocusedWidth = vi.spyOn(paneManager, 'resizeFocusedWidth');
+        const resizeFocusedHeight = vi.spyOn(paneManager, 'resizeFocusedHeight');
+
+        (app as any).contentArea();
+        const initialSidebarWidth = Number(sidebar.width);
+
+        screen.focused = sidebar;
+        (app as any).resizeFocusedPaneWidth(0.05);
+
+        expect(Number(sidebar.width)).toBeGreaterThan(initialSidebarWidth);
+        expect(screen.focused).toBe(sidebar);
+        expect(resizeFocusedWidth).not.toHaveBeenCalled();
+
+        const expandedSidebarWidth = Number(sidebar.width);
+        (app as any).resizeFocusedPaneWidth(-0.05);
+
+        expect(Number(sidebar.width)).toBeLessThan(expandedSidebarWidth);
+        expect(screen.focused).toBe(sidebar);
+
+        (app as any).contentArea();
+        const initialSidebarNavHeight = Number(sidebarNav.height);
+
+        screen.focused = sidebar;
+        (app as any).resizeFocusedPaneHeight(0.05);
+
+        expect(Number(sidebarNav.height)).toBeLessThan(initialSidebarNavHeight);
+        expect(screen.focused).toBe(sidebar);
+
+        const compressedSidebarNavHeight = Number(sidebarNav.height);
+        (app as any).resizeFocusedPaneHeight(-0.05);
+
+        expect(Number(sidebarNav.height)).toBeGreaterThan(compressedSidebarNavHeight);
+        expect(screen.focused).toBe(sidebar);
+
+        screen.focused = sidebarNav;
+        (app as any).resizeFocusedPaneHeight(0.05);
+
+        expect(Number(sidebarNav.height)).toBeGreaterThan(initialSidebarNavHeight);
+        expect(screen.focused).toBe(sidebarNav);
+        expect(resizeFocusedHeight).not.toHaveBeenCalled();
     });
 
     it('resolves the launch cwd from an existing default path and falls back to the app cwd', async () => {

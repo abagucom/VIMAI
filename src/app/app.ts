@@ -41,9 +41,12 @@ import { theme } from '../ui/theme.js';
 import { WorkspaceShortcutManager } from '../core/workspace-shortcut.js';
 
 const HELP_FOOTER = 'Press Enter or Esc to close. Reference: docs/neovim-shortcuts-reference.md';
+const DEFAULT_SCREEN_HEIGHT = 40;
+const DEFAULT_SCREEN_WIDTH = 120;
 const MAX_PANE_LABEL_COMMAND_LENGTH = 28;
 const MIN_CONTENT_HEIGHT = 4;
 const MIN_CONTENT_WIDTH = 8;
+const MIN_SIDEBAR_CONTENT_HEIGHT = 1;
 const MIN_SIDEBAR_WIDTH = 24;
 const MIN_SIDEBAR_NAV_HEIGHT = 4;
 const SIDEBAR_WIDTH_RATIO = 0.25;
@@ -126,6 +129,8 @@ export class VimaiApp {
     private pendingWorkspaceShortcutState: PersistedState | null = null;
     private workspaceShortcutPath: string | null = null;
     private statusBarNotice: string = '';
+    private sidebarWidthRatio: number = SIDEBAR_WIDTH_RATIO;
+    private sidebarNavHeightRatio: number = SIDEBAR_NAV_HEIGHT_RATIO;
 
     constructor(cwd: string) {
         this.cwd = cwd;
@@ -878,6 +883,7 @@ export class VimaiApp {
         }
 
         this.disposeAllPaneSessions();
+        this.resetSidebarLayoutState();
         this.sidebarHost.clearOpenFiles();
         this.initialState = state;
         this.cwd = workspaceRoot;
@@ -1273,6 +1279,7 @@ export class VimaiApp {
         const workspaceRoot = path.resolve(this.defaultWorkspaceRoot || this.launchCwd || this.cwd || process.cwd());
 
         this.disposeAllPaneSessions();
+        this.resetSidebarLayoutState();
         this.cwd = workspaceRoot;
         this.launchCwd = workspaceRoot;
         this.sidebarHost.setWorkspaceRoots([workspaceRoot]);
@@ -1288,15 +1295,56 @@ export class VimaiApp {
     }
 
     private resizeFocusedPaneWidth(step: number): void {
+        if (this.isFocusedWithin(this.sidebar) || this.isFocusedWithin(this.sidebarNav)) {
+            this.resizeSidebarWidth(step);
+            return;
+        }
+
         if (this.paneManager.resizeFocusedWidth(step)) {
             this.syncPaneLayout(true);
         }
     }
 
     private resizeFocusedPaneHeight(step: number): void {
+        if (this.isFocusedWithin(this.sidebarNav)) {
+            this.resizeSidebarNavHeight(step);
+            return;
+        }
+
+        if (this.isFocusedWithin(this.sidebar)) {
+            this.resizeSidebarNavHeight(-step);
+            return;
+        }
+
         if (this.paneManager.resizeFocusedHeight(step)) {
             this.syncPaneLayout(true);
         }
+    }
+
+    private resetSidebarLayoutState(): void {
+        this.sidebarWidthRatio = SIDEBAR_WIDTH_RATIO;
+        this.sidebarNavHeightRatio = SIDEBAR_NAV_HEIGHT_RATIO;
+    }
+
+    private resizeSidebarWidth(step: number): void {
+        const screenWidth = Math.max(1, this.toNumber(this.screen.width, DEFAULT_SCREEN_WIDTH));
+        const minRatio = Math.min(1, MIN_SIDEBAR_WIDTH / screenWidth);
+        const maxRatio = Math.max(minRatio, (screenWidth - MIN_CONTENT_WIDTH) / screenWidth);
+
+        this.sidebarWidthRatio = Math.min(maxRatio, Math.max(minRatio, this.sidebarWidthRatio + step));
+        this.refreshSidebar();
+        this.syncPaneLayout(false);
+    }
+
+    private resizeSidebarNavHeight(step: number): void {
+        const screenHeight = Math.max(1, this.toNumber(this.screen.height, DEFAULT_SCREEN_HEIGHT));
+        const layoutHeight = Math.max(1, VimaiApp.layoutHeight(screenHeight));
+        const minRatio = Math.min(1, MIN_SIDEBAR_NAV_HEIGHT / layoutHeight);
+        const maxRatio = Math.max(minRatio, (layoutHeight - MIN_SIDEBAR_CONTENT_HEIGHT) / layoutHeight);
+
+        this.sidebarNavHeightRatio = Math.min(maxRatio, Math.max(minRatio, this.sidebarNavHeightRatio + step));
+        this.refreshSidebar();
+        this.syncPaneLayout(false);
     }
 
     private openFileInTargetPane(filePath: string, focus: boolean, addToOpenEditors: boolean): void {
@@ -1438,12 +1486,18 @@ export class VimaiApp {
     }
 
     private contentArea(): Rect {
-        const screenWidth = this.toNumber(this.screen.width, 120);
-        const screenHeight = this.toNumber(this.screen.height, 40);
+        const screenWidth = this.toNumber(this.screen.width, DEFAULT_SCREEN_WIDTH);
+        const screenHeight = this.toNumber(this.screen.height, DEFAULT_SCREEN_HEIGHT);
         const layoutHeight = VimaiApp.layoutHeight(screenHeight);
-        const sidebarWidth = Math.max(MIN_SIDEBAR_WIDTH, Math.floor(screenWidth * SIDEBAR_WIDTH_RATIO));
-        const desiredNavHeight = Math.max(MIN_SIDEBAR_NAV_HEIGHT, Math.floor(layoutHeight * SIDEBAR_NAV_HEIGHT_RATIO));
-        const sidebarNavHeight = Math.min(Math.max(1, layoutHeight - 1), desiredNavHeight);
+        const minSidebarWidth = Math.min(screenWidth, MIN_SIDEBAR_WIDTH);
+        const maxSidebarWidth = Math.max(minSidebarWidth, screenWidth - MIN_CONTENT_WIDTH);
+        const sidebarWidth = Math.min(maxSidebarWidth, Math.max(minSidebarWidth, Math.floor(screenWidth * this.sidebarWidthRatio)));
+        const minSidebarNavHeight = Math.min(layoutHeight, MIN_SIDEBAR_NAV_HEIGHT);
+        const maxSidebarNavHeight = Math.max(minSidebarNavHeight, layoutHeight - MIN_SIDEBAR_CONTENT_HEIGHT);
+        const sidebarNavHeight = Math.min(
+            maxSidebarNavHeight,
+            Math.max(minSidebarNavHeight, Math.floor(layoutHeight * this.sidebarNavHeightRatio)),
+        );
 
         this.sidebarNav.top = 0;
         this.sidebarNav.left = 0;
@@ -1565,6 +1619,20 @@ export class VimaiApp {
         }
 
         return fallback;
+    }
+
+    private isFocusedWithin(target: blessed.Widgets.BlessedElement): boolean {
+        let current: blessed.Widgets.BlessedElement | null = this.screen.focused as blessed.Widgets.BlessedElement | null;
+
+        while (current) {
+            if (current === target) {
+                return true;
+            }
+
+            current = (current.parent as blessed.Widgets.BlessedElement | undefined) ?? null;
+        }
+
+        return false;
     }
 
     private refreshStatusBar(): void {

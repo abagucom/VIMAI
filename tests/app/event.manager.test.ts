@@ -228,6 +228,34 @@ describe('EventManager', () => {
         expect(actions.onResizeHeightIncrease).toHaveBeenCalledTimes(1);
     });
 
+    it('runs global resize shortcuts before explorer key handling while the sidebar is focused', async () => {
+        const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
+        const actions = createActions();
+        const handleActiveKey = vi.fn().mockResolvedValue([]);
+
+        EventManager.setup(
+            screen,
+            sidebarNav,
+            sidebar,
+            { getActiveView: vi.fn().mockReturnValue({ id: 'explorer' }), handleActiveKey } as any,
+            createConfig(),
+            () => null,
+            () => true,
+            vi.fn().mockResolvedValue(undefined),
+            vi.fn(),
+            actions,
+        );
+
+        screen.focused = sidebar;
+        emitScreen('keypress', '', { sequence: '\u001bL', meta: true, name: 'l', full: 'M-L' });
+        emitScreen('keypress', '', { sequence: '\u001bJ', meta: true, name: 'j', full: 'M-J' });
+        await flushAsyncWork();
+
+        expect(actions.onResizeWidthIncrease).toHaveBeenCalledTimes(1);
+        expect(actions.onResizeHeightDecrease).toHaveBeenCalledTimes(1);
+        expect(handleActiveKey).not.toHaveBeenCalled();
+    });
+
     it('does not attach direct widget keypress handlers to sidebar lists', async () => {
         const { screen, sidebarNav, sidebar } = createTargets();
         const executeCommands = vi.fn().mockResolvedValue(undefined);
