@@ -1,3 +1,5 @@
+export type ExplorerGitStatus = 'modified' | 'staged-added' | 'staged-updated';
+
 export interface ExplorerEntry {
     path: string;
     isDir: boolean;
@@ -5,6 +7,7 @@ export interface ExplorerEntry {
     rootIndex: number;
     scope?: 'workspace' | 'external';
     externalRootPath?: string;
+    gitStatus?: ExplorerGitStatus;
 }
 
 export interface ExplorerExternalEntry {

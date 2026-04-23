@@ -1,8 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ExplorerService } from '../../../plugins/explorer/explorer.service.js';
 import fs from 'fs-extra';
+import { simpleGit } from 'simple-git';
 
 vi.mock('fs-extra');
+vi.mock('simple-git', () => ({
+    simpleGit: vi.fn(),
+}));
 
 describe('ExplorerService', () => {
     beforeEach(() => {
@@ -80,5 +84,62 @@ describe('ExplorerService', () => {
 
         expect(fs.ensureDir).toHaveBeenCalledWith('/root/folder');
         expect(fs.ensureFile).toHaveBeenCalledWith('/root/file.txt');
+    });
+
+    it('maps staged added and staged updated files from git status', async () => {
+        vi.mocked(fs.stat).mockImplementation(async (targetPath: string) => ({
+            isDirectory: () => targetPath === '/repos/app',
+        } as any));
+        vi.mocked(simpleGit).mockImplementation((cwd: string) => ({
+            raw: vi.fn(async (args: string[]) => {
+                if (cwd === '/repos/app' && args[0] === 'rev-parse') {
+                    return '/repos/app\n';
+                }
+
+                if (cwd === '/repos/app' && args.includes('status')) {
+                    return 'A  new.ts\nM  edited.ts\n';
+                }
+
+                throw new Error(`Unexpected git command for ${cwd}: ${args.join(' ')}`);
+            }),
+        }) as any);
+
+        const service = new ExplorerService();
+        const items = await service.decorateGitStatuses([
+            { path: '/repos/app/new.ts', isDir: false, depth: 0, rootIndex: 0 },
+            { path: '/repos/app/edited.ts', isDir: false, depth: 0, rootIndex: 0 },
+        ], ['/repos/app']);
+
+        expect(items).toEqual([
+            { path: '/repos/app/new.ts', isDir: false, depth: 0, rootIndex: 0, gitStatus: 'staged-added' },
+            { path: '/repos/app/edited.ts', isDir: false, depth: 0, rootIndex: 0, gitStatus: 'staged-updated' },
+        ]);
+    });
+
+    it('propagates descendant git changes to the displayed repo root directory', async () => {
+        vi.mocked(fs.stat).mockResolvedValue({ isDirectory: () => true } as any);
+        vi.mocked(fs.pathExists).mockImplementation(async (targetPath: string) => targetPath === '/repos/app/.git');
+        vi.mocked(simpleGit).mockImplementation((cwd: string) => ({
+            raw: vi.fn(async (args: string[]) => {
+                if (cwd === '/repos') {
+                    throw new Error(`Not a repo: ${args.join(' ')}`);
+                }
+
+                if (cwd === '/repos/app' && args.includes('status')) {
+                    return ' M src/file.ts\n';
+                }
+
+                throw new Error(`Unexpected git command for ${cwd}: ${args.join(' ')}`);
+            }),
+        }) as any);
+
+        const service = new ExplorerService();
+        const items = await service.decorateGitStatuses([
+            { path: '/repos/app', isDir: true, depth: 0, rootIndex: 0 },
+        ], ['/repos']);
+
+        expect(items).toEqual([
+            { path: '/repos/app', isDir: true, depth: 0, rootIndex: 0, gitStatus: 'modified' },
+        ]);
     });
 });

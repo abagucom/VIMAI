@@ -110,9 +110,10 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         const externalItems = this.shouldRenderExternalEntries()
             ? await this.buildExternalItems()
             : [];
+        const gitStatusRoots = [...this.roots, ...this.externalEntries.map(entry => entry.path)];
 
         this.workspaceItemCount = scannedItems.length;
-        this.items = [...scannedItems, ...externalItems];
+        this.items = await this.service.decorateGitStatuses([...scannedItems, ...externalItems], gitStatusRoots);
         if (this.selected >= this.items.length) {
             this.selected = Math.max(0, this.items.length - 1);
         }

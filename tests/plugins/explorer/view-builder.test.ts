@@ -15,4 +15,18 @@ describe('ExplorerViewBuilder', () => {
             '  ▶ dist',
         ]);
     });
+
+    it('renders git badges only for changed entries', () => {
+        const lines = ExplorerViewBuilder.renderLines([
+            { path: '/workspace/new.ts', isDir: false, depth: 0, rootIndex: 0, gitStatus: 'staged-added' },
+            { path: '/workspace/src', isDir: true, depth: 0, rootIndex: 0, gitStatus: 'modified' },
+            { path: '/workspace/clean.ts', isDir: false, depth: 0, rootIndex: 0 },
+        ], 1, new Set(['/workspace/src']));
+
+        expect(lines).toEqual([
+            '  {green-fg}A{/green-fg}   new.ts',
+            '> * ▼ src',
+            '    clean.ts',
+        ]);
+    });
 });

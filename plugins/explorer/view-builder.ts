@@ -2,14 +2,41 @@ import * as path from 'path';
 import { ExplorerEntry } from './explorer.types.js';
 import * as constants from './explorer.constants.js';
 
+const DIRECTORY_EXPANDED_PREFIX = '▼ ';
+const DIRECTORY_COLLAPSED_PREFIX = '▶ ';
+const ENTRY_INDENT = '  ';
+const ENTRY_SEPARATOR = ' ';
+const FILE_PREFIX = '  ';
+const GREEN_TAG_CLOSE = '{/green-fg}';
+const GREEN_TAG_OPEN = '{green-fg}';
+
 export class ExplorerViewBuilder {
     static renderLines(items: ExplorerEntry[], selectedIndex: number, expanded: Set<string>): string[] {
         return items.map((item, i) => {
-            const indent = '  '.repeat(item.depth);
+            const gitMarker = this.renderGitMarker(item.gitStatus);
+            const gitSegment = gitMarker === constants.EXPLORER_GIT_EMPTY_MARKER
+                ? ''
+                : `${gitMarker}${ENTRY_SEPARATOR}`;
+            const indent = ENTRY_INDENT.repeat(item.depth);
             const marker = i === selectedIndex ? constants.EXPLORER_SELECTED_MARKER : constants.EXPLORER_UNSELECTED_MARKER;
-            const prefix = item.isDir ? (expanded.has(item.path) ? '▼ ' : '▶ ') : '  ';
+            const prefix = item.isDir
+                ? (expanded.has(item.path) ? DIRECTORY_EXPANDED_PREFIX : DIRECTORY_COLLAPSED_PREFIX)
+                : FILE_PREFIX;
             const name = path.basename(item.path);
-            return `${marker} ${indent}${prefix}${name}`;
+            return `${marker}${ENTRY_SEPARATOR}${gitSegment}${indent}${prefix}${name}`;
         });
+    }
+
+    private static renderGitMarker(gitStatus: ExplorerEntry['gitStatus']): string {
+        switch (gitStatus) {
+            case 'staged-added':
+                return `${GREEN_TAG_OPEN}${constants.EXPLORER_GIT_STAGED_ADDED_MARKER}${GREEN_TAG_CLOSE}`;
+            case 'staged-updated':
+                return `${GREEN_TAG_OPEN}${constants.EXPLORER_GIT_STAGED_UPDATED_MARKER}${GREEN_TAG_CLOSE}`;
+            case 'modified':
+                return constants.EXPLORER_GIT_CHANGED_MARKER;
+            default:
+                return constants.EXPLORER_GIT_EMPTY_MARKER;
+        }
     }
 }

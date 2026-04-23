@@ -69,7 +69,8 @@ vi.mock('../../../plugins/explorer/explorer.service', () => {
                 rootIndex,
             }))
         )),
-        createEntry: vi.fn().mockResolvedValue(undefined)
+        createEntry: vi.fn().mockResolvedValue(undefined),
+        decorateGitStatuses: vi.fn().mockImplementation((items: any[]) => Promise.resolve(items)),
     };
     return {
         ExplorerService: vi.fn().mockImplementation(function () {
@@ -102,6 +103,22 @@ describe('ExplorerPlugin', () => {
         expect(lines[0]).toBe('/workspace');
         expect(lines[1]).toBe('────────────');
         expect(lines[2]).toContain('file1.ts');
+    });
+
+    it('renders git badges for modified and staged explorer entries', async () => {
+        mockService.decorateGitStatuses.mockResolvedValueOnce([
+            { path: '/workspace/file1.ts', isDir: false, depth: 0, rootIndex: 0, gitStatus: 'modified' },
+            { path: '/workspace/subdir', isDir: true, depth: 0, rootIndex: 0, gitStatus: 'staged-updated' },
+        ]);
+
+        await plugin.refresh();
+
+        const lines = plugin.renderLines(80);
+
+        expect(lines[2]).toContain('*');
+        expect(lines[2]).toContain('file1.ts');
+        expect(lines[3]).toContain('{green-fg}U{/green-fg}');
+        expect(lines[3]).toContain('subdir');
     });
 
     it('offsets the selected row index to account for explorer header lines', () => {
