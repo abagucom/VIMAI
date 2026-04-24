@@ -1083,8 +1083,6 @@ export class VimaiApp {
     private updatePaneBox(box: PaneBoxElement, pane: Pane): void {
         const focused = this.screen.focused === box;
         box.setLabel(this.buildPaneLabel(pane, focused));
-        box.style.border = { fg: theme.colors.border };
-        box.style.label = { fg: theme.colors.fg };
     }
 
     private appendPaneOutput(box: PaneBoxElement, data: string): void {
@@ -1110,14 +1108,12 @@ export class VimaiApp {
     private refreshSidebarFocusStyles(): void {
         const navFocused = this.screen.focused === this.sidebarNav;
         this.sidebarNav.setLabel(VimaiApp.buildSidebarPanelLabel('NAV', navFocused));
-        this.sidebarNav.style.border = { fg: theme.colors.border };
-        this.sidebarNav.style.label = { fg: theme.colors.border, bold: true };
+        this.sidebarNav.style.label = { bold: true };
 
         const sidebarFocused = this.screen.focused === this.sidebar;
         const sidebarLabel = this.sidebarHost.getActiveView()?.label ?? 'explorer';
         this.sidebar.setLabel(VimaiApp.buildSidebarPanelLabel(sidebarLabel, sidebarFocused));
-        this.sidebar.style.border = { fg: theme.colors.border };
-        this.sidebar.style.label = { fg: theme.colors.border, bold: true };
+        this.sidebar.style.label = { bold: true };
     }
 
     private refreshFocusStyles(): void {

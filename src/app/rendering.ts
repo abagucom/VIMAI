@@ -135,10 +135,7 @@ export class AppRenderer {
             tags: true,
             border: { type: 'line' },
             style: {
-                fg: theme.colors.fg,
-                bg: theme.colors.bg,
-                border: { fg: theme.colors.active },
-                label: { fg: theme.colors.active, bold: true },
+                label: { bold: true },
             },
         });
     }
