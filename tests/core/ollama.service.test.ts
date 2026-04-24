@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { OllamaService } from '../../src/core/ollama.service.js';
+import { OllamaService, type ChatStreamChunk } from '../../src/core/ollama.service.js';
 import { Ollama } from 'ollama';
 
 vi.mock('ollama', () => ({
@@ -28,7 +28,7 @@ describe('OllamaService', () => {
         })());
 
         const service = new OllamaService('http://example');
-        const chunks: Array<{ content?: string; thinking?: string; metadata?: Record<string, unknown> }> = [];
+        const chunks: ChatStreamChunk[] = [];
         for await (const chunk of service.chatStream('model', [{ role: 'user', content: 'hi' }], true)) {
             chunks.push(chunk);
         }

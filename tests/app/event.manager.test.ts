@@ -95,6 +95,7 @@ function createActions() {
     return {
         onQuit: vi.fn(async () => undefined),
         onToggleHelp: vi.fn(),
+        onSaveWorkspace: vi.fn(async () => undefined),
         onSplitVertical: vi.fn(),
         onSplitHorizontal: vi.fn(),
         onNewTab: vi.fn(),

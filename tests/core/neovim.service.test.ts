@@ -4,6 +4,23 @@ import fs from 'fs-extra';
 import * as os from 'os';
 import * as path from 'path';
 
+type NeovimConfig = Parameters<typeof NeovimService.buildLaunchCommand>[1];
+
+function createNeovimConfig(overrides: Partial<NeovimConfig> = {}): NeovimConfig {
+    return {
+        enabled: true,
+        app_name: 'vimai',
+        base_command: 'nvim -p',
+        auto_install: true,
+        format_on_save: true,
+        extra_mason_packages: [],
+        custom_lua_files: [],
+        lsp_settings: {},
+        languages: [],
+        ...overrides,
+    };
+}
+
 describe('NeovimService', () => {
     let testDir: string;
 
@@ -19,7 +36,7 @@ describe('NeovimService', () => {
     });
 
     it('buildLaunchCommand generates env vars', () => {
-        const config = { enabled: true, app_name: 'test', base_command: 'nvim' };
+        const config = createNeovimConfig({ app_name: 'test', base_command: 'nvim' });
         const cmd = NeovimService.buildLaunchCommand('/root', config);
         expect(cmd).toContain('XDG_CONFIG_HOME=/root/.vimai/nvim/config');
         expect(cmd).toContain('NVIM_APPNAME=test');
@@ -27,7 +44,7 @@ describe('NeovimService', () => {
     });
 
     it('rewriteCommandForWorkspace resolves the managed placeholder and legacy commands', () => {
-        const config = { enabled: true, app_name: 'vimai', base_command: 'nvim -p' };
+        const config = createNeovimConfig({ app_name: 'vimai', base_command: 'nvim -p' });
         expect(NeovimService.rewriteCommandForWorkspace('/workspace', config, '${managed_neovim_command}')).toContain('XDG_CONFIG_HOME=/workspace/.vimai/nvim/config');
         expect(NeovimService.rewriteCommandForWorkspace('/workspace', config, 'NVIM_APPNAME=vimai nvim -p file.ts')).toContain('file.ts');
     });
@@ -41,23 +58,19 @@ describe('NeovimService', () => {
     });
 
     it('ensureRuntime writes the managed runtime config with merged presets', async () => {
-        const config = {
-            enabled: true,
+        const config = createNeovimConfig({
             app_name: 'test',
             base_command: 'nvim -p',
-            auto_install: true,
-            format_on_save: true,
             extra_mason_packages: ['stylua'],
             custom_lua_files: ['lua/custom.lua'],
-            lsp_settings: {},
             languages: [
                 { id: 'javascript', preset: 'javascript', treesitter: [], lsp_servers: [], formatters: [], linters: [], debuggers: [], mason_packages: [] },
                 { id: 'typescript', preset: 'typescript', treesitter: [], lsp_servers: [], formatters: [], linters: [], debuggers: [], mason_packages: [] },
                 { id: 'lua', preset: '', treesitter: ['lua'], lsp_servers: ['lua_ls'], formatters: ['stylua'], linters: [], debuggers: [], mason_packages: ['lua-language-server'] },
             ],
-        };
+        });
 
-        await NeovimService.ensureRuntime(testDir, config as any);
+        await NeovimService.ensureRuntime(testDir, config);
 
         const runtimeConfig = await fs.readJson(path.join(testDir, '.vimai', 'nvim', 'config', 'test', 'vimai.runtime.json'));
         expect(runtimeConfig.lsp_servers).toContain('vtsls');

@@ -16,7 +16,7 @@ describe('GitActions', () => {
         discardUncommittedChanges: ReturnType<typeof vi.fn>;
         fetchAndMergeMainOrMaster: ReturnType<typeof vi.fn>;
     };
-    let refresh: ReturnType<typeof vi.fn>;
+    let refresh: ReturnType<typeof vi.fn<() => Promise<void>>>;
 
     beforeEach(() => {
         service = {
@@ -32,7 +32,7 @@ describe('GitActions', () => {
             discardUncommittedChanges: vi.fn().mockResolvedValue(undefined),
             fetchAndMergeMainOrMaster: vi.fn().mockResolvedValue(undefined),
         };
-        refresh = vi.fn().mockResolvedValue(undefined);
+        refresh = vi.fn(async (): Promise<void> => undefined);
     });
 
     it('stages, unstages, and switches branches from selected items', async () => {

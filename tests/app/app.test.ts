@@ -215,13 +215,14 @@ describe('VimaiApp NAV selection', () => {
 
         (app as any).setupPlugins({ sidebar_plugin_state: {} }, 'explorer');
 
-        if (await fs.pathExists(explorerLogPath)) {
+        const explorerLogExists = await fs.pathExists(explorerLogPath);
+        if (explorerLogExists) {
             const content = await fs.readFile(explorerLogPath, 'utf-8');
             expect(content).not.toContain('stale log line');
             return;
         }
 
-        expect(await fs.pathExists(explorerLogPath)).toBe(false);
+        expect(explorerLogExists).toBe(false);
     });
 
     it('initializes sidebar plugins with the configured workspace root before first render', () => {

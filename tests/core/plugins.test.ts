@@ -15,6 +15,7 @@ import {
 class MockPlugin implements SidebarPlugin {
     openFiles: string[] = [];
     roots: string[] = [];
+    waitUntilReady?: () => Promise<void>;
 
     constructor(public id: string = 'mock', public label: string = 'Mock') { }
 

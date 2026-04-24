@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ChatStreamChunk } from '../../../src/core/ollama.service.js';
 
 const {
     executeMock,
@@ -53,7 +54,7 @@ vi.mock('../../../plugins/aicoder/aicoder.tools.js', () => ({
 
 import { AICoderService } from '../../../plugins/aicoder/aicoder.service.js';
 
-async function* streamChunks(chunks: Array<{ content?: string; metadata?: Record<string, unknown> }>) {
+async function* streamChunks(chunks: ChatStreamChunk[]) {
     for (const chunk of chunks) {
         yield chunk;
     }
@@ -129,7 +130,7 @@ describe('AICoderService', () => {
         const activeInstance = ollamaInstances[0];
         activeInstance.chatStream.mockReturnValueOnce(streamChunks([{ content: 'hello' }]));
 
-        const chunks: Array<{ content?: string; metadata?: Record<string, unknown> }> = [];
+        const chunks: ChatStreamChunk[] = [];
         for await (const chunk of service.chat(
             '/workspace',
             [{ role: 'user', content: 'What changed?' }] as any,
@@ -161,7 +162,7 @@ describe('AICoderService', () => {
             .mockReturnValueOnce(streamChunks([{ content: 'TOOL_CALL: run_linux({"command":"pwd"})' }]))
             .mockReturnValueOnce(streamChunks([{ content: 'done' }]));
 
-        const chunks: Array<{ content?: string; metadata?: Record<string, unknown> }> = [];
+        const chunks: ChatStreamChunk[] = [];
         for await (const chunk of service.chat(
             '/workspace',
             [{ role: 'user', content: 'pwd' }] as any,
@@ -188,7 +189,7 @@ describe('AICoderService', () => {
             .mockReturnValueOnce(streamChunks([{ content: 'TOOL_CALL: run_linux({not json})' }]))
             .mockReturnValueOnce(streamChunks([{ content: 'done' }]));
 
-        const parseFailureChunks: Array<{ content?: string; metadata?: Record<string, unknown> }> = [];
+        const parseFailureChunks: ChatStreamChunk[] = [];
         for await (const chunk of service.chat(
             '/workspace',
             [{ role: 'user', content: 'pwd' }] as any,
