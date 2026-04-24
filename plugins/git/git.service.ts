@@ -1,6 +1,9 @@
 import { simpleGit, SimpleGit, StatusResult } from 'simple-git';
 import { GitUndoMode } from './git.types.js';
 
+const GIT_DISCARD_UNSTAGED_CLEAN_ARGS = ['clean', '-fd'];
+const GIT_DISCARD_UNSTAGED_RESTORE_ARGS = ['restore', '--worktree', '--', '.'];
+
 export class GitService {
     private git: SimpleGit;
 
@@ -78,6 +81,11 @@ export class GitService {
     async discardUncommittedChanges() {
         await this.git.raw(['reset', '--hard', 'HEAD']);
         await this.git.raw(['clean', '-fd']);
+    }
+
+    async discardUnstagedChanges() {
+        await this.git.raw(GIT_DISCARD_UNSTAGED_RESTORE_ARGS);
+        await this.git.raw(GIT_DISCARD_UNSTAGED_CLEAN_ARGS);
     }
 
     async fetchAndMergeMainOrMaster() {

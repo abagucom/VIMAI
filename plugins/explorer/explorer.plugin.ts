@@ -48,6 +48,8 @@ const EXPLORER_GIT_COMMIT_STAGED_LOG_PREFIX = 'committed staged changes in';
 const EXPLORER_GIT_COMMIT_STAGED_SUCCESS = 'Committed staged changes.';
 const EXPLORER_GIT_UNSTAGE_ALL_LOG_PREFIX = 'unstaged all changes in';
 const EXPLORER_GIT_UNSTAGE_ALL_SUCCESS = 'Unstaged all changes.';
+const EXPLORER_GIT_REVERT_ALL_UNSTAGED_LOG_PREFIX = 'reverted all unstaged changes in';
+const EXPLORER_GIT_REVERT_ALL_UNSTAGED_SUCCESS = 'Reverted all unstaged changes.';
 const EXPLORER_GIT_UNSTAGE_SELECTED_LOG_PREFIX = 'unstaged staged files in';
 const EXPLORER_GIT_UNSTAGE_SELECTED_SUCCESS = 'Unstaged selected staged files.';
 const EXPLORER_HEADER_DIVIDER_CHARACTER = '─';
@@ -1663,6 +1665,11 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
                     await this.scheduleRefresh();
                     this.log(`${EXPLORER_GIT_UNSTAGE_ALL_LOG_PREFIX} ${this.describePath(repoRoot)}`);
                     return [{ type: SidebarCommandType.SetStatus, payload: EXPLORER_GIT_UNSTAGE_ALL_SUCCESS }];
+                case 'revert-all-unstaged':
+                    await this.gitActionRunner.revertAllUnstaged(repoRoot);
+                    await this.scheduleRefresh();
+                    this.log(`${EXPLORER_GIT_REVERT_ALL_UNSTAGED_LOG_PREFIX} ${this.describePath(repoRoot)}`);
+                    return [{ type: SidebarCommandType.SetStatus, payload: EXPLORER_GIT_REVERT_ALL_UNSTAGED_SUCCESS }];
                 case 'staged-files':
                     return [];
                 default:

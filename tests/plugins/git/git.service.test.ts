@@ -102,6 +102,10 @@ describe('GitService', () => {
         expect(mockGit.raw).toHaveBeenCalledWith(['reset', '--hard', 'HEAD']);
         expect(mockGit.raw).toHaveBeenCalledWith(['clean', '-fd']);
 
+        await service.discardUnstagedChanges();
+        expect(mockGit.raw).toHaveBeenCalledWith(['restore', '--worktree', '--', '.']);
+        expect(mockGit.raw).toHaveBeenCalledWith(['clean', '-fd']);
+
         await service.fetchAndMergeMainOrMaster();
         expect(mockGit.fetch).toHaveBeenCalled();
         expect(mockGit.raw).toHaveBeenCalledWith(['merge', '--ff-only', 'origin/main']);

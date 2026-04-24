@@ -12,6 +12,7 @@ export const EXPLORER_GIT_ACTION_STAGE_ALL_LABEL = 'Stage All';
 export const EXPLORER_GIT_ACTION_STAGE_ALL_AND_COMMIT_LABEL = 'Stage All and Commit';
 export const EXPLORER_GIT_ACTION_COMMIT_STAGED_LABEL = 'Commit Staged';
 export const EXPLORER_GIT_ACTION_UNSTAGE_ALL_LABEL = 'Unstage All';
+export const EXPLORER_GIT_ACTION_REVERT_ALL_UNSTAGED_LABEL = 'Revert All Unstaged';
 export const EXPLORER_GIT_ACTION_STAGED_FILES_LABEL = 'Staged Files';
 
 export const EXPLORER_SELECTED_MARKER = '>';

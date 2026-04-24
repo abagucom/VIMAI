@@ -6,6 +6,7 @@ const mockCommitAll = vi.fn();
 const mockGetStatus = vi.fn();
 const mockStageAll = vi.fn();
 const mockUnstageAll = vi.fn();
+const mockDiscardUnstagedChanges = vi.fn();
 const mockUnstageFile = vi.fn();
 const mockChatStream = vi.fn();
 
@@ -15,6 +16,7 @@ vi.mock('../../../plugins/git/git.service', () => ({
             getStatus: mockGetStatus,
             stageAll: mockStageAll,
             unstageAll: mockUnstageAll,
+            discardUnstagedChanges: mockDiscardUnstagedChanges,
             unstageFile: mockUnstageFile,
             commitAll: mockCommitAll,
             commit: mockCommit,
@@ -119,6 +121,14 @@ describe('ExplorerGitActionRunner', () => {
         await runner.unstageAll('/workspace');
 
         expect(mockUnstageAll).toHaveBeenCalledTimes(1);
+    });
+
+    it('reverts all unstaged changes through the git service', async () => {
+        const runner = new ExplorerGitActionRunner();
+
+        await runner.revertAllUnstaged('/workspace');
+
+        expect(mockDiscardUnstagedChanges).toHaveBeenCalledTimes(1);
     });
 
     it('unstages each requested staged file', async () => {

@@ -24,7 +24,7 @@ const GIT_RENAME_SEPARATOR = ' -> ';
 const GIT_STATUS_PLACEHOLDER = '.';
 const GIT_UNTRACKED_STATUS = '?';
 
-export type ExplorerGitActionId = 'stage-all' | 'stage-all-and-commit' | 'commit-staged' | 'unstage-all' | 'staged-files';
+export type ExplorerGitActionId = 'stage-all' | 'stage-all-and-commit' | 'commit-staged' | 'unstage-all' | 'revert-all-unstaged' | 'staged-files';
 
 export interface ExplorerGitAction {
     id: ExplorerGitActionId;
@@ -36,6 +36,7 @@ export const EXPLORER_GIT_ACTIONS: readonly ExplorerGitAction[] = [
     { id: 'stage-all-and-commit', label: constants.EXPLORER_GIT_ACTION_STAGE_ALL_AND_COMMIT_LABEL },
     { id: 'commit-staged', label: constants.EXPLORER_GIT_ACTION_COMMIT_STAGED_LABEL },
     { id: 'unstage-all', label: constants.EXPLORER_GIT_ACTION_UNSTAGE_ALL_LABEL },
+    { id: 'revert-all-unstaged', label: constants.EXPLORER_GIT_ACTION_REVERT_ALL_UNSTAGED_LABEL },
     { id: 'staged-files', label: constants.EXPLORER_GIT_ACTION_STAGED_FILES_LABEL },
 ];
 
@@ -54,6 +55,10 @@ export class ExplorerGitActionRunner {
 
     async unstageAll(repoRoot: string): Promise<void> {
         await new GitService(repoRoot).unstageAll();
+    }
+
+    async revertAllUnstaged(repoRoot: string): Promise<void> {
+        await new GitService(repoRoot).discardUnstagedChanges();
     }
 
     async unstageFiles(repoRoot: string, filePaths: string[]): Promise<void> {
