@@ -1606,7 +1606,10 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     private async unstageSelectedStagedFiles(): Promise<SidebarCommand[]> {
         const repoRoot = await this.service.resolveGitRepoRoot(this.currentWorkspaceRoot());
         if (!repoRoot) {
-            return [{ type: SidebarCommandType.SetError, payload: EXPLORER_GIT_REPOSITORY_ERROR }];
+            this.gitActionMessages['staged-files'] = EXPLORER_GIT_REPOSITORY_ERROR;
+            this.selectGitAction('staged-files');
+            await this.scheduleRefresh();
+            return [];
         }
 
         const selectedFilePath = this.selectedStagedFilePath();
@@ -1623,60 +1626,71 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         try {
             await this.gitActionRunner.unstageFiles(repoRoot, filePaths);
             this.selectedStagedFiles.clear();
+            this.gitActionMessages['staged-files'] = EXPLORER_GIT_UNSTAGE_SELECTED_SUCCESS;
             this.selectGitAction('staged-files');
             await this.scheduleRefresh();
             this.log(`${EXPLORER_GIT_UNSTAGE_SELECTED_LOG_PREFIX} ${this.describePath(repoRoot)}: ${filePaths.join(', ')}`);
-            return [{ type: SidebarCommandType.SetStatus, payload: EXPLORER_GIT_UNSTAGE_SELECTED_SUCCESS }];
+            return [];
         } catch (error) {
-            return [{ type: SidebarCommandType.SetError, payload: error instanceof Error ? error.message : String(error) }];
+            this.gitActionMessages['staged-files'] = error instanceof Error ? error.message : String(error);
+            this.selectGitAction('staged-files');
+            await this.scheduleRefresh();
+            return [];
         }
     }
 
     private async executeGitAction(actionId: ExplorerGitActionId, config: Config): Promise<SidebarCommand[]> {
         const repoRoot = await this.service.resolveGitRepoRoot(this.currentWorkspaceRoot());
         if (!repoRoot) {
-            return [{ type: SidebarCommandType.SetError, payload: EXPLORER_GIT_REPOSITORY_ERROR }];
+            this.gitActionMessages[actionId] = EXPLORER_GIT_REPOSITORY_ERROR;
+            await this.scheduleRefresh();
+            return [];
         }
 
         try {
             switch (actionId) {
                 case 'stage-all':
                     await this.gitActionRunner.stageAll(repoRoot);
+                    this.gitActionMessages[actionId] = EXPLORER_GIT_STAGE_ALL_SUCCESS;
                     await this.scheduleRefresh();
                     this.log(`${EXPLORER_GIT_STAGE_ALL_LOG_PREFIX} ${this.describePath(repoRoot)}`);
-                    return [{ type: SidebarCommandType.SetStatus, payload: EXPLORER_GIT_STAGE_ALL_SUCCESS }];
+                    return [];
                 case 'stage-all-and-commit': {
                     const commitMessage = await this.gitActionRunner.stageAllAndCommit(repoRoot, config);
                     this.gitActionMessages[actionId] = commitMessage;
                     await this.scheduleRefresh();
                     this.log(`${EXPLORER_GIT_STAGE_ALL_AND_COMMIT_LOG_PREFIX} ${this.describePath(repoRoot)}: ${commitMessage}`);
-                    return [{ type: SidebarCommandType.SetStatus, payload: EXPLORER_GIT_STAGE_ALL_AND_COMMIT_SUCCESS }];
+                    return [];
                 }
                 case 'commit-staged': {
                     const commitMessage = await this.gitActionRunner.commitStaged(repoRoot, config);
                     this.gitActionMessages[actionId] = commitMessage;
                     await this.scheduleRefresh();
                     this.log(`${EXPLORER_GIT_COMMIT_STAGED_LOG_PREFIX} ${this.describePath(repoRoot)}: ${commitMessage}`);
-                    return [{ type: SidebarCommandType.SetStatus, payload: EXPLORER_GIT_COMMIT_STAGED_SUCCESS }];
+                    return [];
                 }
                 case 'unstage-all':
                     await this.gitActionRunner.unstageAll(repoRoot);
                     this.selectedStagedFiles.clear();
+                    this.gitActionMessages[actionId] = EXPLORER_GIT_UNSTAGE_ALL_SUCCESS;
                     await this.scheduleRefresh();
                     this.log(`${EXPLORER_GIT_UNSTAGE_ALL_LOG_PREFIX} ${this.describePath(repoRoot)}`);
-                    return [{ type: SidebarCommandType.SetStatus, payload: EXPLORER_GIT_UNSTAGE_ALL_SUCCESS }];
+                    return [];
                 case 'revert-all-unstaged':
                     await this.gitActionRunner.revertAllUnstaged(repoRoot);
+                    this.gitActionMessages[actionId] = EXPLORER_GIT_REVERT_ALL_UNSTAGED_SUCCESS;
                     await this.scheduleRefresh();
                     this.log(`${EXPLORER_GIT_REVERT_ALL_UNSTAGED_LOG_PREFIX} ${this.describePath(repoRoot)}`);
-                    return [{ type: SidebarCommandType.SetStatus, payload: EXPLORER_GIT_REVERT_ALL_UNSTAGED_SUCCESS }];
+                    return [];
                 case 'staged-files':
                     return [];
                 default:
                     return [];
             }
         } catch (error) {
-            return [{ type: SidebarCommandType.SetError, payload: error instanceof Error ? error.message : String(error) }];
+            this.gitActionMessages[actionId] = error instanceof Error ? error.message : String(error);
+            await this.scheduleRefresh();
+            return [];
         }
     }
 }

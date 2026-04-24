@@ -331,7 +331,11 @@ describe('ExplorerPlugin', () => {
         const commands = await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
 
         expect(mockStageAll).toHaveBeenCalledWith('/workspace');
-        expect(commands).toEqual([{ type: 'SetStatus', payload: 'Staged all changes.' }]);
+        expect(commands).toEqual([]);
+
+        const lines = plugin.renderLines(80);
+        expect(lines[5]).toBe('> Stage All');
+        expect(lines[6]).toBe('    msg> Staged all changes.');
     });
 
     it('executes stage all and commit from the explorer git action list', async () => {
@@ -340,7 +344,7 @@ describe('ExplorerPlugin', () => {
         const commands = await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
 
         expect(mockStageAllAndCommit).toHaveBeenCalledWith('/workspace', explorerConfig);
-        expect(commands).toEqual([{ type: 'SetStatus', payload: 'Staged all changes and committed.' }]);
+        expect(commands).toEqual([]);
 
         const lines = plugin.renderLines(80);
         expect(lines[6]).toBe('> Stage All and Commit');
@@ -353,7 +357,11 @@ describe('ExplorerPlugin', () => {
         const commands = await plugin.handleKey('', { name: 'right', sequence: '\u001b[C' }, explorerConfig);
 
         expect(mockCommitStaged).toHaveBeenCalledWith('/workspace', explorerConfig);
-        expect(commands).toEqual([{ type: 'SetStatus', payload: 'Committed staged changes.' }]);
+        expect(commands).toEqual([]);
+
+        const lines = plugin.renderLines(80);
+        expect(lines[7]).toBe('> Commit Staged');
+        expect(lines[8]).toBe('    msg> feat: commit staged explorer changes');
     });
 
     it('executes unstage all from the explorer git action list', async () => {
@@ -362,7 +370,11 @@ describe('ExplorerPlugin', () => {
         const commands = await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
 
         expect(mockUnstageAll).toHaveBeenCalledWith('/workspace');
-        expect(commands).toEqual([{ type: 'SetStatus', payload: 'Unstaged all changes.' }]);
+        expect(commands).toEqual([]);
+
+        const lines = plugin.renderLines(80);
+        expect(lines[8]).toBe('> Unstage All');
+        expect(lines[9]).toBe('    msg> Unstaged all changes.');
     });
 
     it('executes revert all unstaged from the explorer git action list', async () => {
@@ -371,7 +383,11 @@ describe('ExplorerPlugin', () => {
         const commands = await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
 
         expect(mockRevertAllUnstaged).toHaveBeenCalledWith('/workspace');
-        expect(commands).toEqual([{ type: 'SetStatus', payload: 'Reverted all unstaged changes.' }]);
+        expect(commands).toEqual([]);
+
+        const lines = plugin.renderLines(80);
+        expect(lines[9]).toBe('> Revert All Unstaged');
+        expect(lines[10]).toBe('    msg> Reverted all unstaged changes.');
     });
 
     it('expands staged files and unstages the selected staged files', async () => {
@@ -398,7 +414,11 @@ describe('ExplorerPlugin', () => {
         const commands = await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
 
         expect(mockUnstageFiles).toHaveBeenCalledWith('/workspace', ['src/app.ts', 'README.md']);
-        expect(commands).toEqual([{ type: 'SetStatus', payload: 'Unstaged selected staged files.' }]);
+        expect(commands).toEqual([]);
+
+        lines = plugin.renderLines(80);
+        expect(lines[10]).toBe('> ▼ Staged Files');
+        expect(lines[13]).toBe('    msg> Unstaged selected staged files.');
     });
 
     it('expands directories without rebasing the root when navigating right', async () => {
