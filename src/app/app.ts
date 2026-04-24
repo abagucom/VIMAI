@@ -88,6 +88,7 @@ const EXPLORER_EDITOR_REFRESH_DEBOUNCE_MS = 75;
 type PtySession = ReturnType<PtyManager['spawn']>;
 type FocusTarget = PaneId | typeof SIDEBAR_NAV_FOCUS_TARGET | typeof SIDEBAR_FOCUS_TARGET;
 type SidebarListElement = blessed.Widgets.ListElement & { vimaiSyncingSelection?: boolean };
+type RefreshableSidebarPlugin = SidebarPlugin & { refresh?: () => Promise<void> | void };
 type PaneBoxElement = blessed.Widgets.BoxElement & {
     write?(data: string): void;
     log?(data: string): void;
@@ -1007,7 +1008,7 @@ export class VimaiApp {
     }
 
     private scheduleExplorerRefreshFromEditor(pane: Pane): void {
-        if (!NeovimService.isLaunchCommand(pane.lastCommand) || this.sidebarHost.getActiveViewId() !== EXPLORER_PLUGIN_ID) {
+        if (!NeovimService.isLaunchCommand(pane.lastCommand)) {
             return;
         }
 
@@ -1017,8 +1018,17 @@ export class VimaiApp {
 
         this.pendingExplorerRefreshTimeout = setTimeout(() => {
             this.pendingExplorerRefreshTimeout = null;
-            this.refreshSidebar();
+            void this.refreshExplorerFromEditor();
         }, EXPLORER_EDITOR_REFRESH_DEBOUNCE_MS);
+    }
+
+    private async refreshExplorerFromEditor(): Promise<void> {
+        const explorerPlugin = this.sidebarHost.getPlugin(EXPLORER_PLUGIN_ID) as RefreshableSidebarPlugin | null;
+        await explorerPlugin?.refresh?.();
+
+        if (this.sidebarHost.getActiveViewId() === EXPLORER_PLUGIN_ID) {
+            this.refreshSidebar();
+        }
     }
 
     private restartPaneSession(pane: Pane, startupCommand: string, focus: boolean): void {

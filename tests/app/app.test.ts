@@ -796,7 +796,7 @@ describe('VimaiApp NAV selection', () => {
         expect((app as any).panePtys.has(PRIMARY_PANE_ID)).toBe(false);
     });
 
-    it('debounces explorer refresh after neovim pane output', () => {
+    it('debounces explorer refresh after neovim pane output', async () => {
         vi.useFakeTimers();
 
         try {
@@ -807,9 +807,11 @@ describe('VimaiApp NAV selection', () => {
                 buffer: [],
                 addData: vi.fn(),
             } as any;
+            const refreshExplorer = vi.fn().mockResolvedValue(undefined);
 
             (app as any).sidebarHost = {
                 getActiveViewId: vi.fn().mockReturnValue('explorer'),
+                getPlugin: vi.fn().mockReturnValue({ refresh: refreshExplorer }),
             };
             (app as any).refreshSidebar = vi.fn();
             (app as any).refreshManagedPanes = vi.fn();
@@ -823,9 +825,45 @@ describe('VimaiApp NAV selection', () => {
 
             expect((app as any).refreshSidebar).not.toHaveBeenCalled();
 
+            await vi.runAllTimersAsync();
+
+            expect(refreshExplorer).toHaveBeenCalledTimes(1);
+            expect((app as any).refreshSidebar).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('refreshes explorer in the background after neovim pane output when another sidebar view is active', () => {
+        vi.useFakeTimers();
+
+        try {
+            const app = new VimaiApp('/workspace');
+            const pane = {
+                id: PRIMARY_PANE_ID,
+                lastCommand: 'NVIM_APPNAME=vimai nvim -p',
+                buffer: [],
+                addData: vi.fn(),
+            } as any;
+            const refreshExplorer = vi.fn().mockResolvedValue(undefined);
+
+            (app as any).sidebarHost = {
+                getActiveViewId: vi.fn().mockReturnValue('git'),
+                getPlugin: vi.fn().mockReturnValue({ refresh: refreshExplorer }),
+            };
+            (app as any).refreshSidebar = vi.fn();
+            (app as any).refreshManagedPanes = vi.fn();
+            (app as any).ensurePaneBox = vi.fn().mockReturnValue({ write: vi.fn() });
+
+            (app as any).startPaneSession(pane);
+
+            const onData = spawnedPtys[0].onData.mock.calls[0][0];
+            onData('editor redraw');
+
             vi.runAllTimers();
 
-            expect((app as any).refreshSidebar).toHaveBeenCalledTimes(1);
+            expect(refreshExplorer).toHaveBeenCalledTimes(1);
+            expect((app as any).refreshSidebar).not.toHaveBeenCalled();
         } finally {
             vi.useRealTimers();
         }
