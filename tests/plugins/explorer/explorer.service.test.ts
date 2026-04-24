@@ -116,6 +116,34 @@ describe('ExplorerService', () => {
         ]);
     });
 
+    it('maps quoted git porcelain paths back to their real file names', async () => {
+        vi.mocked(fs.stat).mockImplementation(async (targetPath: string) => ({
+            isDirectory: () => targetPath === '/repos/app',
+        } as any));
+        vi.mocked(simpleGit).mockImplementation((cwd: string) => ({
+            raw: vi.fn(async (args: string[]) => {
+                if (cwd === '/repos/app' && args[0] === 'rev-parse') {
+                    return '/repos/app\n';
+                }
+
+                if (cwd === '/repos/app' && args.includes('status')) {
+                    return ' M " test4.rs"\n';
+                }
+
+                throw new Error(`Unexpected git command for ${cwd}: ${args.join(' ')}`);
+            }),
+        }) as any);
+
+        const service = new ExplorerService();
+        const items = await service.decorateGitStatuses([
+            { path: '/repos/app/ test4.rs', isDir: false, depth: 0, rootIndex: 0 },
+        ], ['/repos/app']);
+
+        expect(items).toEqual([
+            { path: '/repos/app/ test4.rs', isDir: false, depth: 0, rootIndex: 0, gitStatus: 'modified' },
+        ]);
+    });
+
     it('propagates descendant git changes to the displayed repo root directory', async () => {
         vi.mocked(fs.stat).mockResolvedValue({ isDirectory: () => true } as any);
         vi.mocked(fs.pathExists).mockImplementation(async (targetPath: string) => targetPath === '/repos/app/.git');

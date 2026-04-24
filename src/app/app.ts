@@ -566,6 +566,7 @@ export class VimaiApp {
                 onResizeHeightIncrease: () => this.resizeFocusedPaneHeight(PANE_HEIGHT_RESIZE_STEP),
                 onResizeHeightDecrease: () => this.resizeFocusedPaneHeight(-PANE_HEIGHT_RESIZE_STEP),
             },
+            () => this.scheduleExplorerRefreshFromEditor(this.paneManager.getActivePane()),
         );
 
         this.screen.on('resize', () => {
@@ -1007,8 +1008,8 @@ export class VimaiApp {
         return pty;
     }
 
-    private scheduleExplorerRefreshFromEditor(pane: Pane): void {
-        if (!NeovimService.isLaunchCommand(pane.lastCommand)) {
+    private scheduleExplorerRefreshFromEditor(pane: Pane | undefined): void {
+        if (!pane || !NeovimService.isLaunchCommand(pane.lastCommand)) {
             return;
         }
 

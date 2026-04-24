@@ -181,6 +181,7 @@ describe('EventManager', () => {
     it('routes plain text input to the focused pane PTY', async () => {
         const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
         const write = vi.fn();
+        const onTerminalInputRouted = vi.fn();
 
         EventManager.setup(
             screen,
@@ -193,6 +194,7 @@ describe('EventManager', () => {
             vi.fn().mockResolvedValue(undefined),
             vi.fn(),
             createActions(),
+            onTerminalInputRouted,
         );
 
         screen.focused = { id: 'pane' };
@@ -200,6 +202,7 @@ describe('EventManager', () => {
         await flushAsyncWork();
 
         expect(write).toHaveBeenCalledWith('x');
+        expect(onTerminalInputRouted).toHaveBeenCalledTimes(1);
     });
 
     it('runs pane resize actions for configured alt+shift shortcuts while a pane is focused', async () => {

@@ -44,6 +44,7 @@ export class EventManager {
         executeCommands: (commands: any[]) => Promise<void>,
         refreshSidebar: () => void,
         actions: EventManagerActions,
+        onTerminalInputRouted?: () => void,
     ) {
         const paletteItemBindings: Record<string, string[]> = {};
         for (let i = 1; i <= 9; i++) {
@@ -334,6 +335,7 @@ export class EventManager {
                 const input = ch ?? key.sequence;
                 if (pty && input) {
                     pty.write(input);
+                    onTerminalInputRouted?.();
                 }
             })();
         });

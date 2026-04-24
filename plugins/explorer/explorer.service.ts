@@ -7,6 +7,7 @@ const GIT_CONFIG_FLAG = '-c';
 const GIT_DIRECTORY_NAME = '.git';
 const GIT_NO_CHANGE_STATUS = ' ';
 const GIT_QUOTE_PATH_OPTION = 'core.quotepath=false';
+const GIT_QUOTED_PATH_DELIMITER = '"';
 const GIT_RENAME_SEPARATOR = ' -> ';
 const GIT_REPO_ROOT_COMMAND = 'rev-parse';
 const GIT_REPO_ROOT_FLAG = '--show-toplevel';
@@ -167,16 +168,29 @@ export class ExplorerService {
         const targetPath = renamedPathIndex >= 0
             ? rawPath.slice(renamedPathIndex + GIT_RENAME_SEPARATOR.length)
             : rawPath;
+        const decodedPath = this.decodeGitPath(targetPath);
 
-        if (!targetPath) {
+        if (!decodedPath) {
             return null;
         }
 
         return {
-            path: targetPath,
+            path: decodedPath,
             index: line[0] ?? GIT_NO_CHANGE_STATUS,
             workingTree: line[1] ?? GIT_NO_CHANGE_STATUS,
         };
+    }
+
+    private decodeGitPath(targetPath: string): string {
+        if (!targetPath.startsWith(GIT_QUOTED_PATH_DELIMITER) || !targetPath.endsWith(GIT_QUOTED_PATH_DELIMITER)) {
+            return targetPath;
+        }
+
+        try {
+            return JSON.parse(targetPath) as string;
+        } catch {
+            return targetPath.slice(1, -1);
+        }
     }
 
     private resolveGitStatus(entry: GitPorcelainEntry): ExplorerGitStatus | null {
