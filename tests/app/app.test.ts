@@ -796,6 +796,41 @@ describe('VimaiApp NAV selection', () => {
         expect((app as any).panePtys.has(PRIMARY_PANE_ID)).toBe(false);
     });
 
+    it('debounces explorer refresh after neovim pane output', () => {
+        vi.useFakeTimers();
+
+        try {
+            const app = new VimaiApp('/workspace');
+            const pane = {
+                id: PRIMARY_PANE_ID,
+                lastCommand: 'NVIM_APPNAME=vimai nvim -p',
+                buffer: [],
+                addData: vi.fn(),
+            } as any;
+
+            (app as any).sidebarHost = {
+                getActiveViewId: vi.fn().mockReturnValue('explorer'),
+            };
+            (app as any).refreshSidebar = vi.fn();
+            (app as any).refreshManagedPanes = vi.fn();
+            (app as any).ensurePaneBox = vi.fn().mockReturnValue({ write: vi.fn() });
+
+            (app as any).startPaneSession(pane);
+
+            const onData = spawnedPtys[0].onData.mock.calls[0][0];
+            onData('first redraw');
+            onData('second redraw');
+
+            expect((app as any).refreshSidebar).not.toHaveBeenCalled();
+
+            vi.runAllTimers();
+
+            expect((app as any).refreshSidebar).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('renders output pane navigation lines independently from the active NAV view', () => {
         const app = new VimaiApp('/workspace');
         const outputPane = { id: 5, setBuffer: vi.fn(), buffer: [] } as any;

@@ -83,6 +83,7 @@ const EXPLORER_OPEN_WORKSPACE_HELP = 'open workspace picker from explorer';
 const EXPLORER_CREATE_FILE_HELP = 'create file from explorer';
 const EXPLORER_CREATE_DIR_HELP = 'create dir from explorer';
 const EXPLORER_REMOVE_EXTERNAL_HELP = 'remove selected external file or dir';
+const EXPLORER_EDITOR_REFRESH_DEBOUNCE_MS = 75;
 
 type PtySession = ReturnType<PtyManager['spawn']>;
 type FocusTarget = PaneId | typeof SIDEBAR_NAV_FOCUS_TARGET | typeof SIDEBAR_FOCUS_TARGET;
@@ -131,6 +132,7 @@ export class VimaiApp {
     private statusBarNotice: string = '';
     private sidebarWidthRatio: number = SIDEBAR_WIDTH_RATIO;
     private sidebarNavHeightRatio: number = SIDEBAR_NAV_HEIGHT_RATIO;
+    private pendingExplorerRefreshTimeout: NodeJS.Timeout | null = null;
 
     constructor(cwd: string) {
         this.cwd = cwd;
@@ -986,6 +988,7 @@ export class VimaiApp {
             const box = this.ensurePaneBox(pane);
             this.appendPaneOutput(box, data);
             this.refreshManagedPanes();
+            this.scheduleExplorerRefreshFromEditor(pane);
             if (this.helpVisible) {
                 this.helpBox.setFront();
             }
@@ -1001,6 +1004,21 @@ export class VimaiApp {
         });
 
         return pty;
+    }
+
+    private scheduleExplorerRefreshFromEditor(pane: Pane): void {
+        if (!NeovimService.isLaunchCommand(pane.lastCommand) || this.sidebarHost.getActiveViewId() !== EXPLORER_PLUGIN_ID) {
+            return;
+        }
+
+        if (this.pendingExplorerRefreshTimeout) {
+            clearTimeout(this.pendingExplorerRefreshTimeout);
+        }
+
+        this.pendingExplorerRefreshTimeout = setTimeout(() => {
+            this.pendingExplorerRefreshTimeout = null;
+            this.refreshSidebar();
+        }, EXPLORER_EDITOR_REFRESH_DEBOUNCE_MS);
     }
 
     private restartPaneSession(pane: Pane, startupCommand: string, focus: boolean): void {
@@ -1465,6 +1483,11 @@ export class VimaiApp {
     }
 
     private disposeAllPaneSessions(): void {
+        if (this.pendingExplorerRefreshTimeout) {
+            clearTimeout(this.pendingExplorerRefreshTimeout);
+            this.pendingExplorerRefreshTimeout = null;
+        }
+
         for (const paneId of Array.from(this.panePtys.keys())) {
             this.disposePaneSession(paneId);
         }
