@@ -18,9 +18,10 @@ const GIT_STATUS_UNTRACKED = '?';
 const GIT_STATUS_UNTRACKED_FLAG = '--untracked-files=all';
 
 const EXPLORER_GIT_STATUS_PRIORITY: Record<ExplorerGitStatus, number> = {
-    modified: 1,
-    'staged-updated': 2,
-    'staged-added': 3,
+    untracked: 1,
+    modified: 2,
+    'staged-updated': 3,
+    'staged-added': 4,
 };
 
 interface GitPorcelainEntry {
@@ -194,15 +195,19 @@ export class ExplorerService {
     }
 
     private resolveGitStatus(entry: GitPorcelainEntry): ExplorerGitStatus | null {
+        if (entry.index === GIT_STATUS_UNTRACKED || entry.workingTree === GIT_STATUS_UNTRACKED) {
+            return 'untracked';
+        }
+
         if (entry.index === GIT_STATUS_STAGED_ADDED) {
             return 'staged-added';
         }
 
-        if (entry.index !== GIT_NO_CHANGE_STATUS && entry.index !== GIT_STATUS_UNTRACKED) {
+        if (entry.index !== GIT_NO_CHANGE_STATUS) {
             return 'staged-updated';
         }
 
-        if (entry.workingTree !== GIT_NO_CHANGE_STATUS || entry.index === GIT_STATUS_UNTRACKED) {
+        if (entry.workingTree !== GIT_NO_CHANGE_STATUS) {
             return 'modified';
         }
 

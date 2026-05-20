@@ -1,4 +1,4 @@
-export type ExplorerGitStatus = 'modified' | 'staged-added' | 'staged-updated';
+export type ExplorerGitStatus = 'modified' | 'staged-added' | 'staged-updated' | 'untracked';
 
 export interface ExplorerEntry {
     path: string;

@@ -159,9 +159,15 @@ describe('ExplorerPlugin', () => {
     });
 
     it('renders git badges for modified and staged explorer entries', async () => {
+        mockService.scanRoots.mockResolvedValueOnce([
+            { path: '/workspace/file1.ts', isDir: false, depth: 0, rootIndex: 0 },
+            { path: '/workspace/subdir', isDir: true, depth: 0, rootIndex: 0 },
+            { path: '/workspace/untracked.ts', isDir: false, depth: 0, rootIndex: 0 },
+        ]);
         mockService.decorateGitStatuses.mockResolvedValueOnce([
             { path: '/workspace/file1.ts', isDir: false, depth: 0, rootIndex: 0, gitStatus: 'modified' },
             { path: '/workspace/subdir', isDir: true, depth: 0, rootIndex: 0, gitStatus: 'staged-updated' },
+            { path: '/workspace/untracked.ts', isDir: false, depth: 0, rootIndex: 0, gitStatus: 'untracked' },
         ]);
 
         await plugin.refresh();
@@ -170,8 +176,10 @@ describe('ExplorerPlugin', () => {
 
         expect(lines[2]).toContain('{green-fg}*{/green-fg}');
         expect(lines[2]).toContain('file1.ts');
-        expect(lines[3]).toContain('{green-fg}U{/green-fg}');
+        expect(lines[3]).toContain('{green-fg}*{/green-fg}');
         expect(lines[3]).toContain('subdir');
+        expect(lines[4]).toContain('{green-fg}U{/green-fg}');
+        expect(lines[4]).toContain('untracked.ts');
     });
 
     it('offsets the selected row index to account for explorer header lines', () => {

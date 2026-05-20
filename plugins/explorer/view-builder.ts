@@ -42,6 +42,8 @@ export class ExplorerViewBuilder {
                 return `${GREEN_TAG_OPEN}${constants.EXPLORER_GIT_STAGED_UPDATED_MARKER}${GREEN_TAG_CLOSE}`;
             case 'modified':
                 return `${GREEN_TAG_OPEN}${constants.EXPLORER_GIT_CHANGED_MARKER}${GREEN_TAG_CLOSE}`;
+            case 'untracked':
+                return `${GREEN_TAG_OPEN}${constants.EXPLORER_GIT_UNTRACKED_MARKER}${GREEN_TAG_CLOSE}`;
             default:
                 return constants.EXPLORER_GIT_EMPTY_MARKER;
         }
