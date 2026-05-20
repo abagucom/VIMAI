@@ -42,6 +42,8 @@ const EXPLORER_REMOVE_EXTERNAL_ERROR = 'Select an external file or dir to remove
 const EXPLORER_GIT_REPOSITORY_ERROR = 'No git repository found for the current explorer root.';
 const EXPLORER_GIT_STAGE_ALL_LOG_PREFIX = 'staged all changes in';
 const EXPLORER_GIT_STAGE_ALL_SUCCESS = 'Staged all changes.';
+const EXPLORER_GIT_STAGE_ALL_TRACKED_LOG_PREFIX = 'staged all tracked changes in';
+const EXPLORER_GIT_STAGE_ALL_TRACKED_SUCCESS = 'Staged all tracked changes.';
 const EXPLORER_GIT_STAGE_ALL_AND_COMMIT_LOG_PREFIX = 'staged all changes and committed in';
 const EXPLORER_GIT_STAGE_ALL_AND_COMMIT_SUCCESS = 'Staged all changes and committed.';
 const EXPLORER_GIT_COMMIT_STAGED_LOG_PREFIX = 'committed staged changes in';
@@ -1654,6 +1656,12 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
                     this.gitActionMessages[actionId] = EXPLORER_GIT_STAGE_ALL_SUCCESS;
                     await this.scheduleRefresh();
                     this.log(`${EXPLORER_GIT_STAGE_ALL_LOG_PREFIX} ${this.describePath(repoRoot)}`);
+                    return [];
+                case 'stage-all-tracked':
+                    await this.gitActionRunner.stageAllTracked(repoRoot);
+                    this.gitActionMessages[actionId] = EXPLORER_GIT_STAGE_ALL_TRACKED_SUCCESS;
+                    await this.scheduleRefresh();
+                    this.log(`${EXPLORER_GIT_STAGE_ALL_TRACKED_LOG_PREFIX} ${this.describePath(repoRoot)}`);
                     return [];
                 case 'stage-all-and-commit': {
                     const commitMessage = await this.gitActionRunner.stageAllAndCommit(repoRoot, config);

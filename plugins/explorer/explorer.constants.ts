@@ -9,6 +9,7 @@ export const EXPLORER_GIT_STAGED_UPDATED_MARKER = 'U';
 export const EXPLORER_GIT_CHANGED_MARKER = '*';
 export const EXPLORER_GIT_EMPTY_MARKER = ' ';
 export const EXPLORER_GIT_ACTION_STAGE_ALL_LABEL = 'Stage All';
+export const EXPLORER_GIT_ACTION_STAGE_ALL_TRACKED_LABEL = 'Stage All Tracked';
 export const EXPLORER_GIT_ACTION_STAGE_ALL_AND_COMMIT_LABEL = 'Stage All and Commit';
 export const EXPLORER_GIT_ACTION_COMMIT_STAGED_LABEL = 'Commit Staged';
 export const EXPLORER_GIT_ACTION_UNSTAGE_ALL_LABEL = 'Unstage All';

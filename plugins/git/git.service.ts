@@ -31,6 +31,10 @@ export class GitService {
         await this.git.add('.');
     }
 
+    async stageAllTracked() {
+        await this.git.add('-u');
+    }
+
     async unstageAll() {
         await this.git.reset(['HEAD']);
     }

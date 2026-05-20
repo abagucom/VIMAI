@@ -14,6 +14,7 @@ export class GitViewBuilder {
         items.push({ type: GitItemType.Action, label: constants.GIT_PULL_LABEL, payload: 'pull' });
         items.push({ type: GitItemType.Action, label: constants.GIT_PUSH_LABEL, payload: 'push' });
         items.push({ type: GitItemType.Action, label: constants.GIT_STAGE_ALL_LABEL, payload: 'stage_all' });
+        items.push({ type: GitItemType.Action, label: constants.GIT_STAGE_ALL_TRACKED_LABEL, payload: 'stage_all_tracked' });
         items.push({ type: GitItemType.Action, label: constants.GIT_UNSTAGE_ALL_LABEL, payload: 'unstage_all' });
         items.push({ type: GitItemType.Action, label: constants.GIT_COMMIT_LABEL, payload: 'commit' });
         items.push({ type: GitItemType.Action, label: constants.GIT_COMMIT_ALL_MODIFIED_LABEL, payload: 'commit_all_modified' });

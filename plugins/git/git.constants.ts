@@ -19,6 +19,7 @@ export const GIT_FETCH_LABEL = 'fetch';
 export const GIT_PULL_LABEL = 'pull --ff-only';
 export const GIT_PUSH_LABEL = 'push';
 export const GIT_STAGE_ALL_LABEL = 'stage all';
+export const GIT_STAGE_ALL_TRACKED_LABEL = 'stage all tracked';
 export const GIT_UNSTAGE_ALL_LABEL = 'unstage all';
 export const GIT_COMMIT_LABEL = 'commit';
 export const GIT_COMMIT_ALL_MODIFIED_LABEL = 'stage & commit (tracked)';

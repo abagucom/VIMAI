@@ -5,6 +5,7 @@ import { GitItem, GitItemType, GitUndoMode } from './git.types.js';
 const GIT_FETCH_STATUS = 'Fetched changes';
 const GIT_PULL_STATUS = 'Pulled changes';
 const GIT_PUSH_STATUS = 'Pushed changes';
+const GIT_STAGE_ALL_TRACKED_STATUS = 'Staged all tracked changes';
 const GIT_UNSTAGE_ALL_STATUS = 'Unstaged all changes';
 const GIT_UNDO_STATUS = 'Undid last commit';
 const GIT_UNDO_AND_UNSTAGE_STATUS = 'Undid last commit and unstaged changes';
@@ -61,6 +62,10 @@ export class GitActions {
                 await service.stageAll();
                 await refresh();
                 break;
+            case 'stage_all_tracked':
+                await service.stageAllTracked();
+                await refresh();
+                return [{ type: SidebarCommandType.SetStatus, payload: GIT_STAGE_ALL_TRACKED_STATUS }];
             case 'unstage_all':
                 await service.unstageAll();
                 await refresh();
