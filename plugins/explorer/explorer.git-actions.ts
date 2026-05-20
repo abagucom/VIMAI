@@ -24,7 +24,7 @@ const GIT_RENAME_SEPARATOR = ' -> ';
 const GIT_STATUS_PLACEHOLDER = '.';
 const GIT_UNTRACKED_STATUS = '?';
 
-export type ExplorerGitActionId = 'stage-all' | 'stage-all-tracked' | 'stage-all-and-commit' | 'commit-staged' | 'unstage-all' | 'revert-all-unstaged' | 'staged-files';
+export type ExplorerGitActionId = 'stage-all' | 'stage-all-tracked' | 'stage-all-and-commit' | 'stage-all-tracked-and-commit' | 'commit-staged' | 'unstage-all' | 'revert-all-unstaged' | 'staged-files';
 
 export interface ExplorerGitAction {
     id: ExplorerGitActionId;
@@ -35,6 +35,7 @@ export const EXPLORER_GIT_ACTIONS: readonly ExplorerGitAction[] = [
     { id: 'stage-all', label: constants.EXPLORER_GIT_ACTION_STAGE_ALL_LABEL },
     { id: 'stage-all-tracked', label: constants.EXPLORER_GIT_ACTION_STAGE_ALL_TRACKED_LABEL },
     { id: 'stage-all-and-commit', label: constants.EXPLORER_GIT_ACTION_STAGE_ALL_AND_COMMIT_LABEL },
+    { id: 'stage-all-tracked-and-commit', label: constants.EXPLORER_GIT_ACTION_STAGE_ALL_TRACKED_AND_COMMIT_LABEL },
     { id: 'commit-staged', label: constants.EXPLORER_GIT_ACTION_COMMIT_STAGED_LABEL },
     { id: 'unstage-all', label: constants.EXPLORER_GIT_ACTION_UNSTAGE_ALL_LABEL },
     { id: 'revert-all-unstaged', label: constants.EXPLORER_GIT_ACTION_REVERT_ALL_UNSTAGED_LABEL },
@@ -87,6 +88,19 @@ export class ExplorerGitActionRunner {
         return commitMessage;
     }
 
+    async stageAllTrackedAndCommit(repoRoot: string, config: Config): Promise<string> {
+        const gitService = new GitService(repoRoot);
+        const status = await gitService.getStatus();
+        const changedFiles = this.collectChangedFiles(status, false, true);
+        if (changedFiles.length === 0) {
+            throw new Error(AI_COMMIT_NO_WORKING_CHANGES_ERROR);
+        }
+
+        const commitMessage = await this.generateCommitMessage(changedFiles, config, 'all tracked changes');
+        await gitService.commitAllModified(commitMessage);
+        return commitMessage;
+    }
+
     async commitStaged(repoRoot: string, config: Config): Promise<string> {
         const gitService = new GitService(repoRoot);
         const status = await gitService.getStatus();
@@ -124,9 +138,10 @@ export class ExplorerGitActionRunner {
         this.ollama = new OllamaService(this.host);
     }
 
-    private collectChangedFiles(status: StatusResult, stagedOnly: boolean): string[] {
+    private collectChangedFiles(status: StatusResult, stagedOnly: boolean, trackedOnly: boolean = false): string[] {
         return status.files
             .filter(file => stagedOnly ? this.isStagedFile(file) : this.isChangedFile(file))
+            .filter(file => !trackedOnly || this.isTrackedFile(file))
             .map(file => this.formatChangedFile(file));
     }
 
@@ -138,6 +153,10 @@ export class ExplorerGitActionRunner {
 
     private isChangedFile(file: FileStatusResult): boolean {
         return file.index !== GIT_NO_CHANGE_STATUS || file.working_dir !== GIT_NO_CHANGE_STATUS;
+    }
+
+    private isTrackedFile(file: FileStatusResult): boolean {
+        return file.index !== GIT_UNTRACKED_STATUS || file.working_dir !== GIT_UNTRACKED_STATUS;
     }
 
     private isStagedFile(file: FileStatusResult): boolean {

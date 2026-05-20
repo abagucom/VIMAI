@@ -46,6 +46,8 @@ const EXPLORER_GIT_STAGE_ALL_TRACKED_LOG_PREFIX = 'staged all tracked changes in
 const EXPLORER_GIT_STAGE_ALL_TRACKED_SUCCESS = 'Staged all tracked changes.';
 const EXPLORER_GIT_STAGE_ALL_AND_COMMIT_LOG_PREFIX = 'staged all changes and committed in';
 const EXPLORER_GIT_STAGE_ALL_AND_COMMIT_SUCCESS = 'Staged all changes and committed.';
+const EXPLORER_GIT_STAGE_ALL_TRACKED_AND_COMMIT_LOG_PREFIX = 'staged all tracked changes and committed in';
+const EXPLORER_GIT_STAGE_ALL_TRACKED_AND_COMMIT_SUCCESS = 'Staged all tracked changes and committed.';
 const EXPLORER_GIT_COMMIT_STAGED_LOG_PREFIX = 'committed staged changes in';
 const EXPLORER_GIT_COMMIT_STAGED_SUCCESS = 'Committed staged changes.';
 const EXPLORER_GIT_UNSTAGE_ALL_LOG_PREFIX = 'unstaged all changes in';
@@ -1668,6 +1670,13 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
                     this.gitActionMessages[actionId] = commitMessage;
                     await this.scheduleRefresh();
                     this.log(`${EXPLORER_GIT_STAGE_ALL_AND_COMMIT_LOG_PREFIX} ${this.describePath(repoRoot)}: ${commitMessage}`);
+                    return [];
+                }
+                case 'stage-all-tracked-and-commit': {
+                    const commitMessage = await this.gitActionRunner.stageAllTrackedAndCommit(repoRoot, config);
+                    this.gitActionMessages[actionId] = commitMessage;
+                    await this.scheduleRefresh();
+                    this.log(`${EXPLORER_GIT_STAGE_ALL_TRACKED_AND_COMMIT_LOG_PREFIX} ${this.describePath(repoRoot)}: ${commitMessage}`);
                     return [];
                 }
                 case 'commit-staged': {
