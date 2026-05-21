@@ -105,6 +105,12 @@ const ExplorerShortcutsSchema = z.object({
     tree_create_dir_prefix: ShortcutBindingsSchema,
     tree_create_dir: ShortcutBindingsSchema,
     tree_create_file: ShortcutBindingsSchema,
+    tree_delete_prefix: ShortcutBindingsSchema,
+    tree_delete_file: ShortcutBindingsSchema,
+    tree_delete_dir: ShortcutBindingsSchema,
+    tree_restore_prefix: ShortcutBindingsSchema,
+    tree_restore_file: ShortcutBindingsSchema,
+    tree_restore_dir: ShortcutBindingsSchema,
 });
 
 const ShortcutsSchema = z.object({
@@ -359,6 +365,12 @@ export class ConfigManager {
             tree_create_dir_prefix: expand(config.explorer.shortcuts.tree_create_dir_prefix),
             tree_create_dir: expand(config.explorer.shortcuts.tree_create_dir),
             tree_create_file: expand(config.explorer.shortcuts.tree_create_file),
+            tree_delete_prefix: expand(config.explorer.shortcuts.tree_delete_prefix),
+            tree_delete_file: expand(config.explorer.shortcuts.tree_delete_file),
+            tree_delete_dir: expand(config.explorer.shortcuts.tree_delete_dir),
+            tree_restore_prefix: expand(config.explorer.shortcuts.tree_restore_prefix),
+            tree_restore_file: expand(config.explorer.shortcuts.tree_restore_file),
+            tree_restore_dir: expand(config.explorer.shortcuts.tree_restore_dir),
         };
 
         return {

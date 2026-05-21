@@ -58,6 +58,12 @@ const EXPLORER_GIT_UNSTAGE_SELECTED_LOG_PREFIX = 'unstaged staged files in';
 const EXPLORER_GIT_UNSTAGE_SELECTED_SUCCESS = 'Unstaged selected staged files.';
 const EXPLORER_HEADER_DIVIDER_CHARACTER = '─';
 const EXPLORER_REMOVED_NOTICE_PREFIX = 'removed>';
+const EXPLORER_DELETE_SUCCESS_PREFIX = 'deleted>';
+const EXPLORER_RESTORE_SUCCESS_PREFIX = 'restored>';
+const EXPLORER_DELETE_ERROR_NO_ITEM = 'Select a file or directory to delete.';
+const EXPLORER_RESTORE_ERROR_NOTHING = 'Nothing to restore.';
+const EXPLORER_DELETE_PENDING_PROMPT = 'delete> f:file | d:directory | Esc:cancel';
+const EXPLORER_RESTORE_PENDING_PROMPT = 'restore> f:file | d:directory | Esc:cancel';
 const EXPLORER_SELECTABLE_LOG_SUFFIX = 'is selectable';
 const WORKSPACE_SAVED_NOTICE_PREFIX = 'saved>';
 const WORKSPACE_ERROR_NOTICE_PREFIX = 'error>';
@@ -127,6 +133,9 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     private stagedFiles: string[] = [];
     private selectedStagedFiles: Set<string> = new Set();
     private gitActionMessages: Partial<Record<ExplorerGitActionId, string>> = {};
+    private deletePending: boolean = false;
+    private restorePending: boolean = false;
+    private deletedStack: { originalPath: string; trashPath: string; isDir: boolean }[] = [];
     private lastRenderedContentRows: ExplorerContentRow[] = [];
     private lastRenderedInnerWidth: number = 80;
 
@@ -295,6 +304,32 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
             return [];
         }
 
+        if (this.deletePending) {
+            if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_delete_file)) {
+                this.deletePending = false;
+                return this.commitDelete('file');
+            } else if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_delete_dir)) {
+                this.deletePending = false;
+                return this.commitDelete('dir');
+            } else if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_cancel)) {
+                this.deletePending = false;
+            }
+            return [];
+        }
+
+        if (this.restorePending) {
+            if (
+                InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_restore_file) ||
+                InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_restore_dir)
+            ) {
+                this.restorePending = false;
+                return this.commitRestore();
+            } else if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_cancel)) {
+                this.restorePending = false;
+            }
+            return [];
+        }
+
         if (this.prefixPending) {
             if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_create_file)) {
                 this.createMode = 'file';
@@ -310,12 +345,32 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 
         if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_create_dir_prefix)) {
             this.openPending = false;
+            this.deletePending = false;
+            this.restorePending = false;
             this.prefixPending = true;
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_delete_prefix)) {
+            this.openPending = false;
+            this.prefixPending = false;
+            this.restorePending = false;
+            this.deletePending = true;
+            return [];
+        }
+
+        if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_restore_prefix)) {
+            this.openPending = false;
+            this.prefixPending = false;
+            this.deletePending = false;
+            this.restorePending = true;
             return [];
         }
 
         if (InputDispatcher.matchesShortcutBindings(key, shortcuts.tree_open_prefix)) {
             this.prefixPending = false;
+            this.deletePending = false;
+            this.restorePending = false;
             this.openPending = true;
             return [];
         }
@@ -574,6 +629,50 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         await this.scheduleRefresh();
         this.log(`created ${createMode === 'dir' ? EXPLORER_DIRECTORY_LABEL : EXPLORER_FILE_LABEL} ${this.describePath(createdPath)}`);
         return [];
+    }
+
+    private async commitDelete(mode: 'file' | 'dir'): Promise<SidebarCommand[]> {
+        const item = this.selectedItem();
+        if (!item) {
+            return [{ type: SidebarCommandType.SetError, payload: EXPLORER_DELETE_ERROR_NO_ITEM }];
+        }
+
+        const expectedIsDir = mode === 'dir';
+        if (item.isDir !== expectedIsDir) {
+            return [{ type: SidebarCommandType.SetError, payload: EXPLORER_DELETE_ERROR_NO_ITEM }];
+        }
+
+        try {
+            const trashPath = await this.service.deleteEntry(item.path);
+            this.deletedStack.push({ originalPath: item.path, trashPath, isDir: item.isDir });
+            await this.scheduleRefresh();
+            this.log(`deleted ${item.isDir ? EXPLORER_DIRECTORY_LABEL : EXPLORER_FILE_LABEL} ${this.describePath(item.path)}`);
+            this.workspaceNotice = `${EXPLORER_DELETE_SUCCESS_PREFIX} ${path.basename(item.path)}`;
+            this.renderedPrefixLineCount = 0;
+            this.suppressNextSelectEvent = true;
+            return [];
+        } catch (e: any) {
+            return [{ type: SidebarCommandType.SetError, payload: e.message }];
+        }
+    }
+
+    private async commitRestore(): Promise<SidebarCommand[]> {
+        const entry = this.deletedStack.pop();
+        if (!entry) {
+            return [{ type: SidebarCommandType.SetError, payload: EXPLORER_RESTORE_ERROR_NOTHING }];
+        }
+
+        try {
+            await this.service.restoreEntry(entry.trashPath, entry.originalPath);
+            await this.scheduleRefresh();
+            this.log(`restored ${entry.isDir ? EXPLORER_DIRECTORY_LABEL : EXPLORER_FILE_LABEL} ${this.describePath(entry.originalPath)}`);
+            this.workspaceNotice = `${EXPLORER_RESTORE_SUCCESS_PREFIX} ${path.basename(entry.originalPath)}`;
+            this.renderedPrefixLineCount = 0;
+            this.suppressNextSelectEvent = true;
+            return [];
+        } catch (e: any) {
+            return [{ type: SidebarCommandType.SetError, payload: e.message }];
+        }
     }
 
     private async commitWorkspaceSave(): Promise<SidebarCommand[]> {
@@ -928,6 +1027,8 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         this.createName = '';
         this.openPending = false;
         this.prefixPending = false;
+        this.deletePending = false;
+        this.restorePending = false;
         this.externalPickerMode = null;
         this.suppressNextSelectEvent = false;
         if (state) {
@@ -956,6 +1057,8 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         this.selected = 0;
         this.openPending = false;
         this.prefixPending = false;
+        this.deletePending = false;
+        this.restorePending = false;
         this.createMode = null;
         this.externalPickerMode = null;
         void this.scheduleRefresh().then(() => {
@@ -1021,7 +1124,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
             return workspaceNoticeLineCount + 3;
         }
 
-        if (this.workspaceMode === 'open' || this.createMode || this.openPending || this.prefixPending) {
+        if (this.workspaceMode === 'open' || this.createMode || this.openPending || this.prefixPending || this.deletePending || this.restorePending) {
             return workspaceNoticeLineCount + 1;
         }
 
@@ -1058,6 +1161,8 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         this.createName = '';
         this.openPending = false;
         this.prefixPending = false;
+        this.deletePending = false;
+        this.restorePending = false;
         this.externalPickerMode = null;
         this.roots = [browserRoot];
         this.expanded.clear();
@@ -1083,6 +1188,8 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         this.createName = '';
         this.openPending = false;
         this.prefixPending = false;
+        this.deletePending = false;
+        this.restorePending = false;
         this.roots = [browserRoot];
         this.expanded.clear();
         this.selected = 0;
@@ -1238,6 +1345,16 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
             return prefixLines;
         }
 
+        if (this.deletePending) {
+            prefixLines.push(...this.wrapPrefixLine(EXPLORER_DELETE_PENDING_PROMPT, innerWidth));
+            return prefixLines;
+        }
+
+        if (this.restorePending) {
+            prefixLines.push(...this.wrapPrefixLine(EXPLORER_RESTORE_PENDING_PROMPT, innerWidth));
+            return prefixLines;
+        }
+
         prefixLines.push(...this.wrapPrefixLine(this.currentWorkspaceRoot(), innerWidth));
         prefixLines.push(this.buildExplorerHeaderDivider(innerWidth));
         return prefixLines;
@@ -1300,7 +1417,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
     }
 
     private currentGitActions(): readonly ExplorerGitAction[] {
-        return this.workspaceMode || this.externalPickerMode || this.createMode || this.openPending || this.prefixPending
+        return this.workspaceMode || this.externalPickerMode || this.createMode || this.openPending || this.prefixPending || this.deletePending || this.restorePending
             ? []
             : EXPLORER_GIT_ACTIONS;
     }

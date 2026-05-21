@@ -81,7 +81,7 @@ base_shortcut = "ctrl"
         expect(config.commands.pane1_left).toBe('explorer');
         expect(config.state.load_state_file).toBe(false);
         expect(config.shortcuts.search).toEqual(['ctrl+f']);
-        expect(config.explorer.shortcuts.tree_remove_external).toEqual(['r']);
+        expect(config.explorer.shortcuts.tree_remove_external).toEqual(['x']);
     });
 
     it('loads nested migration config sections', async () => {

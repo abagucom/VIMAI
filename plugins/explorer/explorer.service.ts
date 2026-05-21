@@ -1,4 +1,5 @@
 import fs from 'fs-extra';
+import * as os from 'os';
 import * as path from 'path';
 import { simpleGit } from 'simple-git';
 import { ExplorerEntry, ExplorerGitStatus } from './explorer.types.js';
@@ -74,6 +75,21 @@ export class ExplorerService {
         } else {
             await fs.ensureFile(fullPath);
         }
+    }
+
+    async deleteEntry(itemPath: string): Promise<string> {
+        const trashDir = path.join(os.tmpdir(), '.vimai_trash');
+        await fs.ensureDir(trashDir);
+        const timestamp = Date.now();
+        const baseName = path.basename(itemPath);
+        const trashPath = path.join(trashDir, `${timestamp}_${baseName}`);
+        await fs.move(itemPath, trashPath);
+        return trashPath;
+    }
+
+    async restoreEntry(trashPath: string, originalPath: string): Promise<void> {
+        await fs.ensureDir(path.dirname(originalPath));
+        await fs.move(trashPath, originalPath);
     }
 
     async resolveGitRepoRoot(targetPath: string): Promise<string | null> {

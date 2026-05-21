@@ -35,10 +35,16 @@ const explorerConfig = {
             tree_open_file: ['f'],
             tree_open_dir: ['d'],
             tree_open_workspace: ['w'],
-            tree_remove_external: ['r'],
+            tree_remove_external: ['x'],
             tree_create_dir_prefix: ['n'],
             tree_create_dir: ['d'],
             tree_create_file: ['f'],
+            tree_delete_prefix: ['d'],
+            tree_delete_file: ['f'],
+            tree_delete_dir: ['d'],
+            tree_restore_prefix: ['r'],
+            tree_restore_file: ['f'],
+            tree_restore_dir: ['d'],
         },
     },
 } as any;
@@ -113,6 +119,8 @@ vi.mock('../../../plugins/explorer/explorer.service', () => {
             }))
         )),
         createEntry: vi.fn().mockResolvedValue(undefined),
+        deleteEntry: vi.fn().mockResolvedValue('/tmp/.vimai_trash/12345_file.ts'),
+        restoreEntry: vi.fn().mockResolvedValue(undefined),
         decorateGitStatuses: vi.fn().mockImplementation((items: any[]) => Promise.resolve(items)),
         resolveGitRepoRoot: vi.fn().mockResolvedValue('/workspace'),
     };
@@ -236,7 +244,62 @@ describe('ExplorerPlugin', () => {
         expect(mockService.createEntry).toHaveBeenCalled();
     });
 
-    it('shows the explorer open prompt after the open prefix shortcut', async () => {
+    it('creates a directory using the directory creation shortcut', async () => {
+        await plugin.handleKey('n', { name: 'n', sequence: 'n' }, explorerConfig);
+        await plugin.handleKey('d', { name: 'd', sequence: 'd' }, explorerConfig);
+        await plugin.handleKey('s', { name: 's', sequence: 's' }, explorerConfig);
+        await plugin.handleKey('r', { name: 'r', sequence: 'r' }, explorerConfig);
+        await plugin.handleKey('c', { name: 'c', sequence: 'c' }, explorerConfig);
+        await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
+
+        expect(mockService.createEntry).toHaveBeenCalledWith('/workspace', 'src', true);
+    });
+
+    it('deletes a file using the file delete shortcut', async () => {
+        await plugin.handleKey('d', { name: 'd', sequence: 'd' }, explorerConfig);
+        
+        let lines = plugin.renderLines(80);
+        expect(lines).toContain('delete> f:file | d:directory | Esc:cancel');
+        
+        await plugin.handleKey('f', { name: 'f', sequence: 'f' }, explorerConfig);
+
+        expect(mockService.deleteEntry).toHaveBeenCalledWith('/workspace/file1.ts');
+        
+        lines = plugin.renderLines(80);
+        expect(lines[0]).toBe('deleted> file1.ts');
+    });
+
+    it('deletes a directory using the directory delete shortcut', async () => {
+        (plugin as any).selected = 1;
+        await plugin.handleKey('d', { name: 'd', sequence: 'd' }, explorerConfig);
+        await plugin.handleKey('d', { name: 'd', sequence: 'd' }, explorerConfig);
+
+        expect(mockService.deleteEntry).toHaveBeenCalledWith('/workspace/subdir');
+        
+        const lines = plugin.renderLines(80);
+        expect(lines[0]).toBe('deleted> subdir');
+    });
+
+    it('restores a deleted item using the restore shortcut', async () => {
+        // First delete a file to populate the deletedStack
+        await plugin.handleKey('d', { name: 'd', sequence: 'd' }, explorerConfig);
+        await plugin.handleKey('f', { name: 'f', sequence: 'f' }, explorerConfig);
+
+        // Then restore it
+        await plugin.handleKey('r', { name: 'r', sequence: 'r' }, explorerConfig);
+        
+        let lines = plugin.renderLines(80);
+        expect(lines).toContain('restore> f:file | d:directory | Esc:cancel');
+        
+        await plugin.handleKey('f', { name: 'f', sequence: 'f' }, explorerConfig);
+
+        expect(mockService.restoreEntry).toHaveBeenCalledWith('/tmp/.vimai_trash/12345_file.ts', '/workspace/file1.ts');
+        
+        lines = plugin.renderLines(80);
+        expect(lines[0]).toBe('restored> file1.ts');
+    });
+
+    it('cancels file deletion when pressing escape', async () => {
         await plugin.handleKey('o', { name: 'o', sequence: 'o' }, explorerConfig);
 
         const lines = plugin.renderLines(80);
@@ -739,7 +802,7 @@ describe('ExplorerPlugin', () => {
 
         await plugin.handleSelect(externalFileRow);
         await plugin.handleSelect(externalFileRow);
-        let commands = await plugin.handleKey('r', { name: 'r', sequence: 'r' }, explorerConfig);
+        let commands = await plugin.handleKey('x', { name: 'x', sequence: 'x' }, explorerConfig);
 
         expect(commands).toEqual([]);
         lines = plugin.renderLines(80);
@@ -750,7 +813,7 @@ describe('ExplorerPlugin', () => {
         const externalDirRow = lines.findIndex(line => line.includes('projects'));
 
         await plugin.handleSelect(externalDirRow);
-        commands = await plugin.handleKey('r', { name: 'r', sequence: 'r' }, explorerConfig);
+        commands = await plugin.handleKey('x', { name: 'x', sequence: 'x' }, explorerConfig);
 
         expect(commands).toEqual([]);
         lines = plugin.renderLines(80);

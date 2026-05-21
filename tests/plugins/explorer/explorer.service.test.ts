@@ -85,6 +85,31 @@ describe('ExplorerService', () => {
         expect(fs.ensureFile).toHaveBeenCalledWith('/root/file.txt');
     });
 
+    it('deleteEntry moves the item to a unique trash path and returns it', async () => {
+        vi.mocked(fs.ensureDir).mockResolvedValue(undefined as any);
+        vi.mocked(fs.move).mockResolvedValue(undefined as any);
+
+        const service = new ExplorerService();
+        const trashPath = await service.deleteEntry('/root/file.ts');
+
+        expect(fs.move).toHaveBeenCalledTimes(1);
+        const [src, dest] = vi.mocked(fs.move).mock.calls[0] as unknown as [string, string];
+        expect(src).toBe('/root/file.ts');
+        expect(dest).toContain('file.ts');
+        expect(trashPath).toBe(dest);
+    });
+
+    it('restoreEntry moves the item from trash back to its original path', async () => {
+        vi.mocked(fs.ensureDir).mockResolvedValue(undefined as any);
+        vi.mocked(fs.move).mockResolvedValue(undefined as any);
+
+        const service = new ExplorerService();
+        await service.restoreEntry('/tmp/.vimai_trash/12345_file.ts', '/root/file.ts');
+
+        expect(fs.ensureDir).toHaveBeenCalledWith('/root');
+        expect(fs.move).toHaveBeenCalledWith('/tmp/.vimai_trash/12345_file.ts', '/root/file.ts');
+    });
+
     it('maps staged added and staged updated files from git status', async () => {
         vi.mocked(fs.stat).mockResolvedValue({ isDirectory: () => true } as any);
         vi.mocked(simpleGit).mockImplementation((options: Partial<SimpleGitOptions>) => {
