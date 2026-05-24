@@ -19,7 +19,7 @@ const explorerConfig = {
     },
     explorer: {
         ai_commit: {
-            model: 'qwen3.5:0.8b',
+            model: 'gemma3:270m',
             use_thinking_model: false,
             timeout_secs: 30,
         },
@@ -257,14 +257,14 @@ describe('ExplorerPlugin', () => {
 
     it('deletes a file using the file delete shortcut', async () => {
         await plugin.handleKey('d', { name: 'd', sequence: 'd' }, explorerConfig);
-        
+
         let lines = plugin.renderLines(80);
         expect(lines).toContain('delete> f:file | d:directory | Esc:cancel');
-        
+
         await plugin.handleKey('f', { name: 'f', sequence: 'f' }, explorerConfig);
 
         expect(mockService.deleteEntry).toHaveBeenCalledWith('/workspace/file1.ts');
-        
+
         lines = plugin.renderLines(80);
         expect(lines[0]).toBe('deleted> file1.ts');
     });
@@ -275,7 +275,7 @@ describe('ExplorerPlugin', () => {
         await plugin.handleKey('d', { name: 'd', sequence: 'd' }, explorerConfig);
 
         expect(mockService.deleteEntry).toHaveBeenCalledWith('/workspace/subdir');
-        
+
         const lines = plugin.renderLines(80);
         expect(lines[0]).toBe('deleted> subdir');
     });
@@ -287,14 +287,14 @@ describe('ExplorerPlugin', () => {
 
         // Then restore it
         await plugin.handleKey('r', { name: 'r', sequence: 'r' }, explorerConfig);
-        
+
         let lines = plugin.renderLines(80);
         expect(lines).toContain('restore> f:file | d:directory | Esc:cancel');
-        
+
         await plugin.handleKey('f', { name: 'f', sequence: 'f' }, explorerConfig);
 
         expect(mockService.restoreEntry).toHaveBeenCalledWith('/tmp/.vimai_trash/12345_file.ts', '/workspace/file1.ts');
-        
+
         lines = plugin.renderLines(80);
         expect(lines[0]).toBe('restored> file1.ts');
     });

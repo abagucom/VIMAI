@@ -36,7 +36,7 @@ describe('ExplorerGitActionRunner', () => {
     const config = {
         explorer: {
             ai_commit: {
-                model: 'qwen3.5:0.8b',
+                model: 'gemma3:270m',
                 use_thinking_model: false,
                 timeout_secs: 1,
             },
