@@ -21,8 +21,8 @@ type PackageJsonFile = {
 };
 
 describe('Application Logic', () => {
-    it('registers all built-in sidebar plugins', () => {
-        expect(VimaiApp.builtinPluginIds()).toEqual(['explorer', 'file_search', 'search', 'git', 'history_memory', 'aicoder', 'output', 'command_palette']);
+    it('registers all built-in sidebar plugins', async () => {
+        expect(await VimaiApp.builtinPluginIds()).toEqual(['explorer', 'file_search', 'search', 'git', 'history_memory', 'aicoder', 'output', 'command_palette']);
     });
 
     it('prefers persisted pane commands over config defaults', () => {

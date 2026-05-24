@@ -213,7 +213,7 @@ describe('VimaiApp NAV selection', () => {
         await fs.outputFile(explorerLogPath, 'stale log line\n');
         (app as any).createBuiltinPlugins = vi.fn().mockReturnValue([]);
 
-        (app as any).setupPlugins({ sidebar_plugin_state: {} }, 'explorer');
+        await (app as any).setupPlugins({ sidebar_plugin_state: {} }, 'explorer');
 
         const explorerLogExists = await fs.pathExists(explorerLogPath);
         if (explorerLogExists) {
@@ -225,7 +225,7 @@ describe('VimaiApp NAV selection', () => {
         expect(explorerLogExists).toBe(false);
     });
 
-    it('initializes sidebar plugins with the configured workspace root before first render', () => {
+    it('initializes sidebar plugins with the configured workspace root before first render', async () => {
         const app = new VimaiApp('/workspace');
         const restoreState = vi.fn();
         const onRootsChanged = vi.fn();
@@ -243,9 +243,9 @@ describe('VimaiApp NAV selection', () => {
         }]);
 
         (app as any).sidebarHost.setWorkspaceRoots(['/configured']);
-        (app as any).setupPlugins({ sidebar_plugin_state: {} }, 'explorer', { output: { logs_pane_line_count: 100 } }, '/configured');
+        await (app as any).setupPlugins({ sidebar_plugin_state: {} }, 'explorer', { output: { logs_pane_line_count: 100 } }, '/configured');
 
-        expect((app as any).createBuiltinPlugins).toHaveBeenCalledWith('explorer', { output: { logs_pane_line_count: 100 } }, '/configured');
+        expect((app as any).createBuiltinPlugins).toHaveBeenCalledWith('explorer', { output: { logs_pane_line_count: 100 } }, '/configured', []);
         expect(restoreState).toHaveBeenCalledWith('/configured', undefined);
         expect(onRootsChanged).toHaveBeenCalledWith(['/configured']);
     });

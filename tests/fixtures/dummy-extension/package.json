@@ -1,0 +1,8 @@
+{
+  "name": "dummy-extension",
+  "version": "1.0.0",
+  "description": "Dummy extension for testing",
+  "pi": {
+    "extensions": ["extensions/*.plugin.js"]
+  }
+}
