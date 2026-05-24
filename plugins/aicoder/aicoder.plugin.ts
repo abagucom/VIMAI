@@ -1385,11 +1385,13 @@ export class AICoderPlugin implements SidebarPlugin {
 
             if (parsedResponse.body) {
                 updateHistoryMemory(prompt.content, parsedResponse.body);
-                recomputeHistorySummary(
+                await recomputeHistorySummary(
                     this.options.num_ctx,
                     this.runtimeState.summaryTriggerPercent,
                     this.runtimeState.outputBufferPercent,
                     this.runtimeState.summaryPercent,
+                    this.runtimeState.endpoint,
+                    this.selectedModel()
                 );
                 this.log(`received response from ${this.selectedModel()} (${parsedResponse.body.length} chars)`);
             }

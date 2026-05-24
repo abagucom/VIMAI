@@ -8,6 +8,18 @@ import {
     HistoryMemoryPlugin,
     recomputeHistorySummary,
 } from '../../../plugins/history_memory/history_memory.plugin';
+import { vi } from 'vitest';
+import { OllamaService } from '../../../src/core/ollama.service.js';
+
+vi.mock('../../../src/core/ollama.service.js', () => {
+    return {
+        OllamaService: class OllamaService {
+            async *chatStream() {
+                yield { content: 'Mocked LLM summary for Turn 1 and others.' };
+            }
+        }
+    };
+});
 
 describe('HistoryMemoryPlugin', () => {
     let plugin: HistoryMemoryPlugin;
@@ -59,11 +71,11 @@ describe('HistoryMemoryPlugin', () => {
         expect(estimateTokens('abcde')).toBe(2);
     });
 
-    it('recomputes the summary when history crosses the configured threshold', () => {
+    it('recomputes the summary when history crosses the configured threshold', async () => {
         plugin.updateHistory('hello'.repeat(80), 'world'.repeat(80));
-        recomputeHistorySummary(256, 0.5, 0.1, 0.2);
+        await recomputeHistorySummary(256, 0.5, 0.1, 0.2, 'http://localhost:11434', 'model');
 
-        expect(getHistorySnapshot().summary).toContain('Turn 1');
+        expect(getHistorySnapshot().summary).toContain('Mocked LLM summary');
     });
 
     it('logs readable memory updates', async () => {

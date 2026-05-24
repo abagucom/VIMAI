@@ -94,7 +94,7 @@ export class HistoryMemoryPlugin implements SidebarPlugin {
         updateHistorySummary(summary);
     }
 
-    recomputeSummary(maxContextTokens: number, summaryTriggerPercent: number, outputBufferPercent: number, summaryPercent: number) {
-        recomputeHistorySummary(maxContextTokens, summaryTriggerPercent, outputBufferPercent, summaryPercent);
+    async recomputeSummary(maxContextTokens: number, summaryTriggerPercent: number, outputBufferPercent: number, summaryPercent: number, endpoint: string, model: string) {
+        await recomputeHistorySummary(maxContextTokens, summaryTriggerPercent, outputBufferPercent, summaryPercent, endpoint, model);
     }
 }
