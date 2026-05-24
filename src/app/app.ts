@@ -39,6 +39,9 @@ import { InputDispatcher } from './input-dispatch.js';
 import { NeovimService } from '../core/neovim.service.js';
 import { theme } from '../ui/theme.js';
 import { WorkspaceShortcutManager } from '../core/workspace-shortcut.js';
+import * as os from 'node:os';
+import { DefaultPackageManager } from '../core/package-manager.js';
+import { VimaiSettingsAdapter } from '../core/package-manager.adapter.js';
 
 const HELP_FOOTER = 'Press Enter or Esc to close. Reference: docs/neovim-shortcuts-reference.md';
 const DEFAULT_SCREEN_HEIGHT = 40;
@@ -178,8 +181,8 @@ export class VimaiApp {
         this.sidebar.focus();
     }
 
-    static builtinPluginIds(): string[] {
-        const discoveredPluginIds = BuiltinPluginLoader.discoverPluginIds();
+    static async builtinPluginIds(extensionPaths: string[] = []): Promise<string[]> {
+        const discoveredPluginIds = await BuiltinPluginLoader.discoverPluginIds(undefined, extensionPaths);
         return discoveredPluginIds.length > 0 ? discoveredPluginIds : DEFAULT_BUILTIN_PLUGIN_IDS;
     }
 
@@ -392,14 +395,14 @@ export class VimaiApp {
         return Math.max(1, screenHeight - STATUS_BAR_HEIGHT);
     }
 
-    private createBuiltinPlugins(outputDefault: string, config: Config, workspaceRoot: string = this.cwd): SidebarPlugin[] {
+    private async createBuiltinPlugins(outputDefault: string, config: Config, workspaceRoot: string = this.cwd, extensionPaths: string[] = []): Promise<SidebarPlugin[]> {
         this.outputPlugin = null;
-        const { plugins, errors } = BuiltinPluginLoader.loadPlugins({
+        const { plugins, errors } = await BuiltinPluginLoader.loadPlugins({
             workspaceRoot,
             outputDefault,
             config,
             requestRender: () => this.refreshSidebar(),
-        });
+        }, undefined, extensionPaths);
 
         this.builtinPluginLoadErrors = errors.map(error => `Builtin plugin failed: ${error}`);
 
@@ -412,12 +415,12 @@ export class VimaiApp {
         return plugins;
     }
 
-    private setupPlugins(state: PersistedState, outputDefault: string, config: Config, workspaceRoot: string = this.cwd): string[] {
-        for (const pluginId of VimaiApp.builtinPluginIds()) {
+    private async setupPlugins(state: PersistedState, outputDefault: string, config: Config, workspaceRoot: string = this.cwd, extensionPaths: string[] = []): Promise<string[]> {
+        for (const pluginId of await VimaiApp.builtinPluginIds(extensionPaths)) {
             clearPluginLog(pluginId);
         }
 
-        for (const plugin of this.createBuiltinPlugins(outputDefault, config, workspaceRoot)) {
+        for (const plugin of await this.createBuiltinPlugins(outputDefault, config, workspaceRoot, extensionPaths)) {
             plugin.restoreState(workspaceRoot, state.sidebar_plugin_state[plugin.id]);
             this.sidebarHost.registerPlugin(plugin);
         }
@@ -503,7 +506,16 @@ export class VimaiApp {
         this.sidebarHost.setWorkspaceRoots([launchCwd]);
 
         await NeovimService.ensureRuntime(this.cwd, config.neovim);
-        startupErrors.push(...this.setupPlugins(persistedState, config.commands.output_default, config, launchCwd));
+        
+        const pm = new DefaultPackageManager({
+            cwd: this.cwd,
+            agentDir: path.join(os.homedir(), '.vimai'),
+            settingsManager: new VimaiSettingsAdapter(config),
+        });
+        const resolvedPaths = await pm.resolve();
+        const extensionPaths = resolvedPaths.extensions.map((e: any) => e.path);
+
+        startupErrors.push(...await this.setupPlugins(persistedState, config.commands.output_default, config, launchCwd, extensionPaths));
         const startupCommands = VimaiApp.resolveStartupCommands(
             config.commands,
             persistedState.pane_commands,

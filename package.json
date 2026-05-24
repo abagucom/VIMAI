@@ -15,8 +15,11 @@
   "dependencies": {
     "blessed": "^0.1.81",
     "clipboardy": "^5.3.1",
+    "cross-spawn": "^7.0.6",
     "fs-extra": "^11.3.4",
     "glob": "^13.0.6",
+    "hosted-git-info": "^9.0.3",
+    "ignore": "^7.0.5",
     "js-yaml": "^4.1.1",
     "minimatch": "^10.2.5",
     "node-pty": "^1.1.0-beta21",
@@ -28,7 +31,9 @@
   },
   "devDependencies": {
     "@types/blessed": "^0.1.25",
+    "@types/cross-spawn": "^6.0.6",
     "@types/fs-extra": "^11.0.4",
+    "@types/hosted-git-info": "^3.0.5",
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^22.19.17",
     "nodemon": "^3.1.10",

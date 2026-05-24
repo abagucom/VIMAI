@@ -41,7 +41,7 @@ exports.createBuiltinPlugin = function createBuiltinPlugin() {
         await fs.outputFile(brokenPluginPath, `throw new Error('broken plugin module');\n`);
 
         const config = ConfigManager.defaults();
-        const result = BuiltinPluginLoader.loadPlugins({
+        const result = await BuiltinPluginLoader.loadPlugins({
             workspaceRoot: '/workspace',
             outputDefault: 'explorer',
             config,

@@ -50,38 +50,28 @@ export class BuiltinPluginLoader {
         return path.resolve(__dirname, '..', '..', BUILTIN_PLUGIN_DIRECTORY);
     }
 
-    static discoverDefinitions(pluginRoot: string = this.defaultPluginRoot()): BuiltinPluginDiscoveryResult {
-        if (!fs.existsSync(pluginRoot)) {
-            return { definitions: [], errors: [] };
-        }
-
+    static async discoverDefinitions(pluginRoot: string = this.defaultPluginRoot(), externalPaths: string[] = []): Promise<BuiltinPluginDiscoveryResult> {
         const definitions: BuiltinPluginDefinition[] = [];
         const errors: string[] = [];
-
-        for (const directoryEntry of fs.readdirSync(pluginRoot, { withFileTypes: true })) {
-            if (!directoryEntry.isDirectory()) {
-                continue;
-            }
-
-            const pluginDirectory = path.join(pluginRoot, directoryEntry.name);
-            const entryFiles = fs.readdirSync(pluginDirectory)
-                .filter(isBuiltinPluginEntry)
-                .sort();
-
-            for (const entryFile of entryFiles) {
-                const entryPath = path.join(pluginDirectory, entryFile);
+        const processFiles = async (files: string[], basePath: string) => {
+            for (const entryPath of files) {
                 const runtimeModulePath = toRuntimeModulePath(entryPath);
 
                 try {
-                    const moduleExports = requireModule(runtimeModulePath) as Partial<BuiltinPluginModule>;
+                    let moduleExports: Partial<BuiltinPluginModule>;
+                    try {
+                        moduleExports = requireModule(runtimeModulePath);
+                    } catch {
+                        moduleExports = await import('file://' + runtimeModulePath);
+                    }
 
                     if (typeof moduleExports.pluginId !== 'string' || !moduleExports.pluginId.trim()) {
-                        errors.push(`Invalid builtin plugin id in ${path.relative(pluginRoot, entryPath)}`);
+                        errors.push(`Invalid builtin plugin id in ${path.relative(basePath, entryPath)}`);
                         continue;
                     }
 
                     if (typeof moduleExports.createBuiltinPlugin !== 'function') {
-                        errors.push(`Missing createBuiltinPlugin export in ${path.relative(pluginRoot, entryPath)}`);
+                        errors.push(`Missing createBuiltinPlugin export in ${path.relative(basePath, entryPath)}`);
                         continue;
                     }
 
@@ -92,21 +82,41 @@ export class BuiltinPluginLoader {
                         createBuiltinPlugin: moduleExports.createBuiltinPlugin,
                     });
                 } catch (error) {
-                    errors.push(`Unable to load ${path.relative(pluginRoot, entryPath)}: ${formatError(error)}`);
+                    errors.push(`Unable to load ${path.relative(basePath, entryPath)}: ${formatError(error)}`);
                 }
             }
+        };
+
+        if (fs.existsSync(pluginRoot)) {
+            for (const directoryEntry of fs.readdirSync(pluginRoot, { withFileTypes: true })) {
+                if (!directoryEntry.isDirectory()) {
+                    continue;
+                }
+                const pluginDirectory = path.join(pluginRoot, directoryEntry.name);
+                const entryFiles = fs.readdirSync(pluginDirectory)
+                    .filter(isBuiltinPluginEntry)
+                    .sort()
+                    .map(f => path.join(pluginDirectory, f));
+                await processFiles(entryFiles, pluginRoot);
+            }
+        }
+
+        if (externalPaths.length > 0) {
+            const externalEntries = externalPaths.filter(isBuiltinPluginEntry);
+            await processFiles(externalEntries, process.cwd());
         }
 
         definitions.sort(compareDefinitions);
         return { definitions, errors };
     }
 
-    static discoverPluginIds(pluginRoot: string = this.defaultPluginRoot()): string[] {
-        return this.discoverDefinitions(pluginRoot).definitions.map(definition => definition.pluginId);
+    static async discoverPluginIds(pluginRoot: string = this.defaultPluginRoot(), externalPaths: string[] = []): Promise<string[]> {
+        const result = await this.discoverDefinitions(pluginRoot, externalPaths);
+        return result.definitions.map(definition => definition.pluginId);
     }
 
-    static loadPlugins(context: BuiltinPluginContext, pluginRoot: string = this.defaultPluginRoot()): BuiltinPluginLoadResult {
-        const { definitions, errors } = this.discoverDefinitions(pluginRoot);
+    static async loadPlugins(context: BuiltinPluginContext, pluginRoot: string = this.defaultPluginRoot(), externalPaths: string[] = []): Promise<BuiltinPluginLoadResult> {
+        const { definitions, errors } = await this.discoverDefinitions(pluginRoot, externalPaths);
         const plugins: SidebarPlugin[] = [];
 
         for (const definition of definitions) {
