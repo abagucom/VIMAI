@@ -3,6 +3,10 @@
   "version": "1.0.0",
   "description": "TS migration of VIMAI TUI",
   "main": "dist/src/index.js",
+  "types": "dist/src/index.d.ts",
+  "bin": {
+    "vimai": "dist/src/index.js"
+  },
   "scripts": {
     "start": "tsc && node dist/src/index.js",
     "build": "tsc",
