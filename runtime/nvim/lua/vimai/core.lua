@@ -141,6 +141,7 @@ local function setup_options()
   vim.opt.number = true
   vim.opt.relativenumber = true
   vim.opt.termguicolors = true
+  vim.o.background = "dark"
   vim.opt.signcolumn = "yes"
   vim.opt.completeopt = { "menu", "menuone", "noselect" }
   vim.opt.updatetime = 200

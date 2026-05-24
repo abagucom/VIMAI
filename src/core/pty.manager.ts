@@ -27,6 +27,16 @@ export class PtyManager {
         ptyProcess.write(`${command}\r`);
       }
 
+      // Intercept Neovim's DSR / OSC 11 background queries to prevent startup hang
+      ptyProcess.onData((data: string) => {
+        if (data.includes('\x1b[5n')) {
+          ptyProcess.write('\x1b[0n');
+        }
+        if (data.includes('\x1b]11;?\x07') || data.includes('\x1b]11;?\x1b\\')) {
+          ptyProcess.write('\x1b]11;rgb:0000/0000/0000\x1b\\');
+        }
+      });
+
       return ptyProcess;
     } catch (error) {
       console.error('Failed to spawn PTY:', error);
