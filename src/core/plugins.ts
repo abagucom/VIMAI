@@ -2,6 +2,7 @@ import fs from 'fs-extra';
 import path from 'path';
 import { Config } from './config.js';
 import { Rect } from './layout.js';
+import { Skill } from './skills.js';
 
 const TEMP_DIRECTORY = 'temp';
 const LOG_FILE_EXTENSION = '.log';
@@ -186,6 +187,7 @@ export interface BuiltinPluginContext {
     workspaceRoot: string;
     outputDefault: string;
     config: Config;
+    skills: Skill[];
     requestRender: () => void;
 }
 

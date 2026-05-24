@@ -45,6 +45,7 @@ exports.createBuiltinPlugin = function createBuiltinPlugin() {
             workspaceRoot: '/workspace',
             outputDefault: 'explorer',
             config,
+            skills: [],
             requestRender: () => undefined,
         }, pluginRoot);
 

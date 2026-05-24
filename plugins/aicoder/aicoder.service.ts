@@ -3,6 +3,7 @@ import { Attachment } from './aicoder.types.js';
 import { ToolExecutor } from './aicoder.tools.js';
 import { InstructionService } from './instruction.service.js';
 import * as constants from './aicoder.constants.js';
+import { Skill, formatSkillsForPrompt } from '../../src/core/skills.js';
 
 const DEFAULT_AICODER_ENDPOINT = 'http://127.0.0.1:11434/api/generate';
 
@@ -73,6 +74,7 @@ export class AICoderService {
             model: 'model',
             useThinkingModel: true,
         },
+        skills: Skill[] = [],
     ): AsyncGenerator<ChatStreamChunk> {
         this.setEndpoint(runtimeConfig.endpoint);
         let currentMessages = messages.map(message => ({
@@ -87,6 +89,14 @@ export class AICoderService {
         const instructionCtx = await this.instructions.loadInstructions(cwd, attachments.map(a => a.path));
         if (instructionCtx) {
             currentMessages = [{ role: 'system', content: instructionCtx }, ...currentMessages];
+        }
+
+        // Add skills
+        if (skills.length > 0) {
+            const skillsPrompt = formatSkillsForPrompt(skills);
+            if (skillsPrompt) {
+                currentMessages = [{ role: 'system', content: skillsPrompt }, ...currentMessages];
+            }
         }
 
         // Add attachment context

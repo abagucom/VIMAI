@@ -53,6 +53,7 @@ describe('PackageManager & BuiltinPluginLoader Integration', () => {
             workspaceRoot: workspaceDir,
             outputDefault: 'explorer',
             config,
+            skills: [],
             requestRender: () => undefined,
         }, undefined, extensionPaths);
 

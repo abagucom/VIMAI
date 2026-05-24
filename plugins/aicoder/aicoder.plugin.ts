@@ -12,6 +12,7 @@ import { KeyboardController } from './keyboard.controller.js';
 import { AICoderHeaderSection, AICoderMessage, AICoderOptions, AICoderQueuedPrompt, AICoderViewLayout, AICoderViewRow, Attachment } from './aicoder.types.js';
 import * as constants from './aicoder.constants.js';
 import { InputDispatcher } from '../../src/app/input-dispatch.js';
+import { Skill } from '../../src/core/skills.js';
 import {
     recomputeHistorySummary,
     updateHistoryMemory,
@@ -61,7 +62,7 @@ export const pluginId = constants.AICODER_SIDEBAR_PLUGIN_ID;
 export const pluginOrder = 60;
 
 export function createBuiltinPlugin(context: BuiltinPluginContext): AICoderPlugin {
-    return new AICoderPlugin(context.requestRender, context.config);
+    return new AICoderPlugin(context.requestRender, context.config, context.skills);
 }
 
 type StreamingLogKind = 'thinking' | 'assistant';
@@ -138,6 +139,7 @@ export class AICoderPlugin implements SidebarPlugin {
     private selectedOptionIdx: number = 0;
     private metadataParsed: boolean = true;
     private cwd: string = '';
+    private skills: Skill[] = [];
     private messages: AICoderMessage[] = [];
     private messageTree: Record<string, AICoderMessage> = {};
     private attachments: Attachment[] = [];
@@ -183,8 +185,9 @@ export class AICoderPlugin implements SidebarPlugin {
     private logDirectoryReady: Promise<void> | null = null;
     private progressTimer: NodeJS.Timeout | null = null;
 
-    constructor(requestRender: () => void = () => undefined, initialConfig?: Partial<Config>) {
+    constructor(requestRender: () => void = () => undefined, initialConfig?: Partial<Config>, skills: Skill[] = []) {
         this.requestRender = requestRender;
+        this.skills = skills;
         this.service = new AICoderService(DEFAULT_AICODER_ENDPOINT);
         this.nav = new NavigationService();
         this.nav.resetCursor(0);
@@ -1352,7 +1355,7 @@ export class AICoderPlugin implements SidebarPlugin {
                 endpoint: this.runtimeState.endpoint,
                 model: this.selectedModel(),
                 useThinkingModel: this.runtimeState.useThinkingModel,
-            });
+            }, this.skills);
             let fullResponse = '';
             let fullThinking = '';
             let metadata: ChatResponseMetadata | undefined;
