@@ -46,6 +46,7 @@ exports.createBuiltinPlugin = function createBuiltinPlugin() {
             outputDefault: 'explorer',
             config,
             skills: [],
+            promptTemplates: [],
             requestRender: () => undefined,
         }, pluginRoot);
 

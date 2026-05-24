@@ -3,6 +3,7 @@ import path from 'path';
 import { Config } from './config.js';
 import { Rect } from './layout.js';
 import { Skill } from './skills.js';
+import { PromptTemplate } from './prompt-templates.js';
 
 const TEMP_DIRECTORY = 'temp';
 const LOG_FILE_EXTENSION = '.log';
@@ -188,6 +189,7 @@ export interface BuiltinPluginContext {
     outputDefault: string;
     config: Config;
     skills: Skill[];
+    promptTemplates: PromptTemplate[];
     requestRender: () => void;
 }
 

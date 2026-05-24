@@ -13,6 +13,7 @@ import { AICoderHeaderSection, AICoderMessage, AICoderOptions, AICoderQueuedProm
 import * as constants from './aicoder.constants.js';
 import { InputDispatcher } from '../../src/app/input-dispatch.js';
 import { Skill } from '../../src/core/skills.js';
+import { PromptTemplate, expandPromptTemplate } from '../../src/core/prompt-templates.js';
 import {
     recomputeHistorySummary,
     updateHistoryMemory,
@@ -62,7 +63,7 @@ export const pluginId = constants.AICODER_SIDEBAR_PLUGIN_ID;
 export const pluginOrder = 60;
 
 export function createBuiltinPlugin(context: BuiltinPluginContext): AICoderPlugin {
-    return new AICoderPlugin(context.requestRender, context.config, context.skills);
+    return new AICoderPlugin(context.requestRender, context.config, context.skills, context.promptTemplates);
 }
 
 type StreamingLogKind = 'thinking' | 'assistant';
@@ -140,6 +141,7 @@ export class AICoderPlugin implements SidebarPlugin {
     private metadataParsed: boolean = true;
     private cwd: string = '';
     private skills: Skill[] = [];
+    private promptTemplates: PromptTemplate[] = [];
     private messages: AICoderMessage[] = [];
     private messageTree: Record<string, AICoderMessage> = {};
     private attachments: Attachment[] = [];
@@ -185,9 +187,10 @@ export class AICoderPlugin implements SidebarPlugin {
     private logDirectoryReady: Promise<void> | null = null;
     private progressTimer: NodeJS.Timeout | null = null;
 
-    constructor(requestRender: () => void = () => undefined, initialConfig?: Partial<Config>, skills: Skill[] = []) {
+    constructor(requestRender: () => void = () => undefined, initialConfig?: Partial<Config>, skills: Skill[] = [], promptTemplates: PromptTemplate[] = []) {
         this.requestRender = requestRender;
         this.skills = skills;
+        this.promptTemplates = promptTemplates;
         this.service = new AICoderService(DEFAULT_AICODER_ENDPOINT);
         this.nav = new NavigationService();
         this.nav.resetCursor(0);
@@ -1542,11 +1545,15 @@ export class AICoderPlugin implements SidebarPlugin {
         const text = this.draft.trimStart();
         if (!text.startsWith('/')) return [];
         const query = text.slice(1).toLowerCase();
-        const allCommands = [
+        const builtinCommands = [
             { name: 'tree', description: 'View conversation tree' },
-            { name: 'fork', description: 'Fork from a previous node' }
+            { name: 'fork', description: 'Fork from a previous node' },
         ];
-        return allCommands.filter(c => c.name.startsWith(query));
+        const templateCommands = this.promptTemplates.map(t => ({
+            name: t.name,
+            description: t.description || t.argumentHint || 'Prompt template',
+        }));
+        return [...builtinCommands, ...templateCommands].filter(c => c.name.startsWith(query));
     }
 
     private static parseTokenCount(tokenCount: string): number {
@@ -1934,7 +1941,7 @@ export class AICoderPlugin implements SidebarPlugin {
 
         const queuedPrompt: QueuedPromptEntry = {
             id: this.createQueuedPromptId(),
-            content: this.draft,
+            content: expandPromptTemplate(this.draft, this.promptTemplates),
             attachments: [...this.attachments],
         };
         const queuePosition = this.promptQueue.length + 1;

@@ -54,6 +54,7 @@ describe('PackageManager & BuiltinPluginLoader Integration', () => {
             outputDefault: 'explorer',
             config,
             skills: [],
+            promptTemplates: [],
             requestRender: () => undefined,
         }, undefined, extensionPaths);
 

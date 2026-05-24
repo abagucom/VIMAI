@@ -245,7 +245,7 @@ describe('VimaiApp NAV selection', () => {
         (app as any).sidebarHost.setWorkspaceRoots(['/configured']);
         await (app as any).setupPlugins({ sidebar_plugin_state: {} }, 'explorer', { output: { logs_pane_line_count: 100 } }, '/configured');
 
-        expect((app as any).createBuiltinPlugins).toHaveBeenCalledWith('explorer', { output: { logs_pane_line_count: 100 } }, '/configured', [], []);
+        expect((app as any).createBuiltinPlugins).toHaveBeenCalledWith('explorer', { output: { logs_pane_line_count: 100 } }, '/configured', [], [], []);
         expect(restoreState).toHaveBeenCalledWith('/configured', undefined);
         expect(onRootsChanged).toHaveBeenCalledWith(['/configured']);
     });

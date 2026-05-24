@@ -43,6 +43,7 @@ import * as os from 'node:os';
 import { DefaultPackageManager, PackageManager } from '../core/package-manager.js';
 import { VimaiSettingsAdapter } from '../core/package-manager.adapter.js';
 import { Skill, loadSkills } from '../core/skills.js';
+import { PromptTemplate, loadPromptTemplates } from '../core/prompt-templates.js';
 
 const HELP_FOOTER = 'Press Enter or Esc to close. Reference: docs/neovim-shortcuts-reference.md';
 const DEFAULT_SCREEN_HEIGHT = 40;
@@ -396,13 +397,14 @@ export class VimaiApp {
         return Math.max(1, screenHeight - STATUS_BAR_HEIGHT);
     }
 
-    private async createBuiltinPlugins(outputDefault: string, config: Config, workspaceRoot: string, extensionPaths: string[], skills: Skill[] = []): Promise<SidebarPlugin[]> {
+    private async createBuiltinPlugins(outputDefault: string, config: Config, workspaceRoot: string, extensionPaths: string[], skills: Skill[] = [], promptTemplates: PromptTemplate[] = []): Promise<SidebarPlugin[]> {
         this.outputPlugin = null;
         const { plugins, errors } = await BuiltinPluginLoader.loadPlugins({
             workspaceRoot,
             outputDefault,
             config,
             skills,
+            promptTemplates,
             requestRender: () => this.refreshSidebar(),
         }, undefined, extensionPaths);
 
@@ -417,12 +419,12 @@ export class VimaiApp {
         return plugins;
     }
 
-    private async setupPlugins(state: PersistedState, outputDefault: string, config: Config, workspaceRoot: string = this.cwd, extensionPaths: string[] = [], skills: Skill[] = []): Promise<string[]> {
+    private async setupPlugins(state: PersistedState, outputDefault: string, config: Config, workspaceRoot: string = this.cwd, extensionPaths: string[] = [], skills: Skill[] = [], promptTemplates: PromptTemplate[] = []): Promise<string[]> {
         for (const pluginId of await VimaiApp.builtinPluginIds(extensionPaths)) {
             clearPluginLog(pluginId);
         }
 
-        for (const plugin of await this.createBuiltinPlugins(outputDefault, config, workspaceRoot, extensionPaths, skills)) {
+        for (const plugin of await this.createBuiltinPlugins(outputDefault, config, workspaceRoot, extensionPaths, skills, promptTemplates)) {
             plugin.restoreState(workspaceRoot, state.sidebar_plugin_state[plugin.id]);
             this.sidebarHost.registerPlugin(plugin);
         }
@@ -525,7 +527,13 @@ export class VimaiApp {
         });
 
         startupErrors.push(...loadedSkillsResult.diagnostics.map(d => `Skill warning: ${d.message} (${d.path})`));
-        startupErrors.push(...await this.setupPlugins(persistedState, config.commands.output_default, config, launchCwd, extensionPaths, loadedSkillsResult.skills));
+
+        const loadedPromptTemplates = loadPromptTemplates({
+            cwd: this.cwd,
+            extraPaths: resolvedPaths.prompts?.map((p: any) => p.path) ?? [],
+        });
+
+        startupErrors.push(...await this.setupPlugins(persistedState, config.commands.output_default, config, launchCwd, extensionPaths, loadedSkillsResult.skills, loadedPromptTemplates));
         const startupCommands = VimaiApp.resolveStartupCommands(
             config.commands,
             persistedState.pane_commands,
