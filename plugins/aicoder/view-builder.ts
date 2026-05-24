@@ -447,7 +447,23 @@ export class AICoderViewBuilder {
             queuedPromptPosition += 1;
             return AICoderViewBuilder.renderQueuedPromptRows(prompt, queuedPromptPosition, contentWidth);
         });
-        const composerRows = [...queuedPromptRows, ...AICoderViewBuilder.renderComposerRows(draft, cursorCol, contentWidth, uiState)];
+        const slashCommandRows: AICoderViewRow[] = [];
+        if (uiState.availableSlashCommands && uiState.availableSlashCommands.length > 0) {
+            slashCommandRows.push({ line: `{blue-fg}┌── Commands ────────────────────┐{/blue-fg}`, kind: 'content' });
+            uiState.availableSlashCommands.forEach((cmd, index) => {
+                const isSelected = index === uiState.selectedSlashCommandIdx;
+                const prefix = isSelected ? '{green-fg}> ' : '  ';
+                const suffix = isSelected ? '{/green-fg}' : '';
+                slashCommandRows.push({
+                    line: `{blue-fg}│{/blue-fg}${prefix}${cmd.name.padEnd(10)} - ${(cmd.description.substring(0, 17)).padEnd(17)}${suffix}{blue-fg}│{/blue-fg}`,
+                    kind: 'slash-command',
+                    index,
+                });
+            });
+            slashCommandRows.push({ line: `{blue-fg}└────────────────────────────────┘{/blue-fg}`, kind: 'content' });
+        }
+
+        const composerRows = [...queuedPromptRows, ...slashCommandRows, ...AICoderViewBuilder.renderComposerRows(draft, cursorCol, contentWidth, uiState)];
         const transcriptViewportHeight = Math.max(0, viewportHeight - fixedRows.length - composerRows.length);
         const maxTranscriptScroll = Math.max(0, indexedTranscriptRows.length - transcriptViewportHeight);
         const transcriptScroll = Math.max(0, Math.min(scrollIdx, maxTranscriptScroll));

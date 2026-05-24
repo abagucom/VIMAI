@@ -6,7 +6,7 @@ import { TextUtils } from '../../../plugins/aicoder/text_utils';
 describe('AICoderViewBuilder', () => {
     it('does not render the bottom hint help line', () => {
         const lines = AICoderViewBuilder.renderLines(
-            [{ role: 'user', content: 'hi' }],
+            [{ id: '1', parentId: null, role: 'user', content: 'hi' }],
             [],
             'hello',
             '',
@@ -44,7 +44,7 @@ describe('AICoderViewBuilder', () => {
 
     it('pins the composer to the bottom of the viewport and grows it upward', () => {
         const lines = AICoderViewBuilder.renderLines(
-            [{ role: 'assistant', content: 'Final answer above the composer' }],
+            [{ id: '1', parentId: null, role: 'assistant', content: 'Final answer above the composer' }],
             [],
             'A prompt that should wrap across multiple lines in the composer box',
             '',
@@ -218,7 +218,7 @@ describe('AICoderViewBuilder', () => {
 
     it('renders transcript row selections with visible highlighting', () => {
         const lines = AICoderViewBuilder.renderLines(
-            [{ role: 'assistant', content: 'Selected transcript line' }],
+            [{ id: '1', parentId: null, role: 'assistant', content: 'Selected transcript line' }],
             [],
             '',
             '',
@@ -294,6 +294,8 @@ describe('AICoderViewBuilder', () => {
     it('shows a request-sent progress line before the first response chunk arrives', () => {
         const lines = AICoderViewBuilder.renderLines(
             [{
+                id: '1',
+                parentId: null,
                 role: 'assistant',
                 content: '',
                 pending: true,
@@ -336,7 +338,7 @@ describe('AICoderViewBuilder', () => {
 
     it('renders persisted assistant reasoning after the final answer is stored', () => {
         const lines = AICoderViewBuilder.renderLines(
-            [{ role: 'assistant', content: 'Final answer', thinking: 'Reasoning stays visible' }],
+            [{ id: '1', parentId: null, role: 'assistant', content: 'Final answer', thinking: 'Reasoning stays visible' }],
             [],
             '',
             '',
@@ -373,6 +375,8 @@ describe('AICoderViewBuilder', () => {
     it('shows provider and model toggles in the header and renders metadata tables inline', () => {
         const lines = AICoderViewBuilder.renderLines(
             [{
+                id: '1',
+                parentId: null,
                 role: 'assistant',
                 content: 'Final answer',
                 metadata: {
@@ -462,6 +466,8 @@ describe('AICoderViewBuilder', () => {
     it('renders raw metadata when parsed mode is disabled', () => {
         const lines = AICoderViewBuilder.renderLines(
             [{
+                id: '1',
+                parentId: null,
                 role: 'assistant',
                 content: 'Final answer',
                 metadata: {
@@ -543,7 +549,7 @@ describe('AICoderViewBuilder', () => {
 
     it('renders a visible gutter marker for the selected row', () => {
         const lines = AICoderViewBuilder.renderLines(
-            [{ role: 'assistant', content: 'Final answer' }],
+            [{ id: '1', parentId: null, role: 'assistant', content: 'Final answer' }],
             [],
             '',
             '',

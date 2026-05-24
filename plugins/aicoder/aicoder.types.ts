@@ -14,7 +14,7 @@ export interface AICoderQueuedPrompt {
 
 export type AICoderHeaderSection = 'provider' | 'model';
 
-export type AICoderViewRowKind = 'header' | 'provider-item' | 'model-item' | 'options-toggle' | 'option-item' | 'metadata-toggle' | 'metadata-view-toggle' | 'prompt' | 'queued-prompt' | 'spacer' | 'content';
+export type AICoderViewRowKind = 'header' | 'provider-item' | 'model-item' | 'options-toggle' | 'option-item' | 'metadata-toggle' | 'metadata-view-toggle' | 'prompt' | 'queued-prompt' | 'slash-command' | 'spacer' | 'content';
 
 export interface AICoderViewRow {
     line: string;
@@ -54,9 +54,13 @@ export interface AICoderViewState {
     promptSelectionEnd?: number;
     transcriptSelectionStartRow?: number;
     transcriptSelectionEndRow?: number;
+    availableSlashCommands?: { name: string; description: string }[];
+    selectedSlashCommandIdx?: number;
 }
 
 export interface AICoderMessage {
+    id: string;
+    parentId: string | null;
     role: 'user' | 'assistant' | 'system';
     content: string;
     thinking?: string;
@@ -82,4 +86,5 @@ export interface AICoderState {
     messages: AICoderMessage[];
     attachments: Attachment[];
     promptQueue?: AICoderQueuedPrompt[];
+    messageTree?: Record<string, AICoderMessage>;
 }

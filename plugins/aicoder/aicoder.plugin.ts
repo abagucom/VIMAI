@@ -75,6 +75,7 @@ type AICoderSelection =
     | { row: number; kind: 'metadata-toggle'; messageIndex: number }
     | { row: number; kind: 'metadata-view-toggle'; messageIndex: number }
     | { row: number; kind: 'prompt' }
+    | { row: number; kind: 'slash-command'; index: number }
     | { row: number; kind: 'content' };
 
 type AICoderClipboardScope = typeof AICODER_PROMPT_SCOPE | typeof AICODER_TRANSCRIPT_SCOPE;
@@ -138,9 +139,11 @@ export class AICoderPlugin implements SidebarPlugin {
     private metadataParsed: boolean = true;
     private cwd: string = '';
     private messages: AICoderMessage[] = [];
+    private messageTree: Record<string, AICoderMessage> = {};
     private attachments: Attachment[] = [];
     private openFiles: string[] = [];
     private draft: string = '';
+    private selectedSlashCommandIdx: number = 0;
     private promptQueue: QueuedPromptEntry[] = [];
     private activePromptDisplays: AICoderQueuedPrompt[] = [];
     private promptSelectionAnchorCol: number | null = null;
@@ -300,6 +303,20 @@ export class AICoderPlugin implements SidebarPlugin {
         return promptId;
     }
 
+    private generateId(): string {
+        return Math.random().toString(36).substring(2, 10);
+    }
+
+    private getMessagePath(headId: string): AICoderMessage[] {
+        const path: AICoderMessage[] = [];
+        let currentId: string | null = headId;
+        while (currentId && this.messageTree[currentId]) {
+            path.push(this.messageTree[currentId]);
+            currentId = this.messageTree[currentId].parentId;
+        }
+        return path.reverse();
+    }
+
     private viewQueuedPrompts(): AICoderQueuedPrompt[] {
         const activePrompts = this.activePromptDisplays.map(prompt => ({
             id: prompt.id,
@@ -368,6 +385,7 @@ export class AICoderPlugin implements SidebarPlugin {
             awaitingResponse: hasVisibleResponse ? false : currentMessage.awaitingResponse,
             pendingStatusFrame: hasVisibleResponse ? undefined : currentMessage.pendingStatusFrame,
         };
+        this.messageTree[currentMessage.id] = this.messages[messageIndex];
 
         if (chunk.thinking) {
             this.appendStreamingLog(requestId, 'thinking', chunk.thinking);
@@ -396,12 +414,15 @@ export class AICoderPlugin implements SidebarPlugin {
         }
 
         this.messages[messageIndex] = {
+            id: currentMessage.id,
+            parentId: currentMessage.parentId,
             role: 'assistant',
             content: body,
             ...(thinking ? { thinking } : {}),
             ...(metadata ? { metadata } : {}),
             ...(currentMessage.metadataOpen ? { metadataOpen: currentMessage.metadataOpen } : {}),
         };
+        this.messageTree[currentMessage.id] = this.messages[messageIndex];
 
         this.stopProgressUpdatesIfIdle();
         this.syncTranscriptAfterContentChange();
@@ -412,12 +433,17 @@ export class AICoderPlugin implements SidebarPlugin {
         const content = `Error: ${String(error)}`;
 
         if (messageIndex === -1) {
-            this.messages.push({ role: 'system', content });
+            const parentId = this.messages.length > 0 ? this.messages[this.messages.length - 1].id : null;
+            const msg: AICoderMessage = { id: this.generateId(), parentId, role: 'system', content };
+            this.messages.push(msg);
+            this.messageTree[msg.id] = msg;
             this.stopProgressUpdatesIfIdle();
             return;
         }
 
-        this.messages[messageIndex] = { role: 'system', content };
+        const currentMessage = this.messages[messageIndex];
+        this.messages[messageIndex] = { id: currentMessage.id, parentId: currentMessage.parentId, role: 'system', content };
+        this.messageTree[currentMessage.id] = this.messages[messageIndex];
         this.stopProgressUpdatesIfIdle();
         this.syncTranscriptAfterContentChange();
     }
@@ -510,6 +536,8 @@ export class AICoderPlugin implements SidebarPlugin {
                 promptSelectionEnd: promptSelection?.end,
                 transcriptSelectionStartRow: this.transcriptSelectionStartRow ?? undefined,
                 transcriptSelectionEndRow: this.transcriptSelectionEndRow ?? undefined,
+                availableSlashCommands: this.getAvailableSlashCommands(),
+                selectedSlashCommandIdx: this.selectedSlashCommandIdx,
             },
             viewportHeight,
         );
@@ -704,6 +732,10 @@ export class AICoderPlugin implements SidebarPlugin {
             return { row, kind: 'prompt' };
         }
 
+        if (viewRow.kind === 'slash-command') {
+            return { row, kind: 'slash-command', index: viewRow.index ?? 0 };
+        }
+
         return { row, kind: 'content' };
     }
 
@@ -711,6 +743,8 @@ export class AICoderPlugin implements SidebarPlugin {
         const selection = this.currentSelection();
         if (selection.kind === 'option-item') {
             this.selectedOptionIdx = selection.index;
+        } else if (selection.kind === 'slash-command') {
+            this.selectedSlashCommandIdx = selection.index;
         }
     }
 
@@ -1278,8 +1312,11 @@ export class AICoderPlugin implements SidebarPlugin {
     private async executeQueuedPrompt(prompt: QueuedPromptEntry): Promise<void> {
         const requestId = this.createRequestId();
         const requestAttachments = [...prompt.attachments];
-        const userMsg: AICoderMessage = { role: 'user', content: prompt.content, requestId };
+        const parentId = this.messages.length > 0 ? this.messages[this.messages.length - 1].id : null;
+        const userMsg: AICoderMessage = { id: this.generateId(), parentId, role: 'user', content: prompt.content, requestId };
         const assistantMsg: AICoderMessage = {
+            id: this.generateId(),
+            parentId: userMsg.id,
             role: 'assistant',
             content: '',
             thinking: '',
@@ -1289,6 +1326,9 @@ export class AICoderPlugin implements SidebarPlugin {
             pendingStatusFrame: 0,
             requestStartedAt: Date.now(),
         };
+
+        this.messageTree[userMsg.id] = userMsg;
+        this.messageTree[assistantMsg.id] = assistantMsg;
 
         this.activePromptDisplays.push({
             id: prompt.id,
@@ -1480,9 +1520,30 @@ export class AICoderPlugin implements SidebarPlugin {
             case 'metadata-view-toggle':
                 this.toggleMetadataViewMode(selection.messageIndex);
                 return [];
+            case 'slash-command': {
+                const cmd = this.getAvailableSlashCommands()[selection.index];
+                if (cmd) {
+                    this.draft = `/${cmd.name} `;
+                    this.nav.resetCursor(this.draft.length, this.getRenderedLineCount());
+                    this.selectedSlashCommandIdx = 0;
+                    this.scrollTranscriptToBottom();
+                }
+                return [];
+            }
             default:
                 return null;
         }
+    }
+
+    private getAvailableSlashCommands() {
+        const text = this.draft.trimStart();
+        if (!text.startsWith('/')) return [];
+        const query = text.slice(1).toLowerCase();
+        const allCommands = [
+            { name: 'tree', description: 'View conversation tree' },
+            { name: 'fork', description: 'Fork from a previous node' }
+        ];
+        return allCommands.filter(c => c.name.startsWith(query));
     }
 
     private static parseTokenCount(tokenCount: string): number {
@@ -1678,6 +1739,8 @@ export class AICoderPlugin implements SidebarPlugin {
                 promptSelectionEnd: promptSelection?.end,
                 transcriptSelectionStartRow: this.transcriptSelectionStartRow ?? undefined,
                 transcriptSelectionEndRow: this.transcriptSelectionEndRow ?? undefined,
+                availableSlashCommands: this.getAvailableSlashCommands(),
+                selectedSlashCommandIdx: this.selectedSlashCommandIdx,
             },
             viewportHeight,
         );
@@ -1767,6 +1830,18 @@ export class AICoderPlugin implements SidebarPlugin {
             }
         }
 
+        if (key?.name === 'tab' && selection.kind === 'prompt') {
+            const available = this.getAvailableSlashCommands();
+            if (available.length > 0) {
+                const cmd = available[this.selectedSlashCommandIdx] || available[0];
+                this.draft = `/${cmd.name} `;
+                this.nav.resetCursor(this.draft.length, totalLines);
+                this.selectedSlashCommandIdx = 0;
+                this.scrollTranscriptToBottom();
+                return [];
+            }
+        }
+
         const previousPromptSelection = this.promptSelectionRange();
         const clipboardCommands = this.handleClipboardShortcut(key, selection);
         if (clipboardCommands !== null) {
@@ -1819,6 +1894,38 @@ export class AICoderPlugin implements SidebarPlugin {
 
     async sendMessage() {
         if (!this.draft.trim()) {
+            return;
+        }
+
+        const draftText = this.draft.trim();
+        if (draftText.startsWith('/fork ')) {
+            const nodeId = draftText.slice(6).trim();
+            if (this.messageTree[nodeId]) {
+                this.messages = this.getMessagePath(nodeId);
+                this.draft = '';
+                this.log(`Forked conversation from node ${nodeId}`);
+                this.scrollTranscriptToBottom();
+                this.notifyRender();
+            } else {
+                this.log(`Node ${nodeId} not found`);
+                this.draft = '';
+                this.notifyRender();
+            }
+            return;
+        }
+
+        if (draftText === '/tree') {
+            const nodesCount = Object.keys(this.messageTree).length;
+            const content = `Session Tree (Total Nodes: ${nodesCount})\n` + 
+                Object.values(this.messageTree).map(n => `[${n.id}] -> parent: ${n.parentId || 'root'} | ${n.role}: ${n.content.substring(0, 50).replace(/\n/g, ' ')}...`).join('\n');
+            const msgId = this.generateId();
+            const parentId = this.messages.length > 0 ? this.messages[this.messages.length - 1].id : null;
+            const systemMsg: AICoderMessage = { id: msgId, parentId, role: 'system', content };
+            this.messages.push(systemMsg);
+            this.messageTree[msgId] = systemMsg;
+            this.draft = '';
+            this.scrollTranscriptToBottom();
+            this.notifyRender();
             return;
         }
 
@@ -2053,6 +2160,7 @@ export class AICoderPlugin implements SidebarPlugin {
         if (state) {
             this.draft = state.draft || '';
             this.messages = state.messages || [];
+            this.messageTree = state.messageTree || {};
             this.attachments = state.attachments || [];
             this.promptQueue = Array.isArray(state.promptQueue)
                 ? state.promptQueue.map((prompt: Partial<AICoderQueuedPrompt>) => ({
@@ -2092,6 +2200,7 @@ export class AICoderPlugin implements SidebarPlugin {
         return {
             draft: this.draft,
             messages: this.messages,
+            messageTree: this.messageTree,
             attachments: this.attachments,
             promptQueue: this.persistedQueuedPrompts(),
             selectedModelIdx: this.selectedModelIdx,
