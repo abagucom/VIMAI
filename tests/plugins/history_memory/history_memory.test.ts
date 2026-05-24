@@ -9,7 +9,6 @@ import {
     recomputeHistorySummary,
 } from '../../../plugins/history_memory/history_memory.plugin';
 import { vi } from 'vitest';
-import { OllamaService } from '../../../src/core/ollama.service.js';
 
 vi.mock('../../../src/core/ollama.service.js', () => {
     return {
