@@ -3,6 +3,7 @@ import * as path from 'path';
 import { glob } from 'glob';
 import { minimatch } from 'minimatch';
 import * as yaml from 'js-yaml';
+import * as os from 'os';
 
 export interface InstructionFile {
     relativePath: string;
@@ -21,6 +22,14 @@ export class InstructionService {
         const roots = await this.collectInstructionRoots(cwd, contextPaths);
         const instructionFiles: InstructionFile[] = [];
         const seenPaths = new Set<string>();
+
+        const agentFiles = await this.loadAgentFiles(cwd);
+        for (const file of agentFiles) {
+            if (!seenPaths.has(file.relativePath)) {
+                instructionFiles.push(file);
+                seenPaths.add(file.relativePath);
+            }
+        }
 
         const rootFiles = await Promise.all(roots.map(async root => {
             const [repoFile, pathFiles] = await Promise.all([
@@ -55,6 +64,65 @@ export class InstructionService {
             output += `File: ${file.relativePath}\n---\n${file.content}\n\n`;
         }
         return output;
+    }
+
+    private async loadAgentFiles(cwd: string): Promise<InstructionFile[]> {
+        const files: InstructionFile[] = [];
+        const seenPaths = new Set<string>();
+
+        // 1. Global context (~/.pi/agent)
+        const agentDir = path.join(os.homedir(), '.pi', 'agent');
+        const globalCandidates = ['AGENTS.md', 'AGENTS.MD', 'CLAUDE.md', 'CLAUDE.MD'];
+        for (const filename of globalCandidates) {
+            const filePath = path.join(agentDir, filename);
+            try {
+                const stats = await fs.stat(filePath);
+                if (stats.isFile()) {
+                    const content = await fs.readFile(filePath, 'utf-8');
+                    files.push({ relativePath: filePath, content: content.trim() });
+                    seenPaths.add(filePath);
+                    break;
+                }
+            } catch {
+                // Ignore
+            }
+        }
+
+        // 2. Ancestor context (cwd up to root)
+        const ancestorFiles: InstructionFile[] = [];
+        let currentDir = cwd;
+        const rootDir = path.parse(cwd).root;
+
+        while (true) {
+            const candidates = ['AGENTS.md', 'AGENTS.MD', 'CLAUDE.md', 'CLAUDE.MD'];
+            for (const filename of candidates) {
+                const filePath = path.join(currentDir, filename);
+                if (seenPaths.has(filePath)) continue;
+                
+                try {
+                    const stats = await fs.stat(filePath);
+                    if (stats.isFile()) {
+                        const content = await fs.readFile(filePath, 'utf-8');
+                        ancestorFiles.unshift({
+                            relativePath: filePath,
+                            content: content.trim()
+                        });
+                        seenPaths.add(filePath);
+                        break; // Only pick one per directory (prefers AGENTS.md)
+                    }
+                } catch {
+                    // Ignore if file doesn't exist
+                }
+            }
+
+            if (currentDir === rootDir) break;
+            const parentDir = path.dirname(currentDir);
+            if (parentDir === currentDir) break;
+            currentDir = parentDir;
+        }
+
+        files.push(...ancestorFiles);
+        return files;
     }
 
     private async collectInstructionRoots(cwd: string, contextPaths: string[]): Promise<string[]> {

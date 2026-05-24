@@ -82,4 +82,17 @@ Should be excluded`);
         const result = await service.loadInstructions(subDir, []);
         expect(result).toContain('Root instructions');
     });
+
+    it('should discover AGENTS.md in parent directories', async () => {
+        const rootDir = path.join(tempDir, 'root');
+        const subDir = path.join(rootDir, 'sub', 'deep');
+        
+        await fs.ensureDir(subDir);
+        await fs.writeFile(path.join(rootDir, 'AGENTS.md'), 'Root agents instructions');
+        await fs.writeFile(path.join(subDir, 'CLAUDE.md'), 'Deep claude instructions');
+        
+        const result = await service.loadInstructions(subDir, []);
+        expect(result).toContain('Root agents instructions');
+        expect(result).toContain('Deep claude instructions');
+    });
 });
