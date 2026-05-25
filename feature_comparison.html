@@ -1,202 +1,300 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>VIMAI vs Pi Coding-Agent Architecture & Feature Comparison</title>
-<style>
-  body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; background: #0f172a; color: #e2e8f0; margin: 0; padding: 40px; }
-  h1, h2, h3 { color: #38bdf8; font-weight: 400; }
-  h1 { text-align: center; border-bottom: 2px solid #334155; padding-bottom: 20px; margin-bottom: 40px; font-weight: 600;}
-  table { width: 100%; border-collapse: collapse; margin: 20px 0 50px 0; background: #1e293b; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3); border-radius: 8px; overflow: hidden; }
-  th, td { padding: 15px 20px; text-align: left; border-bottom: 1px solid #334155; vertical-align: top; }
-  th { background: #020617; color: #e2e8f0; font-weight: 600; border-bottom: 2px solid #38bdf8; text-transform: uppercase; font-size: 0.9em; letter-spacing: 0.05em; }
-  tr:last-child td { border-bottom: none; }
-  tr:hover { background: #334155; }
-  .badge { display: inline-block; padding: 4px 8px; border-radius: 4px; font-size: 0.75em; margin-right: 5px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em; }
-  .badge-vimai { background: #ec4899; color: white; }
-  .badge-pi { background: #3b82f6; color: white; }
-  .badge-shared { background: #10b981; color: white; }
-  .graph-container { display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 50px; }
-  .node { background: #1e293b; border: 1px solid #334155; border-top: 4px solid #38bdf8; border-radius: 8px; padding: 20px; flex: 1; min-width: 300px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); transition: transform 0.2s ease; }
-  .node:hover { transform: translateY(-5px); }
-  .node h3 { margin-top: 0; border-bottom: 1px solid #334155; padding-bottom: 10px; display: flex; align-items: center; justify-content: space-between;}
-  .feature-list { list-style: none; padding: 0; margin: 0; }
-  .feature-list li { margin-bottom: 10px; padding-left: 20px; position: relative; font-size: 0.95em; }
-  .feature-list li::before { content: '▹'; position: absolute; left: 0; color: #38bdf8; font-size: 1.2em; top: -2px; }
-  .recommendation { background: #064e3b; color: #d1fae5; padding: 12px 15px; border-left: 4px solid #10b981; margin-top: 15px; font-size: 0.9em; border-radius: 0 4px 4px 0; }
-  .recommendation strong { color: #34d399; }
-  .summary-text { font-size: 1.1em; color: #94a3b8; text-align: center; max-width: 800px; margin: 0 auto 50px auto; }
-</style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Feature Comparison: Pi Coding Agent vs VIMAI</title>
+    <meta name="description" content="In-depth feature comparison between Pi Coding Agent and VIMAI">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #0b0f19;
+            --text-main: #e2e8f0;
+            --text-muted: #94a3b8;
+            --accent-primary: #3b82f6;
+            --accent-secondary: #8b5cf6;
+            --accent-gradient: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+            --card-bg: rgba(30, 41, 59, 0.5);
+            --card-border: rgba(255, 255, 255, 0.08);
+            --hover-bg: rgba(59, 130, 246, 0.1);
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0;
+            padding: 0;
+            line-height: 1.6;
+            background-image: 
+                radial-gradient(circle at 15% 50%, rgba(59, 130, 246, 0.15), transparent 25%),
+                radial-gradient(circle at 85% 30%, rgba(139, 92, 246, 0.15), transparent 25%);
+            background-attachment: fixed;
+        }
+
+        h1, h2, h3 {
+            font-family: 'Outfit', sans-serif;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 4rem 2rem;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 4rem;
+            animation: fadeInDown 0.8s ease-out;
+        }
+
+        h1 {
+            font-size: 3.5rem;
+            margin-bottom: 1rem;
+            background: var(--accent-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            display: inline-block;
+        }
+
+        p.subtitle {
+            font-size: 1.25rem;
+            color: var(--text-muted);
+            max-width: 600px;
+            margin: 0 auto;
+        }
+
+        .section {
+            margin-bottom: 4rem;
+            animation: fadeIn 1s ease-out forwards;
+            opacity: 0;
+        }
+
+        .section:nth-child(2) { animation-delay: 0.2s; }
+        .section:nth-child(3) { animation-delay: 0.4s; }
+
+        .section-title {
+            font-size: 2rem;
+            margin-bottom: 2rem;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .section-title::after {
+            content: '';
+            height: 2px;
+            flex-grow: 1;
+            background: linear-gradient(90deg, var(--accent-primary), transparent);
+            border-radius: 2px;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+            gap: 1.5rem;
+        }
+
+        .card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 1.5rem;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            transition: transform 0.3s ease, box-shadow 0.3s ease, background 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .card::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            height: 4px;
+            background: var(--accent-gradient);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            background: rgba(40, 53, 75, 0.6);
+        }
+
+        .card:hover::before {
+            opacity: 1;
+        }
+
+        .card h3 {
+            font-size: 1.25rem;
+            margin-top: 0;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .card p {
+            color: var(--text-muted);
+            font-size: 0.95rem;
+            margin-bottom: 0;
+        }
+
+        .comparison-table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            background: var(--card-bg);
+            border-radius: 16px;
+            overflow: hidden;
+            border: 1px solid var(--card-border);
+            backdrop-filter: blur(12px);
+        }
+
+        .comparison-table th,
+        .comparison-table td {
+            padding: 1.25rem;
+            text-align: left;
+            border-bottom: 1px solid var(--card-border);
+        }
+
+        .comparison-table th {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.1rem;
+            background: rgba(0, 0, 0, 0.2);
+            color: #fff;
+        }
+
+        .comparison-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .comparison-table tbody tr {
+            transition: background 0.2s ease;
+        }
+
+        .comparison-table tbody tr:hover {
+            background: var(--hover-bg);
+        }
+
+        .badge-pi {
+            background: rgba(59, 130, 246, 0.2);
+            color: #60a5fa;
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            font-size: 0.8rem;
+            font-weight: 600;
+        }
+
+        .badge-vimai {
+            background: rgba(139, 92, 246, 0.2);
+            color: #a78bfa;
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            font-size: 0.8rem;
+            font-weight: 600;
+        }
+
+        @keyframes fadeInDown {
+            from { opacity: 0; transform: translateY(-30px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+    </style>
 </head>
 <body>
+    <div class="container">
+        <header>
+            <h1>Pi Coding Agent vs VIMAI</h1>
+            <p class="subtitle">An in-depth architectural and functional feature comparison between the Pi terminal coding harness and the VIMAI TS terminal-first IDE.</p>
+        </header>
 
-<h1>System Architecture & Feature Comparison</h1>
-<div class="summary-text">
-  A detailed, file-by-file feature analysis between <strong>VIMAI</strong> and the <strong>Pi Coding-Agent</strong>.
-  While both share some foundational primitives, their architectural intent diverges significantly: VIMAI acts as a TUI/GUI-centric, stateful application orchestrator, whereas Pi serves as a headless, highly-scalable, context-aware AI session engine.
-</div>
+        <main>
+            <!-- Features exclusive to Pi -->
+            <section class="section">
+                <h2 class="section-title">Features Present in Pi but Absent in VIMAI</h2>
+                <div class="grid">
+                    <div class="card">
+                        <h3>1. Cloud Providers & Multimodal Support</h3>
+                        <p>Pi supports dozens of LLM providers (Anthropic, OpenAI, GitHub Copilot, Gemini, Vertex, etc.) via OAuth or API Keys. It also supports multimodality (image pasting via Ctrl+V). VIMAI strictly communicates with a local Ollama instance via <code>VIMAI_AICODER_ENDPOINT</code> and has no image support.</p>
+                    </div>
+                    <div class="card">
+                        <h3>2. Operational Modes</h3>
+                        <p>Pi functions in four distinct modes: Interactive TUI, Print, JSON lines, RPC (for integrations), and as an SDK. VIMAI operates solely as an interactive terminal UI IDE.</p>
+                    </div>
+                    <div class="card">
+                        <h3>3. Complex Session Branching</h3>
+                        <p>Pi stores sessions as tree-structured JSONL files, allowing in-place branching, <code>/tree</code> navigation, <code>/fork</code>, and <code>/clone</code>. VIMAI maintains linear history within its runtime/memory without explicit session branching.</p>
+                    </div>
+                    <div class="card">
+                        <h3>4. Unified Extensibility (Pi Packages)</h3>
+                        <p>Pi has a robust extension ecosystem (Pi Packages) installed via <code>npm</code> or <code>git</code>, incorporating standard Agent Skills, custom prompt templates, themes, and TypeScript API extensions. VIMAI uses built-in monolithic TS plugins or out-of-process python plugins without a dedicated package manager.</p>
+                    </div>
+                    <div class="card">
+                        <h3>5. Message Queuing Architecture</h3>
+                        <p>Pi supports sophisticated input handling with "steering" (queued for next turn) and "follow-up" (delivered after agent finishes all work) messages. VIMAI uses a standard immediate request/response cycle in the AICoder plugin.</p>
+                    </div>
+                    <div class="card">
+                        <h3>6. Explicit Context Compaction</h3>
+                        <p>Pi features automatic and manual context compaction (<code>/compact</code>) to summarize older messages and prevent context window overflow. VIMAI uses simpler rolling history summary thresholds in the AICoder.</p>
+                    </div>
+                </div>
+            </section>
 
-<h2>1. High-Level Architectural Graph</h2>
-<div class="graph-container">
-  <div class="node" style="border-top-color: #ec4899;">
-    <h3>VIMAI Architecture <span class="badge badge-vimai">Exclusive</span></h3>
-    <ul class="feature-list">
-      <li><strong>Layout & Pane Engine:</strong> <code>LayoutManager</code>, <code>PaneManager</code> (TUI split algorithms, UI rendering).</li>
-      <li><strong>Local Tooling Integration:</strong> Deep IPC with Neovim via <code>NeovimService</code> and local LLM runtime via <code>OllamaService</code>.</li>
-      <li><strong>Process Orchestration:</strong> <code>PtyManager</code> for pseudo-terminals and <code>JobManager</code> for background tasks.</li>
-      <li><strong>Extensible UI Plugins:</strong> <code>PluginManager</code> powering Palette Execution, Output Panes, and Sidebar components.</li>
-    </ul>
-  </div>
-
-  <div class="node" style="border-top-color: #3b82f6;">
-    <h3>Pi Coding-Agent Architecture <span class="badge badge-pi">Exclusive</span></h3>
-    <ul class="feature-list">
-      <li><strong>Advanced Session Graph:</strong> <code>AgentSessionRuntime</code>, session branching, and tree histories.</li>
-      <li><strong>Context Compaction Engine:</strong> Intelligent token reduction (`prepareCompaction`, `findCutPoint`) ensuring context never overflows.</li>
-      <li><strong>Model & Auth Abstraction:</strong> <code>ModelRegistry</code> for dynamic model cycling; <code>AuthStorage</code> for secure credential persistence.</li>
-      <li><strong>Robust Tool Pipeline:</strong> First-class implementation of tools (<code>bash</code>, <code>edit</code>, <code>grep</code>, <code>read</code>) with execution encapsulation, output truncation, and fuzzy-matching diff patches.</li>
-    </ul>
-  </div>
-</div>
-
-<h2>2. Overlapping Features & Implementation Discrepancies</h2>
-<table>
-  <thead>
-    <tr>
-      <th>Feature Domain</th>
-      <th>VIMAI Implementation</th>
-      <th>Pi Implementation</th>
-      <th>Architectural Recommendation</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><strong>State & History Management</strong></td>
-      <td>
-        <code>HistoryMemory</code> and <code>StateManager</code>.<br>
-        Uses simple arrays to track recent state, serialized to <code>.vimai-state.json</code>. Built for UI state persistence rather than deep AI context.
-      </td>
-      <td>
-        <code>AgentSession</code> and <code>SessionManager</code>.<br>
-        Uses a complex tree/branching data structure to store session entries, compaction summaries, and model change events.
-      </td>
-      <td>
-        <div class="recommendation">
-          <strong>Correct Implementation: Pi.</strong> 
-          VIMAI's linear history array is insufficient for a coding agent. It should adopt Pi's Session Tree/Branch logic to allow developers to "fork" conversations, revert changes, and track state correctly over time without token bleed.
-        </div>
-      </td>
-    </tr>
-    <tr>
-      <td><strong>Settings & Configuration</strong></td>
-      <td>
-        <code>ConfigManager</code> with Zod schemas; <code>VimaiSettingsAdapter</code>.<br>
-        A monolithic config object loaded from <code>.vimai/vimai.toml</code>.
-      </td>
-      <td>
-        <code>SettingsManager</code> with <code>FileSettingsStorage</code>.<br>
-        Supports layered config scopes (Global vs Workspace vs Temporary scopes).
-      </td>
-      <td>
-        <div class="recommendation">
-          <strong>Correct Implementation: Pi.</strong> 
-          Configuration must support cascading priorities (User preferences overridden by Workspace preferences). VIMAI should migrate to Pi's layered approach to support per-project settings naturally.
-        </div>
-      </td>
-    </tr>
-    <tr>
-      <td><strong>Package & Workspace Parsing</strong></td>
-      <td>
-        <code>DefaultPackageManager</code> via <code>package-manager.adapter.ts</code>.<br>
-        Geared toward adapting internal workspaces via <code>WorkspaceShortcutManager</code>.
-      </td>
-      <td>
-        <code>DefaultPackageManager</code> natively inside the core.<br>
-        Fully agnostic, capable of scanning npm, cargo, bun, and dynamically adjusting CLI behaviors.
-      </td>
-      <td>
-        <div class="recommendation">
-          <strong>Correct Implementation: Pi.</strong> 
-          Pi's package manager handles multi-environment (Node, Rust) ecosystems effectively. VIMAI's adapter is over-coupled to UI shortcuts. The core parser should be shared, with VIMAI's shortcut manager strictly living in the presentation layer.
-        </div>
-      </td>
-    </tr>
-    <tr>
-      <td><strong>Skills & Prompt Loading</strong></td>
-      <td>
-        <code>loadSkills</code>, <code>PromptTemplate</code>.<br>
-        Standard file parsing, basic token counting.
-      </td>
-      <td>
-        <code>loadSkills</code>, <code>PromptTemplate</code>.<br>
-        Standard file parsing, but integrated with dynamic `ModelResolver` token constraints.
-      </td>
-      <td>
-        <div class="recommendation">
-          <strong>Correct Implementation: Shared.</strong>
-          These implementations are nearly identical. They should be extracted into a shared library (e.g. <code>@vimai/core-utils</code>) to eliminate duplicate logic.
-        </div>
-      </td>
-    </tr>
-  </tbody>
-</table>
-
-<h2>3. Detailed Feature Matrix</h2>
-<table>
-  <thead>
-    <tr>
-      <th>Feature</th>
-      <th>VIMAI</th>
-      <th>Pi Coding-Agent</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><strong>Context Compaction</strong></td>
-      <td><span style="color: #ef4444;">❌ No</span></td>
-      <td><span style="color: #10b981;">✅ Yes</span></td>
-      <td>Pi automatically calculates token usage and runs a summarization pass on old context when limits are reached. VIMAI lacks this logic entirely.</td>
-    </tr>
-    <tr>
-      <td><strong>TUI Pane Splitting</strong></td>
-      <td><span style="color: #10b981;">✅ Yes</span></td>
-      <td><span style="color: #ef4444;">❌ No</span></td>
-      <td>VIMAI handles complex UI layouts (nav, sidebar, primary, secondary splits). Pi is purely CLI/headless.</td>
-    </tr>
-    <tr>
-      <td><strong>Neovim IPC / RPC Integration</strong></td>
-      <td><span style="color: #10b981;">✅ Yes</span></td>
-      <td><span style="color: #ef4444;">❌ No</span></td>
-      <td>VIMAI operates as a Neovim co-process, synchronizing buffer states.</td>
-    </tr>
-    <tr>
-      <td><strong>Fuzzy File Editing</strong></td>
-      <td><span style="color: #ef4444;">❌ No</span></td>
-      <td><span style="color: #10b981;">✅ Yes</span></td>
-      <td>Pi uses robust fuzzy-matching logic to parse AI output and safely edit lines of code even if the AI hallucinates line numbers.</td>
-    </tr>
-    <tr>
-      <td><strong>Background Job Queue</strong></td>
-      <td><span style="color: #10b981;">✅ Yes</span></td>
-      <td><span style="color: #ef4444;">❌ No</span></td>
-      <td>VIMAI implements a robust <code>JobManager</code> to offload long-running tasks without blocking the UI Event Loop.</td>
-    </tr>
-    <tr>
-      <td><strong>Tool Sandboxing & Output Truncation</strong></td>
-      <td><span style="color: #ef4444;">❌ No</span></td>
-      <td><span style="color: #10b981;">✅ Yes</span></td>
-      <td>Pi enforces safe byte-truncation and head/tail clipping on standard out from tools like <code>bash</code> or <code>grep</code> to prevent the AI context from crashing from huge log dumps.</td>
-    </tr>
-    <tr>
-      <td><strong>Local LLM Instance Management</strong></td>
-      <td><span style="color: #10b981;">✅ Yes</span></td>
-      <td><span style="color: #ef4444;">❌ No</span></td>
-      <td>VIMAI's <code>OllamaService</code> natively manages the local daemon. Pi acts purely as a client that assumes an endpoint is running.</td>
-    </tr>
-  </tbody>
-</table>
-
+            <!-- Features present in both but implemented differently -->
+            <section class="section">
+                <h2 class="section-title">Features Present in Both but Implemented Differently</h2>
+                
+                <table class="comparison-table">
+                    <thead>
+                        <tr>
+                            <th>Feature Category</th>
+                            <th><span class="badge-pi">Pi Coding Agent</span> Implementation</th>
+                            <th><span class="badge-vimai">VIMAI</span> Implementation</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><strong>TUI & Layout Architecture</strong></td>
+                            <td>Focused linear layout (Header, Messages, Editor, Footer). Dedicated specifically to the chat interface, delegating IDE features to the user's external terminal choices (e.g. tmux).</td>
+                            <td>Fully-fledged IDE window manager. Employs recursive split-pane tiling, Neovim embedding natively within panes, layout trees, and multiple sidebar navigation tabs.</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Agent Code Tools</strong></td>
+                            <td>Tools like <code>read</code>, <code>write</code>, <code>edit</code>, <code>bash</code>, <code>grep</code> are implemented as heavyweight core modules providing the LLM deep system access implicitly based on context.</td>
+                            <td>AICoder implements commands as explicit user inputs (<code>/create</code>, <code>/modify</code>, <code>/read</code>, <code>/run</code>) handled inside the sidebar context. Under the hood, VIMAI shares some core tool utility concepts (like <code>edit-diff.ts</code>) but wraps them in a constrained IDE plugin logic instead of raw LLM system tools.</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Configuration Management</strong></td>
+                            <td>Configuration is fragmented intentionally across <code>settings.json</code>, <code>keybindings.json</code>, and <code>.pi</code> specific folders (for both global and project scope).</td>
+                            <td>Monolithic configuration via a single <code>vimai.toml</code> in the workspace root, handling everything from pane shortcuts and layout behavior to Neovim LSP definitions.</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Context & Directives Provisioning</strong></td>
+                            <td>Follows standard LLM coding harness conventions, automatically loading <code>AGENTS.md</code>, <code>CLAUDE.md</code>, and <code>SYSTEM.md</code> from the workspace and parent directories.</td>
+                            <td>Context is implicitly fed via hardcoded prompts or custom definitions inside the <code>vimai.toml</code> configuration array.</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Session Persistence</strong></td>
+                            <td>Persists conversations globally under <code>~/.pi/agent/sessions/</code> tied by working directory, heavily focused on conversation branches and LLM context state.</td>
+                            <td>Persists purely UI/Layout state in <code>.vimai-state.json</code> (panes, W1 W2 states, focus). Conversation history is managed independently inside the <code>.vimai/</code> runtime directory for the specific plugin.</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Shortcuts & Keybindings</strong></td>
+                            <td>Configured globally via JSON payload with actions mapping strictly to Pi application logic (e.g., model cycling, compaction).</td>
+                            <td>Highly programmable Vim-style chorded shortcut chains defined in TOML, controlling the internal split-pane window manager, focus logic, and sidebar actions (avoiding collisions with Neovim).</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+        </main>
+    </div>
 </body>
 </html>
