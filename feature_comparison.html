@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VIMAI vs Pi Coding-Agent Architecture & Feature Comparison</title>
+<style>
+  body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; background: #0f172a; color: #e2e8f0; margin: 0; padding: 40px; }
+  h1, h2, h3 { color: #38bdf8; font-weight: 400; }
+  h1 { text-align: center; border-bottom: 2px solid #334155; padding-bottom: 20px; margin-bottom: 40px; font-weight: 600;}
+  table { width: 100%; border-collapse: collapse; margin: 20px 0 50px 0; background: #1e293b; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3); border-radius: 8px; overflow: hidden; }
+  th, td { padding: 15px 20px; text-align: left; border-bottom: 1px solid #334155; vertical-align: top; }
+  th { background: #020617; color: #e2e8f0; font-weight: 600; border-bottom: 2px solid #38bdf8; text-transform: uppercase; font-size: 0.9em; letter-spacing: 0.05em; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover { background: #334155; }
+  .badge { display: inline-block; padding: 4px 8px; border-radius: 4px; font-size: 0.75em; margin-right: 5px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em; }
+  .badge-vimai { background: #ec4899; color: white; }
+  .badge-pi { background: #3b82f6; color: white; }
+  .badge-shared { background: #10b981; color: white; }
+  .graph-container { display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 50px; }
+  .node { background: #1e293b; border: 1px solid #334155; border-top: 4px solid #38bdf8; border-radius: 8px; padding: 20px; flex: 1; min-width: 300px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); transition: transform 0.2s ease; }
+  .node:hover { transform: translateY(-5px); }
+  .node h3 { margin-top: 0; border-bottom: 1px solid #334155; padding-bottom: 10px; display: flex; align-items: center; justify-content: space-between;}
+  .feature-list { list-style: none; padding: 0; margin: 0; }
+  .feature-list li { margin-bottom: 10px; padding-left: 20px; position: relative; font-size: 0.95em; }
+  .feature-list li::before { content: '▹'; position: absolute; left: 0; color: #38bdf8; font-size: 1.2em; top: -2px; }
+  .recommendation { background: #064e3b; color: #d1fae5; padding: 12px 15px; border-left: 4px solid #10b981; margin-top: 15px; font-size: 0.9em; border-radius: 0 4px 4px 0; }
+  .recommendation strong { color: #34d399; }
+  .summary-text { font-size: 1.1em; color: #94a3b8; text-align: center; max-width: 800px; margin: 0 auto 50px auto; }
+</style>
+</head>
+<body>
+
+<h1>System Architecture & Feature Comparison</h1>
+<div class="summary-text">
+  A detailed, file-by-file feature analysis between <strong>VIMAI</strong> and the <strong>Pi Coding-Agent</strong>.
+  While both share some foundational primitives, their architectural intent diverges significantly: VIMAI acts as a TUI/GUI-centric, stateful application orchestrator, whereas Pi serves as a headless, highly-scalable, context-aware AI session engine.
+</div>
+
+<h2>1. High-Level Architectural Graph</h2>
+<div class="graph-container">
+  <div class="node" style="border-top-color: #ec4899;">
+    <h3>VIMAI Architecture <span class="badge badge-vimai">Exclusive</span></h3>
+    <ul class="feature-list">
+      <li><strong>Layout & Pane Engine:</strong> <code>LayoutManager</code>, <code>PaneManager</code> (TUI split algorithms, UI rendering).</li>
+      <li><strong>Local Tooling Integration:</strong> Deep IPC with Neovim via <code>NeovimService</code> and local LLM runtime via <code>OllamaService</code>.</li>
+      <li><strong>Process Orchestration:</strong> <code>PtyManager</code> for pseudo-terminals and <code>JobManager</code> for background tasks.</li>
+      <li><strong>Extensible UI Plugins:</strong> <code>PluginManager</code> powering Palette Execution, Output Panes, and Sidebar components.</li>
+    </ul>
+  </div>
+
+  <div class="node" style="border-top-color: #3b82f6;">
+    <h3>Pi Coding-Agent Architecture <span class="badge badge-pi">Exclusive</span></h3>
+    <ul class="feature-list">
+      <li><strong>Advanced Session Graph:</strong> <code>AgentSessionRuntime</code>, session branching, and tree histories.</li>
+      <li><strong>Context Compaction Engine:</strong> Intelligent token reduction (`prepareCompaction`, `findCutPoint`) ensuring context never overflows.</li>
+      <li><strong>Model & Auth Abstraction:</strong> <code>ModelRegistry</code> for dynamic model cycling; <code>AuthStorage</code> for secure credential persistence.</li>
+      <li><strong>Robust Tool Pipeline:</strong> First-class implementation of tools (<code>bash</code>, <code>edit</code>, <code>grep</code>, <code>read</code>) with execution encapsulation, output truncation, and fuzzy-matching diff patches.</li>
+    </ul>
+  </div>
+</div>
+
+<h2>2. Overlapping Features & Implementation Discrepancies</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Feature Domain</th>
+      <th>VIMAI Implementation</th>
+      <th>Pi Implementation</th>
+      <th>Architectural Recommendation</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>State & History Management</strong></td>
+      <td>
+        <code>HistoryMemory</code> and <code>StateManager</code>.<br>
+        Uses simple arrays to track recent state, serialized to <code>.vimai-state.json</code>. Built for UI state persistence rather than deep AI context.
+      </td>
+      <td>
+        <code>AgentSession</code> and <code>SessionManager</code>.<br>
+        Uses a complex tree/branching data structure to store session entries, compaction summaries, and model change events.
+      </td>
+      <td>
+        <div class="recommendation">
+          <strong>Correct Implementation: Pi.</strong> 
+          VIMAI's linear history array is insufficient for a coding agent. It should adopt Pi's Session Tree/Branch logic to allow developers to "fork" conversations, revert changes, and track state correctly over time without token bleed.
+        </div>
+      </td>
+    </tr>
+    <tr>
+      <td><strong>Settings & Configuration</strong></td>
+      <td>
+        <code>ConfigManager</code> with Zod schemas; <code>VimaiSettingsAdapter</code>.<br>
+        A monolithic config object loaded from <code>.vimai/vimai.toml</code>.
+      </td>
+      <td>
+        <code>SettingsManager</code> with <code>FileSettingsStorage</code>.<br>
+        Supports layered config scopes (Global vs Workspace vs Temporary scopes).
+      </td>
+      <td>
+        <div class="recommendation">
+          <strong>Correct Implementation: Pi.</strong> 
+          Configuration must support cascading priorities (User preferences overridden by Workspace preferences). VIMAI should migrate to Pi's layered approach to support per-project settings naturally.
+        </div>
+      </td>
+    </tr>
+    <tr>
+      <td><strong>Package & Workspace Parsing</strong></td>
+      <td>
+        <code>DefaultPackageManager</code> via <code>package-manager.adapter.ts</code>.<br>
+        Geared toward adapting internal workspaces via <code>WorkspaceShortcutManager</code>.
+      </td>
+      <td>
+        <code>DefaultPackageManager</code> natively inside the core.<br>
+        Fully agnostic, capable of scanning npm, cargo, bun, and dynamically adjusting CLI behaviors.
+      </td>
+      <td>
+        <div class="recommendation">
+          <strong>Correct Implementation: Pi.</strong> 
+          Pi's package manager handles multi-environment (Node, Rust) ecosystems effectively. VIMAI's adapter is over-coupled to UI shortcuts. The core parser should be shared, with VIMAI's shortcut manager strictly living in the presentation layer.
+        </div>
+      </td>
+    </tr>
+    <tr>
+      <td><strong>Skills & Prompt Loading</strong></td>
+      <td>
+        <code>loadSkills</code>, <code>PromptTemplate</code>.<br>
+        Standard file parsing, basic token counting.
+      </td>
+      <td>
+        <code>loadSkills</code>, <code>PromptTemplate</code>.<br>
+        Standard file parsing, but integrated with dynamic `ModelResolver` token constraints.
+      </td>
+      <td>
+        <div class="recommendation">
+          <strong>Correct Implementation: Shared.</strong>
+          These implementations are nearly identical. They should be extracted into a shared library (e.g. <code>@vimai/core-utils</code>) to eliminate duplicate logic.
+        </div>
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>3. Detailed Feature Matrix</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Feature</th>
+      <th>VIMAI</th>
+      <th>Pi Coding-Agent</th>
+      <th>Description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Context Compaction</strong></td>
+      <td><span style="color: #ef4444;">❌ No</span></td>
+      <td><span style="color: #10b981;">✅ Yes</span></td>
+      <td>Pi automatically calculates token usage and runs a summarization pass on old context when limits are reached. VIMAI lacks this logic entirely.</td>
+    </tr>
+    <tr>
+      <td><strong>TUI Pane Splitting</strong></td>
+      <td><span style="color: #10b981;">✅ Yes</span></td>
+      <td><span style="color: #ef4444;">❌ No</span></td>
+      <td>VIMAI handles complex UI layouts (nav, sidebar, primary, secondary splits). Pi is purely CLI/headless.</td>
+    </tr>
+    <tr>
+      <td><strong>Neovim IPC / RPC Integration</strong></td>
+      <td><span style="color: #10b981;">✅ Yes</span></td>
+      <td><span style="color: #ef4444;">❌ No</span></td>
+      <td>VIMAI operates as a Neovim co-process, synchronizing buffer states.</td>
+    </tr>
+    <tr>
+      <td><strong>Fuzzy File Editing</strong></td>
+      <td><span style="color: #ef4444;">❌ No</span></td>
+      <td><span style="color: #10b981;">✅ Yes</span></td>
+      <td>Pi uses robust fuzzy-matching logic to parse AI output and safely edit lines of code even if the AI hallucinates line numbers.</td>
+    </tr>
+    <tr>
+      <td><strong>Background Job Queue</strong></td>
+      <td><span style="color: #10b981;">✅ Yes</span></td>
+      <td><span style="color: #ef4444;">❌ No</span></td>
+      <td>VIMAI implements a robust <code>JobManager</code> to offload long-running tasks without blocking the UI Event Loop.</td>
+    </tr>
+    <tr>
+      <td><strong>Tool Sandboxing & Output Truncation</strong></td>
+      <td><span style="color: #ef4444;">❌ No</span></td>
+      <td><span style="color: #10b981;">✅ Yes</span></td>
+      <td>Pi enforces safe byte-truncation and head/tail clipping on standard out from tools like <code>bash</code> or <code>grep</code> to prevent the AI context from crashing from huge log dumps.</td>
+    </tr>
+    <tr>
+      <td><strong>Local LLM Instance Management</strong></td>
+      <td><span style="color: #10b981;">✅ Yes</span></td>
+      <td><span style="color: #ef4444;">❌ No</span></td>
+      <td>VIMAI's <code>OllamaService</code> natively manages the local daemon. Pi acts purely as a client that assumes an endpoint is running.</td>
+    </tr>
+  </tbody>
+</table>
+
+</body>
+</html>
