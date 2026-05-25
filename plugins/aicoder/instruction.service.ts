@@ -66,6 +66,53 @@ export class InstructionService {
         return output;
     }
 
+    async loadSystemPrompt(cwd: string, defaultPrompt: string): Promise<string> {
+        let systemPrompt = defaultPrompt;
+
+        // Discover SYSTEM.md
+        const projectSysPath = path.join(cwd, '.pi', 'SYSTEM.md');
+        const globalSysPath = path.join(os.homedir(), '.pi', 'agent', 'SYSTEM.md');
+
+        try {
+            const stats = await fs.stat(projectSysPath);
+            if (stats.isFile()) {
+                systemPrompt = (await fs.readFile(projectSysPath, 'utf-8')).trim();
+            }
+        } catch {
+            try {
+                const stats = await fs.stat(globalSysPath);
+                if (stats.isFile()) {
+                    systemPrompt = (await fs.readFile(globalSysPath, 'utf-8')).trim();
+                }
+            } catch {}
+        }
+
+        // Discover APPEND_SYSTEM.md
+        const projectAppPath = path.join(cwd, '.pi', 'APPEND_SYSTEM.md');
+        const globalAppPath = path.join(os.homedir(), '.pi', 'agent', 'APPEND_SYSTEM.md');
+        let appendPrompt = '';
+
+        try {
+            const stats = await fs.stat(projectAppPath);
+            if (stats.isFile()) {
+                appendPrompt = (await fs.readFile(projectAppPath, 'utf-8')).trim();
+            }
+        } catch {
+            try {
+                const stats = await fs.stat(globalAppPath);
+                if (stats.isFile()) {
+                    appendPrompt = (await fs.readFile(globalAppPath, 'utf-8')).trim();
+                }
+            } catch {}
+        }
+
+        if (appendPrompt) {
+            systemPrompt += '\n\n' + appendPrompt;
+        }
+
+        return systemPrompt;
+    }
+
     private async loadAgentFiles(cwd: string): Promise<InstructionFile[]> {
         const files: InstructionFile[] = [];
         const seenPaths = new Set<string>();

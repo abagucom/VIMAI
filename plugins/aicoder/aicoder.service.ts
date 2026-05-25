@@ -109,7 +109,8 @@ export class AICoderService {
         }));
 
         // Add tool system prompt
-        currentMessages = [{ role: 'system', content: constants.CODER_TOOL_SYSTEM_PROMPT }, ...currentMessages];
+        const systemPromptContent = await this.instructions.loadSystemPrompt(cwd, constants.CODER_TOOL_SYSTEM_PROMPT);
+        currentMessages = [{ role: 'system', content: systemPromptContent }, ...currentMessages];
 
         // Add instruction context
         const instructionCtx = await this.instructions.loadInstructions(cwd, attachments.map(a => a.path));
