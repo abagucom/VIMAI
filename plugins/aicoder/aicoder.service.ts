@@ -5,6 +5,8 @@ import { InstructionService } from './instruction.service.js';
 import * as constants from './aicoder.constants.js';
 import { Skill, formatSkillsForPrompt } from '../../src/core/skills.js';
 
+import { ModelRegistry } from '../../src/core/model-registry.js';
+
 const DEFAULT_AICODER_ENDPOINT = 'http://127.0.0.1:11434/api/generate';
 
 export interface AICoderRuntimeConfig {
@@ -17,11 +19,17 @@ export class AICoderService {
     private ollama: OllamaService;
     private instructions: InstructionService;
     private host: string;
+    private modelRegistry?: ModelRegistry;
 
-    constructor(endpoint: string = DEFAULT_AICODER_ENDPOINT) {
+    constructor(endpoint: string = DEFAULT_AICODER_ENDPOINT, modelRegistry?: ModelRegistry) {
         this.host = AICoderService.resolveHost(endpoint);
         this.ollama = new OllamaService(this.host);
         this.instructions = new InstructionService();
+        this.modelRegistry = modelRegistry;
+    }
+
+    setModelRegistry(modelRegistry: ModelRegistry): void {
+        this.modelRegistry = modelRegistry;
     }
 
     private static resolveHost(endpoint: string): string {
@@ -33,26 +41,41 @@ export class AICoderService {
         }
     }
 
-    setEndpoint(endpoint: string): void {
+    private headersString: string = '{}';
+
+    setEndpoint(endpoint: string, headers?: Record<string, string>): void {
         const nextHost = AICoderService.resolveHost(endpoint);
-        if (nextHost === this.host) {
+        const nextHeadersString = JSON.stringify(headers || {});
+        
+        if (nextHost === this.host && nextHeadersString === this.headersString) {
             return;
         }
 
         this.host = nextHost;
-        this.ollama = new OllamaService(this.host);
+        this.headersString = nextHeadersString;
+        this.ollama = new OllamaService(this.host, headers);
     }
 
     async listModels(endpoint: string): Promise<string[]> {
         this.setEndpoint(endpoint);
-        const response = await this.ollama.listModels();
-        if (!response || !Array.isArray(response.models)) {
-            return [];
+        let ollamaModels: string[] = [];
+        try {
+            const response = await this.ollama.listModels();
+            if (response && Array.isArray(response.models)) {
+                ollamaModels = response.models
+                    .map(model => typeof model?.name === 'string' ? model.name : '')
+                    .filter(Boolean);
+            }
+        } catch (e) {
+            // Ignore ollama connection error when listing
         }
 
-        return response.models
-            .map(model => typeof model?.name === 'string' ? model.name : '')
-            .filter(Boolean);
+        let registryModels: string[] = [];
+        if (this.modelRegistry) {
+            registryModels = this.modelRegistry.getAvailable().map(m => m.id);
+        }
+
+        return Array.from(new Set([...ollamaModels, ...registryModels]));
     }
 
     private getLastUserMessageIndex(messages: Message[]): number {
@@ -75,8 +98,9 @@ export class AICoderService {
             useThinkingModel: true,
         },
         skills: Skill[] = [],
+        headers?: Record<string, string>
     ): AsyncGenerator<ChatStreamChunk> {
-        this.setEndpoint(runtimeConfig.endpoint);
+        this.setEndpoint(runtimeConfig.endpoint, headers);
         let currentMessages = messages.map(message => ({
             role: message.role,
             content: message.content,

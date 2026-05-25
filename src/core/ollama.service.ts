@@ -41,8 +41,20 @@ interface OllamaChatPart extends Omit<ChatResponseMetadata, 'created_at'> {
 export class OllamaService {
   private ollama: Ollama;
 
-  constructor(host: string = 'http://localhost:11434') {
-    this.ollama = new Ollama({ host });
+  constructor(host: string = 'http://localhost:11434', headers?: Record<string, string>) {
+    if (headers && Object.keys(headers).length > 0) {
+        const customFetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+            const fetchInit = init || {};
+            fetchInit.headers = {
+                ...fetchInit.headers,
+                ...headers
+            };
+            return globalThis.fetch(input, fetchInit);
+        };
+        this.ollama = new Ollama({ host, fetch: customFetch });
+    } else {
+        this.ollama = new Ollama({ host });
+    }
   }
 
   private static readMetadata(part: OllamaChatPart): ChatResponseMetadata | undefined {

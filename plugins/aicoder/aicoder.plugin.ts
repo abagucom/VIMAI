@@ -20,6 +20,8 @@ import {
     updateHistorySummary,
     getRuntime
 } from '../../src/core/history-memory.js';
+import { AuthStorage } from '../../src/core/auth-storage.js';
+import { ModelRegistry } from '../../src/core/model-registry.js';
 
 const DEFAULT_AICODER_ENDPOINT = 'http://127.0.0.1:11434/api/generate';
 const DEFAULT_AICODER_MODEL = 'model';
@@ -129,6 +131,8 @@ export class AICoderPlugin implements SidebarPlugin {
     id = pluginId;
     label = 'aicoder';
     private service: AICoderService;
+    private authStorage: AuthStorage;
+    private modelRegistry: ModelRegistry;
     private nav: NavigationService;
     private availableModels: string[] = [];
     private selectedModelIdx: number = 0;
@@ -192,7 +196,9 @@ export class AICoderPlugin implements SidebarPlugin {
         this.requestRender = requestRender;
         this.skills = skills;
         this.promptTemplates = promptTemplates;
-        this.service = new AICoderService(DEFAULT_AICODER_ENDPOINT);
+        this.authStorage = AuthStorage.create();
+        this.modelRegistry = ModelRegistry.create(this.authStorage);
+        this.service = new AICoderService(DEFAULT_AICODER_ENDPOINT, this.modelRegistry);
         this.nav = new NavigationService();
         this.nav.resetCursor(0);
         this.availableModels = [DEFAULT_AICODER_MODEL];
@@ -1355,11 +1361,28 @@ export class AICoderPlugin implements SidebarPlugin {
         );
 
         try {
+            let chatEndpoint = this.runtimeState.endpoint;
+            let chatHeaders: Record<string, string> | undefined = undefined;
+
+            if (this.modelRegistry) {
+                const selected = this.modelRegistry.getAll().find(m => m.id === this.selectedModel());
+                if (selected) {
+                    if (selected.baseUrl) {
+                        chatEndpoint = selected.baseUrl;
+                    }
+                    const auth = await this.modelRegistry.getApiKeyAndHeaders(selected);
+                    if (auth.ok) {
+                        chatHeaders = auth.headers;
+                    }
+                }
+            }
+
             const stream = this.service.chat(this.cwd, this.buildRequestMessages(requestId), requestAttachments, {
-                endpoint: this.runtimeState.endpoint,
+                endpoint: chatEndpoint,
                 model: this.selectedModel(),
                 useThinkingModel: this.runtimeState.useThinkingModel,
-            }, this.skills);
+            }, this.skills, chatHeaders);
+            
             let fullResponse = '';
             let fullThinking = '';
             let metadata: ChatResponseMetadata | undefined;

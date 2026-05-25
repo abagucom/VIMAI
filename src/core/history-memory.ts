@@ -157,6 +157,100 @@ export function updateHistoryMemory(request: string, response: string): void {
     pluginLog('history_memory', `saved turn ${globalHistoryStore.items.length} to memory`);
 }
 
+const TURN_PREFIX_SUMMARIZATION_PROMPT = `This is the PREFIX of a turn that was too large to keep. The SUFFIX (recent work) is retained.
+
+Summarize the prefix to provide context for the retained suffix:
+
+## Original Request
+[What did the user ask for in this turn?]
+
+## Early Progress
+- [Key decisions and work done in the prefix]
+
+## Context for Suffix
+- [Information needed to understand the retained recent work]
+
+Be concise. Focus on what's needed to understand the kept suffix.`;
+
+export interface CutPointResult {
+    firstKeptEntryIndex: number;
+    turnStartIndex: number;
+    isSplitTurn: boolean;
+}
+
+export function findCutPoint(
+    items: HistoryItem[],
+    keepRecentTokens: number
+): CutPointResult {
+    if (items.length === 0) {
+        return { firstKeptEntryIndex: 0, turnStartIndex: -1, isSplitTurn: false };
+    }
+
+    let accumulatedTokens = 0;
+    let cutIndex = items.length;
+
+    for (let i = items.length - 1; i >= 0; i--) {
+        const requestTokens = estimateTokens(items[i].request);
+        const responseTokens = estimateTokens(items[i].response);
+        const itemTokens = requestTokens + responseTokens;
+        
+        if (accumulatedTokens + itemTokens > keepRecentTokens) {
+            // Check if we can split this turn by keeping only the response
+            if (accumulatedTokens + responseTokens <= keepRecentTokens) {
+                return {
+                    firstKeptEntryIndex: i,
+                    turnStartIndex: i,
+                    isSplitTurn: true
+                };
+            }
+            // Cannot even fit the response, cut entirely before this item
+            return {
+                firstKeptEntryIndex: i + 1,
+                turnStartIndex: -1,
+                isSplitTurn: false
+            };
+        }
+        
+        accumulatedTokens += itemTokens;
+        cutIndex = i;
+    }
+
+    return {
+        firstKeptEntryIndex: cutIndex,
+        turnStartIndex: -1,
+        isSplitTurn: false
+    };
+}
+
+export interface CompactionPreparation {
+    firstKeptEntryIndex: number;
+    itemsToSummarize: HistoryItem[];
+    turnPrefixRequest: string | null;
+    isSplitTurn: boolean;
+}
+
+export function prepareCompaction(
+    items: HistoryItem[],
+    keepRecentTokens: number
+): CompactionPreparation | undefined {
+    const cutPoint = findCutPoint(items, keepRecentTokens);
+    
+    if (cutPoint.firstKeptEntryIndex === 0 && !cutPoint.isSplitTurn) {
+        return undefined;
+    }
+
+    const historyEnd = cutPoint.isSplitTurn ? cutPoint.turnStartIndex : cutPoint.firstKeptEntryIndex;
+    const itemsToSummarize = items.slice(0, historyEnd);
+    const turnPrefixRequest = cutPoint.isSplitTurn ? items[cutPoint.turnStartIndex].request : null;
+
+    return {
+        firstKeptEntryIndex: cutPoint.firstKeptEntryIndex,
+        itemsToSummarize,
+        turnPrefixRequest,
+        isSplitTurn: cutPoint.isSplitTurn
+    };
+}
+
 export function updateHistorySummary(summary: string): void {
     globalHistoryStore.summary = summary.trim() || SUMMARY_EMPTY;
     if (globalHistoryStore.summary) {
@@ -193,32 +287,13 @@ export async function recomputeHistorySummary(
     const summaryBudget = Math.max(MIN_SUMMARY_CHARACTERS, Math.floor(maxContextTokens * summaryPercent * TOKEN_DIVISOR));
     const keepRecentTokens = Math.max(0, triggerThreshold - Math.floor(summaryBudget / TOKEN_DIVISOR));
     
-    // Pi's findCutPoint
-    let accumulatedTokens = 0;
-    let cutIndex = 0; // Default: keep from the beginning
-    
-    // Walk backwards from newest, accumulating estimated message sizes
-    for (let i = globalHistoryStore.items.length - 1; i >= 0; i--) {
-        const itemTokens = estimateTokens(globalHistoryStore.items[i].request) + estimateTokens(globalHistoryStore.items[i].response);
-        
-        // Check if we've exceeded the budget
-        if (accumulatedTokens + itemTokens > keepRecentTokens) {
-            cutIndex = i + 1;
-            break;
-        }
-        accumulatedTokens += itemTokens;
-    }
-
-    if (cutIndex === 0) {
+    const preparation = prepareCompaction(globalHistoryStore.items, keepRecentTokens);
+    if (!preparation) {
         return;
     }
-
-    // Messages to summarize
-    const itemsToSummarize = globalHistoryStore.items.slice(0, cutIndex);
     
-    // Pi's serializeConversation formatting
     let conversationText = '';
-    for (const item of itemsToSummarize) {
+    for (const item of preparation.itemsToSummarize) {
         if (item.request) {
             conversationText += `[User]: ${item.request}\n\n`;
         }
@@ -228,45 +303,68 @@ export async function recomputeHistorySummary(
     }
     conversationText = conversationText.trim();
 
-    // Pi's prompt building
-    let promptText = `<conversation>\n${conversationText}\n</conversation>\n\n`;
+    let historyPromptText = `<conversation>\n${conversationText}\n</conversation>\n\n`;
     if (globalHistoryStore.summary && globalHistoryStore.summary !== SUMMARY_EMPTY) {
-        promptText += `<previous-summary>\n${globalHistoryStore.summary}\n</previous-summary>\n\n`;
-        promptText += UPDATE_SUMMARIZATION_PROMPT;
+        historyPromptText += `<previous-summary>\n${globalHistoryStore.summary}\n</previous-summary>\n\n`;
+        historyPromptText += UPDATE_SUMMARIZATION_PROMPT;
     } else {
-        promptText += SUMMARIZATION_PROMPT;
+        historyPromptText += SUMMARIZATION_PROMPT;
     }
 
-    pluginLog('history_memory', `generating LLM summary for ${itemsToSummarize.length} old turns`);
+    pluginLog('history_memory', `generating LLM summary for ${preparation.itemsToSummarize.length} old turns`);
 
     try {
         const ollama = new OllamaService(endpoint);
         
-        // Pi sends SUMMARIZATION_SYSTEM_PROMPT as a system message
-        const messages: { role: 'system' | 'user'; content: string }[] = [
-            { role: 'system', content: SUMMARIZATION_SYSTEM_PROMPT },
-            { role: 'user', content: promptText }
-        ];
-        
-        const stream = ollama.chatStream(model, messages, false);
-        
-        let fullResponse = '';
-        for await (const chunk of stream) {
-             if (chunk.content) {
-                 fullResponse += chunk.content;
-             }
+        let fullHistorySummary = '';
+        if (preparation.itemsToSummarize.length > 0 || globalHistoryStore.summary) {
+            const historyMessages: { role: 'system' | 'user'; content: string }[] = [
+                { role: 'system', content: SUMMARIZATION_SYSTEM_PROMPT },
+                { role: 'user', content: historyPromptText }
+            ];
+            const historyStream = ollama.chatStream(model, historyMessages, false);
+            for await (const chunk of historyStream) {
+                 if (chunk.content) {
+                     fullHistorySummary += chunk.content;
+                 }
+            }
+        } else {
+            fullHistorySummary = globalHistoryStore.summary || '';
         }
 
-        if (fullResponse.trim()) {
-            globalHistoryStore.summary = fullResponse.trim();
-            // Retain unsummarized history
-            globalHistoryStore.items = globalHistoryStore.items.slice(cutIndex);
-            
+        let fullTurnPrefixSummary = '';
+        if (preparation.isSplitTurn && preparation.turnPrefixRequest) {
+            pluginLog('history_memory', `generating LLM turn prefix summary for split turn`);
+            const turnPrefixPromptText = `<turn-prefix>\n[User]: ${preparation.turnPrefixRequest}\n</turn-prefix>\n\n${TURN_PREFIX_SUMMARIZATION_PROMPT}`;
+            const turnPrefixMessages: { role: 'system' | 'user'; content: string }[] = [
+                { role: 'system', content: SUMMARIZATION_SYSTEM_PROMPT },
+                { role: 'user', content: turnPrefixPromptText }
+            ];
+            const turnPrefixStream = ollama.chatStream(model, turnPrefixMessages, false);
+            for await (const chunk of turnPrefixStream) {
+                 if (chunk.content) {
+                     fullTurnPrefixSummary += chunk.content;
+                 }
+            }
+        }
+
+        const trimmedHistorySummary = fullHistorySummary.trim();
+        const trimmedTurnPrefixSummary = fullTurnPrefixSummary.trim();
+
+        if (trimmedHistorySummary || trimmedTurnPrefixSummary) {
+            if (trimmedTurnPrefixSummary) {
+                globalHistoryStore.summary = `${trimmedHistorySummary}\n\n---\n\n**Turn Context (split turn):**\n\n${trimmedTurnPrefixSummary}`;
+            } else {
+                globalHistoryStore.summary = trimmedHistorySummary;
+            }
+
+            globalHistoryStore.items = globalHistoryStore.items.slice(preparation.firstKeptEntryIndex);
+
             // Log compaction to session graph
             try {
                 const runtime = getRuntime();
                 const leafId = runtime.sessionManager.getLeafId() || "root";
-                runtime.sessionManager.appendCompaction(globalHistoryStore.summary, leafId, accumulatedTokens);
+                runtime.sessionManager.appendCompaction(globalHistoryStore.summary, leafId, totalTokens);
             } catch (err) {
                 pluginLog('history_memory', `Failed to append compaction to session graph: ${err}`);
             }
