@@ -27,26 +27,12 @@ import type { Readable } from "node:stream";
 import { globSync } from "glob";
 import ignore from "ignore";
 import { minimatch } from "minimatch";
-const CONFIG_DIR_NAME = '.vimai';
-import { spawnProcess, spawnProcessSync } from "../utils/child-process.js";
-import { type GitSource, parseGitUrl } from "../utils/git.js";
-import { canonicalizePath, isLocalPath, markPathIgnoredByCloudSync, resolvePath } from "../utils/paths.js";
-// removed isStdoutTakenOver
-export type PackageSource = string | { source: string; disabled?: boolean; extensions?: string[]; skills?: string[]; prompts?: string[]; themes?: string[] };
-export interface Settings {
-  packages?: PackageSource[];
-  extensions?: string[];
-  skills?: string[];
-  prompts?: string[];
-  themes?: string[];
-}
-export interface SettingsManager {
-  getGlobalSettings(): Settings;
-  getProjectSettings(): Settings;
-  setPackages(packages: PackageSource[]): void;
-  setProjectPackages(packages: PackageSource[]): void;
-  getNpmCommand(): string | undefined;
-}
+import { CONFIG_DIR_NAME } from '../config.js';
+import { spawnProcess, spawnProcessSync } from '../utils/child-process.js';
+import { type GitSource, parseGitUrl } from '../utils/git.js';
+import { canonicalizePath, isLocalPath, markPathIgnoredByCloudSync, resolvePath } from '../utils/paths.js';
+import { isStdoutTakenOver } from './output-guard.js';
+import type { PackageSource, SettingsManager } from './settings-manager.js';
 
 const NETWORK_TIMEOUT_MS = 10000;
 const UPDATE_CHECK_CONCURRENCY = 4;
@@ -556,7 +542,7 @@ function resolveExtensionEntries(dir: string): string[] | null {
 		}
 	}
 
-	const indexTs = join(dir, "index.js");
+	const indexTs = join(dir, "index.ts");
 	const indexJs = join(dir, "index.js");
 	if (existsSync(indexTs)) {
 		return [indexTs];
@@ -606,7 +592,7 @@ function collectAutoExtensionEntries(dir: string): string[] {
 			const ignorePath = isDir ? `${relPath}/` : relPath;
 			if (ig.ignores(ignorePath)) continue;
 
-			if (isFile && (entry.name.endsWith(".js") || entry.name.endsWith(".js"))) {
+			if (isFile && (entry.name.endsWith(".ts") || entry.name.endsWith(".js"))) {
 				entries.push(fullPath);
 			} else if (isDir) {
 				const resolvedEntries = resolveExtensionEntries(fullPath);
@@ -2458,7 +2444,7 @@ export class DefaultPackageManager implements PackageManager {
 		const env = getEnv();
 		return spawnProcess(command, args, {
 			cwd: options?.cwd,
-			stdio: "inherit",
+			stdio: isStdoutTakenOver() ? ["ignore", 2, 2] : "inherit",
 			env,
 		});
 	}

@@ -1,6 +1,10 @@
 import { existsSync, copyFileSync, mkdirSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { SessionManager } from "./session-manager.js";
+import { Agent } from "@earendil-works/pi-agent-core";
+import { AgentSession } from "./agent-session.js";
+import { ExtensionRunner } from "./extensions/runner.js";
+import { TOOL_DEFINITIONS, ToolExecutor } from "../../plugins/aicoder/tools/index.js";
 
 export class SessionImportFileNotFoundError extends Error {
     readonly filePath: string;
@@ -15,10 +19,59 @@ export class SessionImportFileNotFoundError extends Error {
 export class AgentSessionRuntime {
     private _sessionManager: SessionManager;
     private _cwd: string;
+    private _agentSession: AgentSession | null = null;
+    private _extensionRunner: ExtensionRunner | null = null;
 
     constructor(sessionManager: SessionManager) {
         this._sessionManager = sessionManager;
         this._cwd = sessionManager.getCwd();
+        this._initializeAgentSession();
+    }
+
+    private _initializeAgentSession() {
+        if (this._agentSession) {
+            this._agentSession.dispose();
+        }
+        if (this._extensionRunner) {
+            // ExtensionRunner doesn't have a dispose method
+            this._extensionRunner = null;
+        }
+
+        this._extensionRunner = new ExtensionRunner(
+            [], // extensions
+            { flagValues: new Map(), pendingProviderRegistrations: [] } as any, // runtime
+            this._cwd,
+            this._sessionManager,
+            {} as any // modelRegistry
+        );
+        const baseToolsOverride: Record<string, any> = {};
+        for (const def of TOOL_DEFINITIONS) {
+            const name = def.function.name;
+            baseToolsOverride[name] = {
+                name: name,
+                description: def.function.description,
+                parameters: def.function.parameters,
+                execute: async (args: any) => {
+                    const result = await ToolExecutor.execute(this._cwd, { name, arguments: args });
+                    return { content: [{ type: "text", text: result }] };
+                }
+            };
+        }
+
+        this._agentSession = new AgentSession({
+            agent: new Agent(),
+            sessionManager: this._sessionManager,
+            settingsManager: {} as any,
+            cwd: this._cwd,
+            resourceLoader: {} as any,
+            modelRegistry: {} as any,
+            baseToolsOverride,
+            extensionRunnerRef: { current: this._extensionRunner },
+        } as unknown as any);
+    }
+
+    get agentSession(): AgentSession | null {
+        return this._agentSession;
     }
 
     get sessionManager(): SessionManager {
@@ -33,6 +86,7 @@ export class AgentSessionRuntime {
         const sessionManager = SessionManager.open(sessionPath, undefined, options?.cwdOverride);
         this._sessionManager = sessionManager;
         this._cwd = sessionManager.getCwd();
+        this._initializeAgentSession();
     }
 
     async newSession(options?: { parentSession?: string }): Promise<void> {
@@ -43,6 +97,7 @@ export class AgentSessionRuntime {
         }
         this._sessionManager = sessionManager;
         this._cwd = sessionManager.getCwd();
+        this._initializeAgentSession();
     }
 
     async fork(entryId: string, position: "before" | "at" = "before"): Promise<string | undefined> {
@@ -84,6 +139,7 @@ export class AgentSessionRuntime {
             }
             this._sessionManager = sessionManager;
             this._cwd = sessionManager.getCwd();
+            this._initializeAgentSession();
             return selectedText;
         }
 
@@ -95,6 +151,7 @@ export class AgentSessionRuntime {
         }
         this._sessionManager = sessionManager;
         this._cwd = sessionManager.getCwd();
+        this._initializeAgentSession();
         return selectedText;
     }
 

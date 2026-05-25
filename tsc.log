@@ -1,0 +1,78 @@
+plugins/aicoder/aicoder.plugin.ts(1978,59): error TS2307: Cannot find module '../../src/utils/clipboard-image.js' or its corresponding type declarations.
+src/app/app.ts(43,33): error TS2459: Module '"../core/package-manager.js"' declares 'PackageSource' locally, but it is not exported.
+src/app/app.ts(43,64): error TS2305: Module '"../core/package-manager.js"' has no exported member 'Settings'.
+src/app/app.ts(43,74): error TS2459: Module '"../core/package-manager.js"' declares 'SettingsManager' locally, but it is not exported.
+src/app/app.ts(544,13): error TS2740: Type 'VimaiSettingsAdapter' is missing the following properties from type 'SettingsManager': storage, globalSettings, projectSettings, settings, and 108 more.
+src/app/app.ts(560,13): error TS2353: Object literal may only specify known properties, and 'extraPaths' does not exist in type 'LoadPromptTemplatesOptions'.
+src/core/agent-session-services.ts(10,99): error TS2307: Cannot find module './sdk.js' or its corresponding type declarations.
+src/core/agent-session.ts(51,8): error TS2307: Cannot find module './compaction/index.js' or its corresponding type declarations.
+src/core/agent-session.ts(53,60): error TS2307: Cannot find module './export-html/index.js' or its corresponding type declarations.
+src/core/agent-session.ts(54,40): error TS2307: Cannot find module './export-html/tool-renderer.js' or its corresponding type declarations.
+src/core/agent-session.ts(86,35): error TS2305: Module '"./session-manager.js"' has no exported member 'getLatestCompactionEntry'.
+src/core/agent-session.ts(503,25): error TS2339: Property 'appendCustomMessageEntry' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(660,5): error TS2353: Object literal may only specify known properties, and 'toolName' does not exist in type 'ToolExecutionEndEvent'.
+src/core/agent-session.ts(836,30): error TS2339: Property 'getSessionName' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(1300,24): error TS2339: Property 'appendCustomMessageEntry' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(1425,23): error TS2339: Property 'appendModelChange' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(1462,23): error TS2339: Property 'appendModelChange' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(1490,23): error TS2339: Property 'appendModelChange' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(1521,24): error TS2339: Property 'appendThinkingLevelChange' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(1694,47): error TS2339: Property 'buildSessionContext' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(1974,47): error TS2339: Property 'buildSessionContext' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(2187,26): error TS2339: Property 'appendCustomEntry' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(2193,33): error TS2339: Property 'getSessionName' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(2196,26): error TS2339: Property 'appendLabelChange' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(2359,31): error TS2554: Expected 0 arguments, but got 2.
+src/core/agent-session.ts(2551,54): error TS2554: Expected 0 arguments, but got 1.
+src/core/agent-session.ts(2638,23): error TS2339: Property 'appendSessionInfo' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(2639,72): error TS2339: Property 'getSessionName' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(2777,15): error TS2367: This comparison appears to be unintentional because the types '"message" | "compaction" | "branch_summary"' and '"custom_message"' have no overlap.
+src/core/agent-session.ts(2779,29): error TS2339: Property 'parentId' does not exist on type 'never'.
+src/core/agent-session.ts(2781,25): error TS2339: Property 'content' does not exist on type 'never'.
+src/core/agent-session.ts(2782,21): error TS2339: Property 'content' does not exist on type 'never'.
+src/core/agent-session.ts(2783,21): error TS2339: Property 'content' does not exist on type 'never'.
+src/core/agent-session.ts(2784,18): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/core/agent-session.ts(2785,15): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/core/agent-session.ts(2807,26): error TS2339: Property 'appendLabelChange' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(2819,25): error TS2339: Property 'appendLabelChange' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(2823,47): error TS2339: Property 'buildSessionContext' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(2978,24): error TS7006: Parameter 'name' implicitly has an 'any' type.
+src/core/bash-executor.ts(108,35): error TS2339: Property 'exec' does not exist on type 'BashOperations'.
+src/core/extensions/index.ts(31,2): error TS2305: Module '"./types.js"' has no exported member 'AppKeybinding'.
+src/core/extensions/index.ts(87,2): error TS2459: Module '"./types.js"' declares 'KeybindingsManager' locally, but it is not exported.
+src/core/extensions/loader.ts(15,28): error TS2307: Cannot find module 'jiti/static' or its corresponding type declarations.
+src/core/extensions/loader.ts(22,40): error TS2305: Module '"../../config.js"' has no exported member 'isBunBinary'.
+src/core/extensions/runner.ts(10,40): error TS2307: Cannot find module '../keybindings.js' or its corresponding type declarations.
+src/core/extensions/runner.ts(868,36): error TS2322: Type '"context"' is not assignable to type '"context_query"'.
+src/core/extensions/types.ts(45,62): error TS2307: Cannot find module '../compaction/index.js' or its corresponding type declarations.
+src/core/extensions/types.ts(48,49): error TS2307: Cannot find module '../footer-data-provider.js' or its corresponding type declarations.
+src/core/extensions/types.ts(49,41): error TS2307: Cannot find module '../keybindings.js' or its corresponding type declarations.
+src/core/extensions/types.ts(63,38): error TS2307: Cannot find module '../tools/edit.js' or its corresponding type declarations.
+src/core/extensions/types.ts(65,2): error TS2305: Module '"../tools/index.js"' has no exported member 'BashToolDetails'.
+src/core/extensions/types.ts(66,2): error TS2305: Module '"../tools/index.js"' has no exported member 'BashToolInput'.
+src/core/extensions/types.ts(67,2): error TS2305: Module '"../tools/index.js"' has no exported member 'EditToolInput'.
+src/core/extensions/types.ts(68,2): error TS2305: Module '"../tools/index.js"' has no exported member 'FindToolDetails'.
+src/core/extensions/types.ts(69,2): error TS2305: Module '"../tools/index.js"' has no exported member 'FindToolInput'.
+src/core/extensions/types.ts(70,2): error TS2305: Module '"../tools/index.js"' has no exported member 'GrepToolDetails'.
+src/core/extensions/types.ts(71,2): error TS2305: Module '"../tools/index.js"' has no exported member 'GrepToolInput'.
+src/core/extensions/types.ts(72,2): error TS2305: Module '"../tools/index.js"' has no exported member 'LsToolDetails'.
+src/core/extensions/types.ts(73,2): error TS2305: Module '"../tools/index.js"' has no exported member 'LsToolInput'.
+src/core/extensions/types.ts(74,2): error TS2305: Module '"../tools/index.js"' has no exported member 'ReadToolDetails'.
+src/core/extensions/types.ts(75,2): error TS2305: Module '"../tools/index.js"' has no exported member 'ReadToolInput'.
+src/core/extensions/types.ts(76,2): error TS2305: Module '"../tools/index.js"' has no exported member 'WriteToolInput'.
+src/core/extensions/wrapper.ts(9,10): error TS2305: Module '"../tools/tool-definition-wrapper.js"' has no exported member 'wrapToolDefinition'.
+src/core/extensions/wrapper.ts(9,30): error TS2305: Module '"../tools/tool-definition-wrapper.js"' has no exported member 'wrapToolDefinitions'.
+src/core/http-dispatcher.ts(1,25): error TS2307: Cannot find module 'undici' or its corresponding type declarations.
+src/core/model-registry.ts(402,48): error TS2339: Property 'getOAuthProviders' does not exist on type 'AuthStorage'.
+src/core/model-registry.ts(404,8): error TS2367: This comparison appears to be unintentional because the types '"api_key" | undefined' and '"oauth"' have no overlap.
+src/core/model-registry.ts(742,31): error TS2322: Type '"models_json_command"' is not assignable to type '"runtime" | "stored" | "environment" | "fallback" | "models_json_key" | undefined'.
+src/core/model-registry.ts(757,42): error TS2339: Property 'getOAuthProviders' does not exist on type 'AuthStorage'.
+src/core/model-registry.ts(757,68): error TS7006: Parameter 'p' implicitly has an 'any' type.
+src/core/model-registry.ts(786,10): error TS2367: This comparison appears to be unintentional because the types '"api_key" | undefined' and '"oauth"' have no overlap.
+src/core/model-registry.ts(914,9): error TS2367: This comparison appears to be unintentional because the types '"api_key" | undefined' and '"oauth"' have no overlap.
+src/core/model-registry.ts(915,59): error TS2345: Argument of type 'ApiKeyCredential' is not assignable to parameter of type 'OAuthCredentials'.
+  Type 'ApiKeyCredential' is missing the following properties from type 'OAuthCredentials': refresh, access, expires
+src/core/model-resolver.ts(9,38): error TS2307: Cannot find module '../cli/args.js' or its corresponding type declarations.
+src/core/model-resolver.ts(217,5): error TS2322: Type 'string | undefined' is not assignable to type 'ThinkingLevel | undefined'.
+  Type 'string' is not assignable to type 'ThinkingLevel | undefined'.
+src/core/model-resolver.ts(270,6): error TS2322: Type 'string' is not assignable to type 'ThinkingLevel | undefined'.

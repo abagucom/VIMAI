@@ -181,13 +181,7 @@ export function restoreHistorySnapshot(state: Partial<HistoryStore> | null | und
 }
 
 export function updateHistoryMemory(request: string, response: string): void {
-    try {
-        const runtime = getRuntime();
-        runtime.sessionManager.appendMessage({ request, response });
-        pluginLog('history_memory', `saved turn ${getHistorySnapshot().items.length} to memory`);
-    } catch (err) {
-        pluginLog('history_memory', `Failed to append message to session graph: ${err}`);
-    }
+    // No-op: AgentSession manages history automatically
 }
 
 const TURN_PREFIX_SUMMARIZATION_PROMPT = `This is the PREFIX of a turn that was too large to keep. The SUFFIX (recent work) is retained.
