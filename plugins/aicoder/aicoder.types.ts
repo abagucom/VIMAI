@@ -16,7 +16,8 @@ export interface AICoderQueuedPrompt {
 
 export type AICoderHeaderSection = 'provider' | 'model';
 
-export type AICoderViewRowKind = 'header' | 'provider-item' | 'model-item' | 'options-toggle' | 'option-item' | 'metadata-toggle' | 'metadata-view-toggle' | 'prompt' | 'queued-prompt' | 'slash-command' | 'spacer' | 'content';
+export type AICoderViewRowKind = 'header' | 'provider-item' | 'model-item' | 'options-toggle' | 'option-item' | 'metadata-toggle' | 'metadata-view-toggle' | 'prompt' | 'queued-prompt' | 'slash-command' | 'tree-item' | 'spacer' | 'content';
+
 
 export interface AICoderViewRow {
     line: string;
@@ -45,6 +46,7 @@ export interface AICoderViewState {
     options: AICoderOptions;
     modelOpen: boolean;
     optionsOpen: boolean;
+    treeOpen: boolean;
     selectedOptionIdx: number;
     providerOpen: boolean;
     availableModels: string[];
@@ -58,6 +60,8 @@ export interface AICoderViewState {
     transcriptSelectionEndRow?: number;
     availableSlashCommands?: { name: string; description: string }[];
     selectedSlashCommandIdx?: number;
+    treeNodes?: { id: string; prefix: string; label: string; isSelected: boolean }[];
+    selectedTreeIdx?: number;
 }
 
 export interface AICoderMessage {

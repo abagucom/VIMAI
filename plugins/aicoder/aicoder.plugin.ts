@@ -81,6 +81,7 @@ type AICoderSelection =
     | { row: number; kind: 'metadata-view-toggle'; messageIndex: number }
     | { row: number; kind: 'prompt' }
     | { row: number; kind: 'slash-command'; index: number }
+    | { row: number; kind: 'tree-item'; index: number }
     | { row: number; kind: 'content' };
 
 type AICoderClipboardScope = typeof AICODER_PROMPT_SCOPE | typeof AICODER_TRANSCRIPT_SCOPE;
@@ -141,6 +142,9 @@ export class AICoderPlugin implements SidebarPlugin {
     private providerOpen: boolean = false;
     private modelOpen: boolean = false;
     private optionsOpen: boolean = false;
+    private treeOpen: boolean = false;
+    private treeNodes: { id: string; prefix: string; label: string; isSelected: boolean }[] = [];
+    private selectedTreeIdx: number = 0;
     private selectedHeaderSection: AICoderHeaderSection = 'model';
     private selectedOptionIdx: number = 0;
     private metadataParsed: boolean = true;
@@ -538,6 +542,9 @@ export class AICoderPlugin implements SidebarPlugin {
                 options: this.options,
                 modelOpen: this.modelOpen,
                 optionsOpen: this.optionsOpen,
+                treeOpen: this.treeOpen,
+                treeNodes: this.treeNodes,
+                selectedTreeIdx: this.selectedTreeIdx,
                 selectedOptionIdx: this.selectedOptionIdx,
                 providerOpen: this.providerOpen,
                 availableModels: this.availableModels,
@@ -749,6 +756,10 @@ export class AICoderPlugin implements SidebarPlugin {
             return { row, kind: 'slash-command', index: viewRow.index ?? 0 };
         }
 
+        if (viewRow.kind === 'tree-item') {
+            return { row, kind: 'tree-item', index: viewRow.index ?? 0 };
+        }
+
         return { row, kind: 'content' };
     }
 
@@ -758,6 +769,8 @@ export class AICoderPlugin implements SidebarPlugin {
             this.selectedOptionIdx = selection.index;
         } else if (selection.kind === 'slash-command') {
             this.selectedSlashCommandIdx = selection.index;
+        } else if (selection.kind === 'tree-item') {
+            this.selectedTreeIdx = selection.index;
         }
     }
 
@@ -1562,6 +1575,21 @@ export class AICoderPlugin implements SidebarPlugin {
                 }
                 return [];
             }
+            case 'tree-item': {
+                const node = this.treeNodes[selection.index];
+                if (node) {
+                    this.treeOpen = false;
+                    getRuntime().fork(node.id, 'at').then(() => {
+                        this.messages = this.getMessagePath(node.id);
+                        this.log(`Switched to branch at node ${node.id}`);
+                        this.scrollTranscriptToBottom();
+                        this.notifyRender();
+                    }).catch(err => {
+                        this.log(`Failed to switch branch: ${err}`);
+                    });
+                }
+                return [];
+            }
             default:
                 return null;
         }
@@ -1574,6 +1602,7 @@ export class AICoderPlugin implements SidebarPlugin {
         const builtinCommands = [
             { name: 'tree', description: 'View conversation tree' },
             { name: 'fork', description: 'Fork from a previous node' },
+            { name: 'clone', description: 'Clone the current session' },
             { name: 'new', description: 'Start a new session' },
         ];
         const templateCommands = this.promptTemplates.map(t => ({
@@ -1765,6 +1794,9 @@ export class AICoderPlugin implements SidebarPlugin {
                 options: this.options,
                 modelOpen: this.modelOpen,
                 optionsOpen: this.optionsOpen,
+                treeOpen: this.treeOpen,
+                treeNodes: this.treeNodes,
+                selectedTreeIdx: this.selectedTreeIdx,
                 selectedOptionIdx: this.selectedOptionIdx,
                 providerOpen: this.providerOpen,
                 availableModels: this.availableModels,
@@ -1951,6 +1983,41 @@ export class AICoderPlugin implements SidebarPlugin {
         return result.commands;
     }
 
+    private currentLeafId(): string {
+        return this.messages.length > 0 ? this.messages[this.messages.length - 1].id : '';
+    }
+
+    private updateTreeNodes(): void {
+        const runtime = getRuntime();
+        const tree = runtime.sessionManager.getTree();
+        
+        // Dynamic import to avoid circular dependencies if any, or static import at top.
+        // For simplicity, assuming flattenSessionTree is available or we use a require.
+        const { flattenSessionTree } = require('../../src/utils/tree-visualizer.js');
+        const flatNodes = flattenSessionTree(tree, this.currentLeafId());
+        
+        this.treeNodes = flatNodes.map((n: any) => {
+            const entry = n.node.entry;
+            let label = entry.id.substring(0, 8);
+            if (entry.type === 'message') {
+                const contentStr = typeof entry.message.content === 'string' 
+                    ? entry.message.content 
+                    : JSON.stringify(entry.message.content);
+                label += ` | ${entry.message.role}: ${contentStr.substring(0, 30).replace(/\n/g, ' ')}...`;
+            } else if (entry.type === 'session_info' && entry.name) {
+                label += ` | Session: ${entry.name}`;
+            } else {
+                label += ` | [${entry.type}]`;
+            }
+            return {
+                id: entry.id,
+                prefix: n.prefix,
+                label,
+                isSelected: false
+            };
+        });
+    }
+
     async sendMessage() {
         if (!this.draft.trim()) {
             return;
@@ -1996,21 +2063,27 @@ export class AICoderPlugin implements SidebarPlugin {
         }
 
         if (draftText === '/tree') {
-            const runtime = getRuntime();
-            const tree = runtime.sessionManager.getTree();
-            const nodesCount = Object.keys(this.messageTree).length;
-            const content = `Session Tree (Total Nodes: ${nodesCount})\nPersisted Graph Root:\n` + 
-                tree.map((n: any) => `[${n.entry.id}] -> parent: ${n.entry.parentId || 'root'}`).join('\n') +
-                `\n\nIn-Memory UI Nodes:\n` +
-                Object.values(this.messageTree).map(n => `[${n.id}] -> parent: ${n.parentId || 'root'} | ${n.role}: ${n.content.substring(0, 50).replace(/\n/g, ' ')}...`).join('\n');
-            const msgId = this.generateId();
-            const parentId = this.messages.length > 0 ? this.messages[this.messages.length - 1].id : null;
-            const systemMsg: AICoderMessage = { id: msgId, parentId, role: 'system', content };
-            this.messages.push(systemMsg);
-            this.messageTree[msgId] = systemMsg;
+            this.treeOpen = !this.treeOpen;
+            if (this.treeOpen) {
+                this.updateTreeNodes();
+                this.selectedTreeIdx = this.treeNodes.findIndex(n => n.id === this.currentLeafId());
+                if (this.selectedTreeIdx === -1) this.selectedTreeIdx = 0;
+            }
             this.draft = '';
-            this.scrollTranscriptToBottom();
             this.notifyRender();
+            return;
+        }
+
+        if (draftText === '/clone') {
+            try {
+                const runtime = getRuntime();
+                await runtime.fork(this.currentLeafId(), 'at');
+                this.log('Cloned current session');
+                this.draft = '';
+                this.notifyRender();
+            } catch (err) {
+                this.log(`Failed to clone session: ${err}`);
+            }
             return;
         }
 
