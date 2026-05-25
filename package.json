@@ -20,6 +20,7 @@
     "blessed": "^0.1.81",
     "clipboardy": "^5.3.1",
     "cross-spawn": "^7.0.6",
+    "diff": "^9.0.0",
     "fs-extra": "^11.3.4",
     "glob": "^13.0.6",
     "hosted-git-info": "^9.0.3",
@@ -36,6 +37,7 @@
   "devDependencies": {
     "@types/blessed": "^0.1.25",
     "@types/cross-spawn": "^6.0.6",
+    "@types/diff": "^7.0.2",
     "@types/fs-extra": "^11.0.4",
     "@types/hosted-git-info": "^3.0.5",
     "@types/js-yaml": "^4.0.9",

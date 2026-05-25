@@ -46,7 +46,7 @@ vi.mock('../../../plugins/aicoder/instruction.service.js', () => ({
     InstructionService: instructionServiceMock,
 }));
 
-vi.mock('../../../plugins/aicoder/aicoder.tools.js', () => ({
+vi.mock('../../../plugins/aicoder/tools/index.js', () => ({
     ToolExecutor: {
         execute: executeMock,
     },

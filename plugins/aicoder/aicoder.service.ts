@@ -1,6 +1,6 @@
 import { ChatStreamChunk, OllamaService, Message } from '../../src/core/ollama.service.js';
 import { Attachment } from './aicoder.types.js';
-import { ToolExecutor } from './aicoder.tools.js';
+import { ToolExecutor } from './tools/index.js';
 import { InstructionService } from './instruction.service.js';
 import * as constants from './aicoder.constants.js';
 import { Skill, formatSkillsForPrompt } from '../../src/core/skills.js';
