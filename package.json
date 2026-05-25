@@ -17,6 +17,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@earendil-works/pi-agent-core": "file:../pi/packages/agent",
     "@earendil-works/pi-ai": "file:../pi/packages/ai",
     "blessed": "^0.1.81",
     "clipboardy": "^5.3.1",

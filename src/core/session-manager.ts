@@ -536,3 +536,16 @@ export class SessionManager {
         return new SessionManager(resolvedTargetCwd, dir, newSessionFile, true);
     }
 }
+
+export type ReadonlySessionManager = Pick<SessionManager, 'getBranch' | 'getEntry' | 'getLeafId' | 'getEntries' | 'getChildren' | 'getHeader'>;
+
+export function buildSessionContext(entries: SessionEntry[]): { messages: import("@earendil-works/pi-agent-core").AgentMessage[] } {
+    const messages: import("@earendil-works/pi-agent-core").AgentMessage[] = [];
+    for (const e of entries) {
+        if (e.type === "message") {
+            messages.push(e.message as import("@earendil-works/pi-agent-core").AgentMessage);
+        }
+    }
+    return { messages };
+}
+

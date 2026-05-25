@@ -117,7 +117,7 @@ export function getRuntime(): AgentSessionRuntime {
 }
 
 export function estimateTokens(text: string): number {
-    return Math.ceil(text.length / TOKEN_DIVISOR);
+    return Math.ceil(text.length / 4);
 }
 
 export function clearHistoryStoreForTest(): void {
