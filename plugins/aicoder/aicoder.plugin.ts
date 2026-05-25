@@ -18,6 +18,7 @@ import {
     recomputeHistorySummary,
     updateHistoryMemory,
     updateHistorySummary,
+    getRuntime
 } from '../../src/core/history-memory.js';
 
 const DEFAULT_AICODER_ENDPOINT = 'http://127.0.0.1:11434/api/generate';
@@ -1550,6 +1551,7 @@ export class AICoderPlugin implements SidebarPlugin {
         const builtinCommands = [
             { name: 'tree', description: 'View conversation tree' },
             { name: 'fork', description: 'Fork from a previous node' },
+            { name: 'new', description: 'Start a new session' },
         ];
         const templateCommands = this.promptTemplates.map(t => ({
             name: t.name,
@@ -1913,11 +1915,17 @@ export class AICoderPlugin implements SidebarPlugin {
         if (draftText.startsWith('/fork ')) {
             const nodeId = draftText.slice(6).trim();
             if (this.messageTree[nodeId]) {
-                this.messages = this.getMessagePath(nodeId);
-                this.draft = '';
-                this.log(`Forked conversation from node ${nodeId}`);
-                this.scrollTranscriptToBottom();
-                this.notifyRender();
+                try {
+                    const runtime = getRuntime();
+                    await runtime.fork(nodeId);
+                    this.messages = this.getMessagePath(nodeId);
+                    this.draft = '';
+                    this.log(`Forked conversation from node ${nodeId}`);
+                    this.scrollTranscriptToBottom();
+                    this.notifyRender();
+                } catch (err) {
+                    this.log(`Failed to fork node ${nodeId}: ${err}`);
+                }
             } else {
                 this.log(`Node ${nodeId} not found`);
                 this.draft = '';
@@ -1926,9 +1934,29 @@ export class AICoderPlugin implements SidebarPlugin {
             return;
         }
 
+        if (draftText === '/new') {
+            try {
+                const runtime = getRuntime();
+                await runtime.newSession();
+                this.messages = [];
+                this.messageTree = {};
+                this.draft = '';
+                this.log('Started new session');
+                this.scrollTranscriptToBottom();
+                this.notifyRender();
+            } catch (err) {
+                this.log(`Failed to start new session: ${err}`);
+            }
+            return;
+        }
+
         if (draftText === '/tree') {
+            const runtime = getRuntime();
+            const tree = runtime.sessionManager.getTree();
             const nodesCount = Object.keys(this.messageTree).length;
-            const content = `Session Tree (Total Nodes: ${nodesCount})\n` + 
+            const content = `Session Tree (Total Nodes: ${nodesCount})\nPersisted Graph Root:\n` + 
+                tree.map((n: any) => `[${n.entry.id}] -> parent: ${n.entry.parentId || 'root'}`).join('\n') +
+                `\n\nIn-Memory UI Nodes:\n` +
                 Object.values(this.messageTree).map(n => `[${n.id}] -> parent: ${n.parentId || 'root'} | ${n.role}: ${n.content.substring(0, 50).replace(/\n/g, ' ')}...`).join('\n');
             const msgId = this.generateId();
             const parentId = this.messages.length > 0 ? this.messages[this.messages.length - 1].id : null;

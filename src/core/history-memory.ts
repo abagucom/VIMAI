@@ -1,5 +1,7 @@
 import { pluginLog } from './plugins.js';
 import { OllamaService } from './ollama.service.js';
+import { AgentSessionRuntime } from './agent-session-runtime.js';
+import { SessionMessageEntry, CompactionEntry } from './session-manager.js';
 
 const SUMMARIZATION_SYSTEM_PROMPT = `You are a context summarization assistant. Your task is to read a conversation between a user and an AI coding assistant, then produce a structured summary following the exact format specified.
 
@@ -106,6 +108,14 @@ function cloneItem(item: HistoryItem): HistoryItem {
 }
 
 let globalHistoryStore: HistoryStore = createEmptyStore();
+let globalRuntime: AgentSessionRuntime | null = null;
+
+export function getRuntime(): AgentSessionRuntime {
+    if (!globalRuntime) {
+        globalRuntime = AgentSessionRuntime.create(process.cwd());
+    }
+    return globalRuntime;
+}
 
 export function estimateTokens(text: string): number {
     return Math.ceil(text.length / TOKEN_DIVISOR);
@@ -135,6 +145,15 @@ export function restoreHistorySnapshot(state: Partial<HistoryStore> | null | und
 
 export function updateHistoryMemory(request: string, response: string): void {
     globalHistoryStore.items.push({ request, response });
+    
+    // Also persist to advanced session graph
+    try {
+        const runtime = getRuntime();
+        runtime.sessionManager.appendMessage({ request, response });
+    } catch (err) {
+        pluginLog('history_memory', `Failed to append message to session graph: ${err}`);
+    }
+    
     pluginLog('history_memory', `saved turn ${globalHistoryStore.items.length} to memory`);
 }
 
@@ -242,6 +261,16 @@ export async function recomputeHistorySummary(
             globalHistoryStore.summary = fullResponse.trim();
             // Retain unsummarized history
             globalHistoryStore.items = globalHistoryStore.items.slice(cutIndex);
+            
+            // Log compaction to session graph
+            try {
+                const runtime = getRuntime();
+                const leafId = runtime.sessionManager.getLeafId() || "root";
+                runtime.sessionManager.appendCompaction(globalHistoryStore.summary, leafId, accumulatedTokens);
+            } catch (err) {
+                pluginLog('history_memory', `Failed to append compaction to session graph: ${err}`);
+            }
+            
             pluginLog('history_memory', `recomputed LLM summary, remaining turns: ${globalHistoryStore.items.length}`);
         }
     } catch (err) {
