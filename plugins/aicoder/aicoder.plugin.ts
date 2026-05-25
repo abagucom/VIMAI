@@ -158,6 +158,8 @@ export class AICoderPlugin implements SidebarPlugin {
     private draft: string = '';
     private selectedSlashCommandIdx: number = 0;
     private promptQueue: QueuedPromptEntry[] = [];
+    private steeringMessages: QueuedPromptEntry[] = [];
+    private followUpMessages: QueuedPromptEntry[] = [];
     private activePromptDisplays: AICoderQueuedPrompt[] = [];
     private promptSelectionAnchorCol: number | null = null;
     private transcriptSelectionStartRow: number | null = null;
@@ -348,8 +350,22 @@ export class AICoderPlugin implements SidebarPlugin {
             attachments: [...prompt.attachments],
             status: 'queued' as const,
         }));
+        
+        const steeringPrompts = this.steeringMessages.map(prompt => ({
+            id: prompt.id,
+            content: `[Steering] ${prompt.content}`,
+            attachments: [...prompt.attachments],
+            status: 'queued' as const,
+        }));
+        
+        const followUpPrompts = this.followUpMessages.map(prompt => ({
+            id: prompt.id,
+            content: `[Follow-Up] ${prompt.content}`,
+            attachments: [...prompt.attachments],
+            status: 'queued' as const,
+        }));
 
-        return [...activePrompts, ...queuedPrompts];
+        return [...activePrompts, ...queuedPrompts, ...steeringPrompts, ...followUpPrompts];
     }
 
     private persistedQueuedPrompts(): AICoderQueuedPrompt[] {
@@ -1394,7 +1410,14 @@ export class AICoderPlugin implements SidebarPlugin {
                 endpoint: chatEndpoint,
                 model: this.selectedModel(),
                 useThinkingModel: this.runtimeState.useThinkingModel,
-            }, this.skills, chatHeaders);
+                steeringMode: this.options.steeringMode || 'all',
+            }, this.skills, chatHeaders, {
+                getSteeringMessages: () => {
+                    const messages = [...this.steeringMessages];
+                    this.steeringMessages = [];
+                    return messages;
+                }
+            });
             
             let fullResponse = '';
             let fullThinking = '';
@@ -1444,6 +1467,13 @@ export class AICoderPlugin implements SidebarPlugin {
             this.stopProgressUpdatesIfIdle();
             this.activePromptDisplays = this.activePromptDisplays.filter(activePrompt => activePrompt.id !== prompt.id);
             prompt.onSettled?.();
+            
+            if (this.activeRequests === 0 && this.followUpMessages.length > 0) {
+                const followUps = [...this.followUpMessages];
+                this.followUpMessages = [];
+                this.promptQueue.push(...followUps);
+            }
+            
             this.notifyRender();
             this.dispatchQueuedPrompts();
         }
@@ -2087,18 +2117,31 @@ export class AICoderPlugin implements SidebarPlugin {
             return;
         }
 
+        const isFollowUp = draftText.startsWith('/followup ');
+        const promptContent = isFollowUp ? draftText.slice(10).trim() : draftText;
+
         const queuedPrompt: QueuedPromptEntry = {
             id: this.createQueuedPromptId(),
-            content: expandPromptTemplate(this.draft, this.promptTemplates),
+            content: expandPromptTemplate(promptContent, this.promptTemplates),
             attachments: [...this.attachments],
         };
-        const queuePosition = this.promptQueue.length + 1;
         const completion = new Promise<void>(resolve => {
             queuedPrompt.onSettled = resolve;
         });
 
-        this.promptQueue.push(queuedPrompt);
-        this.log(`${AICODER_QUEUED_PROMPT_LOG_PREFIX} ${queuePosition}: ${this.summarizePrompt(queuedPrompt.content)}`);
+        if (this.activeRequests > 0) {
+            if (isFollowUp) {
+                this.followUpMessages.push(queuedPrompt);
+                this.log(`${AICODER_QUEUED_PROMPT_LOG_PREFIX} Follow-Up: ${this.summarizePrompt(queuedPrompt.content)}`);
+            } else {
+                this.steeringMessages.push(queuedPrompt);
+                this.log(`${AICODER_QUEUED_PROMPT_LOG_PREFIX} Steering: ${this.summarizePrompt(queuedPrompt.content)}`);
+            }
+        } else {
+            const queuePosition = this.promptQueue.length + 1;
+            this.promptQueue.push(queuedPrompt);
+            this.log(`${AICODER_QUEUED_PROMPT_LOG_PREFIX} ${queuePosition}: ${this.summarizePrompt(queuedPrompt.content)}`);
+        }
 
         this.draft = '';
         this.clearPromptSelection();
@@ -2328,6 +2371,22 @@ export class AICoderPlugin implements SidebarPlugin {
                     status: 'queued',
                 }))
                 : [];
+            this.steeringMessages = Array.isArray(state.steeringMessages)
+                ? state.steeringMessages.map((prompt: Partial<AICoderQueuedPrompt>) => ({
+                    id: typeof prompt.id === 'string' ? prompt.id : this.createQueuedPromptId(),
+                    content: typeof prompt.content === 'string' ? prompt.content : '',
+                    attachments: Array.isArray(prompt.attachments) ? prompt.attachments : [],
+                    status: 'queued',
+                }))
+                : [];
+            this.followUpMessages = Array.isArray(state.followUpMessages)
+                ? state.followUpMessages.map((prompt: Partial<AICoderQueuedPrompt>) => ({
+                    id: typeof prompt.id === 'string' ? prompt.id : this.createQueuedPromptId(),
+                    content: typeof prompt.content === 'string' ? prompt.content : '',
+                    attachments: Array.isArray(prompt.attachments) ? prompt.attachments : [],
+                    status: 'queued',
+                }))
+                : [];
             this.selectedModelIdx = state.selectedModelIdx || 0;
             this.options = state.options || this.options;
             this.userSelectedModel = typeof state.selectedModelIdx === 'number';
@@ -2361,6 +2420,8 @@ export class AICoderPlugin implements SidebarPlugin {
             messageTree: this.messageTree,
             attachments: this.attachments,
             promptQueue: this.persistedQueuedPrompts(),
+            steeringMessages: this.steeringMessages,
+            followUpMessages: this.followUpMessages,
             selectedModelIdx: this.selectedModelIdx,
             options: this.options
         };

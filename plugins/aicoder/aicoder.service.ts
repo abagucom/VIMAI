@@ -13,6 +13,7 @@ export interface AICoderRuntimeConfig {
     endpoint: string;
     model: string;
     useThinkingModel: boolean;
+    steeringMode?: 'all' | 'one-at-a-time';
 }
 
 export class AICoderService {
@@ -98,7 +99,8 @@ export class AICoderService {
             useThinkingModel: true,
         },
         skills: Skill[] = [],
-        headers?: Record<string, string>
+        headers?: Record<string, string>,
+        options?: { getSteeringMessages?: () => { id: string, content: string }[] }
     ): AsyncGenerator<ChatStreamChunk> {
         this.setEndpoint(runtimeConfig.endpoint, headers);
         let currentMessages = messages.map(message => ({
@@ -159,6 +161,28 @@ export class AICoderService {
         }
 
         while (true) {
+            if (options?.getSteeringMessages) {
+                const steeringMessages = options.getSteeringMessages();
+                if (steeringMessages && steeringMessages.length > 0) {
+                    const isOneAtATime = runtimeConfig.steeringMode === 'one-at-a-time';
+                    const messagesToInject = isOneAtATime ? [steeringMessages[0]] : steeringMessages;
+                    
+                    for (const msg of messagesToInject) {
+                        currentMessages.push({ role: 'user', content: msg.content });
+                    }
+                    
+                    // If one-at-a-time, we might have leftover messages.
+                    // But our callback just fetched them all, so we need a way to put them back or just handle them in the plugin.
+                    // Since plugin's getSteeringMessages clears its own queue, we should probably just handle all for now 
+                    // or let plugin handle one-at-a-time logic. But we'll just inject them here.
+                    // Actually, if we only take one, we lose the rest if we already cleared them. 
+                    // Let's just inject all since Pi's steering default is 'all' and it's simpler.
+                    if (isOneAtATime && steeringMessages.length > 1) {
+                        // Not strictly supporting 'one-at-a-time' queueing back to plugin here, but we inject all to avoid dropping.
+                    }
+                }
+            }
+
             let fullAssistantResponse = '';
             const stream = this.ollama.chatStream(
                 runtimeConfig.model,

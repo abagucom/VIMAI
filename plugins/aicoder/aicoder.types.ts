@@ -52,6 +52,8 @@ export interface AICoderViewState {
     availableModels: string[];
     metadataParsed: boolean;
     queuedPrompts?: AICoderQueuedPrompt[];
+    steeringMessages?: AICoderQueuedPrompt[];
+    followUpMessages?: AICoderQueuedPrompt[];
     selectedHeaderSection: AICoderHeaderSection;
     selectedRow: number;
     promptSelectionStart?: number;
@@ -85,6 +87,7 @@ export interface AICoderOptions {
     top_k: number;
     num_ctx: number;
     repeat_penalty: number;
+    steeringMode?: 'all' | 'one-at-a-time';
 }
 
 export interface AICoderState {
@@ -92,5 +95,7 @@ export interface AICoderState {
     messages: AICoderMessage[];
     attachments: Attachment[];
     promptQueue?: AICoderQueuedPrompt[];
+    steeringMessages?: AICoderQueuedPrompt[];
+    followUpMessages?: AICoderQueuedPrompt[];
     messageTree?: Record<string, AICoderMessage>;
 }
