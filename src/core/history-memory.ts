@@ -1,5 +1,5 @@
 import { pluginLog } from './plugins.js';
-import { OllamaService } from './ollama.service.js';
+import { AIService } from './ai.service.js';
 import { AgentSessionRuntime } from './agent-session-runtime.js';
 import { SessionMessageEntry, CompactionEntry, SessionManager } from './session-manager.js';
 
@@ -354,7 +354,7 @@ export async function recomputeHistorySummary(
     pluginLog('history_memory', `generating LLM summary for ${preparation.itemsToSummarize.length} old turns`);
 
     try {
-        const ollama = new OllamaService(endpoint);
+        const ollama = new AIService(endpoint);
         
         let fullHistorySummary = '';
         if (preparation.itemsToSummarize.length > 0 || snapshot.summary) {

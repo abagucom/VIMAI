@@ -1,8 +1,10 @@
-import { ChatResponseMetadata } from '../../src/core/ollama.service.js';
+import { ChatResponseMetadata } from '../../src/core/ai.service.js';
 
 export interface Attachment {
     path: string;
-    type: 'file' | 'context';
+    type: 'file' | 'context' | 'image';
+    mimeType?: string;
+    data?: Buffer;
 }
 
 export interface AICoderQueuedPrompt {

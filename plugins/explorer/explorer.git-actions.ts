@@ -1,6 +1,6 @@
 import { FileStatusResult, StatusResult } from 'simple-git';
 import { Config } from '../../src/core/config.js';
-import { Message, OllamaService } from '../../src/core/ollama.service.js';
+import { Message, AIService } from '../../src/core/ai.service.js';
 import { GitService } from '../git/git.service.js';
 import * as constants from './explorer.constants.js';
 
@@ -44,11 +44,11 @@ export const EXPLORER_GIT_ACTIONS: readonly ExplorerGitAction[] = [
 
 export class ExplorerGitActionRunner {
     private host: string;
-    private ollama: OllamaService;
+    private ollama: AIService;
 
     constructor(endpoint: string = AI_COMMIT_DEFAULT_HOST) {
         this.host = ExplorerGitActionRunner.resolveHost(endpoint);
-        this.ollama = new OllamaService(this.host);
+        this.ollama = new AIService(this.host);
     }
 
     async stageAll(repoRoot: string): Promise<void> {
@@ -135,7 +135,7 @@ export class ExplorerGitActionRunner {
         }
 
         this.host = nextHost;
-        this.ollama = new OllamaService(this.host);
+        this.ollama = new AIService(this.host);
     }
 
     private collectChangedFiles(status: StatusResult, stagedOnly: boolean, trackedOnly: boolean = false): string[] {

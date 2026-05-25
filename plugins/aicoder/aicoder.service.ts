@@ -1,4 +1,4 @@
-import { ChatStreamChunk, OllamaService, Message } from '../../src/core/ollama.service.js';
+import { ChatStreamChunk, AIService, Message } from '../../src/core/ai.service.js';
 import { Attachment } from './aicoder.types.js';
 import { ToolExecutor } from './tools/index.js';
 import { InstructionService } from './instruction.service.js';
@@ -16,14 +16,14 @@ export interface AICoderRuntimeConfig {
 }
 
 export class AICoderService {
-    private ollama: OllamaService;
+    private ollama: AIService;
     private instructions: InstructionService;
     private host: string;
     private modelRegistry?: ModelRegistry;
 
     constructor(endpoint: string = DEFAULT_AICODER_ENDPOINT, modelRegistry?: ModelRegistry) {
         this.host = AICoderService.resolveHost(endpoint);
-        this.ollama = new OllamaService(this.host);
+        this.ollama = new AIService(this.host);
         this.instructions = new InstructionService();
         this.modelRegistry = modelRegistry;
     }
@@ -53,7 +53,7 @@ export class AICoderService {
 
         this.host = nextHost;
         this.headersString = nextHeadersString;
-        this.ollama = new OllamaService(this.host, headers);
+        this.ollama = new AIService(this.host, headers);
     }
 
     async listModels(endpoint: string): Promise<string[]> {
@@ -125,13 +125,36 @@ export class AICoderService {
 
         // Add attachment context
         if (attachments.length > 0) {
-            const attachmentCtx = attachments.map(a => `[Context File: ${a.path}]`).join('\n');
             const lastMsgIdx = this.getLastUserMessageIndex(currentMessages);
             if (lastMsgIdx !== -1) {
-                currentMessages[lastMsgIdx] = {
-                    ...currentMessages[lastMsgIdx],
-                    content: `${attachmentCtx}\n\n${currentMessages[lastMsgIdx].content}`
-                };
+                const textAttachments = attachments.filter(a => a.type !== 'image');
+                const imageAttachments = attachments.filter(a => a.type === 'image' && a.data && a.mimeType);
+
+                let textContent = currentMessages[lastMsgIdx].content as string;
+                if (textAttachments.length > 0) {
+                    const attachmentCtx = textAttachments.map(a => `[Context File: ${a.path}]`).join('\n');
+                    textContent = `${attachmentCtx}\n\n${textContent}`;
+                }
+
+                if (imageAttachments.length > 0) {
+                    const contentArray: any[] = [{ type: 'text', text: textContent }];
+                    for (const img of imageAttachments) {
+                        contentArray.push({
+                            type: 'image',
+                            data: img.data!.toString('base64'),
+                            mimeType: img.mimeType!
+                        });
+                    }
+                    currentMessages[lastMsgIdx] = {
+                        ...currentMessages[lastMsgIdx],
+                        content: contentArray as any
+                    };
+                } else {
+                    currentMessages[lastMsgIdx] = {
+                        ...currentMessages[lastMsgIdx],
+                        content: textContent
+                    };
+                }
             }
         }
 
