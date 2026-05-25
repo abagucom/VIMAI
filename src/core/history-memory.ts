@@ -1,7 +1,7 @@
 import { pluginLog } from './plugins.js';
 import { OllamaService } from './ollama.service.js';
 import { AgentSessionRuntime } from './agent-session-runtime.js';
-import { SessionMessageEntry, CompactionEntry } from './session-manager.js';
+import { SessionMessageEntry, CompactionEntry, SessionManager } from './session-manager.js';
 
 const SUMMARIZATION_SYSTEM_PROMPT = `You are a context summarization assistant. Your task is to read a conversation between a user and an AI coding assistant, then produce a structured summary following the exact format specified.
 
@@ -107,7 +107,6 @@ function cloneItem(item: HistoryItem): HistoryItem {
     };
 }
 
-let globalHistoryStore: HistoryStore = createEmptyStore();
 let globalRuntime: AgentSessionRuntime | null = null;
 
 export function getRuntime(): AgentSessionRuntime {
@@ -122,39 +121,73 @@ export function estimateTokens(text: string): number {
 }
 
 export function clearHistoryStoreForTest(): void {
-    globalHistoryStore = createEmptyStore();
+    // Force an in-memory session manager for tests
+    const inMemoryManager = SessionManager.inMemory(process.cwd());
+    globalRuntime = new AgentSessionRuntime(inMemoryManager);
 }
 
 export function getHistorySnapshot(): HistoryStore {
-    return {
-        summary: globalHistoryStore.summary,
-        items: globalHistoryStore.items.map(cloneItem),
-    };
+    const runtime = getRuntime();
+    const branch = runtime.sessionManager.getBranch();
+    
+    // Find latest compaction summary
+    let summary: string | null = null;
+    for (let i = branch.length - 1; i >= 0; i--) {
+        const entry = branch[i];
+        if (entry.type === 'compaction') {
+            summary = (entry as CompactionEntry).summary;
+            break;
+        }
+    }
+    
+    // Collect all messages after the last compaction (or all if none)
+    const items: HistoryItem[] = [];
+    for (const entry of branch) {
+        if (entry.type === 'message') {
+            const msgEntry = entry as SessionMessageEntry;
+            if (msgEntry.message && msgEntry.message.request && msgEntry.message.response) {
+                items.push({
+                    request: msgEntry.message.request,
+                    response: msgEntry.message.response
+                });
+            }
+        }
+    }
+    
+    return { summary, items };
 }
 
 export function restoreHistorySnapshot(state: Partial<HistoryStore> | null | undefined): void {
-    globalHistoryStore = {
-        summary: typeof state?.summary === 'string' && state.summary.trim() ? state.summary : SUMMARY_EMPTY,
-        items: Array.isArray(state?.items)
-            ? state.items
-                .filter(item => typeof item?.request === 'string' && typeof item?.response === 'string')
-                .map(item => ({ request: item.request, response: item.response }))
-            : [],
-    };
+    if (!state) return;
+    const runtime = getRuntime();
+    
+    // Clear out the current in-memory view to properly round-trip test state
+    if (globalRuntime) {
+        const inMemoryManager = SessionManager.inMemory(process.cwd());
+        globalRuntime = new AgentSessionRuntime(inMemoryManager);
+    }
+    
+    if (state.summary && typeof state.summary === 'string') {
+        globalRuntime?.sessionManager.appendCompaction(state.summary, "root", 0);
+    }
+    
+    if (Array.isArray(state.items)) {
+        for (const item of state.items) {
+            if (typeof item?.request === 'string' && typeof item?.response === 'string') {
+                globalRuntime?.sessionManager.appendMessage({ request: item.request, response: item.response });
+            }
+        }
+    }
 }
 
 export function updateHistoryMemory(request: string, response: string): void {
-    globalHistoryStore.items.push({ request, response });
-    
-    // Also persist to advanced session graph
     try {
         const runtime = getRuntime();
         runtime.sessionManager.appendMessage({ request, response });
+        pluginLog('history_memory', `saved turn ${getHistorySnapshot().items.length} to memory`);
     } catch (err) {
         pluginLog('history_memory', `Failed to append message to session graph: ${err}`);
     }
-    
-    pluginLog('history_memory', `saved turn ${globalHistoryStore.items.length} to memory`);
 }
 
 const TURN_PREFIX_SUMMARIZATION_PROMPT = `This is the PREFIX of a turn that was too large to keep. The SUFFIX (recent work) is retained.
@@ -252,9 +285,13 @@ export function prepareCompaction(
 }
 
 export function updateHistorySummary(summary: string): void {
-    globalHistoryStore.summary = summary.trim() || SUMMARY_EMPTY;
-    if (globalHistoryStore.summary) {
+    try {
+        const runtime = getRuntime();
+        const leafId = runtime.sessionManager.getLeafId() || "root";
+        runtime.sessionManager.appendCompaction(summary, leafId, 0);
         pluginLog('history_memory', 'updated conversation summary');
+    } catch (err) {
+        pluginLog('history_memory', `Failed to append compaction to session graph: ${err}`);
     }
 }
 
@@ -266,6 +303,9 @@ export async function recomputeHistorySummary(
     endpoint: string,
     model: string,
 ): Promise<void> {
+    const snapshot = getHistorySnapshot();
+    const items = snapshot.items;
+
     // Map VIMAI percentages to Pi CompactionSettings concepts
     const reserveTokens = Math.floor(maxContextTokens * outputBufferPercent);
     const effectiveTokenLimit = Math.max(1, maxContextTokens - reserveTokens);
@@ -274,12 +314,12 @@ export async function recomputeHistorySummary(
     const triggerThreshold = Math.max(1, Math.floor(effectiveTokenLimit * summaryTriggerPercent));
     
     let totalTokens = 0;
-    for (const item of globalHistoryStore.items) {
+    for (const item of items) {
         totalTokens += estimateTokens(item.request) + estimateTokens(item.response);
     }
     
     // Pi's shouldCompact logic
-    if (totalTokens < triggerThreshold || globalHistoryStore.items.length === 0) {
+    if (totalTokens < triggerThreshold || items.length === 0) {
         return;
     }
 
@@ -287,7 +327,7 @@ export async function recomputeHistorySummary(
     const summaryBudget = Math.max(MIN_SUMMARY_CHARACTERS, Math.floor(maxContextTokens * summaryPercent * TOKEN_DIVISOR));
     const keepRecentTokens = Math.max(0, triggerThreshold - Math.floor(summaryBudget / TOKEN_DIVISOR));
     
-    const preparation = prepareCompaction(globalHistoryStore.items, keepRecentTokens);
+    const preparation = prepareCompaction(items, keepRecentTokens);
     if (!preparation) {
         return;
     }
@@ -304,8 +344,8 @@ export async function recomputeHistorySummary(
     conversationText = conversationText.trim();
 
     let historyPromptText = `<conversation>\n${conversationText}\n</conversation>\n\n`;
-    if (globalHistoryStore.summary && globalHistoryStore.summary !== SUMMARY_EMPTY) {
-        historyPromptText += `<previous-summary>\n${globalHistoryStore.summary}\n</previous-summary>\n\n`;
+    if (snapshot.summary && snapshot.summary !== SUMMARY_EMPTY) {
+        historyPromptText += `<previous-summary>\n${snapshot.summary}\n</previous-summary>\n\n`;
         historyPromptText += UPDATE_SUMMARIZATION_PROMPT;
     } else {
         historyPromptText += SUMMARIZATION_PROMPT;
@@ -317,7 +357,7 @@ export async function recomputeHistorySummary(
         const ollama = new OllamaService(endpoint);
         
         let fullHistorySummary = '';
-        if (preparation.itemsToSummarize.length > 0 || globalHistoryStore.summary) {
+        if (preparation.itemsToSummarize.length > 0 || snapshot.summary) {
             const historyMessages: { role: 'system' | 'user'; content: string }[] = [
                 { role: 'system', content: SUMMARIZATION_SYSTEM_PROMPT },
                 { role: 'user', content: historyPromptText }
@@ -329,7 +369,7 @@ export async function recomputeHistorySummary(
                  }
             }
         } else {
-            fullHistorySummary = globalHistoryStore.summary || '';
+            fullHistorySummary = snapshot.summary || '';
         }
 
         let fullTurnPrefixSummary = '';
@@ -352,24 +392,30 @@ export async function recomputeHistorySummary(
         const trimmedTurnPrefixSummary = fullTurnPrefixSummary.trim();
 
         if (trimmedHistorySummary || trimmedTurnPrefixSummary) {
+            let finalSummary = trimmedHistorySummary;
             if (trimmedTurnPrefixSummary) {
-                globalHistoryStore.summary = `${trimmedHistorySummary}\n\n---\n\n**Turn Context (split turn):**\n\n${trimmedTurnPrefixSummary}`;
-            } else {
-                globalHistoryStore.summary = trimmedHistorySummary;
+                finalSummary = `${trimmedHistorySummary}\n\n---\n\n**Turn Context (split turn):**\n\n${trimmedTurnPrefixSummary}`;
             }
-
-            globalHistoryStore.items = globalHistoryStore.items.slice(preparation.firstKeptEntryIndex);
 
             // Log compaction to session graph
             try {
                 const runtime = getRuntime();
+                
+                // Determine the first kept entry ID from the branch
+                const branch = runtime.sessionManager.getBranch();
+                const messageEntries = branch.filter(e => e.type === 'message');
+                // The first kept entry index conceptually maps to the filtered message entries
+                let firstKeptEntryId = "root";
+                if (preparation.firstKeptEntryIndex < messageEntries.length) {
+                    firstKeptEntryId = messageEntries[preparation.firstKeptEntryIndex].id;
+                }
+
                 const leafId = runtime.sessionManager.getLeafId() || "root";
-                runtime.sessionManager.appendCompaction(globalHistoryStore.summary, leafId, totalTokens);
+                runtime.sessionManager.appendCompaction(finalSummary, firstKeptEntryId, totalTokens);
+                pluginLog('history_memory', `recomputed LLM summary, remaining turns mapped.`);
             } catch (err) {
                 pluginLog('history_memory', `Failed to append compaction to session graph: ${err}`);
             }
-            
-            pluginLog('history_memory', `recomputed LLM summary, remaining turns: ${globalHistoryStore.items.length}`);
         }
     } catch (err) {
         pluginLog('history_memory', `failed to generate summary: ${err}`);

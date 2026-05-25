@@ -40,10 +40,37 @@ import { NeovimService } from '../core/neovim.service.js';
 import { theme } from '../ui/theme.js';
 import { WorkspaceShortcutManager } from '../core/workspace-shortcut.js';
 import * as os from 'node:os';
-import { DefaultPackageManager, PackageManager } from '../core/package-manager.js';
-import { VimaiSettingsAdapter } from '../core/package-manager.adapter.js';
+import { DefaultPackageManager, PackageSource, PackageManager, Settings, SettingsManager } from '../core/package-manager.js';
 import { Skill, loadSkills } from '../core/skills.js';
 import { PromptTemplate, loadPromptTemplates } from '../core/prompt-templates.js';
+
+class VimaiSettingsAdapter implements SettingsManager {
+    constructor(private config: Config) {}
+
+    getGlobalSettings(): Settings {
+        return {
+            packages: this.config.packages as PackageSource[],
+            extensions: [],
+            skills: [],
+            prompts: [],
+            themes: []
+        };
+    }
+
+    getProjectSettings(): Settings {
+        return {
+            packages: [],
+            extensions: [],
+            skills: [],
+            prompts: [],
+            themes: []
+        };
+    }
+
+    setPackages(packages: PackageSource[]): void {}
+    setProjectPackages(packages: PackageSource[]): void {}
+    getNpmCommand(): string | undefined { return "npm"; }
+}
 
 const HELP_FOOTER = 'Press Enter or Esc to close. Reference: docs/neovim-shortcuts-reference.md';
 const DEFAULT_SCREEN_HEIGHT = 40;

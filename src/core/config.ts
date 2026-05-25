@@ -1,5 +1,6 @@
 import * as fs from 'fs-extra';
 import * as path from 'path';
+import * as os from 'os';
 import * as toml from 'toml';
 import { parseEnv } from 'node:util';
 import { z } from 'zod';
@@ -269,8 +270,14 @@ export class ConfigManager {
 
     static async load(configPath: string): Promise<Config> {
         const envBindings = await this.loadEnvBindings(configPath);
-        const rawConfig = await this.loadConfigOverrides(configPath);
-        const mergedConfig = this.mergeConfigObjects(structuredClone(BUNDLED_DEFAULT_CONFIG), rawConfig);
+        
+        const globalConfigPath = path.join(os.homedir(), '.vimai', DEFAULT_CONFIG_FILE_NAME);
+        const globalConfig = await this.loadConfigOverrides(globalConfigPath);
+        const workspaceConfig = await this.loadConfigOverrides(configPath);
+        
+        let mergedConfig = this.mergeConfigObjects(structuredClone(BUNDLED_DEFAULT_CONFIG), globalConfig);
+        mergedConfig = this.mergeConfigObjects(mergedConfig, workspaceConfig);
+        
         const config = ConfigSchema.parse(mergedConfig);
         return this.expandPlaceholders(config, envBindings);
     }
