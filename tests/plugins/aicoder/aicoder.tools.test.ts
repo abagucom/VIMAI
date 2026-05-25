@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { execMock } = vi.hoisted(() => ({
-    execMock: vi.fn(),
+const { spawnMock } = vi.hoisted(() => ({
+    spawnMock: vi.fn(),
 }));
 
 vi.mock('child_process', () => ({
-    exec: execMock,
+    spawn: spawnMock,
 }));
 
 import { TOOL_FETCH_WEBPAGE, TOOL_RUN_LINUX, ToolExecutor } from '../../../plugins/aicoder/aicoder.tools.js';
@@ -17,9 +17,14 @@ describe('ToolExecutor', () => {
     });
 
     it('dispatches execute to supported tools and reports unsupported tools', async () => {
-        execMock.mockImplementation((_command: string, _options: { cwd: string }, callback: (error: null, result: { stdout: string; stderr: string }) => void) => {
-            callback(null, { stdout: 'ok', stderr: '' });
-        });
+        const mockChild = {
+            stdout: { on: vi.fn() },
+            stderr: { on: vi.fn() },
+            on: vi.fn((event: string, cb: any) => {
+                if (event === 'close') cb(0);
+            })
+        };
+        spawnMock.mockReturnValue(mockChild);
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ text: vi.fn().mockResolvedValue('<html></html>') }));
 
         await expect(ToolExecutor.execute('/workspace', { name: TOOL_RUN_LINUX, arguments: { command: 'pwd' } })).resolves.toContain('"exit_code":0');
@@ -28,29 +33,35 @@ describe('ToolExecutor', () => {
     });
 
     it('runs commands and reports both success and failure payloads', async () => {
-        execMock.mockImplementationOnce((_command: string, _options: { cwd: string }, callback: (error: null, result: { stdout: string; stderr: string }) => void) => {
-            callback(null, { stdout: 'hello', stderr: '' });
-        });
+        const mockSuccessChild = {
+            stdout: { on: vi.fn((event: string, cb: any) => cb(Buffer.from('hello'))) },
+            stderr: { on: vi.fn() },
+            on: vi.fn((event: string, cb: any) => {
+                if (event === 'close') setTimeout(() => cb(0), 10);
+            })
+        };
+        
+        spawnMock.mockReturnValueOnce(mockSuccessChild);
 
         await expect((ToolExecutor as any).runCommand('/workspace', 'echo hello')).resolves.toBe(JSON.stringify({
             command: 'echo hello',
-            stdout: 'hello',
-            stderr: '',
+            output: 'hello',
             exit_code: 0,
         }));
 
-        execMock.mockImplementationOnce((_command: string, _options: { cwd: string }, callback: (error: any) => void) => {
-            const error = new Error('boom') as Error & { stdout: string; stderr: string; code: number };
-            error.stdout = 'partial';
-            error.stderr = 'bad';
-            error.code = 9;
-            callback(error);
-        });
+        const mockErrorChild = {
+            stdout: { on: vi.fn((event: string, cb: any) => cb(Buffer.from('partial'))) },
+            stderr: { on: vi.fn((event: string, cb: any) => cb(Buffer.from('bad'))) },
+            on: vi.fn((event: string, cb: any) => {
+                if (event === 'close') setTimeout(() => cb(9), 10);
+            })
+        };
+
+        spawnMock.mockReturnValueOnce(mockErrorChild);
 
         await expect((ToolExecutor as any).runCommand('/workspace', 'bad')).resolves.toBe(JSON.stringify({
             command: 'bad',
-            stdout: 'partial',
-            stderr: 'bad',
+            output: 'partialbad',
             exit_code: 9,
         }));
     });

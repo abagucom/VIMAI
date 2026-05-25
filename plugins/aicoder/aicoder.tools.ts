@@ -1,11 +1,7 @@
-import { exec } from 'child_process';
-import { promisify } from 'util';
 import * as fs from 'fs/promises';
 import { constants } from 'fs';
 import * as path from 'path';
 import { stripBom, detectLineEnding, normalizeToLF, applyEditsToNormalizedContent, restoreLineEndings } from './edit-diff.js';
-
-const execAsync = promisify(exec);
 
 export const TOOL_RUN_LINUX = 'run_linux';
 export const TOOL_FETCH_WEBPAGE = 'fetch_webpage';
@@ -100,22 +96,62 @@ export class ToolExecutor {
     }
 
     private static async runCommand(cwd: string, command: string): Promise<string> {
-        try {
-            const { stdout, stderr } = await execAsync(command, { cwd });
-            return JSON.stringify({
-                command,
-                stdout,
-                stderr,
-                exit_code: 0
+        const { spawn } = await import('child_process');
+        const { OutputAccumulator } = await import('./output-accumulator.js');
+        const { DEFAULT_MAX_BYTES, formatSize } = await import('./truncate.js');
+
+        const output = new OutputAccumulator({ tempFilePrefix: "vimai-bash" });
+        
+        return new Promise((resolve) => {
+            const child = spawn(command, {
+                cwd,
+                shell: true,
+                stdio: ["ignore", "pipe", "pipe"]
             });
-        } catch (error: any) {
-            return JSON.stringify({
-                command,
-                stdout: error.stdout || '',
-                stderr: error.stderr || error.message,
-                exit_code: error.code || 1
+
+            child.stdout?.on('data', (data: Buffer) => output.append(data));
+            child.stderr?.on('data', (data: Buffer) => output.append(data));
+
+            child.on('close', async (exitCode) => {
+                output.finish();
+                const snapshot = output.snapshot({ persistIfTruncated: true });
+                await output.closeTempFile();
+
+                const truncation = snapshot.truncation;
+                let text = snapshot.content || "";
+                
+                if (truncation.truncated) {
+                    const startLine = truncation.totalLines - truncation.outputLines + 1;
+                    const endLine = truncation.totalLines;
+                    if (truncation.lastLinePartial) {
+                        const lastLineSize = formatSize(output.getLastLineBytes());
+                        text += `\n\n[Showing last ${formatSize(truncation.outputBytes)} of line ${endLine} (line is ${lastLineSize}). Full output: ${snapshot.fullOutputPath}]`;
+                    } else if (truncation.truncatedBy === "lines") {
+                        text += `\n\n[Showing lines ${startLine}-${endLine} of ${truncation.totalLines}. Full output: ${snapshot.fullOutputPath}]`;
+                    } else {
+                        text += `\n\n[Showing lines ${startLine}-${endLine} of ${truncation.totalLines} (${formatSize(DEFAULT_MAX_BYTES)} limit). Full output: ${snapshot.fullOutputPath}]`;
+                    }
+                }
+
+                resolve(JSON.stringify({
+                    command,
+                    output: text,
+                    exit_code: exitCode ?? 1
+                }));
             });
-        }
+
+            child.on('error', async (error: any) => {
+                output.finish();
+                const snapshot = output.snapshot({ persistIfTruncated: true });
+                await output.closeTempFile();
+
+                resolve(JSON.stringify({
+                    command,
+                    output: snapshot.content + `\n\nError: ${error.message}`,
+                    exit_code: error.code || 1
+                }));
+            });
+        });
     }
 
     private static async fetchWebpage(url: string): Promise<string> {
