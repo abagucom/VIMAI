@@ -5,7 +5,7 @@ import {
     clearHistoryStoreForTest,
     estimateTokens,
     getHistorySnapshot,
-    recomputeHistorySummary,
+    executeCompaction,
     restoreHistorySnapshot,
     updateHistoryMemory,
     updateHistorySummary,
@@ -15,7 +15,7 @@ export {
     clearHistoryStoreForTest,
     estimateTokens,
     getHistorySnapshot,
-    recomputeHistorySummary,
+    executeCompaction,
     restoreHistorySnapshot,
     updateHistoryMemory,
     updateHistorySummary,
@@ -94,7 +94,7 @@ export class HistoryMemoryPlugin implements SidebarPlugin {
         updateHistorySummary(summary);
     }
 
-    async recomputeSummary(maxContextTokens: number, summaryTriggerPercent: number, outputBufferPercent: number, summaryPercent: number, endpoint: string, model: string) {
-        await recomputeHistorySummary(maxContextTokens, summaryTriggerPercent, outputBufferPercent, summaryPercent, endpoint, model);
+    async executeCompaction(compactionEnabled: boolean, reserveTokens: number, keepRecentTokens: number, maxContextTokens: number, endpoint: string, model: string, force: boolean = false) {
+        await executeCompaction(compactionEnabled, reserveTokens, keepRecentTokens, maxContextTokens, endpoint, model, force);
     }
 }

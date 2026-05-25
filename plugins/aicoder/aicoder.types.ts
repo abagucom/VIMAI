@@ -88,6 +88,11 @@ export interface AICoderOptions {
     num_ctx: number;
     repeat_penalty: number;
     steeringMode?: 'all' | 'one-at-a-time';
+    compaction?: {
+        enabled: boolean;
+        reserveTokens: number;
+        keepRecentTokens: number;
+    };
 }
 
 export interface AICoderState {

@@ -295,38 +295,32 @@ export function updateHistorySummary(summary: string): void {
     }
 }
 
-export async function recomputeHistorySummary(
+export async function executeCompaction(
+    compactionEnabled: boolean,
+    reserveTokens: number,
+    keepRecentTokens: number,
     maxContextTokens: number,
-    summaryTriggerPercent: number,
-    outputBufferPercent: number,
-    summaryPercent: number,
     endpoint: string,
     model: string,
+    force: boolean = false
 ): Promise<void> {
     const snapshot = getHistorySnapshot();
     const items = snapshot.items;
 
-    // Map VIMAI percentages to Pi CompactionSettings concepts
-    const reserveTokens = Math.floor(maxContextTokens * outputBufferPercent);
-    const effectiveTokenLimit = Math.max(1, maxContextTokens - reserveTokens);
-    
-    // threshold to trigger compaction
-    const triggerThreshold = Math.max(1, Math.floor(effectiveTokenLimit * summaryTriggerPercent));
-    
     let totalTokens = 0;
     for (const item of items) {
         totalTokens += estimateTokens(item.request) + estimateTokens(item.response);
     }
     
     // Pi's shouldCompact logic
-    if (totalTokens < triggerThreshold || items.length === 0) {
+    const shouldCompact = force || (compactionEnabled && totalTokens > maxContextTokens - reserveTokens);
+    if (!shouldCompact || items.length === 0) {
+        if (force) {
+            pluginLog('history_memory', 'Compaction forced but history is empty.');
+        }
         return;
     }
 
-    // Pi's keepRecentTokens logic
-    const summaryBudget = Math.max(MIN_SUMMARY_CHARACTERS, Math.floor(maxContextTokens * summaryPercent * TOKEN_DIVISOR));
-    const keepRecentTokens = Math.max(0, triggerThreshold - Math.floor(summaryBudget / TOKEN_DIVISOR));
-    
     const preparation = prepareCompaction(items, keepRecentTokens);
     if (!preparation) {
         return;

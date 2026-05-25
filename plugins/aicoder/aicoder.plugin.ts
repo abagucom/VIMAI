@@ -15,7 +15,7 @@ import { InputDispatcher } from '../../src/app/input-dispatch.js';
 import { Skill } from '../../src/core/skills.js';
 import { PromptTemplate, expandPromptTemplate } from '../../src/core/prompt-templates.js';
 import {
-    recomputeHistorySummary,
+    executeCompaction,
     updateHistoryMemory,
     updateHistorySummary,
     getRuntime
@@ -101,6 +101,12 @@ function createDefaultOptions(numCtx: number): AICoderOptions {
         top_k: DEFAULT_AICODER_TOP_K,
         num_ctx: numCtx,
         repeat_penalty: DEFAULT_AICODER_REPEAT_PENALTY,
+        steeringMode: 'all',
+        compaction: {
+            enabled: true,
+            reserveTokens: 16384,
+            keepRecentTokens: 20000,
+        },
     };
 }
 
@@ -1445,14 +1451,16 @@ export class AICoderPlugin implements SidebarPlugin {
 
             if (parsedResponse.body) {
                 updateHistoryMemory(prompt.content, parsedResponse.body);
-                await recomputeHistorySummary(
-                    this.options.num_ctx,
-                    this.runtimeState.summaryTriggerPercent,
-                    this.runtimeState.outputBufferPercent,
-                    this.runtimeState.summaryPercent,
-                    this.runtimeState.endpoint,
-                    this.selectedModel()
-                );
+                if (this.options.compaction) {
+                    await executeCompaction(
+                        this.options.compaction.enabled,
+                        this.options.compaction.reserveTokens,
+                        this.options.compaction.keepRecentTokens,
+                        this.options.num_ctx,
+                        this.runtimeState.endpoint,
+                        this.selectedModel()
+                    );
+                }
                 this.log(`received response from ${this.selectedModel()} (${parsedResponse.body.length} chars)`);
             }
 
@@ -1634,6 +1642,7 @@ export class AICoderPlugin implements SidebarPlugin {
             { name: 'fork', description: 'Fork from a previous node' },
             { name: 'clone', description: 'Clone the current session' },
             { name: 'new', description: 'Start a new session' },
+            { name: 'compact', description: 'Manually compact the session context' },
         ];
         const templateCommands = this.promptTemplates.map(t => ({
             name: t.name,
@@ -2113,6 +2122,28 @@ export class AICoderPlugin implements SidebarPlugin {
                 this.notifyRender();
             } catch (err) {
                 this.log(`Failed to clone session: ${err}`);
+            }
+            return;
+        }
+
+        if (draftText === '/compact') {
+            this.draft = '';
+            this.notifyRender();
+            this.log('Manually triggering context compaction...');
+            if (this.options.compaction) {
+                executeCompaction(
+                    this.options.compaction.enabled,
+                    this.options.compaction.reserveTokens,
+                    this.options.compaction.keepRecentTokens,
+                    this.options.num_ctx,
+                    this.runtimeState.endpoint,
+                    this.selectedModel(),
+                    true // force
+                ).catch(err => {
+                    this.log(`Failed to compact session: ${err}`);
+                });
+            } else {
+                this.log('Compaction settings not configured.');
             }
             return;
         }
