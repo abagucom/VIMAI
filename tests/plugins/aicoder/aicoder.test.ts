@@ -18,6 +18,8 @@ import {
     clearHistoryStoreForTest,
     getHistorySnapshot,
 } from '../../../plugins/history_memory/history_memory.plugin.js';
+import { getRuntime } from '../../../src/core/history-memory.js';
+import { createSyntheticSourceInfo } from '../../../src/core/source-info.js';
 
 vi.mock('../../../plugins/aicoder/aicoder.service', () => {
     const mockService = {
@@ -37,6 +39,7 @@ describe('AICoderPlugin Full Maturity', () => {
     let mockService: any;
     let renderSpy = vi.fn();
     const logPath = path.join(process.cwd(), 'temp', 'aicoder.log');
+    let createdSessionFiles: string[] = [];
     const buildConfig = (overrides: Partial<any> = {}) => ({
         aicoder: {
             endpoint: 'http://127.0.0.1:11434/api/generate',
@@ -67,10 +70,44 @@ describe('AICoderPlugin Full Maturity', () => {
         },
     });
 
+    const createSessionFile = async (request: string, response: string, name?: string): Promise<string> => {
+        const timestamp = new Date().toISOString();
+        const sessionFile = path.join(process.cwd(), 'temp', `aicoder-session-${Date.now()}-${Math.random().toString(36).slice(2)}.jsonl`);
+        const sessionHeader = {
+            type: 'session',
+            version: 3,
+            id: `session-${Math.random().toString(36).slice(2, 10)}`,
+            timestamp,
+            cwd: process.cwd(),
+        };
+        const sessionEntries = [
+            JSON.stringify(sessionHeader),
+            ...(name ? [JSON.stringify({
+                type: 'session_info',
+                id: `info-${Math.random().toString(36).slice(2, 10)}`,
+                parentId: null,
+                timestamp,
+                name,
+            })] : []),
+            JSON.stringify({
+                type: 'message',
+                id: `msg-${Math.random().toString(36).slice(2, 10)}`,
+                parentId: null,
+                timestamp,
+                message: { request, response },
+            }),
+        ].join('\n') + '\n';
+
+        createdSessionFiles.push(sessionFile);
+        await fs.outputFile(sessionFile, sessionEntries);
+        return sessionFile;
+    };
+
     beforeEach(async () => {
         vi.clearAllMocks();
         clearHistoryStoreForTest();
         await fs.remove(logPath);
+        createdSessionFiles = [];
         renderSpy = vi.fn();
         // Get the mock instance
         mockService = (new AICoderService() as any);
@@ -86,6 +123,9 @@ describe('AICoderPlugin Full Maturity', () => {
 
     afterEach(async () => {
         await fs.remove(logPath);
+        for (const filePath of createdSessionFiles) {
+            await fs.remove(filePath);
+        }
     });
 
     const aicoderConfig = buildConfig() as any;
@@ -99,6 +139,38 @@ describe('AICoderPlugin Full Maturity', () => {
 
         expect(configuredPlugin.renderLines(80)[0]).toContain('Provider: Ollama {yellow-fg}[+]{/yellow-fg}');
         expect(configuredPlugin.renderLines(80)[0]).toContain('Model: qwen3.5:9b {yellow-fg}[+]{/yellow-fg}');
+    });
+
+    it('lists supported builtin, prompt template, and skill slash commands', () => {
+        const tempDir = path.join(process.cwd(), 'temp');
+        const configuredPlugin = new AICoderPlugin(
+            renderSpy,
+            aicoderConfig,
+            [{
+                name: 'review',
+                description: 'Review code changes',
+                filePath: path.join(tempDir, 'review.md'),
+                baseDir: tempDir,
+                disableModelInvocation: false,
+                sourceInfo: createSyntheticSourceInfo(path.join(tempDir, 'review.md'), { source: 'test', baseDir: tempDir }),
+            }],
+            [{
+                name: 'plan',
+                description: 'Plan the next change',
+                content: 'Plan the task',
+                filePath: path.join(tempDir, 'plan.md'),
+                sourceInfo: createSyntheticSourceInfo(path.join(tempDir, 'plan.md'), { source: 'test', baseDir: tempDir }),
+            }],
+        );
+
+        (configuredPlugin as any).draft = '/';
+        const commandNames = (configuredPlugin as any).getAvailableSlashCommands().map((command: { name: string }) => command.name);
+
+        expect(commandNames).toContain('session');
+        expect(commandNames).toContain('export');
+        expect(commandNames).toContain('hotkeys');
+        expect(commandNames).toContain('plan');
+        expect(commandNames).toContain('skill:review');
     });
 
     it('manages draft and navigation', async () => {
@@ -379,6 +451,71 @@ describe('AICoderPlugin Full Maturity', () => {
         (plugin as any).draft = 'test';
         await plugin.sendMessage();
         expect((plugin as any).messages[1].content).toContain('Error: Error: Explosion');
+    });
+
+    it('copies the last assistant response through /copy', async () => {
+        (plugin as any).messages = [{ id: 'assistant-1', parentId: null, role: 'assistant', content: 'copy me' }];
+        (plugin as any).messageTree = { 'assistant-1': (plugin as any).messages[0] };
+        (plugin as any).draft = '/copy';
+
+        await plugin.sendMessage();
+
+        expect(copyToClipboardMock).toHaveBeenCalledWith('copy me');
+        expect((plugin as any).messages.at(-1).content).toContain('Copied the last assistant response');
+    });
+
+    it('stores and reports session metadata through /name and /session', async () => {
+        (plugin as any).draft = '/name Release Alpha';
+        await plugin.sendMessage();
+
+        expect(getRuntime().sessionManager.getSessionName()).toBe('Release Alpha');
+
+        (plugin as any).draft = '/session';
+        await plugin.sendMessage();
+
+        expect((plugin as any).messages.at(-1).content).toContain('Name: Release Alpha');
+    });
+
+    it('imports a saved session file into the TUI transcript', async () => {
+        const sessionFile = await createSessionFile('imported request', 'imported response', 'Imported Session');
+
+        plugin.restoreState(process.cwd(), {});
+        (plugin as any).draft = `/import ${sessionFile}`;
+
+        await plugin.sendMessage();
+
+        expect((plugin as any).messages.map((message: { content: string }) => message.content)).toContain('imported request');
+        expect((plugin as any).messages.map((message: { content: string }) => message.content)).toContain('imported response');
+        expect((plugin as any).messages.at(-1).content).toContain(`Imported session from ${sessionFile}`);
+    });
+
+    it('resumes a saved session and exports it to HTML', async () => {
+        const sessionFile = await createSessionFile('saved request', 'saved response', 'Saved Session');
+        const exportPath = path.join(process.cwd(), 'temp', `aicoder-export-${Date.now()}.html`);
+        createdSessionFiles.push(exportPath);
+
+        plugin.restoreState(process.cwd(), {});
+        (plugin as any).draft = `/resume ${sessionFile}`;
+        await plugin.sendMessage();
+
+        expect((plugin as any).messages.map((message: { content: string }) => message.content)).toContain('saved request');
+        expect((plugin as any).messages.map((message: { content: string }) => message.content)).toContain('saved response');
+
+        (plugin as any).draft = `/export ${exportPath}`;
+        await plugin.sendMessage();
+
+        expect(await fs.pathExists(exportPath)).toBe(true);
+        const html = await fs.readFile(exportPath, 'utf-8');
+        const sessionDataMatch = html.match(/<script id="session-data" type="application\/json">([^<]+)<\/script>/);
+
+        expect(sessionDataMatch?.[1]).toBeTruthy();
+
+        const exportedSession = JSON.parse(Buffer.from(sessionDataMatch![1], 'base64').toString('utf-8')) as {
+            entries: Array<{ type: string; message?: { request?: string; response?: string } }>;
+        };
+
+        expect(exportedSession.entries.some((entry) => entry.type === 'message' && entry.message?.request === 'saved request')).toBe(true);
+        expect(exportedSession.entries.some((entry) => entry.type === 'message' && entry.message?.response === 'saved response')).toBe(true);
     });
 
     it('simulates tool call and loop-back', async () => {

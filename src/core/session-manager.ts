@@ -43,6 +43,17 @@ export interface SessionMessageEntry extends SessionEntryBase {
     message: any; // Using any for VIMAI's AgentMessage format abstraction
 }
 
+export interface ThinkingLevelChangeEntry extends SessionEntryBase {
+    type: "thinking_level_change";
+    thinkingLevel: string;
+}
+
+export interface ModelChangeEntry extends SessionEntryBase {
+    type: "model_change";
+    provider: string;
+    modelId: string;
+}
+
 export interface CompactionEntry<T = unknown> extends SessionEntryBase {
     type: "compaction";
     summary: string;
@@ -60,10 +71,41 @@ export interface BranchSummaryEntry<T = unknown> extends SessionEntryBase {
     fromHook?: boolean;
 }
 
+export interface SessionInfoEntry extends SessionEntryBase {
+    type: "session_info";
+    name?: string;
+}
+
+export interface CustomEntry<T = unknown> extends SessionEntryBase {
+    type: "custom";
+    customType: string;
+    data?: T;
+}
+
+export interface CustomMessageEntry<T = unknown> extends SessionEntryBase {
+    type: "custom_message";
+    customType: string;
+    content: string | unknown[];
+    details?: T;
+    display: boolean;
+}
+
+export interface LabelEntry extends SessionEntryBase {
+    type: "label";
+    targetId: string;
+    label: string | undefined;
+}
+
 export type SessionEntry =
     | SessionMessageEntry
+    | ThinkingLevelChangeEntry
+    | ModelChangeEntry
     | CompactionEntry
-    | BranchSummaryEntry;
+    | BranchSummaryEntry
+    | SessionInfoEntry
+    | CustomEntry
+    | CustomMessageEntry
+    | LabelEntry;
 
 export type FileEntry = SessionHeader | SessionEntry;
 
@@ -308,6 +350,31 @@ export class SessionManager {
         return entry.id;
     }
 
+    appendThinkingLevelChange(thinkingLevel: string, _source?: string): string {
+        const entry: ThinkingLevelChangeEntry = {
+            type: "thinking_level_change",
+            id: generateId(this.byId),
+            parentId: this.leafId,
+            timestamp: new Date().toISOString(),
+            thinkingLevel,
+        };
+        this._appendEntry(entry);
+        return entry.id;
+    }
+
+    appendModelChange(provider: string, modelId: string): string {
+        const entry: ModelChangeEntry = {
+            type: "model_change",
+            id: generateId(this.byId),
+            parentId: this.leafId,
+            timestamp: new Date().toISOString(),
+            provider,
+            modelId,
+        };
+        this._appendEntry(entry);
+        return entry.id;
+    }
+
     appendCompaction<T = unknown>(
         summary: string,
         firstKeptEntryId: string,
@@ -325,6 +392,56 @@ export class SessionManager {
             tokensBefore,
             details,
             fromHook,
+        };
+        this._appendEntry(entry);
+        return entry.id;
+    }
+
+    appendCustomEntry(customType: string, data?: unknown): string {
+        const entry: CustomEntry = {
+            type: "custom",
+            customType,
+            data,
+            id: generateId(this.byId),
+            parentId: this.leafId,
+            timestamp: new Date().toISOString(),
+        };
+        this._appendEntry(entry);
+        return entry.id;
+    }
+
+    appendCustomMessageEntry<T = unknown>(
+        customType: string,
+        content: string | unknown[],
+        display: boolean = true,
+        details?: T,
+    ): string {
+        const entry: CustomMessageEntry<T> = {
+            type: "custom_message",
+            customType,
+            content,
+            display,
+            details,
+            id: generateId(this.byId),
+            parentId: this.leafId,
+            timestamp: new Date().toISOString(),
+        };
+        this._appendEntry(entry);
+        return entry.id;
+    }
+
+    appendLabelChange(targetId: string, label: string | undefined): string {
+        if (!this.byId.has(targetId)) {
+            throw new Error(`Entry ${targetId} not found`);
+        }
+
+        const entry: LabelEntry = {
+            type: "label",
+            id: generateId(this.byId),
+            parentId: this.leafId,
+            timestamp: new Date().toISOString(),
+            targetId,
+            label,
         };
         this._appendEntry(entry);
         return entry.id;
@@ -535,14 +652,32 @@ export class SessionManager {
 
         return new SessionManager(resolvedTargetCwd, dir, newSessionFile, true);
     }
-    appendCustomMessageEntry(sessionId: string, message: any): string { return ""; }
-    appendModelChange(sessionId: string, model: string): string { return ""; }
-    appendThinkingLevelChange(sessionId: string, level: string | undefined): string { return ""; }
-    buildSessionContext(sessionId?: string): any { return { type: "context", messages: [] }; }
-    appendCustomEntry(sessionId: string, entry: any): string { return ""; }
-    appendLabelChange(sessionId: string, label: string | undefined): string { return ""; }
-    appendSessionInfo(sessionId: string, cwd?: string, defaultModelScope?: string): string { return ""; }
-    getSessionName(sessionId?: string): string | undefined { return undefined; }
+    buildSessionContext(): { messages: import("@earendil-works/pi-agent-core").AgentMessage[] } {
+        return buildSessionContext(this.getEntries());
+    }
+
+    appendSessionInfo(name: string): string {
+        const entry: SessionInfoEntry = {
+            type: "session_info",
+            id: generateId(this.byId),
+            parentId: this.leafId,
+            timestamp: new Date().toISOString(),
+            name: name.trim(),
+        };
+        this._appendEntry(entry);
+        return entry.id;
+    }
+
+    getSessionName(): string | undefined {
+        const entries = this.getEntries();
+        for (let index = entries.length - 1; index >= 0; index -= 1) {
+            const entry = entries[index];
+            if (entry.type === "session_info") {
+                return entry.name?.trim() || undefined;
+            }
+        }
+        return undefined;
+    }
 
 }
 
@@ -553,10 +688,26 @@ export function buildSessionContext(entries: SessionEntry[]): { messages: import
     for (const e of entries) {
         if (e.type === "message") {
             messages.push(e.message as import("@earendil-works/pi-agent-core").AgentMessage);
+            continue;
+        }
+
+        if (e.type === "custom_message") {
+            messages.push({
+                role: 'user',
+                content: e.content,
+            } as import("@earendil-works/pi-agent-core").AgentMessage);
         }
     }
     return { messages };
 }
 
+export function getLatestCompactionEntry(entries: SessionEntry[]): CompactionEntry | null {
+    for (let index = entries.length - 1; index >= 0; index -= 1) {
+        const entry = entries[index];
+        if (entry.type === 'compaction') {
+            return entry;
+        }
+    }
 
-export const getLatestCompactionEntry: any = null;
+    return null;
+}

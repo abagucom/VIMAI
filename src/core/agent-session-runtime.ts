@@ -1,5 +1,5 @@
 import { existsSync, copyFileSync, mkdirSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { SessionManager } from "./session-manager.js";
 import { Agent } from "@earendil-works/pi-agent-core";
 import { AgentSession } from "./agent-session.js";
@@ -7,6 +7,8 @@ import { ExtensionRunner } from "./extensions/runner.js";
 import { TOOL_DEFINITIONS, ToolExecutor } from "../../plugins/aicoder/tools/index.js";
 import { assertSessionCwdExists, MissingSessionCwdError } from "./session-cwd.js";
 import { pluginLog } from "./plugins.js";
+import type { PromptTemplate } from "./prompt-templates.js";
+import type { Skill } from "./skills.js";
 
 export class SessionImportFileNotFoundError extends Error {
     readonly filePath: string;
@@ -23,6 +25,8 @@ export class AgentSessionRuntime {
     private _cwd: string;
     private _agentSession: AgentSession | null = null;
     private _extensionRunner: ExtensionRunner | null = null;
+    private _skills: Skill[] = [];
+    private _promptTemplates: PromptTemplate[] = [];
 
     constructor(sessionManager: SessionManager) {
         this._sessionManager = sessionManager;
@@ -41,7 +45,11 @@ export class AgentSessionRuntime {
 
         this._extensionRunner = new ExtensionRunner(
             [], // extensions
-            { flagValues: new Map(), pendingProviderRegistrations: [] } as any, // runtime
+            {
+                flagValues: new Map(),
+                pendingProviderRegistrations: [],
+                invalidate: () => { },
+            } as any, // runtime
             this._cwd,
             this._sessionManager,
             {} as any // modelRegistry
@@ -70,18 +78,18 @@ export class AgentSessionRuntime {
             } as any,
             cwd: this._cwd,
             resourceLoader: {
-                getExtensions: () => ({ 
-                    extensions: [], 
-                    diagnostics: [], 
-                    runtime: { flagValues: new Map(), pendingProviderRegistrations: [] } 
+                getExtensions: () => ({
+                    extensions: [],
+                    diagnostics: [],
+                    runtime: { flagValues: new Map(), pendingProviderRegistrations: [], invalidate: () => { } }
                 }),
-                getPrompts: () => ({ prompts: [] }),
+                getPrompts: () => ({ prompts: this._promptTemplates, diagnostics: [] }),
                 getSystemPrompt: () => undefined,
                 getAppendSystemPrompt: () => [],
-                getSkills: () => ({ skills: [] }),
+                getSkills: () => ({ skills: this._skills, diagnostics: [] }),
                 getAgentsFiles: () => ({ agentsFiles: [] }),
-                extendResources: () => {},
-                reload: async () => {},
+                extendResources: () => { },
+                reload: async () => { },
             } as any,
             modelRegistry: {} as any,
             baseToolsOverride,
@@ -99,6 +107,23 @@ export class AgentSessionRuntime {
 
     get cwd(): string {
         return this._cwd;
+    }
+
+    setResources(resources: { skills?: Skill[]; promptTemplates?: PromptTemplate[] }): void {
+        const nextSkills = resources.skills ?? [];
+        const nextPromptTemplates = resources.promptTemplates ?? [];
+
+        const skillsChanged = this._skills.length !== nextSkills.length
+            || this._skills.some((skill, index) => skill.filePath !== nextSkills[index]?.filePath);
+        const promptTemplatesChanged = this._promptTemplates.length !== nextPromptTemplates.length
+            || this._promptTemplates.some((template, index) => template.filePath !== nextPromptTemplates[index]?.filePath);
+
+        if (!skillsChanged && !promptTemplatesChanged) {
+            return;
+        }
+
+        this._skills = [...nextSkills];
+        this._promptTemplates = [...nextPromptTemplates];
     }
 
     async switchSession(sessionPath: string, options?: { cwdOverride?: string }): Promise<void> {
@@ -180,7 +205,8 @@ export class AgentSessionRuntime {
             throw new SessionImportFileNotFoundError(resolvedPath);
         }
 
-        const sessionDir = this._sessionManager.getSessionDir();
+        const configuredSessionDir = this._sessionManager.getSessionDir();
+        const sessionDir = configuredSessionDir || dirname(resolvedPath);
         if (!existsSync(sessionDir)) {
             mkdirSync(sessionDir, { recursive: true });
         }
@@ -193,6 +219,7 @@ export class AgentSessionRuntime {
         const sessionManager = SessionManager.open(destinationPath, sessionDir, cwdOverride);
         this._sessionManager = sessionManager;
         this._cwd = sessionManager.getCwd();
+        this._initializeAgentSession();
     }
 
     static create(cwd: string): AgentSessionRuntime {

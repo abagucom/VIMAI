@@ -13,15 +13,18 @@ import { AICoderHeaderSection, AICoderMessage, AICoderOptions, AICoderQueuedProm
 import * as constants from './aicoder.constants.js';
 import { InputDispatcher } from '../../src/app/input-dispatch.js';
 import { Skill } from '../../src/core/skills.js';
-import { PromptTemplate, expandPromptTemplate } from '../../src/core/prompt-templates.js';
+import { PromptTemplate, expandPromptTemplate, parseCommandArgs } from '../../src/core/prompt-templates.js';
 import {
     executeCompaction,
+    getHistorySnapshot,
     updateHistoryMemory,
     updateHistorySummary,
     getRuntime
 } from '../../src/core/history-memory.js';
 import { AuthStorage } from '../../src/core/auth-storage.js';
 import { ModelRegistry } from '../../src/core/model-registry.js';
+import { exportFromFile } from '../../src/core/export-html/index.js';
+import { BUILTIN_SLASH_COMMANDS } from '../../src/core/slash-commands.js';
 
 const DEFAULT_AICODER_ENDPOINT = 'http://127.0.0.1:11434/api/generate';
 const DEFAULT_AICODER_MODEL = 'model';
@@ -61,6 +64,29 @@ const AICODER_MAX_TOP_P = 1.0;
 const AICODER_MAX_REPEAT_PENALTY = 2.0;
 const DEFAULT_AICODER_VIEWPORT_HEIGHT = constants.AICODER_DEFAULT_VIEWPORT_HEIGHT;
 const DEFAULT_AICODER_SIDEBAR_WIDTH = 80;
+const AICODER_RECENT_SESSION_LIMIT = 5;
+const AICODER_TEMP_SESSION_DIR = 'temp';
+const AICODER_SUPPORTED_SLASH_COMMAND_NAMES = new Set([
+    'settings',
+    'model',
+    'export',
+    'import',
+    'copy',
+    'name',
+    'session',
+    'hotkeys',
+    'fork',
+    'clone',
+    'tree',
+    'new',
+    'compact',
+    'resume',
+]);
+const AICODER_IMPORT_USAGE = 'Usage: /import <session.jsonl>';
+const AICODER_RESUME_USAGE = 'Usage: /resume <session.jsonl>';
+const AICODER_EXPORT_USAGE = 'Usage: /export [output.html|output.jsonl]';
+const AICODER_FORK_USAGE = 'Usage: /fork <node-id>';
+const AICODER_NO_ASSISTANT_COPY = 'No assistant response is available to copy yet.';
 
 export const pluginId = constants.AICODER_SIDEBAR_PLUGIN_ID;
 export const pluginOrder = 60;
@@ -214,6 +240,7 @@ export class AICoderPlugin implements SidebarPlugin {
         this.nav = new NavigationService();
         this.nav.resetCursor(0);
         this.availableModels = [DEFAULT_AICODER_MODEL];
+        this.configureRuntimeResources();
         if (initialConfig) {
             this.applyRuntimeConfig(initialConfig);
         }
@@ -332,6 +359,427 @@ export class AICoderPlugin implements SidebarPlugin {
         return Math.random().toString(36).substring(2, 10);
     }
 
+    private configureRuntimeResources(): void {
+        getRuntime().setResources({
+            skills: this.skills,
+            promptTemplates: this.promptTemplates,
+        });
+    }
+
+    private resetComposerState(): void {
+        this.draft = '';
+        this.clearPromptSelection();
+        this.clearTranscriptSelection();
+        this.clearMouseInteraction();
+        this.selectedSlashCommandIdx = 0;
+        this.attachments = [];
+        this.nav.resetCursor(0);
+        this.followTranscriptOutput = true;
+        this.scrollTranscriptToBottom();
+    }
+
+    private appendSystemMessage(content: string): void {
+        const parentId = this.messages.length > 0 ? this.messages[this.messages.length - 1].id : null;
+        const message: AICoderMessage = {
+            id: this.generateId(),
+            parentId,
+            role: 'system',
+            content,
+        };
+
+        this.messages.push(message);
+        this.messageTree[message.id] = message;
+        this.syncTranscriptAfterContentChange();
+        this.notifyRender();
+    }
+
+    private rebuildMessagesFromHistorySnapshot(): void {
+        const sessionEntries = getRuntime().sessionManager.getEntries();
+        const rebuiltMessages: AICoderMessage[] = [];
+        const rebuiltTree: Record<string, AICoderMessage> = {};
+        let parentId: string | null = null;
+
+        for (const entry of sessionEntries) {
+            if (entry.type !== 'message') {
+                continue;
+            }
+
+            const request = typeof entry.message?.request === 'string' ? entry.message.request : '';
+            const response = typeof entry.message?.response === 'string' ? entry.message.response : '';
+            if (!request && !response) {
+                continue;
+            }
+
+            const userMessage: AICoderMessage = {
+                id: this.generateId(),
+                parentId,
+                role: 'user',
+                content: request,
+            };
+            const assistantMessage: AICoderMessage = {
+                id: this.generateId(),
+                parentId: userMessage.id,
+                role: 'assistant',
+                content: response,
+            };
+
+            rebuiltMessages.push(userMessage, assistantMessage);
+            rebuiltTree[userMessage.id] = userMessage;
+            rebuiltTree[assistantMessage.id] = assistantMessage;
+            parentId = assistantMessage.id;
+        }
+
+        this.messages = rebuiltMessages;
+        this.messageTree = rebuiltTree;
+        this.promptQueue = [];
+        this.steeringMessages = [];
+        this.followUpMessages = [];
+        this.activePromptDisplays = [];
+        this.activeRequests = 0;
+        this.treeOpen = false;
+        this.selectedTreeIdx = 0;
+        this.stopProgressUpdatesIfIdle();
+        this.transcriptScroll = 0;
+        this.followTranscriptOutput = true;
+        this.scrollTranscriptToBottom();
+    }
+
+    private resolveSlashCommandPath(rawPath: string): string {
+        if (path.isAbsolute(rawPath)) {
+            return path.normalize(rawPath);
+        }
+
+        return path.resolve(this.cwd || process.cwd(), rawPath);
+    }
+
+    private async writeTemporarySessionFile(): Promise<string> {
+        const runtime = getRuntime();
+        const sessionManager = runtime.sessionManager;
+        const header = sessionManager.getHeader() ?? {
+            type: 'session' as const,
+            version: 3,
+            id: this.generateId(),
+            timestamp: new Date().toISOString(),
+            cwd: this.cwd || process.cwd(),
+        };
+        const tempDir = path.join(this.cwd || process.cwd(), AICODER_TEMP_SESSION_DIR);
+        const tempFilePath = path.join(tempDir, `vimai-session-${Date.now()}.jsonl`);
+        const content = [
+            JSON.stringify(header),
+            ...sessionManager.getEntries().map(entry => JSON.stringify(entry)),
+        ].join('\n') + '\n';
+
+        await fs.ensureDir(tempDir);
+        await fs.writeFile(tempFilePath, content, 'utf8');
+        return tempFilePath;
+    }
+
+    private async listRecentSessionFiles(limit: number): Promise<string[]> {
+        const runtime = getRuntime();
+        const sessionDir = runtime.sessionManager.getSessionDir();
+        if (!sessionDir || !(await fs.pathExists(sessionDir))) {
+            return [];
+        }
+
+        const currentSessionFile = runtime.sessionManager.getSessionFile();
+        const sessionFiles = (await fs.readdir(sessionDir))
+            .filter(fileName => fileName.endsWith('.jsonl'))
+            .map(fileName => path.join(sessionDir, fileName));
+
+        const filesWithStats = await Promise.all(sessionFiles.map(async filePath => ({
+            filePath,
+            stats: await fs.stat(filePath),
+        })));
+
+        return filesWithStats
+            .sort((left, right) => right.stats.mtimeMs - left.stats.mtimeMs)
+            .map(entry => entry.filePath)
+            .filter(filePath => filePath !== currentSessionFile)
+            .slice(0, limit);
+    }
+
+    private parseSlashCommand(text: string): { name: string; argsText: string } {
+        const trimmedText = text.trim();
+        const firstSpaceIndex = trimmedText.indexOf(' ');
+
+        return {
+            name: (firstSpaceIndex === -1 ? trimmedText.slice(1) : trimmedText.slice(1, firstSpaceIndex)).toLowerCase(),
+            argsText: firstSpaceIndex === -1 ? '' : trimmedText.slice(firstSpaceIndex + 1).trim(),
+        };
+    }
+
+    private getSupportedBuiltinSlashCommands() {
+        return BUILTIN_SLASH_COMMANDS.filter(command => AICODER_SUPPORTED_SLASH_COMMAND_NAMES.has(command.name));
+    }
+
+    private async handleCopyCommand(): Promise<void> {
+        const lastAssistantMessage = [...this.messages].reverse().find(message => message.role === 'assistant' && message.content.trim().length > 0);
+        if (!lastAssistantMessage) {
+            this.appendSystemMessage(AICODER_NO_ASSISTANT_COPY);
+            return;
+        }
+
+        await ClipboardService.writeText(lastAssistantMessage.content);
+        this.logTextInteraction(AICODER_COPY_LOG_ACTION, AICODER_TRANSCRIPT_SCOPE, lastAssistantMessage.content);
+        this.appendSystemMessage('Copied the last assistant response to the clipboard.');
+    }
+
+    private handleNameCommand(argsText: string): void {
+        const runtime = getRuntime();
+        if (!argsText) {
+            this.appendSystemMessage(`Session name: ${runtime.sessionManager.getSessionName() ?? '(unnamed)'}`);
+            return;
+        }
+
+        runtime.sessionManager.appendSessionInfo(argsText);
+        this.appendSystemMessage(`Session name set to: ${argsText}`);
+    }
+
+    private handleSessionCommand(): void {
+        const runtime = getRuntime();
+        const snapshot = getHistorySnapshot();
+        const sessionManager = runtime.sessionManager;
+        const header = sessionManager.getHeader();
+        const lines = [
+            'Session Info',
+            `Name: ${sessionManager.getSessionName() ?? '(unnamed)'}`,
+            `Turns: ${snapshot.items.length}`,
+            `Summary: ${snapshot.summary ? 'present' : 'none'}`,
+            `Cwd: ${sessionManager.getCwd()}`,
+            `File: ${sessionManager.getSessionFile() ?? '(in memory)'}`,
+        ];
+
+        if (header?.parentSession) {
+            lines.push(`Parent: ${header.parentSession}`);
+        }
+
+        this.appendSystemMessage(lines.join('\n'));
+    }
+
+    private handleHotkeysCommand(): void {
+        const lines = [
+            'Hotkeys',
+            `Send: ${this.runtimeState.sendShortcut.join(', ')}`,
+            `Clear: ${this.runtimeState.clearShortcut.join(', ')}`,
+            `Attach: ${this.runtimeState.attachShortcut.join(', ')}`,
+            `Refresh models: ${this.runtimeState.refreshShortcut.join(', ')}`,
+            `Navigate up: ${this.runtimeState.navigateUpShortcut.join(', ')}`,
+            `Navigate down: ${this.runtimeState.navigateDownShortcut.join(', ')}`,
+            `Navigate left: ${this.runtimeState.navigateLeftShortcut.join(', ')}`,
+            `Navigate right: ${this.runtimeState.navigateRightShortcut.join(', ')}`,
+            `Menu/action: ${this.runtimeState.menuShortcut.join(', ')}`,
+            'Type / in the composer to browse slash commands.',
+        ];
+
+        this.appendSystemMessage(lines.join('\n'));
+    }
+
+    private async handleExportCommand(argsText: string): Promise<void> {
+        const [rawTargetPath] = parseCommandArgs(argsText);
+        const runtime = getRuntime();
+        let sourceSessionFile = runtime.sessionManager.getSessionFile();
+
+        if (!sourceSessionFile) {
+            sourceSessionFile = await this.writeTemporarySessionFile();
+        }
+
+        const defaultOutputPath = path.join(
+            this.cwd || process.cwd(),
+            `${path.basename(sourceSessionFile, '.jsonl')}.html`,
+        );
+        const outputPath = rawTargetPath ? this.resolveSlashCommandPath(rawTargetPath) : defaultOutputPath;
+
+        await fs.ensureDir(path.dirname(outputPath));
+
+        if (outputPath.endsWith('.jsonl')) {
+            if (path.resolve(outputPath) !== path.resolve(sourceSessionFile)) {
+                await fs.copy(sourceSessionFile, outputPath);
+            }
+        } else {
+            await exportFromFile(sourceSessionFile, outputPath);
+        }
+
+        this.log(`exported session to ${this.describePath(outputPath)}`);
+        this.appendSystemMessage(`Exported session to ${outputPath}`);
+    }
+
+    private async handleImportCommand(argsText: string): Promise<void> {
+        const [rawSourcePath] = parseCommandArgs(argsText);
+        if (!rawSourcePath) {
+            this.appendSystemMessage(AICODER_IMPORT_USAGE);
+            return;
+        }
+
+        const sourcePath = this.resolveSlashCommandPath(rawSourcePath);
+        await getRuntime().importFromJsonl(sourcePath);
+        this.cwd = getRuntime().cwd;
+        this.rebuildMessagesFromHistorySnapshot();
+        this.appendSystemMessage(`Imported session from ${sourcePath}`);
+        this.log(`imported session from ${this.describePath(sourcePath)}`);
+    }
+
+    private async handleResumeCommand(argsText: string): Promise<void> {
+        const [rawSessionPath] = parseCommandArgs(argsText);
+        if (!rawSessionPath) {
+            const recentSessions = await this.listRecentSessionFiles(AICODER_RECENT_SESSION_LIMIT);
+            if (recentSessions.length === 0) {
+                this.appendSystemMessage(`${AICODER_RESUME_USAGE}\nNo recent session files were found.`);
+                return;
+            }
+
+            const lines = [AICODER_RESUME_USAGE, 'Recent sessions:'];
+            for (const sessionPath of recentSessions) {
+                lines.push(`- ${sessionPath}`);
+            }
+            this.appendSystemMessage(lines.join('\n'));
+            return;
+        }
+
+        const sessionPath = this.resolveSlashCommandPath(rawSessionPath);
+        await getRuntime().switchSession(sessionPath);
+        this.cwd = getRuntime().cwd;
+        this.rebuildMessagesFromHistorySnapshot();
+        this.appendSystemMessage(`Resumed session ${sessionPath}`);
+        this.log(`resumed session ${this.describePath(sessionPath)}`);
+    }
+
+    private async handleForkCommand(nodeId: string): Promise<void> {
+        if (!nodeId) {
+            this.appendSystemMessage(AICODER_FORK_USAGE);
+            return;
+        }
+
+        if (!this.messageTree[nodeId]) {
+            this.appendSystemMessage(`Node ${nodeId} not found.`);
+            return;
+        }
+
+        const runtime = getRuntime();
+        await runtime.fork(nodeId);
+        this.messages = this.getMessagePath(nodeId);
+        this.log(`Forked conversation from node ${nodeId}`);
+        this.notifyRender();
+    }
+
+    private async handleNewCommand(): Promise<void> {
+        const runtime = getRuntime();
+        await runtime.newSession();
+        this.messages = [];
+        this.messageTree = {};
+        this.log('Started new session');
+        this.notifyRender();
+    }
+
+    private handleTreeCommand(): void {
+        this.treeOpen = !this.treeOpen;
+        if (this.treeOpen) {
+            this.updateTreeNodes();
+            this.selectedTreeIdx = this.treeNodes.findIndex(node => node.id === this.currentLeafId());
+            if (this.selectedTreeIdx === -1) {
+                this.selectedTreeIdx = 0;
+            }
+        }
+        this.notifyRender();
+    }
+
+    private async handleCloneCommand(): Promise<void> {
+        const runtime = getRuntime();
+        await runtime.fork(this.currentLeafId(), 'at');
+        this.log('Cloned current session');
+        this.notifyRender();
+    }
+
+    private handleCompactCommand(): void {
+        this.log('Manually triggering context compaction...');
+        if (!this.options.compaction) {
+            this.appendSystemMessage('Compaction settings are not configured.');
+            return;
+        }
+
+        executeCompaction(
+            this.options.compaction.enabled,
+            this.options.compaction.reserveTokens,
+            this.options.compaction.keepRecentTokens,
+            this.options.num_ctx,
+            this.runtimeState.endpoint,
+            this.selectedModel(),
+            true,
+        ).catch(err => {
+            this.log(`Failed to compact session: ${err}`);
+            this.appendSystemMessage(`Compaction failed: ${String(err)}`);
+        });
+    }
+
+    private async tryHandleSlashCommand(draftText: string): Promise<boolean> {
+        if (!draftText.startsWith('/')) {
+            return false;
+        }
+
+        const { name, argsText } = this.parseSlashCommand(draftText);
+        if (!AICODER_SUPPORTED_SLASH_COMMAND_NAMES.has(name)) {
+            return false;
+        }
+
+        this.resetComposerState();
+        this.notifyRender();
+
+        try {
+            switch (name) {
+                case 'settings':
+                    this.openOptionsMenu();
+                    this.setCursorRow(this.rowIndexFor('options-toggle'));
+                    this.notifyRender();
+                    return true;
+                case 'model':
+                    await this.openModelMenuWithInstalledModels();
+                    return true;
+                case 'copy':
+                    await this.handleCopyCommand();
+                    return true;
+                case 'name':
+                    this.handleNameCommand(argsText);
+                    return true;
+                case 'session':
+                    this.handleSessionCommand();
+                    return true;
+                case 'hotkeys':
+                    this.handleHotkeysCommand();
+                    return true;
+                case 'export':
+                    await this.handleExportCommand(argsText);
+                    return true;
+                case 'import':
+                    await this.handleImportCommand(argsText);
+                    return true;
+                case 'resume':
+                    await this.handleResumeCommand(argsText);
+                    return true;
+                case 'fork':
+                    await this.handleForkCommand(argsText);
+                    return true;
+                case 'new':
+                    await this.handleNewCommand();
+                    return true;
+                case 'tree':
+                    this.handleTreeCommand();
+                    return true;
+                case 'clone':
+                    await this.handleCloneCommand();
+                    return true;
+                case 'compact':
+                    this.handleCompactCommand();
+                    return true;
+                default:
+                    return false;
+            }
+        } catch (error) {
+            const errorMessage = error instanceof Error ? error.message : String(error);
+            this.log(`command /${name} failed: ${errorMessage}`);
+            this.appendSystemMessage(`/${name} failed: ${errorMessage}`);
+            return true;
+        }
+    }
+
     private getMessagePath(headId: string): AICoderMessage[] {
         const path: AICoderMessage[] = [];
         let currentId: string | null = headId;
@@ -356,14 +804,14 @@ export class AICoderPlugin implements SidebarPlugin {
             attachments: [...prompt.attachments],
             status: 'queued' as const,
         }));
-        
+
         const steeringPrompts = this.steeringMessages.map(prompt => ({
             id: prompt.id,
             content: `[Steering] ${prompt.content}`,
             attachments: [...prompt.attachments],
             status: 'queued' as const,
         }));
-        
+
         const followUpPrompts = this.followUpMessages.map(prompt => ({
             id: prompt.id,
             content: `[Follow-Up] ${prompt.content}`,
@@ -1424,7 +1872,7 @@ export class AICoderPlugin implements SidebarPlugin {
                     return messages;
                 }
             });
-            
+
             let fullResponse = '';
             let fullThinking = '';
             let metadata: ChatResponseMetadata | undefined;
@@ -1475,13 +1923,13 @@ export class AICoderPlugin implements SidebarPlugin {
             this.stopProgressUpdatesIfIdle();
             this.activePromptDisplays = this.activePromptDisplays.filter(activePrompt => activePrompt.id !== prompt.id);
             prompt.onSettled?.();
-            
+
             if (this.activeRequests === 0 && this.followUpMessages.length > 0) {
                 const followUps = [...this.followUpMessages];
                 this.followUpMessages = [];
                 this.promptQueue.push(...followUps);
             }
-            
+
             this.notifyRender();
             this.dispatchQueuedPrompts();
         }
@@ -1637,18 +2085,29 @@ export class AICoderPlugin implements SidebarPlugin {
         const text = this.draft.trimStart();
         if (!text.startsWith('/')) return [];
         const query = text.slice(1).toLowerCase();
-        const builtinCommands = [
-            { name: 'tree', description: 'View conversation tree' },
-            { name: 'fork', description: 'Fork from a previous node' },
-            { name: 'clone', description: 'Clone the current session' },
-            { name: 'new', description: 'Start a new session' },
-            { name: 'compact', description: 'Manually compact the session context' },
-        ];
+        const commandMap = new Map<string, { name: string; description: string }>();
+
+        for (const command of this.getSupportedBuiltinSlashCommands()) {
+            commandMap.set(command.name, { name: command.name, description: command.description });
+        }
+
         const templateCommands = this.promptTemplates.map(t => ({
             name: t.name,
             description: t.description || t.argumentHint || 'Prompt template',
         }));
-        return [...builtinCommands, ...templateCommands].filter(c => c.name.startsWith(query));
+
+        for (const command of templateCommands) {
+            commandMap.set(command.name, command);
+        }
+
+        for (const skill of this.skills) {
+            commandMap.set(`skill:${skill.name}`, {
+                name: `skill:${skill.name}`,
+                description: skill.description || 'Skill',
+            });
+        }
+
+        return [...commandMap.values()].filter(command => command.name.startsWith(query));
     }
 
     private static parseTokenCount(tokenCount: string): number {
@@ -1969,32 +2428,32 @@ export class AICoderPlugin implements SidebarPlugin {
                 clear: this.runtimeState.clearShortcut,
             },
             {
-            sendMessage: () => this.sendMessage(),
-            clearMessages: () => {
-                const activeRequestIds = this.activeRequestIds();
-                this.messages = this.messages.filter(message => typeof message.requestId === 'string' && activeRequestIds.has(message.requestId));
-            },
-            pasteClipboard: async () => {
-                const clipboardImageModule = await import('../../src/utils/clipboard-image.js');
-                const image = await clipboardImageModule.readClipboardImage();
-                if (image) {
-                    this.attachments.push({
-                        path: `clipboard-${Date.now()}.${image.mimeType.split('/')[1] || 'png'}`,
-                        type: 'image',
-                        mimeType: image.mimeType,
-                        data: Buffer.from(image.bytes)
-                    });
-                    this.log(`pasted image (${image.mimeType})`);
-                    this.notifyRender();
-                } else {
-                    const text = await ClipboardService.readText();
-                    if (text) {
-                        this.draft = this.draft.slice(0, this.nav.getCursorCol()) + text + this.draft.slice(this.nav.getCursorCol());
-                        this.nav.resetCursor(this.nav.getCursorCol() + text.length, this.nav.getCursorRow());
+                sendMessage: () => this.sendMessage(),
+                clearMessages: () => {
+                    const activeRequestIds = this.activeRequestIds();
+                    this.messages = this.messages.filter(message => typeof message.requestId === 'string' && activeRequestIds.has(message.requestId));
+                },
+                pasteClipboard: async () => {
+                    const clipboardImageModule = await import('../../src/utils/clipboard-image.js');
+                    const image = await clipboardImageModule.readClipboardImage();
+                    if (image) {
+                        this.attachments.push({
+                            path: `clipboard-${Date.now()}.${image.mimeType.split('/')[1] || 'png'}`,
+                            type: 'image',
+                            mimeType: image.mimeType,
+                            data: Buffer.from(image.bytes)
+                        });
+                        this.log(`pasted image (${image.mimeType})`);
                         this.notifyRender();
+                    } else {
+                        const text = await ClipboardService.readText();
+                        if (text) {
+                            this.draft = this.draft.slice(0, this.nav.getCursorCol()) + text + this.draft.slice(this.nav.getCursorCol());
+                            this.nav.resetCursor(this.nav.getCursorCol() + text.length, this.nav.getCursorRow());
+                            this.notifyRender();
+                        }
                     }
                 }
-            }
             }
         );
         this.draft = result.draft;
@@ -2028,18 +2487,18 @@ export class AICoderPlugin implements SidebarPlugin {
     private updateTreeNodes(): void {
         const runtime = getRuntime();
         const tree = runtime.sessionManager.getTree();
-        
+
         // Dynamic import to avoid circular dependencies if any, or static import at top.
         // For simplicity, assuming flattenSessionTree is available or we use a require.
         const { flattenSessionTree } = require('../../src/utils/tree-visualizer.js');
         const flatNodes = flattenSessionTree(tree, this.currentLeafId());
-        
+
         this.treeNodes = flatNodes.map((n: any) => {
             const entry = n.node.entry;
             let label = entry.id.substring(0, 8);
             if (entry.type === 'message') {
-                const contentStr = typeof entry.message.content === 'string' 
-                    ? entry.message.content 
+                const contentStr = typeof entry.message.content === 'string'
+                    ? entry.message.content
                     : JSON.stringify(entry.message.content);
                 label += ` | ${entry.message.role}: ${contentStr.substring(0, 30).replace(/\n/g, ' ')}...`;
             } else if (entry.type === 'session_info' && entry.name) {
@@ -2062,88 +2521,7 @@ export class AICoderPlugin implements SidebarPlugin {
         }
 
         const draftText = this.draft.trim();
-        if (draftText.startsWith('/fork ')) {
-            const nodeId = draftText.slice(6).trim();
-            if (this.messageTree[nodeId]) {
-                try {
-                    const runtime = getRuntime();
-                    await runtime.fork(nodeId);
-                    this.messages = this.getMessagePath(nodeId);
-                    this.draft = '';
-                    this.log(`Forked conversation from node ${nodeId}`);
-                    this.scrollTranscriptToBottom();
-                    this.notifyRender();
-                } catch (err) {
-                    this.log(`Failed to fork node ${nodeId}: ${err}`);
-                }
-            } else {
-                this.log(`Node ${nodeId} not found`);
-                this.draft = '';
-                this.notifyRender();
-            }
-            return;
-        }
-
-        if (draftText === '/new') {
-            try {
-                const runtime = getRuntime();
-                await runtime.newSession();
-                this.messages = [];
-                this.messageTree = {};
-                this.draft = '';
-                this.log('Started new session');
-                this.scrollTranscriptToBottom();
-                this.notifyRender();
-            } catch (err) {
-                this.log(`Failed to start new session: ${err}`);
-            }
-            return;
-        }
-
-        if (draftText === '/tree') {
-            this.treeOpen = !this.treeOpen;
-            if (this.treeOpen) {
-                this.updateTreeNodes();
-                this.selectedTreeIdx = this.treeNodes.findIndex(n => n.id === this.currentLeafId());
-                if (this.selectedTreeIdx === -1) this.selectedTreeIdx = 0;
-            }
-            this.draft = '';
-            this.notifyRender();
-            return;
-        }
-
-        if (draftText === '/clone') {
-            try {
-                const runtime = getRuntime();
-                await runtime.fork(this.currentLeafId(), 'at');
-                this.log('Cloned current session');
-                this.draft = '';
-                this.notifyRender();
-            } catch (err) {
-                this.log(`Failed to clone session: ${err}`);
-            }
-            return;
-        }
-
-        if (draftText === '/compact') {
-            this.draft = '';
-            this.notifyRender();
-            this.log('Manually triggering context compaction...');
-            if (this.options.compaction) {
-                executeCompaction(
-                    this.options.compaction.enabled,
-                    this.options.compaction.reserveTokens,
-                    this.options.compaction.keepRecentTokens,
-                    this.options.num_ctx,
-                    this.runtimeState.endpoint,
-                    this.selectedModel(),
-                    true // force
-                ).catch(err => {
-                    this.log(`Failed to compact session: ${err}`);
-                });
-            } else {
-                this.log('Compaction settings not configured.');
-            }
+        if (await this.tryHandleSlashCommand(draftText)) {
             return;
         }
 
@@ -2173,14 +2551,7 @@ export class AICoderPlugin implements SidebarPlugin {
             this.log(`${AICODER_QUEUED_PROMPT_LOG_PREFIX} ${queuePosition}: ${this.summarizePrompt(queuedPrompt.content)}`);
         }
 
-        this.draft = '';
-        this.clearPromptSelection();
-        this.clearTranscriptSelection();
-        this.clearMouseInteraction();
-        this.nav.resetCursor(0);
-        this.attachments = [];
-        this.followTranscriptOutput = true;
-        this.scrollTranscriptToBottom();
+        this.resetComposerState();
         this.notifyRender();
         this.dispatchQueuedPrompts();
 
@@ -2382,6 +2753,7 @@ export class AICoderPlugin implements SidebarPlugin {
 
     restoreState(cwd: string, state: any): void {
         this.cwd = cwd;
+        this.configureRuntimeResources();
         this.transcriptScroll = 0;
         this.followTranscriptOutput = true;
         this.activePromptDisplays = [];
