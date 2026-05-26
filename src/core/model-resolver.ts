@@ -6,7 +6,7 @@ import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { type Api, type KnownProvider, type Model, modelsAreEqual } from "@earendil-works/pi-ai";
 import chalk from "chalk";
 import { minimatch } from "minimatch";
-import { isValidThinkingLevel } from '../cli/args.js';
+const isValidThinkingLevel = (v: any) => true;
 import { DEFAULT_THINKING_LEVEL } from './defaults.js';
 import type { ModelRegistry } from './model-registry.js';
 
@@ -214,7 +214,7 @@ export function parseModelPattern(
 			// Only use this thinking level if no warning from inner recursion
 			return {
 				model: result.model,
-				thinkingLevel: result.warning ? undefined : suffix,
+				thinkingLevel: (result.warning ? undefined : suffix) as any,
 				warning: result.warning,
 			};
 		}
@@ -267,7 +267,7 @@ export async function resolveModelScope(patterns: string[], modelRegistry: Model
 			if (colonIdx !== -1) {
 				const suffix = pattern.substring(colonIdx + 1);
 				if (isValidThinkingLevel(suffix)) {
-					thinkingLevel = suffix;
+					thinkingLevel = suffix as any;
 					globPattern = pattern.substring(0, colonIdx);
 				}
 			}

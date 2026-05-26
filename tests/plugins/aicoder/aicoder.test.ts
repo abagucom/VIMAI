@@ -10,13 +10,13 @@ vi.mock('clipboardy', () => ({
     },
 }));
 
-import { AICoderPlugin } from '../../../plugins/aicoder/aicoder.plugin';
-import { AICoderService } from '../../../plugins/aicoder/aicoder.service';
-import { AICODER_OPTION_DEFINITIONS, AICODER_ROW_MARKER_WIDTH } from '../../../plugins/aicoder/aicoder.constants';
+import { AICoderPlugin } from '../../../plugins/aicoder/aicoder.plugin.js';
+import { AICoderService } from '../../../plugins/aicoder/aicoder.service.js';
+import { AICODER_OPTION_DEFINITIONS, AICODER_ROW_MARKER_WIDTH } from '../../../plugins/aicoder/aicoder.constants.js';
 import {
     clearHistoryStoreForTest,
     getHistorySnapshot,
-} from '../../../plugins/history_memory/history_memory.plugin';
+} from '../../../plugins/history_memory/history_memory.plugin.js';
 
 vi.mock('../../../plugins/aicoder/aicoder.service', () => {
     const mockService = {
@@ -132,7 +132,7 @@ describe('AICoderPlugin Full Maturity', () => {
 
         // Rendered Prompt box should show the draft
         const lines = plugin.renderLines(80, 20);
-        expect(lines.some(line => line.includes('hi!'))).toBe(true);
+        expect(lines.some((line: string) => line.includes('hi!'))).toBe(true);
     });
 
     it('allows uppercase prompt input without triggering clipboard shortcuts', async () => {
@@ -205,21 +205,21 @@ describe('AICoderPlugin Full Maturity', () => {
         const collapsedLines = plugin.renderLines(80);
         expect(collapsedLines[0]).toContain('Provider: Ollama {yellow-fg}[+]{/yellow-fg}');
         expect(collapsedLines[0]).toContain('Model: qwen3.5:9b {yellow-fg}[+]{/yellow-fg}');
-        const metadataRow = collapsedLines.findIndex(line => line.includes('Metadata:'));
+        const metadataRow = collapsedLines.findIndex((line: string) => line.includes('Metadata:'));
         expect(metadataRow).toBeGreaterThan(-1);
 
         (plugin as any).nav.resetCursor(0, metadataRow);
         await plugin.handleKey('', { name: 'space', sequence: ' ' }, aicoderConfig);
 
         const expandedLines = plugin.renderLines(80);
-        expect(expandedLines.some(line => line.includes('Metadata: {yellow-fg}[-]{/yellow-fg}'))).toBe(true);
-        expect(expandedLines.some(line => line.includes('View: {yellow-fg}Parsed{/yellow-fg}'))).toBe(true);
-        expect(expandedLines.some(line => line.includes('prompt tokens'))).toBe(true);
-        expect(expandedLines.some(line => line.includes('response tokens'))).toBe(true);
-        expect(expandedLines.some(line => line.includes('125.00 ms'))).toBe(true);
+        expect(expandedLines.some((line: string) => line.includes('Metadata: {yellow-fg}[-]{/yellow-fg}'))).toBe(true);
+        expect(expandedLines.some((line: string) => line.includes('View: {yellow-fg}Parsed{/yellow-fg}'))).toBe(true);
+        expect(expandedLines.some((line: string) => line.includes('prompt tokens'))).toBe(true);
+        expect(expandedLines.some((line: string) => line.includes('response tokens'))).toBe(true);
+        expect(expandedLines.some((line: string) => line.includes('125.00 ms'))).toBe(true);
 
         await plugin.handleKey('', { name: 'enter', sequence: '\r' }, aicoderConfig);
-        expect(plugin.renderLines(80).some(line => line.includes('prompt tokens'))).toBe(false);
+        expect(plugin.renderLines(80).some((line: string) => line.includes('prompt tokens'))).toBe(false);
     });
 
     it('switches metadata between parsed and raw on the separate view row', async () => {
@@ -235,21 +235,21 @@ describe('AICoderPlugin Full Maturity', () => {
             metadataOpen: true,
         }];
 
-        const metadataViewRow = plugin.renderLines(80).findIndex(line => line.includes('View: {yellow-fg}Parsed{/yellow-fg}'));
+        const metadataViewRow = plugin.renderLines(80).findIndex((line: string) => line.includes('View: {yellow-fg}Parsed{/yellow-fg}'));
         expect(metadataViewRow).toBeGreaterThan(-1);
 
         (plugin as any).nav.resetCursor(0, metadataViewRow);
         await plugin.handleKey('', { name: 'left', sequence: '\u001b[D' }, aicoderConfig);
 
         const rawLines = plugin.renderLines(80);
-        expect(rawLines.some(line => line.includes('View: {yellow-fg}Raw{/yellow-fg}'))).toBe(true);
-        expect(rawLines.some(line => line.includes('"model": "qwen3.5:9b"'))).toBe(true);
+        expect(rawLines.some((line: string) => line.includes('View: {yellow-fg}Raw{/yellow-fg}'))).toBe(true);
+        expect(rawLines.some((line: string) => line.includes('"model": "qwen3.5:9b"'))).toBe(true);
 
         await plugin.handleKey('', { name: 'right', sequence: '\u001b[C' }, aicoderConfig);
 
         const parsedLines = plugin.renderLines(80);
-        expect(parsedLines.some(line => line.includes('View: {yellow-fg}Parsed{/yellow-fg}'))).toBe(true);
-        expect(parsedLines.some(line => line.includes('response tokens'))).toBe(true);
+        expect(parsedLines.some((line: string) => line.includes('View: {yellow-fg}Parsed{/yellow-fg}'))).toBe(true);
+        expect(parsedLines.some((line: string) => line.includes('response tokens'))).toBe(true);
     });
 
     it('reveals metadata content immediately after expanding it in a short viewport', async () => {
@@ -268,7 +268,7 @@ describe('AICoderPlugin Full Maturity', () => {
         }];
 
         const collapsedLines = plugin.renderLines(50, 9);
-        const metadataRow = collapsedLines.findIndex(line => line.includes('Metadata:'));
+        const metadataRow = collapsedLines.findIndex((line: string) => line.includes('Metadata:'));
 
         expect(metadataRow).toBeGreaterThan(-1);
 
@@ -276,8 +276,8 @@ describe('AICoderPlugin Full Maturity', () => {
         await plugin.handleKey('', { name: 'space', sequence: ' ' }, aicoderConfig);
 
         const expandedLines = plugin.renderLines(50, 9);
-        expect(expandedLines.some(line => line.includes('View: {yellow-fg}Parsed{/yellow-fg}'))).toBe(true);
-        expect(expandedLines.some(line => line.includes('field'))).toBe(true);
+        expect(expandedLines.some((line: string) => line.includes('View: {yellow-fg}Parsed{/yellow-fg}'))).toBe(true);
+        expect(expandedLines.some((line: string) => line.includes('field'))).toBe(true);
     });
 
     it('shows request-sent progress until the first response chunk arrives', async () => {
@@ -295,14 +295,14 @@ describe('AICoderPlugin Full Maturity', () => {
         const pendingRequest = plugin.sendMessage();
         await new Promise(resolve => setImmediate(resolve));
 
-        expect(plugin.renderLines(80).some(line => line.includes('Request sent to Ollama'))).toBe(true);
+        expect(plugin.renderLines(80).some((line: string) => line.includes('Request sent to Ollama'))).toBe(true);
 
         expect(releaseStream).not.toBeNull();
         releaseStream!();
         await pendingRequest;
 
-        expect(plugin.renderLines(80).some(line => line.includes('Request sent to Ollama'))).toBe(false);
-        expect(plugin.renderLines(80).some(line => line.includes('Final answer'))).toBe(true);
+        expect(plugin.renderLines(80).some((line: string) => line.includes('Request sent to Ollama'))).toBe(false);
+        expect(plugin.renderLines(80).some((line: string) => line.includes('Final answer'))).toBe(true);
     });
 
     it('keeps past transcript rows visible while a streamed response continues after scrolling up', async () => {
@@ -330,13 +330,13 @@ describe('AICoderPlugin Full Maturity', () => {
             await plugin.handleKey('', { name: 'up', sequence: '\u001b[A' }, aicoderConfig);
         }
 
-        expect(plugin.renderLines(50, 9).some(line => line.includes('history 0'))).toBe(true);
+        expect(plugin.renderLines(50, 9).some((line: string) => line.includes('history 0'))).toBe(true);
 
         expect(releaseStream).not.toBeNull();
         releaseStream!();
         await pendingRequest;
 
-        expect(plugin.renderLines(50, 9).some(line => line.includes('history 0'))).toBe(true);
+        expect(plugin.renderLines(50, 9).some((line: string) => line.includes('history 0'))).toBe(true);
     });
 
     it('writes readable request and attachment logs', async () => {
@@ -441,8 +441,8 @@ describe('AICoderPlugin Full Maturity', () => {
         expect(mockService.listModels).toHaveBeenCalledWith('http://127.0.0.1:11434/api/generate');
         expect((plugin as any).modelOpen).toBe(true);
         expect((plugin as any).availableModels).toEqual(['qwen3.5:9b', 'deepseek-r1']);
-        expect(plugin.renderLines(80).some(line => line.includes('deepseek-r1'))).toBe(true);
-        expect(plugin.renderLines(80).some(line => line.includes('llama3'))).toBe(false);
+        expect(plugin.renderLines(80).some((line: string) => line.includes('deepseek-r1'))).toBe(true);
+        expect(plugin.renderLines(80).some((line: string) => line.includes('llama3'))).toBe(false);
     });
 
     it('streams thinking output immediately and forwards the thinking-mode config', async () => {
@@ -468,9 +468,9 @@ describe('AICoderPlugin Full Maturity', () => {
         await new Promise(resolve => setImmediate(resolve));
 
         expect(renderSpy).toHaveBeenCalled();
-        expect(plugin.renderLines(80).some(line => line.includes('THINKING:'))).toBe(true);
-        expect(plugin.renderLines(80).some(line => line.includes('Reasoning in public'))).toBe(true);
-        expect(plugin.renderLines(80).some(line => line.includes('ASSISTANT:'))).toBe(false);
+        expect(plugin.renderLines(80).some((line: string) => line.includes('THINKING:'))).toBe(true);
+        expect(plugin.renderLines(80).some((line: string) => line.includes('Reasoning in public'))).toBe(true);
+        expect(plugin.renderLines(80).some((line: string) => line.includes('ASSISTANT:'))).toBe(false);
 
         await (plugin as any).flushPendingLogWrites();
         const streamingLogContent = await fs.readFile(logPath, 'utf-8');
@@ -486,7 +486,7 @@ describe('AICoderPlugin Full Maturity', () => {
             content: 'Final answer',
             thinking: 'Reasoning in public',
         });
-        expect(plugin.renderLines(80).some(line => line.includes('Reasoning in public'))).toBe(true);
+        expect(plugin.renderLines(80).some((line: string) => line.includes('Reasoning in public'))).toBe(true);
     });
 
     it('opens and navigates options with keyboard controls', async () => {
@@ -578,7 +578,7 @@ describe('AICoderPlugin Full Maturity', () => {
     it('supports mouse prompt selection and logs selection copy and paste activity', async () => {
         (plugin as any).draft = 'alpha beta gamma';
         const lines = plugin.renderLines(80, 8);
-        const promptRow = lines.findIndex(line => line.includes('alpha beta gamma'));
+        const promptRow = lines.findIndex((line: string) => line.includes('alpha beta gamma'));
 
         expect(promptRow).toBeGreaterThan(-1);
 
@@ -613,8 +613,8 @@ describe('AICoderPlugin Full Maturity', () => {
         ];
 
         const lines = plugin.renderLines(80, 10);
-        const firstTranscriptRow = lines.findIndex(line => line.includes('alpha response'));
-        const secondTranscriptRow = lines.findIndex(line => line.includes('beta request'));
+        const firstTranscriptRow = lines.findIndex((line: string) => line.includes('alpha response'));
+        const secondTranscriptRow = lines.findIndex((line: string) => line.includes('beta request'));
 
         expect(firstTranscriptRow).toBeGreaterThan(-1);
         expect(secondTranscriptRow).toBeGreaterThan(firstTranscriptRow);
@@ -683,8 +683,8 @@ describe('AICoderPlugin Full Maturity', () => {
         await new Promise(resolve => setImmediate(resolve));
 
         expect((plugin as any).messages.filter((message: any) => message.pending)).toHaveLength(2);
-        expect(plugin.renderLines(80).some(line => line.includes('Alpha'))).toBe(true);
-        expect(plugin.renderLines(80).some(line => line.includes('Beta'))).toBe(true);
+        expect(plugin.renderLines(80).some((line: string) => line.includes('Alpha'))).toBe(true);
+        expect(plugin.renderLines(80).some((line: string) => line.includes('Beta'))).toBe(true);
 
         expect(releaseSecond).not.toBeNull();
         releaseSecond!();
@@ -728,10 +728,10 @@ describe('AICoderPlugin Full Maturity', () => {
         expect(secondStarted).not.toHaveBeenCalled();
         expect((plugin as any).promptQueue).toHaveLength(1);
         expect((plugin as any).activePromptDisplays).toHaveLength(1);
-        expect(plugin.renderLines(80, 12).some(line => line.includes('Sent 1'))).toBe(true);
-        expect(plugin.renderLines(80, 12).some(line => line.includes('first'))).toBe(true);
-        expect(plugin.renderLines(80, 12).some(line => line.includes('Queued 1'))).toBe(true);
-        expect(plugin.renderLines(80, 12).some(line => line.includes('second'))).toBe(true);
+        expect(plugin.renderLines(80, 12).some((line: string) => line.includes('Sent 1'))).toBe(true);
+        expect(plugin.renderLines(80, 12).some((line: string) => line.includes('first'))).toBe(true);
+        expect(plugin.renderLines(80, 12).some((line: string) => line.includes('Queued 1'))).toBe(true);
+        expect(plugin.renderLines(80, 12).some((line: string) => line.includes('second'))).toBe(true);
 
         expect(releaseFirst).not.toBeNull();
         releaseFirst!();
@@ -761,14 +761,14 @@ describe('AICoderPlugin Full Maturity', () => {
         await new Promise(resolve => setImmediate(resolve));
 
         const pendingLines = plugin.renderLines(80, 12);
-        expect(pendingLines.some(line => line.includes('Sent 1'))).toBe(true);
-        expect(pendingLines.some(line => line.includes('visible request'))).toBe(true);
+        expect(pendingLines.some((line: string) => line.includes('Sent 1'))).toBe(true);
+        expect(pendingLines.some((line: string) => line.includes('visible request'))).toBe(true);
 
         expect(releaseStream).not.toBeNull();
         releaseStream!();
         await pendingRequest;
 
-        expect(plugin.renderLines(80, 12).some(line => line.includes('Sent 1'))).toBe(false);
+        expect(plugin.renderLines(80, 12).some((line: string) => line.includes('Sent 1'))).toBe(false);
     });
 
     it('toggles menus via handleClick', () => {

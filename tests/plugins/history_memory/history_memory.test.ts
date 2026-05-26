@@ -7,7 +7,7 @@ import {
     getHistorySnapshot,
     HistoryMemoryPlugin,
     recomputeHistorySummary,
-} from '../../../plugins/history_memory/history_memory.plugin';
+} from '../../../plugins/history_memory/history_memory.plugin.js';
 import { vi } from 'vitest';
 
 vi.mock('../../../src/core/ollama.service.js', () => {

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ChatStreamChunk } from '../../../src/core/ollama.service.js';
+import type { ChatStreamChunk } from '../../../src/core/ai.service.js';
 
 const {
     executeMock,
@@ -38,7 +38,7 @@ const {
     };
 });
 
-vi.mock('../../../src/core/ollama.service.js', () => ({
+vi.mock('../../../src/core/ai.service.js', () => ({
     OllamaService: ollamaServiceMock,
 }));
 

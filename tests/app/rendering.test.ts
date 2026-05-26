@@ -17,7 +17,7 @@ vi.mock('blessed', () => ({
     terminal: terminalMock,
 }));
 
-import { AppRenderer } from '../../src/app/rendering';
+import { AppRenderer } from '../../src/app/rendering.js';
 
 describe('AppRenderer', () => {
     beforeEach(() => {

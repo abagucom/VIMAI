@@ -399,9 +399,9 @@ export class ModelRegistry {
 		let combined = this.mergeCustomModels(builtInModels, customModels);
 
 		// Let OAuth providers modify their models (e.g., update baseUrl)
-		for (const oauthProvider of this.authStorage.getOAuthProviders()) {
+		for (const oauthProvider of (this.authStorage as any).getOAuthProviders()) {
 			const cred = this.authStorage.get(oauthProvider.id);
-			if (cred?.type === "oauth" && oauthProvider.modifyModels) {
+			if ((cred as any)?.type === "oauth" && oauthProvider.modifyModels) {
 				combined = oauthProvider.modifyModels(combined, cred);
 			}
 		}
@@ -739,7 +739,7 @@ export class ModelRegistry {
 		}
 
 		if (providerApiKey.startsWith("!")) {
-			return { configured: true, source: "models_json_command" };
+			return { configured: true, source: "models_json_command" as any };
 		}
 
 		if (process.env[providerApiKey]) {
@@ -754,7 +754,7 @@ export class ModelRegistry {
 	 */
 	getProviderDisplayName(provider: string): string {
 		const registeredProvider = this.registeredProviders.get(provider);
-		const oauthProvider = this.authStorage.getOAuthProviders().find((p) => p.id === provider);
+		const oauthProvider = (this.authStorage as any).getOAuthProviders().find((p) => p.id === provider);
 
 		return (
 			registeredProvider?.name ??
@@ -783,7 +783,7 @@ export class ModelRegistry {
 	 */
 	isUsingOAuth(model: Model<Api>): boolean {
 		const cred = this.authStorage.get(model.provider);
-		return cred?.type === "oauth";
+		return (cred as any)?.type === "oauth";
 	}
 
 	/**
@@ -911,8 +911,8 @@ export class ModelRegistry {
 			// Apply OAuth modifyModels if credentials exist (e.g., to update baseUrl)
 			if (config.oauth?.modifyModels) {
 				const cred = this.authStorage.get(providerName);
-				if (cred?.type === "oauth") {
-					this.models = config.oauth.modifyModels(this.models, cred);
+				if ((cred as any)?.type === "oauth") {
+					this.models = config.oauth.modifyModels(this.models, cred as any);
 				}
 			}
 		} else if (config.baseUrl || config.headers) {

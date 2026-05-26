@@ -1,0 +1,177 @@
+
+> vimai-ts@1.0.0 lint
+> tsc --noEmit --project tsconfig.lint.json
+
+plugins/aicoder/aicoder.plugin.ts(1978,59): error TS2307: Cannot find module '../../src/utils/clipboard-image.js' or its corresponding type declarations.
+src/app/app.ts(43,33): error TS2459: Module '"../core/package-manager.js"' declares 'PackageSource' locally, but it is not exported.
+src/app/app.ts(43,64): error TS2305: Module '"../core/package-manager.js"' has no exported member 'Settings'.
+src/app/app.ts(43,74): error TS2459: Module '"../core/package-manager.js"' declares 'SettingsManager' locally, but it is not exported.
+src/app/app.ts(544,13): error TS2740: Type 'VimaiSettingsAdapter' is missing the following properties from type 'SettingsManager': storage, globalSettings, projectSettings, settings, and 108 more.
+src/app/app.ts(560,13): error TS2353: Object literal may only specify known properties, and 'extraPaths' does not exist in type 'LoadPromptTemplatesOptions'.
+src/core/agent-session-services.ts(10,99): error TS2307: Cannot find module './sdk.js' or its corresponding type declarations.
+src/core/agent-session.ts(51,8): error TS2307: Cannot find module './compaction/index.js' or its corresponding type declarations.
+src/core/agent-session.ts(86,35): error TS2305: Module '"./session-manager.js"' has no exported member 'getLatestCompactionEntry'.
+src/core/agent-session.ts(503,25): error TS2339: Property 'appendCustomMessageEntry' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(660,5): error TS2353: Object literal may only specify known properties, and 'toolName' does not exist in type 'ToolExecutionEndEvent'.
+src/core/agent-session.ts(836,30): error TS2339: Property 'getSessionName' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(1300,24): error TS2339: Property 'appendCustomMessageEntry' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(1425,23): error TS2339: Property 'appendModelChange' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(1462,23): error TS2339: Property 'appendModelChange' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(1490,23): error TS2339: Property 'appendModelChange' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(1521,24): error TS2339: Property 'appendThinkingLevelChange' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(1694,47): error TS2339: Property 'buildSessionContext' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(1974,47): error TS2339: Property 'buildSessionContext' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(2187,26): error TS2339: Property 'appendCustomEntry' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(2193,33): error TS2339: Property 'getSessionName' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(2196,26): error TS2339: Property 'appendLabelChange' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(2359,31): error TS2554: Expected 0 arguments, but got 2.
+src/core/agent-session.ts(2551,54): error TS2554: Expected 0 arguments, but got 1.
+src/core/agent-session.ts(2638,23): error TS2339: Property 'appendSessionInfo' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(2639,72): error TS2339: Property 'getSessionName' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(2777,15): error TS2367: This comparison appears to be unintentional because the types '"message" | "compaction" | "branch_summary"' and '"custom_message"' have no overlap.
+src/core/agent-session.ts(2779,29): error TS2339: Property 'parentId' does not exist on type 'never'.
+src/core/agent-session.ts(2781,25): error TS2339: Property 'content' does not exist on type 'never'.
+src/core/agent-session.ts(2782,21): error TS2339: Property 'content' does not exist on type 'never'.
+src/core/agent-session.ts(2783,21): error TS2339: Property 'content' does not exist on type 'never'.
+src/core/agent-session.ts(2784,18): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/core/agent-session.ts(2785,15): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/core/agent-session.ts(2807,26): error TS2339: Property 'appendLabelChange' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(2819,25): error TS2339: Property 'appendLabelChange' does not exist on type 'SessionManager'.
+src/core/agent-session.ts(2823,47): error TS2339: Property 'buildSessionContext' does not exist on type 'SessionManager'.
+src/core/bash-executor.ts(108,35): error TS2339: Property 'exec' does not exist on type 'BashOperations'.
+src/core/extensions/index.ts(31,2): error TS2305: Module '"./types.js"' has no exported member 'AppKeybinding'.
+src/core/extensions/index.ts(87,2): error TS2459: Module '"./types.js"' declares 'KeybindingsManager' locally, but it is not exported.
+src/core/extensions/loader.ts(15,28): error TS2307: Cannot find module 'jiti/static' or its corresponding type declarations.
+src/core/extensions/loader.ts(22,40): error TS2305: Module '"../../config.js"' has no exported member 'isBunBinary'.
+src/core/extensions/runner.ts(10,40): error TS2307: Cannot find module '../keybindings.js' or its corresponding type declarations.
+src/core/extensions/runner.ts(868,36): error TS2322: Type '"context"' is not assignable to type '"context_query"'.
+src/core/extensions/types.ts(45,62): error TS2307: Cannot find module '../compaction/index.js' or its corresponding type declarations.
+src/core/extensions/types.ts(49,41): error TS2307: Cannot find module '../keybindings.js' or its corresponding type declarations.
+src/core/extensions/types.ts(63,38): error TS2307: Cannot find module '../tools/edit.js' or its corresponding type declarations.
+src/core/extensions/types.ts(65,2): error TS2305: Module '"../tools/index.js"' has no exported member 'BashToolDetails'.
+src/core/extensions/types.ts(66,2): error TS2305: Module '"../tools/index.js"' has no exported member 'BashToolInput'.
+src/core/extensions/types.ts(67,2): error TS2305: Module '"../tools/index.js"' has no exported member 'EditToolInput'.
+src/core/extensions/types.ts(68,2): error TS2305: Module '"../tools/index.js"' has no exported member 'FindToolDetails'.
+src/core/extensions/types.ts(69,2): error TS2305: Module '"../tools/index.js"' has no exported member 'FindToolInput'.
+src/core/extensions/types.ts(70,2): error TS2305: Module '"../tools/index.js"' has no exported member 'GrepToolDetails'.
+src/core/extensions/types.ts(71,2): error TS2305: Module '"../tools/index.js"' has no exported member 'GrepToolInput'.
+src/core/extensions/types.ts(72,2): error TS2305: Module '"../tools/index.js"' has no exported member 'LsToolDetails'.
+src/core/extensions/types.ts(73,2): error TS2305: Module '"../tools/index.js"' has no exported member 'LsToolInput'.
+src/core/extensions/types.ts(74,2): error TS2305: Module '"../tools/index.js"' has no exported member 'ReadToolDetails'.
+src/core/extensions/types.ts(75,2): error TS2305: Module '"../tools/index.js"' has no exported member 'ReadToolInput'.
+src/core/extensions/types.ts(76,2): error TS2305: Module '"../tools/index.js"' has no exported member 'WriteToolInput'.
+src/core/extensions/wrapper.ts(9,10): error TS2305: Module '"../tools/tool-definition-wrapper.js"' has no exported member 'wrapToolDefinition'.
+src/core/extensions/wrapper.ts(9,30): error TS2305: Module '"../tools/tool-definition-wrapper.js"' has no exported member 'wrapToolDefinitions'.
+src/core/http-dispatcher.ts(1,25): error TS2307: Cannot find module 'undici' or its corresponding type declarations.
+src/core/model-registry.ts(402,48): error TS2339: Property 'getOAuthProviders' does not exist on type 'AuthStorage'.
+src/core/model-registry.ts(404,8): error TS2367: This comparison appears to be unintentional because the types '"api_key" | undefined' and '"oauth"' have no overlap.
+src/core/model-registry.ts(742,31): error TS2322: Type '"models_json_command"' is not assignable to type '"runtime" | "stored" | "environment" | "fallback" | "models_json_key" | undefined'.
+src/core/model-registry.ts(757,42): error TS2339: Property 'getOAuthProviders' does not exist on type 'AuthStorage'.
+src/core/model-registry.ts(757,68): error TS7006: Parameter 'p' implicitly has an 'any' type.
+src/core/model-registry.ts(786,10): error TS2367: This comparison appears to be unintentional because the types '"api_key" | undefined' and '"oauth"' have no overlap.
+src/core/model-registry.ts(914,9): error TS2367: This comparison appears to be unintentional because the types '"api_key" | undefined' and '"oauth"' have no overlap.
+src/core/model-registry.ts(915,59): error TS2345: Argument of type 'ApiKeyCredential' is not assignable to parameter of type 'OAuthCredentials'.
+  Type 'ApiKeyCredential' is missing the following properties from type 'OAuthCredentials': refresh, access, expires
+src/core/model-resolver.ts(9,38): error TS2307: Cannot find module '../cli/args.js' or its corresponding type declarations.
+src/core/model-resolver.ts(217,5): error TS2322: Type 'string | undefined' is not assignable to type 'ThinkingLevel | undefined'.
+  Type 'string' is not assignable to type 'ThinkingLevel | undefined'.
+src/core/model-resolver.ts(270,6): error TS2322: Type 'string' is not assignable to type 'ThinkingLevel | undefined'.
+tests/app/rendering.test.ts(20,29): error TS2835: Relative import paths need explicit file extensions in ECMAScript imports when '--moduleResolution' is 'node16' or 'nodenext'. Did you mean '../../src/app/rendering.js'?
+tests/core/ollama.service.test.ts(2,53): error TS2307: Cannot find module '../../src/core/ollama.service.js' or its corresponding type declarations.
+tests/core/package-manager.test.ts(39,13): error TS2740: Type '{ getGlobalSettings: () => { packages: string[]; }; getProjectSettings: () => { packages: never[]; }; setPackages: () => void; setProjectPackages: () => void; getNpmCommand: () => string; }' is missing the following properties from type 'SettingsManager': storage, globalSettings, projectSettings, settings, and 108 more.
+tests/core/plugins.test.ts(13,8): error TS2835: Relative import paths need explicit file extensions in ECMAScript imports when '--moduleResolution' is 'node16' or 'nodenext'. Did you mean '../../src/core/plugins.js'?
+tests/plugins/aicoder/aicoder.service.test.ts(2,38): error TS2307: Cannot find module '../../../src/core/ollama.service.js' or its corresponding type declarations.
+tests/plugins/aicoder/aicoder.test.ts(13,31): error TS2307: Cannot find module '../../../plugins/aicoder/aicoder.plugin' or its corresponding type declarations.
+tests/plugins/aicoder/aicoder.test.ts(14,32): error TS2307: Cannot find module '../../../plugins/aicoder/aicoder.service' or its corresponding type declarations.
+tests/plugins/aicoder/aicoder.test.ts(15,70): error TS2307: Cannot find module '../../../plugins/aicoder/aicoder.constants' or its corresponding type declarations.
+tests/plugins/aicoder/aicoder.test.ts(19,8): error TS2307: Cannot find module '../../../plugins/history_memory/history_memory.plugin' or its corresponding type declarations.
+tests/plugins/aicoder/aicoder.test.ts(135,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(208,54): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(215,35): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(216,35): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(217,35): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(218,35): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(219,35): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(222,44): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(238,66): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(245,30): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(246,30): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(251,33): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(252,33): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(271,54): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(279,35): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(280,35): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(298,44): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(304,44): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(305,44): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(333,47): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(339,47): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(444,44): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(445,44): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(471,44): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(472,44): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(473,44): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(489,44): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(581,43): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(616,52): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(617,53): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(686,44): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(687,44): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(731,48): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(732,48): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(733,48): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(734,48): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(764,34): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(765,34): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/aicoder.test.ts(771,48): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(2,78): error TS2307: Cannot find module '../../../plugins/aicoder/aicoder.constants' or its corresponding type declarations.
+tests/plugins/aicoder/view-builder.test.ts(3,36): error TS2835: Relative import paths need explicit file extensions in ECMAScript imports when '--moduleResolution' is 'node16' or 'nodenext'. Did you mean '../../../plugins/aicoder/view-builder.js'?
+tests/plugins/aicoder/view-builder.test.ts(4,27): error TS2835: Relative import paths need explicit file extensions in ECMAScript imports when '--moduleResolution' is 'node16' or 'nodenext'. Did you mean '../../../plugins/aicoder/text_utils.js'?
+tests/plugins/aicoder/view-builder.test.ts(39,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(40,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(41,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(79,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(122,48): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(123,49): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(124,49): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(129,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(130,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(131,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(175,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(176,29): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(215,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(216,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(254,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(289,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(290,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(291,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(335,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(336,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(371,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(372,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(422,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(423,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(424,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(425,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(426,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(509,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(510,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(511,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(512,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/aicoder/view-builder.test.ts(547,27): error TS7006: Parameter 'line' implicitly has an 'any' type.
+tests/plugins/git/git.plugin.test.ts(2,27): error TS2307: Cannot find module '../../../plugins/git/git.plugin' or its corresponding type declarations.
+tests/plugins/git/git.plugin.test.ts(3,28): error TS2307: Cannot find module '../../../plugins/git/git.service' or its corresponding type declarations.
+tests/plugins/git/git.service.test.ts(2,28): error TS2307: Cannot find module '../../../plugins/git/git.service' or its corresponding type declarations.
+tests/plugins/git/view-builder.test.ts(2,32): error TS2835: Relative import paths need explicit file extensions in ECMAScript imports when '--moduleResolution' is 'node16' or 'nodenext'. Did you mean '../../../plugins/git/view-builder.js'?
+tests/plugins/git/view-builder.test.ts(3,29): error TS2307: Cannot find module '../../../plugins/git/git.types' or its corresponding type declarations.
+tests/plugins/git/view-builder.test.ts(18,27): error TS7006: Parameter 'i' implicitly has an 'any' type.
+tests/plugins/git/view-builder.test.ts(19,27): error TS7006: Parameter 'i' implicitly has an 'any' type.
+tests/plugins/git/view-builder.test.ts(20,27): error TS7006: Parameter 'i' implicitly has an 'any' type.
+tests/plugins/git/view-builder.test.ts(21,27): error TS7006: Parameter 'i' implicitly has an 'any' type.
+tests/plugins/git/view-builder.test.ts(22,27): error TS7006: Parameter 'i' implicitly has an 'any' type.
+tests/plugins/git/view-builder.test.ts(23,27): error TS7006: Parameter 'i' implicitly has an 'any' type.
+tests/plugins/git/view-builder.test.ts(41,27): error TS7006: Parameter 'item' implicitly has an 'any' type.
+tests/plugins/git/view-builder.test.ts(42,27): error TS7006: Parameter 'item' implicitly has an 'any' type.
+tests/plugins/history_memory/history_memory.test.ts(10,8): error TS2307: Cannot find module '../../../plugins/history_memory/history_memory.plugin' or its corresponding type declarations.
+tests/plugins/search/file_search.test.ts(2,34): error TS2307: Cannot find module '../../../plugins/search/file_search.plugin' or its corresponding type declarations.
+tests/plugins/search/search.test.ts(4,30): error TS2307: Cannot find module '../../../plugins/search/search.plugin' or its corresponding type declarations.

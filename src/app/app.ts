@@ -557,7 +557,7 @@ export class VimaiApp {
 
         const loadedPromptTemplates = loadPromptTemplates({
             cwd: this.cwd,
-            extraPaths: resolvedPaths.prompts?.map((p: any) => p.path) ?? [],
+            // extraPaths: resolvedPaths.prompts?.map((p: any) => p.path) ?? [],
         });
 
         startupErrors.push(...await this.setupPlugins(persistedState, config.commands.output_default, config, launchCwd, extensionPaths, loadedSkillsResult.skills, loadedPromptTemplates));

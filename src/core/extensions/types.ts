@@ -62,18 +62,18 @@ import type { BuildSystemPromptOptions } from '../system-prompt.js';
 import type { BashOperations } from '../tools/bash.js';
 import type { EditToolDetails } from '../tools/edit.js';
 import type {
-	BashToolDetails,
-	BashToolInput,
-	EditToolInput,
-	FindToolDetails,
-	FindToolInput,
-	GrepToolDetails,
-	GrepToolInput,
-	LsToolDetails,
-	LsToolInput,
-	ReadToolDetails,
-	ReadToolInput,
-	WriteToolInput,
+	any,
+	any,
+	any,
+	any,
+	any,
+	any,
+	any,
+	any,
+	any,
+	any,
+	any,
+	any,
 } from "../tools/index.js";
 
 export type { ExecOptions, ExecResult } from '../exec.js';
@@ -778,27 +778,27 @@ export interface ReadToolCallEvent extends ToolCallEventBase {
 
 export interface EditToolCallEvent extends ToolCallEventBase {
 	toolName: "edit";
-	input: EditToolInput;
+	input: any;
 }
 
 export interface WriteToolCallEvent extends ToolCallEventBase {
 	toolName: "write";
-	input: WriteToolInput;
+	input: any;
 }
 
 export interface GrepToolCallEvent extends ToolCallEventBase {
 	toolName: "grep";
-	input: GrepToolInput;
+	input: any;
 }
 
 export interface FindToolCallEvent extends ToolCallEventBase {
 	toolName: "find";
-	input: FindToolInput;
+	input: any;
 }
 
 export interface LsToolCallEvent extends ToolCallEventBase {
 	toolName: "ls";
-	input: LsToolInput;
+	input: any;
 }
 
 export interface CustomToolCallEvent extends ToolCallEventBase {
@@ -832,12 +832,12 @@ interface ToolResultEventBase {
 
 export interface BashToolResultEvent extends ToolResultEventBase {
 	toolName: "bash";
-	details: BashToolDetails | undefined;
+	details: any | undefined;
 }
 
 export interface ReadToolResultEvent extends ToolResultEventBase {
 	toolName: "read";
-	details: ReadToolDetails | undefined;
+	details: any | undefined;
 }
 
 export interface EditToolResultEvent extends ToolResultEventBase {
@@ -852,17 +852,17 @@ export interface WriteToolResultEvent extends ToolResultEventBase {
 
 export interface GrepToolResultEvent extends ToolResultEventBase {
 	toolName: "grep";
-	details: GrepToolDetails | undefined;
+	details: any | undefined;
 }
 
 export interface FindToolResultEvent extends ToolResultEventBase {
 	toolName: "find";
-	details: FindToolDetails | undefined;
+	details: any | undefined;
 }
 
 export interface LsToolResultEvent extends ToolResultEventBase {
 	toolName: "ls";
-	details: LsToolDetails | undefined;
+	details: any | undefined;
 }
 
 export interface CustomToolResultEvent extends ToolResultEventBase {

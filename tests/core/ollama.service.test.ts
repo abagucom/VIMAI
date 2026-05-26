@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { OllamaService, type ChatStreamChunk } from '../../src/core/ollama.service.js';
+import { OllamaService, type ChatStreamChunk } from '../../src/core/ai.service.js';
 import { Ollama } from 'ollama';
 
 vi.mock('ollama', () => ({
