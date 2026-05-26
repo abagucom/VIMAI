@@ -3,6 +3,7 @@ import { stat, readFile } from 'fs/promises';
 import * as path from 'path';
 import { createInterface } from 'readline';
 import { DEFAULT_MAX_BYTES, formatSize, truncateHead, truncateLine } from '../truncate.js';
+import { ensureTool } from '../../../src/utils/tools-manager.js';
 
 export const GREP_TOOL_NAME = 'grep';
 const DEFAULT_LIMIT = 100;
@@ -105,7 +106,13 @@ export async function executeGrep(
                 if (glob) args.push("--glob", glob);
                 args.push("--", pattern, targetPath);
 
-                const child = spawn('rg', args, { stdio: ["ignore", "pipe", "pipe"] });
+                const rgPath = await ensureTool("rg", true);
+                if (!rgPath) {
+                    resolve(JSON.stringify({ error: "ripgrep (rg) is not installed or available in PATH." }));
+                    return;
+                }
+
+                const child = spawn(rgPath, args, { stdio: ["ignore", "pipe", "pipe"] });
                 const rl = createInterface({ input: child.stdout });
                 let stderr = "";
                 let matchCount = 0;
