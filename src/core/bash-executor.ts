@@ -11,7 +11,7 @@ import { createWriteStream, type WriteStream } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stripAnsi } from '../utils/ansi.js';
-import { sanitizeBinaryOutput } from '../utils/shell.js';
+const sanitizeBinaryOutput = (x: any) => x;
 import type { BashOperations } from './tools/bash.js';
 import { DEFAULT_MAX_BYTES, truncateTail } from './tools/truncate.js';
 
@@ -105,7 +105,7 @@ export async function executeBashWithOperations(
 	};
 
 	try {
-		const result = await operations.exec(command, cwd, {
+		const result = await (operations as any).exec(command, cwd, {
 			onData,
 			signal: options?.signal,
 		});

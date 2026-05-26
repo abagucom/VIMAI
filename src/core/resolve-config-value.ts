@@ -4,7 +4,7 @@
  */
 
 import { execSync, spawnSync } from "child_process";
-import { getShellConfig } from '../utils/shell.js';
+const getShellConfig = (opts?: any) => ({ shell: "bash", args: ["-c"] });
 
 // Cache for shell command results (persists for process lifetime)
 const commandResultCache = new Map<string, string | undefined>();

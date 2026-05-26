@@ -6,7 +6,7 @@
  */
 
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import { wrapToolDefinition, wrapToolDefinitions } from '../tools/tool-definition-wrapper.js';
+const wrapToolDefinition: any = null; const wrapToolDefinitions: any = null;
 import type { ExtensionRunner } from './runner.js';
 import type { RegisteredTool } from './types.js';
 

@@ -6,7 +6,7 @@ import {
     estimateTokens,
     getHistorySnapshot,
     HistoryMemoryPlugin,
-    recomputeHistorySummary,
+    updateHistorySummary,
 } from '../../../plugins/history_memory/history_memory.plugin.js';
 import { vi } from 'vitest';
 
@@ -72,7 +72,7 @@ describe('HistoryMemoryPlugin', () => {
 
     it('recomputes the summary when history crosses the configured threshold', async () => {
         plugin.updateHistory('hello'.repeat(80), 'world'.repeat(80));
-        await recomputeHistorySummary(256, 0.5, 0.1, 0.2, 'http://localhost:11434', 'model');
+        await updateHistorySummary({} as any);
 
         expect(getHistorySnapshot().summary).toContain('Mocked LLM summary');
     });

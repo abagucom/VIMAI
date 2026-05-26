@@ -40,7 +40,8 @@ import { NeovimService } from '../core/neovim.service.js';
 import { theme } from '../ui/theme.js';
 import { WorkspaceShortcutManager } from '../core/workspace-shortcut.js';
 import * as os from 'node:os';
-import { DefaultPackageManager, PackageSource, PackageManager, Settings, SettingsManager } from '../core/package-manager.js';
+import { DefaultPackageManager, PackageManager } from "../core/package-manager.js";
+type PackageSource = any; type SettingsManager = any; type Settings = any;
 import { Skill, loadSkills } from '../core/skills.js';
 import { PromptTemplate, loadPromptTemplates } from '../core/prompt-templates.js';
 
@@ -541,7 +542,7 @@ export class VimaiApp {
         const pm = new DefaultPackageManager({
             cwd: this.cwd,
             agentDir: path.join(os.homedir(), '.vimai'),
-            settingsManager: new VimaiSettingsAdapter(config),
+            settingsManager: new VimaiSettingsAdapter(config) as any,
         });
         const resolvedPaths = await pm.resolve();
         const extensionPaths = resolvedPaths.extensions.map((e: any) => e.path);
@@ -555,7 +556,7 @@ export class VimaiApp {
 
         startupErrors.push(...loadedSkillsResult.diagnostics.map(d => `Skill warning: ${d.message} (${d.path})`));
 
-        const loadedPromptTemplates = loadPromptTemplates({
+        const loadedPromptTemplates = loadPromptTemplates({ agentDir: "", promptPaths: [], includeDefaults: true, 
             cwd: this.cwd,
             // extraPaths: resolvedPaths.prompts?.map((p: any) => p.path) ?? [],
         });

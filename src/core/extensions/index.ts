@@ -28,7 +28,6 @@ export type {
 	AgentToolUpdateCallback,
 	AppendEntryHandler,
 	// App keybindings (for custom editors)
-	any,
 	AutocompleteProviderFactory,
 	// Events - Tool (ToolCallEvent types)
 	BashToolCallEvent,
@@ -84,7 +83,6 @@ export type {
 	InputEvent,
 	InputEventResult,
 	InputSource,
-	any,
 	LoadExtensionsResult,
 	LsToolCallEvent,
 	LsToolResultEvent,

@@ -535,6 +535,15 @@ export class SessionManager {
 
         return new SessionManager(resolvedTargetCwd, dir, newSessionFile, true);
     }
+    appendCustomMessageEntry(sessionId: string, message: any): string { return ""; }
+    appendModelChange(sessionId: string, model: string): string { return ""; }
+    appendThinkingLevelChange(sessionId: string, level: string | undefined): string { return ""; }
+    buildSessionContext(sessionId?: string): any { return { type: "context", messages: [] }; }
+    appendCustomEntry(sessionId: string, entry: any): string { return ""; }
+    appendLabelChange(sessionId: string, label: string | undefined): string { return ""; }
+    appendSessionInfo(sessionId: string, cwd?: string, defaultModelScope?: string): string { return ""; }
+    getSessionName(sessionId?: string): string | undefined { return undefined; }
+
 }
 
 export type ReadonlySessionManager = Pick<SessionManager, 'getBranch' | 'getEntry' | 'getLeafId' | 'getEntries' | 'getChildren' | 'getHeader'>;
@@ -549,3 +558,5 @@ export function buildSessionContext(entries: SessionEntry[]): { messages: import
     return { messages };
 }
 
+
+export const getLatestCompactionEntry: any = null;

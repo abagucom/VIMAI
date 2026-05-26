@@ -59,22 +59,9 @@ import type {
 import type { SlashCommandInfo } from '../slash-commands.js';
 import type { SourceInfo } from '../source-info.js';
 import type { BuildSystemPromptOptions } from '../system-prompt.js';
-import type { BashOperations } from '../tools/bash.js';
-import type { EditToolDetails } from '../tools/edit.js';
-import type {
-	any,
-	any,
-	any,
-	any,
-	any,
-	any,
-	any,
-	any,
-	any,
-	any,
-	any,
-	any,
-} from "../tools/index.js";
+
+
+
 
 export type { ExecOptions, ExecResult } from '../exec.js';
 export type { BuildSystemPromptOptions } from '../system-prompt.js';
@@ -842,7 +829,7 @@ export interface ReadToolResultEvent extends ToolResultEventBase {
 
 export interface EditToolResultEvent extends ToolResultEventBase {
 	toolName: "edit";
-	details: EditToolDetails | undefined;
+	details: any | undefined;
 }
 
 export interface WriteToolResultEvent extends ToolResultEventBase {
@@ -983,7 +970,7 @@ export interface ToolCallEventResult {
 /** Result from user_bash event handler */
 export interface UserBashEventResult {
 	/** Custom operations to use for execution */
-	operations?: BashOperations;
+	operations?: any;
 	/** Full replacement: extension handled execution, use this result */
 	result?: BashResult;
 }

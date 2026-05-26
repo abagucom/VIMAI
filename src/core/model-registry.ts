@@ -754,7 +754,7 @@ export class ModelRegistry {
 	 */
 	getProviderDisplayName(provider: string): string {
 		const registeredProvider = this.registeredProviders.get(provider);
-		const oauthProvider = (this.authStorage as any).getOAuthProviders().find((p) => p.id === provider);
+		const oauthProvider = (this.authStorage as any).getOAuthProviders().find((p: any) => p.id === provider);
 
 		return (
 			registeredProvider?.name ??

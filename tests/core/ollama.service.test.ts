@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { OllamaService, type ChatStreamChunk } from '../../src/core/ai.service.js';
+import { AIService, type ChatStreamChunk } from '../../src/core/ai.service.js';
 import { Ollama } from 'ollama';
 
 vi.mock('ollama', () => ({
     Ollama: vi.fn(),
 }));
 
-describe('OllamaService', () => {
+describe('AIService', () => {
     let mockClient: { chat: ReturnType<typeof vi.fn>; list: ReturnType<typeof vi.fn> };
 
     beforeEach(() => {
@@ -27,7 +27,7 @@ describe('OllamaService', () => {
             yield { model: 'model', eval_count: 21, prompt_eval_count: 7, total_duration: 25_000_000, done: true };
         })());
 
-        const service = new OllamaService('http://example');
+        const service = new AIService('http://example');
         const chunks: ChatStreamChunk[] = [];
         for await (const chunk of service.chatStream('model', [{ role: 'user', content: 'hi' }], true)) {
             chunks.push(chunk);
@@ -48,7 +48,7 @@ describe('OllamaService', () => {
     });
 
     it('lists available models', async () => {
-        const service = new OllamaService();
+        const service = new AIService();
         await expect(service.listModels()).resolves.toEqual({ models: [{ name: 'qwen' }] });
         expect(mockClient.list).toHaveBeenCalled();
     });

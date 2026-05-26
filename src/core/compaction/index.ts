@@ -2,6 +2,6 @@
  * Compaction and summarization utilities.
  */
 
-export * from "./branch-summarization.ts.js";
-export * from "./compaction.ts.js";
-export * from "./utils.ts.js";
+export * from "./branch-summarization.js";
+export * from "./compaction.js";
+export * from "./utils.js";

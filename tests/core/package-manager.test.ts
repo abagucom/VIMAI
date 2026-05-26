@@ -36,7 +36,7 @@ describe('PackageManager & BuiltinPluginLoader Integration', () => {
         const pm = new DefaultPackageManager({
             cwd: workspaceDir,
             agentDir,
-            settingsManager: mockSettingsManager
+            settingsManager: mockSettingsManager as any
         });
 
         // 1. Resolve packages
