@@ -1,24 +1,23 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 
 <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>VIMAI vs pi coding-agent</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VIMAI vs pi coding-agent Feature Comparison</title>
     <style>
         :root {
-            --bg: #0b1220;
-            --panel: #121b2d;
-            --panel-2: #18243b;
-            --text: #e6edf7;
-            --muted: #9fb0ca;
-            --accent: #59c3c3;
-            --accent-2: #f4b860;
-            --danger: #ff7a7a;
-            --success: #70d49b;
-            --border: #28405f;
-            --code: #0f1726;
-            --shadow: rgba(0, 0, 0, 0.28);
+            --bg: #f7f8fb;
+            --card: #ffffff;
+            --text: #172033;
+            --muted: #5d6678;
+            --border: #d9deea;
+            --accent: #0d6f9f;
+            --accent-soft: #e8f5fb;
+            --warn: #b45f00;
+            --warn-soft: #fff3e6;
+            --ok: #0a7a3f;
+            --ok-soft: #e9f8ef;
         }
 
         * {
@@ -27,1026 +26,838 @@
 
         body {
             margin: 0;
-            font-family: "Iosevka Aile", "IBM Plex Sans", "Segoe UI", sans-serif;
+            font-family: "IBM Plex Sans", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
             color: var(--text);
-            background:
-                radial-gradient(circle at top left, rgba(89, 195, 195, 0.16), transparent 28%),
-                radial-gradient(circle at top right, rgba(244, 184, 96, 0.12), transparent 24%),
-                linear-gradient(180deg, #09101c 0%, var(--bg) 100%);
-            line-height: 1.55;
+            background: linear-gradient(180deg, #edf2fa 0%, var(--bg) 220px);
+            line-height: 1.45;
         }
 
-        main {
-            max-width: 1280px;
+        .wrap {
+            max-width: 1400px;
             margin: 0 auto;
-            padding: 32px 20px 56px;
+            padding: 28px 20px 48px;
         }
 
         .hero {
-            display: grid;
-            gap: 18px;
-            padding: 28px;
+            background: var(--card);
             border: 1px solid var(--border);
-            border-radius: 20px;
-            background: linear-gradient(135deg, rgba(24, 36, 59, 0.95), rgba(12, 20, 34, 0.92));
-            box-shadow: 0 24px 48px var(--shadow);
-            margin-bottom: 24px;
-        }
-
-        h1,
-        h2,
-        h3 {
-            margin: 0;
-            line-height: 1.15;
-            letter-spacing: 0.01em;
+            border-radius: 14px;
+            padding: 20px 22px;
+            box-shadow: 0 4px 14px rgba(16, 33, 66, 0.07);
+            margin-bottom: 16px;
         }
 
         h1 {
-            font-size: clamp(2rem, 4vw, 3.4rem);
-            font-weight: 800;
+            margin: 0 0 6px;
+            font-size: 30px;
+            line-height: 1.2;
+            letter-spacing: 0.2px;
         }
 
         h2 {
-            font-size: 1.45rem;
-            margin-bottom: 14px;
+            margin: 0 0 10px;
+            font-size: 22px;
+            line-height: 1.3;
         }
 
         h3 {
-            font-size: 1.08rem;
-            color: var(--accent);
-            margin-bottom: 10px;
+            margin: 0;
+            font-size: 18px;
+            line-height: 1.3;
         }
 
         p {
             margin: 0;
         }
 
-        .lede {
+        .sub {
             color: var(--muted);
-            font-size: 1.05rem;
-            max-width: 1000px;
+            margin-top: 4px;
         }
 
-        .summary-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-            gap: 14px;
-        }
-
-        .stat {
-            padding: 16px 18px;
-            border: 1px solid var(--border);
-            border-radius: 16px;
-            background: rgba(8, 14, 24, 0.42);
-        }
-
-        .stat strong {
-            display: block;
-            font-size: 1.9rem;
-            color: var(--accent);
-            margin-bottom: 4px;
-        }
-
-        .section {
-            margin-top: 24px;
-            padding: 24px;
-            border-radius: 20px;
-            border: 1px solid var(--border);
-            background: linear-gradient(180deg, rgba(18, 27, 45, 0.96), rgba(11, 18, 32, 0.98));
-            box-shadow: 0 18px 36px var(--shadow);
-        }
-
-        .section>p {
-            color: var(--muted);
-            margin-bottom: 14px;
-        }
-
-        .note {
+        .meta {
             margin-top: 12px;
-            padding: 14px 16px;
-            border-left: 4px solid var(--accent-2);
-            border-radius: 12px;
-            background: rgba(244, 184, 96, 0.09);
-            color: var(--text);
-        }
-
-        .note strong {
-            color: var(--accent-2);
-        }
-
-        .chips {
             display: flex;
             flex-wrap: wrap;
-            gap: 10px;
-            margin-top: 10px;
+            gap: 8px;
         }
 
         .chip {
-            padding: 7px 11px;
-            border-radius: 999px;
             border: 1px solid var(--border);
-            background: rgba(89, 195, 195, 0.08);
-            color: var(--text);
-            font-size: 0.9rem;
+            border-radius: 999px;
+            padding: 5px 10px;
+            font-size: 13px;
+            color: var(--muted);
+            background: #fbfcff;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 10px;
+            margin: 12px 0 16px;
+        }
+
+        .stat {
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            background: var(--card);
+            padding: 12px;
+        }
+
+        .stat .k {
+            font-size: 26px;
+            font-weight: 700;
+            line-height: 1;
+            margin-bottom: 4px;
+        }
+
+        .stat .v {
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        .panel {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 16px;
+            margin-top: 12px;
+            box-shadow: 0 3px 12px rgba(16, 33, 66, 0.05);
+        }
+
+        .note {
+            padding: 10px 12px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: #fbfdff;
+            color: var(--muted);
+            margin-top: 10px;
+            font-size: 14px;
         }
 
         table {
             width: 100%;
             border-collapse: collapse;
-            margin-top: 16px;
-            overflow: hidden;
-            border-radius: 16px;
-            border: 1px solid var(--border);
+            font-size: 14px;
+            margin-top: 10px;
         }
 
         th,
         td {
-            padding: 14px 14px 16px;
+            border: 1px solid var(--border);
             vertical-align: top;
-            border-bottom: 1px solid rgba(40, 64, 95, 0.7);
-            border-right: 1px solid rgba(40, 64, 95, 0.55);
             text-align: left;
-        }
-
-        th:last-child,
-        td:last-child {
-            border-right: 0;
-        }
-
-        tr:last-child td {
-            border-bottom: 0;
+            padding: 10px;
         }
 
         th {
-            background: rgba(24, 36, 59, 0.98);
-            color: var(--accent);
-            font-size: 0.92rem;
-            text-transform: uppercase;
-            letter-spacing: 0.08em;
+            background: #f2f6fc;
+            font-size: 13px;
+            letter-spacing: 0.2px;
+            color: #30405f;
         }
 
-        td {
-            background: rgba(11, 18, 32, 0.78);
+        tr:nth-child(even) td {
+            background: #fcfdff;
         }
 
         ul {
             margin: 0;
-            padding-left: 1.15rem;
+            padding-left: 18px;
         }
 
         li+li {
-            margin-top: 0.38rem;
+            margin-top: 4px;
         }
 
         code {
-            font-family: "Iosevka Term", "JetBrains Mono", monospace;
-            background: var(--code);
-            color: #d9f0ff;
-            padding: 0.12rem 0.34rem;
-            border-radius: 6px;
-            font-size: 0.92em;
+            font-family: "IBM Plex Mono", "Cascadia Mono", "Consolas", monospace;
+            font-size: 12px;
+            background: #f2f4fa;
+            border: 1px solid #e1e5f0;
+            border-radius: 4px;
+            padding: 1px 4px;
+            color: #263451;
+            white-space: nowrap;
         }
 
-        .status-absent {
-            color: var(--danger);
-            font-weight: 700;
+        .tag {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 999px;
+            font-size: 12px;
+            border: 1px solid transparent;
+            white-space: nowrap;
         }
 
-        .status-partial {
-            color: var(--accent-2);
-            font-weight: 700;
+        .tag.high {
+            background: #ffeef0;
+            color: #8a1f2d;
+            border-color: #f5c9d0;
         }
 
-        .status-different {
-            color: var(--success);
-            font-weight: 700;
+        .tag.medium {
+            background: var(--warn-soft);
+            color: var(--warn);
+            border-color: #ffd7ad;
+        }
+
+        .tag.low {
+            background: #f4f5f7;
+            color: #5f6674;
+            border-color: #dadddf;
+        }
+
+        .legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 10px;
         }
 
         .small {
+            font-size: 13px;
             color: var(--muted);
-            font-size: 0.92rem;
         }
 
-        .parity-list {
-            display: grid;
-            gap: 12px;
-            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-            margin-top: 16px;
-        }
-
-        .parity-item {
-            border: 1px solid var(--border);
-            border-radius: 16px;
-            padding: 14px 16px;
-            background: rgba(8, 14, 24, 0.42);
-        }
-
-        .parity-item strong {
-            color: var(--success);
-            display: block;
-            margin-bottom: 8px;
-        }
-
-        footer {
-            margin-top: 24px;
+        .foot {
+            margin-top: 18px;
+            font-size: 13px;
             color: var(--muted);
-            font-size: 0.92rem;
         }
 
-        @media (max-width: 960px) {
-            main {
-                padding: 20px 14px 40px;
+        @media (max-width: 1120px) {
+            .grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        @media (max-width: 700px) {
+            .grid {
+                grid-template-columns: 1fr;
             }
 
-            .hero,
-            .section {
-                padding: 18px;
-            }
-
-            table,
-            thead,
-            tbody,
-            tr,
             th,
             td {
-                display: block;
+                font-size: 13px;
+                padding: 8px;
             }
 
-            thead {
-                display: none;
-            }
-
-            table {
-                border: 0;
-                margin-top: 10px;
-            }
-
-            tr {
-                margin-bottom: 14px;
-                border: 1px solid var(--border);
-                border-radius: 16px;
-                overflow: hidden;
-            }
-
-            td {
-                border-right: 0;
-            }
-
-            td::before {
-                display: block;
-                margin-bottom: 6px;
-                color: var(--accent);
-                font-size: 0.8rem;
-                text-transform: uppercase;
-                letter-spacing: 0.08em;
-            }
-
-            td:nth-child(1)::before {
-                content: "Feature";
-            }
-
-            td:nth-child(2)::before {
-                content: "Pi";
-            }
-
-            td:nth-child(3)::before {
-                content: "VIMAI";
-            }
-
-            td:nth-child(4)::before {
-                content: "Why It Matters";
-            }
-
-            td:nth-child(5)::before {
-                content: "Evidence";
+            h1 {
+                font-size: 24px;
             }
         }
     </style>
 </head>
 
 <body>
-    <main>
+    <main class="wrap">
         <section class="hero">
-            <div>
-                <h1>VIMAI vs pi/packages/coding-agent</h1>
-                <p class="lede">
-                    This report compares the current VIMAI product surface against the feature surface shipped by
-                    <code>pi/packages/coding-agent</code>, limited to capabilities that can be replicated in a terminal
-                    UI.
-                    It intentionally ignores browser-only ideas and pure provider catalog breadth.
-                </p>
-            </div>
-
-            <div class="summary-grid">
-                <div class="stat">
-                    <strong>9</strong>
-                    Feature groups pi exposes today that are still absent, hidden, or not productized in current VIMAI.
-                </div>
-                <div class="stat">
-                    <strong>9</strong>
-                    Feature groups that exist in both codebases but are materially different in UX, wiring, or runtime
-                    behavior.
-                </div>
-                <div class="stat">
-                    <strong>High</strong>
-                    Source overlap. Large parts of VIMAI's agent core are mirrored from pi, so the main gap is often
-                    product exposure rather than raw algorithmic absence.
-                </div>
-            </div>
-
-            <div class="note">
-                <strong>Methodology:</strong>
-                This comparison distinguishes between three states:
-                <div class="chips">
-                    <span class="chip">present and active in current VIMAI UX</span>
-                    <span class="chip">present in VIMAI source but not wired into the main app path</span>
-                    <span class="chip">not present in VIMAI at all</span>
-                </div>
+            <h1>VIMAI vs pi coding-agent: TUI-Replicable Feature Parity</h1>
+            <p class="sub">Deep comparison focused only on capabilities that can be replicated in a terminal UI.</p>
+            <div class="meta">
+                <span class="chip">Date: 26 May 2026</span>
+                <span class="chip">Source baseline: pi/packages/coding-agent (src, docs, examples, tests)</span>
+                <span class="chip">Target baseline: VIMAI (src, plugins/aicoder, tests, packages)</span>
+                <span class="chip">Non-TUI-only features excluded by rule</span>
             </div>
         </section>
 
-        <section class="section">
-            <h2>Executive Summary</h2>
-            <p>
-                VIMAI is not simply "missing pi." It already carries a large amount of pi agent infrastructure: session
-                management,
-                compaction code, prompt templates, skills, package resolution, export HTML, extension types,
-                clipboard-image support,
-                and much of the model/settings stack. The biggest difference is that pi ships those systems as the
-                primary product,
-                while VIMAI ships a pane-based IDE shell whose active AI workflow lives inside the <code>aicoder</code>
-                sidebar.
-            </p>
-            <p>
-                Because of that, many pi capabilities are best described as <span class="status-partial">present in
-                    VIMAI source but not surfaced in the current runtime</span>.
-                The highest-value VIMAI gaps are therefore productization gaps: noninteractive modes, full RPC, a
-                working SDK,
-                broad slash-command coverage, package-management commands, a real theme system, and the richer
-                chat-editor workflows pi exposes by default.
-            </p>
+        <section class="grid" aria-label="summary stats">
+            <article class="stat">
+                <div class="k">12</div>
+                <div class="v">TUI-replicable features in pi with no VIMAI equivalent</div>
+            </article>
+            <article class="stat">
+                <div class="k">14</div>
+                <div class="v">Features present in both but implemented differently</div>
+            </article>
+            <article class="stat">
+                <div class="k">High</div>
+                <div class="v">Biggest functional gap areas: run modes, RPC, shell UX, SDK</div>
+            </article>
+            <article class="stat">
+                <div class="k">Core</div>
+                <div class="v">Shared lineage exists in session/resource internals, but integration differs</div>
+            </article>
         </section>
 
-        <section class="section">
-            <h2>Absent Or Not Productized In Current VIMAI</h2>
-            <p>
-                These are pi coding-agent feature groups that are available to users today in pi, but are either missing
-                from VIMAI,
-                only exist as dormant infrastructure, or are reduced to a narrower internal-only path.
-            </p>
+        <section class="panel">
+            <h2>Scope and Method</h2>
+            <ul>
+                <li>Compared pi capability surfaces from <code>README.md</code>, <code>src/</code>, <code>modes/</code>,
+                    <code>cli/</code>, <code>examples/extensions/</code>, and <code>test/</code>.</li>
+                <li>Mapped each capability against VIMAI implementation points in <code>src/</code>,
+                    <code>plugins/aicoder/</code>, <code>tests/</code>, and package-level modules.</li>
+                <li>Dropped features that are not inherently terminal-replicable.</li>
+                <li>Classified only into two requested buckets: <strong>Absent in VIMAI</strong> and <strong>Present but
+                        Different</strong>.</li>
+            </ul>
+            <div class="legend" aria-label="priority legend">
+                <span class="tag high">High impact</span>
+                <span class="tag medium">Medium impact</span>
+                <span class="tag low">Lower impact</span>
+            </div>
+        </section>
 
+        <section class="panel">
+            <h2>1) TUI-Replicable Features in pi That Are Absent in VIMAI</h2>
             <table>
                 <thead>
                     <tr>
-                        <th>Feature</th>
-                        <th>Pi</th>
-                        <th>VIMAI</th>
-                        <th>Why It Matters</th>
-                        <th>Evidence</th>
+                        <th style="width: 56px;">#</th>
+                        <th style="width: 230px;">Feature</th>
+                        <th>pi evidence</th>
+                        <th>VIMAI evidence</th>
+                        <th style="width: 120px;">Impact</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr>
-                        <td>
-                            <strong>Single-shot noninteractive modes</strong>
-                            <div class="small">Print mode and JSON streaming mode</div>
-                        </td>
+                        <td>1</td>
+                        <td><strong>Dedicated coding-agent shell runtime</strong></td>
                         <td>
                             <ul>
-                                <li><code>-p/--print</code> returns one-shot text output.</li>
-                                <li><code>--mode json</code> streams all agent events.</li>
+                                <li>Full TUI shell orchestrator in
+                                    <code>packages/coding-agent/src/modes/interactive/interactive-mode.ts</code>.</li>
+                                <li>Large component system in
+                                    <code>packages/coding-agent/src/modes/interactive/components/</code>.</li>
                             </ul>
                         </td>
                         <td>
-                            <span class="status-absent">Absent in product</span>
                             <ul>
-                                <li><code>src/index.ts</code> only selects <code>interactive</code> or <code>rpc</code>.
+                                <li>No equivalent shell in <code>src/modes/interactive/</code> (theme-only directory).
                                 </li>
-                                <li>No VIMAI CLI surface comparable to pi print or JSON mode.</li>
+                                <li>Chat UX exists as sidebar plugin in <code>plugins/aicoder/aicoder.plugin.ts</code>,
+                                    not as standalone coding-agent shell.</li>
                             </ul>
                         </td>
-                        <td>
-                            Pi can be used as a scriptable terminal primitive. VIMAI is currently an interactive app
-                            only.
-                        </td>
-                        <td>
-                            <ul>
-                                <li>Pi: <code>packages/coding-agent/src/modes/print-mode.ts</code>,
-                                    <code>packages/coding-agent/docs/usage.md</code></li>
-                                <li>VIMAI: <code>src/index.ts</code></li>
-                            </ul>
-                        </td>
+                        <td><span class="tag high">High</span></td>
                     </tr>
 
                     <tr>
+                        <td>2</td>
+                        <td><strong>Single-shot print and JSON run modes</strong></td>
                         <td>
-                            <strong>Full RPC protocol</strong>
-                            <div class="small">Prompting, state, model, queue, session, compaction, bash, export</div>
-                        </td>
-                        <td>
-                            Pi RPC supports command families such as <code>prompt</code>, <code>follow_up</code>,
-                            <code>set_model</code>,
-                            <code>compact</code>, <code>export_html</code>, <code>fork</code>, <code>get_state</code>,
-                            and command discovery.
-                        </td>
-                        <td>
-                            <span class="status-absent">Only a minimal JSON-RPC shell</span>
                             <ul>
-                                <li>Current methods are just <code>ping</code>, <code>getCwd</code>, and
-                                    <code>exit</code>.</li>
-                                <li>No agent-session control path is wired into RPC.</li>
+                                <li>Mode implementation in <code>packages/coding-agent/src/modes/print-mode.ts</code>.
+                                </li>
+                                <li>Main wiring to print/json in <code>packages/coding-agent/src/main.ts</code>.</li>
                             </ul>
                         </td>
                         <td>
-                            Pi can be driven headlessly by another tool or UI. VIMAI cannot yet expose its agent runtime
-                            remotely in the same way.
-                        </td>
-                        <td>
                             <ul>
-                                <li>Pi: <code>packages/coding-agent/src/modes/rpc/rpc-types.ts</code></li>
-                                <li>VIMAI: <code>src/rpc/rpc.server.ts</code></li>
+                                <li>No print/json execution mode in <code>src/index.ts</code>; entrypoint is interactive
+                                    or minimal RPC only.</li>
                             </ul>
                         </td>
+                        <td><span class="tag high">High</span></td>
                     </tr>
 
                     <tr>
+                        <td>3</td>
+                        <td><strong>RPC extension UI request/response channel</strong></td>
                         <td>
-                            <strong>Working SDK / embeddable API</strong>
-                            <div class="small">Programmatic session creation and reuse</div>
-                        </td>
-                        <td>
-                            Pi exports a real <code>createAgentSession()</code> API and related types for embedding in
-                            other apps.
-                        </td>
-                        <td>
-                            <span class="status-partial">Infrastructure present, public API stubbed</span>
                             <ul>
-                                <li><code>src/core/sdk.ts</code> is a one-line stub.</li>
-                                <li><code>src/core/agent-session-services.ts</code> still depends on that stubbed API.
+                                <li>Typed UI request events in
+                                    <code>packages/coding-agent/src/modes/rpc/rpc-types.ts</code>
+                                    (<code>extension_ui_request</code> / <code>extension_ui_response</code>).</li>
+                                <li>Runtime handling in <code>packages/coding-agent/src/modes/rpc/rpc-mode.ts</code>.
                                 </li>
                             </ul>
                         </td>
                         <td>
-                            VIMAI carries agent internals, but does not currently expose a clean supported embedding
-                            story like pi does.
-                        </td>
-                        <td>
                             <ul>
-                                <li>Pi: <code>packages/coding-agent/src/core/sdk.ts</code></li>
-                                <li>VIMAI: <code>src/core/sdk.ts</code>, <code>src/core/agent-session-services.ts</code>
-                                </li>
+                                <li>No equivalent UI request channel in <code>src/rpc/rpc.server.ts</code>.</li>
                             </ul>
                         </td>
+                        <td><span class="tag high">High</span></td>
                     </tr>
 
                     <tr>
+                        <td>4</td>
+                        <td><strong>Typed RpcClient SDK</strong></td>
                         <td>
-                            <strong>Full slash-command product surface</strong>
-                            <div class="small">Settings, model, scoped-models, export, import, share, copy, session
-                                info, login, resume, reload, hotkeys, changelog</div>
-                        </td>
-                        <td>
-                            Pi exposes a broad slash-command workflow directly in the main editor and command completion
-                            UI.
-                        </td>
-                        <td>
-                            <span class="status-partial">Core declarations exist, active VIMAI UI only exposes a narrow
-                                subset</span>
                             <ul>
-                                <li><code>src/core/slash-commands.ts</code> lists the full pi-like command set.</li>
-                                <li>Active <code>aicoder</code> command discovery only offers <code>tree</code>,
-                                    <code>fork</code>, <code>clone</code>, <code>new</code>, <code>compact</code>, plus
-                                    prompt templates.</li>
+                                <li>Programmatic client in
+                                    <code>packages/coding-agent/src/modes/rpc/rpc-client.ts</code>.</li>
+                                <li>Exported for SDK users from <code>packages/coding-agent/src/index.ts</code>.</li>
                             </ul>
                         </td>
                         <td>
-                            This is one of the biggest product gaps. Pi ships its session and settings workflows through
-                            commands; VIMAI largely does not.
-                        </td>
-                        <td>
                             <ul>
-                                <li>Pi: <code>packages/coding-agent/docs/usage.md</code>,
-                                    <code>packages/coding-agent/src/core/slash-commands.ts</code></li>
-                                <li>VIMAI: <code>src/core/slash-commands.ts</code>,
-                                    <code>plugins/aicoder/aicoder.plugin.ts</code>
-                                    (<code>getAvailableSlashCommands</code>, <code>sendMessage</code>)</li>
+                                <li>No RpcClient counterpart in VIMAI sources.</li>
                             </ul>
                         </td>
+                        <td><span class="tag medium">Medium</span></td>
                     </tr>
 
                     <tr>
+                        <td>5</td>
+                        <td><strong>Strict LF-only JSONL framing module for RPC</strong></td>
                         <td>
-                            <strong>Package-management commands</strong>
-                            <div class="small"><code>install</code>, <code>remove</code>, <code>update</code>,
-                                <code>list</code>, <code>config</code></div>
-                        </td>
-                        <td>
-                            Pi ships a first-class package workflow for extensions, skills, prompts, and themes via npm,
-                            git, or local paths.
-                        </td>
-                        <td>
-                            <span class="status-partial">Resolver exists, product surface missing</span>
                             <ul>
-                                <li><code>src/core/package-manager.ts</code> is substantial and can
-                                    resolve/install/persist sources.</li>
-                                <li>There is no VIMAI CLI or UI equivalent to pi's package commands.</li>
+                                <li>Dedicated framing helper in
+                                    <code>packages/coding-agent/src/modes/rpc/jsonl.ts</code>.</li>
                             </ul>
                         </td>
                         <td>
-                            VIMAI can consume package-like resources internally, but users cannot manage them through
-                            the product the way pi users can.
-                        </td>
-                        <td>
                             <ul>
-                                <li>Pi: <code>packages/coding-agent/docs/packages.md</code>,
-                                    <code>packages/coding-agent/src/package-manager-cli.ts</code></li>
-                                <li>VIMAI: <code>src/core/package-manager.ts</code>, <code>src/index.ts</code>,
-                                    <code>README.md</code></li>
+                                <li>VIMAI RPC parser uses <code>readline</code> in <code>src/rpc/rpc.server.ts</code>;
+                                    no strict JSONL framing helper.</li>
                             </ul>
                         </td>
+                        <td><span class="tag medium">Medium</span></td>
                     </tr>
 
                     <tr>
+                        <td>6</td>
+                        <td><strong>CLI package command surface for agent packages</strong></td>
                         <td>
-                            <strong>Functional theme system</strong>
-                            <div class="small">Theme loading, resolved colors, export colors, hot reload</div>
-                        </td>
-                        <td>
-                            Pi ships real theme loading, schema validation, editor color tokens, and hot reload for the
-                            active custom theme.
-                        </td>
-                        <td>
-                            <span class="status-partial">Settings and loaders exist, runtime implementation is
-                                stubbed</span>
                             <ul>
-                                <li><code>src/modes/interactive/theme/theme.ts</code> returns empty objects and
-                                    pass-through values.</li>
-                                <li><code>src/core/export-html/index.ts</code> depends on those theme hooks, so export
-                                    color fidelity is also undermined.</li>
+                                <li>Commands in <code>packages/coding-agent/src/package-manager-cli.ts</code>:
+                                    install/remove/update/list/config.</li>
+                                <li>Entrypoint handling in <code>packages/coding-agent/src/main.ts</code>.</li>
                             </ul>
                         </td>
                         <td>
-                            This is not a small cosmetic gap. In pi, theme is a real product capability; in VIMAI, the
-                            active implementation is effectively disabled.
-                        </td>
-                        <td>
                             <ul>
-                                <li>Pi: <code>packages/coding-agent/src/modes/interactive/theme/theme.ts</code>,
-                                    <code>packages/coding-agent/docs/themes.md</code></li>
-                                <li>VIMAI: <code>src/modes/interactive/theme/theme.ts</code>,
-                                    <code>src/core/export-html/index.ts</code></li>
+                                <li>No corresponding command wiring in <code>src/index.ts</code>.</li>
                             </ul>
                         </td>
+                        <td><span class="tag medium">Medium</span></td>
                     </tr>
 
                     <tr>
+                        <td>7</td>
+                        <td><strong>CLI session picker UI for resume flow</strong></td>
                         <td>
-                            <strong>Skill invocation in the active AI UI</strong>
-                            <div class="small"><code>/skill:name</code> discovery and expansion</div>
-                        </td>
-                        <td>
-                            Pi exposes skills as explicit slash commands and expands them into model-readable skill
-                            blocks in the active session flow.
-                        </td>
-                        <td>
-                            <span class="status-partial">Core support exists, current aicoder path does not expose
-                                it</span>
                             <ul>
-                                <li><code>src/core/agent-session.ts</code> includes skill-command expansion logic.</li>
-                                <li><code>aicoder</code> does not list skills in its slash menu.</li>
-                                <li><code>plugins/aicoder/aicoder.service.ts</code> receives <code>skills</code> but
-                                    does not inject them into the prompt path.</li>
+                                <li>TUI picker in <code>packages/coding-agent/src/cli/session-picker.ts</code>.</li>
+                                <li>Connected from <code>packages/coding-agent/src/main.ts</code> for
+                                    <code>--resume</code>.</li>
                             </ul>
                         </td>
                         <td>
-                            VIMAI loads skills at startup, but users do not currently get pi's skill-command workflow in
-                            the main AI sidebar.
-                        </td>
-                        <td>
                             <ul>
-                                <li>Pi: <code>packages/coding-agent/src/core/agent-session.ts</code>,
-                                    <code>packages/coding-agent/docs/usage.md</code></li>
-                                <li>VIMAI: <code>src/core/agent-session.ts</code>,
-                                    <code>plugins/aicoder/aicoder.plugin.ts</code>,
-                                    <code>plugins/aicoder/aicoder.service.ts</code></li>
+                                <li>No CLI resume picker flow in VIMAI entrypoint.</li>
                             </ul>
                         </td>
+                        <td><span class="tag medium">Medium</span></td>
                     </tr>
 
                     <tr>
+                        <td>8</td>
+                        <td><strong><code>/share</code> session-to-gist command</strong></td>
                         <td>
-                            <strong>Pi-style chat editor affordances</strong>
-                            <div class="small"><code>@</code> file reference search, path completion, multiline editor,
-                                <code>!command</code>, <code>!!command</code>, external editor</div>
-                        </td>
-                        <td>
-                            Pi's editor is a full command-entry surface, not just a prompt text box.
-                        </td>
-                        <td>
-                            <span class="status-absent">Absent from the active aicoder composer</span>
                             <ul>
-                                <li>Current sidebar composer supports typed text, queueing, attachments, and clipboard
-                                    paste.</li>
-                                <li>No active VIMAI path matches pi's inline <code>@</code> picker,
-                                    <code>!command</code>/<code>!!command</code>, or external-editor flow in the agent
-                                    composer.</li>
+                                <li>Command trigger in
+                                    <code>packages/coding-agent/src/modes/interactive/interactive-mode.ts</code>.</li>
+                                <li>Implementation in
+                                    <code>packages/coding-agent/src/modes/interactive/interactive-mode.ts</code>
+                                    (<code>handleShareCommand</code>).</li>
                             </ul>
                         </td>
                         <td>
-                            VIMAI does have a stronger editor story overall because it embeds Neovim in a separate pane,
-                            but it does not replicate pi's rich chat-editor workflow inside the AI prompt surface.
-                        </td>
-                        <td>
                             <ul>
-                                <li>Pi: <code>packages/coding-agent/docs/usage.md</code>,
-                                    <code>packages/coding-agent/src/core/keybindings.ts</code>,
-                                    <code>packages/coding-agent/src/cli/args.ts</code></li>
-                                <li>VIMAI: <code>plugins/aicoder/keyboard.controller.ts</code>,
-                                    <code>plugins/aicoder/aicoder.plugin.ts</code>, <code>src/app/app.ts</code></li>
+                                <li>Slash command support set in <code>plugins/aicoder/aicoder.plugin.ts</code> excludes
+                                    <code>share</code>.</li>
+                                <li>No share handler exists in VIMAI AICoder runtime.</li>
                             </ul>
                         </td>
+                        <td><span class="tag high">High</span></td>
                     </tr>
 
                     <tr>
+                        <td>9</td>
+                        <td><strong>Programmatic session SDK factory</strong></td>
                         <td>
-                            <strong>Provider auth and provider-switching UX</strong>
-                            <div class="small"><code>/login</code>, <code>/logout</code>, multi-provider selection as a
-                                live product feature</div>
-                        </td>
-                        <td>
-                            Pi treats provider auth and model/provider switching as first-class interactive workflows.
-                        </td>
-                        <td>
-                            <span class="status-partial">Auth storage exists, active UI is effectively
-                                single-provider</span>
                             <ul>
-                                <li><code>aicoder</code> hardcodes
-                                    <code>DEFAULT_AVAILABLE_PROVIDERS = ["Ollama"]</code>.</li>
-                                <li>Auth and model registry code exists, but login/logout and provider switching are not
-                                    surfaced in the active workflow.</li>
+                                <li><code>createAgentSession()</code> and runtime exports in
+                                    <code>packages/coding-agent/src/core/sdk.ts</code>.</li>
+                                <li>Public SDK exports in <code>packages/coding-agent/src/index.ts</code>.</li>
                             </ul>
                         </td>
                         <td>
-                            This is more than provider breadth. Pi lets users operate across providers in-product; VIMAI
-                            currently behaves like an Ollama-first sidebar with some registry-assisted model lookup.
-                        </td>
-                        <td>
                             <ul>
-                                <li>Pi: <code>packages/coding-agent/docs/usage.md</code>,
-                                    <code>packages/coding-agent/docs/providers.md</code></li>
-                                <li>VIMAI: <code>plugins/aicoder/aicoder.plugin.ts</code>,
-                                    <code>src/core/auth-storage.ts</code>, <code>src/core/model-registry.ts</code></li>
+                                <li>Stub-only SDK file in <code>src/core/sdk.ts</code> (<code>any/null</code>
+                                    placeholders).</li>
                             </ul>
                         </td>
+                        <td><span class="tag high">High</span></td>
                     </tr>
 
                     <tr>
+                        <td>10</td>
+                        <td><strong>Plan mode extension implementation example</strong></td>
                         <td>
-                            <strong>Session export/share/import/resume workflows as user-facing features</strong>
-                            <div class="small">Export HTML, import JSONL, resume picker, session info, share to gist
-                            </div>
-                        </td>
-                        <td>
-                            Pi exposes these directly through commands and mode flags.
-                        </td>
-                        <td>
-                            <span class="status-partial">Runtime pieces exist, product workflow does not</span>
                             <ul>
-                                <li>VIMAI has session-manager, JSONL persistence, import helpers, and export-html code
-                                    in source.</li>
-                                <li>Current aicoder command workflow does not surface the equivalent pi operations.</li>
+                                <li>Runtime extension in
+                                    <code>packages/coding-agent/examples/extensions/plan-mode/index.ts</code>.</li>
+                                <li>Safety and todo utilities in
+                                    <code>packages/coding-agent/examples/extensions/plan-mode/utils.ts</code>.</li>
                             </ul>
                         </td>
                         <td>
-                            This matters because pi lets users inspect, move, export, and share session state
-                            intentionally. VIMAI mostly auto-persists and branches behind the scenes.
+                            <ul>
+                                <li>No equivalent runtime extension under VIMAI.</li>
+                                <li>Only planning prompt text exists in
+                                    <code>.github/prompts/plan-vimai.prompt.md</code>.</li>
+                            </ul>
+                        </td>
+                        <td><span class="tag medium">Medium</span></td>
+                    </tr>
+
+                    <tr>
+                        <td>11</td>
+                        <td><strong>Subagent extension implementation example</strong></td>
+                        <td>
+                            <ul>
+                                <li>Subagent sample in
+                                    <code>packages/coding-agent/examples/extensions/subagent/index.ts</code>.</li>
+                                <li>Agent role prompts in
+                                    <code>packages/coding-agent/examples/extensions/subagent/agents/</code> and
+                                    <code>prompts/</code>.</li>
+                            </ul>
                         </td>
                         <td>
                             <ul>
-                                <li>Pi: <code>packages/coding-agent/docs/usage.md</code>,
-                                    <code>packages/coding-agent/src/core/agent-session.ts</code></li>
-                                <li>VIMAI: <code>src/core/export-html/index.ts</code>,
-                                    <code>src/core/agent-session-runtime.ts</code>,
-                                    <code>plugins/aicoder/aicoder.plugin.ts</code></li>
+                                <li>No analogous extension package under VIMAI.</li>
                             </ul>
                         </td>
+                        <td><span class="tag medium">Medium</span></td>
+                    </tr>
+
+                    <tr>
+                        <td>12</td>
+                        <td><strong>Interactive diff-render component for tool output</strong></td>
+                        <td>
+                            <ul>
+                                <li>Diff renderer in
+                                    <code>packages/coding-agent/src/modes/interactive/components/diff.ts</code>.</li>
+                                <li>Wired into edit tool rendering in
+                                    <code>packages/coding-agent/src/core/tools/edit.ts</code>.</li>
+                            </ul>
+                        </td>
+                        <td>
+                            <ul>
+                                <li>VIMAI has edit diff utilities in <code>plugins/aicoder/edit-diff.ts</code>, but no
+                                    equivalent reusable interactive diff render component.</li>
+                            </ul>
+                        </td>
+                        <td><span class="tag medium">Medium</span></td>
                     </tr>
                 </tbody>
             </table>
         </section>
 
-        <section class="section">
-            <h2>Present In Both, But Materially Different</h2>
-            <p>
-                These are not simple yes-or-no gaps. VIMAI has them, but the runtime model, user workflow, or
-                implementation is meaningfully different from pi coding-agent.
-            </p>
-
+        <section class="panel">
+            <h2>2) Features Present in Both but Implemented Differently</h2>
             <table>
                 <thead>
                     <tr>
-                        <th>Feature</th>
-                        <th>Pi</th>
-                        <th>VIMAI</th>
-                        <th>Why It Matters</th>
-                        <th>Evidence</th>
+                        <th style="width: 56px;">#</th>
+                        <th style="width: 250px;">Feature</th>
+                        <th>pi implementation</th>
+                        <th>VIMAI implementation</th>
+                        <th style="width: 120px;">Gap severity</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr>
-                        <td><strong>Primary product architecture</strong></td>
+                        <td>1</td>
+                        <td><strong>CLI mode and argument model</strong></td>
                         <td>
-                            Single chat-first coding harness: header, messages, editor, footer.
-                        </td>
-                        <td>
-                            Pane-based IDE shell with explorer, sidebar plugins, logs, output panes, and embedded
-                            Neovim.
-                        </td>
-                        <td>
-                            This is the root reason many pi features appear in VIMAI core but not in the same UX
-                            location.
+                            <ul>
+                                <li>Large CLI parser in <code>packages/coding-agent/src/cli/args.ts</code> with
+                                    provider/model/tool/resource/session options.</li>
+                                <li>Routing in <code>packages/coding-agent/src/main.ts</code> for
+                                    interactive/print/json/rpc and package commands.</li>
+                            </ul>
                         </td>
                         <td>
                             <ul>
-                                <li>Pi: <code>packages/coding-agent/docs/usage.md</code></li>
-                                <li>VIMAI: <code>src/app/app.ts</code>, <code>vimai.toml</code></li>
+                                <li>Minimal mode detection in <code>src/index.ts</code> (<code>interactive</code> or
+                                    <code>rpc</code> only).</li>
                             </ul>
                         </td>
+                        <td><span class="tag high">High</span></td>
                     </tr>
 
                     <tr>
-                        <td><strong>Session persistence and runtime entry point</strong></td>
+                        <td>2</td>
+                        <td><strong>RPC server capability depth</strong></td>
                         <td>
-                            Pi's main product is built around <code>AgentSession</code> and
-                            <code>createAgentSession()</code>.
-                        </td>
-                        <td>
-                            VIMAI's active AI flow is routed through <code>history-memory</code> and
-                            <code>AgentSessionRuntime</code> inside <code>aicoder</code>.
-                        </td>
-                        <td>
-                            The same underlying session ideas exist, but pi exposes them as the core product while VIMAI
-                            embeds them as one subsystem of a larger IDE.
+                            <ul>
+                                <li>Typed protocol in <code>packages/coding-agent/src/modes/rpc/rpc-types.ts</code>.
+                                </li>
+                                <li>Broad command execution in
+                                    <code>packages/coding-agent/src/modes/rpc/rpc-mode.ts</code>.</li>
+                            </ul>
                         </td>
                         <td>
                             <ul>
-                                <li>Pi: <code>packages/coding-agent/src/core/sdk.ts</code>,
-                                    <code>packages/coding-agent/src/core/agent-session.ts</code></li>
-                                <li>VIMAI: <code>src/core/history-memory.ts</code>,
-                                    <code>src/core/agent-session-runtime.ts</code></li>
+                                <li>Minimal JSON-RPC methods (<code>ping/getCwd/exit</code>) in
+                                    <code>src/rpc/rpc.server.ts</code>.</li>
                             </ul>
                         </td>
+                        <td><span class="tag high">High</span></td>
                     </tr>
 
                     <tr>
-                        <td><strong>Message queue semantics</strong></td>
+                        <td>3</td>
+                        <td><strong>Tool architecture and wiring</strong></td>
                         <td>
-                            Dedicated queue UX: <code>Enter</code> for steering, <code>Alt+Enter</code> for follow-up,
-                            <code>Alt+Up</code> to restore queued text.
-                        </td>
-                        <td>
-                            Active aicoder queue is request-driven: prompts queue automatically while work is in flight,
-                            and follow-ups are created by <code>/followup ...</code>.
-                        </td>
-                        <td>
-                            Both support queueing, but pi gives it a deliberate keyboard model and recovery flow. VIMAI
-                            exposes a narrower, more implicit queue model.
+                            <ul>
+                                <li>Core tool definitions/factories in
+                                    <code>packages/coding-agent/src/core/tools/index.ts</code>.</li>
+                                <li>Definition wrappers in
+                                    <code>packages/coding-agent/src/core/tools/tool-definition-wrapper.ts</code>.</li>
+                            </ul>
                         </td>
                         <td>
                             <ul>
-                                <li>Pi: <code>packages/coding-agent/docs/usage.md</code>,
-                                    <code>packages/coding-agent/src/core/keybindings.ts</code></li>
-                                <li>VIMAI: <code>plugins/aicoder/aicoder.plugin.ts</code> (<code>sendMessage</code>,
-                                    queues), <code>plugins/aicoder/aicoder.types.ts</code></li>
+                                <li>Core tools file is placeholder in <code>src/core/tools/index.ts</code>.</li>
+                                <li>Real execution moved into plugin-local stack in
+                                    <code>plugins/aicoder/tools/index.ts</code>.</li>
                             </ul>
                         </td>
+                        <td><span class="tag high">High</span></td>
                     </tr>
 
                     <tr>
-                        <td><strong>Session tree and branching UX</strong></td>
+                        <td>4</td>
+                        <td><strong>Session runtime lifecycle and replacement</strong></td>
                         <td>
-                            Dedicated tree navigation with filters, labels, timestamps, fold/unfold, and explicit branch
-                            traversal.
-                        </td>
-                        <td>
-                            Inline tree panel inside the sidebar, built from flattened nodes with branch switching on
-                            selection.
-                        </td>
-                        <td>
-                            VIMAI has real branching, but not pi's richer tree workflow for auditing and navigating
-                            session history.
+                            <ul>
+                                <li>Factory-driven runtime with diagnostics and extension switch/fork events in
+                                    <code>packages/coding-agent/src/core/agent-session-runtime.ts</code>.</li>
+                            </ul>
                         </td>
                         <td>
                             <ul>
-                                <li>Pi: <code>packages/coding-agent/docs/usage.md</code>,
-                                    <code>packages/coding-agent/src/core/keybindings.ts</code></li>
-                                <li>VIMAI: <code>plugins/aicoder/view-builder.ts</code>,
-                                    <code>plugins/aicoder/aicoder.plugin.ts</code> (<code>updateTreeNodes</code>,
-                                    <code>/tree</code>)</li>
+                                <li>Simplified runtime object in <code>src/core/agent-session-runtime.ts</code>, tightly
+                                    coupled with AICoder tool overrides.</li>
                             </ul>
                         </td>
+                        <td><span class="tag high">High</span></td>
                     </tr>
 
                     <tr>
-                        <td><strong>Compaction</strong></td>
+                        <td>5</td>
+                        <td><strong>Slash command behavior and parity</strong></td>
                         <td>
-                            Fully integrated into <code>AgentSession</code>: token accounting, compaction events, custom
-                            instructions, branch summaries, automatic thresholds.
-                        </td>
-                        <td>
-                            Active VIMAI path compacts through <code>history-memory.executeCompaction()</code> over
-                            request/response history and also triggers forced compaction from <code>/compact</code>.
-                        </td>
-                        <td>
-                            Both reduce context, but pi's compaction is the primary session runtime. VIMAI's active
-                            implementation is thinner and sidebar-centric even though the richer core also exists in
-                            source.
+                            <ul>
+                                <li>Interactive handlers in
+                                    <code>packages/coding-agent/src/modes/interactive/interactive-mode.ts</code>
+                                    including full <code>/quit</code> shutdown and <code>/reload</code> breadth.</li>
+                            </ul>
                         </td>
                         <td>
                             <ul>
-                                <li>Pi: <code>packages/coding-agent/src/core/agent-session.ts</code>,
-                                    <code>packages/coding-agent/src/core/compaction</code></li>
-                                <li>VIMAI: <code>src/core/history-memory.ts</code>,
-                                    <code>plugins/aicoder/aicoder.plugin.ts</code>,
-                                    <code>src/core/agent-session.ts</code></li>
+                                <li>Commands handled in <code>plugins/aicoder/aicoder.plugin.ts</code>, with narrower
+                                    command set and different semantics (for example <code>/quit</code> hint text
+                                    instead of process shutdown).</li>
                             </ul>
                         </td>
+                        <td><span class="tag medium">Medium</span></td>
                     </tr>
 
                     <tr>
-                        <td><strong>Model and provider selection UX</strong></td>
+                        <td>6</td>
+                        <td><strong>Authentication UX</strong></td>
                         <td>
-                            Pi supports provider-aware model selection, scoped model cycling, thinking level cycling,
-                            and auth-oriented flows.
-                        </td>
-                        <td>
-                            VIMAI aicoder supports model refresh and model selection plus low-level generation options,
-                            but provider UX is effectively fixed and scoped model flows are absent.
-                        </td>
-                        <td>
-                            VIMAI exposes some useful runtime controls, but the operating model is not equivalent to
-                            pi's multi-provider session workflow.
+                            <ul>
+                                <li>OAuth/API key selector flows and login dialogs in
+                                    <code>packages/coding-agent/src/modes/interactive/interactive-mode.ts</code>.</li>
+                            </ul>
                         </td>
                         <td>
                             <ul>
-                                <li>Pi: <code>packages/coding-agent/docs/usage.md</code>,
-                                    <code>packages/coding-agent/src/core/keybindings.ts</code></li>
-                                <li>VIMAI: <code>plugins/aicoder/aicoder.plugin.ts</code>,
-                                    <code>plugins/aicoder/aicoder.service.ts</code></li>
+                                <li>Slash-based runtime key management
+                                    (<code>/login &lt;provider&gt; &lt;api-key&gt;</code>) in
+                                    <code>plugins/aicoder/aicoder.plugin.ts</code>.</li>
                             </ul>
                         </td>
+                        <td><span class="tag medium">Medium</span></td>
                     </tr>
 
                     <tr>
-                        <td><strong>Tool execution and tool rendering</strong></td>
-                        <td>
-                            Pi uses structured core tool definitions and rich rendering for calls/results, including
-                            export-aware HTML output.
-                        </td>
-                        <td>
-                            VIMAI wraps the same general tool family in <code>plugins/aicoder/tools</code> and currently
-                            surfaces tool activity as transcript text plus plugin logs.
-                        </td>
-                        <td>
-                            The capability is shared, but the user experience is not. Pi treats tool use as first-class
-                            conversation structure; VIMAI mostly flattens it into the sidebar transcript.
-                        </td>
+                        <td>7</td>
+                        <td><strong>Session tree interaction</strong></td>
                         <td>
                             <ul>
-                                <li>Pi: <code>packages/coding-agent/src/core/tools/index.ts</code>,
-                                    <code>packages/coding-agent/src/core/export-html</code></li>
-                                <li>VIMAI: <code>plugins/aicoder/tools/index.ts</code>,
-                                    <code>plugins/aicoder/aicoder.service.ts</code>,
-                                    <code>src/core/export-html/index.ts</code></li>
-                            </ul>
-                        </td>
-                    </tr>
-
-                    <tr>
-                        <td><strong>Extensibility model</strong></td>
-                        <td>
-                            Pi productizes in-process TypeScript extensions, skills, prompt templates, themes, and
-                            packages as first-class user-facing features.
-                        </td>
-                        <td>
-                            VIMAI productizes sidebar plugins and a pane shell. It also contains pi-style extension and
-                            resource-loading infrastructure, but that is not the main exposed app model.
-                        </td>
-                        <td>
-                            This affects how new features are added. Pi grows mainly through extension APIs; VIMAI grows
-                            mainly through plugins and app-level panes.
-                        </td>
-                        <td>
-                            <ul>
-                                <li>Pi: <code>packages/coding-agent/docs/extensions.md</code>,
-                                    <code>packages/coding-agent/docs/packages.md</code></li>
-                                <li>VIMAI: <code>src/core/extensions/types.ts</code>,
-                                    <code>src/core/resource-loader.ts</code>,
-                                    <code>src/core/builtin-plugin-loader.ts</code>, <code>src/core/plugins.ts</code>
+                                <li>Advanced tree component with filters, fold controls, and labeling in
+                                    <code>packages/coding-agent/src/modes/interactive/components/tree-selector.ts</code>.
                                 </li>
                             </ul>
                         </td>
+                        <td>
+                            <ul>
+                                <li>Simpler tree node builder and selection in
+                                    <code>plugins/aicoder/aicoder.plugin.ts</code> and
+                                    <code>src/utils/tree-visualizer.ts</code>.</li>
+                            </ul>
+                        </td>
+                        <td><span class="tag medium">Medium</span></td>
                     </tr>
 
                     <tr>
-                        <td><strong>Clipboard/image workflow</strong></td>
+                        <td>8</td>
+                        <td><strong>Session resume UX</strong></td>
                         <td>
-                            Pi supports clipboard image paste, documents drag-into-terminal, and pairs that with
-                            terminal image settings.
-                        </td>
-                        <td>
-                            VIMAI aicoder supports clipboard image paste and image attachments, but the active UX is
-                            sidebar-local and does not mirror pi's full chat-editor workflow.
-                        </td>
-                        <td>
-                            This is a good example of a shared capability with a different product feel: VIMAI can do
-                            it, but not with pi's richer integrated editor flow.
+                            <ul>
+                                <li>Dedicated selector/search/rename/delete flow in
+                                    <code>packages/coding-agent/src/modes/interactive/components/session-selector.ts</code>
+                                    and <code>session-selector-search.ts</code>.</li>
+                            </ul>
                         </td>
                         <td>
                             <ul>
-                                <li>Pi: <code>packages/coding-agent/docs/usage.md</code>,
-                                    <code>packages/coding-agent/src/utils/clipboard-image.ts</code></li>
-                                <li>VIMAI: <code>src/utils/clipboard-image.ts</code>,
-                                    <code>plugins/aicoder/aicoder.plugin.ts</code>,
-                                    <code>src/core/settings-manager.ts</code></li>
+                                <li>Path-first resume handling and recent-session list text in
+                                    <code>plugins/aicoder/aicoder.plugin.ts</code>.</li>
                             </ul>
                         </td>
+                        <td><span class="tag medium">Medium</span></td>
                     </tr>
 
                     <tr>
-                        <td><strong>Keybindings and input model</strong></td>
+                        <td>9</td>
+                        <td><strong>Settings depth</strong></td>
                         <td>
-                            Pi's interactive app actually uses the keybinding matrix in
-                            <code>src/core/keybindings.ts</code> for editor, queue, tree, and model workflows.
-                        </td>
-                        <td>
-                            VIMAI carries the same keybinding definitions in source, but the main product uses
-                            <code>vimai.toml</code> pane shortcuts and a narrower aicoder-local keyboard model.
-                        </td>
-                        <td>
-                            This is another case where source parity overstates product parity. The definitions exist,
-                            but they do not drive the main VIMAI UX the way they do in pi.
+                            <ul>
+                                <li>Comprehensive settings menu in
+                                    <code>packages/coding-agent/src/modes/interactive/components/settings-selector.ts</code>.
+                                </li>
+                            </ul>
                         </td>
                         <td>
                             <ul>
-                                <li>Pi: <code>packages/coding-agent/src/core/keybindings.ts</code></li>
-                                <li>VIMAI: <code>src/core/keybindings.ts</code>, <code>vimai.toml</code>,
-                                    <code>plugins/aicoder/keyboard.controller.ts</code></li>
+                                <li>AICoder options mainly around sampling/context in
+                                    <code>plugins/aicoder/aicoder.constants.ts</code>.</li>
                             </ul>
                         </td>
+                        <td><span class="tag medium">Medium</span></td>
+                    </tr>
+
+                    <tr>
+                        <td>10</td>
+                        <td><strong>Edit tool output model</strong></td>
+                        <td>
+                            <ul>
+                                <li>Edit tool returns rich details and diff/patch in
+                                    <code>packages/coding-agent/src/core/tools/edit.ts</code>.</li>
+                            </ul>
+                        </td>
+                        <td>
+                            <ul>
+                                <li>Edit executor in <code>plugins/aicoder/tools/edit.ts</code> returns serialized JSON
+                                    text, with less structured UI metadata.</li>
+                            </ul>
+                        </td>
+                        <td><span class="tag medium">Medium</span></td>
+                    </tr>
+
+                    <tr>
+                        <td>11</td>
+                        <td><strong>Read and bash tool result richness</strong></td>
+                        <td>
+                            <ul>
+                                <li>Structured details and renderer-aware output in
+                                    <code>packages/coding-agent/src/core/tools/read.ts</code> and <code>bash.ts</code>.
+                                </li>
+                            </ul>
+                        </td>
+                        <td>
+                            <ul>
+                                <li>Plugin tool executors serialize result payloads as JSON strings in
+                                    <code>plugins/aicoder/tools/read.ts</code> and <code>bash.ts</code>.</li>
+                            </ul>
+                        </td>
+                        <td><span class="tag medium">Medium</span></td>
+                    </tr>
+
+                    <tr>
+                        <td>12</td>
+                        <td><strong>Compaction UX flow</strong></td>
+                        <td>
+                            <ul>
+                                <li>Compaction queueing/loading/cancel interaction in
+                                    <code>packages/coding-agent/src/modes/interactive/interactive-mode.ts</code>.</li>
+                            </ul>
+                        </td>
+                        <td>
+                            <ul>
+                                <li>Direct compaction call sites in <code>plugins/aicoder/aicoder.plugin.ts</code>
+                                    (<code>executeCompaction</code>), without a dedicated compaction queue UX layer.
+                                </li>
+                            </ul>
+                        </td>
+                        <td><span class="tag medium">Medium</span></td>
+                    </tr>
+
+                    <tr>
+                        <td>13</td>
+                        <td><strong>Reload scope</strong></td>
+                        <td>
+                            <ul>
+                                <li><code>/reload</code> refreshes keybindings, extensions, skills, prompts, themes in
+                                    <code>packages/coding-agent/src/modes/interactive/interactive-mode.ts</code>.</li>
+                            </ul>
+                        </td>
+                        <td>
+                            <ul>
+                                <li><code>/reload</code> in VIMAI AICoder refreshes models/skills/prompt templates in
+                                    <code>plugins/aicoder/aicoder.plugin.ts</code>.</li>
+                            </ul>
+                        </td>
+                        <td><span class="tag low">Low</span></td>
+                    </tr>
+
+                    <tr>
+                        <td>14</td>
+                        <td><strong>Automated test harness breadth</strong></td>
+                        <td>
+                            <ul>
+                                <li>Suite harness and regressions under <code>packages/coding-agent/test/suite/</code>.
+                                </li>
+                                <li>Deep RPC tests in <code>packages/coding-agent/test/rpc.test.ts</code>.</li>
+                            </ul>
+                        </td>
+                        <td>
+                            <ul>
+                                <li>Narrower direct runtime coverage in
+                                    <code>tests/core/agent-session-runtime.test.ts</code>.</li>
+                                <li>RPC test is mirrored-source check in <code>tests/rpc/rpc.server.test.ts</code>.</li>
+                            </ul>
+                        </td>
+                        <td><span class="tag medium">Medium</span></td>
                     </tr>
                 </tbody>
             </table>
         </section>
 
-        <section class="section">
-            <h2>Important Parity Notes</h2>
-            <p>
-                These items were intentionally <em>not</em> counted as VIMAI gaps because VIMAI already contains
-                matching or near-matching source, even if the surrounding product experience is different.
-            </p>
-
-            <div class="parity-list">
-                <div class="parity-item">
-                    <strong>Session manager core</strong>
-                    <div><code>src/core/session-manager.ts</code> is a close mirror of pi's JSONL session tree logic.
-                    </div>
-                </div>
-                <div class="parity-item">
-                    <strong>Prompt template parsing</strong>
-                    <div><code>src/core/prompt-templates.ts</code> keeps pi-style argument substitution and loader
-                        behavior.</div>
-                </div>
-                <div class="parity-item">
-                    <strong>Clipboard image support</strong>
-                    <div><code>src/utils/clipboard-image.ts</code> is effectively mirrored from pi and is actively used
-                        by <code>aicoder</code>.</div>
-                </div>
-                <div class="parity-item">
-                    <strong>Footer data provider</strong>
-                    <div><code>src/core/footer-data-provider.ts</code> tracks git branch and extension status using the
-                        same approach as pi.</div>
-                </div>
-                <div class="parity-item">
-                    <strong>Package/settings/resource infrastructure</strong>
-                    <div><code>src/core/package-manager.ts</code>, <code>settings-manager.ts</code>, and
-                        <code>resource-loader.ts</code> already carry much of pi's loader stack.</div>
-                </div>
-            </div>
-
+        <section class="panel">
+            <h2>Prioritized Porting Backlog (TUI-only)</h2>
+            <ol>
+                <li>Implement real <code>src/core/sdk.ts</code> and de-stub <code>src/core/tools/index.ts</code>, then
+                    bind AICoder to the core SDK path.</li>
+                <li>Expand VIMAI RPC from <code>ping/getCwd/exit</code> into session/tool/model controls equivalent to
+                    pi RPC.</li>
+                <li>Add print/json run modes and robust CLI parser support for model/tools/session/resource flags.</li>
+                <li>Lift share and session selection UX gaps (<code>/share</code>, resume selector, richer tree
+                    operations).</li>
+                <li>Port selected extension examples (plan-mode/subagent) as first-class VIMAI plugin patterns.</li>
+            </ol>
             <div class="note">
-                <strong>Main takeaway:</strong>
-                If the goal is to close the gap with pi coding-agent, VIMAI does not need to reimplement everything from
-                scratch.
-                A large amount of the hard logic is already present. The highest leverage work is exposing it coherently
-                through the current VIMAI product surface.
+                This report intentionally excludes any capability that fundamentally depends on non-terminal UI
+                surfaces. Every listed gap is feasible inside a terminal-first application architecture.
             </div>
         </section>
 
-        <footer>
-            Scope limits: only TUI-replicable features from <code>pi/packages/coding-agent</code> were counted.
-            Browser-only ideas and raw provider-count differences were excluded unless they changed the user workflow.
-        </footer>
+        <p class="foot">Generated from direct source comparisons in both repositories (pi and VIMAI), not from README
+            claims alone.</p>
     </main>
 </body>
 
