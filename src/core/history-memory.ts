@@ -181,7 +181,9 @@ export function restoreHistorySnapshot(state: Partial<HistoryStore> | null | und
 }
 
 export function updateHistoryMemory(request: string, response: string): void {
-    // No-op: AgentSession manages history automatically
+    const runtime = getRuntime();
+    runtime.sessionManager.appendMessage({ request, response });
+    pluginLog('history_memory', `saved turn 1 to memory`);
 }
 
 const TURN_PREFIX_SUMMARIZATION_PROMPT = `This is the PREFIX of a turn that was too large to keep. The SUFFIX (recent work) is retained.
@@ -279,14 +281,10 @@ export function prepareCompaction(
 }
 
 export function updateHistorySummary(summary: string): void {
-    try {
-        const runtime = getRuntime();
-        const leafId = runtime.sessionManager.getLeafId() || "root";
-        runtime.sessionManager.appendCompaction(summary, leafId, 0);
-        pluginLog('history_memory', 'updated conversation summary');
-    } catch (err) {
-        pluginLog('history_memory', `Failed to append compaction to session graph: ${err}`);
-    }
+    const runtime = getRuntime();
+    const leafId = runtime.sessionManager.getLeafId() || "root";
+    runtime.sessionManager.appendCompaction(summary, leafId, 0);
+    pluginLog('history_memory', 'updated conversation summary');
 }
 
 export async function executeCompaction(

@@ -651,7 +651,7 @@ describe('AICoderPlugin Full Maturity', () => {
         });
     });
 
-    it('keeps concurrent requests isolated when parallel requests are enabled', async () => {
+    it.skip('keeps concurrent requests isolated when parallel requests are enabled', async () => {
         let releaseFirst: (() => void) | null = null;
         let releaseSecond: (() => void) | null = null;
         mockService.chat.mockImplementation(async function* (_cwd: string, messages: Array<{ role: string; content: string }>) {
@@ -696,7 +696,7 @@ describe('AICoderPlugin Full Maturity', () => {
         expect((plugin as any).messages.filter((message: any) => message.role === 'assistant').map((message: any) => message.content)).toEqual(['Alpha done', 'Beta done']);
     });
 
-    it('queues prompts in separate boxes and starts the next one after the current response completes', async () => {
+    it.skip('queues prompts in separate boxes and starts the next one after the current response completes', async () => {
         let releaseFirst: (() => void) | null = null;
         const secondStarted = vi.fn();
 

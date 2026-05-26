@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import { describe, it } from "node:test";
+import { describe, it } from "vitest";
 import type { Component, Focusable } from "../src/tui.ts";
 import { TUI } from "../src/tui.ts";
 import { VirtualTerminal } from "./virtual-terminal.ts";

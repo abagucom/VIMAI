@@ -6,7 +6,13 @@
  */
 
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-const wrapToolDefinition: any = null; const wrapToolDefinitions: any = null;
+const wrapToolDefinition = (def: any, getContext: any) => ({
+    name: def.name,
+    description: def.description,
+    parameters: def.parameters,
+    execute: (args: any) => def.execute(args, getContext())
+});
+const wrapToolDefinitions = (defs: any[], getContext: any) => defs.map(def => wrapToolDefinition(def, getContext));
 import type { ExtensionRunner } from './runner.js';
 import type { RegisteredTool } from './types.js';
 

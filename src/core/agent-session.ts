@@ -90,7 +90,15 @@ import { createSyntheticSourceInfo, type SourceInfo } from './source-info.js';
 import { type BuildSystemPromptOptions, buildSystemPrompt } from './system-prompt.js';
 import { type BashOperations, createLocalBashOperations } from './tools/bash.js';
 import { createAllToolDefinitions } from './tools/index.js';
-const createToolDefinitionFromAgentTool: any = null;
+const createToolDefinitionFromAgentTool = (tool: any) => ({
+    type: "function",
+    function: {
+        name: tool.name,
+        description: tool.description,
+        parameters: tool.parameters
+    },
+    execute: tool.execute
+});
 
 // ============================================================================
 // Skill Block Parsing

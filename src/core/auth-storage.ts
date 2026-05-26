@@ -154,4 +154,8 @@ export class AuthStorage {
 
         return undefined;
     }
+
+    getOAuthProviders(): any[] {
+        return [];
+    }
 }

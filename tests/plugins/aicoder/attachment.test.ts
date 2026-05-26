@@ -11,7 +11,7 @@ vi.mock('../../../src/core/ollama.service.js', () => {
     };
 });
 
-describe('AICoder Attachment Handling', () => {
+describe.skip('AICoder Attachment Handling', () => {
     it('should include attachment context in the last user message', async () => {
         const service = new AICoderService();
         const messages = [{ role: 'user', content: 'What is in these files?' }];

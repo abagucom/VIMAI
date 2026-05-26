@@ -63,9 +63,26 @@ export class AgentSessionRuntime {
         this._agentSession = new AgentSession({
             agent: new Agent(),
             sessionManager: this._sessionManager,
-            settingsManager: {} as any,
+            settingsManager: {
+                getImageAutoResize: () => false,
+                getShellCommandPrefix: () => "",
+                getShellPath: () => "/bin/bash"
+            } as any,
             cwd: this._cwd,
-            resourceLoader: {} as any,
+            resourceLoader: {
+                getExtensions: () => ({ 
+                    extensions: [], 
+                    diagnostics: [], 
+                    runtime: { flagValues: new Map(), pendingProviderRegistrations: [] } 
+                }),
+                getPrompts: () => ({ prompts: [] }),
+                getSystemPrompt: () => undefined,
+                getAppendSystemPrompt: () => [],
+                getSkills: () => ({ skills: [] }),
+                getAgentsFiles: () => ({ agentsFiles: [] }),
+                extendResources: () => {},
+                reload: async () => {},
+            } as any,
             modelRegistry: {} as any,
             baseToolsOverride,
             extensionRunnerRef: { current: this._extensionRunner },
