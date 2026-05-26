@@ -169,6 +169,9 @@ describe('AICoderPlugin Full Maturity', () => {
         expect(commandNames).toContain('session');
         expect(commandNames).toContain('export');
         expect(commandNames).toContain('hotkeys');
+        expect(commandNames).toContain('scoped-models');
+        expect(commandNames).toContain('login');
+        expect(commandNames).toContain('reload');
         expect(commandNames).toContain('plan');
         expect(commandNames).toContain('skill:review');
     });
@@ -474,6 +477,84 @@ describe('AICoderPlugin Full Maturity', () => {
         await plugin.sendMessage();
 
         expect((plugin as any).messages.at(-1).content).toContain('Name: Release Alpha');
+    });
+
+    it('scopes and resets model visibility through /scoped-models', async () => {
+        (plugin as any).availableModels = ['qwen3.5:9b', 'deepseek-r1', 'llama3.2'];
+        (plugin as any).selectedModelIdx = 0;
+
+        (plugin as any).draft = '/scoped-models deepseek-r1 llama3.2';
+        await plugin.sendMessage();
+
+        expect((plugin as any).availableModels).toEqual(['deepseek-r1', 'llama3.2']);
+        expect((plugin as any).messages.at(-1).content).toContain('Scoped models updated');
+
+        const refreshSpy = vi.spyOn(plugin as any, 'refreshAvailableModels').mockResolvedValue(undefined);
+        (plugin as any).draft = '/scoped-models reset';
+        await plugin.sendMessage();
+
+        expect(refreshSpy).toHaveBeenCalledTimes(1);
+        expect((plugin as any).messages.at(-1).content).toContain('Model scope reset');
+        refreshSpy.mockRestore();
+    });
+
+    it('reloads runtime resources through /reload', async () => {
+        const runtime = getRuntime();
+        const refreshSpy = vi.spyOn(plugin as any, 'refreshAvailableModels').mockResolvedValue(undefined);
+        const setResourcesSpy = vi.spyOn(runtime, 'setResources');
+
+        (plugin as any).draft = '/reload';
+        await plugin.sendMessage();
+
+        expect(refreshSpy).toHaveBeenCalledTimes(1);
+        expect(setResourcesSpy).toHaveBeenCalled();
+        expect((plugin as any).messages.at(-1).content).toContain('Reloaded models, skills, and prompt templates.');
+        setResourcesSpy.mockRestore();
+        refreshSpy.mockRestore();
+    });
+
+    it('summarizes unreleased changelog entries through /changelog', async () => {
+        const changelogRoot = path.join(process.cwd(), 'temp', `aicoder-changelog-${Date.now()}`);
+        const changelogPath = path.join(changelogRoot, 'CHANGELOG.md');
+        createdSessionFiles.push(changelogRoot);
+
+        await fs.outputFile(changelogPath, [
+            '## [Unreleased]',
+            '### Added',
+            '- Added /reload command',
+            '## [0.0.1]',
+            '- Initial release',
+        ].join('\n'));
+
+        plugin.restoreState(changelogRoot, {});
+        (plugin as any).draft = '/changelog';
+        await plugin.sendMessage();
+
+        const latestMessage = (plugin as any).messages.at(-1).content;
+        expect(latestMessage).toContain('Changelog (Unreleased)');
+        expect(latestMessage).toContain('Added /reload command');
+    });
+
+    it('manages provider auth through /login and /logout', async () => {
+        const refreshSpy = vi.spyOn(plugin as any, 'refreshAvailableModels').mockResolvedValue(undefined);
+
+        (plugin as any).draft = '/login openai test-key';
+        await plugin.sendMessage();
+        expect((plugin as any).messages.at(-1).content).toContain('Configured runtime auth for provider "openai".');
+
+        (plugin as any).draft = '/logout openai';
+        await plugin.sendMessage();
+        expect((plugin as any).messages.at(-1).content).toContain('Removed auth for provider "openai".');
+
+        expect(refreshSpy).toHaveBeenCalledTimes(2);
+        refreshSpy.mockRestore();
+    });
+
+    it('shows a terminal hint through /quit', async () => {
+        (plugin as any).draft = '/quit';
+        await plugin.sendMessage();
+
+        expect((plugin as any).messages.at(-1).content).toContain('Use Ctrl+C in the terminal to quit VIMAI.');
     });
 
     it('imports a saved session file into the TUI transcript', async () => {

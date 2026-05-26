@@ -66,14 +66,20 @@ const DEFAULT_AICODER_VIEWPORT_HEIGHT = constants.AICODER_DEFAULT_VIEWPORT_HEIGH
 const DEFAULT_AICODER_SIDEBAR_WIDTH = 80;
 const AICODER_RECENT_SESSION_LIMIT = 5;
 const AICODER_TEMP_SESSION_DIR = 'temp';
+const AICODER_CHANGELOG_FILE_LIMIT = 5;
+const AICODER_CHANGELOG_LINE_LIMIT = 8;
 const AICODER_SUPPORTED_SLASH_COMMAND_NAMES = new Set([
     'settings',
     'model',
+    'scoped-models',
     'export',
     'import',
     'copy',
+    'login',
+    'logout',
     'name',
     'session',
+    'changelog',
     'hotkeys',
     'fork',
     'clone',
@@ -81,12 +87,18 @@ const AICODER_SUPPORTED_SLASH_COMMAND_NAMES = new Set([
     'new',
     'compact',
     'resume',
+    'reload',
+    'quit',
 ]);
 const AICODER_IMPORT_USAGE = 'Usage: /import <session.jsonl>';
 const AICODER_RESUME_USAGE = 'Usage: /resume <session.jsonl>';
 const AICODER_EXPORT_USAGE = 'Usage: /export [output.html|output.jsonl]';
 const AICODER_FORK_USAGE = 'Usage: /fork <node-id>';
+const AICODER_SCOPED_MODELS_USAGE = 'Usage: /scoped-models <model-id...>|reset';
+const AICODER_LOGIN_USAGE = 'Usage: /login <provider> <api-key>';
+const AICODER_LOGOUT_USAGE = 'Usage: /logout [provider]';
 const AICODER_NO_ASSISTANT_COPY = 'No assistant response is available to copy yet.';
+const AICODER_QUIT_HINT = 'Use Ctrl+C in the terminal to quit VIMAI.';
 
 export const pluginId = constants.AICODER_SIDEBAR_PLUGIN_ID;
 export const pluginOrder = 60;
@@ -512,6 +524,227 @@ export class AICoderPlugin implements SidebarPlugin {
         return BUILTIN_SLASH_COMMANDS.filter(command => AICODER_SUPPORTED_SLASH_COMMAND_NAMES.has(command.name));
     }
 
+    private getKnownProviderIds(): string[] {
+        const providers = new Set<string>();
+        for (const model of this.modelRegistry.getAll()) {
+            providers.add(model.provider.toLowerCase());
+        }
+
+        providers.add(DEFAULT_AICODER_PROVIDER.toLowerCase());
+        return [...providers].sort((left, right) => left.localeCompare(right));
+    }
+
+    private resolveProviderId(rawProvider: string): string {
+        const normalizedProvider = rawProvider.trim().toLowerCase();
+        const knownProviders = this.getKnownProviderIds();
+        const match = knownProviders.find(provider => provider.toLowerCase() === normalizedProvider);
+        return match ?? normalizedProvider;
+    }
+
+    private extractUnreleasedChangelogLines(content: string): string[] {
+        const lines = content.split(/\r?\n/);
+        const unreleasedIndex = lines.findIndex(line => /^##\s*\[?unreleased\]?/i.test(line.trim()));
+        if (unreleasedIndex === -1) {
+            return [];
+        }
+
+        const sectionLines: string[] = [];
+        for (let index = unreleasedIndex + 1; index < lines.length; index += 1) {
+            const line = lines[index];
+            const trimmed = line.trim();
+            if (/^##\s+/.test(trimmed)) {
+                break;
+            }
+
+            if (!trimmed) {
+                continue;
+            }
+
+            sectionLines.push(trimmed);
+        }
+
+        return sectionLines;
+    }
+
+    private async handleScopedModelsCommand(argsText: string): Promise<void> {
+        const requestedModels = parseCommandArgs(argsText).map(model => model.trim()).filter(Boolean);
+        if (requestedModels.length === 0) {
+            const lines = [
+                AICODER_SCOPED_MODELS_USAGE,
+                `Scoped models: ${this.availableModels.join(', ')}`,
+            ];
+            this.appendSystemMessage(lines.join('\n'));
+            return;
+        }
+
+        if (requestedModels.length === 1 && ['reset', 'all'].includes(requestedModels[0].toLowerCase())) {
+            this.userSelectedModel = false;
+            await this.refreshAvailableModels();
+            this.appendSystemMessage('Model scope reset to all available models.');
+            return;
+        }
+
+        const knownModelLookup = new Map<string, string>();
+        for (const model of this.modelRegistry.getAll()) {
+            knownModelLookup.set(model.id.toLowerCase(), model.id);
+        }
+        for (const model of this.availableModels) {
+            knownModelLookup.set(model.toLowerCase(), model);
+        }
+
+        const scopedModels = Array.from(new Set(
+            requestedModels
+                .map(model => knownModelLookup.get(model.toLowerCase()))
+                .filter((model): model is string => typeof model === 'string'),
+        ));
+
+        if (scopedModels.length === 0) {
+            this.appendSystemMessage(`${AICODER_SCOPED_MODELS_USAGE}\nNone of the requested models are available.`);
+            return;
+        }
+
+        const previousModel = this.selectedModel();
+        this.availableModels = scopedModels;
+        const retainedModelIndex = this.availableModels.indexOf(previousModel);
+        this.selectedModelIdx = retainedModelIndex === -1 ? 0 : retainedModelIndex;
+        this.userSelectedModel = retainedModelIndex !== -1;
+
+        const unknownModels = requestedModels.filter(model => !knownModelLookup.has(model.toLowerCase()));
+        const lines = [
+            `Scoped models updated: ${this.availableModels.join(', ')}`,
+            `Active model: ${this.selectedModel()}`,
+        ];
+
+        if (unknownModels.length > 0) {
+            lines.push(`Ignored unknown models: ${unknownModels.join(', ')}`);
+        }
+
+        this.appendSystemMessage(lines.join('\n'));
+    }
+
+    private async handleLoginCommand(argsText: string): Promise<void> {
+        const [rawProvider, apiKey] = parseCommandArgs(argsText);
+        if (!rawProvider || !apiKey) {
+            const knownProviders = this.getKnownProviderIds();
+            const lines = [
+                AICODER_LOGIN_USAGE,
+                `Known providers: ${knownProviders.length > 0 ? knownProviders.join(', ') : '(none detected)'}`,
+            ];
+            this.appendSystemMessage(lines.join('\n'));
+            return;
+        }
+
+        const provider = this.resolveProviderId(rawProvider);
+        this.authStorage.setRuntimeApiKey(provider, apiKey);
+        this.modelRegistry.refresh();
+        await this.refreshAvailableModels();
+        this.appendSystemMessage(`Configured runtime auth for provider "${provider}".`);
+        this.log(`configured runtime auth for provider ${provider}`);
+    }
+
+    private async handleLogoutCommand(argsText: string): Promise<void> {
+        const [rawProvider] = parseCommandArgs(argsText);
+        const knownProviders = this.getKnownProviderIds();
+
+        if (!rawProvider) {
+            for (const provider of knownProviders) {
+                this.authStorage.removeRuntimeApiKey(provider);
+            }
+            this.modelRegistry.refresh();
+            await this.refreshAvailableModels();
+            this.appendSystemMessage(`${AICODER_LOGOUT_USAGE}\nCleared runtime auth overrides for known providers.`);
+            this.log('cleared runtime auth overrides');
+            return;
+        }
+
+        const provider = this.resolveProviderId(rawProvider);
+        this.authStorage.removeRuntimeApiKey(provider);
+        if (this.authStorage.has(provider)) {
+            this.authStorage.remove(provider);
+        }
+
+        this.modelRegistry.refresh();
+        await this.refreshAvailableModels();
+        this.appendSystemMessage(`Removed auth for provider "${provider}".`);
+        this.log(`removed auth for provider ${provider}`);
+    }
+
+    private async handleChangelogCommand(argsText: string): Promise<void> {
+        const [rawFilter] = parseCommandArgs(argsText);
+        const workspaceRoot = this.cwd || process.cwd();
+        const changelogFiles: string[] = [];
+
+        const rootChangelogPath = path.join(workspaceRoot, 'CHANGELOG.md');
+        if (await fs.pathExists(rootChangelogPath)) {
+            changelogFiles.push(rootChangelogPath);
+        }
+
+        const packagesPath = path.join(workspaceRoot, 'packages');
+        if (await fs.pathExists(packagesPath)) {
+            const packageNames = await fs.readdir(packagesPath);
+            for (const packageName of packageNames) {
+                const changelogPath = path.join(packagesPath, packageName, 'CHANGELOG.md');
+                if (await fs.pathExists(changelogPath)) {
+                    changelogFiles.push(changelogPath);
+                }
+            }
+        }
+
+        if (changelogFiles.length === 0) {
+            this.appendSystemMessage('No CHANGELOG.md files were found in the current workspace.');
+            return;
+        }
+
+        const normalizedFilter = rawFilter?.trim().toLowerCase();
+        const filteredFiles = normalizedFilter
+            ? changelogFiles.filter(filePath => filePath.toLowerCase().includes(normalizedFilter))
+            : changelogFiles;
+
+        if (filteredFiles.length === 0) {
+            this.appendSystemMessage(`No changelog files matched "${rawFilter}".`);
+            return;
+        }
+
+        const lines = ['Changelog (Unreleased)'];
+        let sectionCount = 0;
+        for (const filePath of filteredFiles.slice(0, AICODER_CHANGELOG_FILE_LIMIT)) {
+            const content = await fs.readFile(filePath, 'utf-8');
+            const unreleasedLines = this.extractUnreleasedChangelogLines(content).slice(0, AICODER_CHANGELOG_LINE_LIMIT);
+            if (unreleasedLines.length === 0) {
+                continue;
+            }
+
+            lines.push(path.relative(workspaceRoot, filePath) || path.basename(filePath));
+            for (const line of unreleasedLines) {
+                lines.push(`  ${line}`);
+            }
+            sectionCount += 1;
+        }
+
+        if (sectionCount === 0) {
+            this.appendSystemMessage('No [Unreleased] changelog entries were found in the selected files.');
+            return;
+        }
+
+        if (filteredFiles.length > AICODER_CHANGELOG_FILE_LIMIT) {
+            lines.push(`Showing first ${AICODER_CHANGELOG_FILE_LIMIT} changelog files. Use /changelog <filter> to narrow.`);
+        }
+
+        this.appendSystemMessage(lines.join('\n'));
+    }
+
+    private async handleReloadCommand(): Promise<void> {
+        this.modelRegistry.refresh();
+        this.configureRuntimeResources();
+        await this.refreshAvailableModels();
+        this.appendSystemMessage('Reloaded models, skills, and prompt templates.');
+        this.log('reloaded runtime resources');
+    }
+
+    private handleQuitCommand(): void {
+        this.appendSystemMessage(AICODER_QUIT_HINT);
+    }
+
     private async handleCopyCommand(): Promise<void> {
         const lastAssistantMessage = [...this.messages].reverse().find(message => message.role === 'assistant' && message.content.trim().length > 0);
         if (!lastAssistantMessage) {
@@ -733,14 +966,26 @@ export class AICoderPlugin implements SidebarPlugin {
                 case 'model':
                     await this.openModelMenuWithInstalledModels();
                     return true;
+                case 'scoped-models':
+                    await this.handleScopedModelsCommand(argsText);
+                    return true;
                 case 'copy':
                     await this.handleCopyCommand();
+                    return true;
+                case 'login':
+                    await this.handleLoginCommand(argsText);
+                    return true;
+                case 'logout':
+                    await this.handleLogoutCommand(argsText);
                     return true;
                 case 'name':
                     this.handleNameCommand(argsText);
                     return true;
                 case 'session':
                     this.handleSessionCommand();
+                    return true;
+                case 'changelog':
+                    await this.handleChangelogCommand(argsText);
                     return true;
                 case 'hotkeys':
                     this.handleHotkeysCommand();
@@ -768,6 +1013,12 @@ export class AICoderPlugin implements SidebarPlugin {
                     return true;
                 case 'compact':
                     this.handleCompactCommand();
+                    return true;
+                case 'reload':
+                    await this.handleReloadCommand();
+                    return true;
+                case 'quit':
+                    this.handleQuitCommand();
                     return true;
                 default:
                     return false;
