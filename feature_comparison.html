@@ -3,97 +3,336 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Feature Comparison: VIMAI vs Pi Coding Agent</title>
+    <title>VIMAI vs Pi: Feature Comparison</title>
+    <meta name="description" content="A deep architectural and feature-level comparison between VIMAI and Pi Coding Agent.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=Outfit:wght@400;700&display=swap" rel="stylesheet">
     <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; max-width: 1000px; margin: 0 auto; padding: 20px; color: #333; background: #fafafa; }
-        h1 { border-bottom: 2px solid #eaecef; padding-bottom: 10px; text-align: center; }
-        h2 { border-bottom: 1px solid #eaecef; padding-bottom: 5px; margin-top: 40px; color: #0366d6; }
-        h3 { color: #24292e; margin-bottom: 5px; }
-        p { margin-top: 5px; }
-        ul { padding-left: 20px; }
-        li { margin-bottom: 10px; }
-        code { background-color: #e8eaed; padding: 0.2em 0.4em; border-radius: 3px; font-family: monospace; font-size: 0.9em; color: #d73a49; }
-        .feature-block { background: #ffffff; border: 1px solid #e1e4e8; border-radius: 6px; padding: 15px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+        :root {
+            --bg-dark: #0f172a;
+            --bg-gradient: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
+            --card-bg: rgba(255, 255, 255, 0.03);
+            --card-border: rgba(255, 255, 255, 0.1);
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --accent-glow: rgba(99, 102, 241, 0.5);
+            --accent-primary: #818cf8;
+            --accent-secondary: #c084fc;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--bg-gradient);
+            background-attachment: fixed;
+            color: var(--text-main);
+            line-height: 1.6;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .container {
+            max-width: 1200px;
+            width: 90%;
+            margin: 4rem auto;
+            position: relative;
+            z-index: 1;
+        }
+
+        /* Background glow effect */
+        .glow {
+            position: fixed;
+            top: 20%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 600px;
+            height: 600px;
+            background: radial-gradient(circle, var(--accent-glow) 0%, transparent 60%);
+            z-index: 0;
+            pointer-events: none;
+            filter: blur(80px);
+            opacity: 0.6;
+            animation: pulse 8s ease-in-out infinite alternate;
+        }
+
+        @keyframes pulse {
+            0% { transform: translate(-50%, -50%) scale(1); opacity: 0.4; }
+            100% { transform: translate(-50%, -50%) scale(1.1); opacity: 0.7; }
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 4rem;
+            animation: fadeDown 1s ease forwards;
+        }
+
+        h1 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 3.5rem;
+            font-weight: 800;
+            margin-bottom: 1rem;
+            background: linear-gradient(to right, var(--accent-primary), var(--accent-secondary));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: -1px;
+        }
+
+        header p {
+            font-size: 1.25rem;
+            color: var(--text-muted);
+            max-width: 600px;
+            margin: 0 auto;
+        }
+
+        .section-title {
+            font-family: 'Outfit', sans-serif;
+            font-size: 2rem;
+            margin: 4rem 0 2rem;
+            padding-bottom: 0.5rem;
+            border-bottom: 1px solid var(--card-border);
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 2rem;
+        }
+
+        /* Glassmorphism Card */
+        .card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 2rem;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s ease, border-color 0.3s ease;
+            opacity: 0;
+            transform: translateY(20px);
+            animation: fadeUp 0.6s ease forwards;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Staggered animation delays */
+        .card:nth-child(1) { animation-delay: 0.1s; }
+        .card:nth-child(2) { animation-delay: 0.2s; }
+        .card:nth-child(3) { animation-delay: 0.3s; }
+        .card:nth-child(4) { animation-delay: 0.4s; }
+        .card:nth-child(5) { animation-delay: 0.5s; }
+        .card:nth-child(6) { animation-delay: 0.6s; }
+
+        .card:hover {
+            transform: translateY(-8px);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+            border-color: var(--accent-primary);
+        }
+
+        .card h3 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.4rem;
+            margin-bottom: 1rem;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .card h3::before {
+            content: '';
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            background: var(--accent-secondary);
+            border-radius: 50%;
+            box-shadow: 0 0 10px var(--accent-secondary);
+        }
+
+        .card p {
+            color: var(--text-muted);
+            font-size: 1rem;
+            flex-grow: 1;
+        }
+
+        .badge {
+            display: inline-block;
+            margin-top: 1.5rem;
+            padding: 0.4rem 0.8rem;
+            font-size: 0.8rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            border-radius: 20px;
+            background: rgba(99, 102, 241, 0.1);
+            color: var(--accent-primary);
+            align-self: flex-start;
+            border: 1px solid rgba(129, 140, 248, 0.2);
+        }
+
+        /* Comparison specific styling */
+        .diff-card {
+            grid-column: 1 / -1;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+        }
+
+        .diff-side {
+            background: rgba(0,0,0,0.2);
+            padding: 1.5rem;
+            border-radius: 12px;
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+
+        .diff-side h4 {
+            color: var(--accent-primary);
+            margin-bottom: 0.8rem;
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.1rem;
+        }
+
+        @media (max-width: 768px) {
+            h1 { font-size: 2.5rem; }
+            .diff-card { grid-template-columns: 1fr; }
+        }
+
+        /* Keyframes */
+        @keyframes fadeDown {
+            from { opacity: 0; transform: translateY(-30px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(30px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
     </style>
 </head>
 <body>
+    <div class="glow"></div>
+    
+    <div class="container">
+        <header>
+            <h1>VIMAI vs Pi Comparison</h1>
+            <p>A deep architectural and feature-level breakdown highlighting unique capabilities and implementation disparities.</p>
+        </header>
 
-    <h1>Feature Comparison: VIMAI vs Pi Coding Agent</h1>
-    <p>This report provides an in-depth architectural and feature comparison between the <code>VIMAI</code> project and the <code>pi/packages/coding-agent</code> project. It highlights exclusive features for each as well as shared features with divergent implementations.</p>
+        <!-- SECTION 1: Features Unique to Pi -->
+        <h2 class="section-title">Unique to Pi Coding Agent</h2>
+        <div class="grid">
+            <div class="card">
+                <h3>Expanded Agent Toolset</h3>
+                <p>Pi ships with native agent-accessible LLM tools for <code>find</code>, <code>ls</code>, and <code>write</code>. VIMAI's agent is natively limited to <code>bash</code>, <code>edit</code>, <code>read</code>, and <code>grep</code>, delegating discovery to its Explorer UI plugin instead.</p>
+                <span class="badge">Agent Capability</span>
+            </div>
+            
+            <div class="card">
+                <h3>File Mutation Queue</h3>
+                <p>A sophisticated queuing system (<code>file-mutation-queue.ts</code>) that safely orchestrates asynchronous tool executions to prevent race conditions and conflicting concurrent modifications to identical files.</p>
+                <span class="badge">Concurrency Control</span>
+            </div>
+            
+            <div class="card">
+                <h3>Session CWD Fallback</h3>
+                <p>Robust degradation logic implemented in <code>session-cwd.ts</code>. Automatically handles state recovery and informs the user if a previously saved session's working directory has been deleted or moved prior to resuming.</p>
+                <span class="badge">Resilience</span>
+            </div>
+            
+            <div class="card">
+                <h3>Standalone HTML Exporter</h3>
+                <p>A heavy-duty standalone sub-system (<code>export-html/</code>) dedicated entirely to generating beautiful HTML session histories, complete with embedded ANSI-to-HTML transformers, CSS templates, and specific tool renderers.</p>
+                <span class="badge">Data Portability</span>
+            </div>
+            
+            <div class="card">
+                <h3>Telemetry & Timings</h3>
+                <p>Native tracking logic embedded directly into the agent. <code>telemetry.ts</code> monitors installation integrity, while <code>timings.ts</code> aggregates performance and execution latency across different agent events.</p>
+                <span class="badge">Observability</span>
+            </div>
+            
+            <div class="card">
+                <h3>Footer Data Provider</h3>
+                <p>Dynamic state-management utility (<code>footer-data-provider.ts</code>) that feeds contextual telemetry and environment data directly to Pi's interactive terminal footer interface.</p>
+                <span class="badge">TUI Integration</span>
+            </div>
+        </div>
 
-    <h2>1. Features Exclusive to Pi Coding Agent</h2>
-    <p>The following features are found in <code>pi/packages/coding-agent</code> but are entirely absent in VIMAI:</p>
+        <!-- SECTION 2: Implementation Differences -->
+        <h2 class="section-title" style="margin-top: 5rem;">Shared Features: Divergent Implementations</h2>
+        <div class="grid">
+            
+            <div class="card diff-card">
+                <div style="grid-column: 1 / -1;">
+                    <h3>Core Architecture Pattern</h3>
+                    <p>The most drastic disparity defines how components and tools are stitched together across the lifecycle of the application.</p>
+                </div>
+                <div class="diff-side">
+                    <h4>VIMAI (Plugin & RPC)</h4>
+                    <p>Highly decoupled and modular. Relies entirely on a <strong>Plugin System</strong> (e.g., <code>plugins/aicoder</code>, <code>plugins/explorer</code>) pushing events over an RPC bridge to a graphical client.</p>
+                </div>
+                <div class="diff-side">
+                    <h4>Pi (Monolithic CLI)</h4>
+                    <p>Relies on a <strong>Monolithic Core</strong>. Tool wiring, session handling, and application logic are heavily centralized in <code>src/core/</code> optimizing for a fast, synchronous terminal execution.</p>
+                </div>
+            </div>
 
-    <div class="feature-block">
-        <h3>Context Compaction System</h3>
-        <p>Pi has a dedicated <code>compaction/</code> directory that contains sophisticated logic to monitor token usage and automatically compact the conversational context window. It uses modules like <code>compaction.ts</code> to calculate tokens (<code>calculateContextTokens</code>) and find cut points (<code>findCutPoint</code>) to ensure the LLM stays within its context limits.</p>
+            <div class="card diff-card">
+                <div style="grid-column: 1 / -1;">
+                    <h3>Tool Registration Provisioning</h3>
+                    <p>How the AI model gains access to external filesystem and execution abilities.</p>
+                </div>
+                <div class="diff-side">
+                    <h4>VIMAI (Dynamic Injection)</h4>
+                    <p>Tools are dynamically booted up. <code>aicoder.plugin.ts</code> registers LLM capabilities as lifecycle events allowing any plugin to expand the model's footprint.</p>
+                </div>
+                <div class="diff-side">
+                    <h4>Pi (Static Factories)</h4>
+                    <p>Hardcoded reliability. Factories within <code>src/core/tools/index.ts</code> export static sets like <code>createCodingTools</code> enforcing predictable tool scopes natively.</p>
+                </div>
+            </div>
+
+            <div class="card diff-card">
+                <div style="grid-column: 1 / -1;">
+                    <h3>Keybindings & Shortcuts</h3>
+                    <p>Input capturing mechanism to listen for user overrides and hotkeys.</p>
+                </div>
+                <div class="diff-side">
+                    <h4>VIMAI (Distributed Logic)</h4>
+                    <p>Delegates context. Keyboard controllers exist individually within plugins (e.g., <code>explorer/keyboard.controller.ts</code>), making input logic reactive based on focus.</p>
+                </div>
+                <div class="diff-side">
+                    <h4>Pi (Centralized Manager)</h4>
+                    <p>Top-down control. A solitary <code>keybindings.ts</code> core module captures and dispatches all possible terminal hotkeys uniformly across the TUI.</p>
+                </div>
+            </div>
+
+            <div class="card diff-card">
+                <div style="grid-column: 1 / -1;">
+                    <h3>Session State Persistence</h3>
+                    <p>Logic managing prompt histories, resumed tasks, and agent contexts.</p>
+                </div>
+                <div class="diff-side">
+                    <h4>VIMAI (UI-Aware Manager)</h4>
+                    <p>The Session Manager coordinates heavily with remote client interfaces, synchronizing branch histories with graphical views via the RPC link.</p>
+                </div>
+                <div class="diff-side">
+                    <h4>Pi (CLI/Stream Driven)</h4>
+                    <p>The Session Manager works intimately with standard standard-output streaming, directly persisting execution branching logic and raw tool payloads to local JSON stores.</p>
+                </div>
+            </div>
+
+        </div>
     </div>
-
-    <div class="feature-block">
-        <h3>Session Trees & Branch Summarization</h3>
-        <p>Instead of a flat chat history, Pi structures sessions as a tree of conversational forks (<code>SessionTreeEvent</code>). It includes a <code>branch-summarization.ts</code> feature that uses the LLM to generate summaries of different forks or branches in the conversation, allowing users to easily navigate complex explorations via the <code>TreeSelectorComponent</code>.</p>
-    </div>
-
-    <div class="feature-block">
-        <h3>Slash Commands Interface</h3>
-        <p>Pi implements a dedicated <code>slash-commands.ts</code> system containing commands like <code>/fork</code>, <code>/clone</code>, <code>/tree</code>, <code>/compact</code>, <code>/export</code>, and <code>/reload</code>. This provides users with direct CLI-like terminal control over agent lifecycle and session management, unlike VIMAI which relies heavily on UI panels and hotkeys.</p>
-    </div>
-
-    <div class="feature-block">
-        <h3>Extended Core Tools (Find, Ls, Write)</h3>
-        <p>While both contain basic coding tools, Pi includes specific tools engineered for the LLM: <code>find.ts</code> (file discovery), <code>ls.ts</code> (directory listing), and <code>write.ts</code> (direct file creation), coupled with a <code>file-mutation-queue.ts</code> to prevent concurrent race conditions during file operations.</p>
-    </div>
-
-    <div class="feature-block">
-        <h3>HTML Export & Print Mode</h3>
-        <p>Pi features an <code>export-html/</code> system that converts active sessions into static HTML files for sharing. It also includes a dedicated <code>print-mode.ts</code> to execute the agent in a non-interactive, headless CLI manner optimized for one-shot runs in CI/CD pipelines.</p>
-    </div>
-
-    <h2>2. Features Exclusive to VIMAI</h2>
-    <p>The following features are unique to <code>VIMAI</code> and are not found in the Pi Coding Agent:</p>
-
-    <div class="feature-block">
-        <h3>Integrated Neovim Service</h3>
-        <p>VIMAI includes a <code>neovim.service.ts</code> that dynamically provisions, configures, and manages embedded Neovim instances. It auto-installs LSP servers, formatters, and treesitter parsers based on the project's languages, allowing developers to drop directly into a fully configured Neovim editor from within the agent's TUI.</p>
-    </div>
-
-    <div class="feature-block">
-        <h3>Advanced Multi-Pane IDE Layout</h3>
-        <p>VIMAI is built more like a terminal IDE. Its <code>layout.ts</code> and <code>pane.ts</code> system manages complex split-pane UI arrangements (e.g., sidebars, output panes, explorer panes, editors). It features functions for vertical/horizontal splitting, resizing panes, and rendering borders dynamically.</p>
-    </div>
-
-    <div class="feature-block">
-        <h3>Integrated PTY Manager</h3>
-        <p>VIMAI features a <code>pty.manager.ts</code> to spawn and track pseudo-terminals that pipe command executions directly into dedicated visual panes in the TUI, keeping terminal jobs visually integrated with the workspace.</p>
-    </div>
-
-
-    <h2>3. Shared Features with Divergent Implementations</h2>
-    <p>These features are present in both codebases but their implementations differ significantly in depth and design:</p>
-
-    <div class="feature-block">
-        <h3>Plugins vs. Extensions Architecture</h3>
-        <p><strong>VIMAI (Plugins):</strong> Implements <code>SidebarPlugin</code> and <code>OutputPanePlugin</code> interfaces (found in <code>VIMAI/src/core/plugins.ts</code>). VIMAI's plugins (like <code>explorer</code>, <code>command_palette</code>, <code>git</code>) are heavily UI-oriented, designed to occupy and render within specific TUI panes. They react to mouse clicks and keyboard events in a highly visual manner.</p>
-        <p><strong>Pi (Extensions):</strong> Implements an <code>ExtensionRunner</code> built on a headless <code>event-bus.ts</code>. Extensions in Pi act as interceptors during the agent lifecycle (e.g., <code>BeforeAgentStartEvent</code>, <code>ToolCallEvent</code>). They manipulate the agent's context and capabilities under the hood rather than defining structural TUI panes.</p>
-    </div>
-
-    <div class="feature-block">
-        <h3>Session and History Memory Management</h3>
-        <p><strong>VIMAI:</strong> Relies on <code>history-memory.ts</code> and <code>agent-session-runtime.ts</code>. It maintains a relatively linear and simpler view of history, focusing on storing messages sequentially for the <code>aicoder</code> plugin to read.</p>
-        <p><strong>Pi:</strong> Uses an extensive <code>agent-session.ts</code> (103KB) combined with <code>session-manager.ts</code>. It supports infinite forking, history serialization, and tree structures, deeply integrating with the compaction algorithm.</p>
-    </div>
-
-    <div class="feature-block">
-        <h3>Tool Execution Mechanisms</h3>
-        <p><strong>VIMAI:</strong> The LLM tools (Bash, Read, Edit, Grep) are localized inside the <code>aicoder</code> plugin (<code>VIMAI/plugins/aicoder/tools</code>). Tool execution is tightly coupled to the UI via <code>shell.pipeline.ts</code>, rendering output directly into an active terminal pane.</p>
-        <p><strong>Pi:</strong> Tools are defined generically in <code>core/tools/</code>. Pi executes bash commands using a sandboxed <code>bash-executor.ts</code> wrapped with an <code>output-guard.ts</code>. It buffers and streams tool outputs into the model using an <code>OutputAccumulator</code> rather than relying on a visual terminal pane.</p>
-    </div>
-
-    <div class="feature-block">
-        <h3>Configuration Systems</h3>
-        <p><strong>VIMAI:</strong> Uses a monolithic <code>config.ts</code> that parses a centralized <code>vimai.toml</code> configuration file encompassing UI shortcuts, layout defaults, and workspace settings.</p>
-        <p><strong>Pi:</strong> Relies on <code>settings-manager.ts</code> and <code>resolve-config-value.ts</code> which support hierarchical fallbacks, merging settings across global defaults, user directories, and specific project workspaces.</p>
-    </div>
-
 </body>
 </html>
