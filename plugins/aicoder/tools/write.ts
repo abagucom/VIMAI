@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'fs/promises';
 import * as path from 'path';
+import { withFileMutationQueue } from './file-mutation-queue.js';
 
 export const WRITE_TOOL_NAME = 'write';
 
@@ -30,14 +31,17 @@ export async function executeWrite(cwd: string, targetPath: string, content: str
         const absolutePath = path.resolve(cwd, targetPath);
         const dir = path.dirname(absolutePath);
         
-        // Ensure parent directories exist
-        await mkdir(dir, { recursive: true });
-        
-        // Write the content
-        await writeFile(absolutePath, content, "utf-8");
-        
-        return JSON.stringify({
-            content: `Successfully wrote ${Buffer.byteLength(content, 'utf-8')} bytes to ${targetPath}`
+        // Wrap fs modifications in mutation queue
+        return withFileMutationQueue(absolutePath, async () => {
+            // Ensure parent directories exist
+            await mkdir(dir, { recursive: true });
+            
+            // Write the content
+            await writeFile(absolutePath, content, "utf-8");
+            
+            return JSON.stringify({
+                content: `Successfully wrote ${Buffer.byteLength(content, 'utf-8')} bytes to ${targetPath}`
+            });
         });
     } catch (error: any) {
         return JSON.stringify({ error: error.message || String(error) });

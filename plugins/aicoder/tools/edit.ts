@@ -2,6 +2,7 @@ import * as fs from 'fs/promises';
 import { constants } from 'fs';
 import * as path from 'path';
 import { stripBom, detectLineEnding, normalizeToLF, applyEditsToNormalizedContent, restoreLineEndings } from '../edit-diff.js';
+import { withFileMutationQueue } from './file-mutation-queue.js';
 
 export const EDIT_TOOL_NAME = 'edit';
 
@@ -54,19 +55,21 @@ export async function executeEdit(cwd: string, targetPath: string, edits: any[])
             return JSON.stringify({ error: `Could not edit file: ${targetPath}. ${error.code}` });
         }
 
-        const rawContent = await fs.readFile(absolutePath, "utf-8");
-        const { bom, text: content } = stripBom(rawContent);
-        const originalEnding = detectLineEnding(content);
-        const normalizedContent = normalizeToLF(content);
-        
-        const { newContent } = applyEditsToNormalizedContent(normalizedContent, edits, targetPath);
-        const finalContent = bom + restoreLineEndings(newContent, originalEnding);
-        
-        await fs.writeFile(absolutePath, finalContent, "utf-8");
+        return withFileMutationQueue(absolutePath, async () => {
+            const rawContent = await fs.readFile(absolutePath, "utf-8");
+            const { bom, text: content } = stripBom(rawContent);
+            const originalEnding = detectLineEnding(content);
+            const normalizedContent = normalizeToLF(content);
+            
+            const { newContent } = applyEditsToNormalizedContent(normalizedContent, edits, targetPath);
+            const finalContent = bom + restoreLineEndings(newContent, originalEnding);
+            
+            await fs.writeFile(absolutePath, finalContent, "utf-8");
 
-        return JSON.stringify({
-            success: true,
-            message: `Successfully replaced ${edits.length} block(s) in ${targetPath}.`
+            return JSON.stringify({
+                success: true,
+                message: `Successfully replaced ${edits.length} block(s) in ${targetPath}.`
+            });
         });
     } catch (error: any) {
         return JSON.stringify({ error: error.message || String(error) });
