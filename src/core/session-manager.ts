@@ -490,7 +490,7 @@ export class SessionManager {
         const dir = sessionDir ? sessionDir : getDefaultSessionDir(cwd);
         const mostRecent = findMostRecentSession(dir);
         if (mostRecent) {
-            return new SessionManager(cwd, dir, mostRecent, true);
+            return SessionManager.open(mostRecent, dir);
         }
         return new SessionManager(cwd, dir, undefined, true);
     }

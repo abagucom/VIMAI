@@ -5,6 +5,8 @@ import { Agent } from "@earendil-works/pi-agent-core";
 import { AgentSession } from "./agent-session.js";
 import { ExtensionRunner } from "./extensions/runner.js";
 import { TOOL_DEFINITIONS, ToolExecutor } from "../../plugins/aicoder/tools/index.js";
+import { assertSessionCwdExists, MissingSessionCwdError } from "./session-cwd.js";
+import { pluginLog } from "./plugins.js";
 
 export class SessionImportFileNotFoundError extends Error {
     readonly filePath: string;
@@ -177,7 +179,17 @@ export class AgentSessionRuntime {
     }
 
     static create(cwd: string): AgentSessionRuntime {
-        const sessionManager = SessionManager.continueRecent(cwd);
+        let sessionManager = SessionManager.continueRecent(cwd);
+        try {
+            assertSessionCwdExists(sessionManager, cwd);
+        } catch (error) {
+            if (error instanceof MissingSessionCwdError) {
+                pluginLog("session", error.message);
+                sessionManager = SessionManager.create(cwd);
+            } else {
+                throw error;
+            }
+        }
         return new AgentSessionRuntime(sessionManager);
     }
 }
