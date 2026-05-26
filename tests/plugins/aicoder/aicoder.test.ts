@@ -1,13 +1,14 @@
 import fs from 'fs-extra';
 import path from 'path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import clipboard from 'clipboardy';
+const { readClipboardTextMock, copyToClipboardMock } = vi.hoisted(() => ({
+    readClipboardTextMock: vi.fn(),
+    copyToClipboardMock: vi.fn(),
+}));
 
-vi.mock('clipboardy', () => ({
-    default: {
-        writeSync: vi.fn(),
-        readSync: vi.fn(),
-    },
+vi.mock('../../../src/utils/clipboard.js', () => ({
+    readClipboardText: readClipboardTextMock,
+    copyToClipboard: copyToClipboardMock,
 }));
 
 import { AICoderPlugin } from '../../../plugins/aicoder/aicoder.plugin.js';
@@ -34,7 +35,6 @@ vi.mock('../../../plugins/aicoder/aicoder.service', () => {
 describe('AICoderPlugin Full Maturity', () => {
     let plugin: AICoderPlugin;
     let mockService: any;
-    const mockClipboard = vi.mocked(clipboard);
     let renderSpy = vi.fn();
     const logPath = path.join(process.cwd(), 'temp', 'aicoder.log');
     const buildConfig = (overrides: Partial<any> = {}) => ({
@@ -74,9 +74,9 @@ describe('AICoderPlugin Full Maturity', () => {
         renderSpy = vi.fn();
         // Get the mock instance
         mockService = (new AICoderService() as any);
-        mockClipboard.writeSync.mockReset();
-        mockClipboard.readSync.mockReset();
-        mockClipboard.readSync.mockReturnValue('');
+        copyToClipboardMock.mockReset();
+        readClipboardTextMock.mockReset();
+        readClipboardTextMock.mockResolvedValue('');
         mockService.chat.mockImplementation(async function* () {
             yield { content: 'Hello' };
             yield { content: ' World' };
@@ -140,7 +140,7 @@ describe('AICoderPlugin Full Maturity', () => {
         await plugin.handleKey('M', { name: 'm', full: 'M', sequence: 'M', ctrl: false, meta: false, shift: true }, aicoderConfig);
 
         expect((plugin as any).draft).toBe('CM');
-        expect(mockClipboard.writeSync).not.toHaveBeenCalled();
+        expect(copyToClipboardMock).not.toHaveBeenCalled();
     });
 
 
@@ -562,14 +562,14 @@ describe('AICoderPlugin Full Maturity', () => {
         expect((plugin as any).nav.getCursorCol()).toBe(11);
 
         await plugin.handleKey('', { name: 'c', full: 'C-S-c', sequence: 'C', ctrl: true, meta: false, shift: true }, aicoderConfig);
-        expect(mockClipboard.writeSync).toHaveBeenCalledWith('hello world');
+        expect(copyToClipboardMock).toHaveBeenCalledWith('hello world');
 
-        mockClipboard.writeSync.mockClear();
+        copyToClipboardMock.mockClear();
         await plugin.handleKey('', { name: 'x', full: 'C-x', sequence: '\u0018', ctrl: true, meta: false, shift: false }, aicoderConfig);
-        expect(mockClipboard.writeSync).toHaveBeenCalledWith('hello world');
+        expect(copyToClipboardMock).toHaveBeenCalledWith('hello world');
         expect((plugin as any).draft).toBe('');
 
-        mockClipboard.readSync.mockReturnValue('pasted text');
+        readClipboardTextMock.mockResolvedValue('pasted text');
         await plugin.handleKey('', { name: 'v', full: 'C-v', sequence: '\u0016', ctrl: true, meta: false, shift: false }, aicoderConfig);
         expect((plugin as any).draft).toBe('pasted text');
         expect((plugin as any).nav.getCursorCol()).toBe('pasted text'.length);
@@ -589,9 +589,9 @@ describe('AICoderPlugin Full Maturity', () => {
         expect((plugin as any).selectedPromptText()).toBe('beta');
 
         await plugin.handleKey('', { name: 'c', full: 'C-S-c', sequence: 'C', ctrl: true, meta: false, shift: true }, aicoderConfig);
-        expect(mockClipboard.writeSync).toHaveBeenLastCalledWith('beta');
+        expect(copyToClipboardMock).toHaveBeenLastCalledWith('beta');
 
-        mockClipboard.readSync.mockReturnValue(' delta');
+        readClipboardTextMock.mockResolvedValue(' delta');
         (plugin as any).clearPromptSelection();
         (plugin as any).nav.resetCursor((plugin as any).draft.length);
         await plugin.handleKey('', { name: 'v', full: 'C-v', sequence: '\u0016', ctrl: true, meta: false, shift: false }, aicoderConfig);
@@ -625,7 +625,7 @@ describe('AICoderPlugin Full Maturity', () => {
 
         await plugin.handleKey('', { name: 'c', full: 'C-S-c', sequence: 'C', ctrl: true, meta: false, shift: true }, aicoderConfig);
 
-        expect(mockClipboard.writeSync).toHaveBeenLastCalledWith('ASSISTANT: alpha response\nUSER: beta request');
+        expect(copyToClipboardMock).toHaveBeenLastCalledWith('ASSISTANT: alpha response\nUSER: beta request');
 
         const content = await fs.readFile(logPath, 'utf-8');
         expect(content).toContain('transcript selected');

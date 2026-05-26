@@ -1,15 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { readSyncMock, writeSyncMock } = vi.hoisted(() => ({
-    readSyncMock: vi.fn(),
-    writeSyncMock: vi.fn(),
+const { readClipboardTextMock, copyToClipboardMock } = vi.hoisted(() => ({
+    readClipboardTextMock: vi.fn(),
+    copyToClipboardMock: vi.fn(),
 }));
 
-vi.mock('clipboardy', () => ({
-    default: {
-        readSync: readSyncMock,
-        writeSync: writeSyncMock,
-    },
+vi.mock('../../../src/utils/clipboard.js', () => ({
+    readClipboardText: readClipboardTextMock,
+    copyToClipboard: copyToClipboardMock,
 }));
 
 import { ClipboardService } from '../../../plugins/aicoder/clipboard.service.js';
@@ -19,16 +17,16 @@ describe('ClipboardService', () => {
         vi.clearAllMocks();
     });
 
-    it('writes text to the system clipboard', () => {
-        ClipboardService.writeText('copied text');
+    it('writes text to the system clipboard', async () => {
+        await ClipboardService.writeText('copied text');
 
-        expect(writeSyncMock).toHaveBeenCalledWith('copied text');
+        expect(copyToClipboardMock).toHaveBeenCalledWith('copied text');
     });
 
-    it('reads text from the system clipboard', () => {
-        readSyncMock.mockReturnValue('pasted text');
+    it('reads text from the system clipboard', async () => {
+        readClipboardTextMock.mockResolvedValue('pasted text');
 
-        expect(ClipboardService.readText()).toBe('pasted text');
-        expect(readSyncMock).toHaveBeenCalledTimes(1);
+        expect(await ClipboardService.readText()).toBe('pasted text');
+        expect(readClipboardTextMock).toHaveBeenCalledTimes(1);
     });
 });

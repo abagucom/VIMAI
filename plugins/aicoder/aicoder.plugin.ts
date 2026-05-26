@@ -921,14 +921,14 @@ export class AICoderPlugin implements SidebarPlugin {
         this.setTranscriptSelection(0, layout.transcriptRows.length - 1, true);
     }
 
-    private copyPromptSelection(): SidebarCommand[] {
+    private async copyPromptSelection(): Promise<SidebarCommand[]> {
         const text = this.selectedPromptText();
         if (!text) {
             return [];
         }
 
         try {
-            ClipboardService.writeText(text);
+            await ClipboardService.writeText(text);
             this.logTextInteraction(AICODER_COPY_LOG_ACTION, AICODER_PROMPT_SCOPE, text);
             return [];
         } catch (error) {
@@ -936,14 +936,14 @@ export class AICoderPlugin implements SidebarPlugin {
         }
     }
 
-    private copyTranscriptSelection(): SidebarCommand[] {
+    private async copyTranscriptSelection(): Promise<SidebarCommand[]> {
         const text = this.selectedTranscriptText();
         if (!text) {
             return [];
         }
 
         try {
-            ClipboardService.writeText(text);
+            await ClipboardService.writeText(text);
             this.logTextInteraction(AICODER_COPY_LOG_ACTION, AICODER_TRANSCRIPT_SCOPE, text);
             return [];
         } catch (error) {
@@ -951,14 +951,14 @@ export class AICoderPlugin implements SidebarPlugin {
         }
     }
 
-    private cutPromptSelection(): SidebarCommand[] {
+    private async cutPromptSelection(): Promise<SidebarCommand[]> {
         const text = this.selectedPromptText();
         if (!text) {
             return [];
         }
 
         try {
-            ClipboardService.writeText(text);
+            await ClipboardService.writeText(text);
             this.replacePromptSelection('');
             this.logTextInteraction(AICODER_CUT_LOG_ACTION, AICODER_PROMPT_SCOPE, text);
             return [];
@@ -967,9 +967,9 @@ export class AICoderPlugin implements SidebarPlugin {
         }
     }
 
-    private pastePromptClipboard(): SidebarCommand[] {
+    private async pastePromptClipboard(): Promise<SidebarCommand[]> {
         try {
-            const text = ClipboardService.readText();
+            const text = await ClipboardService.readText();
             if (!text) {
                 return [];
             }
@@ -991,7 +991,7 @@ export class AICoderPlugin implements SidebarPlugin {
         return typeof row?.transcriptIndex === 'number';
     }
 
-    private handleClipboardShortcut(key: any, selection: AICoderSelection): SidebarCommand[] | null {
+    private async handleClipboardShortcut(key: any, selection: AICoderSelection): Promise<SidebarCommand[] | null> {
         const promptSelected = selection.kind === 'prompt';
         const transcriptSelected = this.hasTranscriptSelection() || this.selectionTargetsTranscript(selection);
 
@@ -1010,22 +1010,22 @@ export class AICoderPlugin implements SidebarPlugin {
 
         if (this.matchesShortcut(key, constants.AICODER_COPY_SHORTCUTS)) {
             if (promptSelected) {
-                return this.copyPromptSelection();
+                return await this.copyPromptSelection();
             }
 
             if (transcriptSelected) {
-                return this.copyTranscriptSelection();
+                return await this.copyTranscriptSelection();
             }
 
             return [];
         }
 
         if (this.matchesShortcut(key, constants.AICODER_CUT_SHORTCUTS)) {
-            return promptSelected ? this.cutPromptSelection() : [];
+            return promptSelected ? await this.cutPromptSelection() : [];
         }
 
         if (this.matchesShortcut(key, constants.AICODER_PASTE_SHORTCUTS)) {
-            return promptSelected ? this.pastePromptClipboard() : [];
+            return promptSelected ? await this.pastePromptClipboard() : [];
         }
 
         return null;
@@ -1951,7 +1951,7 @@ export class AICoderPlugin implements SidebarPlugin {
         }
 
         const previousPromptSelection = this.promptSelectionRange();
-        const clipboardCommands = this.handleClipboardShortcut(key, selection);
+        const clipboardCommands = await this.handleClipboardShortcut(key, selection);
         if (clipboardCommands !== null) {
             return clipboardCommands;
         }
@@ -1987,8 +1987,7 @@ export class AICoderPlugin implements SidebarPlugin {
                     this.log(`pasted image (${image.mimeType})`);
                     this.notifyRender();
                 } else {
-                    const clipboardy = (await import('clipboardy')).default;
-                    const text = clipboardy.readSync();
+                    const text = await ClipboardService.readText();
                     if (text) {
                         this.draft = this.draft.slice(0, this.nav.getCursorCol()) + text + this.draft.slice(this.nav.getCursorCol());
                         this.nav.resetCursor(this.nav.getCursorCol() + text.length, this.nav.getCursorRow());
