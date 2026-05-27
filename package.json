@@ -18,9 +18,9 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@earendil-works/pi-agent-core": "file:./packages/agent",
-    "@earendil-works/pi-ai": "file:./packages/ai",
-    "@earendil-works/pi-tui": "file:./packages/tui",
+    "@earendil-works/vimai-agent-core": "file:./packages/agent",
+    "@earendil-works/vimai-ai": "file:./packages/ai",
+    "@earendil-works/vimai-tui": "file:./packages/tui",
     "@silvia-odwyer/photon-node": "0.3.4",
     "@types/proper-lockfile": "^4.1.4",
     "blessed": "^0.1.81",
