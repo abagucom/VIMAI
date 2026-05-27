@@ -1,4 +1,4 @@
-import * as blessed from 'blessed';
+import blessed from 'blessed';
 import { Rect } from '../core/layout.js';
 import { theme } from '../ui/theme.js';
 
@@ -6,12 +6,43 @@ const HELP_BOX_HEIGHT = '70%';
 const HELP_BOX_LEFT = '20%';
 const HELP_BOX_TOP = '15%';
 const HELP_BOX_WIDTH = '60%';
+const RAW_MODE_EIO_CODE = 'EIO';
+const MOUSE_FALLBACK_MESSAGE = 'Blessed mouse support disabled after terminal raw-mode EIO; continuing without mouse input.';
 
 type TerminalPaneElement = blessed.Widgets.BoxElement & {
     write(data: string): void;
 };
 
+let mouseSupportEnabled = true;
+
+function isRawModeEio(error: unknown): error is NodeJS.ErrnoException {
+    return typeof error === 'object'
+        && error !== null
+        && 'code' in error
+        && (error as NodeJS.ErrnoException).code === RAW_MODE_EIO_CODE;
+}
+
+function createWithMouseFallback<T>(mouse: boolean, createWidget: (mouseEnabled: boolean) => T): T {
+    const initialMouse = mouse && mouseSupportEnabled;
+
+    try {
+        return createWidget(initialMouse);
+    } catch (error) {
+        if (!initialMouse || !isRawModeEio(error)) {
+            throw error;
+        }
+
+        mouseSupportEnabled = false;
+        console.error(MOUSE_FALLBACK_MESSAGE);
+        return createWidget(false);
+    }
+}
+
 export class AppRenderer {
+    static resetMouseSupport() {
+        mouseSupportEnabled = true;
+    }
+
     static createScreen() {
         return blessed.screen({
             smartCSR: true,
@@ -21,24 +52,24 @@ export class AppRenderer {
     }
 
     static createSidebar(parent: blessed.Widgets.Screen) {
-        return blessed.list({
+        return createWithMouseFallback(true, (mouse) => blessed.list({
             parent: parent,
             label: ' EXPLORER ',
             keys: false,
-            mouse: true,
+            mouse,
             tags: true,
-            ...theme.sidebar as any
-        });
+            ...theme.sidebar as any,
+        }));
     }
 
     static createSidebarNav(parent: blessed.Widgets.Screen) {
-        return blessed.list({
+        return createWithMouseFallback(true, (mouse) => blessed.list({
             parent,
             label: ' NAV ',
             keys: false,
-            mouse: true,
+            mouse,
             ...theme.sidebar as any,
-        });
+        }));
     }
 
     static createTerminalBox(parent: blessed.Widgets.Screen) {
@@ -73,24 +104,24 @@ export class AppRenderer {
             throw new Error('Blessed terminal widget is unavailable. Install term.js to render PTY panes.');
         }
 
-        return terminalFactory({
+        return createWithMouseFallback(true, (mouse) => terminalFactory({
             parent,
             label,
             top: 0,
             left: 0,
             width: 1,
             height: 1,
-            mouse: true,
+            mouse,
             keys: true,
             screenKeys: false,
             cursorBlink: false,
             handler: () => undefined,
             ...theme.mainContent as any,
-        }) as TerminalPaneElement;
+        }) as TerminalPaneElement);
     }
 
     static createManagedPaneBox(parent: blessed.Widgets.Screen, label: string) {
-        return blessed.log({
+        return createWithMouseFallback(true, (mouse) => blessed.log({
             parent,
             label,
             top: 0,
@@ -99,11 +130,11 @@ export class AppRenderer {
             height: 1,
             scrollable: true,
             alwaysScroll: true,
-            mouse: true,
+            mouse,
             keys: true,
             tags: true,
             ...theme.mainContent as any,
-        });
+        }));
     }
 
     static createStatusBar(parent: blessed.Widgets.Screen) {
@@ -121,7 +152,7 @@ export class AppRenderer {
     }
 
     static createHelpBox(parent: blessed.Widgets.Screen) {
-        return blessed.box({
+        return createWithMouseFallback(true, (mouse) => blessed.box({
             parent,
             label: ' SHORTCUTS ',
             top: HELP_BOX_TOP,
@@ -130,14 +161,14 @@ export class AppRenderer {
             height: HELP_BOX_HEIGHT,
             hidden: true,
             scrollable: true,
-            mouse: true,
+            mouse,
             keys: true,
             tags: true,
             border: { type: 'line' },
             style: {
                 label: { bold: true },
             },
-        });
+        }));
     }
 
     static applyRect(element: blessed.Widgets.BoxElement, rect: Rect): void {

@@ -1,5 +1,5 @@
 import * as path from 'path';
-import * as fs from 'fs-extra';
+import fs from 'fs-extra';
 
 const DEFAULT_APP_NAME = 'vimai';
 const DEFAULT_BASE_COMMAND = 'nvim -p';

@@ -10,6 +10,13 @@ const { boxMock, listMock, logMock, screenMock, terminalMock } = vi.hoisted(() =
 
 vi.mock('blessed', () => ({
     __esModule: true,
+    default: {
+        box: boxMock,
+        list: listMock,
+        log: logMock,
+        screen: screenMock,
+        terminal: terminalMock,
+    },
     box: boxMock,
     list: listMock,
     log: logMock,
@@ -21,6 +28,7 @@ import { AppRenderer } from '../../src/app/rendering.js';
 
 describe('AppRenderer', () => {
     beforeEach(() => {
+        AppRenderer.resetMouseSupport();
         boxMock.mockReset();
         listMock.mockReset();
         logMock.mockReset();
@@ -96,16 +104,38 @@ describe('AppRenderer', () => {
 
     it('throws when the Blessed terminal widget is unavailable', async () => {
         const blessed = await import('blessed');
-        const originalTerminal = (blessed as any).terminal;
-        (blessed as any).terminal = undefined;
+        const blessedModule = (blessed as any).default;
+        const originalTerminal = blessedModule.terminal;
+        blessedModule.terminal = undefined;
 
         try {
             expect(() => AppRenderer.createPaneBox({} as any, ' EDITOR ')).toThrow(
                 'Blessed terminal widget is unavailable. Install term.js to render PTY panes.',
             );
         } finally {
-            (blessed as any).terminal = originalTerminal;
+            blessedModule.terminal = originalTerminal;
         }
+    });
+
+    it('retries mouse-enabled widgets without mouse after raw-mode EIO', () => {
+        const rawModeError = new Error('setRawMode EIO') as NodeJS.ErrnoException;
+        rawModeError.code = 'EIO';
+        listMock.mockImplementationOnce(() => {
+            throw rawModeError;
+        });
+
+        AppRenderer.createSidebar({} as any);
+        AppRenderer.createSidebarNav({} as any);
+
+        expect(listMock).toHaveBeenNthCalledWith(1, expect.objectContaining({
+            mouse: true,
+        }));
+        expect(listMock).toHaveBeenNthCalledWith(2, expect.objectContaining({
+            mouse: false,
+        }));
+        expect(listMock).toHaveBeenNthCalledWith(3, expect.objectContaining({
+            mouse: false,
+        }));
     });
 
     it('creates managed panes, status bar, help box, and applies rects with minimum size', () => {
