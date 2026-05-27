@@ -143,6 +143,15 @@
             margin-top: 10px;
         }
 
+        .table-wrap {
+            width: 100%;
+            overflow-x: auto;
+        }
+
+        .table-wrap table {
+            min-width: 1320px;
+        }
+
         th,
         td {
             border: 1px solid var(--border);
@@ -257,7 +266,7 @@
             <h1>VIMAI vs pi coding-agent: TUI-Replicable Feature Parity</h1>
             <p class="sub">Deep comparison focused only on capabilities that can be replicated in a terminal UI.</p>
             <div class="meta">
-                <span class="chip">Date: 26 May 2026</span>
+                <span class="chip">Date: 27 May 2026</span>
                 <span class="chip">Source baseline: pi/packages/coding-agent (src, docs, examples, tests)</span>
                 <span class="chip">Target baseline: VIMAI (src, plugins/aicoder, tests, packages)</span>
                 <span class="chip">Non-TUI-only features excluded by rule</span>
@@ -266,20 +275,20 @@
 
         <section class="grid" aria-label="summary stats">
             <article class="stat">
-                <div class="k">12</div>
-                <div class="v">TUI-replicable features in pi with no VIMAI equivalent</div>
+                <div class="k">0</div>
+                <div class="v">Previously listed TUI-replicable pi features that still have no VIMAI equivalent</div>
             </article>
             <article class="stat">
-                <div class="k">14</div>
-                <div class="v">Features present in both but implemented differently</div>
+                <div class="k">5</div>
+                <div class="v">Features still present in both but implemented differently</div>
             </article>
             <article class="stat">
-                <div class="k">High</div>
-                <div class="v">Biggest functional gap areas: run modes, RPC, shell UX, SDK</div>
+                <div class="k">Medium</div>
+                <div class="v">Biggest remaining gap areas: tool-stack unification, runtime convergence, test breadth</div>
             </article>
             <article class="stat">
-                <div class="k">Core</div>
-                <div class="v">Shared lineage exists in session/resource internals, but integration differs</div>
+                <div class="k">Parity</div>
+                <div class="v">Core agent CLI, modes, RPC, SDK, examples, and interactive shell are now present in VIMAI</div>
             </article>
         </section>
 
@@ -290,6 +299,8 @@
                     <code>cli/</code>, <code>examples/extensions/</code>, and <code>test/</code>.</li>
                 <li>Mapped each capability against VIMAI implementation points in <code>src/</code>,
                     <code>plugins/aicoder/</code>, <code>tests/</code>, and package-level modules.</li>
+                <li>Added a third implementation column describing the recommended scalable architecture for the same
+                    capability.</li>
                 <li>Dropped features that are not inherently terminal-replicable.</li>
                 <li>Classified only into two requested buckets: <strong>Absent in VIMAI</strong> and <strong>Present but
                         Different</strong>.</li>
@@ -303,283 +314,62 @@
 
         <section class="panel">
             <h2>1) TUI-Replicable Features in pi That Are Absent in VIMAI</h2>
-            <table>
-                <thead>
-                    <tr>
-                        <th style="width: 56px;">#</th>
-                        <th style="width: 230px;">Feature</th>
-                        <th>pi evidence</th>
-                        <th>VIMAI evidence</th>
-                        <th style="width: 120px;">Impact</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr>
-                        <td>1</td>
-                        <td><strong>Dedicated coding-agent shell runtime</strong></td>
-                        <td>
-                            <ul>
-                                <li>Full TUI shell orchestrator in
-                                    <code>packages/coding-agent/src/modes/interactive/interactive-mode.ts</code>.</li>
-                                <li>Large component system in
-                                    <code>packages/coding-agent/src/modes/interactive/components/</code>.</li>
-                            </ul>
-                        </td>
-                        <td>
-                            <ul>
-                                <li>No equivalent shell in <code>src/modes/interactive/</code> (theme-only directory).
-                                </li>
-                                <li>Chat UX exists as sidebar plugin in <code>plugins/aicoder/aicoder.plugin.ts</code>,
-                                    not as standalone coding-agent shell.</li>
-                            </ul>
-                        </td>
-                        <td><span class="tag high">High</span></td>
-                    </tr>
-
-                    <tr>
-                        <td>2</td>
-                        <td><strong>Single-shot print and JSON run modes</strong></td>
-                        <td>
-                            <ul>
-                                <li>Mode implementation in <code>packages/coding-agent/src/modes/print-mode.ts</code>.
-                                </li>
-                                <li>Main wiring to print/json in <code>packages/coding-agent/src/main.ts</code>.</li>
-                            </ul>
-                        </td>
-                        <td>
-                            <ul>
-                                <li>No print/json execution mode in <code>src/index.ts</code>; entrypoint is interactive
-                                    or minimal RPC only.</li>
-                            </ul>
-                        </td>
-                        <td><span class="tag high">High</span></td>
-                    </tr>
-
-                    <tr>
-                        <td>3</td>
-                        <td><strong>RPC extension UI request/response channel</strong></td>
-                        <td>
-                            <ul>
-                                <li>Typed UI request events in
-                                    <code>packages/coding-agent/src/modes/rpc/rpc-types.ts</code>
-                                    (<code>extension_ui_request</code> / <code>extension_ui_response</code>).</li>
-                                <li>Runtime handling in <code>packages/coding-agent/src/modes/rpc/rpc-mode.ts</code>.
-                                </li>
-                            </ul>
-                        </td>
-                        <td>
-                            <ul>
-                                <li>No equivalent UI request channel in <code>src/rpc/rpc.server.ts</code>.</li>
-                            </ul>
-                        </td>
-                        <td><span class="tag high">High</span></td>
-                    </tr>
-
-                    <tr>
-                        <td>4</td>
-                        <td><strong>Typed RpcClient SDK</strong></td>
-                        <td>
-                            <ul>
-                                <li>Programmatic client in
-                                    <code>packages/coding-agent/src/modes/rpc/rpc-client.ts</code>.</li>
-                                <li>Exported for SDK users from <code>packages/coding-agent/src/index.ts</code>.</li>
-                            </ul>
-                        </td>
-                        <td>
-                            <ul>
-                                <li>No RpcClient counterpart in VIMAI sources.</li>
-                            </ul>
-                        </td>
-                        <td><span class="tag medium">Medium</span></td>
-                    </tr>
-
-                    <tr>
-                        <td>5</td>
-                        <td><strong>Strict LF-only JSONL framing module for RPC</strong></td>
-                        <td>
-                            <ul>
-                                <li>Dedicated framing helper in
-                                    <code>packages/coding-agent/src/modes/rpc/jsonl.ts</code>.</li>
-                            </ul>
-                        </td>
-                        <td>
-                            <ul>
-                                <li>VIMAI RPC parser uses <code>readline</code> in <code>src/rpc/rpc.server.ts</code>;
-                                    no strict JSONL framing helper.</li>
-                            </ul>
-                        </td>
-                        <td><span class="tag medium">Medium</span></td>
-                    </tr>
-
-                    <tr>
-                        <td>6</td>
-                        <td><strong>CLI package command surface for agent packages</strong></td>
-                        <td>
-                            <ul>
-                                <li>Commands in <code>packages/coding-agent/src/package-manager-cli.ts</code>:
-                                    install/remove/update/list/config.</li>
-                                <li>Entrypoint handling in <code>packages/coding-agent/src/main.ts</code>.</li>
-                            </ul>
-                        </td>
-                        <td>
-                            <ul>
-                                <li>No corresponding command wiring in <code>src/index.ts</code>.</li>
-                            </ul>
-                        </td>
-                        <td><span class="tag medium">Medium</span></td>
-                    </tr>
-
-                    <tr>
-                        <td>7</td>
-                        <td><strong>CLI session picker UI for resume flow</strong></td>
-                        <td>
-                            <ul>
-                                <li>TUI picker in <code>packages/coding-agent/src/cli/session-picker.ts</code>.</li>
-                                <li>Connected from <code>packages/coding-agent/src/main.ts</code> for
-                                    <code>--resume</code>.</li>
-                            </ul>
-                        </td>
-                        <td>
-                            <ul>
-                                <li>No CLI resume picker flow in VIMAI entrypoint.</li>
-                            </ul>
-                        </td>
-                        <td><span class="tag medium">Medium</span></td>
-                    </tr>
-
-                    <tr>
-                        <td>8</td>
-                        <td><strong><code>/share</code> session-to-gist command</strong></td>
-                        <td>
-                            <ul>
-                                <li>Command trigger in
-                                    <code>packages/coding-agent/src/modes/interactive/interactive-mode.ts</code>.</li>
-                                <li>Implementation in
-                                    <code>packages/coding-agent/src/modes/interactive/interactive-mode.ts</code>
-                                    (<code>handleShareCommand</code>).</li>
-                            </ul>
-                        </td>
-                        <td>
-                            <ul>
-                                <li>Slash command support set in <code>plugins/aicoder/aicoder.plugin.ts</code> excludes
-                                    <code>share</code>.</li>
-                                <li>No share handler exists in VIMAI AICoder runtime.</li>
-                            </ul>
-                        </td>
-                        <td><span class="tag high">High</span></td>
-                    </tr>
-
-                    <tr>
-                        <td>9</td>
-                        <td><strong>Programmatic session SDK factory</strong></td>
-                        <td>
-                            <ul>
-                                <li><code>createAgentSession()</code> and runtime exports in
-                                    <code>packages/coding-agent/src/core/sdk.ts</code>.</li>
-                                <li>Public SDK exports in <code>packages/coding-agent/src/index.ts</code>.</li>
-                            </ul>
-                        </td>
-                        <td>
-                            <ul>
-                                <li>Stub-only SDK file in <code>src/core/sdk.ts</code> (<code>any/null</code>
-                                    placeholders).</li>
-                            </ul>
-                        </td>
-                        <td><span class="tag high">High</span></td>
-                    </tr>
-
-                    <tr>
-                        <td>10</td>
-                        <td><strong>Plan mode extension implementation example</strong></td>
-                        <td>
-                            <ul>
-                                <li>Runtime extension in
-                                    <code>packages/coding-agent/examples/extensions/plan-mode/index.ts</code>.</li>
-                                <li>Safety and todo utilities in
-                                    <code>packages/coding-agent/examples/extensions/plan-mode/utils.ts</code>.</li>
-                            </ul>
-                        </td>
-                        <td>
-                            <ul>
-                                <li>No equivalent runtime extension under VIMAI.</li>
-                                <li>Only planning prompt text exists in
-                                    <code>.github/prompts/plan-vimai.prompt.md</code>.</li>
-                            </ul>
-                        </td>
-                        <td><span class="tag medium">Medium</span></td>
-                    </tr>
-
-                    <tr>
-                        <td>11</td>
-                        <td><strong>Subagent extension implementation example</strong></td>
-                        <td>
-                            <ul>
-                                <li>Subagent sample in
-                                    <code>packages/coding-agent/examples/extensions/subagent/index.ts</code>.</li>
-                                <li>Agent role prompts in
-                                    <code>packages/coding-agent/examples/extensions/subagent/agents/</code> and
-                                    <code>prompts/</code>.</li>
-                            </ul>
-                        </td>
-                        <td>
-                            <ul>
-                                <li>No analogous extension package under VIMAI.</li>
-                            </ul>
-                        </td>
-                        <td><span class="tag medium">Medium</span></td>
-                    </tr>
-
-                    <tr>
-                        <td>12</td>
-                        <td><strong>Interactive diff-render component for tool output</strong></td>
-                        <td>
-                            <ul>
-                                <li>Diff renderer in
-                                    <code>packages/coding-agent/src/modes/interactive/components/diff.ts</code>.</li>
-                                <li>Wired into edit tool rendering in
-                                    <code>packages/coding-agent/src/core/tools/edit.ts</code>.</li>
-                            </ul>
-                        </td>
-                        <td>
-                            <ul>
-                                <li>VIMAI has edit diff utilities in <code>plugins/aicoder/edit-diff.ts</code>, but no
-                                    equivalent reusable interactive diff render component.</li>
-                            </ul>
-                        </td>
-                        <td><span class="tag medium">Medium</span></td>
-                    </tr>
-                </tbody>
-            </table>
+            <div class="note">
+                None of the previously listed absent items remain absent in the current VIMAI snapshot. The removed rows
+                are now covered by VIMAI's coding-agent shell and component tree
+                (<code>src/modes/interactive/interactive-mode.ts</code>,
+                <code>src/modes/interactive/components/</code>), print/json/rpc execution paths
+                (<code>src/main.ts</code>, <code>src/modes/index.ts</code>), typed RPC client and strict JSONL framing
+                (<code>src/modes/rpc/rpc-client.ts</code>, <code>src/modes/rpc/jsonl.ts</code>,
+                <code>src/modes/rpc/rpc-types.ts</code>), package commands
+                (<code>src/package-manager-cli.ts</code>), the resume picker (<code>src/cli/session-picker.ts</code>),
+                <code>/share</code> (<code>src/modes/interactive/interactive-mode.ts</code>), the programmatic SDK and
+                core tool registry (<code>src/core/sdk.ts</code>, <code>src/core/tools/index.ts</code>), the
+                interactive diff component (<code>src/modes/interactive/components/diff.ts</code>), and the example
+                extensions under <code>examples/extensions/plan-mode/</code> and
+                <code>examples/extensions/subagent/</code>.
+            </div>
         </section>
 
         <section class="panel">
             <h2>2) Features Present in Both but Implemented Differently</h2>
+            <div class="table-wrap">
             <table>
                 <thead>
                     <tr>
                         <th style="width: 56px;">#</th>
-                        <th style="width: 250px;">Feature</th>
+                        <th style="width: 220px;">Feature</th>
                         <th>pi implementation</th>
                         <th>VIMAI implementation</th>
+                        <th>Scalable project implementation</th>
                         <th style="width: 120px;">Gap severity</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr>
                         <td>1</td>
-                        <td><strong>CLI mode and argument model</strong></td>
+                        <td><strong>Tool architecture and wiring</strong></td>
                         <td>
                             <ul>
-                                <li>Large CLI parser in <code>packages/coding-agent/src/cli/args.ts</code> with
-                                    provider/model/tool/resource/session options.</li>
-                                <li>Routing in <code>packages/coding-agent/src/main.ts</code> for
-                                    interactive/print/json/rpc and package commands.</li>
+                                <li>Core tool definitions and factories live in
+                                    <code>packages/coding-agent/src/core/tools/index.ts</code>.</li>
+                                <li>Interactive rendering consumes structured tool metadata from the core tool path.</li>
                             </ul>
                         </td>
                         <td>
                             <ul>
-                                <li>Minimal mode detection in <code>src/index.ts</code> (<code>interactive</code> or
-                                    <code>rpc</code> only).</li>
+                                <li>VIMAI now has a real core tool registry in <code>src/core/tools/index.ts</code> and
+                                    exports it through <code>src/core/sdk.ts</code>.</li>
+                                <li>A parallel plugin-local executor stack still exists in
+                                    <code>plugins/aicoder/tools/index.ts</code>, so tool behavior remains split across
+                                    two implementations.</li>
+                            </ul>
+                        </td>
+                        <td>
+                            <ul>
+                                <li>Keep one canonical tool registry in core and make UI, RPC, and plugin layers depend
+                                    on it instead of reimplementing execution.</li>
+                                <li>Restrict transport-specific formatting to thin adapters at the boundary.</li>
                             </ul>
                         </td>
                         <td><span class="tag high">High</span></td>
@@ -587,47 +377,6 @@
 
                     <tr>
                         <td>2</td>
-                        <td><strong>RPC server capability depth</strong></td>
-                        <td>
-                            <ul>
-                                <li>Typed protocol in <code>packages/coding-agent/src/modes/rpc/rpc-types.ts</code>.
-                                </li>
-                                <li>Broad command execution in
-                                    <code>packages/coding-agent/src/modes/rpc/rpc-mode.ts</code>.</li>
-                            </ul>
-                        </td>
-                        <td>
-                            <ul>
-                                <li>Minimal JSON-RPC methods (<code>ping/getCwd/exit</code>) in
-                                    <code>src/rpc/rpc.server.ts</code>.</li>
-                            </ul>
-                        </td>
-                        <td><span class="tag high">High</span></td>
-                    </tr>
-
-                    <tr>
-                        <td>3</td>
-                        <td><strong>Tool architecture and wiring</strong></td>
-                        <td>
-                            <ul>
-                                <li>Core tool definitions/factories in
-                                    <code>packages/coding-agent/src/core/tools/index.ts</code>.</li>
-                                <li>Definition wrappers in
-                                    <code>packages/coding-agent/src/core/tools/tool-definition-wrapper.ts</code>.</li>
-                            </ul>
-                        </td>
-                        <td>
-                            <ul>
-                                <li>Core tools file is placeholder in <code>src/core/tools/index.ts</code>.</li>
-                                <li>Real execution moved into plugin-local stack in
-                                    <code>plugins/aicoder/tools/index.ts</code>.</li>
-                            </ul>
-                        </td>
-                        <td><span class="tag high">High</span></td>
-                    </tr>
-
-                    <tr>
-                        <td>4</td>
                         <td><strong>Session runtime lifecycle and replacement</strong></td>
                         <td>
                             <ul>
@@ -637,186 +386,79 @@
                         </td>
                         <td>
                             <ul>
-                                <li>Simplified runtime object in <code>src/core/agent-session-runtime.ts</code>, tightly
-                                    coupled with AICoder tool overrides.</li>
+                                <li>VIMAI now has a factory-driven runtime too, but the implementation is explicitly
+                                    hybrid in <code>src/core/agent-session-runtime.ts</code>.</li>
+                                <li>Legacy compatibility code and AICoder bridging remain in the same surface, so the
+                                    lifecycle is still more transitional than pi's single-path runtime.</li>
+                            </ul>
+                        </td>
+                        <td>
+                            <ul>
+                                <li>Use one runtime lifecycle abstraction with host integration points injected from the
+                                    outside rather than embedded as compatibility branches.</li>
+                                <li>Keep migration shims at the edges and leave the runtime core single-path.</li>
                             </ul>
                         </td>
                         <td><span class="tag high">High</span></td>
                     </tr>
 
                     <tr>
-                        <td>5</td>
-                        <td><strong>Slash command behavior and parity</strong></td>
-                        <td>
-                            <ul>
-                                <li>Interactive handlers in
-                                    <code>packages/coding-agent/src/modes/interactive/interactive-mode.ts</code>
-                                    including full <code>/quit</code> shutdown and <code>/reload</code> breadth.</li>
-                            </ul>
-                        </td>
-                        <td>
-                            <ul>
-                                <li>Commands handled in <code>plugins/aicoder/aicoder.plugin.ts</code>, with narrower
-                                    command set and different semantics (for example <code>/quit</code> hint text
-                                    instead of process shutdown).</li>
-                            </ul>
-                        </td>
-                        <td><span class="tag medium">Medium</span></td>
-                    </tr>
-
-                    <tr>
-                        <td>6</td>
-                        <td><strong>Authentication UX</strong></td>
-                        <td>
-                            <ul>
-                                <li>OAuth/API key selector flows and login dialogs in
-                                    <code>packages/coding-agent/src/modes/interactive/interactive-mode.ts</code>.</li>
-                            </ul>
-                        </td>
-                        <td>
-                            <ul>
-                                <li>Slash-based runtime key management
-                                    (<code>/login &lt;provider&gt; &lt;api-key&gt;</code>) in
-                                    <code>plugins/aicoder/aicoder.plugin.ts</code>.</li>
-                            </ul>
-                        </td>
-                        <td><span class="tag medium">Medium</span></td>
-                    </tr>
-
-                    <tr>
-                        <td>7</td>
-                        <td><strong>Session tree interaction</strong></td>
-                        <td>
-                            <ul>
-                                <li>Advanced tree component with filters, fold controls, and labeling in
-                                    <code>packages/coding-agent/src/modes/interactive/components/tree-selector.ts</code>.
-                                </li>
-                            </ul>
-                        </td>
-                        <td>
-                            <ul>
-                                <li>Simpler tree node builder and selection in
-                                    <code>plugins/aicoder/aicoder.plugin.ts</code> and
-                                    <code>src/utils/tree-visualizer.ts</code>.</li>
-                            </ul>
-                        </td>
-                        <td><span class="tag medium">Medium</span></td>
-                    </tr>
-
-                    <tr>
-                        <td>8</td>
-                        <td><strong>Session resume UX</strong></td>
-                        <td>
-                            <ul>
-                                <li>Dedicated selector/search/rename/delete flow in
-                                    <code>packages/coding-agent/src/modes/interactive/components/session-selector.ts</code>
-                                    and <code>session-selector-search.ts</code>.</li>
-                            </ul>
-                        </td>
-                        <td>
-                            <ul>
-                                <li>Path-first resume handling and recent-session list text in
-                                    <code>plugins/aicoder/aicoder.plugin.ts</code>.</li>
-                            </ul>
-                        </td>
-                        <td><span class="tag medium">Medium</span></td>
-                    </tr>
-
-                    <tr>
-                        <td>9</td>
-                        <td><strong>Settings depth</strong></td>
-                        <td>
-                            <ul>
-                                <li>Comprehensive settings menu in
-                                    <code>packages/coding-agent/src/modes/interactive/components/settings-selector.ts</code>.
-                                </li>
-                            </ul>
-                        </td>
-                        <td>
-                            <ul>
-                                <li>AICoder options mainly around sampling/context in
-                                    <code>plugins/aicoder/aicoder.constants.ts</code>.</li>
-                            </ul>
-                        </td>
-                        <td><span class="tag medium">Medium</span></td>
-                    </tr>
-
-                    <tr>
-                        <td>10</td>
+                        <td>3</td>
                         <td><strong>Edit tool output model</strong></td>
                         <td>
                             <ul>
-                                <li>Edit tool returns rich details and diff/patch in
+                                <li>Edit results carry rich details and diff metadata in
                                     <code>packages/coding-agent/src/core/tools/edit.ts</code>.</li>
                             </ul>
                         </td>
                         <td>
                             <ul>
-                                <li>Edit executor in <code>plugins/aicoder/tools/edit.ts</code> returns serialized JSON
-                                    text, with less structured UI metadata.</li>
+                                <li>VIMAI has the same structured core tool path in <code>src/core/tools/edit.ts</code>.</li>
+                                <li>The older AICoder executor in <code>plugins/aicoder/tools/edit.ts</code> still
+                                    serializes results as JSON strings, so edit metadata is not yet unified end-to-end.</li>
+                            </ul>
+                        </td>
+                        <td>
+                            <ul>
+                                <li>Define one typed edit-result schema with diff, patch, and file metadata as first-class
+                                    fields.</li>
+                                <li>Render human-readable text from that schema instead of making text the primary
+                                    contract.</li>
                             </ul>
                         </td>
                         <td><span class="tag medium">Medium</span></td>
                     </tr>
 
                     <tr>
-                        <td>11</td>
+                        <td>4</td>
                         <td><strong>Read and bash tool result richness</strong></td>
                         <td>
                             <ul>
-                                <li>Structured details and renderer-aware output in
-                                    <code>packages/coding-agent/src/core/tools/read.ts</code> and <code>bash.ts</code>.
-                                </li>
+                                <li>Structured read/bash results and renderer-aware details live in
+                                    <code>packages/coding-agent/src/core/tools/read.ts</code> and
+                                    <code>packages/coding-agent/src/core/tools/bash.ts</code>.</li>
                             </ul>
                         </td>
                         <td>
                             <ul>
-                                <li>Plugin tool executors serialize result payloads as JSON strings in
-                                    <code>plugins/aicoder/tools/read.ts</code> and <code>bash.ts</code>.</li>
+                                <li>VIMAI now ships matching structured core tools in <code>src/core/tools/read.ts</code>
+                                    and <code>src/core/tools/bash.ts</code>.</li>
+                                <li>The older AICoder executors in <code>plugins/aicoder/tools/read.ts</code> and
+                                    <code>plugins/aicoder/tools/bash.ts</code> still serialize payloads as JSON strings.</li>
+                            </ul>
+                        </td>
+                        <td>
+                            <ul>
+                                <li>Normalize read/bash output into shared typed envelopes with truncation, stderr,
+                                    exit-status, and rendering hints.</li>
+                                <li>Serialize once at the presentation boundary rather than inside tool executors.</li>
                             </ul>
                         </td>
                         <td><span class="tag medium">Medium</span></td>
                     </tr>
 
                     <tr>
-                        <td>12</td>
-                        <td><strong>Compaction UX flow</strong></td>
-                        <td>
-                            <ul>
-                                <li>Compaction queueing/loading/cancel interaction in
-                                    <code>packages/coding-agent/src/modes/interactive/interactive-mode.ts</code>.</li>
-                            </ul>
-                        </td>
-                        <td>
-                            <ul>
-                                <li>Direct compaction call sites in <code>plugins/aicoder/aicoder.plugin.ts</code>
-                                    (<code>executeCompaction</code>), without a dedicated compaction queue UX layer.
-                                </li>
-                            </ul>
-                        </td>
-                        <td><span class="tag medium">Medium</span></td>
-                    </tr>
-
-                    <tr>
-                        <td>13</td>
-                        <td><strong>Reload scope</strong></td>
-                        <td>
-                            <ul>
-                                <li><code>/reload</code> refreshes keybindings, extensions, skills, prompts, themes in
-                                    <code>packages/coding-agent/src/modes/interactive/interactive-mode.ts</code>.</li>
-                            </ul>
-                        </td>
-                        <td>
-                            <ul>
-                                <li><code>/reload</code> in VIMAI AICoder refreshes models/skills/prompt templates in
-                                    <code>plugins/aicoder/aicoder.plugin.ts</code>.</li>
-                            </ul>
-                        </td>
-                        <td><span class="tag low">Low</span></td>
-                    </tr>
-
-                    <tr>
-                        <td>14</td>
+                        <td>5</td>
                         <td><strong>Automated test harness breadth</strong></td>
                         <td>
                             <ul>
@@ -827,32 +469,41 @@
                         </td>
                         <td>
                             <ul>
-                                <li>Narrower direct runtime coverage in
-                                    <code>tests/core/agent-session-runtime.test.ts</code>.</li>
-                                <li>RPC test is mirrored-source check in <code>tests/rpc/rpc.server.test.ts</code>.</li>
+                                <li>VIMAI has focused runtime tests such as
+                                    <code>tests/core/agent-session-runtime.test.ts</code> and
+                                    <code>tests/rpc/rpc.server.test.ts</code>.</li>
+                                <li>No equivalent <code>test/suite/</code> harness tree exists yet, so broad agent-mode
+                                    regression coverage is still thinner than pi.</li>
+                            </ul>
+                        </td>
+                        <td>
+                            <ul>
+                                <li>Build one cross-mode regression harness that exercises CLI, RPC, interactive mode,
+                                    session forking, and tool rendering with shared fixtures.</li>
+                                <li>Keep fast focused unit tests, but anchor them with higher-level contract coverage.</li>
                             </ul>
                         </td>
                         <td><span class="tag medium">Medium</span></td>
                     </tr>
                 </tbody>
             </table>
+            </div>
         </section>
 
         <section class="panel">
-            <h2>Prioritized Porting Backlog (TUI-only)</h2>
+            <h2>Remaining Architectural Backlog (TUI-only)</h2>
             <ol>
-                <li>Implement real <code>src/core/sdk.ts</code> and de-stub <code>src/core/tools/index.ts</code>, then
-                    bind AICoder to the core SDK path.</li>
-                <li>Expand VIMAI RPC from <code>ping/getCwd/exit</code> into session/tool/model controls equivalent to
-                    pi RPC.</li>
-                <li>Add print/json run modes and robust CLI parser support for model/tools/session/resource flags.</li>
-                <li>Lift share and session selection UX gaps (<code>/share</code>, resume selector, richer tree
-                    operations).</li>
-                <li>Port selected extension examples (plan-mode/subagent) as first-class VIMAI plugin patterns.</li>
+                <li>Route AICoder fully through <code>src/core/tools/</code> and remove the duplicate JSON-string tool
+                    executor path in <code>plugins/aicoder/tools/</code>.</li>
+                <li>Simplify the hybrid bridge in <code>src/core/agent-session-runtime.ts</code> once legacy plugin
+                    dependencies no longer need the compatibility layer.</li>
+                <li>Expand regression coverage for RPC, interactive mode, and session workflows toward pi's
+                    <code>packages/coding-agent/test/suite/</code> depth.</li>
             </ol>
             <div class="note">
                 This report intentionally excludes any capability that fundamentally depends on non-terminal UI
-                surfaces. Every listed gap is feasible inside a terminal-first application architecture.
+                surfaces. The remaining rows are now mostly convergence and cleanup work rather than headline missing
+                TUI features.
             </div>
         </section>
 

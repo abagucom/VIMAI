@@ -1,4 +1,5 @@
 import { registerMirroredSourceTest } from './support/mirrored-source-test.js';
+import { createAgentModeHarness } from './support/agent-mode-harness.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const SOURCE_PATH = 'src/index.ts';
@@ -45,13 +46,21 @@ describe('runCli', () => {
 	});
 
 	it('launches the editor by default', async () => {
-		const { runCli } = await import('../src/index.js');
+		const harness = await createAgentModeHarness('cli-default');
+		const originalCwd = process.cwd();
+		try {
+			process.chdir(harness.cwd);
+			const { runCli } = await import('../src/index.js');
 
-		await runCli([]);
+			await runCli([]);
 
-		expect(agentMainMock).not.toHaveBeenCalled();
-		expect(appConstructorMock).toHaveBeenCalledWith(process.cwd());
-		expect(runMock).toHaveBeenCalledTimes(1);
+			expect(agentMainMock).not.toHaveBeenCalled();
+			expect(appConstructorMock).toHaveBeenCalledWith(harness.cwd);
+			expect(runMock).toHaveBeenCalledTimes(1);
+		} finally {
+			process.chdir(originalCwd);
+			await harness.cleanup();
+		}
 	}, 15000);
 
 	it('routes explicit agent invocations to the coding-agent CLI', async () => {

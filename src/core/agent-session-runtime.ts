@@ -1,23 +1,16 @@
-import { Agent, type AgentTool } from "@earendil-works/vimai-agent-core";
 import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { TOOL_DEFINITIONS, ToolExecutor } from "../../plugins/aicoder/tools/index.js";
-import { getAgentDir } from "../config.js";
 import { resolvePath } from "../utils/paths.js";
 import { AgentSession } from "./agent-session.js";
-import { AuthStorage } from "./auth-storage.js";
 import type { AgentSessionRuntimeDiagnostic, AgentSessionServices } from "./agent-session-services.js";
-import { createExtensionRuntime } from "./extensions/loader.js";
+import { LegacyAgentSessionRuntime } from "./legacy-agent-session-runtime.js";
 import type { ReplacedSessionContext, SessionShutdownEvent, SessionStartEvent } from "./extensions/index.js";
-import { emitSessionShutdownEvent, ExtensionRunner } from "./extensions/runner.js";
-import { ModelRegistry } from "./model-registry.js";
+import { emitSessionShutdownEvent } from "./extensions/runner.js";
 import { pluginLog } from "./plugins.js";
 import type { PromptTemplate } from "./prompt-templates.js";
-import type { ResourceLoader } from "./resource-loader.js";
 import type { CreateAgentSessionResult } from "./sdk.js";
 import { assertSessionCwdExists, MissingSessionCwdError } from "./session-cwd.js";
 import { SessionManager } from "./session-manager.js";
-import { SettingsManager } from "./settings-manager.js";
 import type { Skill } from "./skills.js";
 
 /**
@@ -69,28 +62,6 @@ function extractUserMessageText(content: string | Array<{ type: string; text?: s
 		.join("");
 }
 
-function createLegacyBaseTools(cwd: string): Record<string, AgentTool> {
-	return Object.fromEntries(
-		TOOL_DEFINITIONS.map((definition) => {
-			const toolName = definition.function.name;
-			const tool: AgentTool = {
-				name: toolName,
-				label: toolName,
-				description: definition.function.description,
-				parameters: definition.function.parameters,
-				execute: async (_toolCallId, params) => {
-					const result = await ToolExecutor.execute(cwd, { name: toolName, arguments: params });
-					return {
-						content: [{ type: "text", text: result }],
-						details: undefined,
-					};
-				},
-			};
-			return [toolName, tool] satisfies [string, AgentTool];
-		}),
-	);
-}
-
 /**
  * Owns the current AgentSession plus its cwd-bound services.
  *
@@ -101,9 +72,7 @@ function createLegacyBaseTools(cwd: string): Record<string, AgentTool> {
 export class AgentSessionRuntime {
 	private rebindSession?: (session: AgentSession) => Promise<void>;
 	private beforeSessionInvalidate?: () => void;
-	private legacyMode = false;
-	private legacySkills: Skill[] = [];
-	private legacyPromptTemplates: PromptTemplate[] = [];
+	private legacyRuntime?: LegacyAgentSessionRuntime;
 	private _session!: AgentSession;
 	private _services!: AgentSessionServices;
 	private readonly createRuntime: CreateAgentSessionRuntimeFactory;
@@ -126,12 +95,11 @@ export class AgentSessionRuntime {
 		modelFallbackMessage?: string,
 	) {
 		if (sessionOrManager instanceof SessionManager) {
-			this.legacyMode = true;
 			this.createRuntime = async () => {
 				throw new Error("Legacy AgentSessionRuntime does not support async runtime creation");
 			};
+			this.legacyRuntime = new LegacyAgentSessionRuntime(sessionOrManager);
 			this._diagnostics = [];
-			this.initializeLegacySession(sessionOrManager);
 			return;
 		}
 
@@ -146,81 +114,36 @@ export class AgentSessionRuntime {
 		this._modelFallbackMessage = modelFallbackMessage;
 	}
 
-	private initializeLegacySession(sessionManager: SessionManager): void {
-		const cwd = sessionManager.getCwd();
-		const authStorage = AuthStorage.inMemory();
-		const settingsManager = SettingsManager.inMemory();
-		const modelRegistry = ModelRegistry.inMemory(authStorage);
-		const extensionRuntime = createExtensionRuntime();
-		const extensionRunner = new ExtensionRunner([], extensionRuntime, cwd, sessionManager, modelRegistry);
-		const resourceLoader: ResourceLoader = {
-			getExtensions: () => ({ extensions: [], diagnostics: [], errors: [], runtime: extensionRuntime }),
-			getSkills: () => ({ skills: this.legacySkills, diagnostics: [] }),
-			getPrompts: () => ({ prompts: this.legacyPromptTemplates, diagnostics: [] }),
-			getThemes: () => ({ themes: [], diagnostics: [] }),
-			getAgentsFiles: () => ({ agentsFiles: [] }),
-			getSystemPrompt: () => undefined,
-			getAppendSystemPrompt: () => [],
-			extendResources: () => {},
-			reload: async () => {},
-		};
-		const services: AgentSessionServices = {
-			cwd,
-			agentDir: getAgentDir(),
-			authStorage,
-			settingsManager,
-			modelRegistry,
-			resourceLoader,
-			diagnostics: [],
-		};
-
-		this._session?.dispose();
-		this._services = services;
-		this._session = new AgentSession({
-			agent: new Agent(),
-			sessionManager,
-			settingsManager,
-			cwd,
-			resourceLoader,
-			modelRegistry,
-			baseToolsOverride: createLegacyBaseTools(cwd),
-			extensionRunnerRef: { current: extensionRunner },
-		});
-		this._diagnostics = [];
-		this._modelFallbackMessage = undefined;
-	}
-
 	get services(): AgentSessionServices {
-		return this._services;
+		return this.legacyRuntime?.services ?? this._services;
 	}
 
 	get session(): AgentSession {
-		return this._session;
+		return this.legacyRuntime?.session ?? this._session;
 	}
 
 	get agentSession(): AgentSession {
-		return this._session;
+		return this.legacyRuntime?.session ?? this._session;
 	}
 
 	get sessionManager(): SessionManager {
-		return this._session.sessionManager;
+		return this.session.sessionManager;
 	}
 
 	get cwd(): string {
-		return this._services.cwd;
+		return this.legacyRuntime?.cwd ?? this._services.cwd;
 	}
 
 	get diagnostics(): readonly AgentSessionRuntimeDiagnostic[] {
-		return this._diagnostics;
+		return this.legacyRuntime?.diagnostics ?? this._diagnostics;
 	}
 
 	get modelFallbackMessage(): string | undefined {
-		return this._modelFallbackMessage;
+		return this.legacyRuntime?.modelFallbackMessage ?? this._modelFallbackMessage;
 	}
 
 	setResources(resources: { skills?: Skill[]; promptTemplates?: PromptTemplate[] }): void {
-		this.legacySkills = [...(resources.skills ?? [])];
-		this.legacyPromptTemplates = [...(resources.promptTemplates ?? [])];
+		this.legacyRuntime?.setResources(resources);
 	}
 
 	setRebindSession(rebindSession?: (session: AgentSession) => Promise<void>): void {
@@ -303,9 +226,8 @@ export class AgentSessionRuntime {
 		sessionPath: string,
 		options?: { cwdOverride?: string; withSession?: (ctx: ReplacedSessionContext) => Promise<void> },
 	): Promise<{ cancelled: boolean }> {
-		if (this.legacyMode) {
-			const sessionManager = SessionManager.open(sessionPath, undefined, options?.cwdOverride);
-			this.initializeLegacySession(sessionManager);
+		if (this.legacyRuntime) {
+			this.legacyRuntime.switchSession(sessionPath, options?.cwdOverride);
 			await this.finishSessionReplacement(options?.withSession);
 			return { cancelled: false };
 		}
@@ -336,13 +258,8 @@ export class AgentSessionRuntime {
 		setup?: (sessionManager: SessionManager) => Promise<void>;
 		withSession?: (ctx: ReplacedSessionContext) => Promise<void>;
 	}): Promise<{ cancelled: boolean }> {
-		if (this.legacyMode) {
-			const sessionDir = this.session.sessionManager.getSessionDir();
-			const sessionManager = SessionManager.create(this.cwd, sessionDir);
-			if (options?.parentSession) {
-				sessionManager.newSession({ parentSession: options.parentSession });
-			}
-			this.initializeLegacySession(sessionManager);
+		if (this.legacyRuntime) {
+			this.legacyRuntime.newSession({ parentSession: options?.parentSession });
 			if (options?.setup) {
 				await options.setup(this.session.sessionManager);
 			}
@@ -389,60 +306,10 @@ export class AgentSessionRuntime {
 		const position = typeof options === "string" ? options : options?.position ?? "before";
 		const withSession = typeof options === "string" ? undefined : options?.withSession;
 
-		if (this.legacyMode) {
-			let targetLeafId: string | null = null;
-			let selectedText: string | undefined;
-
-			const selectedEntry = this.session.sessionManager.getEntry(entryId);
-			if (!selectedEntry) {
-				throw new Error("Invalid entry ID for forking");
-			}
-
-			if (position === "at") {
-				targetLeafId = selectedEntry.id;
-			} else {
-				if (selectedEntry.type !== "message") {
-					throw new Error("Invalid entry ID for forking");
-				}
-				targetLeafId = selectedEntry.parentId;
-				if (selectedEntry.message.role === "user") {
-					selectedText = extractUserMessageText(selectedEntry.message.content);
-				}
-			}
-
-			if (this.session.sessionManager.isPersisted()) {
-				const currentSessionFile = this.session.sessionFile;
-				if (!currentSessionFile) {
-					throw new Error("Persisted session is missing a session file");
-				}
-				const sessionDir = this.session.sessionManager.getSessionDir();
-				if (!targetLeafId) {
-					const sessionManager = SessionManager.create(this.cwd, sessionDir);
-					sessionManager.newSession({ parentSession: currentSessionFile });
-					this.initializeLegacySession(sessionManager);
-					await this.finishSessionReplacement(withSession);
-					return { cancelled: false, selectedText };
-				}
-
-				const sessionManager = SessionManager.open(currentSessionFile, sessionDir);
-				const forkedSessionPath = sessionManager.createBranchedSession(targetLeafId);
-				if (!forkedSessionPath) {
-					throw new Error("Failed to create forked session");
-				}
-				this.initializeLegacySession(sessionManager);
-				await this.finishSessionReplacement(withSession);
-				return { cancelled: false, selectedText };
-			}
-
-			const sessionManager = this.session.sessionManager;
-			if (!targetLeafId) {
-				sessionManager.newSession({ parentSession: this.session.sessionFile });
-			} else {
-				sessionManager.createBranchedSession(targetLeafId);
-			}
-			this.initializeLegacySession(sessionManager);
+		if (this.legacyRuntime) {
+			const result = this.legacyRuntime.fork(entryId, { position });
 			await this.finishSessionReplacement(withSession);
-			return { cancelled: false, selectedText };
+			return { cancelled: false, selectedText: result.selectedText };
 		}
 
 		const beforeResult = await this.emitBeforeFork(entryId, { position });
@@ -540,20 +407,8 @@ export class AgentSessionRuntime {
 			throw new SessionImportFileNotFoundError(resolvedPath);
 		}
 
-		if (this.legacyMode) {
-			const configuredSessionDir = this.session.sessionManager.getSessionDir();
-			const sessionDir = configuredSessionDir || dirname(resolvedPath);
-			if (!existsSync(sessionDir)) {
-				mkdirSync(sessionDir, { recursive: true });
-			}
-
-			const destinationPath = join(sessionDir, basename(resolvedPath));
-			if (resolve(destinationPath) !== resolvedPath) {
-				copyFileSync(resolvedPath, destinationPath);
-			}
-
-			const sessionManager = SessionManager.open(destinationPath, sessionDir, cwdOverride);
-			this.initializeLegacySession(sessionManager);
+		if (this.legacyRuntime) {
+			this.legacyRuntime.importFromJsonl(resolvedPath, cwdOverride);
 			await this.finishSessionReplacement();
 			return { cancelled: false };
 		}
@@ -590,9 +445,9 @@ export class AgentSessionRuntime {
 	}
 
 	async dispose(): Promise<void> {
-		if (this.legacyMode) {
+		if (this.legacyRuntime) {
 			this.beforeSessionInvalidate?.();
-			this.session.dispose();
+			this.legacyRuntime.dispose();
 			return;
 		}
 

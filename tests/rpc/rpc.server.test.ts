@@ -1,5 +1,6 @@
 import { registerMirroredSourceTest } from '../support/mirrored-source-test.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAgentModeHarness } from '../support/agent-mode-harness.js';
 
 const SOURCE_PATH = 'src/rpc/rpc.server.ts';
 
@@ -22,13 +23,18 @@ describe('RpcServer', () => {
 	});
 
 	it('starts the agent RPC mode in the provided cwd', async () => {
-		const chdirSpy = vi.spyOn(process, 'chdir').mockImplementation(() => undefined);
-		const { RpcServer } = await import('../../src/rpc/rpc.server.js');
+		const harness = await createAgentModeHarness('rpc-server');
+		try {
+			const chdirSpy = vi.spyOn(process, 'chdir').mockImplementation(() => undefined);
+			const { RpcServer } = await import('../../src/rpc/rpc.server.js');
 
-		new RpcServer('/tmp/vimai-rpc').start();
-		await new Promise((resolve) => setTimeout(resolve, 0));
+			new RpcServer(harness.cwd).start();
+			await new Promise((resolve) => setTimeout(resolve, 0));
 
-		expect(chdirSpy).toHaveBeenCalledWith('/tmp/vimai-rpc');
-		expect(agentMainMock).toHaveBeenCalledWith(['--mode', 'rpc']);
+			expect(chdirSpy).toHaveBeenCalledWith(harness.cwd);
+			expect(agentMainMock).toHaveBeenCalledWith(['--mode', 'rpc']);
+		} finally {
+			await harness.cleanup();
+		}
 	});
 });
