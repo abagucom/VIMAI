@@ -24,7 +24,7 @@ vi.mock('blessed', () => ({
     terminal: terminalMock,
 }));
 
-import { AppRenderer } from '../../src/app/rendering.js';
+import { AppRenderer, TerminalInputUnavailableError } from '../../src/app/rendering.js';
 
 describe('AppRenderer', () => {
     beforeEach(() => {
@@ -51,27 +51,16 @@ describe('AppRenderer', () => {
         }));
     });
 
-    it('disables mouse before widget creation when the raw-mode probe throws EIO', () => {
+    it('fails fast when the raw-mode probe throws EIO during screen creation', () => {
         const rawModeError = new Error('setRawMode EIO') as NodeJS.ErrnoException;
-        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         rawModeError.code = 'EIO';
         AppRenderer.setMouseSupportProbe(() => {
             throw rawModeError;
         });
 
-        try {
-            AppRenderer.createScreen();
-            AppRenderer.createSidebar({} as any);
-
-            expect(errorSpy).toHaveBeenCalledWith(
-                'Blessed mouse support disabled after terminal raw-mode EIO; continuing without mouse input.',
-            );
-            expect(listMock).toHaveBeenCalledWith(expect.objectContaining({
-                mouse: false,
-            }));
-        } finally {
-            errorSpy.mockRestore();
-        }
+        expect(() => AppRenderer.createScreen()).toThrow(TerminalInputUnavailableError);
+        expect(screenMock).not.toHaveBeenCalled();
+        expect(listMock).not.toHaveBeenCalled();
     });
 
     it('enables tag parsing for the sidebar', () => {
@@ -167,6 +156,17 @@ describe('AppRenderer', () => {
         } finally {
             errorSpy.mockRestore();
         }
+    });
+
+    it('fails fast for key-enabled widgets when Blessed raises raw-mode EIO', () => {
+        const rawModeError = new Error('setRawMode EIO') as NodeJS.ErrnoException;
+        rawModeError.code = 'EIO';
+        terminalMock.mockImplementationOnce(() => {
+            throw rawModeError;
+        });
+
+        expect(() => AppRenderer.createPaneBox({} as any, ' EDITOR ')).toThrow(TerminalInputUnavailableError);
+        expect(terminalMock).toHaveBeenCalledTimes(1);
     });
 
     it('creates managed panes, status bar, help box, and applies rects with minimum size', () => {
