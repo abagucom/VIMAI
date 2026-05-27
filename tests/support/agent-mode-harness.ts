@@ -2,7 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { AssistantMessage, UserMessage } from '@earendil-works/vimai-ai';
+import type { TUI } from '@earendil-works/vimai-tui';
+import { AgentSessionRuntime } from '../../src/core/agent-session-runtime.js';
+import type { ToolDefinition } from '../../src/core/extensions/types.js';
 import { SessionManager } from '../../src/core/session-manager.js';
+import type { ToolName } from '../../src/core/tools/index.js';
+import { ToolExecutionComponent, type ToolExecutionOptions } from '../../src/modes/interactive/components/tool-execution.js';
+import { initTheme } from '../../src/modes/interactive/theme/theme.js';
 
 const TEST_ASSISTANT_USAGE = {
 	input: 0,
@@ -24,6 +30,42 @@ export interface TestConversationTurn {
 	assistant: string;
 }
 
+export interface CreateLegacyRuntimeOptions {
+	turns?: TestConversationTurn[];
+	persisted?: boolean;
+}
+
+export interface ToolExecutionResultBlock {
+	type: string;
+	text?: string;
+	data?: string;
+	mimeType?: string;
+}
+
+export interface RenderToolExecutionOptions {
+	toolName: ToolName;
+	args: object;
+	toolCallId?: string;
+	componentOptions?: ToolExecutionOptions;
+	toolDefinition?: ToolDefinition<any, any>;
+	executionStarted?: boolean;
+	argsComplete?: boolean;
+	expanded?: boolean;
+	result?: {
+		content: ToolExecutionResultBlock[];
+		details?: object;
+		isError: boolean;
+	};
+	isPartial?: boolean;
+	width?: number;
+}
+
+export interface RenderedToolExecution {
+	component: ToolExecutionComponent;
+	lines: string[];
+	text: string;
+}
+
 export interface AgentModeHarness {
 	baseDir: string;
 	cwd: string;
@@ -31,7 +73,14 @@ export interface AgentModeHarness {
 	resolve: (...segments: string[]) => string;
 	cleanup: () => Promise<void>;
 	createPersistedSession: (turns?: TestConversationTurn[]) => SessionManager;
+	createLegacyRuntime: (options?: CreateLegacyRuntimeOptions) => AgentSessionRuntime;
+	renderToolExecution: (options: RenderToolExecutionOptions) => RenderedToolExecution;
 }
+
+const DEFAULT_TURNS: TestConversationTurn[] = [{ user: 'hello', assistant: 'world' }];
+const ANSI_ESCAPE_PATTERN = /\u001b\[[0-9;]*m/g;
+
+type RenderOnlyTui = Pick<TUI, 'requestRender'>;
 
 function createUserMessage(content: string, timestamp: number): UserMessage {
 	return {
@@ -54,12 +103,76 @@ function createAssistantMessage(content: string, timestamp: number): AssistantMe
 	};
 }
 
+function appendTurns(sessionManager: SessionManager, turns: TestConversationTurn[]): void {
+	for (let index = 0; index < turns.length; index += 1) {
+		const turn = turns[index];
+		const timestamp = Date.now() + index * 10;
+		sessionManager.appendMessage(createUserMessage(turn.user, timestamp));
+		sessionManager.appendMessage(createAssistantMessage(turn.assistant, timestamp + 1));
+	}
+}
+
+function createRenderOnlyTui(): RenderOnlyTui {
+	return {
+		requestRender: () => undefined,
+	};
+}
+
+function stripAnsi(text: string): string {
+	return text.replace(ANSI_ESCAPE_PATTERN, '');
+}
+
 export async function createAgentModeHarness(name: string): Promise<AgentModeHarness> {
 	const baseDir = join(process.cwd(), 'temp', 'agent-mode-harness', `${name}-${randomUUID()}`);
 	const cwd = join(baseDir, 'workspace');
 	const sessionDir = join(baseDir, 'sessions');
 	await mkdir(cwd, { recursive: true });
 	await mkdir(sessionDir, { recursive: true });
+	const createPersistedSession = (turns: TestConversationTurn[] = DEFAULT_TURNS): SessionManager => {
+		const sessionManager = SessionManager.create(cwd, sessionDir);
+		appendTurns(sessionManager, turns);
+		return sessionManager;
+	};
+	const createLegacyRuntime = (options: CreateLegacyRuntimeOptions = {}): AgentSessionRuntime => {
+		const turns = options.turns ?? DEFAULT_TURNS;
+		const sessionManager = options.persisted ? createPersistedSession(turns) : SessionManager.inMemory(cwd);
+		if (!options.persisted) {
+			appendTurns(sessionManager, turns);
+		}
+		return AgentSessionRuntime.createLegacy(sessionManager);
+	};
+	const renderToolExecution = (options: RenderToolExecutionOptions): RenderedToolExecution => {
+		initTheme(undefined, false);
+		const component = new ToolExecutionComponent(
+			options.toolName,
+			options.toolCallId ?? `${options.toolName}-call`,
+			options.args,
+			options.componentOptions,
+			options.toolDefinition,
+			createRenderOnlyTui() as TUI,
+			cwd,
+		);
+
+		if (options.executionStarted) {
+			component.markExecutionStarted();
+		}
+		if (options.argsComplete) {
+			component.setArgsComplete();
+		}
+		if (options.result) {
+			component.updateResult(options.result, options.isPartial);
+		}
+		if (options.expanded) {
+			component.setExpanded(true);
+		}
+
+		const lines = component.render(options.width ?? 120);
+		return {
+			component,
+			lines,
+			text: stripAnsi(lines.join('\n')),
+		};
+	};
 
 	return {
 		baseDir,
@@ -67,15 +180,8 @@ export async function createAgentModeHarness(name: string): Promise<AgentModeHar
 		sessionDir,
 		resolve: (...segments: string[]) => join(cwd, ...segments),
 		cleanup: () => rm(baseDir, { recursive: true, force: true }),
-		createPersistedSession: (turns: TestConversationTurn[] = [{ user: 'hello', assistant: 'world' }]) => {
-			const sessionManager = SessionManager.create(cwd, sessionDir);
-			for (let index = 0; index < turns.length; index += 1) {
-				const turn = turns[index];
-				const timestamp = Date.now() + index * 10;
-				sessionManager.appendMessage(createUserMessage(turn.user, timestamp));
-				sessionManager.appendMessage(createAssistantMessage(turn.assistant, timestamp + 1));
-			}
-			return sessionManager;
-		},
+		createPersistedSession,
+		createLegacyRuntime,
+		renderToolExecution,
 	};
 }

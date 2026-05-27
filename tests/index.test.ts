@@ -6,11 +6,14 @@ const SOURCE_PATH = 'src/index.ts';
 
 registerMirroredSourceTest(SOURCE_PATH);
 
-const runMock = vi.fn();
-const appConstructorMock = vi.fn(function () {
-	return { run: runMock };
+const { runMock, appConstructorMock, agentMainMock } = vi.hoisted(() => {
+	const runMock = vi.fn();
+	const appConstructorMock = vi.fn(function () {
+		return { run: runMock };
+	});
+	const agentMainMock = vi.fn(async () => undefined);
+	return { runMock, appConstructorMock, agentMainMock };
 });
-const agentMainMock = vi.fn(async () => undefined);
 const originalArgv1 = process.argv[1];
 
 vi.mock('../src/app/app.js', () => ({

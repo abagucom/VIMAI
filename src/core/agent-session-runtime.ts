@@ -38,6 +38,19 @@ export type CreateAgentSessionRuntimeFactory = (options: {
 	sessionStartEvent?: SessionStartEvent;
 }) => Promise<CreateAgentSessionRuntimeResult>;
 
+const unsupportedLegacyRuntimeFactory: CreateAgentSessionRuntimeFactory = async () => {
+	throw new Error("Legacy AgentSessionRuntime does not support async runtime creation");
+};
+
+interface AgentSessionRuntimeOptions {
+	session: AgentSession;
+	services: AgentSessionServices;
+	createRuntime: CreateAgentSessionRuntimeFactory;
+	diagnostics?: AgentSessionRuntimeDiagnostic[];
+	modelFallbackMessage?: string;
+	legacyRuntime?: LegacyAgentSessionRuntime;
+}
+
 /**
  * Thrown when /import references a JSONL file path that does not exist.
  */
@@ -79,39 +92,13 @@ export class AgentSessionRuntime {
 	private _diagnostics: AgentSessionRuntimeDiagnostic[];
 	private _modelFallbackMessage?: string;
 
-	constructor(sessionManager: SessionManager);
-	constructor(
-		_session: AgentSession,
-		_services: AgentSessionServices,
-		createRuntime: CreateAgentSessionRuntimeFactory,
-		_diagnostics?: AgentSessionRuntimeDiagnostic[],
-		_modelFallbackMessage?: string,
-	);
-	constructor(
-		sessionOrManager: AgentSession | SessionManager,
-		services?: AgentSessionServices,
-		createRuntime?: CreateAgentSessionRuntimeFactory,
-		diagnostics: AgentSessionRuntimeDiagnostic[] = [],
-		modelFallbackMessage?: string,
-	) {
-		if (sessionOrManager instanceof SessionManager) {
-			this.createRuntime = async () => {
-				throw new Error("Legacy AgentSessionRuntime does not support async runtime creation");
-			};
-			this.legacyRuntime = new LegacyAgentSessionRuntime(sessionOrManager);
-			this._diagnostics = [];
-			return;
-		}
-
-		if (!services || !createRuntime) {
-			throw new Error("AgentSessionRuntime requires runtime services and a factory");
-		}
-
-		this._session = sessionOrManager;
-		this._services = services;
-		this.createRuntime = createRuntime;
-		this._diagnostics = diagnostics;
-		this._modelFallbackMessage = modelFallbackMessage;
+	constructor(options: AgentSessionRuntimeOptions) {
+		this._session = options.session;
+		this._services = options.services;
+		this.createRuntime = options.createRuntime;
+		this._diagnostics = options.diagnostics ?? [];
+		this._modelFallbackMessage = options.modelFallbackMessage;
+		this.legacyRuntime = options.legacyRuntime;
 	}
 
 	get services(): AgentSessionServices {
@@ -471,7 +458,18 @@ export class AgentSessionRuntime {
 				throw error;
 			}
 		}
-		return new AgentSessionRuntime(sessionManager);
+		return AgentSessionRuntime.createLegacy(sessionManager);
+	}
+
+	static createLegacy(sessionManager: SessionManager): AgentSessionRuntime {
+		const legacyRuntime = new LegacyAgentSessionRuntime(sessionManager);
+		return new AgentSessionRuntime({
+			session: legacyRuntime.session,
+			services: legacyRuntime.services,
+			createRuntime: unsupportedLegacyRuntimeFactory,
+			diagnostics: [],
+			legacyRuntime,
+		});
 	}
 }
 
@@ -492,13 +490,13 @@ export async function createAgentSessionRuntime(
 ): Promise<AgentSessionRuntime> {
 	assertSessionCwdExists(options.sessionManager, options.cwd);
 	const result = await createRuntime(options);
-	return new AgentSessionRuntime(
-		result.session,
-		result.services,
+	return new AgentSessionRuntime({
+		session: result.session,
+		services: result.services,
 		createRuntime,
-		result.diagnostics,
-		result.modelFallbackMessage,
-	);
+		diagnostics: result.diagnostics,
+		modelFallbackMessage: result.modelFallbackMessage,
+	});
 }
 
 export {

@@ -171,7 +171,7 @@ export function estimateTokens(text: string): number {
 export function clearHistoryStoreForTest(): void {
     // Force an in-memory session manager for tests
     const inMemoryManager = SessionManager.inMemory(process.cwd());
-    globalRuntime = new AgentSessionRuntime(inMemoryManager);
+    globalRuntime = AgentSessionRuntime.createLegacy(inMemoryManager);
 }
 
 export function getHistorySnapshot(): HistoryStore {
@@ -218,7 +218,7 @@ export function restoreHistorySnapshot(state: Partial<HistoryStore> | null | und
     // Clear out the current in-memory view to properly round-trip test state
     if (globalRuntime) {
         const inMemoryManager = SessionManager.inMemory(process.cwd());
-        globalRuntime = new AgentSessionRuntime(inMemoryManager);
+        globalRuntime = AgentSessionRuntime.createLegacy(inMemoryManager);
     }
     const runtime = globalRuntime ?? getRuntime();
     

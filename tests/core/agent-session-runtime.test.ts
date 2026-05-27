@@ -9,14 +9,14 @@ import { createAgentModeHarness } from '../support/agent-mode-harness.js';
 describe('AgentSessionRuntime', () => {
     it('can be created', () => {
         const sm = SessionManager.inMemory(process.cwd());
-        const runtime = new AgentSessionRuntime(sm);
+        const runtime = AgentSessionRuntime.createLegacy(sm);
         expect(runtime).toBeDefined();
         expect(runtime.cwd).toBe(process.cwd());
     });
 
     it('propagates skills and prompt templates into the live agent session', () => {
         const sm = SessionManager.inMemory(process.cwd());
-        const runtime = new AgentSessionRuntime(sm);
+        const runtime = AgentSessionRuntime.createLegacy(sm);
         const tempDir = `${process.cwd()}/temp`;
 
         runtime.setResources({
@@ -43,7 +43,7 @@ describe('AgentSessionRuntime', () => {
 
     it('uses the core tool registry for legacy runtime tool execution', async () => {
         const sm = SessionManager.inMemory(process.cwd());
-        const runtime = new AgentSessionRuntime(sm);
+        const runtime = AgentSessionRuntime.createLegacy(sm);
         const tempDir = join(process.cwd(), 'temp', 'legacy-runtime-tools');
         const filePath = join(tempDir, 'runtime.txt');
         await mkdir(tempDir, { recursive: true });
@@ -85,7 +85,7 @@ describe('AgentSessionRuntime', () => {
                 throw new Error('Missing target session file');
             }
 
-            const runtime = new AgentSessionRuntime(SessionManager.inMemory(harness.cwd));
+            const runtime = AgentSessionRuntime.createLegacy(SessionManager.inMemory(harness.cwd));
             await runtime.switchSession(targetSessionFile);
 
             expect(runtime.sessionManager.getSessionFile()).toBe(targetSessionFile);
@@ -104,7 +104,7 @@ describe('AgentSessionRuntime', () => {
                 throw new Error('Missing parent session file');
             }
 
-            const runtime = new AgentSessionRuntime(sessionManager);
+            const runtime = AgentSessionRuntime.createLegacy(sessionManager);
             await runtime.newSession({ parentSession: previousSessionFile });
 
             expect(runtime.sessionManager.getSessionFile()).not.toBe(previousSessionFile);
@@ -119,7 +119,7 @@ describe('AgentSessionRuntime', () => {
         try {
             const sessionManager = harness.createPersistedSession([{ user: 'fork target', assistant: 'ack' }]);
             const previousSessionFile = sessionManager.getSessionFile();
-            const runtime = new AgentSessionRuntime(sessionManager);
+            const runtime = AgentSessionRuntime.createLegacy(sessionManager);
             const userEntry = runtime.sessionManager
                 .getBranch()
                 .find((entry) => entry.type === 'message' && entry.message.role === 'user');
@@ -149,7 +149,7 @@ describe('AgentSessionRuntime', () => {
                 throw new Error('Missing source session file');
             }
 
-            const runtime = new AgentSessionRuntime(targetSession);
+            const runtime = AgentSessionRuntime.createLegacy(targetSession);
             await runtime.importFromJsonl(sourceSessionFile);
 
             expect(runtime.sessionManager.getSessionFile()).toBe(
