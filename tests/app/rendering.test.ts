@@ -51,6 +51,29 @@ describe('AppRenderer', () => {
         }));
     });
 
+    it('disables mouse before widget creation when the raw-mode probe throws EIO', () => {
+        const rawModeError = new Error('setRawMode EIO') as NodeJS.ErrnoException;
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        rawModeError.code = 'EIO';
+        AppRenderer.setMouseSupportProbe(() => {
+            throw rawModeError;
+        });
+
+        try {
+            AppRenderer.createScreen();
+            AppRenderer.createSidebar({} as any);
+
+            expect(errorSpy).toHaveBeenCalledWith(
+                'Blessed mouse support disabled after terminal raw-mode EIO; continuing without mouse input.',
+            );
+            expect(listMock).toHaveBeenCalledWith(expect.objectContaining({
+                mouse: false,
+            }));
+        } finally {
+            errorSpy.mockRestore();
+        }
+    });
+
     it('enables tag parsing for the sidebar', () => {
         AppRenderer.createSidebar({} as any);
 
@@ -119,23 +142,31 @@ describe('AppRenderer', () => {
 
     it('retries mouse-enabled widgets without mouse after raw-mode EIO', () => {
         const rawModeError = new Error('setRawMode EIO') as NodeJS.ErrnoException;
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         rawModeError.code = 'EIO';
         listMock.mockImplementationOnce(() => {
             throw rawModeError;
         });
 
-        AppRenderer.createSidebar({} as any);
-        AppRenderer.createSidebarNav({} as any);
+        try {
+            AppRenderer.createSidebar({} as any);
+            AppRenderer.createSidebarNav({} as any);
 
-        expect(listMock).toHaveBeenNthCalledWith(1, expect.objectContaining({
-            mouse: true,
-        }));
-        expect(listMock).toHaveBeenNthCalledWith(2, expect.objectContaining({
-            mouse: false,
-        }));
-        expect(listMock).toHaveBeenNthCalledWith(3, expect.objectContaining({
-            mouse: false,
-        }));
+            expect(errorSpy).toHaveBeenCalledWith(
+                'Blessed mouse support disabled after terminal raw-mode EIO; continuing without mouse input.',
+            );
+            expect(listMock).toHaveBeenNthCalledWith(1, expect.objectContaining({
+                mouse: true,
+            }));
+            expect(listMock).toHaveBeenNthCalledWith(2, expect.objectContaining({
+                mouse: false,
+            }));
+            expect(listMock).toHaveBeenNthCalledWith(3, expect.objectContaining({
+                mouse: false,
+            }));
+        } finally {
+            errorSpy.mockRestore();
+        }
     });
 
     it('creates managed panes, status bar, help box, and applies rects with minimum size', () => {

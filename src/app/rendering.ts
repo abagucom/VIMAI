@@ -14,12 +14,46 @@ type TerminalPaneElement = blessed.Widgets.BoxElement & {
 };
 
 let mouseSupportEnabled = true;
+let mouseSupportInitialized = false;
+let mouseSupportProbe = defaultMouseSupportProbe;
 
 function isRawModeEio(error: unknown): error is NodeJS.ErrnoException {
     return typeof error === 'object'
         && error !== null
         && 'code' in error
         && (error as NodeJS.ErrnoException).code === RAW_MODE_EIO_CODE;
+}
+
+function defaultMouseSupportProbe(): void {
+    if (!process.stdin.isTTY || typeof process.stdin.setRawMode !== 'function') {
+        mouseSupportEnabled = false;
+        return;
+    }
+
+    if (process.stdin.isRaw) {
+        return;
+    }
+
+    process.stdin.setRawMode(true);
+    process.stdin.setRawMode(false);
+}
+
+function initializeMouseSupport(): void {
+    if (mouseSupportInitialized) {
+        return;
+    }
+
+    mouseSupportInitialized = true;
+    try {
+        mouseSupportProbe();
+    } catch (error) {
+        if (!isRawModeEio(error)) {
+            throw error;
+        }
+
+        mouseSupportEnabled = false;
+        console.error(MOUSE_FALLBACK_MESSAGE);
+    }
 }
 
 function createWithMouseFallback<T>(mouse: boolean, createWidget: (mouseEnabled: boolean) => T): T {
@@ -41,9 +75,18 @@ function createWithMouseFallback<T>(mouse: boolean, createWidget: (mouseEnabled:
 export class AppRenderer {
     static resetMouseSupport() {
         mouseSupportEnabled = true;
+        mouseSupportInitialized = false;
+        mouseSupportProbe = defaultMouseSupportProbe;
+    }
+
+    static setMouseSupportProbe(probe: () => void) {
+        mouseSupportEnabled = true;
+        mouseSupportInitialized = false;
+        mouseSupportProbe = probe;
     }
 
     static createScreen() {
+        initializeMouseSupport();
         return blessed.screen({
             smartCSR: true,
             title: 'VIMAI - Integrated Dev Environment',
