@@ -1,4 +1,4 @@
-import * as blessed from 'blessed';
+import blessed from 'blessed';
 import * as path from 'path';
 import fs from 'fs-extra';
 import { Config, ConfigManager } from '../core/config.js';

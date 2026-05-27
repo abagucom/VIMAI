@@ -1,8 +1,9 @@
-import * as fs from 'fs-extra';
+import fs from 'fs-extra';
 import * as path from 'path';
 import * as os from 'os';
 import * as toml from 'toml';
 import { parseEnv } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
 export const ShortcutBindingsSchema = z.union([
@@ -15,11 +16,12 @@ export const MANAGED_NEOVIM_COMMAND_PLACEHOLDER = '${managed_neovim_command}';
 const DEFAULT_CONFIG_FILE_NAME = 'vimai.toml';
 const DEFAULT_ENV_FILE_NAME = 'env.dev';
 const ENV_PLACEHOLDER_REGEX = /\$\{env:([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g;
+const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 function resolveBundledDefaultConfigPath(): string {
     const candidates = [
-        path.resolve(__dirname, '..', '..', DEFAULT_CONFIG_FILE_NAME),
-        path.resolve(__dirname, '..', '..', '..', DEFAULT_CONFIG_FILE_NAME),
+        path.resolve(MODULE_DIR, '..', '..', DEFAULT_CONFIG_FILE_NAME),
+        path.resolve(MODULE_DIR, '..', '..', '..', DEFAULT_CONFIG_FILE_NAME),
     ];
 
     const matchedPath = candidates.find(candidate => fs.existsSync(candidate));

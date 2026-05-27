@@ -116,5 +116,9 @@ export async function runCli(args: string[] = process.argv.slice(2)): Promise<vo
 }
 
 if (isMainModule()) {
-    await runCli();
+    void runCli().catch((error: unknown) => {
+        const message = error instanceof Error ? (error.stack ?? error.message) : String(error);
+        process.stderr.write(`${message}\n`);
+        process.exitCode = 1;
+    });
 }

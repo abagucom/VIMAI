@@ -1,4 +1,4 @@
-import * as blessed from 'blessed';
+import blessed from 'blessed';
 import { Config } from '../core/config.js';
 import { SidebarHost, SidebarCommandType } from '../core/plugins.js';
 import { ShortcutSequenceTracker } from './input-dispatch.js';

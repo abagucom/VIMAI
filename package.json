@@ -13,7 +13,7 @@
     "build:binary": "npm run build && bun build --compile ./dist/src/bun/cli.js ./src/utils/image-resize-worker.ts --outfile dist/vimai && cp node_modules/@silvia-odwyer/photon-node/photon_rs_bg.wasm dist/",
     "dev": "nodemon --no-stdin --watch src --watch plugins --watch runtime --watch vimai.toml --watch env.dev --ext ts,js,mjs,cjs,json,lua,toml,dev --exec \"npm run dev:check; kill $PPID\"",
     "dev:check": "npm run lint && npm run test && npm run dev:run",
-    "dev:run": "node --loader ts-node/esm src/index.ts",
+    "dev:run": "node --import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"ts-node/esm\", pathToFileURL(\"./\"));' src/index.ts",
     "lint": "tsc --noEmit --project tsconfig.lint.json",
     "test": "vitest run"
   },

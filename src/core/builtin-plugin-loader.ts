@@ -1,12 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { BuiltinPluginContext, BuiltinPluginModule, SidebarPlugin } from './plugins.js';
 
 const BUILTIN_PLUGIN_DIRECTORY = 'plugins';
 const DEFAULT_PLUGIN_ORDER = 1000;
+const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 
-const requireModule = createRequire(__filename);
+const requireModule = createRequire(import.meta.url);
 
 interface BuiltinPluginDefinition {
     pluginId: string;
@@ -47,7 +49,7 @@ function compareDefinitions(left: BuiltinPluginDefinition, right: BuiltinPluginD
 
 export class BuiltinPluginLoader {
     static defaultPluginRoot(): string {
-        return path.resolve(__dirname, '..', '..', BUILTIN_PLUGIN_DIRECTORY);
+        return path.resolve(MODULE_DIR, '..', '..', BUILTIN_PLUGIN_DIRECTORY);
     }
 
     static async discoverDefinitions(pluginRoot: string = this.defaultPluginRoot(), externalPaths: string[] = []): Promise<BuiltinPluginDiscoveryResult> {
