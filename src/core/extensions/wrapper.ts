@@ -5,7 +5,7 @@
  * Tool call and tool result interception is handled by AgentSession via agent-core hooks.
  */
 
-import type { AgentTool } from "@earendil-works/pi-agent-core";
+import type { AgentTool } from "@earendil-works/vimai-agent-core";
 const wrapToolDefinition = (def: any, getContext: any) => ({
     name: def.name,
     description: def.description,

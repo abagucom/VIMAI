@@ -304,7 +304,7 @@ export async function executeCompaction(
         totalTokens += estimateTokens(item.request) + estimateTokens(item.response);
     }
     
-    // Pi's shouldCompact logic
+    // Vimai's shouldCompact logic
     const shouldCompact = force || (compactionEnabled && totalTokens > maxContextTokens - reserveTokens);
     if (!shouldCompact || items.length === 0) {
         if (force) {

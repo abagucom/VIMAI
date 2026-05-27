@@ -4,7 +4,7 @@ import {
 	type Model,
 	streamSimple,
 	type UserMessage,
-} from "@earendil-works/pi-ai";
+} from "@earendil-works/vimai-ai";
 import { runAgentLoop } from "../agent-loop.ts";
 import type {
 	AgentContext,

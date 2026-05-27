@@ -1,7 +1,7 @@
 import { existsSync, copyFileSync, mkdirSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { SessionManager } from "./session-manager.js";
-import { Agent } from "@earendil-works/pi-agent-core";
+import { Agent } from "@earendil-works/vimai-agent-core";
 import { AgentSession } from "./agent-session.js";
 import { ExtensionRunner } from "./extensions/runner.js";
 import { TOOL_DEFINITIONS, ToolExecutor } from "../../plugins/aicoder/tools/index.js";

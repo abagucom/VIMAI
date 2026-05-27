@@ -652,7 +652,7 @@ export class SessionManager {
 
         return new SessionManager(resolvedTargetCwd, dir, newSessionFile, true);
     }
-    buildSessionContext(): { messages: import("@earendil-works/pi-agent-core").AgentMessage[] } {
+    buildSessionContext(): { messages: import("@earendil-works/vimai-agent-core").AgentMessage[] } {
         return buildSessionContext(this.getEntries());
     }
 
@@ -683,11 +683,11 @@ export class SessionManager {
 
 export type ReadonlySessionManager = Pick<SessionManager, 'getBranch' | 'getEntry' | 'getLeafId' | 'getEntries' | 'getChildren' | 'getHeader'>;
 
-export function buildSessionContext(entries: SessionEntry[]): { messages: import("@earendil-works/pi-agent-core").AgentMessage[] } {
-    const messages: import("@earendil-works/pi-agent-core").AgentMessage[] = [];
+export function buildSessionContext(entries: SessionEntry[]): { messages: import("@earendil-works/vimai-agent-core").AgentMessage[] } {
+    const messages: import("@earendil-works/vimai-agent-core").AgentMessage[] = [];
     for (const e of entries) {
         if (e.type === "message") {
-            messages.push(e.message as import("@earendil-works/pi-agent-core").AgentMessage);
+            messages.push(e.message as import("@earendil-works/vimai-agent-core").AgentMessage);
             continue;
         }
 
@@ -695,7 +695,7 @@ export function buildSessionContext(entries: SessionEntry[]): { messages: import
             messages.push({
                 role: 'user',
                 content: e.content,
-            } as import("@earendil-works/pi-agent-core").AgentMessage);
+            } as import("@earendil-works/vimai-agent-core").AgentMessage);
         }
     }
     return { messages };

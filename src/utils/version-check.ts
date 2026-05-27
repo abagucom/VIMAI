@@ -1,4 +1,4 @@
-import { getPiUserAgent } from './pi-user-agent.js';
+import { getPiUserAgent } from './vimai-user-agent.js';
 
 const LATEST_VERSION_URL = process.env.VIMAI_VERSION_CHECK_URL || process.env.PI_VERSION_CHECK_URL;
 const DEFAULT_VERSION_CHECK_TIMEOUT_MS = 10000;

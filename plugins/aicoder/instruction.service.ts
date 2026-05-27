@@ -70,8 +70,8 @@ export class InstructionService {
         let systemPrompt = defaultPrompt;
 
         // Discover SYSTEM.md
-        const projectSysPath = path.join(cwd, '.pi', 'SYSTEM.md');
-        const globalSysPath = path.join(os.homedir(), '.pi', 'agent', 'SYSTEM.md');
+        const projectSysPath = path.join(cwd, '.vimai', 'SYSTEM.md');
+        const globalSysPath = path.join(os.homedir(), '.vimai', 'agent', 'SYSTEM.md');
 
         try {
             const stats = await fs.stat(projectSysPath);
@@ -88,8 +88,8 @@ export class InstructionService {
         }
 
         // Discover APPEND_SYSTEM.md
-        const projectAppPath = path.join(cwd, '.pi', 'APPEND_SYSTEM.md');
-        const globalAppPath = path.join(os.homedir(), '.pi', 'agent', 'APPEND_SYSTEM.md');
+        const projectAppPath = path.join(cwd, '.vimai', 'APPEND_SYSTEM.md');
+        const globalAppPath = path.join(os.homedir(), '.vimai', 'agent', 'APPEND_SYSTEM.md');
         let appendPrompt = '';
 
         try {
@@ -117,8 +117,8 @@ export class InstructionService {
         const files: InstructionFile[] = [];
         const seenPaths = new Set<string>();
 
-        // 1. Global context (~/.pi/agent)
-        const agentDir = path.join(os.homedir(), '.pi', 'agent');
+        // 1. Global context (~/.vimai/agent)
+        const agentDir = path.join(os.homedir(), '.vimai', 'agent');
         const globalCandidates = ['AGENTS.md', 'AGENTS.MD', 'CLAUDE.md', 'CLAUDE.MD'];
         for (const filename of globalCandidates) {
             const filePath = path.join(agentDir, filename);

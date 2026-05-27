@@ -1,4 +1,4 @@
-import { Markdown, type MarkdownTheme } from "@earendil-works/pi-tui";
+import { Markdown, type MarkdownTheme } from "@earendil-works/vimai-tui";
 import chalk from "chalk";
 import { selectConfig } from "./cli/config-selector.js";
 import {

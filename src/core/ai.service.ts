@@ -10,9 +10,9 @@ import {
   AssistantMessageEvent,
   TextContent,
   ImageContent
-} from '@earendil-works/pi-ai';
+} from '@earendil-works/vimai-ai';
 
-// We map our simplified Message format to Pi-AI's format
+// We map our simplified Message format to Vimai-AI's format
 export interface Message {
   role: 'user' | 'assistant' | 'system';
   content: string | (TextContent | ImageContent)[];
@@ -38,7 +38,7 @@ export interface ChatStreamChunk {
 }
 
 /**
- * Portable logic for AI generation using Pi-AI.
+ * Portable logic for AI generation using Vimai-AI.
  */
 export class AIService {
   private host: string;
@@ -52,11 +52,11 @@ export class AIService {
   private resolveModel(modelName: string): Model<Api> | undefined {
     // Attempt to match model from all available providers
     const allModels = getProviders().flatMap(p => getModels(p) as Model<Api>[]);
-    // Find first matching model (pi model names might be 'provider/model-id')
+    // Find first matching model (vimai model names might be 'provider/model-id')
     let model = allModels.find(m => m.id === modelName || `${m.provider}/${m.id}` === modelName);
     
-    // If not found in Pi's registry, we can assume it's a local Ollama model if we want,
-    // but Pi's streamSimple needs a proper Model<Api>.
+    // If not found in Vimai's registry, we can assume it's a local Ollama model if we want,
+    // but Vimai's streamSimple needs a proper Model<Api>.
     if (!model) {
       // Fallback for custom ollama models
       return {
@@ -87,7 +87,7 @@ export class AIService {
       throw new Error(`Model not found: ${modelName}`);
     }
 
-    // Convert our messages to Pi's format
+    // Convert our messages to Vimai's format
     const piMessages: PiMessage[] = [];
     let systemPrompt = '';
 
@@ -152,7 +152,7 @@ export class AIService {
   }
 
   async listModels(): Promise<{ models: { name: string, model: string }[] }> {
-    // Collect all models from pi-ai
+    // Collect all models from vimai-ai
     const allProviders = getProviders();
     const models = allProviders.flatMap(p => getModels(p));
     

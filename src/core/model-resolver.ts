@@ -2,8 +2,8 @@
  * Model resolution, scoping, and initial selection
  */
 
-import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
-import { type Api, type KnownProvider, type Model, modelsAreEqual } from "@earendil-works/pi-ai";
+import type { ThinkingLevel } from "@earendil-works/vimai-agent-core";
+import { type Api, type KnownProvider, type Model, modelsAreEqual } from "@earendil-works/vimai-ai";
 import chalk from "chalk";
 import { minimatch } from "minimatch";
 const isValidThinkingLevel = (v: any) => true;
