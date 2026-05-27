@@ -405,40 +405,87 @@ export class AICoderPlugin implements SidebarPlugin {
         this.notifyRender();
     }
 
+    private extractSessionMessageText(content: string | Array<{ type: string; text?: string }>): string {
+        if (typeof content === 'string') {
+            return content;
+        }
+
+        return content
+            .filter((part): part is { type: 'text'; text: string } => part.type === 'text' && typeof part.text === 'string')
+            .map((part) => part.text)
+            .join('');
+    }
+
     private rebuildMessagesFromHistorySnapshot(): void {
         const sessionEntries = getRuntime().sessionManager.getEntries();
         const rebuiltMessages: AICoderMessage[] = [];
         const rebuiltTree: Record<string, AICoderMessage> = {};
         let parentId: string | null = null;
+        let pendingUserMessage: AICoderMessage | null = null;
 
         for (const entry of sessionEntries) {
             if (entry.type !== 'message') {
                 continue;
             }
 
-            const request = typeof entry.message?.request === 'string' ? entry.message.request : '';
-            const response = typeof entry.message?.response === 'string' ? entry.message.response : '';
-            if (!request && !response) {
+            const legacyMessage = entry.message as { request?: unknown; response?: unknown };
+            const legacyRequest = typeof legacyMessage.request === 'string' ? legacyMessage.request : '';
+            const legacyResponse = typeof legacyMessage.response === 'string' ? legacyMessage.response : '';
+            if (legacyRequest || legacyResponse) {
+                const userMessage: AICoderMessage = {
+                    id: this.generateId(),
+                    parentId,
+                    role: 'user',
+                    content: legacyRequest,
+                };
+                const assistantMessage: AICoderMessage = {
+                    id: this.generateId(),
+                    parentId: userMessage.id,
+                    role: 'assistant',
+                    content: legacyResponse,
+                };
+
+                rebuiltMessages.push(userMessage, assistantMessage);
+                rebuiltTree[userMessage.id] = userMessage;
+                rebuiltTree[assistantMessage.id] = assistantMessage;
+                parentId = assistantMessage.id;
+                pendingUserMessage = null;
                 continue;
             }
 
-            const userMessage: AICoderMessage = {
-                id: this.generateId(),
-                parentId,
-                role: 'user',
-                content: request,
-            };
+            if (entry.message.role === 'user') {
+                const request = this.extractSessionMessageText(entry.message.content);
+                if (!request) {
+                    pendingUserMessage = null;
+                    continue;
+                }
+
+                pendingUserMessage = {
+                    id: this.generateId(),
+                    parentId,
+                    role: 'user',
+                    content: request,
+                };
+                continue;
+            }
+
+            if (entry.message.role !== 'assistant' || !pendingUserMessage) {
+                continue;
+            }
+
+            const response = this.extractSessionMessageText(entry.message.content);
             const assistantMessage: AICoderMessage = {
                 id: this.generateId(),
-                parentId: userMessage.id,
+                parentId: pendingUserMessage.id,
                 role: 'assistant',
                 content: response,
             };
 
-            rebuiltMessages.push(userMessage, assistantMessage);
-            rebuiltTree[userMessage.id] = userMessage;
+            rebuiltMessages.push(pendingUserMessage, assistantMessage);
+            rebuiltTree[pendingUserMessage.id] = pendingUserMessage;
             rebuiltTree[assistantMessage.id] = assistantMessage;
             parentId = assistantMessage.id;
+            pendingUserMessage = null;
         }
 
         this.messages = rebuiltMessages;

@@ -2,10 +2,10 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { VimaiApp } from './app/app.js';
-import { main as runAgentMain } from './main.js';
 import { RpcServer } from './rpc/rpc.server.js';
 import { time, printTimings, resetTimings } from './core/timings.js';
 import { runMigrations, showDeprecationWarnings } from './migrations.js';
+import type { MainOptions } from './main.js';
 
 const AGENT_FLAG = '--agent';
 const AGENT_PACKAGE_COMMANDS = new Set(['install', 'remove', 'update', 'list', 'uninstall', 'config']);
@@ -30,6 +30,11 @@ const AGENT_TRIGGER_FLAGS = new Set([
     '--no-builtin-tools',
     '--offline',
 ]);
+
+async function loadAgentMain() {
+    const { main } = await import('./main.js');
+    return main;
+}
 
 function getMode(args: string[]): string | undefined {
     const modeIndex = args.indexOf('--mode');
@@ -76,16 +81,21 @@ export { ConfigManager, Config } from './core/config.js';
 export { BuiltinPluginLoader } from './core/builtin-plugin-loader.js';
 export { BuiltinPluginContext } from './core/plugins.js';
 export { PackageManager } from './core/package-manager.js';
-export { main as agentMain } from './main.js';
 export * from './core/sdk.js';
 export * from './modes/index.js';
 export { APP_NAME, CONFIG_DIR_NAME, VERSION, getAgentDir } from './config.js';
+
+export async function agentMain(args: string[], options?: MainOptions) {
+    const runAgentMain = await loadAgentMain();
+    return runAgentMain(args, options);
+}
 
 // -----------------------------------------------------------------------------
 // CLI Entry Point
 // -----------------------------------------------------------------------------
 export async function runCli(args: string[] = process.argv.slice(2)): Promise<void> {
     if (shouldRunAgentCli(args)) {
+        const runAgentMain = await loadAgentMain();
         await runAgentMain(normalizeAgentArgs(args));
         return;
     }

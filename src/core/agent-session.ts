@@ -511,7 +511,8 @@ export class AgentSession {
 				this.sessionManager.appendCustomMessageEntry(
 					event.message.customType,
 					event.message.content,
-					/* extra args removed */
+					event.message.display,
+					event.message.details,
 				);
 			} else if (
 				event.message.role === "user" ||
@@ -1307,7 +1308,8 @@ export class AgentSession {
 			this.sessionManager.appendCustomMessageEntry(
 				message.customType,
 				message.content,
-				/* extra args removed */
+				message.display,
+				message.details,
 			);
 			this._emit({ type: "message_start", message: appMessage });
 			this._emit({ type: "message_end", message: appMessage });
@@ -1524,7 +1526,7 @@ export class AgentSession {
 		this.agent.state.thinkingLevel = effectiveLevel;
 
 		if (isChanging) {
-			this.sessionManager.appendThinkingLevelChange(effectiveLevel, "");
+			this.sessionManager.appendThinkingLevelChange(effectiveLevel);
 			if (this.supportsThinking() || effectiveLevel !== "off") {
 				this.settingsManager.setDefaultThinkingLevel(effectiveLevel);
 			}

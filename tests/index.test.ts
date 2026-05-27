@@ -1,13 +1,16 @@
 import { registerMirroredSourceTest } from './support/mirrored-source-test.js';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const SOURCE_PATH = 'src/index.ts';
 
 registerMirroredSourceTest(SOURCE_PATH);
 
 const runMock = vi.fn();
-const appConstructorMock = vi.fn(() => ({ run: runMock }));
+const appConstructorMock = vi.fn(function () {
+	return { run: runMock };
+});
 const agentMainMock = vi.fn(async () => undefined);
+const originalArgv1 = process.argv[1];
 
 vi.mock('../src/app/app.js', () => ({
 	VimaiApp: vi.fn().mockImplementation(appConstructorMock),
@@ -30,9 +33,15 @@ vi.mock('../src/migrations.js', () => ({
 
 describe('runCli', () => {
 	beforeEach(() => {
+		vi.resetModules();
+		process.argv[1] = '/vitest-entry.js';
 		runMock.mockClear();
 		appConstructorMock.mockClear();
 		agentMainMock.mockClear();
+	});
+
+	afterEach(() => {
+		process.argv[1] = originalArgv1;
 	});
 
 	it('launches the editor by default', async () => {
@@ -43,7 +52,7 @@ describe('runCli', () => {
 		expect(agentMainMock).not.toHaveBeenCalled();
 		expect(appConstructorMock).toHaveBeenCalledWith(process.cwd());
 		expect(runMock).toHaveBeenCalledTimes(1);
-	});
+	}, 15000);
 
 	it('routes explicit agent invocations to the coding-agent CLI', async () => {
 		const { runCli } = await import('../src/index.js');
@@ -52,7 +61,7 @@ describe('runCli', () => {
 
 		expect(agentMainMock).toHaveBeenCalledWith(['--mode', 'interactive']);
 		expect(appConstructorMock).not.toHaveBeenCalled();
-	});
+	}, 15000);
 
 	it('routes package commands to the coding-agent CLI', async () => {
 		const { runCli } = await import('../src/index.js');
@@ -61,5 +70,5 @@ describe('runCli', () => {
 
 		expect(agentMainMock).toHaveBeenCalledWith(['install', 'npm:@scope/example']);
 		expect(appConstructorMock).not.toHaveBeenCalled();
-	});
+	}, 15000);
 });

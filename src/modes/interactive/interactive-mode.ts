@@ -89,7 +89,7 @@ import { copyToClipboard } from "../../utils/clipboard.js";
 import { extensionForImageMimeType, readClipboardImage } from "../../utils/clipboard-image.js";
 import { parseGitUrl } from "../../utils/git.js";
 import { getCwdRelativePath } from "../../utils/paths.js";
-import { getPiUserAgent } from "../../utils/vimai-user-agent.js";
+import { getPiUserAgent } from "../../utils/pi-user-agent.js";
 import { killTrackedDetachedChildren } from "../../utils/shell.js";
 import { ensureTool } from "../../utils/tools-manager.js";
 import { checkForNewPiVersion, type LatestPiRelease } from "../../utils/version-check.js";
@@ -5438,9 +5438,11 @@ export class InteractiveMode {
 		// Emit user_bash event to let extensions intercept
 		const eventResult = await extensionRunner.emitUserBash({
 			type: "user_bash",
-			command,
-			excludeFromContext,
-			cwd: this.sessionManager.getCwd(),
+			input: {
+				command,
+				excludeFromContext,
+				cwd: this.sessionManager.getCwd(),
+			},
 		});
 
 		// If extension returned a full result, use it directly

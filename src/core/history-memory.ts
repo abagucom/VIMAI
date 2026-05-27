@@ -1,7 +1,8 @@
+import type { AssistantMessage, UserMessage } from '@earendil-works/vimai-ai';
 import { pluginLog } from './plugins.js';
 import { AIService } from './ai.service.js';
 import { AgentSessionRuntime } from './agent-session-runtime.js';
-import { SessionMessageEntry, CompactionEntry, SessionManager } from './session-manager.js';
+import { CompactionEntry, SessionManager } from './session-manager.js';
 
 const SUMMARIZATION_SYSTEM_PROMPT = `You are a context summarization assistant. Your task is to read a conversation between a user and an AI coding assistant, then produce a structured summary following the exact format specified.
 
@@ -92,6 +93,20 @@ interface HistoryStore {
 const TOKEN_DIVISOR = 4;
 const MIN_SUMMARY_CHARACTERS = 64;
 const SUMMARY_EMPTY = null;
+const HISTORY_MEMORY_ASSISTANT_USAGE = {
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    totalTokens: 0,
+    cost: {
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        total: 0,
+    },
+} as const;
 
 function createEmptyStore(): HistoryStore {
     return {
@@ -105,6 +120,39 @@ function cloneItem(item: HistoryItem): HistoryItem {
         request: item.request,
         response: item.response,
     };
+}
+
+function extractMessageText(content: string | Array<{ type: string; text?: string }>): string {
+    if (typeof content === 'string') {
+        return content;
+    }
+
+    return content
+        .filter((part): part is { type: 'text'; text: string } => part.type === 'text' && typeof part.text === 'string')
+        .map((part) => part.text)
+        .join('');
+}
+
+function appendHistoryItem(sessionManager: SessionManager, item: HistoryItem): void {
+    const timestamp = Date.now();
+    const userMessage: UserMessage = {
+        role: 'user',
+        content: item.request,
+        timestamp,
+    };
+    const assistantMessage: AssistantMessage = {
+        role: 'assistant',
+        content: item.response ? [{ type: 'text', text: item.response }] : [],
+        api: 'openai-responses',
+        provider: 'openai',
+        model: 'history-memory',
+        usage: HISTORY_MEMORY_ASSISTANT_USAGE,
+        stopReason: 'stop',
+        timestamp: timestamp + 1,
+    };
+
+    sessionManager.appendMessage(userMessage);
+    sessionManager.appendMessage(assistantMessage);
 }
 
 let globalRuntime: AgentSessionRuntime | null = null;
@@ -142,14 +190,21 @@ export function getHistorySnapshot(): HistoryStore {
     
     // Collect all messages after the last compaction (or all if none)
     const items: HistoryItem[] = [];
+    let pendingRequest: string | null = null;
     for (const entry of branch) {
         if (entry.type === 'message') {
-            const msgEntry = entry as SessionMessageEntry;
-            if (msgEntry.message && msgEntry.message.request && msgEntry.message.response) {
+            if (entry.message.role === 'user') {
+                const request = extractMessageText(entry.message.content);
+                pendingRequest = request || null;
+                continue;
+            }
+
+            if (entry.message.role === 'assistant' && pendingRequest !== null) {
                 items.push({
-                    request: msgEntry.message.request,
-                    response: msgEntry.message.response
+                    request: pendingRequest,
+                    response: extractMessageText(entry.message.content),
                 });
+                pendingRequest = null;
             }
         }
     }
@@ -159,22 +214,22 @@ export function getHistorySnapshot(): HistoryStore {
 
 export function restoreHistorySnapshot(state: Partial<HistoryStore> | null | undefined): void {
     if (!state) return;
-    const runtime = getRuntime();
     
     // Clear out the current in-memory view to properly round-trip test state
     if (globalRuntime) {
         const inMemoryManager = SessionManager.inMemory(process.cwd());
         globalRuntime = new AgentSessionRuntime(inMemoryManager);
     }
+    const runtime = globalRuntime ?? getRuntime();
     
     if (state.summary && typeof state.summary === 'string') {
-        globalRuntime?.sessionManager.appendCompaction(state.summary, "root", 0);
+        runtime.sessionManager.appendCompaction(state.summary, "root", 0);
     }
     
     if (Array.isArray(state.items)) {
         for (const item of state.items) {
             if (typeof item?.request === 'string' && typeof item?.response === 'string') {
-                globalRuntime?.sessionManager.appendMessage({ request: item.request, response: item.response });
+                appendHistoryItem(runtime.sessionManager, item);
             }
         }
     }
@@ -182,7 +237,7 @@ export function restoreHistorySnapshot(state: Partial<HistoryStore> | null | und
 
 export function updateHistoryMemory(request: string, response: string): void {
     const runtime = getRuntime();
-    runtime.sessionManager.appendMessage({ request, response });
+    appendHistoryItem(runtime.sessionManager, { request, response });
     pluginLog('history_memory', `saved turn 1 to memory`);
 }
 

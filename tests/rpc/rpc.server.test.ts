@@ -1,5 +1,5 @@
 import { registerMirroredSourceTest } from '../support/mirrored-source-test.js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const SOURCE_PATH = 'src/rpc/rpc.server.ts';
 
@@ -12,6 +12,10 @@ vi.mock('../../src/main.js', () => ({
 }));
 
 describe('RpcServer', () => {
+	beforeEach(() => {
+		vi.resetModules();
+	});
+
 	afterEach(() => {
 		agentMainMock.mockClear();
 		vi.restoreAllMocks();
@@ -22,7 +26,7 @@ describe('RpcServer', () => {
 		const { RpcServer } = await import('../../src/rpc/rpc.server.js');
 
 		new RpcServer('/tmp/vimai-rpc').start();
-		await Promise.resolve();
+		await new Promise((resolve) => setTimeout(resolve, 0));
 
 		expect(chdirSpy).toHaveBeenCalledWith('/tmp/vimai-rpc');
 		expect(agentMainMock).toHaveBeenCalledWith(['--mode', 'rpc']);

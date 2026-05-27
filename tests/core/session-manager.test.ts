@@ -11,7 +11,7 @@ describe('SessionManager', () => {
 
     it('can append message', () => {
         const sm = SessionManager.inMemory(process.cwd());
-        const id = sm.appendMessage({ role: 'user', content: 'hello' });
+        const id = sm.appendMessage({ role: 'user', content: 'hello', timestamp: Date.now() });
         expect(id).toBeDefined();
 
         const entry = sm.getEntry(id);
@@ -32,7 +32,7 @@ describe('SessionManager', () => {
 
     it('appends helper entry types used by agent sessions', () => {
         const sm = SessionManager.inMemory(process.cwd());
-        const messageId = sm.appendMessage({ role: 'user', content: 'hello' });
+        const messageId = sm.appendMessage({ role: 'user', content: 'hello', timestamp: Date.now() });
 
         sm.appendThinkingLevelChange('high');
         sm.appendModelChange('ollama', 'qwen3.5:9b');

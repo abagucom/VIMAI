@@ -1,4 +1,3 @@
-import { main as runAgentMain } from '../main.js';
 import type {
 	RpcCommand,
 	RpcExtensionUIRequest,
@@ -8,6 +7,11 @@ import type {
 
 export type RpcRequest = RpcCommand | RpcExtensionUIResponse;
 export type RpcResponse = AgentRpcResponse | RpcExtensionUIRequest | Record<string, unknown>;
+
+async function runRpcAgentMain(): Promise<void> {
+	const { main } = await import('../main.js');
+	await main(['--mode', 'rpc']);
+}
 
 /**
  * Headless background server that speaks the agent RPC protocol over stdin/stdout.
@@ -20,7 +24,7 @@ export class RpcServer {
 			process.chdir(this.cwd);
 		}
 
-		void runAgentMain(['--mode', 'rpc']).catch((error: unknown) => {
+		void runRpcAgentMain().catch((error: unknown) => {
 			const message = error instanceof Error ? error.message : String(error);
 			process.stderr.write(`${message}\n`);
 			process.exitCode = 1;
