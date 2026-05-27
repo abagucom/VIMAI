@@ -279,16 +279,16 @@
                 <div class="v">Previously listed TUI-replicable pi features that still have no VIMAI equivalent</div>
             </article>
             <article class="stat">
-                <div class="k">5</div>
+                <div class="k">2</div>
                 <div class="v">Features still present in both but implemented differently</div>
             </article>
             <article class="stat">
                 <div class="k">Medium</div>
-                <div class="v">Biggest remaining gap areas: tool-stack unification, runtime convergence, test breadth</div>
+                <div class="v">Biggest remaining gap areas: final legacy-runtime retirement and broader cross-mode regression depth</div>
             </article>
             <article class="stat">
-                <div class="k">Parity</div>
-                <div class="v">Core agent CLI, modes, RPC, SDK, examples, and interactive shell are now present in VIMAI</div>
+                <div class="k">Near parity</div>
+                <div class="v">Core tools now back runtime, SDK, and AICoder compatibility paths, and shared harness coverage now spans CLI, RPC, and persisted session flows</div>
             </article>
         </section>
 
@@ -333,6 +333,9 @@
 
         <section class="panel">
             <h2>2) Features Present in Both but Implemented Differently</h2>
+            <div class="note">
+                Three previously listed implementation gaps are now closed in the current VIMAI snapshot: tool architecture and wiring, edit tool output richness, and read/bash tool result richness. VIMAI now routes the AICoder compatibility surface through <code>src/core/tools/</code> via thin adapters in <code>plugins/aicoder/tools/</code>, and the old duplicated executor stack is no longer the owning implementation path.
+            </div>
             <div class="table-wrap">
             <table>
                 <thead>
@@ -348,35 +351,6 @@
                 <tbody>
                     <tr>
                         <td>1</td>
-                        <td><strong>Tool architecture and wiring</strong></td>
-                        <td>
-                            <ul>
-                                <li>Core tool definitions and factories live in
-                                    <code>packages/coding-agent/src/core/tools/index.ts</code>.</li>
-                                <li>Interactive rendering consumes structured tool metadata from the core tool path.</li>
-                            </ul>
-                        </td>
-                        <td>
-                            <ul>
-                                <li>VIMAI now has a real core tool registry in <code>src/core/tools/index.ts</code> and
-                                    exports it through <code>src/core/sdk.ts</code>.</li>
-                                <li>A parallel plugin-local executor stack still exists in
-                                    <code>plugins/aicoder/tools/index.ts</code>, so tool behavior remains split across
-                                    two implementations.</li>
-                            </ul>
-                        </td>
-                        <td>
-                            <ul>
-                                <li>Keep one canonical tool registry in core and make UI, RPC, and plugin layers depend
-                                    on it instead of reimplementing execution.</li>
-                                <li>Restrict transport-specific formatting to thin adapters at the boundary.</li>
-                            </ul>
-                        </td>
-                        <td><span class="tag high">High</span></td>
-                    </tr>
-
-                    <tr>
-                        <td>2</td>
                         <td><strong>Session runtime lifecycle and replacement</strong></td>
                         <td>
                             <ul>
@@ -386,101 +360,42 @@
                         </td>
                         <td>
                             <ul>
-                                <li>VIMAI now has a factory-driven runtime too, but the implementation is explicitly
-                                    hybrid in <code>src/core/agent-session-runtime.ts</code>.</li>
-                                <li>Legacy compatibility code and AICoder bridging remain in the same surface, so the
-                                    lifecycle is still more transitional than pi's single-path runtime.</li>
+                                <li>The main runtime stays in <code>src/core/agent-session-runtime.ts</code>.</li>
+                                <li>Legacy compatibility is now isolated in
+                                    <code>src/core/legacy-agent-session-runtime.ts</code>, so the primary runtime path is cleaner than before.</li>
+                                <li>A thin shim still remains while synchronous legacy consumers continue to use the constructor-based compatibility path.</li>
                             </ul>
                         </td>
                         <td>
                             <ul>
-                                <li>Use one runtime lifecycle abstraction with host integration points injected from the
-                                    outside rather than embedded as compatibility branches.</li>
-                                <li>Keep migration shims at the edges and leave the runtime core single-path.</li>
-                            </ul>
-                        </td>
-                        <td><span class="tag high">High</span></td>
-                    </tr>
-
-                    <tr>
-                        <td>3</td>
-                        <td><strong>Edit tool output model</strong></td>
-                        <td>
-                            <ul>
-                                <li>Edit results carry rich details and diff metadata in
-                                    <code>packages/coding-agent/src/core/tools/edit.ts</code>.</li>
-                            </ul>
-                        </td>
-                        <td>
-                            <ul>
-                                <li>VIMAI has the same structured core tool path in <code>src/core/tools/edit.ts</code>.</li>
-                                <li>The older AICoder executor in <code>plugins/aicoder/tools/edit.ts</code> still
-                                    serializes results as JSON strings, so edit metadata is not yet unified end-to-end.</li>
-                            </ul>
-                        </td>
-                        <td>
-                            <ul>
-                                <li>Define one typed edit-result schema with diff, patch, and file metadata as first-class
-                                    fields.</li>
-                                <li>Render human-readable text from that schema instead of making text the primary
-                                    contract.</li>
+                                <li>Finish removing the constructor-level legacy shim once remaining synchronous consumers are migrated.</li>
+                                <li>Keep lifecycle replacement logic centered in the async runtime factory path.</li>
                             </ul>
                         </td>
                         <td><span class="tag medium">Medium</span></td>
                     </tr>
 
                     <tr>
-                        <td>4</td>
-                        <td><strong>Read and bash tool result richness</strong></td>
-                        <td>
-                            <ul>
-                                <li>Structured read/bash results and renderer-aware details live in
-                                    <code>packages/coding-agent/src/core/tools/read.ts</code> and
-                                    <code>packages/coding-agent/src/core/tools/bash.ts</code>.</li>
-                            </ul>
-                        </td>
-                        <td>
-                            <ul>
-                                <li>VIMAI now ships matching structured core tools in <code>src/core/tools/read.ts</code>
-                                    and <code>src/core/tools/bash.ts</code>.</li>
-                                <li>The older AICoder executors in <code>plugins/aicoder/tools/read.ts</code> and
-                                    <code>plugins/aicoder/tools/bash.ts</code> still serialize payloads as JSON strings.</li>
-                            </ul>
-                        </td>
-                        <td>
-                            <ul>
-                                <li>Normalize read/bash output into shared typed envelopes with truncation, stderr,
-                                    exit-status, and rendering hints.</li>
-                                <li>Serialize once at the presentation boundary rather than inside tool executors.</li>
-                            </ul>
-                        </td>
-                        <td><span class="tag medium">Medium</span></td>
-                    </tr>
-
-                    <tr>
-                        <td>5</td>
+                        <td>2</td>
                         <td><strong>Automated test harness breadth</strong></td>
                         <td>
                             <ul>
-                                <li>Suite harness and regressions under <code>packages/coding-agent/test/suite/</code>.
-                                </li>
+                                <li>Suite harness and regressions under <code>packages/coding-agent/test/suite/</code>.</li>
                                 <li>Deep RPC tests in <code>packages/coding-agent/test/rpc.test.ts</code>.</li>
                             </ul>
                         </td>
                         <td>
                             <ul>
-                                <li>VIMAI has focused runtime tests such as
-                                    <code>tests/core/agent-session-runtime.test.ts</code> and
-                                    <code>tests/rpc/rpc.server.test.ts</code>.</li>
-                                <li>No equivalent <code>test/suite/</code> harness tree exists yet, so broad agent-mode
-                                    regression coverage is still thinner than pi.</li>
+                                <li>Shared agent-mode fixtures now live in <code>tests/support/agent-mode-harness.ts</code>.</li>
+                                <li>Coverage now spans CLI routing, RPC startup, and persisted session switch/new/fork/import flows in
+                                    <code>tests/index.test.ts</code>, <code>tests/rpc/rpc.server.test.ts</code>, and <code>tests/core/agent-session-runtime.test.ts</code>.</li>
+                                <li>Interactive mode and tool-rendering coverage still are not organized into one broad contract suite at pi's depth.</li>
                             </ul>
                         </td>
                         <td>
                             <ul>
-                                <li>Build one cross-mode regression harness that exercises CLI, RPC, interactive mode,
-                                    session forking, and tool rendering with shared fixtures.</li>
-                                <li>Keep fast focused unit tests, but anchor them with higher-level contract coverage.</li>
+                                <li>Extend the shared harness across interactive mode, tool rendering, and larger regression matrices.</li>
+                                <li>Keep focused unit tests, but continue anchoring them with higher-level cross-mode contract checks.</li>
                             </ul>
                         </td>
                         <td><span class="tag medium">Medium</span></td>
@@ -493,17 +408,15 @@
         <section class="panel">
             <h2>Remaining Architectural Backlog (TUI-only)</h2>
             <ol>
-                <li>Route AICoder fully through <code>src/core/tools/</code> and remove the duplicate JSON-string tool
-                    executor path in <code>plugins/aicoder/tools/</code>.</li>
-                <li>Simplify the hybrid bridge in <code>src/core/agent-session-runtime.ts</code> once legacy plugin
-                    dependencies no longer need the compatibility layer.</li>
-                <li>Expand regression coverage for RPC, interactive mode, and session workflows toward pi's
-                    <code>packages/coding-agent/test/suite/</code> depth.</li>
+                <li>Retire the remaining compatibility shim in <code>src/core/legacy-agent-session-runtime.ts</code>
+                    once synchronous legacy callers no longer need constructor-based runtime startup.</li>
+                <li>Extend <code>tests/support/agent-mode-harness.ts</code> into broader interactive-mode and tool-rendering
+                    contract suites closer to pi's <code>packages/coding-agent/test/suite/</code> depth.</li>
             </ol>
             <div class="note">
                 This report intentionally excludes any capability that fundamentally depends on non-terminal UI
-                surfaces. The remaining rows are now mostly convergence and cleanup work rather than headline missing
-                TUI features.
+                surfaces. The remaining rows are now limited to final legacy-runtime cleanup and deeper contract
+                coverage rather than missing TUI capability.
             </div>
         </section>
 
