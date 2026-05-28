@@ -2,8 +2,8 @@ import * as path from 'path';
 import { ExplorerEntry } from './explorer.types.js';
 import * as constants from './explorer.constants.js';
 
-const DIRECTORY_EXPANDED_PREFIX = '▼ ';
-const DIRECTORY_COLLAPSED_PREFIX = '▶ ';
+const DIRECTORY_EXPANDED_PREFIX = 'v ';
+const DIRECTORY_COLLAPSED_PREFIX = '> ';
 const ENTRY_INDENT = '  ';
 const ENTRY_SEPARATOR = ' ';
 const FILE_PREFIX = '  ';
