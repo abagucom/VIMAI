@@ -1,7 +1,7 @@
 import fs from 'fs-extra';
 import path from 'path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { SearchPlugin } from '../../../plugins/search/search.plugin';
+import { SearchPlugin } from '../../../plugins/search/search.plugin.js';
 
 describe('SearchPlugin', () => {
     const root = '/workspace';

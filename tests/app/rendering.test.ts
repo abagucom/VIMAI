@@ -10,6 +10,13 @@ const { boxMock, listMock, logMock, screenMock, terminalMock } = vi.hoisted(() =
 
 vi.mock('blessed', () => ({
     __esModule: true,
+    default: {
+        box: boxMock,
+        list: listMock,
+        log: logMock,
+        screen: screenMock,
+        terminal: terminalMock,
+    },
     box: boxMock,
     list: listMock,
     log: logMock,
@@ -17,10 +24,11 @@ vi.mock('blessed', () => ({
     terminal: terminalMock,
 }));
 
-import { AppRenderer } from '../../src/app/rendering';
+import { AppRenderer, TerminalInputUnavailableError } from '../../src/app/rendering.js';
 
 describe('AppRenderer', () => {
     beforeEach(() => {
+        AppRenderer.resetMouseSupport();
         boxMock.mockReset();
         listMock.mockReset();
         logMock.mockReset();
@@ -41,6 +49,18 @@ describe('AppRenderer', () => {
             title: 'VIMAI - Integrated Dev Environment',
             fullUnicode: true,
         }));
+    });
+
+    it('fails fast when the raw-mode probe throws EIO during screen creation', () => {
+        const rawModeError = new Error('setRawMode EIO') as NodeJS.ErrnoException;
+        rawModeError.code = 'EIO';
+        AppRenderer.setMouseSupportProbe(() => {
+            throw rawModeError;
+        });
+
+        expect(() => AppRenderer.createScreen()).toThrow(TerminalInputUnavailableError);
+        expect(screenMock).not.toHaveBeenCalled();
+        expect(listMock).not.toHaveBeenCalled();
     });
 
     it('enables tag parsing for the sidebar', () => {
@@ -96,16 +116,57 @@ describe('AppRenderer', () => {
 
     it('throws when the Blessed terminal widget is unavailable', async () => {
         const blessed = await import('blessed');
-        const originalTerminal = (blessed as any).terminal;
-        (blessed as any).terminal = undefined;
+        const blessedModule = (blessed as any).default;
+        const originalTerminal = blessedModule.terminal;
+        blessedModule.terminal = undefined;
 
         try {
             expect(() => AppRenderer.createPaneBox({} as any, ' EDITOR ')).toThrow(
                 'Blessed terminal widget is unavailable. Install term.js to render PTY panes.',
             );
         } finally {
-            (blessed as any).terminal = originalTerminal;
+            blessedModule.terminal = originalTerminal;
         }
+    });
+
+    it('retries mouse-enabled widgets without mouse after raw-mode EIO', () => {
+        const rawModeError = new Error('setRawMode EIO') as NodeJS.ErrnoException;
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        rawModeError.code = 'EIO';
+        listMock.mockImplementationOnce(() => {
+            throw rawModeError;
+        });
+
+        try {
+            AppRenderer.createSidebar({} as any);
+            AppRenderer.createSidebarNav({} as any);
+
+            expect(errorSpy).toHaveBeenCalledWith(
+                'Blessed mouse support disabled after terminal raw-mode EIO; continuing without mouse input.',
+            );
+            expect(listMock).toHaveBeenNthCalledWith(1, expect.objectContaining({
+                mouse: true,
+            }));
+            expect(listMock).toHaveBeenNthCalledWith(2, expect.objectContaining({
+                mouse: false,
+            }));
+            expect(listMock).toHaveBeenNthCalledWith(3, expect.objectContaining({
+                mouse: false,
+            }));
+        } finally {
+            errorSpy.mockRestore();
+        }
+    });
+
+    it('fails fast for key-enabled widgets when Blessed raises raw-mode EIO', () => {
+        const rawModeError = new Error('setRawMode EIO') as NodeJS.ErrnoException;
+        rawModeError.code = 'EIO';
+        terminalMock.mockImplementationOnce(() => {
+            throw rawModeError;
+        });
+
+        expect(() => AppRenderer.createPaneBox({} as any, ' EDITOR ')).toThrow(TerminalInputUnavailableError);
+        expect(terminalMock).toHaveBeenCalledTimes(1);
     });
 
     it('creates managed panes, status bar, help box, and applies rects with minimum size', () => {

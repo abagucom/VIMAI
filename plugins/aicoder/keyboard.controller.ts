@@ -68,6 +68,7 @@ export class KeyboardController {
         actions: {
             sendMessage: () => Promise<void>;
             clearMessages: () => void;
+            pasteClipboard?: () => Promise<void>;
         }
     ): { draft: string; cursorCol: number; selectionAnchorCol: number | null; commands: SidebarCommand[] } {
         let { draft, cursorCol, selectionAnchorCol } = state;
@@ -82,6 +83,10 @@ export class KeyboardController {
             selectionAnchorCol = null;
         } else if (InputDispatcher.matchesShortcutBindings(key, shortcuts.clear)) {
             actions.clearMessages();
+        } else if (key.ctrl && keyName === 'v' && actions.pasteClipboard) {
+            // we do not block here since we can't easily make KeyboardController.handle async without refactoring.
+            // pasteClipboard is expected to be async and update the plugin state when done.
+            actions.pasteClipboard();
         } else if (!context.editingEnabled) {
             return { draft, cursorCol, selectionAnchorCol, commands };
         } else if (keyName === 'escape') {

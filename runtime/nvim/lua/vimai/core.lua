@@ -678,6 +678,26 @@ function M.setup()
   }, {
     checker = { enabled = false },
     change_detection = { enabled = false },
+    ui = {
+      icons = {
+        cmd = "",
+        config = "",
+        event = "",
+        ft = "",
+        init = "",
+        keys = "",
+        plugin = "",
+        runtime = "",
+        require = "",
+        source = "",
+        start = "",
+        task = "",
+        lazy = "",
+        loaded = "*",
+        not_loaded = " ",
+        list = { "*", "*", "*", "*" }
+      }
+    }
   })
 
   load_custom_lua_files(runtime)

@@ -1,8 +1,10 @@
-import { ChatResponseMetadata } from '../../src/core/ollama.service.js';
+import { ChatResponseMetadata } from '../../src/core/ai.service.js';
 
 export interface Attachment {
     path: string;
-    type: 'file' | 'context';
+    type: 'file' | 'context' | 'image';
+    mimeType?: string;
+    data?: Buffer;
 }
 
 export interface AICoderQueuedPrompt {
@@ -14,7 +16,8 @@ export interface AICoderQueuedPrompt {
 
 export type AICoderHeaderSection = 'provider' | 'model';
 
-export type AICoderViewRowKind = 'header' | 'provider-item' | 'model-item' | 'options-toggle' | 'option-item' | 'metadata-toggle' | 'metadata-view-toggle' | 'prompt' | 'queued-prompt' | 'slash-command' | 'spacer' | 'content';
+export type AICoderViewRowKind = 'header' | 'provider-item' | 'model-item' | 'options-toggle' | 'option-item' | 'metadata-toggle' | 'metadata-view-toggle' | 'prompt' | 'queued-prompt' | 'slash-command' | 'tree-item' | 'spacer' | 'content';
+
 
 export interface AICoderViewRow {
     line: string;
@@ -43,11 +46,14 @@ export interface AICoderViewState {
     options: AICoderOptions;
     modelOpen: boolean;
     optionsOpen: boolean;
+    treeOpen: boolean;
     selectedOptionIdx: number;
     providerOpen: boolean;
     availableModels: string[];
     metadataParsed: boolean;
     queuedPrompts?: AICoderQueuedPrompt[];
+    steeringMessages?: AICoderQueuedPrompt[];
+    followUpMessages?: AICoderQueuedPrompt[];
     selectedHeaderSection: AICoderHeaderSection;
     selectedRow: number;
     promptSelectionStart?: number;
@@ -56,6 +62,8 @@ export interface AICoderViewState {
     transcriptSelectionEndRow?: number;
     availableSlashCommands?: { name: string; description: string }[];
     selectedSlashCommandIdx?: number;
+    treeNodes?: { id: string; prefix: string; label: string; isSelected: boolean }[];
+    selectedTreeIdx?: number;
 }
 
 export interface AICoderMessage {
@@ -79,6 +87,12 @@ export interface AICoderOptions {
     top_k: number;
     num_ctx: number;
     repeat_penalty: number;
+    steeringMode?: 'all' | 'one-at-a-time';
+    compaction?: {
+        enabled: boolean;
+        reserveTokens: number;
+        keepRecentTokens: number;
+    };
 }
 
 export interface AICoderState {
@@ -86,5 +100,7 @@ export interface AICoderState {
     messages: AICoderMessage[];
     attachments: Attachment[];
     promptQueue?: AICoderQueuedPrompt[];
+    steeringMessages?: AICoderQueuedPrompt[];
+    followUpMessages?: AICoderQueuedPrompt[];
     messageTree?: Record<string, AICoderMessage>;
 }

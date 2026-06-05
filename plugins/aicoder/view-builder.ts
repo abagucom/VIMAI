@@ -349,6 +349,25 @@ export class AICoderViewBuilder {
             fixedRows.push({ line: `{blue-fg}└────────────────────────────────┘{/blue-fg}`, kind: 'content' });
         }
 
+        if (uiState.treeOpen && uiState.treeNodes && uiState.treeNodes.length > 0) {
+            fixedRows.push({ line: `{blue-fg}┌── Session Tree ────────────────┐{/blue-fg}`, kind: 'content' });
+            uiState.treeNodes.forEach((node, index) => {
+                const isSelected = index === uiState.selectedTreeIdx;
+                const activeMarker = isSelected ? '{yellow-fg}› {/yellow-fg}' : '  ';
+                
+                let line = `${activeMarker}{gray-fg}${node.prefix}{/gray-fg}${node.label}`;
+                if (isSelected) {
+                    line = `{gray-bg}${line}{/gray-bg}`;
+                }
+                fixedRows.push({
+                    line,
+                    kind: 'tree-item',
+                    index,
+                });
+            });
+            fixedRows.push({ line: `{blue-fg}└────────────────────────────────┘{/blue-fg}`, kind: 'content' });
+        }
+
         fixedRows.push({ line: constants.labeledToggleText('Options', uiState.optionsOpen), kind: 'options-toggle' });
         if (uiState.optionsOpen) {
             const opts = uiState.options;

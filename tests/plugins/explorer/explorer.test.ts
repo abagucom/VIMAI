@@ -169,7 +169,7 @@ describe('ExplorerPlugin', () => {
         expect(lines[9]).toBe('  Commit Staged');
         expect(lines[10]).toBe('  Unstage All');
         expect(lines[11]).toBe('  Revert All Unstaged');
-        expect(lines[12]).toBe('  ▶ Staged Files');
+        expect(lines[12]).toBe('  > Staged Files');
     });
 
     it('renders git badges for modified and staged explorer entries', async () => {
@@ -488,7 +488,7 @@ describe('ExplorerPlugin', () => {
         await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
 
         let lines = plugin.renderLines(80);
-        expect(lines[12]).toBe('> ▼ Staged Files');
+        expect(lines[12]).toBe('> v Staged Files');
         expect(lines[13]).toBe('    {red-fg}-{/red-fg} [ ] src/app.ts');
         expect(lines[14]).toBe('    {red-fg}-{/red-fg} [ ] README.md');
 
@@ -507,7 +507,7 @@ describe('ExplorerPlugin', () => {
         expect(commands).toEqual([]);
 
         lines = plugin.renderLines(80);
-        expect(lines[12]).toBe('> ▼ Staged Files');
+        expect(lines[12]).toBe('> v Staged Files');
         expect(lines[15]).toBe('    msg> Unstaged selected staged files.');
     });
 
@@ -751,7 +751,7 @@ describe('ExplorerPlugin', () => {
 
         let lines = plugin.renderLines(80);
         expect(lines).toContain('External');
-        expect(lines.some(line => line.includes('▼ projects'))).toBe(true);
+        expect(lines.some(line => line.includes('v projects'))).toBe(true);
         expect(lines.some(line => line.includes('demo.workspace'))).toBe(true);
 
         const externalDirRow = lines.findIndex(line => line.includes('projects'));
@@ -760,12 +760,12 @@ describe('ExplorerPlugin', () => {
         await plugin.handleSelect(externalDirRow);
         await plugin.handleKey('', { name: 'enter', sequence: '\r' }, explorerConfig);
         lines = plugin.renderLines(80);
-        expect(lines.some(line => line.includes('▶ projects'))).toBe(true);
+        expect(lines.some(line => line.includes('> projects'))).toBe(true);
 
         await plugin.handleSelect(externalDirRow);
         await plugin.handleKey(' ', { name: 'space', sequence: ' ' }, explorerConfig);
         lines = plugin.renderLines(80);
-        expect(lines.some(line => line.includes('▼ projects'))).toBe(true);
+        expect(lines.some(line => line.includes('v projects'))).toBe(true);
     });
 
     it('keeps the current workspace dir as the base when adding the first external dir from the picker', async () => {

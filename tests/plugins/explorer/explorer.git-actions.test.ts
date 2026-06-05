@@ -24,8 +24,8 @@ vi.mock('../../../plugins/git/git.service', () => ({
     }),
 }));
 
-vi.mock('../../../src/core/ollama.service', () => ({
-    OllamaService: vi.fn().mockImplementation(function () {
+vi.mock('../../../src/core/ai.service.js', () => ({
+    AIService: vi.fn().mockImplementation(function () {
         return {
             chatStream: mockChatStream,
         };

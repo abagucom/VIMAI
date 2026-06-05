@@ -1,9 +1,11 @@
-import { ChatStreamChunk, OllamaService, Message } from '../../src/core/ollama.service.js';
+import { ChatStreamChunk, AIService, Message } from '../../src/core/ai.service.js';
 import { Attachment } from './aicoder.types.js';
-import { ToolExecutor } from './aicoder.tools.js';
+import { ToolExecutor } from './tools/index.js';
 import { InstructionService } from './instruction.service.js';
 import * as constants from './aicoder.constants.js';
 import { Skill, formatSkillsForPrompt } from '../../src/core/skills.js';
+import { getRuntime } from '../../src/core/history-memory.js';
+import { ModelRegistry } from '../../src/core/model-registry.js';
 
 const DEFAULT_AICODER_ENDPOINT = 'http://127.0.0.1:11434/api/generate';
 
@@ -11,17 +13,24 @@ export interface AICoderRuntimeConfig {
     endpoint: string;
     model: string;
     useThinkingModel: boolean;
+    steeringMode?: 'all' | 'one-at-a-time';
 }
 
 export class AICoderService {
-    private ollama: OllamaService;
+    private ollama: AIService;
     private instructions: InstructionService;
     private host: string;
+    private modelRegistry?: ModelRegistry;
 
-    constructor(endpoint: string = DEFAULT_AICODER_ENDPOINT) {
+    constructor(endpoint: string = DEFAULT_AICODER_ENDPOINT, modelRegistry?: ModelRegistry) {
         this.host = AICoderService.resolveHost(endpoint);
-        this.ollama = new OllamaService(this.host);
+        this.ollama = new AIService(this.host);
         this.instructions = new InstructionService();
+        this.modelRegistry = modelRegistry;
+    }
+
+    setModelRegistry(modelRegistry: ModelRegistry): void {
+        this.modelRegistry = modelRegistry;
     }
 
     private static resolveHost(endpoint: string): string {
@@ -33,26 +42,41 @@ export class AICoderService {
         }
     }
 
-    setEndpoint(endpoint: string): void {
+    private headersString: string = '{}';
+
+    setEndpoint(endpoint: string, headers?: Record<string, string>): void {
         const nextHost = AICoderService.resolveHost(endpoint);
-        if (nextHost === this.host) {
+        const nextHeadersString = JSON.stringify(headers || {});
+        
+        if (nextHost === this.host && nextHeadersString === this.headersString) {
             return;
         }
 
         this.host = nextHost;
-        this.ollama = new OllamaService(this.host);
+        this.headersString = nextHeadersString;
+        this.ollama = new AIService(this.host, headers);
     }
 
     async listModels(endpoint: string): Promise<string[]> {
         this.setEndpoint(endpoint);
-        const response = await this.ollama.listModels();
-        if (!response || !Array.isArray(response.models)) {
-            return [];
+        let ollamaModels: string[] = [];
+        try {
+            const response = await this.ollama.listModels();
+            if (response && Array.isArray(response.models)) {
+                ollamaModels = response.models
+                    .map(model => typeof model?.name === 'string' ? model.name : '')
+                    .filter(Boolean);
+            }
+        } catch (e) {
+            // Ignore ollama connection error when listing
         }
 
-        return response.models
-            .map(model => typeof model?.name === 'string' ? model.name : '')
-            .filter(Boolean);
+        let registryModels: string[] = [];
+        if (this.modelRegistry) {
+            registryModels = this.modelRegistry.getAvailable().map(m => m.id);
+        }
+
+        return Array.from(new Set([...ollamaModels, ...registryModels]));
     }
 
     private getLastUserMessageIndex(messages: Message[]): number {
@@ -75,77 +99,90 @@ export class AICoderService {
             useThinkingModel: true,
         },
         skills: Skill[] = [],
+        headers?: Record<string, string>,
+        options?: { getSteeringMessages?: () => { id: string, content: string }[] }
     ): AsyncGenerator<ChatStreamChunk> {
-        this.setEndpoint(runtimeConfig.endpoint);
-        let currentMessages = messages.map(message => ({
-            role: message.role,
-            content: message.content,
-        }));
-
-        // Add tool system prompt
-        currentMessages = [{ role: 'system', content: constants.CODER_TOOL_SYSTEM_PROMPT }, ...currentMessages];
-
-        // Add instruction context
-        const instructionCtx = await this.instructions.loadInstructions(cwd, attachments.map(a => a.path));
-        if (instructionCtx) {
-            currentMessages = [{ role: 'system', content: instructionCtx }, ...currentMessages];
+        const runtime = getRuntime();
+        const agentSession = runtime.agentSession;
+        if (!agentSession) {
+            throw new Error("AgentSession is not initialized");
         }
 
-        // Add skills
-        if (skills.length > 0) {
-            const skillsPrompt = formatSkillsForPrompt(skills);
-            if (skillsPrompt) {
-                currentMessages = [{ role: 'system', content: skillsPrompt }, ...currentMessages];
+        const queue: (ChatStreamChunk | { done: true })[] = [];
+        let resolveQueue: (() => void) | null = null;
+        const push = (item: ChatStreamChunk | { done: true }) => {
+            queue.push(item);
+            if (resolveQueue) {
+                resolveQueue();
+                resolveQueue = null;
             }
-        }
+        };
 
-        // Add attachment context
-        if (attachments.length > 0) {
-            const attachmentCtx = attachments.map(a => `[Context File: ${a.path}]`).join('\n');
-            const lastMsgIdx = this.getLastUserMessageIndex(currentMessages);
-            if (lastMsgIdx !== -1) {
-                currentMessages[lastMsgIdx] = {
-                    ...currentMessages[lastMsgIdx],
-                    content: `${attachmentCtx}\n\n${currentMessages[lastMsgIdx].content}`
-                };
+        let lastMessageContentLength = 0;
+
+        const unsubscribe = agentSession.subscribe((event) => {
+            switch (event.type) {
+                case 'message_update':
+                    if (event.message.role === 'assistant' && event.message.content.length > 0) {
+                        const contentBlocks = event.message.content;
+                        const lastBlock = contentBlocks[contentBlocks.length - 1];
+                        if (lastBlock.type === 'text') {
+                            const newContent = lastBlock.text.slice(lastMessageContentLength);
+                            if (newContent.length > 0) {
+                                push({ content: newContent });
+                                lastMessageContentLength = lastBlock.text.length;
+                            }
+                        }
+                    }
+                    break;
+                case 'message_end':
+                    if (event.message.role === 'assistant') {
+                        lastMessageContentLength = 0; // Reset for next assistant message in loop
+                    }
+                    break;
+                case 'tool_execution_start':
+                    push({ content: `\n[Tool Executing: ${event.toolCallId}]\n` });
+                    break;
+                case 'tool_execution_end':
+                    push({ content: `\n[Tool Executed: ${event.toolCallId}]\n` });
+                    break;
+                case 'agent_end':
+                    push({ done: true });
+                    break;
             }
+        });
+
+        // Add attachment context if any
+        let promptText = "";
+        const lastUserMsg = messages[this.getLastUserMessageIndex(messages)];
+        if (lastUserMsg) {
+            promptText = lastUserMsg.content as string;
+            const textAttachments = attachments.filter(a => a.type !== 'image');
+            if (textAttachments.length > 0) {
+                const attachmentCtx = textAttachments.map(a => `[Context File: ${a.path}]`).join('\n');
+                promptText = `${attachmentCtx}\n\n${promptText}`;
+            }
+        } else {
+            promptText = "Continue";
         }
 
-        while (true) {
-            let fullAssistantResponse = '';
-            const stream = this.ollama.chatStream(
-                runtimeConfig.model,
-                currentMessages,
-                runtimeConfig.useThinkingModel,
-            );
+        agentSession.prompt(promptText).catch((err: any) => {
+            push({ content: `\nError: ${err.message || err}\n` });
+            push({ done: true });
+        });
 
-            for await (const chunk of stream) {
-                yield chunk;
-                if (chunk.content) {
-                    fullAssistantResponse += chunk.content;
+        try {
+            while (true) {
+                if (queue.length > 0) {
+                    const item = queue.shift()!;
+                    if ('done' in item) break;
+                    yield item as ChatStreamChunk;
+                } else {
+                    await new Promise<void>(resolve => { resolveQueue = resolve; });
                 }
             }
-
-            // Detect tool calls
-            const toolCallMatch = fullAssistantResponse.match(/TOOL_CALL: (\w+)\((.*)\)/);
-            if (toolCallMatch) {
-                const [_, name, argsStr] = toolCallMatch;
-                let args = {};
-                try {
-                    args = JSON.parse(argsStr.trim());
-                } catch {
-                    args = { error: 'Failed to parse arguments' };
-                }
-
-                const result = await ToolExecutor.execute(cwd, { name, arguments: args });
-                currentMessages.push({ role: 'assistant', content: fullAssistantResponse });
-                currentMessages.push({ role: 'system', content: `[Tool Result: ${result}]` });
-
-                yield { content: `\n[Tool Executed: ${name}]\n` };
-                continue; // Loop back for final assistant response
-            }
-
-            break; // Exit loop if no more tool calls
+        } finally {
+            unsubscribe();
         }
     }
 }

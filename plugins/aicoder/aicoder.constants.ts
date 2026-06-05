@@ -78,8 +78,10 @@ You have access to tools to help the user.
 If a tool call is needed, output: TOOL_CALL: name({"arg1": "val1"})
 Wait for the result from the system before continuing your response.
 Available tools:
-- run_linux: Run a shell command in the workspace.
-- fetch_webpage: Fetch the content of a web page.
+- bash: Execute a bash command in the current working directory. Returns stdout and stderr. Output is truncated to last 2000 lines or 50KB.
+- edit: Edit a single file using exact text replacement. Uses fuzzy-matching fallback for whitespace/indentation.
+- read: Read the contents of a file. For text files, output is truncated. Use offset/limit for large files.
+- grep: Search file contents for a pattern. Returns matching lines with file paths and line numbers. Respects .gitignore.
 `;
 
 export function toggleIndicator(open: boolean): string {

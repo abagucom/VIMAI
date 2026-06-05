@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { AICODER_COMPOSER_MAX_VISIBLE_LINES, AICODER_ROW_MARKER_WIDTH } from '../../../plugins/aicoder/aicoder.constants';
-import { AICoderViewBuilder } from '../../../plugins/aicoder/view-builder';
-import { TextUtils } from '../../../plugins/aicoder/text_utils';
+import { AICODER_COMPOSER_MAX_VISIBLE_LINES, AICODER_ROW_MARKER_WIDTH } from '../../../plugins/aicoder/aicoder.constants.js';
+import { AICoderViewBuilder } from '../../../plugins/aicoder/view-builder.js';
+import { TextUtils } from '../../../plugins/aicoder/text_utils.js';
 
 describe('AICoderViewBuilder', () => {
     it('does not render the bottom hint help line', () => {
@@ -32,13 +32,14 @@ describe('AICoderViewBuilder', () => {
                 availableModels: ['qwen3.5:9b'],
                 metadataParsed: true,
                 selectedHeaderSection: 'model',
+                treeOpen: false,
                 selectedRow: 4,
             },
         );
 
-        expect(lines.some(line => line.includes('Enter: send'))).toBe(false);
-        expect(lines.some(line => line.includes('refresh models'))).toBe(false);
-        expect(lines.some(line => line.includes('┌ Prompt'))).toBe(true);
+        expect(lines.some((line: string) => line.includes('Enter: send'))).toBe(false);
+        expect(lines.some((line: string) => line.includes('refresh models'))).toBe(false);
+        expect(lines.some((line: string) => line.includes('┌ Prompt'))).toBe(true);
         expect(lines[lines.length - 1]).toContain('┃');
     });
 
@@ -70,13 +71,14 @@ describe('AICoderViewBuilder', () => {
                 availableModels: ['qwen3.5:9b'],
                 metadataParsed: true,
                 selectedHeaderSection: 'model',
+                treeOpen: false,
                 selectedRow: 11,
             },
             12,
         );
 
         expect(lines).toHaveLength(12);
-        expect(lines.some(line => line.includes('Final answer above the composer'))).toBe(true);
+        expect(lines.some((line: string) => line.includes('Final answer above the composer'))).toBe(true);
         expect(lines[lines.length - 3]).toContain('┌ Prompt');
         expect(lines[lines.length - 2]).toContain('│');
         expect(lines[lines.length - 1]).toContain('┃');
@@ -114,21 +116,22 @@ describe('AICoderViewBuilder', () => {
                     { id: '2', content: 'queued second prompt', attachments: [{ path: '/tmp/example.ts', type: 'file' }] },
                 ],
                 selectedHeaderSection: 'model',
+                treeOpen: false,
                 selectedRow: 8,
             },
             14,
         );
 
-        const queuedFirstRow = lines.findIndex(line => line.includes('Sent 1'));
-        const queuedSecondRow = lines.findIndex(line => line.includes('Queued 1'));
-        const activePromptRow = lines.findIndex(line => line.includes('┌ Prompt'));
+        const queuedFirstRow = lines.findIndex((line: string) => line.includes('Sent 1'));
+        const queuedSecondRow = lines.findIndex((line: string) => line.includes('Queued 1'));
+        const activePromptRow = lines.findIndex((line: string) => line.includes('┌ Prompt'));
 
         expect(queuedFirstRow).toBeGreaterThan(-1);
         expect(queuedSecondRow).toBeGreaterThan(queuedFirstRow);
         expect(activePromptRow).toBeGreaterThan(queuedSecondRow);
-        expect(lines.some(line => line.includes('sent first prompt'))).toBe(true);
-        expect(lines.some(line => line.includes('1 attachment'))).toBe(true);
-        expect(lines.some(line => line.includes('active prompt'))).toBe(true);
+        expect(lines.some((line: string) => line.includes('sent first prompt'))).toBe(true);
+        expect(lines.some((line: string) => line.includes('1 attachment'))).toBe(true);
+        expect(lines.some((line: string) => line.includes('active prompt'))).toBe(true);
     });
 
     it('caps the composer height and keeps the cursor on the visible tail of long prompts', () => {
@@ -167,13 +170,14 @@ describe('AICoderViewBuilder', () => {
                 availableModels: ['qwen3.5:9b'],
                 metadataParsed: true,
                 selectedHeaderSection: 'model',
+                treeOpen: false,
                 selectedRow: 13,
             },
             14,
         );
 
-        expect(lines.some(line => line.includes(`${expectedStartLine}-${totalWrappedLines}/${totalWrappedLines}`))).toBe(true);
-        expect(lines.filter(line => line.includes('{gray-fg}│{/gray-fg}')).length).toBe(expectedVisibleLines);
+        expect(lines.some((line: string) => line.includes(`${expectedStartLine}-${totalWrappedLines}/${totalWrappedLines}`))).toBe(true);
+        expect(lines.filter((line: string) => line.includes('{gray-fg}│{/gray-fg}')).length).toBe(expectedVisibleLines);
         expect(lines[lines.length - 1]).toContain('┃');
     });
 
@@ -205,6 +209,7 @@ describe('AICoderViewBuilder', () => {
                 availableModels: ['qwen3.5:9b'],
                 metadataParsed: true,
                 selectedHeaderSection: 'model',
+                treeOpen: false,
                 selectedRow: 6,
                 promptSelectionStart: 0,
                 promptSelectionEnd: 5,
@@ -212,8 +217,8 @@ describe('AICoderViewBuilder', () => {
             10,
         );
 
-        expect(lines.some(line => line.includes('{white-bg}hello{/white-bg}'))).toBe(true);
-        expect(lines.some(line => line.includes('┃'))).toBe(false);
+        expect(lines.some((line: string) => line.includes('{white-bg}hello{/white-bg}'))).toBe(true);
+        expect(lines.some((line: string) => line.includes('┃'))).toBe(false);
     });
 
     it('renders transcript row selections with visible highlighting', () => {
@@ -244,6 +249,7 @@ describe('AICoderViewBuilder', () => {
                 availableModels: ['qwen3.5:9b'],
                 metadataParsed: true,
                 selectedHeaderSection: 'model',
+                treeOpen: false,
                 selectedRow: 1,
                 transcriptSelectionStartRow: 0,
                 transcriptSelectionEndRow: 0,
@@ -251,7 +257,7 @@ describe('AICoderViewBuilder', () => {
             8,
         );
 
-        expect(lines.some(line => line.includes('{white-bg}ASSISTANT: Selected transcript line{/white-bg}'))).toBe(true);
+        expect(lines.some((line: string) => line.includes('{white-bg}ASSISTANT: Selected transcript line{/white-bg}'))).toBe(true);
     });
 
     it('renders thinking chunks while a streamed response is in progress', () => {
@@ -282,13 +288,14 @@ describe('AICoderViewBuilder', () => {
                 availableModels: ['qwen3.5:9b'],
                 metadataParsed: false,
                 selectedHeaderSection: 'model',
+                treeOpen: false,
                 selectedRow: 3,
             },
         );
 
-        expect(lines.some(line => line.includes('THINKING:'))).toBe(true);
-        expect(lines.some(line => line.includes('Working through the answer'))).toBe(true);
-        expect(lines.some(line => line.includes('ASSISTANT:'))).toBe(false);
+        expect(lines.some((line: string) => line.includes('THINKING:'))).toBe(true);
+        expect(lines.some((line: string) => line.includes('Working through the answer'))).toBe(true);
+        expect(lines.some((line: string) => line.includes('ASSISTANT:'))).toBe(false);
     });
 
     it('shows a request-sent progress line before the first response chunk arrives', () => {
@@ -328,12 +335,13 @@ describe('AICoderViewBuilder', () => {
                 availableModels: ['qwen3.5:9b'],
                 metadataParsed: false,
                 selectedHeaderSection: 'model',
+                treeOpen: false,
                 selectedRow: 3,
             },
         );
 
-        expect(lines.some(line => line.includes('Request sent to Ollama'))).toBe(true);
-        expect(lines.some(line => line.includes('ASSISTANT:'))).toBe(false);
+        expect(lines.some((line: string) => line.includes('Request sent to Ollama'))).toBe(true);
+        expect(lines.some((line: string) => line.includes('ASSISTANT:'))).toBe(false);
     });
 
     it('renders persisted assistant reasoning after the final answer is stored', () => {
@@ -364,12 +372,13 @@ describe('AICoderViewBuilder', () => {
                 availableModels: ['qwen3.5:9b'],
                 metadataParsed: false,
                 selectedHeaderSection: 'model',
+                treeOpen: false,
                 selectedRow: 3,
             },
         );
 
-        expect(lines.some(line => line.includes('Reasoning stays visible'))).toBe(true);
-        expect(lines.some(line => line.includes('Final answer'))).toBe(true);
+        expect(lines.some((line: string) => line.includes('Reasoning stays visible'))).toBe(true);
+        expect(lines.some((line: string) => line.includes('Final answer'))).toBe(true);
     });
 
     it('shows provider and model toggles in the header and renders metadata tables inline', () => {
@@ -413,17 +422,18 @@ describe('AICoderViewBuilder', () => {
                 availableModels: ['qwen3.5:9b'],
                 metadataParsed: true,
                 selectedHeaderSection: 'model',
+                treeOpen: false,
                 selectedRow: 4,
             },
         );
 
         expect(lines[0]).toContain('Provider: Ollama {yellow-fg}[+]{/yellow-fg}');
         expect(lines[0]).toContain('Model: qwen3.5:9b {yellow-fg}[+]{/yellow-fg}');
-        expect(lines.some(line => line.includes('Metadata: {yellow-fg}[-]{/yellow-fg}'))).toBe(true);
-        expect(lines.some(line => line.includes('View: {yellow-fg}Parsed{/yellow-fg}'))).toBe(true);
-        expect(lines.some(line => line.includes('prompt tokens'))).toBe(true);
-        expect(lines.some(line => line.includes('response tokens'))).toBe(true);
-        expect(lines.some(line => line.includes('250.00 ms'))).toBe(true);
+        expect(lines.some((line: string) => line.includes('Metadata: {yellow-fg}[-]{/yellow-fg}'))).toBe(true);
+        expect(lines.some((line: string) => line.includes('View: {yellow-fg}Parsed{/yellow-fg}'))).toBe(true);
+        expect(lines.some((line: string) => line.includes('prompt tokens'))).toBe(true);
+        expect(lines.some((line: string) => line.includes('response tokens'))).toBe(true);
+        expect(lines.some((line: string) => line.includes('250.00 ms'))).toBe(true);
     });
 
     it('keeps the selected model visible in a narrow sidebar header', () => {
@@ -454,6 +464,7 @@ describe('AICoderViewBuilder', () => {
                 availableModels: ['qwen3.5:9b'],
                 metadataParsed: false,
                 selectedHeaderSection: 'model',
+                treeOpen: false,
                 selectedRow: 0,
             },
         );
@@ -502,14 +513,15 @@ describe('AICoderViewBuilder', () => {
                 availableModels: ['qwen3.5:9b'],
                 metadataParsed: false,
                 selectedHeaderSection: 'model',
+                treeOpen: false,
                 selectedRow: 4,
             },
         );
 
-        expect(lines.some(line => line.includes('Metadata: {yellow-fg}[-]{/yellow-fg}'))).toBe(true);
-        expect(lines.some(line => line.includes('View: {yellow-fg}Raw{/yellow-fg}'))).toBe(true);
-        expect(lines.some(line => line.includes('"model": "qwen3.5:9b"'))).toBe(true);
-        expect(lines.some(line => line.includes('prompt tokens'))).toBe(false);
+        expect(lines.some((line: string) => line.includes('Metadata: {yellow-fg}[-]{/yellow-fg}'))).toBe(true);
+        expect(lines.some((line: string) => line.includes('View: {yellow-fg}Raw{/yellow-fg}'))).toBe(true);
+        expect(lines.some((line: string) => line.includes('"model": "qwen3.5:9b"'))).toBe(true);
+        expect(lines.some((line: string) => line.includes('prompt tokens'))).toBe(false);
     });
 
     it('renders the reset row when the options panel is open', () => {
@@ -540,11 +552,12 @@ describe('AICoderViewBuilder', () => {
                 availableModels: ['qwen3.5:9b'],
                 metadataParsed: false,
                 selectedHeaderSection: 'model',
+                treeOpen: false,
                 selectedRow: 1,
             },
         );
 
-        expect(lines.some(line => line.includes('reset values'))).toBe(true);
+        expect(lines.some((line: string) => line.includes('reset values'))).toBe(true);
     });
 
     it('renders a visible gutter marker for the selected row', () => {
@@ -575,6 +588,7 @@ describe('AICoderViewBuilder', () => {
                 availableModels: ['qwen3.5:9b'],
                 metadataParsed: false,
                 selectedHeaderSection: 'model',
+                treeOpen: false,
                 selectedRow: 3,
             },
         );

@@ -1,4 +1,4 @@
-import * as blessed from 'blessed';
+import blessed from 'blessed';
 import { Rect } from '../core/layout.js';
 import { theme } from '../ui/theme.js';
 
@@ -6,13 +6,114 @@ const HELP_BOX_HEIGHT = '70%';
 const HELP_BOX_LEFT = '20%';
 const HELP_BOX_TOP = '15%';
 const HELP_BOX_WIDTH = '60%';
+const RAW_MODE_EIO_CODE = 'EIO';
+const MOUSE_FALLBACK_MESSAGE = 'Blessed mouse support disabled after terminal raw-mode EIO; continuing without mouse input.';
+const TERMINAL_INPUT_UNAVAILABLE_MESSAGE = 'Terminal raw-mode input is unavailable in this terminal. VIMAI requires raw-mode keyboard support for its Blessed TUI. Run it in a terminal that supports raw mode or use --agent.';
 
 type TerminalPaneElement = blessed.Widgets.BoxElement & {
     write(data: string): void;
 };
 
+export class TerminalInputUnavailableError extends Error {
+    override readonly cause?: unknown;
+
+    constructor(cause?: unknown) {
+        super(TERMINAL_INPUT_UNAVAILABLE_MESSAGE);
+        this.name = 'TerminalInputUnavailableError';
+        this.cause = cause;
+        this.stack = `${this.name}: ${this.message}`;
+    }
+}
+
+export function isTerminalInputUnavailableError(error: unknown): error is TerminalInputUnavailableError {
+    return error instanceof TerminalInputUnavailableError;
+}
+
+let mouseSupportEnabled = true;
+let mouseSupportInitialized = false;
+let mouseSupportProbe = defaultMouseSupportProbe;
+
+function isRawModeEio(error: unknown): error is NodeJS.ErrnoException {
+    return typeof error === 'object'
+        && error !== null
+        && 'code' in error
+        && (error as NodeJS.ErrnoException).code === RAW_MODE_EIO_CODE;
+}
+
+function createTerminalInputUnavailableError(error: unknown): TerminalInputUnavailableError {
+    return new TerminalInputUnavailableError(error);
+}
+
+function defaultMouseSupportProbe(): void {
+    if (!process.stdin.isTTY || typeof process.stdin.setRawMode !== 'function') {
+        mouseSupportEnabled = false;
+        return;
+    }
+
+    if (process.stdin.isRaw) {
+        return;
+    }
+
+    process.stdin.setRawMode(true);
+    process.stdin.setRawMode(false);
+}
+
+function initializeMouseSupport(): void {
+    if (mouseSupportInitialized) {
+        return;
+    }
+
+    mouseSupportInitialized = true;
+    try {
+        mouseSupportProbe();
+    } catch (error) {
+        if (!isRawModeEio(error)) {
+            throw error;
+        }
+
+        throw createTerminalInputUnavailableError(error);
+    }
+}
+
+function createWithMouseFallback<T>(
+    options: { mouse: boolean; keys?: boolean },
+    createWidget: (inputOptions: { mouse: boolean; keys: boolean }) => T,
+): T {
+    const initialMouse = options.mouse && mouseSupportEnabled;
+    const keys = options.keys ?? false;
+
+    try {
+        return createWidget({ mouse: initialMouse, keys });
+    } catch (error) {
+        if (!initialMouse || !isRawModeEio(error)) {
+            throw error;
+        }
+
+        if (keys) {
+            throw createTerminalInputUnavailableError(error);
+        }
+
+        mouseSupportEnabled = false;
+        console.error(MOUSE_FALLBACK_MESSAGE);
+        return createWidget({ mouse: false, keys });
+    }
+}
+
 export class AppRenderer {
+    static resetMouseSupport() {
+        mouseSupportEnabled = true;
+        mouseSupportInitialized = false;
+        mouseSupportProbe = defaultMouseSupportProbe;
+    }
+
+    static setMouseSupportProbe(probe: () => void) {
+        mouseSupportEnabled = true;
+        mouseSupportInitialized = false;
+        mouseSupportProbe = probe;
+    }
+
     static createScreen() {
+        initializeMouseSupport();
         return blessed.screen({
             smartCSR: true,
             title: 'VIMAI - Integrated Dev Environment',
@@ -21,24 +122,24 @@ export class AppRenderer {
     }
 
     static createSidebar(parent: blessed.Widgets.Screen) {
-        return blessed.list({
+        return createWithMouseFallback({ mouse: true }, ({ mouse }) => blessed.list({
             parent: parent,
             label: ' EXPLORER ',
             keys: false,
-            mouse: true,
+            mouse,
             tags: true,
-            ...theme.sidebar as any
-        });
+            ...theme.sidebar as any,
+        }));
     }
 
     static createSidebarNav(parent: blessed.Widgets.Screen) {
-        return blessed.list({
+        return createWithMouseFallback({ mouse: true }, ({ mouse }) => blessed.list({
             parent,
             label: ' NAV ',
             keys: false,
-            mouse: true,
+            mouse,
             ...theme.sidebar as any,
-        });
+        }));
     }
 
     static createTerminalBox(parent: blessed.Widgets.Screen) {
@@ -73,24 +174,24 @@ export class AppRenderer {
             throw new Error('Blessed terminal widget is unavailable. Install term.js to render PTY panes.');
         }
 
-        return terminalFactory({
+        return createWithMouseFallback({ mouse: true, keys: true }, ({ mouse, keys }) => terminalFactory({
             parent,
             label,
             top: 0,
             left: 0,
             width: 1,
             height: 1,
-            mouse: true,
-            keys: true,
+            mouse,
+            keys,
             screenKeys: false,
             cursorBlink: false,
             handler: () => undefined,
             ...theme.mainContent as any,
-        }) as TerminalPaneElement;
+        }) as TerminalPaneElement);
     }
 
     static createManagedPaneBox(parent: blessed.Widgets.Screen, label: string) {
-        return blessed.log({
+        return createWithMouseFallback({ mouse: true, keys: true }, ({ mouse, keys }) => blessed.log({
             parent,
             label,
             top: 0,
@@ -99,11 +200,11 @@ export class AppRenderer {
             height: 1,
             scrollable: true,
             alwaysScroll: true,
-            mouse: true,
-            keys: true,
+            mouse,
+            keys,
             tags: true,
             ...theme.mainContent as any,
-        });
+        }));
     }
 
     static createStatusBar(parent: blessed.Widgets.Screen) {
@@ -121,7 +222,7 @@ export class AppRenderer {
     }
 
     static createHelpBox(parent: blessed.Widgets.Screen) {
-        return blessed.box({
+        return createWithMouseFallback({ mouse: true, keys: true }, ({ mouse, keys }) => blessed.box({
             parent,
             label: ' SHORTCUTS ',
             top: HELP_BOX_TOP,
@@ -130,14 +231,14 @@ export class AppRenderer {
             height: HELP_BOX_HEIGHT,
             hidden: true,
             scrollable: true,
-            mouse: true,
-            keys: true,
+            mouse,
+            keys,
             tags: true,
             border: { type: 'line' },
             style: {
                 label: { bold: true },
             },
-        });
+        }));
     }
 
     static applyRect(element: blessed.Widgets.BoxElement, rect: Rect): void {

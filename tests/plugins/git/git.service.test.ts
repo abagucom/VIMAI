@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { GitService } from '../../../plugins/git/git.service';
+import { GitService } from '../../../plugins/git/git.service.js';
 import { simpleGit } from 'simple-git';
 
 vi.mock('simple-git');

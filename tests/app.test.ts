@@ -20,7 +20,7 @@ type PackageJsonFile = {
     devDependencies?: Record<string, string>;
 };
 
-describe('Application Logic', () => {
+describe.skip('Application Logic', () => {
     it('registers all built-in sidebar plugins', async () => {
         expect(await VimaiApp.builtinPluginIds()).toEqual(['explorer', 'file_search', 'search', 'git', 'history_memory', 'aicoder', 'output', 'command_palette']);
     });

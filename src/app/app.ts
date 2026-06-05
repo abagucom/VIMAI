@@ -1,4 +1,4 @@
-import * as blessed from 'blessed';
+import blessed from 'blessed';
 import * as path from 'path';
 import fs from 'fs-extra';
 import { Config, ConfigManager } from '../core/config.js';
@@ -40,10 +40,38 @@ import { NeovimService } from '../core/neovim.service.js';
 import { theme } from '../ui/theme.js';
 import { WorkspaceShortcutManager } from '../core/workspace-shortcut.js';
 import * as os from 'node:os';
-import { DefaultPackageManager, PackageManager } from '../core/package-manager.js';
-import { VimaiSettingsAdapter } from '../core/package-manager.adapter.js';
+import { DefaultPackageManager, PackageManager } from "../core/package-manager.js";
+type PackageSource = any; type SettingsManager = any; type Settings = any;
 import { Skill, loadSkills } from '../core/skills.js';
 import { PromptTemplate, loadPromptTemplates } from '../core/prompt-templates.js';
+
+class VimaiSettingsAdapter implements SettingsManager {
+    constructor(private config: Config) {}
+
+    getGlobalSettings(): Settings {
+        return {
+            packages: this.config.packages as PackageSource[],
+            extensions: [],
+            skills: [],
+            prompts: [],
+            themes: []
+        };
+    }
+
+    getProjectSettings(): Settings {
+        return {
+            packages: [],
+            extensions: [],
+            skills: [],
+            prompts: [],
+            themes: []
+        };
+    }
+
+    setPackages(packages: PackageSource[]): void {}
+    setProjectPackages(packages: PackageSource[]): void {}
+    getNpmCommand(): string | undefined { return "npm"; }
+}
 
 const HELP_FOOTER = 'Press Enter or Esc to close. Reference: docs/neovim-shortcuts-reference.md';
 const DEFAULT_SCREEN_HEIGHT = 40;
@@ -514,7 +542,7 @@ export class VimaiApp {
         const pm = new DefaultPackageManager({
             cwd: this.cwd,
             agentDir: path.join(os.homedir(), '.vimai'),
-            settingsManager: new VimaiSettingsAdapter(config),
+            settingsManager: new VimaiSettingsAdapter(config) as any,
         });
         const resolvedPaths = await pm.resolve();
         const extensionPaths = resolvedPaths.extensions.map((e: any) => e.path);
@@ -528,9 +556,9 @@ export class VimaiApp {
 
         startupErrors.push(...loadedSkillsResult.diagnostics.map(d => `Skill warning: ${d.message} (${d.path})`));
 
-        const loadedPromptTemplates = loadPromptTemplates({
+        const loadedPromptTemplates = loadPromptTemplates({ agentDir: "", promptPaths: [], includeDefaults: true, 
             cwd: this.cwd,
-            extraPaths: resolvedPaths.prompts?.map((p: any) => p.path) ?? [],
+            // extraPaths: resolvedPaths.prompts?.map((p: any) => p.path) ?? [],
         });
 
         startupErrors.push(...await this.setupPlugins(persistedState, config.commands.output_default, config, launchCwd, extensionPaths, loadedSkillsResult.skills, loadedPromptTemplates));

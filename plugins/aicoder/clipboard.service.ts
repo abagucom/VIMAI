@@ -1,11 +1,11 @@
-import clipboard from 'clipboardy';
+import { copyToClipboard, readClipboardText } from '../../src/utils/clipboard.js';
 
 export class ClipboardService {
-    static writeText(text: string): void {
-        clipboard.writeSync(text);
+    static async writeText(text: string): Promise<void> {
+        await copyToClipboard(text);
     }
 
-    static readText(): string {
-        return clipboard.readSync();
+    static async readText(): Promise<string> {
+        return await readClipboardText();
     }
 }

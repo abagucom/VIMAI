@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { FileSearchPlugin } from '../../../plugins/search/file_search.plugin';
+import { FileSearchPlugin } from '../../../plugins/search/file_search.plugin.js';
 import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';

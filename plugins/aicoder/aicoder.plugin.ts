@@ -1,7 +1,7 @@
 import { BuiltinPluginContext, formatLogPath, pluginLog, pluginLogPath, SidebarPlugin, SidebarCommand } from '../../src/core/plugins.js';
 import { Config } from '../../src/core/config.js';
 import { Rect } from '../../src/core/layout.js';
-import { ChatResponseMetadata } from '../../src/core/ollama.service.js';
+import { ChatResponseMetadata } from '../../src/core/ai.service.js';
 import fs from 'fs-extra';
 import path from 'path';
 import { AICoderService } from './aicoder.service.js';
@@ -13,12 +13,18 @@ import { AICoderHeaderSection, AICoderMessage, AICoderOptions, AICoderQueuedProm
 import * as constants from './aicoder.constants.js';
 import { InputDispatcher } from '../../src/app/input-dispatch.js';
 import { Skill } from '../../src/core/skills.js';
-import { PromptTemplate, expandPromptTemplate } from '../../src/core/prompt-templates.js';
+import { PromptTemplate, expandPromptTemplate, parseCommandArgs } from '../../src/core/prompt-templates.js';
 import {
-    recomputeHistorySummary,
+    executeCompaction,
+    getHistorySnapshot,
     updateHistoryMemory,
     updateHistorySummary,
+    getRuntime
 } from '../../src/core/history-memory.js';
+import { AuthStorage } from '../../src/core/auth-storage.js';
+import { ModelRegistry } from '../../src/core/model-registry.js';
+import { exportFromFile } from '../../src/core/export-html/index.js';
+import { BUILTIN_SLASH_COMMANDS } from '../../src/core/slash-commands.js';
 
 const DEFAULT_AICODER_ENDPOINT = 'http://127.0.0.1:11434/api/generate';
 const DEFAULT_AICODER_MODEL = 'model';
@@ -58,6 +64,41 @@ const AICODER_MAX_TOP_P = 1.0;
 const AICODER_MAX_REPEAT_PENALTY = 2.0;
 const DEFAULT_AICODER_VIEWPORT_HEIGHT = constants.AICODER_DEFAULT_VIEWPORT_HEIGHT;
 const DEFAULT_AICODER_SIDEBAR_WIDTH = 80;
+const AICODER_RECENT_SESSION_LIMIT = 5;
+const AICODER_TEMP_SESSION_DIR = 'temp';
+const AICODER_CHANGELOG_FILE_LIMIT = 5;
+const AICODER_CHANGELOG_LINE_LIMIT = 8;
+const AICODER_SUPPORTED_SLASH_COMMAND_NAMES = new Set([
+    'settings',
+    'model',
+    'scoped-models',
+    'export',
+    'import',
+    'copy',
+    'login',
+    'logout',
+    'name',
+    'session',
+    'changelog',
+    'hotkeys',
+    'fork',
+    'clone',
+    'tree',
+    'new',
+    'compact',
+    'resume',
+    'reload',
+    'quit',
+]);
+const AICODER_IMPORT_USAGE = 'Usage: /import <session.jsonl>';
+const AICODER_RESUME_USAGE = 'Usage: /resume <session.jsonl>';
+const AICODER_EXPORT_USAGE = 'Usage: /export [output.html|output.jsonl]';
+const AICODER_FORK_USAGE = 'Usage: /fork <node-id>';
+const AICODER_SCOPED_MODELS_USAGE = 'Usage: /scoped-models <model-id...>|reset';
+const AICODER_LOGIN_USAGE = 'Usage: /login <provider> <api-key>';
+const AICODER_LOGOUT_USAGE = 'Usage: /logout [provider]';
+const AICODER_NO_ASSISTANT_COPY = 'No assistant response is available to copy yet.';
+const AICODER_QUIT_HINT = 'Use Ctrl+C in the terminal to quit VIMAI.';
 
 export const pluginId = constants.AICODER_SIDEBAR_PLUGIN_ID;
 export const pluginOrder = 60;
@@ -78,6 +119,7 @@ type AICoderSelection =
     | { row: number; kind: 'metadata-view-toggle'; messageIndex: number }
     | { row: number; kind: 'prompt' }
     | { row: number; kind: 'slash-command'; index: number }
+    | { row: number; kind: 'tree-item'; index: number }
     | { row: number; kind: 'content' };
 
 type AICoderClipboardScope = typeof AICODER_PROMPT_SCOPE | typeof AICODER_TRANSCRIPT_SCOPE;
@@ -97,6 +139,12 @@ function createDefaultOptions(numCtx: number): AICoderOptions {
         top_k: DEFAULT_AICODER_TOP_K,
         num_ctx: numCtx,
         repeat_penalty: DEFAULT_AICODER_REPEAT_PENALTY,
+        steeringMode: 'all',
+        compaction: {
+            enabled: true,
+            reserveTokens: 16384,
+            keepRecentTokens: 20000,
+        },
     };
 }
 
@@ -128,6 +176,8 @@ export class AICoderPlugin implements SidebarPlugin {
     id = pluginId;
     label = 'aicoder';
     private service: AICoderService;
+    private authStorage: AuthStorage;
+    private modelRegistry: ModelRegistry;
     private nav: NavigationService;
     private availableModels: string[] = [];
     private selectedModelIdx: number = 0;
@@ -136,6 +186,9 @@ export class AICoderPlugin implements SidebarPlugin {
     private providerOpen: boolean = false;
     private modelOpen: boolean = false;
     private optionsOpen: boolean = false;
+    private treeOpen: boolean = false;
+    private treeNodes: { id: string; prefix: string; label: string; isSelected: boolean }[] = [];
+    private selectedTreeIdx: number = 0;
     private selectedHeaderSection: AICoderHeaderSection = 'model';
     private selectedOptionIdx: number = 0;
     private metadataParsed: boolean = true;
@@ -149,6 +202,8 @@ export class AICoderPlugin implements SidebarPlugin {
     private draft: string = '';
     private selectedSlashCommandIdx: number = 0;
     private promptQueue: QueuedPromptEntry[] = [];
+    private steeringMessages: QueuedPromptEntry[] = [];
+    private followUpMessages: QueuedPromptEntry[] = [];
     private activePromptDisplays: AICoderQueuedPrompt[] = [];
     private promptSelectionAnchorCol: number | null = null;
     private transcriptSelectionStartRow: number | null = null;
@@ -191,10 +246,13 @@ export class AICoderPlugin implements SidebarPlugin {
         this.requestRender = requestRender;
         this.skills = skills;
         this.promptTemplates = promptTemplates;
-        this.service = new AICoderService(DEFAULT_AICODER_ENDPOINT);
+        this.authStorage = AuthStorage.create();
+        this.modelRegistry = ModelRegistry.create(this.authStorage);
+        this.service = new AICoderService(DEFAULT_AICODER_ENDPOINT, this.modelRegistry);
         this.nav = new NavigationService();
         this.nav.resetCursor(0);
         this.availableModels = [DEFAULT_AICODER_MODEL];
+        this.configureRuntimeResources();
         if (initialConfig) {
             this.applyRuntimeConfig(initialConfig);
         }
@@ -313,6 +371,713 @@ export class AICoderPlugin implements SidebarPlugin {
         return Math.random().toString(36).substring(2, 10);
     }
 
+    private configureRuntimeResources(): void {
+        getRuntime().setResources({
+            skills: this.skills,
+            promptTemplates: this.promptTemplates,
+        });
+    }
+
+    private resetComposerState(): void {
+        this.draft = '';
+        this.clearPromptSelection();
+        this.clearTranscriptSelection();
+        this.clearMouseInteraction();
+        this.selectedSlashCommandIdx = 0;
+        this.attachments = [];
+        this.nav.resetCursor(0);
+        this.followTranscriptOutput = true;
+        this.scrollTranscriptToBottom();
+    }
+
+    private appendSystemMessage(content: string): void {
+        const parentId = this.messages.length > 0 ? this.messages[this.messages.length - 1].id : null;
+        const message: AICoderMessage = {
+            id: this.generateId(),
+            parentId,
+            role: 'system',
+            content,
+        };
+
+        this.messages.push(message);
+        this.messageTree[message.id] = message;
+        this.syncTranscriptAfterContentChange();
+        this.notifyRender();
+    }
+
+    private extractSessionMessageText(content: string | Array<{ type: string; text?: string }>): string {
+        if (typeof content === 'string') {
+            return content;
+        }
+
+        return content
+            .filter((part): part is { type: 'text'; text: string } => part.type === 'text' && typeof part.text === 'string')
+            .map((part) => part.text)
+            .join('');
+    }
+
+    private rebuildMessagesFromHistorySnapshot(): void {
+        const sessionEntries = getRuntime().sessionManager.getEntries();
+        const rebuiltMessages: AICoderMessage[] = [];
+        const rebuiltTree: Record<string, AICoderMessage> = {};
+        let parentId: string | null = null;
+        let pendingUserMessage: AICoderMessage | null = null;
+
+        for (const entry of sessionEntries) {
+            if (entry.type !== 'message') {
+                continue;
+            }
+
+            const legacyMessage = entry.message as { request?: unknown; response?: unknown };
+            const legacyRequest = typeof legacyMessage.request === 'string' ? legacyMessage.request : '';
+            const legacyResponse = typeof legacyMessage.response === 'string' ? legacyMessage.response : '';
+            if (legacyRequest || legacyResponse) {
+                const userMessage: AICoderMessage = {
+                    id: this.generateId(),
+                    parentId,
+                    role: 'user',
+                    content: legacyRequest,
+                };
+                const assistantMessage: AICoderMessage = {
+                    id: this.generateId(),
+                    parentId: userMessage.id,
+                    role: 'assistant',
+                    content: legacyResponse,
+                };
+
+                rebuiltMessages.push(userMessage, assistantMessage);
+                rebuiltTree[userMessage.id] = userMessage;
+                rebuiltTree[assistantMessage.id] = assistantMessage;
+                parentId = assistantMessage.id;
+                pendingUserMessage = null;
+                continue;
+            }
+
+            if (entry.message.role === 'user') {
+                const request = this.extractSessionMessageText(entry.message.content);
+                if (!request) {
+                    pendingUserMessage = null;
+                    continue;
+                }
+
+                pendingUserMessage = {
+                    id: this.generateId(),
+                    parentId,
+                    role: 'user',
+                    content: request,
+                };
+                continue;
+            }
+
+            if (entry.message.role !== 'assistant' || !pendingUserMessage) {
+                continue;
+            }
+
+            const response = this.extractSessionMessageText(entry.message.content);
+            const assistantMessage: AICoderMessage = {
+                id: this.generateId(),
+                parentId: pendingUserMessage.id,
+                role: 'assistant',
+                content: response,
+            };
+
+            rebuiltMessages.push(pendingUserMessage, assistantMessage);
+            rebuiltTree[pendingUserMessage.id] = pendingUserMessage;
+            rebuiltTree[assistantMessage.id] = assistantMessage;
+            parentId = assistantMessage.id;
+            pendingUserMessage = null;
+        }
+
+        this.messages = rebuiltMessages;
+        this.messageTree = rebuiltTree;
+        this.promptQueue = [];
+        this.steeringMessages = [];
+        this.followUpMessages = [];
+        this.activePromptDisplays = [];
+        this.activeRequests = 0;
+        this.treeOpen = false;
+        this.selectedTreeIdx = 0;
+        this.stopProgressUpdatesIfIdle();
+        this.transcriptScroll = 0;
+        this.followTranscriptOutput = true;
+        this.scrollTranscriptToBottom();
+    }
+
+    private resolveSlashCommandPath(rawPath: string): string {
+        if (path.isAbsolute(rawPath)) {
+            return path.normalize(rawPath);
+        }
+
+        return path.resolve(this.cwd || process.cwd(), rawPath);
+    }
+
+    private async writeTemporarySessionFile(): Promise<string> {
+        const runtime = getRuntime();
+        const sessionManager = runtime.sessionManager;
+        const header = sessionManager.getHeader() ?? {
+            type: 'session' as const,
+            version: 3,
+            id: this.generateId(),
+            timestamp: new Date().toISOString(),
+            cwd: this.cwd || process.cwd(),
+        };
+        const tempDir = path.join(this.cwd || process.cwd(), AICODER_TEMP_SESSION_DIR);
+        const tempFilePath = path.join(tempDir, `vimai-session-${Date.now()}.jsonl`);
+        const content = [
+            JSON.stringify(header),
+            ...sessionManager.getEntries().map(entry => JSON.stringify(entry)),
+        ].join('\n') + '\n';
+
+        await fs.ensureDir(tempDir);
+        await fs.writeFile(tempFilePath, content, 'utf8');
+        return tempFilePath;
+    }
+
+    private async listRecentSessionFiles(limit: number): Promise<string[]> {
+        const runtime = getRuntime();
+        const sessionDir = runtime.sessionManager.getSessionDir();
+        if (!sessionDir || !(await fs.pathExists(sessionDir))) {
+            return [];
+        }
+
+        const currentSessionFile = runtime.sessionManager.getSessionFile();
+        const sessionFiles = (await fs.readdir(sessionDir))
+            .filter(fileName => fileName.endsWith('.jsonl'))
+            .map(fileName => path.join(sessionDir, fileName));
+
+        const filesWithStats = await Promise.all(sessionFiles.map(async filePath => ({
+            filePath,
+            stats: await fs.stat(filePath),
+        })));
+
+        return filesWithStats
+            .sort((left, right) => right.stats.mtimeMs - left.stats.mtimeMs)
+            .map(entry => entry.filePath)
+            .filter(filePath => filePath !== currentSessionFile)
+            .slice(0, limit);
+    }
+
+    private parseSlashCommand(text: string): { name: string; argsText: string } {
+        const trimmedText = text.trim();
+        const firstSpaceIndex = trimmedText.indexOf(' ');
+
+        return {
+            name: (firstSpaceIndex === -1 ? trimmedText.slice(1) : trimmedText.slice(1, firstSpaceIndex)).toLowerCase(),
+            argsText: firstSpaceIndex === -1 ? '' : trimmedText.slice(firstSpaceIndex + 1).trim(),
+        };
+    }
+
+    private getSupportedBuiltinSlashCommands() {
+        return BUILTIN_SLASH_COMMANDS.filter(command => AICODER_SUPPORTED_SLASH_COMMAND_NAMES.has(command.name));
+    }
+
+    private getKnownProviderIds(): string[] {
+        const providers = new Set<string>();
+        for (const model of this.modelRegistry.getAll()) {
+            providers.add(model.provider.toLowerCase());
+        }
+
+        providers.add(DEFAULT_AICODER_PROVIDER.toLowerCase());
+        return [...providers].sort((left, right) => left.localeCompare(right));
+    }
+
+    private resolveProviderId(rawProvider: string): string {
+        const normalizedProvider = rawProvider.trim().toLowerCase();
+        const knownProviders = this.getKnownProviderIds();
+        const match = knownProviders.find(provider => provider.toLowerCase() === normalizedProvider);
+        return match ?? normalizedProvider;
+    }
+
+    private extractUnreleasedChangelogLines(content: string): string[] {
+        const lines = content.split(/\r?\n/);
+        const unreleasedIndex = lines.findIndex(line => /^##\s*\[?unreleased\]?/i.test(line.trim()));
+        if (unreleasedIndex === -1) {
+            return [];
+        }
+
+        const sectionLines: string[] = [];
+        for (let index = unreleasedIndex + 1; index < lines.length; index += 1) {
+            const line = lines[index];
+            const trimmed = line.trim();
+            if (/^##\s+/.test(trimmed)) {
+                break;
+            }
+
+            if (!trimmed) {
+                continue;
+            }
+
+            sectionLines.push(trimmed);
+        }
+
+        return sectionLines;
+    }
+
+    private async handleScopedModelsCommand(argsText: string): Promise<void> {
+        const requestedModels = parseCommandArgs(argsText).map(model => model.trim()).filter(Boolean);
+        if (requestedModels.length === 0) {
+            const lines = [
+                AICODER_SCOPED_MODELS_USAGE,
+                `Scoped models: ${this.availableModels.join(', ')}`,
+            ];
+            this.appendSystemMessage(lines.join('\n'));
+            return;
+        }
+
+        if (requestedModels.length === 1 && ['reset', 'all'].includes(requestedModels[0].toLowerCase())) {
+            this.userSelectedModel = false;
+            await this.refreshAvailableModels();
+            this.appendSystemMessage('Model scope reset to all available models.');
+            return;
+        }
+
+        const knownModelLookup = new Map<string, string>();
+        for (const model of this.modelRegistry.getAll()) {
+            knownModelLookup.set(model.id.toLowerCase(), model.id);
+        }
+        for (const model of this.availableModels) {
+            knownModelLookup.set(model.toLowerCase(), model);
+        }
+
+        const scopedModels = Array.from(new Set(
+            requestedModels
+                .map(model => knownModelLookup.get(model.toLowerCase()))
+                .filter((model): model is string => typeof model === 'string'),
+        ));
+
+        if (scopedModels.length === 0) {
+            this.appendSystemMessage(`${AICODER_SCOPED_MODELS_USAGE}\nNone of the requested models are available.`);
+            return;
+        }
+
+        const previousModel = this.selectedModel();
+        this.availableModels = scopedModels;
+        const retainedModelIndex = this.availableModels.indexOf(previousModel);
+        this.selectedModelIdx = retainedModelIndex === -1 ? 0 : retainedModelIndex;
+        this.userSelectedModel = retainedModelIndex !== -1;
+
+        const unknownModels = requestedModels.filter(model => !knownModelLookup.has(model.toLowerCase()));
+        const lines = [
+            `Scoped models updated: ${this.availableModels.join(', ')}`,
+            `Active model: ${this.selectedModel()}`,
+        ];
+
+        if (unknownModels.length > 0) {
+            lines.push(`Ignored unknown models: ${unknownModels.join(', ')}`);
+        }
+
+        this.appendSystemMessage(lines.join('\n'));
+    }
+
+    private async handleLoginCommand(argsText: string): Promise<void> {
+        const [rawProvider, apiKey] = parseCommandArgs(argsText);
+        if (!rawProvider || !apiKey) {
+            const knownProviders = this.getKnownProviderIds();
+            const lines = [
+                AICODER_LOGIN_USAGE,
+                `Known providers: ${knownProviders.length > 0 ? knownProviders.join(', ') : '(none detected)'}`,
+            ];
+            this.appendSystemMessage(lines.join('\n'));
+            return;
+        }
+
+        const provider = this.resolveProviderId(rawProvider);
+        this.authStorage.setRuntimeApiKey(provider, apiKey);
+        this.modelRegistry.refresh();
+        await this.refreshAvailableModels();
+        this.appendSystemMessage(`Configured runtime auth for provider "${provider}".`);
+        this.log(`configured runtime auth for provider ${provider}`);
+    }
+
+    private async handleLogoutCommand(argsText: string): Promise<void> {
+        const [rawProvider] = parseCommandArgs(argsText);
+        const knownProviders = this.getKnownProviderIds();
+
+        if (!rawProvider) {
+            for (const provider of knownProviders) {
+                this.authStorage.removeRuntimeApiKey(provider);
+            }
+            this.modelRegistry.refresh();
+            await this.refreshAvailableModels();
+            this.appendSystemMessage(`${AICODER_LOGOUT_USAGE}\nCleared runtime auth overrides for known providers.`);
+            this.log('cleared runtime auth overrides');
+            return;
+        }
+
+        const provider = this.resolveProviderId(rawProvider);
+        this.authStorage.removeRuntimeApiKey(provider);
+        if (this.authStorage.has(provider)) {
+            this.authStorage.remove(provider);
+        }
+
+        this.modelRegistry.refresh();
+        await this.refreshAvailableModels();
+        this.appendSystemMessage(`Removed auth for provider "${provider}".`);
+        this.log(`removed auth for provider ${provider}`);
+    }
+
+    private async handleChangelogCommand(argsText: string): Promise<void> {
+        const [rawFilter] = parseCommandArgs(argsText);
+        const workspaceRoot = this.cwd || process.cwd();
+        const changelogFiles: string[] = [];
+
+        const rootChangelogPath = path.join(workspaceRoot, 'CHANGELOG.md');
+        if (await fs.pathExists(rootChangelogPath)) {
+            changelogFiles.push(rootChangelogPath);
+        }
+
+        const packagesPath = path.join(workspaceRoot, 'packages');
+        if (await fs.pathExists(packagesPath)) {
+            const packageNames = await fs.readdir(packagesPath);
+            for (const packageName of packageNames) {
+                const changelogPath = path.join(packagesPath, packageName, 'CHANGELOG.md');
+                if (await fs.pathExists(changelogPath)) {
+                    changelogFiles.push(changelogPath);
+                }
+            }
+        }
+
+        if (changelogFiles.length === 0) {
+            this.appendSystemMessage('No CHANGELOG.md files were found in the current workspace.');
+            return;
+        }
+
+        const normalizedFilter = rawFilter?.trim().toLowerCase();
+        const filteredFiles = normalizedFilter
+            ? changelogFiles.filter(filePath => filePath.toLowerCase().includes(normalizedFilter))
+            : changelogFiles;
+
+        if (filteredFiles.length === 0) {
+            this.appendSystemMessage(`No changelog files matched "${rawFilter}".`);
+            return;
+        }
+
+        const lines = ['Changelog (Unreleased)'];
+        let sectionCount = 0;
+        for (const filePath of filteredFiles.slice(0, AICODER_CHANGELOG_FILE_LIMIT)) {
+            const content = await fs.readFile(filePath, 'utf-8');
+            const unreleasedLines = this.extractUnreleasedChangelogLines(content).slice(0, AICODER_CHANGELOG_LINE_LIMIT);
+            if (unreleasedLines.length === 0) {
+                continue;
+            }
+
+            lines.push(path.relative(workspaceRoot, filePath) || path.basename(filePath));
+            for (const line of unreleasedLines) {
+                lines.push(`  ${line}`);
+            }
+            sectionCount += 1;
+        }
+
+        if (sectionCount === 0) {
+            this.appendSystemMessage('No [Unreleased] changelog entries were found in the selected files.');
+            return;
+        }
+
+        if (filteredFiles.length > AICODER_CHANGELOG_FILE_LIMIT) {
+            lines.push(`Showing first ${AICODER_CHANGELOG_FILE_LIMIT} changelog files. Use /changelog <filter> to narrow.`);
+        }
+
+        this.appendSystemMessage(lines.join('\n'));
+    }
+
+    private async handleReloadCommand(): Promise<void> {
+        this.modelRegistry.refresh();
+        this.configureRuntimeResources();
+        await this.refreshAvailableModels();
+        this.appendSystemMessage('Reloaded models, skills, and prompt templates.');
+        this.log('reloaded runtime resources');
+    }
+
+    private handleQuitCommand(): void {
+        this.appendSystemMessage(AICODER_QUIT_HINT);
+    }
+
+    private async handleCopyCommand(): Promise<void> {
+        const lastAssistantMessage = [...this.messages].reverse().find(message => message.role === 'assistant' && message.content.trim().length > 0);
+        if (!lastAssistantMessage) {
+            this.appendSystemMessage(AICODER_NO_ASSISTANT_COPY);
+            return;
+        }
+
+        await ClipboardService.writeText(lastAssistantMessage.content);
+        this.logTextInteraction(AICODER_COPY_LOG_ACTION, AICODER_TRANSCRIPT_SCOPE, lastAssistantMessage.content);
+        this.appendSystemMessage('Copied the last assistant response to the clipboard.');
+    }
+
+    private handleNameCommand(argsText: string): void {
+        const runtime = getRuntime();
+        if (!argsText) {
+            this.appendSystemMessage(`Session name: ${runtime.sessionManager.getSessionName() ?? '(unnamed)'}`);
+            return;
+        }
+
+        runtime.sessionManager.appendSessionInfo(argsText);
+        this.appendSystemMessage(`Session name set to: ${argsText}`);
+    }
+
+    private handleSessionCommand(): void {
+        const runtime = getRuntime();
+        const snapshot = getHistorySnapshot();
+        const sessionManager = runtime.sessionManager;
+        const header = sessionManager.getHeader();
+        const lines = [
+            'Session Info',
+            `Name: ${sessionManager.getSessionName() ?? '(unnamed)'}`,
+            `Turns: ${snapshot.items.length}`,
+            `Summary: ${snapshot.summary ? 'present' : 'none'}`,
+            `Cwd: ${sessionManager.getCwd()}`,
+            `File: ${sessionManager.getSessionFile() ?? '(in memory)'}`,
+        ];
+
+        if (header?.parentSession) {
+            lines.push(`Parent: ${header.parentSession}`);
+        }
+
+        this.appendSystemMessage(lines.join('\n'));
+    }
+
+    private handleHotkeysCommand(): void {
+        const lines = [
+            'Hotkeys',
+            `Send: ${this.runtimeState.sendShortcut.join(', ')}`,
+            `Clear: ${this.runtimeState.clearShortcut.join(', ')}`,
+            `Attach: ${this.runtimeState.attachShortcut.join(', ')}`,
+            `Refresh models: ${this.runtimeState.refreshShortcut.join(', ')}`,
+            `Navigate up: ${this.runtimeState.navigateUpShortcut.join(', ')}`,
+            `Navigate down: ${this.runtimeState.navigateDownShortcut.join(', ')}`,
+            `Navigate left: ${this.runtimeState.navigateLeftShortcut.join(', ')}`,
+            `Navigate right: ${this.runtimeState.navigateRightShortcut.join(', ')}`,
+            `Menu/action: ${this.runtimeState.menuShortcut.join(', ')}`,
+            'Type / in the composer to browse slash commands.',
+        ];
+
+        this.appendSystemMessage(lines.join('\n'));
+    }
+
+    private async handleExportCommand(argsText: string): Promise<void> {
+        const [rawTargetPath] = parseCommandArgs(argsText);
+        const runtime = getRuntime();
+        let sourceSessionFile = runtime.sessionManager.getSessionFile();
+
+        if (!sourceSessionFile) {
+            sourceSessionFile = await this.writeTemporarySessionFile();
+        }
+
+        const defaultOutputPath = path.join(
+            this.cwd || process.cwd(),
+            `${path.basename(sourceSessionFile, '.jsonl')}.html`,
+        );
+        const outputPath = rawTargetPath ? this.resolveSlashCommandPath(rawTargetPath) : defaultOutputPath;
+
+        await fs.ensureDir(path.dirname(outputPath));
+
+        if (outputPath.endsWith('.jsonl')) {
+            if (path.resolve(outputPath) !== path.resolve(sourceSessionFile)) {
+                await fs.copy(sourceSessionFile, outputPath);
+            }
+        } else {
+            await exportFromFile(sourceSessionFile, outputPath);
+        }
+
+        this.log(`exported session to ${this.describePath(outputPath)}`);
+        this.appendSystemMessage(`Exported session to ${outputPath}`);
+    }
+
+    private async handleImportCommand(argsText: string): Promise<void> {
+        const [rawSourcePath] = parseCommandArgs(argsText);
+        if (!rawSourcePath) {
+            this.appendSystemMessage(AICODER_IMPORT_USAGE);
+            return;
+        }
+
+        const sourcePath = this.resolveSlashCommandPath(rawSourcePath);
+        await getRuntime().importFromJsonl(sourcePath);
+        this.cwd = getRuntime().cwd;
+        this.rebuildMessagesFromHistorySnapshot();
+        this.appendSystemMessage(`Imported session from ${sourcePath}`);
+        this.log(`imported session from ${this.describePath(sourcePath)}`);
+    }
+
+    private async handleResumeCommand(argsText: string): Promise<void> {
+        const [rawSessionPath] = parseCommandArgs(argsText);
+        if (!rawSessionPath) {
+            const recentSessions = await this.listRecentSessionFiles(AICODER_RECENT_SESSION_LIMIT);
+            if (recentSessions.length === 0) {
+                this.appendSystemMessage(`${AICODER_RESUME_USAGE}\nNo recent session files were found.`);
+                return;
+            }
+
+            const lines = [AICODER_RESUME_USAGE, 'Recent sessions:'];
+            for (const sessionPath of recentSessions) {
+                lines.push(`- ${sessionPath}`);
+            }
+            this.appendSystemMessage(lines.join('\n'));
+            return;
+        }
+
+        const sessionPath = this.resolveSlashCommandPath(rawSessionPath);
+        await getRuntime().switchSession(sessionPath);
+        this.cwd = getRuntime().cwd;
+        this.rebuildMessagesFromHistorySnapshot();
+        this.appendSystemMessage(`Resumed session ${sessionPath}`);
+        this.log(`resumed session ${this.describePath(sessionPath)}`);
+    }
+
+    private async handleForkCommand(nodeId: string): Promise<void> {
+        if (!nodeId) {
+            this.appendSystemMessage(AICODER_FORK_USAGE);
+            return;
+        }
+
+        if (!this.messageTree[nodeId]) {
+            this.appendSystemMessage(`Node ${nodeId} not found.`);
+            return;
+        }
+
+        const runtime = getRuntime();
+        await runtime.fork(nodeId);
+        this.messages = this.getMessagePath(nodeId);
+        this.log(`Forked conversation from node ${nodeId}`);
+        this.notifyRender();
+    }
+
+    private async handleNewCommand(): Promise<void> {
+        const runtime = getRuntime();
+        await runtime.newSession();
+        this.messages = [];
+        this.messageTree = {};
+        this.log('Started new session');
+        this.notifyRender();
+    }
+
+    private handleTreeCommand(): void {
+        this.treeOpen = !this.treeOpen;
+        if (this.treeOpen) {
+            this.updateTreeNodes();
+            this.selectedTreeIdx = this.treeNodes.findIndex(node => node.id === this.currentLeafId());
+            if (this.selectedTreeIdx === -1) {
+                this.selectedTreeIdx = 0;
+            }
+        }
+        this.notifyRender();
+    }
+
+    private async handleCloneCommand(): Promise<void> {
+        const runtime = getRuntime();
+        await runtime.fork(this.currentLeafId(), 'at');
+        this.log('Cloned current session');
+        this.notifyRender();
+    }
+
+    private handleCompactCommand(): void {
+        this.log('Manually triggering context compaction...');
+        if (!this.options.compaction) {
+            this.appendSystemMessage('Compaction settings are not configured.');
+            return;
+        }
+
+        executeCompaction(
+            this.options.compaction.enabled,
+            this.options.compaction.reserveTokens,
+            this.options.compaction.keepRecentTokens,
+            this.options.num_ctx,
+            this.runtimeState.endpoint,
+            this.selectedModel(),
+            true,
+        ).catch(err => {
+            this.log(`Failed to compact session: ${err}`);
+            this.appendSystemMessage(`Compaction failed: ${String(err)}`);
+        });
+    }
+
+    private async tryHandleSlashCommand(draftText: string): Promise<boolean> {
+        if (!draftText.startsWith('/')) {
+            return false;
+        }
+
+        const { name, argsText } = this.parseSlashCommand(draftText);
+        if (!AICODER_SUPPORTED_SLASH_COMMAND_NAMES.has(name)) {
+            return false;
+        }
+
+        this.resetComposerState();
+        this.notifyRender();
+
+        try {
+            switch (name) {
+                case 'settings':
+                    this.openOptionsMenu();
+                    this.setCursorRow(this.rowIndexFor('options-toggle'));
+                    this.notifyRender();
+                    return true;
+                case 'model':
+                    await this.openModelMenuWithInstalledModels();
+                    return true;
+                case 'scoped-models':
+                    await this.handleScopedModelsCommand(argsText);
+                    return true;
+                case 'copy':
+                    await this.handleCopyCommand();
+                    return true;
+                case 'login':
+                    await this.handleLoginCommand(argsText);
+                    return true;
+                case 'logout':
+                    await this.handleLogoutCommand(argsText);
+                    return true;
+                case 'name':
+                    this.handleNameCommand(argsText);
+                    return true;
+                case 'session':
+                    this.handleSessionCommand();
+                    return true;
+                case 'changelog':
+                    await this.handleChangelogCommand(argsText);
+                    return true;
+                case 'hotkeys':
+                    this.handleHotkeysCommand();
+                    return true;
+                case 'export':
+                    await this.handleExportCommand(argsText);
+                    return true;
+                case 'import':
+                    await this.handleImportCommand(argsText);
+                    return true;
+                case 'resume':
+                    await this.handleResumeCommand(argsText);
+                    return true;
+                case 'fork':
+                    await this.handleForkCommand(argsText);
+                    return true;
+                case 'new':
+                    await this.handleNewCommand();
+                    return true;
+                case 'tree':
+                    this.handleTreeCommand();
+                    return true;
+                case 'clone':
+                    await this.handleCloneCommand();
+                    return true;
+                case 'compact':
+                    this.handleCompactCommand();
+                    return true;
+                case 'reload':
+                    await this.handleReloadCommand();
+                    return true;
+                case 'quit':
+                    this.handleQuitCommand();
+                    return true;
+                default:
+                    return false;
+            }
+        } catch (error) {
+            const errorMessage = error instanceof Error ? error.message : String(error);
+            this.log(`command /${name} failed: ${errorMessage}`);
+            this.appendSystemMessage(`/${name} failed: ${errorMessage}`);
+            return true;
+        }
+    }
+
     private getMessagePath(headId: string): AICoderMessage[] {
         const path: AICoderMessage[] = [];
         let currentId: string | null = headId;
@@ -338,7 +1103,21 @@ export class AICoderPlugin implements SidebarPlugin {
             status: 'queued' as const,
         }));
 
-        return [...activePrompts, ...queuedPrompts];
+        const steeringPrompts = this.steeringMessages.map(prompt => ({
+            id: prompt.id,
+            content: `[Steering] ${prompt.content}`,
+            attachments: [...prompt.attachments],
+            status: 'queued' as const,
+        }));
+
+        const followUpPrompts = this.followUpMessages.map(prompt => ({
+            id: prompt.id,
+            content: `[Follow-Up] ${prompt.content}`,
+            attachments: [...prompt.attachments],
+            status: 'queued' as const,
+        }));
+
+        return [...activePrompts, ...queuedPrompts, ...steeringPrompts, ...followUpPrompts];
     }
 
     private persistedQueuedPrompts(): AICoderQueuedPrompt[] {
@@ -531,6 +1310,9 @@ export class AICoderPlugin implements SidebarPlugin {
                 options: this.options,
                 modelOpen: this.modelOpen,
                 optionsOpen: this.optionsOpen,
+                treeOpen: this.treeOpen,
+                treeNodes: this.treeNodes,
+                selectedTreeIdx: this.selectedTreeIdx,
                 selectedOptionIdx: this.selectedOptionIdx,
                 providerOpen: this.providerOpen,
                 availableModels: this.availableModels,
@@ -742,6 +1524,10 @@ export class AICoderPlugin implements SidebarPlugin {
             return { row, kind: 'slash-command', index: viewRow.index ?? 0 };
         }
 
+        if (viewRow.kind === 'tree-item') {
+            return { row, kind: 'tree-item', index: viewRow.index ?? 0 };
+        }
+
         return { row, kind: 'content' };
     }
 
@@ -751,6 +1537,8 @@ export class AICoderPlugin implements SidebarPlugin {
             this.selectedOptionIdx = selection.index;
         } else if (selection.kind === 'slash-command') {
             this.selectedSlashCommandIdx = selection.index;
+        } else if (selection.kind === 'tree-item') {
+            this.selectedTreeIdx = selection.index;
         }
     }
 
@@ -879,14 +1667,14 @@ export class AICoderPlugin implements SidebarPlugin {
         this.setTranscriptSelection(0, layout.transcriptRows.length - 1, true);
     }
 
-    private copyPromptSelection(): SidebarCommand[] {
+    private async copyPromptSelection(): Promise<SidebarCommand[]> {
         const text = this.selectedPromptText();
         if (!text) {
             return [];
         }
 
         try {
-            ClipboardService.writeText(text);
+            await ClipboardService.writeText(text);
             this.logTextInteraction(AICODER_COPY_LOG_ACTION, AICODER_PROMPT_SCOPE, text);
             return [];
         } catch (error) {
@@ -894,14 +1682,14 @@ export class AICoderPlugin implements SidebarPlugin {
         }
     }
 
-    private copyTranscriptSelection(): SidebarCommand[] {
+    private async copyTranscriptSelection(): Promise<SidebarCommand[]> {
         const text = this.selectedTranscriptText();
         if (!text) {
             return [];
         }
 
         try {
-            ClipboardService.writeText(text);
+            await ClipboardService.writeText(text);
             this.logTextInteraction(AICODER_COPY_LOG_ACTION, AICODER_TRANSCRIPT_SCOPE, text);
             return [];
         } catch (error) {
@@ -909,14 +1697,14 @@ export class AICoderPlugin implements SidebarPlugin {
         }
     }
 
-    private cutPromptSelection(): SidebarCommand[] {
+    private async cutPromptSelection(): Promise<SidebarCommand[]> {
         const text = this.selectedPromptText();
         if (!text) {
             return [];
         }
 
         try {
-            ClipboardService.writeText(text);
+            await ClipboardService.writeText(text);
             this.replacePromptSelection('');
             this.logTextInteraction(AICODER_CUT_LOG_ACTION, AICODER_PROMPT_SCOPE, text);
             return [];
@@ -925,9 +1713,9 @@ export class AICoderPlugin implements SidebarPlugin {
         }
     }
 
-    private pastePromptClipboard(): SidebarCommand[] {
+    private async pastePromptClipboard(): Promise<SidebarCommand[]> {
         try {
-            const text = ClipboardService.readText();
+            const text = await ClipboardService.readText();
             if (!text) {
                 return [];
             }
@@ -949,7 +1737,7 @@ export class AICoderPlugin implements SidebarPlugin {
         return typeof row?.transcriptIndex === 'number';
     }
 
-    private handleClipboardShortcut(key: any, selection: AICoderSelection): SidebarCommand[] | null {
+    private async handleClipboardShortcut(key: any, selection: AICoderSelection): Promise<SidebarCommand[] | null> {
         const promptSelected = selection.kind === 'prompt';
         const transcriptSelected = this.hasTranscriptSelection() || this.selectionTargetsTranscript(selection);
 
@@ -968,22 +1756,22 @@ export class AICoderPlugin implements SidebarPlugin {
 
         if (this.matchesShortcut(key, constants.AICODER_COPY_SHORTCUTS)) {
             if (promptSelected) {
-                return this.copyPromptSelection();
+                return await this.copyPromptSelection();
             }
 
             if (transcriptSelected) {
-                return this.copyTranscriptSelection();
+                return await this.copyTranscriptSelection();
             }
 
             return [];
         }
 
         if (this.matchesShortcut(key, constants.AICODER_CUT_SHORTCUTS)) {
-            return promptSelected ? this.cutPromptSelection() : [];
+            return promptSelected ? await this.cutPromptSelection() : [];
         }
 
         if (this.matchesShortcut(key, constants.AICODER_PASTE_SHORTCUTS)) {
-            return promptSelected ? this.pastePromptClipboard() : [];
+            return promptSelected ? await this.pastePromptClipboard() : [];
         }
 
         return null;
@@ -1354,11 +2142,35 @@ export class AICoderPlugin implements SidebarPlugin {
         );
 
         try {
+            let chatEndpoint = this.runtimeState.endpoint;
+            let chatHeaders: Record<string, string> | undefined = undefined;
+
+            if (this.modelRegistry) {
+                const selected = this.modelRegistry.getAll().find(m => m.id === this.selectedModel());
+                if (selected) {
+                    if (selected.baseUrl) {
+                        chatEndpoint = selected.baseUrl;
+                    }
+                    const auth = await this.modelRegistry.getApiKeyAndHeaders(selected);
+                    if (auth.ok) {
+                        chatHeaders = auth.headers;
+                    }
+                }
+            }
+
             const stream = this.service.chat(this.cwd, this.buildRequestMessages(requestId), requestAttachments, {
-                endpoint: this.runtimeState.endpoint,
+                endpoint: chatEndpoint,
                 model: this.selectedModel(),
                 useThinkingModel: this.runtimeState.useThinkingModel,
-            }, this.skills);
+                steeringMode: this.options.steeringMode || 'all',
+            }, this.skills, chatHeaders, {
+                getSteeringMessages: () => {
+                    const messages = [...this.steeringMessages];
+                    this.steeringMessages = [];
+                    return messages;
+                }
+            });
+
             let fullResponse = '';
             let fullThinking = '';
             let metadata: ChatResponseMetadata | undefined;
@@ -1385,14 +2197,16 @@ export class AICoderPlugin implements SidebarPlugin {
 
             if (parsedResponse.body) {
                 updateHistoryMemory(prompt.content, parsedResponse.body);
-                await recomputeHistorySummary(
-                    this.options.num_ctx,
-                    this.runtimeState.summaryTriggerPercent,
-                    this.runtimeState.outputBufferPercent,
-                    this.runtimeState.summaryPercent,
-                    this.runtimeState.endpoint,
-                    this.selectedModel()
-                );
+                if (this.options.compaction) {
+                    await executeCompaction(
+                        this.options.compaction.enabled,
+                        this.options.compaction.reserveTokens,
+                        this.options.compaction.keepRecentTokens,
+                        this.options.num_ctx,
+                        this.runtimeState.endpoint,
+                        this.selectedModel()
+                    );
+                }
                 this.log(`received response from ${this.selectedModel()} (${parsedResponse.body.length} chars)`);
             }
 
@@ -1407,6 +2221,13 @@ export class AICoderPlugin implements SidebarPlugin {
             this.stopProgressUpdatesIfIdle();
             this.activePromptDisplays = this.activePromptDisplays.filter(activePrompt => activePrompt.id !== prompt.id);
             prompt.onSettled?.();
+
+            if (this.activeRequests === 0 && this.followUpMessages.length > 0) {
+                const followUps = [...this.followUpMessages];
+                this.followUpMessages = [];
+                this.promptQueue.push(...followUps);
+            }
+
             this.notifyRender();
             this.dispatchQueuedPrompts();
         }
@@ -1538,6 +2359,21 @@ export class AICoderPlugin implements SidebarPlugin {
                 }
                 return [];
             }
+            case 'tree-item': {
+                const node = this.treeNodes[selection.index];
+                if (node) {
+                    this.treeOpen = false;
+                    getRuntime().fork(node.id, 'at').then(() => {
+                        this.messages = this.getMessagePath(node.id);
+                        this.log(`Switched to branch at node ${node.id}`);
+                        this.scrollTranscriptToBottom();
+                        this.notifyRender();
+                    }).catch(err => {
+                        this.log(`Failed to switch branch: ${err}`);
+                    });
+                }
+                return [];
+            }
             default:
                 return null;
         }
@@ -1547,15 +2383,29 @@ export class AICoderPlugin implements SidebarPlugin {
         const text = this.draft.trimStart();
         if (!text.startsWith('/')) return [];
         const query = text.slice(1).toLowerCase();
-        const builtinCommands = [
-            { name: 'tree', description: 'View conversation tree' },
-            { name: 'fork', description: 'Fork from a previous node' },
-        ];
+        const commandMap = new Map<string, { name: string; description: string }>();
+
+        for (const command of this.getSupportedBuiltinSlashCommands()) {
+            commandMap.set(command.name, { name: command.name, description: command.description });
+        }
+
         const templateCommands = this.promptTemplates.map(t => ({
             name: t.name,
             description: t.description || t.argumentHint || 'Prompt template',
         }));
-        return [...builtinCommands, ...templateCommands].filter(c => c.name.startsWith(query));
+
+        for (const command of templateCommands) {
+            commandMap.set(command.name, command);
+        }
+
+        for (const skill of this.skills) {
+            commandMap.set(`skill:${skill.name}`, {
+                name: `skill:${skill.name}`,
+                description: skill.description || 'Skill',
+            });
+        }
+
+        return [...commandMap.values()].filter(command => command.name.startsWith(query));
     }
 
     private static parseTokenCount(tokenCount: string): number {
@@ -1740,6 +2590,9 @@ export class AICoderPlugin implements SidebarPlugin {
                 options: this.options,
                 modelOpen: this.modelOpen,
                 optionsOpen: this.optionsOpen,
+                treeOpen: this.treeOpen,
+                treeNodes: this.treeNodes,
+                selectedTreeIdx: this.selectedTreeIdx,
                 selectedOptionIdx: this.selectedOptionIdx,
                 providerOpen: this.providerOpen,
                 availableModels: this.availableModels,
@@ -1855,7 +2708,7 @@ export class AICoderPlugin implements SidebarPlugin {
         }
 
         const previousPromptSelection = this.promptSelectionRange();
-        const clipboardCommands = this.handleClipboardShortcut(key, selection);
+        const clipboardCommands = await this.handleClipboardShortcut(key, selection);
         if (clipboardCommands !== null) {
             return clipboardCommands;
         }
@@ -1878,6 +2731,27 @@ export class AICoderPlugin implements SidebarPlugin {
                     const activeRequestIds = this.activeRequestIds();
                     this.messages = this.messages.filter(message => typeof message.requestId === 'string' && activeRequestIds.has(message.requestId));
                 },
+                pasteClipboard: async () => {
+                    const clipboardImageModule = await import('../../src/utils/clipboard-image.js');
+                    const image = await clipboardImageModule.readClipboardImage();
+                    if (image) {
+                        this.attachments.push({
+                            path: `clipboard-${Date.now()}.${image.mimeType.split('/')[1] || 'png'}`,
+                            type: 'image',
+                            mimeType: image.mimeType,
+                            data: Buffer.from(image.bytes)
+                        });
+                        this.log(`pasted image (${image.mimeType})`);
+                        this.notifyRender();
+                    } else {
+                        const text = await ClipboardService.readText();
+                        if (text) {
+                            this.draft = this.draft.slice(0, this.nav.getCursorCol()) + text + this.draft.slice(this.nav.getCursorCol());
+                            this.nav.resetCursor(this.nav.getCursorCol() + text.length, this.nav.getCursorRow());
+                            this.notifyRender();
+                        }
+                    }
+                }
             }
         );
         this.draft = result.draft;
@@ -1904,64 +2778,78 @@ export class AICoderPlugin implements SidebarPlugin {
         return result.commands;
     }
 
+    private currentLeafId(): string {
+        return this.messages.length > 0 ? this.messages[this.messages.length - 1].id : '';
+    }
+
+    private updateTreeNodes(): void {
+        const runtime = getRuntime();
+        const tree = runtime.sessionManager.getTree();
+
+        // Dynamic import to avoid circular dependencies if any, or static import at top.
+        // For simplicity, assuming flattenSessionTree is available or we use a require.
+        const { flattenSessionTree } = require('../../src/utils/tree-visualizer.js');
+        const flatNodes = flattenSessionTree(tree, this.currentLeafId());
+
+        this.treeNodes = flatNodes.map((n: any) => {
+            const entry = n.node.entry;
+            let label = entry.id.substring(0, 8);
+            if (entry.type === 'message') {
+                const contentStr = typeof entry.message.content === 'string'
+                    ? entry.message.content
+                    : JSON.stringify(entry.message.content);
+                label += ` | ${entry.message.role}: ${contentStr.substring(0, 30).replace(/\n/g, ' ')}...`;
+            } else if (entry.type === 'session_info' && entry.name) {
+                label += ` | Session: ${entry.name}`;
+            } else {
+                label += ` | [${entry.type}]`;
+            }
+            return {
+                id: entry.id,
+                prefix: n.prefix,
+                label,
+                isSelected: false
+            };
+        });
+    }
+
     async sendMessage() {
         if (!this.draft.trim()) {
             return;
         }
 
         const draftText = this.draft.trim();
-        if (draftText.startsWith('/fork ')) {
-            const nodeId = draftText.slice(6).trim();
-            if (this.messageTree[nodeId]) {
-                this.messages = this.getMessagePath(nodeId);
-                this.draft = '';
-                this.log(`Forked conversation from node ${nodeId}`);
-                this.scrollTranscriptToBottom();
-                this.notifyRender();
-            } else {
-                this.log(`Node ${nodeId} not found`);
-                this.draft = '';
-                this.notifyRender();
-            }
+        if (await this.tryHandleSlashCommand(draftText)) {
             return;
         }
 
-        if (draftText === '/tree') {
-            const nodesCount = Object.keys(this.messageTree).length;
-            const content = `Session Tree (Total Nodes: ${nodesCount})\n` + 
-                Object.values(this.messageTree).map(n => `[${n.id}] -> parent: ${n.parentId || 'root'} | ${n.role}: ${n.content.substring(0, 50).replace(/\n/g, ' ')}...`).join('\n');
-            const msgId = this.generateId();
-            const parentId = this.messages.length > 0 ? this.messages[this.messages.length - 1].id : null;
-            const systemMsg: AICoderMessage = { id: msgId, parentId, role: 'system', content };
-            this.messages.push(systemMsg);
-            this.messageTree[msgId] = systemMsg;
-            this.draft = '';
-            this.scrollTranscriptToBottom();
-            this.notifyRender();
-            return;
-        }
+        const isFollowUp = draftText.startsWith('/followup ');
+        const promptContent = isFollowUp ? draftText.slice(10).trim() : draftText;
 
         const queuedPrompt: QueuedPromptEntry = {
             id: this.createQueuedPromptId(),
-            content: expandPromptTemplate(this.draft, this.promptTemplates),
+            content: expandPromptTemplate(promptContent, this.promptTemplates),
             attachments: [...this.attachments],
         };
-        const queuePosition = this.promptQueue.length + 1;
         const completion = new Promise<void>(resolve => {
             queuedPrompt.onSettled = resolve;
         });
 
-        this.promptQueue.push(queuedPrompt);
-        this.log(`${AICODER_QUEUED_PROMPT_LOG_PREFIX} ${queuePosition}: ${this.summarizePrompt(queuedPrompt.content)}`);
+        if (this.activeRequests > 0) {
+            if (isFollowUp) {
+                this.followUpMessages.push(queuedPrompt);
+                this.log(`${AICODER_QUEUED_PROMPT_LOG_PREFIX} Follow-Up: ${this.summarizePrompt(queuedPrompt.content)}`);
+            } else {
+                this.steeringMessages.push(queuedPrompt);
+                this.log(`${AICODER_QUEUED_PROMPT_LOG_PREFIX} Steering: ${this.summarizePrompt(queuedPrompt.content)}`);
+            }
+        } else {
+            const queuePosition = this.promptQueue.length + 1;
+            this.promptQueue.push(queuedPrompt);
+            this.log(`${AICODER_QUEUED_PROMPT_LOG_PREFIX} ${queuePosition}: ${this.summarizePrompt(queuedPrompt.content)}`);
+        }
 
-        this.draft = '';
-        this.clearPromptSelection();
-        this.clearTranscriptSelection();
-        this.clearMouseInteraction();
-        this.nav.resetCursor(0);
-        this.attachments = [];
-        this.followTranscriptOutput = true;
-        this.scrollTranscriptToBottom();
+        this.resetComposerState();
         this.notifyRender();
         this.dispatchQueuedPrompts();
 
@@ -2163,6 +3051,7 @@ export class AICoderPlugin implements SidebarPlugin {
 
     restoreState(cwd: string, state: any): void {
         this.cwd = cwd;
+        this.configureRuntimeResources();
         this.transcriptScroll = 0;
         this.followTranscriptOutput = true;
         this.activePromptDisplays = [];
@@ -2176,6 +3065,22 @@ export class AICoderPlugin implements SidebarPlugin {
             this.attachments = state.attachments || [];
             this.promptQueue = Array.isArray(state.promptQueue)
                 ? state.promptQueue.map((prompt: Partial<AICoderQueuedPrompt>) => ({
+                    id: typeof prompt.id === 'string' ? prompt.id : this.createQueuedPromptId(),
+                    content: typeof prompt.content === 'string' ? prompt.content : '',
+                    attachments: Array.isArray(prompt.attachments) ? prompt.attachments : [],
+                    status: 'queued',
+                }))
+                : [];
+            this.steeringMessages = Array.isArray(state.steeringMessages)
+                ? state.steeringMessages.map((prompt: Partial<AICoderQueuedPrompt>) => ({
+                    id: typeof prompt.id === 'string' ? prompt.id : this.createQueuedPromptId(),
+                    content: typeof prompt.content === 'string' ? prompt.content : '',
+                    attachments: Array.isArray(prompt.attachments) ? prompt.attachments : [],
+                    status: 'queued',
+                }))
+                : [];
+            this.followUpMessages = Array.isArray(state.followUpMessages)
+                ? state.followUpMessages.map((prompt: Partial<AICoderQueuedPrompt>) => ({
                     id: typeof prompt.id === 'string' ? prompt.id : this.createQueuedPromptId(),
                     content: typeof prompt.content === 'string' ? prompt.content : '',
                     attachments: Array.isArray(prompt.attachments) ? prompt.attachments : [],
@@ -2215,6 +3120,8 @@ export class AICoderPlugin implements SidebarPlugin {
             messageTree: this.messageTree,
             attachments: this.attachments,
             promptQueue: this.persistedQueuedPrompts(),
+            steeringMessages: this.steeringMessages,
+            followUpMessages: this.followUpMessages,
             selectedModelIdx: this.selectedModelIdx,
             options: this.options
         };

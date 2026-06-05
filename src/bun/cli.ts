@@ -1,0 +1,11 @@
+#!/usr/bin/env node
+import { APP_NAME } from "../config.js";
+import { runCli } from "../index.js";
+import { restoreSandboxEnv } from "./restore-sandbox-env.js";
+
+process.title = APP_NAME;
+process.emitWarning = (() => {}) as typeof process.emitWarning;
+
+restoreSandboxEnv();
+
+await runCli();

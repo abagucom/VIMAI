@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { GitPlugin } from '../../../plugins/git/git.plugin';
-import { GitService } from '../../../plugins/git/git.service';
+import { GitPlugin } from '../../../plugins/git/git.plugin.js';
+import { GitService } from '../../../plugins/git/git.service.js';
 
 vi.mock('../../../plugins/git/git.service');
 
