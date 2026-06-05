@@ -406,7 +406,7 @@ describe('AICoderPlugin Full Maturity', () => {
     });
 
     it('adds a real workspace attachment instead of a mock path', async () => {
-        plugin.restoreState('/home/aman/Desktop/VIMAI', {});
+        plugin.restoreState(process.cwd(), {});
         await plugin.handleKey('@', { name: '@', full: '@', sequence: '@', ctrl: false, meta: false, shift: false }, buildConfig({ default_show_mode: 'raw' }) as any);
 
         expect((plugin as any).attachments).toHaveLength(1);
