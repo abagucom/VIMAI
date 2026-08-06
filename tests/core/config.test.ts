@@ -118,7 +118,7 @@ formatters = ["stylua"]
         expect(config.neovim.format_on_save).toBe(false);
         expect(config.neovim.extra_mason_packages).toEqual(['stylua']);
         expect(config.neovim.custom_lua_files).toEqual(['lua/custom.lua']);
-        expect(config.neovim.languages.some(language => language.id === 'lua')).toBe(true);
+        expect(config.neovim.languages.some((language: { id: string }) => language.id === 'lua')).toBe(true);
     });
 
     it('loads the aicoder endpoint from env.dev placeholders', async () => {

@@ -1,5 +1,5 @@
 import type { ToolDefinition } from '../../../src/core/extensions/types.js';
-import type { Static, TSchema } from 'typebox';
+import type { Static, TSchema } from '@earendil-works/vimai-ai';
 
 const LEGACY_TOOL_CALL_ID = 'legacy-aicoder-tool';
 

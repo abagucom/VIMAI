@@ -1,5 +1,8 @@
 export type { Static, TSchema } from "typebox";
 export { Type } from "typebox";
+export { Compile } from "typebox/compile";
+export type { TLocalizedValidationError } from "typebox/error";
+export { Value } from "typebox/value";
 
 export * from "./api-registry.ts";
 export * from "./env-api-keys.ts";

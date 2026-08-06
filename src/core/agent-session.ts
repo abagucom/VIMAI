@@ -2900,7 +2900,7 @@ export class AgentSession {
 				totalOutput += assistantMsg.usage.output;
 				totalCacheRead += assistantMsg.usage.cacheRead;
 				totalCacheWrite += assistantMsg.usage.cacheWrite;
-				totalCost += assistantMsg.usage.cost.total;
+				totalCost += assistantMsg.usage.cost?.total ?? 0;
 			}
 		}
 

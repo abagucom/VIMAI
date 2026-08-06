@@ -13,7 +13,7 @@ function fillRandomBytes(bytes: Uint8Array): void {
 }
 
 export function uuidv7(): string {
-	const random = new Uint8Array(16);
+	const random = new Uint8Array(new ArrayBuffer(16));
 	fillRandomBytes(random);
 	const timestamp = Date.now();
 
@@ -27,7 +27,7 @@ export function uuidv7(): string {
 		}
 	}
 
-	const bytes = new Uint8Array(16);
+	const bytes = new Uint8Array(new ArrayBuffer(16));
 	bytes[0] = (lastTimestamp / 0x10000000000) & 0xff;
 	bytes[1] = (lastTimestamp / 0x100000000) & 0xff;
 	bytes[2] = (lastTimestamp / 0x1000000) & 0xff;

@@ -2165,7 +2165,7 @@ export class DefaultPackageManager implements PackageManager {
 				absolute: true,
 				dot: false,
 				nodir: false,
-			}).map((match) => resolve(match));
+			}).map((match: string) => resolve(match));
 		});
 		return this.collectFilesFromPaths(resolved, resourceType);
 	}

@@ -1,8 +1,8 @@
 import { readdir as fsReaddir, stat as fsStat } from "node:fs/promises";
 import type { AgentTool } from "@earendil-works/vimai-agent-core";
+import { type Static, Type } from "@earendil-works/vimai-ai";
 import { Text } from "@earendil-works/vimai-tui";
 import nodePath from "path";
-import { type Static, Type } from "typebox";
 import { keyHint } from "../../modes/interactive/components/keybinding-hints.js";
 import type { ToolDefinition, ToolRenderResultOptions } from "../extensions/types.js";
 import { pathExists, resolveToCwd } from "./path-utils.js";

@@ -1,8 +1,8 @@
 import type { AgentTool } from "@earendil-works/vimai-agent-core";
+import { type Static, Type } from "@earendil-works/vimai-ai";
 import { Box, Container, Spacer, Text } from "@earendil-works/vimai-tui";
 import { constants } from "fs";
 import { access as fsAccess, readFile as fsReadFile, writeFile as fsWriteFile } from "fs/promises";
-import { type Static, Type } from "typebox";
 import { renderDiff } from "../../modes/interactive/components/diff.js";
 import type { ToolDefinition } from "../extensions/types.js";
 import {

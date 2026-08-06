@@ -73,7 +73,7 @@ export class GitPlugin implements SidebarPlugin {
         try {
             const branches = await this.service.getBranches();
             this.bStatus = await this.service.getStatus();
-            this.currentBranch = branches.current;
+            this.currentBranch = branches.current ?? '';
             this.hasRepository = true;
             await this.rebuildItems();
         } catch (e) {

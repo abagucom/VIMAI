@@ -16,9 +16,9 @@ const createJiti = (...args: any[]) => ({} as any);
 // Static imports of packages that extensions may use.
 // These MUST be static so Bun bundles them into the compiled binary.
 // The virtualModules option then makes them available to extensions.
-import * as _bundledTypebox from "typebox";
-import * as _bundledTypeboxCompile from "typebox/compile";
-import * as _bundledTypeboxValue from "typebox/value";
+import * as _bundledTypebox from "./typebox-shim.js";
+import * as _bundledTypeboxCompile from "./typebox-compile-shim.js";
+import * as _bundledTypeboxValue from "./typebox-value-shim.js";
 import { CONFIG_DIR_NAME, getAgentDir } from "../../config.js"; const isBunBinary = false;
 // NOTE: This import works because loader.ts exports are NOT re-exported from index.ts,
 // avoiding a circular dependency. Extensions can import from @earendil-works/vimai-coding-agent.
@@ -74,9 +74,9 @@ function getAliases(): Record<string, string> {
 	const __dirname = path.dirname(fileURLToPath(import.meta.url));
 	const packageIndex = path.resolve(__dirname, "../..", "index.js");
 
-	const typeboxEntry = require.resolve("typebox");
-	const typeboxCompileEntry = require.resolve("typebox/compile");
-	const typeboxValueEntry = require.resolve("typebox/value");
+	const typeboxEntry = path.resolve(__dirname, "./typebox-shim.js");
+	const typeboxCompileEntry = path.resolve(__dirname, "./typebox-compile-shim.js");
+	const typeboxValueEntry = path.resolve(__dirname, "./typebox-value-shim.js");
 
 	const packagesRoot = path.resolve(__dirname, "../../../../");
 	const resolveWorkspaceOrImport = (workspaceRelativePath: string, specifier: string): string => {

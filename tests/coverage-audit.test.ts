@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import * as ts from 'typescript';
+import * as typescriptCompat from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 const SOURCE_DIRECTORIES = ['src', 'plugins'] as const;
@@ -20,6 +20,67 @@ interface SourceMethod {
     line: number;
     className?: string;
 }
+
+interface TsNodeLike {
+    getStart(): number;
+}
+
+interface TsTextNodeLike extends TsNodeLike {
+    text: string;
+}
+
+interface TsPropertyNameLike extends TsNodeLike {
+    text?: string;
+    expression?: TsNodeLike;
+}
+
+interface TsDeclarationLike extends TsNodeLike {
+    name: TsNodeLike;
+    initializer?: TsNodeLike;
+}
+
+interface TsVariableStatementLike extends TsNodeLike {
+    declarationList: {
+        declarations: TsDeclarationLike[];
+    };
+}
+
+interface TsPropertyAssignmentLike extends TsNodeLike {
+    name: TsNodeLike;
+    initializer: TsNodeLike;
+}
+
+interface TsSourceFileLike extends TsNodeLike {
+    getLineAndCharacterOfPosition(position: number): { line: number };
+}
+
+interface TsCompat {
+    ScriptTarget: { Latest: number };
+    ScriptKind: { TS: number };
+    createSourceFile(
+        fileName: string,
+        text: string,
+        target: number,
+        setParentNodes: boolean,
+        scriptKind: number,
+    ): TsSourceFileLike;
+    isIdentifier(node: TsNodeLike | undefined): node is TsTextNodeLike;
+    isStringLiteral(node: TsNodeLike | undefined): node is TsTextNodeLike;
+    isNumericLiteral(node: TsNodeLike | undefined): node is TsTextNodeLike;
+    isComputedPropertyName(node: TsNodeLike | undefined): node is TsPropertyNameLike & { expression: TsNodeLike };
+    isArrowFunction(node: TsNodeLike | undefined): boolean;
+    isFunctionExpression(node: TsNodeLike | undefined): boolean;
+    isClassDeclaration(node: TsNodeLike): node is TsNodeLike & { name?: TsTextNodeLike };
+    isFunctionDeclaration(node: TsNodeLike): node is TsNodeLike & { name?: TsTextNodeLike };
+    isMethodDeclaration(node: TsNodeLike): node is TsNodeLike & { name: TsPropertyNameLike };
+    isGetAccessorDeclaration(node: TsNodeLike): node is TsNodeLike & { name: TsPropertyNameLike };
+    isSetAccessorDeclaration(node: TsNodeLike): node is TsNodeLike & { name: TsPropertyNameLike };
+    isVariableStatement(node: TsNodeLike): node is TsVariableStatementLike;
+    isPropertyAssignment(node: TsNodeLike): node is TsPropertyAssignmentLike;
+    forEachChild(node: TsNodeLike, visitor: (child: TsNodeLike) => void): void;
+}
+
+const ts = typescriptCompat as unknown as TsCompat;
 
 function walkTypeScriptFiles(dirPath: string): string[] {
     const entries = fs.readdirSync(dirPath, { withFileTypes: true });
@@ -48,7 +109,7 @@ function toWorkspacePath(filePath: string): string {
     return path.relative(process.cwd(), filePath).split(path.sep).join('/');
 }
 
-function readMethodName(nameNode: ts.PropertyName): string | undefined {
+function readMethodName(nameNode: TsPropertyNameLike): string | undefined {
     if (ts.isIdentifier(nameNode) || ts.isStringLiteral(nameNode) || ts.isNumericLiteral(nameNode)) {
         return nameNode.text;
     }
@@ -60,7 +121,7 @@ function readMethodName(nameNode: ts.PropertyName): string | undefined {
     return undefined;
 }
 
-function isFunctionInitializer(initializer: ts.Expression | undefined): initializer is ts.ArrowFunction | ts.FunctionExpression {
+function isFunctionInitializer(initializer: TsNodeLike | undefined): boolean {
     return initializer !== undefined && (ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer));
 }
 
@@ -82,9 +143,9 @@ function collectMethodLabels(sourcePath: string): string[] {
         methods.push(method);
     };
 
-    const lineFor = (node: ts.Node): number => source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+    const lineFor = (node: TsNodeLike): number => source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
 
-    const visit = (node: ts.Node, className?: string): void => {
+    const visit = (node: TsNodeLike, className?: string): void => {
         if (ts.isClassDeclaration(node)) {
             const nextClassName = node.name?.text;
             ts.forEachChild(node, child => visit(child, nextClassName));

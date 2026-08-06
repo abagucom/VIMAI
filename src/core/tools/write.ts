@@ -1,8 +1,8 @@
 import type { AgentTool } from "@earendil-works/vimai-agent-core";
+import { type Static, Type } from "@earendil-works/vimai-ai";
 import { Container, Text } from "@earendil-works/vimai-tui";
 import { mkdir as fsMkdir, writeFile as fsWriteFile } from "fs/promises";
 import { dirname } from "path";
-import { type Static, Type } from "typebox";
 import { keyHint } from "../../modes/interactive/components/keybinding-hints.js";
 import { getLanguageFromPath, highlightCode } from "../../modes/interactive/theme/theme.js";
 import type { ToolDefinition, ToolRenderResultOptions } from "../extensions/types.js";

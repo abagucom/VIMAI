@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { Compile, type Static, type TLocalizedValidationError, Type } from "@earendil-works/vimai-ai";
 import {
 	type EditorTheme,
 	getCapabilities,
@@ -8,8 +9,6 @@ import {
 	type SettingsListTheme,
 } from "@earendil-works/vimai-tui";
 import chalk from "chalk";
-import { type Static, Type } from "typebox";
-import { Compile } from "typebox/compile";
 import { getCustomThemesDir, getThemesDir } from "../../../config.js";
 import type { SourceInfo } from "../../../core/source-info.js";
 import { closeWatcher, watchWithErrorHandler } from "../../../utils/fs-watch.js";
@@ -504,7 +503,7 @@ function getCustomThemeInfos(): ThemeInfo[] {
 
 function parseThemeJson(label: string, json: unknown): ThemeJson {
 	if (!validateThemeJson.Check(json)) {
-		const errors = Array.from(validateThemeJson.Errors(json));
+		const errors = Array.from(validateThemeJson.Errors(json)) as TLocalizedValidationError[];
 		const missingColors = new Set<string>();
 		const otherErrors: string[] = [];
 

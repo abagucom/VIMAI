@@ -1,9 +1,9 @@
 import { constants } from "node:fs";
 import { access as fsAccess } from "node:fs/promises";
 import type { AgentTool } from "@earendil-works/vimai-agent-core";
+import { type Static, Type } from "@earendil-works/vimai-ai";
 import { Container, Text, truncateToWidth } from "@earendil-works/vimai-tui";
 import { spawn } from "child_process";
-import { type Static, Type } from "typebox";
 import { keyHint } from "../../modes/interactive/components/keybinding-hints.js";
 import { truncateToVisualLines } from "../../modes/interactive/components/visual-truncate.js";
 import { theme } from "../../modes/interactive/theme/theme.js";

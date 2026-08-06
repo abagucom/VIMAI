@@ -8,7 +8,7 @@ vi.mock('simple-git', () => ({
     simpleGit: vi.fn(),
 }));
 
-function resolveSimpleGitBaseDir(options: Partial<SimpleGitOptions>): string {
+function resolveSimpleGitBaseDir(options?: string | Partial<SimpleGitOptions>): string {
     return typeof options === 'object' && options !== null && typeof options.baseDir === 'string'
         ? options.baseDir
         : String(options);
@@ -112,7 +112,7 @@ describe('ExplorerService', () => {
 
     it('maps staged added and staged updated files from git status', async () => {
         vi.mocked(fs.stat).mockResolvedValue({ isDirectory: () => true } as any);
-        vi.mocked(simpleGit).mockImplementation((options: Partial<SimpleGitOptions>) => {
+        vi.mocked(simpleGit).mockImplementation((options?: string | Partial<SimpleGitOptions>) => {
             const cwd = resolveSimpleGitBaseDir(options);
 
             return {
@@ -144,7 +144,7 @@ describe('ExplorerService', () => {
 
     it('maps quoted git porcelain paths back to their real file names', async () => {
         vi.mocked(fs.stat).mockResolvedValue({ isDirectory: () => true } as any);
-        vi.mocked(simpleGit).mockImplementation((options: Partial<SimpleGitOptions>) => {
+        vi.mocked(simpleGit).mockImplementation((options?: string | Partial<SimpleGitOptions>) => {
             const cwd = resolveSimpleGitBaseDir(options);
 
             return {
@@ -175,7 +175,7 @@ describe('ExplorerService', () => {
     it('propagates descendant git changes to the displayed repo root directory', async () => {
         vi.mocked(fs.stat).mockResolvedValue({ isDirectory: () => true } as any);
         vi.mocked(fs.pathExists).mockImplementation(async (targetPath: string) => targetPath === '/repos/app/.git');
-        vi.mocked(simpleGit).mockImplementation((options: Partial<SimpleGitOptions>) => {
+        vi.mocked(simpleGit).mockImplementation((options?: string | Partial<SimpleGitOptions>) => {
             const cwd = resolveSimpleGitBaseDir(options);
 
             return {

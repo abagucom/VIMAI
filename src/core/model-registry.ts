@@ -6,6 +6,7 @@ import {
 	type AnthropicMessagesCompat,
 	type Api,
 	type AssistantMessageEventStream,
+	Compile,
 	type Context,
 	getModels,
 	getProviders,
@@ -17,13 +18,13 @@ import {
 	registerApiProvider,
 	resetApiProviders,
 	type SimpleStreamOptions,
+	type Static,
+	type TLocalizedValidationError,
+	Type,
 } from "@earendil-works/vimai-ai";
 import { registerOAuthProvider, resetOAuthProviders } from "@earendil-works/vimai-ai/oauth";
 import { existsSync, readFileSync } from "fs";
 import { join } from "path";
-import { type Static, Type } from "typebox";
-import { Compile } from "typebox/compile";
-import type { TLocalizedValidationError } from "typebox/error";
 import { getAgentDir } from '../config.js';
 import { normalizePath } from '../utils/paths.js';
 import type { AuthStatus, AuthStorage } from './auth-storage.js';
@@ -861,10 +862,7 @@ export class ModelRegistry {
 		// Register OAuth provider if provided
 		if (config.oauth) {
 			// Ensure the OAuth provider ID matches the provider name
-			const oauthProvider: OAuthProviderInterface = {
-				...config.oauth,
-				id: providerName,
-			};
+			const oauthProvider = { ...config.oauth, id: providerName } as OAuthProviderInterface;
 			registerOAuthProvider(oauthProvider);
 		}
 
@@ -909,10 +907,11 @@ export class ModelRegistry {
 			}
 
 			// Apply OAuth modifyModels if credentials exist (e.g., to update baseUrl)
-			if (config.oauth?.modifyModels) {
+			const modifyModels = config.oauth?.modifyModels;
+			if (typeof modifyModels === "function") {
 				const cred = this.authStorage.get(providerName);
 				if ((cred as any)?.type === "oauth") {
-					this.models = config.oauth.modifyModels(this.models, cred as any);
+					this.models = modifyModels(this.models, cred as any);
 				}
 			}
 		} else if (config.baseUrl || config.headers) {

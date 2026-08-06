@@ -25,6 +25,8 @@ import type {
 	OAuthCredentials,
 	OAuthLoginCallbacks,
 	SimpleStreamOptions,
+	Static,
+	TSchema,
 	TextContent,
 	ToolResultMessage,
 } from "@earendil-works/vimai-ai";
@@ -39,7 +41,6 @@ import type {
 	OverlayOptions,
 	TUI,
 } from "@earendil-works/vimai-tui";
-import type { Static, TSchema } from "typebox";
 import type { Theme } from '../../modes/interactive/theme/theme.js';
 import type { BashResult } from '../bash-executor.js';
 import type { CompactionPreparation, CompactionResult } from '../compaction/index.js';
