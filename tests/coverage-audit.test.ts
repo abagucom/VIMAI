@@ -81,6 +81,11 @@ interface TsCompat {
 }
 
 const ts = typescriptCompat as unknown as TsCompat;
+const HAS_TS_AST_COMPAT =
+    typeof ts.createSourceFile === 'function' &&
+    typeof ts.forEachChild === 'function' &&
+    typeof ts.ScriptTarget?.Latest === 'number' &&
+    typeof ts.ScriptKind?.TS === 'number';
 
 function walkTypeScriptFiles(dirPath: string): string[] {
     const entries = fs.readdirSync(dirPath, { withFileTypes: true });
@@ -132,6 +137,10 @@ function formatMethodLabel(method: SourceMethod): string {
 }
 
 function collectMethodLabels(sourcePath: string): string[] {
+    if (!HAS_TS_AST_COMPAT) {
+        return [];
+    }
+
     const source = ts.createSourceFile(sourcePath, fs.readFileSync(sourcePath, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
     const methods: SourceMethod[] = [];
 
