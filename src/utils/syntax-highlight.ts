@@ -1,10 +1,10 @@
 import hljs from "highlight.js";
 import { decodeHtmlEntityAt } from './html.js';
 
-export type HighlightFormatter = (text: string) => string;
-export type HighlightTheme = Partial<Record<string, HighlightFormatter>>;
+type HighlightFormatter = (text: string) => string;
+type HighlightTheme = Partial<Record<string, HighlightFormatter>>;
 
-export interface HighlightOptions {
+interface HighlightOptions {
 	language?: string;
 	ignoreIllegals?: boolean;
 	languageSubset?: string[];
@@ -77,7 +77,7 @@ function isSpanOpenTagStart(html: string, index: number): boolean {
 	return nextChar === ">" || nextChar === " " || nextChar === "\t" || nextChar === "\n" || nextChar === "\r";
 }
 
-export function renderHighlightedHtml(html: string, theme: HighlightTheme = {}): string {
+function renderHighlightedHtml(html: string, theme: HighlightTheme = {}): string {
 	let output = "";
 	let textBuffer = "";
 	const scopes: Array<string | undefined> = [];

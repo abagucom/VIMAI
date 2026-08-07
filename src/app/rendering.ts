@@ -25,10 +25,6 @@ export class TerminalInputUnavailableError extends Error {
     }
 }
 
-export function isTerminalInputUnavailableError(error: unknown): error is TerminalInputUnavailableError {
-    return error instanceof TerminalInputUnavailableError;
-}
-
 let mouseSupportEnabled = true;
 let mouseSupportInitialized = false;
 let mouseSupportProbe = defaultMouseSupportProbe;

@@ -32,7 +32,6 @@ import {
     PaneManager,
     PaneStartupCommands,
 } from '../core/pane.js';
-import { JobManager } from '../core/job.manager.js';
 import { AppRenderer } from './rendering.js';
 import { EventManager } from './event.manager.js';
 import { InputDispatcher } from './input-dispatch.js';
@@ -145,7 +144,6 @@ export class VimaiApp {
     private pluginManager: PluginManager;
     private sidebarHost: SidebarHost;
     private paneManager: PaneManager;
-    private jobManager: JobManager;
     private paneBoxes: Map<PaneId, PaneBoxElement> = new Map();
     private panePtys: Map<PaneId, PtySession> = new Map();
     private config: Config | null = null;
@@ -176,7 +174,6 @@ export class VimaiApp {
         this.pluginManager = new PluginManager();
         this.sidebarHost = new SidebarHost();
         this.paneManager = new PaneManager();
-        this.jobManager = new JobManager();
 
         this.screen = AppRenderer.createScreen();
         this.sidebarNav = AppRenderer.createSidebarNav(this.screen);

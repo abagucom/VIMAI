@@ -29,7 +29,7 @@ function parsePackageVersion(version: string): ParsedVersion | undefined {
 	};
 }
 
-export function comparePackageVersions(leftVersion: string, rightVersion: string): number | undefined {
+function comparePackageVersions(leftVersion: string, rightVersion: string): number | undefined {
 	const left = parsePackageVersion(leftVersion);
 	const right = parsePackageVersion(rightVersion);
 	if (!left || !right) {

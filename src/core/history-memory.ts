@@ -90,8 +90,6 @@ interface HistoryStore {
     items: HistoryItem[];
 }
 
-const TOKEN_DIVISOR = 4;
-const MIN_SUMMARY_CHARACTERS = 64;
 const SUMMARY_EMPTY = null;
 const HISTORY_MEMORY_ASSISTANT_USAGE = {
     input: 0,
@@ -107,20 +105,6 @@ const HISTORY_MEMORY_ASSISTANT_USAGE = {
         total: 0,
     },
 } as const;
-
-function createEmptyStore(): HistoryStore {
-    return {
-        summary: SUMMARY_EMPTY,
-        items: [],
-    };
-}
-
-function cloneItem(item: HistoryItem): HistoryItem {
-    return {
-        request: item.request,
-        response: item.response,
-    };
-}
 
 function extractMessageText(content: string | Array<{ type: string; text?: string }>): string {
     if (typeof content === 'string') {
@@ -450,8 +434,6 @@ export async function executeCompaction(
                 if (preparation.firstKeptEntryIndex < messageEntries.length) {
                     firstKeptEntryId = messageEntries[preparation.firstKeptEntryIndex].id;
                 }
-
-                const leafId = runtime.sessionManager.getLeafId() || "root";
                 runtime.sessionManager.appendCompaction(finalSummary, firstKeptEntryId, totalTokens);
                 pluginLog('history_memory', `recomputed LLM summary, remaining turns mapped.`);
             } catch (err) {
