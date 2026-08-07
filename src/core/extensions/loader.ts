@@ -4,7 +4,6 @@
  */
 
 import * as fs from "node:fs";
-import { createRequire } from "node:module";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as _bundledPiAgentCore from "@earendil-works/vimai-agent-core";
@@ -59,9 +58,6 @@ const VIRTUAL_MODULES: Record<string, unknown> = {
 	"@mariozechner/vimai-ai/oauth": _bundledPiAiOauth,
 	"@mariozechner/vimai-coding-agent": _bundledPiCodingAgent,
 };
-
-const require = createRequire(import.meta.url);
-
 /**
  * Get aliases for jiti (used in Node.js/development mode).
  * In Bun binary mode, virtualModules is used instead.

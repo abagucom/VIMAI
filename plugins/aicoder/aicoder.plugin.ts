@@ -92,7 +92,6 @@ const AICODER_SUPPORTED_SLASH_COMMAND_NAMES = new Set([
 ]);
 const AICODER_IMPORT_USAGE = 'Usage: /import <session.jsonl>';
 const AICODER_RESUME_USAGE = 'Usage: /resume <session.jsonl>';
-const AICODER_EXPORT_USAGE = 'Usage: /export [output.html|output.jsonl]';
 const AICODER_FORK_USAGE = 'Usage: /fork <node-id>';
 const AICODER_SCOPED_MODELS_USAGE = 'Usage: /scoped-models <model-id...>|reset';
 const AICODER_LOGIN_USAGE = 'Usage: /login <provider> <api-key>';
@@ -3021,7 +3020,6 @@ export class AICoderPlugin implements SidebarPlugin {
     handleWheelUp(area: Rect, col: number, row: number): SidebarCommand[] {
         this.followTranscriptOutput = false;
         const totalLines = Math.max(1, this.getRenderedLineCount());
-        const maxTranscriptScroll = Math.max(0, this.buildViewLayout(this.lastInnerWidth, this.selectedRow(), this.lastViewportHeight).transcriptRows.length - this.lastViewportHeight);
 
         this.transcriptScroll = Math.max(0, this.transcriptScroll - 3);
         const transcriptStartRow = this.buildViewLayout(this.lastInnerWidth, this.selectedRow(), this.lastViewportHeight).fixedRows.length;

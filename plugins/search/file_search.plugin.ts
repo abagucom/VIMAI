@@ -23,7 +23,6 @@ export class FileSearchPlugin implements SidebarPlugin {
     private query: string = '';
     private results: string[] = [];
     private selected: number = 0;
-    private visible: boolean = false;
     private lastConfig: Config | null = null;
 
     constructor(cwd: string) {

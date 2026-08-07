@@ -6,8 +6,6 @@ import {
   Api, 
   Message as PiMessage,
   Context,
-  AssistantMessageEventStream,
-  AssistantMessageEvent,
   TextContent,
   ImageContent
 } from '@earendil-works/vimai-ai';

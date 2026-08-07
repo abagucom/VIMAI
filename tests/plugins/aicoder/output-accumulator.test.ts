@@ -1,6 +1,5 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { OutputAccumulator } from '../../../plugins/aicoder/output-accumulator.js';
-import * as fs from 'fs';
 
 describe('OutputAccumulator', () => {
     it('appends and snapshots output', async () => {

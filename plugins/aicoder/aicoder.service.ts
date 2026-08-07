@@ -1,9 +1,6 @@
 import { ChatStreamChunk, AIService, Message } from '../../src/core/ai.service.js';
 import { Attachment } from './aicoder.types.js';
-import { ToolExecutor } from './tools/index.js';
-import { InstructionService } from './instruction.service.js';
-import * as constants from './aicoder.constants.js';
-import { Skill, formatSkillsForPrompt } from '../../src/core/skills.js';
+import { Skill } from '../../src/core/skills.js';
 import { getRuntime } from '../../src/core/history-memory.js';
 import { ModelRegistry } from '../../src/core/model-registry.js';
 
@@ -18,14 +15,12 @@ export interface AICoderRuntimeConfig {
 
 export class AICoderService {
     private ollama: AIService;
-    private instructions: InstructionService;
     private host: string;
     private modelRegistry?: ModelRegistry;
 
     constructor(endpoint: string = DEFAULT_AICODER_ENDPOINT, modelRegistry?: ModelRegistry) {
         this.host = AICoderService.resolveHost(endpoint);
         this.ollama = new AIService(this.host);
-        this.instructions = new InstructionService();
         this.modelRegistry = modelRegistry;
     }
 

@@ -12,7 +12,6 @@ import {
 	convertToLlm,
 	createBranchSummaryMessage,
 	createCompactionSummaryMessage,
-	createCustomMessage,
 } from "../messages.js";
 import { buildSessionContext, type CompactionEntry, type SessionEntry } from "../session-manager.js";
 import {

@@ -241,7 +241,9 @@ export class CommandPalettePlugin implements PaletteExecutionPlugin {
     }
 
     restoreState(cwd: string, _state: any): void {
-        this.cwd = cwd;
+        if (this.cwd !== cwd) {
+            this.cwd = cwd;
+        }
         this.selected = 0;
     }
 

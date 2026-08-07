@@ -187,8 +187,8 @@ export function convertToLlm(messages: AgentMessage[]): Message[] {
 					return m;
 				default:
 					// biome-ignore lint/correctness/noSwitchDeclarations: fine
-					const _exhaustiveCheck: never = m;
-					return undefined;
+					const exhaustiveCheck: never = m;
+					return exhaustiveCheck;
 			}
 		})
 		.filter((m) => m !== undefined);

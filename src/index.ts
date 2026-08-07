@@ -2,7 +2,6 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { VimaiApp } from './app/app.js';
-import { RpcServer } from './rpc/rpc.server.js';
 import { time, printTimings, resetTimings } from './core/timings.js';
 import { runMigrations, showDeprecationWarnings } from './migrations.js';
 import type { MainOptions } from './main.js';

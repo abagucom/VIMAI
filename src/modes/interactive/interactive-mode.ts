@@ -3109,7 +3109,8 @@ export class InteractiveMode {
 				break;
 			}
 			default: {
-				const _exhaustive: never = message;
+				const exhaustive: never = message;
+				void exhaustive;
 			}
 		}
 	}

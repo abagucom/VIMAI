@@ -30,7 +30,6 @@ import { normalizePath } from '../utils/paths.js';
 import type { AuthStatus, AuthStorage } from './auth-storage.js';
 import { BUILT_IN_PROVIDER_DISPLAY_NAMES } from './provider-display-names.js';
 import {
-	clearConfigValueCache,
 	resolveConfigValueOrThrow,
 	resolveConfigValueUncached,
 	resolveHeadersOrThrow,

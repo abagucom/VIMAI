@@ -65,7 +65,8 @@ export class SearchPlugin implements SidebarPlugin {
 
         this.results = await this.service.executeSearch(this.cwd, query, this.caseSensitive, this.wholeWord);
         this.selected = Math.min(this.selected, Math.max(0, this.results.length - 1));
-        this.log(`found ${this.results.length} matches for "${query}"`);
+        const searchFlags = this.buildSearchFlags();
+        this.log(`found ${this.results.length} matches for "${query}"${searchFlags ? ` (${searchFlags})` : ''}`);
     }
 
     private buildSearchFlags(): string {

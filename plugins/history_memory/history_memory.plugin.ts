@@ -2,8 +2,6 @@ import { BuiltinPluginContext, SidebarCommand, SidebarPlugin } from '../../src/c
 import { Config } from '../../src/core/config.js';
 import { Rect } from '../../src/core/layout.js';
 import {
-    clearHistoryStoreForTest,
-    estimateTokens,
     getHistorySnapshot,
     executeCompaction,
     restoreHistorySnapshot,

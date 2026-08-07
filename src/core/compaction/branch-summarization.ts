@@ -12,7 +12,6 @@ import {
 	convertToLlm,
 	createBranchSummaryMessage,
 	createCompactionSummaryMessage,
-	createCustomMessage,
 } from "../messages.js";
 import type { ReadonlySessionManager, SessionEntry } from "../session-manager.js";
 import { estimateTokens } from "./compaction.js";

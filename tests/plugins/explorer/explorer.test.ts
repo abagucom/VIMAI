@@ -1,7 +1,6 @@
 import fs from 'fs-extra';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ExplorerPlugin } from '../../../plugins/explorer/explorer.plugin.js';
-import { ExplorerService } from '../../../plugins/explorer/explorer.service.js';
 
 const EXPLORER_DIVIDER_80 = '─'.repeat(80);
 const mockCommitStaged = vi.fn().mockResolvedValue('feat: commit staged explorer changes');
