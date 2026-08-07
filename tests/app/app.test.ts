@@ -956,3 +956,52 @@ describe.skip('VimaiApp NAV selection', () => {
         expect(focusTarget).toHaveBeenCalledWith(OUTPUT_PANE_ID);
     });
 });
+
+describe('VimaiApp managed output pane clicks', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        screenHandlers.clear();
+        sidebarNavHandlers.clear();
+        sidebarHandlers.clear();
+        helpBoxHandlers.clear();
+        screen.focused = null;
+        screen.width = 120;
+        screen.height = 40;
+        spawnedPtys.length = 0;
+        spawnPty.mockClear();
+    });
+
+    it('routes output pane click events through the managed pane click handler', () => {
+        const app = new VimaiApp('/workspace');
+        const handleManagedPaneClick = vi.fn();
+        const pane = { id: OUTPUT_PANE_ID, buffer: [], lastCommand: '' } as any;
+
+        (app as any).handleManagedPaneClick = handleManagedPaneClick;
+
+        const box = (app as any).ensurePaneBox(pane);
+        const clickHandler = box.on.mock.calls.find(([event]: [string]) => event === 'click')?.[1];
+        const mouse = { x: 15, y: 8 };
+
+        clickHandler(mouse);
+
+        expect(handleManagedPaneClick).toHaveBeenCalledWith(OUTPUT_PANE_ID, box, mouse);
+    });
+
+    it('translates output pane click rows before refreshing layout', () => {
+        const app = new VimaiApp('/workspace');
+        const setActivePane = vi.fn();
+        const handlePaneClick = vi.fn();
+        const syncPaneLayout = vi.fn();
+        const box = { lpos: { xi: 10, yi: 4, xl: 50, yl: 24 } } as any;
+
+        (app as any).paneManager = { setActivePane };
+        (app as any).outputPlugin = { handlePaneClick };
+        (app as any).syncPaneLayout = syncPaneLayout;
+
+        (app as any).handleOutputPaneClick({ x: 15, y: 8 }, box);
+
+        expect(setActivePane).toHaveBeenCalledWith(OUTPUT_PANE_ID);
+        expect(handlePaneClick).toHaveBeenCalledWith(3);
+        expect(syncPaneLayout).toHaveBeenCalledWith(true);
+    });
+});

@@ -234,6 +234,7 @@ export interface OutputPanePlugin extends SidebarPlugin {
     scroll(): number;
     setScroll(value: number): void;
     handlePaneKey(ch: string, key: any, config: Config, pageSize: number): SidebarCommand[] | null;
+    handlePaneClick?(row: number): void;
 }
 
 export interface PaletteExecutionPlugin extends SidebarPlugin {

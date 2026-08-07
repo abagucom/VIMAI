@@ -80,6 +80,7 @@ const MIN_CONTENT_WIDTH = 8;
 const MIN_SIDEBAR_CONTENT_HEIGHT = 1;
 const MIN_SIDEBAR_WIDTH = 24;
 const MIN_SIDEBAR_NAV_HEIGHT = 4;
+const MANAGED_PANE_BORDER_OFFSET = 1;
 const SIDEBAR_WIDTH_RATIO = 0.25;
 const SIDEBAR_NAV_HEIGHT_RATIO = 0.3;
 const STATUS_BAR_HEIGHT = 1;
@@ -126,6 +127,7 @@ type PaneBoxElement = blessed.Widgets.BoxElement & {
     scroll?(offset: number, always?: boolean): void;
     setScroll?(offset: number): void;
     getScroll?(): number;
+    lpos?: { xi: number; yi: number; xl: number; yl: number };
 };
 
 const SHELL_FALLBACK_PATTERNS = [
@@ -1107,9 +1109,8 @@ export class VimaiApp {
             this.appendPaneOutput(box, entry);
         }
 
-        box.on('click', () => {
-            this.paneManager.setActivePane(pane.id);
-            this.syncPaneLayout(true);
+        box.on('click', mouse => {
+            this.handleManagedPaneClick(pane.id, box, mouse);
         });
 
         box.on('focus', () => {
@@ -1137,6 +1138,46 @@ export class VimaiApp {
     private updatePaneBox(box: PaneBoxElement, pane: Pane): void {
         const focused = this.screen.focused === box;
         box.setLabel(this.buildPaneLabel(pane, focused));
+    }
+
+    private handleManagedPaneClick(
+        paneId: PaneId,
+        box: PaneBoxElement,
+        mouse?: blessed.Widgets.Events.IMouseEventArg,
+    ): void {
+        if (paneId === OUTPUT_PANE_ID) {
+            this.handleOutputPaneClick(mouse, box);
+            return;
+        }
+
+        this.paneManager.setActivePane(paneId);
+        this.syncPaneLayout(true);
+    }
+
+    private handleOutputPaneClick(
+        mouse: blessed.Widgets.Events.IMouseEventArg | undefined,
+        box: PaneBoxElement,
+    ): void {
+        this.paneManager.setActivePane(OUTPUT_PANE_ID);
+
+        const row = this.managedPaneMouseRow(box, mouse);
+        if (row !== null) {
+            this.outputPlugin?.handlePaneClick?.(row);
+        }
+
+        this.syncPaneLayout(true);
+    }
+
+    private managedPaneMouseRow(
+        box: PaneBoxElement,
+        mouse: blessed.Widgets.Events.IMouseEventArg | undefined,
+    ): number | null {
+        const bounds = box.lpos;
+        if (!bounds || typeof mouse?.y !== 'number') {
+            return null;
+        }
+
+        return mouse.y - bounds.yi - MANAGED_PANE_BORDER_OFFSET;
     }
 
     private appendPaneOutput(box: PaneBoxElement, data: string): void {

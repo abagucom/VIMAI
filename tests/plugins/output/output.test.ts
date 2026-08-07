@@ -84,6 +84,18 @@ describe('OutputPlugin', () => {
         ]);
     });
 
+    it('updates the selected output row from pane clicks and resets logs scroll', () => {
+        const plugin = new OutputPlugin('explorer');
+        plugin.onViewOrderChanged(['explorer', 'git', 'search', 'output']);
+        plugin.setScroll(12);
+
+        plugin.handlePaneClick(2);
+
+        expect(plugin.getSelectedId()).toBe('search');
+        expect(plugin.scroll()).toBe(0);
+        expect(plugin.navigationLines()).toEqual(['  explorer', '  git', '> search']);
+    });
+
     it('renders logs and built-in runtime lines', () => {
         const host = new SidebarHost();
         host.registerPlugin(new MockPlugin('git'));

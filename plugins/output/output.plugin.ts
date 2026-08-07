@@ -131,13 +131,16 @@ export class OutputPlugin implements OutputPanePlugin {
         return null;
     }
 
+    handlePaneClick(row: number): void {
+        this.selectIndex(row);
+    }
+
     handleClick(_area: Rect, _col: number, row: number): SidebarCommand[] {
         const index = row - OUTPUT_NAVIGATION_ROW_OFFSET;
-        if (index < 0 || index >= this.viewIds.length) {
+        if (!this.selectIndex(index)) {
             return [];
         }
 
-        this.selected = index;
         const selectedId = this.getSelectedId();
         return selectedId
             ? [
@@ -254,5 +257,15 @@ export class OutputPlugin implements OutputPanePlugin {
 
         this.selected = Math.max(0, Math.min(this.viewIds.length - 1, this.selected + delta));
         this.setScroll(0);
+    }
+
+    private selectIndex(index: number): boolean {
+        if (index < 0 || index >= this.viewIds.length) {
+            return false;
+        }
+
+        this.selected = index;
+        this.setScroll(0);
+        return true;
     }
 }
