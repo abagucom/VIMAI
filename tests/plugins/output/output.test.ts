@@ -33,11 +33,18 @@ describe('OutputPlugin', () => {
 
         expect(plugin.viewCount()).toBe(2);
         expect(plugin.getSelectedId()).toBe('explorer');
+        expect(plugin.selectedIndex()).toBe(2);
 
         plugin.setSelectedById('git');
-        expect(plugin.selectedIndex()).toBe(1);
+        expect(plugin.selectedIndex()).toBe(3);
         expect(plugin.getSelectedId()).toBe('git');
         expect(plugin.navigationLines()).toEqual(['  explorer', '> git']);
+    });
+
+    it('reports no selected sidebar row when there are no output views', () => {
+        const plugin = new OutputPlugin('explorer');
+
+        expect(plugin.selectedIndex()).toBeNull();
     });
 
     it('navigates and activates selected output view', () => {

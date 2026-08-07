@@ -14,6 +14,9 @@ import { BUFFER_LOG_PANE_ID } from '../../src/core/pane.js';
 
 const OUTPUT_PLUGIN_ID = 'output';
 const DEFAULT_OUTPUT_LOG_LINE_LIMIT = 100;
+const OUTPUT_NAVIGATION_ROW_OFFSET = 2;
+const OUTPUT_TITLE = 'Output';
+const OUTPUT_SELECT_PLUGIN_LABEL = 'Select plugin:';
 
 export const pluginId = OUTPUT_PLUGIN_ID;
 export const pluginOrder = 70;
@@ -40,8 +43,8 @@ export class OutputPlugin implements OutputPanePlugin {
         return 'output logs';
     }
 
-    selectedIndex(): number {
-        return this.selected;
+    selectedIndex(): number | null {
+        return this.viewIds.length === 0 ? null : OUTPUT_NAVIGATION_ROW_OFFSET + this.selected;
     }
 
     scroll(): number {
@@ -92,7 +95,7 @@ export class OutputPlugin implements OutputPanePlugin {
     }
 
     listLines(): string[] {
-        const lines = ['Output', 'Select plugin:'];
+        const lines = [OUTPUT_TITLE, OUTPUT_SELECT_PLUGIN_LABEL];
         lines.push(...this.navigationLines());
         return lines;
     }
@@ -129,7 +132,7 @@ export class OutputPlugin implements OutputPanePlugin {
     }
 
     handleClick(_area: Rect, _col: number, row: number): SidebarCommand[] {
-        const index = row - 2;
+        const index = row - OUTPUT_NAVIGATION_ROW_OFFSET;
         if (index < 0 || index >= this.viewIds.length) {
             return [];
         }
