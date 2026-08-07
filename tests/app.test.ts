@@ -163,7 +163,7 @@ describe.skip('Application Logic', () => {
         expect(config['ts-node']?.experimentalResolver).toBe(true);
     });
 
-    it('runs dev through nodemon with lint and tests before the direct ts-node entrypoint', () => {
+    it('runs dev through nodemon with lint and tests before the direct tsx entrypoint', () => {
         const packageJson = JSON.parse(readFileSync(PACKAGE_JSON_PATH, 'utf8')) as PackageJsonFile;
 
         expect(packageJson.scripts?.dev).toContain('nodemon');
@@ -173,9 +173,10 @@ describe.skip('Application Logic', () => {
         expect(packageJson.scripts?.dev).toContain('--ext ts,js,mjs,cjs,json,lua,toml,dev');
         expect(packageJson.scripts?.dev).toContain('npm run dev:check; kill $PPID');
         expect(packageJson.scripts?.['dev:check']).toBe('npm run lint && npm run test && npm run dev:run');
-        expect(packageJson.scripts?.['dev:run']).toBe('ts-node src/index.ts');
+        expect(packageJson.scripts?.['dev:run']).toBe('tsx --tsconfig tsconfig.dev.json src/index.ts');
         expect(packageJson.dependencies?.['term.js']).toBeTypeOf('string');
         expect(packageJson.devDependencies?.nodemon).toBeTypeOf('string');
+        expect(packageJson.devDependencies?.tsx).toBeTypeOf('string');
     });
 
     it('centeredRect keeps requested size when possible', () => {
