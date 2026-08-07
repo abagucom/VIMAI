@@ -1404,10 +1404,6 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         return !this.workspaceMode && !this.externalPickerMode;
     }
 
-    private hasExternalSection(): boolean {
-        return this.shouldRenderExternalEntries() && this.items.length > this.workspaceItemCount;
-    }
-
     private hasGitActionSection(): boolean {
         return this.currentGitActions().length > 0;
     }
@@ -1700,13 +1696,6 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
         }
 
         this.externalEntries = [...this.externalEntries, { path: targetPath, isDir }];
-    }
-
-    private selectExternalEntry(targetPath: string, isDir: boolean): void {
-        const externalIndex = this.items.findIndex(item => item.path === targetPath && item.isDir === isDir && item.scope === 'external' && item.depth === 0);
-        if (externalIndex >= 0) {
-            this.selected = externalIndex;
-        }
     }
 
     private async handleExternalNavigateLeft(item: ExplorerEntry): Promise<SidebarCommand[]> {
