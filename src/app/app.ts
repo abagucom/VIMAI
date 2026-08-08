@@ -452,10 +452,20 @@ export class VimaiApp {
 
         for (const plugin of await this.createBuiltinPlugins(outputDefault, config, workspaceRoot, extensionPaths, skills, promptTemplates)) {
             plugin.restoreState(workspaceRoot, state.sidebar_plugin_state[plugin.id]);
+            if (isOutputPanePlugin(plugin)) {
+                this.outputPlugin = plugin;
+                continue;
+            }
             this.sidebarHost.registerPlugin(plugin);
         }
 
+        this.syncOutputPluginViewOrder();
+
         return [...this.builtinPluginLoadErrors];
+    }
+
+    private syncOutputPluginViewOrder(): void {
+        this.outputPlugin?.onViewOrderChanged?.(this.sidebarHost.getAllPluginIds());
     }
 
     private refreshSidebar() {
@@ -570,10 +580,7 @@ export class VimaiApp {
             ? NeovimService.rewriteCommandForWorkspace(this.cwd, config.neovim, startupCommands.secondary)
             : '';
         this.startupCommands = { primary: editorCommand, secondary: secondaryEditorCommand };
-        const initialViewId = VimaiApp.resolveInitialSidebarView(
-            config.commands,
-            persistedState.sidebar_active_view || '',
-        );
+        const initialViewId = this.resolveRestoredSidebarViewId(persistedState.sidebar_active_view || '');
         const activationCommands = this.sidebarHost.activateView(initialViewId);
         await this.sidebarHost.waitForView(initialViewId);
         this.refreshSidebar();
@@ -955,6 +962,9 @@ export class VimaiApp {
             const plugin = this.sidebarHost.getPlugin(pluginId);
             plugin?.restoreState(workspaceRoot, state.sidebar_plugin_state[pluginId]);
         }
+
+        this.outputPlugin?.restoreState(workspaceRoot, state.sidebar_plugin_state[this.outputPlugin.id]);
+        this.syncOutputPluginViewOrder();
 
         const viewId = this.resolveRestoredSidebarViewId(state.sidebar_active_view || '');
         const activationCommands = viewId ? this.sidebarHost.activateView(viewId) : [];

@@ -1005,3 +1005,68 @@ describe('VimaiApp managed output pane clicks', () => {
         expect(syncPaneLayout).toHaveBeenCalledWith(true);
     });
 });
+
+describe('VimaiApp output pane registration', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        screenHandlers.clear();
+        sidebarNavHandlers.clear();
+        sidebarHandlers.clear();
+        helpBoxHandlers.clear();
+        screen.focused = null;
+        screen.width = 120;
+        screen.height = 40;
+        spawnedPtys.length = 0;
+        spawnPty.mockClear();
+    });
+
+    it('keeps output out of sidebar navigation while syncing managed pane targets', async () => {
+        const app = new VimaiApp('/workspace');
+        const builtinPluginIdsSpy = vi.spyOn(VimaiApp, 'builtinPluginIds').mockResolvedValue(['explorer', 'output']);
+        const registerPlugin = vi.fn();
+        const getAllPluginIds = vi.fn().mockReturnValue(['explorer']);
+        const explorerPlugin = {
+            id: 'explorer',
+            label: 'explorer',
+            commandLabel: vi.fn().mockReturnValue('explorer'),
+            renderLines: vi.fn().mockReturnValue([]),
+            handleKey: vi.fn().mockReturnValue([]),
+            handleClick: vi.fn().mockReturnValue([]),
+            restoreState: vi.fn(),
+            persistState: vi.fn().mockReturnValue({}),
+        };
+        const outputPlugin = {
+            id: 'output',
+            label: 'output',
+            commandLabel: vi.fn().mockReturnValue('output'),
+            renderLines: vi.fn().mockReturnValue([]),
+            handleKey: vi.fn().mockReturnValue([]),
+            handleClick: vi.fn().mockReturnValue([]),
+            navigationLines: vi.fn().mockReturnValue([]),
+            detailLines: vi.fn().mockReturnValue([]),
+            scroll: vi.fn().mockReturnValue(0),
+            setScroll: vi.fn(),
+            handlePaneKey: vi.fn().mockReturnValue([]),
+            restoreState: vi.fn(),
+            persistState: vi.fn().mockReturnValue({}),
+            onViewOrderChanged: vi.fn(),
+        };
+
+        (app as any).sidebarHost = {
+            registerPlugin,
+            getAllPluginIds,
+        };
+        (app as any).createBuiltinPlugins = vi.fn().mockResolvedValue([explorerPlugin, outputPlugin]);
+
+        try {
+            await (app as any).setupPlugins({ sidebar_plugin_state: { output: ['explorer'] } }, 'explorer', { output: { logs_pane_line_count: 100 } }, '/workspace');
+        } finally {
+            builtinPluginIdsSpy.mockRestore();
+        }
+
+        expect(registerPlugin).toHaveBeenCalledTimes(1);
+        expect(registerPlugin).toHaveBeenCalledWith(explorerPlugin);
+        expect(outputPlugin.restoreState).toHaveBeenCalledWith('/workspace', ['explorer']);
+        expect(outputPlugin.onViewOrderChanged).toHaveBeenCalledWith(['explorer']);
+    });
+});
