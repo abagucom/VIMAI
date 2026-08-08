@@ -19,4 +19,4 @@ export enum GitUndoMode {
     Hard = 'hard'
 }
 
-export type GitPromptMode = 'commit' | 'commit_all_modified' | 'commit_all' | 'new_branch' | 'search_branches' | 'clone' | 'clone_recursive';
+export type GitPromptMode = 'search_branches';

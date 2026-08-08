@@ -1,12 +1,14 @@
 import { SearchMatch } from './search.types.js';
 import { SearchEngine } from './search.engine.js';
 
+const SEARCH_MAX_RESULTS = Number.MAX_SAFE_INTEGER;
+
 export class SearchService {
     async executeSearch(cwd: string, query: string, caseSensitive: boolean, wholeWord: boolean): Promise<SearchMatch[]> {
         return SearchEngine.search(cwd, query, {
             caseSensitive,
             wholeWord,
-            maxResults: 300,
+            maxResults: SEARCH_MAX_RESULTS,
             maxFileBytes: 1024 * 1024 // 1MB
         });
     }
@@ -23,7 +25,7 @@ export class SearchService {
         return SearchEngine.replace(cwd, query, replacement, {
             caseSensitive,
             wholeWord,
-            maxResults: 300,
+            maxResults: SEARCH_MAX_RESULTS,
             maxFileBytes: 1024 * 1024,
             preserveCase,
             targetFiles,

@@ -41,14 +41,15 @@ function getMode(args: string[]): string | undefined {
 }
 
 function shouldRunAgentCli(args: string[]): boolean {
-    if (args.length === 0) {
-        return false;
-    }
-
     const mode = getMode(args);
     if (mode === 'editor') {
         return false;
     }
+
+    if (args.length === 0) {
+        return true;
+    }
+
     if (mode) {
         return true;
     }
@@ -57,7 +58,11 @@ function shouldRunAgentCli(args: string[]): boolean {
         return true;
     }
 
-    return args.some((arg) => AGENT_TRIGGER_FLAGS.has(arg));
+    if (args.some((arg) => AGENT_TRIGGER_FLAGS.has(arg))) {
+        return true;
+    }
+
+    return true;
 }
 
 function normalizeAgentArgs(args: string[]): string[] {

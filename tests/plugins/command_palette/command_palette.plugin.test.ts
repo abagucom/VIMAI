@@ -35,13 +35,14 @@ describe('CommandPalettePlugin', () => {
         expect(lines.some(line => line.includes(SPLIT_VERTICAL_LABEL))).toBe(false);
     });
 
-    it('returns to any available non-palette view instead of hardcoding explorer', () => {
+    it('returns to the true previous view when one is recorded', () => {
         const plugin = new CommandPalettePlugin(WORKSPACE_ROOT, config);
 
         plugin.onViewOrderChanged?.(['command_palette', 'git']);
+        plugin.setReturnViewId('search');
 
         expect(plugin.handleKey('', { name: 'escape' }, config)).toEqual([
-            { type: 'ActivateView', payload: 'git' },
+            { type: 'ActivateView', payload: 'search' },
         ]);
     });
 

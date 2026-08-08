@@ -398,11 +398,15 @@ export class EventManager {
                 }
 
                 const plugin = sidebarHost.getActiveView();
-                if (typeof plugin?.handleSelect === 'function') {
-                    const commands = await Promise.resolve(plugin.handleSelect(index));
-                    await executeCommands(commands);
-                    refreshSidebar();
+                if (!plugin) {
+                    return;
                 }
+
+                const commands = typeof plugin.handleSelect === 'function'
+                    ? await Promise.resolve(plugin.handleSelect(index))
+                    : plugin.handleClick({} as any, 0, index);
+                await executeCommands(commands);
+                refreshSidebar();
             })();
         });
     }

@@ -62,6 +62,16 @@ describe('FileSearchPlugin', () => {
         expect(commands[0].payload.path).toContain('test.ts');
     });
 
+    it('maps rendered rows back to file results for universal sidebar activation', () => {
+        (plugin as any).results = ['test.ts'];
+
+        const commands = plugin.handleSelect(2);
+
+        expect(plugin.selectedIndex()).toBe(2);
+        expect(commands[0].type).toBe('OpenFile');
+        expect(commands[0].payload.path).toContain('test.ts');
+    });
+
     it('persistState and restoreState round trip', () => {
         const state = { query: 'test', results: ['file.ts'] };
         plugin.restoreState(root, state);

@@ -8,6 +8,7 @@ const DEFAULT_FILE_SEARCH_COMMANDS = ['find . -maxdepth 6 -not -path \"*/.*\" -i
 const FILE_SEARCH_RESULT_LIMIT = 15;
 const FILE_SEARCH_EMPTY_STATE = 'Type to find files...';
 const FILE_SEARCH_RESULT_LABEL = 'files';
+const FILE_SEARCH_RESULT_ROW_OFFSET = 2;
 
 export const pluginId = 'file_search';
 export const pluginOrder = 20;
@@ -88,6 +89,33 @@ export class FileSearchPlugin implements SidebarPlugin {
         return lines;
     }
 
+    selectedIndex(): number | null {
+        return this.results.length === 0 ? null : FILE_SEARCH_RESULT_ROW_OFFSET + this.selected;
+    }
+
+    private openSelectedResult(): SidebarCommand[] {
+        const res = this.results[this.selected];
+        if (!res) {
+            return [];
+        }
+
+        return [{
+            type: SidebarCommandType.OpenFile,
+            payload: { path: path.join(this.cwd, res), focus: true, add_to_open_editors: true }
+        }];
+    }
+
+    handleSelect(index: number): SidebarCommand[] {
+        const resultIndex = index - FILE_SEARCH_RESULT_ROW_OFFSET;
+        const visibleResultCount = Math.min(FILE_SEARCH_RESULT_LIMIT, this.results.length);
+        if (resultIndex < 0 || resultIndex >= visibleResultCount) {
+            return [];
+        }
+
+        this.selected = resultIndex;
+        return this.openSelectedResult();
+    }
+
     handleKey(ch: string, key: any, config: Config): SidebarCommand[] {
         this.lastConfig = config;
         if (key.name === 'up') {
@@ -95,13 +123,7 @@ export class FileSearchPlugin implements SidebarPlugin {
         } else if (key.name === 'down') {
             this.selected = Math.min(this.results.length - 1, this.selected + 1);
         } else if (key.name === 'enter') {
-            const res = this.results[this.selected];
-            if (res) {
-                return [{
-                    type: SidebarCommandType.OpenFile,
-                    payload: { path: path.join(this.cwd, res), focus: true, add_to_open_editors: true }
-                }];
-            }
+            return this.openSelectedResult();
         } else if (key.name === 'backspace') {
             this.query = this.query.slice(0, -1);
             void this.search(this.query, config);
@@ -115,7 +137,7 @@ export class FileSearchPlugin implements SidebarPlugin {
     }
 
     handleClick(area: Rect, col: number, row: number): SidebarCommand[] {
-        return [];
+        return this.handleSelect(row);
     }
 
     restoreState(cwd: string, state: any): void {

@@ -436,6 +436,47 @@ describe('EventManager', () => {
         expect(refreshSidebar).toHaveBeenCalled();
     });
 
+    it('falls back to handleClick when a sidebar plugin does not implement handleSelect', async () => {
+        const { screen, sidebarNav, sidebar, emitSidebar } = createTargets();
+        const executeCommands = vi.fn().mockResolvedValue(undefined);
+        const refreshSidebar = vi.fn();
+        const handleClick = vi.fn().mockReturnValue([
+            {
+                type: SidebarCommandType.SetStatus,
+                payload: 'clicked row',
+            },
+        ]);
+        const sidebarHost = {
+            getActiveView: vi.fn().mockReturnValue({ id: 'history', handleClick }),
+            handleActiveKey: vi.fn(),
+        } as any;
+
+        EventManager.setup(
+            screen,
+            sidebarNav,
+            sidebar,
+            sidebarHost,
+            createConfig(),
+            () => null,
+            () => true,
+            executeCommands,
+            refreshSidebar,
+            createActions(),
+        );
+
+        emitSidebar('select item', null, 3);
+        await flushAsyncWork();
+
+        expect(handleClick).toHaveBeenCalledWith(expect.anything(), 0, 3);
+        expect(executeCommands).toHaveBeenCalledWith([
+            {
+                type: SidebarCommandType.SetStatus,
+                payload: 'clicked row',
+            },
+        ]);
+        expect(refreshSidebar).toHaveBeenCalled();
+    });
+
     it('routes AICoder mouse events through plugin mouse handlers with relative coordinates', async () => {
         const { screen, sidebarNav, sidebar, emitSidebar } = createTargets();
         const executeCommands = vi.fn().mockResolvedValue(undefined);

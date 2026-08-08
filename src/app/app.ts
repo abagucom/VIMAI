@@ -514,13 +514,26 @@ export class VimaiApp {
         this.screen.render();
     }
 
+    private setCommandPaletteReturnView(viewId: string): void {
+        if (!viewId || viewId === COMMAND_PALETTE_PLUGIN_ID) {
+            return;
+        }
+
+        const palettePlugin = this.sidebarHost.getPlugin(COMMAND_PALETTE_PLUGIN_ID) as ({ setReturnViewId?: (nextViewId: string) => void } & SidebarPlugin) | null;
+        palettePlugin?.setReturnViewId?.(viewId);
+    }
+
     private async activateSidebarViewAt(index: number): Promise<void> {
         const viewId = this.sidebarHost.getAllPluginIds()[index];
         if (!viewId) {
             return;
         }
 
+        const sourceViewId = this.sidebarHost.getActiveViewId();
         const activationCommands = this.sidebarHost.activateView(viewId);
+        if (viewId === COMMAND_PALETTE_PLUGIN_ID) {
+            this.setCommandPaletteReturnView(sourceViewId);
+        }
         await this.sidebarHost.waitForView(viewId);
         await this.applySidebarCommands(activationCommands);
         this.refreshSidebar();
@@ -652,6 +665,9 @@ export class VimaiApp {
                 case SidebarCommandType.ActivateView:
                     if (typeof command.payload === 'string') {
                         const activationCommands = this.sidebarHost.activateView(command.payload);
+                        if (command.payload === COMMAND_PALETTE_PLUGIN_ID) {
+                            this.setCommandPaletteReturnView(sourceViewId);
+                        }
                         await this.sidebarHost.waitForView(command.payload);
                         await this.applySidebarCommands(activationCommands);
                     }

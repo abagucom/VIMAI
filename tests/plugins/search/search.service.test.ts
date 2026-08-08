@@ -28,7 +28,7 @@ describe('SearchService', () => {
         expect(searchMock).toHaveBeenCalledWith('/workspace', 'needle', {
             caseSensitive: true,
             wholeWord: false,
-            maxResults: 300,
+            maxResults: Number.MAX_SAFE_INTEGER,
             maxFileBytes: 1024 * 1024,
         });
         expect(result).toEqual([{ path: '/workspace/app.ts' }]);
@@ -43,7 +43,7 @@ describe('SearchService', () => {
         expect(replaceMock).toHaveBeenCalledWith('/workspace', 'needle', 'replacement', {
             caseSensitive: false,
             wholeWord: true,
-            maxResults: 300,
+            maxResults: Number.MAX_SAFE_INTEGER,
             maxFileBytes: 1024 * 1024,
             preserveCase: true,
             targetFiles: ['/workspace/app.ts'],

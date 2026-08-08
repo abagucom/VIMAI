@@ -9,18 +9,15 @@ import { GitKeyboardController } from './keyboard.controller.js';
 import { GitActions } from './git.actions.js';
 import * as constants from './git.constants.js';
 
-const GIT_COMMIT_PROMPT = 'commit message>';
-const GIT_COMMIT_ALL_MODIFIED_PROMPT = 'stage & commit (tracked)>';
-const GIT_COMMIT_ALL_PROMPT = 'add, stage & commit (all)>';
-const GIT_BRANCH_PROMPT = 'new branch>';
 const GIT_BRANCH_SEARCH_PROMPT = 'branch search>';
-const GIT_CLONE_PROMPT = 'clone target>';
-const GIT_CLONE_RECURSIVE_PROMPT = 'clone recursive target>';
-const GIT_CLONE_USAGE_MESSAGE = 'usage: <repository> [target_dir]';
-const GIT_BRANCH_NAME_REQUIRED = 'branch name is required';
-const GIT_COMMIT_MESSAGE_REQUIRED = 'commit message is required';
 const GIT_PULL_COMMAND = 'git pull --ff-only';
 const GIT_FETCH_AND_MERGE_COMMAND = "git fetch && ((git show-ref --verify --quiet refs/remotes/origin/main && git merge --ff-only origin/main) || (git show-ref --verify --quiet refs/remotes/origin/master && git merge --ff-only origin/master) || { echo 'No origin/main or origin/master branch available'; false; })";
+const GIT_COMMIT_PROMPT_COMMAND = "printf 'commit message> '; IFS= read -r message && [ -n \"$message\" ] && git commit -m \"$message\"";
+const GIT_COMMIT_ALL_MODIFIED_PROMPT_COMMAND = "printf 'commit message> '; IFS= read -r message && [ -n \"$message\" ] && git commit -am \"$message\"";
+const GIT_COMMIT_ALL_PROMPT_COMMAND = "printf 'commit message> '; IFS= read -r message && [ -n \"$message\" ] && git add . && git commit -m \"$message\"";
+const GIT_NEW_BRANCH_PROMPT_COMMAND = "printf 'new branch> '; IFS= read -r branch && [ -n \"$branch\" ] && git checkout -b \"$branch\"";
+const GIT_CLONE_PROMPT_COMMAND = "printf 'repository> '; IFS= read -r repo && [ -n \"$repo\" ] && { printf 'target dir (optional)> '; IFS= read -r dir; if [ -n \"$dir\" ]; then git clone \"$repo\" \"$dir\"; else git clone \"$repo\"; fi; }";
+const GIT_CLONE_RECURSIVE_PROMPT_COMMAND = "printf 'repository> '; IFS= read -r repo && [ -n \"$repo\" ] && { printf 'target dir (optional)> '; IFS= read -r dir; if [ -n \"$dir\" ]; then git clone --recursive \"$repo\" \"$dir\"; else git clone --recursive \"$repo\"; fi; }";
 
 export const pluginId = constants.GIT_SIDEBAR_PLUGIN_ID;
 export const pluginOrder = 40;
@@ -113,20 +110,8 @@ export class GitPlugin implements SidebarPlugin {
 
     private promptPrefix(): string {
         switch (this.promptMode) {
-            case 'commit':
-                return GIT_COMMIT_PROMPT;
-            case 'commit_all_modified':
-                return GIT_COMMIT_ALL_MODIFIED_PROMPT;
-            case 'commit_all':
-                return GIT_COMMIT_ALL_PROMPT;
-            case 'new_branch':
-                return GIT_BRANCH_PROMPT;
             case 'search_branches':
                 return GIT_BRANCH_SEARCH_PROMPT;
-            case 'clone':
-                return GIT_CLONE_PROMPT;
-            case 'clone_recursive':
-                return GIT_CLONE_RECURSIVE_PROMPT;
             default:
                 return '';
         }
@@ -148,28 +133,6 @@ export class GitPlugin implements SidebarPlugin {
         this.branchSearchQuery = '';
     }
 
-    private parseCloneInput(value: string): { repository: string; directory?: string } | null {
-        const trimmed = value.trim();
-        if (!trimmed) {
-            return null;
-        }
-
-        const [repository, directory] = trimmed.split(/\s+/, 2);
-        if (!repository) {
-            return null;
-        }
-
-        return { repository, directory };
-    }
-
-    private shellQuote(value: string): string {
-        if (!value) {
-            return "''";
-        }
-
-        return `'${value.replace(/'/g, `'\\''`)}'`;
-    }
-
     private runInTerminal(command: string): SidebarCommand[] {
         const payload: RunCommandPayload = {
             command,
@@ -178,6 +141,23 @@ export class GitPlugin implements SidebarPlugin {
         };
 
         return [{ type: SidebarCommandType.RunCommand, payload }];
+    }
+
+    private promptActionCommand(action: 'commit' | 'commit_all_modified' | 'commit_all' | 'new_branch' | 'clone' | 'clone_recursive'): string {
+        switch (action) {
+            case 'commit':
+                return GIT_COMMIT_PROMPT_COMMAND;
+            case 'commit_all_modified':
+                return GIT_COMMIT_ALL_MODIFIED_PROMPT_COMMAND;
+            case 'commit_all':
+                return GIT_COMMIT_ALL_PROMPT_COMMAND;
+            case 'new_branch':
+                return GIT_NEW_BRANCH_PROMPT_COMMAND;
+            case 'clone':
+                return GIT_CLONE_PROMPT_COMMAND;
+            case 'clone_recursive':
+                return GIT_CLONE_RECURSIVE_PROMPT_COMMAND;
+        }
     }
 
     private actionCommand(action: string): string | null {
@@ -194,6 +174,12 @@ export class GitPlugin implements SidebarPlugin {
                 return 'git push';
             case 'pull':
                 return GIT_PULL_COMMAND;
+            case 'commit':
+                return this.promptActionCommand('commit');
+            case 'commit_all_modified':
+                return this.promptActionCommand('commit_all_modified');
+            case 'commit_all':
+                return this.promptActionCommand('commit_all');
             case 'undo_last_commit':
                 return 'git reset --soft HEAD~1';
             case 'undo_last_commit_unstage_all':
@@ -204,6 +190,12 @@ export class GitPlugin implements SidebarPlugin {
                 return 'git reset --hard HEAD && git clean -fd';
             case 'fetch_and_merge_main_or_master':
                 return GIT_FETCH_AND_MERGE_COMMAND;
+            case 'new_branch':
+                return this.promptActionCommand('new_branch');
+            case 'clone':
+                return this.promptActionCommand('clone');
+            case 'clone_recursive':
+                return this.promptActionCommand('clone_recursive');
             default:
                 return null;
         }
@@ -218,66 +210,16 @@ export class GitPlugin implements SidebarPlugin {
         return GitActions.execute(action, this.service, () => this.refresh());
     }
 
-    private promptCommand(mode: GitPromptMode, value: string): string | null {
-        switch (mode) {
-            case 'commit':
-                return `git commit -m ${this.shellQuote(value)}`;
-            case 'commit_all_modified':
-                return `git commit -am ${this.shellQuote(value)}`;
-            case 'commit_all':
-                return `git add . && git commit -m ${this.shellQuote(value)}`;
-            case 'new_branch':
-                return `git checkout -b ${this.shellQuote(value)}`;
-            case 'clone': {
-                const cloneTarget = this.parseCloneInput(value);
-                return cloneTarget
-                    ? `git clone ${this.shellQuote(cloneTarget.repository)}${cloneTarget.directory ? ` ${this.shellQuote(cloneTarget.directory)}` : ''}`
-                    : null;
-            }
-            case 'clone_recursive': {
-                const cloneTarget = this.parseCloneInput(value);
-                return cloneTarget
-                    ? `git clone --recursive ${this.shellQuote(cloneTarget.repository)}${cloneTarget.directory ? ` ${this.shellQuote(cloneTarget.directory)}` : ''}`
-                    : null;
-            }
-            default:
-                return null;
-        }
-    }
-
     private async submitPrompt(): Promise<SidebarCommand[]> {
-        const value = this.promptValue.trim();
         const mode = this.promptMode;
 
         if (!mode) {
             return [];
         }
 
-        if (mode === 'search_branches') {
-            this.clearPromptMode();
-            await this.rebuildItems();
-            return [];
-        }
-
-        if ((mode === 'commit' || mode === 'commit_all_modified' || mode === 'commit_all') && !value) {
-            return [{ type: 'SetError' as any, payload: GIT_COMMIT_MESSAGE_REQUIRED }];
-        }
-
-        if (mode === 'new_branch' && !value) {
-            return [{ type: 'SetError' as any, payload: GIT_BRANCH_NAME_REQUIRED }];
-        }
-
-        if ((mode === 'clone' || mode === 'clone_recursive') && !this.parseCloneInput(value)) {
-            return [{ type: 'SetError' as any, payload: GIT_CLONE_USAGE_MESSAGE }];
-        }
-
-        const command = this.promptCommand(mode, value);
-        if (!command) {
-            return [];
-        }
-
         this.clearPromptMode();
-        return this.runInTerminal(command);
+        await this.rebuildItems();
+        return [];
     }
 
     private openSelectedFile(): SidebarCommand[] {
@@ -324,36 +266,27 @@ export class GitPlugin implements SidebarPlugin {
 
     private async resolveFocusCommand(commands: SidebarCommand[]): Promise<SidebarCommand[]> {
         const focusCommand = commands.find(command => command.type === 'FocusTarget');
-        if (focusCommand?.payload === 'open_commit_prompt') {
-            await this.setPromptMode('commit');
-            return [];
-        }
-        if (focusCommand?.payload === 'open_commit_all_modified_prompt') {
-            await this.setPromptMode('commit_all_modified');
-            return [];
-        }
-        if (focusCommand?.payload === 'open_commit_all_prompt') {
-            await this.setPromptMode('commit_all');
-            return [];
-        }
-        if (focusCommand?.payload === 'open_branch_prompt') {
-            await this.setPromptMode('new_branch');
-            return [];
-        }
         if (focusCommand?.payload === 'open_branch_search_prompt') {
             await this.setPromptMode('search_branches');
             return [];
         }
-        if (focusCommand?.payload === 'open_clone_prompt') {
-            await this.setPromptMode('clone');
-            return [];
-        }
-        if (focusCommand?.payload === 'open_clone_recursive_prompt') {
-            await this.setPromptMode('clone_recursive');
-            return [];
-        }
 
-        return commands;
+        switch (focusCommand?.payload) {
+            case 'open_commit_prompt':
+                return this.runInTerminal(this.promptActionCommand('commit'));
+            case 'open_commit_all_modified_prompt':
+                return this.runInTerminal(this.promptActionCommand('commit_all_modified'));
+            case 'open_commit_all_prompt':
+                return this.runInTerminal(this.promptActionCommand('commit_all'));
+            case 'open_branch_prompt':
+                return this.runInTerminal(this.promptActionCommand('new_branch'));
+            case 'open_clone_prompt':
+                return this.runInTerminal(this.promptActionCommand('clone'));
+            case 'open_clone_recursive_prompt':
+                return this.runInTerminal(this.promptActionCommand('clone_recursive'));
+            default:
+                return commands;
+        }
     }
 
     async handleSelect(index: number): Promise<SidebarCommand[]> {

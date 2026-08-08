@@ -48,7 +48,7 @@ describe('runCli', () => {
 		process.argv[1] = originalArgv1;
 	});
 
-	it('launches the editor by default', async () => {
+	it('launches the interactive agent UI by default', async () => {
 		const harness = await createAgentModeHarness('cli-default');
 		const originalCwd = process.cwd();
 		try {
@@ -57,9 +57,9 @@ describe('runCli', () => {
 
 			await runCli([]);
 
-			expect(agentMainMock).not.toHaveBeenCalled();
-			expect(appConstructorMock).toHaveBeenCalledWith(harness.cwd);
-			expect(runMock).toHaveBeenCalledTimes(1);
+			expect(agentMainMock).toHaveBeenCalledWith([]);
+			expect(appConstructorMock).not.toHaveBeenCalled();
+			expect(runMock).not.toHaveBeenCalled();
 		} finally {
 			process.chdir(originalCwd);
 			await harness.cleanup();

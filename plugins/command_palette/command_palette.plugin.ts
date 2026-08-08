@@ -157,6 +157,12 @@ export class CommandPalettePlugin implements PaletteExecutionPlugin {
             : [];
     }
 
+    setReturnViewId(viewId: string): void {
+        if (viewId && viewId !== this.id) {
+            this.returnViewId = viewId;
+        }
+    }
+
     private selectCommand(index: number): SidebarCommand[] {
         const commands = this.getCommands();
         if (index < 0 || index >= commands.length) {
@@ -209,7 +215,9 @@ export class CommandPalettePlugin implements PaletteExecutionPlugin {
     }
 
     onViewOrderChanged(viewIds: string[]): void {
-        this.returnViewId = viewIds.find(viewId => viewId !== this.id) ?? '';
+        if (!this.returnViewId || !viewIds.includes(this.returnViewId)) {
+            this.returnViewId = viewIds.find(viewId => viewId !== this.id) ?? '';
+        }
     }
 
     handleSelect(index: number): SidebarCommand[] {
