@@ -43,4 +43,26 @@ describe('PtyManager', () => {
         );
         expect(mockPty.write).not.toHaveBeenCalled();
     });
+
+    it('answers split OSC 11 background color queries from neovim startup', () => {
+        let onDataHandler: ((data: string) => void) | undefined;
+        const mockPty = {
+            on: vi.fn(),
+            onData: vi.fn((handler: (data: string) => void) => {
+                onDataHandler = handler;
+            }),
+            onExit: vi.fn(),
+            write: vi.fn(),
+            kill: vi.fn(),
+        };
+        vi.mocked(pty.spawn).mockReturnValue(mockPty as any);
+
+        ptyManager.spawn('/root', 'nvim -p');
+
+        onDataHandler?.('\x1b]11;?');
+        expect(mockPty.write).not.toHaveBeenCalled();
+
+        onDataHandler?.('\x1b\\');
+        expect(mockPty.write).toHaveBeenCalledWith('\x1b]11;rgb:0000/0000/0000\x1b\\');
+    });
 });
