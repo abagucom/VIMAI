@@ -1,4 +1,4 @@
-import { BuiltinPluginContext, formatLogPath, pluginLog, SidebarPlugin, SidebarCommand } from '../../src/core/plugins.js';
+import { BuiltinPluginContext, formatLogPath, pluginLog, RunCommandPayload, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../src/core/plugins.js';
 import { Config } from '../../src/core/config.js';
 import { Rect } from '../../src/core/layout.js';
 import path from 'path';
@@ -19,11 +19,8 @@ const GIT_CLONE_RECURSIVE_PROMPT = 'clone recursive target>';
 const GIT_CLONE_USAGE_MESSAGE = 'usage: <repository> [target_dir]';
 const GIT_BRANCH_NAME_REQUIRED = 'branch name is required';
 const GIT_COMMIT_MESSAGE_REQUIRED = 'commit message is required';
-const GIT_CLONE_SUCCESS_MESSAGE = 'Cloned repository';
-const GIT_BRANCH_CREATE_SUCCESS_MESSAGE = 'Created branch';
-const GIT_COMMIT_SUCCESS_MESSAGE = 'Created commit';
-const GIT_COMMIT_ALL_MODIFIED_SUCCESS_MESSAGE = 'Committed tracked changes';
-const GIT_COMMIT_ALL_SUCCESS_MESSAGE = 'Committed all changes';
+const GIT_PULL_COMMAND = 'git pull --ff-only';
+const GIT_FETCH_AND_MERGE_COMMAND = "git fetch && ((git show-ref --verify --quiet refs/remotes/origin/main && git merge --ff-only origin/main) || (git show-ref --verify --quiet refs/remotes/origin/master && git merge --ff-only origin/master) || { echo 'No origin/main or origin/master branch available'; false; })";
 
 export const pluginId = constants.GIT_SIDEBAR_PLUGIN_ID;
 export const pluginOrder = 40;
@@ -165,6 +162,89 @@ export class GitPlugin implements SidebarPlugin {
         return { repository, directory };
     }
 
+    private shellQuote(value: string): string {
+        if (!value) {
+            return "''";
+        }
+
+        return `'${value.replace(/'/g, `'\\''`)}'`;
+    }
+
+    private runInTerminal(command: string): SidebarCommand[] {
+        const payload: RunCommandPayload = {
+            command,
+            cwd: this.cwd,
+            focus: true,
+        };
+
+        return [{ type: SidebarCommandType.RunCommand, payload }];
+    }
+
+    private actionCommand(action: string): string | null {
+        switch (action) {
+            case 'fetch':
+                return 'git fetch';
+            case 'stage_all':
+                return 'git add .';
+            case 'stage_all_tracked':
+                return 'git add -u';
+            case 'unstage_all':
+                return 'git reset HEAD';
+            case 'push':
+                return 'git push';
+            case 'pull':
+                return GIT_PULL_COMMAND;
+            case 'undo_last_commit':
+                return 'git reset --soft HEAD~1';
+            case 'undo_last_commit_unstage_all':
+                return 'git reset --mixed HEAD~1';
+            case 'undo_last_commit_hard':
+                return 'git reset --hard HEAD~1';
+            case 'revert_to_last_commit':
+                return 'git reset --hard HEAD && git clean -fd';
+            case 'fetch_and_merge_main_or_master':
+                return GIT_FETCH_AND_MERGE_COMMAND;
+            default:
+                return null;
+        }
+    }
+
+    private async executeAction(action: string): Promise<SidebarCommand[]> {
+        const terminalCommand = this.actionCommand(action);
+        if (terminalCommand) {
+            return this.runInTerminal(terminalCommand);
+        }
+
+        return GitActions.execute(action, this.service, () => this.refresh());
+    }
+
+    private promptCommand(mode: GitPromptMode, value: string): string | null {
+        switch (mode) {
+            case 'commit':
+                return `git commit -m ${this.shellQuote(value)}`;
+            case 'commit_all_modified':
+                return `git commit -am ${this.shellQuote(value)}`;
+            case 'commit_all':
+                return `git add . && git commit -m ${this.shellQuote(value)}`;
+            case 'new_branch':
+                return `git checkout -b ${this.shellQuote(value)}`;
+            case 'clone': {
+                const cloneTarget = this.parseCloneInput(value);
+                return cloneTarget
+                    ? `git clone ${this.shellQuote(cloneTarget.repository)}${cloneTarget.directory ? ` ${this.shellQuote(cloneTarget.directory)}` : ''}`
+                    : null;
+            }
+            case 'clone_recursive': {
+                const cloneTarget = this.parseCloneInput(value);
+                return cloneTarget
+                    ? `git clone --recursive ${this.shellQuote(cloneTarget.repository)}${cloneTarget.directory ? ` ${this.shellQuote(cloneTarget.directory)}` : ''}`
+                    : null;
+            }
+            default:
+                return null;
+        }
+    }
+
     private async submitPrompt(): Promise<SidebarCommand[]> {
         const value = this.promptValue.trim();
         const mode = this.promptMode;
@@ -191,45 +271,13 @@ export class GitPlugin implements SidebarPlugin {
             return [{ type: 'SetError' as any, payload: GIT_CLONE_USAGE_MESSAGE }];
         }
 
-        try {
-            switch (mode) {
-                case 'commit':
-                    await this.service.commit(value);
-                    this.clearPromptMode();
-                    await this.refresh();
-                    return [{ type: 'SetStatus' as any, payload: GIT_COMMIT_SUCCESS_MESSAGE }];
-                case 'commit_all_modified':
-                    await this.service.commitAllModified(value);
-                    this.clearPromptMode();
-                    await this.refresh();
-                    return [{ type: 'SetStatus' as any, payload: GIT_COMMIT_ALL_MODIFIED_SUCCESS_MESSAGE }];
-                case 'commit_all':
-                    await this.service.commitAll(value);
-                    this.clearPromptMode();
-                    await this.refresh();
-                    return [{ type: 'SetStatus' as any, payload: GIT_COMMIT_ALL_SUCCESS_MESSAGE }];
-                case 'new_branch':
-                    await this.service.createBranch(value);
-                    this.clearPromptMode();
-                    await this.refresh();
-                    return [{ type: 'SetStatus' as any, payload: `${GIT_BRANCH_CREATE_SUCCESS_MESSAGE}: ${value}` }];
-                case 'clone':
-                case 'clone_recursive': {
-                    const cloneTarget = this.parseCloneInput(value);
-                    if (!cloneTarget) {
-                        return [{ type: 'SetError' as any, payload: GIT_CLONE_USAGE_MESSAGE }];
-                    }
-                    await this.service.clone(cloneTarget.repository, cloneTarget.directory, mode === 'clone_recursive');
-                    this.clearPromptMode();
-                    await this.refresh();
-                    return [{ type: 'SetStatus' as any, payload: GIT_CLONE_SUCCESS_MESSAGE }];
-                }
-                default:
-                    return [];
-            }
-        } catch (error) {
-            return [{ type: 'SetError' as any, payload: String(error) }];
+        const command = this.promptCommand(mode, value);
+        if (!command) {
+            return [];
         }
+
+        this.clearPromptMode();
+        return this.runInTerminal(command);
     }
 
     private openSelectedFile(): SidebarCommand[] {
@@ -267,6 +315,11 @@ export class GitPlugin implements SidebarPlugin {
             lines.unshift(`{blue-fg}${this.promptPrefix()}{/blue-fg} ${this.promptValue}_`);
         }
         return lines;
+    }
+
+    onActivated(): SidebarCommand[] {
+        void this.scheduleRefresh();
+        return [];
     }
 
     private async resolveFocusCommand(commands: SidebarCommand[]): Promise<SidebarCommand[]> {
@@ -318,7 +371,7 @@ export class GitPlugin implements SidebarPlugin {
             this.items[this.selected],
             this.service,
             () => this.refresh(),
-            action => GitActions.execute(action, this.service, () => this.refresh()),
+            action => this.executeAction(action),
         );
 
         return this.resolveFocusCommand(commands);
@@ -371,7 +424,7 @@ export class GitPlugin implements SidebarPlugin {
                     this.items[this.selected],
                     this.service,
                     () => this.refresh(),
-                    (action) => GitActions.execute(action, this.service, () => this.refresh())
+                    action => this.executeAction(action)
                 ),
                 refresh: () => this.refresh()
             }

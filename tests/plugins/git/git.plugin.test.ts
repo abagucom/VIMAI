@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { GitPlugin } from '../../../plugins/git/git.plugin.js';
 import { GitService } from '../../../plugins/git/git.service.js';
+import { SidebarCommandType } from '../../../src/core/plugins.js';
 
 vi.mock('../../../plugins/git/git.service');
 
@@ -13,6 +14,7 @@ describe('GitPlugin', () => {
         mockService = {
             getStatus: vi.fn().mockResolvedValue({ staged: [], modified: [], not_added: [] }),
             getBranches: vi.fn().mockResolvedValue({ current: 'main', all: ['main'] }),
+            fetch: vi.fn(),
             commit: vi.fn(),
             commitAllModified: vi.fn(),
             commitAll: vi.fn(),
@@ -56,7 +58,21 @@ describe('GitPlugin', () => {
         expect(mockService.getStatus).toHaveBeenCalled();
     });
 
-    it('typing c opens commit prompt and enter commits', async () => {
+    it('routes fetch to the terminal pane instead of running it through the service', async () => {
+        const fetchIndex = (plugin as any).items.findIndex((item: any) => item.payload === 'fetch');
+
+        const commands = await plugin.handleSelect(fetchIndex);
+
+        expect(commands).toEqual([
+            {
+                type: SidebarCommandType.RunCommand,
+                payload: { command: 'git fetch', cwd: '/root', focus: true },
+            },
+        ]);
+        expect(mockService.fetch).not.toHaveBeenCalled();
+    });
+
+    it('typing c opens commit prompt and enter sends the commit through the terminal pane', async () => {
         await plugin.handleKey('c', { name: '' }, {} as any);
         expect((plugin as any).promptMode).toBe('commit');
 
@@ -65,10 +81,15 @@ describe('GitPlugin', () => {
         await plugin.handleKey('x', { name: '' }, {} as any);
         expect((plugin as any).promptValue).toBe('fix');
 
-        mockService.commit.mockResolvedValue(undefined as any);
-        await plugin.handleKey('', { name: 'enter' }, {} as any);
+        const commands = await plugin.handleKey('', { name: 'enter' }, {} as any);
 
-        expect(mockService.commit).toHaveBeenCalledWith('fix');
+        expect(commands).toEqual([
+            {
+                type: SidebarCommandType.RunCommand,
+                payload: { command: "git commit -m 'fix'", cwd: '/root', focus: true },
+            },
+        ]);
+        expect(mockService.commit).not.toHaveBeenCalled();
         expect((plugin as any).promptMode).toBe(null);
     });
 
@@ -90,7 +111,7 @@ describe('GitPlugin', () => {
         expect(vi.mocked(GitService)).toHaveBeenLastCalledWith('/alternate');
     });
 
-    it('supports branch creation and clone prompts', async () => {
+    it('supports branch creation and clone prompts through the terminal pane', async () => {
         const newBranchIndex = (plugin as any).items.findIndex((item: any) => item.payload === 'new_branch');
         (plugin as any).selected = newBranchIndex;
 
@@ -101,8 +122,14 @@ describe('GitPlugin', () => {
         await plugin.handleKey('e', { name: '' }, {} as any);
         await plugin.handleKey('a', { name: '' }, {} as any);
         await plugin.handleKey('t', { name: '' }, {} as any);
-        await plugin.handleKey('', { name: 'enter' }, {} as any);
-        expect(mockService.createBranch).toHaveBeenCalledWith('feat');
+        const branchCommands = await plugin.handleKey('', { name: 'enter' }, {} as any);
+        expect(branchCommands).toEqual([
+            {
+                type: SidebarCommandType.RunCommand,
+                payload: { command: "git checkout -b 'feat'", cwd: '/root', focus: true },
+            },
+        ]);
+        expect(mockService.createBranch).not.toHaveBeenCalled();
 
         const cloneIndex = (plugin as any).items.findIndex((item: any) => item.payload === 'clone');
         (plugin as any).selected = cloneIndex;
@@ -131,9 +158,15 @@ describe('GitPlugin', () => {
         await plugin.handleKey('e', { name: '' }, {} as any);
         await plugin.handleKey('p', { name: '' }, {} as any);
         await plugin.handleKey('o', { name: '' }, {} as any);
-        await plugin.handleKey('', { name: 'enter' }, {} as any);
+        const cloneCommands = await plugin.handleKey('', { name: 'enter' }, {} as any);
 
-        expect(mockService.clone).toHaveBeenCalledWith('https://example.com', 'repo', false);
+        expect(cloneCommands).toEqual([
+            {
+                type: SidebarCommandType.RunCommand,
+                payload: { command: "git clone 'https://example.com' 'repo'", cwd: '/root', focus: true },
+            },
+        ]);
+        expect(mockService.clone).not.toHaveBeenCalled();
     });
 
     it('opens the selected file and toggles diff preview', async () => {

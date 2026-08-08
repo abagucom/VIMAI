@@ -105,7 +105,7 @@ vi.mock('../../src/core/pty.manager.js', () => ({
 }));
 
 import { VimaiApp } from '../../src/app/app.js';
-import { BUFFER_LOG_PANE_ID, OUTPUT_PANE_ID, PRIMARY_PANE_ID } from '../../src/core/pane.js';
+import { BUFFER_LOG_PANE_ID, OUTPUT_PANE_ID, PRIMARY_PANE_ID, SECONDARY_PANE_ID } from '../../src/core/pane.js';
 import { StateManager } from '../../src/core/state.js';
 
 async function flushAsyncWork(): Promise<void> {
@@ -1068,5 +1068,44 @@ describe('VimaiApp output pane registration', () => {
         expect(registerPlugin).toHaveBeenCalledWith(explorerPlugin);
         expect(outputPlugin.restoreState).toHaveBeenCalledWith('/workspace', ['explorer']);
         expect(outputPlugin.onViewOrderChanged).toHaveBeenCalledWith(['explorer']);
+    });
+});
+
+describe('VimaiApp terminal run commands', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        screenHandlers.clear();
+        sidebarNavHandlers.clear();
+        sidebarHandlers.clear();
+        helpBoxHandlers.clear();
+        screen.focused = null;
+        screen.width = 120;
+        screen.height = 40;
+        spawnedPtys.length = 0;
+        spawnPty.mockClear();
+    });
+
+    it('routes structured RunCommand payloads to the terminal pane and focuses it', async () => {
+        const app = new VimaiApp('/workspace');
+        const pty = { write: vi.fn() } as any;
+        const pane = { id: SECONDARY_PANE_ID, lastCommand: '', buffer: [] } as any;
+        const setActivePane = vi.fn();
+        const syncPaneLayout = vi.fn();
+
+        (app as any).paneManager = {
+            getPane: vi.fn().mockImplementation((paneId: number) => paneId === SECONDARY_PANE_ID ? pane : undefined),
+            getAllPanes: vi.fn().mockReturnValue([pane]),
+            setActivePane,
+        };
+        (app as any).panePtys = new Map([[SECONDARY_PANE_ID, pty]]);
+        (app as any).syncPaneLayout = syncPaneLayout;
+
+        await (app as any).applySidebarCommands([
+            { type: 'RunCommand', payload: { command: 'git fetch', cwd: '/workspace/repo', focus: true } },
+        ]);
+
+        expect(pty.write).toHaveBeenCalledWith("cd '/workspace/repo' && git fetch\r");
+        expect(setActivePane).toHaveBeenCalledWith(SECONDARY_PANE_ID);
+        expect(syncPaneLayout).toHaveBeenCalledWith(true);
     });
 });

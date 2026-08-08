@@ -184,6 +184,13 @@ export interface SidebarCommand {
     payload?: any;
 }
 
+export interface RunCommandPayload {
+    command: string;
+    cwd?: string;
+    focus?: boolean;
+    paneId?: number;
+}
+
 export interface BuiltinPluginContext {
     workspaceRoot: string;
     outputDefault: string;

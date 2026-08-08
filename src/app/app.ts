@@ -15,6 +15,7 @@ import {
     isWorkspaceShortcutPickerPlugin,
     pluginLog,
     OutputPanePlugin,
+    RunCommandPayload,
     SidebarCommand,
     SidebarCommandType,
     SidebarHost,
@@ -27,6 +28,7 @@ import {
     PANE_HEIGHT_RESIZE_STEP,
     PANE_WIDTH_RESIZE_STEP,
     PRIMARY_PANE_ID,
+    SECONDARY_PANE_ID,
     Pane,
     PaneId,
     PaneManager,
@@ -685,6 +687,8 @@ export class VimaiApp {
                         if (pty) {
                             pty.write(`${command.payload}\r`);
                         }
+                    } else if (command.payload && typeof command.payload.command === 'string') {
+                        this.runCommandInTerminalPane(command.payload as RunCommandPayload);
                     }
                     break;
                 case SidebarCommandType.SetStatus:
@@ -1515,6 +1519,91 @@ export class VimaiApp {
             this.paneManager.setActivePane(pane.id);
             this.syncPaneLayout(true);
         }
+    }
+
+    private runCommandInTerminalPane(payload: RunCommandPayload): void {
+        const pane = this.resolveRunCommandPane(payload.paneId);
+        if (!pane) {
+            return;
+        }
+
+        const pty = this.ensureRunCommandPane(pane);
+        if (!pty) {
+            return;
+        }
+
+        const command = this.buildTerminalPaneCommand(payload.command, payload.cwd);
+        if (!command) {
+            return;
+        }
+
+        pty.write(`${command}\r`);
+        if (payload.focus !== false) {
+            this.paneManager.setActivePane(pane.id);
+            this.syncPaneLayout(true);
+        }
+    }
+
+    private resolveRunCommandPane(preferredPaneId?: PaneId): Pane | null {
+        if (typeof preferredPaneId === 'number') {
+            const preferredPane = this.paneManager.getPane(preferredPaneId);
+            if (preferredPane && !this.isManagedPane(preferredPane.id)) {
+                return preferredPane;
+            }
+        }
+
+        const secondaryPane = this.paneManager.getPane(SECONDARY_PANE_ID);
+        if (secondaryPane && !this.isManagedPane(secondaryPane.id)) {
+            return secondaryPane;
+        }
+
+        const candidates = this.paneManager.getAllPanes().filter(candidate => !this.isManagedPane(candidate.id));
+        return candidates.find(candidate => candidate.id !== PRIMARY_PANE_ID) ?? candidates[0] ?? null;
+    }
+
+    private ensureRunCommandPane(pane: Pane): PtySession | null {
+        const hasPty = this.panePtys.has(pane.id);
+        if (hasPty && !NeovimService.isLaunchCommand(pane.lastCommand)) {
+            return this.panePtys.get(pane.id) ?? null;
+        }
+
+        pane.lastCommand = '';
+        if (hasPty) {
+            this.restartPaneSession(pane, '', false);
+        } else {
+            this.startPaneSession(pane);
+        }
+
+        return this.panePtys.get(pane.id) ?? null;
+    }
+
+    private buildTerminalPaneCommand(command: string, cwd?: string): string {
+        const trimmedCommand = command.trim();
+        if (!trimmedCommand) {
+            return '';
+        }
+
+        if (!cwd) {
+            return trimmedCommand;
+        }
+
+        if (process.platform === 'win32') {
+            return `cd /d ${this.windowsShellQuote(cwd)} && ${trimmedCommand}`;
+        }
+
+        return `cd ${this.posixShellQuote(cwd)} && ${trimmedCommand}`;
+    }
+
+    private posixShellQuote(value: string): string {
+        if (!value) {
+            return "''";
+        }
+
+        return `'${value.replace(/'/g, `'\\''`)}'`;
+    }
+
+    private windowsShellQuote(value: string): string {
+        return `"${value.replace(/"/g, '""')}"`;
     }
 
     private toggleHelp(force?: boolean): void {
