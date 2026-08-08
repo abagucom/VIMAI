@@ -66,6 +66,38 @@ describe('SearchPlugin', () => {
         expect((plugin as any).selected).toBe(0);
     });
 
+    it('handleSelect maps clicked result rows to the correct match', async () => {
+        (plugin as any).results = [
+            { path: '/workspace/a.ts', relative_path: 'a.ts', line_number: 2, column: 1, preview: 'alpha' },
+            { path: '/workspace/b.ts', relative_path: 'b.ts', line_number: 4, column: 1, preview: 'beta' },
+        ];
+
+        const commands = await plugin.handleSelect(11);
+
+        expect((plugin as any).focus).toBe(5);
+        expect((plugin as any).selected).toBe(1);
+        expect(commands).toEqual([
+            {
+                type: 'OpenFile',
+                payload: { path: '/workspace/b.ts', line_number: 4, focus: true, add_to_open_editors: true },
+            },
+        ]);
+    });
+
+    it('handleSelect toggles search flags from the rendered control rows', async () => {
+        const searchSpy = vi.spyOn(plugin, 'search').mockResolvedValue(undefined);
+
+        await plugin.handleSelect(2);
+        await plugin.handleSelect(3);
+        await plugin.handleSelect(4);
+
+        expect((plugin as any).wholeWord).toBe(true);
+        expect((plugin as any).caseSensitive).toBe(true);
+        expect((plugin as any).preserveCase).toBe(true);
+        expect(searchSpy).toHaveBeenNthCalledWith(1, '');
+        expect(searchSpy).toHaveBeenNthCalledWith(2, '');
+    });
+
     it('handleKey tab cycles focus', () => {
         expect((plugin as any).focus).toBe(0);
         plugin.handleKey('', { name: 'tab' }, {} as any);

@@ -157,6 +157,16 @@ export class CommandPalettePlugin implements PaletteExecutionPlugin {
             : [];
     }
 
+    private selectCommand(index: number): SidebarCommand[] {
+        const commands = this.getCommands();
+        if (index < 0 || index >= commands.length) {
+            return [];
+        }
+
+        this.selected = index;
+        return this.executeCommand(commands[index]);
+    }
+
     commandLabel() { return 'command palette'; }
 
     renderLines(_innerWidth: number): string[] {
@@ -190,12 +200,7 @@ export class CommandPalettePlugin implements PaletteExecutionPlugin {
 
     executeByIndex(index: number, config: Config): SidebarCommand[] {
         this.lastConfig = config;
-        const commands = this.getCommands();
-        if (index >= 0 && index < commands.length) {
-            this.selected = index;
-            return this.executeCommand(commands[index]);
-        }
-        return [];
+        return this.selectCommand(index);
     }
 
     onActivated(): SidebarCommand[] {
@@ -207,6 +212,10 @@ export class CommandPalettePlugin implements PaletteExecutionPlugin {
         this.returnViewId = viewIds.find(viewId => viewId !== this.id) ?? '';
     }
 
+    handleSelect(index: number): SidebarCommand[] {
+        return this.selectCommand(index);
+    }
+
     handleKey(ch: string, key: any, config: Config): SidebarCommand[] {
         this.lastConfig = config;
         const commands = this.getCommands();
@@ -216,19 +225,10 @@ export class CommandPalettePlugin implements PaletteExecutionPlugin {
         } else if (key.name === 'down' || (ch === 'j' && !key.ctrl)) {
             this.selected = Math.min(commands.length - 1, this.selected + 1);
         } else if (key.name === 'enter') {
-            const command = commands[this.selected];
-            if (command) {
-                return this.executeCommand(command);
-            }
+            return this.selectCommand(this.selected);
         } else if (ch && /^[1-9]$/.test(ch)) {
             const index = parseInt(ch, 10) - 1;
-            if (index >= 0 && index < commands.length) {
-                this.selected = index;
-                const command = commands[this.selected];
-                if (command) {
-                    return this.executeCommand(command);
-                }
-            }
+            return this.selectCommand(index);
         } else if (key.name === 'escape') {
             return this.buildReturnViewCommands();
         }

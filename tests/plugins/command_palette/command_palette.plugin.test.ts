@@ -86,6 +86,15 @@ describe('CommandPalettePlugin', () => {
         expect(plugin.selectedIndex()).toBe(0);
     });
 
+    it('executes the clicked command through handleSelect', () => {
+        const plugin = new CommandPalettePlugin(WORKSPACE_ROOT, config);
+
+        expect(plugin.handleSelect(1)).toEqual([
+            { type: 'OpenExternalFolderPicker' },
+        ]);
+        expect(plugin.selectedIndex()).toBe(1);
+    });
+
     it('restores state, ignores invalid executeByIndex values, and keeps handleClick/persistState inert', () => {
         const plugin = new CommandPalettePlugin('/workspace/old', config);
 

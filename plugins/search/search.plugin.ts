@@ -16,6 +16,15 @@ export interface SearchMatch {
 export const pluginId = 'search';
 export const pluginOrder = 30;
 
+const SEARCH_QUERY_ROW = 0;
+const SEARCH_REPLACE_ROW = 1;
+const SEARCH_WHOLE_WORD_ROW = 2;
+const SEARCH_CASE_SENSITIVE_ROW = 3;
+const SEARCH_PRESERVE_CASE_ROW = 4;
+const SEARCH_RESULT_SUMMARY_ROW = 7;
+const SEARCH_RESULT_START_ROW = 8;
+const SEARCH_RESULT_ROW_HEIGHT = 2;
+
 export function createBuiltinPlugin(context: BuiltinPluginContext): SearchPlugin {
     return new SearchPlugin(context.workspaceRoot);
 }
@@ -127,6 +136,33 @@ export class SearchPlugin implements SidebarPlugin {
         };
     }
 
+    private selectedResultRow(): number {
+        return SEARCH_RESULT_START_ROW + (this.selected * SEARCH_RESULT_ROW_HEIGHT);
+    }
+
+    private openSelectedResult(): SidebarCommand[] {
+        const match = this.results[this.selected];
+        if (!match) {
+            return [];
+        }
+
+        return [{
+            type: SidebarCommandType.OpenFile,
+            payload: { path: match.path, line_number: match.line_number, focus: true, add_to_open_editors: true }
+        }];
+    }
+
+    private setSelectedResult(row: number): SidebarCommand[] {
+        const resultIndex = Math.floor((row - SEARCH_RESULT_START_ROW) / SEARCH_RESULT_ROW_HEIGHT);
+        if (resultIndex < 0 || resultIndex >= this.results.length) {
+            return [];
+        }
+
+        this.focus = 5;
+        this.selected = resultIndex;
+        return this.openSelectedResult();
+    }
+
     renderLines(innerWidth: number): string[] {
         const lines: string[] = [];
         lines.push(`Query: ${this.query}${this.focus === 0 ? '_' : ''}`);
@@ -150,6 +186,25 @@ export class SearchPlugin implements SidebarPlugin {
         });
 
         return lines;
+    }
+
+    selectedIndex(): number | null {
+        switch (this.focus) {
+            case 0:
+                return SEARCH_QUERY_ROW;
+            case 1:
+                return SEARCH_REPLACE_ROW;
+            case 2:
+                return SEARCH_WHOLE_WORD_ROW;
+            case 3:
+                return SEARCH_CASE_SENSITIVE_ROW;
+            case 4:
+                return SEARCH_PRESERVE_CASE_ROW;
+            case 5:
+                return this.results.length > 0 ? this.selectedResultRow() : SEARCH_RESULT_SUMMARY_ROW;
+            default:
+                return null;
+        }
     }
 
     async handleKey(ch: string, key: any, config: Config): Promise<SidebarCommand[]> {
@@ -212,7 +267,7 @@ export class SearchPlugin implements SidebarPlugin {
             }
         } else if (this.focus === 5) {
             if (key.name === 'enter') {
-                return this.handleSelect(this.selected);
+                return this.openSelectedResult();
             }
         }
 
@@ -234,13 +289,50 @@ export class SearchPlugin implements SidebarPlugin {
         return [];
     }
 
-    handleSelect(index: number): SidebarCommand[] {
-        const match = this.results[index];
-        if (!match) return [];
-        return [{
-            type: SidebarCommandType.OpenFile,
-            payload: { path: match.path, line_number: match.line_number, focus: true, add_to_open_editors: true }
-        }];
+    async handleSelect(index: number): Promise<SidebarCommand[]> {
+        if (index === SEARCH_QUERY_ROW) {
+            this.focus = 0;
+            return [];
+        }
+
+        if (index === SEARCH_REPLACE_ROW) {
+            this.focus = 1;
+            return [];
+        }
+
+        if (index === SEARCH_WHOLE_WORD_ROW) {
+            this.focus = 2;
+            this.wholeWord = !this.wholeWord;
+            this.log(`whole-word search ${this.wholeWord ? 'enabled' : 'disabled'}`);
+            await this.search(this.query);
+            return [];
+        }
+
+        if (index === SEARCH_CASE_SENSITIVE_ROW) {
+            this.focus = 3;
+            this.caseSensitive = !this.caseSensitive;
+            this.log(`case-sensitive search ${this.caseSensitive ? 'enabled' : 'disabled'}`);
+            await this.search(this.query);
+            return [];
+        }
+
+        if (index === SEARCH_PRESERVE_CASE_ROW) {
+            this.focus = 4;
+            this.preserveCase = !this.preserveCase;
+            this.log(`preserve-case replace ${this.preserveCase ? 'enabled' : 'disabled'}`);
+            return [];
+        }
+
+        if (index >= SEARCH_RESULT_SUMMARY_ROW && this.results.length > 0) {
+            if (index === SEARCH_RESULT_SUMMARY_ROW) {
+                this.focus = 5;
+                return [];
+            }
+
+            return this.setSelectedResult(index);
+        }
+
+        return [];
     }
 
     handleClick(area: Rect, col: number, row: number): SidebarCommand[] {

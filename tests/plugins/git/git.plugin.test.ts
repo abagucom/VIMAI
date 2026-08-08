@@ -47,6 +47,15 @@ describe('GitPlugin', () => {
         expect(mockService.getStatus).toHaveBeenCalled();
     });
 
+    it('runs the clicked git row through handleSelect', async () => {
+        const refreshIndex = (plugin as any).items.findIndex((item: any) => item.payload === 'refresh');
+
+        await plugin.handleSelect(refreshIndex);
+
+        expect((plugin as any).selected).toBe(refreshIndex);
+        expect(mockService.getStatus).toHaveBeenCalled();
+    });
+
     it('typing c opens commit prompt and enter commits', async () => {
         await plugin.handleKey('c', { name: '' }, {} as any);
         expect((plugin as any).promptMode).toBe('commit');

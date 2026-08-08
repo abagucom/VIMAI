@@ -269,6 +269,61 @@ export class GitPlugin implements SidebarPlugin {
         return lines;
     }
 
+    private async resolveFocusCommand(commands: SidebarCommand[]): Promise<SidebarCommand[]> {
+        const focusCommand = commands.find(command => command.type === 'FocusTarget');
+        if (focusCommand?.payload === 'open_commit_prompt') {
+            await this.setPromptMode('commit');
+            return [];
+        }
+        if (focusCommand?.payload === 'open_commit_all_modified_prompt') {
+            await this.setPromptMode('commit_all_modified');
+            return [];
+        }
+        if (focusCommand?.payload === 'open_commit_all_prompt') {
+            await this.setPromptMode('commit_all');
+            return [];
+        }
+        if (focusCommand?.payload === 'open_branch_prompt') {
+            await this.setPromptMode('new_branch');
+            return [];
+        }
+        if (focusCommand?.payload === 'open_branch_search_prompt') {
+            await this.setPromptMode('search_branches');
+            return [];
+        }
+        if (focusCommand?.payload === 'open_clone_prompt') {
+            await this.setPromptMode('clone');
+            return [];
+        }
+        if (focusCommand?.payload === 'open_clone_recursive_prompt') {
+            await this.setPromptMode('clone_recursive');
+            return [];
+        }
+
+        return commands;
+    }
+
+    async handleSelect(index: number): Promise<SidebarCommand[]> {
+        if (this.promptMode || index < 0 || index >= this.items.length) {
+            return [];
+        }
+
+        const prevSelected = this.selected;
+        this.selected = index;
+        if (this.selected !== prevSelected && this.diffPreviewVisible) {
+            await this.updateDiffPreview();
+        }
+
+        const commands = await GitActions.handleItemSelect(
+            this.items[this.selected],
+            this.service,
+            () => this.refresh(),
+            action => GitActions.execute(action, this.service, () => this.refresh()),
+        );
+
+        return this.resolveFocusCommand(commands);
+    }
+
     async handleKey(ch: string, key: any, config: Config): Promise<SidebarCommand[]> {
         if (this.promptMode) {
             if (key.name === 'escape') {
@@ -328,36 +383,7 @@ export class GitPlugin implements SidebarPlugin {
         }
 
         const commands = await result.commands;
-        const focusCommand = commands.find(command => command.type === 'FocusTarget');
-        if (focusCommand?.payload === 'open_commit_prompt') {
-            await this.setPromptMode('commit');
-            return [];
-        }
-        if (focusCommand?.payload === 'open_commit_all_modified_prompt') {
-            await this.setPromptMode('commit_all_modified');
-            return [];
-        }
-        if (focusCommand?.payload === 'open_commit_all_prompt') {
-            await this.setPromptMode('commit_all');
-            return [];
-        }
-        if (focusCommand?.payload === 'open_branch_prompt') {
-            await this.setPromptMode('new_branch');
-            return [];
-        }
-        if (focusCommand?.payload === 'open_branch_search_prompt') {
-            await this.setPromptMode('search_branches');
-            return [];
-        }
-        if (focusCommand?.payload === 'open_clone_prompt') {
-            await this.setPromptMode('clone');
-            return [];
-        }
-        if (focusCommand?.payload === 'open_clone_recursive_prompt') {
-            await this.setPromptMode('clone_recursive');
-            return [];
-        }
-        return commands;
+        return this.resolveFocusCommand(commands);
     }
 
     handleClick(area: Rect, col: number, row: number): SidebarCommand[] {
