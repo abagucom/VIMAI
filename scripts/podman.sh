@@ -8,8 +8,9 @@ IMAGE_NAME="${VIMAI_IMAGE_NAME:-vimai}"
 APP_CONTAINER_NAME="${VIMAI_APP_CONTAINER_NAME:-vimai-app}"
 DEV_CONTAINER_NAME="${VIMAI_DEV_CONTAINER_NAME:-vimai-dev}"
 DEV_SETUP_CONTAINER_NAME="${VIMAI_DEV_SETUP_CONTAINER_NAME:-vimai-dev-setup}"
+LLAMA_CONTAINER_NAME="${VIMAI_LLAMA_CONTAINER_NAME:-vimai-llama}"
 NODE_MODULES_VOLUME="${VIMAI_NODE_MODULES_VOLUME:-vimai-node_modules}"
-RUNTIME_VOLUME="${VIMAI_RUNTIME_VOLUME:-vimai-runtime}"
+RUNTIME_DIR="${VIMAI_RUNTIME_DIR:-$REPO_ROOT/temp/podman-runtime}"
 MANAGED_IMAGE_LABEL_KEY="io.vimai.managed"
 MANAGED_IMAGE_LABEL_VALUE="true"
 MANAGED_IMAGE_LABEL="$MANAGED_IMAGE_LABEL_KEY=$MANAGED_IMAGE_LABEL_VALUE"
@@ -18,9 +19,27 @@ NODE_MODULES_TARGET="$WORKSPACE_TARGET/node_modules"
 RUNTIME_TARGET="$WORKSPACE_TARGET/.vimai"
 NETWORK_MODE="${VIMAI_PODMAN_NETWORK:-host}"
 MOUNT_SUFFIX=",Z"
+LLAMA_IMAGE="${VIMAI_LLAMA_IMAGE:-ghcr.io/ggml-org/llama.cpp:server}"
+MODEL_DOWNLOAD_IMAGE="${VIMAI_MODEL_DOWNLOAD_IMAGE:-docker.io/curlimages/curl:8.12.1}"
+LLAMA_MODEL_DIR="${VIMAI_LLAMA_MODEL_DIR:-$HOME/Desktop/llama/models}"
+LLAMA_MODEL_FILENAME="${VIMAI_LLAMA_MODEL_FILENAME:-gemma-3-270m-q4_k_m.gguf}"
+LLAMA_MODEL_URL="${VIMAI_LLAMA_MODEL_URL:-https://huggingface.co/gguf-org/gemma-3-270m-gguf/resolve/main/gemma-3-270m-q4_k_m.gguf?download=true}"
+LLAMA_MODEL_ALIAS="${VIMAI_LLAMA_MODEL_ALIAS:-gemma-3-270m}"
+LLAMA_MODEL_PROVIDER="${VIMAI_LLAMA_MODEL_PROVIDER:-llama-cpp}"
+LLAMA_PORT="${VIMAI_LLAMA_PORT:-8080}"
+LLAMA_CONTEXT_SIZE="${VIMAI_LLAMA_CONTEXT_SIZE:-4096}"
+
+die() {
+  printf '[podman] ERROR: %s\n' "$1" >&2
+  exit 1
+}
 
 log() {
-  printf '[podman] %s\n' "$1"
+  printf '[podman] %s\n' "$1" >&2
+}
+
+require_podman() {
+  command -v podman >/dev/null 2>&1 || die "podman is required but was not found in PATH"
 }
 
 run_in_repo() {
@@ -30,9 +49,178 @@ run_in_repo() {
   )
 }
 
+ensure_runtime_dir() {
+  mkdir -p "$RUNTIME_DIR/agent"
+}
+
+ensure_app_image() {
+  require_podman
+  if ! run_in_repo podman image exists "$IMAGE_NAME" >/dev/null 2>&1; then
+    build_image
+  fi
+}
+
+write_runtime_models_json() {
+  cat > "$RUNTIME_DIR/agent/models.json" <<EOF
+{
+  "providers": {
+    "$LLAMA_MODEL_PROVIDER": {
+      "baseUrl": "http://127.0.0.1:$LLAMA_PORT/v1",
+      "api": "openai-completions",
+      "apiKey": "llama-cpp",
+      "compat": {
+        "supportsDeveloperRole": false,
+        "supportsReasoningEffort": false
+      },
+      "models": [
+        {
+          "id": "$LLAMA_MODEL_ALIAS",
+          "name": "Gemma 3 270M (llama.cpp)",
+          "reasoning": false,
+          "input": ["text"],
+          "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 }
+        }
+      ]
+    }
+  }
+}
+EOF
+}
+
+write_runtime_settings_json() {
+  cat > "$RUNTIME_DIR/agent/settings.json" <<EOF
+{
+  "defaultProvider": "$LLAMA_MODEL_PROVIDER",
+  "defaultModel": "$LLAMA_MODEL_ALIAS"
+}
+EOF
+}
+
+ensure_runtime_config() {
+  ensure_runtime_dir
+  write_runtime_models_json
+  write_runtime_settings_json
+}
+
+resolve_local_model_path() {
+  local explicit_path="${VIMAI_LLAMA_MODEL_FILE:-}"
+  if [[ -n "$explicit_path" ]]; then
+    if [[ "$explicit_path" = /* ]]; then
+      [[ -f "$explicit_path" ]] || return 1
+      printf '%s\n' "$explicit_path"
+      return 0
+    fi
+
+    [[ -f "$LLAMA_MODEL_DIR/$explicit_path" ]] || return 1
+    printf '%s\n' "$LLAMA_MODEL_DIR/$explicit_path"
+    return 0
+  fi
+
+  if [[ -f "$LLAMA_MODEL_DIR/$LLAMA_MODEL_FILENAME" ]]; then
+    printf '%s\n' "$LLAMA_MODEL_DIR/$LLAMA_MODEL_FILENAME"
+    return 0
+  fi
+
+  [[ -d "$LLAMA_MODEL_DIR" ]] || return 1
+
+  local discovered
+  discovered="$(find "$LLAMA_MODEL_DIR" -maxdepth 1 -type f -name 'gemma-3-270m*.gguf' ! -name 'gemma-3-survival-*' | sort | head -n 1 || true)"
+  [[ -n "$discovered" ]] || return 1
+  printf '%s\n' "$discovered"
+}
+
+ensure_image() {
+  local image="$1"
+  if ! run_in_repo podman image exists "$image" >/dev/null 2>&1; then
+    log "Pulling image $image"
+    run_in_repo podman pull "$image"
+  fi
+}
+
+download_model_if_missing() {
+  local target_path="$LLAMA_MODEL_DIR/$LLAMA_MODEL_FILENAME"
+
+  mkdir -p "$LLAMA_MODEL_DIR"
+  ensure_image "$MODEL_DOWNLOAD_IMAGE"
+  log "Local model not found. Downloading $LLAMA_MODEL_FILENAME into $LLAMA_MODEL_DIR"
+  run_in_repo podman run --rm \
+    --network="$NETWORK_MODE" \
+    --mount type=bind,src="$LLAMA_MODEL_DIR",target=/models"$MOUNT_SUFFIX" \
+    "$MODEL_DOWNLOAD_IMAGE" \
+    -fsSL "$LLAMA_MODEL_URL" -o "/models/$LLAMA_MODEL_FILENAME"
+
+  [[ -f "$target_path" ]] || die "failed to download model to $target_path"
+  printf '%s\n' "$target_path"
+}
+
+ensure_model_path() {
+  local model_path
+  model_path="$(resolve_local_model_path || true)"
+  if [[ -n "$model_path" ]]; then
+    log "Using local model $model_path"
+    printf '%s\n' "$model_path"
+    return 0
+  fi
+
+  download_model_if_missing
+}
+
+wait_for_llama() {
+  local attempts=30
+  local attempt
+  ensure_image "$MODEL_DOWNLOAD_IMAGE"
+  for (( attempt=1; attempt<=attempts; attempt+=1 )); do
+    if run_in_repo podman run --rm --network="$NETWORK_MODE" "$MODEL_DOWNLOAD_IMAGE" -fsS "http://127.0.0.1:$LLAMA_PORT/v1/models" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 1
+  done
+
+  run_in_repo podman logs "$LLAMA_CONTAINER_NAME" || true
+  die "llama.cpp server did not become ready on port $LLAMA_PORT"
+}
+
+start_llama_container() {
+  local model_path="$1"
+  local model_basename
+  model_basename="$(basename "$model_path")"
+
+  ensure_image "$LLAMA_IMAGE"
+  log "Starting llama.cpp container $LLAMA_CONTAINER_NAME"
+  run_in_repo podman run -d --replace --name "$LLAMA_CONTAINER_NAME" \
+    --network="$NETWORK_MODE" \
+    --mount type=bind,src="$LLAMA_MODEL_DIR",target=/models"$MOUNT_SUFFIX" \
+    "$LLAMA_IMAGE" \
+    -m "/models/$model_basename" \
+    --alias "$LLAMA_MODEL_ALIAS" \
+    --host 0.0.0.0 \
+    --port "$LLAMA_PORT" \
+    -c "$LLAMA_CONTEXT_SIZE" >/dev/null
+
+  wait_for_llama
+}
+
+bootstrap_llama() {
+  local model_path
+  require_podman
+  ensure_runtime_config
+  model_path="$(ensure_model_path)"
+  start_llama_container "$model_path"
+}
+
+stop_llama_container() {
+  require_podman
+  if run_in_repo podman container exists "$LLAMA_CONTAINER_NAME" >/dev/null 2>&1; then
+    log "Stopping llama.cpp container $LLAMA_CONTAINER_NAME"
+    run_in_repo podman rm -f "$LLAMA_CONTAINER_NAME" >/dev/null 2>&1 || true
+  fi
+}
+
 build_image() {
   local previous_image_id
   local next_image_id
+
+  require_podman
 
   previous_image_id="$(run_in_repo podman images --noheading --quiet "$IMAGE_NAME" | head -n 1 || true)"
   log "Building image $IMAGE_NAME"
@@ -48,29 +236,53 @@ build_image() {
   run_in_repo podman image prune --force --filter "label=$MANAGED_IMAGE_LABEL" >/dev/null
 }
 
+ensure_dev_setup_ready() {
+  if ! run_in_repo podman volume exists "$NODE_MODULES_VOLUME" >/dev/null 2>&1; then
+    run_dev_setup
+  fi
+}
+
 run_app() {
+  ensure_app_image
+  bootstrap_llama
   log "Starting container $APP_CONTAINER_NAME"
-  run_in_repo podman run --rm -it --replace --name "$APP_CONTAINER_NAME" --network="$NETWORK_MODE" "$IMAGE_NAME" "$@"
+  if [[ "$#" -eq 0 ]]; then
+    run_in_repo podman run --rm -it --replace --name "$APP_CONTAINER_NAME" \
+      --network="$NETWORK_MODE" \
+      --mount type=bind,src="$RUNTIME_DIR",target="$RUNTIME_TARGET""$MOUNT_SUFFIX" \
+      "$IMAGE_NAME"
+    return
+  fi
+
+  run_in_repo podman run --rm -it --replace --name "$APP_CONTAINER_NAME" \
+    --network="$NETWORK_MODE" \
+    --mount type=bind,src="$RUNTIME_DIR",target="$RUNTIME_TARGET""$MOUNT_SUFFIX" \
+    "$IMAGE_NAME" node dist/src/index.js "$@"
 }
 
 run_dev_setup() {
+  ensure_app_image
+  ensure_runtime_config
   log "Installing dependencies into volume $NODE_MODULES_VOLUME"
   run_in_repo podman run --rm -it --replace --name "$DEV_SETUP_CONTAINER_NAME" \
     --network="$NETWORK_MODE" \
     --mount type=bind,src="$REPO_ROOT",target="$WORKSPACE_TARGET""$MOUNT_SUFFIX" \
     --mount type=volume,src="$NODE_MODULES_VOLUME",target="$NODE_MODULES_TARGET" \
-    --mount type=volume,src="$RUNTIME_VOLUME",target="$RUNTIME_TARGET" \
+    --mount type=bind,src="$RUNTIME_DIR",target="$RUNTIME_TARGET""$MOUNT_SUFFIX" \
     "$IMAGE_NAME" npm ci
 }
 
 run_dev() {
+  ensure_app_image
+  ensure_dev_setup_ready
+  bootstrap_llama
   log "Starting bind-mounted dev container $DEV_CONTAINER_NAME"
   run_in_repo podman run --rm -it --replace --name "$DEV_CONTAINER_NAME" \
     --network="$NETWORK_MODE" \
     --mount type=bind,src="$REPO_ROOT",target="$WORKSPACE_TARGET""$MOUNT_SUFFIX" \
     --mount type=volume,src="$NODE_MODULES_VOLUME",target="$NODE_MODULES_TARGET" \
-    --mount type=volume,src="$RUNTIME_VOLUME",target="$RUNTIME_TARGET" \
-    "$IMAGE_NAME" npm run dev
+    --mount type=bind,src="$RUNTIME_DIR",target="$RUNTIME_TARGET""$MOUNT_SUFFIX" \
+    "$IMAGE_NAME" npm run dev:local
 }
 
 usage() {
@@ -82,6 +294,8 @@ Commands:
   run [args...]   Run the compiled app container
   dev-setup       Install dependencies into the dev volumes
   dev             Run npm run dev with bind mounts
+  llama-up        Start or replace the llama.cpp sidecar container
+  llama-down      Stop the llama.cpp sidecar container
 EOF
 }
 
@@ -106,6 +320,12 @@ main() {
       ;;
     dev)
       run_dev
+      ;;
+    llama-up)
+      bootstrap_llama
+      ;;
+    llama-down)
+      stop_llama_container
       ;;
     *)
       usage

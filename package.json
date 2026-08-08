@@ -8,14 +8,24 @@
     "vimai": "dist/src/index.js"
   },
   "scripts": {
-    "start": "tsc && node dist/src/index.js",
+    "start": "./scripts/podman.sh run",
+    "start:local": "npm run build:app-local && node dist/src/index.js",
     "build": "tsc",
+    "build:linked-packages": "npm run build --prefix packages/ai && npm run build --prefix packages/tui && npm run build --prefix packages/agent",
+    "build:app-local": "npm run build:linked-packages && npm run build",
     "build:binary": "npm run build && bun build --compile ./dist/src/bun/cli.js ./src/utils/image-resize-worker.ts --outfile dist/vimai && cp node_modules/@silvia-odwyer/photon-node/photon_rs_bg.wasm dist/",
-    "dev": "nodemon --no-stdin --watch src --watch plugins --watch runtime --watch vimai.toml --watch env.dev --ext ts,js,mjs,cjs,json,lua,toml,dev --exec \"npm run dev:check; kill $PPID\"",
+    "dev": "./scripts/podman.sh dev",
+    "dev:local": "nodemon --no-stdin --watch src --watch plugins --watch runtime --watch packages --watch vimai.toml --watch env.dev --ext ts,js,mjs,cjs,json,lua,toml,dev --exec \"npm run dev:check; kill $PPID\"",
     "dev:check": "npm run lint && npm run test && npm run dev:run",
-    "dev:run": "tsx --tsconfig tsconfig.dev.json src/index.ts",
+    "dev:run": "npm run build:linked-packages && tsx --tsconfig tsconfig.dev.json src/index.ts",
     "lint": "tsc --noEmit --project tsconfig.lint.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "podman:build": "./scripts/podman.sh build",
+    "podman:dev-setup": "./scripts/podman.sh dev-setup",
+    "podman:dev": "./scripts/podman.sh dev",
+    "podman:run": "./scripts/podman.sh run",
+    "podman:llama-up": "./scripts/podman.sh llama-up",
+    "podman:llama-down": "./scripts/podman.sh llama-down"
   },
   "dependencies": {
     "@earendil-works/vimai-agent-core": "file:./packages/agent",

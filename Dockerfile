@@ -2,11 +2,14 @@ FROM docker.io/library/node:22-bookworm-slim
 
 ENV DEBIAN_FRONTEND=noninteractive \
     NODE_ENV=development \
-    TERM=xterm-256color
+    TERM=xterm-256color \
+    COLORTERM=truecolor \
+    VIMAI_CODING_AGENT_DIR=/workspace/.vimai/agent
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         build-essential \
+        ca-certificates \
         git \
         neovim \
         python3 \
@@ -16,14 +19,17 @@ RUN apt-get update \
 
 WORKDIR /workspace
 
-RUN chown node:node /workspace
+RUN mkdir -p /workspace/.vimai \
+    && chown -R node:node /workspace
 
 USER node
 
 COPY --chown=node:node package*.json ./
 
-RUN npm install
+RUN npm ci
 
 COPY --chown=node:node . .
 
-CMD ["npm", "start"]
+RUN npm run build:app-local
+
+CMD ["node", "dist/src/index.js"]
