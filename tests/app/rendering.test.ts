@@ -48,6 +48,8 @@ describe('AppRenderer', () => {
             smartCSR: true,
             title: 'VIMAI - Integrated Dev Environment',
             fullUnicode: true,
+            dockBorders: true,
+            useBCE: true,
         }));
     });
 
@@ -63,13 +65,28 @@ describe('AppRenderer', () => {
         expect(listMock).not.toHaveBeenCalled();
     });
 
-    it('enables tag parsing for the sidebar', () => {
+    it('enables tag parsing and high-contrast styling for the sidebar', () => {
         AppRenderer.createSidebar({} as any);
 
         expect(listMock).toHaveBeenCalledWith(expect.objectContaining({
             label: ' EXPLORER ',
             keys: false,
             tags: true,
+            scrollbar: { ch: ' ', inverse: true },
+            style: expect.objectContaining({
+                fg: 'white',
+                bg: 'black',
+                selected: expect.objectContaining({
+                    fg: 'black',
+                    bg: 'yellow',
+                    bold: true,
+                }),
+                label: expect.objectContaining({
+                    fg: 'black',
+                    bg: 'cyan',
+                    bold: true,
+                }),
+            }),
         }));
     });
 
@@ -187,6 +204,11 @@ describe('AppRenderer', () => {
             height: 1,
             mouse: false,
             keys: false,
+            style: expect.objectContaining({
+                fg: 'black',
+                bg: 'white',
+                bold: true,
+            }),
         }));
         expect(boxMock).toHaveBeenNthCalledWith(2, expect.objectContaining({
             label: ' SHORTCUTS ',
@@ -196,6 +218,17 @@ describe('AppRenderer', () => {
             keys: true,
             tags: true,
             border: { type: 'line' },
+            scrollbar: { ch: ' ', inverse: true },
+            style: expect.objectContaining({
+                fg: 'white',
+                bg: 'black',
+                border: expect.objectContaining({ fg: 'magenta' }),
+                label: expect.objectContaining({
+                    fg: 'black',
+                    bg: 'magenta',
+                    bold: true,
+                }),
+            }),
         }));
 
         const element: any = {};

@@ -326,6 +326,8 @@ export class VimaiApp {
 
     static buildShortcutHelpLines(config: Config): string[] {
         return [
+            'Focus cue: the active panel label starts with *.',
+            'Selection cue: the active row uses > plus a high-contrast highlight.',
             `${config.shortcuts.command_palette.join(' | ')} : open command palette`,
             `${config.shortcuts.file_search_popup.join(' | ')} : open file search`,
             `${config.shortcuts.search.join(' | ')} : open search`,

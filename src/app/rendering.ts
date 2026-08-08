@@ -114,6 +114,8 @@ export class AppRenderer {
             smartCSR: true,
             title: 'VIMAI - Integrated Dev Environment',
             fullUnicode: true,
+            dockBorders: true,
+            useBCE: true,
         });
     }
 
@@ -230,10 +232,7 @@ export class AppRenderer {
             mouse,
             keys,
             tags: true,
-            border: { type: 'line' },
-            style: {
-                label: { bold: true },
-            },
+            ...theme.helpBox as any,
         }));
     }
 
