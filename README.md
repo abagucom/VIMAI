@@ -18,19 +18,27 @@ npm install
 npm run dev
 ```
 
-5. Start the app normally:
+5. If the Podman dev flow gets stuck or starts with stale state, run a clean retry:
+
+```bash
+npm run podman:llama-down
+npm run podman:dev-setup
+npm run dev
+```
+
+6. Start the app normally:
 
 ```bash
 npm start
 ```
 
-6. Stop the llama.cpp sidecar when you are done:
+7. Stop the llama.cpp sidecar when you are done:
 
 ```bash
 npm run podman:llama-down
 ```
 
-7. If you want to run without Podman, use:
+8. If you want to run without Podman, use:
 
 ```bash
 npm run dev:local
