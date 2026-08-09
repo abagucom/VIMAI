@@ -11,6 +11,8 @@ DEV_SETUP_CONTAINER_NAME="${VIMAI_DEV_SETUP_CONTAINER_NAME:-vimai-dev-setup}"
 LLAMA_CONTAINER_NAME="${VIMAI_LLAMA_CONTAINER_NAME:-vimai-llama}"
 NODE_MODULES_VOLUME="${VIMAI_NODE_MODULES_VOLUME:-vimai-node_modules}"
 RUNTIME_DIR="${VIMAI_RUNTIME_DIR:-$REPO_ROOT/temp/podman-runtime}"
+DEV_SETUP_STAMP="$RUNTIME_DIR/dev-setup.sha256"
+DEV_TEMP_DIR="$RUNTIME_DIR/workspace-temp"
 MANAGED_IMAGE_LABEL_KEY="io.vimai.managed"
 MANAGED_IMAGE_LABEL_VALUE="true"
 MANAGED_IMAGE_LABEL="$MANAGED_IMAGE_LABEL_KEY=$MANAGED_IMAGE_LABEL_VALUE"
@@ -18,7 +20,12 @@ WORKSPACE_TARGET="/workspace"
 NODE_MODULES_TARGET="$WORKSPACE_TARGET/node_modules"
 RUNTIME_TARGET="$WORKSPACE_TARGET/.vimai"
 NETWORK_MODE="${VIMAI_PODMAN_NETWORK:-host}"
+CONTAINER_USERNS="${VIMAI_PODMAN_USERNS:-keep-id}"
 MOUNT_SUFFIX=",Z"
+HOST_UID="$(id -u)"
+HOST_GID="$(id -g)"
+HOST_USER_SPEC="$HOST_UID:$HOST_GID"
+CONTAINER_HOME="${VIMAI_CONTAINER_HOME:-/tmp/vimai-home}"
 LLAMA_IMAGE="${VIMAI_LLAMA_IMAGE:-ghcr.io/ggml-org/llama.cpp:server}"
 MODEL_DOWNLOAD_IMAGE="${VIMAI_MODEL_DOWNLOAD_IMAGE:-docker.io/curlimages/curl:8.12.1}"
 LLAMA_MODEL_DIR="${VIMAI_LLAMA_MODEL_DIR:-$HOME/Desktop/llama/models}"
@@ -51,6 +58,48 @@ run_in_repo() {
 
 ensure_runtime_dir() {
   mkdir -p "$RUNTIME_DIR/agent"
+}
+
+ensure_dev_temp_dir() {
+  mkdir -p "$DEV_TEMP_DIR/agent-mode-harness" "$DEV_TEMP_DIR/legacy-runtime-tools" "$DEV_TEMP_DIR/legacy-tool-adapter"
+  chmod -R a+rwX "$DEV_TEMP_DIR"
+}
+
+compute_dev_setup_hash() {
+  (
+    cd "$REPO_ROOT"
+    cat package.json package-lock.json packages/agent/package.json packages/ai/package.json packages/tui/package.json | sha256sum | awk '{print $1}'
+  )
+}
+
+dev_setup_dependencies_ready() {
+  local expected_hash="$1"
+  local current_hash=""
+
+  if ! run_in_repo podman volume exists "$NODE_MODULES_VOLUME" >/dev/null 2>&1; then
+    return 1
+  fi
+
+  if [[ ! -f "$DEV_SETUP_STAMP" ]]; then
+    return 1
+  fi
+
+  current_hash="$(tr -d '[:space:]' < "$DEV_SETUP_STAMP")"
+  if [[ "$current_hash" != "$expected_hash" ]]; then
+    return 1
+  fi
+
+  run_in_repo podman run --rm \
+    --network="$NETWORK_MODE" \
+    --userns="$CONTAINER_USERNS" \
+    --user "$HOST_USER_SPEC" \
+    --env HOME="$CONTAINER_HOME" \
+    --env npm_config_cache="$CONTAINER_HOME/.npm" \
+    --mount type=bind,src="$REPO_ROOT",target="$WORKSPACE_TARGET""$MOUNT_SUFFIX" \
+    --mount type=volume,src="$NODE_MODULES_VOLUME",target="$NODE_MODULES_TARGET" \
+    --mount type=bind,src="$RUNTIME_DIR",target="$RUNTIME_TARGET""$MOUNT_SUFFIX" \
+    "$IMAGE_NAME" \
+    sh -lc 'mkdir -p "$HOME" "$npm_config_cache" && test -x "$0"' "$NODE_MODULES_TARGET/.bin/nodemon"
 }
 
 ensure_app_image() {
@@ -145,6 +194,8 @@ download_model_if_missing() {
   log "Local model not found. Downloading $LLAMA_MODEL_FILENAME into $LLAMA_MODEL_DIR"
   run_in_repo podman run --rm \
     --network="$NETWORK_MODE" \
+    --userns="$CONTAINER_USERNS" \
+    --user "$HOST_USER_SPEC" \
     --mount type=bind,src="$LLAMA_MODEL_DIR",target=/models"$MOUNT_SUFFIX" \
     "$MODEL_DOWNLOAD_IMAGE" \
     -fsSL "$LLAMA_MODEL_URL" -o "/models/$LLAMA_MODEL_FILENAME"
@@ -237,7 +288,11 @@ build_image() {
 }
 
 ensure_dev_setup_ready() {
-  if ! run_in_repo podman volume exists "$NODE_MODULES_VOLUME" >/dev/null 2>&1; then
+  local expected_hash
+  ensure_runtime_dir
+  expected_hash="$(compute_dev_setup_hash)"
+
+  if ! dev_setup_dependencies_ready "$expected_hash"; then
     run_dev_setup
   fi
 }
@@ -249,6 +304,9 @@ run_app() {
   if [[ "$#" -eq 0 ]]; then
     run_in_repo podman run --rm -it --replace --name "$APP_CONTAINER_NAME" \
       --network="$NETWORK_MODE" \
+      --userns="$CONTAINER_USERNS" \
+      --user "$HOST_USER_SPEC" \
+      --env HOME="$CONTAINER_HOME" \
       --mount type=bind,src="$RUNTIME_DIR",target="$RUNTIME_TARGET""$MOUNT_SUFFIX" \
       "$IMAGE_NAME"
     return
@@ -256,33 +314,51 @@ run_app() {
 
   run_in_repo podman run --rm -it --replace --name "$APP_CONTAINER_NAME" \
     --network="$NETWORK_MODE" \
+    --userns="$CONTAINER_USERNS" \
+    --user "$HOST_USER_SPEC" \
+    --env HOME="$CONTAINER_HOME" \
     --mount type=bind,src="$RUNTIME_DIR",target="$RUNTIME_TARGET""$MOUNT_SUFFIX" \
     "$IMAGE_NAME" node dist/src/index.js "$@"
 }
 
 run_dev_setup() {
-  ensure_app_image
+  build_image
   ensure_runtime_config
-  log "Installing dependencies into volume $NODE_MODULES_VOLUME"
+  log "Preparing dependencies volume $NODE_MODULES_VOLUME from image $IMAGE_NAME"
+  if run_in_repo podman volume exists "$NODE_MODULES_VOLUME" >/dev/null 2>&1; then
+    run_in_repo podman volume rm -f "$NODE_MODULES_VOLUME" >/dev/null 2>&1 || true
+  fi
+
   run_in_repo podman run --rm -it --replace --name "$DEV_SETUP_CONTAINER_NAME" \
     --network="$NETWORK_MODE" \
-    --mount type=bind,src="$REPO_ROOT",target="$WORKSPACE_TARGET""$MOUNT_SUFFIX" \
+    --userns="$CONTAINER_USERNS" \
+    --user "$HOST_USER_SPEC" \
+    --env HOME="$CONTAINER_HOME" \
+    --env npm_config_cache="$CONTAINER_HOME/.npm" \
     --mount type=volume,src="$NODE_MODULES_VOLUME",target="$NODE_MODULES_TARGET" \
     --mount type=bind,src="$RUNTIME_DIR",target="$RUNTIME_TARGET""$MOUNT_SUFFIX" \
-    "$IMAGE_NAME" npm ci
+    "$IMAGE_NAME" sh -lc 'mkdir -p "$HOME" "$npm_config_cache" && test -x "$0"' "$NODE_MODULES_TARGET/.bin/nodemon"
+
+  compute_dev_setup_hash > "$DEV_SETUP_STAMP"
 }
 
 run_dev() {
   ensure_app_image
   ensure_dev_setup_ready
+  ensure_dev_temp_dir
   bootstrap_llama
   log "Starting bind-mounted dev container $DEV_CONTAINER_NAME"
   run_in_repo podman run --rm -it --replace --name "$DEV_CONTAINER_NAME" \
     --network="$NETWORK_MODE" \
+    --userns="$CONTAINER_USERNS" \
+    --user "$HOST_USER_SPEC" \
+    --env HOME="$CONTAINER_HOME" \
+    --env npm_config_cache="$CONTAINER_HOME/.npm" \
     --mount type=bind,src="$REPO_ROOT",target="$WORKSPACE_TARGET""$MOUNT_SUFFIX" \
     --mount type=volume,src="$NODE_MODULES_VOLUME",target="$NODE_MODULES_TARGET" \
     --mount type=bind,src="$RUNTIME_DIR",target="$RUNTIME_TARGET""$MOUNT_SUFFIX" \
-    "$IMAGE_NAME" npm run dev:local
+    --mount type=bind,src="$DEV_TEMP_DIR",target="$WORKSPACE_TARGET/temp""$MOUNT_SUFFIX" \
+    "$IMAGE_NAME" sh -lc 'mkdir -p "$HOME" "$npm_config_cache" && npm run dev:local'
 }
 
 usage() {
