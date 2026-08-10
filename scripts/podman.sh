@@ -12,7 +12,8 @@ LLAMA_CONTAINER_NAME="${VIMAI_LLAMA_CONTAINER_NAME:-vimai-llama}"
 NODE_MODULES_VOLUME="${VIMAI_NODE_MODULES_VOLUME:-vimai-node_modules}"
 RUNTIME_DIR="${VIMAI_RUNTIME_DIR:-$REPO_ROOT/temp/podman-runtime}"
 DEV_SETUP_STAMP="$RUNTIME_DIR/dev-setup.sha256"
-DEV_TEMP_DIR="$RUNTIME_DIR/workspace-temp"
+DEV_TEMP_ROOT="$RUNTIME_DIR/workspace-temp"
+DEV_TEMP_DIR=""
 MANAGED_IMAGE_LABEL_KEY="io.vimai.managed"
 MANAGED_IMAGE_LABEL_VALUE="true"
 MANAGED_IMAGE_LABEL="$MANAGED_IMAGE_LABEL_KEY=$MANAGED_IMAGE_LABEL_VALUE"
@@ -61,8 +62,10 @@ ensure_runtime_dir() {
 }
 
 ensure_dev_temp_dir() {
+  mkdir -p "$DEV_TEMP_ROOT"
+  DEV_TEMP_DIR="$(mktemp -d "$DEV_TEMP_ROOT/run-XXXXXX")"
   mkdir -p "$DEV_TEMP_DIR/agent-mode-harness" "$DEV_TEMP_DIR/legacy-runtime-tools" "$DEV_TEMP_DIR/legacy-tool-adapter"
-  chmod -R a+rwX "$DEV_TEMP_DIR"
+  chmod 0777 "$DEV_TEMP_DIR" "$DEV_TEMP_DIR/agent-mode-harness" "$DEV_TEMP_DIR/legacy-runtime-tools" "$DEV_TEMP_DIR/legacy-tool-adapter"
 }
 
 compute_dev_setup_hash() {
