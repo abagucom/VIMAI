@@ -35,7 +35,7 @@ LLAMA_MODEL_URL="${VIMAI_LLAMA_MODEL_URL:-https://huggingface.co/gguf-org/gemma-
 LLAMA_MODEL_ALIAS="${VIMAI_LLAMA_MODEL_ALIAS:-gemma-3-270m}"
 LLAMA_MODEL_PROVIDER="${VIMAI_LLAMA_MODEL_PROVIDER:-llama-cpp}"
 LLAMA_PORT="${VIMAI_LLAMA_PORT:-8080}"
-LLAMA_CONTEXT_SIZE="${VIMAI_LLAMA_CONTEXT_SIZE:-4096}"
+LLAMA_CONTEXT_SIZE="${VIMAI_LLAMA_CONTEXT_SIZE:-32768}"
 
 die() {
   printf '[podman] ERROR: %s\n' "$1" >&2
@@ -130,6 +130,8 @@ write_runtime_models_json() {
           "name": "Gemma 3 270M (llama.cpp)",
           "reasoning": false,
           "input": ["text"],
+          "contextWindow": $LLAMA_CONTEXT_SIZE,
+          "maxTokens": 4096,
           "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 }
         }
       ]
