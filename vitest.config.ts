@@ -20,5 +20,8 @@ export default defineConfig({
       '**/build/**'
     ],
     environment: 'node',
+    env: {
+      VIMAI_USE_FULL_MODEL_CATALOG: '1',
+    },
   },
 });
