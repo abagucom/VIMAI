@@ -112,7 +112,7 @@ async function flushAsyncWork(): Promise<void> {
     await new Promise(resolve => setImmediate(resolve));
 }
 
-describe.skip('VimaiApp NAV selection', () => {
+describe('VimaiApp NAV selection', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         screenHandlers.clear();
@@ -139,6 +139,7 @@ describe.skip('VimaiApp NAV selection', () => {
         (app as any).refreshSidebar = refreshSidebar;
         (app as any).sidebarHost = {
             getAllPluginIds: vi.fn().mockReturnValue(['explorer', 'search', 'git']),
+            getActiveViewId: vi.fn().mockReturnValue('explorer'),
             activateView,
             waitForView,
         };
@@ -208,46 +209,57 @@ describe.skip('VimaiApp NAV selection', () => {
 
     it('clears stale built-in plugin logs during setup', async () => {
         const app = new VimaiApp('/workspace');
-        const explorerLogPath = path.join(process.cwd(), 'temp', 'explorer.log');
+        const pluginId = `clear-log-test-${Date.now()}`;
+        const logPath = path.join(process.cwd(), 'temp', `${pluginId}.log`);
+        const builtinPluginIdsSpy = vi.spyOn(VimaiApp, 'builtinPluginIds').mockResolvedValue([pluginId]);
 
-        await fs.outputFile(explorerLogPath, 'stale log line\n');
-        (app as any).createBuiltinPlugins = vi.fn().mockReturnValue([]);
+        try {
+            await fs.outputFile(logPath, 'stale log line\n');
+            (app as any).createBuiltinPlugins = vi.fn().mockReturnValue([]);
 
-        await (app as any).setupPlugins({ sidebar_plugin_state: {} }, 'explorer');
+            await (app as any).setupPlugins({ sidebar_plugin_state: {} }, 'explorer');
 
-        const explorerLogExists = await fs.pathExists(explorerLogPath);
-        if (explorerLogExists) {
-            const content = await fs.readFile(explorerLogPath, 'utf-8');
-            expect(content).not.toContain('stale log line');
-            return;
+            const pluginLogExists = await fs.pathExists(logPath);
+            if (pluginLogExists) {
+                const content = await fs.readFile(logPath, 'utf-8');
+                expect(content).not.toContain('stale log line');
+                return;
+            }
+
+            expect(pluginLogExists).toBe(false);
+        } finally {
+            builtinPluginIdsSpy.mockRestore();
         }
-
-        expect(explorerLogExists).toBe(false);
     });
 
     it('initializes sidebar plugins with the configured workspace root before first render', async () => {
         const app = new VimaiApp('/workspace');
         const restoreState = vi.fn();
         const onRootsChanged = vi.fn();
+        const builtinPluginIdsSpy = vi.spyOn(VimaiApp, 'builtinPluginIds').mockResolvedValue(['explorer']);
 
-        (app as any).createBuiltinPlugins = vi.fn().mockReturnValue([{
-            id: 'explorer',
-            label: 'explorer',
-            commandLabel: vi.fn().mockReturnValue('explorer'),
-            renderLines: vi.fn().mockReturnValue([]),
-            handleKey: vi.fn().mockReturnValue([]),
-            handleClick: vi.fn().mockReturnValue([]),
-            restoreState,
-            persistState: vi.fn().mockReturnValue({}),
-            onRootsChanged,
-        }]);
+        try {
+            (app as any).createBuiltinPlugins = vi.fn().mockReturnValue([{
+                id: 'explorer',
+                label: 'explorer',
+                commandLabel: vi.fn().mockReturnValue('explorer'),
+                renderLines: vi.fn().mockReturnValue([]),
+                handleKey: vi.fn().mockReturnValue([]),
+                handleClick: vi.fn().mockReturnValue([]),
+                restoreState,
+                persistState: vi.fn().mockReturnValue({}),
+                onRootsChanged,
+            }]);
 
-        (app as any).sidebarHost.setWorkspaceRoots(['/configured']);
-        await (app as any).setupPlugins({ sidebar_plugin_state: {} }, 'explorer', { output: { logs_pane_line_count: 100 } }, '/configured');
+            (app as any).sidebarHost.setWorkspaceRoots(['/configured']);
+            await (app as any).setupPlugins({ sidebar_plugin_state: {} }, 'explorer', { output: { logs_pane_line_count: 100 } }, '/configured');
 
-        expect((app as any).createBuiltinPlugins).toHaveBeenCalledWith('explorer', { output: { logs_pane_line_count: 100 } }, '/configured', [], [], []);
-        expect(restoreState).toHaveBeenCalledWith('/configured', undefined);
-        expect(onRootsChanged).toHaveBeenCalledWith(['/configured']);
+            expect((app as any).createBuiltinPlugins).toHaveBeenCalledWith('explorer', { output: { logs_pane_line_count: 100 } }, '/configured', [], [], []);
+            expect(restoreState).toHaveBeenCalledWith('/configured', undefined);
+            expect(onRootsChanged).toHaveBeenCalledWith(['/configured']);
+        } finally {
+            builtinPluginIdsSpy.mockRestore();
+        }
     });
 
     it('labels pane 3 as editor', () => {

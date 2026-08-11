@@ -1,10 +1,146 @@
 import assert from "node:assert";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, it, test } from "vitest";
 import { CombinedAutocompleteProvider } from "../src/autocomplete.ts";
+
+const TEST_TEMP_DIRECTORY = join(process.cwd(), "temp");
+const FD_SHIM_DIRECTORY_PREFIX = "vimai-fd-shim-";
+const FD_SHIM_FILE_NAME = process.platform === "win32" ? "fd.cmd" : "fd";
+const FD_SHIM_MODULE_NAME = "fd-shim.cjs";
+const FD_SHIM_SCRIPT = [
+	"#!/usr/bin/env node",
+	"const { readdirSync, realpathSync, statSync } = require('node:fs');",
+	"const path = require('node:path');",
+	"",
+	"const args = process.argv.slice(2);",
+	"let baseDir = process.cwd();",
+	"let maxResults = 100;",
+	"const requestedTypes = new Set();",
+	"",
+	"for (let i = 0; i < args.length; i += 1) {",
+	"\tconst arg = args[i];",
+	"\tif (arg === '--base-directory' && i + 1 < args.length) {",
+	"\t\tbaseDir = args[++i];",
+	"\t\tcontinue;",
+	"\t}",
+	"\tif (arg === '--max-results' && i + 1 < args.length) {",
+	"\t\tconst parsed = Number.parseInt(args[++i], 10);",
+	"\t\tif (Number.isFinite(parsed) && parsed > 0) {",
+	"\t\t\tmaxResults = parsed;",
+	"\t\t}",
+	"\t\tcontinue;",
+	"\t}",
+	"\tif (arg === '--type' && i + 1 < args.length) {",
+	"\t\trequestedTypes.add(args[++i]);",
+	"\t\tcontinue;",
+	"\t}",
+	"\tif (arg === '--exclude' && i + 1 < args.length) {",
+	"\t\ti += 1;",
+	"\t\tcontinue;",
+	"\t}",
+	"}",
+	"",
+	"if (requestedTypes.size === 0) {",
+	"\trequestedTypes.add('f');",
+	"\trequestedTypes.add('d');",
+	"}",
+	"",
+	"const normalize = (value) => value.split(path.sep).join('/');",
+	"const shouldExclude = (value) => value === '.git' || value.startsWith('.git/') || value.includes('/.git/');",
+	"const canIncludeFiles = requestedTypes.has('f');",
+	"const canIncludeDirectories = requestedTypes.has('d');",
+	"const queue = [''];",
+	"const visitedDirectories = new Set();",
+	"const results = [];",
+	"",
+	"try {",
+	"\tvisitedDirectories.add(realpathSync(baseDir));",
+	"} catch {",
+	"\tvisitedDirectories.add(baseDir);",
+	"}",
+	"",
+	"while (queue.length > 0 && results.length < maxResults) {",
+	"\tconst relDir = queue.shift();",
+	"\tconst currentDirectory = relDir ? path.join(baseDir, relDir) : baseDir;",
+	"\tlet entries;",
+	"\ttry {",
+	"\t\tentries = readdirSync(currentDirectory, { withFileTypes: true });",
+	"\t} catch {",
+	"\t\tcontinue;",
+	"\t}",
+	"",
+	"\tfor (const entry of entries) {",
+	"\t\tif (results.length >= maxResults) {",
+	"\t\t\tbreak;",
+	"\t\t}",
+	"",
+	"\t\tconst relPath = relDir ? `${relDir}/${entry.name}` : entry.name;",
+	"\t\tconst displayPath = normalize(relPath);",
+	"\t\tif (shouldExclude(displayPath)) {",
+	"\t\t\tcontinue;",
+	"\t\t}",
+	"",
+	"\t\tconst absolutePath = path.join(currentDirectory, entry.name);",
+	"\t\tlet stats;",
+	"\t\ttry {",
+	"\t\t\tstats = statSync(absolutePath);",
+	"\t\t} catch {",
+	"\t\t\tcontinue;",
+	"\t\t}",
+	"",
+	"\t\tif (stats.isDirectory()) {",
+	"\t\t\tif (canIncludeDirectories) {",
+	"\t\t\t\tresults.push(`${displayPath}/`);",
+	"\t\t\t}",
+	"",
+	"\t\t\tlet realDirectoryPath;",
+	"\t\t\ttry {",
+	"\t\t\t\trealDirectoryPath = realpathSync(absolutePath);",
+	"\t\t\t} catch {",
+	"\t\t\t\trealDirectoryPath = absolutePath;",
+	"\t\t\t}",
+	"",
+	"\t\t\tif (!visitedDirectories.has(realDirectoryPath)) {",
+	"\t\t\t\tvisitedDirectories.add(realDirectoryPath);",
+	"\t\t\t\tqueue.push(relPath);",
+	"\t\t\t}",
+	"\t\t\tcontinue;",
+	"\t\t}",
+	"",
+	"\t\tif (stats.isFile() && canIncludeFiles) {",
+	"\t\t\tresults.push(displayPath);",
+	"\t\t}",
+	"\t}",
+	"}",
+	"",
+	"process.stdout.write(results.join('\\n'));",
+].join("\n");
+
+const createFdShimPath = (): string | null => {
+	try {
+		mkdirSync(TEST_TEMP_DIRECTORY, { recursive: true });
+		const shimDirectory = mkdtempSync(join(TEST_TEMP_DIRECTORY, FD_SHIM_DIRECTORY_PREFIX));
+		const shimPath = join(shimDirectory, FD_SHIM_FILE_NAME);
+
+		if (process.platform === "win32") {
+			const shimModulePath = join(shimDirectory, FD_SHIM_MODULE_NAME);
+			writeFileSync(shimModulePath, FD_SHIM_SCRIPT);
+			writeFileSync(shimPath, `@echo off\r\nnode "${shimModulePath}" %*\r\n`);
+			return shimPath;
+		}
+
+		const shimModulePath = join(shimDirectory, FD_SHIM_MODULE_NAME);
+		writeFileSync(shimModulePath, FD_SHIM_SCRIPT);
+		writeFileSync(shimPath, `#!/usr/bin/env sh\nnode "${shimModulePath}" "$@"\n`, { mode: 0o755 });
+		chmodSync(shimPath, 0o755);
+		return shimPath;
+	} catch {
+		return null;
+	}
+};
 
 const resolveFdPath = (): string | null => {
 	const command = process.platform === "win32" ? "where" : "which";
@@ -36,7 +172,7 @@ const setupFolder = (baseDir: string, structure: FolderStructure = {}): void => 
 	});
 };
 
-const fdPath = resolveFdPath();
+const fdPath = resolveFdPath() ?? createFdShimPath();
 const isFdInstalled = Boolean(fdPath);
 
 const requireFdPath = (): string => {

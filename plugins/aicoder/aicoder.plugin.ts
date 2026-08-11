@@ -2834,25 +2834,25 @@ export class AICoderPlugin implements SidebarPlugin {
             queuedPrompt.onSettled = resolve;
         });
 
-        if (this.activeRequests > 0) {
-            if (isFollowUp) {
-                this.followUpMessages.push(queuedPrompt);
-                this.log(`${AICODER_QUEUED_PROMPT_LOG_PREFIX} Follow-Up: ${this.summarizePrompt(queuedPrompt.content)}`);
-            } else {
-                this.steeringMessages.push(queuedPrompt);
-                this.log(`${AICODER_QUEUED_PROMPT_LOG_PREFIX} Steering: ${this.summarizePrompt(queuedPrompt.content)}`);
-            }
-        } else {
-            const queuePosition = this.promptQueue.length + 1;
-            this.promptQueue.push(queuedPrompt);
-            this.log(`${AICODER_QUEUED_PROMPT_LOG_PREFIX} ${queuePosition}: ${this.summarizePrompt(queuedPrompt.content)}`);
-        }
+        this.enqueuePrompt(queuedPrompt, isFollowUp);
 
         this.resetComposerState();
         this.notifyRender();
         this.dispatchQueuedPrompts();
 
         return completion;
+    }
+
+    private enqueuePrompt(prompt: QueuedPromptEntry, isFollowUp: boolean): void {
+        if (this.activeRequests > 0 && isFollowUp) {
+            this.followUpMessages.push(prompt);
+            this.log(`${AICODER_QUEUED_PROMPT_LOG_PREFIX} Follow-Up: ${this.summarizePrompt(prompt.content)}`);
+            return;
+        }
+
+        const queuePosition = this.promptQueue.length + 1;
+        this.promptQueue.push(prompt);
+        this.log(`${AICODER_QUEUED_PROMPT_LOG_PREFIX} ${queuePosition}: ${this.summarizePrompt(prompt.content)}`);
     }
 
     onActivated(): SidebarCommand[] {

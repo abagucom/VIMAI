@@ -6,13 +6,12 @@ import {
     estimateTokens,
     getHistorySnapshot,
     HistoryMemoryPlugin,
-    updateHistorySummary,
 } from '../../../plugins/history_memory/history_memory.plugin.js';
 import { vi } from 'vitest';
 
-vi.mock('../../../src/core/ollama.service.js', () => {
+vi.mock('../../../src/core/ai.service.js', () => {
     return {
-        OllamaService: class OllamaService {
+        AIService: class AIService {
             async *chatStream() {
                 yield { content: 'Mocked LLM summary for Turn 1 and others.' };
             }
@@ -70,9 +69,9 @@ describe('HistoryMemoryPlugin', () => {
         expect(estimateTokens('abcde')).toBe(2);
     });
 
-    it.skip('recomputes the summary when history crosses the configured threshold', async () => {
+    it('recomputes the summary when compaction runs', async () => {
         plugin.updateHistory('hello'.repeat(80), 'world'.repeat(80));
-        await updateHistorySummary({} as any);
+        await plugin.executeCompaction(true, 0, 10, 20, 'http://127.0.0.1:11434', 'qwen3.5:9b', true);
 
         expect(getHistorySnapshot().summary).toContain('Mocked LLM summary');
     });
