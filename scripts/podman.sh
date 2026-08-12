@@ -43,7 +43,6 @@ LLAMA_IMAGE="${VIMAI_LLAMA_IMAGE}"
 MODEL_DOWNLOAD_IMAGE="${VIMAI_MODEL_DOWNLOAD_IMAGE}"
 LLAMA_MODEL_DIR="${VIMAI_LLAMA_MODEL_DIR}"
 LLAMA_MODEL_FILENAME="${VIMAI_LLAMA_MODEL_FILENAME}"
-LLAMA_MODEL_URL="${VIMAI_LLAMA_MODEL_URL}"
 LLAMA_MODEL_ALIAS="${VIMAI_LLAMA_MODEL_ALIAS}"
 LLAMA_MODEL_PROVIDER="${VIMAI_LLAMA_MODEL_PROVIDER}"
 LLAMA_PORT="${VIMAI_LLAMA_PORT}"
@@ -190,7 +189,7 @@ resolve_local_model_path() {
   [[ -d "$LLAMA_MODEL_DIR" ]] || return 1
 
   local discovered
-  discovered="$(find "$LLAMA_MODEL_DIR" -maxdepth 1 -type f -name 'gemma-3-270m*.gguf' ! -name 'gemma-3-survival-*' | sort | head -n 1 || true)"
+  discovered="$(find "$LLAMA_MODEL_DIR" -maxdepth 1 -type f -name '*.gguf' | sort | head -n 1 || true)"
   [[ -n "$discovered" ]] || return 1
   printf '%s\n' "$discovered"
 }
@@ -203,24 +202,6 @@ ensure_image() {
   fi
 }
 
-download_model_if_missing() {
-  local target_path="$LLAMA_MODEL_DIR/$LLAMA_MODEL_FILENAME"
-
-  mkdir -p "$LLAMA_MODEL_DIR"
-  ensure_image "$MODEL_DOWNLOAD_IMAGE"
-  log "Local model not found. Downloading $LLAMA_MODEL_FILENAME into $LLAMA_MODEL_DIR"
-  run_in_repo podman run --rm \
-    --network="$NETWORK_MODE" \
-    --userns="$CONTAINER_USERNS" \
-    --user "$HOST_USER_SPEC" \
-    --mount type=bind,src="$LLAMA_MODEL_DIR",target=/models"$MOUNT_SUFFIX" \
-    "$MODEL_DOWNLOAD_IMAGE" \
-    -fsSL "$LLAMA_MODEL_URL" -o "/models/$LLAMA_MODEL_FILENAME"
-
-  [[ -f "$target_path" ]] || die "failed to download model to $target_path"
-  printf '%s\n' "$target_path"
-}
-
 ensure_model_path() {
   local model_path
   model_path="$(resolve_local_model_path || true)"
@@ -230,7 +211,16 @@ ensure_model_path() {
     return 0
   fi
 
-  download_model_if_missing
+  local expected_path="$LLAMA_MODEL_DIR/$LLAMA_MODEL_FILENAME"
+  if [[ -n "${VIMAI_LLAMA_MODEL_FILE:-}" ]]; then
+    if [[ "$VIMAI_LLAMA_MODEL_FILE" = /* ]]; then
+      expected_path="$VIMAI_LLAMA_MODEL_FILE"
+    else
+      expected_path="$LLAMA_MODEL_DIR/$VIMAI_LLAMA_MODEL_FILE"
+    fi
+  fi
+
+  die "Local model file not found at path: '$expected_path' (or in directory: '$LLAMA_MODEL_DIR'). Expected model format: GGUF (.gguf file)."
 }
 
 wait_for_llama() {
