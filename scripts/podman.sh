@@ -47,6 +47,8 @@ LLAMA_MODEL_ALIAS="${VIMAI_LLAMA_MODEL_ALIAS}"
 LLAMA_MODEL_PROVIDER="${VIMAI_LLAMA_MODEL_PROVIDER}"
 LLAMA_PORT="${VIMAI_LLAMA_PORT}"
 LLAMA_CONTEXT_SIZE="${VIMAI_LLAMA_CONTEXT_SIZE}"
+LLAMA_REASONING="${VIMAI_LLAMA_REASONING:-off}"
+LLAMA_REASONING_FORMAT="${VIMAI_LLAMA_REASONING_FORMAT:-none}"
 
 die() {
   printf '[podman] ERROR: %s\n' "$1" >&2
@@ -244,7 +246,16 @@ start_llama_container() {
   model_basename="$(basename "$model_path")"
 
   ensure_image "$LLAMA_IMAGE"
-  log "Starting llama.cpp container $LLAMA_CONTAINER_NAME"
+  log "Starting llama.cpp container $LLAMA_CONTAINER_NAME (reasoning: ${LLAMA_REASONING:-off}, reasoning-format: ${LLAMA_REASONING_FORMAT:-none})"
+
+  local extra_args=()
+  if [[ -n "${LLAMA_REASONING:-}" ]]; then
+    extra_args+=("--reasoning" "$LLAMA_REASONING")
+  fi
+  if [[ -n "${LLAMA_REASONING_FORMAT:-}" ]]; then
+    extra_args+=("--reasoning-format" "$LLAMA_REASONING_FORMAT")
+  fi
+
   run_in_repo podman run -d --replace --name "$LLAMA_CONTAINER_NAME" \
     --network="$NETWORK_MODE" \
     --mount type=bind,src="$LLAMA_MODEL_DIR",target=/models"$MOUNT_SUFFIX" \
@@ -253,7 +264,8 @@ start_llama_container() {
     --alias "$LLAMA_MODEL_ALIAS" \
     --host 0.0.0.0 \
     --port "$LLAMA_PORT" \
-    -c "$LLAMA_CONTEXT_SIZE" >/dev/null
+    -c "$LLAMA_CONTEXT_SIZE" \
+    "${extra_args[@]}" >/dev/null
 
   wait_for_llama
 }
