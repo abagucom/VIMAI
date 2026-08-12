@@ -41,7 +41,7 @@ output_open = ["enter"]
 show_second_explorer_toggle = true
 
 [explorer.ai_commit]
-model = "gemma-3-270m-q4_k_m"
+model = "${env:VIMAI_LLAMA_MODEL_ALIAS}"
 use_thinking_model = false
 timeout_secs = 300
 
@@ -141,7 +141,7 @@ preset = "typescript"
 
 [aicoder]
 endpoint = "${env:VIMAI_AICODER_ENDPOINT:-http://127.0.0.1:11434/api/generate}"
-model = "qwen3.5:2b"
+model = "${env:VIMAI_LLAMA_MODEL_ALIAS}"
 use_thinking_model = true
 token_count = "512" # Can be set to word lowest
 no_of_parallel_requests = 1

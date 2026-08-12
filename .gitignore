@@ -3,3 +3,4 @@ temp
 .vimai
 .vimai-state.json
 node_modules
+.env
