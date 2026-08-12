@@ -142,7 +142,7 @@ preset = "typescript"
 [aicoder]
 endpoint = "${env:VIMAI_AICODER_ENDPOINT:-http://127.0.0.1:11434/api/generate}"
 model = "${env:VIMAI_LLAMA_MODEL_ALIAS}"
-use_thinking_model = true
+use_thinking_model = false
 token_count = "512" # Can be set to word lowest
 no_of_parallel_requests = 1
 navigate_up_shortcut = ["up"]
