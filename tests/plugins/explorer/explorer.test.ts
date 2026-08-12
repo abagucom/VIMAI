@@ -18,7 +18,7 @@ const explorerConfig = {
     },
     explorer: {
         ai_commit: {
-            model: 'gemma3:270m',
+            model: 'gemma-3-270m-q4_k_m',
             use_thinking_model: false,
             timeout_secs: 30,
         },
