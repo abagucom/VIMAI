@@ -146,4 +146,20 @@ endpoint = "\${env:${TEST_AICODER_ENDPOINT_ENV}:-http://127.0.0.1:11434/api/gene
         const config = await ConfigManager.load(configPath);
         expect(config.aicoder.endpoint).toBe('http://127.0.0.1:11434/api/generate');
     });
+
+    it('loads and overrides placeholders from .env over env.dev', async () => {
+        const tomlContent = `
+[aicoder]
+endpoint = "\${env:${TEST_AICODER_ENDPOINT_ENV}}"
+`;
+        const configPath = path.join(testDir, 'vimai.toml');
+        const envDevPath = path.join(testDir, 'env.dev');
+        const dotEnvPath = path.join(testDir, '.env');
+        await fs.writeFile(configPath, tomlContent);
+        await fs.writeFile(envDevPath, `${TEST_AICODER_ENDPOINT_ENV}=http://127.0.0.1:1111/api\n`);
+        await fs.writeFile(dotEnvPath, `${TEST_AICODER_ENDPOINT_ENV}=http://127.0.0.1:2222/api\n`);
+
+        const config = await ConfigManager.load(configPath);
+        expect(config.aicoder.endpoint).toBe('http://127.0.0.1:2222/api');
+    });
 });

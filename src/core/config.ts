@@ -294,13 +294,26 @@ export class ConfigManager {
     }
 
     private static async loadEnvBindings(configPath: string): Promise<NodeJS.Dict<string>> {
-        const envFilePath = path.join(path.dirname(configPath), DEFAULT_ENV_FILE_NAME);
-        if (!await fs.pathExists(envFilePath)) {
-            return { ...process.env };
+        const configDir = path.dirname(configPath);
+        const envDevPath = path.join(configDir, DEFAULT_ENV_FILE_NAME);
+        const dotEnvPath = path.join(configDir, '.env');
+
+        let fileBindings: NodeJS.Dict<string> = {};
+
+        if (await fs.pathExists(envDevPath)) {
+            const content = await fs.readFile(envDevPath, 'utf-8');
+            if (content.trim().length > 0) {
+                fileBindings = { ...fileBindings, ...parseEnv(content) };
+            }
         }
 
-        const content = await fs.readFile(envFilePath, 'utf-8');
-        const fileBindings = content.trim().length > 0 ? parseEnv(content) : {};
+        if (await fs.pathExists(dotEnvPath)) {
+            const content = await fs.readFile(dotEnvPath, 'utf-8');
+            if (content.trim().length > 0) {
+                fileBindings = { ...fileBindings, ...parseEnv(content) };
+            }
+        }
+
         return { ...fileBindings, ...process.env };
     }
 

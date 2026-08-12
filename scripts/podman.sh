@@ -4,6 +4,18 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+if [[ -f "$REPO_ROOT/env.dev" ]]; then
+  set -o allexport
+  source "$REPO_ROOT/env.dev"
+  set +o allexport
+fi
+
+if [[ -f "$REPO_ROOT/.env" ]]; then
+  set -o allexport
+  source "$REPO_ROOT/.env"
+  set +o allexport
+fi
 IMAGE_NAME="${VIMAI_IMAGE_NAME:-vimai}"
 APP_CONTAINER_NAME="${VIMAI_APP_CONTAINER_NAME:-vimai-app}"
 DEV_CONTAINER_NAME="${VIMAI_DEV_CONTAINER_NAME:-vimai-dev}"
@@ -27,15 +39,15 @@ HOST_UID="$(id -u)"
 HOST_GID="$(id -g)"
 HOST_USER_SPEC="$HOST_UID:$HOST_GID"
 CONTAINER_HOME="${VIMAI_CONTAINER_HOME:-/tmp/vimai-home}"
-LLAMA_IMAGE="${VIMAI_LLAMA_IMAGE:-ghcr.io/ggml-org/llama.cpp:server}"
-MODEL_DOWNLOAD_IMAGE="${VIMAI_MODEL_DOWNLOAD_IMAGE:-docker.io/curlimages/curl:8.12.1}"
-LLAMA_MODEL_DIR="${VIMAI_LLAMA_MODEL_DIR:-$HOME/Desktop/llama/models}"
-LLAMA_MODEL_FILENAME="${VIMAI_LLAMA_MODEL_FILENAME:-gemma-3-270m-q4_k_m.gguf}"
-LLAMA_MODEL_URL="${VIMAI_LLAMA_MODEL_URL:-https://huggingface.co/gguf-org/gemma-3-270m-gguf/resolve/main/gemma-3-270m-q4_k_m.gguf?download=true}"
-LLAMA_MODEL_ALIAS="${VIMAI_LLAMA_MODEL_ALIAS:-gemma-3-270m}"
-LLAMA_MODEL_PROVIDER="${VIMAI_LLAMA_MODEL_PROVIDER:-llama-cpp}"
-LLAMA_PORT="${VIMAI_LLAMA_PORT:-8080}"
-LLAMA_CONTEXT_SIZE="${VIMAI_LLAMA_CONTEXT_SIZE:-32768}"
+LLAMA_IMAGE="${VIMAI_LLAMA_IMAGE}"
+MODEL_DOWNLOAD_IMAGE="${VIMAI_MODEL_DOWNLOAD_IMAGE}"
+LLAMA_MODEL_DIR="${VIMAI_LLAMA_MODEL_DIR}"
+LLAMA_MODEL_FILENAME="${VIMAI_LLAMA_MODEL_FILENAME}"
+LLAMA_MODEL_URL="${VIMAI_LLAMA_MODEL_URL}"
+LLAMA_MODEL_ALIAS="${VIMAI_LLAMA_MODEL_ALIAS}"
+LLAMA_MODEL_PROVIDER="${VIMAI_LLAMA_MODEL_PROVIDER}"
+LLAMA_PORT="${VIMAI_LLAMA_PORT}"
+LLAMA_CONTEXT_SIZE="${VIMAI_LLAMA_CONTEXT_SIZE}"
 
 die() {
   printf '[podman] ERROR: %s\n' "$1" >&2
