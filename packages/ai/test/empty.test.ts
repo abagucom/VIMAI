@@ -145,7 +145,7 @@ async function testEmptyAssistantMessage<TApi extends Api>(llm: Model<TApi>, opt
 }
 
 describe("AI Providers Empty Message Tests", () => {
-	describe.skipIf(!process.env.GEMINI_API_KEY)("Google Provider Empty Messages", () => {
+	describeIf(!process.env.GEMINI_API_KEY)("Google Provider Empty Messages", () => {
 		const llm = getModel("google", "gemini-2.5-flash");
 
 		it("should handle empty content array", { retry: 3, timeout: 30000 }, async () => {
@@ -165,7 +165,7 @@ describe("AI Providers Empty Message Tests", () => {
 		});
 	});
 
-	describe.skipIf(!process.env.OPENAI_API_KEY)("OpenAI Completions Provider Empty Messages", () => {
+	describeIf(!process.env.OPENAI_API_KEY)("OpenAI Completions Provider Empty Messages", () => {
 		const llm = getModel("openai", "gpt-4o-mini");
 
 		it("should handle empty content array", { retry: 3, timeout: 30000 }, async () => {
@@ -185,7 +185,7 @@ describe("AI Providers Empty Message Tests", () => {
 		});
 	});
 
-	describe.skipIf(!process.env.OPENAI_API_KEY)("OpenAI Responses Provider Empty Messages", () => {
+	describeIf(!process.env.OPENAI_API_KEY)("OpenAI Responses Provider Empty Messages", () => {
 		const llm = getModel("openai", "gpt-5-mini");
 
 		it("should handle empty content array", { retry: 3, timeout: 30000 }, async () => {
@@ -205,7 +205,7 @@ describe("AI Providers Empty Message Tests", () => {
 		});
 	});
 
-	describe.skipIf(!hasAzureOpenAICredentials())("Azure OpenAI Responses Provider Empty Messages", () => {
+	describeIf(!hasAzureOpenAICredentials())("Azure OpenAI Responses Provider Empty Messages", () => {
 		const llm = getModel("azure-openai-responses", "gpt-4o-mini");
 		const azureDeploymentName = resolveAzureDeploymentName(llm.id);
 		const azureOptions = azureDeploymentName ? { azureDeploymentName } : {};
@@ -227,7 +227,7 @@ describe("AI Providers Empty Message Tests", () => {
 		});
 	});
 
-	describe.skipIf(!process.env.ANTHROPIC_API_KEY)("Anthropic Provider Empty Messages", () => {
+	describeIf(!process.env.ANTHROPIC_API_KEY)("Anthropic Provider Empty Messages", () => {
 		const llm = getModel("anthropic", "claude-haiku-4-5");
 
 		it("should handle empty content array", { retry: 3, timeout: 30000 }, async () => {
@@ -247,7 +247,7 @@ describe("AI Providers Empty Message Tests", () => {
 		});
 	});
 
-	describe.skipIf(!process.env.XAI_API_KEY)("xAI Provider Empty Messages", () => {
+	describeIf(!process.env.XAI_API_KEY)("xAI Provider Empty Messages", () => {
 		const llm = getModel("xai", "grok-3");
 
 		it("should handle empty content array", { retry: 3, timeout: 30000 }, async () => {
@@ -267,7 +267,7 @@ describe("AI Providers Empty Message Tests", () => {
 		});
 	});
 
-	describe.skipIf(!process.env.GROQ_API_KEY)("Groq Provider Empty Messages", () => {
+	describeIf(!process.env.GROQ_API_KEY)("Groq Provider Empty Messages", () => {
 		const llm = getModel("groq", "openai/gpt-oss-20b");
 
 		it("should handle empty content array", { retry: 3, timeout: 30000 }, async () => {
@@ -287,7 +287,7 @@ describe("AI Providers Empty Message Tests", () => {
 		});
 	});
 
-	describe.skipIf(!process.env.CEREBRAS_API_KEY)("Cerebras Provider Empty Messages", () => {
+	describeIf(!process.env.CEREBRAS_API_KEY)("Cerebras Provider Empty Messages", () => {
 		const llm = getModel("cerebras", "gpt-oss-120b");
 
 		it("should handle empty content array", { retry: 3, timeout: 30000 }, async () => {
@@ -307,7 +307,7 @@ describe("AI Providers Empty Message Tests", () => {
 		});
 	});
 
-	describe.skipIf(!hasCloudflareWorkersAICredentials())("Cloudflare Workers AI Provider Empty Messages", () => {
+	describeIf(!hasCloudflareWorkersAICredentials())("Cloudflare Workers AI Provider Empty Messages", () => {
 		const llm = getModel("cloudflare-workers-ai", "@cf/moonshotai/kimi-k2.6");
 
 		it("should handle empty content array", { retry: 3, timeout: 30000 }, async () => {
@@ -327,7 +327,7 @@ describe("AI Providers Empty Message Tests", () => {
 		});
 	});
 
-	describe.skipIf(!hasCloudflareAiGatewayCredentials())("Cloudflare AI Gateway Provider Empty Messages", () => {
+	describeIf(!hasCloudflareAiGatewayCredentials())("Cloudflare AI Gateway Provider Empty Messages", () => {
 		const llm = getModel("cloudflare-ai-gateway", "workers-ai/@cf/moonshotai/kimi-k2.6");
 
 		it("should handle empty content array", { retry: 3, timeout: 30000 }, async () => {
@@ -347,7 +347,7 @@ describe("AI Providers Empty Message Tests", () => {
 		});
 	});
 
-	describe.skipIf(!process.env.HF_TOKEN)("Hugging Face Provider Empty Messages", () => {
+	describeIf(!process.env.HF_TOKEN)("Hugging Face Provider Empty Messages", () => {
 		const llm = getModel("huggingface", "moonshotai/Kimi-K2.5");
 
 		it("should handle empty content array", { retry: 3, timeout: 30000 }, async () => {
@@ -367,7 +367,7 @@ describe("AI Providers Empty Message Tests", () => {
 		});
 	});
 
-	describe.skipIf(!process.env.TOGETHER_API_KEY)("Together AI Provider Empty Messages", () => {
+	describeIf(!process.env.TOGETHER_API_KEY)("Together AI Provider Empty Messages", () => {
 		const llm = getModel("together", "moonshotai/Kimi-K2.6");
 
 		it("should handle empty content array", { retry: 3, timeout: 30000 }, async () => {
@@ -387,7 +387,7 @@ describe("AI Providers Empty Message Tests", () => {
 		});
 	});
 
-	describe.skipIf(!process.env.ZAI_API_KEY)("zAI Provider Empty Messages", () => {
+	describeIf(!process.env.ZAI_API_KEY)("zAI Provider Empty Messages", () => {
 		const llm = getModel("zai", "glm-4.5-air");
 
 		it("should handle empty content array", { retry: 3, timeout: 30000 }, async () => {
@@ -407,7 +407,7 @@ describe("AI Providers Empty Message Tests", () => {
 		});
 	});
 
-	describe.skipIf(!process.env.MISTRAL_API_KEY)("Mistral Provider Empty Messages", () => {
+	describeIf(!process.env.MISTRAL_API_KEY)("Mistral Provider Empty Messages", () => {
 		const llm = getModel("mistral", "devstral-medium-latest");
 
 		it("should handle empty content array", { retry: 3, timeout: 30000 }, async () => {
@@ -427,7 +427,7 @@ describe("AI Providers Empty Message Tests", () => {
 		});
 	});
 
-	describe.skipIf(!process.env.MINIMAX_API_KEY)("MiniMax Provider Empty Messages", () => {
+	describeIf(!process.env.MINIMAX_API_KEY)("MiniMax Provider Empty Messages", () => {
 		const llm = getModel("minimax", "MiniMax-M2.7");
 
 		it("should handle empty content array", { retry: 3, timeout: 30000 }, async () => {
@@ -447,7 +447,7 @@ describe("AI Providers Empty Message Tests", () => {
 		});
 	});
 
-	describe.skipIf(!process.env.XIAOMI_API_KEY)("Xiaomi MiMo (API billing) Provider Empty Messages", () => {
+	describeIf(!process.env.XIAOMI_API_KEY)("Xiaomi MiMo (API billing) Provider Empty Messages", () => {
 		const llm = getModel("xiaomi", "mimo-v2.5-pro");
 
 		it("should handle empty content array", { retry: 3, timeout: 30000 }, async () => {
@@ -467,7 +467,7 @@ describe("AI Providers Empty Message Tests", () => {
 		});
 	});
 
-	describe.skipIf(!process.env.XIAOMI_TOKEN_PLAN_CN_API_KEY)(
+	describeIf(!process.env.XIAOMI_TOKEN_PLAN_CN_API_KEY)(
 		"Xiaomi MiMo Token Plan (CN) Provider Empty Messages",
 		() => {
 			const llm = getModel("xiaomi-token-plan-cn", "mimo-v2.5-pro");
@@ -490,7 +490,7 @@ describe("AI Providers Empty Message Tests", () => {
 		},
 	);
 
-	describe.skipIf(!process.env.XIAOMI_TOKEN_PLAN_AMS_API_KEY)(
+	describeIf(!process.env.XIAOMI_TOKEN_PLAN_AMS_API_KEY)(
 		"Xiaomi MiMo Token Plan (AMS) Provider Empty Messages",
 		() => {
 			const llm = getModel("xiaomi-token-plan-ams", "mimo-v2.5-pro");
@@ -513,7 +513,7 @@ describe("AI Providers Empty Message Tests", () => {
 		},
 	);
 
-	describe.skipIf(!process.env.XIAOMI_TOKEN_PLAN_SGP_API_KEY)(
+	describeIf(!process.env.XIAOMI_TOKEN_PLAN_SGP_API_KEY)(
 		"Xiaomi MiMo Token Plan (SGP) Provider Empty Messages",
 		() => {
 			const llm = getModel("xiaomi-token-plan-sgp", "mimo-v2.5-pro");
@@ -536,7 +536,7 @@ describe("AI Providers Empty Message Tests", () => {
 		},
 	);
 
-	describe.skipIf(!process.env.KIMI_API_KEY)("Kimi For Coding Provider Empty Messages", () => {
+	describeIf(!process.env.KIMI_API_KEY)("Kimi For Coding Provider Empty Messages", () => {
 		const llm = getModel("kimi-coding", "kimi-k2-thinking");
 
 		it("should handle empty content array", { retry: 3, timeout: 30000 }, async () => {
@@ -556,7 +556,7 @@ describe("AI Providers Empty Message Tests", () => {
 		});
 	});
 
-	describe.skipIf(!process.env.AI_GATEWAY_API_KEY)("Vercel AI Gateway Provider Empty Messages", () => {
+	describeIf(!process.env.AI_GATEWAY_API_KEY)("Vercel AI Gateway Provider Empty Messages", () => {
 		const llm = getModel("vercel-ai-gateway", "google/gemini-2.5-flash");
 
 		it("should handle empty content array", { retry: 3, timeout: 30000 }, async () => {
@@ -576,7 +576,7 @@ describe("AI Providers Empty Message Tests", () => {
 		});
 	});
 
-	describe.skipIf(!hasBedrockCredentials())("Amazon Bedrock Provider Empty Messages", () => {
+	describeIf(!hasBedrockCredentials())("Amazon Bedrock Provider Empty Messages", () => {
 		const llm = getModel("amazon-bedrock", "global.anthropic.claude-sonnet-4-5-20250929-v1:0");
 
 		it("should handle empty content array", { retry: 3, timeout: 30000 }, async () => {
@@ -603,15 +603,15 @@ describe("AI Providers Empty Message Tests", () => {
 	describe("Anthropic OAuth Provider Empty Messages", () => {
 		const llm = getModel("anthropic", "claude-haiku-4-5");
 
-		it.skipIf(!anthropicOAuthToken)("should handle empty content array", { retry: 3, timeout: 30000 }, async () => {
+		itIf(!anthropicOAuthToken)("should handle empty content array", { retry: 3, timeout: 30000 }, async () => {
 			await testEmptyMessage(llm, { apiKey: anthropicOAuthToken });
 		});
 
-		it.skipIf(!anthropicOAuthToken)("should handle empty string content", { retry: 3, timeout: 30000 }, async () => {
+		itIf(!anthropicOAuthToken)("should handle empty string content", { retry: 3, timeout: 30000 }, async () => {
 			await testEmptyStringMessage(llm, { apiKey: anthropicOAuthToken });
 		});
 
-		it.skipIf(!anthropicOAuthToken)(
+		itIf(!anthropicOAuthToken)(
 			"should handle whitespace-only content",
 			{ retry: 3, timeout: 30000 },
 			async () => {
@@ -619,7 +619,7 @@ describe("AI Providers Empty Message Tests", () => {
 			},
 		);
 
-		it.skipIf(!anthropicOAuthToken)(
+		itIf(!anthropicOAuthToken)(
 			"should handle empty assistant message in conversation",
 			{ retry: 3, timeout: 30000 },
 			async () => {
@@ -629,7 +629,7 @@ describe("AI Providers Empty Message Tests", () => {
 	});
 
 	describe("GitHub Copilot Provider Empty Messages", () => {
-		it.skipIf(!githubCopilotToken)(
+		itIf(!githubCopilotToken)(
 			"gpt-4o - should handle empty content array",
 			{ retry: 3, timeout: 30000 },
 			async () => {
@@ -638,7 +638,7 @@ describe("AI Providers Empty Message Tests", () => {
 			},
 		);
 
-		it.skipIf(!githubCopilotToken)(
+		itIf(!githubCopilotToken)(
 			"gpt-4o - should handle empty string content",
 			{ retry: 3, timeout: 30000 },
 			async () => {
@@ -647,7 +647,7 @@ describe("AI Providers Empty Message Tests", () => {
 			},
 		);
 
-		it.skipIf(!githubCopilotToken)(
+		itIf(!githubCopilotToken)(
 			"gpt-4o - should handle whitespace-only content",
 			{ retry: 3, timeout: 30000 },
 			async () => {
@@ -656,7 +656,7 @@ describe("AI Providers Empty Message Tests", () => {
 			},
 		);
 
-		it.skipIf(!githubCopilotToken)(
+		itIf(!githubCopilotToken)(
 			"gpt-4o - should handle empty assistant message in conversation",
 			{ retry: 3, timeout: 30000 },
 			async () => {
@@ -665,7 +665,7 @@ describe("AI Providers Empty Message Tests", () => {
 			},
 		);
 
-		it.skipIf(!githubCopilotToken)(
+		itIf(!githubCopilotToken)(
 			"claude-sonnet-4 - should handle empty content array",
 			{ retry: 3, timeout: 30000 },
 			async () => {
@@ -674,7 +674,7 @@ describe("AI Providers Empty Message Tests", () => {
 			},
 		);
 
-		it.skipIf(!githubCopilotToken)(
+		itIf(!githubCopilotToken)(
 			"claude-sonnet-4 - should handle empty string content",
 			{ retry: 3, timeout: 30000 },
 			async () => {
@@ -683,7 +683,7 @@ describe("AI Providers Empty Message Tests", () => {
 			},
 		);
 
-		it.skipIf(!githubCopilotToken)(
+		itIf(!githubCopilotToken)(
 			"claude-sonnet-4 - should handle whitespace-only content",
 			{ retry: 3, timeout: 30000 },
 			async () => {
@@ -692,7 +692,7 @@ describe("AI Providers Empty Message Tests", () => {
 			},
 		);
 
-		it.skipIf(!githubCopilotToken)(
+		itIf(!githubCopilotToken)(
 			"claude-sonnet-4 - should handle empty assistant message in conversation",
 			{ retry: 3, timeout: 30000 },
 			async () => {
@@ -703,7 +703,7 @@ describe("AI Providers Empty Message Tests", () => {
 	});
 
 	describe("OpenAI Codex Provider Empty Messages", () => {
-		it.skipIf(!openaiCodexToken)(
+		itIf(!openaiCodexToken)(
 			"gpt-5.5 - should handle empty content array",
 			{ retry: 3, timeout: 30000 },
 			async () => {
@@ -712,7 +712,7 @@ describe("AI Providers Empty Message Tests", () => {
 			},
 		);
 
-		it.skipIf(!openaiCodexToken)(
+		itIf(!openaiCodexToken)(
 			"gpt-5.5 - should handle empty string content",
 			{ retry: 3, timeout: 30000 },
 			async () => {
@@ -721,7 +721,7 @@ describe("AI Providers Empty Message Tests", () => {
 			},
 		);
 
-		it.skipIf(!openaiCodexToken)(
+		itIf(!openaiCodexToken)(
 			"gpt-5.5 - should handle whitespace-only content",
 			{ retry: 3, timeout: 30000 },
 			async () => {
@@ -730,7 +730,7 @@ describe("AI Providers Empty Message Tests", () => {
 			},
 		);
 
-		it.skipIf(!openaiCodexToken)(
+		itIf(!openaiCodexToken)(
 			"gpt-5.5 - should handle empty assistant message in conversation",
 			{ retry: 3, timeout: 30000 },
 			async () => {

@@ -328,7 +328,7 @@ async function generateContext(
 	};
 }
 
-describe.skipIf(!hasAnyApiKey())("Cross-Provider Handoff", () => {
+describeIf(!hasAnyApiKey())("Cross-Provider Handoff", () => {
 	let contexts: Record<string, CachedContext>;
 	let availablePairs: ProviderModelPair[];
 
@@ -368,11 +368,11 @@ describe.skipIf(!hasAnyApiKey())("Cross-Provider Handoff", () => {
 		console.log(`\n=== ${availablePairs.length}/${PROVIDER_MODEL_PAIRS.length} contexts available ===\n`);
 	}, 300000);
 
-	it.skipIf(!hasAnyApiKey())("should have at least 2 fixtures to test handoffs", () => {
+	itIf(!hasAnyApiKey())("should have at least 2 fixtures to test handoffs", () => {
 		expect(Object.keys(contexts).length).toBeGreaterThanOrEqual(2);
 	});
 
-	it.skipIf(!hasAnyApiKey())(
+	itIf(!hasAnyApiKey())(
 		"should handle cross-provider handoffs for each target",
 		async () => {
 			const contextLabels = Object.keys(contexts);

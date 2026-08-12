@@ -43,7 +43,7 @@ const echoTool: Tool<typeof echoToolSchema> = {
  * Both should succeed without "call_id too long" errors.
  */
 describe("Tool Call ID Normalization - Live Handoff", () => {
-	it.skipIf(!copilotToken || !openrouterKey)(
+	itIf(!copilotToken || !openrouterKey)(
 		"github-copilot -> openrouter should normalize pipe-separated IDs",
 		async () => {
 			const copilotModel = getModel("github-copilot", "gpt-5.2-codex");
@@ -113,7 +113,7 @@ describe("Tool Call ID Normalization - Live Handoff", () => {
 		60000,
 	);
 
-	it.skipIf(!copilotToken || !codexToken)(
+	itIf(!copilotToken || !codexToken)(
 		"github-copilot -> openai-codex should normalize pipe-separated IDs",
 		async () => {
 			const copilotModel = getModel("github-copilot", "gpt-5.2-codex");
@@ -237,7 +237,7 @@ describe("Tool Call ID Normalization - Prefilled Context", () => {
 		return [userMessage, assistantMessage, toolResult, followUpUser];
 	}
 
-	it.skipIf(!openrouterKey)(
+	itIf(!openrouterKey)(
 		"openrouter should handle prefilled context with long pipe-separated IDs",
 		async () => {
 			const model = getModel("openrouter", "openai/gpt-5.2-codex");
@@ -263,7 +263,7 @@ describe("Tool Call ID Normalization - Prefilled Context", () => {
 		30000,
 	);
 
-	it.skipIf(!codexToken)(
+	itIf(!codexToken)(
 		"openai-codex should handle prefilled context with long pipe-separated IDs",
 		async () => {
 			const model = getModel("openai-codex", "gpt-5.5");

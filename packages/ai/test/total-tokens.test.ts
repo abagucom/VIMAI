@@ -38,10 +38,10 @@ const LONG_SYSTEM_PROMPT = `You are a helpful assistant. Be concise in your resp
 Here is some additional context that makes this system prompt long enough to trigger caching:
 
 ${Array(50)
-	.fill(
-		"Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris.",
-	)
-	.join("\n\n")}
+		.fill(
+			"Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris.",
+		)
+		.join("\n\n")}
 
 Remember: Always be helpful and concise.`;
 
@@ -103,7 +103,7 @@ describe("totalTokens field", () => {
 	// Anthropic
 	// =========================================================================
 
-	describe.skipIf(!process.env.ANTHROPIC_API_KEY)("Anthropic (API Key)", () => {
+	describeIf(!process.env.ANTHROPIC_API_KEY)("Anthropic (API Key)", () => {
 		it(
 			"claude-sonnet-4-5 - should return totalTokens equal to sum of components",
 			{ retry: 3, timeout: 60000 },
@@ -127,7 +127,7 @@ describe("totalTokens field", () => {
 	});
 
 	describe("Anthropic (OAuth)", () => {
-		it.skipIf(!anthropicOAuthToken)(
+		itIf(!anthropicOAuthToken)(
 			"claude-sonnet-4 - should return totalTokens equal to sum of components",
 			{ retry: 3, timeout: 60000 },
 			async () => {
@@ -153,7 +153,7 @@ describe("totalTokens field", () => {
 	// OpenAI
 	// =========================================================================
 
-	describe.skipIf(!process.env.OPENAI_API_KEY)("OpenAI Completions", () => {
+	describeIf(!process.env.OPENAI_API_KEY)("OpenAI Completions", () => {
 		it(
 			"gpt-4o-mini - should return totalTokens equal to sum of components",
 			{ retry: 3, timeout: 60000 },
@@ -177,7 +177,7 @@ describe("totalTokens field", () => {
 		);
 	});
 
-	describe.skipIf(!process.env.OPENAI_API_KEY)("OpenAI Responses", () => {
+	describeIf(!process.env.OPENAI_API_KEY)("OpenAI Responses", () => {
 		it("gpt-4o - should return totalTokens equal to sum of components", { retry: 3, timeout: 60000 }, async () => {
 			const llm = getModel("openai", "gpt-4o");
 
@@ -192,7 +192,7 @@ describe("totalTokens field", () => {
 		});
 	});
 
-	describe.skipIf(!hasAzureOpenAICredentials())("Azure OpenAI Responses", () => {
+	describeIf(!hasAzureOpenAICredentials())("Azure OpenAI Responses", () => {
 		it(
 			"gpt-4o-mini - should return totalTokens equal to sum of components",
 			{ retry: 3, timeout: 60000 },
@@ -217,7 +217,7 @@ describe("totalTokens field", () => {
 	// Google
 	// =========================================================================
 
-	describe.skipIf(!process.env.GEMINI_API_KEY)("Google", () => {
+	describeIf(!process.env.GEMINI_API_KEY)("Google", () => {
 		it(
 			"gemini-2.0-flash - should return totalTokens equal to sum of components",
 			{ retry: 3, timeout: 60000 },
@@ -240,7 +240,7 @@ describe("totalTokens field", () => {
 	// xAI
 	// =========================================================================
 
-	describe.skipIf(!process.env.XAI_API_KEY)("xAI", () => {
+	describeIf(!process.env.XAI_API_KEY)("xAI", () => {
 		it(
 			"grok-3-fast - should return totalTokens equal to sum of components",
 			{ retry: 3, timeout: 60000 },
@@ -263,7 +263,7 @@ describe("totalTokens field", () => {
 	// Groq
 	// =========================================================================
 
-	describe.skipIf(!process.env.GROQ_API_KEY)("Groq", () => {
+	describeIf(!process.env.GROQ_API_KEY)("Groq", () => {
 		it(
 			"openai/gpt-oss-120b - should return totalTokens equal to sum of components",
 			{ retry: 3, timeout: 60000 },
@@ -286,7 +286,7 @@ describe("totalTokens field", () => {
 	// Cerebras
 	// =========================================================================
 
-	describe.skipIf(!process.env.CEREBRAS_API_KEY)("Cerebras", () => {
+	describeIf(!process.env.CEREBRAS_API_KEY)("Cerebras", () => {
 		it(
 			"gpt-oss-120b - should return totalTokens equal to sum of components",
 			{ retry: 3, timeout: 60000 },
@@ -309,7 +309,7 @@ describe("totalTokens field", () => {
 	// Cloudflare Workers AI
 	// =========================================================================
 
-	describe.skipIf(!hasCloudflareWorkersAICredentials())("Cloudflare Workers AI", () => {
+	describeIf(!hasCloudflareWorkersAICredentials())("Cloudflare Workers AI", () => {
 		it(
 			"@cf/moonshotai/kimi-k2.6 - should return totalTokens equal to sum of components",
 			{ retry: 3, timeout: 60000 },
@@ -334,7 +334,7 @@ describe("totalTokens field", () => {
 	// Cloudflare AI Gateway
 	// =========================================================================
 
-	describe.skipIf(!hasCloudflareAiGatewayCredentials())("Cloudflare AI Gateway", () => {
+	describeIf(!hasCloudflareAiGatewayCredentials())("Cloudflare AI Gateway", () => {
 		it(
 			"workers-ai/@cf/moonshotai/kimi-k2.6 - should return totalTokens equal to sum of components",
 			{ retry: 3, timeout: 60000 },
@@ -359,7 +359,7 @@ describe("totalTokens field", () => {
 	// Hugging Face
 	// =========================================================================
 
-	describe.skipIf(!process.env.HF_TOKEN)("Hugging Face", () => {
+	describeIf(!process.env.HF_TOKEN)("Hugging Face", () => {
 		it("Kimi-K2.5 - should return totalTokens equal to sum of components", { retry: 3, timeout: 60000 }, async () => {
 			const llm = getModel("huggingface", "moonshotai/Kimi-K2.5");
 
@@ -378,7 +378,7 @@ describe("totalTokens field", () => {
 	// Together AI
 	// =========================================================================
 
-	describe.skipIf(!process.env.TOGETHER_API_KEY)("Together AI", () => {
+	describeIf(!process.env.TOGETHER_API_KEY)("Together AI", () => {
 		it("Kimi-K2.6 - should return totalTokens equal to sum of components", { retry: 3, timeout: 60000 }, async () => {
 			const llm = getModel("together", "moonshotai/Kimi-K2.6");
 
@@ -400,7 +400,7 @@ describe("totalTokens field", () => {
 	// z.ai
 	// =========================================================================
 
-	describe.skipIf(!process.env.ZAI_API_KEY)("z.ai", () => {
+	describeIf(!process.env.ZAI_API_KEY)("z.ai", () => {
 		it(
 			"glm-4.5-air - should return totalTokens equal to sum of components",
 			{ retry: 3, timeout: 60000 },
@@ -423,7 +423,7 @@ describe("totalTokens field", () => {
 	// Mistral
 	// =========================================================================
 
-	describe.skipIf(!process.env.MISTRAL_API_KEY)("Mistral", () => {
+	describeIf(!process.env.MISTRAL_API_KEY)("Mistral", () => {
 		it(
 			"devstral-medium-latest - should return totalTokens equal to sum of components",
 			{ retry: 3, timeout: 60000 },
@@ -446,7 +446,7 @@ describe("totalTokens field", () => {
 	// MiniMax
 	// =========================================================================
 
-	describe.skipIf(!process.env.MINIMAX_API_KEY)("MiniMax", () => {
+	describeIf(!process.env.MINIMAX_API_KEY)("MiniMax", () => {
 		it(
 			"MiniMax-M2.7 - should return totalTokens equal to sum of components",
 			{ retry: 3, timeout: 60000 },
@@ -469,7 +469,7 @@ describe("totalTokens field", () => {
 	// Xiaomi MiMo
 	// =========================================================================
 
-	describe.skipIf(!process.env.XIAOMI_API_KEY)("Xiaomi MiMo (API billing)", () => {
+	describeIf(!process.env.XIAOMI_API_KEY)("Xiaomi MiMo (API billing)", () => {
 		it(
 			"mimo-v2.5-pro - should return totalTokens equal to sum of components",
 			{ retry: 3, timeout: 60000 },
@@ -492,7 +492,7 @@ describe("totalTokens field", () => {
 	// Xiaomi MiMo Token Plan CN
 	// =========================================================================
 
-	describe.skipIf(!process.env.XIAOMI_TOKEN_PLAN_CN_API_KEY)("Xiaomi MiMo Token Plan (CN)", () => {
+	describeIf(!process.env.XIAOMI_TOKEN_PLAN_CN_API_KEY)("Xiaomi MiMo Token Plan (CN)", () => {
 		it(
 			"mimo-v2.5-pro - should return totalTokens equal to sum of components",
 			{ retry: 3, timeout: 60000 },
@@ -517,7 +517,7 @@ describe("totalTokens field", () => {
 	// Xiaomi MiMo Token Plan AMS
 	// =========================================================================
 
-	describe.skipIf(!process.env.XIAOMI_TOKEN_PLAN_AMS_API_KEY)("Xiaomi MiMo Token Plan (AMS)", () => {
+	describeIf(!process.env.XIAOMI_TOKEN_PLAN_AMS_API_KEY)("Xiaomi MiMo Token Plan (AMS)", () => {
 		it(
 			"mimo-v2.5-pro - should return totalTokens equal to sum of components",
 			{ retry: 3, timeout: 60000 },
@@ -542,7 +542,7 @@ describe("totalTokens field", () => {
 	// Xiaomi MiMo Token Plan SGP
 	// =========================================================================
 
-	describe.skipIf(!process.env.XIAOMI_TOKEN_PLAN_SGP_API_KEY)("Xiaomi MiMo Token Plan (SGP)", () => {
+	describeIf(!process.env.XIAOMI_TOKEN_PLAN_SGP_API_KEY)("Xiaomi MiMo Token Plan (SGP)", () => {
 		it(
 			"mimo-v2.5-pro - should return totalTokens equal to sum of components",
 			{ retry: 3, timeout: 60000 },
@@ -567,7 +567,7 @@ describe("totalTokens field", () => {
 	// Kimi For Coding
 	// =========================================================================
 
-	describe.skipIf(!process.env.KIMI_API_KEY)("Kimi For Coding", () => {
+	describeIf(!process.env.KIMI_API_KEY)("Kimi For Coding", () => {
 		it(
 			"kimi-k2-thinking - should return totalTokens equal to sum of components",
 			{ retry: 3, timeout: 60000 },
@@ -590,7 +590,7 @@ describe("totalTokens field", () => {
 	// Vercel AI Gateway
 	// =========================================================================
 
-	describe.skipIf(!process.env.AI_GATEWAY_API_KEY)("Vercel AI Gateway", () => {
+	describeIf(!process.env.AI_GATEWAY_API_KEY)("Vercel AI Gateway", () => {
 		it(
 			"google/gemini-2.5-flash - should return totalTokens equal to sum of components",
 			{ retry: 3, timeout: 60000 },
@@ -613,7 +613,7 @@ describe("totalTokens field", () => {
 	// OpenRouter - Multiple backend providers
 	// =========================================================================
 
-	describe.skipIf(!process.env.OPENROUTER_API_KEY)("OpenRouter", () => {
+	describeIf(!process.env.OPENROUTER_API_KEY)("OpenRouter", () => {
 		it(
 			"anthropic/claude-sonnet-4 - should return totalTokens equal to sum of components",
 			{ retry: 3, timeout: 60000 },
@@ -705,7 +705,7 @@ describe("totalTokens field", () => {
 	// =========================================================================
 
 	describe("GitHub Copilot (OAuth)", () => {
-		it.skipIf(!githubCopilotToken)(
+		itIf(!githubCopilotToken)(
 			"gpt-4o - should return totalTokens equal to sum of components",
 			{ retry: 3, timeout: 60000 },
 			async () => {
@@ -722,7 +722,7 @@ describe("totalTokens field", () => {
 			},
 		);
 
-		it.skipIf(!githubCopilotToken)(
+		itIf(!githubCopilotToken)(
 			"claude-sonnet-4 - should return totalTokens equal to sum of components",
 			{ retry: 3, timeout: 60000 },
 			async () => {
@@ -746,7 +746,7 @@ describe("totalTokens field", () => {
 	// =========================================================================
 	// =========================================================================
 
-	describe.skipIf(!hasBedrockCredentials())("Amazon Bedrock", () => {
+	describeIf(!hasBedrockCredentials())("Amazon Bedrock", () => {
 		it(
 			"claude-sonnet-4-5 - should return totalTokens equal to sum of components",
 			{ retry: 3, timeout: 60000 },
@@ -770,7 +770,7 @@ describe("totalTokens field", () => {
 	// =========================================================================
 
 	describe("OpenAI Codex (OAuth)", () => {
-		it.skipIf(!openaiCodexToken)(
+		itIf(!openaiCodexToken)(
 			"gpt-5.5 - should return totalTokens equal to sum of components",
 			{ retry: 3, timeout: 60000 },
 			async () => {

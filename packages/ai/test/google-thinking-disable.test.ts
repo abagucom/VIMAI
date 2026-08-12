@@ -90,7 +90,7 @@ async function expectThinkingDisabledE2E<TApi extends Api>(model: Model<TApi>, e
 	}
 }
 
-describe.skipIf(!process.env.ANTHROPIC_API_KEY)("Anthropic thinking disable E2E", () => {
+describeIf(!process.env.ANTHROPIC_API_KEY)("Anthropic thinking disable E2E", () => {
 	it("disables thinking for budget-based reasoning models", { retry: 2, timeout: 30000 }, async () => {
 		await expectThinkingDisabledE2E(getModel("anthropic", "claude-sonnet-4-5"), {
 			requestOptions: { maxTokens: 320, temperature: 0 },
@@ -104,7 +104,7 @@ describe.skipIf(!process.env.ANTHROPIC_API_KEY)("Anthropic thinking disable E2E"
 	});
 });
 
-describe.skipIf(!process.env.GEMINI_API_KEY)("Google thinking disable E2E", () => {
+describeIf(!process.env.GEMINI_API_KEY)("Google thinking disable E2E", () => {
 	it("disables thinking for Gemini 2.5", { retry: 2, timeout: 30000 }, async () => {
 		await expectThinkingDisabledE2E(getModel("google", "gemini-2.5-flash"));
 	});
@@ -131,20 +131,20 @@ describe("Google Vertex thinking disable E2E", () => {
 			? ({ project: vertexProject, location: vertexLocation } satisfies SimpleOptionsWithExtras)
 			: undefined;
 
-	it.skipIf(!vertexOptions)("disables thinking for Gemini 2.5", { retry: 2, timeout: 30000 }, async () => {
+	itIf(!vertexOptions)("disables thinking for Gemini 2.5", { retry: 2, timeout: 30000 }, async () => {
 		await expectThinkingDisabledE2E(getModel("google-vertex", "gemini-2.5-flash"), {
 			requestOptions: vertexOptions,
 		});
 	});
 
-	it.skipIf(!vertexOptions)("disables thinking for Gemini 3.x", { retry: 2, timeout: 30000 }, async () => {
+	itIf(!vertexOptions)("disables thinking for Gemini 3.x", { retry: 2, timeout: 30000 }, async () => {
 		await expectThinkingDisabledE2E(getModel("google-vertex", "gemini-3-flash-preview"), {
 			requestOptions: vertexOptions,
 		});
 	});
 });
 
-describe.skipIf(!process.env.OPENAI_API_KEY)("OpenAI thinking disable E2E", () => {
+describeIf(!process.env.OPENAI_API_KEY)("OpenAI thinking disable E2E", () => {
 	it("disables thinking for Responses reasoning models", { retry: 2, timeout: 30000 }, async () => {
 		await expectThinkingDisabledE2E(getModel("openai", "gpt-5.4-mini"), {
 			requestOptions: { temperature: undefined },
@@ -152,7 +152,7 @@ describe.skipIf(!process.env.OPENAI_API_KEY)("OpenAI thinking disable E2E", () =
 	});
 });
 
-describe.skipIf(!process.env.OPENROUTER_API_KEY)("OpenRouter thinking disable E2E", () => {
+describeIf(!process.env.OPENROUTER_API_KEY)("OpenRouter thinking disable E2E", () => {
 	it("disables thinking for Qwen 3.5 reasoning models", { retry: 2, timeout: 30000 }, async () => {
 		await expectThinkingDisabledE2E(getModel("openrouter", "qwen/qwen3.5-plus-02-15"), {
 			maxOutputTokens: 100,

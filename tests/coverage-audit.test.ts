@@ -258,7 +258,7 @@ const SOURCE_FILES = SOURCE_DIRECTORIES
     .flatMap(sourceDirectory => walkTypeScriptFiles(sourceDirectory).map(toWorkspacePath))
     .sort((left, right) => left.localeCompare(right));
 
-describe.skip('Coverage audit', () => {
+describe('Coverage audit', () => {
     for (const sourcePath of SOURCE_FILES) {
         const methodLabels = collectMethodLabels(sourcePath);
         const candidateTestFiles = expectedTestFilesFor(sourcePath);
