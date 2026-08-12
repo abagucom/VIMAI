@@ -11,10 +11,11 @@ const testToolSchema = Type.Object({
 const testTool: Tool<typeof testToolSchema> = {
 	name: "double_number",
 	description: "Doubles a number and returns the result",
-	parameters: testToolSchema,
 };
 
-describeIf(!process.env.OPENAI_API_KEY || !process.env.ANTHROPIC_API_KEY)(
+import { describeIf } from "./azure-utils.ts";
+
+describeIf(!process.env.OPENAI_API_KEY)(
 	"OpenAI Responses reasoning replay e2e",
 	() => {
 		it("skips reasoning-only history after an aborted turn", { retry: 2 }, async () => {

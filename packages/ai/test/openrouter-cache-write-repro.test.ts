@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { getModel } from "../src/models.ts";
 import { completeSimple } from "../src/stream.ts";
+import { describeIf } from "./azure-utils.ts";
 
 function createLongSystemPrompt(): string {
 	const nonce = `${Date.now()}-${Math.random()}`;

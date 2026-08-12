@@ -7,11 +7,7 @@ const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const aiEntryUrl = new URL("../src/index.ts", import.meta.url).href;
 
 const SDK_SPECIFIERS = [
-	"@anthropic-ai/sdk",
 	"openai",
-	"@google/genai",
-	"@mistralai/mistralai",
-	"@aws-sdk/client-bedrock-runtime",
 ] as const;
 
 type ProbeResult = {
@@ -66,34 +62,24 @@ describe("lazy provider module loading", () => {
 		expect(result.loadedSpecifiers).toEqual([]);
 	});
 
-	it("loads only the Anthropic SDK when calling the root lazy wrapper", () => {
+	it("loads only the OpenAI SDK when calling the root lazy wrapper", () => {
 		const result = runProbe(`
 			const model = {
-				id: "claude-sonnet-4-6",
-				name: "Claude Sonnet 4",
-				api: "anthropic-messages",
-				provider: "anthropic",
-				baseUrl: "https://api.anthropic.com",
-				reasoning: true,
+				id: "gpt-4o-mini",
+				name: "GPT-4o mini",
+				api: "openai-completions",
+				provider: "openai",
+				baseUrl: "https://api.openai.com/v1",
+				reasoning: false,
 				input: ["text"],
 				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-				contextWindow: 200000,
-				maxTokens: 8192,
+				contextWindow: 128000,
+				maxTokens: 16384,
 			};
 			const context = { messages: [{ role: "user", content: "hi" }] };
-			await mod.streamSimpleAnthropic(model, context).result();
+			await mod.streamSimpleOpenAICompletions(model, context).result();
 		`);
 
-		expect(result.loadedSpecifiers).toEqual(["@anthropic-ai/sdk"]);
-	});
-
-	it("loads only the Anthropic SDK when dispatching through streamSimple", () => {
-		const result = runProbe(`
-			const model = mod.getModel("anthropic", "claude-sonnet-4-6");
-			const context = { messages: [{ role: "user", content: "hi" }] };
-			await mod.streamSimple(model, context).result();
-		`);
-
-		expect(result.loadedSpecifiers).toEqual(["@anthropic-ai/sdk"]);
+		expect(result.loadedSpecifiers).toEqual(["openai"]);
 	});
 });

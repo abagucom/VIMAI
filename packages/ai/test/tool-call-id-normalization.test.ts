@@ -15,6 +15,7 @@ import { describe, expect, it } from "vitest";
 import { getModel } from "../src/models.ts";
 import { completeSimple, getEnvApiKey } from "../src/stream.ts";
 import type { AssistantMessage, Message, Tool, ToolResultMessage } from "../src/types.ts";
+import { itIf } from "./azure-utils.ts";
 import { resolveApiKey } from "./oauth.ts";
 
 // Resolve API keys

@@ -1,6 +1,10 @@
 /**
  * Utility functions for Azure OpenAI tests
  */
+import { describe, it } from "vitest";
+
+export const describeIf = (condition: boolean) => (condition ? describe.skip : describe);
+export const itIf = (condition: boolean) => (condition ? it.skip : it);
 
 function parseDeploymentNameMap(value: string | undefined): Map<string, string> {
 	const map = new Map<string, string>();
