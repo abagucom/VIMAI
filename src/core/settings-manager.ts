@@ -54,7 +54,7 @@ export interface MarkdownSettings {
 }
 
 export interface WarningSettings {
-	anthropicExtraUsage?: boolean; // default: true
+	[key: string]: boolean | undefined;
 }
 
 export type TransportSetting = Transport;

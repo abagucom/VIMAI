@@ -215,15 +215,6 @@ declare module "@earendil-works/vimai-ai" {
 		[key: string]: unknown;
 	}
 
-	export interface AnthropicMessagesCompat {
-		supportsEagerToolInputStreaming?: boolean;
-		supportsLongCacheRetention?: boolean;
-		sendSessionAffinityHeaders?: boolean;
-		supportsCacheControlOnTools?: boolean;
-		forceAdaptiveThinking?: boolean;
-		[key: string]: unknown;
-	}
-
 	export interface Model<TApi extends Api = Api> {
 		id: string;
 		name: string;
@@ -237,7 +228,7 @@ declare module "@earendil-works/vimai-ai" {
 		contextWindow: number;
 		maxTokens: number;
 		headers?: Record<string, string>;
-		compat?: OpenAICompletionsCompat | OpenAIResponsesCompat | AnthropicMessagesCompat;
+		compat?: OpenAICompletionsCompat | OpenAIResponsesCompat;
 	}
 
 	export interface OAuthCredentials {

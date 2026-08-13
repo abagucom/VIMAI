@@ -49,6 +49,7 @@ async function fetchOpenRouterImageModels(): Promise<ImagesModel<"openrouter-ima
 			);
 
 			if (!output.includes("image")) continue;
+			if (model.id.includes("grok") || model.id.includes("x-ai")) continue;
 			if (input.length === 0) input.push("text");
 
 			models.push({

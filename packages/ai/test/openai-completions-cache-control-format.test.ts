@@ -153,7 +153,19 @@ describe("openai-completions cacheControlFormat", () => {
 	});
 
 	it("preserves Anthropic-style cache markers for OpenRouter Anthropic models", async () => {
-		const model = getModel("openrouter", "anthropic/claude-sonnet-4");
+		const model: Model<"openai-completions"> = {
+			id: "openrouter-claude",
+			name: "OpenRouter Claude",
+			api: "openai-completions",
+			provider: "openrouter",
+			baseUrl: "https://openrouter.ai/api/v1",
+			reasoning: false,
+			input: ["text"],
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+			contextWindow: 128000,
+			maxTokens: 4096,
+			compat: { cacheControlFormat: "anthropic" },
+		};
 		const params = await capturePayload(model);
 		expectAnthropicCacheMarkers(params);
 	});

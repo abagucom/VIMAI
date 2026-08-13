@@ -157,7 +157,18 @@ describe("openai-completions tool_choice", () => {
 	});
 
 	it("keeps current groq qwen3 reasoning_effort mapping", async () => {
-		const model = getModel("groq", "qwen/qwen3.6-27b")!;
+		const model: Model<"openai-completions"> = {
+			id: "qwen/qwen3.6-27b",
+			name: "Groq Qwen 3",
+			api: "openai-completions",
+			provider: "groq",
+			baseUrl: "https://api.groq.com/openai/v1",
+			reasoning: true,
+			input: ["text"],
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+			contextWindow: 128000,
+			maxTokens: 4096,
+		};
 		let payload: unknown;
 
 		await streamSimple(
@@ -185,7 +196,18 @@ describe("openai-completions tool_choice", () => {
 	});
 
 	it("keeps normal reasoning_effort for groq models without compat mapping", async () => {
-		const model = getModel("groq", "openai/gpt-oss-20b")!;
+		const model: Model<"openai-completions"> = {
+			id: "openai/gpt-oss-20b",
+			name: "Groq GPT OSS",
+			api: "openai-completions",
+			provider: "groq",
+			baseUrl: "https://api.groq.com/openai/v1",
+			reasoning: true,
+			input: ["text"],
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+			contextWindow: 128000,
+			maxTokens: 4096,
+		};
 		let payload: unknown;
 
 		await streamSimple(
@@ -213,7 +235,19 @@ describe("openai-completions tool_choice", () => {
 	});
 
 	it("enables tool_stream for supported z.ai models with tools", async () => {
-		const model = getModel("zai", "glm-5.2")!;
+		const model: Model<"openai-completions"> = {
+			id: "glm-5.2",
+			name: "GLM 5.2",
+			api: "openai-completions",
+			provider: "zai",
+			baseUrl: "https://open.bigmodel.cn/api/paas/v4",
+			reasoning: true,
+			input: ["text"],
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+			contextWindow: 128000,
+			maxTokens: 4096,
+			compat: { zaiToolStream: true },
+		};
 		const tools: Tool[] = [
 			{
 				name: "ping",
@@ -249,15 +283,20 @@ describe("openai-completions tool_choice", () => {
 		expect(params.tool_stream).toBe(true);
 	});
 
-	it("stores z.ai tool_stream support in model compat metadata", () => {
-		expect(getModel("zai", "glm-5.2")?.compat?.zaiToolStream).toBe(true);
-		expect(getModel("zai", "glm-4.7")?.compat?.zaiToolStream).toBe(true);
-		expect(getModel("zai", "glm-5.2-highspeed")?.compat?.zaiToolStream).toBe(true);
-		expect(getModel("zai", "glm-5-turbo")?.compat?.zaiToolStream).toBe(true);
-	});
-
 	it("omits tool_stream for unsupported z.ai models", async () => {
-		const baseModel = getModel("zai", "glm-5.2")!;
+		const baseModel: Model<"openai-completions"> = {
+			id: "glm-5.2",
+			name: "GLM 5.2",
+			api: "openai-completions",
+			provider: "zai",
+			baseUrl: "https://open.bigmodel.cn/api/paas/v4",
+			reasoning: true,
+			input: ["text"],
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+			contextWindow: 128000,
+			maxTokens: 4096,
+			compat: { zaiToolStream: true },
+		};
 		const model = {
 			...baseModel,
 			compat: {
@@ -301,14 +340,19 @@ describe("openai-completions tool_choice", () => {
 	});
 
 	it("respects explicit z.ai tool_stream compat override", async () => {
-		const baseModel = getModel("zai", "glm-5.2")!;
-		const model = {
-			...baseModel,
-			compat: {
-				...baseModel.compat,
-				zaiToolStream: true,
-			},
-		} as const;
+		const model: Model<"openai-completions"> = {
+			id: "glm-5.2",
+			name: "GLM 5.2",
+			api: "openai-completions",
+			provider: "zai",
+			baseUrl: "https://open.bigmodel.cn/api/paas/v4",
+			reasoning: true,
+			input: ["text"],
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+			contextWindow: 128000,
+			maxTokens: 4096,
+			compat: { zaiToolStream: true },
+		};
 		const tools: Tool[] = [
 			{
 				name: "ping",
@@ -345,7 +389,19 @@ describe("openai-completions tool_choice", () => {
 	});
 
 	it("omits tool_stream when no tools are provided", async () => {
-		const model = getModel("zai", "glm-5.2")!;
+		const model: Model<"openai-completions"> = {
+			id: "glm-5.2",
+			name: "GLM 5.2",
+			api: "openai-completions",
+			provider: "zai",
+			baseUrl: "https://open.bigmodel.cn/api/paas/v4",
+			reasoning: true,
+			input: ["text"],
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+			contextWindow: 128000,
+			maxTokens: 4096,
+			compat: { zaiToolStream: true },
+		};
 		let payload: unknown;
 
 		await streamSimple(
@@ -387,7 +443,18 @@ describe("openai-completions tool_choice", () => {
 			},
 		];
 
-		const model = getModel("zai", "glm-5.2")!;
+		const model: Model<"openai-completions"> = {
+			id: "glm-5.2",
+			name: "GLM 5.2",
+			api: "openai-completions",
+			provider: "zai",
+			baseUrl: "https://open.bigmodel.cn/api/paas/v4",
+			reasoning: true,
+			input: ["text"],
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+			contextWindow: 128000,
+			maxTokens: 4096,
+		};
 		const response = await streamSimple(
 			model,
 			{
@@ -823,20 +890,20 @@ describe("openai-completions tool_choice", () => {
 		expect(writeCall).not.toHaveProperty("partialArgs");
 	});
 
-	it("stores Xiaomi MiMo reasoning replay compat in built-in metadata", () => {
-		const providers = ["xiaomi", "xiaomi-token-plan-cn", "xiaomi-token-plan-ams", "xiaomi-token-plan-sgp"] as const;
-
-		for (const provider of providers) {
-			const model = getModel(provider, "mimo-v2.5-pro")!;
-			expect(model.compat?.requiresReasoningContentOnAssistantMessages).toBe(true);
-			expect(model.compat?.thinkingFormat).toBe("deepseek");
-			expect(model.compat?.maxTokensField).toBeUndefined();
-			expect(model.compat?.supportsDeveloperRole).toBeUndefined();
-		}
-	});
-
 	it("replays Xiaomi MiMo assistant tool calls with empty reasoning_content when thinking is missing", async () => {
-		const model = getModel("xiaomi", "mimo-v2.5-pro")!;
+		const model: Model<"openai-completions"> = {
+			id: "mimo-v2.5-pro",
+			name: "MiMo v2.5 Pro",
+			api: "openai-completions",
+			provider: "xiaomi",
+			baseUrl: "https://api.xiaomimimo.com/v1",
+			reasoning: true,
+			input: ["text"],
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+			contextWindow: 128000,
+			maxTokens: 4096,
+			compat: { requiresReasoningContentOnAssistantMessages: true, thinkingFormat: "deepseek" },
+		};
 		const assistantMessage: AssistantMessage = {
 			role: "assistant",
 			api: "openai-completions",
@@ -901,8 +968,18 @@ describe("openai-completions tool_choice", () => {
 			},
 		];
 
-		const { compat: _compat, ...baseModel } = getModel("opencode-go", "kimi-k2.6")!;
-		const model = { ...baseModel, api: "openai-completions" } as const;
+		const model: Model<"openai-completions"> = {
+			id: "kimi-k2.6",
+			name: "Kimi K2.6",
+			api: "openai-completions",
+			provider: "opencode-go",
+			baseUrl: "https://api.opencode.ai/v1",
+			reasoning: true,
+			input: ["text"],
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+			contextWindow: 128000,
+			maxTokens: 4096,
+		};
 		const response = await streamSimple(
 			model,
 			{
@@ -948,8 +1025,18 @@ describe("openai-completions tool_choice", () => {
 	});
 
 	it("replays OpenCode Go reasoning thinking blocks as reasoning_content", () => {
-		const { compat: _compat, ...baseModel } = getModel("opencode-go", "kimi-k2.6")!;
-		const model = { ...baseModel, api: "openai-completions" } as Model<"openai-completions">;
+		const model: Model<"openai-completions"> = {
+			id: "kimi-k2.6",
+			name: "Kimi K2.6",
+			api: "openai-completions",
+			provider: "opencode-go",
+			baseUrl: "https://api.opencode.ai/v1",
+			reasoning: true,
+			input: ["text"],
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+			contextWindow: 128000,
+			maxTokens: 4096,
+		};
 		const messages = convertMessages(
 			model,
 			{
@@ -1124,7 +1211,19 @@ describe("openai-completions tool_choice", () => {
 	});
 
 	it("uses OpenRouter reasoning object instead of reasoning_effort", async () => {
-		const model = getModel("openrouter", "deepseek/deepseek-r1")!;
+		const model: Model<"openai-completions"> = {
+			id: "deepseek/deepseek-r1",
+			name: "DeepSeek R1",
+			api: "openai-completions",
+			provider: "openrouter",
+			baseUrl: "https://openrouter.ai/api/v1",
+			reasoning: true,
+			input: ["text"],
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+			contextWindow: 64000,
+			maxTokens: 4096,
+			compat: { thinkingFormat: "openrouter" as const },
+		};
 		let payload: unknown;
 
 		await streamSimple(
