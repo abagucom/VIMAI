@@ -181,11 +181,25 @@ export function parseArgs(args: string[]): Args {
 		} else if (arg.startsWith("-") && !arg.startsWith("--")) {
 			result.diagnostics.push({ type: "error", message: `Unknown option: ${arg}` });
 		} else if (!arg.startsWith("-")) {
-			result.messages.push(arg);
+			if (!isBuildArtifactPath(arg)) {
+				result.messages.push(arg);
+			}
 		}
 	}
 
 	return result;
+}
+
+function isBuildArtifactPath(arg: string): boolean {
+	const normalized = arg.replace(/\\/g, "/");
+	return (
+		normalized.includes("/dist/") ||
+		normalized.startsWith("dist/") ||
+		normalized.endsWith(".d.ts.map") ||
+		normalized.endsWith(".js.map") ||
+		normalized.endsWith(".ts.map") ||
+		normalized.endsWith(".d.ts")
+	);
 }
 
 export function printHelp(extensionFlags?: ExtensionFlag[]): void {

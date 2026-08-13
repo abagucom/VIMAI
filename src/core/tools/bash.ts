@@ -286,6 +286,9 @@ export function createBashToolDefinition(
 			onUpdate?,
 			_ctx?,
 		) {
+			if (!command || typeof command !== "string" || !command.trim()) {
+				throw new Error("Command argument must be a non-empty string.");
+			}
 			const resolvedCommand = commandPrefix ? `${commandPrefix}\n${command}` : command;
 			const spawnContext = resolveSpawnContext(resolvedCommand, cwd, spawnHook);
 			const output = new OutputAccumulator({ tempFilePrefix: "vimai-bash" });
