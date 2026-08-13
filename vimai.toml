@@ -160,7 +160,8 @@ output_buffer_percent = 0.5  # Reserved space for LLM response (50% of context)
 summary_percent = 0.2         # Desired length of the summary (20% of context)
 default_show_mode = "parsed" # Values can be raw or parsed
 [git]
-default_path = "/home/aman/Desktop/test"
+default_path = "/home/ajha/Desktop/test"
 
 [workspace]
+default_path = "/home/ajha/Desktop/test"
 base_path = ".."

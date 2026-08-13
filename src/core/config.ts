@@ -260,6 +260,7 @@ export const ConfigSchema = z.object({
     output: OutputConfigSchema,
     packages: z.array(z.string()).default([]),
     workspace: z.object({
+        default_path: z.string().optional(),
         base_path: z.string(),
     }),
 });

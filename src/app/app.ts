@@ -540,9 +540,15 @@ export class VimaiApp {
         this.refreshSidebar();
     }
 
-    private async resolveLaunchCwd(defaultPath: string): Promise<string> {
-        if (defaultPath && await fs.pathExists(defaultPath)) {
-            return defaultPath;
+    private async resolveLaunchCwd(defaultPath?: string): Promise<string> {
+        if (defaultPath && defaultPath.trim()) {
+            const resolvedPath = path.isAbsolute(defaultPath)
+                ? defaultPath
+                : path.resolve(this.cwd, defaultPath);
+            if (!(await fs.pathExists(resolvedPath))) {
+                throw new Error(`Configured default path does not exist: "${defaultPath}" (resolved to "${resolvedPath}")`);
+            }
+            return resolvedPath;
         }
 
         return this.cwd;
@@ -558,12 +564,13 @@ export class VimaiApp {
             : StateManager.defaultState();
         this.initialState = persistedState;
 
-        const launchCwd = await this.resolveLaunchCwd(config.git.default_path);
+        const targetDefaultPath = config.workspace?.default_path || config.git.default_path;
+        const launchCwd = await this.resolveLaunchCwd(targetDefaultPath);
         this.launchCwd = launchCwd;
         this.defaultWorkspaceRoot = launchCwd;
         this.sidebarHost.setWorkspaceRoots([launchCwd]);
 
-        await NeovimService.ensureRuntime(this.cwd, {
+        await NeovimService.ensureRuntime(launchCwd, {
             ...config.neovim,
             swap_file_action: config.explorer.swap_file_action,
         });
@@ -596,9 +603,9 @@ export class VimaiApp {
             persistedState.pane_commands,
             persistedState.layout,
         );
-        const editorCommand = NeovimService.rewriteCommandForWorkspace(this.cwd, config.neovim, startupCommands.primary);
+        const editorCommand = NeovimService.rewriteCommandForWorkspace(launchCwd, config.neovim, startupCommands.primary);
         const secondaryEditorCommand = startupCommands.secondary
-            ? NeovimService.rewriteCommandForWorkspace(this.cwd, config.neovim, startupCommands.secondary)
+            ? NeovimService.rewriteCommandForWorkspace(launchCwd, config.neovim, startupCommands.secondary)
             : '';
         this.startupCommands = { primary: editorCommand, secondary: secondaryEditorCommand };
         const initialViewId = this.resolveRestoredSidebarViewId(persistedState.sidebar_active_view || '');

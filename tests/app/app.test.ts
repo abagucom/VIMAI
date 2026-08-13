@@ -393,14 +393,14 @@ describe('VimaiApp NAV selection', () => {
         expect(resizeFocusedHeight).not.toHaveBeenCalled();
     });
 
-    it('resolves the launch cwd from an existing default path and falls back to the app cwd', async () => {
+    it('resolves the launch cwd from an existing default path and throws if non-existent', async () => {
         const app = new VimaiApp('/workspace');
         const pathExistsSpy = vi.spyOn(fs, 'pathExists')
             .mockImplementationOnce(async () => true)
             .mockImplementationOnce(async () => false);
 
         await expect((app as any).resolveLaunchCwd('/workspace/default')).resolves.toBe('/workspace/default');
-        await expect((app as any).resolveLaunchCwd('/missing')).resolves.toBe('/workspace');
+        await expect((app as any).resolveLaunchCwd('/missing')).rejects.toThrow('Configured default path does not exist');
 
         pathExistsSpy.mockRestore();
     });

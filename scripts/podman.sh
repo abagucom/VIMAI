@@ -320,12 +320,16 @@ run_app() {
   ensure_app_image
   bootstrap_llama
   log "Starting container $APP_CONTAINER_NAME"
+  local parent_dir
+  parent_dir="$(cd "$REPO_ROOT/.." && pwd)"
   if [[ "$#" -eq 0 ]]; then
     run_in_repo podman run --rm -it --replace --name "$APP_CONTAINER_NAME" \
       --network="$NETWORK_MODE" \
       --userns="$CONTAINER_USERNS" \
       --user "$HOST_USER_SPEC" \
       --env HOME="$CONTAINER_HOME" \
+      --mount type=bind,src="$REPO_ROOT",target="$WORKSPACE_TARGET""$MOUNT_SUFFIX" \
+      --mount type=bind,src="$parent_dir",target="$parent_dir""$MOUNT_SUFFIX" \
       --mount type=bind,src="$RUNTIME_DIR",target="$RUNTIME_TARGET""$MOUNT_SUFFIX" \
       "$IMAGE_NAME"
     return
@@ -336,6 +340,8 @@ run_app() {
     --userns="$CONTAINER_USERNS" \
     --user "$HOST_USER_SPEC" \
     --env HOME="$CONTAINER_HOME" \
+    --mount type=bind,src="$REPO_ROOT",target="$WORKSPACE_TARGET""$MOUNT_SUFFIX" \
+    --mount type=bind,src="$parent_dir",target="$parent_dir""$MOUNT_SUFFIX" \
     --mount type=bind,src="$RUNTIME_DIR",target="$RUNTIME_TARGET""$MOUNT_SUFFIX" \
     "$IMAGE_NAME" node dist/src/index.js "$@"
 }
@@ -367,6 +373,8 @@ run_dev() {
   ensure_dev_temp_dir
   bootstrap_llama
   log "Starting bind-mounted dev container $DEV_CONTAINER_NAME"
+  local parent_dir
+  parent_dir="$(cd "$REPO_ROOT/.." && pwd)"
   run_in_repo podman run --rm -it --replace --name "$DEV_CONTAINER_NAME" \
     --network="$NETWORK_MODE" \
     --userns="$CONTAINER_USERNS" \
@@ -374,6 +382,7 @@ run_dev() {
     --env HOME="$CONTAINER_HOME" \
     --env npm_config_cache="$CONTAINER_HOME/.npm" \
     --mount type=bind,src="$REPO_ROOT",target="$WORKSPACE_TARGET""$MOUNT_SUFFIX" \
+    --mount type=bind,src="$parent_dir",target="$parent_dir""$MOUNT_SUFFIX" \
     --mount type=volume,src="$NODE_MODULES_VOLUME",target="$NODE_MODULES_TARGET" \
     --mount type=bind,src="$RUNTIME_DIR",target="$RUNTIME_TARGET""$MOUNT_SUFFIX" \
     --mount type=bind,src="$DEV_TEMP_DIR",target="$WORKSPACE_TARGET/temp""$MOUNT_SUFFIX" \
