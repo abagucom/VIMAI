@@ -574,7 +574,7 @@ export class VimaiApp {
         const swapResult = processSwapFiles('', swapAction, launchCwd);
         if (swapResult.deletedSwapFiles.length > 0) {
             for (const deletedFile of swapResult.deletedSwapFiles) {
-                this.appendSystemMessage(`Deleted swap file: ${deletedFile}`);
+                pluginLog('explorer', `Deleted swap file: ${deletedFile}`);
             }
         }
 
@@ -1522,8 +1522,9 @@ export class VimaiApp {
         const swapAction = this.config?.explorer.swap_file_action ?? 'delete';
         const swapResult = processSwapFiles(filePath, swapAction, this.launchCwd || this.cwd);
         if (swapResult.deletedSwapFiles.length > 0) {
+            const activeViewId = this.sidebarHost.getActiveViewId() || 'explorer';
             for (const deletedFile of swapResult.deletedSwapFiles) {
-                this.appendSystemMessage(`Deleted swap file: ${deletedFile}`);
+                pluginLog(activeViewId, `Deleted swap file: ${deletedFile}`);
             }
         }
 

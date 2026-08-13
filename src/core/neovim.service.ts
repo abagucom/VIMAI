@@ -2,7 +2,7 @@ import * as path from 'path';
 import fs from 'fs-extra';
 
 const DEFAULT_APP_NAME = 'vimai';
-const DEFAULT_BASE_COMMAND = 'nvim -p';
+const DEFAULT_BASE_COMMAND = 'nvim -n -p';
 const XDG_CONFIG_DIRECTORY = 'config';
 const XDG_DATA_DIRECTORY = 'data';
 const XDG_STATE_DIRECTORY = 'state';

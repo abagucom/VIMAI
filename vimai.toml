@@ -117,7 +117,7 @@ logs_pane_line_count = 100
 [neovim]
 enabled = true
 app_name = "vimai"
-base_command = "nvim -p"
+base_command = "nvim -n -p"
 auto_install = true
 format_on_save = true
 extra_mason_packages = []
