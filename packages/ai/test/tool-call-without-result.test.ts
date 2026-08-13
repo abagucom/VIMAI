@@ -57,7 +57,7 @@ async function testToolCallWithoutResult<TApi extends Api>(model: Model<TApi>, o
 }
 
 describe("Tool Call Without Result Tests", () => {
-	describe.skipIf(!process.env.OPENAI_API_KEY)("OpenAI Completions Provider", () => {
+	describe(!process.env.OPENAI_API_KEY)("OpenAI Completions Provider", () => {
 		const { compat: _compat, ...baseModel } = getModel("openai", "gpt-4o-mini")!;
 		void _compat;
 		const llm: Model<"openai-completions"> = {
@@ -70,7 +70,7 @@ describe("Tool Call Without Result Tests", () => {
 		});
 	});
 
-	describe.skipIf(!process.env.OPENAI_API_KEY)("OpenAI Responses Provider", () => {
+	describe(!process.env.OPENAI_API_KEY)("OpenAI Responses Provider", () => {
 		const llm = getModel("openai", "gpt-5.4-mini");
 
 		it("should handle conversation flow when tool call is followed by user message without result", { retry: 3, timeout: 30000 }, async () => {

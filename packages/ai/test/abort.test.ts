@@ -5,7 +5,7 @@ import type { Api, Context, Model, StreamOptions } from "../src/types.ts";
 
 type StreamOptionsWithExtras = StreamOptions & Record<string, unknown>;
 
-import { describeIf, hasAzureOpenAICredentials, itIf, resolveAzureDeploymentName } from "./azure-utils.ts";
+import { describe, hasAzureOpenAICredentials, itIf, resolveAzureDeploymentName } from "./azure-utils.ts";
 import { resolveApiKey } from "./oauth.ts";
 
 // Resolve OAuth tokens at module level (async, runs before tests)
@@ -99,7 +99,7 @@ async function testAbortThenNewMessage<TApi extends Api>(llm: Model<TApi>, optio
 
 describe("AI Providers Abort Tests", () => {
 
-	describeIf(!process.env.OPENAI_API_KEY)("OpenAI Completions Provider Abort", () => {
+	describe(!process.env.OPENAI_API_KEY)("OpenAI Completions Provider Abort", () => {
 		const { compat: _compat, ...baseModel } = getModel("openai", "gpt-4o-mini")!;
 		void _compat;
 		const llm: Model<"openai-completions"> = {
@@ -116,7 +116,7 @@ describe("AI Providers Abort Tests", () => {
 		});
 	});
 
-	describeIf(!process.env.OPENAI_API_KEY)("OpenAI Responses Provider Abort", () => {
+	describe(!process.env.OPENAI_API_KEY)("OpenAI Responses Provider Abort", () => {
 		const llm = getModel("openai", "gpt-5-mini");
 
 		it("should abort mid-stream", { retry: 3 }, async () => {
@@ -132,7 +132,7 @@ describe("AI Providers Abort Tests", () => {
 
 
 
-	describeIf(!process.env.TOGETHER_API_KEY)("Together AI Provider Abort", () => {
+	describe(!process.env.TOGETHER_API_KEY)("Together AI Provider Abort", () => {
 		const llm = getModel("together", "moonshotai/Kimi-K2.6");
 
 		it("should abort mid-stream", { retry: 3 }, async () => {
@@ -144,7 +144,7 @@ describe("AI Providers Abort Tests", () => {
 		});
 	});
 
-	describeIf(!process.env.MINIMAX_API_KEY)("MiniMax Provider Abort", () => {
+	describe(!process.env.MINIMAX_API_KEY)("MiniMax Provider Abort", () => {
 		const llm = getModel("minimax", "MiniMax-M2.7");
 
 		it("should abort mid-stream", { retry: 3 }, async () => {
@@ -156,7 +156,7 @@ describe("AI Providers Abort Tests", () => {
 		});
 	});
 
-	describeIf(!process.env.XIAOMI_API_KEY)("Xiaomi MiMo (API billing) Provider Abort", () => {
+	describe(!process.env.XIAOMI_API_KEY)("Xiaomi MiMo (API billing) Provider Abort", () => {
 		const llm = getModel("xiaomi", "mimo-v2.5-pro");
 
 		it("should abort mid-stream", { retry: 3 }, async () => {
@@ -168,7 +168,7 @@ describe("AI Providers Abort Tests", () => {
 		});
 	});
 
-	describeIf(!process.env.XIAOMI_TOKEN_PLAN_CN_API_KEY)("Xiaomi MiMo Token Plan (CN) Provider Abort", () => {
+	describe(!process.env.XIAOMI_TOKEN_PLAN_CN_API_KEY)("Xiaomi MiMo Token Plan (CN) Provider Abort", () => {
 		const llm = getModel("xiaomi-token-plan-cn", "mimo-v2.5-pro");
 
 		it("should abort mid-stream", { retry: 3 }, async () => {
@@ -180,7 +180,7 @@ describe("AI Providers Abort Tests", () => {
 		});
 	});
 
-	describeIf(!process.env.XIAOMI_TOKEN_PLAN_AMS_API_KEY)("Xiaomi MiMo Token Plan (AMS) Provider Abort", () => {
+	describe(!process.env.XIAOMI_TOKEN_PLAN_AMS_API_KEY)("Xiaomi MiMo Token Plan (AMS) Provider Abort", () => {
 		const llm = getModel("xiaomi-token-plan-ams", "mimo-v2.5-pro");
 
 		it("should abort mid-stream", { retry: 3 }, async () => {
@@ -192,7 +192,7 @@ describe("AI Providers Abort Tests", () => {
 		});
 	});
 
-	describeIf(!process.env.XIAOMI_TOKEN_PLAN_SGP_API_KEY)("Xiaomi MiMo Token Plan (SGP) Provider Abort", () => {
+	describe(!process.env.XIAOMI_TOKEN_PLAN_SGP_API_KEY)("Xiaomi MiMo Token Plan (SGP) Provider Abort", () => {
 		const llm = getModel("xiaomi-token-plan-sgp", "mimo-v2.5-pro");
 
 		it("should abort mid-stream", { retry: 3 }, async () => {
@@ -204,7 +204,7 @@ describe("AI Providers Abort Tests", () => {
 		});
 	});
 
-	describeIf(!process.env.KIMI_API_KEY)("Kimi For Coding Provider Abort", () => {
+	describe(!process.env.KIMI_API_KEY)("Kimi For Coding Provider Abort", () => {
 		const llm = getModel("kimi-coding", "kimi-k2-thinking");
 
 		it("should abort mid-stream", { retry: 3 }, async () => {
@@ -216,7 +216,7 @@ describe("AI Providers Abort Tests", () => {
 		});
 	});
 
-	describeIf(!process.env.AI_GATEWAY_API_KEY)("Vercel AI Gateway Provider Abort", () => {
+	describe(!process.env.AI_GATEWAY_API_KEY)("Vercel AI Gateway Provider Abort", () => {
 		const llm = getModel("vercel-ai-gateway", "google/gemini-2.5-flash");
 
 		it("should abort mid-stream", { retry: 3 }, async () => {

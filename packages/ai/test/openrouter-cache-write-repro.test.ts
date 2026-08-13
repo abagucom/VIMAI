@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { getModel } from "../src/models.ts";
 import { completeSimple } from "../src/stream.ts";
-import { describeIf } from "./azure-utils.ts";
+import { describe } from "./azure-utils.ts";
 
 function createLongSystemPrompt(): string {
 	const nonce = `${Date.now()}-${Math.random()}`;
@@ -12,7 +12,7 @@ function createLongSystemPrompt(): string {
 		.join("\n\n")}`;
 }
 
-describeIf(!process.env.OPENROUTER_API_KEY)("OpenRouter cache_write repro E2E", () => {
+describe(!process.env.OPENROUTER_API_KEY)("OpenRouter cache_write repro E2E", () => {
 	it(
 		"regression: preserves cache_write_tokens on openai-completions stream path",
 		{ retry: 2, timeout: 90000 },

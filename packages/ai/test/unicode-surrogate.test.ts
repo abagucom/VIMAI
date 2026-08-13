@@ -27,7 +27,7 @@ async function testUnicodeSurrogateHandling<TApi extends Api>(model: Model<TApi>
 }
 
 describe("Unicode Surrogate Pair Handling Tests", () => {
-	describe.skipIf(!process.env.OPENAI_API_KEY)("OpenAI Completions Provider", () => {
+	describe(!process.env.OPENAI_API_KEY)("OpenAI Completions Provider", () => {
 		const { compat: _compat, ...baseModel } = getModel("openai", "gpt-4o-mini")!;
 		void _compat;
 		const llm: Model<"openai-completions"> = {
@@ -40,7 +40,7 @@ describe("Unicode Surrogate Pair Handling Tests", () => {
 		});
 	});
 
-	describe.skipIf(!process.env.OPENAI_API_KEY)("OpenAI Responses Provider", () => {
+	describe(!process.env.OPENAI_API_KEY)("OpenAI Responses Provider", () => {
 		const llm = getModel("openai", "gpt-5.4-mini");
 
 		it("should handle surrogate pairs without error", { retry: 3, timeout: 30000 }, async () => {

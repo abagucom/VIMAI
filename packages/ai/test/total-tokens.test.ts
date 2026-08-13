@@ -28,7 +28,7 @@ async function testTotalTokensPopulated<TApi extends Api>(model: Model<TApi>, op
 }
 
 describe("Total Tokens Integration Tests", () => {
-	describe.skipIf(!process.env.OPENAI_API_KEY)("OpenAI Completions Provider", () => {
+	describe(!process.env.OPENAI_API_KEY)("OpenAI Completions Provider", () => {
 		const { compat: _compat, ...baseModel } = getModel("openai", "gpt-4o-mini")!;
 		void _compat;
 		const llm: Model<"openai-completions"> = {
@@ -41,7 +41,7 @@ describe("Total Tokens Integration Tests", () => {
 		});
 	});
 
-	describe.skipIf(!process.env.OPENAI_API_KEY)("OpenAI Responses Provider", () => {
+	describe(!process.env.OPENAI_API_KEY)("OpenAI Responses Provider", () => {
 		const llm = getModel("openai", "gpt-5.4-mini");
 
 		it("should populate usage.totalTokens correctly", { retry: 3, timeout: 30000 }, async () => {

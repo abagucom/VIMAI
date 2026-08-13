@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getModel } from "../src/models.ts";
 import { complete } from "../src/stream.ts";
 import type { Api, Context, Model, StreamOptions } from "../src/types.ts";
-import { describeIf, hasAzureOpenAICredentials, itIf, resolveAzureDeploymentName } from "./azure-utils.ts";
+import { describe, hasAzureOpenAICredentials, itIf, resolveAzureDeploymentName } from "./azure-utils.ts";
 import { resolveApiKey } from "./oauth.ts";
 
 type StreamOptionsWithExtras = StreamOptions & Record<string, unknown>;
@@ -27,7 +27,7 @@ describe("responseId E2E Tests", () => {
 
 
 
-	describeIf(!process.env.OPENAI_API_KEY)("OpenAI Completions Provider", () => {
+	describe(!process.env.OPENAI_API_KEY)("OpenAI Completions Provider", () => {
 		const { compat: _compat, ...baseModel } = getModel("openai", "gpt-4o-mini");
 		void _compat;
 		const llm: Model<"openai-completions"> = {
@@ -40,7 +40,7 @@ describe("responseId E2E Tests", () => {
 		});
 	});
 
-	describeIf(!process.env.OPENAI_API_KEY)("OpenAI Responses Provider", () => {
+	describe(!process.env.OPENAI_API_KEY)("OpenAI Responses Provider", () => {
 		const llm = getModel("openai", "gpt-5-mini");
 
 		it("should expose responseId", { retry: 3, timeout: 30000 }, async () => {

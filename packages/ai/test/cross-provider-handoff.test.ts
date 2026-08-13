@@ -28,7 +28,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { getModel } from "../src/models.ts";
 import { completeSimple, getEnvApiKey } from "../src/stream.ts";
 import type { Api, AssistantMessage, Message, Model, Tool, ToolResultMessage } from "../src/types.ts";
-import { describeIf, hasAzureOpenAICredentials, itIf } from "./azure-utils.ts";
+import { describe, hasAzureOpenAICredentials, itIf } from "./azure-utils.ts";
 import { hasCloudflareAiGatewayCredentials, hasCloudflareWorkersAICredentials } from "./cloudflare-utils.ts";
 import { resolveApiKey } from "./oauth.ts";
 
@@ -258,7 +258,7 @@ async function generateContext(
 	};
 }
 
-describeIf(!hasAnyApiKey())("Cross-Provider Handoff", () => {
+describe(!hasAnyApiKey())("Cross-Provider Handoff", () => {
 	let contexts: Record<string, CachedContext>;
 	let availablePairs: ProviderModelPair[];
 

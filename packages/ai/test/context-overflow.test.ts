@@ -18,7 +18,7 @@ import { getModel } from "../src/models.ts";
 import { complete } from "../src/stream.ts";
 import type { AssistantMessage, Context, Model, Usage } from "../src/types.ts";
 import { isContextOverflow } from "../src/utils/overflow.ts";
-import { describeIf, hasAzureOpenAICredentials, itIf } from "./azure-utils.ts";
+import { describe, hasAzureOpenAICredentials, itIf } from "./azure-utils.ts";
 import { resolveApiKey } from "./oauth.ts";
 
 // Resolve OAuth tokens at module level (async, runs before tests)
@@ -93,7 +93,7 @@ function logResult(result: OverflowResult) {
 // =============================================================================
 
 describe("Context overflow error handling", () => {
-	describeIf(!process.env.ANTHROPIC_API_KEY)("Anthropic (API Key)", () => {
+	describe(!process.env.ANTHROPIC_API_KEY)("Anthropic (API Key)", () => {
 		it("claude-haiku-4-5 - should detect overflow via isContextOverflow", async () => {
 			const model = getModel("anthropic", "claude-haiku-4-5");
 			const result = await testContextOverflow(model, process.env.ANTHROPIC_API_KEY!);
@@ -105,7 +105,7 @@ describe("Context overflow error handling", () => {
 		}, 120000);
 	});
 
-	describeIf(!process.env.ANTHROPIC_OAUTH_TOKEN)("Anthropic (OAuth)", () => {
+	describe(!process.env.ANTHROPIC_OAUTH_TOKEN)("Anthropic (OAuth)", () => {
 		it("claude-sonnet-4 - should detect overflow via isContextOverflow", async () => {
 			const model = getModel("anthropic", "claude-sonnet-4-6");
 			const result = await testContextOverflow(model, process.env.ANTHROPIC_OAUTH_TOKEN!);
@@ -159,7 +159,7 @@ describe("Context overflow error handling", () => {
 	// Expected pattern: "exceeds the context window"
 	// =============================================================================
 
-	describeIf(!process.env.OPENAI_API_KEY)("OpenAI Completions", () => {
+	describe(!process.env.OPENAI_API_KEY)("OpenAI Completions", () => {
 		it("gpt-4o-mini - should detect overflow via isContextOverflow", async () => {
 			const model = { ...getModel("openai", "gpt-4o-mini") };
 			model.api = "openai-completions" as any;
@@ -172,7 +172,7 @@ describe("Context overflow error handling", () => {
 		}, 120000);
 	});
 
-	describeIf(!process.env.OPENAI_API_KEY)("OpenAI Responses", () => {
+	describe(!process.env.OPENAI_API_KEY)("OpenAI Responses", () => {
 		it("gpt-4o - should detect overflow via isContextOverflow", async () => {
 			const model = getModel("openai", "gpt-4o");
 			const result = await testContextOverflow(model, process.env.OPENAI_API_KEY!);
@@ -184,7 +184,7 @@ describe("Context overflow error handling", () => {
 		}, 120000);
 	});
 
-	describeIf(!hasAzureOpenAICredentials())("Azure OpenAI Responses", () => {
+	describe(!hasAzureOpenAICredentials())("Azure OpenAI Responses", () => {
 		it("gpt-4o-mini - should detect overflow via isContextOverflow", async () => {
 			const model = getModel("azure-openai-responses", "gpt-4o-mini");
 			const result = await testContextOverflow(model, process.env.AZURE_OPENAI_API_KEY!);
@@ -201,7 +201,7 @@ describe("Context overflow error handling", () => {
 	// Expected pattern: "input token count (X) exceeds the maximum"
 	// =============================================================================
 
-	describeIf(!process.env.GEMINI_API_KEY)("Google", () => {
+	describe(!process.env.GEMINI_API_KEY)("Google", () => {
 		it("gemini-2.0-flash - should detect overflow via isContextOverflow", async () => {
 			const model = getModel("google", "gemini-2.0-flash");
 			const result = await testContextOverflow(model, process.env.GEMINI_API_KEY!);
@@ -254,7 +254,7 @@ describe("Context overflow error handling", () => {
 	// Expected pattern: "reduce the length of the messages"
 	// =============================================================================
 
-	describeIf(!process.env.GROQ_API_KEY)("Groq", () => {
+	describe(!process.env.GROQ_API_KEY)("Groq", () => {
 		it("llama-3.3-70b-versatile - should detect overflow via isContextOverflow", async () => {
 			const model = getModel("groq", "llama-3.3-70b-versatile");
 			const result = await testContextOverflow(model, process.env.GROQ_API_KEY!);
@@ -271,7 +271,7 @@ describe("Context overflow error handling", () => {
 	// Expected: 400/413 status code with no body
 	// =============================================================================
 
-	describeIf(!process.env.CEREBRAS_API_KEY)("Cerebras", () => {
+	describe(!process.env.CEREBRAS_API_KEY)("Cerebras", () => {
 		it("qwen-3-235b - should detect overflow via isContextOverflow", async () => {
 			const model = getModel("cerebras", "qwen-3-235b-a22b-instruct-2507");
 			const result = await testContextOverflow(model, process.env.CEREBRAS_API_KEY!);
@@ -289,7 +289,7 @@ describe("Context overflow error handling", () => {
 	// Uses OpenAI-compatible Inference Router
 	// =============================================================================
 
-	describeIf(!process.env.HF_TOKEN)("Hugging Face", () => {
+	describe(!process.env.HF_TOKEN)("Hugging Face", () => {
 		it("Kimi-K2.5 - should detect overflow via isContextOverflow", async () => {
 			const model = getModel("huggingface", "moonshotai/Kimi-K2.5");
 			const result = await testContextOverflow(model, process.env.HF_TOKEN!);
@@ -305,7 +305,7 @@ describe("Context overflow error handling", () => {
 	// Uses OpenAI-compatible Chat Completions API
 	// =============================================================================
 
-	describeIf(!process.env.TOGETHER_API_KEY)("Together AI", () => {
+	describe(!process.env.TOGETHER_API_KEY)("Together AI", () => {
 		it("Kimi-K2.6 - should detect overflow via isContextOverflow", async () => {
 			const model = getModel("together", "moonshotai/Kimi-K2.6");
 			const result = await testContextOverflow(model, process.env.TOGETHER_API_KEY!);
@@ -322,7 +322,7 @@ describe("Context overflow error handling", () => {
 	// or may rate limit instead
 	// =============================================================================
 
-	describeIf(!process.env.ZAI_API_KEY)("z.ai", () => {
+	describe(!process.env.ZAI_API_KEY)("z.ai", () => {
 		it("glm-4.5-air - should detect overflow via isContextOverflow when z.ai reports it", async () => {
 			const model = getModel("zai", "glm-4.5-air");
 			const result = await testContextOverflow(model, process.env.ZAI_API_KEY!);
@@ -352,7 +352,7 @@ describe("Context overflow error handling", () => {
 	// Mistral
 	// =============================================================================
 
-	describeIf(!process.env.MISTRAL_API_KEY)("Mistral", () => {
+	describe(!process.env.MISTRAL_API_KEY)("Mistral", () => {
 		it("devstral-medium-latest - should detect overflow via isContextOverflow", async () => {
 			const model = getModel("mistral", "devstral-medium-latest");
 			const result = await testContextOverflow(model, process.env.MISTRAL_API_KEY!);
@@ -369,7 +369,7 @@ describe("Context overflow error handling", () => {
 	// Expected pattern: TBD - need to test actual error message
 	// =============================================================================
 
-	describeIf(!process.env.MINIMAX_API_KEY)("MiniMax", () => {
+	describe(!process.env.MINIMAX_API_KEY)("MiniMax", () => {
 		it("MiniMax-M2.7 - should detect overflow via isContextOverflow", async () => {
 			const model = getModel("minimax", "MiniMax-M2.7");
 			const result = await testContextOverflow(model, process.env.MINIMAX_API_KEY!);
@@ -384,7 +384,7 @@ describe("Context overflow error handling", () => {
 	// Xiaomi MiMo
 	// =============================================================================
 
-	describeIf(!process.env.XIAOMI_API_KEY)("Xiaomi MiMo (API billing)", () => {
+	describe(!process.env.XIAOMI_API_KEY)("Xiaomi MiMo (API billing)", () => {
 		// Xiaomi silently truncates oversized input to fill the context window exactly,
 		// then returns finish_reason "length" with output=0 (no room left to generate).
 		// This is a detectable overflow signal but uses stopReason "length" rather than "error".
@@ -399,7 +399,7 @@ describe("Context overflow error handling", () => {
 		}, 120000);
 	});
 
-	describeIf(!process.env.XIAOMI_TOKEN_PLAN_CN_API_KEY)("Xiaomi MiMo Token Plan (CN)", () => {
+	describe(!process.env.XIAOMI_TOKEN_PLAN_CN_API_KEY)("Xiaomi MiMo Token Plan (CN)", () => {
 		it("mimo-v2.5-pro - should detect overflow via isContextOverflow", async () => {
 			const model = getModel("xiaomi-token-plan-cn", "mimo-v2.5-pro");
 			const result = await testContextOverflow(model, process.env.XIAOMI_TOKEN_PLAN_CN_API_KEY!);
@@ -411,7 +411,7 @@ describe("Context overflow error handling", () => {
 		}, 120000);
 	});
 
-	describeIf(!process.env.XIAOMI_TOKEN_PLAN_AMS_API_KEY)("Xiaomi MiMo Token Plan (AMS)", () => {
+	describe(!process.env.XIAOMI_TOKEN_PLAN_AMS_API_KEY)("Xiaomi MiMo Token Plan (AMS)", () => {
 		it("mimo-v2.5-pro - should detect overflow via isContextOverflow", async () => {
 			const model = getModel("xiaomi-token-plan-ams", "mimo-v2.5-pro");
 			const result = await testContextOverflow(model, process.env.XIAOMI_TOKEN_PLAN_AMS_API_KEY!);
@@ -423,7 +423,7 @@ describe("Context overflow error handling", () => {
 		}, 120000);
 	});
 
-	describeIf(!process.env.XIAOMI_TOKEN_PLAN_SGP_API_KEY)("Xiaomi MiMo Token Plan (SGP)", () => {
+	describe(!process.env.XIAOMI_TOKEN_PLAN_SGP_API_KEY)("Xiaomi MiMo Token Plan (SGP)", () => {
 		it("mimo-v2.5-pro - should detect overflow via isContextOverflow", async () => {
 			const model = getModel("xiaomi-token-plan-sgp", "mimo-v2.5-pro");
 			const result = await testContextOverflow(model, process.env.XIAOMI_TOKEN_PLAN_SGP_API_KEY!);
@@ -439,7 +439,7 @@ describe("Context overflow error handling", () => {
 	// Kimi For Coding
 	// =============================================================================
 
-	describeIf(!process.env.KIMI_API_KEY)("Kimi For Coding", () => {
+	describe(!process.env.KIMI_API_KEY)("Kimi For Coding", () => {
 		it("kimi-k2-thinking - should detect overflow via isContextOverflow", async () => {
 			const model = getModel("kimi-coding", "kimi-k2-thinking");
 			const result = await testContextOverflow(model, process.env.KIMI_API_KEY!);
@@ -454,7 +454,7 @@ describe("Context overflow error handling", () => {
 	// Vercel AI Gateway - Unified API for multiple providers
 	// =============================================================================
 
-	describeIf(!process.env.AI_GATEWAY_API_KEY)("Vercel AI Gateway", () => {
+	describe(!process.env.AI_GATEWAY_API_KEY)("Vercel AI Gateway", () => {
 		it("google/gemini-2.5-flash via AI Gateway - should detect overflow via isContextOverflow", async () => {
 			const model = getModel("vercel-ai-gateway", "google/gemini-2.5-flash");
 			const result = await testContextOverflow(model, process.env.AI_GATEWAY_API_KEY!);
@@ -470,7 +470,7 @@ describe("Context overflow error handling", () => {
 	// Expected pattern: "maximum context length is X tokens"
 	// =============================================================================
 
-	describeIf(!process.env.OPENROUTER_API_KEY)("OpenRouter", () => {
+	describe(!process.env.OPENROUTER_API_KEY)("OpenRouter", () => {
 		// Anthropic backend
 		it("anthropic/claude-sonnet-4 via OpenRouter - should detect overflow via isContextOverflow", async () => {
 			const model = getModel("openrouter", "anthropic/claude-sonnet-4");
@@ -534,7 +534,7 @@ describe("Context overflow error handling", () => {
 	// Check if ollama is installed and local LLM tests are enabled
 	let ollamaInstalled = false;
 
-	describeIf(!ollamaInstalled)("Ollama (local)", () => {
+	describe(!ollamaInstalled)("Ollama (local)", () => {
 		let ollamaProcess: ChildProcess | null = null;
 		let model: Model<"openai-completions">;
 
@@ -620,7 +620,7 @@ describe("Context overflow error handling", () => {
 
 	let lmStudioRunning = false;
 
-	describeIf(!lmStudioRunning)("LM Studio (local)", () => {
+	describe(!lmStudioRunning)("LM Studio (local)", () => {
 		it("should detect overflow via isContextOverflow", async () => {
 			const model: Model<"openai-completions"> = {
 				id: "local-model",
@@ -649,7 +649,7 @@ describe("Context overflow error handling", () => {
 
 	let llamaCppRunning = false;
 
-	describeIf(!llamaCppRunning)("llama.cpp (local)", () => {
+	describe(!llamaCppRunning)("llama.cpp (local)", () => {
 		it("should detect overflow via isContextOverflow", async () => {
 			// Using small context (4096) to match server --ctx-size setting
 			const model: Model<"openai-completions"> = {
