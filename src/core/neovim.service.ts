@@ -27,6 +27,7 @@ interface NeovimConfig {
     base_command: string;
     auto_install: boolean;
     format_on_save: boolean;
+    swap_file_action?: string;
     extra_mason_packages: string[];
     custom_lua_files: string[];
     lsp_settings: Record<string, unknown>;
@@ -36,6 +37,7 @@ interface NeovimConfig {
 interface RuntimeConfig {
     auto_install: boolean;
     format_on_save: boolean;
+    swap_file_action?: string;
     lsp_servers: string[];
     mason_packages: string[];
     none_ls_formatters: string[];
@@ -178,6 +180,7 @@ export class NeovimService {
         return {
             auto_install: config.auto_install,
             format_on_save: config.format_on_save,
+            swap_file_action: config.swap_file_action,
             lsp_servers: Array.from(lspServers),
             mason_packages: Array.from(masonPackages),
             none_ls_formatters: Array.from(formatters),

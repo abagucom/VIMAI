@@ -38,6 +38,7 @@ import { AppRenderer } from './rendering.js';
 import { EventManager } from './event.manager.js';
 import { InputDispatcher } from './input-dispatch.js';
 import { NeovimService } from '../core/neovim.service.js';
+import { processSwapFiles } from '../utils/swap-file.js';
 import { WorkspaceShortcutManager } from '../core/workspace-shortcut.js';
 import * as os from 'node:os';
 import { DefaultPackageManager } from "../core/package-manager.js";
@@ -562,7 +563,10 @@ export class VimaiApp {
         this.defaultWorkspaceRoot = launchCwd;
         this.sidebarHost.setWorkspaceRoots([launchCwd]);
 
-        await NeovimService.ensureRuntime(this.cwd, config.neovim);
+        await NeovimService.ensureRuntime(this.cwd, {
+            ...config.neovim,
+            swap_file_action: config.explorer.swap_file_action,
+        });
         
         const pm = new DefaultPackageManager({
             cwd: this.cwd,
@@ -1500,6 +1504,9 @@ export class VimaiApp {
     }
 
     private openFileInTargetPane(filePath: string, focus: boolean, addToOpenEditors: boolean): void {
+        const swapAction = this.config?.explorer.swap_file_action ?? 'delete';
+        processSwapFiles(filePath, swapAction);
+
         const targetPaneId = VimaiApp.resolveOpenTargetPaneId(
             this.paneManager.getAllPanes().map(pane => pane.id),
             this.paneManager.getActivePaneId(),

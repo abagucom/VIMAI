@@ -39,6 +39,7 @@ output_open = ["enter"]
 
 [explorer]
 show_second_explorer_toggle = true
+swap_file_action = "delete" # Possible values: "delete" (default), "edit_anyway", "recover", "read_only"
 
 [explorer.ai_commit]
 model = "${env:VIMAI_LLAMA_MODEL_ALIAS}"

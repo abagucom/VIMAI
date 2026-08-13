@@ -224,6 +224,7 @@ export const ConfigSchema = z.object({
     shortcuts: ShortcutsSchema,
     explorer: z.object({
         show_second_explorer_toggle: z.boolean(),
+        swap_file_action: z.enum(['delete', 'edit_anyway', 'recover', 'read_only']).default('delete'),
         ai_commit: ExplorerAiCommitSchema,
         commands: ExplorerCommandsSchema,
         shortcuts: ExplorerShortcutsSchema,
