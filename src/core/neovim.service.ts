@@ -152,7 +152,7 @@ export class NeovimService {
     static buildPaneOpenCommand(filePath: string, addToOpenEditors: boolean): string {
         const escapedPath = filePath.replace(/'/g, "''");
         const command = addToOpenEditors ? 'tab drop ' : 'hide edit ';
-        return `\x1b:execute '${command}' . fnameescape('${escapedPath}')`;
+        return `\x1be:set noswapfile\r:execute '${command}' . fnameescape('${escapedPath}')`;
     }
 
     private static buildRuntimeConfig(cwd: string, config: NeovimConfig): RuntimeConfig {

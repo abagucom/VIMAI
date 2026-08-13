@@ -14,13 +14,9 @@ export interface ProcessSwapFileResult {
  * Finds potential Vim/Neovim swap file paths for target files and all swap files in Neovim swap directories.
  */
 export function findSwapFiles(filePath: string, cwd: string = process.cwd()): string[] {
-    if (!filePath) {
-        return [];
-    }
-
-    const resolvedFilePath = path.resolve(cwd, filePath);
-    const dir = path.dirname(resolvedFilePath);
-    const basename = path.basename(resolvedFilePath);
+    const resolvedFilePath = filePath ? path.resolve(cwd, filePath) : '';
+    const dir = resolvedFilePath ? path.dirname(resolvedFilePath) : cwd;
+    const basename = resolvedFilePath ? path.basename(resolvedFilePath) : '';
 
     const found = new Set<string>();
 
@@ -33,13 +29,17 @@ export function findSwapFiles(filePath: string, cwd: string = process.cwd()): st
             return false;
         }
 
+        if (!basename) {
+            return true;
+        }
+
         const encodedPath = resolvedFilePath.replace(/\//g, '%');
         const encodedRelative = filePath.replace(/\//g, '%');
         const stem = basename.includes('.') ? basename.split('.')[0] : basename;
 
         return (
             fileName.includes(basename) ||
-            (stem.length > 2 && fileName.includes(stem)) ||
+            fileName.includes(stem) ||
             fileName.includes(encodedPath) ||
             fileName.includes(encodedRelative) ||
             fileName.startsWith(`.${basename}.sw`)
@@ -63,7 +63,7 @@ export function findSwapFiles(filePath: string, cwd: string = process.cwd()): st
         }
     }
 
-    // 2. Directories to scan for Neovim swap files:
+    // 2. Directories to scan for Neovim swap storage:
     const candidateDirs = new Set<string>([
         cwd,
         path.resolve(cwd, '.vimai'),
@@ -108,7 +108,7 @@ export function findSwapFiles(filePath: string, cwd: string = process.cwd()): st
                 const fullPath = path.join(targetDir, entry.name);
                 if (entry.isDirectory()) {
                     scanDirectory(fullPath, depth + 1);
-                } else if (entry.isFile() && isSwapFileForTarget(entry.name)) {
+                } else if (entry.isFile() && isAnySwapFile(entry.name)) {
                     found.add(fullPath);
                 }
             }

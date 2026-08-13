@@ -613,6 +613,16 @@ local function setup_swap_handling(runtime)
       end
     end,
   })
+  vim.api.nvim_create_autocmd({ "BufReadPre", "BufNewFile", "BufWinEnter", "BufEnter" }, {
+    group = group,
+    pattern = "*",
+    callback = function()
+      local act = vim.g.vimai_swap_file_action or "delete"
+      if act == "delete" then
+        vim.opt_local.swapfile = false
+      end
+    end,
+  })
 end
 
 local function load_custom_lua_files(runtime)
