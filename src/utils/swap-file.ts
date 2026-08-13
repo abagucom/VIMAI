@@ -48,18 +48,14 @@ export function findSwapFiles(filePath: string, cwd: string = process.cwd()): st
 
     // 1. Check target file local directory
     if (fs.existsSync(dir)) {
-        try {
-            const files = fs.readdirSync(dir);
-            for (const file of files) {
-                if (isSwapFileForTarget(file)) {
-                    const fullPath = path.join(dir, file);
-                    if (fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
-                        found.add(fullPath);
-                    }
+        const files = fs.readdirSync(dir);
+        for (const file of files) {
+            if (isSwapFileForTarget(file)) {
+                const fullPath = path.join(dir, file);
+                if (fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
+                    found.add(fullPath);
                 }
             }
-        } catch {
-            // Ignore read errors
         }
     }
 
@@ -102,18 +98,14 @@ export function findSwapFiles(filePath: string, cwd: string = process.cwd()): st
         if (depth > 5 || !fs.existsSync(targetDir)) {
             return;
         }
-        try {
-            const entries = fs.readdirSync(targetDir, { withFileTypes: true });
-            for (const entry of entries) {
-                const fullPath = path.join(targetDir, entry.name);
-                if (entry.isDirectory()) {
-                    scanDirectory(fullPath, depth + 1);
-                } else if (entry.isFile() && isAnySwapFile(entry.name)) {
-                    found.add(fullPath);
-                }
+        const entries = fs.readdirSync(targetDir, { withFileTypes: true });
+        for (const entry of entries) {
+            const fullPath = path.join(targetDir, entry.name);
+            if (entry.isDirectory()) {
+                scanDirectory(fullPath, depth + 1);
+            } else if (entry.isFile() && isAnySwapFile(entry.name)) {
+                found.add(fullPath);
             }
-        } catch {
-            // Ignore read errors
         }
     };
 
@@ -128,6 +120,7 @@ export function findSwapFiles(filePath: string, cwd: string = process.cwd()): st
 
 /**
  * Processes swap files for a given target file based on the configured action.
+ * Throws an Error directly if swap file deletion fails.
  */
 export function processSwapFiles(filePath: string, action: SwapFileAction = 'delete', cwd: string = process.cwd()): ProcessSwapFileResult {
     const swapFilesFound = findSwapFiles(filePath, cwd);
@@ -135,12 +128,10 @@ export function processSwapFiles(filePath: string, action: SwapFileAction = 'del
 
     if (swapFilesFound.length > 0 && action === 'delete') {
         for (const swapPath of swapFilesFound) {
-            try {
-                fs.removeSync(swapPath);
-                deletedSwapFiles.push(swapPath);
-            } catch {
-                // Ignore removal errors
+            if (fs.existsSync(swapPath)) {
+                fs.unlinkSync(swapPath);
             }
+            deletedSwapFiles.push(swapPath);
         }
     }
 

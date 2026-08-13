@@ -571,7 +571,12 @@ export class VimaiApp {
         this.sidebarHost.setWorkspaceRoots([launchCwd]);
 
         const swapAction = config.explorer.swap_file_action ?? 'delete';
-        processSwapFiles('', swapAction, launchCwd);
+        const swapResult = processSwapFiles('', swapAction, launchCwd);
+        if (swapResult.deletedSwapFiles.length > 0) {
+            for (const deletedFile of swapResult.deletedSwapFiles) {
+                this.appendSystemMessage(`Deleted swap file: ${deletedFile}`);
+            }
+        }
 
         await NeovimService.ensureRuntime(launchCwd, {
             ...config.neovim,
