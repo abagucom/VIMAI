@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { describe } from "./azure-utils.ts";
+import { describeIf } from "./azure-utils.ts";
 import { getImageModel } from "../src/image-models.ts";
 import { generateImages } from "../src/images.ts";
 import type { ImageContent, ImagesContext, ImagesModel, ProviderImagesOptions } from "../src/types.ts";
@@ -70,7 +70,7 @@ async function handleImageInput<TApi extends string>(model: ImagesModel<TApi>, o
 }
 
 describe("Images E2E Tests", () => {
-	describe(!process.env.OPENROUTER_API_KEY)(
+	describeIf(!process.env.OPENROUTER_API_KEY)(
 		"OpenRouter Images Provider (google/gemini-2.5-flash-image)",
 		() => {
 			const model = getImageModel("openrouter", "google/gemini-2.5-flash-image");

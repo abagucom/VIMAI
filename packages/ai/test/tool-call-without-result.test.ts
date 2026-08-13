@@ -1,63 +1,65 @@
-import { Type } from "typebox";
 import { describe, expect, it } from "vitest";
 import { getModel } from "../src/models.ts";
 import { complete } from "../src/stream.ts";
-import type { Api, Context, Model, StreamOptions, Tool } from "../src/types.ts";
+import type { Api, AssistantMessage, Context, Model, StreamOptions, Tool } from "../src/types.ts";
 
 type StreamOptionsWithExtras = StreamOptions & Record<string, unknown>;
 
-const calculateSchema = Type.Object({
-	expression: Type.String({ description: "The mathematical expression to evaluate" }),
-});
-
-const calculateTool: Tool = {
-	name: "calculate",
-	description: "Evaluate mathematical expressions",
-	parameters: calculateSchema,
+const weatherTool: Tool = {
+	name: "get_weather",
+	description: "Get the current weather for a given city.",
+	parameters: {
+		type: "object",
+		properties: {
+			city: { type: "string", description: "The city name" },
+		},
+		required: ["city"],
+	},
 };
 
-async function testToolCallWithoutResult<TApi extends Api>(model: Model<TApi>, options: StreamOptionsWithExtras = {}) {
-	const context: Context = {
-		systemPrompt: "You are a helpful assistant. Use the calculate tool when asked to perform calculations.",
-		messages: [],
-		tools: [calculateTool],
-	};
-
-	const userMessage = {
-		role: "user" as const,
-		content: "Calculate 15 * 4",
+async function testToolCallWithoutResult<TApi extends Api>(llm: Model<TApi>, options: StreamOptionsWithExtras = {}) {
+	const assistantMessageWithToolCall: AssistantMessage = {
+		role: "assistant",
+		content: [
+			{
+				type: "toolCall",
+				id: "call_weather_1",
+				name: "get_weather",
+				arguments: { city: "Tokyo" },
+			},
+		],
+		api: llm.api,
+		provider: llm.provider,
+		model: llm.id,
+		usage: {
+			input: 10,
+			output: 10,
+			cacheRead: 0,
+			cacheWrite: 0,
+			totalTokens: 20,
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+		},
+		stopReason: "toolUse",
 		timestamp: Date.now(),
 	};
-	context.messages.push(userMessage);
 
-	const assistantResponse = await complete(model, context, options);
+	const context: Context = {
+		messages: [
+			{ role: "user", content: "Check the weather in Tokyo", timestamp: Date.now() },
+			assistantMessageWithToolCall,
+			{ role: "user", content: "Nevermind, just tell me a joke instead.", timestamp: Date.now() },
+		],
+		tools: [weatherTool],
+	};
 
-	expect(assistantResponse).toBeDefined();
-	expect(assistantResponse.role).toBe("assistant");
-	expect(assistantResponse.content).toBeDefined();
+	const response = await complete(llm, context, options);
 
-	const hasToolCall = assistantResponse.content.some((block) => block.type === "toolCall");
-
-	if (hasToolCall) {
-		context.messages.push(assistantResponse);
-
-		const followUpUserMessage = {
-			role: "user" as const,
-			content: "What is 10 + 5?",
-			timestamp: Date.now(),
-		};
-		context.messages.push(followUpUserMessage);
-
-		const followUpResponse = await complete(model, context, options);
-
-		expect(followUpResponse).toBeDefined();
-		expect(followUpResponse.role).toBe("assistant");
-		expect(followUpResponse.content).toBeDefined();
-	}
+	expect(response.stopReason).toBe("stop");
+	expect(response.content.length).toBeGreaterThan(0);
 }
 
 describe("Tool Call Without Result Tests", () => {
-	describe(!process.env.OPENAI_API_KEY)("OpenAI Completions Provider", () => {
+	describe.skipIf(!process.env.OPENAI_API_KEY)("OpenAI Completions Provider", () => {
 		const { compat: _compat, ...baseModel } = getModel("openai", "gpt-4o-mini")!;
 		void _compat;
 		const llm: Model<"openai-completions"> = {
@@ -65,16 +67,16 @@ describe("Tool Call Without Result Tests", () => {
 			api: "openai-completions",
 		};
 
-		it("should handle conversation flow when tool call is followed by user message without result", { retry: 3, timeout: 30000 }, async () => {
+		it("should handle follow-up user message without prior tool result", { retry: 3, timeout: 30000 }, async () => {
 			await testToolCallWithoutResult(llm);
 		});
 	});
 
-	describe(!process.env.OPENAI_API_KEY)("OpenAI Responses Provider", () => {
+	describe.skipIf(!process.env.OPENAI_API_KEY)("OpenAI Responses Provider", () => {
 		const llm = getModel("openai", "gpt-5.4-mini");
 
-		it("should handle conversation flow when tool call is followed by user message without result", { retry: 3, timeout: 30000 }, async () => {
-			await testToolCallWithoutResult(llm, { reasoningEffort: "low" });
+		it("should handle follow-up user message without prior tool result", { retry: 3, timeout: 30000 }, async () => {
+			await testToolCallWithoutResult(llm);
 		});
 	});
 });

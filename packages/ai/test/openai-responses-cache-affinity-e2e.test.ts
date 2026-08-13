@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { getModel } from "../src/models.ts";
 import { complete } from "../src/stream.ts";
 import type { Context } from "../src/types.ts";
-import { describe } from "./azure-utils.ts";
+import { describeIf } from "./azure-utils.ts";
 
-describe(!process.env.OPENAI_API_KEY)("openai responses cache affinity e2e", () => {
+describeIf(!process.env.OPENAI_API_KEY)("openai responses cache affinity e2e", () => {
 	it("handles direct OpenAI Responses requests with aligned cache-affinity identifiers", { retry: 2 }, async () => {
 		const model = getModel("openai", "gpt-5.4");
 		const sessionId = "0195d6e4-4cf9-7f44-a2d8-f8f7f49ee9d3";

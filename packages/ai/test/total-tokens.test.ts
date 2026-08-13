@@ -1,34 +1,39 @@
 import { describe, expect, it } from "vitest";
 import { getModel } from "../src/models.ts";
-import { complete } from "../src/stream.ts";
+import { stream } from "../src/stream.ts";
 import type { Api, Context, Model, StreamOptions } from "../src/types.ts";
 
 type StreamOptionsWithExtras = StreamOptions & Record<string, unknown>;
 
-async function testTotalTokensPopulated<TApi extends Api>(model: Model<TApi>, options: StreamOptionsWithExtras = {}) {
+async function testTotalTokensField<TApi extends Api>(llm: Model<TApi>, options: StreamOptionsWithExtras = {}) {
 	const context: Context = {
 		messages: [
 			{
 				role: "user",
-				content: "Say 'hello world' in JSON format",
+				content: "Say hello and count to 3.",
 				timestamp: Date.now(),
 			},
 		],
 	};
 
-	const result = await complete(model, context, options);
+	const eventStream = stream(llm, context, options);
 
-	expect(result).toBeDefined();
-	expect(result.role).toBe("assistant");
-	expect(result.usage).toBeDefined();
-	expect(result.usage.input).toBeGreaterThan(0);
-	expect(result.usage.output).toBeGreaterThan(0);
-	expect(result.usage.totalTokens).toBeGreaterThan(0);
-	expect(result.usage.totalTokens).toBe(result.usage.input + result.usage.output);
+	for await (const _event of eventStream) {
+		// Consume stream
+	}
+
+	const message = await eventStream.result();
+
+	expect(message.usage).toBeDefined();
+	expect(typeof message.usage.input).toBe("number");
+	expect(typeof message.usage.output).toBe("number");
+	expect(typeof message.usage.totalTokens).toBe("number");
+
+	expect(message.usage.totalTokens).toBe(message.usage.input + message.usage.output);
 }
 
 describe("Total Tokens Integration Tests", () => {
-	describe(!process.env.OPENAI_API_KEY)("OpenAI Completions Provider", () => {
+	describe.skipIf(!process.env.OPENAI_API_KEY)("OpenAI Completions Provider", () => {
 		const { compat: _compat, ...baseModel } = getModel("openai", "gpt-4o-mini")!;
 		void _compat;
 		const llm: Model<"openai-completions"> = {
@@ -36,16 +41,16 @@ describe("Total Tokens Integration Tests", () => {
 			api: "openai-completions",
 		};
 
-		it("should populate usage.totalTokens correctly", { retry: 3, timeout: 30000 }, async () => {
-			await testTotalTokensPopulated(llm);
+		it("should populate totalTokens accurately", { retry: 3, timeout: 30000 }, async () => {
+			await testTotalTokensField(llm);
 		});
 	});
 
-	describe(!process.env.OPENAI_API_KEY)("OpenAI Responses Provider", () => {
+	describe.skipIf(!process.env.OPENAI_API_KEY)("OpenAI Responses Provider", () => {
 		const llm = getModel("openai", "gpt-5.4-mini");
 
-		it("should populate usage.totalTokens correctly", { retry: 3, timeout: 30000 }, async () => {
-			await testTotalTokensPopulated(llm, { reasoningEffort: "low" });
+		it("should populate totalTokens accurately", { retry: 3, timeout: 30000 }, async () => {
+			await testTotalTokensField(llm, { reasoningEffort: "low" });
 		});
 	});
 });

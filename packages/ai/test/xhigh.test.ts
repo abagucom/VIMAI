@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describe } from "./azure-utils.ts";
+import { describeIf } from "./azure-utils.ts";
 import { getModel } from "../src/models.ts";
 import { stream } from "../src/stream.ts";
 import type { Context, Model } from "../src/types.ts";
@@ -16,7 +16,7 @@ function makeContext(): Context {
 	};
 }
 
-describe(!process.env.OPENAI_API_KEY)("xhigh reasoning", () => {
+describeIf(!process.env.OPENAI_API_KEY)("xhigh reasoning", () => {
 	describe("codex-max (supports xhigh)", () => {
 		// Note: codex models only support the responses API, not chat completions
 		it("should work with openai-responses", async () => {

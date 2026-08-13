@@ -13,9 +13,9 @@ const testTool: Tool<typeof testToolSchema> = {
 	description: "Doubles a number and returns the result",
 };
 
-import { describe } from "./azure-utils.ts";
+import { describeIf } from "./azure-utils.ts";
 
-describe(!process.env.OPENAI_API_KEY)(
+describeIf(!process.env.OPENAI_API_KEY)(
 	"OpenAI Responses reasoning replay e2e",
 	() => {
 		it("skips reasoning-only history after an aborted turn", { retry: 2 }, async () => {
