@@ -1,5 +1,4 @@
 import { registerMirroredSourceTest } from './support/mirrored-source-test.js';
-import { createAgentModeHarness } from './support/agent-mode-harness.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const SOURCE_PATH = 'src/index.ts';
@@ -48,39 +47,12 @@ describe('runCli', () => {
 		process.argv[1] = originalArgv1;
 	});
 
-	it('launches the interactive agent UI by default', async () => {
-		const harness = await createAgentModeHarness('cli-default');
-		const originalCwd = process.cwd();
-		try {
-			process.chdir(harness.cwd);
-			const { runCli } = await import('../src/index.js');
-
-			await runCli([]);
-
-			expect(agentMainMock).toHaveBeenCalledWith([]);
-			expect(appConstructorMock).not.toHaveBeenCalled();
-			expect(runMock).not.toHaveBeenCalled();
-		} finally {
-			process.chdir(originalCwd);
-			await harness.cleanup();
-		}
-	}, 15000);
-
-	it('routes explicit agent invocations to the coding-agent CLI', async () => {
+	it('launches VimaiApp UI', async () => {
 		const { runCli } = await import('../src/index.js');
 
-		await runCli(['--agent', '--mode', 'interactive']);
+		await runCli();
 
-		expect(agentMainMock).toHaveBeenCalledWith(['--mode', 'interactive']);
-		expect(appConstructorMock).not.toHaveBeenCalled();
-	}, 15000);
-
-	it('routes package commands to the coding-agent CLI', async () => {
-		const { runCli } = await import('../src/index.js');
-
-		await runCli(['install', 'npm:@scope/example']);
-
-		expect(agentMainMock).toHaveBeenCalledWith(['install', 'npm:@scope/example']);
-		expect(appConstructorMock).not.toHaveBeenCalled();
+		expect(appConstructorMock).toHaveBeenCalled();
+		expect(runMock).toHaveBeenCalled();
 	}, 15000);
 });
