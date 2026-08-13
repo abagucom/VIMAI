@@ -1520,7 +1520,12 @@ export class VimaiApp {
 
     private openFileInTargetPane(filePath: string, focus: boolean, addToOpenEditors: boolean): void {
         const swapAction = this.config?.explorer.swap_file_action ?? 'delete';
-        processSwapFiles(filePath, swapAction, this.launchCwd || this.cwd);
+        const swapResult = processSwapFiles(filePath, swapAction, this.launchCwd || this.cwd);
+        if (swapResult.deletedSwapFiles.length > 0) {
+            for (const deletedFile of swapResult.deletedSwapFiles) {
+                this.appendSystemMessage(`Deleted swap file: ${deletedFile}`);
+            }
+        }
 
         const targetPaneId = VimaiApp.resolveOpenTargetPaneId(
             this.paneManager.getAllPanes().map(pane => pane.id),
