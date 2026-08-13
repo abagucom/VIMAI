@@ -116,7 +116,7 @@ podman run --rm -it --replace --name vimai-dev-setup --network=host \
 	--mount type=bind,src="$(pwd)",target=/workspace,Z \
 	--mount type=volume,src=vimai-node_modules,target=/workspace/node_modules \
 	--mount type=volume,src=vimai-runtime,target=/workspace/.vimai \
-	vimai npm ci
+	vimai npm install
 ```
 
 Then start the watch mode against the mounted source tree:
