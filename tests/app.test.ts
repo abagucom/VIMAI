@@ -171,7 +171,7 @@ describe.skip('Application Logic', () => {
         expect(packageJson.scripts?.dev).toContain('--watch vimai.toml');
         expect(packageJson.scripts?.dev).toContain('--watch env.dev');
         expect(packageJson.scripts?.dev).toContain('--ext ts,js,mjs,cjs,json,lua,toml,dev');
-        expect(packageJson.scripts?.['dev:run']).toBe('tsx --tsconfig tsconfig.dev.json src/index.ts');
+        expect(packageJson.scripts?.['dev:run']).toBe('npm run build:linked-packages:dev && tsx --tsconfig tsconfig.dev.json src/index.ts --mode editor');
         expect(packageJson.dependencies?.['term.js']).toBeTypeOf('string');
         expect(packageJson.devDependencies?.nodemon).toBeTypeOf('string');
         expect(packageJson.devDependencies?.tsx).toBeTypeOf('string');

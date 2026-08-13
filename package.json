@@ -17,7 +17,7 @@
     "build:binary": "npm run build && bun build --compile ./dist/src/bun/cli.js ./src/utils/image-resize-worker.ts --outfile dist/vimai && cp node_modules/@silvia-odwyer/photon-node/photon_rs_bg.wasm dist/",
     "dev": "./scripts/podman.sh dev",
     "dev:local": "nodemon --no-stdin --watch src --watch plugins --watch runtime --watch packages/agent/src --watch packages/ai/src --watch packages/tui/src --watch package.json --watch package-lock.json --watch packages/agent/package.json --watch packages/ai/package.json --watch packages/tui/package.json --watch vimai.toml --watch env.dev --watch .env --ignore packages/**/dist/** --ignore packages/ai/src/models.generated.ts --ignore packages/ai/src/image-models.generated.ts --ext ts,js,mjs,cjs,json,lua,toml,dev,env --exec \"npm run dev:run\"",
-    "dev:run": "npm run build:linked-packages:dev && tsx --tsconfig tsconfig.dev.json src/index.ts",
+    "dev:run": "npm run build:linked-packages:dev && tsx --tsconfig tsconfig.dev.json src/index.ts --mode editor",
     "lint": "tsc --noEmit --project tsconfig.lint.json",
     "test": "vitest run",
     "podman:build": "./scripts/podman.sh build",
