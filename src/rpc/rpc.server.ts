@@ -1,3 +1,4 @@
+import { VimaiApp } from '../app/app.js';
 import type {
 	RpcCommand,
 	RpcExtensionUIRequest,
@@ -8,13 +9,8 @@ import type {
 export type RpcRequest = RpcCommand | RpcExtensionUIResponse;
 export type RpcResponse = AgentRpcResponse | RpcExtensionUIRequest | Record<string, unknown>;
 
-async function runRpcAgentMain(): Promise<void> {
-	const { main } = await import('../main.js');
-	await main(['--mode', 'rpc']);
-}
-
 /**
- * Headless background server that speaks the agent RPC protocol over stdin/stdout.
+ * Headless background server.
  */
 export class RpcServer {
 	constructor(private readonly cwd: string = process.cwd()) {}
@@ -23,11 +19,7 @@ export class RpcServer {
 		if (this.cwd !== process.cwd()) {
 			process.chdir(this.cwd);
 		}
-
-		void runRpcAgentMain().catch((error: unknown) => {
-			const message = error instanceof Error ? error.message : String(error);
-			process.stderr.write(`${message}\n`);
-			process.exitCode = 1;
-		});
+		const app = new VimaiApp(this.cwd);
+		app.run();
 	}
 }

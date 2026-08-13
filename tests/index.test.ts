@@ -19,9 +19,7 @@ vi.mock('../src/app/app.js', () => ({
 	VimaiApp: vi.fn().mockImplementation(appConstructorMock),
 }));
 
-vi.mock('../src/main.js', () => ({
-	main: agentMainMock,
-}));
+
 
 vi.mock('../src/core/timings.js', () => ({
 	time: vi.fn(),
