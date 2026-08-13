@@ -48,13 +48,14 @@ import { handleConfigCommand, handlePackageCommand } from "./package-manager-cli
 import { isLocalPath, normalizePath, resolvePath } from "./utils/paths.js";
 import { cleanupWindowsSelfUpdateQuarantine } from "./utils/windows-self-update.js";
 
-/**
- * Read all content from piped stdin.
- * Returns undefined if stdin is a TTY (interactive terminal).
- */
 async function readPipedStdin(): Promise<string | undefined> {
 	// If stdin is a TTY, we're running interactively - don't read stdin
 	if (process.stdin.isTTY) {
+		return undefined;
+	}
+
+	// Under nodemon without explicit piped stdin flag, skip auto-ingesting stdin
+	if (process.env.NODEMON && !process.env.VIMAI_FORCE_STDIN) {
 		return undefined;
 	}
 
@@ -65,7 +66,13 @@ async function readPipedStdin(): Promise<string | undefined> {
 			data += chunk;
 		});
 		process.stdin.on("end", () => {
-			resolve(data.trim() || undefined);
+			const trimmed = data.trim();
+			// Filter out accidental build log output piped into stdin
+			if (trimmed.startsWith("> ") || trimmed.includes("tsgo -p") || trimmed.includes("build:linked-packages")) {
+				resolve(undefined);
+			} else {
+				resolve(trimmed || undefined);
+			}
 		});
 		process.stdin.resume();
 	});

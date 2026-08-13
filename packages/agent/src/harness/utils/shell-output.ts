@@ -28,6 +28,7 @@ function toExecutionError(error: unknown): ExecutionError {
 }
 
 export function sanitizeBinaryOutput(str: string): string {
+	if (typeof str !== "string") return "";
 	return Array.from(str)
 		.filter((char) => {
 			const code = char.codePointAt(0);

@@ -132,6 +132,7 @@ export function getShellEnv(): NodeJS.ProcessEnv {
  * - Characters with undefined code points
  */
 export function sanitizeBinaryOutput(str: string): string {
+	if (typeof str !== "string") return "";
 	// Use Array.from to properly iterate over code points (not code units)
 	// This handles surrogate pairs correctly and catches edge cases where
 	// codePointAt() might return undefined

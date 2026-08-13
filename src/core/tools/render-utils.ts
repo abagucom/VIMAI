@@ -19,10 +19,12 @@ export function str(value: unknown): string | null {
 }
 
 export function replaceTabs(text: string): string {
+	if (typeof text !== "string") return "";
 	return text.replace(/\t/g, "   ");
 }
 
 export function normalizeDisplayText(text: string): string {
+	if (typeof text !== "string") return "";
 	return text.replace(/\r/g, "");
 }
 
@@ -35,7 +37,14 @@ export function getTextOutput(
 	const textBlocks = result.content.filter((c) => c.type === "text");
 	const imageBlocks = result.content.filter((c) => c.type === "image");
 
-	let output = textBlocks.map((c) => sanitizeBinaryOutput(stripAnsi(c.text || "")).replace(/\r/g, "")).join("\n");
+	let output = textBlocks
+		.map((c) => {
+			const safeText = c.text ?? "";
+			const stripped = typeof safeText === "string" ? stripAnsi(safeText) : "";
+			const sanitized = sanitizeBinaryOutput(stripped);
+			return typeof sanitized === "string" ? sanitized.replace(/\r/g, "") : "";
+		})
+		.join("\n");
 
 	const caps = getCapabilities();
 	if (imageBlocks.length > 0 && (!caps.images || !showImages)) {
