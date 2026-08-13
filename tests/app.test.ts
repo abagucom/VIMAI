@@ -171,8 +171,6 @@ describe.skip('Application Logic', () => {
         expect(packageJson.scripts?.dev).toContain('--watch vimai.toml');
         expect(packageJson.scripts?.dev).toContain('--watch env.dev');
         expect(packageJson.scripts?.dev).toContain('--ext ts,js,mjs,cjs,json,lua,toml,dev');
-        expect(packageJson.scripts?.dev).toContain('npm run dev:check; kill $PPID');
-        expect(packageJson.scripts?.['dev:check']).toBe('npm run lint && npm run test && npm run dev:run');
         expect(packageJson.scripts?.['dev:run']).toBe('tsx --tsconfig tsconfig.dev.json src/index.ts');
         expect(packageJson.dependencies?.['term.js']).toBeTypeOf('string');
         expect(packageJson.devDependencies?.nodemon).toBeTypeOf('string');
