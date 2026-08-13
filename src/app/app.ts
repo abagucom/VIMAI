@@ -1512,7 +1512,7 @@ export class VimaiApp {
 
     private openFileInTargetPane(filePath: string, focus: boolean, addToOpenEditors: boolean): void {
         const swapAction = this.config?.explorer.swap_file_action ?? 'delete';
-        processSwapFiles(filePath, swapAction);
+        processSwapFiles(filePath, swapAction, this.launchCwd || this.cwd);
 
         const targetPaneId = VimaiApp.resolveOpenTargetPaneId(
             this.paneManager.getAllPanes().map(pane => pane.id),

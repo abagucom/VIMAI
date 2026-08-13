@@ -45,19 +45,47 @@ export function findSwapFiles(filePath: string, cwd: string = process.cwd()): st
         }
     }
 
-    // 2. Direct read of all known Neovim swap directories
-    const swapDirs = [
-        path.join(cwd, '.vimai', 'nvim', 'data', 'nvim', 'swap'),
-        path.join(cwd, '.vimai', 'nvim', 'state', 'nvim', 'swap'),
-        path.join(cwd, '.vimai', 'nvim', 'cache', 'nvim', 'swap'),
-        path.join(cwd, '.vimai'),
-        path.join(os.homedir(), '.local', 'share', 'nvim', 'swap'),
-        path.join(os.homedir(), '.local', 'state', 'nvim', 'swap'),
-        path.join(os.homedir(), '.cache', 'nvim', 'swap'),
+    // 2. Build comprehensive list of directories to scan for Neovim swap files:
+    //    a) cwd and cwd/.vimai
+    //    b) filePath's directory and all parent directories up to root (and their .vimai folders)
+    //    c) Standard Neovim user swap directories
+    const candidateDirs = new Set<string>([
+        cwd,
+        path.resolve(cwd, '.vimai'),
+    ]);
+
+    let curr = dir;
+    while (curr && curr !== path.parse(curr).root) {
+        candidateDirs.add(curr);
+        candidateDirs.add(path.join(curr, '.vimai'));
+        curr = path.dirname(curr);
+    }
+
+    const swapSubDirs = [
+        'nvim/data/nvim/swap',
+        'nvim/state/nvim/swap',
+        'nvim/cache/nvim/swap',
+        'data/nvim/swap',
+        'state/nvim/swap',
+        'cache/nvim/swap',
+        'swap',
+        '',
     ];
 
+    const swapRootDirs = new Set<string>();
+    for (const base of candidateDirs) {
+        for (const sub of swapSubDirs) {
+            swapRootDirs.add(path.join(base, sub));
+        }
+    }
+
+    const home = os.homedir();
+    swapRootDirs.add(path.join(home, '.local', 'share', 'nvim', 'swap'));
+    swapRootDirs.add(path.join(home, '.local', 'state', 'nvim', 'swap'));
+    swapRootDirs.add(path.join(home, '.cache', 'nvim', 'swap'));
+
     const scanDirectory = (targetDir: string, depth = 0) => {
-        if (depth > 20 || !fs.existsSync(targetDir)) {
+        if (depth > 10 || !fs.existsSync(targetDir)) {
             return;
         }
         try {
@@ -75,8 +103,10 @@ export function findSwapFiles(filePath: string, cwd: string = process.cwd()): st
         }
     };
 
-    for (const swapDir of swapDirs) {
-        scanDirectory(swapDir);
+    for (const swapRoot of swapRootDirs) {
+        if (fs.existsSync(swapRoot)) {
+            scanDirectory(swapRoot);
+        }
     }
 
     return Array.from(found);
