@@ -592,13 +592,23 @@ local function setup_swap_handling(runtime)
     group = group,
     callback = function()
       local act = vim.g.vimai_swap_file_action or "delete"
-      if act == "delete" or act == "edit_anyway" then
+      if act == "delete" then
+        local swap_file = vim.v.swapname
+        if swap_file and swap_file ~= "" then
+          pcall(os.remove, swap_file)
+        end
+        vim.v.swapchoice = "e"
+      elseif act == "edit_anyway" then
         vim.v.swapchoice = "e"
       elseif act == "recover" then
         vim.v.swapchoice = "r"
       elseif act == "read_only" then
         vim.v.swapchoice = "o"
       else
+        local swap_file = vim.v.swapname
+        if swap_file and swap_file ~= "" then
+          pcall(os.remove, swap_file)
+        end
         vim.v.swapchoice = "e"
       end
     end,

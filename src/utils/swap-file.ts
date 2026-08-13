@@ -28,12 +28,30 @@ export function findSwapFiles(filePath: string, cwd: string = process.cwd()): st
         return /\.sw[a-z0-9]?$/i.test(fileName) || fileName.includes('.sw');
     };
 
-    // 1. Local file directory check for target file
+    const isSwapFileForTarget = (fileName: string): boolean => {
+        if (!isAnySwapFile(fileName)) {
+            return false;
+        }
+
+        const encodedPath = resolvedFilePath.replace(/\//g, '%');
+        const encodedRelative = filePath.replace(/\//g, '%');
+        const stem = basename.includes('.') ? basename.split('.')[0] : basename;
+
+        return (
+            fileName.includes(basename) ||
+            (stem.length > 2 && fileName.includes(stem)) ||
+            fileName.includes(encodedPath) ||
+            fileName.includes(encodedRelative) ||
+            fileName.startsWith(`.${basename}.sw`)
+        );
+    };
+
+    // 1. Check target file local directory
     if (fs.existsSync(dir)) {
         try {
             const files = fs.readdirSync(dir);
             for (const file of files) {
-                if (file.startsWith(`.${basename}.sw`) || (file.includes(basename) && isAnySwapFile(file))) {
+                if (isSwapFileForTarget(file)) {
                     const fullPath = path.join(dir, file);
                     if (fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
                         found.add(fullPath);
@@ -45,10 +63,7 @@ export function findSwapFiles(filePath: string, cwd: string = process.cwd()): st
         }
     }
 
-    // 2. Build comprehensive list of directories to scan for Neovim swap files:
-    //    a) cwd and cwd/.vimai
-    //    b) filePath's directory and all parent directories up to root (and their .vimai folders)
-    //    c) Standard Neovim user swap directories
+    // 2. Directories to scan for Neovim swap files:
     const candidateDirs = new Set<string>([
         cwd,
         path.resolve(cwd, '.vimai'),
@@ -69,7 +84,6 @@ export function findSwapFiles(filePath: string, cwd: string = process.cwd()): st
         'state/nvim/swap',
         'cache/nvim/swap',
         'swap',
-        '',
     ];
 
     const swapRootDirs = new Set<string>();
@@ -85,7 +99,7 @@ export function findSwapFiles(filePath: string, cwd: string = process.cwd()): st
     swapRootDirs.add(path.join(home, '.cache', 'nvim', 'swap'));
 
     const scanDirectory = (targetDir: string, depth = 0) => {
-        if (depth > 10 || !fs.existsSync(targetDir)) {
+        if (depth > 5 || !fs.existsSync(targetDir)) {
             return;
         }
         try {
@@ -94,7 +108,7 @@ export function findSwapFiles(filePath: string, cwd: string = process.cwd()): st
                 const fullPath = path.join(targetDir, entry.name);
                 if (entry.isDirectory()) {
                     scanDirectory(fullPath, depth + 1);
-                } else if (entry.isFile() && isAnySwapFile(entry.name)) {
+                } else if (entry.isFile() && isSwapFileForTarget(entry.name)) {
                     found.add(fullPath);
                 }
             }
