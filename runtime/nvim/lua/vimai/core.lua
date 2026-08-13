@@ -578,53 +578,6 @@ local function setup_dap(runtime)
   end
 end
 
-local function setup_swap_handling(runtime)
-  local action = runtime.swap_file_action or "delete"
-  vim.g.vimai_swap_file_action = action
-  vim.opt.shortmess:append("A")
-
-  if action == "delete" then
-    vim.opt.swapfile = false
-  end
-
-  local group = vim.api.nvim_create_augroup("VimaiSwapHandling", { clear = true })
-  vim.api.nvim_create_autocmd("SwapExists", {
-    group = group,
-    callback = function()
-      local act = vim.g.vimai_swap_file_action or "delete"
-      if act == "delete" then
-        local swap_file = vim.v.swapname
-        if swap_file and swap_file ~= "" then
-          pcall(os.remove, swap_file)
-        end
-        vim.v.swapchoice = "e"
-      elseif act == "edit_anyway" then
-        vim.v.swapchoice = "e"
-      elseif act == "recover" then
-        vim.v.swapchoice = "r"
-      elseif act == "read_only" then
-        vim.v.swapchoice = "o"
-      else
-        local swap_file = vim.v.swapname
-        if swap_file and swap_file ~= "" then
-          pcall(os.remove, swap_file)
-        end
-        vim.v.swapchoice = "e"
-      end
-    end,
-  })
-  vim.api.nvim_create_autocmd({ "BufReadPre", "BufNewFile", "BufWinEnter", "BufEnter" }, {
-    group = group,
-    pattern = "*",
-    callback = function()
-      local act = vim.g.vimai_swap_file_action or "delete"
-      if act == "delete" then
-        vim.opt_local.swapfile = false
-      end
-    end,
-  })
-end
-
 local function load_custom_lua_files(runtime)
   for _, path in ipairs(runtime.custom_lua_files or {}) do
     if vim.fn.filereadable(path) == 1 then
@@ -638,7 +591,6 @@ end
 function M.setup()
   local runtime = read_runtime_config()
   setup_options()
-  setup_swap_handling(runtime)
 
   local lazy_path = bootstrap_lazy()
   vim.opt.rtp:prepend(lazy_path)
