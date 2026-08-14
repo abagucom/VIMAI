@@ -288,12 +288,7 @@ export function getSelfUpdateUnavailableInstruction(
 	return `Update ${updatePackageName} using the package manager, wrapper, or source checkout that provides this installation.`;
 }
 
-export function getUpdateInstruction(
-	packageDir: string,
-	currentDirname: string,
-	appName: string,
-	packageName: string,
-): string {
+export function getUpdateInstruction(packageDir: string, currentDirname: string, appName: string, packageName: string): string {
 	const method = detectInstallMethod(packageDir, currentDirname);
 	const command = getSelfUpdateCommandForMethod(method, packageName, packageDir);
 	if (command) {
