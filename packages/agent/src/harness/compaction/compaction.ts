@@ -21,7 +21,6 @@ import {
 export {
 	computeFileLists,
 	createFileOps,
-	extractFileOperations,
 	extractFileOpsFromMessage,
 	type FileOperations,
 	formatFileOperations,
@@ -84,10 +83,6 @@ export const DEFAULT_COMPACTION_SETTINGS: CompactionSettings = {
 	keepRecentTokens: 20000,
 };
 
-/** Calculate total context tokens from provider usage. */
-export function calculateContextTokens(usage: Usage): number {
-	return usage.totalTokens || usage.input + usage.output + usage.cacheRead + usage.cacheWrite;
-}
 function getAssistantUsage(msg: AgentMessage): Usage | undefined {
 	if (msg.role === "assistant" && "usage" in msg) {
 		const assistantMsg = msg as AssistantMessage;
@@ -98,12 +93,6 @@ function getAssistantUsage(msg: AgentMessage): Usage | undefined {
 	return undefined;
 }
 
-/** Return usage from the last successful assistant message in session entries. */
-export function getLastAssistantUsage(entries: SessionTreeEntry[]): Usage | undefined {
-	for (let i = entries.length - 1; i >= 0; i--) {
-		const entry = entries[i];
-		if (entry.type === "message") {
-			const usage = getAssistantUsage(entry.message as AgentMessage);
 export {
 	calculateContextTokens,
 	estimateContextTokens,

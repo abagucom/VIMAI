@@ -1,3 +1,5 @@
+import type { ExplorerGitActionId } from "./explorer.git-actions.js";
+
 export type ExplorerGitStatus = 'modified' | 'staged-added' | 'staged-updated' | 'untracked';
 
 export interface ExplorerEntry {
@@ -20,4 +22,23 @@ export interface ExplorerState {
     roots: string[];
     selected: number;
     externalEntries?: ExplorerExternalEntry[];
+}
+
+export type WorkspaceMode = 'open' | 'save';
+export type ExternalPickerMode = 'file' | 'folder';
+
+export type ExplorerSelectableEntry =
+    | { kind: 'item'; itemIndex: number }
+    | { kind: 'action'; actionId: ExplorerGitActionId }
+    | { kind: 'staged-file'; filePath: string };
+
+export interface ExplorerContentRow {
+    line: string;
+    selectableIndex: number | null;
+}
+
+export interface ExplorerWorkspaceSnapshot {
+    roots: string[];
+    expanded: string[];
+    selected: number;
 }

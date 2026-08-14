@@ -20,8 +20,10 @@ import {
 	startDeviceFlow,
 } from "./github-copilot-types.ts";
 
+function getBaseUrlFromToken(token: string): string | null {
+	const match = token.match(/proxy-ep=([^;]+)/);
+	if (!match || !match[1]) return null;
 	const proxyHost = match[1];
-	// Convert proxy.xxx to api.xxx
 	const apiHost = proxyHost.replace(/^proxy\./, "api.");
 	return `https://${apiHost}`;
 }

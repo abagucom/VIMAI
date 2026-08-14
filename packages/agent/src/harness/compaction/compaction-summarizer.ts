@@ -19,7 +19,7 @@ import {
 	getMessageFromEntryForCompaction,
 } from "./compaction.js";
 
-import { CompactionError } from "./errors.js";
+import { CompactionError } from "../types.js";
 import { buildSessionContext, serializeConversation } from "./utils.js";
 
 import {
