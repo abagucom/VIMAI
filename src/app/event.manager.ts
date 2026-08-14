@@ -3,34 +3,14 @@ import { Config } from '../core/config.js';
 import { SidebarHost, SidebarCommandType } from '../core/plugins.js';
 import { ShortcutSequenceTracker } from './input-dispatch.js';
 
-type SidebarNavElement = blessed.Widgets.ListElement & {
-    selected?: number;
-    items?: blessed.Widgets.BlessedElement[];
-    height?: number | string;
-};
-
-type SidebarElement = blessed.Widgets.ListElement & {
-    vimaiSyncingSelection?: boolean;
-};
-
-interface EventManagerActions {
-    onQuit: () => Promise<void>;
-    onToggleHelp: () => void;
-    onSaveWorkspace: () => Promise<void>;
-    onSplitVertical: () => void;
-    onSplitHorizontal: () => void;
-    onNewTab: () => void;
-    onFocusNext: () => void;
-    onFocusPrevious: () => void;
-    onClosePane: () => void;
-    onResetLayout: () => Promise<void> | void;
-    onResizeWidthIncrease: () => void;
-    onResizeWidthDecrease: () => void;
-    onResizeHeightIncrease: () => void;
-    onResizeHeightDecrease: () => void;
-}
-
-const SIDEBAR_BORDER_OFFSET = 1;
+import {
+	EventManagerActions,
+	isFocusedWithin,
+	moveSidebarNavSelection,
+	readSidebarNavState,
+	SIDEBAR_BORDER_OFFSET,
+	SidebarElement,
+} from "./event.types.js";
 
 export class EventManager {
     static setup(
@@ -84,45 +64,13 @@ export class EventManager {
             navLeft: config.shortcuts.nav_left,
         });
 
-        const readSidebarNavState = (): { selected: number; itemCount: number; pageSize: number } => {
-            const nav = sidebarNav as SidebarNavElement;
-            const selected = typeof nav.selected === 'number' ? nav.selected : 0;
-            const itemCount = Array.isArray(nav.items) ? nav.items.length : 0;
-            const rawHeight = typeof nav.height === 'number'
-                ? nav.height
-                : typeof nav.height === 'string'
-                    ? Number.parseInt(nav.height, 10)
-                    : 0;
-
-            return {
-                selected,
-                itemCount,
-                pageSize: Math.max(1, rawHeight > 0 ? rawHeight - 1 : 1),
-            };
-        };
-
-        const moveSidebarNavSelection = (delta: number): void => {
-            const { selected, itemCount } = readSidebarNavState();
-            if (itemCount === 0) {
-                return;
-            }
-
-            const nextIndex = Math.max(0, Math.min(itemCount - 1, selected + delta));
-            sidebarNav.select(nextIndex);
-            screen.render();
-        };
+        const moveSelection = (delta: number): void => moveSidebarNavSelection(sidebarNav, screen, delta);
 
         const activateSidebarNavSelection = async (): Promise<void> => {
-            const { selected, itemCount } = readSidebarNavState();
-            if (itemCount === 0) {
-                return;
-            }
-
+            const { selected, itemCount } = readSidebarNavState(sidebarNav);
+            if (itemCount === 0) return;
             const viewId = sidebarHost.getAllPluginIds()[selected];
-            if (!viewId) {
-                return;
-            }
-
+            if (!viewId) return;
             await executeCommands([{ type: SidebarCommandType.ActivateView, payload: viewId }]);
             sidebar.focus();
             refreshSidebar();
@@ -130,51 +78,16 @@ export class EventManager {
 
         const handleSidebarNavKey = async (key: blessed.Widgets.Events.IKeyEventArg): Promise<boolean> => {
             const result = sidebarNavTracker.handleKey(key);
-            if (result.pending) {
-                return true;
-            }
-
+            if (result.pending) return true;
             switch (result.matchedAction) {
-                case 'navUp':
-                    moveSidebarNavSelection(-1);
-                    return true;
-                case 'navDown':
-                    moveSidebarNavSelection(1);
-                    return true;
-                case 'navPageUp': {
-                    const { pageSize } = readSidebarNavState();
-                    moveSidebarNavSelection(-pageSize);
-                    return true;
-                }
-                case 'navPageDown': {
-                    const { pageSize } = readSidebarNavState();
-                    moveSidebarNavSelection(pageSize);
-                    return true;
-                }
-                case 'navOpen':
-                    await activateSidebarNavSelection();
-                    return true;
-                case 'navLeft':
-                    sidebar.focus();
-                    screen.render();
-                    return true;
-                default:
-                    return false;
+                case 'navUp': moveSelection(-1); return true;
+                case 'navDown': moveSelection(1); return true;
+                case 'navPageUp': moveSelection(-readSidebarNavState(sidebarNav).pageSize); return true;
+                case 'navPageDown': moveSelection(readSidebarNavState(sidebarNav).pageSize); return true;
+                case 'navOpen': await activateSidebarNavSelection(); return true;
+                case 'navLeft': sidebar.focus(); screen.render(); return true;
+                default: return false;
             }
-        };
-
-        const isFocusedWithin = (target: blessed.Widgets.BlessedElement): boolean => {
-            let current: blessed.Widgets.BlessedElement | null = screen.focused as blessed.Widgets.BlessedElement | null;
-
-            while (current) {
-                if (current === target) {
-                    return true;
-                }
-
-                current = (current.parent as blessed.Widgets.BlessedElement | undefined) ?? null;
-            }
-
-            return false;
         };
 
         const handleFocusedSidebarKey = async (ch: string, key: blessed.Widgets.Events.IKeyEventArg): Promise<void> => {
@@ -309,7 +222,7 @@ export class EventManager {
 
         screen.on('keypress', (ch, key) => {
             void (async () => {
-                if (isFocusedWithin(sidebarNav)) {
+                if (isFocusedWithin(screen, sidebarNav)) {
                     if (await handleGlobalKey(key)) {
                         return;
                     }
@@ -318,7 +231,7 @@ export class EventManager {
                     return;
                 }
 
-                if (isFocusedWithin(sidebar)) {
+                if (isFocusedWithin(screen, sidebar)) {
                     await handleFocusedSidebarKey(ch ?? '', key);
                     return;
                 }
@@ -340,56 +253,12 @@ export class EventManager {
             })();
         });
 
-        sidebar.on('mousedown', mouse => {
-            void (async () => {
-                sidebarMouseActive = true;
-                await runSidebarMouseHandler('handleMouseDown', mouse);
-            })();
-        });
-
-        sidebar.on('mousemove', mouse => {
-            void (async () => {
-                if (!sidebarMouseActive) {
-                    return;
-                }
-
-                await runSidebarMouseHandler('handleMouseDrag', mouse);
-            })();
-        });
-
-        sidebar.on('mouseup', mouse => {
-            void (async () => {
-                if (!sidebarMouseActive) {
-                    return;
-                }
-
-                sidebarMouseActive = false;
-                await runSidebarMouseHandler('handleMouseUp', mouse);
-            })();
-        });
-
-        sidebar.on('wheeldown', mouse => {
-            void (async () => {
-                await runSidebarMouseHandler('handleWheelDown', mouse);
-            })();
-        });
-
-        sidebar.on('wheelup', mouse => {
-            void (async () => {
-                await runSidebarMouseHandler('handleWheelUp', mouse);
-            })();
-        });
-
-        screen.on('mouseup', mouse => {
-            void (async () => {
-                if (!sidebarMouseActive) {
-                    return;
-                }
-
-                sidebarMouseActive = false;
-                await runSidebarMouseHandler('handleMouseUp', mouse);
-            })();
-        });
+        sidebar.on('mousedown', mouse => { void (async () => { sidebarMouseActive = true; await runSidebarMouseHandler('handleMouseDown', mouse); })(); });
+        sidebar.on('mousemove', mouse => { void (async () => { if (sidebarMouseActive) await runSidebarMouseHandler('handleMouseDrag', mouse); })(); });
+        sidebar.on('mouseup', mouse => { void (async () => { if (sidebarMouseActive) { sidebarMouseActive = false; await runSidebarMouseHandler('handleMouseUp', mouse); } })(); });
+        sidebar.on('wheeldown', mouse => { void (async () => { await runSidebarMouseHandler('handleWheelDown', mouse); })(); });
+        sidebar.on('wheelup', mouse => { void (async () => { await runSidebarMouseHandler('handleWheelUp', mouse); })(); });
+        screen.on('mouseup', mouse => { void (async () => { if (sidebarMouseActive) { sidebarMouseActive = false; await runSidebarMouseHandler('handleMouseUp', mouse); } })(); });
 
         sidebar.on('select item', (_item, index) => {
             void (async () => {

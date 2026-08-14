@@ -1,33 +1,17 @@
-export enum SplitDirection {
-    Horizontal = 'Horizontal',
-    Vertical = 'Vertical',
-}
+import {
+	clampRatio,
+	DEFAULT_SPLIT_RATIO,
+	LayoutNode,
+	Rect,
+	SplitBoundary,
+	SplitDirection,
+} from "./layout-types.js";
+import {
+	resizeFocusedHeightInLayout,
+	resizeFocusedWidthInLayout,
+} from "./layout-compensation.js";
 
-export interface Rect {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-}
-
-export interface SplitBoundary {
-    index: number;
-    direction: SplitDirection;
-    area: Rect;
-    container: Rect;
-}
-
-export type LayoutNode =
-    | { type: 'TabGroup'; active: number; panes: number[] }
-    | { type: 'Split'; direction: SplitDirection; ratio: number; first: LayoutNode; second: LayoutNode };
-
-export const DEFAULT_SPLIT_RATIO = 0.5;
-export const MIN_RATIO = 0.1;
-export const MAX_RATIO = 0.85;
-
-export function clampRatio(value: number): number {
-    return Math.max(MIN_RATIO, Math.min(MAX_RATIO, value));
-}
+export * from "./layout-types.js";
 
 export class LayoutManager {
     static collectLeafIds(node: LayoutNode, output: number[]): void {
@@ -159,101 +143,11 @@ export class LayoutManager {
     }
 
     static resizeFocusedWidthInLayout(node: LayoutNode, paneId: number, step: number): LayoutNode | null {
-        if (node.type === 'TabGroup') {
-            return null;
-        }
-
-        const firstContains = this.layoutContainsPane(node.first, paneId);
-        const secondContains = this.layoutContainsPane(node.second, paneId);
-
-        if (firstContains) {
-            const resizedChild = this.resizeFocusedWidthInLayout(node.first, paneId, step);
-            if (resizedChild) {
-                return { ...node, first: resizedChild };
-            }
-
-            if (node.direction === SplitDirection.Vertical) {
-                const nextRatio = clampRatio(node.ratio + step);
-                if (nextRatio !== node.ratio) {
-                    const growthFactor = nextRatio / node.ratio;
-                    return {
-                        ...node,
-                        ratio: nextRatio,
-                        first: this.compensateLeftSideFixed(node.first, paneId, growthFactor),
-                    };
-                }
-            }
-        } else if (secondContains) {
-            const resizedChild = this.resizeFocusedWidthInLayout(node.second, paneId, step);
-            if (resizedChild) {
-                return { ...node, second: resizedChild };
-            }
-
-            if (node.direction === SplitDirection.Vertical) {
-                const nextRatio = clampRatio(node.ratio - step);
-                if (nextRatio !== node.ratio) {
-                    const oldSecondRatio = 1.0 - node.ratio;
-                    const nextSecondRatio = 1.0 - nextRatio;
-                    const growthFactor = nextSecondRatio / oldSecondRatio;
-                    return {
-                        ...node,
-                        ratio: nextRatio,
-                        second: this.compensateLeftSideFixed(node.second, paneId, growthFactor),
-                    };
-                }
-            }
-        }
-
-        return null;
+        return resizeFocusedWidthInLayout(node, paneId, step);
     }
 
     static resizeFocusedHeightInLayout(node: LayoutNode, paneId: number, step: number): LayoutNode | null {
-        if (node.type === 'TabGroup') {
-            return null;
-        }
-
-        const firstContains = this.layoutContainsPane(node.first, paneId);
-        const secondContains = this.layoutContainsPane(node.second, paneId);
-
-        if (firstContains) {
-            const resizedChild = this.resizeFocusedHeightInLayout(node.first, paneId, step);
-            if (resizedChild) {
-                return { ...node, first: resizedChild };
-            }
-
-            if (node.direction === SplitDirection.Horizontal) {
-                const nextRatio = clampRatio(node.ratio + step);
-                if (nextRatio !== node.ratio) {
-                    const growthFactor = nextRatio / node.ratio;
-                    return {
-                        ...node,
-                        ratio: nextRatio,
-                        first: this.compensateTopSideFixed(node.first, paneId, growthFactor),
-                    };
-                }
-            }
-        } else if (secondContains) {
-            const resizedChild = this.resizeFocusedHeightInLayout(node.second, paneId, step);
-            if (resizedChild) {
-                return { ...node, second: resizedChild };
-            }
-
-            if (node.direction === SplitDirection.Horizontal) {
-                const nextRatio = clampRatio(node.ratio - step);
-                if (nextRatio !== node.ratio) {
-                    const oldSecondRatio = 1.0 - node.ratio;
-                    const nextSecondRatio = 1.0 - nextRatio;
-                    const growthFactor = nextSecondRatio / oldSecondRatio;
-                    return {
-                        ...node,
-                        ratio: nextRatio,
-                        second: this.compensateTopSideFixed(node.second, paneId, growthFactor),
-                    };
-                }
-            }
-        }
-
-        return null;
+        return resizeFocusedHeightInLayout(node, paneId, step);
     }
 
     static computeLayoutRects(node: LayoutNode, area: Rect, output: Array<[number, Rect]>) {
@@ -344,71 +238,5 @@ export class LayoutManager {
 
         const second = this.setSplitRatioInner(node.second, targetIndex, ratio, indexRef);
         return second ? { ...node, second } : null;
-    }
-
-    private static compensateLeftSideFixed(node: LayoutNode, paneId: number, growthFactor: number): LayoutNode {
-        if (Math.abs(growthFactor - 1.0) < 1e-6 || node.type === 'TabGroup') {
-            return node;
-        }
-
-        if (node.direction === SplitDirection.Vertical) {
-            if (this.layoutContainsPane(node.second, paneId)) {
-                const nextRatio = clampRatio(node.ratio / growthFactor);
-                const secondGrowth = growthFactor * (1.0 - nextRatio) / (1.0 - node.ratio);
-                return {
-                    ...node,
-                    ratio: nextRatio,
-                    second: this.compensateLeftSideFixed(node.second, paneId, secondGrowth),
-                };
-            }
-
-            if (this.layoutContainsPane(node.first, paneId)) {
-                return {
-                    ...node,
-                    first: this.compensateLeftSideFixed(node.first, paneId, growthFactor),
-                };
-            }
-
-            return node;
-        }
-
-        return {
-            ...node,
-            first: this.compensateLeftSideFixed(node.first, paneId, growthFactor),
-            second: this.compensateLeftSideFixed(node.second, paneId, growthFactor),
-        };
-    }
-
-    private static compensateTopSideFixed(node: LayoutNode, paneId: number, growthFactor: number): LayoutNode {
-        if (Math.abs(growthFactor - 1.0) < 1e-6 || node.type === 'TabGroup') {
-            return node;
-        }
-
-        if (node.direction === SplitDirection.Horizontal) {
-            if (this.layoutContainsPane(node.second, paneId)) {
-                const nextRatio = clampRatio(node.ratio / growthFactor);
-                const secondGrowth = growthFactor * (1.0 - nextRatio) / (1.0 - node.ratio);
-                return {
-                    ...node,
-                    ratio: nextRatio,
-                    second: this.compensateTopSideFixed(node.second, paneId, secondGrowth),
-                };
-            }
-
-            if (this.layoutContainsPane(node.first, paneId)) {
-                return {
-                    ...node,
-                    first: this.compensateTopSideFixed(node.first, paneId, growthFactor),
-                };
-            }
-
-            return node;
-        }
-
-        return {
-            ...node,
-            first: this.compensateTopSideFixed(node.first, paneId, growthFactor),
-            second: this.compensateTopSideFixed(node.second, paneId, growthFactor),
-        };
     }
 }

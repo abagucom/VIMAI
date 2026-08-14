@@ -8,45 +8,18 @@
  * Never returns partial lines (except bash tail truncation edge case).
  */
 
-export const DEFAULT_MAX_LINES = 2000;
-export const DEFAULT_MAX_BYTES = 50 * 1024; // 50KB
-export const GREP_MAX_LINE_LENGTH = 500; // Max chars per grep match line
+import {
+	DEFAULT_MAX_BYTES,
+	DEFAULT_MAX_LINES,
+	GREP_MAX_LINE_LENGTH,
+	replaceUnpairedSurrogates,
+	RuntimeBuffer,
+	truncateStringToBytesFromEnd,
+	TruncationOptions,
+	TruncationResult,
+} from "./truncate-types.ts";
 
-export interface TruncationResult {
-	/** The truncated content */
-	content: string;
-	/** Whether truncation occurred */
-	truncated: boolean;
-	/** Which limit was hit: "lines", "bytes", or null if not truncated */
-	truncatedBy: "lines" | "bytes" | null;
-	/** Total number of lines in the original content */
-	totalLines: number;
-	/** Total number of bytes in the original content */
-	totalBytes: number;
-	/** Number of complete lines in the truncated output */
-	outputLines: number;
-	/** Number of bytes in the truncated output */
-	outputBytes: number;
-	/** Whether the last line was partially truncated (only for tail truncation edge case) */
-	lastLinePartial: boolean;
-	/** Whether the first line exceeded the byte limit (for head truncation) */
-	firstLineExceedsLimit: boolean;
-	/** The max lines limit that was applied */
-	maxLines: number;
-	/** The max bytes limit that was applied */
-	maxBytes: number;
-}
-
-export interface TruncationOptions {
-	/** Maximum number of lines (default: 2000) */
-	maxLines?: number;
-	/** Maximum number of bytes (default: 50KB) */
-	maxBytes?: number;
-}
-
-interface RuntimeBuffer {
-	byteLength(content: string, encoding: "utf8"): number;
-}
+export * from "./truncate-types.ts";
 
 const runtimeBuffer = (globalThis as { Buffer?: RuntimeBuffer }).Buffer;
 const nonAsciiPattern = /[^\x00-\x7f]/;
@@ -292,42 +265,7 @@ export function truncateTail(content: string, options: TruncationOptions = {}): 
  * Truncate a string to fit within a byte limit (from the end).
  * Handles multi-byte UTF-8 characters correctly.
  */
-function truncateStringToBytesFromEnd(str: string, maxBytes: number): string {
-	if (maxBytes <= 0) return "";
 
-	let outputBytes = 0;
-	let start = str.length;
-	let needsReplacement = false;
-	for (let i = str.length; i > 0; ) {
-		let characterStart = i - 1;
-		const code = str.charCodeAt(characterStart);
-		let characterBytes: number;
-		let unpairedSurrogate = false;
-		if (code >= 0xdc00 && code <= 0xdfff && characterStart > 0) {
-			const previous = str.charCodeAt(characterStart - 1);
-			if (previous >= 0xd800 && previous <= 0xdbff) {
-				characterStart--;
-				characterBytes = 4;
-			} else {
-				characterBytes = 3;
-				unpairedSurrogate = true;
-			}
-		} else if (code >= 0xd800 && code <= 0xdfff) {
-			characterBytes = 3;
-			unpairedSurrogate = true;
-		} else {
-			characterBytes = code <= 0x7f ? 1 : code <= 0x7ff ? 2 : 3;
-		}
-		if (outputBytes + characterBytes > maxBytes) break;
-		outputBytes += characterBytes;
-		start = characterStart;
-		needsReplacement ||= unpairedSurrogate;
-		i = characterStart;
-	}
-
-	const output = str.slice(start);
-	return needsReplacement ? replaceUnpairedSurrogates(output) : output;
-}
 
 /**
  * Truncate a single line to max characters, adding [truncated] suffix.

@@ -8,66 +8,17 @@ import { StdinBuffer } from "./stdin-buffer.ts";
 
 const cjsRequire = createRequire(import.meta.url);
 
-const TERMINAL_PROGRESS_KEEPALIVE_MS = 1000;
-const TERMINAL_PROGRESS_ACTIVE_SEQUENCE = "\x1b]9;4;3\x07";
-const TERMINAL_PROGRESS_CLEAR_SEQUENCE = "\x1b]9;4;0;\x07";
-const APPLE_TERMINAL_SHIFT_ENTER_SEQUENCE = "\x1b[13;2u";
+import {
+	APPLE_TERMINAL_SHIFT_ENTER_SEQUENCE,
+	isAppleTerminalSession,
+	normalizeAppleTerminalInput,
+	Terminal,
+	TERMINAL_PROGRESS_ACTIVE_SEQUENCE,
+	TERMINAL_PROGRESS_CLEAR_SEQUENCE,
+	TERMINAL_PROGRESS_KEEPALIVE_MS,
+} from "./terminal-types.js";
 
-export function isAppleTerminalSession(): boolean {
-	return process.platform === "darwin" && process.env.TERM_PROGRAM === "Apple_Terminal";
-}
-
-export function normalizeAppleTerminalInput(data: string, isAppleTerminal: boolean, isShiftPressed: boolean): string {
-	if (isAppleTerminal && data === "\r" && isShiftPressed) return APPLE_TERMINAL_SHIFT_ENTER_SEQUENCE;
-	return data;
-}
-
-/**
- * Minimal terminal interface for TUI
- */
-export interface Terminal {
-	// Start the terminal with input and resize handlers
-	start(onInput: (data: string) => void, onResize: () => void): void;
-
-	// Stop the terminal and restore state
-	stop(): void;
-
-	/**
-	 * Drain stdin before exiting to prevent Kitty key release events from
-	 * leaking to the parent shell over slow SSH connections.
-	 * @param maxMs - Maximum time to drain (default: 1000ms)
-	 * @param idleMs - Exit early if no input arrives within this time (default: 50ms)
-	 */
-	drainInput(maxMs?: number, idleMs?: number): Promise<void>;
-
-	// Write output to terminal
-	write(data: string): void;
-
-	// Get terminal dimensions
-	get columns(): number;
-	get rows(): number;
-
-	// Whether Kitty keyboard protocol is active
-	get kittyProtocolActive(): boolean;
-
-	// Cursor positioning (relative to current position)
-	moveBy(lines: number): void; // Move cursor up (negative) or down (positive) by N lines
-
-	// Cursor visibility
-	hideCursor(): void; // Hide the cursor
-	showCursor(): void; // Show the cursor
-
-	// Clear operations
-	clearLine(): void; // Clear current line
-	clearFromCursor(): void; // Clear from cursor to end of screen
-	clearScreen(): void; // Clear entire screen and move cursor to (0,0)
-
-	// Title operations
-	setTitle(title: string): void; // Set terminal window title
-
-	// Progress indicator (OSC 9;4)
-	setProgress(active: boolean): void;
-}
+export * from "./terminal-types.js";
 
 /**
  * Real terminal using process.stdin/stdout
@@ -298,10 +249,7 @@ export class ProcessTerminal implements Terminal {
 			process.stdout.write(TERMINAL_PROGRESS_CLEAR_SEQUENCE);
 		}
 
-		// Disable bracketed paste mode
 		process.stdout.write("\x1b[?2004l");
-
-		// Disable Kitty keyboard protocol if not already done by drainInput()
 		if (this._kittyProtocolActive) {
 			process.stdout.write("\x1b[<u");
 			this._kittyProtocolActive = false;
@@ -311,106 +259,36 @@ export class ProcessTerminal implements Terminal {
 			process.stdout.write("\x1b[>4;0m");
 			this._modifyOtherKeysActive = false;
 		}
-
-		// Clean up StdinBuffer
-		if (this.stdinBuffer) {
-			this.stdinBuffer.destroy();
-			this.stdinBuffer = undefined;
-		}
-
-		// Remove event handlers
-		if (this.stdinDataHandler) {
-			process.stdin.removeListener("data", this.stdinDataHandler);
-			this.stdinDataHandler = undefined;
-		}
+		if (this.stdinBuffer) { this.stdinBuffer.destroy(); this.stdinBuffer = undefined; }
+		if (this.stdinDataHandler) { process.stdin.removeListener("data", this.stdinDataHandler); this.stdinDataHandler = undefined; }
 		this.inputHandler = undefined;
-		if (this.resizeHandler) {
-			process.stdout.removeListener("resize", this.resizeHandler);
-			this.resizeHandler = undefined;
-		}
-
-		// Pause stdin to prevent any buffered input (e.g., Ctrl+D) from being
-		// re-interpreted after raw mode is disabled. This fixes a race condition
-		// where Ctrl+D could close the parent shell over SSH.
+		if (this.resizeHandler) { process.stdout.removeListener("resize", this.resizeHandler); this.resizeHandler = undefined; }
 		process.stdin.pause();
-
-		// Restore raw mode state
-		if (process.stdin.setRawMode) {
-			process.stdin.setRawMode(this.wasRaw);
-		}
+		if (process.stdin.setRawMode) process.stdin.setRawMode(this.wasRaw);
 	}
 
 	write(data: string): void {
 		process.stdout.write(data);
-		if (this.writeLogPath) {
-			try {
-				fs.appendFileSync(this.writeLogPath, data, { encoding: "utf8" });
-			} catch {
-				// Ignore logging errors
-			}
-		}
+		if (this.writeLogPath) { try { fs.appendFileSync(this.writeLogPath, data, "utf8"); } catch {} }
 	}
-
-	get columns(): number {
-		return process.stdout.columns || Number(process.env.COLUMNS) || 80;
-	}
-
-	get rows(): number {
-		return process.stdout.rows || Number(process.env.LINES) || 24;
-	}
-
-	moveBy(lines: number): void {
-		if (lines > 0) {
-			// Move down
-			process.stdout.write(`\x1b[${lines}B`);
-		} else if (lines < 0) {
-			// Move up
-			process.stdout.write(`\x1b[${-lines}A`);
-		}
-		// lines === 0: no movement
-	}
-
-	hideCursor(): void {
-		process.stdout.write("\x1b[?25l");
-	}
-
-	showCursor(): void {
-		process.stdout.write("\x1b[?25h");
-	}
-
-	clearLine(): void {
-		process.stdout.write("\x1b[K");
-	}
-
-	clearFromCursor(): void {
-		process.stdout.write("\x1b[J");
-	}
-
-	clearScreen(): void {
-		process.stdout.write("\x1b[2J\x1b[H"); // Clear screen and move to home (1,1)
-	}
-
-	setTitle(title: string): void {
-		// OSC 0;title BEL - set terminal window title
-		process.stdout.write(`\x1b]0;${title}\x07`);
-	}
+	get columns(): number { return process.stdout.columns || Number(process.env.COLUMNS) || 80; }
+	get rows(): number { return process.stdout.rows || Number(process.env.LINES) || 24; }
+	moveBy(lines: number): void { if (lines > 0) process.stdout.write(`\x1b[${lines}B`); else if (lines < 0) process.stdout.write(`\x1b[${-lines}A`); }
+	hideCursor(): void { process.stdout.write("\x1b[?25l"); }
+	showCursor(): void { process.stdout.write("\x1b[?25h"); }
+	clearLine(): void { process.stdout.write("\x1b[K"); }
+	clearFromCursor(): void { process.stdout.write("\x1b[J"); }
+	clearScreen(): void { process.stdout.write("\x1b[2J\x1b[H"); }
+	setTitle(title: string): void { process.stdout.write(`\x1b]0;${title}\x07`); }
 
 	setProgress(active: boolean): void {
 		if (active) {
-			// OSC 9;4;3 - indeterminate progress
 			process.stdout.write(TERMINAL_PROGRESS_ACTIVE_SEQUENCE);
 			if (!this.progressInterval) {
-				this.progressInterval = setInterval(() => {
-					process.stdout.write(TERMINAL_PROGRESS_ACTIVE_SEQUENCE);
-				}, TERMINAL_PROGRESS_KEEPALIVE_MS);
+				this.progressInterval = setInterval(() => { process.stdout.write(TERMINAL_PROGRESS_ACTIVE_SEQUENCE); }, TERMINAL_PROGRESS_KEEPALIVE_MS);
 			}
-		} else {
-			this.clearProgressInterval();
-			// OSC 9;4;0 - clear progress
-			process.stdout.write(TERMINAL_PROGRESS_CLEAR_SEQUENCE);
-		}
+		} else { this.clearProgressInterval(); process.stdout.write(TERMINAL_PROGRESS_CLEAR_SEQUENCE); }
 	}
-
 	private clearProgressInterval(): boolean {
 		if (!this.progressInterval) return false;
 		clearInterval(this.progressInterval);

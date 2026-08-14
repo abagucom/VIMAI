@@ -6,7 +6,6 @@
  */
 
 import type { AgentMessage } from "@earendil-works/vimai-agent-core";
-import type { Model } from "@earendil-works/vimai-ai";
 import { completeSimple } from "@earendil-works/vimai-ai";
 import {
 	convertToLlm,
@@ -19,64 +18,26 @@ import {
 	computeFileLists,
 	createFileOps,
 	extractFileOpsFromMessage,
-	type FileOperations,
 	formatFileOperations,
 	SUMMARIZATION_SYSTEM_PROMPT,
 	serializeConversation,
 } from "./utils.js";
+import type {
+	BranchPreparation,
+	BranchSummaryDetails,
+	BranchSummaryResult,
+	CollectEntriesResult,
+	GenerateBranchSummaryOptions,
+} from "./branch-types.js";
 
-// ============================================================================
-// Types
-// ============================================================================
-
-export interface BranchSummaryResult {
-	summary?: string;
-	readFiles?: string[];
-	modifiedFiles?: string[];
-	aborted?: boolean;
-	error?: string;
-}
-
-/** Details stored in BranchSummaryEntry.details for file tracking */
-export interface BranchSummaryDetails {
-	readFiles: string[];
-	modifiedFiles: string[];
-}
-
+export type {
+	BranchPreparation,
+	BranchSummaryDetails,
+	BranchSummaryResult,
+	CollectEntriesResult,
+	GenerateBranchSummaryOptions,
+} from "./branch-types.js";
 export type { FileOperations } from "./utils.js";
-
-export interface BranchPreparation {
-	/** Messages extracted for summarization, in chronological order */
-	messages: AgentMessage[];
-	/** File operations extracted from tool calls */
-	fileOps: FileOperations;
-	/** Total estimated tokens in messages */
-	totalTokens: number;
-}
-
-export interface CollectEntriesResult {
-	/** Entries to summarize, in chronological order */
-	entries: SessionEntry[];
-	/** Common ancestor between old and new position, if any */
-	commonAncestorId: string | null;
-}
-
-export interface GenerateBranchSummaryOptions {
-	/** Model to use for summarization */
-	model: Model<any>;
-	/** API key for the model */
-	apiKey: string;
-	/** Request headers for the model */
-	headers?: Record<string, string>;
-	/** Abort signal for cancellation */
-	signal: AbortSignal;
-	/** Optional custom instructions for summarization */
-	customInstructions?: string;
-	/** If true, customInstructions replaces the default prompt instead of being appended */
-	replaceInstructions?: boolean;
-	/** Tokens reserved for prompt + LLM response (default 16384) */
-	reserveTokens?: number;
-}
 
 // ============================================================================
 // Entry Collection
@@ -291,23 +252,15 @@ export async function generateBranchSummary(
 	const llmMessages = convertToLlm(messages);
 	const conversationText = serializeConversation(llmMessages);
 
-	// Build prompt
-	let instructions: string;
-	if (replaceInstructions && customInstructions) {
-		instructions = customInstructions;
-	} else if (customInstructions) {
-		instructions = `${BRANCH_SUMMARY_PROMPT}\n\nAdditional focus: ${customInstructions}`;
-	} else {
-		instructions = BRANCH_SUMMARY_PROMPT;
-	}
+	const instructions = (replaceInstructions && customInstructions)
+		? customInstructions
+		: customInstructions
+			? `${BRANCH_SUMMARY_PROMPT}\n\nAdditional focus: ${customInstructions}`
+			: BRANCH_SUMMARY_PROMPT;
 	const promptText = `<conversation>\n${conversationText}\n</conversation>\n\n${instructions}`;
 
 	const summarizationMessages = [
-		{
-			role: "user" as const,
-			content: [{ type: "text" as const, text: promptText }],
-			timestamp: Date.now(),
-		},
+		{ role: "user" as const, content: [{ type: "text" as const, text: promptText }], timestamp: Date.now() },
 	];
 
 	// Call LLM for summarization

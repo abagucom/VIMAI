@@ -1,96 +1,21 @@
 import blessed from 'blessed';
 
-export interface InputModifiers {
-    ctrl: boolean;
-    alt: boolean;
-    shift: boolean;
-}
+import {
+    InputModifiers,
+    KEY_NAME_ALIASES,
+    NAMED_SEQUENCE_KEYS,
+    parseKeyCombo,
+    ParsedKeyCombo,
+    SHIFT_NORMALIZATION_MAP,
+    SPECIAL_SHIFT_CHARACTERS,
+    ShortcutSequenceResult,
+} from './input-dispatch-types.js';
 
-export interface ParsedKeyCombo {
-    key: string;
-    modifiers: InputModifiers;
-}
-
-export interface ShortcutSequenceResult {
-    matchedAction: string | null;
-    pending: boolean;
-}
-
-const SPECIAL_SHIFT_CHARACTERS = new Set(['?', '{', '}', '+', '|', ':', '%']);
-const NAMED_SEQUENCE_KEYS = new Set([
-    'backspace',
-    'delete',
-    'down',
-    'end',
-    'enter',
-    'esc',
-    'escape',
-    'home',
-    'insert',
-    'left',
-    'pagedown',
-    'pageup',
-    'return',
-    'right',
-    'space',
-    'tab',
-    'up',
-]);
-// Blessed sends key.name='return' for CR (\r) and 'enter' for LF (\n).
-// We canonicalize both to 'enter' so shortcut bindings work uniformly.
-const KEY_NAME_ALIASES: Record<string, string> = {
-    return: 'enter',
-};
-const SHIFT_NORMALIZATION_MAP: Record<string, string> = {
-    '?': '/',
-    '{': '[',
-    '}': ']',
-};
-
-function emptyModifiers(): InputModifiers {
-    return { ctrl: false, alt: false, shift: false };
-}
+export * from './input-dispatch-types.js';
 
 export class InputDispatcher {
     static parseKeyCombo(combo: string): ParsedKeyCombo {
-        const parsed: ParsedKeyCombo = { key: '', modifiers: emptyModifiers() };
-
-        for (const segment of combo.split('+')) {
-            const rawPart = segment.trim();
-            const part = rawPart.toLowerCase();
-            switch (part) {
-                case 'ctrl':
-                    parsed.modifiers.ctrl = true;
-                    break;
-                case 'alt':
-                    parsed.modifiers.alt = true;
-                    break;
-                case 'shift':
-                    parsed.modifiers.shift = true;
-                    break;
-                case 'esc':
-                case 'escape':
-                    parsed.key = 'escape';
-                    break;
-                default:
-                    if (rawPart.length === 1 && /^[A-Z]$/.test(rawPart)) {
-                        parsed.modifiers.shift = true;
-                        parsed.key = rawPart.toLowerCase();
-                        break;
-                    }
-
-                    if (rawPart.length === 1 && SPECIAL_SHIFT_CHARACTERS.has(rawPart)) {
-                        parsed.modifiers.shift = true;
-                        parsed.key = rawPart;
-                        break;
-                    }
-
-                    parsed.key = part;
-                    break;
-            }
-        }
-
-        return parsed;
+        return parseKeyCombo(combo);
     }
 
     static isPlainTextInput(modifiers: Partial<InputModifiers>): boolean {

@@ -1,38 +1,24 @@
 import ignore from "ignore";
-import { parse } from "yaml";
-import { type ExecutionEnv, type FileInfo, type Result, type Skill, toError } from "./types.ts";
+import { type ExecutionEnv, type FileInfo, type Skill } from "./types.ts";
+import {
+	basenameEnvPath,
+	dirnameEnvPath,
+	IGNORE_FILE_NAMES,
+	type IgnoreMatcher,
+	joinEnvPath,
+	MAX_DESCRIPTION_LENGTH,
+	MAX_NAME_LENGTH,
+	parseFrontmatter,
+	prefixIgnorePattern,
+	relativeEnvPath,
+	type SkillDiagnostic,
+	type SkillDiagnosticCode,
+	type SkillFrontmatter,
+	validateDescription,
+	validateName,
+} from "./skills-utils.ts";
 
-const MAX_NAME_LENGTH = 64;
-const MAX_DESCRIPTION_LENGTH = 1024;
-const IGNORE_FILE_NAMES = [".gitignore", ".ignore", ".fdignore"];
-
-type IgnoreMatcher = ReturnType<typeof ignore>;
-
-export type SkillDiagnosticCode =
-	| "file_info_failed"
-	| "list_failed"
-	| "read_failed"
-	| "parse_failed"
-	| "invalid_metadata";
-
-/** Warning produced while loading skills. */
-export interface SkillDiagnostic {
-	/** Diagnostic severity. Currently only warnings are emitted. */
-	type: "warning";
-	/** Stable diagnostic code. */
-	code: SkillDiagnosticCode;
-	/** Human-readable diagnostic message. */
-	message: string;
-	/** Path associated with the diagnostic. */
-	path: string;
-}
-
-interface SkillFrontmatter {
-	name?: string;
-	description?: string;
-	"disable-model-invocation"?: boolean;
-	[key: string]: unknown;
-}
+export * from "./skills-utils.ts";
 
 /** Format a skill invocation prompt, optionally appending additional user instructions. */
 export function formatSkillInvocation(skill: Skill, additionalInstructions?: string): string {
@@ -278,98 +264,3 @@ async function loadSkillFromFile(
 	};
 }
 
-function validateName(name: string, parentDirName: string): string[] {
-	const errors: string[] = [];
-	if (name !== parentDirName) errors.push(`name "${name}" does not match parent directory "${parentDirName}"`);
-	if (name.length > MAX_NAME_LENGTH) errors.push(`name exceeds ${MAX_NAME_LENGTH} characters (${name.length})`);
-	if (!/^[a-z0-9-]+$/.test(name)) {
-		errors.push("name contains invalid characters (must be lowercase a-z, 0-9, hyphens only)");
-	}
-	if (name.startsWith("-") || name.endsWith("-")) errors.push("name must not start or end with a hyphen");
-	if (name.includes("--")) errors.push("name must not contain consecutive hyphens");
-	return errors;
-}
-
-function validateDescription(description: string | undefined): string[] {
-	const errors: string[] = [];
-	if (!description || description.trim() === "") {
-		errors.push("description is required");
-	} else if (description.length > MAX_DESCRIPTION_LENGTH) {
-		errors.push(`description exceeds ${MAX_DESCRIPTION_LENGTH} characters (${description.length})`);
-	}
-	return errors;
-}
-
-function parseFrontmatter<T extends Record<string, unknown>>(
-	content: string,
-): Result<{ frontmatter: T; body: string }, Error> {
-	try {
-		const normalized = content.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-		if (!normalized.startsWith("---")) return { ok: true, value: { frontmatter: {} as T, body: normalized } };
-		const endIndex = normalized.indexOf("\n---", 3);
-		if (endIndex === -1) return { ok: true, value: { frontmatter: {} as T, body: normalized } };
-		const yamlString = normalized.slice(4, endIndex);
-		const body = normalized.slice(endIndex + 4).trim();
-		return { ok: true, value: { frontmatter: (parse(yamlString) ?? {}) as T, body } };
-	} catch (error) {
-		return { ok: false, error: toError(error) };
-	}
-}
-
-async function resolveKind(
-	env: ExecutionEnv,
-	info: FileInfo,
-	diagnostics: SkillDiagnostic[],
-): Promise<"file" | "directory" | undefined> {
-	if (info.kind === "file" || info.kind === "directory") return info.kind;
-	const canonicalPath = await env.canonicalPath(info.path);
-	if (!canonicalPath.ok) {
-		if (canonicalPath.error.code !== "not_found") {
-			diagnostics.push({
-				type: "warning",
-				code: "file_info_failed",
-				message: canonicalPath.error.message,
-				path: info.path,
-			});
-		}
-		return undefined;
-	}
-	const target = await env.fileInfo(canonicalPath.value);
-	if (!target.ok) {
-		if (target.error.code !== "not_found") {
-			diagnostics.push({
-				type: "warning",
-				code: "file_info_failed",
-				message: target.error.message,
-				path: info.path,
-			});
-		}
-		return undefined;
-	}
-	return target.value.kind === "file" || target.value.kind === "directory" ? target.value.kind : undefined;
-}
-
-function joinEnvPath(base: string, child: string): string {
-	return `${base.replace(/\/+$/, "")}/${child.replace(/^\/+/, "")}`;
-}
-
-function dirnameEnvPath(path: string): string {
-	const normalized = path.replace(/\/+$/, "");
-	const slashIndex = normalized.lastIndexOf("/");
-	return slashIndex <= 0 ? "/" : normalized.slice(0, slashIndex);
-}
-
-function basenameEnvPath(path: string): string {
-	const normalized = path.replace(/\/+$/, "");
-	const slashIndex = normalized.lastIndexOf("/");
-	return slashIndex === -1 ? normalized : normalized.slice(slashIndex + 1);
-}
-
-function relativeEnvPath(root: string, path: string): string {
-	const normalizedRoot = root.replace(/\/+$/, "");
-	const normalizedPath = path.replace(/\/+$/, "");
-	if (normalizedPath === normalizedRoot) return "";
-	return normalizedPath.startsWith(`${normalizedRoot}/`)
-		? normalizedPath.slice(normalizedRoot.length + 1)
-		: normalizedPath.replace(/^\/+/, "");
-}

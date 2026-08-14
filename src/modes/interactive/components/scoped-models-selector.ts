@@ -14,55 +14,15 @@ import { theme } from "../theme/theme.js";
 import { DynamicBorder } from "./dynamic-border.js";
 import { keyText } from "./keybinding-hints.js";
 
-// EnabledIds: null = all enabled (no filter), string[] = explicit ordered list
-type EnabledIds = string[] | null;
-
-function isEnabled(enabledIds: EnabledIds, id: string): boolean {
-	return enabledIds === null || enabledIds.includes(id);
-}
-
-function toggle(enabledIds: EnabledIds, id: string): EnabledIds {
-	if (enabledIds === null) return [id]; // First toggle: start with only this one
-	const index = enabledIds.indexOf(id);
-	if (index >= 0) return [...enabledIds.slice(0, index), ...enabledIds.slice(index + 1)];
-	return [...enabledIds, id];
-}
-
-function enableAll(enabledIds: EnabledIds, allIds: string[], targetIds?: string[]): EnabledIds {
-	if (enabledIds === null) return null; // Already all enabled
-	const targets = targetIds ?? allIds;
-	const result = [...enabledIds];
-	for (const id of targets) {
-		if (!result.includes(id)) result.push(id);
-	}
-	return result.length === allIds.length ? null : result;
-}
-
-function clearAll(enabledIds: EnabledIds, allIds: string[], targetIds?: string[]): EnabledIds {
-	if (enabledIds === null) {
-		return targetIds ? allIds.filter((id) => !targetIds.includes(id)) : [];
-	}
-	const targets = new Set(targetIds ?? enabledIds);
-	return enabledIds.filter((id) => !targets.has(id));
-}
-
-function move(enabledIds: EnabledIds, id: string, delta: number): EnabledIds {
-	if (enabledIds === null) return null;
-	const list = [...enabledIds];
-	const index = list.indexOf(id);
-	if (index < 0) return list;
-	const newIndex = index + delta;
-	if (newIndex < 0 || newIndex >= list.length) return list;
-	const result = [...list];
-	[result[index], result[newIndex]] = [result[newIndex], result[index]];
-	return result;
-}
-
-function getSortedIds(enabledIds: EnabledIds, allIds: string[]): string[] {
-	if (enabledIds === null) return allIds;
-	const enabledSet = new Set(enabledIds);
-	return [...enabledIds, ...allIds.filter((id) => !enabledSet.has(id))];
-}
+import {
+	clearAll,
+	enableAll,
+	EnabledIds,
+	getSortedIds,
+	isEnabled,
+	move,
+	toggle,
+} from "./scoped-models-helpers.js";
 
 interface ModelItem {
 	fullId: string;
@@ -282,27 +242,20 @@ export class ScopedModelsSelectorComponent extends Container implements Focusabl
 			return;
 		}
 
-		// Enable all (filtered if search active, otherwise all)
 		if (kb.matches(data, "app.models.enableAll")) {
 			const targetIds = this.searchInput.getValue() ? this.filteredItems.map((i) => i.fullId) : undefined;
 			this.enabledIds = enableAll(this.enabledIds, this.allIds, targetIds);
-			this.isDirty = true;
-			this.refresh();
 			this.notifyChange();
 			return;
 		}
 
-		// Clear all (filtered if search active, otherwise all)
 		if (kb.matches(data, "app.models.clearAll")) {
 			const targetIds = this.searchInput.getValue() ? this.filteredItems.map((i) => i.fullId) : undefined;
 			this.enabledIds = clearAll(this.enabledIds, this.allIds, targetIds);
-			this.isDirty = true;
-			this.refresh();
 			this.notifyChange();
 			return;
 		}
 
-		// Toggle provider of current item
 		if (kb.matches(data, "app.models.toggleProvider")) {
 			const item = this.filteredItems[this.selectedIndex];
 			if (item) {
@@ -312,14 +265,11 @@ export class ScopedModelsSelectorComponent extends Container implements Focusabl
 				this.enabledIds = allEnabled
 					? clearAll(this.enabledIds, this.allIds, providerIds)
 					: enableAll(this.enabledIds, this.allIds, providerIds);
-				this.isDirty = true;
-				this.refresh();
 				this.notifyChange();
 			}
 			return;
 		}
 
-		// Save/persist to settings
 		if (kb.matches(data, "app.models.save")) {
 			this.callbacks.onPersist(this.enabledIds === null ? null : [...this.enabledIds]);
 			this.isDirty = false;
@@ -327,22 +277,12 @@ export class ScopedModelsSelectorComponent extends Container implements Focusabl
 			return;
 		}
 
-		// Ctrl+C - clear search or cancel if empty
 		if (matchesKey(data, Key.ctrl("c"))) {
-			if (this.searchInput.getValue()) {
-				this.searchInput.setValue("");
-				this.refresh();
-			} else {
-				this.callbacks.onCancel();
-			}
+			if (this.searchInput.getValue()) { this.searchInput.setValue(""); this.refresh(); }
+			else this.callbacks.onCancel();
 			return;
 		}
-
-		// Escape - cancel
-		if (matchesKey(data, Key.escape)) {
-			this.callbacks.onCancel();
-			return;
-		}
+		if (matchesKey(data, Key.escape)) { this.callbacks.onCancel(); return; }
 
 		// Pass everything else to search input
 		this.searchInput.handleInput(data);

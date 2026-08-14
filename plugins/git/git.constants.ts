@@ -39,3 +39,16 @@ export const GIT_CLONE_RECURSIVE_LABEL = 'clone --recursive';
 
 export const GIT_SELECTED_MARKER = '>';
 export const GIT_UNSELECTED_MARKER = ' ';
+
+export const GIT_BRANCH_SEARCH_PROMPT = 'branch search>';
+export const GIT_PULL_COMMAND = 'git pull --ff-only';
+export const GIT_FETCH_AND_MERGE_COMMAND = "git fetch && ((git show-ref --verify --quiet refs/heads/main && git merge main) || (git show-ref --verify --quiet refs/heads/master && git merge master))";
+export const GIT_COMMIT_PROMPT_COMMAND = "printf 'commit message> '; IFS= read -r message && [ -n \"$message\" ] && git commit -m \"$message\"";
+export const GIT_COMMIT_ALL_MODIFIED_PROMPT_COMMAND = "printf 'commit message> '; IFS= read -r message && [ -n \"$message\" ] && git commit -am \"$message\"";
+export const GIT_COMMIT_ALL_PROMPT_COMMAND = "printf 'commit message> '; IFS= read -r message && [ -n \"$message\" ] && git add -A && git commit -m \"$message\"";
+export const GIT_NEW_BRANCH_PROMPT_COMMAND = "printf 'new branch> '; IFS= read -r branch && [ -n \"$branch\" ] && git checkout -b \"$branch\"";
+export const GIT_CLONE_PROMPT_COMMAND = "printf 'repository> '; IFS= read -r repo && [ -n \"$repo\" ] && git clone \"$repo\"";
+export const GIT_CLONE_RECURSIVE_PROMPT_COMMAND = "printf 'repository> '; IFS= read -r repo && [ -n \"$repo\" ] && git clone --recursive \"$repo\"";
+
+export const pluginId = GIT_SIDEBAR_PLUGIN_ID;
+export const pluginOrder = 40;

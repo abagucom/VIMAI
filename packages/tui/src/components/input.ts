@@ -1,9 +1,11 @@
 import { getKeybindings } from "../keybindings.ts";
 import { decodeKittyPrintable } from "../keys.ts";
 import { KillRing } from "../kill-ring.ts";
-import { type Component, CURSOR_MARKER, type Focusable } from "../tui.ts";
+import { type Component, type Focusable } from "../tui.ts";
 import { UndoStack } from "../undo-stack.ts";
-import { getSegmenter, isPunctuationChar, isWhitespaceChar, sliceByColumn, visibleWidth } from "../utils.ts";
+import { getSegmenter, isWhitespaceChar } from "../utils.ts";
+import { cleanPastedText, moveCursorLeft, moveCursorRight, moveWordBackwards, moveWordForwards, renderInput } from "./input-actions.js";
+import { deleteToLineEnd, deleteToLineStart, deleteWordBackwards, deleteWordForward, handleBackspace, handleForwardDelete, yank, yankPop } from "./input-editing.js";
 
 const segmenter = getSegmenter();
 
@@ -146,23 +148,13 @@ export class Input implements Component, Focusable {
 		// Cursor movement
 		if (kb.matches(data, "tui.editor.cursorLeft")) {
 			this.lastAction = null;
-			if (this.cursor > 0) {
-				const beforeCursor = this.value.slice(0, this.cursor);
-				const graphemes = [...segmenter.segment(beforeCursor)];
-				const lastGrapheme = graphemes[graphemes.length - 1];
-				this.cursor -= lastGrapheme ? lastGrapheme.segment.length : 1;
-			}
+			this.cursor = moveCursorLeft(this.value, this.cursor);
 			return;
 		}
 
 		if (kb.matches(data, "tui.editor.cursorRight")) {
 			this.lastAction = null;
-			if (this.cursor < this.value.length) {
-				const afterCursor = this.value.slice(this.cursor);
-				const graphemes = [...segmenter.segment(afterCursor)];
-				const firstGrapheme = graphemes[0];
-				this.cursor += firstGrapheme ? firstGrapheme.segment.length : 1;
-			}
+			this.cursor = moveCursorRight(this.value, this.cursor);
 			return;
 		}
 
@@ -221,117 +213,35 @@ export class Input implements Component, Focusable {
 	}
 
 	private handleBackspace(): void {
-		this.lastAction = null;
-		if (this.cursor > 0) {
-			this.pushUndo();
-			const beforeCursor = this.value.slice(0, this.cursor);
-			const graphemes = [...segmenter.segment(beforeCursor)];
-			const lastGrapheme = graphemes[graphemes.length - 1];
-			const graphemeLength = lastGrapheme ? lastGrapheme.segment.length : 1;
-			this.value = this.value.slice(0, this.cursor - graphemeLength) + this.value.slice(this.cursor);
-			this.cursor -= graphemeLength;
-		}
+		handleBackspace(this, () => this.pushUndo());
 	}
 
 	private handleForwardDelete(): void {
-		this.lastAction = null;
-		if (this.cursor < this.value.length) {
-			this.pushUndo();
-			const afterCursor = this.value.slice(this.cursor);
-			const graphemes = [...segmenter.segment(afterCursor)];
-			const firstGrapheme = graphemes[0];
-			const graphemeLength = firstGrapheme ? firstGrapheme.segment.length : 1;
-			this.value = this.value.slice(0, this.cursor) + this.value.slice(this.cursor + graphemeLength);
-		}
+		handleForwardDelete(this, () => this.pushUndo());
 	}
 
 	private deleteToLineStart(): void {
-		if (this.cursor === 0) return;
-		this.pushUndo();
-		const deletedText = this.value.slice(0, this.cursor);
-		this.killRing.push(deletedText, { prepend: true, accumulate: this.lastAction === "kill" });
-		this.lastAction = "kill";
-		this.value = this.value.slice(this.cursor);
-		this.cursor = 0;
+		deleteToLineStart(this, this.killRing, () => this.pushUndo());
 	}
 
 	private deleteToLineEnd(): void {
-		if (this.cursor >= this.value.length) return;
-		this.pushUndo();
-		const deletedText = this.value.slice(this.cursor);
-		this.killRing.push(deletedText, { prepend: false, accumulate: this.lastAction === "kill" });
-		this.lastAction = "kill";
-		this.value = this.value.slice(0, this.cursor);
+		deleteToLineEnd(this, this.killRing, () => this.pushUndo());
 	}
 
 	private deleteWordBackwards(): void {
-		if (this.cursor === 0) return;
-
-		// Save lastAction before cursor movement (moveWordBackwards resets it)
-		const wasKill = this.lastAction === "kill";
-
-		this.pushUndo();
-
-		const oldCursor = this.cursor;
-		this.moveWordBackwards();
-		const deleteFrom = this.cursor;
-		this.cursor = oldCursor;
-
-		const deletedText = this.value.slice(deleteFrom, this.cursor);
-		this.killRing.push(deletedText, { prepend: true, accumulate: wasKill });
-		this.lastAction = "kill";
-
-		this.value = this.value.slice(0, deleteFrom) + this.value.slice(this.cursor);
-		this.cursor = deleteFrom;
+		deleteWordBackwards(this, this.killRing, () => this.pushUndo());
 	}
 
 	private deleteWordForward(): void {
-		if (this.cursor >= this.value.length) return;
-
-		// Save lastAction before cursor movement (moveWordForwards resets it)
-		const wasKill = this.lastAction === "kill";
-
-		this.pushUndo();
-
-		const oldCursor = this.cursor;
-		this.moveWordForwards();
-		const deleteTo = this.cursor;
-		this.cursor = oldCursor;
-
-		const deletedText = this.value.slice(this.cursor, deleteTo);
-		this.killRing.push(deletedText, { prepend: false, accumulate: wasKill });
-		this.lastAction = "kill";
-
-		this.value = this.value.slice(0, this.cursor) + this.value.slice(deleteTo);
+		deleteWordForward(this, this.killRing, () => this.pushUndo());
 	}
 
 	private yank(): void {
-		const text = this.killRing.peek();
-		if (!text) return;
-
-		this.pushUndo();
-
-		this.value = this.value.slice(0, this.cursor) + text + this.value.slice(this.cursor);
-		this.cursor += text.length;
-		this.lastAction = "yank";
+		yank(this, this.killRing, () => this.pushUndo());
 	}
 
 	private yankPop(): void {
-		if (this.lastAction !== "yank" || this.killRing.length <= 1) return;
-
-		this.pushUndo();
-
-		// Delete the previously yanked text (still at end of ring before rotation)
-		const prevText = this.killRing.peek() || "";
-		this.value = this.value.slice(0, this.cursor - prevText.length) + this.value.slice(this.cursor);
-		this.cursor -= prevText.length;
-
-		// Rotate and insert new entry
-		this.killRing.rotate();
-		const text = this.killRing.peek() || "";
-		this.value = this.value.slice(0, this.cursor) + text + this.value.slice(this.cursor);
-		this.cursor += text.length;
-		this.lastAction = "yank";
+		yankPop(this, this.killRing, () => this.pushUndo());
 	}
 
 	private pushUndo(): void {
@@ -347,82 +257,23 @@ export class Input implements Component, Focusable {
 	}
 
 	private moveWordBackwards(): void {
-		if (this.cursor === 0) {
-			return;
-		}
-
+		if (this.cursor === 0) return;
 		this.lastAction = null;
-		const textBeforeCursor = this.value.slice(0, this.cursor);
-		const graphemes = [...segmenter.segment(textBeforeCursor)];
-
-		// Skip trailing whitespace
-		while (graphemes.length > 0 && isWhitespaceChar(graphemes[graphemes.length - 1]?.segment || "")) {
-			this.cursor -= graphemes.pop()?.segment.length || 0;
-		}
-
-		if (graphemes.length > 0) {
-			const lastGrapheme = graphemes[graphemes.length - 1]?.segment || "";
-			if (isPunctuationChar(lastGrapheme)) {
-				// Skip punctuation run
-				while (graphemes.length > 0 && isPunctuationChar(graphemes[graphemes.length - 1]?.segment || "")) {
-					this.cursor -= graphemes.pop()?.segment.length || 0;
-				}
-			} else {
-				// Skip word run
-				while (
-					graphemes.length > 0 &&
-					!isWhitespaceChar(graphemes[graphemes.length - 1]?.segment || "") &&
-					!isPunctuationChar(graphemes[graphemes.length - 1]?.segment || "")
-				) {
-					this.cursor -= graphemes.pop()?.segment.length || 0;
-				}
-			}
-		}
+		this.cursor = moveWordBackwards(this.value, this.cursor);
 	}
 
 	private moveWordForwards(): void {
-		if (this.cursor >= this.value.length) {
-			return;
-		}
-
+		if (this.cursor >= this.value.length) return;
 		this.lastAction = null;
-		const textAfterCursor = this.value.slice(this.cursor);
-		const segments = segmenter.segment(textAfterCursor);
-		const iterator = segments[Symbol.iterator]();
-		let next = iterator.next();
-
-		// Skip leading whitespace
-		while (!next.done && isWhitespaceChar(next.value.segment)) {
-			this.cursor += next.value.segment.length;
-			next = iterator.next();
-		}
-
-		if (!next.done) {
-			const firstGrapheme = next.value.segment;
-			if (isPunctuationChar(firstGrapheme)) {
-				// Skip punctuation run
-				while (!next.done && isPunctuationChar(next.value.segment)) {
-					this.cursor += next.value.segment.length;
-					next = iterator.next();
-				}
-			} else {
-				// Skip word run
-				while (!next.done && !isWhitespaceChar(next.value.segment) && !isPunctuationChar(next.value.segment)) {
-					this.cursor += next.value.segment.length;
-					next = iterator.next();
-				}
-			}
-		}
+		this.cursor = moveWordForwards(this.value, this.cursor);
 	}
 
 	private handlePaste(pastedText: string): void {
 		this.lastAction = null;
 		this.pushUndo();
 
-		// Clean the pasted text - remove newlines and carriage returns
-		const cleanText = pastedText.replace(/\r\n/g, "").replace(/\r/g, "").replace(/\n/g, "").replace(/\t/g, "    ");
+		const cleanText = cleanPastedText(pastedText);
 
-		// Insert at cursor position
 		this.value = this.value.slice(0, this.cursor) + cleanText + this.value.slice(this.cursor);
 		this.cursor += cleanText.length;
 	}
@@ -432,72 +283,6 @@ export class Input implements Component, Focusable {
 	}
 
 	render(width: number): string[] {
-		// Calculate visible window
-		const prompt = "> ";
-		const availableWidth = width - prompt.length;
-
-		if (availableWidth <= 0) {
-			return [prompt];
-		}
-
-		let visibleText = "";
-		let cursorDisplay = this.cursor;
-		const totalWidth = visibleWidth(this.value);
-
-		if (totalWidth < availableWidth) {
-			// Everything fits (leave room for cursor at end)
-			visibleText = this.value;
-		} else {
-			// Need horizontal scrolling
-			// Reserve one column for cursor if it's at the end
-			const scrollWidth = this.cursor === this.value.length ? availableWidth - 1 : availableWidth;
-			const cursorCol = visibleWidth(this.value.slice(0, this.cursor));
-
-			if (scrollWidth > 0) {
-				const halfWidth = Math.floor(scrollWidth / 2);
-				let startCol = 0;
-
-				if (cursorCol < halfWidth) {
-					// Cursor near start
-					startCol = 0;
-				} else if (cursorCol > totalWidth - halfWidth) {
-					// Cursor near end
-					startCol = Math.max(0, totalWidth - scrollWidth);
-				} else {
-					// Cursor in middle
-					startCol = Math.max(0, cursorCol - halfWidth);
-				}
-
-				visibleText = sliceByColumn(this.value, startCol, scrollWidth, true);
-				const beforeCursor = sliceByColumn(this.value, startCol, Math.max(0, cursorCol - startCol), true);
-				cursorDisplay = beforeCursor.length;
-			} else {
-				visibleText = "";
-				cursorDisplay = 0;
-			}
-		}
-
-		// Build line with fake cursor
-		// Insert cursor character at cursor position
-		const graphemes = [...segmenter.segment(visibleText.slice(cursorDisplay))];
-		const cursorGrapheme = graphemes[0];
-
-		const beforeCursor = visibleText.slice(0, cursorDisplay);
-		const atCursor = cursorGrapheme?.segment ?? " "; // Character at cursor, or space if at end
-		const afterCursor = visibleText.slice(cursorDisplay + atCursor.length);
-
-		// Hardware cursor marker (zero-width, emitted before fake cursor for IME positioning)
-		const marker = this.focused ? CURSOR_MARKER : "";
-
-		// Use inverse video to show cursor
-		const cursorChar = `\x1b[7m${atCursor}\x1b[27m`; // ESC[7m = reverse video, ESC[27m = normal
-		const textWithCursor = beforeCursor + marker + cursorChar + afterCursor;
-
-		// Calculate visual width
-		const visualLength = visibleWidth(textWithCursor);
-		const padding = " ".repeat(Math.max(0, availableWidth - visualLength));
-		const line = prompt + textWithCursor + padding;
-
-		return [line];
+		return renderInput(this.value, this.cursor, this.focused, width);
 	}
 }

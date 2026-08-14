@@ -3,27 +3,22 @@ import { BuiltinPluginContext, formatLogPath, pluginLog, SidebarPlugin, SidebarC
 import { Config } from '../../src/core/config.js';
 import { Rect } from '../../src/core/layout.js';
 import { SearchService } from './search.service.js';
-import * as constants from './search.constants.js';
+import {
+    SearchMatch,
+    pluginId,
+    pluginOrder,
+    SEARCH_QUERY_ROW,
+    SEARCH_REPLACE_ROW,
+    SEARCH_WHOLE_WORD_ROW,
+    SEARCH_CASE_SENSITIVE_ROW,
+    SEARCH_PRESERVE_CASE_ROW,
+    SEARCH_RESULT_SUMMARY_ROW,
+    SEARCH_RESULT_START_ROW,
+    SEARCH_RESULT_ROW_HEIGHT,
+} from './search.constants.js';
+import { renderSearchLines } from './search-ui.js';
 
-export interface SearchMatch {
-    path: string;
-    relative_path: string;
-    line_number: number;
-    column: number;
-    preview: string;
-}
-
-export const pluginId = 'search';
-export const pluginOrder = 30;
-
-const SEARCH_QUERY_ROW = 0;
-const SEARCH_REPLACE_ROW = 1;
-const SEARCH_WHOLE_WORD_ROW = 2;
-const SEARCH_CASE_SENSITIVE_ROW = 3;
-const SEARCH_PRESERVE_CASE_ROW = 4;
-const SEARCH_RESULT_SUMMARY_ROW = 7;
-const SEARCH_RESULT_START_ROW = 8;
-const SEARCH_RESULT_ROW_HEIGHT = 2;
+export { SearchMatch, pluginId, pluginOrder };
 
 export function createBuiltinPlugin(context: BuiltinPluginContext): SearchPlugin {
     return new SearchPlugin(context.workspaceRoot);
@@ -34,17 +29,17 @@ export class SearchPlugin implements SidebarPlugin {
     label = 'Search';
     private cwd: string;
     private service: SearchService;
-    private query: string = '';
-    private results: SearchMatch[] = [];
-    private selected: number = 0;
-    private searched: boolean = false;
+    query: string = '';
+    results: SearchMatch[] = [];
+    selected: number = 0;
+    searched: boolean = false;
 
     // Migrated state from Rust
-    private replacement: string = '';
-    private wholeWord: boolean = false;
-    private caseSensitive: boolean = false;
-    private preserveCase: boolean = false;
-    private focus: number = 0; // 0: query, 1: replacement, 2: whole word, 3: case, 4: preserve case, 5: results
+    replacement: string = '';
+    wholeWord: boolean = false;
+    caseSensitive: boolean = false;
+    preserveCase: boolean = false;
+    focus: number = 0; // 0: query, 1: replacement, 2: whole word, 3: case, 4: preserve case, 5: results
 
     constructor(cwd: string) {
         this.cwd = cwd;
@@ -164,28 +159,7 @@ export class SearchPlugin implements SidebarPlugin {
     }
 
     renderLines(innerWidth: number): string[] {
-        const lines: string[] = [];
-        lines.push(`Query: ${this.query}${this.focus === 0 ? '_' : ''}`);
-        lines.push(`Replace: ${this.replacement}${this.focus === 1 ? '_' : ''}`);
-        lines.push(`[${this.wholeWord ? 'X' : ' '}] Whole Word${this.focus === 2 ? ' <' : ''}`);
-        lines.push(`[${this.caseSensitive ? 'X' : ' '}] Case Sensitive${this.focus === 3 ? ' <' : ''}`);
-        lines.push(`[${this.preserveCase ? 'X' : ' '}] Preserve Case${this.focus === 4 ? ' <' : ''}`);
-        lines.push('Enter on Replace runs selected replacement; Ctrl+Enter runs all');
-        lines.push('');
-
-        if (this.results.length === 0) {
-            lines.push(this.searched ? constants.SEARCH_NO_RESULTS : constants.SEARCH_TYPE_TO_SEARCH);
-            return lines;
-        }
-
-        lines.push(`${this.results.length} results`);
-        this.results.forEach((m, i) => {
-            const marker = i === this.selected && this.focus === 5 ? '> ' : '  ';
-            lines.push(`${marker}${m.relative_path}:${m.line_number}:${m.column || 1}`);
-            lines.push(`    ${m.preview.substring(0, innerWidth - 4)}`);
-        });
-
-        return lines;
+        return renderSearchLines(this, innerWidth);
     }
 
     selectedIndex(): number | null {
@@ -232,22 +206,13 @@ export class SearchPlugin implements SidebarPlugin {
         }
 
         if (this.focus === 0) {
-            if (key.name === 'backspace') {
-                this.query = this.query.slice(0, -1);
-            } else if (ch && ch.length === 1) {
-                this.query += ch;
-            }
-            if (key.name === 'enter' || ch || key.name === 'backspace') {
-                await this.search(this.query);
-            }
+            if (key.name === 'backspace') this.query = this.query.slice(0, -1);
+            else if (ch && ch.length === 1) this.query += ch;
+            if (key.name === 'enter' || ch || key.name === 'backspace') await this.search(this.query);
         } else if (this.focus === 1) {
-            if (key.name === 'backspace') {
-                this.replacement = this.replacement.slice(0, -1);
-            } else if (ch && ch.length === 1) {
-                this.replacement += ch;
-            } else if (key.name === 'enter') {
-                return this.replaceSelected(!!key.ctrl);
-            }
+            if (key.name === 'backspace') this.replacement = this.replacement.slice(0, -1);
+            else if (ch && ch.length === 1) this.replacement += ch;
+            else if (key.name === 'enter') return this.replaceSelected(!!key.ctrl);
         } else if (this.focus === 2) {
             if (key.name === 'space' || key.name === 'enter') {
                 this.wholeWord = !this.wholeWord;
@@ -265,79 +230,45 @@ export class SearchPlugin implements SidebarPlugin {
                 this.preserveCase = !this.preserveCase;
                 this.log(`preserve-case replace ${this.preserveCase ? 'enabled' : 'disabled'}`);
             }
-        } else if (this.focus === 5) {
-            if (key.name === 'enter') {
-                return this.openSelectedResult();
-            }
-        }
+        } else if (this.focus === 5 && key.name === 'enter') return this.openSelectedResult();
 
         if (key.name === 'escape') {
-            if (!this.query.trim() && !this.replacement.trim()) {
-                return [{ type: SidebarCommandType.ActivateView, payload: 'explorer' }];
-            }
-            if (this.replacement) {
-                this.replacement = '';
-                return [];
-            }
-            if (this.query || this.results.length > 0) {
-                this.clearResults();
-                this.query = '';
-                return [{ type: SidebarCommandType.ClearStatus }];
-            }
+            if (!this.query.trim() && !this.replacement.trim()) return [{ type: SidebarCommandType.ActivateView, payload: 'explorer' }];
+            if (this.replacement) { this.replacement = ''; return []; }
+            if (this.query || this.results.length > 0) { this.clearResults(); this.query = ''; return [{ type: SidebarCommandType.ClearStatus }]; }
         }
 
         return [];
     }
 
     async handleSelect(index: number): Promise<SidebarCommand[]> {
-        if (index === SEARCH_QUERY_ROW) {
-            this.focus = 0;
-            return [];
-        }
-
-        if (index === SEARCH_REPLACE_ROW) {
-            this.focus = 1;
-            return [];
-        }
-
+        if (index === SEARCH_QUERY_ROW) { this.focus = 0; return []; }
+        if (index === SEARCH_REPLACE_ROW) { this.focus = 1; return []; }
         if (index === SEARCH_WHOLE_WORD_ROW) {
-            this.focus = 2;
-            this.wholeWord = !this.wholeWord;
+            this.focus = 2; this.wholeWord = !this.wholeWord;
             this.log(`whole-word search ${this.wholeWord ? 'enabled' : 'disabled'}`);
             await this.search(this.query);
             return [];
         }
-
         if (index === SEARCH_CASE_SENSITIVE_ROW) {
-            this.focus = 3;
-            this.caseSensitive = !this.caseSensitive;
+            this.focus = 3; this.caseSensitive = !this.caseSensitive;
             this.log(`case-sensitive search ${this.caseSensitive ? 'enabled' : 'disabled'}`);
             await this.search(this.query);
             return [];
         }
-
         if (index === SEARCH_PRESERVE_CASE_ROW) {
-            this.focus = 4;
-            this.preserveCase = !this.preserveCase;
+            this.focus = 4; this.preserveCase = !this.preserveCase;
             this.log(`preserve-case replace ${this.preserveCase ? 'enabled' : 'disabled'}`);
             return [];
         }
-
         if (index >= SEARCH_RESULT_SUMMARY_ROW && this.results.length > 0) {
-            if (index === SEARCH_RESULT_SUMMARY_ROW) {
-                this.focus = 5;
-                return [];
-            }
-
+            if (index === SEARCH_RESULT_SUMMARY_ROW) { this.focus = 5; return []; }
             return this.setSelectedResult(index);
         }
-
         return [];
     }
 
-    handleClick(area: Rect, col: number, row: number): SidebarCommand[] {
-        return [];
-    }
+    handleClick(_area: Rect, _col: number, _row: number): SidebarCommand[] { return []; }
 
     restoreState(cwd: string, state: any): void {
         this.cwd = cwd;
@@ -349,33 +280,19 @@ export class SearchPlugin implements SidebarPlugin {
             this.caseSensitive = !!state.caseSensitive;
             this.preserveCase = !!state.preserveCase;
             this.searched = this.results.length > 0 || this.query.trim().length > 0;
-            if (this.query.trim()) {
-                void this.search(this.query);
-            }
+            if (this.query.trim()) void this.search(this.query);
         }
     }
 
     onRootsChanged(roots: string[]): void {
-        if (roots.length === 0) {
-            return;
-        }
-
+        if (roots.length === 0) return;
         this.cwd = roots[0];
         this.log(`changed search root to ${this.describePath(roots[0])}`);
-        if (this.query.trim()) {
-            void this.search(this.query);
-        }
+        if (this.query.trim()) void this.search(this.query);
     }
 
     persistState(): any {
-        return {
-            query: this.query,
-            results: this.results,
-            replacement: this.replacement,
-            wholeWord: this.wholeWord,
-            caseSensitive: this.caseSensitive,
-            preserveCase: this.preserveCase
-        };
+        return { query: this.query, results: this.results, replacement: this.replacement, wholeWord: this.wholeWord, caseSensitive: this.caseSensitive, preserveCase: this.preserveCase };
     }
 }
 

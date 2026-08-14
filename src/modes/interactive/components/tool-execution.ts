@@ -1,14 +1,17 @@
 import { Box, type Component, Container, getCapabilities, Image, Spacer, Text, type TUI } from "@earendil-works/vimai-tui";
 import type { ToolDefinition, ToolRenderContext } from "../../../core/extensions/types.js";
-import { createAllToolDefinitions, type ToolName } from "../../../core/tools/index.js";
 import { getTextOutput as getRenderedTextOutput } from "../../../core/tools/render-utils.js";
-import { convertToPng } from "../../../utils/image-convert.js";
-import { theme } from "../theme/theme.js";
 
-export interface ToolExecutionOptions {
-	showImages?: boolean;
-	imageWidthCells?: number;
-}
+import { theme } from "../theme/theme.js";
+import {
+	getCallRenderer,
+	getRenderShell,
+	getResultRenderer,
+	resolveBuiltInToolDefinition,
+	type ToolExecutionOptions,
+} from "./tool-execution-helpers.js";
+
+export type { ToolExecutionOptions } from "./tool-execution-helpers.js";
 
 export class ToolExecutionComponent extends Container {
 	private contentBox: Box;
@@ -54,7 +57,7 @@ export class ToolExecutionComponent extends Container {
 		this.toolCallId = toolCallId;
 		this.args = args;
 		this.toolDefinition = toolDefinition;
-		this.builtInToolDefinition = createAllToolDefinitions(cwd)[toolName as ToolName];
+		this.builtInToolDefinition = resolveBuiltInToolDefinition(toolName, cwd);
 		this.showImages = options.showImages ?? true;
 		this.imageWidthCells = options.imageWidthCells ?? 60;
 		this.ui = ui;
@@ -79,23 +82,11 @@ export class ToolExecutionComponent extends Container {
 	}
 
 	private getCallRenderer(): ToolDefinition<any, any>["renderCall"] | undefined {
-		if (!this.builtInToolDefinition) {
-			return this.toolDefinition?.renderCall;
-		}
-		if (!this.toolDefinition) {
-			return this.builtInToolDefinition.renderCall;
-		}
-		return this.toolDefinition.renderCall ?? this.builtInToolDefinition.renderCall;
+		return getCallRenderer(this.toolDefinition, this.builtInToolDefinition);
 	}
 
 	private getResultRenderer(): ToolDefinition<any, any>["renderResult"] | undefined {
-		if (!this.builtInToolDefinition) {
-			return this.toolDefinition?.renderResult;
-		}
-		if (!this.toolDefinition) {
-			return this.builtInToolDefinition.renderResult;
-		}
-		return this.toolDefinition.renderResult ?? this.builtInToolDefinition.renderResult;
+		return getResultRenderer(this.toolDefinition, this.builtInToolDefinition);
 	}
 
 	private hasRendererDefinition(): boolean {
@@ -103,13 +94,7 @@ export class ToolExecutionComponent extends Container {
 	}
 
 	private getRenderShell(): "default" | "self" {
-		if (!this.builtInToolDefinition) {
-			return this.toolDefinition?.renderShell ?? "default";
-		}
-		if (!this.toolDefinition) {
-			return this.builtInToolDefinition.renderShell ?? "default";
-		}
-		return this.toolDefinition.renderShell ?? this.builtInToolDefinition.renderShell ?? "default";
+		return getRenderShell(this.toolDefinition, this.builtInToolDefinition);
 	}
 
 	private getRenderContext(lastComponent: Component | undefined): ToolRenderContext {
@@ -144,23 +129,6 @@ export class ToolExecutionComponent extends Container {
 		return new Text(theme.fg("toolOutput", output), 0, 0);
 	}
 
-	updateArgs(args: any): void {
-		this.args = args;
-		this.updateDisplay();
-	}
-
-	markExecutionStarted(): void {
-		this.executionStarted = true;
-		this.updateDisplay();
-		this.ui.requestRender();
-	}
-
-	setArgsComplete(): void {
-		this.argsComplete = true;
-		this.updateDisplay();
-		this.ui.requestRender();
-	}
-
 	updateResult(
 		result: {
 			content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
@@ -172,46 +140,12 @@ export class ToolExecutionComponent extends Container {
 		this.result = result;
 		this.isPartial = isPartial;
 		this.updateDisplay();
-		this.maybeConvertImagesForKitty();
 	}
-
-	private maybeConvertImagesForKitty(): void {
-		const caps = getCapabilities();
-		if (caps.images !== "kitty") return;
-		if (!this.result) return;
-
-		const imageBlocks = this.result.content.filter((c) => c.type === "image");
-		for (let i = 0; i < imageBlocks.length; i++) {
-			const img = imageBlocks[i];
-			if (!img.data || !img.mimeType) continue;
-			if (img.mimeType === "image/png") continue;
-			if (this.convertedImages.has(i)) continue;
-
-			const index = i;
-			convertToPng(img.data, img.mimeType).then((converted) => {
-				if (converted) {
-					this.convertedImages.set(index, converted);
-					this.updateDisplay();
-					this.ui.requestRender();
-				}
-			});
-		}
-	}
-
-	setExpanded(expanded: boolean): void {
-		this.expanded = expanded;
-		this.updateDisplay();
-	}
-
-	setShowImages(show: boolean): void {
-		this.showImages = show;
-		this.updateDisplay();
-	}
-
-	setImageWidthCells(width: number): void {
-		this.imageWidthCells = Math.max(1, Math.floor(width));
-		this.updateDisplay();
-	}
+	markExecutionStarted(): void { this.executionStarted = true; this.updateDisplay(); this.ui.requestRender(); }
+	setArgsComplete(): void { this.argsComplete = true; this.updateDisplay(); this.ui.requestRender(); }
+	setExpanded(expanded: boolean): void { this.expanded = expanded; this.updateDisplay(); }
+	setShowImages(show: boolean): void { this.showImages = show; this.updateDisplay(); }
+	setImageWidthCells(width: number): void { this.imageWidthCells = Math.max(1, Math.floor(width)); this.updateDisplay(); }
 
 	override invalidate(): void {
 		super.invalidate();
@@ -293,14 +227,7 @@ export class ToolExecutionComponent extends Container {
 			hasContent = true;
 		}
 
-		for (const img of this.imageComponents) {
-			this.removeChild(img);
-		}
-		this.imageComponents = [];
-		for (const spacer of this.imageSpacers) {
-			this.removeChild(spacer);
-		}
-		this.imageSpacers = [];
+		this.clearImages();
 
 		if (this.result) {
 			const imageBlocks = this.result.content.filter((c) => c.type === "image");
@@ -333,6 +260,13 @@ export class ToolExecutionComponent extends Container {
 		}
 	}
 
+	private clearImages(): void {
+		for (const img of this.imageComponents) this.removeChild(img);
+		this.imageComponents = [];
+		for (const spacer of this.imageSpacers) this.removeChild(spacer);
+		this.imageSpacers = [];
+	}
+
 	private getTextOutput(): string {
 		return getRenderedTextOutput(this.result, this.showImages);
 	}
@@ -340,13 +274,9 @@ export class ToolExecutionComponent extends Container {
 	private formatToolExecution(): string {
 		let text = theme.fg("toolTitle", theme.bold(this.toolName));
 		const content = JSON.stringify(this.args, null, 2);
-		if (content) {
-			text += `\n\n${content}`;
-		}
+		if (content) text += `\n\n${content}`;
 		const output = this.getTextOutput();
-		if (output) {
-			text += `\n${output}`;
-		}
+		if (output) text += `\n${output}`;
 		return text;
 	}
 }

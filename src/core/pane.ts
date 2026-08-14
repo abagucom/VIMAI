@@ -1,56 +1,22 @@
-import { EventEmitter } from 'events';
 import { LayoutManager, LayoutNode, SplitDirection } from './layout.js';
+import {
+    PaneId,
+    PaneType,
+    PaneStartupCommands,
+    PRIMARY_PANE_ID,
+    SECONDARY_PANE_ID,
+    OUTPUT_PANE_ID,
+    BUFFER_LOG_PANE_ID,
+    DEFAULT_NEXT_PANE_ID,
+    DEFAULT_SECONDARY_SPLIT_RATIO,
+    DEFAULT_OUTPUT_SPLIT_RATIO,
+    shouldResetToDefaultLayout,
+    isLayoutNode,
+} from './pane-types.js';
+import { Pane } from './pane-instance.js';
 
-export type PaneId = number;
-
-export const NAV_PANE_ID = 1;
-export const SIDEBAR_PANE_ID = 2;
-export const PRIMARY_PANE_ID = 3;
-export const SECONDARY_PANE_ID = 4;
-export const OUTPUT_PANE_ID = 5;
-export const BUFFER_LOG_PANE_ID = 6;
-export const DEFAULT_NEXT_PANE_ID = 7;
-export const DEFAULT_SECONDARY_SPLIT_RATIO = 2 / 3;
-export const DEFAULT_OUTPUT_SPLIT_RATIO = 0.25;
-export const PANE_WIDTH_RESIZE_STEP = 0.05;
-export const PANE_HEIGHT_RESIZE_STEP = 0.05;
-
-export interface PaneStartupCommands {
-    primary: string;
-    secondary: string;
-}
-
-export enum PaneType {
-    Terminal = 'Terminal',
-    Editor = 'Editor',
-}
-
-export class Pane extends EventEmitter {
-    public id: PaneId;
-    public type: PaneType;
-    public lastCommand: string = '';
-    public buffer: string[] = [];
-
-    constructor(id: PaneId, type: PaneType = PaneType.Terminal) {
-        super();
-        this.id = id;
-        this.type = type;
-    }
-
-    addData(data: string) {
-        this.buffer.push(data);
-        if (this.buffer.length > 1000) this.buffer.shift();
-        this.emit('data', data);
-    }
-
-    clear() {
-        this.buffer = [];
-    }
-
-    setBuffer(entries: string[]) {
-        this.buffer = entries.slice(-1000);
-    }
-}
+export * from './pane-types.js';
+export * from './pane-instance.js';
 
 export class PaneManager {
     private panes: Map<PaneId, Pane> = new Map();
@@ -311,28 +277,10 @@ export class PaneManager {
     }
 
     private shouldResetToDefaultLayout(ids: number[]): boolean {
-        const idSet = new Set(ids);
-        const requiredPaneIds = [PRIMARY_PANE_ID, SECONDARY_PANE_ID, OUTPUT_PANE_ID, BUFFER_LOG_PANE_ID];
-
-        return idSet.has(NAV_PANE_ID)
-            || idSet.has(SIDEBAR_PANE_ID)
-            || requiredPaneIds.some(paneId => !idSet.has(paneId));
+        return shouldResetToDefaultLayout(ids);
     }
 
     private isLayoutNode(value: unknown): value is LayoutNode {
-        if (!value || typeof value !== 'object') {
-            return false;
-        }
-
-        const candidate = value as LayoutNode;
-        if (candidate.type === 'TabGroup') {
-            return Array.isArray(candidate.panes) && typeof candidate.active === 'number';
-        }
-
-        return candidate.type === 'Split'
-            && (candidate.direction === SplitDirection.Horizontal || candidate.direction === SplitDirection.Vertical)
-            && typeof candidate.ratio === 'number'
-            && this.isLayoutNode(candidate.first)
-            && this.isLayoutNode(candidate.second);
+        return isLayoutNode(value);
     }
 }

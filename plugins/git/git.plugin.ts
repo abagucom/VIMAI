@@ -1,6 +1,6 @@
-import { BuiltinPluginContext, formatLogPath, pluginLog, RunCommandPayload, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../src/core/plugins.js';
+import { BuiltinPluginContext, formatLogPath, pluginLog, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../src/core/plugins.js';
 import { Config } from '../../src/core/config.js';
-import { Rect } from '../../src/core/layout.js';
+
 import path from 'path';
 import { GitService } from './git.service.js';
 import { GitViewBuilder } from './view-builder.js';
@@ -9,18 +9,21 @@ import { GitKeyboardController } from './keyboard.controller.js';
 import { GitActions } from './git.actions.js';
 import * as constants from './git.constants.js';
 
-const GIT_BRANCH_SEARCH_PROMPT = 'branch search>';
-const GIT_PULL_COMMAND = 'git pull --ff-only';
-const GIT_FETCH_AND_MERGE_COMMAND = "git fetch && ((git show-ref --verify --quiet refs/remotes/origin/main && git merge --ff-only origin/main) || (git show-ref --verify --quiet refs/remotes/origin/master && git merge --ff-only origin/master) || { echo 'No origin/main or origin/master branch available'; false; })";
-const GIT_COMMIT_PROMPT_COMMAND = "printf 'commit message> '; IFS= read -r message && [ -n \"$message\" ] && git commit -m \"$message\"";
-const GIT_COMMIT_ALL_MODIFIED_PROMPT_COMMAND = "printf 'commit message> '; IFS= read -r message && [ -n \"$message\" ] && git commit -am \"$message\"";
-const GIT_COMMIT_ALL_PROMPT_COMMAND = "printf 'commit message> '; IFS= read -r message && [ -n \"$message\" ] && git add . && git commit -m \"$message\"";
-const GIT_NEW_BRANCH_PROMPT_COMMAND = "printf 'new branch> '; IFS= read -r branch && [ -n \"$branch\" ] && git checkout -b \"$branch\"";
-const GIT_CLONE_PROMPT_COMMAND = "printf 'repository> '; IFS= read -r repo && [ -n \"$repo\" ] && { printf 'target dir (optional)> '; IFS= read -r dir; if [ -n \"$dir\" ]; then git clone \"$repo\" \"$dir\"; else git clone \"$repo\"; fi; }";
-const GIT_CLONE_RECURSIVE_PROMPT_COMMAND = "printf 'repository> '; IFS= read -r repo && [ -n \"$repo\" ] && { printf 'target dir (optional)> '; IFS= read -r dir; if [ -n \"$dir\" ]; then git clone --recursive \"$repo\" \"$dir\"; else git clone --recursive \"$repo\"; fi; }";
+import {
+    GIT_BRANCH_SEARCH_PROMPT,
+    GIT_PULL_COMMAND,
+    GIT_FETCH_AND_MERGE_COMMAND,
+    GIT_COMMIT_PROMPT_COMMAND,
+    GIT_COMMIT_ALL_MODIFIED_PROMPT_COMMAND,
+    GIT_COMMIT_ALL_PROMPT_COMMAND,
+    GIT_NEW_BRANCH_PROMPT_COMMAND,
+    GIT_CLONE_PROMPT_COMMAND,
+    GIT_CLONE_RECURSIVE_PROMPT_COMMAND,
+    pluginId,
+    pluginOrder,
+} from './git.constants.js';
 
-export const pluginId = constants.GIT_SIDEBAR_PLUGIN_ID;
-export const pluginOrder = 40;
+export { pluginId, pluginOrder };
 
 export function createBuiltinPlugin(context: BuiltinPluginContext): GitPlugin {
     return new GitPlugin(context.workspaceRoot);
@@ -50,18 +53,9 @@ export class GitPlugin implements SidebarPlugin {
     }
 
     commandLabel() { return 'git'; }
-
-    private log(message: string): void {
-        pluginLog(this.id, message);
-    }
-
-    private describePath(targetPath: string): string {
-        return formatLogPath(this.cwd || process.cwd(), targetPath);
-    }
-
-    waitUntilReady(): Promise<void> {
-        return this.refreshPromise;
-    }
+    private log(message: string): void { pluginLog(this.id, message); }
+    private describePath(targetPath: string): string { return formatLogPath(this.cwd || process.cwd(), targetPath); }
+    waitUntilReady(): Promise<void> { return this.refreshPromise; }
 
     async refresh() {
         try {
@@ -70,7 +64,7 @@ export class GitPlugin implements SidebarPlugin {
             this.currentBranch = branches.current ?? '';
             this.hasRepository = true;
             await this.rebuildItems();
-        } catch (e) {
+        } catch {
             this.bStatus = null;
             this.currentBranch = '';
             this.hasRepository = false;
@@ -79,126 +73,48 @@ export class GitPlugin implements SidebarPlugin {
     }
 
     private async updateDiffPreview() {
-        if (!this.diffPreviewVisible) {
-            this.diffPreview = [];
-            return;
-        }
-
+        if (!this.diffPreviewVisible) { this.diffPreview = []; return; }
         const item = this.items[this.selected];
         if (item && item.type === GitItemType.File) {
             try {
                 const diff = await this.service.getDiff(item.label, !!item.staged);
                 this.diffPreview = diff.split('\n').filter(l => l.trim()).slice(0, 30);
-            } catch {
-                this.diffPreview = [];
-            }
-        } else {
-            this.diffPreview = [];
-        }
+            } catch { this.diffPreview = []; }
+        } else this.diffPreview = [];
     }
 
     private async rebuildItems() {
-        if (!this.hasRepository) {
-            this.items = GitViewBuilder.buildNoRepositoryItems();
-            return;
-        }
-
+        if (!this.hasRepository) { this.items = GitViewBuilder.buildNoRepositoryItems(); return; }
         const branches = await this.service.getBranches();
         const remoteSummary = GitService.formatRemoteSummary(this.bStatus?.ahead || 0, this.bStatus?.behind || 0);
         this.items = GitViewBuilder.buildItems(this.bStatus, branches, this.currentBranch, this.branchSearchQuery, remoteSummary);
     }
 
-    private promptPrefix(): string {
-        switch (this.promptMode) {
-            case 'search_branches':
-                return GIT_BRANCH_SEARCH_PROMPT;
-            default:
-                return '';
-        }
-    }
+    private promptPrefix(): string { return this.promptMode === 'search_branches' ? GIT_BRANCH_SEARCH_PROMPT : ''; }
 
     private async setPromptMode(mode: GitPromptMode): Promise<void> {
         this.promptMode = mode;
         this.promptValue = '';
-        if (mode === 'search_branches') {
-            this.branchSearchQuery = '';
-            await this.rebuildItems();
-            this.selected = 0;
-        }
+        if (mode === 'search_branches') { this.branchSearchQuery = ''; await this.rebuildItems(); this.selected = 0; }
     }
 
-    private clearPromptMode(): void {
-        this.promptMode = null;
-        this.promptValue = '';
-        this.branchSearchQuery = '';
-    }
+    private clearPromptMode(): void { this.promptMode = null; this.promptValue = ''; this.branchSearchQuery = ''; }
 
     private runInTerminal(command: string): SidebarCommand[] {
-        const payload: RunCommandPayload = {
-            command,
-            cwd: this.cwd,
-            focus: true,
-        };
-
-        return [{ type: SidebarCommandType.RunCommand, payload }];
-    }
-
-    private promptActionCommand(action: 'commit' | 'commit_all_modified' | 'commit_all' | 'new_branch' | 'clone' | 'clone_recursive'): string {
-        switch (action) {
-            case 'commit':
-                return GIT_COMMIT_PROMPT_COMMAND;
-            case 'commit_all_modified':
-                return GIT_COMMIT_ALL_MODIFIED_PROMPT_COMMAND;
-            case 'commit_all':
-                return GIT_COMMIT_ALL_PROMPT_COMMAND;
-            case 'new_branch':
-                return GIT_NEW_BRANCH_PROMPT_COMMAND;
-            case 'clone':
-                return GIT_CLONE_PROMPT_COMMAND;
-            case 'clone_recursive':
-                return GIT_CLONE_RECURSIVE_PROMPT_COMMAND;
-        }
+        return [{ type: SidebarCommandType.RunCommand, payload: { command, cwd: this.cwd, focus: true } }];
     }
 
     private actionCommand(action: string): string | null {
-        switch (action) {
-            case 'fetch':
-                return 'git fetch';
-            case 'stage_all':
-                return 'git add .';
-            case 'stage_all_tracked':
-                return 'git add -u';
-            case 'unstage_all':
-                return 'git reset HEAD';
-            case 'push':
-                return 'git push';
-            case 'pull':
-                return GIT_PULL_COMMAND;
-            case 'commit':
-                return this.promptActionCommand('commit');
-            case 'commit_all_modified':
-                return this.promptActionCommand('commit_all_modified');
-            case 'commit_all':
-                return this.promptActionCommand('commit_all');
-            case 'undo_last_commit':
-                return 'git reset --soft HEAD~1';
-            case 'undo_last_commit_unstage_all':
-                return 'git reset --mixed HEAD~1';
-            case 'undo_last_commit_hard':
-                return 'git reset --hard HEAD~1';
-            case 'revert_to_last_commit':
-                return 'git reset --hard HEAD && git clean -fd';
-            case 'fetch_and_merge_main_or_master':
-                return GIT_FETCH_AND_MERGE_COMMAND;
-            case 'new_branch':
-                return this.promptActionCommand('new_branch');
-            case 'clone':
-                return this.promptActionCommand('clone');
-            case 'clone_recursive':
-                return this.promptActionCommand('clone_recursive');
-            default:
-                return null;
-        }
+        const commands: Record<string, string> = {
+            fetch: 'git fetch', stage_all: 'git add .', stage_all_tracked: 'git add -u', unstage_all: 'git reset HEAD',
+            push: 'git push', pull: GIT_PULL_COMMAND, commit: GIT_COMMIT_PROMPT_COMMAND,
+            commit_all_modified: GIT_COMMIT_ALL_MODIFIED_PROMPT_COMMAND, commit_all: GIT_COMMIT_ALL_PROMPT_COMMAND,
+            undo_last_commit: 'git reset --soft HEAD~1', undo_last_commit_unstage_all: 'git reset --mixed HEAD~1',
+            undo_last_commit_hard: 'git reset --hard HEAD~1', revert_to_last_commit: 'git reset --hard HEAD && git clean -fd',
+            fetch_and_merge_main_or_master: GIT_FETCH_AND_MERGE_COMMAND, new_branch: GIT_NEW_BRANCH_PROMPT_COMMAND,
+            clone: GIT_CLONE_PROMPT_COMMAND, clone_recursive: GIT_CLONE_RECURSIVE_PROMPT_COMMAND,
+        };
+        return commands[action] ?? null;
     }
 
     private async executeAction(action: string): Promise<SidebarCommand[]> {
@@ -270,23 +186,16 @@ export class GitPlugin implements SidebarPlugin {
             await this.setPromptMode('search_branches');
             return [];
         }
-
-        switch (focusCommand?.payload) {
-            case 'open_commit_prompt':
-                return this.runInTerminal(this.promptActionCommand('commit'));
-            case 'open_commit_all_modified_prompt':
-                return this.runInTerminal(this.promptActionCommand('commit_all_modified'));
-            case 'open_commit_all_prompt':
-                return this.runInTerminal(this.promptActionCommand('commit_all'));
-            case 'open_branch_prompt':
-                return this.runInTerminal(this.promptActionCommand('new_branch'));
-            case 'open_clone_prompt':
-                return this.runInTerminal(this.promptActionCommand('clone'));
-            case 'open_clone_recursive_prompt':
-                return this.runInTerminal(this.promptActionCommand('clone_recursive'));
-            default:
-                return commands;
-        }
+        const actionMap: Record<string, string> = {
+            open_commit_prompt: 'commit',
+            open_commit_all_modified_prompt: 'commit_all_modified',
+            open_commit_all_prompt: 'commit_all',
+            open_branch_prompt: 'new_branch',
+            open_clone_prompt: 'clone',
+            open_clone_recursive_prompt: 'clone_recursive',
+        };
+        const action = focusCommand?.payload ? actionMap[focusCommand.payload as string] : undefined;
+        return action ? this.runInTerminal(this.actionCommand(action)!) : commands;
     }
 
     async handleSelect(index: number): Promise<SidebarCommand[]> {
@@ -317,14 +226,8 @@ export class GitPlugin implements SidebarPlugin {
                 await this.rebuildItems();
             } else if (key.name === 'enter') {
                 return this.submitPrompt();
-            } else if (key.name === 'backspace') {
-                this.promptValue = this.promptValue.slice(0, -1);
-                if (this.promptMode === 'search_branches') {
-                    this.branchSearchQuery = this.promptValue;
-                    await this.rebuildItems();
-                }
-            } else if (ch && ch.length === 1) {
-                this.promptValue += ch;
+            } else if (key.name === 'backspace' || (ch && ch.length === 1)) {
+                this.promptValue = key.name === 'backspace' ? this.promptValue.slice(0, -1) : this.promptValue + ch;
                 if (this.promptMode === 'search_branches') {
                     this.branchSearchQuery = this.promptValue;
                     await this.rebuildItems();
@@ -333,19 +236,9 @@ export class GitPlugin implements SidebarPlugin {
             return [];
         }
 
-        if (key.name === 'right' || ch === 'o') {
-            return this.openSelectedFile();
-        }
-
-        if (ch === 'd') {
-            await this.toggleDiffPreview();
-            return [];
-        }
-
-        if (ch === '/') {
-            await this.setPromptMode('search_branches');
-            return [];
-        }
+        if (key.name === 'right' || ch === 'o') return this.openSelectedFile();
+        if (ch === 'd') { await this.toggleDiffPreview(); return []; }
+        if (ch === '/') { await this.setPromptMode('search_branches'); return []; }
 
         const prevSelected = this.selected;
         const result = GitKeyboardController.handle(
@@ -372,24 +265,17 @@ export class GitPlugin implements SidebarPlugin {
         return this.resolveFocusCommand(commands);
     }
 
-    handleClick(area: Rect, col: number, row: number): SidebarCommand[] {
-        return [];
-    }
+    handleClick(): SidebarCommand[] { return []; }
 
     restoreState(cwd: string, state: any): void {
         this.cwd = cwd;
         this.service = new GitService(cwd);
-        if (state && state.selected !== undefined) {
-            this.selected = state.selected;
-        }
+        if (state?.selected !== undefined) this.selected = state.selected;
         void this.scheduleRefresh();
     }
 
     onRootsChanged(roots: string[]): void {
-        if (roots.length === 0) {
-            return;
-        }
-
+        if (roots.length === 0) return;
         this.cwd = roots[0];
         this.service = new GitService(roots[0]);
         void this.scheduleRefresh();
@@ -397,9 +283,5 @@ export class GitPlugin implements SidebarPlugin {
     }
 
     persistState(): any { return { selected: this.selected }; }
-
-    private scheduleRefresh(): Promise<void> {
-        this.refreshPromise = this.refresh();
-        return this.refreshPromise;
-    }
+    private scheduleRefresh(): Promise<void> { return (this.refreshPromise = this.refresh()); }
 }

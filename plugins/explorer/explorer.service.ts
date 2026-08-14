@@ -3,33 +3,23 @@ import * as os from 'os';
 import * as path from 'path';
 import { simpleGit } from 'simple-git';
 import { ExplorerEntry, ExplorerGitStatus } from './explorer.types.js';
-
-const GIT_CONFIG_FLAG = '-c';
-const GIT_DIRECTORY_NAME = '.git';
-const GIT_NO_CHANGE_STATUS = ' ';
-const GIT_QUOTE_PATH_OPTION = 'core.quotepath=false';
-const GIT_QUOTED_PATH_DELIMITER = '"';
-const GIT_RENAME_SEPARATOR = ' -> ';
-const GIT_REPO_ROOT_COMMAND = 'rev-parse';
-const GIT_REPO_ROOT_FLAG = '--show-toplevel';
-const GIT_STATUS_COMMAND = 'status';
-const GIT_STATUS_PORCELAIN_FLAG = '--porcelain=1';
-const GIT_STATUS_STAGED_ADDED = 'A';
-const GIT_STATUS_UNTRACKED = '?';
-const GIT_STATUS_UNTRACKED_FLAG = '--untracked-files=all';
-
-const EXPLORER_GIT_STATUS_PRIORITY: Record<ExplorerGitStatus, number> = {
-    untracked: 1,
-    modified: 2,
-    'staged-updated': 3,
-    'staged-added': 4,
-};
-
-interface GitPorcelainEntry {
-    path: string;
-    index: string;
-    workingTree: string;
-}
+import {
+    GIT_CONFIG_FLAG,
+    GIT_DIRECTORY_NAME,
+    GIT_NO_CHANGE_STATUS,
+    GIT_QUOTE_PATH_OPTION,
+    GIT_QUOTED_PATH_DELIMITER,
+    GIT_RENAME_SEPARATOR,
+    GIT_REPO_ROOT_COMMAND,
+    GIT_REPO_ROOT_FLAG,
+    GIT_STATUS_COMMAND,
+    GIT_STATUS_PORCELAIN_FLAG,
+    GIT_STATUS_STAGED_ADDED,
+    GIT_STATUS_UNTRACKED,
+    GIT_STATUS_UNTRACKED_FLAG,
+    EXPLORER_GIT_STATUS_PRIORITY,
+    GitPorcelainEntry,
+} from './explorer.git-helpers.js';
 
 export class ExplorerService {
     private gitRepoRootCache: Map<string, string | null> = new Map();

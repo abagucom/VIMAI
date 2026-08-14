@@ -1,36 +1,33 @@
-import { copyFileSync, existsSync, mkdirSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
 import { resolvePath } from "../utils/paths.js";
 import { AgentSession } from "./agent-session.js";
 import type { AgentSessionRuntimeDiagnostic, AgentSessionServices } from "./agent-session-services.js";
 import { LegacyAgentSessionRuntime } from "./legacy-agent-session-runtime.js";
 import type { ReplacedSessionContext, SessionShutdownEvent, SessionStartEvent } from "./extensions/index.js";
-import { emitSessionShutdownEvent } from "./extensions/runner.js";
-import { pluginLog } from "./plugins.js";
 import type { PromptTemplate } from "./prompt-templates.js";
 import type { CreateAgentSessionResult } from "./sdk.js";
-import { assertSessionCwdExists, MissingSessionCwdError } from "./session-cwd.js";
 import { SessionManager } from "./session-manager.js";
 import type { Skill } from "./skills.js";
+import {
+	performFork,
+	performNewSession,
+	performSessionImport,
+	performSwitchSession,
+	SessionImportFileNotFoundError,
+} from "./agent-session-runtime-actions.js";
+import {
+	createSessionManagerForRuntime,
+	emitBeforeFork,
+	emitBeforeSwitch,
+	teardownCurrentSession,
+} from "./agent-session-runtime-factory.js";
 
-/**
- * Result returned by runtime creation.
- *
- * The caller gets the created session, its cwd-bound services, and all
- * diagnostics collected during setup.
- */
+export { SessionImportFileNotFoundError };
+
 export interface CreateAgentSessionRuntimeResult extends CreateAgentSessionResult {
 	services: AgentSessionServices;
 	diagnostics: AgentSessionRuntimeDiagnostic[];
 }
 
-/**
- * Creates a full runtime for a target cwd and session manager.
- *
- * The factory closes over process-global fixed inputs, recreates cwd-bound
- * services for the effective cwd, resolves session options against those
- * services, and finally creates the AgentSession.
- */
 export type CreateAgentSessionRuntimeFactory = (options: {
 	cwd: string;
 	agentDir: string;
@@ -49,30 +46,6 @@ interface AgentSessionRuntimeOptions {
 	diagnostics?: AgentSessionRuntimeDiagnostic[];
 	modelFallbackMessage?: string;
 	legacyRuntime?: LegacyAgentSessionRuntime;
-}
-
-/**
- * Thrown when /import references a JSONL file path that does not exist.
- */
-export class SessionImportFileNotFoundError extends Error {
-	readonly filePath: string;
-
-	constructor(filePath: string) {
-		super(`File not found: ${filePath}`);
-		this.name = "SessionImportFileNotFoundError";
-		this.filePath = filePath;
-	}
-}
-
-function extractUserMessageText(content: string | Array<{ type: string; text?: string }>): string {
-	if (typeof content === "string") {
-		return content;
-	}
-
-	return content
-		.filter((part): part is { type: "text"; text: string } => part.type === "text" && typeof part.text === "string")
-		.map((part) => part.text)
-		.join("");
 }
 
 /**
@@ -101,33 +74,13 @@ export class AgentSessionRuntime {
 		this.legacyRuntime = options.legacyRuntime;
 	}
 
-	get services(): AgentSessionServices {
-		return this.legacyRuntime?.services ?? this._services;
-	}
-
-	get session(): AgentSession {
-		return this.legacyRuntime?.session ?? this._session;
-	}
-
-	get agentSession(): AgentSession {
-		return this.legacyRuntime?.session ?? this._session;
-	}
-
-	get sessionManager(): SessionManager {
-		return this.session.sessionManager;
-	}
-
-	get cwd(): string {
-		return this.legacyRuntime?.cwd ?? this._services.cwd;
-	}
-
-	get diagnostics(): readonly AgentSessionRuntimeDiagnostic[] {
-		return this.legacyRuntime?.diagnostics ?? this._diagnostics;
-	}
-
-	get modelFallbackMessage(): string | undefined {
-		return this.legacyRuntime?.modelFallbackMessage ?? this._modelFallbackMessage;
-	}
+	get services(): AgentSessionServices { return this.legacyRuntime?.services ?? this._services; }
+	get session(): AgentSession { return this.legacyRuntime?.session ?? this._session; }
+	get agentSession(): AgentSession { return this.legacyRuntime?.session ?? this._session; }
+	get sessionManager(): SessionManager { return this.session.sessionManager; }
+	get cwd(): string { return this.legacyRuntime?.cwd ?? this._services.cwd; }
+	get diagnostics(): readonly AgentSessionRuntimeDiagnostic[] { return this.legacyRuntime?.diagnostics ?? this._diagnostics; }
+	get modelFallbackMessage(): string | undefined { return this.legacyRuntime?.modelFallbackMessage ?? this._modelFallbackMessage; }
 
 	setResources(resources: { skills?: Skill[]; promptTemplates?: PromptTemplate[] }): void {
 		this.legacyRuntime?.setResources(resources);
@@ -137,60 +90,20 @@ export class AgentSessionRuntime {
 		this.rebindSession = rebindSession;
 	}
 
-	/**
-	 * Set a synchronous callback that runs after `session_shutdown` handlers finish
-	 * but before the current session is invalidated.
-	 *
-	 * This is for host-owned UI teardown that must not yield to the event loop,
-	 * such as detaching extension-provided TUI components before the old extension
-	 * context becomes stale.
-	 */
 	setBeforeSessionInvalidate(beforeSessionInvalidate?: () => void): void {
 		this.beforeSessionInvalidate = beforeSessionInvalidate;
 	}
 
-	private async emitBeforeSwitch(
-		reason: "new" | "resume",
-		targetSessionFile?: string,
-	): Promise<{ cancelled: boolean }> {
-		const runner = this.session.extensionRunner;
-		if (!runner.hasHandlers("session_before_switch")) {
-			return { cancelled: false };
-		}
-
-		const result = await runner.emit({
-			type: "session_before_switch",
-			reason,
-			targetSessionFile,
-		});
-		return { cancelled: result?.cancel === true };
+	private async emitBeforeSwitch(reason: "new" | "resume", targetSessionFile?: string): Promise<{ cancelled: boolean }> {
+		return emitBeforeSwitch(this.session.extensionRunner, reason, targetSessionFile);
 	}
 
-	private async emitBeforeFork(
-		entryId: string,
-		options: { position: "before" | "at" },
-	): Promise<{ cancelled: boolean }> {
-		const runner = this.session.extensionRunner;
-		if (!runner.hasHandlers("session_before_fork")) {
-			return { cancelled: false };
-		}
-
-		const result = await runner.emit({
-			type: "session_before_fork",
-			entryId,
-			...options,
-		});
-		return { cancelled: result?.cancel === true };
+	private async emitBeforeFork(entryId: string, options: { position: "before" | "at" }): Promise<{ cancelled: boolean }> {
+		return emitBeforeFork(this.session.extensionRunner, entryId, options);
 	}
 
 	private async teardownCurrent(reason: SessionShutdownEvent["reason"], targetSessionFile?: string): Promise<void> {
-		await emitSessionShutdownEvent(this.session.extensionRunner, {
-			type: "session_shutdown",
-			reason,
-			targetSessionFile,
-		});
-		this.beforeSessionInvalidate?.();
-		this.session.dispose();
+		return teardownCurrentSession(this.session.extensionRunner, this.beforeSessionInvalidate, () => this.session.dispose(), reason, targetSessionFile);
 	}
 
 	private apply(result: CreateAgentSessionRuntimeResult): void {
@@ -209,6 +122,17 @@ export class AgentSessionRuntime {
 		}
 	}
 
+	private async createRuntimeAndApply(sm: SessionManager, reason: "resume" | "new" | "fork", prevFile?: string): Promise<void> {
+		this.apply(
+			await this.createRuntime({
+				cwd: sm.getCwd(),
+				agentDir: this.services.agentDir,
+				sessionManager: sm,
+				sessionStartEvent: { type: "session_start", reason, previousSessionFile: prevFile },
+			}),
+		);
+	}
+
 	async switchSession(
 		sessionPath: string,
 		options?: { cwdOverride?: string; withSession?: (ctx: ReplacedSessionContext) => Promise<void> },
@@ -219,25 +143,16 @@ export class AgentSessionRuntime {
 			return { cancelled: false };
 		}
 
-		const beforeResult = await this.emitBeforeSwitch("resume", sessionPath);
-		if (beforeResult.cancelled) {
-			return beforeResult;
-		}
-
-		const previousSessionFile = this.session.sessionFile;
-		const sessionManager = SessionManager.open(sessionPath, undefined, options?.cwdOverride);
-		assertSessionCwdExists(sessionManager, this.cwd);
-		await this.teardownCurrent("resume", sessionManager.getSessionFile());
-		this.apply(
-			await this.createRuntime({
-				cwd: sessionManager.getCwd(),
-				agentDir: this.services.agentDir,
-				sessionManager,
-				sessionStartEvent: { type: "session_start", reason: "resume", previousSessionFile },
-			}),
-		);
-		await this.finishSessionReplacement(options?.withSession);
-		return { cancelled: false };
+		return performSwitchSession(sessionPath, {
+			cwd: this.cwd,
+			services: this.services,
+			session: this.session,
+			cwdOverride: options?.cwdOverride,
+			teardownCurrent: (reason, targetFile) => this.teardownCurrent(reason, targetFile),
+			finishSessionReplacement: (ws) => this.finishSessionReplacement(ws ?? options?.withSession),
+			emitBeforeSwitch: (reason, targetFile) => this.emitBeforeSwitch(reason, targetFile),
+			createAndApply: (sm, prevFile) => this.createRuntimeAndApply(sm, "resume", prevFile),
+		});
 	}
 
 	async newSession(options?: {
@@ -254,33 +169,17 @@ export class AgentSessionRuntime {
 			return { cancelled: false };
 		}
 
-		const beforeResult = await this.emitBeforeSwitch("new");
-		if (beforeResult.cancelled) {
-			return beforeResult;
-		}
-
-		const previousSessionFile = this.session.sessionFile;
-		const sessionDir = this.session.sessionManager.getSessionDir();
-		const sessionManager = SessionManager.create(this.cwd, sessionDir);
-		if (options?.parentSession) {
-			sessionManager.newSession({ parentSession: options.parentSession });
-		}
-
-		await this.teardownCurrent("new", sessionManager.getSessionFile());
-		this.apply(
-			await this.createRuntime({
-				cwd: this.cwd,
-				agentDir: this.services.agentDir,
-				sessionManager,
-				sessionStartEvent: { type: "session_start", reason: "new", previousSessionFile },
-			}),
-		);
-		if (options?.setup) {
-			await options.setup(this.session.sessionManager);
-			this.session.agent.state.messages = this.session.sessionManager.buildSessionContext().messages;
-		}
-		await this.finishSessionReplacement(options?.withSession);
-		return { cancelled: false };
+		return performNewSession({
+			cwd: this.cwd,
+			services: this.services,
+			session: this.session,
+			parentSession: options?.parentSession,
+			setup: options?.setup,
+			teardownCurrent: (reason, targetFile) => this.teardownCurrent(reason, targetFile),
+			finishSessionReplacement: (ws) => this.finishSessionReplacement(ws ?? options?.withSession),
+			emitBeforeSwitch: (reason) => this.emitBeforeSwitch(reason),
+			createAndApply: (sm, prevFile) => this.createRuntimeAndApply(sm, "new", prevFile),
+		});
 	}
 
 	async fork(
@@ -303,132 +202,37 @@ export class AgentSessionRuntime {
 		if (beforeResult.cancelled) {
 			return { cancelled: true };
 		}
-		let targetLeafId: string | null;
-		let selectedText: string | undefined;
 
-		const selectedEntry = this.session.sessionManager.getEntry(entryId);
-		if (!selectedEntry) {
-			throw new Error("Invalid entry ID for forking");
-		}
+		const forkResult = await performFork(entryId, position, {
+			cwd: this.cwd,
+			services: this.services,
+			session: this.session,
+			teardownCurrent: (reason, targetFile) => this.teardownCurrent(reason, targetFile),
+			finishSessionReplacement: (ws) => this.finishSessionReplacement(ws),
+			createAndApply: (sm, prevFile) => this.createRuntimeAndApply(sm, "fork", prevFile),
+		});
 
-		if (position === "at") {
-			targetLeafId = selectedEntry.id;
-		} else {
-			if (selectedEntry.type !== "message" || selectedEntry.message.role !== "user") {
-				throw new Error("Invalid entry ID for forking");
-			}
-			targetLeafId = selectedEntry.parentId;
-			selectedText = extractUserMessageText(selectedEntry.message.content);
-		}
-
-		const previousSessionFile = this.session.sessionFile;
-		if (this.session.sessionManager.isPersisted()) {
-			const currentSessionFile = this.session.sessionFile;
-			if (!currentSessionFile) {
-				throw new Error("Persisted session is missing a session file");
-			}
-			const sessionDir = this.session.sessionManager.getSessionDir();
-			if (!targetLeafId) {
-				const sessionManager = SessionManager.create(this.cwd, sessionDir);
-				sessionManager.newSession({ parentSession: currentSessionFile });
-				await this.teardownCurrent("fork", sessionManager.getSessionFile());
-				this.apply(
-					await this.createRuntime({
-						cwd: this.cwd,
-						agentDir: this.services.agentDir,
-						sessionManager,
-						sessionStartEvent: { type: "session_start", reason: "fork", previousSessionFile },
-					}),
-				);
-				await this.finishSessionReplacement(withSession);
-				return { cancelled: false, selectedText };
-			}
-
-			const sessionManager = SessionManager.open(currentSessionFile, sessionDir);
-			const forkedSessionPath = sessionManager.createBranchedSession(targetLeafId);
-			if (!forkedSessionPath) {
-				throw new Error("Failed to create forked session");
-			}
-			await this.teardownCurrent("fork", sessionManager.getSessionFile());
-			this.apply(
-				await this.createRuntime({
-					cwd: sessionManager.getCwd(),
-					agentDir: this.services.agentDir,
-					sessionManager,
-					sessionStartEvent: { type: "session_start", reason: "fork", previousSessionFile },
-				}),
-			);
-			await this.finishSessionReplacement(withSession);
-			return { cancelled: false, selectedText };
-		}
-
-		const sessionManager = this.session.sessionManager;
-		if (!targetLeafId) {
-			sessionManager.newSession({ parentSession: this.session.sessionFile });
-		} else {
-			sessionManager.createBranchedSession(targetLeafId);
-		}
-		await this.teardownCurrent("fork", sessionManager.getSessionFile());
-		this.apply(
-			await this.createRuntime({
-				cwd: this.cwd,
-				agentDir: this.services.agentDir,
-				sessionManager,
-				sessionStartEvent: { type: "session_start", reason: "fork", previousSessionFile },
-			}),
-		);
 		await this.finishSessionReplacement(withSession);
-		return { cancelled: false, selectedText };
+		return { cancelled: false, selectedText: forkResult.selectedText };
 	}
 
-	/**
-	 * Import a session JSONL file and switch runtime state to the imported session.
-	 *
-	 * @returns `{ cancelled: true }` when cancelled by `session_before_switch`, otherwise `{ cancelled: false }`.
-	 * @throws {SessionImportFileNotFoundError} When the input path does not exist.
-	 * @throws {MissingSessionCwdError} When the imported session cwd cannot be resolved and no override is provided.
-	 */
 	async importFromJsonl(inputPath: string, cwdOverride?: string): Promise<{ cancelled: boolean }> {
-		const resolvedPath = resolvePath(inputPath);
-		if (!existsSync(resolvedPath)) {
-			throw new SessionImportFileNotFoundError(resolvedPath);
-		}
-
 		if (this.legacyRuntime) {
-			this.legacyRuntime.importFromJsonl(resolvedPath, cwdOverride);
+			this.legacyRuntime.importFromJsonl(resolvePath(inputPath), cwdOverride);
 			await this.finishSessionReplacement();
 			return { cancelled: false };
 		}
 
-		const sessionDir = this.session.sessionManager.getSessionDir();
-		if (!existsSync(sessionDir)) {
-			mkdirSync(sessionDir, { recursive: true });
-		}
-
-		const destinationPath = join(sessionDir, basename(resolvedPath));
-		const beforeResult = await this.emitBeforeSwitch("resume", destinationPath);
-		if (beforeResult.cancelled) {
-			return beforeResult;
-		}
-
-		const previousSessionFile = this.session.sessionFile;
-		if (resolve(destinationPath) !== resolvedPath) {
-			copyFileSync(resolvedPath, destinationPath);
-		}
-
-		const sessionManager = SessionManager.open(destinationPath, sessionDir, cwdOverride);
-		assertSessionCwdExists(sessionManager, this.cwd);
-		await this.teardownCurrent("resume", sessionManager.getSessionFile());
-		this.apply(
-			await this.createRuntime({
-				cwd: sessionManager.getCwd(),
-				agentDir: this.services.agentDir,
-				sessionManager,
-				sessionStartEvent: { type: "session_start", reason: "resume", previousSessionFile },
-			}),
-		);
-		await this.finishSessionReplacement();
-		return { cancelled: false };
+		return performSessionImport(inputPath, {
+			cwd: this.cwd,
+			services: this.services,
+			session: this.session,
+			cwdOverride,
+			teardownCurrent: (reason, targetFile) => this.teardownCurrent(reason, targetFile),
+			finishSessionReplacement: (ws) => this.finishSessionReplacement(ws),
+			emitBeforeSwitch: (reason, targetFile) => this.emitBeforeSwitch(reason, targetFile),
+			createAndApply: (sm, prevFile) => this.createRuntimeAndApply(sm, "resume", prevFile),
+		});
 	}
 
 	async dispose(): Promise<void> {
@@ -438,27 +242,16 @@ export class AgentSessionRuntime {
 			return;
 		}
 
-		await emitSessionShutdownEvent(this.session.extensionRunner, {
-			type: "session_shutdown",
-			reason: "quit",
-		});
-		this.beforeSessionInvalidate?.();
-		this.session.dispose();
+		await teardownCurrentSession(
+			this.session.extensionRunner,
+			this.beforeSessionInvalidate,
+			() => this.session.dispose(),
+			"quit",
+		);
 	}
 
 	static create(cwd: string): AgentSessionRuntime {
-		let sessionManager = SessionManager.continueRecent(cwd);
-		try {
-			assertSessionCwdExists(sessionManager, cwd);
-		} catch (error) {
-			if (error instanceof MissingSessionCwdError) {
-				pluginLog("session", error.message);
-				sessionManager = SessionManager.create(cwd);
-			} else {
-				throw error;
-			}
-		}
-		return AgentSessionRuntime.createLegacy(sessionManager);
+		return AgentSessionRuntime.createLegacy(createSessionManagerForRuntime(cwd));
 	}
 
 	static createLegacy(sessionManager: SessionManager): AgentSessionRuntime {
@@ -473,31 +266,7 @@ export class AgentSessionRuntime {
 	}
 }
 
-/**
- * Create the initial runtime from a runtime factory and initial session target.
- *
- * The same factory is stored on the returned AgentSessionRuntime and reused for
- * later /new, /resume, /fork, and import flows.
- */
-export async function createAgentSessionRuntime(
-	createRuntime: CreateAgentSessionRuntimeFactory,
-	options: {
-		cwd: string;
-		agentDir: string;
-		sessionManager: SessionManager;
-		sessionStartEvent?: SessionStartEvent;
-	},
-): Promise<AgentSessionRuntime> {
-	assertSessionCwdExists(options.sessionManager, options.cwd);
-	const result = await createRuntime(options);
-	return new AgentSessionRuntime({
-		session: result.session,
-		services: result.services,
-		createRuntime,
-		diagnostics: result.diagnostics,
-		modelFallbackMessage: result.modelFallbackMessage,
-	});
-}
+export { createAgentSessionRuntime } from "./agent-session-runtime-create.js";
 
 export {
 	type AgentSessionRuntimeDiagnostic,
