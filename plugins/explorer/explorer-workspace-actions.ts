@@ -13,6 +13,15 @@ import {
 import type { ExplorerEntry, ExplorerExternalEntry, ExplorerWorkspaceSnapshot, ExternalPickerMode, WorkspaceMode } from './explorer.types.js';
 import { confirmExternalFileSelection } from './explorer-workspace-handler.js';
 
+export {
+	beginExternalFilePicker,
+	beginExternalFolderPicker,
+	enterExternalPickerMode,
+	exitExternalPickerMode,
+	startExternalFilePickerMode,
+	startExternalFolderPickerMode,
+} from './explorer-picker-actions.js';
+
 export interface WorkspaceActionsState {
 	workspaceMode: WorkspaceMode | null;
 	workspaceSaveName: string;
@@ -66,45 +75,12 @@ export async function enterWorkspaceMode(state: WorkspaceActionsState, mode: Wor
 	await state.scheduleRefresh();
 }
 
-export async function enterExternalPickerMode(state: WorkspaceActionsState, mode: ExternalPickerMode, browserRoot: string): Promise<void> {
-	if (!state.workspaceSnapshot) {
-		state.workspaceSnapshot = {
-			roots: [...state.roots],
-			expanded: Array.from(state.expanded),
-			selected: state.selected,
-		};
-	}
-
-	state.workspaceMode = null;
-	state.externalPickerMode = mode;
-	state.workspaceNotice = '';
-	state.renderedPrefixLineCount = 0;
-	state.createMode = null;
-	state.createName = '';
-	state.openPending = false;
-	state.prefixPending = false;
-	state.deletePending = false;
-	state.restorePending = false;
-	state.roots = [browserRoot];
-	state.expanded.clear();
-	state.selected = 0;
-	await state.scheduleRefresh();
-}
-
 export async function beginWorkspaceShortcutSave(state: WorkspaceActionsState, browserRoot: string, defaultFileName: string): Promise<void> {
 	await enterWorkspaceMode(state, 'save', browserRoot, defaultFileName);
 }
 
 export async function beginWorkspaceShortcutOpen(state: WorkspaceActionsState, browserRoot: string): Promise<void> {
 	await enterWorkspaceMode(state, 'open', browserRoot, '');
-}
-
-export async function beginExternalFilePicker(state: WorkspaceActionsState, browserRoot: string): Promise<void> {
-	await enterExternalPickerMode(state, 'file', browserRoot);
-}
-
-export async function beginExternalFolderPicker(state: WorkspaceActionsState, browserRoot: string): Promise<void> {
-	await enterExternalPickerMode(state, 'folder', browserRoot);
 }
 
 export async function completeWorkspaceShortcutSave(state: WorkspaceActionsState, savedPath: string): Promise<void> {
@@ -144,42 +120,17 @@ export async function startWorkspaceOpenMode(state: WorkspaceActionsState): Prom
 	return [];
 }
 
-export async function exitWorkspaceMode(state: WorkspaceActionsState, cancelled: boolean): Promise<void> {
+export async function exitWorkspaceMode(state: WorkspaceActionsState, restoreSnapshot: boolean): Promise<void> {
+	const snapshot = state.workspaceSnapshot;
 	state.workspaceMode = null;
 	state.workspaceSaveName = '';
-	if (cancelled && state.workspaceSnapshot) {
-		state.roots = [...state.workspaceSnapshot.roots];
-		state.expanded = new Set(state.workspaceSnapshot.expanded);
-		state.selected = state.workspaceSnapshot.selected;
-	}
 	state.workspaceSnapshot = null;
-	await state.scheduleRefresh();
-}
-
-export async function startExternalFilePickerMode(state: WorkspaceActionsState): Promise<SidebarCommand[]> {
-	state.externalPickerMode = 'file';
-	state.workspaceSnapshot = { roots: [...state.roots], expanded: Array.from(state.expanded), selected: state.selected };
-	state.workspaceNotice = null;
-	await state.scheduleRefresh();
-	return [];
-}
-
-export async function startExternalFolderPickerMode(state: WorkspaceActionsState): Promise<SidebarCommand[]> {
-	state.externalPickerMode = 'folder';
-	state.workspaceSnapshot = { roots: [...state.roots], expanded: Array.from(state.expanded), selected: state.selected };
-	state.workspaceNotice = null;
-	await state.scheduleRefresh();
-	return [];
-}
-
-export async function exitExternalPickerMode(state: WorkspaceActionsState, cancelled: boolean): Promise<void> {
-	state.externalPickerMode = null;
-	if (cancelled && state.workspaceSnapshot) {
-		state.roots = [...state.workspaceSnapshot.roots];
-		state.expanded = new Set(state.workspaceSnapshot.expanded);
-		state.selected = state.workspaceSnapshot.selected;
+	state.renderedPrefixLineCount = 0;
+	if (restoreSnapshot && snapshot) {
+		state.roots = [...snapshot.roots];
+		state.expanded = new Set(snapshot.expanded);
+		state.selected = snapshot.selected;
 	}
-	state.workspaceSnapshot = null;
 	await state.scheduleRefresh();
 }
 

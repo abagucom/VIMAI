@@ -805,6 +805,7 @@ describe('ExplorerPlugin', () => {
 
         expect(commands).toEqual([]);
         lines = plugin.renderLines(80);
+        
         expect(lines[0]).toBe('removed> Removed external file /picker/example.workspace');
         expect(lines.slice(1).some(line => line.includes('example.workspace'))).toBe(false);
         expect(lines.slice(1).some(line => line.includes('projects'))).toBe(true);

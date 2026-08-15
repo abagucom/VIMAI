@@ -1,15 +1,15 @@
 import * as path from 'path';
-import type { SidebarCommand } from '../../src/core/plugins.js';
+import { SidebarCommand } from '../../src/core/plugins.js';
 import {
 	EXPLORER_DIRECTORY_LABEL,
 	EXPLORER_FILE_LABEL,
-	EXPLORER_REMOVED_NOTICE_PREFIX,
 	EXPLORER_REMOVE_EXTERNAL_ERROR,
+	EXPLORER_REMOVED_NOTICE_PREFIX,
 	OPEN_FILE_ADD_TO_OPEN_EDITORS,
 	OPEN_FILE_FOCUS,
 	WORKSPACE_ERROR_NOTICE_PREFIX,
 } from './explorer.constants.js';
-import type { ExplorerEntry, ExplorerExternalEntry, ExplorerWorkspaceSnapshot } from './explorer.types.js';
+import type { ExplorerEntry, ExplorerWorkspaceSnapshot } from './explorer.types.js';
 
 export interface WorkspaceHandlerState {
 	selectedItem: () => ExplorerEntry | null;
@@ -17,12 +17,14 @@ export interface WorkspaceHandlerState {
 	renderedPrefixLineCount: number;
 	suppressNextSelectEvent: boolean;
 	scheduleRefresh: () => Promise<void>;
-	externalEntries: ExplorerExternalEntry[];
+	externalEntries: { path: string; isDir: boolean }[];
 	expanded: Set<string>;
-	workspaceSnapshot: ExplorerWorkspaceSnapshot | null;
+	roots: string[];
+	selected: number;
+	workspaceSnapshot: any;
 	log: (msg: string) => void;
 	buildOpenFileCommand: (filePath: string, focus: boolean, addToOpenEditors: boolean) => SidebarCommand[];
-	exitExternalPickerMode: (cancelled: boolean) => Promise<void>;
+	exitExternalPickerMode: (restoreSnapshot: boolean) => Promise<void>;
 }
 
 export async function removeSelectedExternalEntry(state: WorkspaceHandlerState): Promise<SidebarCommand[]> {
@@ -68,6 +70,7 @@ export async function confirmExternalFileSelection(state: WorkspaceHandlerState)
 	addExternalEntry(state, item.path, false);
 	await state.exitExternalPickerMode(false);
 	restoreLiveWorkspaceState(state, liveWorkspaceState);
+	state.suppressNextSelectEvent = true;
 
 	await state.scheduleRefresh();
 	state.log(`opened external ${EXPLORER_FILE_LABEL} ${item.path}`);
@@ -83,6 +86,7 @@ export async function confirmExternalFolderSelection(state: WorkspaceHandlerStat
 	await state.exitExternalPickerMode(false);
 	restoreLiveWorkspaceState(state, liveWorkspaceState);
 	state.expanded.add(item.path);
+	state.suppressNextSelectEvent = true;
 
 	await state.scheduleRefresh();
 	state.log(`added external ${EXPLORER_DIRECTORY_LABEL} ${item.path}`);
@@ -92,18 +96,20 @@ export async function confirmExternalFolderSelection(state: WorkspaceHandlerStat
 export function captureLiveWorkspaceState(state: WorkspaceHandlerState): ExplorerWorkspaceSnapshot {
 	if (state.workspaceSnapshot) return state.workspaceSnapshot;
 	return {
-		roots: [],
+		roots: [...state.roots],
 		expanded: Array.from(state.expanded),
-		selected: 0,
+		selected: state.selected,
 	};
 }
 
 export function restoreLiveWorkspaceState(state: WorkspaceHandlerState, snapshot: ExplorerWorkspaceSnapshot): void {
+	state.roots = [...snapshot.roots];
 	state.expanded = new Set(snapshot.expanded);
+	state.selected = snapshot.selected;
 }
 
-export function addExternalEntry(state: WorkspaceHandlerState, targetPath: string, isDir: boolean): void {
-	const alreadyTracked = state.externalEntries.some((entry) => entry.path === targetPath && entry.isDir === isDir);
-	if (alreadyTracked) return;
-	state.externalEntries.push({ path: targetPath, isDir });
+export function addExternalEntry(state: WorkspaceHandlerState, entryPath: string, isDir: boolean): void {
+	if (!state.externalEntries.some((entry) => entry.path === entryPath)) {
+		state.externalEntries.push({ path: entryPath, isDir });
+	}
 }

@@ -9,7 +9,6 @@ import {
 	SidebarPlugin,
 	WorkspaceShortcutPickerPlugin,
 } from '../../src/core/plugins.js';
-
 import * as constants from './explorer.constants.js';
 
 import { ExplorerGitAction, ExplorerGitActionId, ExplorerGitActionRunner } from './explorer.git-actions.js';
@@ -17,18 +16,22 @@ import { ExplorerGitAction, ExplorerGitActionId, ExplorerGitActionRunner } from 
 import {
 	GitHandlerState,
 	refreshGitActionState,
-	renderGitActionLabel,
 } from './explorer-git-handler.js';
 
+import { refreshItems } from './explorer-item-builder.js';
 import { ItemOpsState } from './explorer-item-ops.js';
 import { dispatchExplorerKey } from './explorer-key-dispatcher.js';
-
 import { PickerKeyHandlerState } from './explorer-picker-keys.js';
-import { buildPrefixLines } from './explorer-rendering-helper.js';
 
 import {
-	buildContentRows,
-} from './explorer-row-renderer.js';
+	currentContentRows,
+	handleSelect,
+	nonItemPrefixLineCount,
+	previewSelectedItem,
+	render,
+	renderLines,
+	selectedIndex,
+} from './explorer-plugin-renderer.js';
 
 import {
 	currentGitActions,
@@ -40,6 +43,7 @@ import {
 } from './explorer-selectable.js';
 
 import { moveSelectionWithoutPreview, SelectionState } from './explorer-selection.js';
+import { persistExplorerPluginState, restoreExplorerPluginState } from './explorer-state-restorer.js';
 import { ExplorerService } from './explorer.service.js';
 
 import {
@@ -113,7 +117,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 	deletePending = false;
 	restorePending = false;
 
-	deletedPaths: { path: string; isDir: boolean; rootIndex: number }[] = [];
+	deletedStack: { originalPath: string; trashPath: string; isDir: boolean }[] = [];
 
 	workspaceMode: WorkspaceMode | null = null;
 	workspaceSaveName = '';
@@ -127,15 +131,13 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 	stagedFilesExpanded = true;
 	selectedStagedFiles = new Set<string>();
 	gitActionMessages: Record<string, string> = {};
-
-	private refreshScheduled = false;
-	private refreshPending = false;
-	private refreshRequestedRoots: string[] | null = null;
+	private refreshPromise: Promise<void> | null = null;
 
 	suppressNextSelectEvent = false;
+	directoryTransitionInFlight = false;
 
-	private lastRenderedContentRows: ExplorerContentRow[] = [];
-	private lastRenderedInnerWidth = 1;
+	lastRenderedContentRows: ExplorerContentRow[] = [];
+	lastRenderedInnerWidth = 1;
 	renderedPrefixLineCount = 0;
 
 	onRootsChanged?: (roots: string[]) => void = (roots) => {
@@ -168,41 +170,8 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 		await this.refreshItems();
 	}
 
-	persistState(): ExplorerState {
-		return {
-			expanded: Array.from(this.expanded),
-			roots: this.roots,
-			selected: this.selected,
-			externalEntries: this.externalEntries,
-		};
-	}
-
-	restoreState(cwd: string, state: any): void {
-		this.workspaceMode = null;
-		this.workspaceSnapshot = null;
-		this.workspaceSaveName = '';
-		this.workspaceNotice = '';
-		this.renderedPrefixLineCount = 0;
-		this.createMode = null;
-		this.createName = '';
-		this.openPending = false;
-		this.prefixPending = false;
-		this.deletePending = false;
-		this.restorePending = false;
-		this.externalPickerMode = null;
-		this.suppressNextSelectEvent = false;
-		if (state) {
-			this.expanded = new Set(state.expanded || []);
-			this.roots = state.roots || [cwd];
-			this.selected = state.selected || 0;
-			this.externalEntries = Array.isArray(state.externalEntries)
-				? state.externalEntries.filter((entry: ExplorerExternalEntry | null | undefined): entry is ExplorerExternalEntry => Boolean(entry?.path && typeof entry.isDir === 'boolean'))
-				: [];
-		} else {
-			this.roots = [cwd];
-			this.externalEntries = [];
-		}
-	}
+	persistState(): ExplorerState { return persistExplorerPluginState(this); }
+	restoreState(cwd: string, state: any): void { restoreExplorerPluginState(this, cwd, state); }
 
 	async setWorkspacePaths(paths: string[]): Promise<void> {
 		this.roots = paths.length > 0 ? paths : ['/'];
@@ -218,35 +187,16 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 	}
 
 	describePath(p: string): string {
-		return formatLogPath(p, this.roots[0] ?? '/');
+		return formatLogPath(this.roots[0] ?? '/', p);
 	}
 
 	async scheduleRefresh(explicitRoots?: string[]): Promise<void> {
-		if (explicitRoots) this.refreshRequestedRoots = explicitRoots;
-		if (this.refreshScheduled) {
-			this.refreshPending = true;
-			return;
-		}
-		this.refreshScheduled = true;
-		Promise.resolve().then(async () => {
-			this.refreshScheduled = false;
-			const targetRoots = this.refreshRequestedRoots ?? undefined;
-			this.refreshRequestedRoots = null;
-			await this.refreshItems(targetRoots);
-			if (this.refreshPending) {
-				this.refreshPending = false;
-				await this.scheduleRefresh();
-			}
-		});
+		this.refreshPromise = this.refreshItems(explicitRoots);
+		return this.refreshPromise;
 	}
 
 	private async refreshItems(explicitRoots?: string[]): Promise<void> {
-		const targetRoots = explicitRoots ?? this.roots;
-		const scannedItems = await this.service.scanRoots(targetRoots, this.expanded);
-		this.items = scannedItems;
-		this.workspaceItemCount = scannedItems.length;
-		this.selected = Math.min(this.selected, Math.max(0, this.currentSelectableCount() - 1));
-		await this.refreshGitActionState();
+		return refreshItems(this as any, explicitRoots);
 	}
 
 	getGitState(): GitHandlerState { return getGitState(this); }
@@ -256,7 +206,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 	getSelectionState(): SelectionState { return getSelectionState(this); }
 	getPickerKeyState(): PickerKeyHandlerState { return getPickerKeyState(this); }
 
-	private async refreshGitActionState(): Promise<void> {
+	async refreshGitActionState(): Promise<void> {
 		await refreshGitActionState(this.getGitState());
 	}
 
@@ -272,7 +222,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 		return [
 			{
 				type: SidebarCommandType.OpenFile,
-				payload: { path: filePath, focus, addToOpenEditors },
+				payload: { path: filePath, focus, add_to_open_editors: addToOpenEditors } as any,
 			},
 		];
 	}
@@ -314,106 +264,11 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 	rebaseIntoSelectedDirectoryLocally(): Promise<void> { return rebaseIntoSelectedDirectoryLocally(this.getWorkspaceActionsState()); }
 	navigateLeftLocally(): Promise<void> { return navigateLeftLocally(this.getWorkspaceActionsState()); }
 
-	renderLines(innerWidth: number): string[] {
-		const prefixLines = buildPrefixLines(this, innerWidth);
-		this.renderedPrefixLineCount = prefixLines.length;
-		this.lastRenderedInnerWidth = innerWidth;
-		this.lastRenderedContentRows = buildContentRows(
-			this.items,
-			this.workspaceItemCount,
-			this.selectedItem(),
-			this.selected,
-			this.expanded,
-			() => this.shouldRenderExternalEntries(),
-			() => this.hasGitActionSection(),
-			this.currentGitActions(),
-			this.stagedFilesExpanded,
-			this.stagedFiles,
-			this.selectedStagedFiles,
-			this.gitActionMessages,
-			(action: ExplorerGitAction) => renderGitActionLabel(action),
-			innerWidth,
-		);
-		return [...prefixLines, ...this.lastRenderedContentRows.map((row) => row.line)];
-	}
-
-	selectedIndex(): number | null {
-		if (this.selected < 0 || this.selected >= this.currentSelectableCount()) return null;
-		const rowIndex = this.currentContentRows().findIndex((row) => row.selectableIndex === this.selected);
-		return rowIndex < 0 ? null : this.nonItemPrefixLineCount() + rowIndex;
-	}
-
-	currentContentRows(): ExplorerContentRow[] {
-		return this.lastRenderedContentRows.length > 0
-			? this.lastRenderedContentRows
-			: buildContentRows(
-				this.items,
-				this.workspaceItemCount,
-				this.selectedItem(),
-				this.selected,
-				this.expanded,
-				() => this.shouldRenderExternalEntries(),
-				() => this.hasGitActionSection(),
-				this.currentGitActions(),
-				this.stagedFilesExpanded,
-				this.stagedFiles,
-				this.selectedStagedFiles,
-				this.gitActionMessages,
-				(action: ExplorerGitAction) => renderGitActionLabel(action),
-				this.lastRenderedInnerWidth,
-			);
-	}
-
-	nonItemPrefixLineCount(): number {
-		if (this.renderedPrefixLineCount > 0) return this.renderedPrefixLineCount;
-		const workspaceNoticeLineCount = this.workspaceNotice ? 1 : 0;
-		if (this.workspaceMode === 'save' || this.externalPickerMode) return workspaceNoticeLineCount + 3;
-		if (this.workspaceMode === 'open' || this.createMode || this.openPending || this.prefixPending || this.deletePending || this.restorePending) {
-			return workspaceNoticeLineCount + 1;
-		}
-		return workspaceNoticeLineCount + 2;
-	}
-
-	async handleSelect(index: number): Promise<SidebarCommand[]> {
-		if (this.shouldIgnoreSelectEvent(index)) {
-			this.suppressNextSelectEvent = false;
-			return [];
-		}
-
-		const rowIndex = index - this.nonItemPrefixLineCount();
-		const row = rowIndex >= 0 ? this.currentContentRows()[rowIndex] : null;
-		const itemIndex = row?.selectableIndex ?? -1;
-
-		if (itemIndex < 0 || itemIndex >= this.currentSelectableCount()) {
-			return [];
-		}
-
-		this.selected = itemIndex;
-
-		if (this.workspaceMode || this.externalPickerMode) {
-			return [];
-		}
-
-		return this.previewSelectedItem();
-	}
-
-	private shouldIgnoreSelectEvent(index: number): boolean {
-		if (!this.suppressNextSelectEvent) return false;
-		const expectedIndex = this.selectedIndex();
-		if (expectedIndex === null) return true;
-		return index === expectedIndex;
-	}
-
-	private previewSelectedItem(): SidebarCommand[] {
-		if (this.selectedGitAction() || this.selectedStagedFilePath()) return [];
-		const item = this.selectedItem();
-		if (item && !item.isDir) {
-			return this.buildOpenFileCommand(item.path, constants.PREVIEW_FILE_FOCUS, constants.PREVIEW_FILE_ADD_TO_OPEN_EDITORS);
-		}
-		return [];
-	}
-
-	render(bounds: Rect): string[] {
-		return this.renderLines(Math.max(1, bounds.width - 2));
-	}
+	renderLines(innerWidth: number): string[] { return renderLines(this, innerWidth); }
+	selectedIndex(): number | null { return selectedIndex(this); }
+	currentContentRows(): ExplorerContentRow[] { return currentContentRows(this); }
+	nonItemPrefixLineCount(): number { return nonItemPrefixLineCount(this); }
+	async handleSelect(index: number): Promise<SidebarCommand[]> { return handleSelect(this, index); }
+	previewSelectedItem(): SidebarCommand[] { return previewSelectedItem(this); }
+	render(bounds: Rect): string[] { return render(this, bounds); }
 }

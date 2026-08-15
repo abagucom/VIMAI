@@ -7,8 +7,6 @@ import {
 	EXPLORER_FILE_LABEL,
 	EXPLORER_RESTORE_ERROR_NOTHING,
 	EXPLORER_RESTORE_SUCCESS_PREFIX,
-	OPEN_FILE_ADD_TO_OPEN_EDITORS,
-	OPEN_FILE_FOCUS,
 } from './explorer.constants.js';
 import type { ExplorerEntry } from './explorer.types.js';
 
@@ -17,13 +15,15 @@ export interface ItemOpsState {
 	createName: string;
 	roots: string[];
 	expanded: Set<string>;
-	deletedPaths: { path: string; isDir: boolean; rootIndex: number }[];
+	deletedStack: { originalPath: string; trashPath: string; isDir: boolean }[];
 	workspaceNotice: string | null;
+	renderedPrefixLineCount: number;
+	suppressNextSelectEvent: boolean;
 	selectedItem: () => ExplorerEntry | null;
 	service: any;
 	scheduleRefresh: () => Promise<void>;
 	log: (msg: string) => void;
-	buildOpenFileCommand: (filePath: string, focus: boolean, addToOpenEditors: boolean) => SidebarCommand[];
+	describePath: (p: string) => string;
 }
 
 export async function commitCreate(state: ItemOpsState): Promise<SidebarCommand[]> {
@@ -37,30 +37,20 @@ export async function commitCreate(state: ItemOpsState): Promise<SidebarCommand[
 	const item = state.selectedItem();
 	const baseDir = item && item.isDir ? item.path : state.roots[0];
 	const createdPath = path.join(baseDir, state.createName);
+	const createMode = state.createMode;
 
 	try {
-		if (state.createMode === 'dir') {
-			await state.service.createDirectory(createdPath);
-			state.expanded.add(baseDir);
-			state.log(`created directory ${createdPath}`);
-		} else {
-			await state.service.createFile(createdPath);
-			state.expanded.add(baseDir);
-			state.log(`created file ${createdPath}`);
-		}
-		const mode = state.createMode;
+		await state.service.createEntry(baseDir, state.createName, createMode === 'dir');
 		state.createMode = null;
 		state.createName = '';
 		await state.scheduleRefresh();
-		if (mode === 'file') {
-			return state.buildOpenFileCommand(createdPath, OPEN_FILE_FOCUS, OPEN_FILE_ADD_TO_OPEN_EDITORS);
-		}
+		state.log(`created ${createMode === 'dir' ? EXPLORER_DIRECTORY_LABEL : EXPLORER_FILE_LABEL} ${state.describePath(createdPath)}`);
+		return [];
 	} catch (error) {
 		state.createMode = null;
 		state.createName = '';
 		return [{ type: SidebarCommandType.SetError, payload: String(error) }];
 	}
-	return [];
 }
 
 export async function commitDelete(state: ItemOpsState, mode: 'file' | 'dir'): Promise<SidebarCommand[]> {
@@ -68,36 +58,41 @@ export async function commitDelete(state: ItemOpsState, mode: 'file' | 'dir'): P
 	if (!item) {
 		return [{ type: SidebarCommandType.SetError, payload: EXPLORER_DELETE_ERROR_NO_ITEM }];
 	}
-	if (mode === 'file' && item.isDir) {
-		return [{ type: SidebarCommandType.SetError, payload: 'Selected item is a directory.' }];
+
+	const expectedIsDir = mode === 'dir';
+	if (item.isDir !== expectedIsDir) {
+		return [{ type: SidebarCommandType.SetError, payload: EXPLORER_DELETE_ERROR_NO_ITEM }];
 	}
-	if (mode === 'dir' && !item.isDir) {
-		return [{ type: SidebarCommandType.SetError, payload: 'Selected item is a file.' }];
-	}
+
 	try {
-		await state.service.deleteItem(item.path);
-		state.deletedPaths.push({ path: item.path, isDir: item.isDir, rootIndex: item.rootIndex });
-		state.workspaceNotice = `${EXPLORER_DELETE_SUCCESS_PREFIX} ${item.path}`;
+		const trashPath = await state.service.deleteEntry(item.path);
+		state.deletedStack.push({ originalPath: item.path, trashPath, isDir: item.isDir });
 		await state.scheduleRefresh();
-		state.log(`deleted ${item.isDir ? EXPLORER_DIRECTORY_LABEL : EXPLORER_FILE_LABEL} ${item.path}`);
-	} catch (error) {
-		return [{ type: SidebarCommandType.SetError, payload: String(error) }];
+		state.log(`deleted ${item.isDir ? EXPLORER_DIRECTORY_LABEL : EXPLORER_FILE_LABEL} ${state.describePath(item.path)}`);
+		state.workspaceNotice = `${EXPLORER_DELETE_SUCCESS_PREFIX} ${path.basename(item.path)}`;
+		state.renderedPrefixLineCount = 0;
+		state.suppressNextSelectEvent = true;
+		return [];
+	} catch (e: any) {
+		return [{ type: SidebarCommandType.SetError, payload: e.message }];
 	}
-	return [];
 }
 
 export async function commitRestore(state: ItemOpsState): Promise<SidebarCommand[]> {
-	const lastDeleted = state.deletedPaths.pop();
-	if (!lastDeleted) {
+	const entry = state.deletedStack.pop();
+	if (!entry) {
 		return [{ type: SidebarCommandType.SetError, payload: EXPLORER_RESTORE_ERROR_NOTHING }];
 	}
+
 	try {
-		await state.service.restoreItem(lastDeleted.path, lastDeleted.isDir);
-		state.workspaceNotice = `${EXPLORER_RESTORE_SUCCESS_PREFIX} ${lastDeleted.path}`;
+		await state.service.restoreEntry(entry.trashPath, entry.originalPath);
 		await state.scheduleRefresh();
-		state.log(`restored ${lastDeleted.isDir ? EXPLORER_DIRECTORY_LABEL : EXPLORER_FILE_LABEL} ${lastDeleted.path}`);
-	} catch (error) {
-		return [{ type: SidebarCommandType.SetError, payload: String(error) }];
+		state.log(`restored ${entry.isDir ? EXPLORER_DIRECTORY_LABEL : EXPLORER_FILE_LABEL} ${state.describePath(entry.originalPath)}`);
+		state.workspaceNotice = `${EXPLORER_RESTORE_SUCCESS_PREFIX} ${path.basename(entry.originalPath)}`;
+		state.renderedPrefixLineCount = 0;
+		state.suppressNextSelectEvent = true;
+		return [];
+	} catch (e: any) {
+		return [{ type: SidebarCommandType.SetError, payload: e.message }];
 	}
-	return [];
 }
