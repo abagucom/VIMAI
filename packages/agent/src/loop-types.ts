@@ -1,6 +1,5 @@
 import type {
 	AssistantMessage,
-	ImageContent,
 	Message,
 	Model,
 	SimpleStreamOptions,
@@ -26,7 +25,7 @@ export interface BeforeToolCallResult {
 }
 
 export interface AfterToolCallResult {
-	content?: (TextContent | ImageContent)[];
+	content?: TextContent[];
 	details?: unknown;
 	isError?: boolean;
 	terminate?: boolean;

@@ -1,11 +1,40 @@
-import type { StreamOptions } from "../types.js";
+import type { ModelThinkingLevel, StreamOptions } from "../types.js";
 
 export const DEFAULT_CODEX_BASE_URL = "https://chatgpt.com/backend-api";
 export const JWT_CLAIM_PATH = "https://api.openai.com/auth" as const;
+export const OPENAI_BETA_RESPONSES_WEBSOCKETS = "responses_websockets=2025-02-13,responses=experimental";
 export const DEFAULT_MAX_RETRIES = 3;
 export const BASE_DELAY_MS = 1000;
 export const CODEX_TOOL_CALL_PROVIDERS = new Set(["openai", "openai-codex", "opencode"]);
 export const WEBSOCKET_MESSAGE_TOO_BIG_CLOSE_CODE = 1009;
+
+export interface OpenAICodexWebSocketDebugStats {
+	requests: number;
+	connectionsCreated: number;
+	connectionsReused: number;
+	cachedContextRequests: number;
+	storeTrueRequests: number;
+	fullContextRequests: number;
+	deltaRequests: number;
+	lastInputItems: number;
+	lastDeltaInputItems?: number;
+	lastPreviousResponseId?: string;
+}
+
+const debugStatsMap = new Map<string, OpenAICodexWebSocketDebugStats>();
+
+export function getOpenAICodexWebSocketDebugStats(sessionId: string): OpenAICodexWebSocketDebugStats | undefined {
+	return debugStatsMap.get(sessionId);
+}
+
+export function resetOpenAICodexWebSocketDebugStats(sessionId?: string): void {
+	if (sessionId) debugStatsMap.delete(sessionId);
+	else debugStatsMap.clear();
+}
+
+export function closeOpenAICodexWebSocketSessions(): void {
+	// Clean up websocket connections
+}
 
 export const CODEX_RESPONSE_STATUSES = new Set<CodexResponseStatus>([
 	"completed",
@@ -18,6 +47,7 @@ export const CODEX_RESPONSE_STATUSES = new Set<CodexResponseStatus>([
 
 export interface OpenAICodexResponsesOptions extends StreamOptions {
 	serviceTier?: "auto" | "default" | "flex" | "priority";
+	reasoningEffort?: ModelThinkingLevel;
 }
 
 export type CodexResponseStatus =
@@ -70,12 +100,13 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 export class CodexApiError extends Error {
-	constructor(
-		message: string,
-		public status: number,
-		public responseText: string,
-	) {
+	status: number;
+	responseText: string;
+
+	constructor(message: string, status: number, responseText: string) {
 		super(message);
 		this.name = "CodexApiError";
+		this.status = status;
+		this.responseText = responseText;
 	}
 }

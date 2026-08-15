@@ -18,6 +18,7 @@ import type {
 } from "../types.ts";
 import type { AssistantMessageEventStream } from "../utils/event-stream.ts";
 import { parseStreamingJson } from "../utils/json-parse.ts";
+import { encodeTextSignatureV1 } from "./openai-responses-convert.js";
 
 // =============================================================================
 // Utilities
@@ -34,6 +35,12 @@ export type { ConvertResponsesMessagesOptions, ConvertResponsesToolsOptions } fr
 // =============================================================================
 // Stream processing
 // =============================================================================
+
+export interface OpenAIResponsesStreamOptions {
+	serviceTier?: string | null;
+	resolveServiceTier?: (responseServiceTier: string | null | undefined, requestServiceTier: string | null | undefined) => string | null | undefined;
+	applyServiceTierPricing?: (usage: Usage, serviceTier: string | null | undefined) => void;
+}
 
 export async function processResponsesStream<TApi extends Api>(
 	openaiStream: AsyncIterable<ResponseStreamEvent>,
@@ -275,7 +282,7 @@ export async function processResponsesStream<TApi extends Api>(
 	}
 }
 
-function mapStopReason(status: OpenAI.Responses.ResponseStatus | undefined): StopReason {
+function mapStopReason(status: string | undefined): StopReason {
 	if (!status) return "stop";
 	switch (status) {
 		case "completed":
@@ -285,13 +292,9 @@ function mapStopReason(status: OpenAI.Responses.ResponseStatus | undefined): Sto
 		case "failed":
 		case "cancelled":
 			return "error";
-		// These two are wonky ...
 		case "in_progress":
 		case "queued":
+		default:
 			return "stop";
-		default: {
-			const _exhaustive: never = status;
-			throw new Error(`Unhandled stop reason: ${_exhaustive}`);
-		}
 	}
 }

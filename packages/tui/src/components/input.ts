@@ -18,8 +18,8 @@ interface InputState {
  * Input component - single-line text input with horizontal scrolling
  */
 export class Input implements Component, Focusable {
-	private value: string = "";
-	private cursor: number = 0; // Cursor position in the value
+	value: string = "";
+	cursor: number = 0; // Cursor position in the value
 	public onSubmit?: (value: string) => void;
 	public onEscape?: () => void;
 
@@ -31,8 +31,8 @@ export class Input implements Component, Focusable {
 	private isInPaste: boolean = false;
 
 	// Kill ring for Emacs-style kill/yank operations
-	private killRing = new KillRing();
-	private lastAction: "kill" | "yank" | "type-word" | null = null;
+	killRing = new KillRing();
+	lastAction: "kill" | "yank" | "type-word" | null = null;
 
 	// Undo support
 	private undoStack = new UndoStack<InputState>();

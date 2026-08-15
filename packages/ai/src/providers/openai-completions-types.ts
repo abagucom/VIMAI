@@ -1,8 +1,8 @@
 import type OpenAI from "openai";
 import type {
 	CacheRetention,
-	ImageContent,
 	Message,
+	ModelThinkingLevel,
 	OpenAICompletionsCompat,
 	StreamOptions,
 	TextContent,
@@ -13,8 +13,8 @@ import type {
 export function hasToolHistory(messages: Message[]): boolean {
 	return messages.some(
 		(m) =>
-			(m.role === "assistant" && m.content.some((c) => c.type === "tool_call")) ||
-			m.role === "tool_result",
+			(m.role === "assistant" && m.content.some((c) => c.type === "toolCall")) ||
+			m.role === "toolResult",
 	);
 }
 
@@ -27,16 +27,13 @@ export function isThinkingContentBlock(block: { type: string }): block is Thinki
 }
 
 export function isToolCallBlock(block: { type: string }): block is ToolCall {
-	return block.type === "tool_call";
-}
-
-export function isImageContentBlock(block: { type: string }): block is ImageContent {
-	return block.type === "image";
+	return block.type === "toolCall";
 }
 
 export interface OpenAICompletionsOptions extends StreamOptions {
 	compat?: OpenAICompletionsCompat;
-	reasoningEffort?: "low" | "medium" | "high";
+	reasoningEffort?: ModelThinkingLevel;
+	toolChoice?: unknown;
 }
 
 export interface OpenAICompatCacheControl {

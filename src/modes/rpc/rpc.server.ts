@@ -1,10 +1,10 @@
-import { VimaiApp } from '../app/app.js';
+import { VimaiApp } from '../../app/app.ts';
 import type {
 	RpcCommand,
 	RpcExtensionUIRequest,
 	RpcExtensionUIResponse,
 	RpcResponse as AgentRpcResponse,
-} from '../modes/rpc/rpc-types.js';
+} from './rpc-types.ts';
 
 export type RpcRequest = RpcCommand | RpcExtensionUIResponse;
 export type RpcResponse = AgentRpcResponse | RpcExtensionUIRequest | Record<string, unknown>;

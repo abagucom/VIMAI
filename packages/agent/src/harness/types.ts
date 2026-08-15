@@ -1,4 +1,4 @@
-import type { ImageContent, Model, TextContent, ThinkingLevel } from "@earendil-works/vimai-ai";
+import type { Model, TextContent, ThinkingLevel } from "@earendil-works/vimai-ai";
 import type { AgentMessage, AgentTool, QueueMode } from "../types.ts";
 import type { AgentHarnessResources, AgentHarnessStreamOptionsPatch, PromptTemplate, Skill } from "./types-events.js";
 import type { BranchSummaryEntry, ExecutionEnv, Session, SessionTreeEntry } from "./types-session.js";
@@ -30,7 +30,7 @@ export interface ToolCallResult {
 }
 
 export interface ToolResultPatch {
-	content?: Array<TextContent | ImageContent>;
+	content?: Array<TextContent>;
 	details?: unknown;
 	isError?: boolean;
 	terminate?: boolean;
@@ -70,9 +70,7 @@ export type AgentHarnessEventResultMap = {
 	settled: undefined;
 };
 
-export interface AgentHarnessPromptOptions {
-	images?: ImageContent[];
-}
+export interface AgentHarnessPromptOptions {}
 
 export interface AbortResult {
 	clearedSteer: AgentMessage[];

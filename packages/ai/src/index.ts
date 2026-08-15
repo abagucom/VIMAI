@@ -6,13 +6,9 @@ export { Value } from "typebox/value";
 
 export * from "./api-registry.ts";
 export * from "./env-api-keys.ts";
-export * from "./image-models.ts";
-export * from "./images.ts";
-export * from "./images-api-registry.ts";
 export * from "./models.ts";
 export type { AzureOpenAIResponsesOptions } from "./providers/azure-openai-responses.ts";
 export * from "./providers/faux.ts";
-export * from "./providers/images/register-builtins.ts";
 export type {
 	OpenAICodexResponsesOptions,
 	OpenAICodexWebSocketDebugStats,
@@ -23,7 +19,13 @@ export * from "./providers/register-builtins.ts";
 export * from "./session-resources.ts";
 export * from "./stream.ts";
 export * from "./types.ts";
-export * from "./utils/diagnostics.ts";
+export {
+	appendAssistantMessageDiagnostic,
+	createAssistantMessageDiagnostic,
+	extractDiagnosticError,
+	formatThrownValue,
+	type DiagnosticErrorInfo,
+} from "./utils/diagnostics.ts";
 export * from "./utils/event-stream.ts";
 export * from "./utils/json-parse.ts";
 export type {

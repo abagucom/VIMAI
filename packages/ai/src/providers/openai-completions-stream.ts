@@ -1,5 +1,5 @@
 import OpenAI from "openai";
-import { AssistantMessageEventStream } from "../stream.js";
+import { AssistantMessageEventStream } from "../utils/event-stream.js";
 import type {
 	AssistantMessage,
 	Context,
@@ -10,14 +10,15 @@ import type {
 	ToolCall,
 	TextContent,
 } from "../types.js";
-import { buildBaseOptions, clampThinkingLevel } from "../utils/base-options.js";
+import { clampThinkingLevel } from "../models.js";
+import { buildBaseOptions } from "./simple-options.js";
 import { headersToRecord } from "../utils/headers.js";
-import { getEnvApiKey } from "../utils/env-api-key.js";
-import { parseStreamingJson } from "../utils/json-parser.js";
+import { getEnvApiKey } from "../env-api-keys.js";
+import { parseStreamingJson } from "../utils/json-parse.js";
 import { buildParams, createClient } from "./openai-completions.js";
-import { getCompat, resolveCacheRetention } from "./openai-completions-converter.js";
+import { getCompat } from "./openai-completions-converter.js";
 import { mapStopReason, parseChunkUsage } from "./openai-completions-converter.js";
-import type { OpenAICompletionsOptions } from "./openai-completions-types.js";
+import { resolveCacheRetention, type OpenAICompletionsOptions } from "./openai-completions-types.js";
 
 export const streamOpenAICompletions: StreamFunction<"openai-completions", OpenAICompletionsOptions> = (
 	model: Model<"openai-completions">,

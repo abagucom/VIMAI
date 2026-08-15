@@ -1,4 +1,4 @@
-import type { AssistantMessage, ImageContent, Model, TextContent, Usage } from "@earendil-works/vimai-ai";
+import type { AssistantMessage, Model, TextContent, Usage } from "@earendil-works/vimai-ai";
 import { completeSimple } from "@earendil-works/vimai-ai";
 import type { AgentMessage, ThinkingLevel } from "../../types.ts";
 import {

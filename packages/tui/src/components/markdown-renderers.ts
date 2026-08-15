@@ -1,5 +1,4 @@
 import type { Token, Tokens } from "marked";
-import { getCapabilities, hyperlink } from "../terminal-image.ts";
 import { visibleWidth, wrapTextWithAnsi } from "../utils.ts";
 import type { DefaultTextStyle, InlineStyleContext, MarkdownTheme } from "./markdown-theme.js";
 
@@ -55,12 +54,8 @@ export function renderInlineTokens(
 			case "link": {
 				const linkText = renderInlineTokens(token.tokens || [], theme, styleContext);
 				const styledLink = theme.link(theme.underline(linkText));
-				if (getCapabilities().hyperlinks) {
-					result += hyperlink(styledLink, token.href) + stylePrefix;
-				} else {
-					const hrefForComparison = token.href.startsWith("mailto:") ? token.href.slice(7) : token.href;
-					result += token.text === token.href || token.text === hrefForComparison ? styledLink + stylePrefix : styledLink + theme.linkUrl(` (${token.href})`) + stylePrefix;
-				}
+				const hrefForComparison = token.href.startsWith("mailto:") ? token.href.slice(7) : token.href;
+				result += token.text === token.href || token.text === hrefForComparison ? styledLink + stylePrefix : styledLink + theme.linkUrl(` (${token.href})`) + stylePrefix;
 				break;
 			}
 			case "br":

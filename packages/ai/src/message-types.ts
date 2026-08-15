@@ -1,5 +1,5 @@
 import type { TSchema } from "typebox";
-import type { Api, ImagesApi, ImagesProvider, Provider } from "./types.js";
+import type { Api, Provider } from "./types.js";
 
 export interface TextSignatureV1 {
 	v: 1;
@@ -18,12 +18,6 @@ export interface ThinkingContent {
 	thinking: string;
 	thinkingSignature?: string;
 	redacted?: boolean;
-}
-
-export interface ImageContent {
-	type: "image";
-	data: string;
-	mimeType: string;
 }
 
 export interface ToolCall {
@@ -49,16 +43,14 @@ export interface Usage {
 	};
 }
 
-export type StopReason = "stop" | "length" | "toolUse" | "error" | "aborted";
+import type { AssistantMessageDiagnostic } from "./utils/diagnostics.js";
+export type { AssistantMessageDiagnostic } from "./utils/diagnostics.js";
 
-export interface AssistantMessageDiagnostic {
-	message: string;
-	code?: string;
-}
+export type StopReason = "stop" | "length" | "toolUse" | "error" | "aborted";
 
 export interface UserMessage {
 	role: "user";
-	content: string | (TextContent | ImageContent)[];
+	content: string | TextContent[];
 	timestamp: number;
 }
 
@@ -81,34 +73,13 @@ export interface ToolResultMessage<TDetails = any> {
 	role: "toolResult";
 	toolCallId: string;
 	toolName: string;
-	content: (TextContent | ImageContent)[];
+	content: TextContent[];
 	details?: TDetails;
 	isError: boolean;
 	timestamp: number;
 }
 
 export type Message = UserMessage | AssistantMessage | ToolResultMessage;
-
-export type ImagesInputContent = TextContent | ImageContent;
-export type ImagesOutputContent = TextContent | ImageContent;
-
-export interface ImagesContext {
-	input: ImagesInputContent[];
-}
-
-export type ImagesStopReason = "stop" | "error" | "aborted";
-
-export interface AssistantImages {
-	api: ImagesApi;
-	provider: ImagesProvider;
-	model: string;
-	output: ImagesOutputContent[];
-	responseId?: string;
-	usage?: Usage;
-	stopReason: ImagesStopReason;
-	errorMessage?: string;
-	timestamp: number;
-}
 
 export interface Tool<TParameters extends TSchema = TSchema> {
 	name: string;

@@ -1,6 +1,6 @@
 import type OpenAI from "openai";
 import type { ChatCompletionChunk } from "openai/resources/chat/completions";
-import { calculateCost } from "../cost.js";
+import { calculateCost } from "../models.js";
 import type { AssistantMessage, Model, StopReason, Tool } from "../types.js";
 import type { ResolvedOpenAICompletionsCompat } from "./openai-completions-types.js";
 
@@ -77,6 +77,7 @@ export function detectCompat(model: Model<"openai-completions">): ResolvedOpenAI
 		supportsStore: true,
 		supportsDeveloperRole: true,
 		supportsReasoningEffort: true,
+		supportsReasoningFormat: true,
 		supportsUsageInStreaming: true,
 		maxTokensField: "max_completion_tokens",
 		requiresToolResultName: false,
@@ -88,7 +89,7 @@ export function detectCompat(model: Model<"openai-completions">): ResolvedOpenAI
 		vercelGatewayRouting: {},
 		zaiToolStream: false,
 		supportsStrictMode: true,
-		cacheControlFormat: undefined,
+		cacheControlFormat: undefined as any,
 		sendSessionAffinityHeaders: false,
 		supportsLongCacheRetention: true,
 	};
@@ -102,6 +103,7 @@ export function getCompat(model: Model<"openai-completions">): ResolvedOpenAICom
 		supportsStore: model.compat.supportsStore ?? detected.supportsStore,
 		supportsDeveloperRole: model.compat.supportsDeveloperRole ?? detected.supportsDeveloperRole,
 		supportsReasoningEffort: model.compat.supportsReasoningEffort ?? detected.supportsReasoningEffort,
+		supportsReasoningFormat: model.compat.supportsReasoningFormat ?? detected.supportsReasoningFormat,
 		supportsUsageInStreaming: model.compat.supportsUsageInStreaming ?? detected.supportsUsageInStreaming,
 		maxTokensField: model.compat.maxTokensField ?? detected.maxTokensField,
 		requiresToolResultName: model.compat.requiresToolResultName ?? detected.requiresToolResultName,

@@ -1,16 +1,15 @@
 import type {
 	ChatCompletionAssistantMessageParam,
 	ChatCompletionContentPart,
-	ChatCompletionContentPartImage,
 	ChatCompletionContentPartText,
 	ChatCompletionMessageParam,
 	ChatCompletionToolMessageParam,
 } from "openai/resources/chat/completions";
-import { transformMessages } from "../transform-messages.js";
-import type { Context, Model, ToolResultMessage } from "../types.js";
-import { sanitizeSurrogates } from "../utils/surrogates.js";
+import { transformMessages } from "./transform-messages.js";
+import type { Context, Model, TextContent, ThinkingContent, ToolCall, ToolResultMessage } from "../types.js";
+import { sanitizeSurrogates } from "../utils/sanitize-unicode.js";
 import type { ResolvedOpenAICompletionsCompat } from "./openai-completions-types.js";
-import { isImageContentBlock, isThinkingContentBlock, isTextContentBlock, isToolCallBlock } from "./openai-completions-types.js";
+import { isThinkingContentBlock, isTextContentBlock, isToolCallBlock } from "./openai-completions-types.js";
 
 export * from "./openai-completions-compat.js";
 
@@ -30,7 +29,7 @@ export function convertMessages(
 		return id;
 	};
 
-	const transformedMessages = transformMessages(context.messages, model, (id) => normalizeToolCallId(id));
+	const transformedMessages = transformMessages(context.messages, model, (id: string) => normalizeToolCallId(id));
 
 	if (context.systemPrompt) {
 		const useDeveloperRole = model.reasoning && compat.supportsDeveloperRole;
@@ -56,20 +55,11 @@ export function convertMessages(
 					content: sanitizeSurrogates(msg.content),
 				});
 			} else {
-				const content: ChatCompletionContentPart[] = msg.content.map((item): ChatCompletionContentPart => {
-					if (item.type === "text") {
-						return {
-							type: "text",
-							text: sanitizeSurrogates(item.text),
-						} satisfies ChatCompletionContentPartText;
-					} else {
-						return {
-							type: "image_url",
-							image_url: {
-								url: `data:${item.mimeType};base64,${item.data}`,
-							},
-						} satisfies ChatCompletionContentPartImage;
-					}
+				const content: ChatCompletionContentPartText[] = msg.content.map((item: TextContent): ChatCompletionContentPartText => {
+					return {
+						type: "text",
+						text: sanitizeSurrogates(item.text),
+					};
 				});
 				if (content.length === 0) continue;
 				params.push({
@@ -85,23 +75,23 @@ export function convertMessages(
 
 			const assistantTextParts = msg.content
 				.filter(isTextContentBlock)
-				.filter((block) => block.text.trim().length > 0)
+				.filter((block: TextContent) => block.text.trim().length > 0)
 				.map(
-					(block) =>
+					(block: TextContent) =>
 						({
 							type: "text",
 							text: sanitizeSurrogates(block.text),
 						}) satisfies ChatCompletionContentPartText,
 				);
-			const assistantText = assistantTextParts.map((part) => part.text).join("");
+			const assistantText = assistantTextParts.map((part: ChatCompletionContentPartText) => part.text).join("");
 
 			const nonEmptyThinkingBlocks = msg.content
 				.filter(isThinkingContentBlock)
-				.filter((block) => block.thinking.trim().length > 0);
+				.filter((block: ThinkingContent) => block.thinking.trim().length > 0);
 			if (nonEmptyThinkingBlocks.length > 0) {
 				if (compat.requiresThinkingAsText) {
 					const thinkingText = nonEmptyThinkingBlocks
-						.map((block) => sanitizeSurrogates(block.thinking))
+						.map((block: ThinkingContent) => sanitizeSurrogates(block.thinking))
 						.join("\n\n");
 					assistantMsg.content = [{ type: "text", text: thinkingText }, ...assistantTextParts];
 				} else {
@@ -113,7 +103,7 @@ export function convertMessages(
 						signature = "reasoning_content";
 					}
 					if (signature && signature.length > 0) {
-						(assistantMsg as any)[signature] = nonEmptyThinkingBlocks.map((block) => block.thinking).join("\n");
+						(assistantMsg as any)[signature] = nonEmptyThinkingBlocks.map((block: ThinkingContent) => block.thinking).join("\n");
 					}
 				}
 			} else if (assistantText.length > 0) {
@@ -122,7 +112,7 @@ export function convertMessages(
 
 			const toolCalls = msg.content.filter(isToolCallBlock);
 			if (toolCalls.length > 0) {
-				assistantMsg.tool_calls = toolCalls.map((tc) => ({
+				assistantMsg.tool_calls = toolCalls.map((tc: ToolCall) => ({
 					id: tc.id,
 					type: "function" as const,
 					function: {
@@ -131,8 +121,8 @@ export function convertMessages(
 					},
 				}));
 				const reasoningDetails = toolCalls
-					.filter((tc) => tc.thoughtSignature)
-					.map((tc) => {
+					.filter((tc: ToolCall) => tc.thoughtSignature)
+					.map((tc: ToolCall) => {
 						try {
 							return JSON.parse(tc.thoughtSignature!);
 						} catch {
@@ -161,7 +151,6 @@ export function convertMessages(
 			}
 			params.push(assistantMsg);
 		} else if (msg.role === "toolResult") {
-			const imageBlocks: Array<{ type: "image_url"; image_url: { url: string } }> = [];
 			let j = i;
 
 			for (; j < transformedMessages.length && transformedMessages[j].role === "toolResult"; j++) {
@@ -169,59 +158,22 @@ export function convertMessages(
 
 				const textResult = toolMsg.content
 					.filter(isTextContentBlock)
-					.map((block) => block.text)
+					.map((block: TextContent) => block.text)
 					.join("\n");
-				const hasImages = toolMsg.content.some((c) => c.type === "image");
 
-				const hasText = textResult.length > 0;
 				const toolResultMsg: ChatCompletionToolMessageParam = {
 					role: "tool",
-					content: sanitizeSurrogates(hasText ? textResult : "(see attached image)"),
+					content: sanitizeSurrogates(textResult),
 					tool_call_id: toolMsg.toolCallId,
 				};
 				if (compat.requiresToolResultName && toolMsg.toolName) {
 					(toolResultMsg as any).name = toolMsg.toolName;
 				}
 				params.push(toolResultMsg);
-
-				if (hasImages && model.input.includes("image")) {
-					for (const block of toolMsg.content) {
-						if (isImageContentBlock(block)) {
-							imageBlocks.push({
-								type: "image_url",
-								image_url: {
-									url: `data:${block.mimeType};base64,${block.data}`,
-								},
-							});
-						}
-					}
-				}
 			}
 
 			i = j - 1;
-
-			if (imageBlocks.length > 0) {
-				if (compat.requiresAssistantAfterToolResult) {
-					params.push({
-						role: "assistant",
-						content: "I have processed the tool results.",
-					});
-				}
-
-				params.push({
-					role: "user",
-					content: [
-						{
-							type: "text",
-							text: "Attached image(s) from tool result:",
-						},
-						...imageBlocks,
-					],
-				});
-				lastRole = "user";
-			} else {
-				lastRole = "toolResult";
-			}
+			lastRole = "toolResult";
 			continue;
 		}
 

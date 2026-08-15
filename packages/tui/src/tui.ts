@@ -123,8 +123,10 @@ export class TUI extends Container {
 		if (!this.showHardwareCursor) this.terminal.hideCursor();
 		else this.terminal.showCursor();
 
-		this.terminal.onData((data) => this.handleInput(data));
-		this.terminal.onResize(() => this.requestRender(true));
+		this.terminal.start(
+			(data: string) => this.handleInput(data),
+			() => this.requestRender(true),
+		);
 		this.requestRender();
 	}
 
@@ -172,7 +174,7 @@ export class TUI extends Container {
 		}
 	}
 
-	private handleInput(data: string): void {
+	override handleInput(data: string): void {
 		if (data === "\x04" && this.onDebug) {
 			this.onDebug();
 			return;
@@ -189,12 +191,12 @@ export class TUI extends Container {
 
 		const topmostOverlay = this.getTopmostVisibleOverlay();
 		if (topmostOverlay) {
-			topmostOverlay.component.handleInput(data);
+			topmostOverlay.component.handleInput?.(data);
 			return;
 		}
 
 		if (this.focusedComponent) {
-			this.focusedComponent.handleInput(data);
+			this.focusedComponent.handleInput?.(data);
 		} else {
 			super.handleInput(data);
 		}

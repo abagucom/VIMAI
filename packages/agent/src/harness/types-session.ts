@@ -1,4 +1,4 @@
-import type { ImageContent, TextContent } from "@earendil-works/vimai-ai";
+import type { TextContent } from "@earendil-works/vimai-ai";
 import type { AgentMessage } from "../types.js";
 import type { ExecutionError, ExecutionEnvExecOptions, FileError, FileInfo, FileKind, Result } from "./types-errors.js";
 
@@ -98,7 +98,7 @@ export interface CustomEntry<T = unknown> extends SessionTreeEntryBase {
 export interface CustomMessageEntry<T = unknown> extends SessionTreeEntryBase {
 	type: "custom_message";
 	customType: string;
-	content: string | (TextContent | ImageContent)[];
+	content: string | TextContent[];
 	details?: T;
 	display: boolean;
 }

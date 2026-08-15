@@ -1,6 +1,9 @@
-import { AssistantMessageEventStream } from "../event-stream.js";
+import { AssistantMessageEventStream } from "../utils/event-stream.js";
 import type { AssistantMessage, Context, Model, SimpleStreamOptions, StreamFunction } from "../types.js";
-import { buildBaseOptions, clampThinkingLevel, getEnvApiKey, headersToRecord } from "../utils.js";
+import { clampThinkingLevel } from "../models.js";
+import { buildBaseOptions } from "./simple-options.js";
+import { getEnvApiKey } from "../env-api-keys.js";
+import { headersToRecord } from "../utils/headers.js";
 import { buildSSEHeaders, buildWebSocketHeaders, createCodexRequestId, extractAccountId, parseErrorResponse } from "./openai-codex-responses-auth.js";
 import { applyServiceTierPricing, buildRequestBody, resolveCodexServiceTier, resolveCodexUrl, resolveCodexWebSocketUrl } from "./openai-codex-responses-helpers.js";
 import {

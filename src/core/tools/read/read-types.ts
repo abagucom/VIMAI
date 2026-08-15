@@ -5,7 +5,6 @@ import { access as fsAccess, readFile as fsReadFile } from "fs/promises";
 import { getReadmePath } from "../../../config.js";
 import { keyText } from "../../../modes/interactive/components/keybinding-hints.js";
 import type { Theme } from "../../../modes/interactive/theme/theme.js";
-import { detectSupportedImageMimeTypeFromFile } from "../../../utils/mime.js";
 import { formatPathRelativeToCwdOrAbsolute } from "../../../utils/paths.js";
 import { resolveToCwd } from "../path-utils.js";
 import { invalidArgText, shortenPath, str } from "../render-utils.js";
@@ -33,17 +32,14 @@ export const COMPACT_RESOURCE_FILE_NAMES = new Set(["AGENTS.md", "AGENTS.MD", "C
 export interface ReadOperations {
 	readFile: (absolutePath: string) => Promise<Buffer>;
 	access: (absolutePath: string) => Promise<void>;
-	detectImageMimeType?: (absolutePath: string) => Promise<string | null | undefined>;
 }
 
 export const defaultReadOperations: ReadOperations = {
 	readFile: (path) => fsReadFile(path),
 	access: (path) => fsAccess(path, constants.R_OK),
-	detectImageMimeType: detectSupportedImageMimeTypeFromFile,
 };
 
 export interface ReadToolOptions {
-	autoResizeImages?: boolean;
 	operations?: ReadOperations;
 }
 
@@ -70,13 +66,6 @@ export function trimTrailingEmptyLines(lines: string[]): string[] {
 		end--;
 	}
 	return lines.slice(0, end);
-}
-
-export function getNonVisionImageNote(model: Model<Api> | undefined): string | undefined {
-	if (!model || model.input.includes("image")) {
-		return undefined;
-	}
-	return "[Current model does not support images. The image will be omitted from this request.]";
 }
 
 export function toPosixPath(filePath: string): string {

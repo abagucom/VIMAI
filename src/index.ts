@@ -14,7 +14,7 @@ function isMainModule(): boolean {
 // VIMAI SDK Exports
 // -----------------------------------------------------------------------------
 export { VimaiApp } from './app/app.js';
-export { RpcServer } from './rpc/rpc.server.js';
+export { RpcServer } from './modes/rpc/rpc.server.ts';
 export { PtyManager } from './core/pty.manager.js';
 export { NeovimService } from './core/neovim.service.js';
 export { ConfigManager } from './core/config.js';

@@ -6,7 +6,6 @@ import type {
 	AgentTool,
 	AssistantMessage,
 	ExecutionEnv,
-	ImageContent,
 	Model,
 	PendingSessionWrite,
 	PromptTemplate,

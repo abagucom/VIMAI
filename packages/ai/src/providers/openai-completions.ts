@@ -1,8 +1,8 @@
 import OpenAI from "openai";
-import { buildCopilotDynamicHeaders, hasCopilotVisionInput } from "../copilot.js";
-import { isCloudflareProvider, resolveCloudflareBaseUrl } from "../cloudflare.js";
+import { buildCopilotDynamicHeaders } from "./github-copilot-headers.js";
+import { isCloudflareProvider, resolveCloudflareBaseUrl } from "./cloudflare.js";
 import type { CacheRetention, Context, Model } from "../types.js";
-import { clampOpenAIPromptCacheKey } from "../utils/prompt-cache-key.js";
+import { clampOpenAIPromptCacheKey } from "./openai-prompt-cache.js";
 import { applyAnthropicCacheControl, getCompatCacheControl } from "./openai-completions-cache.js";
 import { convertMessages, convertTools, getCompat } from "./openai-completions-converter.js";
 import { hasToolHistory, resolveCacheRetention } from "./openai-completions-types.js";
@@ -30,8 +30,7 @@ export function createClient(
 
 	const headers = { ...model.headers };
 	if (model.provider === "github-copilot") {
-		const hasImages = hasCopilotVisionInput(context.messages);
-		const copilotHeaders = buildCopilotDynamicHeaders({ messages: context.messages, hasImages });
+		const copilotHeaders = buildCopilotDynamicHeaders({ messages: context.messages });
 		Object.assign(headers, copilotHeaders);
 	}
 
@@ -118,7 +117,7 @@ export function buildParams(
 	}
 
 	if (options?.toolChoice) {
-		params.tool_choice = options.toolChoice;
+		(params as any).tool_choice = options.toolChoice;
 	}
 
 	if (compat.thinkingFormat === "zai" && model.reasoning) {
@@ -134,13 +133,13 @@ export function buildParams(
 		(params as any).thinking = { type: options?.reasoningEffort ? "enabled" : "disabled" };
 		if (options?.reasoningEffort) {
 			(params as any).reasoning_effort =
-				model.thinkingLevelMap?.[options.reasoningEffort] ?? options.reasoningEffort;
+				(model.thinkingLevelMap as any)?.[options.reasoningEffort] ?? options.reasoningEffort;
 		}
 	} else if (compat.thinkingFormat === "openrouter" && model.reasoning) {
 		const openRouterParams = params as typeof params & { reasoning?: { effort?: string } };
 		if (options?.reasoningEffort) {
 			openRouterParams.reasoning = {
-				effort: model.thinkingLevelMap?.[options.reasoningEffort] ?? options.reasoningEffort,
+				effort: (model.thinkingLevelMap as any)?.[options.reasoningEffort] ?? options.reasoningEffort,
 			};
 		} else if (model.thinkingLevelMap?.off !== null) {
 			openRouterParams.reasoning = { effort: model.thinkingLevelMap?.off ?? "none" };
@@ -152,10 +151,10 @@ export function buildParams(
 		};
 		togetherParams.reasoning = { enabled: !!options?.reasoningEffort };
 		if (options?.reasoningEffort && compat.supportsReasoningEffort) {
-			togetherParams.reasoning_effort = model.thinkingLevelMap?.[options.reasoningEffort] ?? options.reasoningEffort;
+			togetherParams.reasoning_effort = (model.thinkingLevelMap as any)?.[options.reasoningEffort] ?? options.reasoningEffort;
 		}
 	} else if (options?.reasoningEffort && model.reasoning && compat.supportsReasoningEffort) {
-		(params as any).reasoning_effort = model.thinkingLevelMap?.[options.reasoningEffort] ?? options.reasoningEffort;
+		(params as any).reasoning_effort = (model.thinkingLevelMap as any)?.[options.reasoningEffort] ?? options.reasoningEffort;
 	} else if (!options?.reasoningEffort && model.reasoning && compat.supportsReasoningEffort) {
 		const offValue = model.thinkingLevelMap?.off;
 		if (typeof offValue === "string") {

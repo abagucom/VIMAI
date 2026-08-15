@@ -14,11 +14,11 @@ import {
 	DeviceCodeResponse,
 	DeviceTokenErrorResponse,
 	DeviceTokenSuccessResponse,
-	getGitHubCopilotBaseUrl,
 	getUrls,
 	normalizeDomain,
-	startDeviceFlow,
 } from "./github-copilot-types.ts";
+
+export { normalizeDomain } from "./github-copilot-types.ts";
 
 function getBaseUrlFromToken(token: string): string | null {
 	const match = token.match(/proxy-ep=([^;]+)/);

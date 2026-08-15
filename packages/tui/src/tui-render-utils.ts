@@ -1,4 +1,3 @@
-import { isImageLine } from "./terminal-image.js";
 import { CURSOR_MARKER } from "./tui-types.js";
 import { normalizeTerminalOutput, visibleWidth } from "./utils.js";
 
@@ -7,10 +6,7 @@ const SEGMENT_RESET = "\x1b[0m\x1b]8;;\x07";
 export function applyLineResets(lines: string[]): string[] {
 	const reset = SEGMENT_RESET;
 	for (let i = 0; i < lines.length; i++) {
-		const line = lines[i];
-		if (!isImageLine(line)) {
-			lines[i] = normalizeTerminalOutput(line) + reset;
-		}
+		lines[i] = normalizeTerminalOutput(lines[i]) + reset;
 	}
 	return lines;
 }

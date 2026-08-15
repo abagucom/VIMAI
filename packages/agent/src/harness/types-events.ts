@@ -1,6 +1,5 @@
 import type {
 	AssistantMessage,
-	ImageContent,
 	Model,
 	SimpleStreamOptions,
 	TextContent,
@@ -91,7 +90,6 @@ export interface BeforeAgentStartEvent<
 > {
 	type: "before_agent_start";
 	prompt: string;
-	images?: ImageContent[];
 	systemPrompt: string;
 	resources: AgentHarnessResources<TSkill, TPromptTemplate>;
 }

@@ -1,6 +1,6 @@
-import { convertResponsesMessages, convertResponsesTools } from "../responses.js";
-import type { Context, Model, Usage } from "../types.js";
-import { clampOpenAIPromptCacheKey } from "../utils/prompt-cache-key.js";
+import { convertResponsesMessages, convertResponsesTools } from "./openai-responses-convert.js";
+import type { Context, Model, ModelThinkingLevel, Usage } from "../types.js";
+import { clampOpenAIPromptCacheKey } from "./openai-prompt-cache.js";
 import { CODEX_TOOL_CALL_PROVIDERS, DEFAULT_CODEX_BASE_URL, type OpenAICodexResponsesOptions, type RequestBody } from "./openai-codex-responses-types.js";
 
 export function resolveCodexUrl(baseUrl?: string): string {
@@ -53,10 +53,11 @@ export function buildRequestBody(
 	}
 
 	if (options?.reasoningEffort !== undefined) {
+		const level: ModelThinkingLevel = options.reasoningEffort;
 		const effort =
-			options.reasoningEffort === "none"
+			level === "off"
 				? (model.thinkingLevelMap?.off ?? "none")
-				: (model.thinkingLevelMap?.[options.reasoningEffort] ?? options.reasoningEffort);
+				: (model.thinkingLevelMap?.[level] ?? level);
 		if (effort !== null) {
 			body.reasoning = {
 				effort,

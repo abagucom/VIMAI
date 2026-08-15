@@ -49,12 +49,18 @@ export interface OpenAICompletionsCompat {
 	supportsDeveloperRole?: boolean;
 	supportsReasoningEffort?: boolean;
 	supportsReasoningFormat?: boolean;
+	supportsUsageInStreaming?: boolean;
+	maxTokensField?: "max_tokens" | "max_completion_tokens";
+	requiresToolResultName?: boolean;
+	requiresAssistantAfterToolResult?: boolean;
+	requiresThinkingAsText?: boolean;
+	requiresReasoningContentOnAssistantMessages?: boolean;
 	thinkingFormat?: "openai" | "openrouter" | "deepseek" | "together" | "zai" | "qwen" | "qwen-chat-template";
 	openRouterRouting?: OpenRouterRouting;
 	vercelGatewayRouting?: VercelGatewayRouting;
 	zaiToolStream?: boolean;
 	supportsStrictMode?: boolean;
-	cacheControlFormat?: "anthropic";
+	cacheControlFormat?: "anthropic" | undefined;
 	sendSessionAffinityHeaders?: boolean;
 	supportsLongCacheRetention?: boolean;
 }

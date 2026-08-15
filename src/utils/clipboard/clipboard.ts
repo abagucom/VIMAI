@@ -1,7 +1,10 @@
 import { execSync, spawn } from "child_process";
 import { platform } from "os";
-import { isWaylandSession } from "./clipboard-image.js";
 import { clipboard } from "./clipboard-native.js";
+
+function isWaylandSession(): boolean {
+	return Boolean(process.env.WAYLAND_DISPLAY) || process.env.XDG_SESSION_TYPE === "wayland";
+}
 
 type NativeClipboardExecOptions = {
 	input: string;

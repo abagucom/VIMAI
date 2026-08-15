@@ -28,7 +28,7 @@ export class Container implements Component {
 
 	handleInput(keyData: string): void {
 		for (const child of this.children) {
-			child.handleInput(keyData);
+			child.handleInput?.(keyData);
 		}
 	}
 

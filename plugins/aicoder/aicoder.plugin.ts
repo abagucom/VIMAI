@@ -2731,24 +2731,11 @@ export class AICoderPlugin implements SidebarPlugin {
                     this.messages = this.messages.filter(message => typeof message.requestId === 'string' && activeRequestIds.has(message.requestId));
                 },
                 pasteClipboard: async () => {
-                    const clipboardImageModule = await import('../../src/utils/clipboard/clipboard-image.js');
-                    const image = await clipboardImageModule.readClipboardImage();
-                    if (image) {
-                        this.attachments.push({
-                            path: `clipboard-${Date.now()}.${image.mimeType.split('/')[1] || 'png'}`,
-                            type: 'image',
-                            mimeType: image.mimeType,
-                            data: Buffer.from(image.bytes)
-                        });
-                        this.log(`pasted image (${image.mimeType})`);
+                    const text = await ClipboardService.readText();
+                    if (text) {
+                        this.draft = this.draft.slice(0, this.nav.getCursorCol()) + text + this.draft.slice(this.nav.getCursorCol());
+                        this.nav.resetCursor(this.nav.getCursorCol() + text.length, this.nav.getCursorRow());
                         this.notifyRender();
-                    } else {
-                        const text = await ClipboardService.readText();
-                        if (text) {
-                            this.draft = this.draft.slice(0, this.nav.getCursorCol()) + text + this.draft.slice(this.nav.getCursorCol());
-                            this.nav.resetCursor(this.nav.getCursorCol() + text.length, this.nav.getCursorRow());
-                            this.notifyRender();
-                        }
                     }
                 }
             }

@@ -1,5 +1,4 @@
 import {
-	type ImageContent,
 	type Message,
 	type Model,
 	type SimpleStreamOptions,
@@ -151,14 +150,14 @@ export class Agent {
 
 	/** Start a new prompt from text, a single message, or a batch of messages. */
 	async prompt(message: AgentMessage | AgentMessage[]): Promise<void>;
-	async prompt(input: string, images?: ImageContent[]): Promise<void>;
-	async prompt(input: string | AgentMessage | AgentMessage[], images?: ImageContent[]): Promise<void> {
+	async prompt(input: string): Promise<void>;
+	async prompt(input: string | AgentMessage | AgentMessage[]): Promise<void> {
 		if (this.activeRun) {
 			throw new Error(
 				"Agent is already processing a prompt. Use steer() or followUp() to queue messages, or wait for completion.",
 			);
 		}
-		const messages = this.normalizePromptInput(input, images);
+		const messages = this.normalizePromptInput(input);
 		await this.runPromptMessages(messages);
 	}
 

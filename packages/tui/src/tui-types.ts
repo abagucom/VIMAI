@@ -32,7 +32,7 @@ export function extractKittyImageIds(line: string): number[] {
 
 export interface Component {
 	render(width: number): string[];
-	handleInput(keyData: string): void;
+	handleInput?(keyData: string): void;
 	invalidate(): void;
 }
 

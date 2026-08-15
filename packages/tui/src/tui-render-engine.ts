@@ -1,7 +1,6 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { isImageLine } from "./terminal-image.js";
 import type { Terminal } from "./terminal.js";
 import { collectKittyImageIds, deleteChangedKittyImages, deleteKittyImages, expandLastChangedForKittyImages } from "./tui-kitty.js";
 import { compositeOverlays, type OverlayEntry } from "./tui-overlay.js";
@@ -210,8 +209,7 @@ export function executeRender(state: RenderState): void {
 		if (i > firstChanged) buffer += "\r\n";
 		buffer += "\x1b[2K";
 		const line = newLines[i];
-		const isImage = isImageLine(line);
-		if (!isImage && visibleWidth(line) > width) {
+		if (visibleWidth(line) > width) {
 			const crashLogPath = path.join(os.homedir(), ".vimai", "agent", "vimai-crash.log");
 			const crashData = [
 				`Crash at ${new Date().toISOString()}`,

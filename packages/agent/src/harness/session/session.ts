@@ -1,4 +1,4 @@
-import type { ImageContent, TextContent } from "@earendil-works/vimai-ai";
+import type { TextContent } from "@earendil-works/vimai-ai";
 import type { AgentMessage } from "../../types.ts";
 import { createBranchSummaryMessage, createCompactionSummaryMessage, createCustomMessage } from "../messages.ts";
 import type {
@@ -43,7 +43,7 @@ export function buildSessionContext(pathEntries: SessionTreeEntry[]): SessionCon
 			messages.push(
 				createCustomMessage(
 					entry.customType,
-					entry.content as string | (TextContent | ImageContent)[],
+					entry.content as string | TextContent[],
 					entry.display,
 					entry.details,
 					entry.timestamp,
@@ -189,7 +189,7 @@ export class Session<TMetadata extends SessionMetadata = SessionMetadata> {
 
 	async appendCustomMessageEntry<T = unknown>(
 		customType: string,
-		content: string | (TextContent | ImageContent)[],
+		content: string | TextContent[],
 		display: boolean,
 		details?: T,
 	): Promise<string> {

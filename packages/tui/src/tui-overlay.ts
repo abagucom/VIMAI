@@ -1,5 +1,3 @@
-import { isImageLine } from "./terminal-image.js";
-
 import { extractSegments, sliceByColumn, sliceWithWidth, visibleWidth } from "./utils.js";
 import { parseSizeValue } from "./tui-types.js";
 import type { Component, OverlayAnchor, OverlayOptions } from "./tui-types.js";
@@ -58,17 +56,17 @@ export function resolveOverlayLayout(
 		typeof opt.margin === "number"
 			? { top: opt.margin, right: opt.margin, bottom: opt.margin, left: opt.margin }
 			: (opt.margin ?? {});
-	const marginTop = Math.max(0, margin.top ?? 0);
-	const marginRight = Math.max(0, margin.right ?? 0);
-	const marginBottom = Math.max(0, margin.bottom ?? 0);
-	const marginLeft = Math.max(0, margin.left ?? 0);
+	const marginTop = parseSizeValue(margin.top, termHeight);
+	const marginRight = parseSizeValue(margin.right, termWidth);
+	const marginBottom = parseSizeValue(margin.bottom, termHeight);
+	const marginLeft = parseSizeValue(margin.left, termWidth);
 
 	const availWidth = Math.max(1, termWidth - marginLeft - marginRight);
 	const availHeight = Math.max(1, termHeight - marginTop - marginBottom);
 
-	let width = parseSizeValue(opt.width, termWidth) ?? Math.min(80, availWidth);
+	let width = parseSizeValue(opt.width, termWidth) || Math.min(80, availWidth);
 	if (opt.minWidth !== undefined) {
-		width = Math.max(width, opt.minWidth);
+		width = Math.max(width, parseSizeValue(opt.minWidth, termWidth));
 	}
 	width = Math.max(1, Math.min(width, availWidth));
 
@@ -101,8 +99,6 @@ export function compositeLineAt(
 	overlayWidth: number,
 	totalWidth: number,
 ): string {
-	if (isImageLine(baseLine)) return baseLine;
-
 	const afterStart = startCol + overlayWidth;
 	const base = extractSegments(baseLine, startCol, afterStart, totalWidth - afterStart, true);
 

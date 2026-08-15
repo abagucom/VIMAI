@@ -2,7 +2,6 @@ import type {
 	AgentMessage,
 	AgentTool,
 	AssistantMessage,
-	ImageContent,
 	Model,
 	PromptTemplate,
 	Skill,

@@ -12,10 +12,16 @@ import {
 } from "./autocomplete-utils.js";
 
 export class FileAutocompleteHelper {
+	private basePath: string;
+	private fdPath: string | null;
+
 	constructor(
-		private basePath: string,
-		private fdPath: string | null,
-	) {}
+		basePath: string,
+		fdPath: string | null,
+	) {
+		this.basePath = basePath;
+		this.fdPath = fdPath;
+	}
 
 	extractAtPrefix(text: string): string | null {
 		const quotedPrefix = extractQuotedPrefix(text);

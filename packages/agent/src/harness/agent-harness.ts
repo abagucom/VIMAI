@@ -1,7 +1,7 @@
 import type {
 	AgentEvent, AgentHarnessEvent, AgentHarnessEventResultMap, AgentHarnessOptions,
 	AgentHarnessOwnEvent, AgentHarnessPhase, AgentHarnessResources, AgentHarnessStreamOptions,
-	AgentMessage, AgentTool, AssistantMessage, ExecutionEnv, ImageContent, Model, NavigateTreeResult,
+	AgentMessage, AgentTool, AssistantMessage, ExecutionEnv, Model, NavigateTreeResult,
 	PendingSessionWrite, PromptTemplate, QueueMode, Session, Skill, ThinkingLevel, UserMessage,
 } from "./types.js";
 import { AgentHarnessError, formatPromptTemplateInvocation, formatSkillInvocation, toError } from "./types.js";

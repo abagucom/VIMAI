@@ -10,7 +10,6 @@ import type {
 	AgentMessage,
 	BeforeToolCallContext,
 	BeforeToolCallResult,
-	ImageContent,
 	QueueMode,
 	TextContent,
 	ToolExecutionMode,
@@ -18,7 +17,6 @@ import type {
 
 export function normalizePromptInput(
 	input: string | AgentMessage | AgentMessage[],
-	images?: ImageContent[],
 ): AgentMessage[] {
 	if (Array.isArray(input)) {
 		return input;
@@ -28,10 +26,7 @@ export function normalizePromptInput(
 		return [input];
 	}
 
-	const content: Array<TextContent | ImageContent> = [{ type: "text", text: input }];
-	if (images && images.length > 0) {
-		content.push(...images);
-	}
+	const content: TextContent[] = [{ type: "text", text: input }];
 	return [{ role: "user", content, timestamp: Date.now() }];
 }
 

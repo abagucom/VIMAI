@@ -87,14 +87,6 @@ declare module "@earendil-works/vimai-ai" {
 		thinking: string;
 	}
 
-	export interface ImageContent {
-		type: "image";
-		mimeType?: string;
-		data?: string;
-		url?: string;
-		path?: string;
-	}
-
 	export interface ToolCallContent {
 		type: "toolCall";
 		id: string;
@@ -111,7 +103,7 @@ declare module "@earendil-works/vimai-ai" {
 		isError: boolean;
 	}
 
-	export type ContentBlock = TextContent | ThinkingContent | ImageContent | ToolCallContent | ToolResultContent;
+	export type ContentBlock = TextContent | ThinkingContent | ToolCallContent | ToolResultContent;
 
 	export interface UserMessage {
 		role: "user";
@@ -223,7 +215,7 @@ declare module "@earendil-works/vimai-ai" {
 		baseUrl: string;
 		reasoning?: boolean;
 		thinkingLevelMap?: Record<string, string | null | undefined>;
-		input: Array<"text" | "image">;
+		input: Array<"text">;
 		cost: Cost;
 		contextWindow: number;
 		maxTokens: number;

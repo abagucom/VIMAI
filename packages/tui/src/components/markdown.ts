@@ -1,5 +1,4 @@
 import { Marked, Tokenizer, type Tokens } from "marked";
-import { isImageLine } from "../terminal-image.ts";
 import type { Component } from "../tui.ts";
 import { applyBackgroundToLine, visibleWidth, wrapTextWithAnsi } from "../utils.ts";
 import {
@@ -96,12 +95,8 @@ export class Markdown implements Component {
 
 		const wrappedLines: string[] = [];
 		for (const line of renderedLines) {
-			if (isImageLine(line)) {
-				wrappedLines.push(line);
-			} else {
-				for (const wrappedLine of wrapTextWithAnsi(line, contentWidth)) {
-					wrappedLines.push(wrappedLine);
-				}
+			for (const wrappedLine of wrapTextWithAnsi(line, contentWidth)) {
+				wrappedLines.push(wrappedLine);
 			}
 		}
 
@@ -111,11 +106,6 @@ export class Markdown implements Component {
 		const contentLines: string[] = [];
 
 		for (const line of wrappedLines) {
-			if (isImageLine(line)) {
-				contentLines.push(line);
-				continue;
-			}
-
 			const lineWithMargins = leftMargin + line + rightMargin;
 
 			if (bgFn) {
