@@ -148,7 +148,14 @@ export function createTheme(themeJson: ThemeJson, mode?: ColorMode, sourcePath?:
 	const resolvedColors = resolveThemeColors(themeJson.colors as unknown as Record<string, ColorValue>, themeJson.vars, colorMode);
 	const fgColors: Record<ThemeColor, string | number> = {} as Record<ThemeColor, string | number>;
 	const bgColors: Record<ThemeBg, string | number> = {} as Record<ThemeBg, string | number>;
-	const bgColorKeys = new Set(["userMsgBg", "agentMsgBg", "toolMsgBg"]);
+	const bgColorKeys = new Set<string>([
+		"selectedBg",
+		"userMessageBg",
+		"customMessageBg",
+		"toolPendingBg",
+		"toolSuccessBg",
+		"toolErrorBg",
+	]);
 
 	for (const [key, value] of Object.entries(resolvedColors)) {
 		if (bgColorKeys.has(key)) {

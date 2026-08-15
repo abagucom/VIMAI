@@ -1,5 +1,5 @@
 import type { TSchema } from "typebox";
-import type { Api, Provider } from "./types.js";
+import type { Api, Provider } from "./types.ts";
 
 export interface TextSignatureV1 {
 	v: 1;
@@ -43,8 +43,8 @@ export interface Usage {
 	};
 }
 
-import type { AssistantMessageDiagnostic } from "./utils/diagnostics.js";
-export type { AssistantMessageDiagnostic } from "./utils/diagnostics.js";
+import type { AssistantMessageDiagnostic } from "./utils/diagnostics.ts";
+export type { AssistantMessageDiagnostic } from "./utils/diagnostics.ts";
 
 export type StopReason = "stop" | "length" | "toolUse" | "error" | "aborted";
 

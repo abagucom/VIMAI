@@ -124,7 +124,7 @@ export type StreamFunction<TApi extends Api = Api, TOptions extends StreamOption
 	options?: TOptions,
 ) => AssistantMessageEventStream;
 
-import {
+import type {
 	AssistantMessage,
 	Context,
 	Message,
@@ -137,9 +137,9 @@ import {
 	ToolResultMessage,
 	Usage,
 	UserMessage,
-} from "./message-types.js";
+} from "./message-types.ts";
 
-export * from "./message-types.js";
+export type * from "./message-types.ts";
 
 /**
  * Event protocol for AssistantMessageEventStream.
@@ -165,12 +165,12 @@ export type AssistantMessageEvent =
 
 
 
-import {
+import type {
 	OpenAICompletionsCompat,
 	OpenAIResponsesCompat,
 	OpenRouterRouting,
 	VercelGatewayRouting,
-} from "./provider-compat-types.js";
+} from "./provider-compat-types.ts";
 
 export type {
 	OpenAICompletionsCompat,

@@ -5,6 +5,7 @@ import { type OverlayEntry } from "./tui-overlay.js";
 import { executeRender } from "./tui-render-engine.js";
 import {
 	isFocusable,
+	setCellDimensions,
 	type Component,
 	type InputListener,
 	type OverlayHandle,
@@ -59,49 +60,128 @@ export class TUI extends Container {
 	getClearOnShrink(): boolean { return this.clearOnShrink; }
 	setClearOnShrink(enabled: boolean): void { this.clearOnShrink = enabled; }
 
+	private nextFocusOrder = 1;
+	private lastBaseFocus: Component | null = null;
+
 	setFocus(component: Component | null): void {
 		if (this.focusedComponent === component) return;
 		if (isFocusable(this.focusedComponent)) this.focusedComponent.focused = false;
 		this.focusedComponent = component;
 		if (isFocusable(component)) component.focused = true;
+		if (component && !this.overlayStack.some((e) => e.component === component)) {
+			this.lastBaseFocus = component;
+		}
 		this.requestRender();
+	}
+
+	private restoreFocus(preferredFallback?: Component | null, excludeComponent?: Component): void {
+		const visibleCapturing = this.overlayStack.filter(
+			(e) => e.component !== excludeComponent && this.isOverlayVisible(e) && !e.options?.nonCapturing,
+		);
+		if (visibleCapturing.length > 0) {
+			visibleCapturing.sort((a, b) => a.focusOrder - b.focusOrder);
+			this.setFocus(visibleCapturing[visibleCapturing.length - 1].component);
+			return;
+		}
+
+		if (preferredFallback !== undefined && preferredFallback !== excludeComponent) {
+			if (preferredFallback === null) {
+				this.setFocus(null);
+				return;
+			}
+			const entry = this.overlayStack.find((e) => e.component === preferredFallback);
+			if (!entry || this.isOverlayVisible(entry)) {
+				this.setFocus(preferredFallback);
+				return;
+			}
+		}
+
+		this.setFocus(this.lastBaseFocus ?? this.children[0] ?? null);
 	}
 
 	showOverlay(component: Component, options?: OverlayOptions): OverlayHandle {
 		const handleComponent = component;
-		const entry: OverlayEntry = { component, options, focusOrder: options?.focusOrder ?? 0 };
+		let hidden = false;
+		let currentOptions = options ? { ...options } : {};
+		const focusOrder = currentOptions.focusOrder ?? this.nextFocusOrder++;
+
+		const entry: OverlayEntry & { hidden?: boolean } = {
+			component,
+			options: currentOptions,
+			focusOrder,
+			get hidden() {
+				return hidden;
+			},
+			set hidden(val: boolean) {
+				hidden = val;
+			},
+		};
 		this.overlayStack.push(entry);
 
-		const topmost = this.getTopmostVisibleOverlay();
-		if (topmost) this.setFocus(topmost.component);
-		else this.requestRender();
+		const preFocus = this.focusedComponent;
 
-		return {
+		if (!currentOptions.nonCapturing) {
+			entry.focusOrder = this.nextFocusOrder++;
+			this.setFocus(component);
+		} else {
+			this.requestRender();
+		}
+
+		const handle: OverlayHandle = {
 			hide: () => {
-				const idx = this.overlayStack.findIndex((e) => e.component === handleComponent);
-				if (idx !== -1) {
-					this.overlayStack.splice(idx, 1);
-					const newTopmost = this.getTopmostVisibleOverlay();
-					if (newTopmost) this.setFocus(newTopmost.component);
-					else this.setFocus(null);
+				handle.setHidden(true);
+			},
+			show: () => {
+				handle.setHidden(false);
+			},
+			setHidden: (val: boolean) => {
+				hidden = val;
+				if (val) {
+					if (this.focusedComponent === handleComponent) {
+						this.restoreFocus(preFocus, handleComponent);
+					}
+				} else {
+					if (!currentOptions.nonCapturing) {
+						entry.focusOrder = this.nextFocusOrder++;
+						this.setFocus(handleComponent);
+					}
+				}
+				this.requestRender();
+			},
+			focus: () => {
+				if (hidden || !this.isOverlayVisible(entry)) return;
+				entry.focusOrder = this.nextFocusOrder++;
+				this.setFocus(handleComponent);
+			},
+			unfocus: () => {
+				if (this.focusedComponent === handleComponent) {
+					this.restoreFocus(preFocus, handleComponent);
 				}
 			},
 			isFocused: () => this.focusedComponent === handleComponent,
+			updateOptions: (newOpts: Partial<OverlayOptions>) => {
+				currentOptions = { ...currentOptions, ...newOpts };
+				entry.options = currentOptions;
+				this.requestRender();
+			},
 		};
+
+		return handle;
 	}
 
 	hideOverlay(): void {
 		if (this.overlayStack.length > 0) {
 			this.overlayStack.pop();
-			const topmost = this.getTopmostVisibleOverlay();
-			if (topmost) this.setFocus(topmost.component);
-			else this.setFocus(null);
+			this.restoreFocus();
 		}
 	}
 
-	hasOverlay(): boolean { return this.overlayStack.some((e) => this.isOverlayVisible(e)); }
+	hasOverlay(): boolean {
+		return this.overlayStack.some((e) => this.isOverlayVisible(e));
+	}
 
 	isOverlayVisible(entry: OverlayEntry): boolean {
+		if ((entry as { hidden?: boolean }).hidden) return false;
 		if (!entry.options?.visible) return true;
 		return entry.options.visible();
 	}
@@ -125,7 +205,7 @@ export class TUI extends Container {
 
 		this.terminal.start(
 			(data: string) => this.handleInput(data),
-			() => this.requestRender(true),
+			() => this.requestRender(false),
 		);
 		this.requestRender();
 	}
@@ -145,12 +225,14 @@ export class TUI extends Container {
 		}
 	}
 
+	private forceNextRedraw = false;
+
 	requestRender(force = false): void {
 		if (this.stopped) return;
 
 		if (force) {
+			this.forceNextRedraw = true;
 			this.previousLines = [];
-			this.previousKittyImageIds.clear();
 			this.previousWidth = 0;
 			this.previousHeight = 0;
 			this.previousViewportTop = 0;
@@ -181,7 +263,14 @@ export class TUI extends Container {
 		}
 
 		const match = data.match(/^\x1b\[6;(\d+);(\d+)t$/);
-		if (match) return;
+		if (match) {
+			const heightPx = parseInt(match[1]!, 10);
+			const widthPx = parseInt(match[2]!, 10);
+			if (!isNaN(heightPx) && !isNaN(widthPx)) {
+				setCellDimensions({ heightPx, widthPx });
+			}
+			return;
+		}
 
 		for (const listener of this.inputListeners) {
 			const result = listener(data);
@@ -189,21 +278,27 @@ export class TUI extends Container {
 			if (result?.data !== undefined) data = result.data;
 		}
 
-		const topmostOverlay = this.getTopmostVisibleOverlay();
-		if (topmostOverlay) {
-			topmostOverlay.component.handleInput?.(data);
+		let targetComponent: Component | null = this.focusedComponent;
+		if (targetComponent) {
+			const entry = this.overlayStack.find((e) => e.component === targetComponent);
+			if (entry && !this.isOverlayVisible(entry)) {
+				this.restoreFocus(undefined, targetComponent);
+				targetComponent = this.focusedComponent;
+			}
+		}
+
+		if (targetComponent) {
+			targetComponent.handleInput?.(data);
 			return;
 		}
 
-		if (this.focusedComponent) {
-			this.focusedComponent.handleInput?.(data);
-		} else {
-			super.handleInput(data);
-		}
+		super.handleInput(data);
 	}
 
 	private doRender(): void {
-		executeRender({
+		const forceRedraw = this.forceNextRedraw;
+		this.forceNextRedraw = false;
+		const state = {
 			terminal: this.terminal,
 			previousLines: this.previousLines,
 			previousKittyImageIds: this.previousKittyImageIds,
@@ -218,11 +313,25 @@ export class TUI extends Container {
 			fullRedrawCount: this.fullRedrawCount,
 			overlayStack: this.overlayStack,
 			stopped: this.stopped,
+			forceRedraw,
 			render: (width: number) => this.render(width),
-			isOverlayVisible: (entry) => this.isOverlayVisible(entry),
-			positionHardwareCursor: (cursorPos, totalLines) => this.positionHardwareCursor(cursorPos, totalLines),
+			isOverlayVisible: (entry: OverlayEntry) => this.isOverlayVisible(entry),
+			positionHardwareCursor: (cursorPos: { row: number; col: number } | null, totalLines: number) =>
+				this.positionHardwareCursor(cursorPos, totalLines),
 			stop: () => this.stop(),
-		});
+		};
+
+		executeRender(state);
+
+		this.previousLines = state.previousLines;
+		this.previousKittyImageIds = state.previousKittyImageIds;
+		this.previousWidth = state.previousWidth;
+		this.previousHeight = state.previousHeight;
+		this.previousViewportTop = state.previousViewportTop;
+		this.cursorRow = state.cursorRow;
+		this.hardwareCursorRow = state.hardwareCursorRow;
+		this.maxLinesRendered = state.maxLinesRendered;
+		this.fullRedrawCount = state.fullRedrawCount;
 	}
 
 	positionHardwareCursor(cursorPos: { row: number; col: number } | null, totalLines: number): void {

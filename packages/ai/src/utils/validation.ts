@@ -9,7 +9,7 @@ import {
 	hasTypeBoxMetadata,
 	isJsonSchemaObject,
 	isRecord,
-	JsonSchemaObject,
+	type JsonSchemaObject,
 	matchesJsonType,
 } from "./schema-helpers.ts";
 

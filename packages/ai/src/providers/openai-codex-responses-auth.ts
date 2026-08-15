@@ -1,4 +1,4 @@
-import { JWT_CLAIM_PATH, OPENAI_BETA_RESPONSES_WEBSOCKETS } from "./openai-codex-responses-types.js";
+import { JWT_CLAIM_PATH, OPENAI_BETA_RESPONSES_WEBSOCKETS } from "./openai-codex-responses-types.ts";
 
 let _os: { platform: () => string; release: () => string; arch: () => string } | null = null;
 (async () => {

@@ -1,4 +1,4 @@
-import { generatePKCE } from "./pkce.js";
+import { generatePKCE } from "./pkce.ts";
 
 export const CALLBACK_HOST = process.env.PI_OAUTH_CALLBACK_HOST || "127.0.0.1";
 export const CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann";

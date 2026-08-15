@@ -6,14 +6,14 @@ import type {
 	TextContent,
 	ThinkingContent,
 	ToolCall,
-} from "../types.js";
+} from "../types.ts";
 import {
 	assistantContentToText,
 	commonPrefixLength,
 	DEFAULT_USAGE,
 	estimateTokens,
 	serializeContext,
-} from "./faux-helpers.js";
+} from "./faux-helpers.ts";
 
 export function withUsageEstimate(
 	message: AssistantMessage,

@@ -1,7 +1,7 @@
-import { convertResponsesMessages, convertResponsesTools } from "./openai-responses-convert.js";
-import type { Context, Model, ModelThinkingLevel, Usage } from "../types.js";
-import { clampOpenAIPromptCacheKey } from "./openai-prompt-cache.js";
-import { CODEX_TOOL_CALL_PROVIDERS, DEFAULT_CODEX_BASE_URL, type OpenAICodexResponsesOptions, type RequestBody } from "./openai-codex-responses-types.js";
+import { convertResponsesMessages, convertResponsesTools } from "./openai-responses-convert.ts";
+import type { Context, Model, ModelThinkingLevel, Usage } from "../types.ts";
+import { clampOpenAIPromptCacheKey } from "./openai-prompt-cache.ts";
+import { CODEX_TOOL_CALL_PROVIDERS, DEFAULT_CODEX_BASE_URL, type OpenAICodexResponsesOptions, type RequestBody } from "./openai-codex-responses-types.ts";
 
 export function resolveCodexUrl(baseUrl?: string): string {
 	const raw = baseUrl && baseUrl.trim().length > 0 ? baseUrl : DEFAULT_CODEX_BASE_URL;

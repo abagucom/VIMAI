@@ -1,5 +1,5 @@
 import OpenAI from "openai";
-import { AssistantMessageEventStream } from "../utils/event-stream.js";
+import { AssistantMessageEventStream } from "../utils/event-stream.ts";
 import type {
 	AssistantMessage,
 	Context,
@@ -9,16 +9,16 @@ import type {
 	ThinkingContent,
 	ToolCall,
 	TextContent,
-} from "../types.js";
-import { clampThinkingLevel } from "../models.js";
-import { buildBaseOptions } from "./simple-options.js";
-import { headersToRecord } from "../utils/headers.js";
-import { getEnvApiKey } from "../env-api-keys.js";
-import { parseStreamingJson } from "../utils/json-parse.js";
-import { buildParams, createClient } from "./openai-completions.js";
-import { getCompat } from "./openai-completions-converter.js";
-import { mapStopReason, parseChunkUsage } from "./openai-completions-converter.js";
-import { resolveCacheRetention, type OpenAICompletionsOptions } from "./openai-completions-types.js";
+} from "../types.ts";
+import { clampThinkingLevel } from "../models.ts";
+import { buildBaseOptions } from "./simple-options.ts";
+import { headersToRecord } from "../utils/headers.ts";
+import { getEnvApiKey } from "../env-api-keys.ts";
+import { parseStreamingJson } from "../utils/json-parse.ts";
+import { buildParams, createClient } from "./openai-completions.ts";
+import { getCompat } from "./openai-completions-converter.ts";
+import { mapStopReason, parseChunkUsage } from "./openai-completions-converter.ts";
+import { resolveCacheRetention, type OpenAICompletionsOptions } from "./openai-completions-types.ts";
 
 export const streamOpenAICompletions: StreamFunction<"openai-completions", OpenAICompletionsOptions> = (
 	model: Model<"openai-completions">,

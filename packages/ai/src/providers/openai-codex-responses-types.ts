@@ -1,4 +1,4 @@
-import type { ModelThinkingLevel, StreamOptions } from "../types.js";
+import type { ModelThinkingLevel, StreamOptions } from "../types.ts";
 
 export const DEFAULT_CODEX_BASE_URL = "https://chatgpt.com/backend-api";
 export const JWT_CLAIM_PATH = "https://api.openai.com/auth" as const;
@@ -21,20 +21,11 @@ export interface OpenAICodexWebSocketDebugStats {
 	lastPreviousResponseId?: string;
 }
 
-const debugStatsMap = new Map<string, OpenAICodexWebSocketDebugStats>();
-
-export function getOpenAICodexWebSocketDebugStats(sessionId: string): OpenAICodexWebSocketDebugStats | undefined {
-	return debugStatsMap.get(sessionId);
-}
-
-export function resetOpenAICodexWebSocketDebugStats(sessionId?: string): void {
-	if (sessionId) debugStatsMap.delete(sessionId);
-	else debugStatsMap.clear();
-}
-
-export function closeOpenAICodexWebSocketSessions(): void {
-	// Clean up websocket connections
-}
+export {
+	closeOpenAICodexWebSocketSessions,
+	getOpenAICodexWebSocketDebugStats,
+	resetOpenAICodexWebSocketDebugStats,
+} from "./openai-codex-responses-ws.ts";
 
 export const CODEX_RESPONSE_STATUSES = new Set<CodexResponseStatus>([
 	"completed",

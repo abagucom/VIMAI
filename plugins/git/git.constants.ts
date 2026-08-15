@@ -47,7 +47,7 @@ export const GIT_COMMIT_PROMPT_COMMAND = "printf 'commit message> '; IFS= read -
 export const GIT_COMMIT_ALL_MODIFIED_PROMPT_COMMAND = "printf 'commit message> '; IFS= read -r message && [ -n \"$message\" ] && git commit -am \"$message\"";
 export const GIT_COMMIT_ALL_PROMPT_COMMAND = "printf 'commit message> '; IFS= read -r message && [ -n \"$message\" ] && git add -A && git commit -m \"$message\"";
 export const GIT_NEW_BRANCH_PROMPT_COMMAND = "printf 'new branch> '; IFS= read -r branch && [ -n \"$branch\" ] && git checkout -b \"$branch\"";
-export const GIT_CLONE_PROMPT_COMMAND = "printf 'repository> '; IFS= read -r repo && [ -n \"$repo\" ] && git clone \"$repo\"";
+export const GIT_CLONE_PROMPT_COMMAND = "printf 'repository> '; IFS= read -r repo && [ -n \"$repo\" ] && { printf 'target dir (optional)> '; IFS= read -r dir; if [ -n \"$dir\" ]; then git clone \"$repo\" \"$dir\"; else git clone \"$repo\"; fi; }";
 export const GIT_CLONE_RECURSIVE_PROMPT_COMMAND = "printf 'repository> '; IFS= read -r repo && [ -n \"$repo\" ] && git clone --recursive \"$repo\"";
 
 export const pluginId = GIT_SIDEBAR_PLUGIN_ID;

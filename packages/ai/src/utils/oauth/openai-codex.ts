@@ -17,8 +17,8 @@ if (typeof process !== "undefined" && (process.versions?.node || process.version
 	});
 }
 
-import { oauthErrorHtml, oauthSuccessHtml } from "./oauth-page.js";
-import type { OAuthCredentials, OAuthLoginCallbacks, OAuthPrompt, OAuthProviderInterface } from "./types.js";
+import { oauthErrorHtml, oauthSuccessHtml } from "./oauth-page.ts";
+import type { OAuthCredentials, OAuthLoginCallbacks, OAuthPrompt, OAuthProviderInterface } from "./types.ts";
 
 import {
 	CALLBACK_HOST,
@@ -28,9 +28,9 @@ import {
 	parseAuthorizationInput,
 	refreshAccessToken,
 	type TokenResult,
-} from "./openai-codex-tokens.js";
+} from "./openai-codex-tokens.ts";
 
-export * from "./openai-codex-tokens.js";
+export * from "./openai-codex-tokens.ts";
 
 function createState(): string {
 	if (!_randomBytes) {

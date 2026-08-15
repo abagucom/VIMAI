@@ -154,7 +154,10 @@ export function parseModifyOtherKeysSequence(data: string): ParsedModifyOtherKey
 export function matchesModifyOtherKeys(data: string, expectedKeycode: number, expectedModifier: number): boolean {
 	const parsed = parseModifyOtherKeysSequence(data);
 	if (!parsed) return false;
-	return parsed.codepoint === expectedKeycode && parsed.modifier === expectedModifier;
+	const matchCode =
+		parsed.codepoint === expectedKeycode ||
+		(parsed.codepoint >= 65 && parsed.codepoint <= 90 && parsed.codepoint + 32 === expectedKeycode);
+	return matchCode && parsed.modifier === expectedModifier;
 }
 
 export function isWindowsTerminalSession(): boolean {

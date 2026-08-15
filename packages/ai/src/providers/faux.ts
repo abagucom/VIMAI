@@ -30,24 +30,23 @@ import {
 	DEFAULT_USAGE,
 	estimateTokens,
 	fauxAssistantMessage,
-	FauxContentBlock,
-	FauxModelDefinition,
-
-	FauxProviderRegistration,
-	FauxResponseFactory,
-	FauxResponseStep,
+	type FauxContentBlock,
+	type FauxModelDefinition,
+	type FauxProviderRegistration,
+	type FauxResponseFactory,
+	type FauxResponseStep,
 	fauxText,
 	fauxThinking,
 	fauxToolCall,
 	messageToText,
 	normalizeFauxAssistantContent,
 	randomId,
-	RegisterFauxProviderOptions,
+	type RegisterFauxProviderOptions,
 	serializeContext,
 	toolResultToText,
-} from "./faux-helpers.js";
+} from "./faux-helpers.ts";
 
-export * from "./faux-helpers.js";
+export * from "./faux-helpers.ts";
 
 import {
 	cloneMessage,
@@ -55,7 +54,7 @@ import {
 	splitStringByTokenSize,
 	streamWithDeltas,
 	withUsageEstimate,
-} from "./faux-stream.js";
+} from "./faux-stream.ts";
 
 
 

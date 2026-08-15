@@ -5,13 +5,13 @@ import type {
 	ChatCompletionMessageParam,
 	ChatCompletionToolMessageParam,
 } from "openai/resources/chat/completions";
-import { transformMessages } from "./transform-messages.js";
-import type { Context, Model, TextContent, ThinkingContent, ToolCall, ToolResultMessage } from "../types.js";
-import { sanitizeSurrogates } from "../utils/sanitize-unicode.js";
-import type { ResolvedOpenAICompletionsCompat } from "./openai-completions-types.js";
-import { isThinkingContentBlock, isTextContentBlock, isToolCallBlock } from "./openai-completions-types.js";
+import { transformMessages } from "./transform-messages.ts";
+import type { Context, Model, TextContent, ThinkingContent, ToolCall, ToolResultMessage } from "../types.ts";
+import { sanitizeSurrogates } from "../utils/sanitize-unicode.ts";
+import type { ResolvedOpenAICompletionsCompat } from "./openai-completions-types.ts";
+import { isThinkingContentBlock, isTextContentBlock, isToolCallBlock } from "./openai-completions-types.ts";
 
-export * from "./openai-completions-compat.js";
+export * from "./openai-completions-compat.ts";
 
 export function convertMessages(
 	model: Model<"openai-completions">,

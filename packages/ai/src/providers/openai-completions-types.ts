@@ -8,7 +8,7 @@ import type {
 	TextContent,
 	ThinkingContent,
 	ToolCall,
-} from "../types.js";
+} from "../types.ts";
 
 export function hasToolHistory(messages: Message[]): boolean {
 	return messages.some(
@@ -57,5 +57,11 @@ export type ChatCompletionToolWithCacheControl = OpenAI.Chat.Completions.ChatCom
 };
 
 export function resolveCacheRetention(cacheRetention?: CacheRetention): CacheRetention {
-	return cacheRetention ?? "none";
+	if (cacheRetention) {
+		return cacheRetention;
+	}
+	if (typeof process !== "undefined" && process.env.PI_CACHE_RETENTION) {
+		return process.env.PI_CACHE_RETENTION as CacheRetention;
+	}
+	return "short";
 }

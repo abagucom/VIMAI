@@ -8,8 +8,8 @@ export function resolveCacheRetention(cacheRetention?: CacheRetention): CacheRet
 	if (cacheRetention) {
 		return cacheRetention;
 	}
-	if (typeof process !== "undefined" && process.env.PI_CACHE_RETENTION === "long") {
-		return "long";
+	if (typeof process !== "undefined" && process.env.PI_CACHE_RETENTION) {
+		return process.env.PI_CACHE_RETENTION as CacheRetention;
 	}
 	return "short";
 }

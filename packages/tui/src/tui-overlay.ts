@@ -56,10 +56,10 @@ export function resolveOverlayLayout(
 		typeof opt.margin === "number"
 			? { top: opt.margin, right: opt.margin, bottom: opt.margin, left: opt.margin }
 			: (opt.margin ?? {});
-	const marginTop = parseSizeValue(margin.top, termHeight);
-	const marginRight = parseSizeValue(margin.right, termWidth);
-	const marginBottom = parseSizeValue(margin.bottom, termHeight);
-	const marginLeft = parseSizeValue(margin.left, termWidth);
+	const marginTop = Math.max(0, parseSizeValue(margin.top, termHeight));
+	const marginRight = Math.max(0, parseSizeValue(margin.right, termWidth));
+	const marginBottom = Math.max(0, parseSizeValue(margin.bottom, termHeight));
+	const marginLeft = Math.max(0, parseSizeValue(margin.left, termWidth));
 
 	const availWidth = Math.max(1, termWidth - marginLeft - marginRight);
 	const availHeight = Math.max(1, termHeight - marginTop - marginBottom);
@@ -67,6 +67,9 @@ export function resolveOverlayLayout(
 	let width = parseSizeValue(opt.width, termWidth) || Math.min(80, availWidth);
 	if (opt.minWidth !== undefined) {
 		width = Math.max(width, parseSizeValue(opt.minWidth, termWidth));
+	}
+	if (opt.maxWidth !== undefined) {
+		width = Math.min(width, parseSizeValue(opt.maxWidth, termWidth));
 	}
 	width = Math.max(1, Math.min(width, availWidth));
 
@@ -77,12 +80,39 @@ export function resolveOverlayLayout(
 
 	const effectiveHeight = maxHeight !== undefined ? Math.min(overlayHeight, maxHeight) : overlayHeight;
 
+	const availRowSpace = Math.max(0, availHeight - effectiveHeight);
+	const availColSpace = Math.max(0, availWidth - width);
+
 	let row: number;
 	let col: number;
 
-	const anchor = opt.anchor ?? "center";
-	row = resolveAnchorRow(anchor, effectiveHeight, availHeight, marginTop);
-	col = resolveAnchorCol(anchor, width, availWidth, marginLeft);
+	if (opt.row !== undefined) {
+		if (typeof opt.row === "string" && opt.row.endsWith("%")) {
+			const pct = Number.parseFloat(opt.row.slice(0, -1));
+			row = marginTop + Math.round((pct / 100) * availRowSpace) + (opt.offsetY ?? 0);
+		} else {
+			row = (opt.row as number) + (opt.offsetY ?? 0);
+		}
+	} else if (opt.rowPercent !== undefined) {
+		row = marginTop + Math.round((opt.rowPercent / 100) * availRowSpace) + (opt.offsetY ?? 0);
+	} else {
+		const anchor = opt.anchor ?? "center";
+		row = resolveAnchorRow(anchor, effectiveHeight, availHeight, marginTop) + (opt.offsetY ?? 0);
+	}
+
+	if (opt.col !== undefined) {
+		if (typeof opt.col === "string" && opt.col.endsWith("%")) {
+			const pct = Number.parseFloat(opt.col.slice(0, -1));
+			col = marginLeft + Math.round((pct / 100) * availColSpace) + (opt.offsetX ?? 0);
+		} else {
+			col = (opt.col as number) + (opt.offsetX ?? 0);
+		}
+	} else if (opt.colPercent !== undefined) {
+		col = marginLeft + Math.round((opt.colPercent / 100) * availColSpace) + (opt.offsetX ?? 0);
+	} else {
+		const anchor = opt.anchor ?? "center";
+		col = resolveAnchorCol(anchor, width, availWidth, marginLeft) + (opt.offsetX ?? 0);
+	}
 
 	row = Math.max(marginTop, Math.min(row, termHeight - marginBottom - effectiveHeight));
 	col = Math.max(marginLeft, Math.min(col, termWidth - marginRight - width));

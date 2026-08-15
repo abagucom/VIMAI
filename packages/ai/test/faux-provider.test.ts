@@ -6,6 +6,7 @@ import {
 	fauxThinking,
 	fauxToolCall,
 	registerFauxProvider,
+	serializeContext,
 	stream,
 	Type,
 } from "../src/index.ts";
@@ -228,14 +229,7 @@ describe("faux provider", () => {
 		};
 
 		const response = await complete(registration.getModel(), context);
-		const promptText = [
-			"system:sys",
-			"user:hello\n[image:image/png:4]",
-			"assistant:prior",
-			"toolResult:echo\ntool out",
-			`tools:${JSON.stringify([tool])}`,
-		].join("\n\n");
-		const expectedPromptTokens = Math.ceil(promptText.length / 4);
+		const expectedPromptTokens = Math.ceil(serializeContext(context).length / 4);
 		const expectedOutputTokens = Math.ceil("done".length / 4);
 
 		expect(response.usage.input).toBe(expectedPromptTokens);

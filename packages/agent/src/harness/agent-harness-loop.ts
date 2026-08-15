@@ -73,7 +73,7 @@ export function createStreamFn<
 			headers: mergeHeaders(turnState.streamOptions.headers, auth?.headers),
 		};
 		const requestOptions = await emitBeforeProviderRequest(handlers, model, turnState.sessionId, snapshotOptions);
-		return streamSimple(model, { systemPrompt: context.systemPrompt, messages: convertToLlm(context.messages) }, {
+		return streamSimple(model, { systemPrompt: context.systemPrompt, messages: convertToLlm(context.messages), tools: context.tools }, {
 			cacheRetention: requestOptions.cacheRetention,
 			headers: requestOptions.headers,
 			maxRetries: requestOptions.maxRetries,

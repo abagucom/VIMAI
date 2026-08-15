@@ -67,7 +67,12 @@ export function parseKeyCombo(combo: string): ParsedKeyCombo {
 				parsed.modifiers.shift = true;
 				break;
 			default:
-				parsed.key = KEY_NAME_ALIASES[part] || rawPart;
+				if (rawPart.length === 1 && rawPart >= 'A' && rawPart <= 'Z') {
+					parsed.key = rawPart.toLowerCase();
+					parsed.modifiers.shift = true;
+				} else {
+					parsed.key = KEY_NAME_ALIASES[part] || rawPart;
+				}
 				break;
 		}
 	}

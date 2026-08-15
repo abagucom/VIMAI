@@ -18,7 +18,7 @@ import type {
 } from "../types.ts";
 import type { AssistantMessageEventStream } from "../utils/event-stream.ts";
 import { parseStreamingJson } from "../utils/json-parse.ts";
-import { encodeTextSignatureV1 } from "./openai-responses-convert.js";
+import { encodeTextSignatureV1 } from "./openai-responses-convert.ts";
 
 // =============================================================================
 // Utilities
@@ -40,6 +40,43 @@ export interface OpenAIResponsesStreamOptions {
 	serviceTier?: string | null;
 	resolveServiceTier?: (responseServiceTier: string | null | undefined, requestServiceTier: string | null | undefined) => string | null | undefined;
 	applyServiceTierPricing?: (usage: Usage, serviceTier: string | null | undefined) => void;
+}
+
+export async function* parseSSEResponsesStream(body: ReadableStream<Uint8Array>): AsyncGenerator<ResponseStreamEvent> {
+	const reader = body.getReader();
+	const decoder = new TextDecoder();
+	let buffer = "";
+
+	while (true) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		buffer += decoder.decode(value, { stream: true });
+		const lines = buffer.split("\n");
+		buffer = lines.pop() ?? "";
+
+		for (const line of lines) {
+			const trimmed = line.trim();
+			if (trimmed.startsWith("data: ")) {
+				const jsonStr = trimmed.slice(6).trim();
+				if (jsonStr === "[DONE]") return;
+				try {
+					const event = JSON.parse(jsonStr) as ResponseStreamEvent;
+					yield event;
+				} catch {
+					// Ignore invalid JSON
+				}
+			}
+		}
+	}
+
+	if (buffer.trim().startsWith("data: ")) {
+		const jsonStr = buffer.trim().slice(6).trim();
+		if (jsonStr !== "[DONE]") {
+			try {
+				yield JSON.parse(jsonStr) as ResponseStreamEvent;
+			} catch {}
+		}
+	}
 }
 
 export async function processResponsesStream<TApi extends Api>(
@@ -242,7 +279,7 @@ export async function processResponsesStream<TApi extends Api>(
 				currentBlock = null;
 				stream.push({ type: "toolcall_end", contentIndex: blockIndex(), toolCall, partial: output });
 			}
-		} else if (event.type === "response.completed") {
+		} else if (event.type === "response.completed" || event.type === "response.incomplete") {
 			const response = event.response;
 			if (response?.id) {
 				output.responseId = response.id;
@@ -267,10 +304,11 @@ export async function processResponsesStream<TApi extends Api>(
 				options.applyServiceTierPricing(output.usage, serviceTier);
 			}
 			// Map status to stop reason
-			output.stopReason = mapStopReason(response?.status);
+			output.stopReason = mapStopReason(response?.status ?? (event.type === "response.incomplete" ? "incomplete" : "completed"));
 			if (output.content.some((b) => b.type === "toolCall") && output.stopReason === "stop") {
 				output.stopReason = "toolUse";
 			}
+			break;
 		} else if (event.type === "error") {
 			throw new Error(`Error Code ${event.code}: ${event.message}` || "Unknown error");
 		} else if (event.type === "response.failed") {

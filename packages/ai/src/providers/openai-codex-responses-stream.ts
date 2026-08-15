@@ -1,11 +1,11 @@
-import { AssistantMessageEventStream } from "../utils/event-stream.js";
-import type { AssistantMessage, Context, Model, SimpleStreamOptions, StreamFunction } from "../types.js";
-import { clampThinkingLevel } from "../models.js";
-import { buildBaseOptions } from "./simple-options.js";
-import { getEnvApiKey } from "../env-api-keys.js";
-import { headersToRecord } from "../utils/headers.js";
-import { buildSSEHeaders, buildWebSocketHeaders, createCodexRequestId, extractAccountId, parseErrorResponse } from "./openai-codex-responses-auth.js";
-import { applyServiceTierPricing, buildRequestBody, resolveCodexServiceTier, resolveCodexUrl, resolveCodexWebSocketUrl } from "./openai-codex-responses-helpers.js";
+import { AssistantMessageEventStream } from "../utils/event-stream.ts";
+import type { AssistantMessage, Context, Model, SimpleStreamOptions, StreamFunction } from "../types.ts";
+import { clampThinkingLevel } from "../models.ts";
+import { buildBaseOptions } from "./simple-options.ts";
+import { getEnvApiKey } from "../env-api-keys.ts";
+import { headersToRecord } from "../utils/headers.ts";
+import { buildSSEHeaders, buildWebSocketHeaders, createCodexRequestId, extractAccountId, parseErrorResponse } from "./openai-codex-responses-auth.ts";
+import { applyServiceTierPricing, buildRequestBody, resolveCodexServiceTier, resolveCodexUrl, resolveCodexWebSocketUrl } from "./openai-codex-responses-helpers.ts";
 import {
 	BASE_DELAY_MS,
 	CodexApiError,
@@ -14,7 +14,9 @@ import {
 	sleep,
 	type OpenAICodexResponsesOptions,
 	type RequestBody,
-} from "./openai-codex-responses-types.js";
+} from "./openai-codex-responses-types.ts";
+import { parseSSEResponsesStream, processResponsesStream } from "./openai-responses-shared.ts";
+import { isWebSocketSseFallbackActive, processWebSocketStream } from "./openai-codex-responses-ws.ts";
 
 export const streamOpenAICodexResponses: StreamFunction<"openai-codex-responses", OpenAICodexResponsesOptions> = (
 	model: Model<"openai-codex-responses">,
@@ -57,6 +59,43 @@ export const streamOpenAICodexResponses: StreamFunction<"openai-codex-responses"
 			const sseHeaders = buildSSEHeaders(model.headers, options?.headers, accountId, apiKey, options?.sessionId);
 			const bodyJson = JSON.stringify(body);
 
+			const transport = options?.transport;
+			const useWebSocket =
+				(transport === "websocket" ||
+					transport === "websocket-cached" ||
+					(transport === "auto" && Boolean(options?.sessionId))) &&
+				!isWebSocketSseFallbackActive(options?.sessionId);
+
+			if (useWebSocket) {
+				const wsHeaders = buildWebSocketHeaders(
+					model.headers,
+					options?.headers,
+					accountId,
+					apiKey,
+					createCodexRequestId(),
+				);
+				await processWebSocketStream(
+					resolveCodexWebSocketUrl(model.baseUrl),
+					body,
+					wsHeaders,
+					output,
+					stream,
+					model,
+					() => {},
+					options,
+				);
+				if (options?.signal?.aborted) {
+					throw new Error("Request was aborted");
+				}
+				stream.push({
+					type: "done",
+					reason: output.stopReason as "stop" | "length" | "toolUse",
+					message: output,
+				});
+				stream.end();
+				return;
+			}
+
 			let response: Response | undefined;
 			let lastError: Error | undefined;
 			const maxRetries = options?.maxRetries ?? DEFAULT_MAX_RETRIES;
@@ -89,6 +128,19 @@ export const streamOpenAICodexResponses: StreamFunction<"openai-codex-responses"
 						if (retryAfterMs !== null) {
 							const millis = Number(retryAfterMs);
 							if (Number.isFinite(millis)) delayMs = Math.max(0, millis);
+						} else {
+							const retryAfter = response.headers.get("retry-after");
+							if (retryAfter !== null) {
+								const seconds = Number(retryAfter);
+								if (Number.isFinite(seconds)) {
+									delayMs = Math.max(0, seconds * 1000);
+								} else {
+									const dateMs = Date.parse(retryAfter);
+									if (!Number.isNaN(dateMs)) {
+										delayMs = Math.max(0, dateMs - Date.now());
+									}
+								}
+							}
 						}
 						await sleep(delayMs, options?.signal);
 						continue;
@@ -123,6 +175,12 @@ export const streamOpenAICodexResponses: StreamFunction<"openai-codex-responses"
 			}
 
 			stream.push({ type: "start", partial: output });
+			await processResponsesStream(parseSSEResponsesStream(response.body), output, stream, model, {
+				serviceTier: options?.serviceTier,
+				resolveServiceTier: (respTier, reqTier) => resolveCodexServiceTier(respTier ?? undefined, reqTier ?? undefined),
+				applyServiceTierPricing: (usage, serviceTier) => applyServiceTierPricing(usage, serviceTier as any, model),
+			});
+
 			if (options?.signal?.aborted) {
 				throw new Error("Request was aborted");
 			}

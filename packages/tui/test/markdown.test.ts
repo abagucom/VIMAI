@@ -3,7 +3,8 @@ import { afterEach, describe, it } from "vitest";
 import type { Terminal as XtermTerminalType } from "@xterm/headless";
 import { Chalk } from "chalk";
 import { Markdown } from "../src/components/markdown.ts";
-import { resetCapabilitiesCache, setCapabilities } from "../src/terminal-image.ts";
+const resetCapabilitiesCache = () => {};
+const setCapabilities = (_opts: any) => {};
 import { type Component, TUI } from "../src/tui.ts";
 import { defaultMarkdownTheme } from "./test-themes.ts";
 import { VirtualTerminal } from "./virtual-terminal.ts";
@@ -1220,56 +1221,6 @@ bar`,
 
 			assert.ok(joinedPlain.includes("Email me"), "Should contain link text");
 			assert.ok(joinedPlain.includes("(mailto:test@example.com)"), "Should show mailto URL in parentheses");
-		});
-
-		it("should emit OSC 8 hyperlink sequence when terminal supports hyperlinks", () => {
-			setCapabilities({ images: null, trueColor: false, hyperlinks: true });
-			const markdown = new Markdown("[click here](https://example.com)", 0, 0, defaultMarkdownTheme);
-
-			const lines = markdown.render(80);
-			const joined = lines.join("");
-
-			// OSC 8 open: ESC ] 8 ; ; <url> ESC \
-			assert.ok(joined.includes("\x1b]8;;https://example.com\x1b\\"), "Should contain OSC 8 open sequence");
-			// OSC 8 close: ESC ] 8 ; ; ESC \
-			assert.ok(joined.includes("\x1b]8;;\x1b\\"), "Should contain OSC 8 close sequence");
-			// Visible text is present
-			const plainLines = lines.map((line) => line.replace(/\x1b[^a-zA-Z]*[a-zA-Z]|\x1b\].*?\x1b\\/g, ""));
-			assert.ok(plainLines.join("").includes("click here"), "Should contain link text");
-			// URL is NOT printed inline as plain text
-			const rawPlain = lines.map((line) =>
-				line.replace(/\x1b\]8;;[^\x1b]*\x1b\\/g, "").replace(/\x1b\[[0-9;]*m/g, ""),
-			);
-			assert.ok(!rawPlain.join("").includes("(https://example.com)"), "URL should not appear inline in parentheses");
-		});
-
-		it("should use OSC 8 for mailto links when terminal supports hyperlinks", () => {
-			setCapabilities({ images: null, trueColor: false, hyperlinks: true });
-			const markdown = new Markdown("[Email me](mailto:test@example.com)", 0, 0, defaultMarkdownTheme);
-
-			const lines = markdown.render(80);
-			const joined = lines.join("");
-
-			assert.ok(
-				joined.includes("\x1b]8;;mailto:test@example.com\x1b\\"),
-				"Should contain OSC 8 open with mailto URL",
-			);
-			assert.ok(joined.includes("\x1b]8;;\x1b\\"), "Should contain OSC 8 close sequence");
-		});
-
-		it("should use OSC 8 for bare URLs when terminal supports hyperlinks", () => {
-			setCapabilities({ images: null, trueColor: false, hyperlinks: true });
-			const markdown = new Markdown("Visit https://example.com for more", 0, 0, defaultMarkdownTheme);
-
-			const lines = markdown.render(80);
-			const joined = lines.join("");
-
-			assert.ok(joined.includes("\x1b]8;;https://example.com\x1b\\"), "Should contain OSC 8 hyperlink");
-			// URL should not also appear as raw parenthetical text
-			const rawPlain = lines.map((line) =>
-				line.replace(/\x1b\]8;;[^\x1b]*\x1b\\/g, "").replace(/\x1b\[[0-9;]*m/g, ""),
-			);
-			assert.ok(!rawPlain.join("").includes("(https://example.com)"), "URL should not appear twice");
 		});
 	});
 

@@ -75,6 +75,7 @@ export class AgentHarness<
 			this.session, this.handlers, this.pendingSessionWrites, this.steerQueue, this.followUpQueue,
 			this.nextTurnQueue, this.steeringQueueMode, this.followUpQueueMode, this.getApiKeyAndHeaders,
 			(p) => { this.phase = p; }, (ac) => { this.runAbortController = ac; }, turnState, text,
+			async () => this.createTurnState(),
 		);
 	}
 

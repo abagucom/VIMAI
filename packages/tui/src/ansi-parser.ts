@@ -21,6 +21,9 @@ export function isCompleteSequence(data: string): "complete" | "incomplete" | "n
 }
 
 export function isCompleteCsiSequence(data: string): "complete" | "incomplete" {
+	if (data.startsWith("\x1b[M")) {
+		return data.length >= 6 ? "complete" : "incomplete";
+	}
 	for (let i = 2; i < data.length; i++) {
 		const char = data[i];
 		if (char >= "@" && char <= "~") return "complete";
@@ -76,11 +79,15 @@ export function extractCompleteSequences(buffer: string): { sequences: string[];
 			if (state === "complete") {
 				let endIdx = 1;
 				if (sub[1] === "[") {
-					for (let j = 2; j < sub.length; j++) {
-						const char = sub[j];
-						if (char >= "@" && char <= "~") {
-							endIdx = j + 1;
-							break;
+					if (sub.startsWith("\x1b[M")) {
+						endIdx = 6;
+					} else {
+						for (let j = 2; j < sub.length; j++) {
+							const char = sub[j];
+							if (char >= "@" && char <= "~") {
+								endIdx = j + 1;
+								break;
+							}
 						}
 					}
 				} else if (sub[1] === "]") {
@@ -98,6 +105,12 @@ export function extractCompleteSequences(buffer: string): { sequences: string[];
 					}
 				} else if (sub[1] === "O") {
 					endIdx = 3;
+				} else if (sub[1] === ESC) {
+					if (sub.length >= 3 && (sub[2] === "[" || sub[2] === "]" || sub[2] === "O" || sub[2] === "P" || sub[2] === "_" || sub[2] === ESC)) {
+						endIdx = 1;
+					} else {
+						endIdx = 2;
+					}
 				} else {
 					endIdx = 2;
 				}
@@ -108,13 +121,26 @@ export function extractCompleteSequences(buffer: string): { sequences: string[];
 			}
 		}
 
-		let nextEsc = buffer.indexOf(ESC, i + 1);
+		// Emit each Unicode codepoint as its own sequence
+		const nextEsc = buffer.indexOf(ESC, i + 1);
 		if (nextEsc === -1) {
-			sequences.push(buffer.slice(i));
-			i = buffer.length;
+			// No more ESC sequences — emit remaining chars one codepoint at a time
+			while (i < buffer.length) {
+				const c = buffer.codePointAt(i);
+				if (c === undefined) break;
+				const s = String.fromCodePoint(c);
+				sequences.push(s);
+				i += s.length;
+			}
 		} else {
-			sequences.push(buffer.slice(i, nextEsc));
-			i = nextEsc;
+			// Emit chars up to the next ESC, one codepoint at a time
+			while (i < nextEsc) {
+				const c = buffer.codePointAt(i);
+				if (c === undefined) break;
+				const s = String.fromCodePoint(c);
+				sequences.push(s);
+				i += s.length;
+			}
 		}
 	}
 

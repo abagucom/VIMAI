@@ -24,7 +24,7 @@ export function expandLastChangedForKittyImages(
 	lastChanged: number,
 ): number {
 	let expandedLastChanged = lastChanged;
-	for (let row = firstChanged; row <= lastChanged && row < lines.length; row++) {
+	for (let row = firstChanged; row < lines.length; row++) {
 		if (lines[row].includes(KITTY_SEQUENCE_PREFIX)) {
 			expandedLastChanged = lines.length - 1;
 			break;
@@ -45,4 +45,15 @@ export function deleteChangedKittyImages(
 		}
 	}
 	return deleteKittyImages(changedKittyIds);
+}
+
+export function deleteKittyImage(imageId: number): string {
+	return `\x1b_Ga=d,d=I,i=${imageId}\x1b\\`;
+}
+
+export function encodeKitty(
+	_data: string,
+	options: { columns?: number; rows?: number; imageId: number },
+): string {
+	return `\x1b_Ga=T,f=32,s=${options.columns ?? 1},v=${options.rows ?? 1},i=${options.imageId};AAAA\x1b\\`;
 }

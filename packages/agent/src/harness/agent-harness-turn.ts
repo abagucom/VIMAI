@@ -104,6 +104,7 @@ export async function executeTurn<
 	setAbortController: (ac: AbortController | undefined) => void,
 	turnState: AgentHarnessTurnState<TSkill, TPromptTemplate, TTool>,
 	text: string,
+	getLatestTurnState?: () => Promise<AgentHarnessTurnState<TSkill, TPromptTemplate, TTool>>,
 ): Promise<AssistantMessage> {
 	let activeTurnState = turnState;
 	let messages: AgentMessage[] = [createUserMessage(text)];
@@ -159,17 +160,23 @@ export async function executeTurn<
 			return res?.messages ?? msgs;
 		},
 		beforeToolCall: async ({ assistantMessage, toolCall, args }) => {
-			const res = await emitHook(handlers, {
+			const res = (await emitHook(handlers, {
 				type: "tool_call",
+				toolCallId: toolCall.id,
+				toolName: toolCall.name,
+				input: (args || {}) as Record<string, unknown>,
 				name: toolCall.name,
 				args: (args || {}) as Record<string, unknown>,
 				message: assistantMessage,
-			});
+			} as any)) as any;
 			return res ? { block: res.block, reason: res.reason } : undefined;
 		},
 		afterToolCall: async ({ assistantMessage, toolCall, args, result, isError }) => {
-			const patch = await emitHook(handlers, {
+			const patch = (await emitHook(handlers, {
 				type: "tool_result",
+				toolCallId: toolCall.id,
+				toolName: toolCall.name,
+				input: (args || {}) as Record<string, unknown>,
 				name: toolCall.name,
 				args: (args || {}) as Record<string, unknown>,
 				message: {
@@ -180,22 +187,24 @@ export async function executeTurn<
 					isError,
 					timestamp: Date.now(),
 				},
-			});
+			} as any)) as any;
 			return patch ? { content: patch.content, details: patch.details, isError: patch.isError, terminate: patch.terminate } : undefined;
 		},
 		prepareNextTurn: async () => {
 			await flushPendingSessionWrites(session, pendingWrites);
-			const nextState = await createTurnState(
-				session,
-				activeTurnState as any,
-				activeTurnState.model,
-				activeTurnState.thinkingLevel,
-				new Map(activeTurnState.tools.map((t) => [t.name, t as TTool])),
-				activeTurnState.activeTools.map((t) => t.name),
-				activeTurnState.streamOptions,
-				undefined,
-				activeTurnState.resources,
-			);
+			const nextState = getLatestTurnState
+				? await getLatestTurnState()
+				: await createTurnState(
+						session,
+						activeTurnState as any,
+						activeTurnState.model,
+						activeTurnState.thinkingLevel,
+						new Map(activeTurnState.tools.map((t) => [t.name, t as TTool])),
+						activeTurnState.activeTools.map((t) => t.name),
+						activeTurnState.streamOptions,
+						undefined,
+						activeTurnState.resources,
+					);
 			setTurnState(nextState);
 			return { context: createContext(nextState), model: nextState.model, thinkingLevel: nextState.thinkingLevel };
 		},

@@ -1,17 +1,17 @@
 import OpenAI from "openai";
-import { buildCopilotDynamicHeaders } from "./github-copilot-headers.js";
-import { isCloudflareProvider, resolveCloudflareBaseUrl } from "./cloudflare.js";
-import type { CacheRetention, Context, Model } from "../types.js";
-import { clampOpenAIPromptCacheKey } from "./openai-prompt-cache.js";
-import { applyAnthropicCacheControl, getCompatCacheControl } from "./openai-completions-cache.js";
-import { convertMessages, convertTools, getCompat } from "./openai-completions-converter.js";
-import { hasToolHistory, resolveCacheRetention } from "./openai-completions-types.js";
-import type { OpenAICompletionsOptions, ResolvedOpenAICompletionsCompat } from "./openai-completions-types.js";
+import { buildCopilotDynamicHeaders } from "./github-copilot-headers.ts";
+import { isCloudflareProvider, resolveCloudflareBaseUrl } from "./cloudflare.ts";
+import type { CacheRetention, Context, Model } from "../types.ts";
+import { clampOpenAIPromptCacheKey } from "./openai-prompt-cache.ts";
+import { applyAnthropicCacheControl, getCompatCacheControl } from "./openai-completions-cache.ts";
+import { convertMessages, convertTools, getCompat } from "./openai-completions-converter.ts";
+import { hasToolHistory, resolveCacheRetention } from "./openai-completions-types.ts";
+import type { OpenAICompletionsOptions, ResolvedOpenAICompletionsCompat } from "./openai-completions-types.ts";
 
-export * from "./openai-completions-types.js";
-export * from "./openai-completions-cache.js";
-export * from "./openai-completions-converter.js";
-export * from "./openai-completions-stream.js";
+export * from "./openai-completions-types.ts";
+export * from "./openai-completions-cache.ts";
+export * from "./openai-completions-converter.ts";
+export * from "./openai-completions-stream.ts";
 
 export function createClient(
 	model: Model<"openai-completions">,

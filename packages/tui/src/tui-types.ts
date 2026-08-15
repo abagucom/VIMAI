@@ -6,25 +6,13 @@ export function extractKittyImageIds(line: string): number[] {
 	if (!line.includes(KITTY_SEQUENCE_PREFIX)) return [];
 
 	const ids: number[] = [];
-	let i = 0;
-
-	while (i < line.length) {
-		const start = line.indexOf(KITTY_SEQUENCE_PREFIX, i);
-		if (start === -1) break;
-
-		const end = line.indexOf("\x1b\\", start);
-		if (end === -1) break;
-
-		const seq = line.slice(start, end);
-		const idMatch = seq.match(/i=(\d+)/);
-		if (idMatch) {
-			const id = Number.parseInt(idMatch[1], 10);
-			if (!Number.isNaN(id)) {
-				ids.push(id);
-			}
+	const regex = /\x1b_G.*?i=(\d+).*?\x1b\\/g;
+	let match: RegExpExecArray | null;
+	while ((match = regex.exec(line)) !== null) {
+		const id = Number.parseInt(match[1], 10);
+		if (!Number.isNaN(id)) {
+			ids.push(id);
 		}
-
-		i = end + 2;
 	}
 
 	return ids;
@@ -97,16 +85,49 @@ export interface OverlayOptions {
 	minHeight?: SizeValue;
 	maxHeight?: SizeValue;
 
-	margin?: OverlayMargin;
+	margin?: OverlayMargin | number;
+
+	row?: number;
+	col?: number;
+	rowPercent?: number;
+	colPercent?: number;
+
+	offsetX?: number;
+	offsetY?: number;
 
 	visible?: () => boolean;
 
 	border?: boolean;
 
 	focusOrder?: number;
+	nonCapturing?: boolean;
 }
 
 export interface OverlayHandle {
 	hide(): void;
+	show(): void;
+	setHidden(hidden: boolean): void;
+	focus(): void;
+	unfocus(): void;
 	isFocused(): boolean;
+	updateOptions(options: Partial<OverlayOptions>): void;
+}
+
+export interface CellDimensions {
+	widthPx: number;
+	heightPx: number;
+}
+
+let currentCellDimensions: CellDimensions | undefined;
+
+export function getCellDimensions(): CellDimensions | undefined {
+	return currentCellDimensions;
+}
+
+export function setCellDimensions(dims: CellDimensions | undefined): void {
+	currentCellDimensions = dims;
+}
+
+export function resetCapabilitiesCache(): void {
+	currentCellDimensions = undefined;
 }

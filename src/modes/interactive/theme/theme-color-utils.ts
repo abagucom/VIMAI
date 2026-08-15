@@ -121,18 +121,20 @@ export function resolveVarRefs(
 			: resolveVarRefs(val[1] ?? val[0], vars, mode, seen);
 	}
 
-	if (typeof val === "string" && val.startsWith("$")) {
-		const varName = val.slice(1);
-		if (seen.has(varName)) {
-			throw new Error(`Circular variable reference: ${val}`);
-		}
-		seen.add(varName);
+	if (typeof val === "string") {
+		const varName = val.startsWith("$") ? val.slice(1) : val;
+		if (vars && varName in vars) {
+			if (seen.has(varName)) {
+				throw new Error(`Circular variable reference: ${val}`);
+			}
+			seen.add(varName);
 
-		const resolved = vars[varName];
-		if (!resolved) {
-			throw new Error(`Undefined variable: ${val}`);
+			const resolved = vars[varName];
+			if (!resolved) {
+				throw new Error(`Undefined variable: ${val}`);
+			}
+			return resolveVarRefs(resolved, vars, mode, seen);
 		}
-		return resolveVarRefs(resolved, vars, mode, seen);
 	}
 
 	return val;

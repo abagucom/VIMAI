@@ -23,6 +23,7 @@ export interface RenderState {
 	fullRedrawCount: number;
 	overlayStack: OverlayEntry[];
 	stopped: boolean;
+	forceRedraw?: boolean;
 	render: (width: number) => string[];
 	isOverlayVisible: (entry: OverlayEntry) => boolean;
 	positionHardwareCursor: (cursorPos: { row: number; col: number } | null, totalLines: number) => void;
@@ -88,6 +89,12 @@ export function executeRender(state: RenderState): void {
 		fs.appendFileSync(logPath, msg);
 	};
 
+	if (state.forceRedraw) {
+		logRedraw("forced full render");
+		fullRender(true);
+		return;
+	}
+
 	if (state.previousLines.length === 0 && !widthChanged && !heightChanged) {
 		logRedraw("first render");
 		fullRender(false);
@@ -103,10 +110,19 @@ export function executeRender(state: RenderState): void {
 		fullRender(true);
 		return;
 	}
-	if (state.clearOnShrink && newLines.length < state.maxLinesRendered && state.overlayStack.length === 0) {
-		logRedraw(`clearOnShrink (maxLinesRendered=${state.maxLinesRendered})`);
-		fullRender(true);
-		return;
+	if (newLines.length < state.previousLines.length) {
+		const targetRow = Math.max(0, newLines.length - 1);
+		if (
+			newLines.length === 0 ||
+			targetRow < prevViewportTop ||
+			state.previousLines.length > height ||
+			newLines.length < state.maxLinesRendered ||
+			state.clearOnShrink
+		) {
+			logRedraw(`shrink triggered full render (prev=${state.previousLines.length}, new=${newLines.length})`);
+			fullRender(true);
+			return;
+		}
 	}
 
 	let firstChanged = -1;
@@ -239,12 +255,13 @@ export function executeRender(state: RenderState): void {
 	}
 
 	let finalCursorRow = renderEnd;
+	if (renderEnd < newLines.length - 1) {
+		const moveDown = newLines.length - 1 - renderEnd;
+		buffer += `\x1b[${moveDown}B`;
+		finalCursorRow = newLines.length - 1;
+	}
+
 	if (state.previousLines.length > newLines.length) {
-		if (renderEnd < newLines.length - 1) {
-			const moveDown = newLines.length - 1 - renderEnd;
-			buffer += `\x1b[${moveDown}B`;
-			finalCursorRow = newLines.length - 1;
-		}
 		const extraLines = state.previousLines.length - newLines.length;
 		for (let i = newLines.length; i < state.previousLines.length; i++) {
 			buffer += "\r\n\x1b[2K";

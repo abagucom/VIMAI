@@ -3,14 +3,14 @@ import type {
 	ChatCompletionAssistantMessageParam,
 	ChatCompletionMessageParam,
 } from "openai/resources/chat/completions";
-import type { CacheRetention } from "../types.js";
+import type { CacheRetention } from "../types.ts";
 import type {
 	ChatCompletionInstructionMessageParam,
 	ChatCompletionTextPartWithCacheControl,
 	ChatCompletionToolWithCacheControl,
 	OpenAICompatCacheControl,
 	ResolvedOpenAICompletionsCompat,
-} from "./openai-completions-types.js";
+} from "./openai-completions-types.ts";
 
 export function getCompatCacheControl(
 	compat: ResolvedOpenAICompletionsCompat,
