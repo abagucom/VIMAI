@@ -6,8 +6,8 @@
     "include": [
         "src/**/*",
         "plugins/**/*",
-        "packages/tui/src/**/*",
-        "packages/tui/test/**/*",
+        "packages/**/*",
+        "tests/**/*",
         "tests/**/*",
         "vitest.config.ts"
     ],
