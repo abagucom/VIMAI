@@ -22,7 +22,6 @@ import { EventEmitter } from "events";
 import {
 	BRACKETED_PASTE_END,
 	BRACKETED_PASTE_START,
-	ESC,
 	extractCompleteSequences,
 	parseUnmodifiedKittyPrintableCodepoint,
 } from "./ansi-parser.js";

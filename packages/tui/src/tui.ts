@@ -186,12 +186,6 @@ export class TUI extends Container {
 		return entry.options.visible();
 	}
 
-	private getTopmostVisibleOverlay(): OverlayEntry | undefined {
-		const visible = this.overlayStack.filter((e) => this.isOverlayVisible(e));
-		if (visible.length === 0) return undefined;
-		visible.sort((a, b) => a.focusOrder - b.focusOrder);
-		return visible[visible.length - 1];
-	}
 
 	override invalidate(): void {
 		super.invalidate();

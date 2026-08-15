@@ -1,5 +1,4 @@
 import {
-	CODEPOINTS,
 	FUNCTIONAL_CODEPOINTS,
 	LOCK_MASK,
 	MODIFIERS,
@@ -23,7 +22,7 @@ export interface ParsedModifyOtherKeysSequence {
 	modifier: number;
 }
 
-let _lastEventType: KeyEventType = "press";
+export let _lastEventType: KeyEventType = "press";
 
 export function isKeyRelease(data: string): boolean {
 	if (data.includes("\x1b[200~")) return false;

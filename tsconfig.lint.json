@@ -6,7 +6,14 @@
     "include": [
         "src/**/*",
         "plugins/**/*",
+        "packages/tui/src/**/*",
+        "packages/tui/test/**/*",
         "tests/**/*",
         "vitest.config.ts"
+    ],
+    "exclude": [
+        "node_modules",
+        "**/dist/**",
+        "dist"
     ]
 }

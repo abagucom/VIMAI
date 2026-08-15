@@ -1,4 +1,3 @@
-import type { Terminal } from "./terminal.js";
 
 export const KITTY_SEQUENCE_PREFIX = "\x1b_G";
 
@@ -87,8 +86,8 @@ export interface OverlayOptions {
 
 	margin?: OverlayMargin | number;
 
-	row?: number;
-	col?: number;
+	row?: SizeValue;
+	col?: SizeValue;
 	rowPercent?: number;
 	colPercent?: number;
 

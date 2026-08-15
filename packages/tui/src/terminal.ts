@@ -9,7 +9,6 @@ import { StdinBuffer } from "./stdin-buffer.ts";
 const cjsRequire = createRequire(import.meta.url);
 
 import {
-	APPLE_TERMINAL_SHIFT_ENTER_SEQUENCE,
 	isAppleTerminalSession,
 	normalizeAppleTerminalInput,
 	Terminal,

@@ -17,7 +17,9 @@ export function resolveAnchorRow(
 		case "bottom-center":
 		case "bottom-right":
 			return marginTop + availHeight - height;
+		case "center-left":
 		case "center":
+		case "center-right":
 		default:
 			return marginTop + Math.floor((availHeight - height) / 2);
 	}
@@ -31,9 +33,11 @@ export function resolveAnchorCol(
 ): number {
 	switch (anchor) {
 		case "top-left":
+		case "center-left":
 		case "bottom-left":
 			return marginLeft;
 		case "top-right":
+		case "center-right":
 		case "bottom-right":
 			return marginLeft + availWidth - width;
 		case "top-center":
@@ -91,7 +95,7 @@ export function resolveOverlayLayout(
 			const pct = Number.parseFloat(opt.row.slice(0, -1));
 			row = marginTop + Math.round((pct / 100) * availRowSpace) + (opt.offsetY ?? 0);
 		} else {
-			row = (opt.row as number) + (opt.offsetY ?? 0);
+			row = parseSizeValue(opt.row, termHeight) + (opt.offsetY ?? 0);
 		}
 	} else if (opt.rowPercent !== undefined) {
 		row = marginTop + Math.round((opt.rowPercent / 100) * availRowSpace) + (opt.offsetY ?? 0);
@@ -105,7 +109,7 @@ export function resolveOverlayLayout(
 			const pct = Number.parseFloat(opt.col.slice(0, -1));
 			col = marginLeft + Math.round((pct / 100) * availColSpace) + (opt.offsetX ?? 0);
 		} else {
-			col = (opt.col as number) + (opt.offsetX ?? 0);
+			col = parseSizeValue(opt.col, termWidth) + (opt.offsetX ?? 0);
 		}
 	} else if (opt.colPercent !== undefined) {
 		col = marginLeft + Math.round((opt.colPercent / 100) * availColSpace) + (opt.offsetX ?? 0);

@@ -1,7 +1,7 @@
 import type { Component } from "./tui-types.js";
 
 export class Container implements Component {
-	protected children: Component[] = [];
+	children: Component[] = [];
 
 	addChild(component: Component): void {
 		this.children.push(component);

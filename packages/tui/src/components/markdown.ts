@@ -29,7 +29,6 @@ export class Markdown implements Component {
 	private paddingY: number;
 	private defaultTextStyle?: DefaultTextStyle;
 	private theme: MarkdownTheme;
-	private defaultStylePrefix?: string;
 
 	private cachedText?: string;
 	private cachedWidth?: number;

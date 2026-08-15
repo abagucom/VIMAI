@@ -3,11 +3,10 @@ import { decodeKittyPrintable } from "../keys.ts";
 import { KillRing } from "../kill-ring.ts";
 import { type Component, type Focusable } from "../tui.ts";
 import { UndoStack } from "../undo-stack.ts";
-import { getSegmenter, isWhitespaceChar } from "../utils.ts";
+import { isWhitespaceChar } from "../utils.ts";
 import { cleanPastedText, moveCursorLeft, moveCursorRight, moveWordBackwards, moveWordForwards, renderInput } from "./input-actions.js";
 import { deleteToLineEnd, deleteToLineStart, deleteWordBackwards, deleteWordForward, handleBackspace, handleForwardDelete, yank, yankPop } from "./input-editing.js";
 
-const segmenter = getSegmenter();
 
 interface InputState {
 	value: string;

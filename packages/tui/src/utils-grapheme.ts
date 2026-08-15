@@ -19,9 +19,14 @@ function couldBeEmoji(segment: string): boolean {
 	);
 }
 
-const zeroWidthRegex = /^(?:\p{Default_Ignorable_Code_Point}|\p{Control}|\p{Mark}|\p{Surrogate})+$/v;
-const leadingNonPrintingRegex = /^[\p{Default_Ignorable_Code_Point}\p{Control}\p{Format}\p{Mark}\p{Surrogate}]+/v;
-const rgiEmojiRegex = /^\p{RGI_Emoji}$/v;
+const zeroWidthRegex = /^(?:\p{Default_Ignorable_Code_Point}|\p{Control}|\p{Mark}|\p{Surrogate})+$/u;
+const leadingNonPrintingRegex = /^[\p{Default_Ignorable_Code_Point}\p{Control}\p{Format}\p{Mark}\p{Surrogate}]+/u;
+let rgiEmojiRegex: RegExp;
+try {
+	rgiEmojiRegex = new RegExp("^\\p{RGI_Emoji}$", "v");
+} catch {
+	rgiEmojiRegex = /^\p{Extended_Pictographic}$/u;
+}
 
 const WIDTH_CACHE_SIZE = 512;
 const widthCache = new Map<string, number>();

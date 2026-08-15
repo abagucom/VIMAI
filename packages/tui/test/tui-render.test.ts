@@ -1,5 +1,6 @@
 import assert from "node:assert";
 import { describe, it } from "vitest";
+import type { Terminal as XtermTerminalType } from "@xterm/headless";
 import { deleteKittyImage, encodeKitty } from "../src/tui-kitty.ts";
 import { type Component, TUI } from "../src/tui.ts";
 import { VirtualTerminal } from "./virtual-terminal.ts";
@@ -70,13 +71,13 @@ describe("TUI Kitty image cleanup", () => {
 		const component = new TestComponent();
 		tui.addChild(component);
 
-		const oldImage = encodeKitty("AAAA", { columns: 2, rows: 2, imageId: 42, moveCursor: false });
+		const oldImage = encodeKitty("AAAA", { columns: 2, rows: 2, imageId: 42 });
 		component.lines = ["top", oldImage];
 		tui.start();
 		await terminal.waitForRender();
 		terminal.clearWrites();
 
-		const newImage = encodeKitty("BBBB", { columns: 2, rows: 1, imageId: 42, moveCursor: false });
+		const newImage = encodeKitty("BBBB", { columns: 2, rows: 1, imageId: 42 });
 		component.lines = [newImage, ""];
 		tui.requestRender();
 		await terminal.waitForRender();
@@ -97,7 +98,7 @@ describe("TUI Kitty image cleanup", () => {
 		const component = new TestComponent();
 		tui.addChild(component);
 
-		const image = encodeKitty("AAAA", { columns: 2, rows: 2, imageId: 88, moveCursor: false });
+		const image = encodeKitty("AAAA", { columns: 2, rows: 2, imageId: 88 });
 		component.lines = ["", image];
 		tui.start();
 		await terminal.waitForRender();
@@ -124,7 +125,7 @@ describe("TUI Kitty image cleanup", () => {
 		const component = new TestComponent();
 		tui.addChild(component);
 
-		component.lines = [encodeKitty("AAAA", { columns: 2, rows: 2, imageId: 77, moveCursor: false })];
+		component.lines = [encodeKitty("AAAA", { columns: 2, rows: 2, imageId: 77 })];
 		tui.start();
 		await terminal.waitForRender();
 		terminal.clearWrites();
