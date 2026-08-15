@@ -1,5 +1,4 @@
 import type {
-	AgentContext,
 	AgentHarnessOptions,
 	AgentLoopConfig,
 	AgentMessage,
@@ -12,7 +11,6 @@ import type {
 	QueueMode,
 	Session,
 	Skill,
-	StreamFn,
 	ThinkingLevel,
 	UserMessage,
 } from "./types.js";
@@ -148,13 +146,13 @@ export async function executeTurn<
 
 	const loopConfig: AgentLoopConfig = {
 		model: turnState.model,
-		reasoning: (turnState.thinkingLevel as string) === "off" ? undefined : turnState.thinkingLevel,
+		reasoning: (turnState.thinkingLevel as string) === "off" ? undefined : (turnState.thinkingLevel as any),
 		convertToLlm,
 		transformContext: async (msgs: AgentMessage[]) => {
 			const res = await emitHook(handlers, {
 				type: "context",
 				messages: [...msgs],
-				thinkingLevel: turnState.thinkingLevel,
+				thinkingLevel: turnState.thinkingLevel as any,
 				model: turnState.model,
 			});
 			return res?.messages ?? msgs;

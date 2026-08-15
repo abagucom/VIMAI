@@ -1,6 +1,5 @@
 import type {
 	ChatCompletionAssistantMessageParam,
-	ChatCompletionContentPart,
 	ChatCompletionContentPartText,
 	ChatCompletionMessageParam,
 	ChatCompletionToolMessageParam,

@@ -1,9 +1,7 @@
 import {
 	type Message,
-	type Model,
 	type SimpleStreamOptions,
 	streamSimple,
-	type TextContent,
 	type ThinkingBudgets,
 	type Transport,
 } from "@earendil-works/vimai-ai";
@@ -17,7 +15,6 @@ import type {
 	AgentLoopTurnUpdate,
 	AgentMessage,
 	AgentState,
-	AgentTool,
 	BeforeToolCallContext,
 	BeforeToolCallResult,
 	QueueMode,
@@ -31,9 +28,7 @@ import {
 	type ActiveRun,
 	type AgentOptions,
 	createMutableAgentState,
-	DEFAULT_MODEL,
 	defaultConvertToLlm,
-	EMPTY_USAGE,
 	type MutableAgentState,
 	PendingMessageQueue,
 } from "./agent-state-helpers.ts";

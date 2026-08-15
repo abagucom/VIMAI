@@ -1,7 +1,7 @@
 import { Type } from "typebox";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getModel } from "../src/models.ts";
-import { convertMessages } from "../src/providers/openai-completions.ts";
+import { convertMessages, getCompat } from "../src/providers/openai-completions.ts";
 import { streamSimple } from "../src/stream.ts";
 import type { AssistantMessage, Model, Tool, ToolResultMessage } from "../src/types.ts";
 
@@ -1063,25 +1063,7 @@ describe("openai-completions tool_choice", () => {
 					},
 				],
 			},
-			{
-				...model.compat,
-				supportsStore: false,
-				supportsDeveloperRole: false,
-				supportsReasoningEffort: true,
-				supportsUsageInStreaming: true,
-				maxTokensField: "max_completion_tokens",
-				requiresToolResultName: false,
-				requiresAssistantAfterToolResult: false,
-				requiresThinkingAsText: false,
-				requiresReasoningContentOnAssistantMessages: false,
-				thinkingFormat: "openai",
-				openRouterRouting: {},
-				vercelGatewayRouting: {},
-				zaiToolStream: false,
-				supportsStrictMode: true,
-				sendSessionAffinityHeaders: false,
-				supportsLongCacheRetention: true,
-			},
+			getCompat(model),
 		);
 
 		expect(messages[0]).toMatchObject({ role: "assistant", reasoning_content: "think" });

@@ -93,7 +93,7 @@ function extractTextContent(message: Message): string {
 	if (Array.isArray(content)) {
 		return content
 			.filter((block): block is TextContent => typeof block === "object" && block !== null && (block as any).type === "text")
-			.map((block) => block.text)
+			.map((block) => (block as any).text)
 			.join(" ");
 	}
 	return "";

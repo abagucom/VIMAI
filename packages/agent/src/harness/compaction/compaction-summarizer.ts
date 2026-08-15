@@ -64,7 +64,7 @@ export async function generateSummary(
 
 	const completionOptions =
 		model.reasoning && thinkingLevel && (thinkingLevel as string) !== "off"
-			? { maxTokens, signal, apiKey, headers, reasoning: thinkingLevel }
+			? { maxTokens, signal, apiKey, headers, reasoning: thinkingLevel as any }
 			: { maxTokens, signal, apiKey, headers };
 
 	const response = await completeSimple(
@@ -251,7 +251,7 @@ async function generateTurnPrefixSummary(
 		model,
 		{ systemPrompt: SUMMARIZATION_SYSTEM_PROMPT, messages: summarizationMessages },
 		model.reasoning && thinkingLevel && (thinkingLevel as string) !== "off"
-			? { maxTokens, signal, apiKey, headers, reasoning: thinkingLevel }
+			? { maxTokens, signal, apiKey, headers, reasoning: thinkingLevel as any }
 			: { maxTokens, signal, apiKey, headers },
 	);
 	if (response.stopReason === "aborted") {

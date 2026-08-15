@@ -16,7 +16,7 @@ import {
 	DEFAULT_COMPACTION_SETTINGS,
 	prepareCompaction,
 } from "./compaction/compaction.js";
-import { normalizeHarnessError, type AgentHarnessHandler } from "./agent-harness-utils.js";
+import { type AgentHarnessHandler } from "./agent-harness-utils.js";
 import { emitHook, emitOwn } from "./agent-harness-events.js";
 
 export async function runCompaction<TSkill extends Skill, TPromptTemplate extends PromptTemplate>(

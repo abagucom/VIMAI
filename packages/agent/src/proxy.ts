@@ -8,12 +8,8 @@ import {
 	type AssistantMessage,
 	type AssistantMessageEvent,
 	type Context,
-	EventStream,
 	type Model,
-	parseStreamingJson,
 	type SimpleStreamOptions,
-	type StopReason,
-	type ToolCall,
 } from "@earendil-works/vimai-ai";
 
 import { ProxyAssistantMessageEvent, ProxyMessageEventStream, reconstructEvent } from "./proxy-types.ts";

@@ -1,18 +1,15 @@
 import ignore from "ignore";
-import { type ExecutionEnv, type FileInfo, type Skill } from "./types.ts";
+import { type ExecutionEnv, type Skill } from "./types.ts";
 import {
 	basenameEnvPath,
 	dirnameEnvPath,
 	IGNORE_FILE_NAMES,
 	type IgnoreMatcher,
 	joinEnvPath,
-	MAX_DESCRIPTION_LENGTH,
-	MAX_NAME_LENGTH,
 	parseFrontmatter,
 	relativeEnvPath,
 	resolveKind,
 	type SkillDiagnostic,
-	type SkillDiagnosticCode,
 	type SkillFrontmatter,
 	validateDescription,
 	validateName,

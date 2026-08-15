@@ -4,7 +4,7 @@ import { streamOpenAICompletions } from "../src/providers/openai-completions.ts"
 import { streamOpenAIResponses } from "../src/providers/openai-responses.ts";
 import { stream } from "../src/stream.ts";
 import type { Context, Model } from "../src/types.ts";
-import { describeIf, itIf } from "./azure-utils.ts";
+const itIf = (cond: boolean) => (cond ? it.skip : it);
 
 class PayloadCaptured extends Error {
 	constructor() {

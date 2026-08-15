@@ -4,7 +4,6 @@ import type {
 	Message,
 	Model,
 	SimpleStreamOptions,
-	streamSimple,
 	TextContent,
 	Tool,
 	ToolResultMessage,
@@ -33,21 +32,9 @@ export type {
  * - Failures must be encoded in the returned stream via protocol events and a
  *   final AssistantMessage with stopReason "error" or "aborted" and errorMessage.
  */
-import {
-	AfterToolCallContext,
-	AfterToolCallResult,
-	AgentLoopConfig,
-	AgentLoopTurnUpdate,
-	AgentToolCall,
-	BeforeToolCallContext,
-	BeforeToolCallResult,
-	PrepareNextTurnContext,
-	QueueMode,
-	ShouldStopAfterTurnContext,
-	StreamFn,
-	ToolExecutionMode,
-} from "./loop-types.js";
 
+
+import type { ToolExecutionMode } from "./loop-types.js";
 export * from "./loop-types.js";
 
 /**

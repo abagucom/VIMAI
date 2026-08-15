@@ -51,7 +51,7 @@ function utf8ByteLength(content: string): number {
 	return bytes;
 }
 
-function replaceUnpairedSurrogates(content: string): string {
+export function replaceUnpairedSurrogates(content: string): string {
 	let output = "";
 	for (let i = 0; i < content.length; i++) {
 		const code = content.charCodeAt(i);

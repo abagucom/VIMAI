@@ -1,25 +1,13 @@
 import { registerApiProvider, unregisterApiProviders } from "../api-registry.ts";
 import type {
-	AssistantMessage,
-	AssistantMessageEventStream,
-	Context,
-	Message,
 	Model,
 	SimpleStreamOptions,
 	StreamFunction,
 	StreamOptions,
-	TextContent,
-	ThinkingContent,
-	ToolCall,
-	ToolResultMessage,
-	Usage,
 } from "../types.ts";
 import { createAssistantMessageEventStream } from "../utils/event-stream.ts";
 
 import {
-	assistantContentToText,
-	commonPrefixLength,
-	contentToText,
 	DEFAULT_API,
 	DEFAULT_BASE_URL,
 	DEFAULT_MAX_TOKEN_SIZE,
@@ -27,36 +15,21 @@ import {
 	DEFAULT_MODEL_ID,
 	DEFAULT_MODEL_NAME,
 	DEFAULT_PROVIDER,
-	DEFAULT_USAGE,
-	estimateTokens,
-	fauxAssistantMessage,
-	type FauxContentBlock,
-	type FauxModelDefinition,
 	type FauxProviderRegistration,
-	type FauxResponseFactory,
 	type FauxResponseStep,
-	fauxText,
-	fauxThinking,
-	fauxToolCall,
-	messageToText,
-	normalizeFauxAssistantContent,
 	randomId,
 	type RegisterFauxProviderOptions,
-	serializeContext,
-	toolResultToText,
 } from "./faux-helpers.ts";
 
 export * from "./faux-helpers.ts";
+export * from "./faux-stream.ts";
 
 import {
 	cloneMessage,
 	createErrorMessage,
-	splitStringByTokenSize,
 	streamWithDeltas,
 	withUsageEstimate,
 } from "./faux-stream.ts";
-
-
 
 export function registerFauxProvider(options: RegisterFauxProviderOptions = {}): FauxProviderRegistration {
 	const api = options.api ?? randomId(DEFAULT_API);

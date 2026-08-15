@@ -3,13 +3,13 @@ import { join } from "node:path";
 import { getModel } from "@earendil-works/vimai-ai";
 import { NodeExecutionEnv } from "../../src/harness/env/nodejs.ts";
 import { InMemorySessionStorage } from "../../src/harness/session/memory-storage.ts";
+import { Session } from "../../src/harness/session/session.ts";
 import {
 	AgentHarness,
 	formatSkillsForSystemPrompt,
 	loadSourcedPromptTemplates,
 	loadSourcedSkills,
 	type PromptTemplate,
-	Session,
 	type Skill,
 } from "../../src/index.ts";
 
@@ -39,7 +39,7 @@ const session = new Session(new InMemorySessionStorage());
 const agent = new AgentHarness({
 	env,
 	session,
-	model: getModel("openai", "gpt-5.5"),
+	model: getModel("openai", "gpt-4o")!,
 	thinkingLevel: "low",
 	systemPrompt: ({ env, resources }) =>
 		[

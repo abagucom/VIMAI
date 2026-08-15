@@ -55,7 +55,7 @@ describe("AgentHarness stream configuration", () => {
 		});
 
 		harness.on("before_provider_request", (event) => {
-			expect(event.sessionId).toBe("session-1");
+			expect((event as any).sessionId).toBe("session-1");
 			expect(event.streamOptions.headers).toEqual({ "x-base": "base", "x-auth": "auth" });
 			return {
 				streamOptions: {

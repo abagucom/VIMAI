@@ -1,8 +1,6 @@
-import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { constants, createReadStream } from "node:fs";
+import { createReadStream } from "node:fs";
 import {
-	access,
 	appendFile,
 	lstat,
 	mkdir,
@@ -14,7 +12,7 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import {
 	type ExecutionEnv,
@@ -22,18 +20,13 @@ import {
 	err,
 	FileError,
 	type FileInfo,
-	type FileKind,
 	ok,
 	type Result,
-	toError,
 } from "../types.ts";
 
 import {
 	abortResult,
 	fileInfoFromStats,
-	fileKindFromStats,
-	isNodeError,
-	pathExists,
 	resolvePath,
 	toFileError,
 } from "./nodejs-fs-helpers.ts";

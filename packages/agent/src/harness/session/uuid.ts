@@ -4,7 +4,7 @@ let sequence = 0;
 function fillRandomBytes(bytes: Uint8Array): void {
 	const crypto = globalThis.crypto;
 	if (crypto?.getRandomValues) {
-		crypto.getRandomValues(bytes);
+		crypto.getRandomValues(bytes as any);
 		return;
 	}
 	for (let i = 0; i < bytes.length; i++) {

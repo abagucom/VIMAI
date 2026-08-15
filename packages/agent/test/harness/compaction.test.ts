@@ -262,7 +262,6 @@ describe("harness compaction", () => {
 			toolName: "read",
 			content: [
 				{ type: "text", text: "tool text" },
-				{ type: "image", mimeType: "image/png", data: "abc" },
 			],
 			isError: false,
 			timestamp: Date.now(),

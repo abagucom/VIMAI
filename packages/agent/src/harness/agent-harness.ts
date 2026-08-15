@@ -1,5 +1,5 @@
 import type {
-	AgentEvent, AgentHarnessEvent, AgentHarnessEventResultMap, AgentHarnessOptions,
+	AgentHarnessEvent, AgentHarnessEventResultMap, AgentHarnessOptions,
 	AgentHarnessOwnEvent, AgentHarnessPhase, AgentHarnessResources, AgentHarnessStreamOptions,
 	AgentMessage, AgentTool, AssistantMessage, ExecutionEnv, Model, NavigateTreeResult,
 	PendingSessionWrite, PromptTemplate, QueueMode, Session, Skill, ThinkingLevel, UserMessage,
@@ -180,7 +180,7 @@ export class AgentHarness<
 			if (this.phase === "idle") await this.session.appendCustomEntry("thinking_level_change", { thinkingLevel: level });
 			else this.pendingSessionWrites.push({ type: "thinking_level_change", thinkingLevel: level });
 			this.thinkingLevel = level;
-			await emitOwn<TSkill, TPromptTemplate>(this.handlers, { type: "thinking_level_select", level, previousLevel });
+			await emitOwn<TSkill, TPromptTemplate>(this.handlers, { type: "thinking_level_select", level: level as any, previousLevel: previousLevel as any });
 		} catch (error) { throw normalizeHarnessError(error, "session"); }
 	}
 

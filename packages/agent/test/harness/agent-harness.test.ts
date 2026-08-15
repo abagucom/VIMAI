@@ -58,7 +58,7 @@ describe("AgentHarness", () => {
 	it("constructs directly and exposes queue modes", () => {
 		const session = new Session(new InMemorySessionStorage());
 		const env = new NodeExecutionEnv({ cwd: process.cwd() });
-		const initialModel = getModel("anthropic", "claude-sonnet-4-5");
+		const initialModel = getModel("openai", "gpt-4o");
 		const harness = new AgentHarness({
 			env,
 			session,
@@ -428,11 +428,11 @@ describe("AgentHarness", () => {
 			tools: [calculateTool],
 		});
 		const seenToolCalls: Array<{ id: string; name: string; expression: unknown }> = [];
-		harness.on("tool_call", (event) => {
+		harness.on("tool_call", (event: any) => {
 			seenToolCalls.push({ id: event.toolCallId, name: event.toolName, expression: event.input.expression });
 			return undefined;
 		});
-		harness.on("tool_result", (event) => {
+		harness.on("tool_result", (event: any) => {
 			expect(event.toolCallId).toBe("call-1");
 			expect(event.toolName).toBe("calculate");
 			return {
@@ -461,7 +461,7 @@ describe("AgentHarness", () => {
 	it("preserves app resource types for getters and update events", async () => {
 		const session = new Session(new InMemorySessionStorage());
 		const env = new NodeExecutionEnv({ cwd: process.cwd() });
-		const model = getModel("anthropic", "claude-sonnet-4-5");
+		const model = getModel("openai", "gpt-4o");
 		const harness = new AgentHarness<AppSkill, AppPromptTemplate, AppTool>({ env, session, model });
 		const skill: AppSkill = {
 			name: "inspect",

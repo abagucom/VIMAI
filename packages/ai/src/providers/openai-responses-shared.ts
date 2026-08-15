@@ -1,5 +1,4 @@
 import type {
-	ResponseCreateParamsStreaming,
 	ResponseFunctionToolCall,
 	ResponseOutputMessage,
 	ResponseReasoningItem,

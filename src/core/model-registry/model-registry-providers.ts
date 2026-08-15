@@ -1,5 +1,5 @@
-import { registerApiProvider, type Api, type Model, type OAuthProviderInterface, type SimpleStreamOptions } from "@earendil-works/vimai-ai";
-import { registerOAuthProvider } from "@earendil-works/vimai-ai/oauth";
+import { registerApiProvider, type Api, type Model, type SimpleStreamOptions } from "@earendil-works/vimai-ai";
+import { registerOAuthProvider, type OAuthProviderInterface } from "@earendil-works/vimai-ai/oauth";
 import type { AuthStorage } from "../auth-storage/auth-storage.js";
 import type { ProviderConfigInput } from "./model-registry-types.js";
 

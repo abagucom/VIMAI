@@ -1,14 +1,11 @@
-import type { AssistantMessage, Model, TextContent, Usage } from "@earendil-works/vimai-ai";
-import { completeSimple } from "@earendil-works/vimai-ai";
-import type { AgentMessage, ThinkingLevel } from "../../types.ts";
+import type { AssistantMessage, TextContent, Usage } from "@earendil-works/vimai-ai";
+import type { AgentMessage } from "../../types.ts";
 import {
-	convertToLlm,
 	createBranchSummaryMessage,
 	createCompactionSummaryMessage,
 	createCustomMessage,
 } from "../messages.ts";
-import { buildSessionContext } from "../session/session.ts";
-import { type CompactionEntry, CompactionError, err, ok, type Result, type SessionTreeEntry } from "../types.ts";
+import { type SessionTreeEntry } from "../types.ts";
 import {
 	computeFileLists,
 	createFileOps,
@@ -83,7 +80,7 @@ export const DEFAULT_COMPACTION_SETTINGS: CompactionSettings = {
 	keepRecentTokens: 20000,
 };
 
-function getAssistantUsage(msg: AgentMessage): Usage | undefined {
+export function getAssistantUsage(msg: AgentMessage): Usage | undefined {
 	if (msg.role === "assistant" && "usage" in msg) {
 		const assistantMsg = msg as AssistantMessage;
 		if (assistantMsg.stopReason !== "aborted" && assistantMsg.stopReason !== "error" && assistantMsg.usage) {

@@ -2,7 +2,7 @@ import { once } from "node:events";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
-import { convertMessages, streamOpenAICompletions } from "../src/providers/openai-completions.ts";
+import { convertMessages, getCompat, streamOpenAICompletions } from "../src/providers/openai-completions.ts";
 import type {
 	AssistantMessage,
 	AssistantMessageEvent,
@@ -21,7 +21,7 @@ const emptyUsage: Usage = {
 	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 };
 
-const compat = {
+const compat: OpenAICompletionsCompat = {
 	supportsStore: true,
 	supportsDeveloperRole: true,
 	supportsReasoningEffort: true,
@@ -39,8 +39,6 @@ const compat = {
 	cacheControlFormat: undefined,
 	sendSessionAffinityHeaders: false,
 	supportsLongCacheRetention: true,
-} satisfies Required<Omit<OpenAICompletionsCompat, "cacheControlFormat">> & {
-	cacheControlFormat?: OpenAICompletionsCompat["cacheControlFormat"];
 };
 
 function buildModel(baseUrl = "http://127.0.0.1:1"): Model<"openai-completions"> {
@@ -111,7 +109,7 @@ describe("openai-completions thinking-as-text replay", () => {
 					{ type: "text", text: "visible answer" },
 				]),
 			),
-			compat,
+			getCompat(buildModel()),
 		);
 
 		expect(messages[1]).toEqual({
@@ -127,7 +125,7 @@ describe("openai-completions thinking-as-text replay", () => {
 		const messages = convertMessages(
 			buildModel(),
 			buildContext(buildAssistant([{ type: "thinking", thinking: "internal reasoning" }])),
-			compat,
+			getCompat(buildModel()),
 		);
 
 		expect(messages[1]).toEqual({

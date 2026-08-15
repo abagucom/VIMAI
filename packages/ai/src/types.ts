@@ -4,9 +4,7 @@ export type { AssistantMessageEventStream } from "./utils/event-stream.ts";
 
 export type KnownApi =
 	| "openai-completions"
-	| "openai-responses"
-	| "azure-openai-responses"
-	| "openai-codex-responses";
+	| "openai-responses";
 
 export type Api = KnownApi | (string & {});
 
@@ -127,16 +125,8 @@ export type StreamFunction<TApi extends Api = Api, TOptions extends StreamOption
 import type {
 	AssistantMessage,
 	Context,
-	Message,
 	StopReason,
-	TextContent,
-	TextSignatureV1,
-	ThinkingContent,
-	Tool,
 	ToolCall,
-	ToolResultMessage,
-	Usage,
-	UserMessage,
 } from "./message-types.ts";
 
 export type * from "./message-types.ts";

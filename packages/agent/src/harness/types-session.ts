@@ -1,5 +1,5 @@
 import type { TextContent } from "@earendil-works/vimai-ai";
-import type { AgentContext, AgentMessage } from "../types.js";
+import type { AgentMessage } from "../types.js";
 import type { ExecutionError, FileError, FileKind, Result } from "./types-errors.js";
 
 export interface FileInfo {
@@ -200,6 +200,7 @@ export interface JsonlSessionListOptions {
 export interface Session<TMetadata extends SessionMetadata = SessionMetadata> {
 	getMetadata(): Promise<TMetadata>;
 	getStorage(): SessionStorage<TMetadata>;
+	getEntries(): Promise<SessionTreeEntry[]>;
 	buildContext(): Promise<SessionContext>;
 	appendMessage(message: AgentMessage): Promise<string>;
 	appendCustomEntry<T = unknown>(customType: string, data?: T): Promise<string>;

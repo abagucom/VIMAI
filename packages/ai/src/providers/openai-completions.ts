@@ -1,6 +1,4 @@
 import OpenAI from "openai";
-import { buildCopilotDynamicHeaders } from "./github-copilot-headers.ts";
-import { isCloudflareProvider, resolveCloudflareBaseUrl } from "./cloudflare.ts";
 import type { CacheRetention, Context, Model } from "../types.ts";
 import { clampOpenAIPromptCacheKey } from "./openai-prompt-cache.ts";
 import { applyAnthropicCacheControl, getCompatCacheControl } from "./openai-completions-cache.ts";
@@ -29,10 +27,6 @@ export function createClient(
 	}
 
 	const headers = { ...model.headers };
-	if (model.provider === "github-copilot") {
-		const copilotHeaders = buildCopilotDynamicHeaders({ messages: context.messages });
-		Object.assign(headers, copilotHeaders);
-	}
 
 	if (sessionId && compat.sendSessionAffinityHeaders) {
 		headers.session_id = sessionId;
@@ -44,20 +38,11 @@ export function createClient(
 		Object.assign(headers, optionsHeaders);
 	}
 
-	const defaultHeaders =
-		model.provider === "cloudflare-ai-gateway"
-			? {
-					...headers,
-					Authorization: headers.Authorization ?? null,
-					"cf-aig-authorization": `Bearer ${apiKey}`,
-				}
-			: headers;
-
 	return new OpenAI({
 		apiKey,
-		baseURL: isCloudflareProvider(model.provider) ? resolveCloudflareBaseUrl(model) : model.baseUrl,
+		baseURL: model.baseUrl,
 		dangerouslyAllowBrowser: true,
-		defaultHeaders,
+		defaultHeaders: headers,
 	});
 }
 

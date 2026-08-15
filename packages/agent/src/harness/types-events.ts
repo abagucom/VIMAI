@@ -2,13 +2,12 @@ import type {
 	AssistantMessage,
 	Model,
 	SimpleStreamOptions,
-	TextContent,
 	ThinkingLevel,
 	ToolResultMessage,
 	Transport,
 } from "@earendil-works/vimai-ai";
 import type { AgentEvent } from "../index.ts";
-import type { AgentMessage, AgentTool } from "../types.ts";
+import type { AgentMessage } from "../types.ts";
 import type {
 	BranchSummaryEntry,
 	CompactionEntry,

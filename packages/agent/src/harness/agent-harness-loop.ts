@@ -1,34 +1,21 @@
 import type {
 	AgentContext,
 	AgentEvent,
-	AgentHarnessOptions,
 	AgentHarnessStreamOptions,
-	AgentLoopConfig,
 	AgentMessage,
 	AgentTool,
-	AssistantMessage,
-	ExecutionEnv,
 	Model,
 	PendingSessionWrite,
 	PromptTemplate,
-	QueueMode,
 	Session,
 	Skill,
 	StreamFn,
-	ThinkingLevel,
-	UserMessage,
 } from "./types.js";
 import { streamSimple } from "@earendil-works/vimai-ai";
-import { runAgentLoop } from "../agent-loop.js";
 import { convertToLlm } from "./messages.js";
-import { AgentHarnessError, toError } from "./types.js";
 import {
-	applyStreamOptionsPatch,
-	cloneStreamOptions,
 	createFailureMessage,
-	createUserMessage,
 	mergeHeaders,
-	normalizeHookError,
 	type AgentHarnessHandler,
 	type AgentHarnessTurnState,
 } from "./agent-harness-utils.js";
@@ -36,9 +23,7 @@ import {
 	emitAny,
 	emitBeforeProviderPayload,
 	emitBeforeProviderRequest,
-	emitHook,
 	emitOwn,
-	emitQueueUpdate,
 } from "./agent-harness-events.js";
 
 export function createContext<

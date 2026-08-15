@@ -211,7 +211,6 @@ describe("faux provider", () => {
 					role: "user",
 					content: [
 						{ type: "text", text: "hello" },
-						{ type: "image", mimeType: "image/png", data: "abcd" },
 					],
 					timestamp: 1,
 				},

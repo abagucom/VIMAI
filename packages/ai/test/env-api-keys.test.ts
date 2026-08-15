@@ -1,46 +1,20 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { findEnvKeys, getEnvApiKey } from "../src/env-api-keys.ts";
 
-const originalCopilotGitHubToken = process.env.COPILOT_GITHUB_TOKEN;
-const originalGhToken = process.env.GH_TOKEN;
-const originalGitHubToken = process.env.GITHUB_TOKEN;
+const originalOpenAiKey = process.env.OPENAI_API_KEY;
 
 afterEach(() => {
-	if (originalCopilotGitHubToken === undefined) {
-		delete process.env.COPILOT_GITHUB_TOKEN;
+	if (originalOpenAiKey === undefined) {
+		delete process.env.OPENAI_API_KEY;
 	} else {
-		process.env.COPILOT_GITHUB_TOKEN = originalCopilotGitHubToken;
-	}
-
-	if (originalGhToken === undefined) {
-		delete process.env.GH_TOKEN;
-	} else {
-		process.env.GH_TOKEN = originalGhToken;
-	}
-
-	if (originalGitHubToken === undefined) {
-		delete process.env.GITHUB_TOKEN;
-	} else {
-		process.env.GITHUB_TOKEN = originalGitHubToken;
+		process.env.OPENAI_API_KEY = originalOpenAiKey;
 	}
 });
 
 describe("environment API keys", () => {
-	it("does not treat generic GitHub tokens as GitHub Copilot credentials", () => {
-		delete process.env.COPILOT_GITHUB_TOKEN;
-		process.env.GH_TOKEN = "gh-token";
-		process.env.GITHUB_TOKEN = "github-token";
-
-		expect(findEnvKeys("github-copilot")).toBeUndefined();
-		expect(getEnvApiKey("github-copilot")).toBeUndefined();
-	});
-
-	it("resolves GitHub Copilot credentials from COPILOT_GITHUB_TOKEN", () => {
-		process.env.COPILOT_GITHUB_TOKEN = "copilot-token";
-		process.env.GH_TOKEN = "gh-token";
-		process.env.GITHUB_TOKEN = "github-token";
-
-		expect(findEnvKeys("github-copilot")).toEqual(["COPILOT_GITHUB_TOKEN"]);
-		expect(getEnvApiKey("github-copilot")).toBe("copilot-token");
+	it("resolves OpenAI credentials from OPENAI_API_KEY", () => {
+		process.env.OPENAI_API_KEY = "test-openai-key";
+		expect(findEnvKeys("openai")).toEqual(["OPENAI_API_KEY"]);
+		expect(getEnvApiKey("openai")).toBe("test-openai-key");
 	});
 });

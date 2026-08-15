@@ -1,8 +1,6 @@
 import type {
 	Tool as OpenAITool,
-	ResponseFunctionCallOutputItemList,
 	ResponseInput,
-	ResponseInputContent,
 	ResponseInputText,
 	ResponseOutputMessage,
 	ResponseReasoningItem,

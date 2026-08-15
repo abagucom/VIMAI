@@ -1,18 +1,8 @@
-import type { SimpleStreamOptions, Transport } from "@earendil-works/vimai-ai";
 import { EMPTY_USAGE } from "./agent-state-helpers.ts";
 import type {
-	AfterToolCallContext,
-	AfterToolCallResult,
-	AgentContext,
 	AgentEvent,
-	AgentLoopConfig,
-	AgentLoopTurnUpdate,
 	AgentMessage,
-	BeforeToolCallContext,
-	BeforeToolCallResult,
-	QueueMode,
 	TextContent,
-	ToolExecutionMode,
 } from "./types.ts";
 
 export function normalizePromptInput(

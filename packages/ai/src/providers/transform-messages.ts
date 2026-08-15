@@ -3,7 +3,6 @@ import type {
 	AssistantMessage,
 	Message,
 	Model,
-	TextContent,
 	ToolCall,
 	ToolResultMessage,
 } from "../types.ts";
