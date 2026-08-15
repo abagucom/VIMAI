@@ -1,4 +1,4 @@
-import type { Message, TextContent, ImageContent } from "@earendil-works/vimai-ai";
+import type { Message, TextContent } from "@earendil-works/vimai-ai";
 import type { BashExecutionMessage, CustomMessage } from "../messages.js";
 import { generateId } from "./session-manager-migration.js";
 import type {
@@ -127,7 +127,7 @@ export function appendSessionInfoEntry(
 export function appendCustomMessageEntryData<T = unknown>(
 	state: AppendState,
 	customType: string,
-	content: string | (TextContent | ImageContent)[],
+	content: string | TextContent[],
 	display: boolean,
 	details?: T,
 ): string {

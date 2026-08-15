@@ -191,8 +191,8 @@ export class Agent {
 		await this.runContinuation();
 	}
 
-	private normalizePromptInput(input: string | AgentMessage | AgentMessage[], images?: ImageContent[]): AgentMessage[] {
-		return normalizePromptInput(input, images);
+	private normalizePromptInput(input: string | AgentMessage | AgentMessage[]): AgentMessage[] {
+		return normalizePromptInput(input);
 	}
 
 	private async runPromptMessages(messages: AgentMessage[], options: { skipInitialSteeringPoll?: boolean } = {}): Promise<void> {

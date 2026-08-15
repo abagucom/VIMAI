@@ -113,3 +113,24 @@ export function relativeEnvPath(root: string, path: string): string {
 		? normalizedPath.slice(normalizedRoot.length + 1)
 		: normalizedPath.replace(/^\/+/, "");
 }
+
+export async function resolveKind(
+	env: ExecutionEnv,
+	info: FileInfo,
+	diagnostics: SkillDiagnostic[],
+): Promise<"file" | "directory" | "symlink" | "unknown"> {
+	if (info.kind === "symlink") {
+		const targetInfo = await env.fileInfo(info.path);
+		if (!targetInfo.ok) {
+			diagnostics.push({
+				type: "warning",
+				code: "file_info_failed",
+				message: `Failed to resolve symlink ${info.path}: ${targetInfo.error.message}`,
+				path: info.path,
+			});
+			return "unknown";
+		}
+		return targetInfo.value.kind;
+	}
+	return info.kind;
+}

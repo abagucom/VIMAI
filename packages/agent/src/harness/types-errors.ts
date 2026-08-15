@@ -34,7 +34,9 @@ export type FileErrorCode =
 	| "invalid_path"
 	| "io_error"
 	| "not_empty"
-	| "symlink_loop";
+	| "symlink_loop"
+	| "invalid"
+	| "aborted";
 
 export class FileError extends Error {
 	readonly code: FileErrorCode;
@@ -55,7 +57,11 @@ export type ExecutionErrorCode =
 	| "command_failed"
 	| "non_zero_exit"
 	| "not_allowed"
-	| "invalid_command";
+	| "invalid_command"
+	| "spawn_error"
+	| "callback_error"
+	| "unknown"
+	| "shell_unavailable";
 
 export class ExecutionError extends Error {
 	readonly code: ExecutionErrorCode;
@@ -99,7 +105,10 @@ export type SessionErrorCode =
 	| "read_error"
 	| "write_error"
 	| "entry_not_found"
-	| "invalid_tree_state";
+	| "invalid_tree_state"
+	| "not_found"
+	| "invalid_session"
+	| "invalid_fork_target";
 
 export class SessionError extends Error {
 	readonly code: SessionErrorCode;
@@ -118,13 +127,21 @@ export type AgentHarnessErrorCode =
 	| "model_not_found"
 	| "api_key_missing"
 	| "aborted"
-	| "execution_failed";
+	| "execution_failed"
+	| "invalid_state"
+	| "invalid_argument"
+	| "busy"
+	| "unknown"
+	| "session"
+	| "compaction"
+	| "branch_summary"
+	| "hook";
 
 export class AgentHarnessError extends Error {
 	readonly code: AgentHarnessErrorCode;
 
-	constructor(code: AgentHarnessErrorCode, message: string) {
-		super(message);
+	constructor(code: AgentHarnessErrorCode, message: string, cause?: unknown) {
+		super(message, cause !== undefined ? { cause } : undefined);
 		this.name = "AgentHarnessError";
 		this.code = code;
 	}

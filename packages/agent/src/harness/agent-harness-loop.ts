@@ -18,13 +18,10 @@ import type {
 	ThinkingLevel,
 	UserMessage,
 } from "./types.js";
-import {
-	AgentHarnessError,
-	convertToLlm,
-	runAgentLoop,
-	streamSimple,
-	toError,
-} from "./types.js";
+import { streamSimple } from "@earendil-works/vimai-ai";
+import { runAgentLoop } from "../agent-loop.js";
+import { convertToLlm } from "./messages.js";
+import { AgentHarnessError, toError } from "./types.js";
 import {
 	applyStreamOptionsPatch,
 	cloneStreamOptions,
@@ -68,7 +65,7 @@ export function createStreamFn<
 	getApiKeyAndHeaders: undefined | ((model: Model<any>) => Promise<{ apiKey?: string; headers?: Record<string, string> } | undefined>),
 	getTurnState: () => AgentHarnessTurnState<TSkill, TPromptTemplate, TTool>,
 ): StreamFn {
-	return async (model, context, streamOptions) => {
+	return async (model: Model<any>, context: any, options?: any) => {
 		const turnState = getTurnState();
 		const auth = await getApiKeyAndHeaders?.(model);
 		const snapshotOptions: AgentHarnessStreamOptions = {
@@ -76,19 +73,18 @@ export function createStreamFn<
 			headers: mergeHeaders(turnState.streamOptions.headers, auth?.headers),
 		};
 		const requestOptions = await emitBeforeProviderRequest(handlers, model, turnState.sessionId, snapshotOptions);
-		return streamSimple(model, context, {
+		return streamSimple(model, { systemPrompt: context.systemPrompt, messages: convertToLlm(context.messages) }, {
 			cacheRetention: requestOptions.cacheRetention,
 			headers: requestOptions.headers,
 			maxRetries: requestOptions.maxRetries,
 			maxRetryDelayMs: requestOptions.maxRetryDelayMs,
 			metadata: requestOptions.metadata,
-			onPayload: async (payload) => await emitBeforeProviderPayload(handlers, model, payload),
-			onResponse: async (response) => {
-				const headers = { ...(response.headers as Record<string, string>) };
-				await emitOwn<TSkill, TPromptTemplate>(handlers, { type: "after_provider_response", status: response.status, headers }, streamOptions?.signal);
+			onPayload: async (payload: unknown) => await emitBeforeProviderPayload(handlers, model, payload),
+			onResponse: async (response: unknown) => {
+				await emitOwn<TSkill, TPromptTemplate>(handlers, { type: "after_provider_response", response }, options?.signal);
 			},
-			reasoning: streamOptions?.reasoning,
-			signal: streamOptions?.signal,
+			reasoning: options?.reasoning,
+			signal: options?.signal,
 			sessionId: turnState.sessionId,
 			timeoutMs: requestOptions.timeoutMs,
 			transport: requestOptions.transport,
@@ -104,12 +100,12 @@ export async function flushPendingSessionWrites(
 	while (pendingWrites.length > 0) {
 		const write = pendingWrites[0]!;
 		if (write.type === "message") await session.appendMessage(write.message);
-		else if (write.type === "model_change") await session.appendModelChange(write.provider, write.modelId);
-		else if (write.type === "thinking_level_change") await session.appendThinkingLevelChange(write.thinkingLevel);
+		else if (write.type === "model_change") await session.setModel({ provider: write.provider, modelId: write.modelId });
+		else if (write.type === "thinking_level_change") await session.appendCustomEntry("thinking_level_change", { thinkingLevel: write.thinkingLevel });
 		else if (write.type === "custom") await session.appendCustomEntry(write.customType, write.data);
 		else if (write.type === "custom_message") await session.appendCustomMessageEntry(write.customType, write.content, write.display, write.details);
-		else if (write.type === "label") await session.appendLabel(write.targetId, write.label);
-		else if (write.type === "session_info") await session.appendSessionName(write.name ?? "");
+		else if (write.type === "label") await session.setLabel(write.targetId, write.label);
+		else if (write.type === "session_info") await session.appendCustomEntry("session_info", { name: write.name ?? "" });
 		else if (write.type === "leaf") await session.getStorage().setLeafId(write.targetId);
 		pendingWrites.shift();
 	}

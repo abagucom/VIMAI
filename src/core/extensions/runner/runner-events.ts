@@ -1,4 +1,4 @@
-import type { ImageContent } from "@earendil-works/vimai-ai";
+
 import type { BuildSystemPromptOptions } from "../../system-prompt.js";
 import type { BeforeAgentStartCombinedResult } from "./runner-types.js";
 import type {
@@ -142,7 +142,6 @@ export async function emitBeforeProviderRequestEvent(
 export async function emitBeforeAgentStartEvent(
 	extensions: Extension[],
 	prompt: string,
-	images: ImageContent[] | undefined,
 	systemPrompt: string,
 	systemPromptOptions: BuildSystemPromptOptions,
 	createContextWithSystemPrompt: (sysPromptGetter: () => string) => ExtensionContext,
@@ -162,7 +161,6 @@ export async function emitBeforeAgentStartEvent(
 				const event: BeforeAgentStartEvent = {
 					type: "before_agent_start",
 					prompt,
-					images,
 					systemPrompt: currentSystemPrompt,
 					systemPromptOptions,
 				};

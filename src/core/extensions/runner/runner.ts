@@ -1,5 +1,5 @@
 import type { AgentMessage } from "@earendil-works/vimai-agent-core";
-import type { ImageContent, Model } from "@earendil-works/vimai-ai";
+import type { Model } from "@earendil-works/vimai-ai";
 import type { KeyId } from "@earendil-works/vimai-tui";
 import type { ResourceDiagnostic } from '../../diagnostics.js';
 import type { KeybindingsConfig } from '../../keybindings.js';
@@ -263,13 +263,13 @@ export class ExtensionRunner {
 	async emitUserBash(event: UserBashEvent): Promise<UserBashEventResult | undefined> { return emitUserBashEvent(this.extensions, event, this.createContext(), (err) => this.emitError(err)); }
 	async emitContext(messages: AgentMessage[]): Promise<AgentMessage[]> { return emitContextEvent(this.extensions, messages, this.createContext(), (err) => this.emitError(err)); }
 	async emitBeforeProviderRequest(payload: unknown): Promise<unknown> { return emitBeforeProviderRequestEvent(this.extensions, payload, this.createContext(), (err) => this.emitError(err)); }
-	async emitBeforeAgentStart(prompt: string, images: ImageContent[] | undefined, systemPrompt: string, systemPromptOptions: BuildSystemPromptOptions): Promise<BeforeAgentStartCombinedResult | undefined> {
-		return emitBeforeAgentStartEvent(this.extensions, prompt, images, systemPrompt, systemPromptOptions, (sysPromptGetter) => {
+	async emitBeforeAgentStart(prompt: string, systemPrompt: string, systemPromptOptions: BuildSystemPromptOptions): Promise<BeforeAgentStartCombinedResult | undefined> {
+		return emitBeforeAgentStartEvent(this.extensions, prompt, systemPrompt, systemPromptOptions, (sysPromptGetter) => {
 			const ctx = Object.defineProperties({}, Object.getOwnPropertyDescriptors(this.createContext())) as ExtensionContext;
 			ctx.getSystemPrompt = () => { this.assertActive(); return sysPromptGetter(); };
 			return ctx;
 		}, (err) => this.emitError(err));
 	}
 	async emitResourcesDiscover(cwd: string, reason: ResourcesDiscoverEvent["reason"]): Promise<{ skillPaths: Array<{ path: string; extensionPath: string }>; promptPaths: Array<{ path: string; extensionPath: string }>; themePaths: Array<{ path: string; extensionPath: string }> }> { return emitResourcesDiscoverEvent(this.extensions, cwd, reason, this.createContext(), (err) => this.emitError(err)); }
-	async emitInput(text: string, images: ImageContent[] | undefined, source: InputSource): Promise<InputEventResult> { return emitInputEvent(this.extensions, text, images, source, this.createContext(), (err) => this.emitError(err)); }
+	async emitInput(text: string, source: InputSource): Promise<InputEventResult> { return emitInputEvent(this.extensions, text, source, this.createContext(), (err) => this.emitError(err)); }
 }

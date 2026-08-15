@@ -12,7 +12,6 @@ import {
 	DEFAULT_MAX_BYTES,
 	DEFAULT_MAX_LINES,
 	GREP_MAX_LINE_LENGTH,
-	replaceUnpairedSurrogates,
 	RuntimeBuffer,
 	truncateStringToBytesFromEnd,
 	TruncationOptions,

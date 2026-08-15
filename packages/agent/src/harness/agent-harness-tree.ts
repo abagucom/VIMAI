@@ -1,9 +1,5 @@
 import {
-	collectEntriesForBranchSummary,
-	compact,
-	DEFAULT_COMPACTION_SETTINGS,
-	generateBranchSummary,
-	prepareCompaction,
+	AgentHarnessError,
 	type Model,
 	type NavigateTreeResult,
 	type PromptTemplate,
@@ -11,7 +7,16 @@ import {
 	type Skill,
 	type ThinkingLevel,
 } from "./types.js";
-import { AgentHarnessError, normalizeHarnessError, type AgentHarnessHandler } from "./agent-harness-utils.js";
+import {
+	collectEntriesForBranchSummary,
+	generateBranchSummary,
+} from "./compaction/branch-summarization.js";
+import {
+	compact,
+	DEFAULT_COMPACTION_SETTINGS,
+	prepareCompaction,
+} from "./compaction/compaction.js";
+import { normalizeHarnessError, type AgentHarnessHandler } from "./agent-harness-utils.js";
 import { emitHook, emitOwn } from "./agent-harness-events.js";
 
 export async function runCompaction<TSkill extends Skill, TPromptTemplate extends PromptTemplate>(
@@ -24,8 +29,9 @@ export async function runCompaction<TSkill extends Skill, TPromptTemplate extend
 ): Promise<{ summary: string; firstKeptEntryId: string; tokensBefore: number; details?: unknown }> {
 	if (!model) throw new AgentHarnessError("invalid_state", "No model set for compaction");
 	const auth = await getApiKeyAndHeaders?.(model);
-	if (!auth) throw new AgentHarnessError("auth", "No auth available for compaction");
-	const branchEntries = await session.getBranch();
+	if (!auth?.apiKey) throw new AgentHarnessError("api_key_missing", "No auth available for compaction");
+	const leafId = await session.getStorage().getLeafId();
+	const branchEntries = await session.getStorage().getPathToRoot(leafId);
 	const preparationResult = prepareCompaction(branchEntries, DEFAULT_COMPACTION_SETTINGS);
 	if (!preparationResult.ok) throw preparationResult.error;
 	const preparation = preparationResult.value;
@@ -34,8 +40,6 @@ export async function runCompaction<TSkill extends Skill, TPromptTemplate extend
 	const hookResult = await emitHook(handlers, {
 		type: "session_before_compact",
 		preparation,
-		branchEntries,
-		customInstructions,
 		signal: new AbortController().signal,
 	});
 	if (hookResult?.cancel) throw new AgentHarnessError("compaction", "Compaction cancelled");
@@ -55,14 +59,14 @@ export async function runCompaction<TSkill extends Skill, TPromptTemplate extend
 	if (!compactResult.ok) throw compactResult.error;
 
 	const result = compactResult.value;
-	const entryId = await session.appendCompaction(
-		result.summary,
-		result.firstKeptEntryId,
-		result.tokensBefore,
-		result.details,
-		provided !== undefined,
-	);
-	const entry = await session.getEntry(entryId);
+	const entryId = await session.appendCustomEntry("compaction", {
+		summary: result.summary,
+		firstKeptEntryId: result.firstKeptEntryId,
+		tokensBefore: result.tokensBefore,
+		details: result.details,
+		fromHook: provided !== undefined,
+	});
+	const entry = await session.getStorage().getEntry(entryId);
 	if (entry?.type === "compaction") {
 		await emitOwn<TSkill, TPromptTemplate>(handlers, { type: "session_compact", compactionEntry: entry, fromHook: provided !== undefined });
 	}
@@ -78,9 +82,9 @@ export async function runNavigateTree<TSkill extends Skill, TPromptTemplate exte
 	options?: { summarize?: boolean; customInstructions?: string; replaceInstructions?: boolean; label?: string },
 ): Promise<NavigateTreeResult> {
 	if (!targetId) throw new AgentHarnessError("invalid_argument", "targetId is required");
-	const oldLeafId = await session.getLeafId();
+	const oldLeafId = await session.getStorage().getLeafId();
 	if (oldLeafId === targetId) return { cancelled: false };
-	const targetEntry = await session.getEntry(targetId);
+	const targetEntry = await session.getStorage().getEntry(targetId);
 	if (!targetEntry) throw new AgentHarnessError("invalid_argument", `Entry ${targetId} not found`);
 
 	const { entries, commonAncestorId } = await collectEntriesForBranchSummary(session, oldLeafId, targetId);
@@ -89,10 +93,7 @@ export async function runNavigateTree<TSkill extends Skill, TPromptTemplate exte
 		oldLeafId,
 		commonAncestorId,
 		entriesToSummarize: entries,
-		userWantsSummary: options?.summarize ?? false,
-		customInstructions: options?.customInstructions,
-		replaceInstructions: options?.replaceInstructions,
-		label: options?.label,
+		options,
 	};
 	const signal = new AbortController().signal;
 	const hookResult = await emitHook(handlers, { type: "session_before_tree", preparation, signal });
@@ -105,7 +106,7 @@ export async function runNavigateTree<TSkill extends Skill, TPromptTemplate exte
 	if (!summaryText && options?.summarize && entries.length > 0) {
 		if (!model) throw new AgentHarnessError("invalid_state", "No model set for branch summary");
 		const auth = await getApiKeyAndHeaders?.(model);
-		if (!auth) throw new AgentHarnessError("auth", "No auth available for branch summary");
+		if (!auth?.apiKey) throw new AgentHarnessError("api_key_missing", "No auth available for branch summary");
 		const branchSummary = await generateBranchSummary(entries, {
 			model,
 			apiKey: auth.apiKey,
@@ -116,7 +117,7 @@ export async function runNavigateTree<TSkill extends Skill, TPromptTemplate exte
 		});
 		if (!branchSummary.ok) {
 			if (branchSummary.error.code === "aborted") return { cancelled: true };
-			throw new AgentHarnessError("branch_summary", branchSummary.error.message, branchSummary.error);
+			throw new AgentHarnessError("branch_summary", branchSummary.error.message);
 		}
 		summaryText = branchSummary.value.summary;
 		summaryDetails = {
@@ -134,8 +135,8 @@ export async function runNavigateTree<TSkill extends Skill, TPromptTemplate exte
 			typeof content === "string"
 				? content
 				: content
-						.filter((c): c is { readonly type: "text"; readonly text: string } => c.type === "text")
-						.map((c) => c.text)
+						.filter((c: { type: string; text?: string }): c is { type: "text"; text: string } => c.type === "text")
+						.map((c: { type: "text"; text: string }) => c.text)
 						.join("");
 	} else if (targetEntry.type === "custom_message") {
 		newLeafId = targetEntry.parentId;
@@ -143,27 +144,30 @@ export async function runNavigateTree<TSkill extends Skill, TPromptTemplate exte
 			typeof targetEntry.content === "string"
 				? targetEntry.content
 				: targetEntry.content
-						.filter((c): c is { readonly type: "text"; readonly text: string } => c.type === "text")
-						.map((c) => c.text)
+						.filter((c: { type: string; text?: string }): c is { type: "text"; text: string } => c.type === "text")
+						.map((c: { type: "text"; text: string }) => c.text)
 						.join("");
 	} else {
 		newLeafId = targetId;
 	}
 
-	const summaryId = await session.moveTo(
-		newLeafId,
-		summaryText
-			? { summary: summaryText, details: summaryDetails, fromHook: hookResult?.summary !== undefined }
-			: undefined,
-	);
+	await session.getStorage().setLeafId(newLeafId);
+	let summaryId: string | undefined;
+	if (summaryText) {
+		summaryId = await session.appendCustomEntry("branch_summary", {
+			summary: summaryText,
+			details: summaryDetails,
+			fromHook: hookResult?.summary !== undefined,
+		});
+	}
 	if (summaryId) {
-		const entry = await session.getEntry(summaryId);
+		const entry = await session.getStorage().getEntry(summaryId);
 		if (entry?.type === "branch_summary") summaryEntry = entry;
 	}
 
 	await emitOwn<TSkill, TPromptTemplate>(handlers, {
 		type: "session_tree",
-		newLeafId: await session.getLeafId(),
+		newLeafId: await session.getStorage().getLeafId(),
 		oldLeafId,
 		summaryEntry,
 		fromHook: hookResult?.summary !== undefined,

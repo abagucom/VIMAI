@@ -1,5 +1,5 @@
 import type { ThinkingLevel } from "@earendil-works/vimai-agent-core";
-import type { ImageContent, Model, TextContent, TSchema } from "@earendil-works/vimai-ai";
+import type { Model, TextContent, TSchema } from "@earendil-works/vimai-ai";
 import type { KeyId } from "@earendil-works/vimai-tui";
 import type { EventBus } from "../../event-bus.js";
 import type { ExecOptions, ExecResult } from "../../exec.js";
@@ -137,7 +137,7 @@ export interface ExtensionAPI {
 	): void;
 
 	sendUserMessage(
-		content: string | (TextContent | ImageContent)[],
+		content: string | TextContent[],
 		options?: { deliverAs?: "steer" | "followUp" },
 	): void;
 

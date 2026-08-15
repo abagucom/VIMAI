@@ -3,11 +3,11 @@ import type { AgentMessage, SessionTreeEntry } from "../types.js";
 import { buildSessionContext } from "../session/session.js";
 
 export function calculateContextTokens(usage: Usage): number {
-	return (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0) + (usage.cacheCreationInputTokens ?? 0);
+	return (usage.input ?? (usage as any).inputTokens ?? 0) + (usage.output ?? (usage as any).outputTokens ?? 0) + (usage.cacheWrite ?? (usage as any).cacheCreationInputTokens ?? 0);
 }
 
 function getAssistantUsage(msg: AgentMessage): Usage | undefined {
-	if (msg.role === "assistant" && msg.usage && (msg.usage.inputTokens || msg.usage.outputTokens)) {
+	if (msg.role === "assistant" && msg.usage && (msg.usage.input || (msg.usage as any).inputTokens)) {
 		return msg.usage;
 	}
 	return undefined;
@@ -93,7 +93,6 @@ export function estimateTokens(message: AgentMessage): number {
 			else {
 				for (const block of message.content) {
 					if (block.type === "text" && block.text) chars += block.text.length;
-					if (block.type === "image") chars += 4800;
 				}
 			}
 			return Math.ceil(chars / 4);

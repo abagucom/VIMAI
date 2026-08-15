@@ -1,4 +1,4 @@
-import { Box, type Component, Container, getCapabilities, Image, Spacer, Text, type TUI } from "@earendil-works/vimai-tui";
+import { Box, type Component, Container, Spacer, Text, type TUI } from "@earendil-works/vimai-tui";
 import type { ToolDefinition, ToolRenderContext } from "../../../../core/extensions/types/types.js";
 import { getTextOutput as getRenderedTextOutput } from "../../../../core/tools/render-utils.js";
 
@@ -20,8 +20,6 @@ export class ToolExecutionComponent extends Container {
 	private callRendererComponent?: Component;
 	private resultRendererComponent?: Component;
 	private rendererState: any = {};
-	private imageComponents: Image[] = [];
-	private imageSpacers: Spacer[] = [];
 	private toolName: string;
 	private toolCallId: string;
 	private args: any;
@@ -227,48 +225,15 @@ export class ToolExecutionComponent extends Container {
 			hasContent = true;
 		}
 
-		this.clearImages();
-
-		if (this.result) {
-			const imageBlocks = this.result.content.filter((c) => c.type === "image");
-			const caps = getCapabilities();
-			for (let i = 0; i < imageBlocks.length; i++) {
-				const img = imageBlocks[i];
-				if (caps.images && this.showImages && img.data && img.mimeType) {
-					const converted = this.convertedImages.get(i);
-					const imageData = converted?.data ?? img.data;
-					const imageMimeType = converted?.mimeType ?? img.mimeType;
-					if (caps.images === "kitty" && imageMimeType !== "image/png") continue;
-
-					const spacer = new Spacer(1);
-					this.addChild(spacer);
-					this.imageSpacers.push(spacer);
-					const imageComponent = new Image(
-						imageData,
-						imageMimeType,
-						{ fallbackColor: (s: string) => theme.fg("toolOutput", s) },
-						{ maxWidthCells: this.imageWidthCells },
-					);
-					this.imageComponents.push(imageComponent);
-					this.addChild(imageComponent);
-				}
-			}
-		}
-
-		if (this.hasRendererDefinition() && !hasContent && this.imageComponents.length === 0) {
+		if (this.hasRendererDefinition() && !hasContent) {
 			this.hideComponent = true;
 		}
 	}
 
-	private clearImages(): void {
-		for (const img of this.imageComponents) this.removeChild(img);
-		this.imageComponents = [];
-		for (const spacer of this.imageSpacers) this.removeChild(spacer);
-		this.imageSpacers = [];
-	}
+	private clearImages(): void {}
 
 	private getTextOutput(): string {
-		return getRenderedTextOutput(this.result, this.showImages);
+		return getRenderedTextOutput(this.result);
 	}
 
 	private formatToolExecution(): string {

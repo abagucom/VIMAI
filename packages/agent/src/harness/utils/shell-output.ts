@@ -24,7 +24,7 @@ export interface ShellCaptureResult {
 function toExecutionError(error: unknown): ExecutionError {
 	if (error instanceof ExecutionError) return error;
 	const cause = toError(error);
-	return new ExecutionError("unknown", cause.message, cause);
+	return new ExecutionError("command_failed", cause.message);
 }
 
 export function sanitizeBinaryOutput(str: string): string {

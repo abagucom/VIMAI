@@ -1,5 +1,5 @@
 import type { AgentMessage } from "@earendil-works/vimai-agent-core";
-import type { ImageContent, TextContent } from "@earendil-works/vimai-ai";
+import type { TextContent } from "@earendil-works/vimai-ai";
 
 export const CURRENT_SESSION_VERSION = 3;
 
@@ -77,7 +77,7 @@ export interface SessionInfoEntry extends SessionEntryBase {
 export interface CustomMessageEntry<T = unknown> extends SessionEntryBase {
 	type: "custom_message";
 	customType: string;
-	content: string | (TextContent | ImageContent)[];
+	content: string | TextContent[];
 	details?: T;
 	display: boolean;
 }

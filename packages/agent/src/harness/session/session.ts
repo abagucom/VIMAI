@@ -249,4 +249,19 @@ export class Session<TMetadata extends SessionMetadata = SessionMetadata> {
 			fromHook: summary.fromHook,
 		} satisfies BranchSummaryEntry);
 	}
+
+	async setLabel(targetId: string, label: string | undefined): Promise<string> {
+		return this.appendLabel(targetId, label);
+	}
+
+	async setModel(model: { provider: string; modelId: string } | null): Promise<string> {
+		return this.appendTypedEntry({
+			type: "model_change",
+			id: await this.storage.createEntryId(),
+			parentId: await this.storage.getLeafId(),
+			timestamp: new Date().toISOString(),
+			provider: model?.provider ?? "",
+			modelId: model?.modelId ?? "",
+		} satisfies ModelChangeEntry);
+	}
 }

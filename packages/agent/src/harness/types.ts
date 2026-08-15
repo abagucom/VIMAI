@@ -1,7 +1,23 @@
-import type { Model, TextContent, ThinkingLevel } from "@earendil-works/vimai-ai";
-import type { AgentMessage, AgentTool, QueueMode } from "../types.ts";
+import type { AssistantMessage, Model, TextContent, ThinkingLevel, UserMessage } from "@earendil-works/vimai-ai";
+import type { AgentContext, AgentEvent, AgentLoopConfig, AgentMessage, AgentTool, QueueMode, StreamFn } from "../types.ts";
 import type { AgentHarnessResources, AgentHarnessStreamOptionsPatch, PromptTemplate, Skill } from "./types-events.js";
 import type { BranchSummaryEntry, ExecutionEnv, Session, SessionTreeEntry } from "./types-session.js";
+
+export type {
+	AssistantMessage,
+	AgentContext,
+	AgentEvent,
+	AgentLoopConfig,
+	AgentMessage,
+	AgentTool,
+	Model,
+	QueueMode,
+	Session,
+	StreamFn,
+	TextContent,
+	ThinkingLevel,
+	UserMessage,
+};
 
 export * from "./types-errors.js";
 export * from "./types-session.js";

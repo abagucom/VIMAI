@@ -1,5 +1,4 @@
 import type { AgentMessage } from "@earendil-works/vimai-agent-core";
-import type { ImageContent } from "@earendil-works/vimai-ai";
 import type { RunnerEmitEvent, RunnerEmitResult, SessionBeforeEventResult } from "./runner-types.js";
 import type {
 	ContextEvent,
@@ -175,23 +174,20 @@ export async function emitResourcesDiscoverEvent(
 export async function emitInputEvent(
 	extensions: Extension[],
 	text: string,
-	images: ImageContent[] | undefined,
 	source: InputSource,
 	ctx: ExtensionContext,
 	emitError: (err: ExtensionError) => void,
 ): Promise<InputEventResult> {
 	let currentText = text;
-	let currentImages = images;
 
 	for (const ext of extensions) {
 		for (const handler of ext.handlers.get("input") ?? []) {
 			try {
-				const event: InputEvent = { type: "input", text: currentText, images: currentImages, source };
+				const event: InputEvent = { type: "input", text: currentText, source };
 				const result = (await handler(event, ctx)) as InputEventResult | undefined;
 				if (result?.action === "handled") return result;
 				if (result?.action === "transform") {
 					currentText = result.text;
-					currentImages = result.images ?? currentImages;
 				}
 			} catch (err) {
 				emitError({
@@ -203,7 +199,7 @@ export async function emitInputEvent(
 			}
 		}
 	}
-	return currentText !== text || currentImages !== images
-		? { action: "transform", text: currentText, images: currentImages }
+	return currentText !== text
+		? { action: "transform", text: currentText }
 		: { action: "continue" };
 }

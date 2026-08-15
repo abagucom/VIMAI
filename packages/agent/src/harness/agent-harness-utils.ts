@@ -19,10 +19,8 @@ import {
 	toError,
 } from "./types.js";
 
-export function createUserMessage(text: string, images?: ImageContent[]): UserMessage {
-	const content: Array<{ type: "text"; text: string } | ImageContent> = [{ type: "text", text }];
-	if (images) content.push(...images);
-	return { role: "user", content, timestamp: Date.now() };
+export function createUserMessage(text: string): UserMessage {
+	return { role: "user", content: [{ type: "text", text }], timestamp: Date.now() };
 }
 
 export function createFailureMessage(model: Model<any>, error: unknown, aborted: boolean): AssistantMessage {

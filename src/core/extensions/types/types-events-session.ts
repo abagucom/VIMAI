@@ -1,5 +1,5 @@
 import type { AgentMessage, ThinkingLevel } from "@earendil-works/vimai-agent-core";
-import type { AssistantMessageEvent, ImageContent, Model, ToolResultMessage } from "@earendil-works/vimai-ai";
+import type { AssistantMessageEvent, Model, ToolResultMessage } from "@earendil-works/vimai-ai";
 import type { CompactionPreparation } from "../../compaction/index.js";
 import type { BranchSummaryEntry, CompactionEntry, SessionEntry } from "../../session-manager/session-manager.js";
 import type { BuildSystemPromptOptions } from "../../system-prompt.js";
@@ -108,7 +108,6 @@ export interface AfterProviderResponseEvent {
 export interface BeforeAgentStartEvent {
 	type: "before_agent_start";
 	prompt: string;
-	images?: ImageContent[];
 	systemPrompt: string;
 	systemPromptOptions: BuildSystemPromptOptions;
 }

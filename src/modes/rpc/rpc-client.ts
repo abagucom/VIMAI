@@ -6,7 +6,7 @@
 
 import { type ChildProcess, spawn } from "node:child_process";
 import type { AgentEvent } from "@earendil-works/vimai-agent-core";
-import type { ImageContent } from "@earendil-works/vimai-ai";
+
 import { attachJsonlLineReader, serializeJsonLine } from "./jsonl.js";
 import {
 	type DistributiveOmit,
@@ -195,9 +195,9 @@ export class RpcClient extends RpcClientBaseCommands {
 	/**
 	 * Send prompt and wait for completion, returning all events.
 	 */
-	async promptAndWait(message: string, images?: ImageContent[], timeout = 60000): Promise<AgentEvent[]> {
+	async promptAndWait(message: string, timeout = 60000): Promise<AgentEvent[]> {
 		const eventsPromise = this.collectEvents(timeout);
-		await this.prompt(message, images);
+		await this.prompt(message);
 		return eventsPromise;
 	}
 

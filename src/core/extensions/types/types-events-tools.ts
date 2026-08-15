@@ -1,5 +1,5 @@
 import type { AgentMessage } from "@earendil-works/vimai-agent-core";
-import type { ImageContent, TextContent } from "@earendil-works/vimai-ai";
+import type { TextContent } from "@earendil-works/vimai-ai";
 import type { BashResult } from "../../bash-executor.js";
 import type { CustomMessage } from "../../messages.js";
 
@@ -13,13 +13,12 @@ export type InputSource = "interactive" | "rpc" | "extension";
 export interface InputEvent {
 	type: "input";
 	text: string;
-	images?: ImageContent[];
 	source: InputSource;
 }
 
 export type InputEventResult =
 	| { action: "continue" }
-	| { action: "transform"; text: string; images?: ImageContent[] }
+	| { action: "transform"; text: string }
 	| { action: "handled" };
 
 interface ToolCallEventBase {
@@ -81,7 +80,7 @@ interface ToolResultEventBase {
 	type: "tool_result";
 	toolCallId: string;
 	input: Record<string, unknown>;
-	content: (TextContent | ImageContent)[];
+	content: TextContent[];
 	isError: boolean;
 }
 
@@ -162,7 +161,7 @@ export interface ContextEventResult { messages?: AgentMessage[]; }
 export type BeforeProviderRequestEventResult = unknown;
 export interface ToolCallEventResult { block?: boolean; reason?: string; }
 export interface UserBashEventResult { operations?: any; result?: BashResult; }
-export interface ToolResultEventResult { content?: (TextContent | ImageContent)[]; details?: unknown; isError?: boolean; }
+export interface ToolResultEventResult { content?: TextContent[]; details?: unknown; isError?: boolean; }
 export interface MessageEndEventResult { message?: AgentMessage; }
 export interface BeforeAgentStartEventResult {
 	message?: Pick<CustomMessage, "customType" | "content" | "display" | "details">;

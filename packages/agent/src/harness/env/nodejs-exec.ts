@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { err, ExecutionError, type Result, toError } from "../types.ts";
+import { err, ExecutionError, ok, type Result, toError } from "../types.ts";
 import { resolvePath } from "./nodejs-fs-helpers.ts";
 import { getShellConfig, getShellEnv, killProcessTree } from "./nodejs-process-helpers.ts";
 
@@ -56,7 +56,7 @@ export async function execCommand(
 			});
 		} catch (error) {
 			const cause = toError(error);
-			settle(err(new ExecutionError("spawn_error", cause.message, cause)));
+			settle(err(new ExecutionError("spawn_error", cause.message)));
 			return;
 		}
 
@@ -86,7 +86,7 @@ export async function execCommand(
 				options?.onStdout?.(chunk);
 			} catch (error) {
 				const cause = toError(error);
-				callbackError = new ExecutionError("callback_error", cause.message, cause);
+				callbackError = new ExecutionError("callback_error", cause.message);
 				onAbort();
 			}
 		});
@@ -96,13 +96,13 @@ export async function execCommand(
 				options?.onStderr?.(chunk);
 			} catch (error) {
 				const cause = toError(error);
-				callbackError = new ExecutionError("callback_error", cause.message, cause);
+				callbackError = new ExecutionError("callback_error", cause.message);
 				onAbort();
 			}
 		});
 		child.on("error", (error) => {
 			const cause = toError(error);
-			settle(err(new ExecutionError("spawn_error", cause.message, cause)));
+			settle(err(new ExecutionError("spawn_error", cause.message)));
 		});
 		child.on("close", (code) => {
 			if (callbackError) {

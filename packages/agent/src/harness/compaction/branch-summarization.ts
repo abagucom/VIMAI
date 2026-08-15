@@ -74,8 +74,8 @@ export async function collectEntriesForBranchSummary(
 	if (!oldLeafId) {
 		return { entries: [], commonAncestorId: null };
 	}
-	const oldPath = new Set((await session.getBranch(oldLeafId)).map((e) => e.id));
-	const targetPath = await session.getBranch(targetId);
+	const oldPath = new Set((await session.getStorage().getPathToRoot(oldLeafId)).map((e: SessionTreeEntry) => e.id));
+	const targetPath = await session.getStorage().getPathToRoot(targetId);
 	let commonAncestorId: string | null = null;
 	for (let i = targetPath.length - 1; i >= 0; i--) {
 		if (oldPath.has(targetPath[i].id)) {
@@ -87,7 +87,7 @@ export async function collectEntriesForBranchSummary(
 	let current: string | null = oldLeafId;
 
 	while (current && current !== commonAncestorId) {
-		const entry = await session.getEntry(current);
+		const entry = await session.getStorage().getEntry(current);
 		if (!entry) throw new SessionError("invalid_session", `Entry ${current} not found`);
 		entries.push(entry as SessionTreeEntry);
 		current = entry.parentId;

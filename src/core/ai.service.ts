@@ -6,14 +6,13 @@ import {
   Api, 
   Message as PiMessage,
   Context,
-  TextContent,
-  ImageContent
+  TextContent
 } from '@earendil-works/vimai-ai';
 
 // We map our simplified Message format to Vimai-AI's format
 export interface Message {
   role: 'user' | 'assistant' | 'system';
-  content: string | (TextContent | ImageContent)[];
+  content: string | TextContent[];
 }
 
 export interface ChatResponseMetadata {

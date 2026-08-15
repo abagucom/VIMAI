@@ -33,7 +33,6 @@ export async function handleRpcCommand(
 			let preflightSucceeded = false;
 			void session
 				.prompt(command.message, {
-					images: command.images,
 					streamingBehavior: command.streamingBehavior,
 					source: "rpc",
 					preflightResult: (didSucceed) => {
@@ -50,11 +49,11 @@ export async function handleRpcCommand(
 		}
 
 		case "steer":
-			await session.steer(command.message, command.images);
+			await session.steer(command.message);
 			return success("steer");
 
 		case "follow_up":
-			await session.followUp(command.message, command.images);
+			await session.followUp(command.message);
 			return success("follow_up");
 
 		case "abort":

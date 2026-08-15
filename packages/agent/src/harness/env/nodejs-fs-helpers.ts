@@ -52,21 +52,21 @@ export function toFileError(error: unknown, path?: string): FileError {
 		const message = error.message;
 		switch (error.code) {
 			case "ABORT_ERR":
-				return new FileError("aborted", message, path, cause);
+				return new FileError("aborted", message, path);
 			case "ENOENT":
-				return new FileError("not_found", message, path, cause);
+				return new FileError("not_found", message, path);
 			case "EACCES":
 			case "EPERM":
-				return new FileError("permission_denied", message, path, cause);
+				return new FileError("permission_denied", message, path);
 			case "ENOTDIR":
-				return new FileError("not_directory", message, path, cause);
+				return new FileError("not_directory", message, path);
 			case "EISDIR":
-				return new FileError("is_directory", message, path, cause);
+				return new FileError("is_directory", message, path);
 			case "EINVAL":
-				return new FileError("invalid", message, path, cause);
+				return new FileError("invalid", message, path);
 		}
 	}
-	return new FileError("unknown", cause.message, path, cause);
+	return new FileError("invalid", cause.message, path);
 }
 
 export function abortResult<TValue>(signal: AbortSignal | undefined, path?: string): Result<TValue, FileError> | undefined {

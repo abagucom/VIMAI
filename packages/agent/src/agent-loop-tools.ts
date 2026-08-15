@@ -1,5 +1,5 @@
-import type { AgentTool, AgentToolCall, AgentToolResult, AssistantMessage, ToolResultMessage } from "@earendil-works/vimai-ai";
-import type { AgentContext, AgentEvent, AgentLoopConfig } from "./types.js";
+import type { AssistantMessage, ToolResultMessage } from "@earendil-works/vimai-ai";
+import type { AgentContext, AgentEvent, AgentLoopConfig, AgentTool, AgentToolCall, AgentToolResult } from "./types.js";
 
 export type AgentEventSink = (event: AgentEvent) => Promise<void> | void;
 
@@ -139,7 +139,7 @@ export async function executePreparedToolCall(
 			prepared.toolCall.id,
 			prepared.args as never,
 			signal,
-			(partialResult) => {
+			(partialResult: unknown) => {
 				updateEvents.push(
 					Promise.resolve(
 						emit({

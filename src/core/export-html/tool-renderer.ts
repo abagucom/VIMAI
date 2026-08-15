@@ -5,7 +5,7 @@
  * and converting the ANSI output to HTML.
  */
 
-import type { ImageContent, TextContent } from "@earendil-works/vimai-ai";
+import type { TextContent } from "@earendil-works/vimai-ai";
 import type { Component } from "@earendil-works/vimai-tui";
 import type { Theme } from "../../modes/interactive/theme/theme.js";
 import type { ToolDefinition, ToolRenderContext } from "../extensions/types/types.js";
@@ -134,7 +134,7 @@ export function createToolHtmlRenderer(deps: ToolHtmlRendererDeps): ToolHtmlRend
 				// Build AgentToolResult from content array
 				// Cast content since session storage uses generic object types
 				const agentToolResult = {
-					content: result as (TextContent | ImageContent)[],
+					content: result as TextContent[],
 					details,
 					isError,
 				};

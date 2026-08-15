@@ -32,7 +32,7 @@ function getMessageFromEntry(entry: SessionTreeEntry): AgentMessage | undefined 
 	if (entry.type === "custom_message") {
 		return createCustomMessage(
 			entry.customType,
-			entry.content as string | (TextContent | ImageContent)[],
+			entry.content as string | TextContent[],
 			entry.display,
 			entry.details,
 			entry.timestamp,

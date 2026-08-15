@@ -1,4 +1,4 @@
-import type { ImageContent, Model, TextContent } from "@earendil-works/vimai-ai";
+import type { Model, TextContent } from "@earendil-works/vimai-ai";
 import type { CompactionResult } from "../../compaction/index.js";
 import type { CustomMessage } from "../../messages.js";
 import type { ModelRegistry } from "../../model-registry/model-registry.js";
@@ -63,7 +63,7 @@ export interface ReplacedSessionContext extends ExtensionCommandContext {
 	): Promise<void>;
 
 	sendUserMessage(
-		content: string | (TextContent | ImageContent)[],
+		content: string | TextContent[],
 		options?: { deliverAs?: "steer" | "followUp" },
 	): Promise<void>;
 }

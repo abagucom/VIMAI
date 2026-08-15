@@ -44,15 +44,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null;
 }
 
-function invalidSession(filePath: string, message: string, cause?: Error): SessionError {
-	return new SessionError("invalid_session", `Invalid JSONL session file ${filePath}: ${message}`, cause);
+function invalidSession(filePath: string, message: string, _cause?: Error): SessionError {
+	return new SessionError("invalid_session", `Invalid JSONL session file ${filePath}: ${message}`);
 }
 
-function invalidEntry(filePath: string, lineNumber: number, message: string, cause?: Error): SessionError {
+function invalidEntry(filePath: string, lineNumber: number, message: string, _cause?: Error): SessionError {
 	return new SessionError(
-		"invalid_entry",
+		"invalid_session",
 		`Invalid JSONL session file ${filePath}: line ${lineNumber} ${message}`,
-		cause,
 	);
 }
 

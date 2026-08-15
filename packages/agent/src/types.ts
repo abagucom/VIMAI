@@ -8,8 +8,21 @@ import type {
 	TextContent,
 	Tool,
 	ToolResultMessage,
+	UserMessage,
 } from "@earendil-works/vimai-ai";
 import type { Static, TSchema } from "typebox";
+
+export type {
+	AssistantMessage,
+	AssistantMessageEvent,
+	Message,
+	Model,
+	SimpleStreamOptions,
+	TextContent,
+	Tool,
+	ToolResultMessage,
+	UserMessage,
+};
 
 /**
  * Stream function used by the agent loop.

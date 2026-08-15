@@ -1,5 +1,5 @@
 import type { Transport } from "@earendil-works/vimai-ai";
-import { Container, getCapabilities, SettingsList } from "@earendil-works/vimai-tui";
+import { Container, SettingsList } from "@earendil-works/vimai-tui";
 import { HTTP_IDLE_TIMEOUT_CHOICES } from "../../../../core/http-dispatcher.js";
 import { getSettingsListTheme } from "../../theme/theme.js";
 import { DynamicBorder } from "../dynamic-border.js";
@@ -17,7 +17,7 @@ export class SettingsSelectorComponent extends Container {
 	constructor(config: SettingsConfig, callbacks: SettingsCallbacks) {
 		super();
 
-		const supportsImages = Boolean(getCapabilities().images);
+		const supportsImages = false;
 		const items = buildSettingItems(config, supportsImages);
 
 		// Add borders

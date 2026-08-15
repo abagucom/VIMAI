@@ -66,7 +66,6 @@ export function estimateTokens(message: AgentMessage): number {
 			} else {
 				for (const block of message.content) {
 					if (block.type === "text" && block.text) chars += block.text.length;
-					if (block.type === "image") chars += 4800;
 				}
 			}
 			return Math.ceil(chars / 4);

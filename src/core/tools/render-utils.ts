@@ -1,5 +1,4 @@
 import * as os from "node:os";
-import { getCapabilities, getImageDimensions, imageFallback } from "@earendil-works/vimai-tui";
 import { stripAnsi } from "../../utils/ansi.js";
 import { sanitizeBinaryOutput } from "../../utils/shell.js";
 
@@ -29,15 +28,14 @@ export function normalizeDisplayText(text: string): string {
 }
 
 export function getTextOutput(
-	result: { content: Array<{ type: string; text?: string; data?: string; mimeType?: string }> } | undefined,
-	showImages: boolean,
+	result: { content: Array<{ type: string; text?: string }> } | undefined,
+	_showImages?: boolean,
 ): string {
 	if (!result) return "";
 
 	const textBlocks = result.content.filter((c) => c.type === "text");
-	const imageBlocks = result.content.filter((c) => c.type === "image");
 
-	let output = textBlocks
+	return textBlocks
 		.map((c) => {
 			const safeText = c.text ?? "";
 			const stripped = typeof safeText === "string" ? stripAnsi(safeText) : "";
@@ -45,21 +43,6 @@ export function getTextOutput(
 			return typeof sanitized === "string" ? sanitized.replace(/\r/g, "") : "";
 		})
 		.join("\n");
-
-	const caps = getCapabilities();
-	if (imageBlocks.length > 0 && (!caps.images || !showImages)) {
-		const imageIndicators = imageBlocks
-			.map((img) => {
-				const mimeType = img.mimeType ?? "image/unknown";
-				const dims =
-					img.data && img.mimeType ? (getImageDimensions(img.data, img.mimeType) ?? undefined) : undefined;
-				return imageFallback(mimeType, dims);
-			})
-			.join("\n");
-		output = output ? `${output}\n${imageIndicators}` : imageIndicators;
-	}
-
-	return output;
 }
 
 export function invalidArgText(theme: { fg: (name: any, text: string) => string }): string {

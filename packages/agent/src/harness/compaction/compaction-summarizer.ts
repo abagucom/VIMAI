@@ -1,26 +1,22 @@
-import type { ThinkingLevel } from "@earendil-works/vimai-agent-core";
-import { completeSimple, convertToLlm, type Model } from "@earendil-works/vimai-ai";
-import { err, ok, type Result } from "../../types.js";
-import type { AgentMessage, CompactionEntry, SessionTreeEntry } from "../types.js";
-
-import type {
-	CompactionDetails,
-	CompactionResult,
-	CompactionSettings,
-	FileOperations,
-} from "./compaction.js";
+import { completeSimple, type Model } from "@earendil-works/vimai-ai";
+import { err, ok, type Result } from "../types-errors.js";
+import type { AgentMessage, CompactionEntry, SessionTreeEntry, ThinkingLevel } from "../types.js";
+import { CompactionError } from "../types.js";
+import { convertToLlm, serializeConversation } from "../messages.js";
+import { buildSessionContext } from "../session/session.js";
+import type { CompactionDetails, FileOperations } from "./compaction-file-ops.js";
+import type { CompactionResult, CompactionSettings } from "./compaction.js";
 import {
 	computeFileLists,
-	estimateContextTokens,
 	extractFileOperations,
 	extractFileOpsFromMessage,
-	findCutPoint,
 	formatFileOperations,
 	getMessageFromEntryForCompaction,
 } from "./compaction.js";
-
-import { CompactionError } from "../types.js";
-import { buildSessionContext, serializeConversation } from "./utils.js";
+import {
+	estimateContextTokens,
+	findCutPoint,
+} from "./compaction-cutpoint.js";
 
 import {
 	SUMMARIZATION_PROMPT,
@@ -67,7 +63,7 @@ export async function generateSummary(
 	];
 
 	const completionOptions =
-		model.reasoning && thinkingLevel && thinkingLevel !== "off"
+		model.reasoning && thinkingLevel && (thinkingLevel as string) !== "off"
 			? { maxTokens, signal, apiKey, headers, reasoning: thinkingLevel }
 			: { maxTokens, signal, apiKey, headers };
 
@@ -254,7 +250,7 @@ async function generateTurnPrefixSummary(
 	const response = await completeSimple(
 		model,
 		{ systemPrompt: SUMMARIZATION_SYSTEM_PROMPT, messages: summarizationMessages },
-		model.reasoning && thinkingLevel && thinkingLevel !== "off"
+		model.reasoning && thinkingLevel && (thinkingLevel as string) !== "off"
 			? { maxTokens, signal, apiKey, headers, reasoning: thinkingLevel }
 			: { maxTokens, signal, apiKey, headers },
 	);

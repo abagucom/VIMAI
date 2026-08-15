@@ -4,7 +4,9 @@ import type {
 	AgentMessage, AgentTool, AssistantMessage, ExecutionEnv, Model, NavigateTreeResult,
 	PendingSessionWrite, PromptTemplate, QueueMode, Session, Skill, ThinkingLevel, UserMessage,
 } from "./types.js";
-import { AgentHarnessError, formatPromptTemplateInvocation, formatSkillInvocation, toError } from "./types.js";
+import { AgentHarnessError, toError } from "./types.js";
+import { formatPromptTemplateInvocation } from "./prompt-templates.js";
+import { formatSkillInvocation } from "./skills.js";
 import { cloneStreamOptions, createUserMessage, normalizeHarnessError, type AgentHarnessHandler, type AgentHarnessTurnState } from "./agent-harness-utils.js";
 import { emitOwn, emitQueueUpdate } from "./agent-harness-events.js";
 import { runCompaction, runNavigateTree } from "./agent-harness-tree.js";
@@ -48,7 +50,7 @@ export class AgentHarness<
 		this.getApiKeyAndHeaders = options.getApiKeyAndHeaders;
 		for (const tool of options.tools ?? []) this.tools.set(tool.name, tool);
 		this.model = options.model;
-		this.thinkingLevel = options.thinkingLevel ?? "off";
+		this.thinkingLevel = (options.thinkingLevel ?? "off") as ThinkingLevel;
 		this.activeToolNames = options.activeToolNames ?? (options.tools ?? []).map((tool) => tool.name);
 		this.steeringQueueMode = options.steeringMode ?? "one-at-a-time";
 		this.followUpQueueMode = options.followUpMode ?? "one-at-a-time";
@@ -68,11 +70,11 @@ export class AgentHarness<
 		return createTurnState(this.session, this.env, this.model, this.thinkingLevel, this.tools, this.activeToolNames, this.streamOptions, this.systemPrompt, this.resources);
 	}
 
-	private async executeTurn(turnState: AgentHarnessTurnState<TSkill, TPromptTemplate, TTool>, text: string, options?: { images?: ImageContent[] }): Promise<AssistantMessage> {
+	private async executeTurn(turnState: AgentHarnessTurnState<TSkill, TPromptTemplate, TTool>, text: string): Promise<AssistantMessage> {
 		return executeTurn(
 			this.session, this.handlers, this.pendingSessionWrites, this.steerQueue, this.followUpQueue,
 			this.nextTurnQueue, this.steeringQueueMode, this.followUpQueueMode, this.getApiKeyAndHeaders,
-			(p) => { this.phase = p; }, (ac) => { this.runAbortController = ac; }, turnState, text, options,
+			(p) => { this.phase = p; }, (ac) => { this.runAbortController = ac; }, turnState, text,
 		);
 	}
 
@@ -81,11 +83,11 @@ export class AgentHarness<
 		if (missing.length > 0) throw new AgentHarnessError("invalid_argument", `Unknown tool(s): ${missing.join(", ")}`);
 	}
 
-	async prompt(text: string, options?: { images?: ImageContent[] }): Promise<AssistantMessage> {
+	async prompt(text: string): Promise<AssistantMessage> {
 		if (this.phase !== "idle") throw new AgentHarnessError("busy", "AgentHarness is busy");
 		this.phase = "turn";
 		const finishRunPromise = this.startRunPromise();
-		try { const turnState = await this.createTurnState(); return await this.executeTurn(turnState, text, options); }
+		try { const turnState = await this.createTurnState(); return await this.executeTurn(turnState, text); }
 		catch (error) { this.phase = "idle"; throw normalizeHarnessError(error, "unknown"); }
 		finally { finishRunPromise(); }
 	}
@@ -116,20 +118,20 @@ export class AgentHarness<
 		finally { finishRunPromise(); }
 	}
 
-	async steer(text: string, options?: { images?: ImageContent[] }): Promise<void> {
+	async steer(text: string): Promise<void> {
 		if (this.phase === "idle") throw new AgentHarnessError("invalid_state", "Cannot steer while idle");
-		this.steerQueue.push(createUserMessage(text, options?.images));
+		this.steerQueue.push(createUserMessage(text));
 		await this.emitQueueUpdate();
 	}
 
-	async followUp(text: string, options?: { images?: ImageContent[] }): Promise<void> {
+	async followUp(text: string): Promise<void> {
 		if (this.phase === "idle") throw new AgentHarnessError("invalid_state", "Cannot follow up while idle");
-		this.followUpQueue.push(createUserMessage(text, options?.images));
+		this.followUpQueue.push(createUserMessage(text));
 		await this.emitQueueUpdate();
 	}
 
-	async nextTurn(text: string, options?: { images?: ImageContent[] }): Promise<void> {
-		this.nextTurnQueue.push(createUserMessage(text, options?.images));
+	async nextTurn(text: string): Promise<void> {
+		this.nextTurnQueue.push(createUserMessage(text));
 		await this.emitQueueUpdate();
 	}
 
@@ -164,7 +166,7 @@ export class AgentHarness<
 	async setModel(model: Model<any>): Promise<void> {
 		try {
 			const previousModel = this.model;
-			if (this.phase === "idle") await this.session.appendModelChange(model.provider, model.id);
+			if (this.phase === "idle") await this.session.setModel({ provider: model.provider, modelId: model.id });
 			else this.pendingSessionWrites.push({ type: "model_change", provider: model.provider, modelId: model.id });
 			this.model = model;
 			await emitOwn<TSkill, TPromptTemplate>(this.handlers, { type: "model_select", model, previousModel, source: "set" });
@@ -174,7 +176,7 @@ export class AgentHarness<
 	async setThinkingLevel(level: ThinkingLevel): Promise<void> {
 		try {
 			const previousLevel = this.thinkingLevel;
-			if (this.phase === "idle") await this.session.appendThinkingLevelChange(level);
+			if (this.phase === "idle") await this.session.appendCustomEntry("thinking_level_change", { thinkingLevel: level });
 			else this.pendingSessionWrites.push({ type: "thinking_level_change", thinkingLevel: level });
 			this.thinkingLevel = level;
 			await emitOwn<TSkill, TPromptTemplate>(this.handlers, { type: "thinking_level_select", level, previousLevel });

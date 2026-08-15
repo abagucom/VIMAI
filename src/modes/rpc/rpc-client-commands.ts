@@ -1,5 +1,5 @@
 import type { AgentMessage } from "@earendil-works/vimai-agent-core";
-import type { ImageContent } from "@earendil-works/vimai-ai";
+
 import type { SessionStats } from "../../core/agent-session/agent-session.js";
 import type { BashResult } from "../../core/bash-executor.js";
 import type { CompactionResult } from "../../core/compaction/index.js";
@@ -29,16 +29,16 @@ export abstract class RpcClientBaseCommands {
 		return successResponse.data as T;
 	}
 
-	async prompt(message: string, images?: ImageContent[]): Promise<void> {
-		await this.send({ type: "prompt", message, images });
+	async prompt(message: string): Promise<void> {
+		await this.send({ type: "prompt", message });
 	}
 
-	async steer(message: string, images?: ImageContent[]): Promise<void> {
-		await this.send({ type: "steer", message, images });
+	async steer(message: string): Promise<void> {
+		await this.send({ type: "steer", message });
 	}
 
-	async followUp(message: string, images?: ImageContent[]): Promise<void> {
-		await this.send({ type: "follow_up", message, images });
+	async followUp(message: string): Promise<void> {
+		await this.send({ type: "follow_up", message });
 	}
 
 	async abort(): Promise<void> {

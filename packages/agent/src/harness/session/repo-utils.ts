@@ -23,8 +23,8 @@ export function toSession<TMetadata extends SessionMetadata>(storage: SessionSto
 
 export function getFileSystemResultOrThrow<TValue>(result: Result<TValue, FileError>, message: string): TValue {
 	if (!result.ok) {
-		const code = result.error.code === "not_found" ? "not_found" : "storage";
-		throw new SessionError(code, `${message}: ${result.error.message}`, result.error);
+		const code = result.error.code === "not_found" ? "read_error" : "write_error";
+		throw new SessionError(code, `${message}: ${result.error.message}`);
 	}
 	return result.value;
 }

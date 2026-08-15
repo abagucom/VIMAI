@@ -102,7 +102,7 @@ export function createCompactionSummaryMessage(
 
 export function createCustomMessage(
 	customType: string,
-	content: string | (TextContent | ImageContent)[],
+	content: string | TextContent[],
 	display: boolean,
 	details: unknown | undefined,
 	timestamp: string,
@@ -161,4 +161,14 @@ export function convertToLlm(messages: AgentMessage[]): Message[] {
 			}
 		})
 		.filter((m): m is Message => m !== undefined);
+}
+
+export function serializeConversation(messages: Message[]): string {
+	return messages
+		.map((m) => {
+			const role = m.role.toUpperCase();
+			const content = typeof m.content === "string" ? m.content : m.content.map((c) => (c.type === "text" ? c.text : "")).join("");
+			return `[${role}]\n${content}`;
+		})
+		.join("\n\n");
 }

@@ -8,6 +8,7 @@ import type { AgentContext, AgentEvent, AgentLoopConfig, AgentMessage, StreamFn 
 
 import {
 	type AgentEventSink,
+	type ExecutedToolCallBatch,
 	executeToolCallsParallel,
 	executeToolCallsSequential,
 } from "./agent-loop-tools.js";
@@ -260,12 +261,6 @@ async function runLoop(
 }
 
 /**
- * Stream an assistant response from the LLM.
- * This is where AgentMessage[] gets transformed to Message[] for the LLM.
- */
-import { streamAssistantResponse } from "./agent-loop-stream.js";
-
-/**
  * Execute tool calls from an assistant message.
  */
 async function executeToolCalls(
@@ -284,5 +279,3 @@ async function executeToolCalls(
 	}
 	return executeToolCallsParallel(currentContext, assistantMessage, toolCalls, config, signal, emit);
 }
-
-import { streamAssistantResponse } from "./agent-loop-stream.js";

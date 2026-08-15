@@ -1,5 +1,9 @@
 import type { AgentMessage, CompactionEntry, SessionTreeEntry } from "../types.js";
-import type { CompactionDetails } from "./compaction.js";
+
+export interface CompactionDetails {
+	readFiles: string[];
+	modifiedFiles: string[];
+}
 
 export interface FileOperations {
 	read: Set<string>;

@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { type TLocalizedValidationError } from "@earendil-works/vimai-ai";
-import { getCapabilities } from "@earendil-works/vimai-tui";
+
 import { getCustomThemesDir, getThemesDir } from "../../../config.js";
 import { resolveThemeColors } from "./theme-color-utils.js";
 import { Theme } from "./theme-class.js";
@@ -144,7 +144,7 @@ export function loadThemeJson(name: string): ThemeJson {
 }
 
 export function createTheme(themeJson: ThemeJson, mode?: ColorMode, sourcePath?: string): Theme {
-	const colorMode = mode ?? (getCapabilities().trueColor ? "truecolor" : "256color");
+	const colorMode = mode ?? (process.env.COLORTERM === "truecolor" || process.env.COLORTERM === "24bit" ? "truecolor" : "256color");
 	const resolvedColors = resolveThemeColors(themeJson.colors as unknown as Record<string, ColorValue>, themeJson.vars, colorMode);
 	const fgColors: Record<ThemeColor, string | number> = {} as Record<ThemeColor, string | number>;
 	const bgColors: Record<ThemeBg, string | number> = {} as Record<ThemeBg, string | number>;

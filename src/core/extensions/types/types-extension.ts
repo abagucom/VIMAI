@@ -1,5 +1,5 @@
 import type { ThinkingLevel } from "@earendil-works/vimai-agent-core";
-import type { Api, ImageContent, Model, OAuthCredentials, OAuthLoginCallbacks, SimpleStreamOptions, TextContent } from "@earendil-works/vimai-ai";
+import type { Api, Model, OAuthCredentials, OAuthLoginCallbacks, SimpleStreamOptions, TextContent } from "@earendil-works/vimai-ai";
 import type { KeyId } from "@earendil-works/vimai-tui";
 import type { CustomMessage } from "../../messages.js";
 import type { SessionManager } from "../../session-manager/session-manager.js";
@@ -78,7 +78,7 @@ export type SendMessageHandler = <T = unknown>(
 ) => void;
 
 export type SendUserMessageHandler = (
-	content: string | (TextContent | ImageContent)[],
+	content: string | TextContent[],
 	options?: { deliverAs?: "steer" | "followUp" },
 ) => void;
 

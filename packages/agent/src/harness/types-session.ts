@@ -1,8 +1,23 @@
 import type { TextContent } from "@earendil-works/vimai-ai";
-import type { AgentMessage } from "../types.js";
-import type { ExecutionError, ExecutionEnvExecOptions, FileError, FileInfo, FileKind, Result } from "./types-errors.js";
+import type { AgentContext, AgentMessage } from "../types.js";
+import type { ExecutionError, FileError, FileKind, Result } from "./types-errors.js";
 
-export type { FileInfo, ExecutionEnvExecOptions, FileKind };
+export interface FileInfo {
+	path: string;
+	name: string;
+	kind: FileKind;
+	size?: number;
+	mtimeMs?: number;
+}
+
+export interface ExecutionEnvExecOptions {
+	cwd?: string;
+	env?: Record<string, string>;
+	timeoutMs?: number;
+	abortSignal?: AbortSignal;
+	onStdout?: (chunk: string) => void;
+	onStderr?: (chunk: string) => void;
+}
 
 export interface FileSystem {
 	cwd: string;
@@ -181,3 +196,28 @@ export interface JsonlSessionCreateOptions extends SessionCreateOptions {
 export interface JsonlSessionListOptions {
 	cwd?: string;
 }
+
+export interface Session<TMetadata extends SessionMetadata = SessionMetadata> {
+	getMetadata(): Promise<TMetadata>;
+	getStorage(): SessionStorage<TMetadata>;
+	buildContext(): Promise<SessionContext>;
+	appendMessage(message: AgentMessage): Promise<string>;
+	appendCustomEntry<T = unknown>(customType: string, data?: T): Promise<string>;
+	appendCustomMessageEntry<T = unknown>(customType: string, content: string | TextContent[], display: boolean, details?: T): Promise<string>;
+	setLabel(targetId: string, label: string | undefined): Promise<string>;
+	setModel(model: { provider: string; modelId: string } | null): Promise<string>;
+}
+
+export interface SessionRepo<
+	TMetadata extends SessionMetadata = SessionMetadata,
+	TCreateOptions extends SessionCreateOptions = SessionCreateOptions,
+	TListOptions = void,
+> {
+	create(options?: TCreateOptions): Promise<Session<TMetadata>>;
+	open(metadata: TMetadata): Promise<Session<TMetadata>>;
+	list(options?: TListOptions): Promise<TMetadata[]>;
+	delete(metadata: TMetadata): Promise<void>;
+	fork(sourceMetadata: TMetadata, options?: SessionForkOptions): Promise<Session<TMetadata>>;
+}
+
+export interface JsonlSessionRepoApi extends SessionRepo<JsonlSessionMetadata, JsonlSessionCreateOptions, JsonlSessionListOptions> {}

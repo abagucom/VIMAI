@@ -16,12 +16,9 @@ import type {
 	ThinkingLevel,
 	UserMessage,
 } from "./types.js";
-import {
-	AgentHarnessError,
-	convertToLlm,
-	runAgentLoop,
-	toError,
-} from "./types.js";
+import { runAgentLoop } from "../agent-loop.js";
+import { convertToLlm } from "./messages.js";
+import { AgentHarnessError, toError } from "./types.js";
 import {
 	cloneStreamOptions,
 	createUserMessage,
@@ -107,10 +104,9 @@ export async function executeTurn<
 	setAbortController: (ac: AbortController | undefined) => void,
 	turnState: AgentHarnessTurnState<TSkill, TPromptTemplate, TTool>,
 	text: string,
-	options?: { images?: ImageContent[] },
 ): Promise<AssistantMessage> {
 	let activeTurnState = turnState;
-	let messages: AgentMessage[] = [createUserMessage(text, options?.images)];
+	let messages: AgentMessage[] = [createUserMessage(text)];
 	if (nextTurnQueue.length > 0) {
 		const queuedMessages = nextTurnQueue.splice(0);
 		try {
@@ -125,7 +121,6 @@ export async function executeTurn<
 	const beforeResult = await emitHook(handlers, {
 		type: "before_agent_start",
 		prompt: text,
-		images: options?.images,
 		systemPrompt: turnState.systemPrompt,
 		resources: turnState.resources,
 	});
@@ -152,30 +147,39 @@ export async function executeTurn<
 
 	const loopConfig: AgentLoopConfig = {
 		model: turnState.model,
-		reasoning: turnState.thinkingLevel === "off" ? undefined : turnState.thinkingLevel,
+		reasoning: (turnState.thinkingLevel as string) === "off" ? undefined : turnState.thinkingLevel,
 		convertToLlm,
-		transformContext: async (msgs) => {
-			const res = await emitHook(handlers, { type: "context", messages: [...msgs] });
+		transformContext: async (msgs: AgentMessage[]) => {
+			const res = await emitHook(handlers, {
+				type: "context",
+				messages: [...msgs],
+				thinkingLevel: turnState.thinkingLevel,
+				model: turnState.model,
+			});
 			return res?.messages ?? msgs;
 		},
-		beforeToolCall: async ({ toolCall, args }) => {
+		beforeToolCall: async ({ assistantMessage, toolCall, args }) => {
 			const res = await emitHook(handlers, {
 				type: "tool_call",
-				toolCallId: toolCall.id,
-				toolName: toolCall.name,
-				input: args as Record<string, unknown>,
+				name: toolCall.name,
+				args: (args || {}) as Record<string, unknown>,
+				message: assistantMessage,
 			});
 			return res ? { block: res.block, reason: res.reason } : undefined;
 		},
-		afterToolCall: async ({ toolCall, args, result, isError }) => {
+		afterToolCall: async ({ assistantMessage, toolCall, args, result, isError }) => {
 			const patch = await emitHook(handlers, {
 				type: "tool_result",
-				toolCallId: toolCall.id,
-				toolName: toolCall.name,
-				input: args as Record<string, unknown>,
-				content: result.content,
-				details: result.details,
-				isError,
+				name: toolCall.name,
+				args: (args || {}) as Record<string, unknown>,
+				message: {
+					role: "toolResult",
+					toolCallId: toolCall.id,
+					toolName: toolCall.name,
+					content: result.content,
+					isError,
+					timestamp: Date.now(),
+				},
 			});
 			return patch ? { content: patch.content, details: patch.details, isError: patch.isError, terminate: patch.terminate } : undefined;
 		},

@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AssistantMessage, ImageContent, Message, TextContent } from "@earendil-works/vimai-ai";
+import type { AssistantMessage, Message, TextContent } from "@earendil-works/vimai-ai";
 import { normalizePath, resolvePath } from "../../utils/paths.js";
 
 import { type BashExecutionMessage, type CustomMessage } from "../messages.js";
@@ -175,7 +175,7 @@ export class SessionManager {
 
 	appendCustomMessageEntry<T = unknown>(
 		customType: string,
-		content: string | (TextContent | ImageContent)[],
+		content: string | TextContent[],
 		display: boolean,
 		details?: T,
 	): string {
