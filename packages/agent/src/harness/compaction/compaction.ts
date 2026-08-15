@@ -117,3 +117,5 @@ export {
 	SUMMARIZATION_SYSTEM_PROMPT,
 	type CompactionPreparation,
 } from "./compaction-summarizer.js";
+
+export { serializeConversation } from "../messages.js";

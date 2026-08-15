@@ -1,5 +1,5 @@
 import { basename, dirname, isAbsolute, relative, resolve as resolvePath, sep } from "node:path";
-import { type Api, type Model, type Static, Type } from "@earendil-works/vimai-ai";
+import { type Static, Type } from "@earendil-works/vimai-ai";
 import { constants } from "fs";
 import { access as fsAccess, readFile as fsReadFile } from "fs/promises";
 import { getReadmePath } from "../../../config.js";

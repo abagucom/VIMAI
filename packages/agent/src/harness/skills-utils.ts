@@ -120,7 +120,18 @@ export async function resolveKind(
 	diagnostics: SkillDiagnostic[],
 ): Promise<"file" | "directory" | "symlink" | "unknown"> {
 	if (info.kind === "symlink") {
-		const targetInfo = await env.fileInfo(info.path);
+		// Resolve the canonical (real) path the symlink points to
+		const canonicalResult = await env.canonicalPath(info.path);
+		if (!canonicalResult.ok) {
+			diagnostics.push({
+				type: "warning",
+				code: "file_info_failed",
+				message: `Failed to resolve symlink ${info.path}: ${canonicalResult.error.message}`,
+				path: info.path,
+			});
+			return "unknown";
+		}
+		const targetInfo = await env.fileInfo(canonicalResult.value);
 		if (!targetInfo.ok) {
 			diagnostics.push({
 				type: "warning",
@@ -130,7 +141,7 @@ export async function resolveKind(
 			});
 			return "unknown";
 		}
-		return targetInfo.value.kind;
+		return targetInfo.value.kind === "symlink" ? "unknown" : targetInfo.value.kind;
 	}
 	return info.kind;
 }

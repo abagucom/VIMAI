@@ -25,7 +25,6 @@ export class ToolExecutionComponent extends Container {
 	private args: any;
 	private expanded = false;
 	private showImages: boolean;
-	private imageWidthCells: number;
 	private isPartial = true;
 	private toolDefinition?: ToolDefinition<any, any>;
 	private builtInToolDefinition?: ToolDefinition<any, any>;
@@ -38,7 +37,6 @@ export class ToolExecutionComponent extends Container {
 		isError: boolean;
 		details?: any;
 	};
-	private convertedImages: Map<number, { data: string; mimeType: string }> = new Map();
 	private hideComponent = false;
 
 	constructor(
@@ -57,7 +55,6 @@ export class ToolExecutionComponent extends Container {
 		this.toolDefinition = toolDefinition;
 		this.builtInToolDefinition = resolveBuiltInToolDefinition(toolName, cwd);
 		this.showImages = options.showImages ?? true;
-		this.imageWidthCells = options.imageWidthCells ?? 60;
 		this.ui = ui;
 		this.cwd = cwd;
 
@@ -143,7 +140,7 @@ export class ToolExecutionComponent extends Container {
 	setArgsComplete(): void { this.argsComplete = true; this.updateDisplay(); this.ui.requestRender(); }
 	setExpanded(expanded: boolean): void { this.expanded = expanded; this.updateDisplay(); }
 	setShowImages(show: boolean): void { this.showImages = show; this.updateDisplay(); }
-	setImageWidthCells(width: number): void { this.imageWidthCells = Math.max(1, Math.floor(width)); this.updateDisplay(); }
+	setImageWidthCells(_width: number): void {}
 
 	override invalidate(): void {
 		super.invalidate();
@@ -229,8 +226,6 @@ export class ToolExecutionComponent extends Container {
 			this.hideComponent = true;
 		}
 	}
-
-	private clearImages(): void {}
 
 	private getTextOutput(): string {
 		return getRenderedTextOutput(this.result);

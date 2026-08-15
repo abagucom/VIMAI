@@ -2,7 +2,7 @@ import { registerMirroredSourceTest } from '../support/mirrored-source-test.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAgentModeHarness } from '../support/agent-mode-harness.js';
 
-const SOURCE_PATH = 'src/rpc/rpc.server.ts';
+const SOURCE_PATH = 'src/modes/rpc/rpc.server.ts';
 
 registerMirroredSourceTest(SOURCE_PATH);
 
@@ -33,7 +33,7 @@ describe('RpcServer', () => {
 		const harness = await createAgentModeHarness('rpc-server');
 		try {
 			const chdirSpy = vi.spyOn(process, 'chdir').mockImplementation(() => undefined);
-			const { RpcServer } = await import('../../src/rpc/rpc.server.js');
+			const { RpcServer } = await import('../../src/modes/rpc/rpc.server.js');
 
 			new RpcServer(harness.cwd).start();
 

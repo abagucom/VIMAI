@@ -1,13 +1,14 @@
 import type { Usage } from "@earendil-works/vimai-ai";
 import type { AgentMessage, SessionTreeEntry } from "../types.js";
-import { buildSessionContext } from "../session/session.js";
 
 export function calculateContextTokens(usage: Usage): number {
-	return (usage.input ?? (usage as any).inputTokens ?? 0) + (usage.output ?? (usage as any).outputTokens ?? 0) + (usage.cacheWrite ?? (usage as any).cacheCreationInputTokens ?? 0);
+	return (usage.input ?? (usage as any).inputTokens ?? 0) + (usage.output ?? (usage as any).outputTokens ?? 0) + (usage.cacheRead ?? (usage as any).cacheReadInputTokens ?? 0) + (usage.cacheWrite ?? (usage as any).cacheCreationInputTokens ?? 0);
 }
 
 function getAssistantUsage(msg: AgentMessage): Usage | undefined {
 	if (msg.role === "assistant" && msg.usage && (msg.usage.input || (msg.usage as any).inputTokens)) {
+		const stopReason = (msg as any).stopReason;
+		if (stopReason === "aborted" || stopReason === "error") return undefined;
 		return msg.usage;
 	}
 	return undefined;
@@ -28,7 +29,9 @@ export interface ContextUsageEstimate {
 	tokens: number;
 	fromUsage: boolean;
 	usageTokenCount?: number;
+	usageTokens?: number;
 	estimatedTrailingTokens?: number;
+	lastUsageIndex: number | null;
 }
 
 function getLastAssistantUsageInfo(messages: AgentMessage[]): { usage: Usage; index: number } | undefined {
@@ -44,7 +47,7 @@ export function estimateContextTokens(messages: AgentMessage[]): ContextUsageEst
 	if (!lastUsageInfo) {
 		let total = 0;
 		for (const msg of messages) total += estimateTokens(msg);
-		return { tokens: total, fromUsage: false };
+		return { tokens: total, fromUsage: false, lastUsageIndex: null };
 	}
 
 	const usageTokenCount = calculateContextTokens(lastUsageInfo.usage);
@@ -57,11 +60,14 @@ export function estimateContextTokens(messages: AgentMessage[]): ContextUsageEst
 		tokens: usageTokenCount + trailingTokens,
 		fromUsage: true,
 		usageTokenCount,
+		usageTokens: usageTokenCount,
 		estimatedTrailingTokens: trailingTokens,
+		lastUsageIndex: lastUsageInfo.index,
 	};
 }
 
-export function shouldCompact(contextTokens: number, contextWindow: number, settings: { reserveTokens: number }): boolean {
+export function shouldCompact(contextTokens: number, contextWindow: number, settings: { enabled?: boolean; reserveTokens: number }): boolean {
+	if (settings.enabled === false) return false;
 	if (contextWindow <= 0) return false;
 	const threshold = contextWindow - settings.reserveTokens;
 	return contextTokens >= threshold;
@@ -162,9 +168,8 @@ export function findCutPoint(
 		return { firstKeptEntryIndex: boundaryStart, turnStartIndex: -1, isSplitTurn: false };
 	}
 
-	const contextMessages = buildSessionContext(entries).messages;
 	let accumulatedTokens = 0;
-	let cutIndex = validCutPoints[0];
+	let cutIndex: number | undefined;
 
 	for (let i = entries.length - 1; i >= boundaryStart; i--) {
 		const entry = entries[i];
@@ -172,10 +177,16 @@ export function findCutPoint(
 			accumulatedTokens += estimateTokens(entry.message as AgentMessage);
 		}
 		if (accumulatedTokens >= targetKeepTokens) {
-			const candidate = validCutPoints.find((cp) => cp <= i);
+			// Find the latest valid cut point at or before i (i is the first entry we want to keep)
+			const candidate = [...validCutPoints].reverse().find((cp) => cp <= i);
 			if (candidate !== undefined) cutIndex = candidate;
 			break;
 		}
+	}
+
+	// If we never hit the token target, fall back to keeping everything from boundaryStart
+	if (cutIndex === undefined) {
+		cutIndex = boundaryStart;
 	}
 
 	const turnStart = findTurnStartIndex(entries, cutIndex, boundaryStart);

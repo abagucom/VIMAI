@@ -166,8 +166,15 @@ export function convertToLlm(messages: AgentMessage[]): Message[] {
 export function serializeConversation(messages: Message[]): string {
 	return messages
 		.map((m) => {
+			let content = typeof m.content === "string" ? m.content : m.content.map((c) => (c.type === "text" ? c.text : "")).join("");
+			if (content.length > 2000) {
+				const truncated = content.length - 2000;
+				content = content.slice(0, 2000) + `\n[... ${truncated} more characters truncated]`;
+			}
+			if (m.role === "toolResult") {
+				return `[Tool result]:\n${content}`;
+			}
 			const role = m.role.toUpperCase();
-			const content = typeof m.content === "string" ? m.content : m.content.map((c) => (c.type === "text" ? c.text : "")).join("");
 			return `[${role}]\n${content}`;
 		})
 		.join("\n\n");

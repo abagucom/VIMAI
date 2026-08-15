@@ -50,7 +50,7 @@ function invalidSession(filePath: string, message: string, _cause?: Error): Sess
 
 function invalidEntry(filePath: string, lineNumber: number, message: string, _cause?: Error): SessionError {
 	return new SessionError(
-		"invalid_session",
+		"invalid_entry",
 		`Invalid JSONL session file ${filePath}: line ${lineNumber} ${message}`,
 	);
 }

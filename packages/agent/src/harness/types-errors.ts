@@ -108,7 +108,9 @@ export type SessionErrorCode =
 	| "invalid_tree_state"
 	| "not_found"
 	| "invalid_session"
-	| "invalid_fork_target";
+	| "invalid_entry"
+	| "invalid_fork_target"
+	| "aborted";
 
 export class SessionError extends Error {
 	readonly code: SessionErrorCode;
