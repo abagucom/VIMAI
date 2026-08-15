@@ -1,4 +1,4 @@
-import type { SessionEntry } from "../session-manager.js";
+import type { SessionEntry } from "../session-manager/session-manager.js";
 import { estimateTokens } from "./compaction-tokens.js";
 import type { CutPointResult } from "./compaction-types.js";
 

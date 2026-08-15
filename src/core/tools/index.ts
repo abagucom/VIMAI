@@ -8,7 +8,7 @@ export {
 	createBashTool,
 	createBashToolDefinition,
 	createLocalBashOperations,
-} from "./bash.js";
+} from "./bash/bash.js";
 export {
 	createEditTool,
 	createEditToolDefinition,
@@ -16,7 +16,7 @@ export {
 	type EditToolDetails,
 	type EditToolInput,
 	type EditToolOptions,
-} from "./edit.js";
+} from "./edit/edit.js";
 export { withFileMutationQueue } from "./file-mutation-queue.js";
 export {
 	createFindTool,
@@ -25,7 +25,7 @@ export {
 	type FindToolDetails,
 	type FindToolInput,
 	type FindToolOptions,
-} from "./find.js";
+} from "./find/find.js";
 export {
 	createGrepTool,
 	createGrepToolDefinition,
@@ -33,7 +33,7 @@ export {
 	type GrepToolDetails,
 	type GrepToolInput,
 	type GrepToolOptions,
-} from "./grep.js";
+} from "./grep/grep.js";
 export {
 	createLsTool,
 	createLsToolDefinition,
@@ -49,7 +49,7 @@ export {
 	type ReadToolDetails,
 	type ReadToolInput,
 	type ReadToolOptions,
-} from "./read.js";
+} from "./read/read.js";
 export {
 	DEFAULT_MAX_BYTES,
 	DEFAULT_MAX_LINES,
@@ -69,13 +69,13 @@ export {
 } from "./write.js";
 
 import type { AgentTool } from "@earendil-works/vimai-agent-core";
-import type { ToolDefinition } from "../extensions/types.js";
-import { type BashToolOptions, createBashTool, createBashToolDefinition } from "./bash.js";
-import { createEditTool, createEditToolDefinition, type EditToolOptions } from "./edit.js";
-import { createFindTool, createFindToolDefinition, type FindToolOptions } from "./find.js";
-import { createGrepTool, createGrepToolDefinition, type GrepToolOptions } from "./grep.js";
+import type { ToolDefinition } from "../extensions/types/types.js";
+import { type BashToolOptions, createBashTool, createBashToolDefinition } from "./bash/bash.js";
+import { createEditTool, createEditToolDefinition, type EditToolOptions } from "./edit/edit.js";
+import { createFindTool, createFindToolDefinition, type FindToolOptions } from "./find/find.js";
+import { createGrepTool, createGrepToolDefinition, type GrepToolOptions } from "./grep/grep.js";
 import { createLsTool, createLsToolDefinition, type LsToolOptions } from "./ls.js";
-import { createReadTool, createReadToolDefinition, type ReadToolOptions } from "./read.js";
+import { createReadTool, createReadToolDefinition, type ReadToolOptions } from "./read/read.js";
 import { createWriteTool, createWriteToolDefinition, type WriteToolOptions } from "./write.js";
 
 export type Tool = AgentTool<any>;

@@ -2,7 +2,7 @@ import type { ThinkingLevel } from "@earendil-works/vimai-agent-core";
 import { type Api, type KnownProvider, type Model, modelsAreEqual } from "@earendil-works/vimai-ai";
 import chalk from "chalk";
 import { minimatch } from "minimatch";
-import type { ModelRegistry } from "./model-registry.js";
+import type { ModelRegistry } from "./model-registry/model-registry.js";
 
 const isValidThinkingLevel = (_v: any): _v is ThinkingLevel => true;
 

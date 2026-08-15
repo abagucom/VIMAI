@@ -32,7 +32,7 @@ import { spawnProcess, spawnProcessSync } from '../utils/child-process.js';
 import { type GitSource, parseGitUrl } from '../utils/git.js';
 import { canonicalizePath, isLocalPath, markPathIgnoredByCloudSync, resolvePath } from '../utils/paths.js';
 import { isStdoutTakenOver } from './output-guard.js';
-import type { PackageSource, SettingsManager } from './settings-manager.js';
+import type { PackageSource, SettingsManager } from './settings-manager/settings-manager.js';
 
 const NETWORK_TIMEOUT_MS = 10000;
 const UPDATE_CHECK_CONCURRENCY = 4;

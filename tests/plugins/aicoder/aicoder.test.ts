@@ -18,7 +18,7 @@ import {
     clearHistoryStoreForTest,
     getHistorySnapshot,
 } from '../../../plugins/history_memory/history_memory.plugin.js';
-import { getRuntime } from '../../../src/core/history-memory.js';
+import { getRuntime } from '../../../src/core/history-memory/history-memory.js';
 import { createSyntheticSourceInfo } from '../../../src/core/source-info.js';
 
 vi.mock('../../../plugins/aicoder/aicoder.service', () => {

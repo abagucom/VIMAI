@@ -14,9 +14,9 @@ const createJiti = (...args: any[]) => ({} as any);
 // Static imports of packages that extensions may use.
 // These MUST be static so Bun bundles them into the compiled binary.
 // The virtualModules option then makes them available to extensions.
-import * as _bundledTypebox from "./typebox-shim.js";
-import * as _bundledTypeboxCompile from "./typebox-compile-shim.js";
-import * as _bundledTypeboxValue from "./typebox-value-shim.js";
+import * as _bundledTypebox from "./typebox/typebox-shim.js";
+import * as _bundledTypeboxCompile from "./typebox/typebox-compile-shim.js";
+import * as _bundledTypeboxValue from "./typebox/typebox-value-shim.js";
 import { getAgentDir } from "../../config.js"; const isBunBinary = false;
 // NOTE: This import works because loader.ts exports are NOT re-exported from index.ts,
 // avoiding a circular dependency. Extensions can import from @earendil-works/vimai-coding-agent.
@@ -29,7 +29,7 @@ import type {
 	ExtensionFactory,
 	ExtensionRuntime,
 	LoadExtensionsResult,
-} from "./types.js";
+} from "./types/types.js";
 
 /** Modules available to extensions via virtualModules (for compiled Bun binary) */
 const VIRTUAL_MODULES: Record<string, unknown> = {

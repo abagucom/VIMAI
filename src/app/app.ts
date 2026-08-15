@@ -3,7 +3,7 @@ import * as path from 'path';
 import fs from 'fs-extra';
 import { Config, ConfigManager } from '../core/config.js';
 import { BuiltinPluginLoader } from '../core/builtin-plugin-loader.js';
-import { LayoutManager, LayoutNode, Rect, SplitDirection } from '../core/layout.js';
+import { LayoutManager, LayoutNode, Rect, SplitDirection } from '../core/layout/layout.js';
 import { PluginManager } from '../core/plugin.manager.js';
 import { PersistedState, StateManager } from '../core/state.js';
 import { PtyManager } from '../core/pty.manager.js';
@@ -33,7 +33,7 @@ import {
     PaneId,
     PaneManager,
     PaneStartupCommands,
-} from '../core/pane.js';
+} from '../core/pane/pane.js';
 import { AppRenderer } from './rendering.js';
 import { EventManager } from './event.manager.js';
 import { InputDispatcher } from './input-dispatch.js';
@@ -43,7 +43,7 @@ import { WorkspaceShortcutManager } from '../core/workspace-shortcut.js';
 import * as os from 'node:os';
 import { DefaultPackageManager } from "../core/package-manager.js";
 type PackageSource = any; type SettingsManager = any; type Settings = any;
-import { Skill, loadSkills } from '../core/skills.js';
+import { Skill, loadSkills } from '../core/skills/skills.js';
 import { PromptTemplate, loadPromptTemplates } from '../core/prompt-templates.js';
 
 class VimaiSettingsAdapter implements SettingsManager {

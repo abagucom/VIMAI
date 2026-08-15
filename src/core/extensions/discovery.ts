@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { CONFIG_DIR_NAME, getAgentDir } from "../../config.js";
 import { resolvePath } from "../../utils/paths.js";
 import type { EventBus } from "../event-bus.js";
-import type { LoadExtensionsResult } from "./types.js";
+import type { LoadExtensionsResult } from "./types/types.js";
 
 interface PiManifest {
 	extensions?: string[];

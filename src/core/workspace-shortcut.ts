@@ -1,7 +1,7 @@
 import fs from 'fs-extra';
 import path from 'path';
 import { z } from 'zod';
-import { LayoutNode } from './layout.js';
+import { LayoutNode } from './layout/layout.js';
 import { PersistedState, StateManager } from './state.js';
 
 const DEFAULT_WORKSPACE_SHORTCUT_NAME = 'workspace';

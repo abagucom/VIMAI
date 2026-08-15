@@ -3,7 +3,7 @@ import path from 'path';
 import { describe, it, expect } from 'vitest';
 import { VimaiApp } from '../src/app/app.js';
 import { ConfigManager } from '../src/core/config.js';
-import { OUTPUT_PANE_ID, PRIMARY_PANE_ID, SECONDARY_PANE_ID } from '../src/core/pane.js';
+import { OUTPUT_PANE_ID, PRIMARY_PANE_ID, SECONDARY_PANE_ID } from '../src/core/pane/pane.js';
 
 const TS_CONFIG_PATH = path.resolve(process.cwd(), 'tsconfig.json');
 const PACKAGE_JSON_PATH = path.resolve(process.cwd(), 'package.json');

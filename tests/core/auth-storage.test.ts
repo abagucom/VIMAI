@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AuthStorage } from '../../src/core/auth-storage.js';
+import { AuthStorage } from '../../src/core/auth-storage/auth-storage.js';
 
 describe('AuthStorage', () => {
     it('creates in memory instance', () => {

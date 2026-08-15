@@ -12,7 +12,7 @@ import {
 	createBranchSummaryMessage,
 	createCompactionSummaryMessage,
 } from "../messages.js";
-import type { ReadonlySessionManager, SessionEntry } from "../session-manager.js";
+import type { ReadonlySessionManager, SessionEntry } from "../session-manager/session-manager.js";
 import { estimateTokens } from "./compaction.js";
 import {
 	computeFileLists,

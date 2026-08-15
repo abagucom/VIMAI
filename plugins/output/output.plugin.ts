@@ -1,7 +1,7 @@
 import fs from 'fs-extra';
 import path from 'path';
 import { Config } from '../../src/core/config.js';
-import { Rect } from '../../src/core/layout.js';
+import { Rect } from '../../src/core/layout/layout.js';
 import {
     BuiltinPluginContext,
     OutputPanePlugin,
@@ -10,7 +10,7 @@ import {
     getSidebarWorkerStats,
 } from '../../src/core/plugins.js';
 import { InputDispatcher } from '../../src/app/input-dispatch.js';
-import { BUFFER_LOG_PANE_ID } from '../../src/core/pane.js';
+import { BUFFER_LOG_PANE_ID } from '../../src/core/pane/pane.js';
 
 const OUTPUT_PLUGIN_ID = 'output';
 const DEFAULT_OUTPUT_LOG_LINE_LIMIT = 100;

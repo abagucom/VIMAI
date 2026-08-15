@@ -1,5 +1,5 @@
 import blessed from 'blessed';
-import { Rect } from '../core/layout.js';
+import { Rect } from '../core/layout/layout.js';
 import { theme } from '../ui/theme.js';
 
 const HELP_BOX_HEIGHT = '70%';

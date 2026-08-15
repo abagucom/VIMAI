@@ -17,8 +17,8 @@ export type {
 	NewSessionHandler,
 	ShutdownHandler,
 	SwitchSessionHandler,
-} from "./runner.js";
-export { ExtensionRunner } from './runner.js';
+} from "./runner/runner.js";
+export { ExtensionRunner } from './runner/runner.js';
 export type {
 	AfterProviderResponseEvent,
 	AgentEndEvent,
@@ -154,7 +154,7 @@ export type {
 	WorkingIndicatorOptions,
 	WriteToolCallEvent,
 	WriteToolResultEvent,
-} from "./types.js";
+} from "./types/types.js";
 // Type guards
 export {
 	defineTool,
@@ -166,5 +166,5 @@ export {
 	isReadToolResult,
 	isToolCallEventType,
 	isWriteToolResult,
-} from "./types.js";
+} from "./types/types.js";
 export { wrapRegisteredTools } from './wrapper.js';

@@ -4,7 +4,7 @@ import { type Static, Type } from "@earendil-works/vimai-ai";
 import { Text } from "@earendil-works/vimai-tui";
 import nodePath from "path";
 import { keyHint } from "../../modes/interactive/components/keybinding-hints.js";
-import type { ToolDefinition, ToolRenderResultOptions } from "../extensions/types.js";
+import type { ToolDefinition, ToolRenderResultOptions } from "../extensions/types/types.js";
 import { pathExists, resolveToCwd } from "./path-utils.js";
 import { getTextOutput, invalidArgText, shortenPath, str } from "./render-utils.js";
 import { wrapToolDefinition } from "./tool-definition-wrapper.js";

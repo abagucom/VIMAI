@@ -1,4 +1,4 @@
-import { SessionTreeNode } from '../core/session-manager.js';
+import { SessionTreeNode } from '../core/session-manager/session-manager.js';
 
 export interface GutterInfo {
     position: number;

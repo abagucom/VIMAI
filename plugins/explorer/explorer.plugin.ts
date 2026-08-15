@@ -1,5 +1,5 @@
 import { Config } from '../../src/core/config.js';
-import { Rect } from '../../src/core/layout.js';
+import { Rect } from '../../src/core/layout/layout.js';
 import {
 	BuiltinPluginContext,
 	formatLogPath,

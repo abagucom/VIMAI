@@ -7,7 +7,7 @@
 
 import type { AgentMessage, ThinkingLevel } from "@earendil-works/vimai-agent-core";
 import type { ImageContent, Model } from "@earendil-works/vimai-ai";
-import type { SessionStats } from "../../core/agent-session.js";
+import type { SessionStats } from "../../core/agent-session/agent-session.js";
 import type { BashResult } from "../../core/bash-executor.js";
 import type { CompactionResult } from "../../core/compaction/index.js";
 import type { SourceInfo } from "../../core/source-info.js";

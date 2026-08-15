@@ -3,7 +3,7 @@
  */
 
 import { APP_NAME, getDocsPath, getExamplesPath, getReadmePath } from '../config.js';
-import { formatSkillsForPrompt, type Skill } from './skills.js';
+import { formatSkillsForPrompt, type Skill } from './skills/skills.js';
 
 export interface BuildSystemPromptOptions {
 	/** Custom system prompt (replaces default). */

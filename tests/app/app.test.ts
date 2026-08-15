@@ -105,7 +105,7 @@ vi.mock('../../src/core/pty.manager.js', () => ({
 }));
 
 import { VimaiApp } from '../../src/app/app.js';
-import { BUFFER_LOG_PANE_ID, OUTPUT_PANE_ID, PRIMARY_PANE_ID, SECONDARY_PANE_ID } from '../../src/core/pane.js';
+import { BUFFER_LOG_PANE_ID, OUTPUT_PANE_ID, PRIMARY_PANE_ID, SECONDARY_PANE_ID } from '../../src/core/pane/pane.js';
 import { StateManager } from '../../src/core/state.js';
 
 async function flushAsyncWork(): Promise<void> {

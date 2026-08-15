@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stripAnsi } from '../utils/ansi.js';
 const sanitizeBinaryOutput = (x: any) => x;
-import type { BashOperations } from './tools/bash.js';
+import type { BashOperations } from './tools/bash/bash.js';
 import { DEFAULT_MAX_BYTES, truncateTail } from './tools/truncate.js';
 
 // ============================================================================

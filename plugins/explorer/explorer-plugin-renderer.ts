@@ -1,4 +1,4 @@
-import { Rect } from '../../src/core/layout.js';
+import { Rect } from '../../src/core/layout/layout.js';
 import { SidebarCommand } from '../../src/core/plugins.js';
 import * as constants from './explorer.constants.js';
 import { ExplorerGitAction } from './explorer.git-actions.js';

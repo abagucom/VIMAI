@@ -8,7 +8,7 @@
 import type { ImageContent, TextContent } from "@earendil-works/vimai-ai";
 import type { Component } from "@earendil-works/vimai-tui";
 import type { Theme } from "../../modes/interactive/theme/theme.js";
-import type { ToolDefinition, ToolRenderContext } from "../extensions/types.js";
+import type { ToolDefinition, ToolRenderContext } from "../extensions/types/types.js";
 import { ansiLinesToHtml } from "./ansi-to-html.js";
 
 export interface ToolHtmlRendererDeps {

@@ -1,0 +1,70 @@
+import type { ExtensionRunner, SessionShutdownEvent } from "../extensions/index.js";
+import { emitSessionShutdownEvent } from "../extensions/runner/runner.js";
+import { pluginLog } from "../plugins.js";
+import { assertSessionCwdExists, MissingSessionCwdError } from "../session-cwd.js";
+import { SessionManager } from "../session-manager/session-manager.js";
+
+export async function emitBeforeSwitch(
+	runner: ExtensionRunner,
+	reason: "new" | "resume",
+	targetSessionFile?: string,
+): Promise<{ cancelled: boolean }> {
+	if (!runner.hasHandlers("session_before_switch")) {
+		return { cancelled: false };
+	}
+
+	const result = await runner.emit({
+		type: "session_before_switch",
+		reason,
+		targetSessionFile,
+	});
+	return { cancelled: result?.cancel === true };
+}
+
+export async function emitBeforeFork(
+	runner: ExtensionRunner,
+	entryId: string,
+	options: { position: "before" | "at" },
+): Promise<{ cancelled: boolean }> {
+	if (!runner.hasHandlers("session_before_fork")) {
+		return { cancelled: false };
+	}
+
+	const result = await runner.emit({
+		type: "session_before_fork",
+		entryId,
+		...options,
+	});
+	return { cancelled: result?.cancel === true };
+}
+
+export async function teardownCurrentSession(
+	runner: ExtensionRunner,
+	beforeSessionInvalidate: (() => void) | undefined,
+	disposeSession: () => void,
+	reason: SessionShutdownEvent["reason"],
+	targetSessionFile?: string,
+): Promise<void> {
+	await emitSessionShutdownEvent(runner, {
+		type: "session_shutdown",
+		reason,
+		targetSessionFile,
+	});
+	beforeSessionInvalidate?.();
+	disposeSession();
+}
+
+export function createSessionManagerForRuntime(cwd: string): SessionManager {
+	let sessionManager = SessionManager.continueRecent(cwd);
+	try {
+		assertSessionCwdExists(sessionManager, cwd);
+	} catch (error) {
+		if (error instanceof MissingSessionCwdError) {
+			pluginLog("session", error.message);
+			sessionManager = SessionManager.create(cwd);
+		} else {
+			throw error;
+		}
+	}
+	return sessionManager;
+}

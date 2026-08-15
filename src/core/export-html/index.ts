@@ -5,9 +5,9 @@ import { APP_NAME, getExportTemplateDir } from "../../config.js";
 import { loadTemplateJs } from "./template.js";
 import { getResolvedThemeColors, getThemeExportColors } from "../../modes/interactive/theme/theme.js";
 import { normalizePath, resolvePath } from "../../utils/paths.js";
-import type { ToolDefinition } from "../extensions/types.js";
-import type { SessionEntry } from "../session-manager.js";
-import { SessionManager } from "../session-manager.js";
+import type { ToolDefinition } from "../extensions/types/types.js";
+import type { SessionEntry } from "../session-manager/session-manager.js";
+import { SessionManager } from "../session-manager/session-manager.js";
 
 /**
  * Interface for rendering custom tools to HTML.

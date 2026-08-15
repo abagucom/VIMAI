@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, it, expect } from 'vitest';
 import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
-import { DEFAULT_NEXT_PANE_ID, PRIMARY_PANE_ID } from '../../src/core/pane.js';
+import { DEFAULT_NEXT_PANE_ID, PRIMARY_PANE_ID } from '../../src/core/pane/pane.js';
 import { STATE_FILE_NAME, StateManager } from '../../src/core/state.js';
 
 describe('StateManager', () => {

@@ -1,6 +1,6 @@
 import type { AgentMessage } from "@earendil-works/vimai-agent-core";
 import type { AssistantMessage, Usage } from "@earendil-works/vimai-ai";
-import type { SessionEntry } from "../session-manager.js";
+import type { SessionEntry } from "../session-manager/session-manager.js";
 import type { CompactionSettings, ContextUsageEstimate } from "./compaction-types.js";
 
 export function calculateContextTokens(usage: Usage): number {

@@ -7,7 +7,7 @@ import {
 	Spacer,
 	TruncatedText,
 } from "@earendil-works/vimai-tui";
-import type { AuthStatus, AuthStorage } from "../../../core/auth-storage.js";
+import type { AuthStatus, AuthStorage } from "../../../core/auth-storage/auth-storage.js";
 import { theme } from "../theme/theme.js";
 import { DynamicBorder } from "./dynamic-border.js";
 

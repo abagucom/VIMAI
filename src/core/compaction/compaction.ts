@@ -1,7 +1,7 @@
 import type { AgentMessage, StreamFn, ThinkingLevel } from "@earendil-works/vimai-agent-core";
 import type { Model } from "@earendil-works/vimai-ai";
 import { createBranchSummaryMessage, createCompactionSummaryMessage } from "../messages.js";
-import { buildSessionContext, type CompactionEntry, type SessionEntry } from "../session-manager.js";
+import { buildSessionContext, type CompactionEntry, type SessionEntry } from "../session-manager/session-manager.js";
 import { findCutPoint } from "./compaction-cutpoint.js";
 import { generateSummary, generateTurnPrefixSummary } from "./compaction-prompts.js";
 import { estimateContextTokens } from "./compaction-tokens.js";

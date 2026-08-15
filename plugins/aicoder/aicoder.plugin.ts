@@ -1,6 +1,6 @@
 import { BuiltinPluginContext, formatLogPath, pluginLog, pluginLogPath, SidebarPlugin, SidebarCommand } from '../../src/core/plugins.js';
 import { Config } from '../../src/core/config.js';
-import { Rect } from '../../src/core/layout.js';
+import { Rect } from '../../src/core/layout/layout.js';
 import { ChatResponseMetadata } from '../../src/core/ai.service.js';
 import fs from 'fs-extra';
 import path from 'path';
@@ -12,7 +12,7 @@ import { KeyboardController } from './keyboard.controller.js';
 import { AICoderHeaderSection, AICoderMessage, AICoderOptions, AICoderQueuedPrompt, AICoderViewLayout, AICoderViewRow, Attachment } from './aicoder.types.js';
 import * as constants from './aicoder.constants.js';
 import { InputDispatcher } from '../../src/app/input-dispatch.js';
-import { Skill } from '../../src/core/skills.js';
+import { Skill } from '../../src/core/skills/skills.js';
 import { PromptTemplate, expandPromptTemplate, parseCommandArgs } from '../../src/core/prompt-templates.js';
 import {
     executeCompaction,
@@ -20,9 +20,9 @@ import {
     updateHistoryMemory,
     updateHistorySummary,
     getRuntime
-} from '../../src/core/history-memory.js';
-import { AuthStorage } from '../../src/core/auth-storage.js';
-import { ModelRegistry } from '../../src/core/model-registry.js';
+} from '../../src/core/history-memory/history-memory.js';
+import { AuthStorage } from '../../src/core/auth-storage/auth-storage.js';
+import { ModelRegistry } from '../../src/core/model-registry/model-registry.js';
 import { exportFromFile } from '../../src/core/export-html/index.js';
 import { BUILTIN_SLASH_COMMANDS } from '../../src/core/slash-commands.js';
 
@@ -2731,7 +2731,7 @@ export class AICoderPlugin implements SidebarPlugin {
                     this.messages = this.messages.filter(message => typeof message.requestId === 'string' && activeRequestIds.has(message.requestId));
                 },
                 pasteClipboard: async () => {
-                    const clipboardImageModule = await import('../../src/utils/clipboard-image.js');
+                    const clipboardImageModule = await import('../../src/utils/clipboard/clipboard-image.js');
                     const image = await clipboardImageModule.readClipboardImage();
                     if (image) {
                         this.attachments.push({

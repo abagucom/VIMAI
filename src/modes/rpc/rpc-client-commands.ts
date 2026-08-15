@@ -1,6 +1,6 @@
 import type { AgentMessage } from "@earendil-works/vimai-agent-core";
 import type { ImageContent } from "@earendil-works/vimai-ai";
-import type { SessionStats } from "../../core/agent-session.js";
+import type { SessionStats } from "../../core/agent-session/agent-session.js";
 import type { BashResult } from "../../core/bash-executor.js";
 import type { CompactionResult } from "../../core/compaction/index.js";
 import type { RpcCommand, RpcResponse, RpcSessionState, RpcSlashCommand } from "./rpc-types.js";

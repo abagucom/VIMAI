@@ -1,4 +1,4 @@
-import { createEditToolDefinition } from '../../../src/core/tools/edit.js';
+import { createEditToolDefinition } from '../../../src/core/tools/edit/edit.js';
 import { executeLegacyTool, toLegacyToolDefinition } from './core-tool-adapter.js';
 
 export const EDIT_TOOL_NAME = 'edit';

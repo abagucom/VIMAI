@@ -6,7 +6,7 @@ import {
     PALETTE_COMMAND_TYPES,
 } from '../../src/core/plugins.js';
 import { Config } from '../../src/core/config.js';
-import { Rect } from '../../src/core/layout.js';
+import { Rect } from '../../src/core/layout/layout.js';
 import { STATUS_BAR_SHORTCUT_IDS } from '../../src/core/shortcut-groups.js';
 
 const OPEN_WORKSPACE_COMMAND_ID = 'open_workspace';

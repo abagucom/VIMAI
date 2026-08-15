@@ -1,6 +1,6 @@
 import type { AgentMessage } from "@earendil-works/vimai-agent-core";
 import type { Model } from "@earendil-works/vimai-ai";
-import type { SessionEntry } from "../session-manager.js";
+import type { SessionEntry } from "../session-manager/session-manager.js";
 import type { FileOperations } from "./utils.js";
 
 export interface BranchSummaryResult {

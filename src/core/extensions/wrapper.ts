@@ -13,8 +13,8 @@ const wrapToolDefinition = (def: any, getContext: any) => ({
     execute: (args: any) => def.execute(args, getContext())
 });
 const wrapToolDefinitions = (defs: any[], getContext: any) => defs.map(def => wrapToolDefinition(def, getContext));
-import type { ExtensionRunner } from './runner.js';
-import type { RegisteredTool } from './types.js';
+import type { ExtensionRunner } from './runner/runner.js';
+import type { RegisteredTool } from './types/types.js';
 
 /**
  * Wrap all registered tools into AgentTools.

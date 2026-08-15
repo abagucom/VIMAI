@@ -1,6 +1,6 @@
 import { BuiltinPluginContext, formatLogPath, pluginLog, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../src/core/plugins.js';
 import { Config } from '../../src/core/config.js';
-import { Rect } from '../../src/core/layout.js';
+import { Rect } from '../../src/core/layout/layout.js';
 import * as path from 'path';
 import { executeShellPipeline } from '../../src/core/shell.pipeline.js';
 

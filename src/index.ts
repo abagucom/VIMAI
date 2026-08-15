@@ -22,7 +22,7 @@ export type { Config } from './core/config.js';
 export { BuiltinPluginLoader } from './core/builtin-plugin-loader.js';
 export type { BuiltinPluginContext } from './core/plugins.js';
 export type { PackageManager } from './core/package-manager.js';
-export * from './core/sdk.js';
+export * from './core/sdk/sdk.js';
 export * from './modes/index.js';
 export { APP_NAME, CONFIG_DIR_NAME, VERSION, getAgentDir } from './config.js';
 

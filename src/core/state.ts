@@ -1,7 +1,7 @@
 import * as fs from 'fs-extra';
 import * as path from 'path';
-import { LayoutNode } from './layout.js';
-import { DEFAULT_NEXT_PANE_ID, PRIMARY_PANE_ID } from './pane.js';
+import { LayoutNode } from './layout/layout.js';
+import { DEFAULT_NEXT_PANE_ID, PRIMARY_PANE_ID } from './pane/pane.js';
 
 export type PaneId = number;
 
