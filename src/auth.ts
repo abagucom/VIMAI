@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
-import { getAgentDir } from "../config.js";
+import { getAgentDir } from "./config.ts";
 
 /**
  * Migrate legacy oauth.json and settings.json apiKeys to auth.json.

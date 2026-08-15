@@ -2,21 +2,21 @@
  * One-time migrations that run on startup.
  */
 
-import { migrateAuthToAuthJson } from "./migrations/auth.js";
-import { migrateExtensionSystem } from "./migrations/extensions.js";
+import { migrateAuthToAuthJson } from "./auth.ts";
+import { migrateExtensionSystem } from "./extensions.ts";
 import {
 	migrateKeybindingsConfigFile,
 	migrateSessionsFromAgentRoot,
 	migrateToolsToBin,
-} from "./migrations/tools-and-sessions.js";
+} from "./tools-and-sessions.ts";
 
-export { migrateAuthToAuthJson } from "./migrations/auth.js";
-export { migrateExtensionSystem, showDeprecationWarnings } from "./migrations/extensions.js";
+export { migrateAuthToAuthJson } from "./auth.ts";
+export { migrateExtensionSystem, showDeprecationWarnings } from "./extensions.ts";
 export {
 	migrateKeybindingsConfigFile,
 	migrateSessionsFromAgentRoot,
 	migrateToolsToBin,
-} from "./migrations/tools-and-sessions.js";
+} from "./tools-and-sessions.ts";
 
 /**
  * Run all migrations. Called once on startup.

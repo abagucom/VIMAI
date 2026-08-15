@@ -1,7 +1,7 @@
 import chalk from "chalk";
 import { existsSync, readdirSync, renameSync } from "fs";
 import { join } from "path";
-import { CONFIG_DIR_NAME, getAgentDir } from "../config.js";
+import { CONFIG_DIR_NAME, getAgentDir } from "./config.ts";
 
 const MIGRATION_GUIDE_URL =
 	"https://github.com/earendil-works/vimai-mono/blob/main/packages/coding-agent/CHANGELOG.md#extensions-migration";

@@ -1,8 +1,8 @@
 import chalk from "chalk";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "fs";
 import { join } from "path";
-import { getAgentDir, getBinDir } from "../config.js";
-import { migrateKeybindingsConfig } from "../core/keybindings.js";
+import { getAgentDir, getBinDir } from "./config.ts";
+import { migrateKeybindingsConfig } from "./core/keybindings.ts";
 
 /**
  * Migrate sessions from ~/.vimai/agent/*.jsonl to proper session directories.
