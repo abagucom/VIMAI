@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { registerMirroredSourceTest } from '../../support/mirrored-source-test.js';
 import { createAgentModeHarness } from '../../support/agent-mode-harness.js';
 
-const SOURCE_PATH = 'src/modes/interactive/components/tool-execution/tool-execution.ts';
+const SOURCE_PATH = 'src/modes/interactive/components/tool-execution.ts';
 
 registerMirroredSourceTest(SOURCE_PATH);
 

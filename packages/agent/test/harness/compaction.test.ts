@@ -22,8 +22,8 @@ import {
 	prepareCompaction,
 	serializeConversation,
 	shouldCompact,
-} from "../../src/harness/compaction/compaction.ts";
-import { buildSessionContext } from "../../src/harness/session/session.ts";
+} from "../../src/harness/compaction.ts";
+import { buildSessionContext } from "../../src/harness/session.ts";
 import type {
 	BranchSummaryEntry,
 	CompactionEntry,

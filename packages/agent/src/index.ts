@@ -10,15 +10,15 @@ export {
 	collectEntriesForBranchSummary,
 	generateBranchSummary,
 	prepareBranchEntries,
-} from "./harness/compaction/branch-summarization.ts";
+} from "./harness/branch-summarization.ts";
 export {
 	compact,
 	DEFAULT_COMPACTION_SETTINGS,
 	prepareCompaction,
-} from "./harness/compaction/compaction.ts";
+} from "./harness/compaction.ts";
 export {
 	generateSummary,
-} from "./harness/compaction/compaction-summarizer.ts";
+} from "./harness/compaction-summarizer.ts";
 export {
 	calculateContextTokens,
 	estimateContextTokens,
@@ -27,19 +27,19 @@ export {
 	findTurnStartIndex,
 	getLastAssistantUsage,
 	shouldCompact,
-} from "./harness/compaction/compaction-cutpoint.ts";
+} from "./harness/compaction-cutpoint.ts";
 export * from "./harness/messages.ts";
 export * from "./harness/prompt-templates.ts";
-export * from "./harness/session/jsonl-repo.ts";
-export * from "./harness/session/memory-repo.ts";
-export * from "./harness/session/repo-utils.ts";
-export { Session as SessionImpl, buildSessionContext } from "./harness/session/session.ts";
-export { uuidv7 } from "./harness/session/uuid.ts";
+export * from "./harness/session-jsonl-repo.ts";
+export * from "./harness/session-memory-repo.ts";
+export * from "./harness/session-repo-utils.ts";
+export { Session as SessionImpl, buildSessionContext } from "./harness/session.ts";
+export { uuidv7 } from "./harness/session-uuid.ts";
 export * from "./harness/skills.ts";
 export * from "./harness/system-prompt.ts";
 // Harness
 export * from "./harness/types.ts";
-export * from "./harness/utils/shell-output.ts";
-export * from "./harness/utils/truncate.ts";
+export * from "./harness/harness-shell-output.ts";
+export * from "./harness/harness-truncate.ts";
 // Proxy utilities
 export * from "./proxy.ts";

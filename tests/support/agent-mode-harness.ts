@@ -7,7 +7,7 @@ import { AgentSessionRuntime } from '../../src/core/agent-session/agent-session-
 import type { ToolDefinition } from '../../src/core/extensions/types/types.js';
 import { SessionManager } from '../../src/core/session-manager/session-manager.js';
 import type { ToolName } from '../../src/core/tools/index.js';
-import { ToolExecutionComponent, type ToolExecutionOptions } from '../../src/modes/interactive/components/tool-execution/tool-execution.js';
+import { ToolExecutionComponent, type ToolExecutionOptions } from '../../src/modes/interactive/components/tool-execution.js';
 import { initTheme } from '../../src/modes/interactive/theme/theme.js';
 
 const TEST_ASSISTANT_USAGE = {

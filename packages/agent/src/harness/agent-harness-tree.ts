@@ -10,12 +10,12 @@ import {
 import {
 	collectEntriesForBranchSummary,
 	generateBranchSummary,
-} from "./compaction/branch-summarization.js";
+} from "./branch-summarization.js";
 import {
 	compact,
 	DEFAULT_COMPACTION_SETTINGS,
 	prepareCompaction,
-} from "./compaction/compaction.js";
+} from "./compaction.js";
 import { type AgentHarnessHandler } from "./agent-harness-utils.js";
 import { emitHook, emitOwn } from "./agent-harness-events.js";
 
