@@ -1,7 +1,7 @@
 import * as path from 'path';
 import * as constants from './aicoder.constants.js';
 import { AICoderHeaderSection, AICoderMessage, AICoderViewLayout, AICoderViewRow, AICoderViewState, Attachment } from './aicoder.types.js';
-import { TextUtils } from './text_utils.js';
+import { TextUtils } from './text-utils.js';
 
 import {
     appendMessageRows,

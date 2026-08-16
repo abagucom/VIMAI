@@ -1,6 +1,6 @@
 import * as constants from './aicoder.constants.js';
 import { AICoderMessage, AICoderQueuedPrompt, AICoderViewRow, AICoderViewState } from './aicoder.types.js';
-import { TextUtils } from './text_utils.js';
+import { TextUtils } from './text-utils.js';
 
 export function plainText(line: string): string {
     return line.replace(/\{[^}]+\}/g, '');

@@ -6,7 +6,7 @@ import {
     estimateTokens,
     getHistorySnapshot,
     HistoryMemoryPlugin,
-} from '../../../plugins/history_memory/history_memory.plugin.js';
+} from '../../../plugins/history-memory/history-memory.plugin.js';
 import { vi } from 'vitest';
 
 vi.mock('../../../src/core/ai.service.js', () => {

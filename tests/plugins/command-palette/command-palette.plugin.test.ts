@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ConfigManager } from '../../../src/core/config.js';
-import { CommandPalettePlugin } from '../../../plugins/command_palette/command_palette.plugin.js';
+import { CommandPalettePlugin } from '../../../plugins/command-palette/command-palette.plugin.js';
 
 const WORKSPACE_ROOT = '/workspace';
 const EMPTY_COMMANDS_LINE = '  No commands available.';
