@@ -1,5 +1,5 @@
 import * as pty from 'node-pty';
-import { NeovimService } from './neovim.service.js';
+import { NeovimService } from '../neovim/neovim-service.js';
 
 const DSR_STATUS_QUERY = '\x1b[5n';
 const DSR_STATUS_RESPONSE = '\x1b[0n';

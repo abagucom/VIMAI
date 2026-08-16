@@ -1,9 +1,9 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "fs";
 import { basename, dirname, join, resolve, sep } from "path";
-import { CONFIG_DIR_NAME } from '../config.js';
-import { parseFrontmatter } from '../utils/frontmatter.js';
-import { resolvePath } from '../utils/paths.js';
-import { createSyntheticSourceInfo, type SourceInfo } from './source-info.js';
+import { CONFIG_DIR_NAME } from '../../config.js';
+import { parseFrontmatter } from '../../utils/text/frontmatter.js';
+import { resolvePath } from '../../utils/fs/paths.js';
+import { createSyntheticSourceInfo, type SourceInfo } from '../diagnostics/source-info.js';
 
 /**
  * Represents a prompt template loaded from a markdown file

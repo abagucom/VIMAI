@@ -1,9 +1,9 @@
 import fs from "fs-extra";
 import path from "path";
-import type { Config } from "./config.js";
-import type { Rect } from "./layout/layout.js";
-import type { Skill } from "./skills/skills.js";
-import type { PromptTemplate } from "./prompt-templates.js";
+import type { Config } from "../config/config.js";
+import type { Rect } from "../layout/layout.js";
+import type { Skill } from "../skills/skills.js";
+import type { PromptTemplate } from "../prompts/prompt-templates.js";
 
 const TEMP_DIRECTORY = "temp";
 const LOG_FILE_EXTENSION = ".log";

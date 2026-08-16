@@ -1,19 +1,19 @@
 import { Agent, type AgentTool } from "@earendil-works/vimai-agent-core";
 import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { getAgentDir } from "../config.js";
-import { AgentSession } from "./agent-session/agent-session.js";
-import type { AgentSessionRuntimeDiagnostic, AgentSessionServices } from "./agent-session/agent-session-services.js";
-import { AuthStorage } from "./auth-storage/auth-storage.js";
-import { createExtensionRuntime } from "./extensions/loader.js";
-import { ExtensionRunner } from "./extensions/runner/runner.js";
-import { ModelRegistry } from "./model-registry/model-registry.js";
-import type { PromptTemplate } from "./prompt-templates.js";
-import type { ResourceLoader } from "./resource-loader/resource-loader.js";
-import { SessionManager } from "./session-manager/session-manager.js";
-import { SettingsManager } from "./settings-manager/settings-manager.js";
-import type { Skill } from "./skills/skills.js";
-import { createAllTools } from "./tools/index.js";
+import { getAgentDir } from "../../config.js";
+import { AgentSession } from "./agent-session.js";
+import type { AgentSessionRuntimeDiagnostic, AgentSessionServices } from "./agent-session-services.js";
+import { AuthStorage } from "../auth-storage/auth-storage.js";
+import { createExtensionRuntime } from "../extensions/loader.js";
+import { ExtensionRunner } from "../extensions/runner/runner.js";
+import { ModelRegistry } from "../model-registry/model-registry.js";
+import type { PromptTemplate } from '../prompts/prompt-templates.js';
+import type { ResourceLoader } from "../resource-loader/resource-loader.js";
+import { SessionManager } from '../session-manager/session-manager.js';
+import { SettingsManager } from "../settings-manager/settings-manager.js";
+import type { Skill } from '../skills/skills.js';
+import { createAllTools } from "../tools/index.js";
 
 export interface LegacyForkResult {
 	selectedText?: string;

@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "fs";
 import { homedir } from "os";
 import { dirname, join, resolve } from "path";
 import { fileURLToPath } from "url";
-import { normalizePath } from "./utils/paths.js";
+import { normalizePath } from "../../utils/fs/paths.js";
 
 // =============================================================================
 // Package Detection

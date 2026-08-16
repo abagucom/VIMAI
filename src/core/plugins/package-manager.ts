@@ -27,12 +27,12 @@ import type { Readable } from "node:stream";
 import { globSync } from "glob";
 import ignore from "ignore";
 import { minimatch } from "minimatch";
-import { CONFIG_DIR_NAME } from '../config.js';
-import { spawnProcess, spawnProcessSync } from '../utils/child-process.js';
-import { type GitSource, parseGitUrl } from '../utils/git.js';
-import { canonicalizePath, isLocalPath, markPathIgnoredByCloudSync, resolvePath } from '../utils/paths.js';
-import { isStdoutTakenOver } from './output-guard.js';
-import type { PackageSource, SettingsManager } from './settings-manager/settings-manager.js';
+import { CONFIG_DIR_NAME } from '../../config.js';
+import { spawnProcess, spawnProcessSync } from '../../utils/process/child-process.js';
+import { type GitSource, parseGitUrl } from '../../utils/git.js';
+import { canonicalizePath, isLocalPath, markPathIgnoredByCloudSync, resolvePath } from '../../utils/fs/paths.js';
+import { isStdoutTakenOver } from '../output-guard.js';
+import type { PackageSource, SettingsManager } from '../settings-manager/settings-manager.js';
 
 const NETWORK_TIMEOUT_MS = 10000;
 const UPDATE_CHECK_CONCURRENCY = 4;

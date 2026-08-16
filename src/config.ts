@@ -24,7 +24,7 @@ import {
 	isBunBinary,
 	isBunRuntime,
 	SelfUpdateCommand,
-} from "./config-update.js";
+} from "./core/config/config-update.js";
 
 export { isBunBinary, isBunRuntime };
 export type { InstallMethod, SelfUpdateCommand };

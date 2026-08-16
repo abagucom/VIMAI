@@ -5,8 +5,8 @@
 import type { ThinkingLevel } from "@earendil-works/vimai-agent-core";
 import type { Api, KnownProvider, Model } from "@earendil-works/vimai-ai";
 import chalk from "chalk";
-import { DEFAULT_THINKING_LEVEL } from './defaults.js';
-import type { ModelRegistry } from './model-registry/model-registry.js';
+import { DEFAULT_THINKING_LEVEL } from '../config/defaults.js';
+import type { ModelRegistry } from '../model-registry/model-registry.js';
 import {
 	buildFallbackModel,
 	defaultModelPerProvider,

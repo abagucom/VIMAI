@@ -6,7 +6,7 @@ import {
 } from "@earendil-works/vimai-tui";
 import { existsSync, readFileSync } from "fs";
 import { join } from "path";
-import { getAgentDir } from "../config.js";
+import { getAgentDir } from "../../config.js";
 
 import { type AppKeybindings, KEYBINDINGS } from "./keybindings-definitions.js";
 

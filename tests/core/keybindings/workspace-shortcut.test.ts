@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import fs from 'fs-extra';
 import path from 'path';
-import { StateManager } from '../../src/core/state.js';
-import { WorkspaceShortcutManager } from '../../src/core/workspace-shortcut.js';
+import { StateManager } from '../../../src/core/state.js';
+import { WorkspaceShortcutManager } from '../../../src/core/workspace-shortcut.js';
 
 describe('WorkspaceShortcutManager', () => {
     let testDir: string;

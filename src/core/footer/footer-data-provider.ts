@@ -1,6 +1,6 @@
 import { existsSync, type FSWatcher, readFileSync, unwatchFile, watchFile } from "fs";
 import { dirname, join } from "path";
-import { closeWatcher, FS_WATCH_RETRY_DELAY_MS, watchWithErrorHandler } from "../utils/fs-watch.js";
+import { closeWatcher, FS_WATCH_RETRY_DELAY_MS, watchWithErrorHandler } from "../../utils/fs/fs-watch.js";
 
 import { findGitPaths, GitPaths, resolveBranchWithGitAsync, resolveBranchWithGitSync } from "./footer-git-helpers.js";
 

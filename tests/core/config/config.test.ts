@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'fs-extra';
 import * as path from 'path';
 import * as os from 'os';
-import { ConfigManager } from '../../src/core/config.js';
+import { ConfigManager } from '../../../src/core/config.js';
 
 const TEST_AICODER_ENDPOINT_ENV = 'VIMAI_TEST_AICODER_ENDPOINT';
 
