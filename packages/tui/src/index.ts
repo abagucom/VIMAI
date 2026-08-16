@@ -7,29 +7,29 @@ export {
 	type AutocompleteSuggestions,
 	CombinedAutocompleteProvider,
 	type SlashCommand,
-} from "./autocomplete.ts";
+} from "./utils/autocomplete/autocomplete.ts";
 // Components
-export { Box } from "./components/box.ts";
-export { CancellableLoader } from "./components/cancellable-loader.ts";
-export { Editor, type EditorOptions, type EditorTheme } from "./components/editor.ts";
-export { Input } from "./components/input.ts";
-export { Loader, type LoaderIndicatorOptions } from "./components/loader.ts";
-export { type DefaultTextStyle, Markdown, type MarkdownTheme } from "./components/markdown.ts";
+export { Box } from "./components/base/box.ts";
+export { CancellableLoader } from "./components/widgets/cancellable-loader.ts";
+export { Editor, type EditorOptions, type EditorTheme } from "./components/input/editor.ts";
+export { Input } from "./components/input/input.ts";
+export { Loader, type LoaderIndicatorOptions } from "./components/widgets/loader.ts";
+export { type DefaultTextStyle, Markdown, type MarkdownTheme } from "./components/markdown/markdown.ts";
 export {
 	type SelectItem,
 	SelectList,
 	type SelectListLayoutOptions,
 	type SelectListTheme,
 	type SelectListTruncatePrimaryContext,
-} from "./components/select-list.ts";
-export { type SettingItem, SettingsList, type SettingsListTheme } from "./components/settings-list.ts";
-export { Spacer } from "./components/spacer.ts";
-export { Text } from "./components/text.ts";
-export { TruncatedText } from "./components/truncated-text.ts";
+} from "./components/widgets/select-list.ts";
+export { type SettingItem, SettingsList, type SettingsListTheme } from "./components/widgets/settings-list.ts";
+export { Spacer } from "./components/base/spacer.ts";
+export { Text } from "./components/base/text.ts";
+export { TruncatedText } from "./components/base/truncated-text.ts";
 // Editor component interface (for custom editors)
-export type { EditorComponent } from "./editor-component.ts";
+export type { EditorComponent } from "./components/input/editor.ts";
 // Fuzzy matching
-export { type FuzzyMatch, fuzzyFilter, fuzzyMatch } from "./fuzzy.ts";
+export { type FuzzyMatch, fuzzyFilter, fuzzyMatch } from "./utils/state/fuzzy.ts";
 // Keybindings
 export {
 	getKeybindings,
@@ -42,7 +42,7 @@ export {
 	KeybindingsManager,
 	setKeybindings,
 	TUI_KEYBINDINGS,
-} from "./keybindings.ts";
+} from "./keyboard/matchers/keybindings.ts";
 // Keyboard input handling
 export {
 	decodeKittyPrintable,
@@ -55,11 +55,11 @@ export {
 	matchesKey,
 	parseKey,
 	setKittyProtocolActive,
-} from "./keys.ts";
+} from "./keyboard/keys/keys.ts";
 // Input buffering for batch splitting
-export { StdinBuffer, type StdinBufferEventMap, type StdinBufferOptions } from "./stdin-buffer.ts";
+export { StdinBuffer, type StdinBufferEventMap, type StdinBufferOptions } from "./keyboard/input/stdin-buffer.ts";
 // Terminal interface and implementations
-export { ProcessTerminal, type Terminal } from "./terminal.ts";
+export { ProcessTerminal, type Terminal } from "./engine/terminal/terminal.ts";
 export {
 	type Component,
 	Container,
@@ -72,6 +72,6 @@ export {
 	type OverlayOptions,
 	type SizeValue,
 	TUI,
-} from "./tui.ts";
+} from "./engine/tui/tui.ts";
 // Utilities
-export { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "./utils.ts";
+export { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "./utils/text/utils.ts";

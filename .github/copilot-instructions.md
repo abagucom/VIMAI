@@ -32,3 +32,29 @@
    - Solve the root cause, not the symptom.
    - Ensure every issue fails the pipeline visibly.
 4. **Pipeline Integrity**: Never catch errors without either returning or throwing them. It must be visible.
+
+## Folder Structure Rules
+
+These rules apply to `src/`, `tests/`, `plugins/`, and all `packages/*/src` and `packages/*/test` directories.
+
+1. **`src/` root exception**: `src/` may have unlimited sub-folders but only **1 file** (`index.ts`). Same applies to `tests/`, `plugins/`, and package-level `src/` and `test/` roots.
+
+2. **Non-leaf folders** (any folder that contains sub-folders):
+   - Maximum **4 sub-folders**
+   - Maximum **1 file** (the barrel `index.ts` re-exporting the sub-dirs)
+
+3. **Leaf folders** (folders with no sub-folders):
+   - Maximum **4 files**
+   - No sub-folders allowed
+
+4. **Max depth**: 4 folder levels from the workspace root. Files may exist at depth 4 or shallower. Example of a valid path at max depth: `src/core/session/manager/session.ts` (4 folders deep).
+
+5. **Enforcement**: Before committing, run the folder audit to ensure no violations:
+   ```bash
+   # Check non-leaf folders with > 1 file or > 4 sub-dirs
+   # Check leaf folders with > 4 files
+   # Check max depth > 4
+   npm run check-structure  # (if configured)
+   ```
+
+6. **Naming**: When splitting a folder to meet the 4-file rule, prefix files with their sub-folder name to keep names self-documenting. E.g. `session-manager/core/session-manager-class.ts`.

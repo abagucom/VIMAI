@@ -11,8 +11,8 @@
 			"import": "./dist/index.js"
 		},
 		"./node": {
-			"types": "./dist/node.d.ts",
-			"import": "./dist/node.js"
+			"types": "./dist/proxy/node.d.ts",
+			"import": "./dist/proxy/node.js"
 		},
 		"./package.json": "./package.json"
 	},

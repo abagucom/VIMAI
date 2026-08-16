@@ -1,11 +1,11 @@
-import { bashToolDefinition, executeBash, BASH_TOOL_NAME } from './bash.js';
-import { editToolDefinition, executeEdit, EDIT_TOOL_NAME, type LegacyEditOperation } from './edit.js';
-import { readToolDefinition, executeRead, READ_TOOL_NAME } from './read.js';
-import { grepToolDefinition, executeGrep, GREP_TOOL_NAME } from './grep.js';
-import { writeToolDefinition, executeWrite, WRITE_TOOL_NAME } from './write.js';
-import { lsToolDefinition, executeLs, LS_TOOL_NAME } from './ls.js';
-import { findToolDefinition, executeFind, FIND_TOOL_NAME } from './find.js';
-import type { LegacyToolCallArguments, LegacyJsonValue } from './core-tool-adapter.js';
+import { bashToolDefinition, executeBash, BASH_TOOL_NAME } from './cmd/bash.js';
+import { editToolDefinition, executeEdit, EDIT_TOOL_NAME, type LegacyEditOperation } from './edit/edit.js';
+import { readToolDefinition, executeRead, READ_TOOL_NAME } from './edit/read.js';
+import { grepToolDefinition, executeGrep, GREP_TOOL_NAME } from './cmd/grep.js';
+import { writeToolDefinition, executeWrite, WRITE_TOOL_NAME } from './edit/write.js';
+import { lsToolDefinition, executeLs, LS_TOOL_NAME } from './cmd/ls.js';
+import { findToolDefinition, executeFind, FIND_TOOL_NAME } from './cmd/find.js';
+import type { LegacyToolCallArguments, LegacyJsonValue } from './adapter/core-tool-adapter.js';
 
 export const TOOL_DEFINITIONS = [
     bashToolDefinition,
