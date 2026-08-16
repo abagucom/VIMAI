@@ -1,6 +1,6 @@
 import { MODELS } from "./models.generated.ts";
 import { MODELS as FULL_MODELS } from "./models.full.generated.ts";
-import type { Api, Model, ModelThinkingLevel, Usage } from "./types.ts";
+import type { Api, Model, ModelThinkingLevel, Usage } from "../types/types.js";
 
 const USE_FULL_MODEL_CATALOG = process.env.VIMAI_USE_FULL_MODEL_CATALOG === "1";
 const ACTIVE_MODELS = USE_FULL_MODEL_CATALOG ? FULL_MODELS : MODELS;

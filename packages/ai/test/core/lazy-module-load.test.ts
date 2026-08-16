@@ -3,8 +3,8 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const aiEntryUrl = new URL("../src/index.ts", import.meta.url).href;
+const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const aiEntryUrl = new URL("../../src/index.ts", import.meta.url).href;
 
 const SDK_SPECIFIERS = [
 	"openai",

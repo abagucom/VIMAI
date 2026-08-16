@@ -43,8 +43,8 @@ export interface Usage {
 	};
 }
 
-import type { AssistantMessageDiagnostic } from "./utils/diagnostics.ts";
-export type { AssistantMessageDiagnostic } from "./utils/diagnostics.ts";
+import type { AssistantMessageDiagnostic } from "../utils/diagnostics.ts";
+export type { AssistantMessageDiagnostic } from "../utils/diagnostics.ts";
 
 export type StopReason = "stop" | "length" | "toolUse" | "error" | "aborted";
 

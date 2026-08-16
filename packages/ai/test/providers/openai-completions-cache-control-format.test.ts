@@ -1,7 +1,7 @@
 import { Type } from "typebox";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { streamOpenAICompletions } from "../src/providers/openai-completions.ts";
-import type { Model } from "../src/types.ts";
+import { streamOpenAICompletions } from "../../src/providers/openai-completions.ts";
+import type { Model } from "../../src/types.ts";
 
 interface CacheControl {
 	type: "ephemeral";

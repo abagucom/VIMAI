@@ -3,10 +3,10 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { getModel } from "../src/models.ts";
-import { complete } from "../src/stream.ts";
-import type { AssistantMessage, Context, Model, Usage } from "../src/types.ts";
-import { isContextOverflow } from "../src/utils/overflow.ts";
+import { getModel } from "../../src/models.ts";
+import { complete } from "../../src/stream.ts";
+import type { AssistantMessage, Context, Model, Usage } from "../../src/types.ts";
+import { isContextOverflow } from "../../src/utils/overflow.ts";
 
 const LOREM_IPSUM = `Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. `;
 

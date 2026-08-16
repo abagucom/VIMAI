@@ -21,7 +21,7 @@ export {
 	formatThrownValue,
 	type DiagnosticErrorInfo,
 } from "./utils/diagnostics.ts";
-export * from "./utils/event-stream.ts";
+export { EventStream } from "./utils/event-stream.ts";
 export * from "./utils/json-parse.ts";
 export type {
 	OAuthAuthInfo,

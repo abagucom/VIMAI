@@ -1,6 +1,6 @@
-import type { AssistantMessageEventStream } from "./utils/event-stream.ts";
+import type { AssistantMessageEventStream } from "../utils/event-stream.ts";
 
-export type { AssistantMessageEventStream } from "./utils/event-stream.ts";
+export type { AssistantMessageEventStream } from "../utils/event-stream.ts";
 
 export type KnownApi =
 	| "openai-completions"
