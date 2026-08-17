@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { resolvePath } from "../../utils/paths.js";
+import { resolvePath } from "../../../../utils/fs/paths.ts";
 import type { AgentSession } from "./agent-session.js";
 import type { AgentSessionServices } from "./agent-session-services.js";
 import type { ReplacedSessionContext } from "../extensions/index.js";

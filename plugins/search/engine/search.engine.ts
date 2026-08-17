@@ -1,6 +1,6 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { SearchMatch } from './search.types.js';
+import { SearchMatch } from '../core/search.types.js';
 
 export interface SearchOptions {
     caseSensitive: boolean;

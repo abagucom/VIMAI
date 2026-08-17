@@ -1,8 +1,8 @@
-import { ChatStreamChunk, AIService, Message } from '../../src/core/ai.service.js';
+import { ChatStreamChunk, AIService, Message } from '../../../src/core/ai/ai-service/part1/ai.service.js';
 import { Attachment } from './aicoder.types.js';
-import { Skill } from '../../src/core/skills/skills.js';
-import { getRuntime } from '../../src/core/history-memory/history-memory.js';
-import { ModelRegistry } from '../../src/core/model-registry/model-registry.js';
+import { Skill } from '../../../src/core/ai/skills/part1/skills.js';
+import { getRuntime } from '../../../src/core/session/history-memory/history-memory.js';
+import { ModelRegistry } from '../../../src/core/ai/model-registry/core/model-registry.js';
 
 const DEFAULT_AICODER_ENDPOINT = 'http://127.0.0.1:11434/api/generate';
 

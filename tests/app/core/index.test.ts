@@ -1,4 +1,4 @@
-import { registerMirroredSourceTest } from './support/mirrored-source-test.js';
+import { registerMirroredSourceTest } from '../../infra/support/harness/mirrored-source-test.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const SOURCE_PATH = 'src/index.ts';
@@ -15,19 +15,19 @@ const { runMock, appConstructorMock, agentMainMock } = vi.hoisted(() => {
 });
 const originalArgv1 = process.argv[1];
 
-vi.mock('../src/app/app.js', () => ({
+vi.mock( '../../../src/app/core/entry/app.js', () => ({
 	VimaiApp: vi.fn().mockImplementation(appConstructorMock),
 }));
 
 
 
-vi.mock('../src/core/timings.js', () => ({
+vi.mock( '../../../src/core/system/services/diagnostics/part1/timings.js', () => ({
 	time: vi.fn(),
 	printTimings: vi.fn(),
 	resetTimings: vi.fn(),
 }));
 
-vi.mock('../src/migrations.js', () => ({
+vi.mock( '../../../src/app/core/types/migrations.js', () => ({
 	runMigrations: vi.fn(() => ({ deprecationWarnings: [] })),
 	showDeprecationWarnings: vi.fn(async () => undefined),
 }));
@@ -46,7 +46,7 @@ describe('runCli', () => {
 	});
 
 	it('launches VimaiApp UI', async () => {
-		const { runCli } = await import('../src/index.js');
+		const { runCli } = await import('../../../src/index.js');
 
 		await runCli();
 

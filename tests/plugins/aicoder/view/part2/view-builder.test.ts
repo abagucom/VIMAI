@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { AICODER_COMPOSER_MAX_VISIBLE_LINES, AICODER_ROW_MARKER_WIDTH } from '../../../plugins/aicoder/aicoder.constants.js';
-import { AICoderViewBuilder } from '../../../plugins/aicoder/view-builder.js';
-import { TextUtils } from '../../../plugins/aicoder/text-utils.js';
+import { AICODER_COMPOSER_MAX_VISIBLE_LINES, AICODER_ROW_MARKER_WIDTH } from '../../../../../plugins/aicoder/core/aicoder.constants.js';
+import { AICoderViewBuilder } from '../../../../../plugins/aicoder/tools/view/view-builder.js';
+import { TextUtils } from '../../../../../plugins/aicoder/tools/view/text-utils.js';
 
 describe('AICoderViewBuilder', () => {
     it('does not render the bottom hint help line', () => {

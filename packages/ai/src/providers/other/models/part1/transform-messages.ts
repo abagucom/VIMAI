@@ -5,7 +5,7 @@ import type {
 	Model,
 	ToolCall,
 	ToolResultMessage,
-} from "../types.ts";
+} from "../../../../types.ts";
 
 /**
  * Normalize tool call ID for cross-provider compatibility.

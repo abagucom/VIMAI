@@ -1,7 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Theme } from '../../modes/interactive/theme/theme.js';
-import { isLocalPath, resolvePath } from '../../utils/paths.js';
+import { isLocalPath, resolvePath } from '../../../../utils/fs/paths.ts';
 import { createEventBus, type EventBus } from '../event-bus.js';
 import { createExtensionRuntime, loadExtensions } from '../extensions/loader.js';
 import type { ExtensionFactory, LoadExtensionsResult } from '../extensions/types/types.js';

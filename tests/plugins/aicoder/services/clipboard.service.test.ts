@@ -5,12 +5,12 @@ const { readClipboardTextMock, copyToClipboardMock } = vi.hoisted(() => ({
     copyToClipboardMock: vi.fn(),
 }));
 
-vi.mock('../../../src/utils/clipboard/clipboard.js', () => ({
+vi.mock( '../../../../src/utils/system/clipboard/clipboard.js', () => ({
     readClipboardText: readClipboardTextMock,
     copyToClipboard: copyToClipboardMock,
 }));
 
-import { ClipboardService } from '../../../plugins/aicoder/clipboard.service.js';
+import { ClipboardService } from '../../../../plugins/aicoder/services/clipboard.service.js';
 
 describe('ClipboardService', () => {
     beforeEach(() => {

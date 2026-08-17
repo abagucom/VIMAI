@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { truncateHead, truncateTail, truncateLine, formatSize } from '../../../plugins/aicoder/truncate.js';
+import { truncateHead, truncateTail, truncateLine, formatSize } from '../../../../../plugins/aicoder/tools/view/truncate.js';
 
 describe('truncate', () => {
     it('formatSize works', () => {

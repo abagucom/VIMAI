@@ -1,7 +1,7 @@
 import { Type } from "typebox";
 import { describe, expect, it } from "vitest";
-import type { Tool, ToolCall } from "../../src/types.ts";
-import { validateToolArguments } from "../../src/utils/validation.ts";
+import type { Tool, ToolCall } from "../../../src/types.ts";
+import { validateToolArguments } from "../../../src/utils/validation.ts";
 
 function createToolCallWithPlainSchema(
 	schema: Tool["parameters"],

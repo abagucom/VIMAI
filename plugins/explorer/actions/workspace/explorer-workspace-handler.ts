@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { SidebarCommand } from '../../src/core/plugins.js';
+import { SidebarCommand } from '../../../../src/core/plugins/plugin-mgr/loader/plugins.js';
 import {
 	EXPLORER_DIRECTORY_LABEL,
 	EXPLORER_FILE_LABEL,
@@ -8,8 +8,8 @@ import {
 	OPEN_FILE_ADD_TO_OPEN_EDITORS,
 	OPEN_FILE_FOCUS,
 	WORKSPACE_ERROR_NOTICE_PREFIX,
-} from './explorer.constants.js';
-import type { ExplorerEntry, ExplorerWorkspaceSnapshot } from './explorer.types.js';
+} from '../../core/explorer.constants.js';
+import type { ExplorerEntry, ExplorerWorkspaceSnapshot } from '../../core/explorer.types.js';
 
 export interface WorkspaceHandlerState {
 	selectedItem: () => ExplorerEntry | null;

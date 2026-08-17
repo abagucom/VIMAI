@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import chalk from "chalk";
-import { resolvePath } from "../../utils/paths.js";
+import { resolvePath } from "../../../../utils/fs/paths.ts";
 
 export function resolvePromptInput(input: string | undefined, description: string): string | undefined {
 	if (!input) return undefined;

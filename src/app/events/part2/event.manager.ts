@@ -1,1 +1,1 @@
-export * from './event-manager.js';
+export * from '../part1/event-manager.ts';

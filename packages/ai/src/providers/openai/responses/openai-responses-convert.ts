@@ -14,8 +14,8 @@ import type {
 	TextSignatureV1,
 	Tool,
 	ToolCall,
-} from "../types.ts";
-import { shortHash } from "../utils/hash.ts";
+} from "../../../types.ts";
+import { shortHash } from "../../../utils/hash.ts";
 import { sanitizeSurrogates } from "../utils/sanitize-unicode.ts";
 import { transformMessages } from "./transform-messages.ts";
 

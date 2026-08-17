@@ -1,1 +1,1 @@
-export * from './jobs/job-manager.js';
+export * from './job-manager.ts';

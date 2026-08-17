@@ -1,6 +1,6 @@
 import assert from "node:assert";
 import { describe, it } from "vitest";
-import { fuzzyFilter, fuzzyMatch } from "../src/fuzzy.ts";
+import { fuzzyFilter, fuzzyMatch } from "../../../src/fuzzy.ts";
 
 describe("fuzzyMatch", () => {
 	it("empty query matches everything with score 0", () => {

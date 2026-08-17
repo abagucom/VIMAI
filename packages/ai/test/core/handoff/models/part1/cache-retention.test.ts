@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { getModel } from "../../src/models.ts";
-import { streamOpenAICompletions } from "../../src/providers/openai-completions.ts";
-import { streamOpenAIResponses } from "../../src/providers/openai-responses.ts";
-import { stream } from "../../src/stream.ts";
-import type { Context, Model } from "../../src/types.ts";
+import { getModel } from "../../../../../src/models.ts";
+import { streamOpenAICompletions } from "../../../../../src/providers/openai-completions.ts";
+import { streamOpenAIResponses } from "../../../../../src/providers/openai-responses.ts";
+import { stream } from "../../../../../src/stream.ts";
+import type { Context, Model } from "../../../../../src/types.ts";
 const itIf = (cond: boolean) => (cond ? it.skip : it);
 
 class PayloadCaptured extends Error {

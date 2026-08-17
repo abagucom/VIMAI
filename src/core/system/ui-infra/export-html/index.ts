@@ -4,7 +4,7 @@ import { basename, join } from "path";
 import { APP_NAME, getExportTemplateDir } from "../../config.js";
 import { loadTemplateJs } from "./template.js";
 import { getResolvedThemeColors, getThemeExportColors } from "../../modes/interactive/theme/theme.js";
-import { normalizePath, resolvePath } from "../../utils/paths.js";
+import { normalizePath, resolvePath } from "../../../../utils/fs/paths.ts";
 import type { ToolDefinition } from "../extensions/types/types.js";
 import type { SessionEntry } from "../session-manager/session-manager.js";
 import { SessionManager } from "../session-manager/session-manager.js";

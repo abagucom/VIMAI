@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NavigationService } from '../../../plugins/aicoder/navigation.service.js';
+import { NavigationService } from '../../../../plugins/aicoder/services/navigation.service.js';
 
 describe('NavigationService', () => {
     it('tracks cursor getters and clamps horizontal movement', () => {

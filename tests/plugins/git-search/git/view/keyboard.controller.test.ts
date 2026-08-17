@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { GitKeyboardController } from '../../../plugins/git/keyboard.controller.js';
+import { GitKeyboardController } from '../../../../../plugins/git/view/keyboard.controller.js';
 
 describe('GitKeyboardController', () => {
     const handleSelect = vi.fn();

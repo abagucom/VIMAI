@@ -1,8 +1,8 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { registerMirroredSourceTest } from '../../support/mirrored-source-test.js';
-import { createAgentModeHarness } from '../../support/agent-mode-harness.js';
+import { registerMirroredSourceTest } from '../../support/harness/mirrored-source-test.js';
+import { createAgentModeHarness } from '../../support/harness/agent-mode-harness.js';
 
 const SOURCE_PATH = 'src/modes/interactive/components/tool-execution.ts';
 

@@ -1,5 +1,5 @@
-import { registerMirroredSourceTest } from '../../support/mirrored-source-test.js';
+import { registerMirroredSourceTest } from '../../../../infra/support/harness/mirrored-source-test.js';
 
-const SOURCE_PATH = 'plugins/search/search.constants.ts';
+const SOURCE_PATH = 'plugins/search/core/search.constants.ts';
 
 registerMirroredSourceTest(SOURCE_PATH);

@@ -1,6 +1,6 @@
-import { pluginLog, SidebarCommand, SidebarCommandType } from '../../src/core/plugins.js';
-import { GitService } from './git.service.js';
-import { GitItem, GitItemType, GitUndoMode } from './git.types.js';
+import { pluginLog, SidebarCommand, SidebarCommandType } from '../../../src/core/plugins/plugin-mgr/loader/plugins.js';
+import { GitService } from '../core/git.service.js';
+import { GitItem, GitItemType, GitUndoMode } from '../core/git.types.js';
 
 const GIT_FETCH_STATUS = 'Fetched changes';
 const GIT_PULL_STATUS = 'Pulled changes';

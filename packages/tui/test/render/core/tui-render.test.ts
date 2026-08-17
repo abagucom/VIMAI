@@ -1,8 +1,8 @@
 import assert from "node:assert";
 import { describe, it } from "vitest";
 import type { Terminal as XtermTerminalType } from "@xterm/headless";
-import { deleteKittyImage, encodeKitty } from "../src/tui-kitty.ts";
-import { type Component, TUI } from "../src/tui.ts";
+import { deleteKittyImage, encodeKitty } from "../../../src/tui-kitty.ts";
+import { type Component, TUI } from "../../../src/tui.ts";
 import { VirtualTerminal } from "./virtual-terminal.ts";
 
 class TestComponent implements Component {

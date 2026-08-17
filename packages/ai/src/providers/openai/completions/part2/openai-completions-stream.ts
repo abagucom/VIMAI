@@ -1,5 +1,5 @@
 import OpenAI from "openai";
-import { AssistantMessageEventStream } from "../utils/event-stream.ts";
+import { AssistantMessageEventStream } from "../../../../utils/event-stream.ts";
 import type {
 	AssistantMessage,
 	Context,
@@ -9,12 +9,12 @@ import type {
 	ThinkingContent,
 	ToolCall,
 	TextContent,
-} from "../types.ts";
-import { clampThinkingLevel } from "../models.ts";
+} from "../../../../types.ts";
+import { clampThinkingLevel } from "../../../../models.ts";
 import { buildBaseOptions } from "./simple-options.ts";
 import { headersToRecord } from "../utils/headers.ts";
-import { getEnvApiKey } from "../env-api-keys.ts";
-import { parseStreamingJson } from "../utils/json-parse.ts";
+import { getEnvApiKey } from "../../../../env-api-keys.ts";
+import { parseStreamingJson } from "../../../../utils/json-parse.ts";
 import { buildParams, createClient } from "./openai-completions.ts";
 import { getCompat } from "./openai-completions-converter.ts";
 import { mapStopReason, parseChunkUsage } from "./openai-completions-converter.ts";

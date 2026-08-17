@@ -1,5 +1,5 @@
-import type { ExternalPickerMode } from './explorer.types.js';
-import type { WorkspaceActionsState } from './explorer-workspace-actions.js';
+import type { ExternalPickerMode } from '../../core/explorer.types.js';
+import type { WorkspaceActionsState } from '../workspace/explorer-workspace-actions.js';
 
 export async function enterExternalPickerMode(state: WorkspaceActionsState, mode: ExternalPickerMode, browserRoot: string): Promise<void> {
 	if (!state.workspaceSnapshot) {

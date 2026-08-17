@@ -1,5 +1,5 @@
-import { GitItem, GitItemType } from './git.types.js';
-import * as constants from './git.constants.js';
+import { GitItem, GitItemType } from '../core/git.types.js';
+import * as constants from '../core/git.constants.js';
 
 export class GitViewBuilder {
     static buildItems(status: any, branches: any, currentBranch: string, searchQuery: string = '', remoteSummary: string = ''): GitItem[] {

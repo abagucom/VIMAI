@@ -1,6 +1,6 @@
 import * as path from 'path';
-import { SidebarCommand, SidebarCommandType } from '../../src/core/plugins.js';
-import { WORKSPACE_SHORTCUT_EXTENSION } from '../../src/core/workspace-shortcut.js';
+import { SidebarCommand, SidebarCommandType } from '../../../../src/core/plugins/plugin-mgr/loader/plugins.js';
+import { WORKSPACE_SHORTCUT_EXTENSION } from '../../../../src/core/system/ui-infra/keybindings/workspace-shortcut.js';
 import {
 	WORKSPACE_EMPTY_NAME_ERROR,
 	WORKSPACE_ERROR_NOTICE_PREFIX,
@@ -8,9 +8,9 @@ import {
 	WORKSPACE_SAVED_NOTICE_PREFIX,
 	WORKSPACE_SELECTION_ERROR,
 	WORKSPACE_SLASH_ERROR,
-} from './explorer.constants.js';
+} from '../../core/explorer.constants.js';
 
-import type { ExplorerEntry, ExplorerExternalEntry, ExplorerWorkspaceSnapshot, ExternalPickerMode, WorkspaceMode } from './explorer.types.js';
+import type { ExplorerEntry, ExplorerExternalEntry, ExplorerWorkspaceSnapshot, ExternalPickerMode, WorkspaceMode } from '../../core/explorer.types.js';
 import { confirmExternalFileSelection } from './explorer-workspace-handler.js';
 
 export {
@@ -20,7 +20,7 @@ export {
 	exitExternalPickerMode,
 	startExternalFilePickerMode,
 	startExternalFolderPickerMode,
-} from './explorer-picker-actions.js';
+} from '../picker/explorer-picker-actions.js';
 
 export interface WorkspaceActionsState {
 	workspaceMode: WorkspaceMode | null;

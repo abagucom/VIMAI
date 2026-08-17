@@ -1,11 +1,11 @@
-import { Rect } from '../../src/core/layout/layout.js';
-import { SidebarCommand } from '../../src/core/plugins.js';
-import * as constants from './explorer.constants.js';
-import { ExplorerGitAction } from './explorer.git-actions.js';
-import { renderGitActionLabel } from './explorer-git-handler.js';
-import { buildPrefixLines } from './explorer-rendering-helper.js';
+import { Rect } from '../../../../src/core/system/ui-infra/layout/layout.js';
+import { SidebarCommand } from '../../../../src/core/plugins/plugin-mgr/loader/plugins.js';
+import * as constants from '../../core/explorer.constants.js';
+import { ExplorerGitAction } from '../../git/explorer.git-actions.js';
+import { renderGitActionLabel } from '../../git/explorer-git-handler.js';
+import { buildPrefixLines } from '../state/part2/explorer-rendering-helper.js';
 import { buildContentRows } from './explorer-row-renderer.js';
-import { ExplorerContentRow } from './explorer.types.js';
+import { ExplorerContentRow } from '../../core/explorer.types.js';
 
 export function renderLines(plugin: any, innerWidth: number): string[] {
 	const prefixLines = buildPrefixLines(plugin, innerWidth);

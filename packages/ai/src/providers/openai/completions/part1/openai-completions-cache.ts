@@ -3,7 +3,7 @@ import type {
 	ChatCompletionAssistantMessageParam,
 	ChatCompletionMessageParam,
 } from "openai/resources/chat/completions";
-import type { CacheRetention } from "../types.ts";
+import type { CacheRetention } from "../../../../types.ts";
 import type {
 	ChatCompletionInstructionMessageParam,
 	ChatCompletionTextPartWithCacheControl,

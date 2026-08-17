@@ -8,8 +8,8 @@ import {
 	WORKSPACE_OPEN_PROMPT,
 	WORKSPACE_SAVE_LOCATION_PREFIX,
 	WORKSPACE_SAVE_PROMPT,
-} from './explorer.constants.js';
-import { buildExplorerHeaderDivider, wrapPrefixLine } from './explorer-row-renderer.js';
+} from '../../../core/explorer.constants.js';
+import { buildExplorerHeaderDivider, wrapPrefixLine } from '../../render/explorer-row-renderer.js';
 
 export function buildPrefixLines(plugin: any, innerWidth: number): string[] {
 	const prefixLines: string[] = [];

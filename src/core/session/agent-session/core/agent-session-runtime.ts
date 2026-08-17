@@ -1,4 +1,4 @@
-import { resolvePath } from "../../utils/paths.js";
+import { resolvePath } from "../../../../utils/fs/paths.ts";
 import { AgentSession } from "./agent-session.js";
 import type { AgentSessionRuntimeDiagnostic, AgentSessionServices } from "./agent-session-services.js";
 import { LegacyAgentSessionRuntime } from "../legacy-agent-session-runtime.js";

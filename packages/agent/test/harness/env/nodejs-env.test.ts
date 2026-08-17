@@ -1,9 +1,9 @@
 import { access, chmod, realpath, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { NodeExecutionEnv } from "../../src/harness/env-nodejs.ts";
-import { FileError, getOrThrow } from "../../src/harness/types.ts";
-import { executeShellWithCapture } from "../../src/harness/harness-shell-output.ts";
+import { NodeExecutionEnv } from "../../../src/harness/env-nodejs.ts";
+import { FileError, getOrThrow } from "../../../src/harness/types.ts";
+import { executeShellWithCapture } from "../../../src/harness/harness-shell-output.ts";
 import { createTempDir } from "./session-test-utils.ts";
 
 const chmodRestorePaths: string[] = [];

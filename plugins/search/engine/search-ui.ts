@@ -1,5 +1,5 @@
-import * as constants from "./search.constants.js";
-import type { SearchMatch } from "./search.constants.js";
+import * as constants from '../core/search.constants.js';
+import type { SearchMatch } from '../core/search.constants.js';
 
 export function renderSearchLines(
 	state: {

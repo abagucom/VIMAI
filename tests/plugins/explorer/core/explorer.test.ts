@@ -1,6 +1,6 @@
 import fs from 'fs-extra';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { ExplorerPlugin } from '../../../plugins/explorer/explorer.plugin.js';
+import { ExplorerPlugin } from '../../../../plugins/explorer/core/explorer.plugin.js';
 
 const EXPLORER_DIVIDER_80 = '─'.repeat(80);
 const mockCommitStaged = vi.fn().mockResolvedValue('feat: commit staged explorer changes');
@@ -48,7 +48,7 @@ const explorerConfig = {
     },
 } as any;
 
-vi.mock('../../../plugins/explorer/explorer.git-actions', () => ({
+vi.mock( '../../../../plugins/explorer/git/explorer.git-actions.js', () => ({
     EXPLORER_GIT_ACTIONS: [
         { id: 'stage-all', label: 'Stage All' },
         { id: 'stage-all-tracked', label: 'Stage All Tracked' },
@@ -73,7 +73,7 @@ vi.mock('../../../plugins/explorer/explorer.git-actions', () => ({
     }),
 }));
 
-vi.mock('../../../plugins/explorer/explorer.service', () => {
+vi.mock( '../../../../plugins/explorer/core/explorer.service.js', () => {
     const scanEntries = (roots: string[]) => {
         if (roots[0] === '/') {
             return [

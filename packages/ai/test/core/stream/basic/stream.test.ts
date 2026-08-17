@@ -1,13 +1,13 @@
 import { type ChildProcess, execSync, spawn } from "child_process";
 import { Type } from "typebox";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getModel } from "../../src/models.ts";
-import { complete, stream } from "../../src/stream.ts";
-import type { Api, Context, Model, StreamOptions, Tool, ToolResultMessage } from "../../src/types.ts";
+import { getModel } from "../../../../src/models.ts";
+import { complete, stream } from "../../../../src/stream.ts";
+import type { Api, Context, Model, StreamOptions, Tool, ToolResultMessage } from "../../../../src/types.ts";
 
 type StreamOptionsWithExtras = StreamOptions & Record<string, unknown>;
 
-import { StringEnum } from "../../src/utils/typebox-helpers.ts";
+import { StringEnum } from "../../../../src/utils/typebox-helpers.ts";
 
 const calculatorSchema = Type.Object({
 	a: Type.Number({ description: "First number" }),

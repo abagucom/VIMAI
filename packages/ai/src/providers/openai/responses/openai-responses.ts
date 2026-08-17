@@ -1,7 +1,7 @@
 import OpenAI from "openai";
 import type { ResponseCreateParamsStreaming } from "openai/resources/responses/responses.js";
-import { getEnvApiKey } from "../env-api-keys.ts";
-import { clampThinkingLevel } from "../models.ts";
+import { getEnvApiKey } from "../../../env-api-keys.ts";
+import { clampThinkingLevel } from "../../../models.ts";
 import type {
 	Api,
 	AssistantMessage,
@@ -11,8 +11,8 @@ import type {
 	StreamFunction,
 	StreamOptions,
 	Usage,
-} from "../types.ts";
-import { AssistantMessageEventStream } from "../utils/event-stream.ts";
+} from "../../../types.ts";
+import { AssistantMessageEventStream } from "../../../utils/event-stream.ts";
 import { headersToRecord } from "../utils/headers.ts";
 import { clampOpenAIPromptCacheKey } from "./openai-prompt-cache.ts";
 import { convertResponsesMessages, convertResponsesTools, processResponsesStream } from "./openai-responses-shared.ts";

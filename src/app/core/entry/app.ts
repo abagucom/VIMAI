@@ -1,7 +1,7 @@
 import blessed from 'blessed';
 import * as path from 'path';
 import fs from 'fs-extra';
-import { Config, ConfigManager } from '../core/config.js';
+import { Config, ConfigManager } from './config.ts';
 import { BuiltinPluginLoader } from '../core/builtin-plugin-loader.js';
 import { LayoutManager, LayoutNode, Rect, SplitDirection } from '../core/layout/layout.js';
 import { PluginManager } from '../core/plugin.manager.js';

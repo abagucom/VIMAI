@@ -35,7 +35,7 @@ import {
 } from "@earendil-works/vimai-ai";
 import { theme } from '../../modes/interactive/theme/theme.js';
 import { stripFrontmatter } from '../../utils/frontmatter.js';
-import { resolvePath } from '../../utils/paths.js';
+import { resolvePath } from '../../../../utils/fs/paths.ts';
 import { sleep } from '../../utils/sleep.js';
 import { formatNoApiKeyFoundMessage, formatNoModelSelectedMessage } from '../auth-guidance.js';
 import { type BashResult, executeBashWithOperations } from '../bash-executor.js';

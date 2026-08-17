@@ -6,22 +6,22 @@ const { readClipboardTextMock, copyToClipboardMock } = vi.hoisted(() => ({
     copyToClipboardMock: vi.fn(),
 }));
 
-vi.mock('../../../src/utils/clipboard/clipboard.js', () => ({
+vi.mock( '../../../../src/utils/system/clipboard/clipboard.js', () => ({
     readClipboardText: readClipboardTextMock,
     copyToClipboard: copyToClipboardMock,
 }));
 
-import { AICoderPlugin } from '../../../plugins/aicoder/aicoder.plugin.js';
-import { AICoderService } from '../../../plugins/aicoder/aicoder.service.js';
-import { AICODER_OPTION_DEFINITIONS, AICODER_ROW_MARKER_WIDTH } from '../../../plugins/aicoder/aicoder.constants.js';
+import { AICoderPlugin } from '../../../../plugins/aicoder/core/aicoder.plugin.js';
+import { AICoderService } from '../../../../plugins/aicoder/core/aicoder.service.js';
+import { AICODER_OPTION_DEFINITIONS, AICODER_ROW_MARKER_WIDTH } from '../../../../plugins/aicoder/core/aicoder.constants.js';
 import {
     clearHistoryStoreForTest,
     getHistorySnapshot,
-} from '../../../plugins/history-memory/history-memory.plugin.js';
-import { getRuntime } from '../../../src/core/history-memory/history-memory.js';
-import { createSyntheticSourceInfo } from '../../../src/core/source-info.js';
+} from '../../../../plugins/history-memory/history-memory.plugin.js';
+import { getRuntime } from '../../../../src/core/session/history-memory/history-memory.js';
+import { createSyntheticSourceInfo } from '../../../../src/core/system/services/diagnostics/part1/source-info.js';
 
-vi.mock('../../../plugins/aicoder/aicoder.service', () => {
+vi.mock( '../../../../plugins/aicoder/core/aicoder.service.js', () => {
     const mockService = {
         chat: vi.fn(),
         listModels: vi.fn().mockResolvedValue(['qwen3.5:9b', 'deepseek-r1']),

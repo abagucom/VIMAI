@@ -1,1 +1,1 @@
-export * from './shell/shell-pipeline.js';
+export * from './shell-pipeline.js';

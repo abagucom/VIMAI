@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { AgentMessage } from "@earendil-works/vimai-agent-core";
 import type { Message, TextContent } from "@earendil-works/vimai-ai";
 import { getAgentDir as getDefaultAgentDir } from "../../config.js";
-import { normalizePath, resolvePath } from "../../utils/paths.js";
+import { normalizePath, resolvePath } from "../../../../utils/fs/paths.ts";
 
 import type {
 	FileEntry,

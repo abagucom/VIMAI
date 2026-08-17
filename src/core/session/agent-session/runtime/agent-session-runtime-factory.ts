@@ -1,6 +1,6 @@
 import type { ExtensionRunner, SessionShutdownEvent } from "../extensions/index.js";
 import { emitSessionShutdownEvent } from "../extensions/runner/runner.js";
-import { pluginLog } from "../plugins.js";
+import { pluginLog } from "../../../plugins/plugin-mgr/loader/plugins.ts";
 import { assertSessionCwdExists, MissingSessionCwdError } from "../session-cwd.js";
 import { SessionManager } from "../session-manager/session-manager.js";
 

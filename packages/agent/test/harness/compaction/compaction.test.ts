@@ -22,8 +22,8 @@ import {
 	prepareCompaction,
 	serializeConversation,
 	shouldCompact,
-} from "../../src/harness/compaction.ts";
-import { buildSessionContext } from "../../src/harness/session.ts";
+} from "../../../src/harness/compaction.ts";
+import { buildSessionContext } from "../../../src/harness/session.ts";
 import type {
 	BranchSummaryEntry,
 	CompactionEntry,
@@ -33,9 +33,9 @@ import type {
 	ModelChangeEntry,
 	SessionTreeEntry,
 	ThinkingLevelChangeEntry,
-} from "../../src/harness/types.ts";
-import { getOrThrow } from "../../src/harness/types.ts";
-import type { AgentMessage } from "../../src/agent/types.ts";
+} from "../../../src/harness/types.ts";
+import { getOrThrow } from "../../../src/harness/types.ts";
+import type { AgentMessage } from "../../../src/agent/types.ts";
 
 let nextId = 0;
 function createId(): string {

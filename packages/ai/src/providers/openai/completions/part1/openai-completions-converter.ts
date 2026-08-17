@@ -5,7 +5,7 @@ import type {
 	ChatCompletionToolMessageParam,
 } from "openai/resources/chat/completions";
 import { transformMessages } from "./transform-messages.ts";
-import type { Context, Model, TextContent, ThinkingContent, ToolCall, ToolResultMessage } from "../types.ts";
+import type { Context, Model, TextContent, ThinkingContent, ToolCall, ToolResultMessage } from "../../../../types.ts";
 import { sanitizeSurrogates } from "../utils/sanitize-unicode.ts";
 import type { ResolvedOpenAICompletionsCompat } from "./openai-completions-types.ts";
 import { isThinkingContentBlock, isTextContentBlock, isToolCallBlock } from "./openai-completions-types.ts";

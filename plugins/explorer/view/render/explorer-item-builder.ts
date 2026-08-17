@@ -1,5 +1,5 @@
-import { WORKSPACE_SHORTCUT_EXTENSION } from '../../src/core/workspace-shortcut.js';
-import type { ExplorerEntry } from './explorer.types.js';
+import { WORKSPACE_SHORTCUT_EXTENSION } from '../../../../src/core/system/ui-infra/keybindings/workspace-shortcut.js';
+import type { ExplorerEntry } from '../../core/explorer.types.js';
 
 export interface ItemBuilderState {
 	workspaceMode: any;

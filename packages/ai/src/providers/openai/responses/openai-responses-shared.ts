@@ -4,7 +4,7 @@ import type {
 	ResponseReasoningItem,
 	ResponseStreamEvent,
 } from "openai/resources/responses/responses.js";
-import { calculateCost } from "../models.ts";
+import { calculateCost } from "../../../models.ts";
 import type {
 	Api,
 	AssistantMessage,
@@ -14,9 +14,9 @@ import type {
 	ThinkingContent,
 	ToolCall,
 	Usage,
-} from "../types.ts";
-import type { AssistantMessageEventStream } from "../utils/event-stream.ts";
-import { parseStreamingJson } from "../utils/json-parse.ts";
+} from "../../../types.ts";
+import type { AssistantMessageEventStream } from "../../../utils/event-stream.ts";
+import { parseStreamingJson } from "../../../utils/json-parse.ts";
 import { encodeTextSignatureV1 } from "./openai-responses-convert.ts";
 
 // =============================================================================

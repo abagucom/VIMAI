@@ -1,11 +1,11 @@
 import { fauxAssistantMessage, fauxToolCall, getModel, registerFauxProvider } from "@earendil-works/vimai-ai";
 import { afterEach, describe, expect, it } from "vitest";
-import { AgentHarness } from "../../src/harness/agent-harness.ts";
-import { NodeExecutionEnv } from "../../src/harness/env-nodejs.ts";
-import { InMemorySessionStorage } from "../../src/harness/session-memory-storage.ts";
-import { Session } from "../../src/harness/session.ts";
-import type { PromptTemplate, Skill } from "../../src/harness/types.ts";
-import type { AgentMessage, AgentTool } from "../../src/agent/types.ts";
+import { AgentHarness } from "../../../../src/harness/agent-harness.ts";
+import { NodeExecutionEnv } from "../../../../src/harness/env-nodejs.ts";
+import { InMemorySessionStorage } from "../../../../src/harness/session-memory-storage.ts";
+import { Session } from "../../../../src/harness/session.ts";
+import type { PromptTemplate, Skill } from "../../../../src/harness/types.ts";
+import type { AgentMessage, AgentTool } from "../../../../src/agent/types.ts";
 import { calculateTool } from "../utils/calculate.ts";
 import { getCurrentTimeTool } from "../utils/get-current-time.ts";
 

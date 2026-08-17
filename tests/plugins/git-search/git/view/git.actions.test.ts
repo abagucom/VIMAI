@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { GitActions } from '../../../plugins/git/git.actions.js';
-import { GitItemType } from '../../../plugins/git/git.types.js';
+import { GitActions } from '../../../../../plugins/git/view/git.actions.js';
+import { GitItemType } from '../../../../../plugins/git/core/git.types.js';
 
 describe('GitActions', () => {
     let service: {

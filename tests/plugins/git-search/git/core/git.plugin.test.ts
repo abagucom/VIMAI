@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { GitPlugin } from '../../../plugins/git/git.plugin.js';
-import { GitService } from '../../../plugins/git/git.service.js';
-import { SidebarCommandType } from '../../../src/core/plugins.js';
+import { GitPlugin } from '../../../../../plugins/git/core/git.plugin.js';
+import { GitService } from '../../../../../plugins/git/core/git.service.js';
+import { SidebarCommandType } from '../../../../../src/core/plugins/plugin-mgr/loader/plugins.js';
 
-vi.mock('../../../plugins/git/git.service');
+vi.mock( '../../../../../plugins/git/core/git.service');
 
 describe('GitPlugin', () => {
     let plugin: GitPlugin;

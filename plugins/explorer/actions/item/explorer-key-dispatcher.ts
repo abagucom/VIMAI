@@ -1,6 +1,6 @@
-import { InputDispatcher } from '../../src/app/input-dispatch.js';
-import type { Config } from '../../src/core/config.js';
-import { SidebarCommand } from '../../src/core/plugins.js';
+import { InputDispatcher } from '../../../../src/app/events/part1/input-dispatch.js';
+import type { Config } from '../../../../src/app/core/entry/config.js';
+import { SidebarCommand } from '../../../../src/core/plugins/plugin-mgr/loader/plugins.js';
 import { commitCreate, commitDelete, commitRestore } from './explorer-item-ops.js';
 import {
 	handleExternalFilePickerKey,
@@ -8,7 +8,7 @@ import {
 	handleOpenPendingKey,
 	handleWorkspaceOpenKey,
 	handleWorkspaceSaveKey,
-} from './explorer-picker-keys.js';
+} from '../picker/explorer-picker-keys.js';
 
 import {
 	handleNavigateLeft,
@@ -16,8 +16,8 @@ import {
 	handleSelectedItem,
 	moveSelection,
 	toggleSelectedDirectory,
-} from './explorer-selection.js';
-import { removeSelectedExternalEntry } from './explorer-workspace-handler.js';
+} from '../../view/state/part1/explorer-selection.js';
+import { removeSelectedExternalEntry } from '../workspace/explorer-workspace-handler.js';
 
 export async function dispatchExplorerKey(
 	plugin: any,

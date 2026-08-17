@@ -1,11 +1,11 @@
-import { registerApiProvider, unregisterApiProviders } from "../api-registry.ts";
+import { registerApiProvider, unregisterApiProviders } from "../../../../utils/registry/api-registry.ts";
 import type {
 	Model,
 	SimpleStreamOptions,
 	StreamFunction,
 	StreamOptions,
-} from "../types.ts";
-import { createAssistantMessageEventStream } from "../utils/event-stream.ts";
+} from "../../../../types.ts";
+import { createAssistantMessageEventStream } from "../../../../utils/event-stream.ts";
 
 import {
 	DEFAULT_API,

@@ -1,4 +1,4 @@
-import type { Api, Model } from "../types/types.ts";
+import type { Api, Model } from "../../../../types.ts";
 
 export type OAuthCredentials = {
 	refresh: string;

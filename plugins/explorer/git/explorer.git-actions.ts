@@ -1,8 +1,8 @@
 import { FileStatusResult, StatusResult } from 'simple-git';
-import { Config } from '../../src/core/config.js';
-import { Message, AIService } from '../../src/core/ai.service.js';
-import { GitService } from '../git/git.service.js';
-import * as constants from './explorer.constants.js';
+import { Config } from '../../../src/app/core/entry/config.js';
+import { Message, AIService } from '../../../src/core/ai/ai-service/part1/ai.service.js';
+import { GitService } from '../../git/core/git.service.js';
+import * as constants from '../core/explorer.constants.js';
 
 const AI_COMMIT_DEFAULT_HOST = 'http://127.0.0.1:11434';
 const AI_COMMIT_EMPTY_MESSAGE_ERROR = 'Failed to generate a commit message.';

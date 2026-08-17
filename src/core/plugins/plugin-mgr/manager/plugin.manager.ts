@@ -1,1 +1,1 @@
-export * from './plugins/plugin-manager.js';
+export * from '../loader/plugin-manager.ts';

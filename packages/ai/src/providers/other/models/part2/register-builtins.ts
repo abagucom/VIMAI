@@ -1,4 +1,4 @@
-import { clearApiProviders, registerApiProvider } from "../api-registry.ts";
+import { clearApiProviders, registerApiProvider } from "../../../../utils/registry/api-registry.ts";
 import type {
 	Api,
 	AssistantMessage,
@@ -8,8 +8,8 @@ import type {
 	SimpleStreamOptions,
 	StreamFunction,
 	StreamOptions,
-} from "../types.ts";
-import { AssistantMessageEventStream } from "../utils/event-stream.ts";
+} from "../../../../types.ts";
+import { AssistantMessageEventStream } from "../../../../utils/event-stream.ts";
 import type { OpenAICompletionsOptions } from "./openai-completions.ts";
 import type { OpenAIResponsesOptions } from "./openai-responses.ts";
 

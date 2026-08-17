@@ -2,8 +2,8 @@
  * GitHub Copilot OAuth flow
  */
 
-import { getModels } from "../models/models.ts";
-import type { Api, Model } from "../types/types.ts";
+import { getModels } from "../../../../models.ts";
+import type { Api, Model } from "../../../../types.ts";
 import { pollOAuthDeviceCodeFlow } from "./oauth-device-code.ts";
 import type { OAuthCredentials, OAuthDeviceCodeInfo, OAuthLoginCallbacks, OAuthProviderInterface } from "./oauth-types.ts";
 

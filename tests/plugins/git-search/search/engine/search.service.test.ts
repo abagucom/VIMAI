@@ -5,14 +5,14 @@ const { replaceMock, searchMock } = vi.hoisted(() => ({
     searchMock: vi.fn(),
 }));
 
-vi.mock('../../../plugins/search/search.engine.js', () => ({
+vi.mock( '../../../../../plugins/search/engine/search.engine.js', () => ({
     SearchEngine: {
         replace: replaceMock,
         search: searchMock,
     },
 }));
 
-import { SearchService } from '../../../plugins/search/search.service.js';
+import { SearchService } from '../../../../../plugins/search/core/search.service.js';
 
 describe('SearchService', () => {
     beforeEach(() => {

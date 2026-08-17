@@ -1,7 +1,7 @@
 import type { AgentTool } from "@earendil-works/vimai-agent-core";
 import { type Static, Type } from "@earendil-works/vimai-ai";
 import type { ToolDefinition } from "../../extensions/types/types.js";
-import { OutputAccumulator } from "../output-accumulator.js";
+import { OutputAccumulator } from "../part1/output-accumulator.js";
 import { wrapToolDefinition } from "../tool-definition-wrapper.js";
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, formatSize, type TruncationResult } from "../truncate.js";
 

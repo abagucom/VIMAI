@@ -21,7 +21,7 @@ import { getAgentDir } from "../../config.js"; const isBunBinary = false;
 // NOTE: This import works because loader.ts exports are NOT re-exported from index.ts,
 // avoiding a circular dependency. Extensions can import from @earendil-works/vimai-coding-agent.
 import * as _bundledPiCodingAgent from '../../index.js';
-import { resolvePath } from '../../utils/paths.js';
+import { resolvePath } from '../../../../utils/fs/paths.ts';
 import { createEventBus, type EventBus } from '../event-bus.js';
 import { createSyntheticSourceInfo } from '../source-info.js';
 import type {

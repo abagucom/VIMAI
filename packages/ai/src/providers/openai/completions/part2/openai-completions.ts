@@ -1,14 +1,14 @@
 import OpenAI from "openai";
-import type { CacheRetention, Context, Model } from "../types.ts";
-import { clampOpenAIPromptCacheKey } from "./openai-prompt-cache.ts";
-import { applyAnthropicCacheControl, getCompatCacheControl } from "./openai-completions-cache.ts";
-import { convertMessages, convertTools, getCompat } from "./openai-completions-converter.ts";
+import type { CacheRetention, Context, Model } from "../../../../types.ts";
+import { clampOpenAIPromptCacheKey } from "../../other/models/part1/openai-prompt-cache.ts";
+import { applyAnthropicCacheControl, getCompatCacheControl } from "../part1/openai-completions-cache.ts";
+import { convertMessages, convertTools, getCompat } from "../part1/openai-completions-converter.ts";
 import { hasToolHistory, resolveCacheRetention } from "./openai-completions-types.ts";
 import type { OpenAICompletionsOptions, ResolvedOpenAICompletionsCompat } from "./openai-completions-types.ts";
 
 export * from "./openai-completions-types.ts";
-export * from "./openai-completions-cache.ts";
-export * from "./openai-completions-converter.ts";
+export * from "../part1/openai-completions-cache.ts";
+export * from "../part1/openai-completions-converter.ts";
 export * from "./openai-completions-stream.ts";
 
 export function createClient(

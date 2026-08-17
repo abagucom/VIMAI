@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { KeyboardController } from '../../../plugins/aicoder/keyboard.controller.js';
+import { KeyboardController } from '../../../../plugins/aicoder/services/keyboard.controller.js';
 
 describe('KeyboardController', () => {
     const sendMessage = vi.fn().mockResolvedValue(undefined);

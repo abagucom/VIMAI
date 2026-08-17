@@ -1,8 +1,8 @@
 import assert from "node:assert";
 import { describe, it } from "vitest";
 import { Chalk } from "chalk";
-import { TruncatedText } from "../src/components/truncated-text.ts";
-import { visibleWidth } from "../src/utils.ts";
+import { TruncatedText } from "../../../src/components/truncated-text.ts";
+import { visibleWidth } from "../../../src/utils.ts";
 
 // Force full color in CI so ANSI assertions are deterministic
 const chalk = new Chalk({ level: 3 });

@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AssistantMessage, Message, TextContent } from "@earendil-works/vimai-ai";
-import { normalizePath, resolvePath } from "../../utils/paths.js";
+import { normalizePath, resolvePath } from "../../../../utils/fs/paths.ts";
 
 import { type BashExecutionMessage, type CustomMessage } from "../messages.js";
 import {

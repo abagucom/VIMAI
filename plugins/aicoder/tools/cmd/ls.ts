@@ -1,5 +1,5 @@
-import { createLsToolDefinition } from '../../../src/core/tools/ls.js';
-import { executeLegacyTool, toLegacyToolDefinition } from './core-tool-adapter.js';
+import { createLsToolDefinition } from './ls.js';
+import { executeLegacyTool, toLegacyToolDefinition } from '../adapter/core-tool-adapter.js';
 
 export const LS_TOOL_NAME = 'ls';
 

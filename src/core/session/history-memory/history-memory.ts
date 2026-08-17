@@ -1,5 +1,5 @@
 import type { AssistantMessage, UserMessage } from '@earendil-works/vimai-ai';
-import { pluginLog } from '../plugins.js';
+import { pluginLog } from '../../plugins/plugin-mgr/loader/plugins.ts';
 import { AIService } from '../ai.service.js';
 import { AgentSessionRuntime } from '../agent-session/agent-session-runtime.js';
 import { CompactionEntry, SessionManager } from '../session-manager/session-manager.js';

@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "f
 import { dirname, join } from "path";
 import lockfile from "proper-lockfile";
 import { getAgentDir } from "../../config.js";
-import { normalizePath } from "../../utils/paths.js";
+import { normalizePath } from "../../../../../utils/fs/paths.ts";
 
 export type ApiKeyCredential = {
 	type: "api_key";

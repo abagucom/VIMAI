@@ -2,7 +2,7 @@ import { join } from "node:path";
 import type { ThinkingLevel } from "@earendil-works/vimai-agent-core";
 import type { Model } from "@earendil-works/vimai-ai";
 import { getAgentDir } from '../../config.js';
-import { resolvePath } from '../../utils/paths.js';
+import { resolvePath } from '../../../../utils/fs/paths.ts';
 import { AuthStorage } from '../auth-storage/auth-storage.js';
 import type { SessionStartEvent, ToolDefinition } from '../extensions/index.js';
 import { ModelRegistry } from '../model-registry/model-registry.js';

@@ -1,4 +1,4 @@
-import { canonicalizePath, resolvePath } from "../../utils/paths.js";
+import { canonicalizePath, resolvePath } from "../../../../utils/fs/paths.ts";
 import type { EventBus } from "../event-bus.js";
 import { loadExtensionFromFactory } from "../extensions/loader.js";
 import type { Extension, ExtensionFactory, ExtensionRuntime } from "../extensions/types/types.js";

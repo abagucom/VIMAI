@@ -1,5 +1,5 @@
-import { EXPLORER_GIT_ACTIONS, ExplorerGitAction } from './explorer.git-actions.js';
-import type { ExplorerEntry, ExplorerSelectableEntry } from './explorer.types.js';
+import { EXPLORER_GIT_ACTIONS, ExplorerGitAction } from '../../../git/explorer.git-actions.js';
+import type { ExplorerEntry, ExplorerSelectableEntry } from '../../../core/explorer.types.js';
 
 export function currentGitActions(plugin: any): readonly ExplorerGitAction[] {
 	return plugin.workspaceMode || plugin.externalPickerMode || plugin.createMode || plugin.openPending || plugin.prefixPending || plugin.deletePending || plugin.restorePending

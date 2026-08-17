@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { VimaiApp } from './app/app.js';
+import { VimaiApp } from './app/core/entry/app.ts';
 import { time, printTimings, resetTimings } from './core/timings.js';
 import { runMigrations, showDeprecationWarnings } from './migrations.js';
 
@@ -13,7 +13,7 @@ function isMainModule(): boolean {
 // -----------------------------------------------------------------------------
 // VIMAI SDK Exports
 // -----------------------------------------------------------------------------
-export { VimaiApp } from './app/app.js';
+export { VimaiApp } from './app/core/entry/app.ts';
 export { RpcServer } from './modes/rpc/rpc.server.ts';
 export { PtyManager } from './core/pty.manager.js';
 export { NeovimService } from './core/neovim.service.js';

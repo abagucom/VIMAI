@@ -1,4 +1,4 @@
-import type { ExplorerExternalEntry, ExplorerState } from './explorer.types.js';
+import type { ExplorerExternalEntry, ExplorerState } from '../../../core/explorer.types.js';
 
 export function restoreExplorerPluginState(plugin: any, cwd: string, state: any): void {
 	plugin.workspaceMode = null;

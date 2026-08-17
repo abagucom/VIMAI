@@ -1,6 +1,6 @@
 import * as path from 'path';
-import { ExplorerEntry } from './explorer.types.js';
-import * as constants from './explorer.constants.js';
+import { ExplorerEntry } from '../../core/explorer.types.js';
+import * as constants from '../../core/explorer.constants.js';
 
 const DIRECTORY_EXPANDED_PREFIX = 'v ';
 const DIRECTORY_COLLAPSED_PREFIX = '> ';

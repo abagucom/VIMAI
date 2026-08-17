@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { InputDispatcher, ShortcutSequenceTracker } from '../../src/app/input-dispatch.js';
+import { InputDispatcher, ShortcutSequenceTracker } from '../../../../../src/app/events/part1/input-dispatch.js';
 
 describe('Input Parsing Logic', () => {
     it('parseKeyCombo supports common keys and modifiers', () => {

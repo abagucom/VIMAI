@@ -1,5 +1,5 @@
-import { createWriteToolDefinition } from '../../../src/core/tools/write.js';
-import { executeLegacyTool, toLegacyToolDefinition } from './core-tool-adapter.js';
+import { createWriteToolDefinition } from './write.js';
+import { executeLegacyTool, toLegacyToolDefinition } from '../adapter/core-tool-adapter.js';
 
 export const WRITE_TOOL_NAME = 'write';
 

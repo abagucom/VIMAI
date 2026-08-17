@@ -14,7 +14,7 @@ import {
     toggleIndicator,
     viewHeaderText,
     yellowToggleIndicator,
-} from '../../../plugins/aicoder/aicoder.constants.js';
+} from '../../../../plugins/aicoder/core/aicoder.constants.js';
 
 describe('aicoder.constants helpers', () => {
     it('builds indicator helpers for open and closed states', () => {

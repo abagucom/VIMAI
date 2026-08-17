@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { SidebarCommand, SidebarCommandType } from '../../src/core/plugins.js';
+import { SidebarCommand, SidebarCommandType } from '../../../../src/core/plugins/plugin-mgr/loader/plugins.js';
 import {
 	EXPLORER_DELETE_ERROR_NO_ITEM,
 	EXPLORER_DELETE_SUCCESS_PREFIX,
@@ -7,8 +7,8 @@ import {
 	EXPLORER_FILE_LABEL,
 	EXPLORER_RESTORE_ERROR_NOTHING,
 	EXPLORER_RESTORE_SUCCESS_PREFIX,
-} from './explorer.constants.js';
-import type { ExplorerEntry } from './explorer.types.js';
+} from '../../core/explorer.constants.js';
+import type { ExplorerEntry } from '../../core/explorer.types.js';
 
 export interface ItemOpsState {
 	createMode: 'file' | 'dir' | null;

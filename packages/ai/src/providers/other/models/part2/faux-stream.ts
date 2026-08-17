@@ -6,7 +6,7 @@ import type {
 	TextContent,
 	ThinkingContent,
 	ToolCall,
-} from "../types.ts";
+} from "../../../../types.ts";
 import {
 	assistantContentToText,
 	commonPrefixLength,

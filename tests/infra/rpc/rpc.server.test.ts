@@ -1,6 +1,6 @@
-import { registerMirroredSourceTest } from '../support/mirrored-source-test.js';
+import { registerMirroredSourceTest } from '../support/harness/mirrored-source-test.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createAgentModeHarness } from '../support/agent-mode-harness.js';
+import { createAgentModeHarness } from '../support/harness/agent-mode-harness.js';
 
 const SOURCE_PATH = 'src/modes/rpc/rpc.server.ts';
 
@@ -14,7 +14,7 @@ const { runMock, appConstructorMock } = vi.hoisted(() => {
 	return { runMock, appConstructorMock };
 });
 
-vi.mock('../../src/app/app.js', () => ({
+vi.mock( '../../../src/app/core/entry/app.js', () => ({
 	VimaiApp: vi.fn().mockImplementation(appConstructorMock),
 }));
 

@@ -1,7 +1,7 @@
 import * as path from 'path';
-import { BuiltinPluginContext, formatLogPath, pluginLog, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../src/core/plugins.js';
-import { Config } from '../../src/core/config.js';
-import { Rect } from '../../src/core/layout/layout.js';
+import { BuiltinPluginContext, formatLogPath, pluginLog, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../../src/core/plugins/plugin-mgr/loader/plugins.js';
+import { Config } from '../../../src/app/core/entry/config.js';
+import { Rect } from '../../../src/core/system/ui-infra/layout/layout.js';
 import { SearchService } from './search.service.js';
 import {
     SearchMatch,
@@ -16,7 +16,7 @@ import {
     SEARCH_RESULT_START_ROW,
     SEARCH_RESULT_ROW_HEIGHT,
 } from './search.constants.js';
-import { renderSearchLines } from './search-ui.js';
+import { renderSearchLines } from '../engine/search-ui.js';
 
 export { SearchMatch, pluginId, pluginOrder };
 

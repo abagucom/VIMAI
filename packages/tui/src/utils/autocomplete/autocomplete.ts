@@ -13,7 +13,7 @@ import type {
 	SlashCommand,
 } from "./autocomplete-types.js";
 import { parsePathPrefix } from "./autocomplete-utils.js";
-import { fuzzyFilter } from "./fuzzy.ts";
+import { fuzzyFilter } from "../state/fuzzy.ts";
 
 export class CombinedAutocompleteProvider implements AutocompleteProvider {
 	private commands: (SlashCommand | AutocompleteItem)[];

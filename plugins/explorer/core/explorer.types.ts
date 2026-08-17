@@ -1,4 +1,4 @@
-import type { ExplorerGitActionId } from "./explorer.git-actions.js";
+import type { ExplorerGitActionId } from '../git/explorer.git-actions.js';
 
 export type ExplorerGitStatus = 'modified' | 'staged-added' | 'staged-updated' | 'untracked';
 

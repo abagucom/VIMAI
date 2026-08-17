@@ -1,5 +1,5 @@
-import { createFindToolDefinition } from '../../../src/core/tools/find/find.js';
-import { executeLegacyTool, toLegacyToolDefinition } from './core-tool-adapter.js';
+import { createFindToolDefinition } from './find.js';
+import { executeLegacyTool, toLegacyToolDefinition } from '../adapter/core-tool-adapter.js';
 
 export const FIND_TOOL_NAME = 'find';
 

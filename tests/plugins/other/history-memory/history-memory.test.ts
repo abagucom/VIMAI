@@ -6,10 +6,10 @@ import {
     estimateTokens,
     getHistorySnapshot,
     HistoryMemoryPlugin,
-} from '../../../plugins/history-memory/history-memory.plugin.js';
+} from '../../../../plugins/history-memory/history-memory.plugin.js';
 import { vi } from 'vitest';
 
-vi.mock('../../../src/core/ai.service.js', () => {
+vi.mock( '../../../../src/core/ai/ai-service/part1/ai.service.js', () => {
     return {
         AIService: class AIService {
             async *chatStream() {

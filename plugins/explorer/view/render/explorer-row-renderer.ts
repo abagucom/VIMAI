@@ -12,10 +12,10 @@ import {
 	RED_TAG_CLOSE,
 	RED_TAG_OPEN,
 	WRAP_BREAK_CHARACTERS,
-} from './explorer.constants.js';
+} from '../../core/explorer.constants.js';
 
-import type { ExplorerGitAction } from './explorer.git-actions.js';
-import type { ExplorerContentRow, ExplorerEntry } from './explorer.types.js';
+import type { ExplorerGitAction } from '../../git/explorer.git-actions.js';
+import type { ExplorerContentRow, ExplorerEntry } from '../../core/explorer.types.js';
 import { ExplorerViewBuilder } from './view-builder.js';
 
 export function buildExplorerHeaderDivider(width: number): string {

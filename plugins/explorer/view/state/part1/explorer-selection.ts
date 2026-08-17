@@ -1,9 +1,9 @@
 import * as path from 'path';
-import type { Config } from '../../src/core/config.js';
-import { SidebarCommand, SidebarCommandType } from '../../src/core/plugins.js';
-import { OPEN_FILE_ADD_TO_OPEN_EDITORS, OPEN_FILE_FOCUS, PREVIEW_FILE_ADD_TO_OPEN_EDITORS, PREVIEW_FILE_FOCUS } from './explorer.constants.js';
-import type { ExplorerEntry } from './explorer.types.js';
-import { executeGitAction, toggleStagedFileSelection, unstageSelectedStagedFiles } from './explorer-git-handler.js';
+import type { Config } from '../../../../../src/app/core/entry/config.js';
+import { SidebarCommand, SidebarCommandType } from '../../../../../src/core/plugins/plugin-mgr/loader/plugins.js';
+import { OPEN_FILE_ADD_TO_OPEN_EDITORS, OPEN_FILE_FOCUS, PREVIEW_FILE_ADD_TO_OPEN_EDITORS, PREVIEW_FILE_FOCUS } from '../../../core/explorer.constants.js';
+import type { ExplorerEntry } from '../../../core/explorer.types.js';
+import { executeGitAction, toggleStagedFileSelection, unstageSelectedStagedFiles } from '../../../git/explorer-git-handler.js';
 
 export interface SelectionState {
 	selected: number;

@@ -9,7 +9,7 @@ import {
 import { resetOAuthProviders } from "@earendil-works/vimai-ai/oauth";
 import { join } from "path";
 import { getAgentDir } from '../../config.js';
-import { normalizePath } from '../../utils/paths.js';
+import { normalizePath } from '../../../../utils/fs/paths.ts';
 import type { AuthStatus, AuthStorage } from '../auth-storage/auth-storage.js';
 import { loadCustomModels } from "./model-registry-loader.js";
 import { applyModelOverride, emptyCustomModelsResult, mergeCompat } from "./model-registry-overrides.js";

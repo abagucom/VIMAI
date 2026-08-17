@@ -1,6 +1,6 @@
 import * as path from 'path';
-import * as constants from './aicoder.constants.js';
-import { AICoderHeaderSection, AICoderMessage, AICoderViewLayout, AICoderViewRow, AICoderViewState, Attachment } from './aicoder.types.js';
+import * as constants from '../../core/aicoder.constants.js';
+import { AICoderHeaderSection, AICoderMessage, AICoderViewLayout, AICoderViewRow, AICoderViewState, Attachment } from '../../core/aicoder.types.js';
 import { TextUtils } from './text-utils.js';
 
 import {
@@ -14,7 +14,7 @@ import {
     renderQueuedPromptRows,
     renderRawMetadata,
     transcriptSelectionRange,
-} from './view-builder-renderers.js';
+} from '../../diff/view-builder-renderers.js';
 
 export class AICoderViewBuilder {
     private static plainText = plainText;

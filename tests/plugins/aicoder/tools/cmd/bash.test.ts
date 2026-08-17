@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { executeBash, bashToolDefinition, BASH_TOOL_NAME } from '../../../../plugins/aicoder/tools/bash.js';
+import { executeBash, bashToolDefinition, BASH_TOOL_NAME } from '../../../../../plugins/aicoder/tools/cmd/bash.js';
 
 describe('bash tool', () => {
     it('should be defined', () => {

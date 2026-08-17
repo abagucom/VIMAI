@@ -1,6 +1,6 @@
-import "./providers/register-builtins.ts";
+import "../../../../providers/other/models/part2/register-builtins.ts";
 
-import { getApiProvider } from "./api-registry.ts";
+import { getApiProvider } from "../../../../utils/registry/api-registry.ts";
 import type {
 	Api,
 	AssistantMessage,
@@ -10,9 +10,9 @@ import type {
 	ProviderStreamOptions,
 	SimpleStreamOptions,
 	StreamOptions,
-} from "./types.ts";
+} from "../../group2/part2/types.ts";
 
-export { getEnvApiKey } from "./env-api-keys.ts";
+export { getEnvApiKey } from "../../../../utils/registry/env-api-keys.ts";
 
 function resolveApiProvider(api: Api) {
 	const provider = getApiProvider(api);

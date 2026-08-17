@@ -1,7 +1,7 @@
 import blessed from 'blessed';
-import { Config } from '../core/config.js';
-import { SidebarHost, SidebarCommandType } from '../core/plugins.js';
-import { ShortcutSequenceTracker } from './input-dispatch.js';
+import { Config } from '../../core/entry/config.ts';
+import { SidebarHost, SidebarCommandType } from '../../../../core/plugins/plugin-mgr/loader/plugins.ts';
+import { ShortcutSequenceTracker } from './input-dispatch.ts';
 
 import {
 	EventManagerActions,

@@ -1,6 +1,6 @@
 import assert from "node:assert";
 import { describe, it } from "vitest";
-import { type Component, TUI } from "../src/tui.ts";
+import { type Component, TUI } from "../../../../src/tui.ts";
 import { VirtualTerminal } from "./virtual-terminal.ts";
 
 class SimpleContent implements Component {

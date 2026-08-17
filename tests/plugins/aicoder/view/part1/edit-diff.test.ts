@@ -7,7 +7,7 @@ import {
     fuzzyFindText,
     applyEditsToNormalizedContent,
     stripBom
-} from '../../../plugins/aicoder/edit-diff.js';
+} from '../../../../../plugins/aicoder/diff/edit-diff.js';
 
 describe('edit-diff', () => {
     it('detectLineEnding should detect LF and CRLF', () => {

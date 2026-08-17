@@ -8,7 +8,7 @@ import type {
 	TextContent,
 	ThinkingContent,
 	ToolCall,
-} from "../types.ts";
+} from "../../../../types.ts";
 
 export function hasToolHistory(messages: Message[]): boolean {
 	return messages.some(

@@ -1,7 +1,7 @@
 import assert from "node:assert";
 import { describe, it } from "vitest";
-import { SelectList } from "../src/components/select-list.ts";
-import { visibleWidth } from "../src/utils.ts";
+import { SelectList } from "../../../src/components/select-list.ts";
+import { visibleWidth } from "../../../src/utils.ts";
 
 const testTheme = {
 	selectedPrefix: (text: string) => text,

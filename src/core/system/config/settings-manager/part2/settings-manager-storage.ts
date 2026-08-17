@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import lockfile from "proper-lockfile";
 import { CONFIG_DIR_NAME } from "../../config.js";
-import { resolvePath } from "../../utils/paths.js";
+import { resolvePath } from "../../../../../utils/fs/paths.ts";
 import type { Settings, SettingsScope, SettingsStorage } from "./settings-manager-types.js";
 
 export function deepMergeSettings(base: Settings, overrides: Settings): Settings {

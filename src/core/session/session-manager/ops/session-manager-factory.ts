@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { getSessionsDir } from "../../config.js";
-import { normalizePath, resolvePath } from "../../utils/paths.js";
+import { normalizePath, resolvePath } from "../../../../utils/fs/paths.ts";
 import { SessionManager } from "./session-manager-class.js";
 import {
 	buildSessionInfo,

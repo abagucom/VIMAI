@@ -1,4 +1,4 @@
-import { normalizePath } from "../../utils/paths.js";
+import { normalizePath } from "../../../../../utils/fs/paths.ts";
 import { DEFAULT_HTTP_IDLE_TIMEOUT_MS, parseHttpIdleTimeoutMs } from "../http-dispatcher.js";
 import type { Settings } from "./settings-manager-types.js";
 

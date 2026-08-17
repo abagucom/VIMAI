@@ -1,7 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import os from "node:os";
-import { canonicalizePath, resolvePath } from "../../utils/paths.js";
+import { canonicalizePath, resolvePath } from "../../../../utils/fs/paths.ts";
 import type { ResourceDiagnostic } from "../diagnostics.js";
 
 import {

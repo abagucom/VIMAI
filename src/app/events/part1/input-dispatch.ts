@@ -9,9 +9,9 @@ import {
     SHIFT_NORMALIZATION_MAP,
     SPECIAL_SHIFT_CHARACTERS,
     ShortcutSequenceResult,
-} from './input-dispatch-types.js';
+} from '../part2/input-dispatch-types.ts';
 
-export * from './input-dispatch-types.js';
+export * from '../part2/input-dispatch-types.ts';
 
 export class InputDispatcher {
     static parseKeyCombo(combo: string): ParsedKeyCombo {

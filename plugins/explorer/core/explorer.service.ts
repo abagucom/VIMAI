@@ -19,7 +19,7 @@ import {
     GIT_STATUS_UNTRACKED_FLAG,
     EXPLORER_GIT_STATUS_PRIORITY,
     GitPorcelainEntry,
-} from './explorer.git-helpers.js';
+} from '../git/explorer.git-helpers.js';
 
 export class ExplorerService {
     private gitRepoRootCache: Map<string, string | null> = new Map();

@@ -1,5 +1,5 @@
-import { createReadToolDefinition } from '../../../src/core/tools/read/read.js';
-import { executeLegacyTool, toLegacyToolDefinition } from './core-tool-adapter.js';
+import { createReadToolDefinition } from '../../../../src/core/plugins/tools/read/read.js';
+import { executeLegacyTool, toLegacyToolDefinition } from '../adapter/core-tool-adapter.js';
 
 export const READ_TOOL_NAME = 'read';
 

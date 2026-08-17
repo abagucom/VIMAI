@@ -1,4 +1,4 @@
-import type { CacheRetention, Model, OpenAIResponsesCompat } from "../types.ts";
+import type { CacheRetention, Model, OpenAIResponsesCompat } from "../../../types.ts";
 
 /**
  * Resolve cache retention preference.

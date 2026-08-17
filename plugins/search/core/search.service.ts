@@ -1,5 +1,5 @@
 import { SearchMatch } from './search.types.js';
-import { SearchEngine } from './search.engine.js';
+import { SearchEngine } from '../engine/search.engine.js';
 
 const SEARCH_MAX_RESULTS = Number.MAX_SAFE_INTEGER;
 

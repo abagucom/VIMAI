@@ -9,7 +9,7 @@ import type {
 	ToolCall,
 	ToolResultMessage,
 	Usage,
-} from "../types.ts";
+} from "../../../../types.ts";
 
 export const DEFAULT_API = "faux";
 export const DEFAULT_PROVIDER = "faux";

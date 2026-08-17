@@ -1,1 +1,1 @@
-export * from './plugins/plugins-types.js';
+export * from './plugins.js';

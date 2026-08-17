@@ -1,30 +1,30 @@
-import { BuiltinPluginContext, formatLogPath, pluginLog, pluginLogPath, SidebarPlugin, SidebarCommand } from '../../src/core/plugins.js';
-import { Config } from '../../src/core/config.js';
-import { Rect } from '../../src/core/layout/layout.js';
-import { ChatResponseMetadata } from '../../src/core/ai.service.js';
+import { BuiltinPluginContext, formatLogPath, pluginLog, pluginLogPath, SidebarPlugin, SidebarCommand } from '../../../src/core/plugins/plugin-mgr/loader/plugins.js';
+import { Config } from '../../../src/app/core/entry/config.js';
+import { Rect } from '../../../src/core/system/ui-infra/layout/layout.js';
+import { ChatResponseMetadata } from '../../../src/core/ai/ai-service/part1/ai.service.js';
 import fs from 'fs-extra';
 import path from 'path';
 import { AICoderService } from './aicoder.service.js';
-import { ClipboardService } from './clipboard.service.js';
-import { AICoderViewBuilder } from './view-builder.js';
-import { NavigationService } from './navigation.service.js';
-import { KeyboardController } from './keyboard.controller.js';
+import { ClipboardService } from '../services/clipboard.service.js';
+import { AICoderViewBuilder } from '../tools/view/view-builder.js';
+import { NavigationService } from '../services/navigation.service.js';
+import { KeyboardController } from '../services/keyboard.controller.js';
 import { AICoderHeaderSection, AICoderMessage, AICoderOptions, AICoderQueuedPrompt, AICoderViewLayout, AICoderViewRow, Attachment } from './aicoder.types.js';
 import * as constants from './aicoder.constants.js';
-import { InputDispatcher } from '../../src/app/input-dispatch.js';
-import { Skill } from '../../src/core/skills/skills.js';
-import { PromptTemplate, expandPromptTemplate, parseCommandArgs } from '../../src/core/prompt-templates.js';
+import { InputDispatcher } from '../../../src/app/events/part1/input-dispatch.js';
+import { Skill } from '../../../src/core/ai/skills/part1/skills.js';
+import { PromptTemplate, expandPromptTemplate, parseCommandArgs } from '../../../src/core/ai/prompts/prompt-templates.js';
 import {
     executeCompaction,
     getHistorySnapshot,
     updateHistoryMemory,
     updateHistorySummary,
     getRuntime
-} from '../../src/core/history-memory/history-memory.js';
-import { AuthStorage } from '../../src/core/auth-storage/auth-storage.js';
-import { ModelRegistry } from '../../src/core/model-registry/model-registry.js';
-import { exportFromFile } from '../../src/core/export-html/index.js';
-import { BUILTIN_SLASH_COMMANDS } from '../../src/core/slash-commands.js';
+} from '../../../src/core/session/history-memory/history-memory.js';
+import { AuthStorage } from '../../../src/core/system/services/auth-storage/part1/auth-storage.js';
+import { ModelRegistry } from '../../../src/core/ai/model-registry/core/model-registry.js';
+import { exportFromFile } from '../tools/index.js';
+import { BUILTIN_SLASH_COMMANDS } from '../../../src/core/ai/prompts/slash-commands.js';
 
 const DEFAULT_AICODER_ENDPOINT = 'http://127.0.0.1:11434/api/generate';
 const DEFAULT_AICODER_MODEL = 'model';

@@ -1,5 +1,5 @@
-import type { Config } from '../../src/core/config.js';
-import type { SidebarCommand } from '../../src/core/plugins.js';
+import type { Config } from '../../../src/app/core/entry/config.js';
+import type { SidebarCommand } from '../../../src/core/plugins/plugin-mgr/loader/plugins.js';
 import {
 	EXPLORER_GIT_COMMIT_STAGED_LOG_PREFIX,
 	EXPLORER_GIT_REPOSITORY_ERROR,
@@ -17,9 +17,9 @@ import {
 	EXPLORER_GIT_UNSTAGE_ALL_SUCCESS,
 	EXPLORER_GIT_UNSTAGE_SELECTED_LOG_PREFIX,
 	EXPLORER_GIT_UNSTAGE_SELECTED_SUCCESS,
-} from './explorer.constants.js';
+} from '../core/explorer.constants.js';
 import type { ExplorerGitAction, ExplorerGitActionId, ExplorerGitActionRunner } from './explorer.git-actions.js';
-import type { ExplorerService } from './explorer.service.js';
+import type { ExplorerService } from '../core/explorer.service.js';
 
 export interface GitHandlerState {
 	gitActionRunner: ExplorerGitActionRunner;

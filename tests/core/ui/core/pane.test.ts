@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { SplitDirection } from '../../src/core/layout/layout.js';
+import { SplitDirection } from '../../../../src/core/system/ui-infra/layout/layout.js';
 import {
     BUFFER_LOG_PANE_ID,
     DEFAULT_NEXT_PANE_ID,
@@ -9,7 +9,7 @@ import {
     PaneType,
     PRIMARY_PANE_ID,
     SECONDARY_PANE_ID,
-} from '../../src/core/pane/pane.js';
+} from '../../../../src/core/system/ui-infra/pane/pane.js';
 
 describe('Pane', () => {
     it('buffers data and emits events', () => {

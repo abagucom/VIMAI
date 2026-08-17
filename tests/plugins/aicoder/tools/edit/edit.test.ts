@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { executeEdit, editToolDefinition, EDIT_TOOL_NAME } from '../../../../plugins/aicoder/tools/edit.js';
+import { executeEdit, editToolDefinition, EDIT_TOOL_NAME } from '../../../../../plugins/aicoder/tools/edit/edit.js';
 
 describe('edit tool', () => {
     it('should be defined', () => {

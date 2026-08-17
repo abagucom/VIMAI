@@ -1,9 +1,9 @@
-import type { GitHandlerState } from './explorer-git-handler.js';
-import type { ItemOpsState } from './explorer-item-ops.js';
-import type { PickerKeyHandlerState } from './explorer-picker-keys.js';
+import type { GitHandlerState } from '../../../git/explorer-git-handler.js';
+import type { ItemOpsState } from '../../../actions/item/explorer-item-ops.js';
+import type { PickerKeyHandlerState } from '../../../actions/picker/explorer-picker-keys.js';
 import type { SelectionState } from './explorer-selection.js';
-import type { WorkspaceActionsState } from './explorer-workspace-actions.js';
-import { confirmExternalFolderSelection, type WorkspaceHandlerState } from './explorer-workspace-handler.js';
+import type { WorkspaceActionsState } from '../../../actions/workspace/explorer-workspace-actions.js';
+import { confirmExternalFolderSelection, type WorkspaceHandlerState } from '../../../actions/workspace/explorer-workspace-handler.js';
 
 export function getGitState(plugin: any): GitHandlerState {
 	return {

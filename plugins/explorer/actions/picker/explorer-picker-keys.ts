@@ -1,6 +1,6 @@
-import { InputDispatcher } from '../../src/app/input-dispatch.js';
-import type { Config } from '../../src/core/config.js';
-import { SidebarCommand, SidebarCommandType } from '../../src/core/plugins.js';
+import { InputDispatcher } from '../../../../src/app/events/part1/input-dispatch.js';
+import type { Config } from '../../../../src/app/core/entry/config.js';
+import { SidebarCommand, SidebarCommandType } from '../../../../src/core/plugins/plugin-mgr/loader/plugins.js';
 
 export interface PickerKeyHandlerState {
 	exitWorkspaceMode: (cancelled: boolean) => Promise<void>;

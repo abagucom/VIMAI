@@ -1,7 +1,7 @@
 import assert from "node:assert";
 import { describe, it } from "vitest";
-import type { Component, Focusable } from "../src/tui.ts";
-import { TUI } from "../src/tui.ts";
+import type { Component, Focusable } from "../../../../src/tui.ts";
+import { TUI } from "../../../../src/tui.ts";
 import { VirtualTerminal } from "./virtual-terminal.ts";
 
 class StaticOverlay implements Component {

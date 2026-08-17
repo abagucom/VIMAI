@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ExplorerGitActionRunner } from '../../../plugins/explorer/explorer.git-actions.js';
+import { ExplorerGitActionRunner } from '../../../../plugins/explorer/git/explorer.git-actions.js';
 
 const mockCommit = vi.fn();
 const mockCommitAll = vi.fn();
@@ -10,7 +10,7 @@ const mockDiscardUnstagedChanges = vi.fn();
 const mockUnstageFile = vi.fn();
 const mockChatStream = vi.fn();
 
-vi.mock('../../../plugins/git/git.service', () => ({
+vi.mock( '../../../../plugins/git/core/git.service.js', () => ({
     GitService: vi.fn().mockImplementation(function () {
         return {
             getStatus: mockGetStatus,
@@ -24,7 +24,7 @@ vi.mock('../../../plugins/git/git.service', () => ({
     }),
 }));
 
-vi.mock('../../../src/core/ai.service.js', () => ({
+vi.mock( '../../../../src/core/ai/ai-service/part1/ai.service.js', () => ({
     AIService: vi.fn().mockImplementation(function () {
         return {
             chatStream: mockChatStream,

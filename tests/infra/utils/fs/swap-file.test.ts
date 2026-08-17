@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as path from 'path';
 import fs from 'fs-extra';
-import { findSwapFiles, processSwapFiles } from '../../../src/utils/swap-file.js';
+import { findSwapFiles, processSwapFiles } from '../../../../src/utils/fs/swap-file.js';
 
 describe('swap-file utility', () => {
     const testDir = path.join(process.cwd(), 'temp', 'test-swap-file');

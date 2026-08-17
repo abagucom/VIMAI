@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, it, test } from "vitest";
-import { CombinedAutocompleteProvider } from "../src/autocomplete.ts";
+import { CombinedAutocompleteProvider } from "../../../src/autocomplete.ts";
 
 const TEST_TEMP_DIRECTORY = join(process.cwd(), "temp");
 const FD_SHIM_DIRECTORY_PREFIX = "vimai-fd-shim-";

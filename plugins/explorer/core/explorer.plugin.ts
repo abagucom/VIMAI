@@ -1,5 +1,5 @@
-import { Config } from '../../src/core/config.js';
-import { Rect } from '../../src/core/layout/layout.js';
+import { Config } from '../../../src/app/core/entry/config.js';
+import { Rect } from '../../../src/core/system/ui-infra/layout/layout.js';
 import {
 	BuiltinPluginContext,
 	formatLogPath,
@@ -8,20 +8,20 @@ import {
 	SidebarCommandType,
 	SidebarPlugin,
 	WorkspaceShortcutPickerPlugin,
-} from '../../src/core/plugins.js';
+} from '../../../src/core/plugins/plugin-mgr/loader/plugins.js';
 import * as constants from './explorer.constants.js';
 
-import { ExplorerGitAction, ExplorerGitActionId, ExplorerGitActionRunner } from './explorer.git-actions.js';
+import { ExplorerGitAction, ExplorerGitActionId, ExplorerGitActionRunner } from '../git/explorer.git-actions.js';
 
 import {
 	GitHandlerState,
 	refreshGitActionState,
-} from './explorer-git-handler.js';
+} from '../git/explorer-git-handler.js';
 
-import { refreshItems } from './explorer-item-builder.js';
-import { ItemOpsState } from './explorer-item-ops.js';
-import { dispatchExplorerKey } from './explorer-key-dispatcher.js';
-import { PickerKeyHandlerState } from './explorer-picker-keys.js';
+import { refreshItems } from '../view/render/explorer-item-builder.js';
+import { ItemOpsState } from '../actions/item/explorer-item-ops.js';
+import { dispatchExplorerKey } from '../actions/item/explorer-key-dispatcher.js';
+import { PickerKeyHandlerState } from '../actions/picker/explorer-picker-keys.js';
 
 import {
 	currentContentRows,
@@ -31,7 +31,7 @@ import {
 	render,
 	renderLines,
 	selectedIndex,
-} from './explorer-plugin-renderer.js';
+} from '../view/render/explorer-plugin-renderer.js';
 
 import {
 	currentGitActions,
@@ -40,10 +40,10 @@ import {
 	selectedGitAction,
 	selectedItem,
 	selectedStagedFilePath,
-} from './explorer-selectable.js';
+} from '../view/state/part2/explorer-selectable.js';
 
-import { moveSelectionWithoutPreview, SelectionState } from './explorer-selection.js';
-import { persistExplorerPluginState, restoreExplorerPluginState } from './explorer-state-restorer.js';
+import { moveSelectionWithoutPreview, SelectionState } from '../view/state/part1/explorer-selection.js';
+import { persistExplorerPluginState, restoreExplorerPluginState } from '../view/state/part1/explorer-state-restorer.js';
 import { ExplorerService } from './explorer.service.js';
 
 import {
@@ -53,7 +53,7 @@ import {
 	getSelectionState,
 	getWorkspaceActionsState,
 	getWorkspaceState,
-} from './explorer-state-helpers.js';
+} from '../view/state/part1/explorer-state-helpers.js';
 
 import {
 	ExplorerContentRow,
@@ -87,9 +87,9 @@ import {
 	startWorkspaceSaveMode,
 	toggleSelectedDirectoryLocally,
 	WorkspaceActionsState,
-} from './explorer-workspace-actions.js';
+} from '../actions/workspace/explorer-workspace-actions.js';
 
-import { WorkspaceHandlerState } from './explorer-workspace-handler.js';
+import { WorkspaceHandlerState } from '../actions/workspace/explorer-workspace-handler.js';
 
 export const pluginId = constants.EXPLORER_SIDEBAR_PLUGIN_ID;
 export const pluginOrder = 10;

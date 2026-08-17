@@ -1,1 +1,1 @@
-export * from './neovim/neovim-service.js';
+export * from './neovim-service.js';

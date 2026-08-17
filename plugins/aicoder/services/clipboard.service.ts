@@ -1,4 +1,4 @@
-import { copyToClipboard, readClipboardText } from '../../src/utils/clipboard/clipboard.js';
+import { copyToClipboard, readClipboardText } from '../../../src/utils/system/clipboard/clipboard.js';
 
 export class ClipboardService {
     static async writeText(text: string): Promise<void> {

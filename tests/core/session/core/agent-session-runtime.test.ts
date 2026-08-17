@@ -1,10 +1,10 @@
 import { basename, join } from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
-import { AgentSessionRuntime } from '../../src/core/agent-session/agent-session-runtime.js';
-import { SessionManager } from '../../src/core/session-manager/session-manager.js';
-import { createSyntheticSourceInfo } from '../../src/core/source-info.js';
-import { createAgentModeHarness } from '../support/agent-mode-harness.js';
+import { AgentSessionRuntime } from '../../../../src/core/session/agent-session/core/agent-session-runtime.js';
+import { SessionManager } from '../../../../src/core/session/session-manager/core/session-manager.js';
+import { createSyntheticSourceInfo } from '../../../../src/core/system/services/diagnostics/part1/source-info.js';
+import { createAgentModeHarness } from '../../../infra/support/harness/agent-mode-harness.js';
 
 describe('AgentSessionRuntime', () => {
     it('can be created', () => {

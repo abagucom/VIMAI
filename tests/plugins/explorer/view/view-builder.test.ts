@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ExplorerViewBuilder } from '../../../plugins/explorer/view-builder.js';
+import { ExplorerViewBuilder } from '../../../../plugins/explorer/view/render/view-builder.js';
 
 describe('ExplorerViewBuilder', () => {
     it('renders selected and unselected items with basename, indentation, and directory markers', () => {

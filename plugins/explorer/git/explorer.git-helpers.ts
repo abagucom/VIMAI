@@ -1,4 +1,4 @@
-import { ExplorerGitStatus } from './explorer.types.js';
+import { ExplorerGitStatus } from '../core/explorer.types.js';
 
 export const GIT_CONFIG_FLAG = '-c';
 export const GIT_DIRECTORY_NAME = '.git';

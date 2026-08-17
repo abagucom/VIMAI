@@ -1,16 +1,16 @@
 import fs from 'fs-extra';
 import path from 'path';
-import { Config } from '../../src/core/config.js';
-import { Rect } from '../../src/core/layout/layout.js';
+import { Config } from '../../src/app/core/entry/config.js';
+import { Rect } from '../../src/core/system/ui-infra/layout/layout.js';
 import {
     BuiltinPluginContext,
     OutputPanePlugin,
     SidebarCommand,
     SidebarCommandType,
     getSidebarWorkerStats,
-} from '../../src/core/plugins.js';
-import { InputDispatcher } from '../../src/app/input-dispatch.js';
-import { BUFFER_LOG_PANE_ID } from '../../src/core/pane/pane.js';
+} from '../../src/core/plugins/plugin-mgr/loader/plugins.js';
+import { InputDispatcher } from '../../src/app/events/part1/input-dispatch.js';
+import { BUFFER_LOG_PANE_ID } from '../../src/core/system/ui-infra/pane/pane.js';
 
 const OUTPUT_PLUGIN_ID = 'output';
 const DEFAULT_OUTPUT_LOG_LINE_LIMIT = 100;

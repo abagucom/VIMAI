@@ -1,1 +1,1 @@
-export * from './pty/pty-manager.js';
+export * from './pty-manager.ts';

@@ -1,7 +1,7 @@
 import type OpenAI from "openai";
 import type { ChatCompletionChunk } from "openai/resources/chat/completions";
-import { calculateCost } from "../models.ts";
-import type { AssistantMessage, Model, StopReason, Tool } from "../types.ts";
+import { calculateCost } from "../../../../models.ts";
+import type { AssistantMessage, Model, StopReason, Tool } from "../../../../types.ts";
 import type { ResolvedOpenAICompletionsCompat } from "./openai-completions-types.ts";
 
 export function convertTools(

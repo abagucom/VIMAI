@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { Agent, type AgentMessage, type ThinkingLevel } from "@earendil-works/vimai-agent-core";
 import { clampThinkingLevel, streamSimple } from "@earendil-works/vimai-ai";
-import { resolvePath } from "../../utils/paths.js";
+import { resolvePath } from "../../../../../utils/fs/paths.ts";
 import { AgentSession } from "../agent-session/agent-session.js";
 import { formatNoModelsAvailableMessage } from "../auth-guidance.js";
 import { AuthStorage } from "../auth-storage/auth-storage.js";

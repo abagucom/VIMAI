@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { LayoutManager, SplitDirection, LayoutNode, Rect, clampRatio } from '../../src/core/layout/layout.js';
+import { LayoutManager, SplitDirection, LayoutNode, Rect, clampRatio } from '../../../../src/core/system/ui-infra/layout/layout.js';
 
 describe('LayoutManager', () => {
     it('clampRatio bounds', () => {

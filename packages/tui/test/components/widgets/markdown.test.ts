@@ -2,10 +2,10 @@ import assert from "node:assert";
 import { afterEach, describe, it } from "vitest";
 import type { Terminal as XtermTerminalType } from "@xterm/headless";
 import { Chalk } from "chalk";
-import { Markdown } from "../src/components/markdown.ts";
+import { Markdown } from "../../../src/components/markdown.ts";
 const resetCapabilitiesCache = () => {};
 const setCapabilities = (_opts: any) => {};
-import { type Component, TUI } from "../src/tui.ts";
+import { type Component, TUI } from "../../../src/tui.ts";
 import { defaultMarkdownTheme } from "./test-themes.ts";
 import { VirtualTerminal } from "./virtual-terminal.ts";
 
