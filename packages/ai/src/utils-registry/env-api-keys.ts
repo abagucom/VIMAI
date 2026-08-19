@@ -124,6 +124,10 @@ export function findEnvKeys(provider: string): string[] | undefined {
 export function getEnvApiKey(provider: KnownProvider): string | undefined;
 export function getEnvApiKey(provider: string): string | undefined;
 export function getEnvApiKey(provider: string): string | undefined {
+	if (provider === "ollama") {
+		return process.env.OLLAMA_API_KEY || getProcEnv("OLLAMA_API_KEY") || "ollama";
+	}
+
 	const envKeys = findEnvKeys(provider);
 	if (envKeys?.[0]) {
 		return process.env[envKeys[0]] || getProcEnv(envKeys[0]);

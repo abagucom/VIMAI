@@ -10,7 +10,7 @@ const mockDiscardUnstagedChanges = vi.fn();
 const mockUnstageFile = vi.fn();
 const mockChatStream = vi.fn();
 
-vi.mock( '../../../../plugins/git/core/git.service.js', () => ({
+vi.mock('../../plugins/git/core/git.service.js', () => ({
     GitService: vi.fn().mockImplementation(function () {
         return {
             getStatus: mockGetStatus,
@@ -24,7 +24,7 @@ vi.mock( '../../../../plugins/git/core/git.service.js', () => ({
     }),
 }));
 
-vi.mock( '../../../../src/core/ai/ai-service/part1/ai.service.js', () => ({
+vi.mock('../../src/ai-core/ai-service.js', () => ({
     AIService: vi.fn().mockImplementation(function () {
         return {
             chatStream: mockChatStream,

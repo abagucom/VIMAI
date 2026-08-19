@@ -14,7 +14,7 @@ const { runMock, appConstructorMock } = vi.hoisted(() => {
 	return { runMock, appConstructorMock };
 });
 
-vi.mock( '../../../src/app/core/entry/app.js', () => ({
+vi.mock('../../src/app/app-entry/app.js', () => ({
 	VimaiApp: vi.fn().mockImplementation(appConstructorMock),
 }));
 

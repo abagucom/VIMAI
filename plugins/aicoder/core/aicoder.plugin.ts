@@ -862,7 +862,7 @@ export class AICoderPlugin implements SidebarPlugin {
         const runtime = getRuntime();
         let sourceSessionFile = runtime.sessionManager.getSessionFile();
 
-        if (!sourceSessionFile) {
+        if (!sourceSessionFile || !fs.existsSync(sourceSessionFile)) {
             sourceSessionFile = await this.writeTemporarySessionFile();
         }
 

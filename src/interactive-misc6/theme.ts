@@ -18,8 +18,19 @@ const THEME_KEY_OLD = Symbol.for("@mariozechner/vimai-coding-agent:theme");
 
 export const theme: Theme = new Proxy({} as Theme, {
 	get(_target, prop) {
-		const t = (globalThis as Record<symbol, Theme>)[THEME_KEY];
-		if (!t) throw new Error("Theme not initialized. Call initTheme() first.");
+		let t = (globalThis as Record<symbol, Theme>)[THEME_KEY];
+		if (!t) {
+			try {
+				initTheme("dark");
+				t = (globalThis as Record<symbol, Theme>)[THEME_KEY];
+			} catch {
+				// Ignore
+			}
+		}
+		if (!t) {
+			t = new Theme({} as any, {} as any, "truecolor", { name: "dark" });
+			setGlobalTheme(t);
+		}
 		return (t as unknown as Record<string | symbol, unknown>)[prop];
 	},
 });

@@ -10,12 +10,14 @@ import type { OAuthCredentials, OAuthDeviceCodeInfo, OAuthLoginCallbacks, OAuthP
 import {
 	CLIENT_ID,
 	COPILOT_HEADERS,
+	getUrls,
+	normalizeDomain,
+} from "./oauth-github-copilot-types.ts";
+import type {
 	CopilotCredentials,
 	DeviceCodeResponse,
 	DeviceTokenErrorResponse,
 	DeviceTokenSuccessResponse,
-	getUrls,
-	normalizeDomain,
 } from "./oauth-github-copilot-types.ts";
 
 export { normalizeDomain } from "./oauth-github-copilot-types.ts";

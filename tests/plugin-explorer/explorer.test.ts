@@ -48,7 +48,7 @@ const explorerConfig = {
     },
 } as any;
 
-vi.mock( '../../../../plugins/explorer/git/explorer.git-actions.js', () => ({
+vi.mock('../../plugins/plugin-explorer-git/explorer.git-actions.js', () => ({
     EXPLORER_GIT_ACTIONS: [
         { id: 'stage-all', label: 'Stage All' },
         { id: 'stage-all-tracked', label: 'Stage All Tracked' },
@@ -73,7 +73,7 @@ vi.mock( '../../../../plugins/explorer/git/explorer.git-actions.js', () => ({
     }),
 }));
 
-vi.mock( '../../../../plugins/explorer/core/explorer.service.js', () => {
+vi.mock('../../plugins/plugin-explorer/explorer.service.js', () => {
     const scanEntries = (roots: string[]) => {
         if (roots[0] === '/') {
             return [

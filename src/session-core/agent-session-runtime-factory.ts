@@ -9,7 +9,7 @@ export async function emitBeforeSwitch(
 	reason: "new" | "resume",
 	targetSessionFile?: string,
 ): Promise<{ cancelled: boolean }> {
-	if (!runner.hasHandlers("session_before_switch")) {
+	if (!runner?.hasHandlers || !runner.hasHandlers("session_before_switch")) {
 		return { cancelled: false };
 	}
 
@@ -26,7 +26,7 @@ export async function emitBeforeFork(
 	entryId: string,
 	options: { position: "before" | "at" },
 ): Promise<{ cancelled: boolean }> {
-	if (!runner.hasHandlers("session_before_fork")) {
+	if (!runner?.hasHandlers || !runner.hasHandlers("session_before_fork")) {
 		return { cancelled: false };
 	}
 

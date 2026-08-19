@@ -15,7 +15,7 @@ const { runMock, appConstructorMock, agentMainMock } = vi.hoisted(() => {
 });
 const originalArgv1 = process.argv[1];
 
-vi.mock( '../../../src/app/core/entry/app.js', () => ({
+vi.mock( '../../../src/app/app-entry/app.js', () => ({
 	VimaiApp: vi.fn().mockImplementation(appConstructorMock),
 }));
 

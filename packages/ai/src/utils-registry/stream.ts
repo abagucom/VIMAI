@@ -1,4 +1,4 @@
-import "../providers-other-helpers/register-builtins.js";
+import "../providers-other-helpers/register-builtins.ts";
 
 import { getApiProvider } from "./api-registry.ts";
 import type {

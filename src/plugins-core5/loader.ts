@@ -8,7 +8,7 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as _bundledPiAgentCore from "./index.js";
 import * as _bundledPiAi from "@earendil-works/vimai-ai";
-import * as _bundledPiAiOauth from "@earendil-works/vimai-ai/oauth";
+import * as _bundledPiAiOauth from "@earendil-works/vimai-ai";
 import * as _bundledPiTui from "@earendil-works/vimai-tui";
 const createJiti = (...args: any[]) => ({} as any);
 // Static imports of packages that extensions may use.

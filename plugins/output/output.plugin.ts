@@ -106,8 +106,15 @@ export class OutputPlugin implements OutputPanePlugin {
 
     handleKey(ch: string, key: any, _config: Config): SidebarCommand[] {
         this.applyNavigationKey(key, _config, this.viewIds.length);
-        if (InputDispatcher.matchesShortcutBindings(key, _config.shortcuts.output_open) && this.getSelectedId()) {
-            return [{ type: SidebarCommandType.ActivateView, payload: this.getSelectedId() }];
+        if (
+            this.getSelectedId()
+            && (
+                InputDispatcher.matchesShortcutBindings(key, _config.shortcuts.output_open)
+                || InputDispatcher.matchesShortcutBindings(key, _config.shortcuts.nav_open)
+                || key.name === 'enter'
+            )
+        ) {
+            return [{ type: SidebarCommandType.ActivateView, payload: this.getSelectedId()! }];
         }
         return [];
     }
@@ -122,7 +129,11 @@ export class OutputPlugin implements OutputPanePlugin {
             this.getSelectedId()
             && (
                 InputDispatcher.matchesShortcutBindings(key, config.shortcuts.output_open)
+                || InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_open)
                 || InputDispatcher.matchesShortcutBindings(key, config.shortcuts.nav_right)
+                || key.name === 'enter'
+                || key.name === 'right'
+                || ch === 'l'
             )
         ) {
             return [{ type: SidebarCommandType.FocusTarget, payload: BUFFER_LOG_PANE_ID }];

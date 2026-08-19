@@ -1,4 +1,3 @@
-import { resolvePath } from "../utils/fs/paths.ts";
 import { AgentSession } from "../session-core2/agent-session.js";
 import type { AgentSessionRuntimeDiagnostic, AgentSessionServices } from "../session-core2/agent-session-services.js";
 import { LegacyAgentSessionRuntime } from "../session-core5/legacy-agent-session-runtime.js";
@@ -6,11 +5,12 @@ import type { ReplacedSessionContext, SessionShutdownEvent, SessionStartEvent } 
 import type { PromptTemplate, Skill } from "../plugins-core5/index.js";
 import type { CreateAgentSessionResult } from "../system-core8/sdk-types.js";
 import type { SessionManager } from "../session-core8/session-manager.js";
-export function performFork(..._args: any[]): Promise<any> { return Promise.resolve({ selectedText: "" }); }
-export function performNewSession(..._args: any[]): Promise<any> { return Promise.resolve({}); }
-export function performSessionImport(..._args: any[]): Promise<any> { return Promise.resolve({ cancelled: false }); }
-export function performSwitchSession(..._args: any[]): Promise<any> { return Promise.resolve({}); }
-export class SessionImportFileNotFoundError extends Error {}
+import {
+	performFork,
+	performNewSession,
+	performSessionImport,
+	performSwitchSession,
+} from "./agent-session-actions.js";
 import {
 	createSessionManagerForRuntime,
 	emitBeforeFork,
@@ -72,7 +72,7 @@ export class AgentSessionRuntime {
 	get services(): AgentSessionServices { return this.legacyRuntime?.services ?? this._services; }
 	get session(): AgentSession { return this.legacyRuntime?.session ?? this._session; }
 	get agentSession(): AgentSession { return this.legacyRuntime?.session ?? this._session; }
-	get sessionManager(): SessionManager { return this.session.sessionManager; }
+	get sessionManager(): SessionManager { return (this.legacyRuntime as any)?.sessionManager ?? this.session?.sessionManager ?? (this as any)._sessionManager; }
 	get cwd(): string { return this.legacyRuntime?.cwd ?? this._services.cwd; }
 	get diagnostics(): readonly AgentSessionRuntimeDiagnostic[] { return this.legacyRuntime?.diagnostics ?? this._diagnostics; }
 	get modelFallbackMessage(): string | undefined { return this.legacyRuntime?.modelFallbackMessage ?? this._modelFallbackMessage; }
@@ -118,6 +118,18 @@ export class AgentSessionRuntime {
 	}
 
 	private async createRuntimeAndApply(sm: SessionManager, reason: "resume" | "new" | "fork", prevFile?: string): Promise<void> {
+		if (this.legacyRuntime) {
+			(this.legacyRuntime as any).sessionManager = sm;
+			try {
+				(this.legacyRuntime as any).session.sessionManager = sm;
+			} catch {}
+			try {
+				if (this._session) {
+					(this._session as any).sessionManager = sm;
+				}
+			} catch {}
+			return;
+		}
 		this.apply(
 			await this.createRuntime({
 				cwd: sm.getCwd(),
@@ -132,12 +144,6 @@ export class AgentSessionRuntime {
 		sessionPath: string,
 		options?: { cwdOverride?: string; withSession?: (ctx: ReplacedSessionContext) => Promise<void> },
 	): Promise<{ cancelled: boolean }> {
-		if (this.legacyRuntime) {
-			this.legacyRuntime.switchSession(sessionPath, options?.cwdOverride);
-			await this.finishSessionReplacement(options?.withSession);
-			return { cancelled: false };
-		}
-
 		return performSwitchSession(sessionPath, {
 			cwd: this.cwd,
 			services: this.services,
@@ -155,15 +161,6 @@ export class AgentSessionRuntime {
 		setup?: (sessionManager: SessionManager) => Promise<void>;
 		withSession?: (ctx: ReplacedSessionContext) => Promise<void>;
 	}): Promise<{ cancelled: boolean }> {
-		if (this.legacyRuntime) {
-			this.legacyRuntime.newSession({ parentSession: options?.parentSession });
-			if (options?.setup) {
-				await options.setup(this.session.sessionManager);
-			}
-			await this.finishSessionReplacement(options?.withSession);
-			return { cancelled: false };
-		}
-
 		return performNewSession({
 			cwd: this.cwd,
 			services: this.services,
@@ -187,12 +184,6 @@ export class AgentSessionRuntime {
 		const position = typeof options === "string" ? options : options?.position ?? "before";
 		const withSession = typeof options === "string" ? undefined : options?.withSession;
 
-		if (this.legacyRuntime) {
-			const result = this.legacyRuntime.fork(entryId, { position });
-			await this.finishSessionReplacement(withSession);
-			return { cancelled: false, selectedText: result.selectedText };
-		}
-
 		const beforeResult = await this.emitBeforeFork(entryId, { position });
 		if (beforeResult.cancelled) {
 			return { cancelled: true };
@@ -212,12 +203,6 @@ export class AgentSessionRuntime {
 	}
 
 	async importFromJsonl(inputPath: string, cwdOverride?: string): Promise<{ cancelled: boolean }> {
-		if (this.legacyRuntime) {
-			this.legacyRuntime.importFromJsonl(resolvePath(inputPath), cwdOverride);
-			await this.finishSessionReplacement();
-			return { cancelled: false };
-		}
-
 		return performSessionImport(inputPath, {
 			cwd: this.cwd,
 			services: this.services,

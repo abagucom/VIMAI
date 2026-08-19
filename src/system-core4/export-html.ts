@@ -82,8 +82,12 @@ function generateHtml(sessionData: SessionData, themeName?: string): string {
 	const template = readFileSync(join(templateDir, "template.html"), "utf-8");
 	const templateCss = readFileSync(join(templateDir, "template.css"), "utf-8");
 	const templateJs = loadTemplateJs(templateDir);
-	const markedJs = readFileSync(join(templateDir, "vendor", "marked.min.js"), "utf-8");
-	const hljsJs = readFileSync(join(templateDir, "vendor", "highlight.min.js"), "utf-8");
+	const markedJs = existsSync(join(templateDir, "vendor", "marked.min.js"))
+		? readFileSync(join(templateDir, "vendor", "marked.min.js"), "utf-8")
+		: (existsSync(join(templateDir, "marked.min.js")) ? readFileSync(join(templateDir, "marked.min.js"), "utf-8") : "");
+	const hljsJs = existsSync(join(templateDir, "vendor", "highlight.min.js"))
+		? readFileSync(join(templateDir, "vendor", "highlight.min.js"), "utf-8")
+		: (existsSync(join(templateDir, "highlight.min.js")) ? readFileSync(join(templateDir, "highlight.min.js"), "utf-8") : "");
 
 	const themeVars = generateThemeVars(themeName);
 	const colors = getResolvedThemeColors(themeName);

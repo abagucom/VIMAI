@@ -1,6 +1,6 @@
 import blessed from 'blessed';
 import { Rect } from '../../system-core6/layout.js';
-import { theme } from '../../interactive-misc6/theme.js';
+import { theme } from '../../modes/interactive-theme/theme.js';
 
 const HELP_BOX_HEIGHT = '70%';
 const HELP_BOX_LEFT = '20%';

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { registerMirroredSourceTest } from '../infra/harness/mirrored-source-test.js';
 import { createAgentModeHarness } from '../infra/harness/agent-mode-harness.js';
 
-const SOURCE_PATH = 'src/modes/interactive/components/tool-execution.ts';
+const SOURCE_PATH = 'src/modes/interactive-views/tools/tool-execution.ts';
 
 registerMirroredSourceTest(SOURCE_PATH);
 
@@ -92,7 +92,7 @@ describe('ToolExecutionComponent', () => {
 			expect(compactText).toContain('read-target.txt');
 			expect(rendered.text).toContain('line one');
 			expect(rendered.text).toContain('line two');
-			expect(rendered.text).toContain('1-2');
+			expect(rendered.text).toContain('offset=3');
 		} finally {
 			await harness.cleanup();
 		}

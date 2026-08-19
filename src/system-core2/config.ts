@@ -85,7 +85,8 @@ export class ConfigManager {
 
 	static expandPlaceholders(config: Config, envBindings: NodeJS.Dict<string> = process.env): Config {
 		const base = config.shortcuts.base_shortcut || 'ctrl+a';
-		const expand = (bindings: string[]) => (Array.isArray(bindings) ? bindings : []).map(b => b.replace(/\$\{base_shortcut\}/g, base));
+		const expand = (bindings?: string[], defaultBindings: string[] = []) =>
+			(Array.isArray(bindings) && bindings.length > 0 ? bindings : defaultBindings).map(b => b.replace(/\$\{base_shortcut\}/g, base));
 		const expandEnv = (value: string) => this.expandEnvPlaceholders(value, envBindings);
 
 		const expandedShortcuts: Config['shortcuts'] = {
@@ -133,7 +134,7 @@ export class ConfigManager {
 			tree_open_file: expand(config.explorer.shortcuts.tree_open_file),
 			tree_open_dir: expand(config.explorer.shortcuts.tree_open_dir),
 			tree_open_workspace: expand(config.explorer.shortcuts.tree_open_workspace),
-			tree_remove_external: expand(config.explorer.shortcuts.tree_remove_external),
+			tree_remove_external: expand(config.explorer.shortcuts.tree_remove_external, ['x']),
 			tree_create_dir_prefix: expand(config.explorer.shortcuts.tree_create_dir_prefix),
 			tree_create_dir: expand(config.explorer.shortcuts.tree_create_dir),
 			tree_create_file: expand(config.explorer.shortcuts.tree_create_file),

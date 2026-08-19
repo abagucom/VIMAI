@@ -113,6 +113,12 @@ export function getExportTemplateDir(): string {
 		return join(getPackageDir(), "export-html");
 	}
 	const packageDir = getPackageDir();
+	if (existsSync(join(packageDir, "src", "export-html-assets2"))) {
+		return join(packageDir, "src", "export-html-assets2");
+	}
+	if (existsSync(join(packageDir, "src", "export-html"))) {
+		return join(packageDir, "src", "export-html");
+	}
 	const srcOrDist = existsSync(join(packageDir, "src")) ? "src" : "dist";
 	return join(packageDir, srcOrDist, "core", "export-html");
 }

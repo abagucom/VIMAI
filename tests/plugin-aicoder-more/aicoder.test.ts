@@ -6,7 +6,7 @@ const { readClipboardTextMock, copyToClipboardMock } = vi.hoisted(() => ({
     copyToClipboardMock: vi.fn(),
 }));
 
-vi.mock( '../../../../src/utils/system/clipboard/clipboard.js', () => ({
+vi.mock('../../src/utils/system/clipboard.js', () => ({
     readClipboardText: readClipboardTextMock,
     copyToClipboard: copyToClipboardMock,
 }));
@@ -21,7 +21,7 @@ import {
 import { getRuntime } from '../../src/ai-core2/history-memory.js';
 import { createSyntheticSourceInfo } from '../../src/system-core10/source-info.js';
 
-vi.mock( '../../../../plugins/aicoder/core/aicoder.service.js', () => {
+vi.mock('../../plugins/aicoder/core/aicoder.service.js', () => {
     const mockService = {
         chat: vi.fn(),
         listModels: vi.fn().mockResolvedValue(['qwen3.5:9b', 'deepseek-r1']),

@@ -1,4 +1,3 @@
-import chalk from "chalk";
 import type { SourceInfo } from "../../system-core10/source-info.js";
 import { bgAnsi, fgAnsi } from "../../interactive-misc5/theme-color-utils.js";
 import type { ColorMode, ThemeBg, ThemeColor } from "./theme-types.js";
@@ -7,19 +6,14 @@ export class Theme {
 	readonly name?: string;
 	readonly sourcePath?: string;
 	sourceInfo?: SourceInfo;
-	readonly sidebar?: any;
-	readonly mainContent?: any;
-	readonly statusBar?: any;
-	readonly helpBox?: any;
-	[key: string]: any;
+	readonly mode: ColorMode;
 	private fgColors: Map<ThemeColor, string>;
 	private bgColors: Map<ThemeBg, string>;
-	private mode: ColorMode;
 
 	constructor(
-		fgColors: Record<ThemeColor, string | number>,
-		bgColors: Record<ThemeBg, string | number>,
-		mode: ColorMode,
+		fgColors: Record<ThemeColor, string | number> = {} as any,
+		bgColors: Record<ThemeBg, string | number> = {} as any,
+		mode: ColorMode = "truecolor",
 		options: { name?: string; sourcePath?: string; sourceInfo?: SourceInfo } = {},
 	) {
 		this.name = options.name;
@@ -27,83 +21,46 @@ export class Theme {
 		this.sourceInfo = options.sourceInfo;
 		this.mode = mode;
 		this.fgColors = new Map();
-		for (const [key, value] of Object.entries(fgColors) as [ThemeColor, string | number][]) {
+		for (const [key, value] of Object.entries(fgColors || {}) as [ThemeColor, string | number][]) {
 			this.fgColors.set(key, fgAnsi(value, mode));
 		}
 		this.bgColors = new Map();
-		for (const [key, value] of Object.entries(bgColors) as [ThemeBg, string | number][]) {
+		for (const [key, value] of Object.entries(bgColors || {}) as [ThemeBg, string | number][]) {
 			this.bgColors.set(key, bgAnsi(value, mode));
 		}
 	}
 
 	fg(color: ThemeColor, text: string): string {
 		const ansi = this.fgColors.get(color);
-		if (!ansi) throw new Error(`Unknown theme color: ${color}`);
-		return `${ansi}${text}\x1b[39m`;
+		return ansi ? `${ansi}${text}\x1b[39m` : text;
 	}
 
 	bg(color: ThemeBg, text: string): string {
 		const ansi = this.bgColors.get(color);
-		if (!ansi) throw new Error(`Unknown theme background color: ${color}`);
-		return `${ansi}${text}\x1b[49m`;
+		return ansi ? `${ansi}${text}\x1b[49m` : text;
 	}
 
 	bold(text: string): string {
-		return chalk.bold(text);
+		return `\x1b[1m${text}\x1b[22m`;
 	}
 
 	italic(text: string): string {
-		return chalk.italic(text);
+		return `\x1b[3m${text}\x1b[23m`;
 	}
 
 	underline(text: string): string {
-		return chalk.underline(text);
+		return `\x1b[4m${text}\x1b[24m`;
 	}
 
 	inverse(text: string): string {
-		return chalk.inverse(text);
+		return `\x1b[7m${text}\x1b[27m`;
 	}
 
-	strikethrough(text: string): string {
-		return chalk.strikethrough(text);
+	get(color: ThemeColor): string {
+		return this.fgColors.get(color) ?? "";
 	}
 
-	getFgAnsi(color: ThemeColor): string {
-		const ansi = this.fgColors.get(color);
-		if (!ansi) throw new Error(`Unknown theme color: ${color}`);
-		return ansi;
-	}
-
-	getBgAnsi(color: ThemeBg): string {
-		const ansi = this.bgColors.get(color);
-		if (!ansi) throw new Error(`Unknown theme background color: ${color}`);
-		return ansi;
-	}
-
-	getColorMode(): ColorMode {
-		return this.mode;
-	}
-
-	getThinkingBorderColor(level: "off" | "minimal" | "low" | "medium" | "high" | "xhigh"): (str: string) => string {
-		switch (level) {
-			case "off":
-				return (str: string) => this.fg("thinkingOff", str);
-			case "minimal":
-				return (str: string) => this.fg("thinkingMinimal", str);
-			case "low":
-				return (str: string) => this.fg("thinkingLow", str);
-			case "medium":
-				return (str: string) => this.fg("thinkingMedium", str);
-			case "high":
-				return (str: string) => this.fg("thinkingHigh", str);
-			case "xhigh":
-				return (str: string) => this.fg("thinkingXhigh", str);
-			default:
-				return (str: string) => this.fg("thinkingOff", str);
-		}
-	}
-
-	getBashModeBorderColor(): (str: string) => string {
-		return (str: string) => this.fg("bashMode", str);
+	getBg(color: ThemeBg): string {
+		return this.bgColors.get(color) ?? "";
 	}
 }

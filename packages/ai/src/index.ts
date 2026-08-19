@@ -36,6 +36,7 @@ export type {
 	OAuthSelectOption,
 	OAuthSelectPrompt,
 } from "./utils-oauth-types/oauth-types.ts";
+export * from "./utils-oauth-more/oauth-index.ts";
 export * from "./utils-helpers/overflow.ts";
 export * from "./utils-typebox/typebox-helpers.ts";
 export * from "./utils-typebox/validation.ts";

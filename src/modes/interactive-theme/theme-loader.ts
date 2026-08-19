@@ -20,15 +20,47 @@ export function setRegisteredThemes(themes: Theme[]): void {
 	}
 }
 
+const DEFAULT_DARK_THEME_JSON: ThemeJson = {
+	name: "dark",
+	colors: {
+		text: "white",
+		dim: "grey",
+		highlight: "cyan",
+		accent: "blue",
+		primary: "blue",
+		success: "green",
+		warning: "yellow",
+		error: "red",
+		info: "cyan",
+		selectedBg: "yellow",
+		selectedFg: "black",
+		border: "white",
+	} as any,
+};
+
 export function getBuiltinThemes(): Record<string, ThemeJson> {
 	if (!BUILTIN_THEMES) {
-		const themesDir = getThemesDir();
-		const darkPath = path.join(themesDir, "dark.json");
-		const lightPath = path.join(themesDir, "light.json");
-		BUILTIN_THEMES = {
-			dark: JSON.parse(fs.readFileSync(darkPath, "utf-8")) as ThemeJson,
-			light: JSON.parse(fs.readFileSync(lightPath, "utf-8")) as ThemeJson,
-		};
+		try {
+			const themesDir = getThemesDir();
+			const darkPath = path.join(themesDir, "dark.json");
+			const lightPath = path.join(themesDir, "light.json");
+			if (fs.existsSync(darkPath) && fs.existsSync(lightPath)) {
+				BUILTIN_THEMES = {
+					dark: JSON.parse(fs.readFileSync(darkPath, "utf-8")) as ThemeJson,
+					light: JSON.parse(fs.readFileSync(lightPath, "utf-8")) as ThemeJson,
+				};
+			} else {
+				BUILTIN_THEMES = {
+					dark: DEFAULT_DARK_THEME_JSON,
+					light: DEFAULT_DARK_THEME_JSON,
+				};
+			}
+		} catch {
+			BUILTIN_THEMES = {
+				dark: DEFAULT_DARK_THEME_JSON,
+				light: DEFAULT_DARK_THEME_JSON,
+			};
+		}
 	}
 	return BUILTIN_THEMES;
 }

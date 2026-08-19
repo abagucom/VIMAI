@@ -155,8 +155,8 @@ export async function performSessionImport(
 		throw new SessionImportFileNotFoundError(resolvedPath);
 	}
 
-	const sessionDir = options.session.sessionManager.getSessionDir();
-	if (!existsSync(sessionDir)) {
+	const sessionDir = options.session.sessionManager.getSessionDir() || join(options.cwd, ".vimai", "sessions");
+	if (sessionDir && !existsSync(sessionDir)) {
 		mkdirSync(sessionDir, { recursive: true });
 	}
 

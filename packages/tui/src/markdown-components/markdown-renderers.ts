@@ -87,6 +87,7 @@ export function renderToken(
 	switch (token.type) {
 		case "heading": {
 			const headingLevel = token.depth;
+			const headingPrefix = `${"#".repeat(headingLevel)} `;
 			const headingStyleFn =
 				headingLevel === 1
 					? (text: string) => {

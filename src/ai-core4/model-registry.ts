@@ -6,7 +6,7 @@ import {
 	type KnownProvider,
 	type Model,
 } from "@earendil-works/vimai-ai";
-import { resetOAuthProviders } from "@earendil-works/vimai-ai/oauth";
+import { resetOAuthProviders } from "@earendil-works/vimai-ai";
 import { join } from "path";
 import { getAgentDir } from '../app/app-entry/config.js';
 import { normalizePath } from '../utils/fs/paths.ts';

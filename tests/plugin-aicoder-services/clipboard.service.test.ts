@@ -5,7 +5,7 @@ const { readClipboardTextMock, copyToClipboardMock } = vi.hoisted(() => ({
     copyToClipboardMock: vi.fn(),
 }));
 
-vi.mock( '../../../../src/utils/system/clipboard/clipboard.js', () => ({
+vi.mock('../../src/utils/system/clipboard.js', () => ({
     readClipboardText: readClipboardTextMock,
     copyToClipboard: copyToClipboardMock,
 }));

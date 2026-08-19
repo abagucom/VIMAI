@@ -9,11 +9,11 @@
 import {
 	findEnvKeys,
 	getEnvApiKey,
+	getOAuthProviders,
 	type OAuthCredentials,
 	type OAuthLoginCallbacks,
 	type OAuthProviderId,
 } from "@earendil-works/vimai-ai";
-import { getOAuthProviders } from "@earendil-works/vimai-ai/oauth";
 import { join } from "path";
 import { getAgentDir } from "../app/app-entry/config.js";
 import { resolveConfigValue } from "../system-core7/resolve-config-value.js";
@@ -284,6 +284,10 @@ export class AuthStorage {
 		// Fall back to environment variable
 		const envKey = getEnvApiKey(providerId);
 		if (envKey) return envKey;
+
+		if (providerId === "ollama" || providerId === "local") {
+			return "ollama";
+		}
 
 		// Fall back to custom resolver (e.g., models.json custom providers)
 		if (options?.includeFallback !== false) {

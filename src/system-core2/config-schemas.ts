@@ -6,7 +6,7 @@ export type PluginValue = string | number | boolean | PluginValue[] | { [key: st
 
 export const DEFAULT_CONFIG_FILE_NAME = 'vimai.toml';
 export const DEFAULT_ENV_FILE_NAME = 'env.dev';
-export const ENV_PLACEHOLDER_REGEX = /\$\{ENV:([A-Za-z0-9_]+)(?::-([^}]+))?\}/g;
+export const ENV_PLACEHOLDER_REGEX = /\$\{env:([A-Za-z0-9_]+)(?::-([^}]+))?\}/gi;
 export const MANAGED_NEOVIM_COMMAND_PLACEHOLDER = '${MANAGED_NEOVIM_COMMAND}';
 
 export type ConfigTomlObject = Record<string, any>;
@@ -60,8 +60,8 @@ export const PluginValueSchema: z.ZodType<PluginValue> = z.lazy(() =>
 );
 
 export const CommandsSchema = z.object({
-	pane1_left: z.string().default(''),
-	pane2_right_top: z.string().default(''),
+	pane1_left: z.string().default('explorer'),
+	pane2_right_top: z.string().default('${managed_neovim_command}'),
 	pane3_right_bottom: z.string().default(''),
 	sidebar_default: z.string().default(''),
 	output_default: z.string().default(''),
@@ -93,7 +93,7 @@ export const ExplorerShortcutsSchema = z.object({
 	tree_open_file: ShortcutBindingsSchema.default([]),
 	tree_open_dir: ShortcutBindingsSchema.default([]),
 	tree_open_workspace: ShortcutBindingsSchema.default([]),
-	tree_remove_external: ShortcutBindingsSchema.default([]),
+	tree_remove_external: ShortcutBindingsSchema.default(['x']),
 	tree_create_dir_prefix: ShortcutBindingsSchema.default([]),
 	tree_create_dir: ShortcutBindingsSchema.default([]),
 	tree_create_file: ShortcutBindingsSchema.default([]),
@@ -106,32 +106,32 @@ export const ExplorerShortcutsSchema = z.object({
 });
 
 export const ShortcutsSchema = z.object({
-	base_shortcut: z.string().default('ctrl+a'),
-	split_vertical: ShortcutBindingsSchema.default([]),
-	split_horizontal: ShortcutBindingsSchema.default([]),
-	new_tab: ShortcutBindingsSchema.default([]),
-	focus_next: ShortcutBindingsSchema.default([]),
-	focus_previous: ShortcutBindingsSchema.default([]),
-	close_pane: ShortcutBindingsSchema.default([]),
-	reset_layout: ShortcutBindingsSchema.default([]),
-	resize_width_increase: ShortcutBindingsSchema.default([]),
-	resize_width_decrease: ShortcutBindingsSchema.default([]),
-	resize_height_increase: ShortcutBindingsSchema.default([]),
-	resize_height_decrease: ShortcutBindingsSchema.default([]),
-	quit: ShortcutBindingsSchema.default([]),
-	help: ShortcutBindingsSchema.default([]),
-	save_workspace: ShortcutBindingsSchema.default([]),
-	command_palette: ShortcutBindingsSchema.default([]),
-	nav_up: ShortcutBindingsSchema.default([]),
-	nav_down: ShortcutBindingsSchema.default([]),
-	nav_page_up: ShortcutBindingsSchema.default([]),
-	nav_page_down: ShortcutBindingsSchema.default([]),
-	nav_open: ShortcutBindingsSchema.default([]),
+	base_shortcut: z.string().default('alt+shift'),
+	split_vertical: ShortcutBindingsSchema.default(['${base_shortcut}+v']),
+	split_horizontal: ShortcutBindingsSchema.default(['${base_shortcut}+s']),
+	new_tab: ShortcutBindingsSchema.default(['${base_shortcut}+t']),
+	focus_next: ShortcutBindingsSchema.default(['${base_shortcut}+n']),
+	focus_previous: ShortcutBindingsSchema.default(['${base_shortcut}+p']),
+	close_pane: ShortcutBindingsSchema.default(['${base_shortcut}+w']),
+	reset_layout: ShortcutBindingsSchema.default(['${base_shortcut}+r']),
+	resize_width_increase: ShortcutBindingsSchema.default(['${base_shortcut}+l']),
+	resize_width_decrease: ShortcutBindingsSchema.default(['${base_shortcut}+h']),
+	resize_height_increase: ShortcutBindingsSchema.default(['${base_shortcut}+k']),
+	resize_height_decrease: ShortcutBindingsSchema.default(['${base_shortcut}+j']),
+	quit: ShortcutBindingsSchema.default(['${base_shortcut}+q']),
+	help: ShortcutBindingsSchema.default(['${base_shortcut}+m']),
+	save_workspace: ShortcutBindingsSchema.default(['${base_shortcut}+s']),
+	command_palette: ShortcutBindingsSchema.default(['${base_shortcut}+p']),
+	nav_up: ShortcutBindingsSchema.default(['k', 'up']),
+	nav_down: ShortcutBindingsSchema.default(['j', 'down']),
+	nav_page_up: ShortcutBindingsSchema.default(['pageup']),
+	nav_page_down: ShortcutBindingsSchema.default(['pagedown']),
+	nav_open: ShortcutBindingsSchema.default(['enter']),
 	nav_open_alt: ShortcutBindingsSchema.default([]),
-	nav_left: ShortcutBindingsSchema.default([]),
-	nav_right: ShortcutBindingsSchema.default([]),
-	file_search_popup: ShortcutBindingsSchema.default([]),
-	search: ShortcutBindingsSchema.default([]),
+	nav_left: ShortcutBindingsSchema.default(['h', 'left']),
+	nav_right: ShortcutBindingsSchema.default(['l', 'right']),
+	file_search_popup: ShortcutBindingsSchema.default(['${base_shortcut}+p']),
+	search: ShortcutBindingsSchema.default(['ctrl+f']),
 	log_clear: ShortcutBindingsSchema.default([]),
 	log_top: ShortcutBindingsSchema.default([]),
 	log_bottom: ShortcutBindingsSchema.default([]),
@@ -231,7 +231,7 @@ export const ConfigSchema = z.object({
 		commands: FileSearchCommandsSchema.default(() => ({} as any)),
 	}).default(() => ({} as any)),
 	state: z.object({
-		load_state_file: z.boolean().default(true),
+		load_state_file: z.boolean().default(false),
 	}).default(() => ({} as any)),
 	neovim: z.object({
 		enabled: z.boolean().default(false),

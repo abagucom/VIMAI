@@ -288,7 +288,7 @@ export class Editor implements Component, Focusable {
 	constructor(tui: TUI, theme: EditorTheme, options: EditorOptions = {}) {
 		this.tui = tui;
 		this.theme = theme;
-		this.borderColor = theme.borderColor;
+		this.borderColor = theme.borderColor || ((str: string) => str);
 		const paddingX = options.paddingX ?? 0;
 		this.paddingX = Number.isFinite(paddingX) ? Math.max(0, Math.floor(paddingX)) : 0;
 		const maxVisible = options.autocompleteMaxVisible ?? 5;

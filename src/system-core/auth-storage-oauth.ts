@@ -1,5 +1,5 @@
-import type { OAuthCredentials, OAuthLoginCallbacks, OAuthProviderId } from "@earendil-works/vimai-ai/oauth";
-import { getOAuthApiKey, getOAuthProvider } from "@earendil-works/vimai-ai/oauth";
+import type { OAuthCredentials, OAuthLoginCallbacks, OAuthProviderId } from "@earendil-works/vimai-ai";
+import { getOAuthApiKey, getOAuthProvider } from "@earendil-works/vimai-ai";
 import type { AuthCredential, AuthStorageBackend, AuthStorageData } from "./auth-storage.js";
 
 export async function loginOAuthProvider(

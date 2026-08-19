@@ -31,7 +31,7 @@ export * from "./runner-shortcuts.js";
 export * from "../plugins-core10/runner-commands.js";
 
 export async function emitSessionShutdownEvent(extensionRunner: ExtensionRunner, event: SessionShutdownEvent): Promise<boolean> {
-	if (extensionRunner.hasHandlers("session_shutdown")) {
+	if (extensionRunner?.hasHandlers?.("session_shutdown")) {
 		await extensionRunner.emit(event);
 		return true;
 	}

@@ -4,11 +4,14 @@ import { GitUndoMode } from './git.types.js';
 const GIT_DISCARD_UNSTAGED_CLEAN_ARGS = ['clean', '-fd'];
 const GIT_DISCARD_UNSTAGED_RESTORE_ARGS = ['restore', '--worktree', '--', '.'];
 
+import { existsSync } from 'node:fs';
+
 export class GitService {
     private git: SimpleGit;
 
     constructor(cwd: string) {
-        this.git = simpleGit(cwd);
+        const baseDir = existsSync(cwd) ? cwd : process.cwd();
+        this.git = simpleGit(baseDir);
     }
 
     async getStatus(): Promise<StatusResult> {

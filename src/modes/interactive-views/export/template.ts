@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 export const TEMPLATE_JS_FILES = [
 	"template-data.js",
@@ -13,5 +13,17 @@ export const TEMPLATE_JS_FILES = [
 ];
 
 export function loadTemplateJs(templateDir: string): string {
-	return TEMPLATE_JS_FILES.map((file) => readFileSync(join(templateDir, file), "utf-8")).join("\n");
+	return TEMPLATE_JS_FILES.map((file) => {
+		const candidates = [
+			join(templateDir, file),
+			join(dirname(templateDir), "export-html-js1", file),
+			join(dirname(templateDir), "export-html-js2", file),
+		];
+		for (const path of candidates) {
+			if (existsSync(path)) {
+				return readFileSync(path, "utf-8");
+			}
+		}
+		return "";
+	}).join("\n");
 }

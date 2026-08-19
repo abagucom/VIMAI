@@ -3,7 +3,7 @@ import { GitPlugin } from '../../plugins/git/core/git.plugin.js';
 import { GitService } from '../../plugins/git/core/git.service.js';
 import { SidebarCommandType } from '../../src/plugins-core7/plugins.js';
 
-vi.mock( '../../../../../plugins/git/core/git.service');
+vi.mock('../../plugins/git/core/git.service.js');
 
 describe('GitPlugin', () => {
     let plugin: GitPlugin;
