@@ -89,15 +89,25 @@ export class BuiltinPluginLoader {
             }
         };
         if (fs.existsSync(pluginRoot)) {
+            const findPluginEntries = (dir: string): string[] => {
+                const entries: string[] = [];
+                for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+                    const itemPath = path.join(dir, item.name);
+                    if (item.isDirectory()) {
+                        entries.push(...findPluginEntries(itemPath));
+                    } else if (item.isFile() && isBuiltinPluginEntry(item.name)) {
+                        entries.push(itemPath);
+                    }
+                }
+                return entries;
+            };
+
             for (const directoryEntry of fs.readdirSync(pluginRoot, { withFileTypes: true })) {
                 if (!directoryEntry.isDirectory()) {
                     continue;
                 }
                 const pluginDirectory = path.join(pluginRoot, directoryEntry.name);
-                const entryFiles = fs.readdirSync(pluginDirectory)
-                    .filter(isBuiltinPluginEntry)
-                    .sort()
-                    .map(f => path.join(pluginDirectory, f));
+                const entryFiles = findPluginEntries(pluginDirectory).sort();
                 await processFiles(entryFiles, pluginRoot);
             }
         }

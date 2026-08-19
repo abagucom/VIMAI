@@ -18,6 +18,20 @@ describe('BuiltinPluginLoader', () => {
         await fs.remove(TEST_DIRECTORY);
     });
 
+    it('discovers all built-in plugins from project plugins directory recursively', async () => {
+        const res = await BuiltinPluginLoader.discoverDefinitions();
+        const pluginIds = res.definitions.map(d => d.pluginId);
+        expect(pluginIds).toEqual(expect.arrayContaining([
+            'aicoder',
+            'command_palette',
+            'explorer',
+            'git',
+            'history_memory',
+            'output',
+            'search',
+        ]));
+    }, 15000);
+
     it('loads valid plugins while reporting broken plugin modules', async () => {
         const goodPluginPath = path.join(pluginRoot, 'good', 'good.plugin.js');
         const brokenPluginPath = path.join(pluginRoot, 'broken', 'broken.plugin.js');

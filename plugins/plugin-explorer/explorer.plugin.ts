@@ -94,6 +94,12 @@ import { WorkspaceHandlerState } from '../plugin-explorer-git-actions/explorer-w
 export const pluginId = constants.EXPLORER_SIDEBAR_PLUGIN_ID;
 export const pluginOrder = 10;
 
+export function createBuiltinPlugin(context: BuiltinPluginContext): ExplorerPlugin {
+	const plugin = new ExplorerPlugin();
+	plugin.context = context;
+	return plugin;
+}
+
 export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlugin {
 	readonly id = constants.EXPLORER_SIDEBAR_PLUGIN_ID;
 	label = 'explorer';
