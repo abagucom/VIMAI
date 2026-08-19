@@ -1,4 +1,4 @@
-import yaml from "js-yaml";
+import * as yaml from "js-yaml";
 
 export function parseFrontmatter<T = Record<string, any>>(content: string): { frontmatter: T; body: string } {
 	const frontmatterRegex = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
