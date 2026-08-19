@@ -48,7 +48,7 @@ export class AIService {
 
   private resolveModel(modelName: string): Model<Api> | undefined {
     // Attempt to match model from all available providers
-    const allModels = getProviders().flatMap(p => getModels(p) as Model<Api>[]);
+    const allModels = getProviders().flatMap((p: any) => getModels(p as any) as Model<Api>[]);
     // Find first matching model (vimai model names might be 'provider/model-id')
     let model = allModels.find(m => m.id === modelName || `${m.provider}/${m.id}` === modelName);
     
@@ -151,7 +151,7 @@ export class AIService {
   async listModels(): Promise<{ models: { name: string, model: string }[] }> {
     // Collect all models from vimai-ai
     const allProviders = getProviders();
-    const models = allProviders.flatMap(p => getModels(p));
+    const models = allProviders.flatMap((p: any) => getModels(p as any));
     
     return {
       models: models.map(m => ({

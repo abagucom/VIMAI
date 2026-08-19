@@ -415,7 +415,7 @@ describe("Agent", () => {
 		const hasQueuedFollowUp = agent.state.messages.some((message) => {
 			if (message.role !== "user") return false;
 			if (typeof message.content === "string") return message.content === "Queued follow-up";
-			return message.content.some((part) => part.type === "text" && part.text === "Queued follow-up");
+			return message.content.some((part: any) => part.type === "text" && part.text === "Queued follow-up");
 		});
 
 		expect(hasQueuedFollowUp).toBe(true);

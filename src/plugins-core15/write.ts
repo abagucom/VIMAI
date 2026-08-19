@@ -5,7 +5,7 @@ import { mkdir as fsMkdir, writeFile as fsWriteFile } from "fs/promises";
 import { dirname } from "path";
 import { keyHint } from "../modes/interactive-ui/renderers/keybinding-hints.js";
 import { getLanguageFromPath, highlightCode } from "../interactive-misc6/theme.js";
-import type { ToolDefinition, ToolRenderResultOptions } from "../../packages/agent/src/agent-core/types.js";
+import type { ToolDefinition, ToolRenderResultOptions } from '@earendil-works/vimai-agent-core';
 import { withFileMutationQueue } from "../../plugins/aicoder/tools/edit/file-mutation-queue.js";
 import { resolveToCwd } from "../plugins-core6/path-utils.js";
 import { invalidArgText, normalizeDisplayText, replaceTabs, shortenPath, str } from "../plugins-core8/render-utils.js";

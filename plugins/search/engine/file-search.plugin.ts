@@ -54,14 +54,10 @@ export class FileSearchPlugin implements SidebarPlugin {
         }
 
         try {
-            const listCommands = this.lastConfig?.file_search.commands.list || DEFAULT_FILE_SEARCH_COMMANDS;
-            const stdout = await executeShellPipeline(listCommands, {
-                cwd: this.cwd,
-                env: { QUERY: query },
-            });
-            this.results = stdout.split('\n')
-                .filter(line => line.trim() && !line.includes('node_modules'))
-                .map(line => line.replace('./', ''));
+            const res = await executeShellPipeline(listCommands, this.cwd);
+            this.results = (res.stdout || '').split('\n')
+                .filter((line: string) => line.trim() && !line.includes('node_modules'))
+                .map((line: string) => line.replace('./', ''));
             this.selected = Math.min(this.selected, Math.max(0, this.results.length - 1));
             this.log(`found ${this.results.length} ${FILE_SEARCH_RESULT_LABEL} for "${query}"`);
         } catch (e) {

@@ -2,7 +2,7 @@ import { resolvePath } from "../utils/fs/paths.ts";
 import { AgentSession } from "../session-core2/agent-session.js";
 import type { AgentSessionRuntimeDiagnostic, AgentSessionServices } from "../session-core2/agent-session-services.js";
 import { LegacyAgentSessionRuntime } from "../session-core5/legacy-agent-session-runtime.js";
-import type { ReplacedSessionContext, SessionShutdownEvent, SessionStartEvent } from "../../packages/agent/src/index.js";
+import type { ReplacedSessionContext, SessionShutdownEvent, SessionStartEvent } from '@earendil-works/vimai-agent-core';
 import type { PromptTemplate } from "../../packages/agent/src/harness-prompts/prompt-templates.js";
 import type { CreateAgentSessionResult } from "../system-core8/sdk.js";
 import { SessionManager } from "../session-core8/session-manager.js";

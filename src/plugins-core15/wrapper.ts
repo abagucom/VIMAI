@@ -14,7 +14,7 @@ const wrapToolDefinition = (def: any, getContext: any) => ({
 });
 const wrapToolDefinitions = (defs: any[], getContext: any) => defs.map(def => wrapToolDefinition(def, getContext));
 import type { ExtensionRunner } from '../plugins-core11/runner.js';
-import type { RegisteredTool } from '../../packages/agent/src/agent-core/types.js';
+import type { RegisteredTool } from '@earendil-works/vimai-agent-core';
 
 /**
  * Wrap all registered tools into AgentTools.

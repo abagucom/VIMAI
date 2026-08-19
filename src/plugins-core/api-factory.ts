@@ -10,7 +10,7 @@ import type {
 	ProviderConfig,
 	RegisteredCommand,
 	ToolDefinition,
-} from "../../packages/agent/src/agent-core/types.js";
+} from '@earendil-works/vimai-agent-core';
 
 export function createExtensionAPI(
 	extension: Extension,

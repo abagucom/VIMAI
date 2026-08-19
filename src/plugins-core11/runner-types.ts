@@ -19,7 +19,7 @@ import type {
 	SessionBeforeTreeResult,
 	ToolCallEvent,
 	ToolResultEvent,
-} from "../../packages/agent/src/agent-core/types.js";
+} from '@earendil-works/vimai-agent-core';
 
 export type BuiltInKeyBindings = Partial<Record<KeyId, { keybinding: string; restrictOverride: boolean }>>;
 

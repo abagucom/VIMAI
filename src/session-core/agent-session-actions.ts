@@ -3,7 +3,7 @@ import { basename, join, resolve } from "node:path";
 import { resolvePath } from "../utils/fs/paths.ts";
 import type { AgentSession } from "../session-core2/agent-session.js";
 import type { AgentSessionServices } from "../session-core2/agent-session-services.js";
-import type { ReplacedSessionContext } from "../../packages/agent/src/index.js";
+import type { ReplacedSessionContext } from '@earendil-works/vimai-agent-core';
 import { SessionImportFileNotFoundError } from "../session-core6/session-import-error.js";
 import { assertSessionCwdExists } from "../session-core6/session-cwd.js";
 import { SessionManager } from "../session-core8/session-manager.js";

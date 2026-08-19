@@ -46,7 +46,7 @@ describe('runCli', () => {
 	});
 
 	it('launches VimaiApp UI', async () => {
-		const { runCli } = await import('../../../packages/agent/src/index.js');
+		const { runCli } = await import('../../../src/index.js');
 
 		await runCli();
 

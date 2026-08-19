@@ -27,7 +27,7 @@ export interface ToolRenderContext<TState = any, TArgs = any> {
 
 export interface ToolDefinition<TParams extends TSchema = TSchema, TDetails = unknown, TState = any> {
 	name: string;
-	label: string;
+	label?: string;
 	description: string;
 	promptSnippet?: string;
 	promptGuidelines?: string[];
@@ -40,8 +40,8 @@ export interface ToolDefinition<TParams extends TSchema = TSchema, TDetails = un
 		params: Static<TParams>,
 		signal: AbortSignal | undefined,
 		onUpdate: AgentToolUpdateCallback<TDetails> | undefined,
-		ctx: ExtensionContext,
-	): Promise<AgentToolResult<TDetails>>;
+		ctx?: any,
+	): Promise<{ content: any[]; details?: TDetails }>;
 	renderCall?: (args: Static<TParams>, theme: Theme, context: ToolRenderContext<TState, Static<TParams>>) => Component;
 	renderResult?: (
 		result: AgentToolResult<TDetails>,

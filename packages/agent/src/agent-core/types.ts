@@ -1,94 +1,82 @@
 export type {
 	AssistantMessageEvent,
 	Message,
-	Model,
 	SimpleStreamOptions,
-	TextContent,
-	Tool,
 	ToolResultMessage,
 	UserMessage,
 } from "@earendil-works/vimai-ai";
 import type { Static, TSchema } from "typebox";
 import type {
-	AssistantMessage,
 	AssistantMessageEvent,
 	Message,
-	Model,
 	TextContent,
-	Tool,
 	ToolResultMessage,
 } from "@earendil-works/vimai-ai";
 
-import type { ToolExecutionMode } from "../agent-loop-types/loop-types.js";
-export * from "../agent-loop-types/loop-types.js";
+import type {
+	BashExecutionMessage,
+	BranchSummaryMessage,
+	CompactionSummaryMessage,
+	CustomMessage,
+} from "../harness-output2/messages.ts";
 
-/**
- * Thinking/reasoning level for models that support it.
- */
-export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
+export type {
+	BashExecutionMessage,
+	BranchSummaryMessage,
+	CompactionSummaryMessage,
+	CustomMessage,
+};
 
-/**
- * Extensible interface for custom app messages.
- */
-export interface CustomAgentMessages {
-	[key: string]: any;
-}
+export type { Static, TSchema };
 
-/**
- * AgentMessage: Union of LLM messages + custom messages.
- */
-export type AgentMessage = Message | CustomAgentMessages[keyof CustomAgentMessages] | any;
-
-/**
- * Public agent state.
- */
-export interface AgentState {
-	systemPrompt: string;
-	model: Model<any>;
-	thinkingLevel: ThinkingLevel;
-	set tools(tools: AgentTool<any>[]);
-	get tools(): AgentTool<any>[];
-	set messages(messages: AgentMessage[]);
-	get messages(): AgentMessage[];
-	readonly isStreaming: boolean;
-	readonly streamingMessage?: AgentMessage;
-	readonly pendingToolCalls: ReadonlySet<string>;
-	readonly errorMessage?: string;
-}
-
-/** Final or partial result produced by a tool. */
-export interface AgentToolResult<T> {
-	content: TextContent[];
-	details: T;
-	terminate?: boolean;
-}
-
-/** Callback used by tools to stream partial execution updates. */
-export type AgentToolUpdateCallback<T = any> = (partialResult: AgentToolResult<T>) => void;
-
-/** Tool definition used by the agent runtime. */
-export interface AgentTool<TParameters extends TSchema = TSchema, TDetails = any> extends Tool<TParameters> {
-	label: string;
-	prepareArguments?: (args: unknown) => Static<TParameters>;
+export interface ToolDefinition<TParams extends TSchema = TSchema, TDetails = any, TState = any> {
+	name: string;
+	label?: string;
+	description: string;
+	parameters: TParams;
+	executionMode?: "sequential" | "parallel";
+	prepareArguments?: (args: any) => any;
 	execute: (
 		toolCallId: string,
-		params: Static<TParameters>,
+		params: Static<TParams>,
 		signal?: AbortSignal,
-		onUpdate?: AgentToolUpdateCallback<TDetails>,
-	) => Promise<AgentToolResult<TDetails>>;
-	executionMode?: ToolExecutionMode;
+		onUpdate?: (update: any) => void,
+		state?: TState,
+	) => Promise<{ content: any[]; details?: TDetails }>;
 }
 
-/** Context snapshot passed into the low-level agent loop. */
+export type CustomAgentMessages =
+	| CustomMessage
+	| BranchSummaryMessage
+	| CompactionSummaryMessage
+	| BashExecutionMessage;
+
+export type AgentMessage = Message | CustomAgentMessages;
+
+export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
+
 export interface AgentContext {
-	systemPrompt: string;
+	systemPrompt?: string;
 	messages: AgentMessage[];
-	tools?: AgentTool<any>[];
+	tools: ToolDefinition[];
 }
 
-/**
- * Events emitted by the Agent for UI updates.
- */
+export type AgentToolResult<TDetails = any> = {
+	toolCallId?: string;
+	toolName?: string;
+	content?: TextContent[];
+	result?: any;
+	details?: TDetails;
+	isError?: boolean;
+	terminate?: boolean;
+};
+
+export type AgentToolUpdateCallback = (update: {
+	toolCallId: string;
+	toolName: string;
+	partialResult: any;
+}) => void;
+
 export type AgentEvent =
 	| { type: "agent_start" }
 	| { type: "agent_end"; messages: AgentMessage[] }

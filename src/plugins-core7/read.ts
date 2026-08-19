@@ -3,7 +3,7 @@ import { type TextContent } from "@earendil-works/vimai-ai";
 import { Text } from "@earendil-works/vimai-tui";
 import { keyHint } from "../modes/interactive-ui/renderers/keybinding-hints.js";
 import { getLanguageFromPath, highlightCode, type Theme } from "../interactive-misc6/theme.js";
-import type { ToolDefinition, ToolRenderResultOptions } from "../../packages/agent/src/agent-core/types.js";
+import type { ToolDefinition, ToolRenderResultOptions } from '@earendil-works/vimai-agent-core';
 import { resolveReadPathAsync } from "../plugins-core6/path-utils.js";
 import { getTextOutput, replaceTabs, str } from "../plugins-core8/render-utils.js";
 import { wrapToolDefinition } from "../plugins-core11/tool-definition-wrapper.js";

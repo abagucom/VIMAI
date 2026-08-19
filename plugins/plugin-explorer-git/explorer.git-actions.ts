@@ -1,6 +1,7 @@
 import { FileStatusResult, StatusResult } from 'simple-git';
 import { Config } from '../../src/app/app-entry/config.js';
-import { Message, AIService } from '../../src/ai-core/ai.service.js';
+import { Message } from '../../src/ai-core/ai-service.js';
+import { AIService } from '@earendil-works/vimai-agent-core';
 import { GitService } from '../git/core/git.service.js';
 import * as constants from '../plugin-explorer/explorer.constants.js';
 

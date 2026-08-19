@@ -2,7 +2,7 @@ import { type Static, Type } from "@earendil-works/vimai-ai";
 import { readFile as fsReadFile, stat as fsStat } from "fs/promises";
 import { keyHint } from "../modes/interactive-ui/renderers/keybinding-hints.js";
 import { theme } from "../interactive-misc6/theme.js";
-import type { ToolRenderResultOptions } from "../../packages/agent/src/agent-core/types.js";
+import type { ToolRenderResultOptions } from '@earendil-works/vimai-agent-core';
 import { getTextOutput, invalidArgText, shortenPath, str } from "../plugins-core8/render-utils.js";
 import { DEFAULT_MAX_BYTES, formatSize, type TruncationResult } from "../../plugins/aicoder/tools/view/truncate.js";
 

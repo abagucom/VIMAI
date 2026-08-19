@@ -23,7 +23,7 @@ export { BuiltinPluginLoader } from './plugins-core2/builtin-plugin-loader.js';
 export type { BuiltinPluginContext } from './plugins-core7/plugins.js';
 export type { PackageManager } from './plugins-core6/package-manager.js';
 export * from './system-core8/sdk.js';
-export * from '../packages/agent/src/index.js';
+export * from '@earendil-works/vimai-agent-core';
 export { APP_NAME, CONFIG_DIR_NAME, VERSION, getAgentDir } from './app/app-entry/config.js';
 
 // -----------------------------------------------------------------------------

@@ -96,3 +96,7 @@ export function unregisterApiProviders(sourceId: string): void {
 export function clearApiProviders(): void {
 	apiProviderRegistry.clear();
 }
+
+export function resetApiProviders(): void {
+	clearApiProviders();
+}

@@ -1,4 +1,4 @@
-import { createBashToolDefinition } from './bash.js';
+import { createBashToolDefinition } from '../../../../src/plugins-core/bash.js';
 import { executeLegacyTool, toLegacyToolDefinition } from '../adapter/core-tool-adapter.js';
 
 export const BASH_TOOL_NAME = 'bash';

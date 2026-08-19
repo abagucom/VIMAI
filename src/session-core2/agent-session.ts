@@ -48,9 +48,9 @@ import {
 	generateBranchSummary,
 	prepareCompaction,
 	shouldCompact,
-} from "../../packages/agent/src/index.js";
+} from '@earendil-works/vimai-agent-core';
 import { DEFAULT_THINKING_LEVEL } from '../system-core3/defaults.js';
-import { exportSessionToHtml, type ToolHtmlRenderer } from '../../packages/agent/src/index.js';
+import { exportSessionToHtml, type ToolHtmlRenderer } from '@earendil-works/vimai-agent-core';
 import { createToolHtmlRenderer } from '../modes/interactive-views/export/tool-renderer.js';
 import {
 	type ContextUsage,
@@ -76,7 +76,7 @@ import {
 	type TurnEndEvent,
 	type TurnStartEvent,
 	wrapRegisteredTools,
-} from "../../packages/agent/src/index.js";
+} from '@earendil-works/vimai-agent-core';
 import { emitSessionShutdownEvent } from '../plugins-core11/runner.js';
 import type { BashExecutionMessage, CustomMessage } from '../../packages/agent/src/harness-output2/messages.js';
 import type { ModelRegistry } from '../ai-core4/model-registry.js';
@@ -89,7 +89,7 @@ import type { SlashCommandInfo } from '../ai-core6/slash-commands.js';
 import { createSyntheticSourceInfo, type SourceInfo } from '../system-core10/source-info.js';
 import { type BuildSystemPromptOptions, buildSystemPrompt } from '../../packages/agent/src/harness-prompts/system-prompt.js';
 import { type BashOperations, createLocalBashOperations } from '../../plugins/aicoder/tools/cmd/bash.js';
-import { createAllToolDefinitions } from '../../packages/agent/src/index.js';
+import { createAllToolDefinitions } from '@earendil-works/vimai-agent-core';
 
 const createToolDefinitionFromAgentTool = (tool: AgentTool) => ({
 	name: tool.name,

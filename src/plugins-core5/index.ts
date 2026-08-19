@@ -6,4 +6,4 @@ export * from '../plugins-core14/types-extension-api.js';
 export * from '../plugins-core14/types-extension.js';
 export * from '../plugins-core14/types-tools.js';
 export * from '../plugins-core14/types-ui.js';
-export * from '../../packages/agent/src/agent-core/types.js';
+export * from '@earendil-works/vimai-agent-core';

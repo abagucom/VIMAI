@@ -148,7 +148,7 @@ describe("AgentHarness", () => {
 			if (entry.type !== "message" || entry.message.role !== "user") return [];
 			const content = entry.message.content;
 			if (typeof content === "string") return [content];
-			return content.flatMap((part) => (part.type === "text" ? [part.text] : []));
+			return content.flatMap((part: any) => (part.type === "text" ? [part.text] : []));
 		});
 		expect(requestText).toEqual(["hello", "hook"]);
 		expect(persistedText).toEqual(["hello", "hook"]);

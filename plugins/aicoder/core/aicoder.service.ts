@@ -1,6 +1,6 @@
-import { ChatStreamChunk, AIService, Message } from '../../../src/ai-core/ai.service.js';
+import { ChatStreamChunk, AIService, Message } from '@earendil-works/vimai-agent-core';
 import { Attachment } from './aicoder.types.js';
-import { Skill } from '../../../packages/agent/src/harness-prompts/skills.js';
+import type { Skill } from '../../../packages/agent/src/harness-prompts/skills-utils.js';
 import { getRuntime } from '../../../src/ai-core2/history-memory.js';
 import { ModelRegistry } from '../../../src/ai-core4/model-registry.js';
 

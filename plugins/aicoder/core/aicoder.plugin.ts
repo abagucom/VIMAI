@@ -12,8 +12,9 @@ import { KeyboardController } from '../services/keyboard.controller.js';
 import { AICoderHeaderSection, AICoderMessage, AICoderOptions, AICoderQueuedPrompt, AICoderViewLayout, AICoderViewRow, Attachment } from './aicoder.types.js';
 import * as constants from './aicoder.constants.js';
 import { InputDispatcher } from '../../../src/app/events/input-dispatch.js';
-import { Skill } from '../../../packages/agent/src/harness-prompts/skills.js';
-import { PromptTemplate, expandPromptTemplate, parseCommandArgs } from '../../../packages/agent/src/harness-prompts/prompt-templates.js';
+import type { Skill } from '../../../packages/agent/src/harness-prompts/skills-utils.js';
+import type { PromptTemplate } from '../../../packages/agent/src/harness-prompts/prompt-templates.js';
+import { expandPromptTemplate, parseCommandArgs } from '../../../packages/agent/src/harness-prompts/prompt-templates.js';
 import {
     executeCompaction,
     getHistorySnapshot,
@@ -23,7 +24,7 @@ import {
 } from '../../../src/ai-core2/history-memory.js';
 import { AuthStorage } from '../../../src/system-core/auth-storage.js';
 import { ModelRegistry } from '../../../src/ai-core4/model-registry.js';
-import { exportFromFile } from '../../../packages/agent/src/index.js';
+import { exportFromFile } from '../../../src/system-core4/export-html.js';
 import { BUILTIN_SLASH_COMMANDS } from '../../../src/ai-core6/slash-commands.js';
 
 const DEFAULT_AICODER_ENDPOINT = 'http://127.0.0.1:11434/api/generate';
@@ -567,7 +568,7 @@ export class AICoderPlugin implements SidebarPlugin {
     }
 
     private getSupportedBuiltinSlashCommands() {
-        return BUILTIN_SLASH_COMMANDS.filter(command => AICODER_SUPPORTED_SLASH_COMMAND_NAMES.has(command.name));
+        return BUILTIN_SLASH_COMMANDS.filter((command: any) => AICODER_SUPPORTED_SLASH_COMMAND_NAMES.has(command.name));
     }
 
     private getKnownProviderIds(): string[] {

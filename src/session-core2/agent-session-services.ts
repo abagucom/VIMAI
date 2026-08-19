@@ -4,7 +4,7 @@ import type { Model } from "@earendil-works/vimai-ai";
 import { getAgentDir } from '../app/app-entry/config.js';
 import { resolvePath } from '../utils/fs/paths.ts';
 import { AuthStorage } from '../system-core/auth-storage.js';
-import type { SessionStartEvent, ToolDefinition } from '../../packages/agent/src/index.js';
+import type { SessionStartEvent, ToolDefinition } from '@earendil-works/vimai-agent-core';
 import { ModelRegistry } from '../ai-core4/model-registry.js';
 import { DefaultResourceLoader, type DefaultResourceLoaderOptions, type ResourceLoader } from '../plugins-core10/resource-loader.js';
 import { type CreateAgentSessionOptions, type CreateAgentSessionResult, createAgentSession } from '../system-core8/sdk.js';

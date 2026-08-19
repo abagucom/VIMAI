@@ -2,7 +2,7 @@ import { getAgentDir } from '../app/app-entry/config.js';
 import {
 	getBranchSummarySettings, getClearOnShrink, getCompactionSettings, getHttpIdleTimeoutMs,
 	getImageWidthCells, getProviderRetrySettings, getRetrySettings, getSessionDir, getTreeFilterMode,
-} from "./settings-manager-accessors.js";
+} from "./settings-manager-types.js";
 import { migrateSettings } from "../system-core8/settings-manager-migration.js";
 import { deepMergeSettings, FileSettingsStorage, InMemorySettingsStorage } from "./settings-manager-storage.js";
 import type {
@@ -265,7 +265,7 @@ export class SettingsManager {
 	setEnabledModels(patterns: string[] | undefined): void { this.globalSettings.enabledModels = patterns; this.markModified("enabledModels"); this.save(); }
 	getDoubleEscapeAction(): "fork" | "tree" | "none" { return this.settings.doubleEscapeAction ?? "tree"; }
 	setDoubleEscapeAction(action: "fork" | "tree" | "none"): void { this.globalSettings.doubleEscapeAction = action; this.markModified("doubleEscapeAction"); this.save(); }
-	getTreeFilterMode(): "default" | "no-tools" | "user-only" | "labeled-only" | "all" { return getTreeFilterMode(this.settings); }
+	getTreeFilterMode(): "default" | "no-tools" | "user-only" | "labeled-only" | "all" { return getTreeFilterMode(this.settings) as any; }
 	setTreeFilterMode(mode: "default" | "no-tools" | "user-only" | "labeled-only" | "all"): void { this.globalSettings.treeFilterMode = mode; this.markModified("treeFilterMode"); this.save(); }
 
 	getShowHardwareCursor(): boolean { return this.settings.showHardwareCursor ?? process.env.PI_HARDWARE_CURSOR === "1"; }

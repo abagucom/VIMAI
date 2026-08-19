@@ -20,7 +20,7 @@ import * as _bundledTypeboxValue from "../plugins-core12/typebox-value-shim.js";
 import { getAgentDir } from "../app/app-entry/config.js"; const isBunBinary = false;
 // NOTE: This import works because loader.ts exports are NOT re-exported from index.ts,
 // avoiding a circular dependency. Extensions can import from @earendil-works/vimai-coding-agent.
-import * as _bundledPiCodingAgent from '../../packages/agent/src/index.js';
+import * as _bundledPiCodingAgent from '@earendil-works/vimai-agent-core';
 import { resolvePath } from '../utils/fs/paths.ts';
 import { createEventBus, type EventBus } from '../system-core3/event-bus.js';
 import { createSyntheticSourceInfo } from '../system-core10/source-info.js';
@@ -29,7 +29,7 @@ import type {
 	ExtensionFactory,
 	ExtensionRuntime,
 	LoadExtensionsResult,
-} from "../../packages/agent/src/agent-core/types.js";
+} from '@earendil-works/vimai-agent-core';
 
 /** Modules available to extensions via virtualModules (for compiled Bun binary) */
 const VIRTUAL_MODULES: Record<string, unknown> = {

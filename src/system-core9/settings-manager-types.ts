@@ -117,3 +117,39 @@ export interface SettingsError {
 	scope: SettingsScope;
 	error: Error;
 }
+
+export function getBranchSummarySettings(settings: Settings): BranchSummarySettings {
+	return settings.branchSummary ?? {};
+}
+
+export function getClearOnShrink(settings: Settings): boolean {
+	return settings.terminal?.clearOnShrink ?? false;
+}
+
+export function getCompactionSettings(settings: Settings): CompactionSettings {
+	return settings.compaction ?? {};
+}
+
+export function getHttpIdleTimeoutMs(settings: Settings): number {
+	return settings.httpIdleTimeoutMs ?? 30000;
+}
+
+export function getImageWidthCells(settings: Settings): number {
+	return settings.terminal?.imageWidthCells ?? 80;
+}
+
+export function getProviderRetrySettings(settings: Settings): ProviderRetrySettings {
+	return settings.retry?.provider ?? {};
+}
+
+export function getRetrySettings(settings: Settings): RetrySettings {
+	return settings.retry ?? {};
+}
+
+export function getSessionDir(settings: Settings): string | undefined {
+	return settings.sessionDir;
+}
+
+export function getTreeFilterMode(settings: Settings): string {
+	return settings.treeFilterMode ?? "default";
+}

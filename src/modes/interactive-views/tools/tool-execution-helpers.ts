@@ -1,5 +1,5 @@
-import type { ToolDefinition } from "../../../../packages/agent/src/agent-core/types.js";
-import { createAllToolDefinitions, type ToolName } from "../../../../packages/agent/src/index.js";
+import type { ToolDefinition } from '@earendil-works/vimai-agent-core';
+import { createAllToolDefinitions, type ToolName } from '@earendil-works/vimai-agent-core';
 
 export interface ToolExecutionOptions {
 	showImages?: boolean;

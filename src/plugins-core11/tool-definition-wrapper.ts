@@ -1,5 +1,5 @@
 import type { AgentTool } from "@earendil-works/vimai-agent-core";
-import type { ExtensionContext, ToolDefinition } from "../../packages/agent/src/agent-core/types.js";
+import type { ExtensionContext, ToolDefinition } from '@earendil-works/vimai-agent-core';
 
 /** Wrap a ToolDefinition into an AgentTool for the core runtime. */
 export function wrapToolDefinition<TDetails = unknown>(

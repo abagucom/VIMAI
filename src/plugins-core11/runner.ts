@@ -24,7 +24,7 @@ import type {
 	InputSource, MessageEndEvent, MessageRenderer, ProviderConfig, RegisteredTool, ResolvedCommand,
 	ResourcesDiscoverEvent, SessionShutdownEvent, ToolCallEvent, ToolCallEventResult,
 	ToolResultEvent, ToolResultEventResult, UserBashEvent, UserBashEventResult,
-} from "../../packages/agent/src/agent-core/types.js";
+} from '@earendil-works/vimai-agent-core';
 
 export * from "./runner-types.js";
 export * from "./runner-shortcuts.js";

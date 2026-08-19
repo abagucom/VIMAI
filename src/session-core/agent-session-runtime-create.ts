@@ -1,4 +1,4 @@
-import type { SessionStartEvent } from "../../packages/agent/src/index.js";
+import type { SessionStartEvent } from '@earendil-works/vimai-agent-core';
 import { assertSessionCwdExists } from "../session-core6/session-cwd.js";
 import type { SessionManager } from "../session-core8/session-manager.js";
 import type {

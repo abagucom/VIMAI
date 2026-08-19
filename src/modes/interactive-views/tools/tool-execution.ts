@@ -1,5 +1,5 @@
 import { Box, type Component, Container, Spacer, Text, type TUI } from "@earendil-works/vimai-tui";
-import type { ToolDefinition, ToolRenderContext } from "../../../../packages/agent/src/agent-core/types.js";
+import type { ToolDefinition, ToolRenderContext } from '@earendil-works/vimai-agent-core';
 import { getTextOutput as getRenderedTextOutput } from "../../../plugins-core8/render-utils.js";
 
 import { theme } from "../../../interactive-misc6/theme.js";

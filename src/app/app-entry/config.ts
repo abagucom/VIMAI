@@ -257,3 +257,6 @@ export function getSessionsDir(): string {
 export function getDebugLogPath(): string {
 	return join(getAgentDir(), `${APP_NAME}-debug.log`);
 }
+
+export type { Config } from "../../system-core2/config-schemas.js";
+export { ConfigManager } from "../../system-core2/config.js";

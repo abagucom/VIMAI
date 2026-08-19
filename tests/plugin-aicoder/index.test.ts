@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
-import { ToolExecutor, TOOL_DEFINITIONS } from '../../packages/agent/src/index.js';
+import { ToolExecutor, TOOL_DEFINITIONS } from '../../plugins/aicoder/tools/index.js';
 
 describe('tools index', () => {
     it('should be defined', () => {

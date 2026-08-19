@@ -1,5 +1,5 @@
 import type { Model, TextContent } from "@earendil-works/vimai-ai";
-import type { CompactionResult } from "../../packages/agent/src/index.js";
+import type { CompactionResult } from '@earendil-works/vimai-agent-core';
 import type { CustomMessage } from "../../packages/agent/src/harness-output2/messages.js";
 import type { ModelRegistry } from "../ai-core4/model-registry.js";
 import type { ReadonlySessionManager, SessionManager } from "../session-core8/session-manager.js";

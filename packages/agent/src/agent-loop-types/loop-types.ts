@@ -7,7 +7,22 @@ import type {
 	TextContent,
 	ToolResultMessage,
 } from "@earendil-works/vimai-ai";
-import type { AgentContext, AgentMessage, AgentToolResult, ThinkingLevel } from "../agent-core/types.js";
+import type { TSchema } from "typebox";
+import type { AgentContext, AgentMessage, AgentToolResult, ThinkingLevel, ToolDefinition } from "../agent-core/types.js";
+
+export type AgentTool<TParams extends TSchema = TSchema, TDetails = any, TState = any> = ToolDefinition<TParams, TDetails, TState>;
+
+export interface AgentState {
+	systemPrompt: string;
+	messages: AgentMessage[];
+	tools: AgentTool[];
+	model: Model<any>;
+	thinkingLevel: ThinkingLevel;
+	isStreaming: boolean;
+	streamingMessage?: AgentMessage;
+	pendingToolCalls: Set<string>;
+	errorMessage?: string;
+}
 
 export type StreamFn = (
 	...args: Parameters<typeof streamSimple>

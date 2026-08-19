@@ -1,4 +1,4 @@
-import type { ExtensionRunner, SessionShutdownEvent } from "../../packages/agent/src/index.js";
+import type { ExtensionRunner, SessionShutdownEvent } from '@earendil-works/vimai-agent-core';
 import { emitSessionShutdownEvent } from "../plugins-core11/runner.js";
 import { pluginLog } from "../plugins-core7/plugins.ts";
 import { assertSessionCwdExists, MissingSessionCwdError } from "../session-core6/session-cwd.js";

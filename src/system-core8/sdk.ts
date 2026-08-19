@@ -6,7 +6,7 @@ import { AgentSession } from "../session-core2/agent-session.js";
 import { formatNoModelsAvailableMessage } from "../system-core/auth-guidance.js";
 import { AuthStorage } from "../system-core/auth-storage.js";
 import { DEFAULT_THINKING_LEVEL } from "../system-core3/defaults.js";
-import type { ExtensionRunner } from "../../packages/agent/src/index.js";
+import type { ExtensionRunner } from '@earendil-works/vimai-agent-core';
 import { ModelRegistry } from "../ai-core4/model-registry.js";
 import { findInitialModel } from "../ai-core4/model-resolver.js";
 import { DefaultResourceLoader } from "../plugins-core10/resource-loader.js";
@@ -25,7 +25,7 @@ import {
 	createWriteTool,
 	type ToolName,
 	withFileMutationQueue,
-} from "../../packages/agent/src/index.js";
+} from "../plugins-core/api-factory.js";
 
 import type { CreateAgentSessionOptions, CreateAgentSessionResult } from "./sdk-types.js";
 import { convertToLlmWithBlockImages, getDefaultAgentDir, getAttributionHeaders } from "./sdk-helpers.js";
@@ -42,11 +42,10 @@ export type {
 	ExtensionFactory,
 	SlashCommandInfo,
 	SlashCommandSource,
-	ToolDefinition,
-} from "../../packages/agent/src/index.js";
+} from "../plugins-core14/types-extension-api.js";
+export type { ToolDefinition, Tool } from "../plugins-core14/types-tools.js";
 export type { PromptTemplate } from "../../packages/agent/src/harness-prompts/prompt-templates.js";
-export type { Skill } from "../../packages/agent/src/harness-prompts/skills.js";
-export type { Tool } from "../../packages/agent/src/index.js";
+export type { Skill } from "@earendil-works/vimai-agent-core";
 
 export {
 	withFileMutationQueue,

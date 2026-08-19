@@ -139,3 +139,5 @@ export class KeyboardController {
         return { draft, cursorCol, selectionAnchorCol, commands };
     }
 }
+
+export { GitKeyboardController } from '../../git/view/keyboard.controller.js';

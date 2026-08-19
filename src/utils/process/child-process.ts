@@ -1,1 +1,5 @@
-export * from './child-process.js';
+import { spawnSync, type SpawnSyncOptions, type SpawnSyncReturns } from "child_process";
+
+export function spawnProcessSync(command: string, args: string[], options?: SpawnSyncOptions): SpawnSyncReturns<string | Buffer> {
+	return spawnSync(command, args, options);
+}

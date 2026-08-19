@@ -2,7 +2,7 @@
  * GitHub Copilot OAuth flow
  */
 
-import { getModels } from "../models/models.ts";
+import { getModel } from "../models/models.ts";
 import type { Api, Model } from "../types/types.ts";
 import { pollOAuthDeviceCodeFlow } from "./oauth-device-code.ts";
 import type { OAuthCredentials, OAuthDeviceCodeInfo, OAuthLoginCallbacks, OAuthProviderInterface } from "../utils-oauth-types/oauth-types.ts";
@@ -208,9 +208,9 @@ async function enableAllGitHubCopilotModels(
 	enterpriseDomain?: string,
 	onProgress?: (model: string, success: boolean) => void,
 ): Promise<void> {
-	const models = getModels("github-copilot" as any);
+	const models = getAllModels().filter((m: any) => m.provider === "github-copilot");
 	await Promise.all(
-		models.map(async (model) => {
+		models.map(async (model: any) => {
 			const success = await enableGitHubCopilotModel(token, model.id, enterpriseDomain);
 			onProgress?.(model.id, success);
 		}),

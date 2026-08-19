@@ -1,4 +1,4 @@
-import { createFindToolDefinition } from './find.js';
+import { createFindToolDefinition } from '../../../../src/plugins-core4/find.js';
 import { executeLegacyTool, toLegacyToolDefinition } from '../adapter/core-tool-adapter.js';
 
 export const FIND_TOOL_NAME = 'find';

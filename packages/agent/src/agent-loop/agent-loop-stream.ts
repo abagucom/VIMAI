@@ -1,6 +1,6 @@
 import { type AssistantMessage, type Context, streamSimple } from "@earendil-works/vimai-ai";
 import type { AgentEventSink } from "./agent-loop-tools.js";
-import type { AgentContext, AgentLoopConfig, StreamFn } from "../agent-core/types.js";
+import type { AgentContext, AgentLoopConfig, AgentMessage, StreamFn } from "../agent-core/types.js";
 
 export async function streamAssistantResponse(
 	context: AgentContext,
@@ -37,9 +37,11 @@ export async function streamAssistantResponse(
 		switch (event.type) {
 			case "start":
 				partialMessage = event.partial;
-				context.messages.push(partialMessage);
-				addedPartial = true;
-				await emit({ type: "message_start", message: { ...partialMessage } });
+				if (partialMessage) {
+					context.messages.push(partialMessage as AgentMessage);
+					addedPartial = true;
+					await emit({ type: "message_start", message: { ...(partialMessage as AgentMessage) } });
+				}
 				break;
 
 			case "text_start":
@@ -53,11 +55,11 @@ export async function streamAssistantResponse(
 			case "toolcall_end":
 				if (partialMessage) {
 					partialMessage = event.partial;
-					context.messages[context.messages.length - 1] = partialMessage;
+					context.messages[context.messages.length - 1] = partialMessage as AgentMessage;
 					await emit({
 						type: "message_update",
 						assistantMessageEvent: event,
-						message: { ...partialMessage },
+						message: { ...(partialMessage as AgentMessage) },
 					});
 				}
 				break;

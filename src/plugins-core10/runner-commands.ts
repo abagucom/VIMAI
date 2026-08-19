@@ -1,4 +1,4 @@
-import type { Extension, RegisteredCommand, ResolvedCommand } from "../../packages/agent/src/agent-core/types.js";
+import type { Extension, RegisteredCommand, ResolvedCommand } from '@earendil-works/vimai-agent-core';
 
 export function resolveRegisteredCommands(extensions: Extension[]): ResolvedCommand[] {
 	const commands: RegisteredCommand[] = [];

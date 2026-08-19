@@ -2,7 +2,7 @@ import type { ThinkingLevel } from "@earendil-works/vimai-agent-core";
 import type { Model } from "@earendil-works/vimai-ai";
 import type { AgentSession } from "../session-core2/agent-session.js";
 import type { AuthStorage } from "../system-core/auth-storage.js";
-import type { LoadExtensionsResult, SessionStartEvent, ToolDefinition } from "../../packages/agent/src/index.js";
+import type { LoadExtensionsResult, SessionStartEvent, ToolDefinition } from '@earendil-works/vimai-agent-core';
 import type { ModelRegistry } from "../ai-core4/model-registry.js";
 import type { ResourceLoader } from "../plugins-core10/resource-loader.js";
 import type { SessionManager } from "../session-core8/session-manager.js";

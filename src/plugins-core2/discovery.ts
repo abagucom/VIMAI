@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { CONFIG_DIR_NAME, getAgentDir } from "../app/app-entry/config.js";
 import { resolvePath } from "../utils/fs/paths.ts";
 import type { EventBus } from "../system-core3/event-bus.js";
-import type { LoadExtensionsResult } from "../../packages/agent/src/agent-core/types.js";
+import type { LoadExtensionsResult } from '@earendil-works/vimai-agent-core';
 
 interface PiManifest {
 	extensions?: string[];

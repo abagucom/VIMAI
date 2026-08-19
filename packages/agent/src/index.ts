@@ -1,8 +1,19 @@
 // Core Agent
 export * from "./agent-core/agent.ts";
+export * from "./agent-core/types.ts";
+
 // Loop functions
 export * from "./agent-loop/agent-loop.ts";
+export * from "./agent-loop-types/loop-types.ts";
+
+// Harness
 export * from "./harness-output2/agent-harness.ts";
+export * from "./harness-output1/agent-harness-events.ts";
+export * from "./harness-output1/agent-harness-tree.ts";
+export * from "./harness-output1/agent-harness-loop.ts";
+export * from "./harness-output1/harness-shell-output.ts";
+
+// Compaction
 export {
 	type BranchPreparation,
 	type BranchSummaryDetails,
@@ -28,6 +39,8 @@ export {
 	getLastAssistantUsage,
 	shouldCompact,
 } from "./harness-compaction/compaction-cutpoint.ts";
+
+// Messages & Storage
 export * from "./harness-output2/messages.ts";
 export * from "./harness-prompts/prompt-templates.ts";
 export * from "./harness-session-storage/session-jsonl-repo.ts";
@@ -36,10 +49,9 @@ export * from "./harness-session-repo/session-repo-utils.ts";
 export { Session as SessionImpl, buildSessionContext } from "./harness-session-repo/session.ts";
 export { uuidv7 } from "./harness-session-repo/session-uuid.ts";
 export * from "./harness-prompts/skills.ts";
+export * from "./harness-prompts/skills-utils.ts";
 export * from "./harness-prompts/system-prompt.ts";
-// Harness
-export * from "./agent-core/types.ts";
-export * from "./harness-output1/harness-shell-output.ts";
+
+// Truncate & Proxy
 export * from "./harness-truncate/harness-truncate.ts";
-// Proxy utilities
 export * from "./proxy/proxy.ts";

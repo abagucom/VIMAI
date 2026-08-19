@@ -4,7 +4,7 @@ import type { Theme } from '../interactive-misc6/theme.js';
 import { isLocalPath, resolvePath } from '../utils/fs/paths.ts';
 import { createEventBus, type EventBus } from '../system-core3/event-bus.js';
 import { createExtensionRuntime, loadExtensions } from '../../packages/tui/src/widget-components/loader.js';
-import type { ExtensionFactory, LoadExtensionsResult } from '../../packages/agent/src/agent-core/types.js';
+import type { ExtensionFactory, LoadExtensionsResult } from '@earendil-works/vimai-agent-core';
 import { DefaultPackageManager, type PathMetadata } from '../plugins-core6/package-manager.js';
 import type { PromptTemplate } from '../../packages/agent/src/harness-prompts/prompt-templates.js';
 import { loadExtensionFactories, mergePaths, normalizeExtensionPaths, resolveResourcePath } from '../plugins-core8/resource-loader-extensions.js';

@@ -285,3 +285,6 @@ export class AICoderViewBuilder {
         });
     }
 }
+
+export { ExplorerViewBuilder } from '../../../plugin-explorer-view2/view-builder.js';
+export { GitViewBuilder } from '../../../git/view/view-builder.js';

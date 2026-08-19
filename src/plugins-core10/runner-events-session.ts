@@ -13,7 +13,7 @@ import type {
 	MessageEndEventResult,
 	ResourcesDiscoverEvent,
 	ResourcesDiscoverResult,
-} from "../../packages/agent/src/agent-core/types.js";
+} from '@earendil-works/vimai-agent-core';
 
 export async function emitGenericEvent<TEvent extends RunnerEmitEvent>(
 	extensions: Extension[],

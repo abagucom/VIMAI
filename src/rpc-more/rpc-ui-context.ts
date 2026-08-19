@@ -3,7 +3,7 @@ import type {
 	ExtensionUIContext,
 	ExtensionUIDialogOptions,
 	ExtensionWidgetOptions,
-} from "../../packages/agent/src/index.js";
+} from '@earendil-works/vimai-agent-core';
 import { theme } from "../interactive-misc6/theme.js";
 import type { RpcExtensionUIRequest, RpcExtensionUIResponse } from "./rpc-types.js";
 

@@ -5,7 +5,7 @@ import { APP_NAME, getExportTemplateDir } from "../app/app-entry/config.js";
 import { loadTemplateJs } from "../modes/interactive-views/export/template.js";
 import { getResolvedThemeColors, getThemeExportColors } from "../interactive-misc6/theme.js";
 import { normalizePath, resolvePath } from "../utils/fs/paths.ts";
-import type { ToolDefinition } from "../../packages/agent/src/agent-core/types.js";
+import type { ToolDefinition } from '@earendil-works/vimai-agent-core';
 import type { SessionEntry } from "../session-core8/session-manager.js";
 import { SessionManager } from "../session-core8/session-manager.js";
 

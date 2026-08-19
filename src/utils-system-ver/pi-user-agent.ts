@@ -1,1 +1,3 @@
-export * from './pi-user-agent.js';
+export function getPiUserAgent(): string {
+	return "VIMAI/1.0.0";
+}

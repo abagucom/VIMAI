@@ -63,7 +63,7 @@ describe('AgentSessionRuntime', () => {
             edits: [{ oldText: 'alpha', newText: 'beta' }],
         }, undefined, undefined, undefined as never);
 
-        const textBlock = result.content.find((content) => content.type === 'text');
+        const textBlock = result.content.find((content: any) => content.type === 'text');
         expect(textBlock?.type).toBe('text');
         if (!textBlock || textBlock.type !== 'text') {
             throw new Error('Missing text result block');

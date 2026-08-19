@@ -1,4 +1,4 @@
-import { createGrepToolDefinition } from './grep.js';
+import { createGrepToolDefinition } from '../../../../src/plugins-core4/grep.js';
 import { executeLegacyTool, toLegacyToolDefinition } from '../adapter/core-tool-adapter.js';
 
 export const GREP_TOOL_NAME = 'grep';

@@ -22,7 +22,7 @@ export type ModelApi<TProvider extends keyof Catalog, TModelId extends keyof Cat
 export function getModel<TProvider extends keyof Catalog, TModelId extends keyof Catalog[TProvider] & string>(
 	provider: TProvider & string,
 	id: TModelId,
-): Model<ModelApi<TProvider, TModelId>> {
+): Model<any> {
 	const providerModels = modelRegistry.get(provider);
 	if (!providerModels) {
 		throw new Error(`Unknown provider: ${provider}`);
@@ -31,7 +31,7 @@ export function getModel<TProvider extends keyof Catalog, TModelId extends keyof
 	if (!model) {
 		throw new Error(`Unknown model '${id}' for provider '${provider}'`);
 	}
-	return model as Model<ModelApi<TProvider, TModelId>>;
+	return model as Model<any>;
 }
 
 export function hasModel(provider: string, id: string): boolean {
@@ -42,38 +42,27 @@ export function hasModel(provider: string, id: string): boolean {
 	return providerModels.has(id);
 }
 
-export function calculateCost(
-	model: Model<Api>,
-	usage: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number },
-): number {
-	const inputCost = ((usage.inputTokens || 0) / 1_000_000) * model.cost.input;
-	const outputCost = ((usage.outputTokens || 0) / 1_000_000) * model.cost.output;
-	const cacheReadCost = ((usage.cacheReadTokens || 0) / 1_000_000) * model.cost.cacheRead;
-	const cacheWriteCost = ((usage.cacheWriteTokens || 0) / 1_000_000) * model.cost.cacheWrite;
-	return inputCost + outputCost + cacheReadCost + cacheWriteCost;
+export function getModels<TProvider extends keyof Catalog>(provider: TProvider & string): Model<Api>[] {
+	const providerModels = modelRegistry.get(provider);
+	if (!providerModels) {
+		return [];
+	}
+	return Array.from(providerModels.values());
 }
 
-export function supportsThinking(model: Model<Api>): boolean {
-	if (!model.reasoning) {
-		return false;
-	}
-	if (!model.thinkingLevelMap) {
-		return true;
-	}
-	return Object.values(model.thinkingLevelMap).some((value) => value !== null);
+export function getProviders(): string[] {
+	return Array.from(modelRegistry.keys());
 }
 
 export function supportsThinkingLevel(model: Model<Api>, level: ModelThinkingLevel): boolean {
 	if (!model.reasoning) {
 		return level === "off";
 	}
-	if (level === "off") {
-		return true;
-	}
 	if (!model.thinkingLevelMap) {
 		return true;
 	}
-	return model.thinkingLevelMap[level] !== null && model.thinkingLevelMap[level] !== undefined;
+	const mapped = model.thinkingLevelMap[level];
+	return mapped !== undefined && mapped !== null;
 }
 
 export function clampThinkingLevel(model: Model<Api>, requested: ModelThinkingLevel): ModelThinkingLevel {
@@ -112,4 +101,37 @@ export function getAllModels(): Model<Api>[] {
 		}
 	}
 	return all;
+}
+
+export function getSupportedThinkingLevels(model: Model<any>): ModelThinkingLevel[] {
+	if (!model.reasoning) return ["off"];
+	if (!model.thinkingLevelMap) return ["off", "minimal", "low", "medium", "high", "xhigh"];
+	const levels: ModelThinkingLevel[] = ["off"];
+	for (const level of ["minimal", "low", "medium", "high", "xhigh"] as ModelThinkingLevel[]) {
+		if (model.thinkingLevelMap[level] !== undefined && model.thinkingLevelMap[level] !== null) {
+			levels.push(level);
+		}
+	}
+	return levels;
+}
+
+export function modelsAreEqual(a: Model<any> | undefined, b: Model<any> | undefined): boolean {
+	if (!a || !b) return a === b;
+	return a.provider === b.provider && a.id === b.id;
+}
+
+export function calculateCost(model: any, usage: any): void {
+	if (!model || !usage) return;
+	const cost = model.cost || { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+	const inputCost = (usage.input || 0) * (cost.input || 0) / 1000000;
+	const outputCost = (usage.output || 0) * (cost.output || 0) / 1000000;
+	const cacheReadCost = (usage.cacheRead || 0) * (cost.cacheRead || 0) / 1000000;
+	const cacheWriteCost = (usage.cacheWrite || 0) * (cost.cacheWrite || 0) / 1000000;
+	usage.cost = {
+		input: inputCost,
+		output: outputCost,
+		cacheRead: cacheReadCost,
+		cacheWrite: cacheWriteCost,
+		total: inputCost + outputCost + cacheReadCost + cacheWriteCost,
+	};
 }

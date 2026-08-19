@@ -4,7 +4,7 @@ import { Text } from "@earendil-works/vimai-tui";
 import { spawn } from "child_process";
 import path from "path";
 import { ensureTool } from "../utils-system-tools/tools-manager.js";
-import type { ToolDefinition } from "../../packages/agent/src/agent-core/types.js";
+import type { ToolDefinition } from '@earendil-works/vimai-agent-core';
 import { resolveToCwd } from "../plugins-core6/path-utils.js";
 import { wrapToolDefinition } from "../plugins-core11/tool-definition-wrapper.js";
 import { DEFAULT_MAX_BYTES, formatSize, truncateHead } from "../../plugins/aicoder/tools/view/truncate.js";

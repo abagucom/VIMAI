@@ -1,7 +1,7 @@
 import type { TextContent } from "@earendil-works/vimai-ai";
 import type { Component } from "@earendil-works/vimai-tui";
 import { Box, Container, Markdown, type MarkdownTheme, Spacer, Text } from "@earendil-works/vimai-tui";
-import type { MessageRenderer } from "../../../packages/agent/src/agent-core/types.js";
+import type { MessageRenderer } from '@earendil-works/vimai-agent-core';
 import type { CustomMessage } from "../../../packages/agent/src/harness-output2/messages.js";
 import { getMarkdownTheme, theme } from "../../interactive-misc6/theme.js";
 

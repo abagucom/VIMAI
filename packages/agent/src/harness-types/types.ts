@@ -183,4 +183,4 @@ export interface AgentHarnessOptions<
 	followUpMode?: QueueMode;
 }
 
-export type { AgentHarness } from "../harness-output2/agent-harness.ts";
+export { AgentHarness } from "../harness-output2/agent-harness.ts";

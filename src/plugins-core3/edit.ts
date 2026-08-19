@@ -1,6 +1,6 @@
 import type { AgentTool } from "@earendil-works/vimai-agent-core";
 import { Container, Spacer, Text } from "@earendil-works/vimai-tui";
-import type { ToolDefinition } from "../../packages/agent/src/agent-core/types.js";
+import type { ToolDefinition } from '@earendil-works/vimai-agent-core';
 import {
 	applyEditsToNormalizedContent,
 	computeEditsDiff,
