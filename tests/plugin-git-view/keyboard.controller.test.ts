@@ -22,9 +22,9 @@ describe('GitKeyboardController', () => {
         });
     });
 
-    it('clamps movement at the list bounds', () => {
-        expect(GitKeyboardController.handle('', { name: 'up' }, { selected: 0, totalItems: 5 }, { handleSelect, refresh }).selected).toBe(0);
-        expect(GitKeyboardController.handle('j', { name: 'j' }, { selected: 4, totalItems: 5 }, { handleSelect, refresh }).selected).toBe(4);
+    it('wraps movement around list bounds', () => {
+        expect(GitKeyboardController.handle('', { name: 'up' }, { selected: 0, totalItems: 5 }, { handleSelect, refresh }).selected).toBe(4);
+        expect(GitKeyboardController.handle('j', { name: 'j' }, { selected: 4, totalItems: 5 }, { handleSelect, refresh }).selected).toBe(0);
     });
 
     it('delegates select-like actions to handleSelect', async () => {

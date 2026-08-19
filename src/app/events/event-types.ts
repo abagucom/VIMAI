@@ -1,4 +1,5 @@
 import blessed from "blessed";
+import { CircularNavigation } from "../../utils/navigation.js";
 
 export type SidebarNavElement = blessed.Widgets.ListElement & {
 	selected?: number;
@@ -58,7 +59,7 @@ export function moveSidebarNavSelection(
 ): void {
 	const { selected, itemCount } = readSidebarNavState(sidebarNav);
 	if (itemCount === 0) return;
-	const nextIndex = Math.max(0, Math.min(itemCount - 1, selected + delta));
+	const nextIndex = CircularNavigation.move(selected, delta, itemCount);
 	sidebarNav.select(nextIndex);
 	screen.render();
 }

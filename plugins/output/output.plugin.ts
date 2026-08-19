@@ -11,6 +11,7 @@ import {
 } from '../../src/plugins-tool-read/plugins.js';
 import { InputDispatcher } from '../../src/app/events/input-dispatch.js';
 import { BUFFER_LOG_PANE_ID } from '../../src/system-panes/pane.js';
+import { CircularNavigation } from '../../src/utils/navigation.js';
 
 const OUTPUT_PLUGIN_ID = 'output';
 const DEFAULT_OUTPUT_LOG_LINE_LIMIT = 100;
@@ -266,7 +267,7 @@ export class OutputPlugin implements OutputPanePlugin {
             return;
         }
 
-        this.selected = Math.max(0, Math.min(this.viewIds.length - 1, this.selected + delta));
+        this.selected = CircularNavigation.move(this.selected, delta, this.viewIds.length);
         this.setScroll(0);
     }
 

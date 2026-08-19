@@ -1,4 +1,5 @@
 import { SidebarCommand, SidebarCommandType } from '../../../src/plugins-tool-read/plugins.js';
+import { CircularNavigation } from '../../../src/utils/navigation.js';
 
 export class GitKeyboardController {
     static handle(
@@ -13,10 +14,10 @@ export class GitKeyboardController {
         let { selected, totalItems } = state;
 
         if (key.name === 'up' || ch === 'k') {
-            selected = Math.max(0, selected - 1);
+            selected = CircularNavigation.previous(selected, totalItems);
             return { selected, commands: [] };
         } else if (key.name === 'down' || ch === 'j') {
-            selected = Math.min(totalItems - 1, selected + 1);
+            selected = CircularNavigation.next(selected, totalItems);
             return { selected, commands: [] };
         } else if (key.name === 'enter') {
             return { selected, commands: actions.handleSelect() };

@@ -1,6 +1,7 @@
 import { BuiltinPluginContext, formatLogPath, pluginLog, pluginLogPath, SidebarPlugin, SidebarCommand } from '../../../src/plugins-tool-read/plugins.js';
 import { Config } from '../../../src/app/app-entry/config.js';
 import { Rect } from '../../../src/system-layout/layout.js';
+import { CircularNavigation } from '../../../src/utils/navigation.js';
 import { ChatResponseMetadata } from '../../../src/ai-core/ai.service.js';
 import fs from 'fs-extra';
 import path from 'path';
@@ -1580,7 +1581,7 @@ export class AICoderPlugin implements SidebarPlugin {
         let nextRow = currentRow;
 
         while (true) {
-            const candidate = Math.max(0, Math.min(totalLines - 1, nextRow + step));
+            const candidate = CircularNavigation.move(nextRow, step, totalLines);
             if (candidate === nextRow) {
                 break;
             }

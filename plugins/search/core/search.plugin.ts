@@ -2,6 +2,7 @@ import * as path from 'path';
 import { BuiltinPluginContext, formatLogPath, pluginLog, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../../src/plugins-tool-read/plugins.js';
 import { Config } from '../../../src/app/app-entry/config.js';
 import { Rect } from '../../../src/system-layout/layout.js';
+import { CircularNavigation } from '../../../src/utils/navigation.js';
 import { SearchService } from './search.service.js';
 import {
     SearchMatch,
@@ -189,18 +190,18 @@ export class SearchPlugin implements SidebarPlugin {
 
         if (key.name === 'up' || ch === 'k') {
             if (this.focus === 5) {
-                this.selected = Math.max(0, this.selected - 1);
+                this.selected = CircularNavigation.previous(this.selected, this.results.length);
             } else {
-                this.focus = Math.max(0, this.focus - 1);
+                this.focus = CircularNavigation.previous(this.focus, 6);
             }
             return [];
         }
 
         if (key.name === 'down' || ch === 'j') {
             if (this.focus === 5) {
-                this.selected = Math.min(this.results.length - 1, this.selected + 1);
+                this.selected = CircularNavigation.next(this.selected, this.results.length);
             } else {
-                this.focus = Math.min(5, this.focus + 1);
+                this.focus = CircularNavigation.next(this.focus, 6);
             }
             return [];
         }

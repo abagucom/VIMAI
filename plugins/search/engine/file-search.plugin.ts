@@ -3,6 +3,7 @@ import { Config } from '../../../src/app/app-entry/config.js';
 import { Rect } from '../../../src/system-layout/layout.js';
 import * as path from 'path';
 import { executeShellPipeline } from '../../../src/system-telemetry/shell.pipeline.js';
+import { CircularNavigation } from '../../../src/utils/navigation.js';
 
 const DEFAULT_FILE_SEARCH_COMMANDS = ['find . -maxdepth 6 -not -path \"*/.*\" -ipath \"*$QUERY*\"'];
 const FILE_SEARCH_RESULT_LIMIT = 15;
@@ -129,9 +130,9 @@ export class FileSearchPlugin implements SidebarPlugin {
     handleKey(ch: string, key: any, config: Config): SidebarCommand[] {
         this.lastConfig = config;
         if (key.name === 'up') {
-            this.selected = Math.max(0, this.selected - 1);
+            this.selected = CircularNavigation.previous(this.selected, this.results.length);
         } else if (key.name === 'down') {
-            this.selected = Math.min(this.results.length - 1, this.selected + 1);
+            this.selected = CircularNavigation.next(this.selected, this.results.length);
         } else if (key.name === 'enter') {
             return this.openSelectedResult();
         } else if (key.name === 'backspace') {
