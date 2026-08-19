@@ -69,22 +69,34 @@ export class FileSearchPlugin implements SidebarPlugin {
         }
     }
 
-    renderLines(innerWidth: number): string[] {
+    renderLines(innerWidth: number, viewportHeight?: number): string[] {
         const lines: string[] = [];
         lines.push(`Open File: ${this.query}_`);
         lines.push('');
 
         if (this.results.length === 0) {
             lines.push(FILE_SEARCH_EMPTY_STATE);
-            return lines;
+        } else {
+            this.results.slice(0, FILE_SEARCH_RESULT_LIMIT).forEach((res, i) => {
+                const marker = i === this.selected ? '> ' : '  ';
+                lines.push(`${marker}${res}`);
+            });
         }
 
-        this.results.slice(0, FILE_SEARCH_RESULT_LIMIT).forEach((res, i) => {
-            const marker = i === this.selected ? '> ' : '  ';
-            lines.push(`${marker}${res}`);
+        const formattedLines = lines.map(line => {
+            if (innerWidth > 0 && line.length > innerWidth) {
+                return line.slice(0, innerWidth);
+            }
+            return line;
         });
 
-        return lines;
+        if (typeof viewportHeight === 'number' && viewportHeight > formattedLines.length) {
+            while (formattedLines.length < viewportHeight) {
+                formattedLines.push('');
+            }
+        }
+
+        return formattedLines;
     }
 
     selectedIndex(): number | null {

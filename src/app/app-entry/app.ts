@@ -490,6 +490,9 @@ export class VimaiApp {
             sidebar.vimaiSyncingSelection = true;
 
             try {
+                if (typeof (this.sidebar as any).clearItems === 'function') {
+                    (this.sidebar as any).clearItems();
+                }
                 this.sidebar.setItems(this.sidebarHost.renderActiveLines(
                     Math.max(1, this.toNumber(this.sidebar.width, MIN_SIDEBAR_WIDTH) - 2),
                     Math.max(1, this.toNumber(this.sidebar.height, MIN_CONTENT_HEIGHT) - 2),
