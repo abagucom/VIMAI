@@ -4,10 +4,10 @@ import {
     SidebarCommand,
     SidebarCommandType,
     PALETTE_COMMAND_TYPES,
-} from '../../src/core/plugins/plugin-mgr/loader/plugins.js';
-import { Config } from '../../src/app/core/entry/config.js';
-import { Rect } from '../../src/core/system/ui-infra/layout/layout.js';
-import { STATUS_BAR_SHORTCUT_IDS } from '../../src/core/system/ui-infra/keybindings/shortcut-groups.js';
+} from '../../src/plugins-core7/plugins.js';
+import { Config } from '../../src/app/app-entry/config.js';
+import { Rect } from '../../src/system-core6/layout.js';
+import { STATUS_BAR_SHORTCUT_IDS } from '../../src/system-core10/shortcut-groups.js';
 
 const OPEN_WORKSPACE_COMMAND_ID = 'open_workspace';
 const OPEN_EXTERNAL_FILE_COMMAND_ID = 'open_external_file';

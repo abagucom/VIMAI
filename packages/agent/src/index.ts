@@ -1,8 +1,8 @@
 // Core Agent
-export * from "./agent.ts";
+export * from "./agent-core/agent.ts";
 // Loop functions
-export * from "./agent-loop.ts";
-export * from "./harness/agent-harness.ts";
+export * from "./agent-loop/agent-loop.ts";
+export * from "./harness-output2/agent-harness.ts";
 export {
 	type BranchPreparation,
 	type BranchSummaryDetails,
@@ -10,15 +10,15 @@ export {
 	collectEntriesForBranchSummary,
 	generateBranchSummary,
 	prepareBranchEntries,
-} from "./harness/branch-summarization.ts";
+} from "./harness-compaction/branch-summarization.ts";
 export {
 	compact,
 	DEFAULT_COMPACTION_SETTINGS,
 	prepareCompaction,
-} from "./harness/compaction.ts";
+} from "./harness-compaction-utils/compaction.ts";
 export {
 	generateSummary,
-} from "./harness/compaction-summarizer.ts";
+} from "./harness-compaction-utils/compaction-summarizer.ts";
 export {
 	calculateContextTokens,
 	estimateContextTokens,
@@ -27,19 +27,19 @@ export {
 	findTurnStartIndex,
 	getLastAssistantUsage,
 	shouldCompact,
-} from "./harness/compaction-cutpoint.ts";
-export * from "./harness/messages.ts";
-export * from "./harness/prompt-templates.ts";
-export * from "./harness/session-jsonl-repo.ts";
-export * from "./harness/session-memory-repo.ts";
-export * from "./harness/session-repo-utils.ts";
-export { Session as SessionImpl, buildSessionContext } from "./harness/session.ts";
-export { uuidv7 } from "./harness/session-uuid.ts";
-export * from "./harness/skills.ts";
-export * from "./harness/system-prompt.ts";
+} from "./harness-compaction/compaction-cutpoint.ts";
+export * from "./harness-output2/messages.ts";
+export * from "./harness-prompts/prompt-templates.ts";
+export * from "./harness-session-storage/session-jsonl-repo.ts";
+export * from "./harness-session-storage/session-memory-repo.ts";
+export * from "./harness-session-repo/session-repo-utils.ts";
+export { Session as SessionImpl, buildSessionContext } from "./harness-session-repo/session.ts";
+export { uuidv7 } from "./harness-session-repo/session-uuid.ts";
+export * from "./harness-prompts/skills.ts";
+export * from "./harness-prompts/system-prompt.ts";
 // Harness
-export * from "./harness/types.ts";
-export * from "./harness/harness-shell-output.ts";
-export * from "./harness/harness-truncate.ts";
+export * from "./agent-core/types.ts";
+export * from "./harness-output1/harness-shell-output.ts";
+export * from "./harness-truncate/harness-truncate.ts";
 // Proxy utilities
-export * from "./proxy.ts";
+export * from "./proxy/proxy.ts";

@@ -1,1 +1,1 @@
-export * from './process/child-process.js';
+export * from './child-process.js';

@@ -2,8 +2,8 @@ import path from 'path';
 import fs from 'fs-extra';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { OutputPlugin } from '../../../../plugins/output/output.plugin.js';
-import { SidebarHost, SidebarPlugin, clearSidebarWorkerStatsForTest, pluginLog } from '../../../../src/core/plugins/plugin-mgr/loader/plugins.js';
-import { ConfigManager } from '../../../../src/app/core/entry/config.js';
+import { SidebarHost, SidebarPlugin, clearSidebarWorkerStatsForTest, pluginLog } from '../../../../src/plugins-core7/plugins.js';
+import { ConfigManager } from '../../../../src/app/app-entry/config.js';
 
 class MockPlugin implements SidebarPlugin {
     constructor(public id: string, public label: string = id) { }

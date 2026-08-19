@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { APP_NAME } from "../config.js";
-import { runCli } from "../index.js";
+import { APP_NAME } from "../app/app-entry/config.js";
+import { runCli } from "../../packages/agent/src/index.js";
 import { restoreSandboxEnv } from "./restore-sandbox-env.js";
 
 process.title = APP_NAME;

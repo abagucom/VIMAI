@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { PtyManager } from '../../../../src/core/system/services/process-io/pty/pty.manager.js';
+import { PtyManager } from '../../../../src/session-core6/pty.manager.js';
 import * as pty from 'node-pty';
 
 vi.mock('node-pty');

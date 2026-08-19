@@ -1,7 +1,7 @@
-import { BuiltinPluginContext, formatLogPath, pluginLog, pluginLogPath, SidebarPlugin, SidebarCommand } from '../../../src/core/plugins/plugin-mgr/loader/plugins.js';
-import { Config } from '../../../src/app/core/entry/config.js';
-import { Rect } from '../../../src/core/system/ui-infra/layout/layout.js';
-import { ChatResponseMetadata } from '../../../src/core/ai/ai-service/part1/ai.service.js';
+import { BuiltinPluginContext, formatLogPath, pluginLog, pluginLogPath, SidebarPlugin, SidebarCommand } from '../../../src/plugins-core7/plugins.js';
+import { Config } from '../../../src/app/app-entry/config.js';
+import { Rect } from '../../../src/system-core6/layout.js';
+import { ChatResponseMetadata } from '../../../src/ai-core/ai.service.js';
 import fs from 'fs-extra';
 import path from 'path';
 import { AICoderService } from './aicoder.service.js';
@@ -11,20 +11,20 @@ import { NavigationService } from '../services/navigation.service.js';
 import { KeyboardController } from '../services/keyboard.controller.js';
 import { AICoderHeaderSection, AICoderMessage, AICoderOptions, AICoderQueuedPrompt, AICoderViewLayout, AICoderViewRow, Attachment } from './aicoder.types.js';
 import * as constants from './aicoder.constants.js';
-import { InputDispatcher } from '../../../src/app/events/part1/input-dispatch.js';
-import { Skill } from '../../../src/core/ai/skills/part1/skills.js';
-import { PromptTemplate, expandPromptTemplate, parseCommandArgs } from '../../../src/core/ai/prompts/prompt-templates.js';
+import { InputDispatcher } from '../../../src/app/events/input-dispatch.js';
+import { Skill } from '../../../packages/agent/src/harness-prompts/skills.js';
+import { PromptTemplate, expandPromptTemplate, parseCommandArgs } from '../../../packages/agent/src/harness-prompts/prompt-templates.js';
 import {
     executeCompaction,
     getHistorySnapshot,
     updateHistoryMemory,
     updateHistorySummary,
     getRuntime
-} from '../../../src/core/session/history-memory/history-memory.js';
-import { AuthStorage } from '../../../src/core/system/services/auth-storage/part1/auth-storage.js';
-import { ModelRegistry } from '../../../src/core/ai/model-registry/core/model-registry.js';
-import { exportFromFile } from '../tools/index.js';
-import { BUILTIN_SLASH_COMMANDS } from '../../../src/core/ai/prompts/slash-commands.js';
+} from '../../../src/ai-core2/history-memory.js';
+import { AuthStorage } from '../../../src/system-core/auth-storage.js';
+import { ModelRegistry } from '../../../src/ai-core4/model-registry.js';
+import { exportFromFile } from '../../../packages/agent/src/index.js';
+import { BUILTIN_SLASH_COMMANDS } from '../../../src/ai-core6/slash-commands.js';
 
 const DEFAULT_AICODER_ENDPOINT = 'http://127.0.0.1:11434/api/generate';
 const DEFAULT_AICODER_MODEL = 'model';

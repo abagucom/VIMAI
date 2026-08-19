@@ -1,8 +1,8 @@
-import { BuiltinPluginContext, formatLogPath, pluginLog, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../../src/core/plugins/plugin-mgr/loader/plugins.js';
-import { Config } from '../../../src/app/core/entry/config.js';
-import { Rect } from '../../../src/core/system/ui-infra/layout/layout.js';
+import { BuiltinPluginContext, formatLogPath, pluginLog, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../../src/plugins-core7/plugins.js';
+import { Config } from '../../../src/app/app-entry/config.js';
+import { Rect } from '../../../src/system-core6/layout.js';
 import * as path from 'path';
-import { executeShellPipeline } from '../../../src/core/system/shell/core/shell.pipeline.js';
+import { executeShellPipeline } from '../../../src/system-core10/shell.pipeline.js';
 
 const DEFAULT_FILE_SEARCH_COMMANDS = ['find . -maxdepth 6 -not -path \"*/.*\" -ipath \"*$QUERY*\"'];
 const FILE_SEARCH_RESULT_LIMIT = 15;

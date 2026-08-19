@@ -1,4 +1,4 @@
-import { ChatResponseMetadata } from '../../../src/core/ai/ai-service/part1/ai.service.js';
+import { ChatResponseMetadata } from '../../../src/ai-core/ai.service.js';
 
 export interface Attachment {
     path: string;

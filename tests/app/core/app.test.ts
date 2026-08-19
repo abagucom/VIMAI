@@ -1,9 +1,9 @@
 import { readFileSync } from 'fs';
 import path from 'path';
 import { describe, it, expect } from 'vitest';
-import { VimaiApp } from '../../../src/app/core/entry/app.js';
-import { ConfigManager } from '../../../src/app/core/entry/config.js';
-import { OUTPUT_PANE_ID, PRIMARY_PANE_ID, SECONDARY_PANE_ID } from '../../../src/core/system/ui-infra/pane/pane.js';
+import { VimaiApp } from '../../../src/app/app-entry/app.js';
+import { ConfigManager } from '../../../src/app/app-entry/config.js';
+import { OUTPUT_PANE_ID, PRIMARY_PANE_ID, SECONDARY_PANE_ID } from '../../../src/system-core7/pane.js';
 
 const TS_CONFIG_PATH = path.resolve(process.cwd(), 'tsconfig.json');
 const PACKAGE_JSON_PATH = path.resolve(process.cwd(), 'package.json');

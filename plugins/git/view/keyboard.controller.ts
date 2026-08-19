@@ -1,4 +1,4 @@
-import { SidebarCommand, SidebarCommandType } from '../../../src/core/plugins/plugin-mgr/loader/plugins.js';
+import { SidebarCommand, SidebarCommandType } from '../../../src/plugins-core7/plugins.js';
 
 export class GitKeyboardController {
     static handle(

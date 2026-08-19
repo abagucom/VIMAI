@@ -4,25 +4,25 @@ export { Compile } from "typebox/compile";
 export type { TLocalizedValidationError } from "typebox/error";
 export { Value } from "typebox/value";
 
-export * from "./api-registry.ts";
-export * from "./env-api-keys.ts";
-export * from "./models.ts";
-export * from "./providers/faux.ts";
-export type { OpenAICompletionsOptions } from "./providers/openai-completions.ts";
-export type { OpenAIResponsesOptions } from "./providers/openai-responses.ts";
-export * from "./providers/register-builtins.ts";
-export * from "./session-resources.ts";
-export * from "./stream.ts";
-export * from "./types.ts";
+export * from "./utils-registry/api-registry.ts";
+export * from "./utils-registry/env-api-keys.ts";
+export * from "./models/models.ts";
+export * from "./providers-other/faux.ts";
+export type { OpenAICompletionsOptions } from "./providers-completions/openai-completions.ts";
+export type { OpenAIResponsesOptions } from "./providers-responses/openai-responses.ts";
+export * from "./providers-other-helpers/register-builtins.ts";
+export * from "./utils-registry/session-resources.ts";
+export * from "./utils-registry/stream.ts";
+export * from "./types/types.ts";
 export {
 	appendAssistantMessageDiagnostic,
 	createAssistantMessageDiagnostic,
 	extractDiagnosticError,
 	formatThrownValue,
 	type DiagnosticErrorInfo,
-} from "./utils/diagnostics.ts";
-export { EventStream } from "./utils/event-stream.ts";
-export * from "./utils/json-parse.ts";
+} from "./utils-helpers/diagnostics.ts";
+export { EventStream } from "./utils-helpers/event-stream.ts";
+export * from "./utils-typebox/json-parse.ts";
 export type {
 	OAuthAuthInfo,
 	OAuthCredentials,
@@ -35,7 +35,7 @@ export type {
 	OAuthProviderInterface,
 	OAuthSelectOption,
 	OAuthSelectPrompt,
-} from "./utils/oauth-types.ts";
-export * from "./utils/overflow.ts";
-export * from "./utils/typebox-helpers.ts";
-export * from "./utils/validation.ts";
+} from "./utils-oauth-types/oauth-types.ts";
+export * from "./utils-helpers/overflow.ts";
+export * from "./utils-typebox/typebox-helpers.ts";
+export * from "./utils-typebox/validation.ts";

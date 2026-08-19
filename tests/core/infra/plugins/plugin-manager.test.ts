@@ -11,7 +11,7 @@ vi.mock('child_process', () => ({
     spawn: spawnMock,
 }));
 
-import { PluginManager } from '../../../../src/core/plugins/plugin-mgr/manager/plugin.manager.js';
+import { PluginManager } from '../../../../src/plugins-core6/plugin.manager.js';
 
 describe('PluginManager', () => {
     const logPath = path.join(process.cwd(), 'temp', 'demo.log');

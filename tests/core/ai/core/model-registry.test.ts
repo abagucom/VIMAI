@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ModelRegistry } from '../../../../src/core/ai/model-registry/core/model-registry.js';
-import { AuthStorage } from '../../../../src/core/system/services/auth-storage/part1/auth-storage.js';
+import { ModelRegistry } from '../../../../src/ai-core4/model-registry.js';
+import { AuthStorage } from '../../../../src/system-core/auth-storage.js';
 
 describe('ModelRegistry', () => {
     it('creates in memory instance', () => {

@@ -1,4 +1,4 @@
-import type { ToolDefinition } from '../../../../src/core/plugins/extensions/types/core/types.js';
+import type { ToolDefinition } from '../../../../packages/agent/src/agent-core/types.js';
 import type { Static, TSchema } from '@earendil-works/vimai-ai';
 
 const LEGACY_TOOL_CALL_ID = 'legacy-aicoder-tool';

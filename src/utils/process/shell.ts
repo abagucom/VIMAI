@@ -1,1 +1,1 @@
-export * from './process/shell.js';
+export * from './shell.js';

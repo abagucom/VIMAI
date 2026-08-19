@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { NeovimService } from '../../../../src/core/system/services/process-io/neovim/neovim.service.js';
+import { NeovimService } from '../../../../src/session-core5/neovim.service.js';
 import fs from 'fs-extra';
 import * as os from 'os';
 import * as path from 'path';

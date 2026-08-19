@@ -1,1 +1,1 @@
-export * from './fs/fs-watch.js';
+export * from './fs-watch.js';

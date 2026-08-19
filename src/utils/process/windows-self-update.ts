@@ -1,1 +1,1 @@
-export * from './process/windows-self-update.js';
+export * from './windows-self-update.js';

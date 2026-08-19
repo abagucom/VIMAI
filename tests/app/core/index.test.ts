@@ -1,4 +1,4 @@
-import { registerMirroredSourceTest } from '../../infra/support/harness/mirrored-source-test.js';
+import { registerMirroredSourceTest } from '../../infra/harness/mirrored-source-test.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const SOURCE_PATH = 'src/index.ts';
@@ -46,7 +46,7 @@ describe('runCli', () => {
 	});
 
 	it('launches VimaiApp UI', async () => {
-		const { runCli } = await import('../../../src/index.js');
+		const { runCli } = await import('../../../packages/agent/src/index.js');
 
 		await runCli();
 

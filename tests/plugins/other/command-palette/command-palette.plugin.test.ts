@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigManager } from '../../../../src/app/core/entry/config.js';
+import { ConfigManager } from '../../../../src/app/app-entry/config.js';
 import { CommandPalettePlugin } from '../../../../plugins/command-palette/command-palette.plugin.js';
 
 const WORKSPACE_ROOT = '/workspace';

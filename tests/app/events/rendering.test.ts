@@ -24,7 +24,7 @@ vi.mock('blessed', () => ({
     terminal: terminalMock,
 }));
 
-import { AppRenderer, TerminalInputUnavailableError } from '../../../src/app/events/part1/rendering.js';
+import { AppRenderer, TerminalInputUnavailableError } from '../../../src/app/events/rendering.js';
 
 describe('AppRenderer', () => {
     beforeEach(() => {

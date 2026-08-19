@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { VimaiApp } from './app/core/entry/app.ts';
-import { time, printTimings, resetTimings } from './core/timings.js';
-import { runMigrations, showDeprecationWarnings } from './migrations.js';
+import { VimaiApp } from './app/app-entry/app.ts';
+import { time, printTimings, resetTimings } from './system-core11/timings.js';
+import { runMigrations, showDeprecationWarnings } from './app/app-types/migrations.js';
 
 function isMainModule(): boolean {
     const entryPath = process.argv[1];
@@ -13,18 +13,18 @@ function isMainModule(): boolean {
 // -----------------------------------------------------------------------------
 // VIMAI SDK Exports
 // -----------------------------------------------------------------------------
-export { VimaiApp } from './app/core/entry/app.ts';
+export { VimaiApp } from './app/app-entry/app.ts';
 export { RpcServer } from './modes/rpc/rpc.server.ts';
-export { PtyManager } from './core/pty.manager.js';
-export { NeovimService } from './core/neovim.service.js';
-export { ConfigManager } from './core/config.js';
-export type { Config } from './core/config.js';
-export { BuiltinPluginLoader } from './core/builtin-plugin-loader.js';
-export type { BuiltinPluginContext } from './core/plugins.js';
-export type { PackageManager } from './core/package-manager.js';
-export * from './core/sdk/sdk.js';
-export * from './modes/index.js';
-export { APP_NAME, CONFIG_DIR_NAME, VERSION, getAgentDir } from './config.js';
+export { PtyManager } from './session-core6/pty.manager.js';
+export { NeovimService } from './session-core5/neovim.service.js';
+export { ConfigManager } from './app/app-entry/config.js';
+export type { Config } from './app/app-entry/config.js';
+export { BuiltinPluginLoader } from './plugins-core2/builtin-plugin-loader.js';
+export type { BuiltinPluginContext } from './plugins-core7/plugins.js';
+export type { PackageManager } from './plugins-core6/package-manager.js';
+export * from './system-core8/sdk.js';
+export * from '../packages/agent/src/index.js';
+export { APP_NAME, CONFIG_DIR_NAME, VERSION, getAgentDir } from './app/app-entry/config.js';
 
 // -----------------------------------------------------------------------------
 // CLI Entry Point

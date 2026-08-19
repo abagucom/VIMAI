@@ -1,11 +1,11 @@
-import { BuiltinPluginContext, formatLogPath, pluginLog, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../../src/core/plugins/plugin-mgr/loader/plugins.js';
-import { Config } from '../../../src/app/core/entry/config.js';
+import { BuiltinPluginContext, formatLogPath, pluginLog, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../../src/plugins-core7/plugins.js';
+import { Config } from '../../../src/app/app-entry/config.js';
 
 import path from 'path';
 import { GitService } from './git.service.js';
-import { GitViewBuilder } from '../view/view-builder.js';
+import { GitViewBuilder } from '../../aicoder/tools/view/view-builder.js';
 import { GitItem, GitItemType, GitPromptMode } from './git.types.js';
-import { GitKeyboardController } from '../view/keyboard.controller.js';
+import { GitKeyboardController } from '../../aicoder/services/keyboard.controller.js';
 import { GitActions } from '../view/git.actions.js';
 import * as constants from './git.constants.js';
 
