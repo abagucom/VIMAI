@@ -37,6 +37,7 @@ import {
 import { AppRenderer } from '../events/rendering.js';
 import { EventManager } from '../events-extra/event.manager.js';
 import { InputDispatcher } from '../events/input-dispatch.js';
+import { SIDEBAR_NAV_HEADER_OFFSET } from '../events/event-types.js';
 import { NeovimService } from '../../session-jobs/neovim.service.js';
 import { processSwapFiles } from '../../utils/fs/swap-file.js';
 import { WorkspaceShortcutManager } from '../../system-shortcuts/workspace-shortcut.js';
@@ -169,6 +170,7 @@ export class VimaiApp {
     private sidebarWidthRatio: number = SIDEBAR_WIDTH_RATIO;
     private sidebarNavHeightRatio: number = SIDEBAR_NAV_HEIGHT_RATIO;
     private pendingExplorerRefreshTimeout: NodeJS.Timeout | null = null;
+    private navClockTimer: NodeJS.Timeout | null = null;
 
     constructor(cwd: string) {
         this.cwd = cwd;
@@ -278,8 +280,14 @@ export class VimaiApp {
         return availablePaneIds[0] ?? null;
     }
 
-    static buildSidebarNavigationLines(viewIds: string[], activeViewId: string): string[] {
-        return viewIds.map(viewId => `${viewId === activeViewId ? '>' : ' '} ${viewId}`);
+    static buildSidebarNavigationLines(viewIds: string[], activeViewId: string, innerWidth: number = 24, now: Date = new Date()): string[] {
+        const timeStr = now.toTimeString().split(' ')[0] || now.toLocaleTimeString();
+        const lineStr = '─'.repeat(Math.max(1, innerWidth - 2));
+        return [
+            `  ${timeStr}`,
+            `  ${lineStr}`,
+            ...viewIds.map(viewId => `${viewId === activeViewId ? '>' : ' '} ${viewId}`),
+        ];
     }
 
     static buildSidebarPanelLabel(label: string, isActive: boolean): string {
@@ -478,10 +486,14 @@ export class VimaiApp {
 
         const viewIds = this.sidebarHost.getAllPluginIds();
         const activeViewId = this.sidebarHost.getActiveViewId();
+        const navWidth = Math.max(1, this.toNumber(this.sidebarNav.width, MIN_SIDEBAR_WIDTH) - 2);
         this.syncingSidebarNav = true;
-        this.sidebarNav.setItems(VimaiApp.buildSidebarNavigationLines(viewIds, activeViewId));
+        if (typeof (this.sidebarNav as any).clearItems === 'function') {
+            (this.sidebarNav as any).clearItems();
+        }
+        this.sidebarNav.setItems(VimaiApp.buildSidebarNavigationLines(viewIds, activeViewId, navWidth));
         const activeIndex = Math.max(0, viewIds.indexOf(activeViewId));
-        this.sidebarNav.select(activeIndex);
+        this.sidebarNav.select(SIDEBAR_NAV_HEADER_OFFSET + activeIndex);
         this.syncingSidebarNav = false;
 
         const plugin = this.sidebarHost.getActiveView();
@@ -501,6 +513,8 @@ export class VimaiApp {
                 const selectedIndex = plugin.selectedIndex?.();
                 if (typeof selectedIndex === 'number') {
                     this.sidebar.select(selectedIndex);
+                } else {
+                    this.sidebar.select(0);
                 }
             } finally {
                 sidebar.vimaiSyncingSelection = false;
@@ -528,13 +542,25 @@ export class VimaiApp {
     }
 
     private async activateSidebarViewAt(index: number): Promise<void> {
-        const viewId = this.sidebarHost.getAllPluginIds()[index];
+        const viewIds = this.sidebarHost.getAllPluginIds();
+        const pluginIndex = Math.max(0, index - SIDEBAR_NAV_HEADER_OFFSET);
+        const viewId = viewIds[pluginIndex];
         if (!viewId) {
             return;
         }
 
         const sourceViewId = this.sidebarHost.getActiveViewId();
         const activationCommands = this.sidebarHost.activateView(viewId);
+
+        const navWidth = Math.max(1, this.toNumber(this.sidebarNav.width, MIN_SIDEBAR_WIDTH) - 2);
+        this.syncingSidebarNav = true;
+        if (typeof (this.sidebarNav as any).clearItems === 'function') {
+            (this.sidebarNav as any).clearItems();
+        }
+        this.sidebarNav.setItems(VimaiApp.buildSidebarNavigationLines(viewIds, viewId, navWidth));
+        this.sidebarNav.select(SIDEBAR_NAV_HEADER_OFFSET + pluginIndex);
+        this.syncingSidebarNav = false;
+
         if (viewId === COMMAND_PALETTE_PLUGIN_ID) {
             this.setCommandPaletteReturnView(sourceViewId);
         }

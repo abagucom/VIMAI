@@ -17,8 +17,8 @@ function createTargets() {
     };
 
     const sidebarNav: any = {
-        selected: 0,
-        items: [{ id: 'explorer' }, { id: 'git' }, { id: 'search' }],
+        selected: 2,
+        items: ['  00:12:45', '  ──────────', { id: 'explorer' }, { id: 'git' }, { id: 'search' }],
         height: 6,
         on: vi.fn((event: string, handler: (...args: any[]) => void) => {
             sidebarNavHandlers.set(event, [...(sidebarNavHandlers.get(event) || []), handler]);
@@ -578,7 +578,7 @@ describe('EventManager', () => {
         emitScreen('keypress', 'j', { sequence: 'j', name: 'j' });
         await flushAsyncWork();
 
-        expect(sidebarNav.select).toHaveBeenCalledWith(1);
+        expect(sidebarNav.select).toHaveBeenCalledWith(3);
         expect(screen.render).toHaveBeenCalled();
 
         emitScreen('keypress', '', { sequence: '\r', name: 'enter' });
@@ -619,7 +619,7 @@ describe('EventManager', () => {
         emitScreen('keypress', '', { sequence: '\r', name: 'enter' });
         await flushAsyncWork();
 
-        expect(sidebarNav.select).toHaveBeenCalledWith(1);
+        expect(sidebarNav.select).toHaveBeenCalledWith(3);
         expect(executeCommands).toHaveBeenCalledWith([
             { type: SidebarCommandType.ActivateView, payload: 'git' },
         ]);
@@ -657,7 +657,7 @@ describe('EventManager', () => {
         emitScreen('keypress', '', { sequence: '\u001b[B', name: 'down' });
         await flushAsyncWork();
 
-        expect(sidebarNav.select).toHaveBeenCalledWith(1);
+        expect(sidebarNav.select).toHaveBeenCalledWith(3);
         expect(screen.render).toHaveBeenCalled();
         expect(executeCommands).not.toHaveBeenCalled();
         expect(refreshSidebar).not.toHaveBeenCalled();

@@ -29,6 +29,7 @@ export interface EventManagerActions {
 }
 
 export const SIDEBAR_BORDER_OFFSET = 1;
+export const SIDEBAR_NAV_HEADER_OFFSET = 2;
 
 export function readSidebarNavState(sidebarNav: blessed.Widgets.ListElement): {
 	selected: number;
@@ -36,7 +37,7 @@ export function readSidebarNavState(sidebarNav: blessed.Widgets.ListElement): {
 	pageSize: number;
 } {
 	const nav = sidebarNav as SidebarNavElement;
-	const selected = typeof nav.selected === "number" ? nav.selected : 0;
+	const selected = typeof nav.selected === "number" ? nav.selected : SIDEBAR_NAV_HEADER_OFFSET;
 	const itemCount = Array.isArray(nav.items) ? nav.items.length : 0;
 	const rawHeight =
 		typeof nav.height === "number"
@@ -58,9 +59,11 @@ export function moveSidebarNavSelection(
 	delta: number,
 ): void {
 	const { selected, itemCount } = readSidebarNavState(sidebarNav);
-	if (itemCount === 0) return;
-	const nextIndex = CircularNavigation.move(selected, delta, itemCount);
-	sidebarNav.select(nextIndex);
+	const viewCount = Math.max(0, itemCount - SIDEBAR_NAV_HEADER_OFFSET);
+	if (viewCount === 0) return;
+	const currentViewIndex = Math.max(0, selected - SIDEBAR_NAV_HEADER_OFFSET);
+	const nextViewIndex = CircularNavigation.move(currentViewIndex, delta, viewCount);
+	sidebarNav.select(SIDEBAR_NAV_HEADER_OFFSET + nextViewIndex);
 	screen.render();
 }
 

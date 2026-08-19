@@ -9,6 +9,7 @@ import {
 	moveSidebarNavSelection,
 	readSidebarNavState,
 	SIDEBAR_BORDER_OFFSET,
+	SIDEBAR_NAV_HEADER_OFFSET,
 	SidebarElement,
 } from "../events-extra/event.types.js";
 
@@ -68,8 +69,8 @@ export class EventManager {
 
         const activateSidebarNavSelection = async (): Promise<void> => {
             const { selected, itemCount } = readSidebarNavState(sidebarNav);
-            if (itemCount === 0) return;
-            const viewId = sidebarHost.getAllPluginIds()[selected];
+            const viewIndex = Math.max(0, selected - SIDEBAR_NAV_HEADER_OFFSET);
+            const viewId = sidebarHost.getAllPluginIds()[viewIndex];
             if (!viewId) return;
             await executeCommands([{ type: SidebarCommandType.ActivateView, payload: viewId }]);
             sidebar.focus();

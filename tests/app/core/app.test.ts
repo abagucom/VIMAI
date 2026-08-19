@@ -103,7 +103,10 @@ describe.skip('Application Logic', () => {
     });
 
     it('builds sidebar navigation lines and normalizes legacy focused pane ids', () => {
-        expect(VimaiApp.buildSidebarNavigationLines(['explorer', 'git'], 'git')).toEqual([
+        const testDate = new Date(2026, 7, 20, 0, 12, 45);
+        expect(VimaiApp.buildSidebarNavigationLines(['explorer', 'git'], 'git', 12, testDate)).toEqual([
+            '  00:12:45',
+            '  ──────────',
             '  explorer',
             '> git',
         ]);
