@@ -281,7 +281,11 @@ export class VimaiApp {
     }
 
     static buildSidebarNavigationLines(viewIds: string[], activeViewId: string, innerWidth: number = 24, now: Date = new Date()): string[] {
-        const timeStr = now.toTimeString().split(' ')[0] || now.toLocaleTimeString();
+        const hours = String(now.getHours()).padStart(2, '0');
+        const minutes = String(now.getMinutes()).padStart(2, '0');
+        const seconds = String(now.getSeconds()).padStart(2, '0');
+        const ms = String(now.getMilliseconds()).padStart(3, '0');
+        const timeStr = `${hours}:${minutes}:${seconds}.${ms}`;
         const lineStr = '─'.repeat(Math.max(1, innerWidth - 2));
         return [
             `  ${timeStr}`,
@@ -569,6 +573,34 @@ export class VimaiApp {
         this.refreshSidebar();
     }
 
+    startNavClockTimer(): void {
+        if (this.navClockTimer) return;
+        this.navClockTimer = setInterval(() => {
+            if (!this.screen || (this.screen as any).destroyed) return;
+            const viewIds = this.sidebarHost.getAllPluginIds();
+            const activeViewId = this.sidebarHost.getActiveViewId();
+            const navWidth = Math.max(1, this.toNumber(this.sidebarNav.width, MIN_SIDEBAR_WIDTH) - 2);
+            const currentSelection = (this.sidebarNav as any).selected;
+            this.syncingSidebarNav = true;
+            if (typeof (this.sidebarNav as any).clearItems === 'function') {
+                (this.sidebarNav as any).clearItems();
+            }
+            this.sidebarNav.setItems(VimaiApp.buildSidebarNavigationLines(viewIds, activeViewId, navWidth));
+            if (typeof currentSelection === 'number') {
+                this.sidebarNav.select(currentSelection);
+            }
+            this.syncingSidebarNav = false;
+            this.screen.render();
+        }, 50);
+    }
+
+    stopNavClockTimer(): void {
+        if (this.navClockTimer) {
+            clearInterval(this.navClockTimer);
+            this.navClockTimer = null;
+        }
+    }
+
     private async resolveLaunchCwd(defaultPath?: string): Promise<string> {
         if (defaultPath && defaultPath.trim()) {
             const resolvedPath = path.isAbsolute(defaultPath)
@@ -649,6 +681,7 @@ export class VimaiApp {
         await this.sidebarHost.waitForView(initialViewId);
         this.refreshSidebar();
         await this.applySidebarCommands(activationCommands);
+        this.startNavClockTimer();
 
         for (const [name, pluginCommand] of Object.entries(config.plugins)) {
             if (typeof pluginCommand !== 'string') {
@@ -1072,6 +1105,7 @@ export class VimaiApp {
     }
 
     private async shutdown(): Promise<void> {
+        this.stopNavClockTimer();
         if (this.shouldPersistState) {
             await StateManager.save(this.cwd, this.buildPersistedState());
         }
