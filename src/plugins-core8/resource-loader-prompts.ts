@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { CONFIG_DIR_NAME } from "../app/app-entry/config.js";
 import type { ResourceDiagnostic } from "../../packages/ai/src/utils-helpers/diagnostics.js";
-import type { PromptTemplate } from "../../packages/agent/src/harness-prompts/prompt-templates.js";
+import type { PromptTemplate } from "../plugins-core5/index.js";
 
 export function dedupePrompts(prompts: PromptTemplate[]): { prompts: PromptTemplate[]; diagnostics: ResourceDiagnostic[] } {
 	const seen = new Map<string, PromptTemplate>();
@@ -11,7 +11,7 @@ export function dedupePrompts(prompts: PromptTemplate[]): { prompts: PromptTempl
 		const existing = seen.get(prompt.name);
 		if (existing) {
 			diagnostics.push({
-				type: "collision",
+				type: "warning" as any,
 				message: `name "/${prompt.name}" collision`,
 				path: prompt.filePath,
 				collision: {

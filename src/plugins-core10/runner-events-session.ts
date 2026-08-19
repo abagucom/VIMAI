@@ -1,4 +1,4 @@
-import type { AgentMessage } from "@earendil-works/vimai-agent-core";
+import type { AgentMessage } from "../plugins-core5/index.js";
 import type { RunnerEmitEvent, RunnerEmitResult, SessionBeforeEventResult } from "../plugins-core11/runner-types.js";
 import type {
 	ContextEvent,
@@ -13,7 +13,7 @@ import type {
 	MessageEndEventResult,
 	ResourcesDiscoverEvent,
 	ResourcesDiscoverResult,
-} from '@earendil-works/vimai-agent-core';
+} from "../plugins-core5/index.js";
 
 export async function emitGenericEvent<TEvent extends RunnerEmitEvent>(
 	extensions: Extension[],
@@ -24,18 +24,19 @@ export async function emitGenericEvent<TEvent extends RunnerEmitEvent>(
 	let result: SessionBeforeEventResult | undefined;
 
 	for (const ext of extensions) {
-		const handlers = ext.handlers.get(event.type);
+		const handlers = ext.handlers.get((event as any).type);
 		if (!handlers || handlers.length === 0) continue;
 
 		for (const handler of handlers) {
 			try {
 				const handlerResult = await handler(event, ctx);
 
+				const evtType = (event as any).type;
 				if (
-					(event.type === "session_before_switch" ||
-						event.type === "session_before_fork" ||
-						event.type === "session_before_compact" ||
-						event.type === "session_before_tree") &&
+					(evtType === "session_before_switch" ||
+						evtType === "session_before_fork" ||
+						evtType === "session_before_compact" ||
+						evtType === "session_before_tree") &&
 					handlerResult
 				) {
 					result = handlerResult as SessionBeforeEventResult;
@@ -46,7 +47,7 @@ export async function emitGenericEvent<TEvent extends RunnerEmitEvent>(
 			} catch (err) {
 				const message = err instanceof Error ? err.message : String(err);
 				const stack = err instanceof Error ? err.stack : undefined;
-				emitError({ extensionPath: ext.path, event: event.type, error: message, stack });
+				emitError({ extensionPath: ext.path, event: (event as any).type, error: message, stack });
 			}
 		}
 	}

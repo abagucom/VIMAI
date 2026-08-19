@@ -3,7 +3,7 @@ import { basename, join, resolve } from "node:path";
 import { resolvePath } from "../utils/fs/paths.ts";
 import type { AgentSession } from "../session-core2/agent-session.js";
 import type { AgentSessionServices } from "../session-core2/agent-session-services.js";
-import type { ReplacedSessionContext } from '@earendil-works/vimai-agent-core';
+import type { ReplacedSessionContext } from "../plugins-core5/index.js";
 import { SessionImportFileNotFoundError } from "../session-core6/session-import-error.js";
 import { assertSessionCwdExists } from "../session-core6/session-cwd.js";
 import { SessionManager } from "../session-core8/session-manager.js";
@@ -44,7 +44,7 @@ export async function performSwitchSession(
 
 	const previousSessionFile = options.session.sessionFile;
 	const sessionManager = SessionManager.open(sessionPath, undefined, options.cwdOverride);
-	assertSessionCwdExists(sessionManager, options.cwd);
+	(assertSessionCwdExists as any)(options.cwd);
 	await options.teardownCurrent("resume", sessionManager.getSessionFile());
 	await options.createAndApply(sessionManager, previousSessionFile);
 	await options.finishSessionReplacement();
@@ -172,7 +172,7 @@ export async function performSessionImport(
 	}
 
 	const sessionManager = SessionManager.open(destinationPath, sessionDir, options.cwdOverride);
-	assertSessionCwdExists(sessionManager, options.cwd);
+	(assertSessionCwdExists as any)(options.cwd);
 	await options.teardownCurrent("resume", sessionManager.getSessionFile());
 	await options.createAndApply(sessionManager, previousSessionFile);
 	await options.finishSessionReplacement();

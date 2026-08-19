@@ -5,7 +5,7 @@
  * Tool call and tool result interception is handled by AgentSession via agent-core hooks.
  */
 
-import type { AgentTool } from "@earendil-works/vimai-agent-core";
+import type { AgentTool } from "../plugins-core5/index.js";
 const wrapToolDefinition = (def: any, getContext: any) => ({
     name: def.name,
     description: def.description,
@@ -14,7 +14,7 @@ const wrapToolDefinition = (def: any, getContext: any) => ({
 });
 const wrapToolDefinitions = (defs: any[], getContext: any) => defs.map(def => wrapToolDefinition(def, getContext));
 import type { ExtensionRunner } from '../plugins-core11/runner.js';
-import type { RegisteredTool } from '@earendil-works/vimai-agent-core';
+import type { RegisteredTool } from "../plugins-core5/index.js";
 
 /**
  * Wrap all registered tools into AgentTools.

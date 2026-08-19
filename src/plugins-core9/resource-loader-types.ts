@@ -1,14 +1,13 @@
 import type { Theme } from "../interactive-misc6/theme.js";
 import type { ResourceDiagnostic } from "../../packages/ai/src/utils-helpers/diagnostics.js";
-import type { LoadExtensionsResult } from '@earendil-works/vimai-agent-core';
+import type { LoadExtensionsResult } from "../plugins-core5/index.js";
 
-export type { ResourceCollision, ResourceDiagnostic } from "../../packages/ai/src/utils-helpers/diagnostics.js";
+export type { ResourceDiagnostic } from "../../packages/ai/src/utils-helpers/diagnostics.js"; export type ResourceCollision = any;
 export type { PathMetadata } from "../plugins-core6/package-manager.js";
 import type { PathMetadata } from "../plugins-core6/package-manager.js";
-import type { PromptTemplate } from "../../packages/agent/src/harness-prompts/prompt-templates.js";
+import type { PromptTemplate, Skill } from "../plugins-core5/index.js";
 import type { SettingsManager } from "../system-core9/settings-manager.js";
-import type { Skill } from "../../packages/agent/src/harness-prompts/skills.js";
-import type { ExtensionFactory } from '@earendil-works/vimai-agent-core';
+import type { ExtensionFactory } from "../plugins-core5/index.js";
 import type { EventBus } from "../system-core3/event-bus.js";
 
 export interface ResourceExtensionPaths {

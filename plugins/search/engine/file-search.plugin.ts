@@ -54,6 +54,7 @@ export class FileSearchPlugin implements SidebarPlugin {
         }
 
         try {
+            const listCommands = this.lastConfig?.file_search.commands.list || DEFAULT_FILE_SEARCH_COMMANDS;
             const res = await executeShellPipeline(listCommands, this.cwd);
             this.results = (res.stdout || '').split('\n')
                 .filter((line: string) => line.trim() && !line.includes('node_modules'))

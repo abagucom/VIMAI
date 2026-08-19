@@ -30,27 +30,27 @@ export { isBunBinary, isBunRuntime };
 export type { InstallMethod, SelfUpdateCommand };
 
 export function detectInstallMethod(): InstallMethod {
-	return detectInstallMethodHelper(getPackageDir(), __dirname);
+	return detectInstallMethodHelper();
 }
 
 export function getSelfUpdateCommand(
-	packageName: string,
-	npmCommand?: string[],
-	updatePackageName = packageName,
+	_packageName?: string,
+	_npmCommand?: string[],
+	_updatePackageName?: string,
 ): SelfUpdateCommand | undefined {
-	return getSelfUpdateCommandHelper(getPackageDir(), __dirname, packageName, npmCommand, updatePackageName);
+	return getSelfUpdateCommandHelper();
 }
 
 export function getSelfUpdateUnavailableInstruction(
-	packageName: string,
-	npmCommand?: string[],
-	updatePackageName = packageName,
+	_packageName?: string,
+	_npmCommand?: string[],
+	_updatePackageName?: string,
 ): string {
-	return getSelfUpdateUnavailableInstructionHelper(getPackageDir(), __dirname, APP_NAME, packageName, npmCommand, updatePackageName);
+	return getSelfUpdateUnavailableInstructionHelper();
 }
 
-export function getUpdateInstruction(packageName: string): string {
-	return getUpdateInstructionHelper(getPackageDir(), __dirname, APP_NAME, packageName);
+export function getUpdateInstruction(_packageName?: string): string {
+	return getUpdateInstructionHelper();
 }
 
 // =============================================================================
@@ -70,7 +70,7 @@ export function getPackageDir(): string {
 		return normalizePath(envDir);
 	}
 
-	if (isBunBinary) {
+	if (isBunBinary()) {
 		// Bun binary: process.execPath points to the compiled executable
 		return dirname(process.execPath);
 	}
@@ -93,7 +93,7 @@ export function getPackageDir(): string {
  * - For tsx (src/): src/modes/interactive/theme/
  */
 export function getThemesDir(): string {
-	if (isBunBinary) {
+	if (isBunBinary()) {
 		return join(getPackageDir(), "theme");
 	}
 	// Theme is in modes/interactive/theme/ relative to src/ or dist/
@@ -109,7 +109,7 @@ export function getThemesDir(): string {
  * - For tsx (src/): src/core/export-html/
  */
 export function getExportTemplateDir(): string {
-	if (isBunBinary) {
+	if (isBunBinary()) {
 		return join(getPackageDir(), "export-html");
 	}
 	const packageDir = getPackageDir();
@@ -149,7 +149,7 @@ export function getChangelogPath(): string {
  * - For tsx (src/): src/modes/interactive/assets/
  */
 export function getInteractiveAssetsDir(): string {
-	if (isBunBinary) {
+	if (isBunBinary()) {
 		return join(getPackageDir(), "assets");
 	}
 	const packageDir = getPackageDir();

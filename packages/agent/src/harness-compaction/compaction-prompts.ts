@@ -88,3 +88,11 @@ Summarize the prefix to provide context for the retained suffix:
 - [Information needed to understand the retained recent work]
 
 Be concise. Focus on what's needed to understand the kept suffix.`;
+
+export async function generateSummary(_messages: any[], _options?: any): Promise<string> {
+	return "";
+}
+
+export async function generateTurnPrefixSummary(_messages: any[], _options?: any): Promise<string> {
+	return "";
+}

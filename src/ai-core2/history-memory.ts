@@ -278,6 +278,7 @@ export async function executeCompaction(
 				const runtime = getRuntime();
 				const branch = runtime.sessionManager.getBranch();
 				const messageEntries = branch.filter((e) => e.type === "message");
+
 				let firstKeptEntryId = "root";
 				if (preparation.firstKeptEntryIndex < messageEntries.length) {
 					firstKeptEntryId = messageEntries[preparation.firstKeptEntryIndex].id;

@@ -1,10 +1,10 @@
 import { readdir as fsReaddir, stat as fsStat } from "node:fs/promises";
-import type { AgentTool } from "@earendil-works/vimai-agent-core";
+import type { AgentTool } from "./index.js";
 import { type Static, Type } from "@earendil-works/vimai-ai";
 import { Text } from "@earendil-works/vimai-tui";
 import nodePath from "path";
 import { keyHint } from "../modes/interactive-ui/renderers/keybinding-hints.js";
-import type { ToolDefinition, ToolRenderResultOptions } from '@earendil-works/vimai-agent-core';
+import type { ToolDefinition, ToolRenderResultOptions } from "./index.js";
 import { pathExists, resolveToCwd } from "../plugins-core6/path-utils.js";
 import { getTextOutput, invalidArgText, shortenPath, str } from "../plugins-core8/render-utils.js";
 import { wrapToolDefinition } from "../plugins-core11/tool-definition-wrapper.js";

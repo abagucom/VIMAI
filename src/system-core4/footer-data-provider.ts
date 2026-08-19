@@ -1,1 +1,3 @@
-export * from './footer-data-provider.js';
+export interface ReadonlyFooterDataProvider {
+	[key: string]: any;
+}

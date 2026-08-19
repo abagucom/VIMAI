@@ -1,4 +1,4 @@
-import type { AgentMessage } from "@earendil-works/vimai-agent-core";
+import type { AgentMessage } from "../plugins-core5/index.js";
 import type { AssistantMessage, Usage } from "@earendil-works/vimai-ai";
 import type { SessionEntry } from "../session-core8/session-manager.js";
 import type { CompactionSettings, ContextUsageEstimate } from "./compaction-types.js";
@@ -70,12 +70,12 @@ export function estimateTokens(message: AgentMessage): number {
 			}
 			return Math.ceil(chars / 4);
 		}
-		case "bashExecution":
-			chars = message.command.length + message.output.length;
+		case "bashExecution" as any:
+			chars = ((message as any).command?.length ?? 0) + ((message as any).output?.length ?? 0);
 			return Math.ceil(chars / 4);
-		case "branchSummary":
-		case "compactionSummary":
-			chars = message.summary.length;
+		case "branchSummary" as any:
+		case "compactionSummary" as any:
+			chars = (message as any).summary?.length ?? 0;
 			return Math.ceil(chars / 4);
 	}
 	return 0;

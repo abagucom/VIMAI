@@ -1,1 +1,2 @@
-export * from './session-import-error.js';
+export class SessionImportError extends Error {}
+export class SessionImportFileNotFoundError extends SessionImportError {}

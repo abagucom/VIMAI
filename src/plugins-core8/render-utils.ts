@@ -1,5 +1,5 @@
 import * as os from "node:os";
-import { stripAnsi } from "../utils/text/ansi.js";
+import { stripAnsi } from "../../packages/tui/src/text-utils/utils-ansi.js";
 import { sanitizeBinaryOutput } from "../utils/process/shell.js";
 
 export function shortenPath(path: unknown): string {

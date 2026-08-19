@@ -9,7 +9,7 @@ import {
 	type TruncationResult,
 	truncateTail,
 } from "../../../../plugins/aicoder/tools/view/truncate.js";
-import { stripAnsi } from "../../../utils/text/ansi.js";
+import { stripAnsi } from "../../../../packages/tui/src/text-utils/utils-ansi.js";
 import { theme } from "../../../interactive-misc6/theme.js";
 import { DynamicBorder } from "../../../interactive-ui2/renderers-more/dynamic-border.js";
 import { keyHint, keyText } from "../../interactive-ui/renderers/keybinding-hints.js";

@@ -18,6 +18,7 @@ import {
 	stripBom,
 } from "./edit-diff-match.js";
 import { generateDiffString } from "./edit-diff-generator.js";
+export { generateDiffString, generateUnifiedPatch } from "./edit-diff-generator.js";
 
 import { constants } from "fs";
 import { access, readFile } from "fs/promises";

@@ -41,10 +41,10 @@ import { NeovimService } from '../../session-core5/neovim.service.js';
 import { processSwapFiles } from '../../utils/fs/swap-file.js';
 import { WorkspaceShortcutManager } from '../../system-core11/workspace-shortcut.js';
 import * as os from 'node:os';
-import { DefaultPackageManager } from "../../plugins-core6/package-manager.js";
+import { PackageManager } from "../../plugins-core6/package-manager.js";
 type PackageSource = any; type SettingsManager = any; type Settings = any;
-import { Skill, loadSkills } from '../../../packages/agent/src/harness-prompts/skills.js';
-import { PromptTemplate, loadPromptTemplates } from '../../../packages/agent/src/harness-prompts/prompt-templates.js';
+import { type Skill, loadSkills } from '../../plugins-core5/index.js';
+import { type PromptTemplate, loadPromptTemplates } from '../../plugins-core5/index.js';
 
 class VimaiSettingsAdapter implements SettingsManager {
     constructor(private config: Config) {}
@@ -583,7 +583,7 @@ export class VimaiApp {
             swap_file_action: config.explorer.swap_file_action,
         });
         
-        const pm = new DefaultPackageManager({
+        const pm = new PackageManager({
             cwd: this.cwd,
             agentDir: path.join(os.homedir(), '.vimai'),
             settingsManager: new VimaiSettingsAdapter(config) as any,
@@ -591,21 +591,20 @@ export class VimaiApp {
         const resolvedPaths = await pm.resolve();
         const extensionPaths = resolvedPaths.extensions.map((e: any) => e.path);
         
-        const loadedSkillsResult = loadSkills({
+        const loadedSkillsResult: any = await (loadSkills as any)({
             cwd: this.cwd,
             agentDir: path.join(os.homedir(), '.vimai'),
             skillPaths: resolvedPaths.skills.map((s: any) => s.path),
             includeDefaults: true,
         });
 
-        startupErrors.push(...loadedSkillsResult.diagnostics.map(d => `Skill warning: ${d.message} (${d.path})`));
+        startupErrors.push(...(loadedSkillsResult.diagnostics || []).map((d: any) => `Skill warning: ${d.message} (${d.path})`));
 
-        const loadedPromptTemplates = loadPromptTemplates({ agentDir: "", promptPaths: [], includeDefaults: true, 
+        const loadedPromptTemplatesResult: any = await (loadPromptTemplates as any)({ agentDir: "", promptPaths: [], includeDefaults: true, 
             cwd: this.cwd,
-            // extraPaths: resolvedPaths.prompts?.map((p: any) => p.path) ?? [],
         });
 
-        startupErrors.push(...await this.setupPlugins(persistedState, config.commands.output_default, config, launchCwd, extensionPaths, loadedSkillsResult.skills, loadedPromptTemplates));
+        startupErrors.push(...await this.setupPlugins(persistedState, config.commands.output_default, config, launchCwd, extensionPaths, loadedSkillsResult.skills, loadedPromptTemplatesResult.promptTemplates));
         const startupCommands = VimaiApp.resolveStartupCommands(
             config.commands,
             persistedState.pane_commands,

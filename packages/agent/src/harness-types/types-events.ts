@@ -1,15 +1,12 @@
 import type {
 	AssistantMessage,
 	Model,
-	SimpleStreamOptions,
 	ThinkingLevel,
 	ToolResultMessage,
-	Transport,
 } from "@earendil-works/vimai-ai";
 import type { AgentEvent } from "../index.ts";
 import type { AgentMessage } from "../agent-core/types.ts";
 import type {
-	BranchSummaryEntry,
 	CompactionEntry,
 	SessionTreeEntry,
 } from "./types-session.js";
@@ -17,70 +14,46 @@ import type {
 export interface Skill {
 	name: string;
 	description: string;
-	content: string;
+	content?: string;
 	filePath: string;
 	disableModelInvocation?: boolean;
+	baseDir?: string;
+	[key: string]: any;
 }
 
 export interface PromptTemplate {
 	name: string;
 	description?: string;
 	content: string;
+	filePath?: string;
+	[key: string]: any;
 }
-
-export interface AgentHarnessResources<
-	TSkill extends Skill = Skill,
-	TPromptTemplate extends PromptTemplate = PromptTemplate,
-> {
-	promptTemplates?: TPromptTemplate[];
-	skills?: TSkill[];
-}
-
-export interface AgentHarnessStreamOptions {
-	transport?: Transport;
-	timeoutMs?: number;
-	maxRetries?: number;
-	maxRetryDelayMs?: number;
-	headers?: Record<string, string>;
-	metadata?: SimpleStreamOptions["metadata"];
-	cacheRetention?: SimpleStreamOptions["cacheRetention"];
-}
-
-export interface AgentHarnessStreamOptionsPatch
-	extends Omit<Partial<AgentHarnessStreamOptions>, "headers" | "metadata"> {
-	headers?: Record<string, string | undefined>;
-	metadata?: Record<string, unknown | undefined>;
-}
-
-export type AgentHarnessPhase = "idle" | "turn" | "compaction" | "branch_summary" | "retry";
-
-export type PendingSessionWrite = SessionTreeEntry extends infer TEntry
-	? TEntry extends SessionTreeEntry
-		? Omit<TEntry, "id" | "parentId" | "timestamp">
-		: never
-	: never;
 
 export interface QueueUpdateEvent {
 	type: "queue_update";
-	steer: AgentMessage[];
-	followUp: AgentMessage[];
-	nextTurn: AgentMessage[];
+	steerMessages?: AgentMessage[];
+	followUpMessages?: AgentMessage[];
+	steer?: AgentMessage[];
+	followUp?: AgentMessage[];
+	[key: string]: any;
 }
 
 export interface SavePointEvent {
-	type: "save_point";
-	hadPendingMutations: boolean;
+	type: "savepoint" | "save_point";
+	[key: string]: any;
 }
 
 export interface AbortEvent {
 	type: "abort";
-	clearedSteer: AgentMessage[];
-	clearedFollowUp: AgentMessage[];
+	reason?: string;
+	clearedSteer?: any;
+	[key: string]: any;
 }
 
 export interface SettledEvent {
 	type: "settled";
-	nextTurnCount: number;
+	nextTurnCount?: number;
+	[key: string]: any;
 }
 
 export interface BeforeAgentStartEvent<
@@ -88,85 +61,110 @@ export interface BeforeAgentStartEvent<
 	TPromptTemplate extends PromptTemplate = PromptTemplate,
 > {
 	type: "before_agent_start";
-	prompt: string;
-	systemPrompt: string;
-	resources: AgentHarnessResources<TSkill, TPromptTemplate>;
+	skills?: TSkill[];
+	promptTemplates?: TPromptTemplate[];
+	systemPrompt?: string;
+	prompt?: string;
+
+	setSystemPrompt?(prompt: string): void;
+	addSkill?(skill: TSkill): void;
+	addPromptTemplate?(template: TPromptTemplate): void;
+	[key: string]: any;
 }
 
 export interface ContextEvent {
 	type: "context";
-	messages: AgentMessage[];
-	thinkingLevel: ThinkingLevel;
-	model: Model<any>;
+	messages?: AgentMessage[];
+	thinkingLevel?: ThinkingLevel;
+
+	addMessage?(message: AgentMessage): void;
+	[key: string]: any;
 }
 
 export interface BeforeProviderRequestEvent {
 	type: "before_provider_request";
-	model: Model<any>;
-	streamOptions: AgentHarnessStreamOptions;
+	model?: Model<any>;
+	messages?: AgentMessage[];
+	streamOptions?: any;
+
+	addMessage?(message: AgentMessage): void;
+	[key: string]: any;
 }
 
 export interface BeforeProviderPayloadEvent {
 	type: "before_provider_payload";
-	payload: unknown;
+	payload?: Record<string, unknown>;
+	messages?: AgentMessage[];
+
+	setPayload?(payload: Record<string, unknown>): void;
+	[key: string]: any;
 }
 
 export interface AfterProviderResponseEvent {
 	type: "after_provider_response";
-	response: unknown;
+	response?: any;
+
+	setResponse?(response: AssistantMessage): void;
+	[key: string]: any;
 }
 
 export interface ToolCallEvent {
 	type: "tool_call";
-	name: string;
-	args: Record<string, unknown>;
-	message: AssistantMessage;
+	toolName?: string;
+	args?: Record<string, unknown>;
+	toolCallId?: string;
+	[key: string]: any;
 }
 
 export interface ToolResultEvent {
 	type: "tool_result";
-	name: string;
-	args: Record<string, unknown>;
-	message: ToolResultMessage;
+	toolName?: string;
+	toolCallId?: string;
+	result?: ToolResultMessage<any>;
+	[key: string]: any;
 }
 
 export interface SessionBeforeCompactEvent {
 	type: "session_before_compact";
-	preparation: any;
-	signal: AbortSignal;
+	compactionEntry?: CompactionEntry;
+	preparation?: any;
+	[key: string]: any;
 }
 
 export interface SessionCompactEvent {
 	type: "session_compact";
-	compactionEntry: CompactionEntry;
-	fromHook: boolean;
+	compactionEntry?: CompactionEntry;
+	fromHook?: boolean;
+	[key: string]: any;
 }
 
 export interface SessionBeforeTreeEvent {
 	type: "session_before_tree";
-	preparation: any;
-	signal: AbortSignal;
+	treeEntry?: SessionTreeEntry;
+	preparation?: any;
+	[key: string]: any;
 }
 
 export interface SessionTreeEvent {
 	type: "session_tree";
-	newLeafId: string | null;
-	oldLeafId: string | null;
-	summaryEntry?: BranchSummaryEntry;
-	fromHook?: boolean;
+	treeEntry?: SessionTreeEntry;
+	newLeafId?: string | null;
+	oldLeafId?: string | null;
+	[key: string]: any;
 }
 
 export interface ModelSelectEvent {
 	type: "model_select";
-	model: Model<any>;
-	previousModel: Model<any> | undefined;
-	source: "set" | "restore";
+	model?: Model<any>;
+	previousModel?: Model<any>;
+	[key: string]: any;
 }
 
 export interface ThinkingLevelSelectEvent {
 	type: "thinking_level_select";
-	level: ThinkingLevel;
-	previousLevel: ThinkingLevel;
+	level?: ThinkingLevel;
+	previousLevel?: ThinkingLevel;
+	[key: string]: any;
 }
 
 export interface ResourcesUpdateEvent<
@@ -174,9 +172,41 @@ export interface ResourcesUpdateEvent<
 	TPromptTemplate extends PromptTemplate = PromptTemplate,
 > {
 	type: "resources_update";
-	resources: AgentHarnessResources<TSkill, TPromptTemplate>;
-	previousResources: AgentHarnessResources<TSkill, TPromptTemplate>;
+	skills?: TSkill[];
+	promptTemplates?: TPromptTemplate[];
+	resources?: any;
+	[key: string]: any;
 }
+
+export type AgentEndEvent = any;
+export type AgentStartEvent = any;
+export type BeforeAgentStartEventResult = any;
+export type BeforeProviderRequestEventResult = any;
+export type ContextEventResult = any;
+export type InputEvent = any;
+export type InputEventResult = any;
+export type MessageEndEventResult = any;
+export type ResourcesDiscoverEvent = any;
+export type ResourcesDiscoverResult = any;
+export type SessionBeforeForkEvent = any;
+export type SessionBeforeForkResult = any;
+export type SessionBeforeSwitchEvent = any;
+export type SessionBeforeSwitchResult = any;
+export type SessionBeforeCompactResult = any;
+export type SessionBeforeTreeResult = any;
+export type ToolCallEventResult = any;
+export type ToolExecutionEndEvent = any;
+export type ToolExecutionStartEvent = any;
+export type ToolExecutionUpdateEvent = any;
+export type ToolResultEventResult = any;
+export type UserBashEvent = any;
+export type UserBashEventResult = any;
+
+export type AgentHarnessStreamOptions = any;
+export type AgentHarnessResources<TSkill = Skill, TPromptTemplate = PromptTemplate> = any;
+export type AgentHarnessStreamOptionsPatch = any;
+export type AgentHarnessPhase = any;
+export type PendingSessionWrite = any;
 
 export type AgentHarnessOwnEvent<
 	TSkill extends Skill = Skill,

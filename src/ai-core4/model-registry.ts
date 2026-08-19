@@ -248,12 +248,20 @@ export class ModelRegistry {
 		);
 	}
 
+	getModel(provider: string, id: string): Model<Api> | undefined {
+		return this.find(provider, id);
+	}
+
+	getAllModels(): Model<Api>[] {
+		return this.getAvailable();
+	}
+
 	async getApiKeyForProvider(provider: string): Promise<string | undefined> {
 		const apiKey = await this.authStorage.getApiKey(provider, { includeFallback: false });
 		if (apiKey !== undefined) return apiKey;
 
 		const providerApiKey = this.providerRequestConfigs.get(provider)?.apiKey;
-		return providerApiKey ? resolveConfigValueUncached(providerApiKey) : undefined;
+		return providerApiKey ? resolveConfigValueUncached(providerApiKey, providerApiKey) : undefined;
 	}
 
 	isUsingOAuth(model: Model<Api>): boolean {

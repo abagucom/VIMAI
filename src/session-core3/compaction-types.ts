@@ -1,4 +1,4 @@
-import type { AgentMessage } from "@earendil-works/vimai-agent-core";
+import type { AgentMessage } from "../plugins-core5/index.js";
 import type { FileOperations } from "../../packages/tui/src/text-utils/utils.js";
 
 export interface CompactionDetails {

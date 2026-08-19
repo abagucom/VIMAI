@@ -8,13 +8,13 @@ export function getTopLevelBaseDir(cwd: string, agentDir: string, scope: "user" 
 }
 
 export function getResourcePattern(cwd: string, agentDir: string, item: ResourceItem): string {
-	const scope = item.metadata.scope as "user" | "project";
-	const baseDir = item.metadata.baseDir ?? getTopLevelBaseDir(cwd, agentDir, scope);
+	const scope = (item.metadata as any).scope as "user" | "project";
+	const baseDir = (item.metadata as any).baseDir ?? getTopLevelBaseDir(cwd, agentDir, scope);
 	return relative(baseDir, item.path);
 }
 
 export function getPackageResourcePattern(item: ResourceItem): string {
-	const baseDir = item.metadata.baseDir ?? dirname(item.path);
+	const baseDir = (item.metadata as any).baseDir ?? dirname(item.path);
 	return relative(baseDir, item.path);
 }
 
@@ -25,7 +25,7 @@ export function toggleTopLevelResource(
 	item: ResourceItem,
 	enabled: boolean,
 ): void {
-	const scope = item.metadata.scope as "user" | "project";
+	const scope = (item.metadata as any).scope as "user" | "project";
 	const settings = scope === "project" ? settingsManager.getProjectSettings() : settingsManager.getGlobalSettings();
 	const arrayKey = item.resourceType as "extensions" | "skills" | "prompts" | "themes";
 	const current = (settings[arrayKey] ?? []) as string[];
@@ -55,12 +55,12 @@ export function toggleTopLevelResource(
 }
 
 export function togglePackageResource(settingsManager: SettingsManager, item: ResourceItem, enabled: boolean): void {
-	const scope = item.metadata.scope as "user" | "project";
+	const scope = (item.metadata as any).scope as "user" | "project";
 	const settings = scope === "project" ? settingsManager.getProjectSettings() : settingsManager.getGlobalSettings();
 	const packages = [...(settings.packages ?? [])] as PackageSource[];
 	const pkgIndex = packages.findIndex((pkg) => {
 		const source = typeof pkg === "string" ? pkg : pkg.source;
-		return source === item.metadata.source;
+		return source === (item.metadata as any).source;
 	});
 
 	if (pkgIndex === -1) return;

@@ -22,7 +22,7 @@ import type {
 	AgentState,
 	AgentTool,
 	ThinkingLevel,
-} from "@earendil-works/vimai-agent-core";
+} from "../plugins-core5/index.js";
 import type { AssistantMessage, Message, Model, TextContent } from "@earendil-works/vimai-ai";
 import {
 	clampThinkingLevel,
@@ -48,9 +48,9 @@ import {
 	generateBranchSummary,
 	prepareCompaction,
 	shouldCompact,
-} from '@earendil-works/vimai-agent-core';
+} from "../plugins-core5/index.js";
 import { DEFAULT_THINKING_LEVEL } from '../system-core3/defaults.js';
-import { exportSessionToHtml, type ToolHtmlRenderer } from '@earendil-works/vimai-agent-core';
+import { exportSessionToHtml, type ToolHtmlRenderer } from "../plugins-core5/index.js";
 import { createToolHtmlRenderer } from '../modes/interactive-views/export/tool-renderer.js';
 import {
 	type ContextUsage,
@@ -76,11 +76,11 @@ import {
 	type TurnEndEvent,
 	type TurnStartEvent,
 	wrapRegisteredTools,
-} from '@earendil-works/vimai-agent-core';
+} from "../plugins-core5/index.js";
 import { emitSessionShutdownEvent } from '../plugins-core11/runner.js';
 import type { BashExecutionMessage, CustomMessage } from '../../packages/agent/src/harness-output2/messages.js';
 import type { ModelRegistry } from '../ai-core4/model-registry.js';
-import { expandPromptTemplate, type PromptTemplate } from '../../packages/agent/src/harness-prompts/prompt-templates.js';
+import { loadPromptTemplates as expandPromptTemplate, type PromptTemplate } from '../plugins-core5/index.js';
 import type { ResourceExtensionPaths, ResourceLoader } from '../plugins-core10/resource-loader.js';
 import type { BranchSummaryEntry, CompactionEntry, SessionManager } from '../session-core8/session-manager.js';
 import { CURRENT_SESSION_VERSION, getLatestCompactionEntry, type SessionHeader } from '../session-core8/session-manager.js';
@@ -88,8 +88,8 @@ import type { SettingsManager } from '../system-core9/settings-manager.js';
 import type { SlashCommandInfo } from '../ai-core6/slash-commands.js';
 import { createSyntheticSourceInfo, type SourceInfo } from '../system-core10/source-info.js';
 import { type BuildSystemPromptOptions, buildSystemPrompt } from '../../packages/agent/src/harness-prompts/system-prompt.js';
-import { type BashOperations, createLocalBashOperations } from '../../plugins/aicoder/tools/cmd/bash.js';
-import { createAllToolDefinitions } from '@earendil-works/vimai-agent-core';
+import { createLocalBashOperations } from '../plugins-core/bash-operations.js'; type BashOperations = any;
+import { createAllToolDefinitions } from "../plugins-core5/index.js";
 
 const createToolDefinitionFromAgentTool = (tool: AgentTool) => ({
 	name: tool.name,
@@ -401,7 +401,7 @@ export class AgentSession {
 	 * happens here instead of in wrappers.
 	 */
 	private _installAgentToolHooks(): void {
-		this.agent.beforeToolCall = async ({ toolCall, args }) => {
+		this.agent.beforeToolCall = async ({ toolCall, args }: any) => {
 			const runner = this._extensionRunner;
 			if (!runner.hasHandlers("tool_call")) {
 				return undefined;
@@ -422,7 +422,7 @@ export class AgentSession {
 			}
 		};
 
-		this.agent.afterToolCall = async ({ toolCall, args, result, isError }) => {
+		this.agent.afterToolCall = async ({ toolCall, args, result, isError }: any) => {
 			const runner = this._extensionRunner;
 			if (!runner.hasHandlers("tool_result")) {
 				return undefined;
@@ -762,7 +762,7 @@ export class AgentSession {
 	 * Returns the names of tools currently set on the agent.
 	 */
 	getActiveToolNames(): string[] {
-		return this.agent.state.tools.map((t) => t.name);
+		return (this.agent.state.tools as any[]).map((t: any) => t.name);
 	}
 
 	/**
@@ -1003,7 +1003,7 @@ export class AgentSession {
 			let expandedText = currentText;
 			if (expandPromptTemplates) {
 				expandedText = this._expandSkillCommand(expandedText);
-				expandedText = expandPromptTemplate(expandedText, [...this.promptTemplates]);
+				expandedText = (await (expandPromptTemplate as any)(expandedText, [...this.promptTemplates])) as string;
 			}
 
 			// If streaming, queue via steer() or followUp() based on option
@@ -1185,7 +1185,7 @@ export class AgentSession {
 
 		// Expand skill commands and prompt templates
 		let expandedText = this._expandSkillCommand(text);
-		expandedText = expandPromptTemplate(expandedText, [...this.promptTemplates]);
+		expandedText = (await (expandPromptTemplate as any)(expandedText, [...this.promptTemplates])) as string;
 
 		await this._queueSteer(expandedText);
 	}
@@ -1204,7 +1204,7 @@ export class AgentSession {
 
 		// Expand skill commands and prompt templates
 		let expandedText = this._expandSkillCommand(text);
-		expandedText = expandPromptTemplate(expandedText, [...this.promptTemplates]);
+		expandedText = (await (expandPromptTemplate as any)(expandedText, [...this.promptTemplates])) as string;
 
 		await this._queueFollowUp(expandedText);
 	}
@@ -2116,21 +2116,21 @@ export class AgentSession {
 
 	private _bindExtensionCore(runner: ExtensionRunner): void {
 		const getCommands = (): SlashCommandInfo[] => {
-			const extensionCommands: SlashCommandInfo[] = runner.getRegisteredCommands().map((command) => ({
+			const extensionCommands: SlashCommandInfo[] = runner.getRegisteredCommands().map((command: any) => ({
 				name: command.invocationName,
 				description: command.description,
 				source: "extension",
 				sourceInfo: command.sourceInfo,
 			}));
 
-			const templates: SlashCommandInfo[] = this.promptTemplates.map((template) => ({
+			const templates: SlashCommandInfo[] = this.promptTemplates.map((template: any) => ({
 				name: template.name,
 				description: template.description,
 				source: "prompt",
 				sourceInfo: template.sourceInfo,
 			}));
 
-			const skills: SlashCommandInfo[] = this._resourceLoader.getSkills().skills.map((skill) => ({
+			const skills: SlashCommandInfo[] = this._resourceLoader.getSkills().skills.map((skill: any) => ({
 				name: `skill:${skill.name}`,
 				description: skill.description,
 				source: "skill",
@@ -2142,7 +2142,7 @@ export class AgentSession {
 
 		runner.bindCore(
 			{
-				sendMessage: (message, options) => {
+				sendMessage: (message: any, options: any) => {
 					this.sendCustomMessage(message, options).catch((err) => {
 						runner.emitError({
 							extensionPath: "<runtime>",
@@ -2151,7 +2151,7 @@ export class AgentSession {
 						});
 					});
 				},
-				sendUserMessage: (content, options) => {
+				sendUserMessage: (content: any, options: any) => {
 					this.sendUserMessage(content, options).catch((err) => {
 						runner.emitError({
 							extensionPath: "<runtime>",
@@ -2160,30 +2160,30 @@ export class AgentSession {
 						});
 					});
 				},
-				appendEntry: (customType, data) => {
+				appendEntry: (customType: any, data: any) => {
 					this.sessionManager.appendCustomEntry(customType, data);
 				},
-				setSessionName: (name) => {
+				setSessionName: (name: any) => {
 					this.setSessionName(name);
 				},
 				getSessionName: () => {
 					return this.sessionManager.getSessionName();
 				},
-				setLabel: (entryId, label) => {
+				setLabel: (entryId: any, label: any) => {
 					this.sessionManager.appendLabelChange(entryId, label);
 				},
 				getActiveTools: () => this.getActiveToolNames(),
 				getAllTools: () => this.getAllTools(),
-				setActiveTools: (toolNames) => this.setActiveToolsByName(toolNames),
+				setActiveTools: (toolNames: any) => this.setActiveToolsByName(toolNames),
 				refreshTools: () => this._refreshToolRegistry(),
 				getCommands,
-				setModel: async (model) => {
+				setModel: async (model: any) => {
 					if (!this.modelRegistry.hasConfiguredAuth(model)) return false;
 					await this.setModel(model);
 					return true;
 				},
 				getThinkingLevel: () => this.thinkingLevel,
-				setThinkingLevel: (level) => this.setThinkingLevel(level),
+				setThinkingLevel: (level: any) => this.setThinkingLevel(level),
 			},
 			{
 				getModel: () => this.model,
@@ -2201,7 +2201,7 @@ export class AgentSession {
 					this._extensionShutdownHandler?.();
 				},
 				getContextUsage: () => this.getContextUsage(),
-				compact: (options) => {
+				compact: (options: any) => {
 					void (async () => {
 						try {
 							const result = await this.compact(options?.customInstructions);
@@ -2215,11 +2215,11 @@ export class AgentSession {
 				getSystemPrompt: () => this.systemPrompt,
 			},
 			{
-				registerProvider: (name, config) => {
+				registerProvider: (name: any, config: any) => {
 					this._modelRegistry.registerProvider(name, config);
 					this._refreshCurrentModelFromRegistry();
 				},
-				unregisterProvider: (name) => {
+				unregisterProvider: (name: any) => {
 					this._modelRegistry.unregisterProvider(name);
 					this._refreshCurrentModelFromRegistry();
 				},
@@ -2287,7 +2287,7 @@ export class AgentSession {
 			runner,
 		);
 
-		const toolRegistry = new Map(wrappedBuiltInTools.map((tool) => [tool.name, tool]));
+		const toolRegistry = new Map<string, AgentTool>(wrappedBuiltInTools.map((tool: any) => [tool.name, tool]));
 		for (const tool of wrappedExtensionTools as AgentTool[]) {
 			toolRegistry.set(tool.name, tool);
 		}
@@ -2545,11 +2545,11 @@ export class AgentSession {
 		const bashMessage: BashExecutionMessage = {
 			role: "bashExecution",
 			command,
-			output: result.output,
-			exitCode: result.exitCode,
-			cancelled: result.cancelled,
-			truncated: result.truncated,
-			fullOutputPath: result.fullOutputPath,
+			output: (result as any).output,
+			exitCode: (result as any).exitCode,
+			cancelled: (result as any).cancelled,
+			truncated: (result as any).truncated,
+			fullOutputPath: (result as any).fullOutputPath,
 			timestamp: Date.now(),
 			excludeFromContext: options?.excludeFromContext,
 		};

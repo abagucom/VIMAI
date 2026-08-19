@@ -1,5 +1,5 @@
-import type { ToolDefinition } from '@earendil-works/vimai-agent-core';
-import { createAllToolDefinitions, type ToolName } from '@earendil-works/vimai-agent-core';
+import type { ToolDefinition } from '../../../plugins-core14/types-tools.js';
+import { createAllToolDefinitions, type ToolName } from '../../../plugins-core/api-factory.js';
 
 export interface ToolExecutionOptions {
 	showImages?: boolean;
@@ -15,7 +15,7 @@ export interface ToolExecutionResult {
 export function resolveBuiltInToolDefinition(toolName: string, cwd: string): ToolDefinition<any, any> | undefined {
 	try {
 		const allBuiltIns = createAllToolDefinitions(cwd);
-		return allBuiltIns[toolName as ToolName];
+		return (allBuiltIns as any)[toolName as ToolName];
 	} catch {
 		return undefined;
 	}

@@ -1,4 +1,4 @@
-import type { AgentMessage } from "@earendil-works/vimai-agent-core";
+import type { AgentMessage } from "../plugins-core5/index.js";
 import type { TextContent } from "@earendil-works/vimai-ai";
 
 export const CURRENT_SESSION_VERSION = 3;

@@ -4,9 +4,9 @@ import { getModel } from "@earendil-works/vimai-ai";
 import { NodeExecutionEnv } from "../../src/harness-env/env-nodejs.ts";
 import { InMemorySessionStorage } from "../../src/harness-session-storage/session-memory-storage.ts";
 import { Session } from "../../src/harness-session-repo/session.ts";
+import { formatSkillsForSystemPrompt } from "../../src/harness-prompts/system-prompt.ts";
 import {
 	AgentHarness,
-	formatSkillsForSystemPrompt,
 	loadSourcedPromptTemplates,
 	loadSourcedSkills,
 	type PromptTemplate,
@@ -41,7 +41,7 @@ const agent = new AgentHarness({
 	session,
 	model: getModel("openai", "gpt-4o")!,
 	thinkingLevel: "low",
-	systemPrompt: ({ env, resources }) =>
+	systemPrompt: ({ env, resources }: any) =>
 		[
 			"You are a helpful assistant.",
 			formatSkillsForSystemPrompt(resources.skills ?? []),

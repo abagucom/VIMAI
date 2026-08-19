@@ -6,7 +6,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import * as _bundledPiAgentCore from "@earendil-works/vimai-agent-core";
+import * as _bundledPiAgentCore from "./index.js";
 import * as _bundledPiAi from "@earendil-works/vimai-ai";
 import * as _bundledPiAiOauth from "@earendil-works/vimai-ai/oauth";
 import * as _bundledPiTui from "@earendil-works/vimai-tui";
@@ -20,7 +20,7 @@ import * as _bundledTypeboxValue from "../plugins-core12/typebox-value-shim.js";
 import { getAgentDir } from "../app/app-entry/config.js"; const isBunBinary = false;
 // NOTE: This import works because loader.ts exports are NOT re-exported from index.ts,
 // avoiding a circular dependency. Extensions can import from @earendil-works/vimai-coding-agent.
-import * as _bundledPiCodingAgent from '@earendil-works/vimai-agent-core';
+import * as _bundledPiCodingAgent from "./index.js";
 import { resolvePath } from '../utils/fs/paths.ts';
 import { createEventBus, type EventBus } from '../system-core3/event-bus.js';
 import { createSyntheticSourceInfo } from '../system-core10/source-info.js';
@@ -29,7 +29,7 @@ import type {
 	ExtensionFactory,
 	ExtensionRuntime,
 	LoadExtensionsResult,
-} from '@earendil-works/vimai-agent-core';
+} from "./index.js";
 
 /** Modules available to extensions via virtualModules (for compiled Bun binary) */
 const VIRTUAL_MODULES: Record<string, unknown> = {
@@ -39,7 +39,7 @@ const VIRTUAL_MODULES: Record<string, unknown> = {
 	"@sinclair/typebox": _bundledTypebox,
 	"@sinclair/typebox/compile": _bundledTypeboxCompile,
 	"@sinclair/typebox/value": _bundledTypeboxValue,
-	"@earendil-works/vimai-agent-core": _bundledPiAgentCore,
+	"./index.js": _bundledPiAgentCore,
 	"@earendil-works/vimai-tui": _bundledPiTui,
 	"@earendil-works/vimai-ai": _bundledPiAi,
 	"@earendil-works/vimai-ai/oauth": _bundledPiAiOauth,
@@ -76,14 +76,14 @@ function getAliases(): Record<string, string> {
 	};
 
 	const piCodingAgentEntry = packageIndex;
-	const piAgentCoreEntry = resolveWorkspaceOrImport("agent/dist/index.js", "@earendil-works/vimai-agent-core");
+	const piAgentCoreEntry = resolveWorkspaceOrImport("agent/dist/index.js", "./index.js");
 	const piTuiEntry = resolveWorkspaceOrImport("tui/dist/index.js", "@earendil-works/vimai-tui");
 	const piAiEntry = resolveWorkspaceOrImport("ai/dist/index.js", "@earendil-works/vimai-ai");
 	const piAiOauthEntry = resolveWorkspaceOrImport("ai/dist/oauth.js", "@earendil-works/vimai-ai/oauth");
 
 	_aliases = {
 		"@earendil-works/vimai-coding-agent": piCodingAgentEntry,
-		"@earendil-works/vimai-agent-core": piAgentCoreEntry,
+		"./index.js": piAgentCoreEntry,
 		"@earendil-works/vimai-tui": piTuiEntry,
 		"@earendil-works/vimai-ai": piAiEntry,
 		"@earendil-works/vimai-ai/oauth": piAiOauthEntry,

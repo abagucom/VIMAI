@@ -2,7 +2,7 @@ import type { KeyId } from "@earendil-works/vimai-tui";
 import type { ResourceDiagnostic } from "../../packages/ai/src/utils-helpers/diagnostics.js";
 import type { KeybindingsConfig } from "../../packages/tui/src/keyboard-matchers/keybindings.js";
 import type { BuiltInKeyBindings } from "./runner-types.js";
-import type { Extension, ExtensionShortcut } from '@earendil-works/vimai-agent-core';
+import type { Extension, ExtensionShortcut } from "../plugins-core5/index.js";
 
 export const RESERVED_KEYBINDINGS_FOR_EXTENSION_CONFLICTS = [
 	"app.interrupt",

@@ -24,5 +24,5 @@ export async function findInitialModel(options: FindInitialModelOptions): Promis
 		const available = options.modelRegistry.getAllModels();
 		model = available[0];
 	}
-	return { model, thinkingLevel: options.defaultThinkingLevel ?? "off" };
+	return { model, thinkingLevel: (options.defaultThinkingLevel ?? "off") as ThinkingLevel };
 }

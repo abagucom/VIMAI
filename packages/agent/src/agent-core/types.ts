@@ -89,7 +89,13 @@ export type AgentEvent =
 	| { type: "tool_execution_update"; toolCallId: string; toolName: string; args: any; partialResult: any }
 	| { type: "tool_execution_end"; toolCallId: string; toolName: string; result: any; isError: boolean };
 
+export * from "../agent-loop-types/loop-types.ts";
 export * from "../harness-types/types-errors.ts";
 export * from "../harness-types/types-session.ts";
 export * from "../harness-types/types-events.ts";
-export * from "../harness-types/types.ts";
+export type { AssistantMessage, Model, TextContent } from "@earendil-works/vimai-ai";
+export type AgentHarnessEventResultMap = any;
+export type AgentHarnessOptions<TSkill = any, TPromptTemplate = any, TTool = any> = any;
+export type NavigateTreeResult = any;
+export type BranchSummaryResult = any;
+export type CompactionSettings = any;

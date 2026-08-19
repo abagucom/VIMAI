@@ -31,7 +31,7 @@ export function appendMessageEntry(
 		id: generateId(state.byId),
 		parentId: state.leafId,
 		timestamp: new Date().toISOString(),
-		message,
+		message: message as any,
 	};
 	state._appendEntry(entry);
 	return entry.id;

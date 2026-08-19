@@ -1,4 +1,4 @@
-import type { AgentMessage, StreamFn, ThinkingLevel } from "@earendil-works/vimai-agent-core";
+import type { AgentMessage, StreamFn, ThinkingLevel } from "../plugins-core5/index.js";
 import type { AssistantMessage, Context, Model, SimpleStreamOptions } from "@earendil-works/vimai-ai";
 import { completeSimple } from "@earendil-works/vimai-ai";
 import { convertToLlm } from "../../packages/agent/src/harness-output2/messages.js";

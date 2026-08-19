@@ -1,8 +1,10 @@
-import type { ThinkingLevel } from "@earendil-works/vimai-agent-core";
+import type { ThinkingLevel } from "../plugins-core5/index.js";
 import type { Model } from "@earendil-works/vimai-ai";
 import type { AgentSession } from "../session-core2/agent-session.js";
 import type { AuthStorage } from "../system-core/auth-storage.js";
-import type { LoadExtensionsResult, SessionStartEvent, ToolDefinition } from '@earendil-works/vimai-agent-core';
+export type LoadExtensionsResult = any;
+export type SessionStartEvent = any;
+import type { ToolDefinition } from "../plugins-core14/types-tools.js";
 import type { ModelRegistry } from "../ai-core4/model-registry.js";
 import type { ResourceLoader } from "../plugins-core10/resource-loader.js";
 import type { SessionManager } from "../session-core8/session-manager.js";

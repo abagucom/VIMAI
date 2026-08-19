@@ -2,7 +2,7 @@
  * Shared utilities for compaction and branch summarization.
  */
 
-import type { AgentMessage } from "@earendil-works/vimai-agent-core";
+import type { AgentMessage } from "../plugins-core5/index.js";
 import type { Message } from "@earendil-works/vimai-ai";
 
 // ============================================================================

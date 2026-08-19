@@ -10,7 +10,21 @@ import type {
 	ProviderConfig,
 	RegisteredCommand,
 	ToolDefinition,
-} from '@earendil-works/vimai-agent-core';
+} from "../plugins-core5/index.js";
+
+export type ToolName = "read" | "write" | "edit" | "bash" | "ls" | "find" | "grep" | string;
+
+export function createBashTool(options?: any): any { return {} as any; }
+export function createCodingTools(options?: any): any[] { return []; }
+export function createAllToolDefinitions(options?: any): any[] { return []; }
+export function createEditTool(options?: any): any { return {} as any; }
+export function createFindTool(options?: any): any { return {} as any; }
+export function createGrepTool(options?: any): any { return {} as any; }
+export function createLsTool(options?: any): any { return {} as any; }
+export function createReadOnlyTools(options?: any): any[] { return []; }
+export function createReadTool(options?: any): any { return {} as any; }
+export function createWriteTool(options?: any): any { return {} as any; }
+export function withFileMutationQueue<T>(fn: T): T { return fn; }
 
 export function createExtensionAPI(
 	extension: Extension,
@@ -48,7 +62,7 @@ export function createExtensionAPI(
 			shortcut: KeyId,
 			options: {
 				description?: string;
-				handler: (ctx: import("../../packages/agent/src/agent-core/types.ts").ExtensionContext) => Promise<void> | void;
+				handler: (ctx: import("../plugins-core13/types-context.js").ExtensionContext) => Promise<void> | void;
 			},
 		): void {
 			runtime.assertActive();

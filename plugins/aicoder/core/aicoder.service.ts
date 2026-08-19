@@ -1,6 +1,7 @@
-import { ChatStreamChunk, AIService, Message } from '@earendil-works/vimai-agent-core';
+import { AIService, type ChatStreamChunk } from '../../../src/ai-core/ai-service.js';
+import type { Skill } from '../../../packages/agent/src/harness-types/types-events.js';
+type Message = any;
 import { Attachment } from './aicoder.types.js';
-import type { Skill } from '../../../packages/agent/src/harness-prompts/skills-utils.js';
 import { getRuntime } from '../../../src/ai-core2/history-memory.js';
 import { ModelRegistry } from '../../../src/ai-core4/model-registry.js';
 
@@ -59,7 +60,7 @@ export class AICoderService {
             const response = await this.ollama.listModels();
             if (response && Array.isArray(response.models)) {
                 ollamaModels = response.models
-                    .map(model => typeof model?.name === 'string' ? model.name : '')
+                    .map((model: any) => typeof model?.name === 'string' ? model.name : '')
                     .filter(Boolean);
             }
         } catch (e) {
@@ -115,7 +116,7 @@ export class AICoderService {
 
         let lastMessageContentLength = 0;
 
-        const unsubscribe = agentSession.subscribe((event) => {
+        const unsubscribe = agentSession.subscribe((event: any) => {
             switch (event.type) {
                 case 'message_update':
                     if (event.message.role === 'assistant' && event.message.content.length > 0) {

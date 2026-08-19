@@ -1,11 +1,11 @@
-import type { AgentState } from "@earendil-works/vimai-agent-core";
+import type { AgentState } from "../plugins-core5/index.js";
 import { existsSync, readFileSync, writeFileSync } from "fs";
 import { basename, join } from "path";
 import { APP_NAME, getExportTemplateDir } from "../app/app-entry/config.js";
 import { loadTemplateJs } from "../modes/interactive-views/export/template.js";
 import { getResolvedThemeColors, getThemeExportColors } from "../interactive-misc6/theme.js";
 import { normalizePath, resolvePath } from "../utils/fs/paths.ts";
-import type { ToolDefinition } from '@earendil-works/vimai-agent-core';
+import type { ToolDefinition } from "../plugins-core14/types-tools.js";
 import type { SessionEntry } from "../session-core8/session-manager.js";
 import { SessionManager } from "../session-core8/session-manager.js";
 

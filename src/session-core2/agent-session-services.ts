@@ -1,10 +1,10 @@
 import { join } from "node:path";
-import type { ThinkingLevel } from "@earendil-works/vimai-agent-core";
+import type { ThinkingLevel } from "../plugins-core5/index.js";
 import type { Model } from "@earendil-works/vimai-ai";
 import { getAgentDir } from '../app/app-entry/config.js';
 import { resolvePath } from '../utils/fs/paths.ts';
 import { AuthStorage } from '../system-core/auth-storage.js';
-import type { SessionStartEvent, ToolDefinition } from '@earendil-works/vimai-agent-core';
+import type { SessionStartEvent, ToolDefinition } from "../plugins-core5/index.js";
 import { ModelRegistry } from '../ai-core4/model-registry.js';
 import { DefaultResourceLoader, type DefaultResourceLoaderOptions, type ResourceLoader } from '../plugins-core10/resource-loader.js';
 import { type CreateAgentSessionOptions, type CreateAgentSessionResult, createAgentSession } from '../system-core8/sdk.js';

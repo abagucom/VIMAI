@@ -218,3 +218,7 @@ export function updateTrackerFromText(text: string, tracker: AnsiCodeTracker): v
 		}
 	}
 }
+
+export function stripAnsi(str: string): string {
+	return str.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "").replace(/\x1b\][^\x07]*\x07/g, "");
+}

@@ -4,9 +4,9 @@ import type { Theme } from '../interactive-misc6/theme.js';
 import { isLocalPath, resolvePath } from '../utils/fs/paths.ts';
 import { createEventBus, type EventBus } from '../system-core3/event-bus.js';
 import { createExtensionRuntime, loadExtensions } from '../../packages/tui/src/widget-components/loader.js';
-import type { ExtensionFactory, LoadExtensionsResult } from '@earendil-works/vimai-agent-core';
-import { DefaultPackageManager, type PathMetadata } from '../plugins-core6/package-manager.js';
-import type { PromptTemplate } from '../../packages/agent/src/harness-prompts/prompt-templates.js';
+import type { ExtensionFactory, LoadExtensionsResult } from "../plugins-core5/index.js";
+import { PackageManager as DefaultPackageManager, type PathMetadata } from '../plugins-core6/package-manager.js';
+import type { PromptTemplate, Skill } from "../plugins-core5/index.js";
 import { loadExtensionFactories, mergePaths, normalizeExtensionPaths, resolveResourcePath } from '../plugins-core8/resource-loader-extensions.js';
 import { discoverAppendSystemPromptFile, discoverSystemPromptFile } from '../plugins-core8/resource-loader-prompts.js';
 import { loadProjectContextFiles, resolvePromptInput } from '../plugins-core8/resource-loader-context.js';
@@ -14,7 +14,7 @@ import { applyExtensionSourceInfo, detectExtensionConflicts } from '../plugins-c
 import type { DefaultResourceLoaderOptions, ResourceExtensionPaths, ResourceLoader } from '../plugins-core9/resource-loader-types.js';
 import { updatePromptsFromPaths, updateSkillsFromPaths, updateThemesFromPaths } from '../plugins-core9/resource-loader-updaters.js';
 import { SettingsManager } from '../system-core9/settings-manager.js';
-import type { Skill } from '../../packages/agent/src/harness-prompts/skills.js';
+
 import { createSourceInfo, type SourceInfo } from '../system-core10/source-info.js';
 import type { ResourceDiagnostic } from '../../packages/ai/src/utils-helpers/diagnostics.js';
 
@@ -126,7 +126,7 @@ export class DefaultResourceLoader implements ResourceLoader {
 	async reload(): Promise<void> {
 		await this.settingsManager.reload();
 		const resolvedPaths = await this.packageManager.resolve();
-		const cliExtensionPaths = await this.packageManager.resolveExtensionSources(this.additionalExtensionPaths, { temporary: true });
+		const cliExtensionPaths = await (this.packageManager as any).resolveExtensionSources(this.additionalExtensionPaths, { temporary: true });
 		const metadataByPath = new Map<string, PathMetadata>();
 
 		this.extensionSkillSourceInfos = new Map();
@@ -141,10 +141,10 @@ export class DefaultResourceLoader implements ResourceLoader {
 		const getEnabledPaths = (resources: Array<{ path: string; enabled: boolean; metadata: PathMetadata }>) =>
 			getEnabledResources(resources).map((r) => r.path);
 
-		const enabledExtensions = getEnabledPaths(resolvedPaths.extensions);
-		const enabledSkillResources = getEnabledResources(resolvedPaths.skills);
-		const enabledPrompts = getEnabledPaths(resolvedPaths.prompts);
-		const enabledThemes = getEnabledPaths(resolvedPaths.themes);
+		const enabledExtensions = getEnabledPaths(resolvedPaths.extensions as any);
+		const enabledSkillResources = getEnabledResources(resolvedPaths.skills as any);
+		const enabledPrompts = getEnabledPaths(resolvedPaths.prompts as any);
+		const enabledThemes = getEnabledPaths(resolvedPaths.themes as any);
 
 		const mapSkillPath = (resource: { path: string; metadata: PathMetadata }): string => {
 			if (resource.metadata.source !== "auto" && resource.metadata.origin !== "package") return resource.path;
@@ -170,7 +170,7 @@ export class DefaultResourceLoader implements ResourceLoader {
 		const cliEnabledThemes = getEnabledPaths(cliExtensionPaths.themes);
 
 		const extensionPaths = this.noExtensions ? cliEnabledExtensions : mergePaths(cliEnabledExtensions, enabledExtensions, this.cwd);
-		const extensionsResult = await loadExtensions(extensionPaths, this.cwd, this.eventBus);
+		const extensionsResult = await (loadExtensions as any)(extensionPaths, this.cwd, this.eventBus);
 		const inlineExtensions = await loadExtensionFactories(this.extensionFactories, this.cwd, this.eventBus, extensionsResult.runtime);
 		extensionsResult.extensions.push(...inlineExtensions.extensions);
 		extensionsResult.errors.push(...inlineExtensions.errors);

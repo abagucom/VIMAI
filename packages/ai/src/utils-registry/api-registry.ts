@@ -97,6 +97,4 @@ export function clearApiProviders(): void {
 	apiProviderRegistry.clear();
 }
 
-export function resetApiProviders(): void {
-	clearApiProviders();
-}
+

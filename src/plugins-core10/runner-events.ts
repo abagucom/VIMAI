@@ -14,7 +14,7 @@ import type {
 	ToolResultEventResult,
 	UserBashEvent,
 	UserBashEventResult,
-} from '@earendil-works/vimai-agent-core';
+} from "../plugins-core5/index.js";
 
 export * from "./runner-events-session.js";
 

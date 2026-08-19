@@ -2,7 +2,7 @@ import { statSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { CONFIG_DIR_NAME } from "../app/app-entry/config.js";
 import type { PathMetadata } from "../plugins-core6/package-manager.js";
-import type { Extension } from '@earendil-works/vimai-agent-core';
+import type { Extension } from "../plugins-core5/index.js";
 import { createSourceInfo, type SourceInfo } from "../system-core10/source-info.js";
 
 export function isUnderPath(target: string, root: string): boolean {

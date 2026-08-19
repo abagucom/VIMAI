@@ -1,10 +1,10 @@
 import { createInterface } from "node:readline";
-import type { AgentTool } from "@earendil-works/vimai-agent-core";
+import type { AgentTool } from "../plugins-core5/index.js";
 import { Text } from "@earendil-works/vimai-tui";
 import { spawn } from "child_process";
 import path from "path";
 import { ensureTool } from "../utils-system-tools/tools-manager.js";
-import type { ToolDefinition } from '@earendil-works/vimai-agent-core';
+import type { ToolDefinition } from "../plugins-core5/index.js";
 import { resolveToCwd } from "../plugins-core6/path-utils.js";
 import { wrapToolDefinition } from "../plugins-core11/tool-definition-wrapper.js";
 import {

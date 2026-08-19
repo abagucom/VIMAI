@@ -2,7 +2,7 @@ import { Container, Text, truncateToWidth } from "@earendil-works/vimai-tui";
 import { keyHint } from "../modes/interactive-ui/renderers/keybinding-hints.js";
 import { truncateToVisualLines } from "../interactive-ui2/renderers/visual-truncate.js";
 import { theme } from "../interactive-misc6/theme.js";
-import type { ToolRenderResultOptions } from '@earendil-works/vimai-agent-core';
+import type { ToolRenderResultOptions } from "../plugins-core5/index.js";
 import { getTextOutput, invalidArgText, str } from "../plugins-core8/render-utils.js";
 import { DEFAULT_MAX_BYTES, formatSize } from "../../plugins/aicoder/tools/view/truncate.js";
 

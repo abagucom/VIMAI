@@ -1,1 +1,3 @@
-export * from './sleep.js';
+export function sleep(ms: number): Promise<void> {
+	return new Promise((resolve) => setTimeout(resolve, ms));
+}

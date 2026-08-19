@@ -9,7 +9,7 @@ function findValidCutPoints(entries: SessionEntry[], startIndex: number, endInde
 		switch (entry.type) {
 			case "message": {
 				const role = entry.message.role;
-				switch (role) {
+				switch (role as any) {
 					case "bashExecution":
 					case "branchSummary":
 					case "compactionSummary":
@@ -37,7 +37,7 @@ export function findTurnStartIndex(entries: SessionEntry[], entryIndex: number, 
 		if (entry.type === "branch_summary") return i;
 		if (entry.type === "message") {
 			const role = entry.message.role;
-			if (role === "user" || role === "bashExecution") return i;
+			if ((role as any) === "user" || (role as any) === "bashExecution") return i;
 		}
 	}
 	return -1;

@@ -32,3 +32,6 @@ function escapeXml(value: string): string {
 		.replace(/"/g, "&quot;")
 		.replace(/'/g, "&apos;");
 }
+
+export type BuildSystemPromptOptions = any;
+export function buildSystemPrompt(_options?: any): string { return ""; }

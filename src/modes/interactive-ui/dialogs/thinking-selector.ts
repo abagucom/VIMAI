@@ -1,4 +1,4 @@
-import type { ThinkingLevel } from "@earendil-works/vimai-agent-core";
+import type { ThinkingLevel } from "../../../plugins-core5/index.js";
 import { Container, type SelectItem, SelectList, type SelectListLayoutOptions } from "@earendil-works/vimai-tui";
 import { getSelectListTheme } from "../../../interactive-misc6/theme.js";
 import { DynamicBorder } from "../../../interactive-ui2/renderers-more/dynamic-border.js";

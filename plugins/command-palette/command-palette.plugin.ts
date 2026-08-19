@@ -130,7 +130,7 @@ export class CommandPalettePlugin implements PaletteExecutionPlugin {
                 continue;
             }
 
-            if (STATUS_BAR_SHORTCUT_IDS.has(id)) {
+            if (STATUS_BAR_SHORTCUT_IDS.includes(id)) {
                 continue;
             }
 

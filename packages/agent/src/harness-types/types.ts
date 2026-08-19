@@ -8,7 +8,6 @@ export type {
 	AgentContext,
 	AgentEvent,
 	AgentMessage,
-	AgentTool,
 	Model,
 	Session,
 	TextContent,
@@ -16,9 +15,7 @@ export type {
 	UserMessage,
 };
 
-export * from "./types-errors.js";
-export * from "./types-session.js";
-export * from "./types-events.js";
+
 
 export interface BeforeAgentStartResult {
 	messages?: AgentMessage[];

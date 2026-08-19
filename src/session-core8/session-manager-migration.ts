@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { uuidv7 } from "@earendil-works/vimai-agent-core";
+import { uuidv7 } from "../plugins-core5/index.js";
 import type {
 	CompactionEntry,
 	FileEntry,

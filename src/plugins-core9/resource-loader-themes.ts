@@ -83,7 +83,7 @@ export function dedupeThemes(themes: Theme[]): { themes: Theme[]; diagnostics: R
 		const existing = seen.get(name);
 		if (existing) {
 			diagnostics.push({
-				type: "collision",
+				type: "warning" as any,
 				message: `name "${name}" collision`,
 				path: t.sourcePath,
 				collision: {

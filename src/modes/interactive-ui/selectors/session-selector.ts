@@ -1,5 +1,5 @@
-import { Container, type Component, type Focusable, getKeybindings, Input, Spacer, Text } from "@earendil-works/vimai-tui";
-import { KeybindingsManager } from "../../../../packages/tui/src/keyboard-matchers/keybindings.js";
+import { Container, type Component, type Focusable, Input, Spacer, Text } from "@earendil-works/vimai-tui";
+import { KeybindingsManager, getKeybindings } from "../../../../packages/tui/src/keyboard-matchers/keybindings.js";
 import type { SessionInfo, SessionListProgress } from "../../../session-core8/session-manager.js";
 import { theme } from "../../../interactive-misc6/theme.js";
 import { DynamicBorder } from "../../../interactive-ui2/renderers-more/dynamic-border.js";
@@ -91,7 +91,7 @@ export class SessionSelectorComponent extends Container implements Focusable {
 		currentSessionFilePath?: string,
 	) {
 		super();
-		this.keybindings = options?.keybindings ?? KeybindingsManager.create();
+		this.keybindings = options?.keybindings ?? getKeybindings();
 		this.currentSessionsLoader = currentSessionsLoader;
 		this.allSessionsLoader = allSessionsLoader;
 		this.onCancel = onCancel;

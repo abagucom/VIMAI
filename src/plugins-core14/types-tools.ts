@@ -1,9 +1,8 @@
-import type { AgentToolResult, AgentToolUpdateCallback, ToolExecutionMode } from "@earendil-works/vimai-agent-core";
+import type { AgentToolResult, ToolExecutionMode } from "../plugins-core5/index.js";
 import type { Static, TSchema } from "@earendil-works/vimai-ai";
 import type { Component } from "@earendil-works/vimai-tui";
 import type { Theme } from "../interactive-misc6/theme.js";
 import type { CustomMessage } from "../../packages/agent/src/harness-output2/messages.js";
-import type { ExtensionContext } from "../plugins-core13/types-context.js";
 
 export interface ToolRenderResultOptions {
 	expanded: boolean;
@@ -39,7 +38,7 @@ export interface ToolDefinition<TParams extends TSchema = TSchema, TDetails = un
 		toolCallId: string,
 		params: Static<TParams>,
 		signal: AbortSignal | undefined,
-		onUpdate: AgentToolUpdateCallback<TDetails> | undefined,
+		onUpdate: any,
 		ctx?: any,
 	): Promise<{ content: any[]; details?: TDetails }>;
 	renderCall?: (args: Static<TParams>, theme: Theme, context: ToolRenderContext<TState, Static<TParams>>) => Component;

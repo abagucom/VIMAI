@@ -1,4 +1,4 @@
-import type { AgentMessage } from "@earendil-works/vimai-agent-core";
+import type { AgentMessage } from "../plugins-core5/index.js";
 import type { TextContent } from "@earendil-works/vimai-ai";
 import type { BashResult } from "../system-core/bash-executor.js";
 import type { CustomMessage } from "../../packages/agent/src/harness-output2/messages.js";

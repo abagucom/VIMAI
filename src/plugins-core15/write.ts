@@ -1,11 +1,11 @@
-import type { AgentTool } from "@earendil-works/vimai-agent-core";
+import type { AgentTool } from "../plugins-core5/index.js";
 import { type Static, Type } from "@earendil-works/vimai-ai";
 import { Container, Text } from "@earendil-works/vimai-tui";
 import { mkdir as fsMkdir, writeFile as fsWriteFile } from "fs/promises";
 import { dirname } from "path";
 import { keyHint } from "../modes/interactive-ui/renderers/keybinding-hints.js";
 import { getLanguageFromPath, highlightCode } from "../interactive-misc6/theme.js";
-import type { ToolDefinition, ToolRenderResultOptions } from '@earendil-works/vimai-agent-core';
+import type { ToolDefinition, ToolRenderResultOptions } from "../plugins-core5/index.js";
 import { withFileMutationQueue } from "../../plugins/aicoder/tools/edit/file-mutation-queue.js";
 import { resolveToCwd } from "../plugins-core6/path-utils.js";
 import { invalidArgText, normalizeDisplayText, replaceTabs, shortenPath, str } from "../plugins-core8/render-utils.js";
@@ -248,7 +248,7 @@ export function createWriteToolDefinition(
 			return component;
 		},
 		renderResult(result, _options, theme, context) {
-			const output = formatWriteResult({ ...result, isError: context.isError }, theme);
+			const output = formatWriteResult({ ...result, isError: context.isError } as any, theme);
 			if (!output) {
 				const component = (context.lastComponent as Container | undefined) ?? new Container();
 				component.clear();

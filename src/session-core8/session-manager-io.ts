@@ -1,6 +1,6 @@
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import type { AgentMessage } from "@earendil-works/vimai-agent-core";
+import type { AgentMessage } from "../plugins-core5/index.js";
 import type { Message, TextContent } from "@earendil-works/vimai-ai";
 import { getAgentDir as getDefaultAgentDir } from "../app/app-entry/config.js";
 import { normalizePath, resolvePath } from "../utils/fs/paths.ts";

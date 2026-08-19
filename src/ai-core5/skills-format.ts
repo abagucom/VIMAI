@@ -1,4 +1,4 @@
-import type { Skill } from "../../packages/agent/src/harness-prompts/skills.js";
+import type { Skill } from "../../packages/agent/src/harness-types/types-events.js";
 
 export function escapeXml(str: string): string {
 	return str

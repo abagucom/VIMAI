@@ -1,9 +1,9 @@
-export async function time<T>(label: string, fn: () => Promise<T>): Promise<T> {
+export async function time<T>(label: string, fn?: () => Promise<T>): Promise<T | void> {
 	const start = Date.now();
 	try {
-		return await fn();
+		if (fn) return await fn();
 	} finally {
-		// Timing log hook
+		void start;
 	}
 }
 

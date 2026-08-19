@@ -1,8 +1,8 @@
-import type { AgentMessage } from "@earendil-works/vimai-agent-core";
+import type { AgentMessage } from "../plugins-core5/index.js";
 
 import type { SessionStats } from "../session-core2/agent-session.js";
 import type { BashResult } from "../system-core/bash-executor.js";
-import type { CompactionResult } from '@earendil-works/vimai-agent-core';
+import type { CompactionResult } from "../plugins-core5/index.js";
 import type { RpcCommand, RpcResponse, RpcSessionState, RpcSlashCommand } from "./rpc-types.js";
 
 export type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : never;

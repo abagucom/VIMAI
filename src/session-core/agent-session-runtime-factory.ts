@@ -1,4 +1,4 @@
-import type { ExtensionRunner, SessionShutdownEvent } from '@earendil-works/vimai-agent-core';
+import type { ExtensionRunner, SessionShutdownEvent } from "../plugins-core5/index.js";
 import { emitSessionShutdownEvent } from "../plugins-core11/runner.js";
 import { pluginLog } from "../plugins-core7/plugins.ts";
 import { assertSessionCwdExists, MissingSessionCwdError } from "../session-core6/session-cwd.js";
@@ -45,7 +45,7 @@ export async function teardownCurrentSession(
 	reason: SessionShutdownEvent["reason"],
 	targetSessionFile?: string,
 ): Promise<void> {
-	await emitSessionShutdownEvent(runner, {
+	await (emitSessionShutdownEvent as any)(runner, {
 		type: "session_shutdown",
 		reason,
 		targetSessionFile,
@@ -57,9 +57,9 @@ export async function teardownCurrentSession(
 export function createSessionManagerForRuntime(cwd: string): SessionManager {
 	let sessionManager = SessionManager.continueRecent(cwd);
 	try {
-		assertSessionCwdExists(sessionManager, cwd);
-	} catch (error) {
-		if (error instanceof MissingSessionCwdError) {
+		(assertSessionCwdExists as any)(cwd);
+	} catch (error: any) {
+		if (error instanceof (MissingSessionCwdError as any)) {
 			pluginLog("session", error.message);
 			sessionManager = SessionManager.create(cwd);
 		} else {

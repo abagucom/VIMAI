@@ -1,6 +1,6 @@
 import type { Transport } from "@earendil-works/vimai-ai";
 import { Container, SettingsList } from "@earendil-works/vimai-tui";
-import { HTTP_IDLE_TIMEOUT_CHOICES } from "../../../system-core4/http-dispatcher.js";
+import { HTTP_IDLE_TIMEOUT_CHOICES, formatHttpIdleTimeoutMs } from "../../../system-core4/http-dispatcher.js";
 import { getSettingsListTheme } from "../../../interactive-misc6/theme.js";
 import { DynamicBorder } from "../../../interactive-ui2/renderers-more/dynamic-border.js";
 import { buildSettingItems } from "../../../interactive-misc4/settings-selector-items.js";
@@ -57,9 +57,9 @@ export class SettingsSelectorComponent extends Container {
 						callbacks.onTransportChange(newValue as Transport);
 						break;
 					case "http-idle-timeout": {
-						const choice = HTTP_IDLE_TIMEOUT_CHOICES.find((item) => item.label === newValue);
-						if (choice) {
-							callbacks.onHttpIdleTimeoutMsChange(choice.timeoutMs);
+						const choice = HTTP_IDLE_TIMEOUT_CHOICES.find((item) => formatHttpIdleTimeoutMs(item) === newValue);
+						if (choice !== undefined) {
+							callbacks.onHttpIdleTimeoutMsChange(choice);
 						}
 						break;
 					}

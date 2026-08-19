@@ -1,6 +1,6 @@
 import type { OAuthCredentials, OAuthLoginCallbacks, OAuthProviderId } from "@earendil-works/vimai-ai/oauth";
 import { getOAuthApiKey, getOAuthProvider } from "@earendil-works/vimai-ai/oauth";
-import type { AuthCredential, AuthStorageBackend, AuthStorageData } from "./auth-storage-backend.js";
+import type { AuthCredential, AuthStorageBackend, AuthStorageData } from "./auth-storage.js";
 
 export async function loginOAuthProvider(
 	providerId: OAuthProviderId,
@@ -27,7 +27,7 @@ export async function refreshOAuthTokenWithLock(
 		return null;
 	}
 
-	return await backend.withLockAsync(async (current) => {
+	return (await backend.withLockAsync(async (current: any): Promise<any> => {
 		const currentData = parseStorageData(current);
 		onUpdateData(currentData);
 
@@ -42,8 +42,8 @@ export async function refreshOAuthTokenWithLock(
 
 		const oauthCreds: Record<string, OAuthCredentials> = {};
 		for (const [key, value] of Object.entries(currentData)) {
-			if (value.type === "oauth") {
-				oauthCreds[key] = value;
+			if ((value as any)?.type === "oauth") {
+				oauthCreds[key] = value as any;
 			}
 		}
 
@@ -58,7 +58,7 @@ export async function refreshOAuthTokenWithLock(
 		};
 		onUpdateData(merged);
 		return { result: refreshed, next: JSON.stringify(merged, null, 2) };
-	});
+	})) as any;
 }
 
 export async function resolveOAuthApiKey(
@@ -86,12 +86,12 @@ export async function resolveOAuthApiKey(
 			reloadFn();
 			const updatedCred = getCredFn(providerId);
 			if (updatedCred?.type === "oauth" && Date.now() < updatedCred.expires) {
-				return provider.getApiKey(updatedCred);
+				return provider.getApiKey(updatedCred as any);
 			}
 			return undefined;
 		}
 	} else {
-		return provider.getApiKey(cred);
+		return provider.getApiKey(cred as any);
 	}
 	return undefined;
 }

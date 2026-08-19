@@ -13,7 +13,6 @@ import type {
 export * from "./settings-manager-types.js";
 export * from "./settings-manager-storage.js";
 export * from "../system-core8/settings-manager-migration.js";
-export * from "./settings-manager-accessors.js";
 
 export class SettingsManager {
 	private storage: SettingsStorage;
@@ -192,20 +191,20 @@ export class SettingsManager {
 	setCompactionEnabled(enabled: boolean): void { if (!this.globalSettings.compaction) this.globalSettings.compaction = {}; this.globalSettings.compaction.enabled = enabled; this.markModified("compaction", "enabled"); this.save(); }
 	getCompactionReserveTokens(): number { return this.settings.compaction?.reserveTokens ?? 16384; }
 	getCompactionKeepRecentTokens(): number { return this.settings.compaction?.keepRecentTokens ?? 20000; }
-	getCompactionSettings(): { enabled: boolean; reserveTokens: number; keepRecentTokens: number } { return getCompactionSettings(this.settings); }
+	getCompactionSettings(): { enabled: boolean; reserveTokens: number; keepRecentTokens: number } { return getCompactionSettings(this.settings) as any; }
 
-	getBranchSummarySettings(): { reserveTokens: number; skipPrompt: boolean } { return getBranchSummarySettings(this.settings); }
+	getBranchSummarySettings(): { reserveTokens: number; skipPrompt: boolean } { return getBranchSummarySettings(this.settings) as any; }
 	getBranchSummarySkipPrompt(): boolean { return this.settings.branchSummary?.skipPrompt ?? false; }
 	getRetryEnabled(): boolean { return this.settings.retry?.enabled ?? true; }
 	setRetryEnabled(enabled: boolean): void { if (!this.globalSettings.retry) this.globalSettings.retry = {}; this.globalSettings.retry.enabled = enabled; this.markModified("retry", "enabled"); this.save(); }
-	getRetrySettings(): { enabled: boolean; maxRetries: number; baseDelayMs: number } { return getRetrySettings(this.settings); }
+	getRetrySettings(): { enabled: boolean; maxRetries: number; baseDelayMs: number } { return getRetrySettings(this.settings) as any; }
 
 	getHttpIdleTimeoutMs(): number { return getHttpIdleTimeoutMs(this.settings); }
 	setHttpIdleTimeoutMs(timeoutMs: number): void {
 		if (!Number.isFinite(timeoutMs) || timeoutMs < 0) throw new Error(`Invalid httpIdleTimeoutMs setting: ${String(timeoutMs)}`);
 		this.globalSettings.httpIdleTimeoutMs = Math.floor(timeoutMs); this.markModified("httpIdleTimeoutMs"); this.save();
 	}
-	getProviderRetrySettings(): { timeoutMs?: number; maxRetries?: number; maxRetryDelayMs: number } { return getProviderRetrySettings(this.settings); }
+	getProviderRetrySettings(): { timeoutMs?: number; maxRetries?: number; maxRetryDelayMs: number } { return getProviderRetrySettings(this.settings) as any; }
 
 	getHideThinkingBlock(): boolean { return this.settings.hideThinkingBlock ?? false; }
 	setHideThinkingBlock(hide: boolean): void { this.globalSettings.hideThinkingBlock = hide; this.markModified("hideThinkingBlock"); this.save(); }

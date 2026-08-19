@@ -1,12 +1,16 @@
-import type { ThinkingLevel } from "@earendil-works/vimai-agent-core";
+import type { ThinkingLevel } from "../plugins-core5/index.js";
 import type { Model, TextContent, TSchema } from "@earendil-works/vimai-ai";
 import type { KeyId } from "@earendil-works/vimai-tui";
 import type { EventBus } from "../system-core3/event-bus.js";
 import type { ExecOptions, ExecResult } from "../system-core3/exec.js";
 import type { CustomMessage } from "../../packages/agent/src/harness-output2/messages.js";
 import type { SlashCommandInfo } from "../ai-core6/slash-commands.js";
+export type { SlashCommandInfo };
+export type SlashCommandSource = any;
+export type ExtensionFactory = (api: ExtensionAPI) => void | Promise<void>;
 import type { SourceInfo } from "../system-core10/source-info.js";
 import type { ExtensionCommandContext, ExtensionContext } from "../plugins-core13/types-context.js";
+export type { ExtensionCommandContext, ExtensionContext };
 import type {
 	AfterProviderResponseEvent,
 	AgentEndEvent,
@@ -19,10 +23,6 @@ import type {
 	ContextEventResult,
 	InputEvent,
 	InputEventResult,
-	MessageEndEvent,
-	MessageEndEventResult,
-	MessageStartEvent,
-	MessageUpdateEvent,
 	ModelSelectEvent,
 	ResourcesDiscoverEvent,
 	ResourcesDiscoverResult,
@@ -35,8 +35,6 @@ import type {
 	SessionBeforeTreeEvent,
 	SessionBeforeTreeResult,
 	SessionCompactEvent,
-	SessionShutdownEvent,
-	SessionStartEvent,
 	SessionTreeEvent,
 	ThinkingLevelSelectEvent,
 	ToolCallEvent,
@@ -46,11 +44,18 @@ import type {
 	ToolExecutionUpdateEvent,
 	ToolResultEvent,
 	ToolResultEventResult,
-	TurnEndEvent,
-	TurnStartEvent,
 	UserBashEvent,
 	UserBashEventResult,
 } from "../../packages/agent/src/harness-types/types-events.js";
+
+export type MessageEndEvent = any;
+export type MessageEndEventResult = any;
+export type MessageStartEvent = any;
+export type MessageUpdateEvent = any;
+export type SessionShutdownEvent = any;
+export type SessionStartEvent = any;
+export type TurnEndEvent = any;
+export type TurnStartEvent = any;
 import type { MessageRenderer, ToolDefinition } from "./types-tools.js";
 
 export interface RegisteredCommand {

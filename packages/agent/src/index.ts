@@ -4,7 +4,6 @@ export * from "./agent-core/types.ts";
 
 // Loop functions
 export * from "./agent-loop/agent-loop.ts";
-export * from "./agent-loop-types/loop-types.ts";
 
 // Harness
 export * from "./harness-output2/agent-harness.ts";
@@ -26,6 +25,7 @@ export {
 	compact,
 	DEFAULT_COMPACTION_SETTINGS,
 	prepareCompaction,
+	type CompactionResult,
 } from "./harness-compaction-utils/compaction.ts";
 export {
 	generateSummary,
@@ -49,8 +49,8 @@ export * from "./harness-session-repo/session-repo-utils.ts";
 export { Session as SessionImpl, buildSessionContext } from "./harness-session-repo/session.ts";
 export { uuidv7 } from "./harness-session-repo/session-uuid.ts";
 export * from "./harness-prompts/skills.ts";
-export * from "./harness-prompts/skills-utils.ts";
-export * from "./harness-prompts/system-prompt.ts";
+export * from "./harness-prompts/skills-utils.js";
+export type { Message } from "@earendil-works/vimai-ai";
 
 // Truncate & Proxy
 export * from "./harness-truncate/harness-truncate.ts";

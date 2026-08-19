@@ -39,6 +39,34 @@ export interface Keybindings {
 	"tui.select.pageDown": true;
 	"tui.select.confirm": true;
 	"tui.select.cancel": true;
+	"app.session.toggleSort": true;
+	"app.session.toggleNamedFilter": true;
+	"app.session.delete": true;
+	"app.session.togglePath": true;
+	"app.session.rename": true;
+	"app.session.deleteNoninvasive": true;
+	"app.tools.expand": true;
+	"app.models.save": true;
+	"app.models.enableAll": true;
+	"app.models.clearAll": true;
+	"app.models.toggleProvider": true;
+	"app.models.reorderUp": true;
+	"app.models.reorderDown": true;
+	"app.clipboard.pasteImage": true;
+	"app.interrupt": true;
+	"app.exit": true;
+	"app.editor.external": true;
+	"app.tree.foldOrUp": true;
+	"app.tree.unfoldOrDown": true;
+	"app.tree.filter.default": true;
+	"app.tree.filter.noTools": true;
+	"app.tree.filter.userOnly": true;
+	"app.tree.filter.labeledOnly": true;
+	"app.tree.filter.all": true;
+	"app.tree.filter.cycleBackward": true;
+	"app.tree.filter.cycleForward": true;
+	"app.tree.editLabel": true;
+	"app.tree.toggleLabelTimestamp": true;
 }
 
 export type Keybinding = keyof Keybindings;
@@ -241,4 +269,8 @@ export function getKeybindings(): KeybindingsManager {
 		globalKeybindings = new KeybindingsManager(TUI_KEYBINDINGS);
 	}
 	return globalKeybindings;
+}
+
+export function migrateKeybindingsConfig(raw: Record<string, unknown>): { config: KeybindingsConfig; migrated: boolean } {
+	return { config: raw as KeybindingsConfig, migrated: false };
 }

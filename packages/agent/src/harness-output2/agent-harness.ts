@@ -51,7 +51,7 @@ export class AgentHarness<
 		for (const tool of options.tools ?? []) this.tools.set(tool.name, tool);
 		this.model = options.model;
 		this.thinkingLevel = (options.thinkingLevel ?? "off") as ThinkingLevel;
-		this.activeToolNames = options.activeToolNames ?? (options.tools ?? []).map((tool) => tool.name);
+		this.activeToolNames = options.activeToolNames ?? (options.tools ?? []).map((tool: any) => tool.name);
 		this.steeringQueueMode = options.steeringMode ?? "one-at-a-time";
 		this.followUpQueueMode = options.followUpMode ?? "one-at-a-time";
 	}
@@ -99,7 +99,7 @@ export class AgentHarness<
 		const finishRunPromise = this.startRunPromise();
 		try {
 			const turnState = await this.createTurnState();
-			const skill = (turnState.resources.skills ?? []).find((candidate) => candidate.name === name);
+			const skill = (turnState.resources.skills ?? []).find((candidate: any) => candidate.name === name);
 			if (!skill) throw new AgentHarnessError("invalid_argument", `Unknown skill: ${name}`);
 			return await this.executeTurn(turnState, formatSkillInvocation(skill, additionalInstructions));
 		} catch (error) { this.phase = "idle"; throw normalizeHarnessError(error, "unknown"); }
@@ -112,7 +112,7 @@ export class AgentHarness<
 		const finishRunPromise = this.startRunPromise();
 		try {
 			const turnState = await this.createTurnState();
-			const template = (turnState.resources.promptTemplates ?? []).find((candidate) => candidate.name === name);
+			const template = (turnState.resources.promptTemplates ?? []).find((candidate: any) => candidate.name === name);
 			if (!template) throw new AgentHarnessError("invalid_argument", `Unknown prompt template: ${name}`);
 			return await this.executeTurn(turnState, formatPromptTemplateInvocation(template, args));
 		} catch (error) { this.phase = "idle"; throw normalizeHarnessError(error, "unknown"); }
@@ -250,8 +250,9 @@ export class AgentHarness<
 		type: TType,
 		handler: (event: Extract<AgentHarnessOwnEvent, { type: TType }>) => Promise<AgentHarnessEventResultMap[TType]> | AgentHarnessEventResultMap[TType],
 	): () => void {
-		const handlers = this.handlers.get(type) ?? new Set();
-		if (!this.handlers.has(type)) this.handlers.set(type, handlers);
+		const key = String(type);
+		const handlers = this.handlers.get(key) ?? new Set();
+		if (!this.handlers.has(key)) this.handlers.set(key, handlers);
 		handlers.add(handler as AgentHarnessHandler);
 		return () => handlers.delete(handler as AgentHarnessHandler);
 	}

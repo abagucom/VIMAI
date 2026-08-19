@@ -1,4 +1,4 @@
-import type { AgentMessage } from "@earendil-works/vimai-agent-core";
+import type { AgentMessage } from "../plugins-core5/index.js";
 import type { Message, Model } from "@earendil-works/vimai-ai";
 import { getAgentDir } from "../app/app-entry/config.js";
 import { convertToLlm } from "../../packages/agent/src/harness-output2/messages.js";

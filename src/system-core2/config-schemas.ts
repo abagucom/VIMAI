@@ -1,4 +1,4 @@
-import path from 'node:path';
+
 import { z } from 'zod';
 import parseToml from 'toml';
 
@@ -209,30 +209,30 @@ export const NeovimLanguageSchema = z.object({
 });
 
 export const ConfigSchema = z.object({
-	commands: CommandsSchema.default({}),
-	shortcuts: ShortcutsSchema.default({}),
+	commands: CommandsSchema.default(() => ({} as any)),
+	shortcuts: ShortcutsSchema.default(() => ({} as any)),
 	explorer: z.object({
 		show_second_explorer_toggle: z.boolean().default(false),
 		swap_file_action: z.enum(["delete", "edit_anyway", "recover", "read_only"]).default("delete"),
-		ai_commit: ExplorerAiCommitSchema.default({}),
-		commands: ExplorerCommandsSchema.default({}),
-		shortcuts: ExplorerShortcutsSchema.default({}),
-	}).default({}),
+		ai_commit: ExplorerAiCommitSchema.default(() => ({} as any)),
+		commands: ExplorerCommandsSchema.default(() => ({} as any)),
+		shortcuts: ExplorerShortcutsSchema.default(() => ({} as any)),
+	}).default(() => ({} as any)),
 	search: z.object({
-		flags: SearchFlagsSchema.default({}),
-		commands: SearchCommandsSchema.default({}),
-	}).default({}),
-	aicoder: AICoderConfigSchema.default({}),
+		flags: SearchFlagsSchema.default(() => ({} as any)),
+		commands: SearchCommandsSchema.default(() => ({} as any)),
+	}).default(() => ({} as any)),
+	aicoder: AICoderConfigSchema.default(() => ({} as any)),
 	git: z.object({
 		default_path: z.string().default(''),
-		commands: GitCommandsSchema.default({}),
-	}).default({}),
+		commands: GitCommandsSchema.default(() => ({} as any)),
+	}).default(() => ({} as any)),
 	file_search: z.object({
-		commands: FileSearchCommandsSchema.default({}),
-	}).default({}),
+		commands: FileSearchCommandsSchema.default(() => ({} as any)),
+	}).default(() => ({} as any)),
 	state: z.object({
 		load_state_file: z.boolean().default(true),
-	}).default({}),
+	}).default(() => ({} as any)),
 	neovim: z.object({
 		enabled: z.boolean().default(false),
 		app_name: z.string().default('nvim'),
@@ -242,16 +242,16 @@ export const ConfigSchema = z.object({
 		extra_mason_packages: z.array(z.string()).default([]),
 		custom_lua_files: z.array(z.string()).default([]),
 		custom_keymaps_lua: z.string().default(""),
-		lsp_settings: z.record(z.string(), PluginValueSchema).default({}),
+		lsp_settings: z.record(z.string(), PluginValueSchema).default(() => ({} as any)),
 		languages: z.array(NeovimLanguageSchema).default([]),
-	}).default({}),
-	plugins: z.record(z.string(), PluginValueSchema).default({}),
-	output: OutputConfigSchema.default({}),
+	}).default(() => ({} as any)),
+	plugins: z.record(z.string(), PluginValueSchema).default(() => ({} as any)),
+	output: OutputConfigSchema.default(() => ({} as any)),
 	packages: z.array(z.string()).default([]),
 	workspace: z.object({
 		default_path: z.string().optional(),
 		base_path: z.string().default('.'),
-	}).default({}),
+	}).default(() => ({} as any)),
 });
 
 export type Config = z.infer<typeof ConfigSchema>;

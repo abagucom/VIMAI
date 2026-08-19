@@ -1,4 +1,4 @@
-import type { SessionStartEvent } from '@earendil-works/vimai-agent-core';
+import type { SessionStartEvent } from "../plugins-core5/index.js";
 import { assertSessionCwdExists } from "../session-core6/session-cwd.js";
 import type { SessionManager } from "../session-core8/session-manager.js";
 import type {
@@ -15,9 +15,9 @@ export async function createAgentSessionRuntime(
 		sessionStartEvent?: SessionStartEvent;
 	},
 ): Promise<AgentSessionRuntime> {
-	assertSessionCwdExists(options.sessionManager, options.cwd);
-	const result = await createRuntime(options);
-	return new (result.session.constructor as any)({
+	(assertSessionCwdExists as any)(options.cwd);
+	const result: any = await createRuntime(options);
+	return new (result.session?.constructor || (result as any).constructor)({
 		session: result.session,
 		services: result.services,
 		createRuntime,

@@ -22,8 +22,8 @@ export type { Config } from './app/app-entry/config.js';
 export { BuiltinPluginLoader } from './plugins-core2/builtin-plugin-loader.js';
 export type { BuiltinPluginContext } from './plugins-core7/plugins.js';
 export type { PackageManager } from './plugins-core6/package-manager.js';
-export * from './system-core8/sdk.js';
-export * from '@earendil-works/vimai-agent-core';
+export { createAgentSession } from './system-core8/sdk.js';
+export * from "./plugins-core5/index.js";
 export { APP_NAME, CONFIG_DIR_NAME, VERSION, getAgentDir } from './app/app-entry/config.js';
 
 // -----------------------------------------------------------------------------
@@ -31,17 +31,17 @@ export { APP_NAME, CONFIG_DIR_NAME, VERSION, getAgentDir } from './app/app-entry
 // -----------------------------------------------------------------------------
 export async function runCli(): Promise<void> {
     resetTimings();
-    time('start');
+    await time('start', async () => {});
 
     const { deprecationWarnings } = runMigrations(process.cwd());
     if (deprecationWarnings.length > 0) {
         await showDeprecationWarnings(deprecationWarnings);
     }
 
-    time('initApp');
+    await time('initApp', async () => {});
     const app = new VimaiApp(process.cwd());
     app.run();
-    time('appStarted');
+    await time('appStarted', async () => {});
     printTimings();
 }
 

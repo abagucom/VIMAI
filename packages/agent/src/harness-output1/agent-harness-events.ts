@@ -47,7 +47,7 @@ export async function emitHook<TType extends keyof AgentHarnessEventResultMap>(
 	handlers: Map<string, Set<AgentHarnessHandler>>,
 	event: Extract<AgentHarnessOwnEvent, { type: TType }>,
 ): Promise<AgentHarnessEventResultMap[TType] | undefined> {
-	const registered = handlers.get(event.type as TType);
+	const registered = handlers.get(String(event.type));
 	if (!registered || registered.size === 0) return undefined;
 	let lastResult: AgentHarnessEventResultMap[TType] | undefined;
 	for (const handler of registered) {

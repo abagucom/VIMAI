@@ -7,6 +7,11 @@ export class Theme {
 	readonly name?: string;
 	readonly sourcePath?: string;
 	sourceInfo?: SourceInfo;
+	readonly sidebar?: any;
+	readonly mainContent?: any;
+	readonly statusBar?: any;
+	readonly helpBox?: any;
+	[key: string]: any;
 	private fgColors: Map<ThemeColor, string>;
 	private bgColors: Map<ThemeBg, string>;
 	private mode: ColorMode;

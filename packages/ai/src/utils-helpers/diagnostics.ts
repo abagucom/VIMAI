@@ -12,6 +12,13 @@ export interface AssistantMessageDiagnostic {
 	details?: Record<string, unknown>;
 }
 
+export interface ResourceDiagnostic {
+	type: "error" | "warning" | "info";
+	message: string;
+	path?: string;
+	[key: string]: any;
+}
+
 export function formatThrownValue(value: unknown): string {
 	if (value instanceof Error) return value.message || value.name;
 	if (typeof value === "string") return value;

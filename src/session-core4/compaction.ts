@@ -1,4 +1,4 @@
-import type { AgentMessage, StreamFn, ThinkingLevel } from "@earendil-works/vimai-agent-core";
+import type { AgentMessage, StreamFn, ThinkingLevel } from "../plugins-core5/index.js";
 import type { Model } from "@earendil-works/vimai-ai";
 import { createBranchSummaryMessage, createCompactionSummaryMessage } from "../../packages/agent/src/harness-output2/messages.js";
 import { buildSessionContext, type CompactionEntry, type SessionEntry } from "../session-core8/session-manager.js";
@@ -14,10 +14,7 @@ import {
 	formatFileOperations,
 } from "../../packages/tui/src/text-utils/utils.js";
 
-export * from "../session-core3/compaction-types.js";
-export * from "../session-core3/compaction-tokens.js";
-export * from "../../packages/agent/src/harness-compaction/compaction-cutpoint.js";
-export * from "../../packages/agent/src/harness-compaction/compaction-prompts.js";
+
 
 function extractFileOperations(
 	messages: AgentMessage[],
@@ -45,8 +42,8 @@ function extractFileOperations(
 
 function getMessageFromEntry(entry: SessionEntry): AgentMessage | undefined {
 	if (entry.type === "message") return entry.message;
-	if (entry.type === "branch_summary") return createBranchSummaryMessage(entry.summary, entry.fromId, entry.timestamp);
-	if (entry.type === "compaction") return createCompactionSummaryMessage(entry.summary, entry.tokensBefore, entry.timestamp);
+	if (entry.type === "branch_summary") return createBranchSummaryMessage(entry.summary, entry.fromId, entry.timestamp) as any;
+	if (entry.type === "compaction") return createCompactionSummaryMessage(entry.summary, entry.tokensBefore, entry.timestamp) as any;
 	return undefined;
 }
 
@@ -149,7 +146,7 @@ export async function compact(
 	if (isSplitTurn && turnPrefixMessages.length > 0) {
 		const [historyResult, turnPrefixResult] = await Promise.all([
 			messagesToSummarize.length > 0
-				? generateSummary(
+				? (generateSummary as any)(
 						messagesToSummarize,
 						model,
 						settings.reserveTokens,
@@ -162,7 +159,7 @@ export async function compact(
 						streamFn,
 					)
 				: Promise.resolve("No prior history."),
-			generateTurnPrefixSummary(
+			(generateTurnPrefixSummary as any)(
 				turnPrefixMessages,
 				model,
 				settings.reserveTokens,
@@ -175,7 +172,7 @@ export async function compact(
 		]);
 		summary = `${historyResult}\n\n---\n\n**Turn Context (split turn):**\n\n${turnPrefixResult}`;
 	} else {
-		summary = await generateSummary(
+		summary = await (generateSummary as any)(
 			messagesToSummarize,
 			model,
 			settings.reserveTokens,
@@ -189,7 +186,7 @@ export async function compact(
 		);
 	}
 
-	const { readFiles, modifiedFiles } = computeFileLists(fileOps);
+	const { readFiles, modifiedFiles } = computeFileLists(fileOps) as any;
 	summary += formatFileOperations(readFiles, modifiedFiles);
 
 	if (!firstKeptEntryId) {

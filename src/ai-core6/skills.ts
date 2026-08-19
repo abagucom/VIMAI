@@ -86,7 +86,7 @@ export function loadSkills(options: LoadSkillsOptions): LoadSkillsResult {
 			const existing = skillMap.get(skill.name);
 			if (existing) {
 				collisionDiagnostics.push({
-					type: "collision",
+					type: "warning",
 					message: `name "${skill.name}" collision`,
 					path: skill.filePath,
 					collision: {
@@ -95,7 +95,7 @@ export function loadSkills(options: LoadSkillsOptions): LoadSkillsResult {
 						winnerPath: existing.filePath,
 						loserPath: skill.filePath,
 					},
-				});
+				} as ResourceDiagnostic);
 			} else {
 				skillMap.set(skill.name, skill);
 				realPathSet.add(realPath);

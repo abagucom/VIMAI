@@ -1,4 +1,4 @@
-declare module "@earendil-works/vimai-agent-core" {
+declare module "../../plugins-core5/index.js" {
 	export interface CustomAgentMessages {}
 
 	export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh";

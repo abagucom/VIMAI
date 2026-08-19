@@ -105,9 +105,9 @@ describe("AgentHarness", () => {
 		});
 		const steerQueueLengths: number[] = [];
 		let queued = false;
-		harness.subscribe((event) => {
+		harness.subscribe((event: any) => {
 			if (event.type === "queue_update") {
-				steerQueueLengths.push(event.steer.length);
+				steerQueueLengths.push(event.steer?.length ?? 0);
 			}
 			if (event.type === "message_start" && event.message.role === "assistant" && !queued) {
 				queued = true;
@@ -180,12 +180,12 @@ describe("AgentHarness", () => {
 			model: registration.getModel(),
 		});
 		const queueUpdates: Array<{ steer: number; followUp: number; nextTurn: number }> = [];
-		harness.subscribe((event) => {
+		harness.subscribe((event: any) => {
 			if (event.type === "queue_update") {
 				queueUpdates.push({
-					steer: event.steer.length,
-					followUp: event.followUp.length,
-					nextTurn: event.nextTurn.length,
+					steer: event.steer?.length ?? 0,
+					followUp: event.followUp?.length ?? 0,
+					nextTurn: event.nextTurn?.length ?? 0,
 				});
 			}
 		});
@@ -235,9 +235,9 @@ describe("AgentHarness", () => {
 		});
 		const followUpQueueLengths: number[] = [];
 		let queued = false;
-		harness.subscribe((event) => {
+		harness.subscribe((event: any) => {
 			if (event.type === "queue_update") {
-				followUpQueueLengths.push(event.followUp.length);
+				followUpQueueLengths.push(event.followUp?.length ?? 0);
 			}
 			if (event.type === "message_start" && event.message.role === "assistant" && !queued) {
 				queued = true;
@@ -324,7 +324,7 @@ describe("AgentHarness", () => {
 			resources: {
 				skills: [{ name: "prompt", description: "prompt", content: "first prompt", filePath: "/skills/prompt" }],
 			},
-			systemPrompt: ({ resources }) => resources.skills?.[0]?.content ?? "missing prompt",
+			systemPrompt: ({ resources }: any) => resources.skills?.[0]?.content ?? "missing prompt",
 			tools: [calculateTool],
 		});
 		harness.subscribe((event) => {

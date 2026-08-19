@@ -1,4 +1,4 @@
-import type { ThinkingLevel } from "@earendil-works/vimai-agent-core";
+import type { ThinkingLevel } from "../plugins-core5/index.js";
 import type { Api, Model, OAuthCredentials, OAuthLoginCallbacks, SimpleStreamOptions, TextContent } from "@earendil-works/vimai-ai";
 import type { KeyId } from "@earendil-works/vimai-tui";
 import type { CustomMessage } from "../../packages/agent/src/harness-output2/messages.js";
@@ -9,7 +9,7 @@ import type { ExtensionContext, ReplacedSessionContext } from "../plugins-core13
 import type { ExtensionAPI, RegisteredCommand } from "./types-extension-api.js";
 import type { MessageRenderer, ToolDefinition } from "./types-tools.js";
 
-export * from "./types-extension-api.js";
+export type { ExtensionAPI, RegisteredCommand } from "./types-extension-api.js";
 
 export interface ResolvedCommand extends RegisteredCommand {
 	invocationName: string;
@@ -186,3 +186,5 @@ export interface ExtensionError {
 	error: string;
 	stack?: string;
 }
+
+

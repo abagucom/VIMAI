@@ -72,7 +72,7 @@ export function buildGroups(resolved: ResolvedPaths): ResourceGroup[] {
 
 	const addToGroup = (resources: ResolvedResource[], resourceType: ResourceType) => {
 		for (const res of resources) {
-			const { path, enabled, metadata } = res;
+			const { path, enabled, metadata } = res as any;
 			const groupKey = `${metadata.origin}:${metadata.scope}:${metadata.source}:${metadata.baseDir ?? ""}`;
 
 			if (!groupMap.has(groupKey)) {

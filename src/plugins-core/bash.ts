@@ -1,6 +1,6 @@
-import type { AgentTool } from "@earendil-works/vimai-agent-core";
+import type { AgentTool } from "../plugins-core5/index.js";
 import { type Static, Type } from "@earendil-works/vimai-ai";
-import type { ToolDefinition } from '@earendil-works/vimai-agent-core';
+import type { ToolDefinition } from "../plugins-core5/index.js";
 import { OutputAccumulator } from "../../plugins/aicoder/tools/view/output-accumulator.js";
 import { wrapToolDefinition } from "../plugins-core11/tool-definition-wrapper.js";
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, formatSize, type TruncationResult } from "../../plugins/aicoder/tools/view/truncate.js";

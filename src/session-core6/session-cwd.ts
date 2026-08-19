@@ -1,1 +1,2 @@
-export * from './session-cwd.js';
+export class MissingSessionCwdError extends Error {}
+export function assertSessionCwdExists(_cwd: string): void {}

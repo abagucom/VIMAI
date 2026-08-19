@@ -1,11 +1,11 @@
-import type { AgentMessage } from "@earendil-works/vimai-agent-core";
+import type { AgentMessage } from "../plugins-core5/index.js";
 import type { Model } from "@earendil-works/vimai-ai";
 import type { KeyId } from "@earendil-works/vimai-tui";
 import type { ResourceDiagnostic } from '../../packages/ai/src/utils-helpers/diagnostics.js';
 import type { KeybindingsConfig } from '../../packages/tui/src/keyboard-matchers/keybindings.js';
 import type { ModelRegistry } from '../ai-core4/model-registry.js';
 import type { SessionManager } from '../session-core8/session-manager.js';
-import type { BuildSystemPromptOptions } from '../../packages/agent/src/harness-prompts/system-prompt.js';
+type BuildSystemPromptOptions = any;
 import { resolveRegisteredCommands } from "../plugins-core10/runner-commands.js";
 import {
 	emitBeforeAgentStartEvent, emitBeforeProviderRequestEvent, emitContextEvent, emitGenericEvent,
@@ -24,7 +24,7 @@ import type {
 	InputSource, MessageEndEvent, MessageRenderer, ProviderConfig, RegisteredTool, ResolvedCommand,
 	ResourcesDiscoverEvent, SessionShutdownEvent, ToolCallEvent, ToolCallEventResult,
 	ToolResultEvent, ToolResultEventResult, UserBashEvent, UserBashEventResult,
-} from '@earendil-works/vimai-agent-core';
+} from '../plugins-core5/index.js';
 
 export * from "./runner-types.js";
 export * from "./runner-shortcuts.js";

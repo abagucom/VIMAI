@@ -1,4 +1,4 @@
-import type { ThinkingLevel } from "@earendil-works/vimai-agent-core";
+import type { ThinkingLevel } from "../plugins-core5/index.js";
 import type { Transport } from "@earendil-works/vimai-ai";
 import type { SelectListLayoutOptions } from "@earendil-works/vimai-tui";
 import type { WarningSettings } from "../system-core9/settings-manager.js";

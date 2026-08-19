@@ -4,9 +4,8 @@ import { join } from 'node:path';
 import type { AssistantMessage, UserMessage } from '@earendil-works/vimai-ai';
 import type { TUI } from '@earendil-works/vimai-tui';
 import { AgentSessionRuntime } from '../../../src/session-core/agent-session-runtime.js';
-import type { ToolDefinition } from '@earendil-works/vimai-agent-core';
+import type { ToolDefinition } from '../../../src/plugins-core14/types-tools.js';
 import { SessionManager } from '../../../src/session-core8/session-manager.js';
-import type { ToolName } from '../../../src/plugins-core/api-factory.js';
 import { ToolExecutionComponent, type ToolExecutionOptions } from '../../../src/modes/interactive-views/tools/tool-execution.js';
 import { initTheme } from '../../../src/interactive-misc6/theme.js';
 
@@ -43,7 +42,7 @@ export interface ToolExecutionResultBlock {
 }
 
 export interface RenderToolExecutionOptions {
-	toolName: ToolName;
+	toolName: string;
 	args: object;
 	toolCallId?: string;
 	componentOptions?: ToolExecutionOptions;

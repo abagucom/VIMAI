@@ -1,6 +1,6 @@
-import type { AgentMessage, ThinkingLevel } from "@earendil-works/vimai-agent-core";
+import type { AgentMessage, ThinkingLevel } from "../plugins-core5/index.js";
 import type { AssistantMessageEvent, Model, ToolResultMessage } from "@earendil-works/vimai-ai";
-import type { CompactionPreparation } from '@earendil-works/vimai-agent-core';
+import type { CompactionPreparation } from "../plugins-core5/index.js";
 import type { BranchSummaryEntry, CompactionEntry, SessionEntry } from "../session-core8/session-manager.js";
 import type { BuildSystemPromptOptions } from "../../packages/agent/src/harness-prompts/system-prompt.js";
 

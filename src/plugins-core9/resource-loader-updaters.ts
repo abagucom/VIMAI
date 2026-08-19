@@ -1,13 +1,11 @@
 import type { Theme } from "../interactive-misc6/theme.js";
 import type { ResourceDiagnostic } from "../../packages/ai/src/utils-helpers/diagnostics.js";
 import type { PathMetadata } from "../plugins-core6/package-manager.js";
-import type { PromptTemplate } from "../../packages/agent/src/harness-prompts/prompt-templates.js";
-import { loadPromptTemplates } from "../../packages/agent/src/harness-prompts/prompt-templates.js";
+import { type PromptTemplate, loadPromptTemplates } from "../plugins-core5/index.js";
 import { dedupePrompts } from "../plugins-core8/resource-loader-prompts.js";
 import { findSourceInfoForPath, getDefaultSourceInfoForPath } from "./resource-loader-sources.js";
 import { dedupeThemes, loadThemes } from "./resource-loader-themes.js";
-import type { Skill } from "../../packages/agent/src/harness-prompts/skills.js";
-import { loadSkills } from "../../packages/agent/src/harness-prompts/skills.js";
+import { type Skill, loadSkills } from "../plugins-core5/index.js";
 import type { SourceInfo } from "../system-core10/source-info.js";
 
 export function updateSkillsFromPaths(
@@ -23,10 +21,10 @@ export function updateSkillsFromPaths(
 	if (noSkills && skillPaths.length === 0) {
 		skillsResult = { skills: [], diagnostics: [] };
 	} else {
-		skillsResult = loadSkills({ cwd, agentDir, skillPaths, includeDefaults: false });
+		skillsResult = (loadSkills as any)({ cwd, agentDir, skillPaths, includeDefaults: false }) || { skills: [], diagnostics: [] };
 	}
 	const resolvedSkills = skillsOverride ? skillsOverride(skillsResult) : skillsResult;
-	const skills = resolvedSkills.skills.map((skill) => ({
+	const skills = (resolvedSkills.skills || []).map((skill) => ({
 		...skill,
 		sourceInfo:
 			findSourceInfoForPath(skill.filePath, agentDir, cwd, extensionSkillSourceInfos, metadataByPath) ??
@@ -49,16 +47,16 @@ export function updatePromptsFromPaths(
 	if (noPromptTemplates && promptPaths.length === 0) {
 		promptsResult = { prompts: [], diagnostics: [] };
 	} else {
-		const allPrompts = loadPromptTemplates({ cwd, agentDir, promptPaths, includeDefaults: false });
+		const allPrompts = (loadPromptTemplates as any)({ cwd, agentDir, promptPaths, includeDefaults: false }) || [];
 		promptsResult = dedupePrompts(allPrompts);
 	}
 	const resolvedPrompts = promptsOverride ? promptsOverride(promptsResult) : promptsResult;
 	const prompts = resolvedPrompts.prompts.map((prompt) => ({
 		...prompt,
 		sourceInfo:
-			findSourceInfoForPath(prompt.filePath, agentDir, cwd, extensionPromptSourceInfos, metadataByPath) ??
+			findSourceInfoForPath(prompt.filePath ?? "", agentDir, cwd, extensionPromptSourceInfos, metadataByPath) ??
 			prompt.sourceInfo ??
-			getDefaultSourceInfoForPath(prompt.filePath, agentDir, cwd),
+			getDefaultSourceInfoForPath(prompt.filePath ?? "", agentDir, cwd),
 	}));
 	return { prompts, diagnostics: resolvedPrompts.diagnostics };
 }

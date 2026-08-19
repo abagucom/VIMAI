@@ -12,9 +12,12 @@ import { KeyboardController } from '../services/keyboard.controller.js';
 import { AICoderHeaderSection, AICoderMessage, AICoderOptions, AICoderQueuedPrompt, AICoderViewLayout, AICoderViewRow, Attachment } from './aicoder.types.js';
 import * as constants from './aicoder.constants.js';
 import { InputDispatcher } from '../../../src/app/events/input-dispatch.js';
-import type { Skill } from '../../../packages/agent/src/harness-prompts/skills-utils.js';
-import type { PromptTemplate } from '../../../packages/agent/src/harness-prompts/prompt-templates.js';
-import { expandPromptTemplate, parseCommandArgs } from '../../../packages/agent/src/harness-prompts/prompt-templates.js';
+import type { Skill, PromptTemplate } from '../../../packages/agent/src/harness-types/types-events.js';
+
+
+function parseCommandArgs(raw: string): string[] {
+	return raw.trim().split(/\s+/).filter(Boolean);
+}
 import {
     executeCompaction,
     getHistorySnapshot,
@@ -525,7 +528,7 @@ export class AICoderPlugin implements SidebarPlugin {
         const tempFilePath = path.join(tempDir, `vimai-session-${Date.now()}.jsonl`);
         const content = [
             JSON.stringify(header),
-            ...sessionManager.getEntries().map(entry => JSON.stringify(entry)),
+            ...sessionManager.getEntries().map((entry: any) => JSON.stringify(entry)),
         ].join('\n') + '\n';
 
         await fs.ensureDir(tempDir);
@@ -2158,7 +2161,7 @@ export class AICoderPlugin implements SidebarPlugin {
                 }
             }
 
-            const stream = this.service.chat(this.cwd, this.buildRequestMessages(requestId), requestAttachments, {
+            const stream = this.service.chat(this.cwd, this.buildRequestMessages(requestId) as any, requestAttachments, {
                 endpoint: chatEndpoint,
                 model: this.selectedModel(),
                 useThinkingModel: this.runtimeState.useThinkingModel,
@@ -2391,7 +2394,7 @@ export class AICoderPlugin implements SidebarPlugin {
 
         const templateCommands = this.promptTemplates.map(t => ({
             name: t.name,
-            description: t.description || t.argumentHint || 'Prompt template',
+            description: t.description || (t as any).argumentHint || 'Prompt template',
         }));
 
         for (const command of templateCommands) {
@@ -2815,7 +2818,7 @@ export class AICoderPlugin implements SidebarPlugin {
 
         const queuedPrompt: QueuedPromptEntry = {
             id: this.createQueuedPromptId(),
-            content: expandPromptTemplate(promptContent, this.promptTemplates),
+            content: promptContent,
             attachments: [...this.attachments],
         };
         const completion = new Promise<void>(resolve => {

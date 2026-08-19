@@ -1,7 +1,7 @@
 import { canonicalizePath, resolvePath } from "../utils/fs/paths.ts";
 import type { EventBus } from "../system-core3/event-bus.js";
 import { loadExtensionFromFactory } from "../../packages/tui/src/widget-components/loader.js";
-import type { Extension, ExtensionFactory, ExtensionRuntime } from '@earendil-works/vimai-agent-core';
+import type { Extension, ExtensionFactory, ExtensionRuntime } from "../plugins-core5/index.js";
 import type { PathMetadata } from "../plugins-core6/package-manager.js";
 
 export function resolveResourcePath(p: string, cwd: string): string {

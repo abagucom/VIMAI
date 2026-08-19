@@ -1,5 +1,5 @@
 import { Editor, type EditorOptions, type EditorTheme, type TUI } from "@earendil-works/vimai-tui";
-import type { AppKeybinding, KeybindingsManager } from "../../../packages/tui/src/keyboard-matchers/keybindings.js";
+import type { Keybinding as AppKeybinding, KeybindingsManager } from "../../../packages/tui/src/keyboard-matchers/keybindings.js";
 
 /**
  * Custom editor that handles app-level keybindings for coding-agent.

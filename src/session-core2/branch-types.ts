@@ -1,4 +1,4 @@
-import type { AgentMessage } from "@earendil-works/vimai-agent-core";
+import type { AgentMessage } from "../plugins-core5/index.js";
 import type { Model } from "@earendil-works/vimai-ai";
 import type { SessionEntry } from "../session-core8/session-manager.js";
 import type { FileOperations } from "../../packages/tui/src/text-utils/utils.js";

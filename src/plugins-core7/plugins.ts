@@ -2,8 +2,7 @@ import fs from "fs-extra";
 import path from "path";
 import type { Config } from "../app/app-entry/config.js";
 import type { Rect } from "../system-core6/layout.js";
-import type { Skill } from "../../packages/agent/src/harness-prompts/skills.js";
-import type { PromptTemplate } from "../../packages/agent/src/harness-prompts/prompt-templates.js";
+import type { Skill, PromptTemplate } from "../plugins-core5/index.js";
 
 const TEMP_DIRECTORY = "temp";
 const LOG_FILE_EXTENSION = ".log";

@@ -51,7 +51,7 @@ export function buildSettingItems(config: SettingsConfig, supportsImages: boolea
 			label: "HTTP idle timeout",
 			description: "Close HTTP connections after idle duration (0 = infinity)",
 			currentValue: formatHttpIdleTimeoutMs(config.httpIdleTimeoutMs),
-			values: HTTP_IDLE_TIMEOUT_CHOICES.map((choice) => choice.label),
+			values: HTTP_IDLE_TIMEOUT_CHOICES.map((choice) => formatHttpIdleTimeoutMs(choice)),
 		},
 		{
 			id: "hide-thinking",

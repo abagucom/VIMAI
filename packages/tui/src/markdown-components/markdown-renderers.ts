@@ -6,10 +6,10 @@ export function applyDefaultStyle(text: string, defaultTextStyle?: DefaultTextSt
 	if (!defaultTextStyle || !theme) return text;
 	let styled = text;
 	if (defaultTextStyle.color) styled = defaultTextStyle.color(styled);
-	if (defaultTextStyle.bold) styled = theme.bold(styled);
-	if (defaultTextStyle.italic) styled = theme.italic(styled);
-	if (defaultTextStyle.strikethrough) styled = theme.strikethrough(styled);
-	if (defaultTextStyle.underline) styled = theme.underline(styled);
+	if (defaultTextStyle.bold && typeof theme.bold === "function") styled = theme.bold(styled);
+	if (defaultTextStyle.italic && typeof theme.italic === "function") styled = theme.italic(styled);
+	if (defaultTextStyle.strikethrough && typeof theme.strikethrough === "function") styled = theme.strikethrough(styled);
+	if (defaultTextStyle.underline && typeof theme.underline === "function") styled = theme.underline(styled);
 	return styled;
 }
 
@@ -87,10 +87,17 @@ export function renderToken(
 	switch (token.type) {
 		case "heading": {
 			const headingLevel = token.depth;
-			const headingPrefix = `${"#".repeat(headingLevel)} `;
-			const headingStyleFn = headingLevel === 1
-				? (text: string) => theme.heading(theme.bold(theme.underline(text)))
-				: (text: string) => theme.heading(theme.bold(text));
+			const headingStyleFn =
+				headingLevel === 1
+					? (text: string) => {
+						const u = typeof theme.underline === "function" ? theme.underline(text) : text;
+						const b = typeof theme.bold === "function" ? theme.bold(u) : u;
+						return typeof theme.heading === "function" ? theme.heading(b) : b;
+				  }
+				: (text: string) => {
+						const b = typeof theme.bold === "function" ? theme.bold(text) : text;
+						return typeof theme.heading === "function" ? theme.heading(b) : b;
+				  };
 			const headingContext: InlineStyleContext = { applyText: headingStyleFn, stylePrefix: getStylePrefix(headingStyleFn) };
 			const headingText = renderInlineTokens(token.tokens || [], theme, headingContext);
 			lines.push(headingLevel >= 3 ? headingStyleFn(headingPrefix) + headingText : headingText);

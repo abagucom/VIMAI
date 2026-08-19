@@ -117,8 +117,8 @@ function renderHighlightedHtml(html: string, theme: HighlightTheme = {}): string
 		if (html[index] === "&") {
 			const decoded = decodeHtmlEntityAt(html, index);
 			if (decoded) {
-				textBuffer += decoded.text;
-				index += decoded.length;
+				textBuffer += decoded.char;
+				index += decoded.entity.length;
 				continue;
 			}
 		}

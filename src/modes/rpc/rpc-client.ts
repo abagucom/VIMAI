@@ -5,7 +5,7 @@
  */
 
 import { type ChildProcess, spawn } from "node:child_process";
-import type { AgentEvent } from "@earendil-works/vimai-agent-core";
+import type { AgentEvent } from "../../plugins-core5/index.js";
 
 import { attachJsonlLineReader, serializeJsonLine } from "../../rpc-more/jsonl.js";
 import {

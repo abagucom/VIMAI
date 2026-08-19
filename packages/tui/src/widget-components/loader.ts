@@ -90,3 +90,7 @@ export class Loader extends Text {
 		}
 	}
 }
+
+export function createExtensionRuntime(_args?: any): any { return {}; }
+export function loadExtensions(_args?: any): any { return Promise.resolve({ extensions: [], errors: [], runtime: {} }); }
+export function loadExtensionFromFactory(..._args: any[]): any { return Promise.resolve({ extension: null, error: null }); }

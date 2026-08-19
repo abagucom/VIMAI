@@ -2,7 +2,7 @@ import { type Static, Type } from "@earendil-works/vimai-ai";
 import path from "path";
 import { keyHint } from "../modes/interactive-ui/renderers/keybinding-hints.js";
 import { theme } from "../interactive-misc6/theme.js";
-import type { ToolRenderResultOptions } from '@earendil-works/vimai-agent-core';
+import type { ToolRenderResultOptions } from "../plugins-core5/index.js";
 import { pathExists } from "../plugins-core6/path-utils.js";
 import { getTextOutput, invalidArgText, shortenPath, str } from "../plugins-core8/render-utils.js";
 import { DEFAULT_MAX_BYTES, formatSize, type TruncationResult } from "../../plugins/aicoder/tools/view/truncate.js";

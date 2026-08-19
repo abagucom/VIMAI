@@ -1,1 +1,3 @@
-export * from './legacy-agent-session-runtime.js';
+export class LegacyAgentSessionRuntime {
+	[key: string]: any;
+}

@@ -1,9 +1,9 @@
-import type { AgentTool } from "@earendil-works/vimai-agent-core";
+import type { AgentTool } from "../plugins-core5/index.js";
 import { type TextContent } from "@earendil-works/vimai-ai";
 import { Text } from "@earendil-works/vimai-tui";
 import { keyHint } from "../modes/interactive-ui/renderers/keybinding-hints.js";
 import { getLanguageFromPath, highlightCode, type Theme } from "../interactive-misc6/theme.js";
-import type { ToolDefinition, ToolRenderResultOptions } from '@earendil-works/vimai-agent-core';
+import type { ToolDefinition, ToolRenderResultOptions } from "../plugins-core5/index.js";
 import { resolveReadPathAsync } from "../plugins-core6/path-utils.js";
 import { getTextOutput, replaceTabs, str } from "../plugins-core8/render-utils.js";
 import { wrapToolDefinition } from "../plugins-core11/tool-definition-wrapper.js";
@@ -178,7 +178,7 @@ export function createReadToolDefinition(
 		renderResult(result, options, theme, context) {
 			const text = (context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
 			text.setText(
-				formatReadResult(context.args, result, options, theme, context.showImages, context.cwd, context.isError),
+				formatReadResult(context.args, result as any, options, theme, context.showImages, context.cwd, context.isError),
 			);
 			return text;
 		},
