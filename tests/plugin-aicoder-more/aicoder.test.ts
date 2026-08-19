@@ -18,8 +18,8 @@ import {
     clearHistoryStoreForTest,
     getHistorySnapshot,
 } from '../../plugins/history-memory/history-memory.plugin.js';
-import { getRuntime } from '../../src/ai-core2/history-memory.js';
-import { createSyntheticSourceInfo } from '../../src/system-core10/source-info.js';
+import { getRuntime } from '../../src/ai-history/history-memory.js';
+import { createSyntheticSourceInfo } from '../../src/system-telemetry/source-info.js';
 
 vi.mock('../../plugins/aicoder/core/aicoder.service.js', () => {
     const mockService = {

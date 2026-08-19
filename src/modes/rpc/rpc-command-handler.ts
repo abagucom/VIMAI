@@ -1,5 +1,5 @@
 import type { AgentSessionRuntime } from "../../session-core/agent-session-runtime.js";
-import type { AgentSession } from "../../session-core2/agent-session.js";
+import type { AgentSession } from "../../session-branching/agent-session.js";
 import type { RpcCommand, RpcResponse, RpcSessionState, RpcSlashCommand } from "../../rpc-more/rpc-types.js";
 
 export function createSuccessResponse<T extends RpcCommand["type"]>(

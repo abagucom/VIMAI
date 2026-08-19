@@ -3,8 +3,8 @@ import type {
 	ExtensionUIContext,
 	ExtensionUIDialogOptions,
 	ExtensionWidgetOptions,
-} from "../plugins-core5/index.js";
-import { theme } from "../interactive-misc6/theme.js";
+} from "../plugins-tool-view/index.js";
+import { theme } from "../interactive-theme-color/theme.js";
 import type { RpcExtensionUIRequest, RpcExtensionUIResponse } from "./rpc-types.js";
 
 export function createExtensionUIContext(

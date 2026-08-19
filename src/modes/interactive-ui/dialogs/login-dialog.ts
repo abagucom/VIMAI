@@ -1,8 +1,8 @@
 import { getOAuthProviders, type OAuthDeviceCodeInfo } from "@earendil-works/vimai-ai";
 import { Container, type Focusable, getKeybindings, Input, Spacer, Text, type TUI } from "@earendil-works/vimai-tui";
 import { exec } from "child_process";
-import { theme } from "../../../interactive-misc6/theme.js";
-import { DynamicBorder } from "../../../interactive-ui2/renderers-more/dynamic-border.js";
+import { theme } from "../../../interactive-theme-color/theme.js";
+import { DynamicBorder } from "../../../interactive-renderers-border/dynamic-border.js";
 import { keyHint } from "../renderers/keybinding-hints.js";
 
 /**

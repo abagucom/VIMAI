@@ -3,7 +3,7 @@ import type { ItemOpsState } from '../plugin-explorer-actions/explorer-item-ops.
 import type { PickerKeyHandlerState } from '../plugin-explorer-actions/explorer-picker-keys.js';
 import type { SelectionState } from './explorer-selection.js';
 import type { WorkspaceActionsState } from '../plugin-explorer-actions/explorer-workspace-actions.js';
-import { confirmExternalFolderSelection, type WorkspaceHandlerState } from '../plugin-explorer-actions2/explorer-workspace-handler.js';
+import { confirmExternalFolderSelection, type WorkspaceHandlerState } from '../plugin-explorer-git-actions/explorer-workspace-handler.js';
 
 export function getGitState(plugin: any): GitHandlerState {
 	return {

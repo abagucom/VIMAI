@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { SidebarCommand, SidebarCommandType } from '../../src/plugins-core7/plugins.js';
+import { SidebarCommand, SidebarCommandType } from '../../src/plugins-tool-read/plugins.js';
 import {
 	EXPLORER_DELETE_ERROR_NO_ITEM,
 	EXPLORER_DELETE_SUCCESS_PREFIX,

@@ -1,6 +1,6 @@
 import * as path from 'path';
 import type { Config } from '../../src/app/app-entry/config.js';
-import { SidebarCommand, SidebarCommandType } from '../../src/plugins-core7/plugins.js';
+import { SidebarCommand, SidebarCommandType } from '../../src/plugins-tool-read/plugins.js';
 import { OPEN_FILE_ADD_TO_OPEN_EDITORS, OPEN_FILE_FOCUS, PREVIEW_FILE_ADD_TO_OPEN_EDITORS, PREVIEW_FILE_FOCUS } from '../plugin-explorer/explorer.constants.js';
 import type { ExplorerEntry } from '../plugin-explorer/explorer.types.js';
 import { executeGitAction, toggleStagedFileSelection, unstageSelectedStagedFiles } from '../plugin-explorer-git/explorer-git-handler.js';

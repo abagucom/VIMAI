@@ -1,12 +1,12 @@
 import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { resolvePath } from "../utils/fs/paths.ts";
-import type { AgentSession } from "../session-core2/agent-session.js";
-import type { AgentSessionServices } from "../session-core2/agent-session-services.js";
-import type { ReplacedSessionContext } from "../plugins-core5/index.js";
-import { SessionImportFileNotFoundError } from "../session-core6/session-import-error.js";
-import { assertSessionCwdExists } from "../session-core6/session-cwd.js";
-import { SessionManager } from "../session-core8/session-manager.js";
+import type { AgentSession } from "../session-branching/agent-session.js";
+import type { AgentSessionServices } from "../session-branching/agent-session-services.js";
+import type { ReplacedSessionContext } from "../plugins-tool-view/index.js";
+import { SessionImportFileNotFoundError } from "../session-pty/session-import-error.js";
+import { assertSessionCwdExists } from "../session-pty/session-cwd.js";
+import { SessionManager } from "../session-storage-io/session-manager.js";
 
 export { SessionImportFileNotFoundError };
 

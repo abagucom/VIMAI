@@ -17,7 +17,7 @@ import {
 	takeOverStdout,
 	waitForRawStdoutBackpressure,
 	writeRawStdout,
-} from "../../system-core6/output-guard.js";
+} from "../../system-layout/output-guard.js";
 import { killTrackedDetachedChildren } from "../../utils/process/shell.js";
 import { attachJsonlLineReader, serializeJsonLine } from "../../rpc-more/jsonl.js";
 import { createErrorResponse, handleRpcCommand } from "./rpc-command-handler.js";

@@ -1,6 +1,6 @@
 import { Box, Markdown, type MarkdownTheme, Text } from "@earendil-works/vimai-tui";
-import type { ParsedSkillBlock } from "../../session-core2/agent-session.js";
-import { getMarkdownTheme, theme } from "../../interactive-misc6/theme.js";
+import type { ParsedSkillBlock } from "../../session-branching/agent-session.js";
+import { getMarkdownTheme, theme } from "../../interactive-theme-color/theme.js";
 import { keyText } from "../../modes/interactive-ui/renderers/keybinding-hints.js";
 
 /**

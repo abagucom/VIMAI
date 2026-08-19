@@ -1,7 +1,7 @@
-import type { ThinkingLevel } from "../../../plugins-core5/index.js";
+import type { ThinkingLevel } from "../../../plugins-tool-view/index.js";
 import { Container, type SelectItem, SelectList, type SelectListLayoutOptions } from "@earendil-works/vimai-tui";
-import { getSelectListTheme } from "../../../interactive-misc6/theme.js";
-import { DynamicBorder } from "../../../interactive-ui2/renderers-more/dynamic-border.js";
+import { getSelectListTheme } from "../../../interactive-theme-color/theme.js";
+import { DynamicBorder } from "../../../interactive-renderers-border/dynamic-border.js";
 
 const THINKING_SELECT_LIST_LAYOUT: SelectListLayoutOptions = {
 	minPrimaryColumnWidth: 12,

@@ -1,20 +1,20 @@
 import { Container, type Component, type Focusable, Input, Spacer, Text } from "@earendil-works/vimai-tui";
 import { KeybindingsManager, getKeybindings } from "../../../../packages/tui/src/keyboard-matchers/keybindings.js";
-import type { SessionInfo, SessionListProgress } from "../../../session-core8/session-manager.js";
-import { theme } from "../../../interactive-misc6/theme.js";
-import { DynamicBorder } from "../../../interactive-ui2/renderers-more/dynamic-border.js";
+import type { SessionInfo, SessionListProgress } from "../../../session-storage-io/session-manager.js";
+import { theme } from "../../../interactive-theme-color/theme.js";
+import { DynamicBorder } from "../../../interactive-renderers-border/dynamic-border.js";
 import { keyText } from "../renderers/keybinding-hints.js";
-import { deleteSessionFile } from "../../../interactive-misc3/session-selector-deletion.js";
-import { SessionSelectorHeader } from "../../../interactive-misc3/session-selector-header.js";
-import { SessionList } from "../../../interactive-misc3/session-selector-list.js";
-import type { NameFilter, SortMode } from "../../../interactive-misc4/session-selector-search.js";
-import type { SessionScope } from "../../../interactive-misc4/session-selector-utils.js";
+import { deleteSessionFile } from "../../../interactive-selectors-session/session-selector-deletion.js";
+import { SessionSelectorHeader } from "../../../interactive-selectors-session/session-selector-header.js";
+import { SessionList } from "../../../interactive-selectors-session/session-selector-list.js";
+import type { NameFilter, SortMode } from "../../../interactive-selectors-search/session-selector-search.js";
+import type { SessionScope } from "../../../interactive-selectors-search/session-selector-utils.js";
 
-export * from "../../../interactive-misc4/session-selector-utils.js";
+export * from "../../../interactive-selectors-search/session-selector-utils.js";
 export * from "../../../interactive-ui/selectors-more/session-selector-tree.js";
-export * from "../../../interactive-misc3/session-selector-header.js";
-export * from "../../../interactive-misc3/session-selector-list.js";
-export * from "../../../interactive-misc3/session-selector-deletion.js";
+export * from "../../../interactive-selectors-session/session-selector-header.js";
+export * from "../../../interactive-selectors-session/session-selector-list.js";
+export * from "../../../interactive-selectors-session/session-selector-deletion.js";
 
 type SessionsLoader = (onProgress?: SessionListProgress) => Promise<SessionInfo[]>;
 

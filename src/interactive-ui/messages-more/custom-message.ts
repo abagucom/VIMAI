@@ -1,9 +1,9 @@
 import type { TextContent } from "@earendil-works/vimai-ai";
 import type { Component } from "@earendil-works/vimai-tui";
 import { Box, Container, Markdown, type MarkdownTheme, Spacer, Text } from "@earendil-works/vimai-tui";
-import type { MessageRenderer } from '../../plugins-core14/types-tools.js';
-import type { CustomMessage } from "../../../packages/agent/src/harness-output2/messages.js";
-import { getMarkdownTheme, theme } from "../../interactive-misc6/theme.js";
+import type { MessageRenderer } from '../../plugins-api-types/types-tools.js';
+import type { CustomMessage } from "../../../packages/agent/src/harness-output-text/messages.js";
+import { getMarkdownTheme, theme } from "../../interactive-theme-color/theme.js";
 
 /**
  * Component that renders a custom message entry from extensions.

@@ -1,6 +1,6 @@
 import { Box, Markdown, type MarkdownTheme, Spacer, Text } from "@earendil-works/vimai-tui";
-import type { CompactionSummaryMessage } from "../../../../packages/agent/src/harness-output2/messages.js";
-import { getMarkdownTheme, theme } from "../../../interactive-misc6/theme.js";
+import type { CompactionSummaryMessage } from "../../../../packages/agent/src/harness-output-text/messages.js";
+import { getMarkdownTheme, theme } from "../../../interactive-theme-color/theme.js";
 import { keyText } from "../renderers/keybinding-hints.js";
 
 /**

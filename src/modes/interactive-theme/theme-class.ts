@@ -1,5 +1,5 @@
-import type { SourceInfo } from "../../system-core10/source-info.js";
-import { bgAnsi, fgAnsi } from "../../interactive-misc5/theme-color-utils.js";
+import type { SourceInfo } from "../../system-telemetry/source-info.js";
+import { bgAnsi, fgAnsi } from "../../interactive-selectors-settings/theme-color-utils.js";
 import type { ColorMode, ThemeBg, ThemeColor } from "./theme-types.js";
 
 export class Theme {

@@ -49,12 +49,18 @@ These rules apply to `src/`, `tests/`, `plugins/`, and all `packages/*/src` and 
 
 4. **Max depth**: 4 folder levels from the workspace root. Files may exist at depth 4 or shallower. Example of a valid path at max depth: `src/core/session/manager/session.ts` (4 folders deep).
 
-5. **Enforcement**: Before committing, run the folder audit to ensure no violations:
+5. **Meaningful Naming & Logical Organization**:
+   - Folder names MUST NOT use synthetic or numbered suffixes (e.g., `*-core1`, `*-core2`, `*-misc1`, `*-misc2`, `*-misc3`, `*-assets1`, `*-js1`, `*-utils1`, `*-view1`, `*-output1`, etc.).
+   - Folder names must be meaningful, descriptive, and logical, reflecting their specific technical domain or feature area (e.g., `session-storage`, `theme-utils`, `prompt-templates`).
+   - Files must be grouped logically by domain responsibility, never split artificially or given generic numbers just for folder organization.
+
+6. **Enforcement**: Before committing, run the folder audit to ensure no violations:
    ```bash
    # Check non-leaf folders with > 1 file or > 4 sub-dirs
    # Check leaf folders with > 4 files
    # Check max depth > 4
-   npm run check-structure  # (if configured)
+   # Check numbered/synthetic folder names
+   npm run check-structure
    ```
 
-6. **Naming**: When splitting a folder to meet the 4-file rule, prefix files with their sub-folder name to keep names self-documenting. E.g. `session-manager/core/session-manager-class.ts`.
+7. **Naming**: When splitting a folder to meet the 4-file rule, prefix files with their sub-folder name to keep names self-documenting. E.g. `session-manager/core/session-manager-class.ts`.

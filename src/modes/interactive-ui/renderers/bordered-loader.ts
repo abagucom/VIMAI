@@ -1,6 +1,6 @@
 import { CancellableLoader, Container, Loader, Spacer, Text, type TUI } from "@earendil-works/vimai-tui";
-import type { Theme } from "../../../interactive-misc6/theme.js";
-import { DynamicBorder } from "../../../interactive-ui2/renderers-more/dynamic-border.js";
+import type { Theme } from "../../../interactive-theme-color/theme.js";
+import { DynamicBorder } from "../../../interactive-renderers-border/dynamic-border.js";
 import { keyHint } from "./keybinding-hints.js";
 
 /** Loader wrapped with borders for extension UI */

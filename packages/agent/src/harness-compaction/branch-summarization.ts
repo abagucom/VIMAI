@@ -6,7 +6,7 @@ import {
 	createBranchSummaryMessage,
 	createCompactionSummaryMessage,
 	createCustomMessage,
-} from "../harness-output2/messages.ts";
+} from "../harness-output-text/messages.ts";
 import type { BranchSummaryResult, Session, SessionTreeEntry } from "../agent-core/types.ts";
 import { BranchSummaryError, err, ok, type Result, SessionError } from "../agent-core/types.ts";
 import { estimateTokens, SUMMARIZATION_SYSTEM_PROMPT } from "../harness-compaction-utils/compaction.ts";

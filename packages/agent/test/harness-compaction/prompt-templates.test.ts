@@ -7,7 +7,7 @@ import {
 	loadPromptTemplates,
 	loadSourcedPromptTemplates,
 } from "../../src/harness-prompts/prompt-templates.ts";
-import { createTempDir } from "../harness-session1/session-test-utils.ts";
+import { createTempDir } from "../harness-session-repo/session-test-utils.ts";
 
 describe("loadPromptTemplates", () => {
 	it("loads markdown templates non-recursively from one or more dirs", async () => {

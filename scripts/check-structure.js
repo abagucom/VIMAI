@@ -31,6 +31,12 @@ function checkDirectory(relPath) {
 
   const violations = [];
 
+  // Check for numbered/synthetic directory names (e.g., core1, misc2, output1, etc.)
+  const folderBasename = path.basename(relPath);
+  if (/[a-zA-Z]+[0-9]+$/.test(folderBasename)) {
+    violations.push(`[NUMBERED FOLDER NAME] '${folderBasename}' must be meaningfully named without numbered suffixes`);
+  }
+
   // Depth check (max 4 folders from workspace root)
   if (depth > 4) {
     violations.push(`[DEPTH > 4] depth=${depth} (files: ${files.length}, subdirs: ${subDirs.length})`);

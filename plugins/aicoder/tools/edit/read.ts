@@ -1,4 +1,4 @@
-import { createReadToolDefinition } from '../../../../src/plugins-core7/read.js';
+import { createReadToolDefinition } from '../../../../src/plugins-tool-read/read.js';
 import { executeLegacyTool, toLegacyToolDefinition } from '../adapter/core-tool-adapter.js';
 
 export const READ_TOOL_NAME = 'read';

@@ -9,7 +9,7 @@ import {
     formatLogPath,
     getSidebarWorkerStats,
     pluginLog,
-} from '../../../../src/plugins-core7/plugins.js';
+} from '../../../../src/plugins-tool-read/plugins.js';
 
 class MockPlugin implements SidebarPlugin {
     openFiles: string[] = [];

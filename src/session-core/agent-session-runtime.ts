@@ -1,10 +1,10 @@
-import { AgentSession } from "../session-core2/agent-session.js";
-import type { AgentSessionRuntimeDiagnostic, AgentSessionServices } from "../session-core2/agent-session-services.js";
-import { LegacyAgentSessionRuntime } from "../session-core5/legacy-agent-session-runtime.js";
-import type { ReplacedSessionContext, SessionShutdownEvent, SessionStartEvent } from "../plugins-core5/index.js";
-import type { PromptTemplate, Skill } from "../plugins-core5/index.js";
-import type { CreateAgentSessionResult } from "../system-core8/sdk-types.js";
-import type { SessionManager } from "../session-core8/session-manager.js";
+import { AgentSession } from "../session-branching/agent-session.js";
+import type { AgentSessionRuntimeDiagnostic, AgentSessionServices } from "../session-branching/agent-session-services.js";
+import { LegacyAgentSessionRuntime } from "../session-jobs/legacy-agent-session-runtime.js";
+import type { ReplacedSessionContext, SessionShutdownEvent, SessionStartEvent } from "../plugins-tool-view/index.js";
+import type { PromptTemplate, Skill } from "../plugins-tool-view/index.js";
+import type { CreateAgentSessionResult } from "../system-sdk/sdk-types.js";
+import type { SessionManager } from "../session-storage-io/session-manager.js";
 import {
 	performFork,
 	performNewSession,
@@ -255,4 +255,4 @@ export {
 	type CreateAgentSessionServicesOptions,
 	createAgentSessionFromServices,
 	createAgentSessionServices,
-} from "../session-core2/agent-session-services.js";
+} from "../session-branching/agent-session-services.js";

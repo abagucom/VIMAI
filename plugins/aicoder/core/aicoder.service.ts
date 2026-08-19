@@ -2,8 +2,8 @@ import { AIService, type ChatStreamChunk } from '../../../src/ai-core/ai-service
 import type { Skill } from '../../../packages/agent/src/harness-types/types-events.js';
 type Message = any;
 import { Attachment } from './aicoder.types.js';
-import { getRuntime } from '../../../src/ai-core2/history-memory.js';
-import { ModelRegistry } from '../../../src/ai-core4/model-registry.js';
+import { getRuntime } from '../../../src/ai-history/history-memory.js';
+import { ModelRegistry } from '../../../src/ai-models-registry/model-registry.js';
 
 const DEFAULT_AICODER_ENDPOINT = 'http://127.0.0.1:11434/api/generate';
 

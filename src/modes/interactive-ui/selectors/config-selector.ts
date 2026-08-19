@@ -1,9 +1,9 @@
 import { Container, type Focusable, Spacer } from "@earendil-works/vimai-tui";
-import type { ResolvedPaths } from "../../../plugins-core6/package-manager.js";
-import type { SettingsManager } from "../../../system-core9/settings-manager.js";
+import type { ResolvedPaths } from "../../../plugins-manager/package-manager.js";
+import type { SettingsManager } from "../../../system-settings/settings-manager.js";
 import { buildGroups } from "../../../interactive-ui/selectors-more/config-selector-data.js";
 import { ConfigSelectorHeader, ResourceList } from "../../../interactive-ui/selectors-more/config-selector-list.js";
-import { DynamicBorder } from "../../../interactive-ui2/renderers-more/dynamic-border.js";
+import { DynamicBorder } from "../../../interactive-renderers-border/dynamic-border.js";
 
 export { buildGroups, type FlatEntry, type ResourceGroup, type ResourceItem, type ResourceSubgroup, type ResourceType } from "../../../interactive-ui/selectors-more/config-selector-data.js";
 export { ConfigSelectorHeader, ResourceList } from "../../../interactive-ui/selectors-more/config-selector-list.js";

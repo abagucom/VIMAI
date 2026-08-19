@@ -1,10 +1,10 @@
-import { Rect } from '../../src/system-core6/layout.js';
-import { SidebarCommand } from '../../src/plugins-core7/plugins.js';
+import { Rect } from '../../src/system-layout/layout.js';
+import { SidebarCommand } from '../../src/plugins-tool-read/plugins.js';
 import * as constants from '../plugin-explorer/explorer.constants.js';
 import { ExplorerGitAction } from '../plugin-explorer-git/explorer.git-actions.js';
 import { renderGitActionLabel } from '../plugin-explorer-git/explorer-git-handler.js';
-import { buildPrefixLines } from '../plugin-explorer-view2/explorer-rendering-helper.js';
-import { buildContentRows } from '../plugin-explorer-view2/explorer-row-renderer.js';
+import { buildPrefixLines } from '../plugin-explorer-view-builder/explorer-rendering-helper.js';
+import { buildContentRows } from '../plugin-explorer-view-builder/explorer-row-renderer.js';
 import { ExplorerContentRow } from '../plugin-explorer/explorer.types.js';
 
 export function renderLines(plugin: any, innerWidth: number): string[] {

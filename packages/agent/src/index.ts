@@ -6,11 +6,11 @@ export * from "./agent-core/types.ts";
 export * from "./agent-loop/agent-loop.ts";
 
 // Harness
-export * from "./harness-output2/agent-harness.ts";
-export * from "./harness-output1/agent-harness-events.ts";
-export * from "./harness-output1/agent-harness-tree.ts";
-export * from "./harness-output1/agent-harness-loop.ts";
-export * from "./harness-output1/harness-shell-output.ts";
+export * from "./harness-output-text/agent-harness.ts";
+export * from "./harness-output-stream/agent-harness-events.ts";
+export * from "./harness-output-stream/agent-harness-tree.ts";
+export * from "./harness-output-stream/agent-harness-loop.ts";
+export * from "./harness-output-stream/harness-shell-output.ts";
 
 // Compaction
 export {
@@ -41,7 +41,7 @@ export {
 } from "./harness-compaction/compaction-cutpoint.ts";
 
 // Messages & Storage
-export * from "./harness-output2/messages.ts";
+export * from "./harness-output-text/messages.ts";
 export * from "./harness-prompts/prompt-templates.ts";
 export * from "./harness-session-storage/session-jsonl-repo.ts";
 export * from "./harness-session-storage/session-memory-repo.ts";

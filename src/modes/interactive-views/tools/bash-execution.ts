@@ -10,10 +10,10 @@ import {
 	truncateTail,
 } from "../../../../plugins/aicoder/tools/view/truncate.js";
 import { stripAnsi } from "../../../../packages/tui/src/text-utils/utils-ansi.js";
-import { theme } from "../../../interactive-misc6/theme.js";
-import { DynamicBorder } from "../../../interactive-ui2/renderers-more/dynamic-border.js";
+import { theme } from "../../../interactive-theme-color/theme.js";
+import { DynamicBorder } from "../../../interactive-renderers-border/dynamic-border.js";
 import { keyHint, keyText } from "../../interactive-ui/renderers/keybinding-hints.js";
-import { truncateToVisualLines } from "../../../interactive-ui2/renderers/visual-truncate.js";
+import { truncateToVisualLines } from "../../../interactive-renderers-visual/visual-truncate.js";
 
 // Preview line limit when not expanded (matches tool execution behavior)
 const PREVIEW_LINES = 20;

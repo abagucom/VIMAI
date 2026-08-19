@@ -16,8 +16,8 @@ export function loadTemplateJs(templateDir: string): string {
 	return TEMPLATE_JS_FILES.map((file) => {
 		const candidates = [
 			join(templateDir, file),
-			join(dirname(templateDir), "export-html-js1", file),
-			join(dirname(templateDir), "export-html-js2", file),
+			join(dirname(templateDir), "export-html-scripts-data", file),
+			join(dirname(templateDir), "export-html-scripts-render", file),
 		];
 		for (const path of candidates) {
 			if (existsSync(path)) {

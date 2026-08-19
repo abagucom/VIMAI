@@ -9,10 +9,10 @@ import {
 	Text,
 	type TUI,
 } from "@earendil-works/vimai-tui";
-import type { ModelRegistry } from "../../../ai-core4/model-registry.js";
-import type { SettingsManager } from "../../../system-core9/settings-manager.js";
-import { theme } from "../../../interactive-misc6/theme.js";
-import { DynamicBorder } from "../../../interactive-ui2/renderers-more/dynamic-border.js";
+import type { ModelRegistry } from "../../../ai-models-registry/model-registry.js";
+import type { SettingsManager } from "../../../system-settings/settings-manager.js";
+import { theme } from "../../../interactive-theme-color/theme.js";
+import { DynamicBorder } from "../../../interactive-renderers-border/dynamic-border.js";
 
 
 import {
@@ -23,7 +23,7 @@ import {
 	ModelScope,
 	ScopedModelItem,
 	sortModels,
-} from "../../../interactive-misc2/model-selector-types.js";
+} from "../../../interactive-selectors-model/model-selector-types.js";
 
 /**
  * Component that renders a model selector with search

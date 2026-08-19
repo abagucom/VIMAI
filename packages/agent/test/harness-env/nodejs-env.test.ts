@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { NodeExecutionEnv } from "../../src/harness-env/env-nodejs.ts";
 import { FileError, getOrThrow } from "../../src/agent-core/types.ts";
-import { executeShellWithCapture } from "../../src/harness-output1/harness-shell-output.ts";
-import { createTempDir } from "../harness-session1/session-test-utils.ts";
+import { executeShellWithCapture } from "../../src/harness-output-stream/harness-shell-output.ts";
+import { createTempDir } from "../harness-session-repo/session-test-utils.ts";
 
 const chmodRestorePaths: string[] = [];
 

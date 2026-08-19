@@ -1,5 +1,5 @@
-import type { SessionInfo } from "../../session-core8/session-manager.js";
-import { canonicalizePath } from "../../interactive-misc4/session-selector-utils.js";
+import type { SessionInfo } from "../../session-storage-io/session-manager.js";
+import { canonicalizePath } from "../../interactive-selectors-search/session-selector-utils.js";
 
 export interface SessionTreeNode {
 	session: SessionInfo;

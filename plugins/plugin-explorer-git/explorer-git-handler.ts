@@ -1,5 +1,5 @@
 import type { Config } from '../../src/app/app-entry/config.js';
-import type { SidebarCommand } from '../../src/plugins-core7/plugins.js';
+import type { SidebarCommand } from '../../src/plugins-tool-read/plugins.js';
 import {
 	EXPLORER_GIT_COMMIT_STAGED_LOG_PREFIX,
 	EXPLORER_GIT_REPOSITORY_ERROR,

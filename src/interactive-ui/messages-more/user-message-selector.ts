@@ -1,6 +1,6 @@
 import { type Component, Container, getKeybindings, Spacer, Text, truncateToWidth } from "@earendil-works/vimai-tui";
-import { theme } from "../../interactive-misc6/theme.js";
-import { DynamicBorder } from "../../interactive-ui2/renderers-more/dynamic-border.js";
+import { theme } from "../../interactive-theme-color/theme.js";
+import { DynamicBorder } from "../../interactive-renderers-border/dynamic-border.js";
 
 interface UserMessageItem {
 	id: string; // Entry ID in the session

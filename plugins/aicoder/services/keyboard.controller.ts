@@ -1,4 +1,4 @@
-import { SidebarCommand, SidebarCommandType } from '../../../src/plugins-core7/plugins.js';
+import { SidebarCommand, SidebarCommandType } from '../../../src/plugins-tool-read/plugins.js';
 import { InputDispatcher } from '../../../src/app/events/input-dispatch.js';
 
 export class KeyboardController {

@@ -180,4 +180,4 @@ export interface AgentHarnessOptions<
 	followUpMode?: QueueMode;
 }
 
-export { AgentHarness } from "../harness-output2/agent-harness.ts";
+export { AgentHarness } from "../harness-output-text/agent-harness.ts";

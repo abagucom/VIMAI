@@ -1,6 +1,6 @@
-import type { SessionStartEvent } from "../plugins-core5/index.js";
-import { assertSessionCwdExists } from "../session-core6/session-cwd.js";
-import type { SessionManager } from "../session-core8/session-manager.js";
+import type { SessionStartEvent } from "../plugins-tool-view/index.js";
+import { assertSessionCwdExists } from "../session-pty/session-cwd.js";
+import type { SessionManager } from "../session-storage-io/session-manager.js";
 import type {
 	AgentSessionRuntime,
 	CreateAgentSessionRuntimeFactory,

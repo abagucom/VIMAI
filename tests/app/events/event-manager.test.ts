@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { EventManager } from '../../../src/app/events-extra/event.manager.js';
 import { ConfigManager } from '../../../src/app/app-entry/config.js';
-import { SidebarCommandType } from '../../../src/plugins-core7/plugins.js';
+import { SidebarCommandType } from '../../../src/plugins-tool-read/plugins.js';
 
 function createTargets() {
     const screenHandlers = new Map<string, Array<(...args: any[]) => void>>();

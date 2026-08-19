@@ -5,14 +5,14 @@ export { BashExecutionComponent } from "../modes/interactive-views/tools/bash-ex
 export { BorderedLoader } from "../modes/interactive-ui/renderers/bordered-loader.js";
 export { BranchSummaryMessageComponent } from "../modes/interactive-ui/messages/branch-summary-message.js";
 export { CompactionSummaryMessageComponent } from "../modes/interactive-ui/messages/compaction-summary-message.js";
-export { CustomEditor } from "../interactive-ui2/editors/custom-editor.js";
+export { CustomEditor } from "../interactive-editors/custom-editor.js";
 export { CustomMessageComponent } from "../interactive-ui/messages-more/custom-message.js";
 export { DaxnutsComponent } from "../modes/interactive-views/armin/daxnuts.js";
 export { type RenderDiffOptions, renderDiff } from "../modes/interactive-ui/renderers/diff.js";
-export { DynamicBorder } from "../interactive-ui2/renderers-more/dynamic-border.js";
-export { ExtensionEditorComponent } from "../interactive-ui2/editors/extension-editor.js";
-export { ExtensionInputComponent } from "../interactive-ui2/editors/extension-input.js";
-export { ExtensionSelectorComponent } from "../interactive-ui2/editors/extension-selector.js";
+export { DynamicBorder } from "../interactive-renderers-border/dynamic-border.js";
+export { ExtensionEditorComponent } from "../interactive-editors/extension-editor.js";
+export { ExtensionInputComponent } from "../interactive-editors/extension-input.js";
+export { ExtensionSelectorComponent } from "../interactive-editors/extension-selector.js";
 export { FooterComponent } from "../interactive-views/armin-more/footer.js";
 export { keyHint, keyText, rawKeyHint } from "../modes/interactive-ui/renderers/keybinding-hints.js";
 export { LoginDialogComponent } from "../modes/interactive-ui/dialogs/login-dialog.js";
@@ -28,4 +28,4 @@ export { ToolExecutionComponent, type ToolExecutionOptions } from "../modes/inte
 export { TreeSelectorComponent } from "../modes/interactive-views/tree/tree-selector.js";
 export { UserMessageComponent } from "../modes/interactive-ui/messages/user-message.js";
 export { UserMessageSelectorComponent } from "../interactive-ui/messages-more/user-message-selector.js";
-export { truncateToVisualLines, type VisualTruncateResult } from "../interactive-ui2/renderers/visual-truncate.js";
+export { truncateToVisualLines, type VisualTruncateResult } from "../interactive-renderers-visual/visual-truncate.js";

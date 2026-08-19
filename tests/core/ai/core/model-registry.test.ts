@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ModelRegistry } from '../../../../src/ai-core4/model-registry.js';
+import { ModelRegistry } from '../../../../src/ai-models-registry/model-registry.js';
 import { AuthStorage } from '../../../../src/system-core/auth-storage.js';
 
 describe('ModelRegistry', () => {

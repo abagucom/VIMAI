@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { type TLocalizedValidationError } from "@earendil-works/vimai-ai";
 
 import { getCustomThemesDir, getThemesDir } from "../../app/app-entry/config.js";
-import { resolveThemeColors } from "../../interactive-misc5/theme-color-utils.js";
+import { resolveThemeColors } from "../../interactive-selectors-settings/theme-color-utils.js";
 import { Theme } from "./theme-class.js";
 import { validateThemeJson } from "./theme-types.js";
 import type { ColorMode, ColorValue, ThemeBg, ThemeColor, ThemeInfo, ThemeJson } from "./theme-types.js";

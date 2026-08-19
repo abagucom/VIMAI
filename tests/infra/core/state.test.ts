@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, it, expect } from 'vitest';
 import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
-import { DEFAULT_NEXT_PANE_ID, PRIMARY_PANE_ID } from '../../../src/system-core7/pane.js';
-import { STATE_FILE_NAME, StateManager } from '../../../src/system-core10/state.js';
+import { DEFAULT_NEXT_PANE_ID, PRIMARY_PANE_ID } from '../../../src/system-panes/pane.js';
+import { STATE_FILE_NAME, StateManager } from '../../../src/system-telemetry/state.js';
 
 describe('StateManager', () => {
     let testDir: string;

@@ -1,6 +1,6 @@
 import { type Component, type Focusable, getKeybindings, Input, matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/vimai-tui";
-import type { SettingsManager } from "../../system-core9/settings-manager.js";
-import { theme } from "../../interactive-misc6/theme.js";
+import type { SettingsManager } from "../../system-settings/settings-manager.js";
+import { theme } from "../../interactive-theme-color/theme.js";
 import type { FlatEntry, ResourceGroup, ResourceItem, ResourceSubgroup } from "./config-selector-data.js";
 import { togglePackageResource, toggleTopLevelResource } from "../../interactive-misc/config-selector-toggle.js";
 import { rawKeyHint } from "../../modes/interactive-ui/renderers/keybinding-hints.js";

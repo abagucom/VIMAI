@@ -1,1 +1,1 @@
-export * from '../utils-text2/syntax-highlight.js';
+export * from '../utils-text-highlight/syntax-highlight.js';

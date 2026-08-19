@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { GitPlugin } from '../../plugins/git/core/git.plugin.js';
 import { GitService } from '../../plugins/git/core/git.service.js';
-import { SidebarCommandType } from '../../src/plugins-core7/plugins.js';
+import { SidebarCommandType } from '../../src/plugins-tool-read/plugins.js';
 
 vi.mock('../../plugins/git/core/git.service.js');
 

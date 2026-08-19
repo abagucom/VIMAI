@@ -1,4 +1,4 @@
-import { WORKSPACE_SHORTCUT_EXTENSION } from '../../src/system-core11/workspace-shortcut.js';
+import { WORKSPACE_SHORTCUT_EXTENSION } from '../../src/system-shortcuts/workspace-shortcut.js';
 import type { ExplorerEntry } from '../plugin-explorer/explorer.types.js';
 
 export interface ItemBuilderState {

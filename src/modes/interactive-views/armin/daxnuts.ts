@@ -5,7 +5,7 @@
  */
 
 import type { Component, TUI } from "@earendil-works/vimai-tui";
-import { theme } from "../../../interactive-misc6/theme.js";
+import { theme } from "../../../interactive-theme-color/theme.js";
 
 // 32x32 RGB image of dax, hex encoded (3 bytes per pixel)
 const DAX_HEX =

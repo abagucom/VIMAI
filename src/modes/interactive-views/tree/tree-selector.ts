@@ -9,16 +9,16 @@ import {
 	type Component,
 	type Focusable,
 } from "@earendil-works/vimai-tui";
-import type { SessionTreeNode } from "../../../session-core8/session-manager.js";
-import { theme } from "../../../interactive-misc6/theme.js";
-import { DynamicBorder } from "../../../interactive-ui2/renderers-more/dynamic-border.js";
+import type { SessionTreeNode } from "../../../session-storage-io/session-manager.js";
+import { theme } from "../../../interactive-theme-color/theme.js";
+import { DynamicBorder } from "../../../interactive-renderers-border/dynamic-border.js";
 import { keyHint, keyText } from "../../interactive-ui/renderers/keybinding-hints.js";
 import { TreeList } from "./tree-selector-list.js";
-import type { FilterMode } from "../../../interactive-misc7/tree-selector-types.js";
+import type { FilterMode } from "../../../interactive-selectors-tree/tree-selector-types.js";
 
-export * from "../../../interactive-misc7/tree-selector-types.js";
+export * from "../../../interactive-selectors-tree/tree-selector-types.js";
 export * from "./tree-selector-renderer.js";
-export * from "../../../interactive-misc6/tree-selector-flattener.js";
+export * from "../../../interactive-theme-color/tree-selector-flattener.js";
 export * from "./tree-selector-list.js";
 
 class SearchLine implements Component {

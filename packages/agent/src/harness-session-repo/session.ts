@@ -1,6 +1,6 @@
 import type { TextContent } from "@earendil-works/vimai-ai";
 import type { AgentMessage } from "../agent-core/types.ts";
-import { createBranchSummaryMessage, createCompactionSummaryMessage, createCustomMessage } from "../harness-output2/messages.ts";
+import { createBranchSummaryMessage, createCompactionSummaryMessage, createCustomMessage } from "../harness-output-text/messages.ts";
 import type {
 	BranchSummaryEntry,
 	CompactionEntry,

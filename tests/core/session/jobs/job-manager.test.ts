@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { JobManager, JobStatus } from '../../../../src/session-core5/job.manager.js';
+import { JobManager, JobStatus } from '../../../../src/session-jobs/job.manager.js';
 
 describe('JobManager', () => {
     it('creates jobs with pending status', () => {

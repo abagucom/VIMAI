@@ -1,6 +1,6 @@
 import blessed from 'blessed';
 import { Config } from '../app-entry/config.ts';
-import { SidebarHost, SidebarCommandType } from '../../plugins-core7/plugins.ts';
+import { SidebarHost, SidebarCommandType } from '../../plugins-tool-read/plugins.ts';
 import { ShortcutSequenceTracker } from './input-dispatch.ts';
 
 import {

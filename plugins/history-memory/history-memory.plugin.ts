@@ -1,13 +1,13 @@
-import { BuiltinPluginContext, SidebarCommand, SidebarPlugin } from '../../src/plugins-core7/plugins.js';
+import { BuiltinPluginContext, SidebarCommand, SidebarPlugin } from '../../src/plugins-tool-read/plugins.js';
 import { Config } from '../../src/app/app-entry/config.js';
-import { Rect } from '../../src/system-core6/layout.js';
+import { Rect } from '../../src/system-layout/layout.js';
 import {
     getHistorySnapshot,
     executeCompaction,
     restoreHistorySnapshot,
     updateHistoryMemory,
     updateHistorySummary,
-} from '../../src/ai-core2/history-memory.js';
+} from '../../src/ai-history/history-memory.js';
 
 export {
     clearHistoryStoreForTest,
@@ -17,7 +17,7 @@ export {
     restoreHistorySnapshot,
     updateHistoryMemory,
     updateHistorySummary,
-} from '../../src/ai-core2/history-memory.js';
+} from '../../src/ai-history/history-memory.js';
 
 export const pluginId = 'history_memory';
 export const pluginOrder = 50;

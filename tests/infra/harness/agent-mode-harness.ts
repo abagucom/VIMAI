@@ -4,10 +4,10 @@ import { join } from 'node:path';
 import type { AssistantMessage, UserMessage } from '@earendil-works/vimai-ai';
 import type { TUI } from '@earendil-works/vimai-tui';
 import { AgentSessionRuntime } from '../../../src/session-core/agent-session-runtime.js';
-import type { ToolDefinition } from '../../../src/plugins-core14/types-tools.js';
-import { SessionManager } from '../../../src/session-core8/session-manager.js';
+import type { ToolDefinition } from '../../../src/plugins-api-types/types-tools.js';
+import { SessionManager } from '../../../src/session-storage-io/session-manager.js';
 import { ToolExecutionComponent, type ToolExecutionOptions } from '../../../src/modes/interactive-views/tools/tool-execution.js';
-import { initTheme } from '../../../src/interactive-misc6/theme.js';
+import { initTheme } from '../../../src/interactive-theme-color/theme.js';
 
 const TEST_ASSISTANT_USAGE = {
 	input: 0,

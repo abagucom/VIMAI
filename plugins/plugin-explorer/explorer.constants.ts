@@ -1,4 +1,4 @@
-import { WORKSPACE_SHORTCUT_EXTENSION } from '../../src/system-core11/workspace-shortcut.js';
+import { WORKSPACE_SHORTCUT_EXTENSION } from '../../src/system-shortcuts/workspace-shortcut.js';
 
 export const EXPLORER_SIDEBAR_PLUGIN_ID = 'explorer';
 export const SIDEBAR_NAV_ORDER = 0;

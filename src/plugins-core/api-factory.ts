@@ -1,6 +1,6 @@
 import type { KeyId } from "@earendil-works/vimai-tui";
-import type { EventBus } from "../system-core3/event-bus.js";
-import { execCommand, type ExecOptions } from "../system-core3/exec.js";
+import type { EventBus } from "../system-events/event-bus.js";
+import { execCommand, type ExecOptions } from "../system-events/exec.js";
 import type {
 	Extension,
 	ExtensionAPI,
@@ -10,7 +10,7 @@ import type {
 	ProviderConfig,
 	RegisteredCommand,
 	ToolDefinition,
-} from "../plugins-core5/index.js";
+} from "../plugins-tool-view/index.js";
 
 export type ToolName = "read" | "write" | "edit" | "bash" | "ls" | "find" | "grep" | string;
 
@@ -62,7 +62,7 @@ export function createExtensionAPI(
 			shortcut: KeyId,
 			options: {
 				description?: string;
-				handler: (ctx: import("../plugins-core13/types-context.js").ExtensionContext) => Promise<void> | void;
+				handler: (ctx: import("../plugins-events-types/types-context.js").ExtensionContext) => Promise<void> | void;
 			},
 		): void {
 			runtime.assertActive();

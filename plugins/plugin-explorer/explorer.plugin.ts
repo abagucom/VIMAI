@@ -1,5 +1,5 @@
 import { Config } from '../../src/app/app-entry/config.js';
-import { Rect } from '../../src/system-core6/layout.js';
+import { Rect } from '../../src/system-layout/layout.js';
 import {
 	BuiltinPluginContext,
 	formatLogPath,
@@ -8,7 +8,7 @@ import {
 	SidebarCommandType,
 	SidebarPlugin,
 	WorkspaceShortcutPickerPlugin,
-} from '../../src/plugins-core7/plugins.js';
+} from '../../src/plugins-tool-read/plugins.js';
 import * as constants from './explorer.constants.js';
 
 import { ExplorerGitAction, ExplorerGitActionId, ExplorerGitActionRunner } from '../plugin-explorer-git/explorer.git-actions.js';
@@ -20,7 +20,7 @@ import {
 
 import { refreshItems } from '../plugin-explorer-view/explorer-item-builder.js';
 import { ItemOpsState } from '../plugin-explorer-actions/explorer-item-ops.js';
-import { dispatchExplorerKey } from '../plugin-explorer-actions2/explorer-key-dispatcher.js';
+import { dispatchExplorerKey } from '../plugin-explorer-git-actions/explorer-key-dispatcher.js';
 import { PickerKeyHandlerState } from '../plugin-explorer-actions/explorer-picker-keys.js';
 
 import {
@@ -40,10 +40,10 @@ import {
 	selectedGitAction,
 	selectedItem,
 	selectedStagedFilePath,
-} from '../plugin-explorer-view2/explorer-selectable.js';
+} from '../plugin-explorer-view-builder/explorer-selectable.js';
 
 import { moveSelectionWithoutPreview, SelectionState } from '../plugin-explorer-view/explorer-selection.js';
-import { persistExplorerPluginState, restoreExplorerPluginState } from '../plugin-explorer-actions2/explorer-state-restorer.js';
+import { persistExplorerPluginState, restoreExplorerPluginState } from '../plugin-explorer-git-actions/explorer-state-restorer.js';
 import { ExplorerService } from './explorer.service.js';
 
 import {
@@ -89,7 +89,7 @@ import {
 	WorkspaceActionsState,
 } from '../plugin-explorer-actions/explorer-workspace-actions.js';
 
-import { WorkspaceHandlerState } from '../plugin-explorer-actions2/explorer-workspace-handler.js';
+import { WorkspaceHandlerState } from '../plugin-explorer-git-actions/explorer-workspace-handler.js';
 
 export const pluginId = constants.EXPLORER_SIDEBAR_PLUGIN_ID;
 export const pluginOrder = 10;

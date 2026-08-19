@@ -1,6 +1,6 @@
 import * as path from 'path';
-import { SidebarCommand, SidebarCommandType } from '../../src/plugins-core7/plugins.js';
-import { WORKSPACE_SHORTCUT_EXTENSION } from '../../src/system-core11/workspace-shortcut.js';
+import { SidebarCommand, SidebarCommandType } from '../../src/plugins-tool-read/plugins.js';
+import { WORKSPACE_SHORTCUT_EXTENSION } from '../../src/system-shortcuts/workspace-shortcut.js';
 import {
 	WORKSPACE_EMPTY_NAME_ERROR,
 	WORKSPACE_ERROR_NOTICE_PREFIX,
@@ -11,7 +11,7 @@ import {
 } from '../plugin-explorer/explorer.constants.js';
 
 import type { ExplorerEntry, ExplorerExternalEntry, ExplorerWorkspaceSnapshot, ExternalPickerMode, WorkspaceMode } from '../plugin-explorer/explorer.types.js';
-import { confirmExternalFileSelection } from '../plugin-explorer-actions2/explorer-workspace-handler.js';
+import { confirmExternalFileSelection } from '../plugin-explorer-git-actions/explorer-workspace-handler.js';
 
 export {
 	beginExternalFilePicker,

@@ -1,4 +1,4 @@
-import type { ToolDefinition } from '../../../plugins-core14/types-tools.js';
+import type { ToolDefinition } from '../../../plugins-api-types/types-tools.js';
 import { createAllToolDefinitions, type ToolName } from '../../../plugins-core/api-factory.js';
 
 export interface ToolExecutionOptions {

@@ -1,5 +1,5 @@
 import * as Diff from "diff";
-import { theme } from "../../../interactive-misc6/theme.js";
+import { theme } from "../../../interactive-theme-color/theme.js";
 
 /**
  * Parse diff line to extract prefix, line number, and content.

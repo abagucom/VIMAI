@@ -1,6 +1,6 @@
-import { BuiltinPluginContext, formatLogPath, pluginLog, pluginLogPath, SidebarPlugin, SidebarCommand } from '../../../src/plugins-core7/plugins.js';
+import { BuiltinPluginContext, formatLogPath, pluginLog, pluginLogPath, SidebarPlugin, SidebarCommand } from '../../../src/plugins-tool-read/plugins.js';
 import { Config } from '../../../src/app/app-entry/config.js';
-import { Rect } from '../../../src/system-core6/layout.js';
+import { Rect } from '../../../src/system-layout/layout.js';
 import { ChatResponseMetadata } from '../../../src/ai-core/ai.service.js';
 import fs from 'fs-extra';
 import path from 'path';
@@ -24,11 +24,11 @@ import {
     updateHistoryMemory,
     updateHistorySummary,
     getRuntime
-} from '../../../src/ai-core2/history-memory.js';
+} from '../../../src/ai-history/history-memory.js';
 import { AuthStorage } from '../../../src/system-core/auth-storage.js';
-import { ModelRegistry } from '../../../src/ai-core4/model-registry.js';
-import { exportFromFile } from '../../../src/system-core4/export-html.js';
-import { BUILTIN_SLASH_COMMANDS } from '../../../src/ai-core6/slash-commands.js';
+import { ModelRegistry } from '../../../src/ai-models-registry/model-registry.js';
+import { exportFromFile } from '../../../src/system-export/export-html.js';
+import { BUILTIN_SLASH_COMMANDS } from '../../../src/ai-prompts/slash-commands.js';
 
 const DEFAULT_AICODER_ENDPOINT = 'http://127.0.0.1:11434/api/generate';
 const DEFAULT_AICODER_MODEL = 'model';

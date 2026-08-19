@@ -1,10 +1,10 @@
 import type { Transport } from "@earendil-works/vimai-ai";
 import { Container, SettingsList } from "@earendil-works/vimai-tui";
-import { HTTP_IDLE_TIMEOUT_CHOICES, formatHttpIdleTimeoutMs } from "../../../system-core4/http-dispatcher.js";
-import { getSettingsListTheme } from "../../../interactive-misc6/theme.js";
-import { DynamicBorder } from "../../../interactive-ui2/renderers-more/dynamic-border.js";
-import { buildSettingItems } from "../../../interactive-misc4/settings-selector-items.js";
-import type { SettingsCallbacks, SettingsConfig } from "../../../interactive-misc5/settings-selector-types.js";
+import { HTTP_IDLE_TIMEOUT_CHOICES, formatHttpIdleTimeoutMs } from "../../../system-export/http-dispatcher.js";
+import { getSettingsListTheme } from "../../../interactive-theme-color/theme.js";
+import { DynamicBorder } from "../../../interactive-renderers-border/dynamic-border.js";
+import { buildSettingItems } from "../../../interactive-selectors-search/settings-selector-items.js";
+import type { SettingsCallbacks, SettingsConfig } from "../../../interactive-selectors-settings/settings-selector-types.js";
 
 export type { SettingsCallbacks, SettingsConfig };
 

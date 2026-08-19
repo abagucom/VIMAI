@@ -4,7 +4,7 @@ import {
 	createBranchSummaryMessage,
 	createCompactionSummaryMessage,
 	createCustomMessage,
-} from "../harness-output2/messages.ts";
+} from "../harness-output-text/messages.ts";
 import { type SessionTreeEntry } from "../agent-core/types.ts";
 import {
 	computeFileLists,
@@ -115,4 +115,4 @@ export {
 	type CompactionPreparation,
 } from "./compaction-summarizer.js";
 
-export { serializeConversation } from "../harness-output2/messages.js";
+export { serializeConversation } from "../harness-output-text/messages.js";

@@ -5,12 +5,12 @@
  * Responses and events are emitted as JSON lines on stdout.
  */
 
-import type { AgentMessage, ThinkingLevel } from "../plugins-core5/index.js";
+import type { AgentMessage, ThinkingLevel } from "../plugins-tool-view/index.js";
 import type { Model } from "@earendil-works/vimai-ai";
-import type { SessionStats } from "../session-core2/agent-session.js";
+import type { SessionStats } from "../session-branching/agent-session.js";
 import type { BashResult } from "../system-core/bash-executor.js";
-import type { CompactionResult } from "../plugins-core5/index.js";
-import type { SourceInfo } from "../system-core10/source-info.js";
+import type { CompactionResult } from "../plugins-tool-view/index.js";
+import type { SourceInfo } from "../system-telemetry/source-info.js";
 
 // ============================================================================
 // RPC Commands (stdin)

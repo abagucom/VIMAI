@@ -1,6 +1,6 @@
 import { homedir } from "node:os";
 import { basename, dirname } from "node:path";
-import type { PathMetadata, ResolvedPaths, ResolvedResource } from "../../plugins-core6/package-manager.js";
+import type { PathMetadata, ResolvedPaths, ResolvedResource } from "../../plugins-manager/package-manager.js";
 
 export type ResourceType = "extensions" | "skills" | "prompts" | "themes";
 

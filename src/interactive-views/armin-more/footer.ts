@@ -1,8 +1,8 @@
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { type Component, truncateToWidth, visibleWidth } from "@earendil-works/vimai-tui";
-import type { AgentSession } from "../../session-core2/agent-session.js";
-import type { ReadonlyFooterDataProvider } from "../../system-core4/footer-data-provider.js";
-import { theme } from "../../interactive-misc6/theme.js";
+import type { AgentSession } from "../../session-branching/agent-session.js";
+import type { ReadonlyFooterDataProvider } from "../../system-export/footer-data-provider.js";
+import { theme } from "../../interactive-theme-color/theme.js";
 
 /**
  * Sanitize text for display in a single-line status.

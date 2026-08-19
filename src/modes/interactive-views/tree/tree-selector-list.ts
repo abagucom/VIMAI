@@ -1,11 +1,11 @@
 import type { Component } from "@earendil-works/vimai-tui";
 import { truncateToWidth } from "@earendil-works/vimai-tui";
-import type { SessionTreeNode } from "../../../session-core8/session-manager.js";
-import { theme } from "../../../interactive-misc6/theme.js";
-import { filterFlatNodes, flattenTree } from "../../../interactive-misc6/tree-selector-flattener.js";
+import type { SessionTreeNode } from "../../../session-storage-io/session-manager.js";
+import { theme } from "../../../interactive-theme-color/theme.js";
+import { filterFlatNodes, flattenTree } from "../../../interactive-theme-color/tree-selector-flattener.js";
 import { handleTreeListInput } from "./tree-selector-input.js";
 import { formatLabelTimestamp, getEntryDisplayText } from "./tree-selector-renderer.js";
-import type { FilterMode, FlatNode, ToolCallInfo } from "../../../interactive-misc7/tree-selector-types.js";
+import type { FilterMode, FlatNode, ToolCallInfo } from "../../../interactive-selectors-tree/tree-selector-types.js";
 
 export class TreeList implements Component {
 	private flatNodes: FlatNode[] = [];

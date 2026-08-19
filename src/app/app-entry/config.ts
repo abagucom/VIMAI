@@ -24,7 +24,7 @@ import {
 	isBunBinary,
 	isBunRuntime,
 	SelfUpdateCommand,
-} from "../../system-core2/config-update.js";
+} from "../../system-config/config-update.js";
 
 export { isBunBinary, isBunRuntime };
 export type { InstallMethod, SelfUpdateCommand };
@@ -113,8 +113,8 @@ export function getExportTemplateDir(): string {
 		return join(getPackageDir(), "export-html");
 	}
 	const packageDir = getPackageDir();
-	if (existsSync(join(packageDir, "src", "export-html-assets2"))) {
-		return join(packageDir, "src", "export-html-assets2");
+	if (existsSync(join(packageDir, "src", "export-html-assets"))) {
+		return join(packageDir, "src", "export-html-assets");
 	}
 	if (existsSync(join(packageDir, "src", "export-html"))) {
 		return join(packageDir, "src", "export-html");
@@ -264,5 +264,5 @@ export function getDebugLogPath(): string {
 	return join(getAgentDir(), `${APP_NAME}-debug.log`);
 }
 
-export type { Config } from "../../system-core2/config-schemas.js";
-export { ConfigManager } from "../../system-core2/config.js";
+export type { Config } from "../../system-config/config-schemas.js";
+export { ConfigManager } from "../../system-config/config.js";

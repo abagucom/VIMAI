@@ -1,5 +1,5 @@
 import { getKeybindings } from "@earendil-works/vimai-tui";
-import type { FilterMode, FlatNode } from "../../../interactive-misc7/tree-selector-types.js";
+import type { FilterMode, FlatNode } from "../../../interactive-selectors-tree/tree-selector-types.js";
 
 export function handleTreeListInput(
 	keyData: string,

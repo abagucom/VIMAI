@@ -2,7 +2,7 @@ import path from 'path';
 import fs from 'fs-extra';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { OutputPlugin } from '../../../../plugins/output/output.plugin.js';
-import { SidebarHost, SidebarPlugin, clearSidebarWorkerStatsForTest, pluginLog } from '../../../../src/plugins-core7/plugins.js';
+import { SidebarHost, SidebarPlugin, clearSidebarWorkerStatsForTest, pluginLog } from '../../../../src/plugins-tool-read/plugins.js';
 import { ConfigManager } from '../../../../src/app/app-entry/config.js';
 
 class MockPlugin implements SidebarPlugin {

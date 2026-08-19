@@ -16,7 +16,7 @@ import {
 } from "@earendil-works/vimai-ai";
 import { join } from "path";
 import { getAgentDir } from "../app/app-entry/config.js";
-import { resolveConfigValue } from "../system-core7/resolve-config-value.js";
+import { resolveConfigValue } from "../system-panes/resolve-config-value.js";
 import { loginOAuthProvider, refreshOAuthTokenWithLock, resolveOAuthApiKey } from "./auth-storage-oauth.js";
 
 export interface AuthCredential {

@@ -1,8 +1,8 @@
-import type { ExtensionRunner, SessionShutdownEvent } from "../plugins-core5/index.js";
-import { emitSessionShutdownEvent } from "../plugins-core11/runner.js";
-import { pluginLog } from "../plugins-core7/plugins.ts";
-import { assertSessionCwdExists, MissingSessionCwdError } from "../session-core6/session-cwd.js";
-import { SessionManager } from "../session-core8/session-manager.js";
+import type { ExtensionRunner, SessionShutdownEvent } from "../plugins-tool-view/index.js";
+import { emitSessionShutdownEvent } from "../plugins-runner-core/runner.js";
+import { pluginLog } from "../plugins-tool-read/plugins.ts";
+import { assertSessionCwdExists, MissingSessionCwdError } from "../session-pty/session-cwd.js";
+import { SessionManager } from "../session-storage-io/session-manager.js";
 
 export async function emitBeforeSwitch(
 	runner: ExtensionRunner,

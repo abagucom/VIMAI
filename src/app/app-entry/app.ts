@@ -2,11 +2,11 @@ import blessed from 'blessed';
 import * as path from 'path';
 import fs from 'fs-extra';
 import { Config, ConfigManager } from './config.ts';
-import { BuiltinPluginLoader } from '../../plugins-core2/builtin-plugin-loader.js';
-import { LayoutManager, LayoutNode, Rect, SplitDirection } from '../../system-core6/layout.js';
-import { PluginManager } from '../../plugins-core6/plugin.manager.js';
-import { PersistedState, StateManager } from '../../system-core10/state.js';
-import { PtyManager } from '../../session-core6/pty.manager.js';
+import { BuiltinPluginLoader } from '../../plugins-loader/builtin-plugin-loader.js';
+import { LayoutManager, LayoutNode, Rect, SplitDirection } from '../../system-layout/layout.js';
+import { PluginManager } from '../../plugins-manager/plugin.manager.js';
+import { PersistedState, StateManager } from '../../system-telemetry/state.js';
+import { PtyManager } from '../../session-pty/pty.manager.js';
 import {
     clearPluginLog,
     formatLogPath,
@@ -21,7 +21,7 @@ import {
     SidebarHost,
     SidebarPlugin,
     WorkspaceShortcutPickerPlugin,
-} from '../../plugins-core7/plugins.js';
+} from '../../plugins-tool-read/plugins.js';
 import {
     BUFFER_LOG_PANE_ID,
     OUTPUT_PANE_ID,
@@ -33,18 +33,18 @@ import {
     PaneId,
     PaneManager,
     PaneStartupCommands,
-} from '../../system-core7/pane.js';
+} from '../../system-panes/pane.js';
 import { AppRenderer } from '../events/rendering.js';
 import { EventManager } from '../events-extra/event.manager.js';
 import { InputDispatcher } from '../events/input-dispatch.js';
-import { NeovimService } from '../../session-core5/neovim.service.js';
+import { NeovimService } from '../../session-jobs/neovim.service.js';
 import { processSwapFiles } from '../../utils/fs/swap-file.js';
-import { WorkspaceShortcutManager } from '../../system-core11/workspace-shortcut.js';
+import { WorkspaceShortcutManager } from '../../system-shortcuts/workspace-shortcut.js';
 import * as os from 'node:os';
-import { PackageManager } from "../../plugins-core6/package-manager.js";
+import { PackageManager } from "../../plugins-manager/package-manager.js";
 type PackageSource = any; type SettingsManager = any; type Settings = any;
-import { type Skill, loadSkills } from '../../plugins-core5/index.js';
-import { type PromptTemplate, loadPromptTemplates } from '../../plugins-core5/index.js';
+import { type Skill, loadSkills } from '../../plugins-tool-view/index.js';
+import { type PromptTemplate, loadPromptTemplates } from '../../plugins-tool-view/index.js';
 
 class VimaiSettingsAdapter implements SettingsManager {
     constructor(private config: Config) {}

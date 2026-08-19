@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { NeovimService } from '../../src/session-core5/neovim.service.js';
+import { NeovimService } from '../../src/session-jobs/neovim.service.js';
 
 describe('App Sidebar Workflow Logic', () => {
 

@@ -18,7 +18,7 @@ import type {
 	BranchSummaryMessage,
 	CompactionSummaryMessage,
 	CustomMessage,
-} from "../harness-output2/messages.ts";
+} from "../harness-output-text/messages.ts";
 
 export type {
 	BashExecutionMessage,

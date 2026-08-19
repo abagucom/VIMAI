@@ -1,4 +1,4 @@
-declare module "../../plugins-core5/index.js" {
+declare module "../../plugins-tool-view/index.js" {
 	export interface CustomAgentMessages {}
 
 	export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh";

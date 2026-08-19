@@ -3,7 +3,7 @@
  */
 
 import type { Component, TUI } from "@earendil-works/vimai-tui";
-import { theme } from "../../../interactive-misc6/theme.js";
+import { theme } from "../../../interactive-theme-color/theme.js";
 
 import {
 	buildFinalGrid,

@@ -8,8 +8,8 @@ import {
 	TruncatedText,
 } from "@earendil-works/vimai-tui";
 import type { AuthStatus, AuthStorage } from "../../../system-core/auth-storage.js";
-import { theme } from "../../../interactive-misc6/theme.js";
-import { DynamicBorder } from "../../../interactive-ui2/renderers-more/dynamic-border.js";
+import { theme } from "../../../interactive-theme-color/theme.js";
+import { DynamicBorder } from "../../../interactive-renderers-border/dynamic-border.js";
 
 export type AuthSelectorProvider = {
 	id: string;

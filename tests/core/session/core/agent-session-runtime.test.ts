@@ -2,8 +2,8 @@ import { basename, join } from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import { AgentSessionRuntime } from '../../../../src/session-core/agent-session-runtime.js';
-import { SessionManager } from '../../../../src/session-core8/session-manager.js';
-import { createSyntheticSourceInfo } from '../../../../src/system-core10/source-info.js';
+import { SessionManager } from '../../../../src/session-storage-io/session-manager.js';
+import { createSyntheticSourceInfo } from '../../../../src/system-telemetry/source-info.js';
 import { createAgentModeHarness } from '../../../infra/harness/agent-mode-harness.js';
 
 describe('AgentSessionRuntime', () => {

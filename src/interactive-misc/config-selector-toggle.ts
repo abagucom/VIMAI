@@ -1,6 +1,6 @@
 import { dirname, join, relative } from "node:path";
 import { CONFIG_DIR_NAME } from "../app/app-entry/config.js";
-import type { PackageSource, SettingsManager } from "../system-core9/settings-manager.js";
+import type { PackageSource, SettingsManager } from "../system-settings/settings-manager.js";
 import type { ResourceItem } from "../interactive-ui/selectors-more/config-selector-data.js";
 
 export function getTopLevelBaseDir(cwd: string, agentDir: string, scope: "user" | "project"): string {

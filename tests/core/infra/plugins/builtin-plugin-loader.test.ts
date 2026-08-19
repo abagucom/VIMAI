@@ -1,7 +1,7 @@
 import fs from 'fs-extra';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { BuiltinPluginLoader } from '../../../../src/plugins-core2/builtin-plugin-loader.js';
+import { BuiltinPluginLoader } from '../../../../src/plugins-loader/builtin-plugin-loader.js';
 import { ConfigManager } from '../../../../src/app/app-entry/config.js';
 
 const TEST_DIRECTORY = path.join(process.cwd(), 'temp', 'builtin-plugin-loader-test');

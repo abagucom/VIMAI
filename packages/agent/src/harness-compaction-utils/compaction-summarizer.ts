@@ -2,7 +2,7 @@ import { completeSimple, type Model } from "@earendil-works/vimai-ai";
 import { err, ok, type Result } from "../harness-types/types-errors.js";
 import type { AgentMessage, CompactionEntry, SessionTreeEntry, ThinkingLevel } from "../agent-core/types.js";
 import { CompactionError } from "../agent-core/types.js";
-import { convertToLlm, serializeConversation } from "../harness-output2/messages.js";
+import { convertToLlm, serializeConversation } from "../harness-output-text/messages.js";
 import { buildSessionContext } from "../harness-session-repo/session.js";
 import type { CompactionDetails, FileOperations } from "../harness-compaction/compaction-file-ops.js";
 import type { CompactionResult, CompactionSettings } from "./compaction.js";

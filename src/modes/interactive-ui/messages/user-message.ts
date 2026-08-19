@@ -1,5 +1,5 @@
 import { Box, Container, Markdown, type MarkdownTheme } from "@earendil-works/vimai-tui";
-import { getMarkdownTheme, theme } from "../../../interactive-misc6/theme.js";
+import { getMarkdownTheme, theme } from "../../../interactive-theme-color/theme.js";
 
 const OSC133_ZONE_START = "\x1b]133;A\x07";
 const OSC133_ZONE_END = "\x1b]133;B\x07";

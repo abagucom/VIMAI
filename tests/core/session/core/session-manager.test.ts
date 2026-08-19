@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SessionManager, getLatestCompactionEntry } from '../../../../src/session-core8/session-manager.js';
+import { SessionManager, getLatestCompactionEntry } from '../../../../src/session-storage-io/session-manager.js';
 
 describe('SessionManager', () => {
     it('creates inMemory session', () => {

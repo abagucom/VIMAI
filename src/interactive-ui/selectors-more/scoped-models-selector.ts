@@ -10,8 +10,8 @@ import {
 	Spacer,
 	Text,
 } from "@earendil-works/vimai-tui";
-import { theme } from "../../interactive-misc6/theme.js";
-import { DynamicBorder } from "../../interactive-ui2/renderers-more/dynamic-border.js";
+import { theme } from "../../interactive-theme-color/theme.js";
+import { DynamicBorder } from "../../interactive-renderers-border/dynamic-border.js";
 import { keyText } from "../../modes/interactive-ui/renderers/keybinding-hints.js";
 
 import {
@@ -22,7 +22,7 @@ import {
 	isEnabled,
 	move,
 	toggle,
-} from "../../interactive-misc2/scoped-models-helpers.js";
+} from "../../interactive-selectors-model/scoped-models-helpers.js";
 
 interface ModelItem {
 	fullId: string;
