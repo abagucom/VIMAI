@@ -48,7 +48,7 @@ import { type Skill, loadSkills } from '../../plugins-tool-view/index.js';
 import { type PromptTemplate, loadPromptTemplates } from '../../plugins-tool-view/index.js';
 
 class VimaiSettingsAdapter implements SettingsManager {
-    constructor(private config: Config) {}
+    constructor(private config: Config) { }
 
     getGlobalSettings(): Settings {
         return {
@@ -70,8 +70,8 @@ class VimaiSettingsAdapter implements SettingsManager {
         };
     }
 
-    setPackages(packages: PackageSource[]): void {}
-    setProjectPackages(packages: PackageSource[]): void {}
+    setPackages(packages: PackageSource[]): void { }
+    setProjectPackages(packages: PackageSource[]): void { }
     getNpmCommand(): string | undefined { return "npm"; }
 }
 
@@ -643,7 +643,7 @@ export class VimaiApp {
             ...config.neovim,
             swap_file_action: config.explorer.swap_file_action,
         });
-        
+
         const pm = new PackageManager({
             cwd: this.cwd,
             agentDir: path.join(os.homedir(), '.vimai'),
@@ -651,7 +651,7 @@ export class VimaiApp {
         });
         const resolvedPaths = await pm.resolve();
         const extensionPaths = resolvedPaths.extensions.map((e: any) => e.path);
-        
+
         const loadedSkillsResult: any = await (loadSkills as any)({
             cwd: this.cwd,
             agentDir: path.join(os.homedir(), '.vimai'),
@@ -661,7 +661,8 @@ export class VimaiApp {
 
         startupErrors.push(...(loadedSkillsResult.diagnostics || []).map((d: any) => `Skill warning: ${d.message} (${d.path})`));
 
-        const loadedPromptTemplatesResult: any = await (loadPromptTemplates as any)({ agentDir: "", promptPaths: [], includeDefaults: true, 
+        const loadedPromptTemplatesResult: any = await (loadPromptTemplates as any)({
+            agentDir: "", promptPaths: [], includeDefaults: true,
             cwd: this.cwd,
         });
 
