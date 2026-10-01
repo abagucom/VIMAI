@@ -1,0 +1,81 @@
+services:
+  vimai:
+    container_name: vimai-dev
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: vimai:dev
+    network_mode: host
+    stdin_open: true
+    tty: true
+    environment:
+      - HOME=/tmp/vimai-home
+      - npm_config_cache=/tmp/vimai-home/.npm
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENAI_BASE_URL=${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o}
+      - OPENAI_MODEL_PROVIDER=${OPENAI_MODEL_PROVIDER:-openai}
+      - VIMAI_CODING_AGENT_DIR=/workspace/.vimai/agent
+      - TERM=xterm-256color
+      - COLORTERM=truecolor
+    volumes:
+      - .:/workspace:z
+      - vimai-node_modules:/workspace/node_modules
+      - ./temp/podman-runtime:/workspace/.vimai:z
+      - ./temp/workspace-temp:/workspace/temp:z
+    command: >
+      sh -lc '
+        mkdir -p "$$HOME" "$$npm_config_cache" /workspace/.vimai/agent
+        if [ ! -f /workspace/.vimai/agent/models.json ]; then
+          cat <<EOF > /workspace/.vimai/agent/models.json
+        {
+          "providers": {
+            "$${OPENAI_MODEL_PROVIDER:-openai}": {
+              "baseUrl": "$${OPENAI_BASE_URL:-https://api.openai.com/v1}",
+              "api": "openai-completions",
+              "apiKey": "$${OPENAI_API_KEY:-OPENAI_API_KEY}",
+              "compat": {
+                "supportsDeveloperRole": false,
+                "supportsReasoningEffort": false
+              },
+              "models": [
+                {
+                  "id": "$${OPENAI_MODEL:-gpt-4o}",
+                  "name": "$${OPENAI_MODEL:-gpt-4o}",
+                  "reasoning": false,
+                  "input": ["text"],
+                  "contextWindow": 128000,
+                  "maxTokens": 4096,
+                  "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 }
+                }
+              ]
+            }
+          }
+        }
+        EOF
+        fi
+        if [ ! -f /workspace/.vimai/agent/settings.json ]; then
+          cat <<EOF > /workspace/.vimai/agent/settings.json
+        {
+          "defaultProvider": "$${OPENAI_MODEL_PROVIDER:-openai}",
+          "defaultModel": "$${OPENAI_MODEL:-gpt-4o}"
+        }
+        EOF
+        fi
+        if [ -n "$$OPENAI_API_KEY" ] && [ ! -f /workspace/.vimai/agent/auth.json ]; then
+          cat <<EOF > /workspace/.vimai/agent/auth.json
+        {
+          "$${OPENAI_MODEL_PROVIDER:-openai}": {
+            "type": "api_key",
+            "key": "$$OPENAI_API_KEY"
+          }
+        }
+        EOF
+          chmod 600 /workspace/.vimai/agent/auth.json 2>/dev/null || true
+        fi
+        npm run dev:local
+      '
+
+volumes:
+  vimai-node_modules:
+    name: vimai-node_modules

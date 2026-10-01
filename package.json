@@ -26,7 +26,10 @@
     "podman:dev": "./scripts/podman.sh dev",
     "podman:run": "./scripts/podman.sh run",
     "podman:llama-up": "./scripts/podman.sh llama-up",
-    "podman:llama-down": "./scripts/podman.sh llama-down"
+    "podman:llama-down": "./scripts/podman.sh llama-down",
+    "compose:dev": "make dev",
+    "compose:uat": "make uat",
+    "compose:prod": "make prod"
   },
   "dependencies": {
     "@earendil-works/vimai-agent-core": "file:./packages/agent",

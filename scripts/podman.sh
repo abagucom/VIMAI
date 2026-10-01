@@ -63,8 +63,55 @@ log() {
   printf '[podman] %s\n' "$1" >&2
 }
 
+PODMAN_CMD=()
+
+detect_podman() {
+  if [[ ${#PODMAN_CMD[@]} -gt 0 ]]; then
+    return 0
+  fi
+
+  if [[ -n "${VIMAI_PODMAN_BIN:-}" ]]; then
+    # shellcheck disable=SC2206
+    PODMAN_CMD=($VIMAI_PODMAN_BIN)
+    return 0
+  fi
+
+  # Check if running in distrobox (e.g. feforabox) or if podman is not locally available
+  if command -v distrobox-host-exec >/dev/null 2>&1; then
+    if [[ -n "${DISTROBOX_ENTERED:-}" || ! -x "$(command -v podman 2>/dev/null || true)" ]]; then
+      if distrobox-host-exec podman --version >/dev/null 2>&1; then
+        PODMAN_CMD=(distrobox-host-exec podman)
+        return 0
+      fi
+    fi
+  fi
+
+  if command -v podman >/dev/null 2>&1; then
+    PODMAN_CMD=(podman)
+    return 0
+  fi
+
+  if command -v distrobox-host-exec >/dev/null 2>&1; then
+    if distrobox-host-exec podman --version >/dev/null 2>&1; then
+      PODMAN_CMD=(distrobox-host-exec podman)
+      return 0
+    fi
+  fi
+
+  return 1
+}
+
 require_podman() {
-  command -v podman >/dev/null 2>&1 || die "podman is required but was not found in PATH"
+  detect_podman || die "podman is required (or distrobox-host-exec podman) but was not found in PATH"
+}
+
+podman() {
+  detect_podman || die "podman is required (or distrobox-host-exec podman) but was not found in PATH"
+  if [[ "${PODMAN_CMD[0]}" == "podman" && ${#PODMAN_CMD[@]} -eq 1 ]]; then
+    command podman "$@"
+  else
+    "${PODMAN_CMD[@]}" "$@"
+  fi
 }
 
 run_in_repo() {
