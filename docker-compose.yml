@@ -11,10 +11,10 @@ services:
     environment:
       - HOME=/tmp/vimai-home
       - npm_config_cache=/tmp/vimai-home/.npm
-      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
-      - OPENAI_BASE_URL=${OPENAI_BASE_URL:-https://api.openai.com/v1}
-      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o}
-      - OPENAI_MODEL_PROVIDER=${OPENAI_MODEL_PROVIDER:-openai}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:?OPENAI_API_KEY environment variable is required}
+      - OPENAI_BASE_URL=${OPENAI_BASE_URL:?OPENAI_BASE_URL environment variable is required}
+      - OPENAI_MODEL=${OPENAI_MODEL:?OPENAI_MODEL environment variable is required}
+      - OPENAI_MODEL_PROVIDER=${OPENAI_MODEL_PROVIDER:?OPENAI_MODEL_PROVIDER environment variable is required}
       - VIMAI_CODING_AGENT_DIR=/workspace/.vimai/agent
       - TERM=xterm-256color
       - COLORTERM=truecolor
@@ -30,18 +30,18 @@ services:
           cat <<EOF > /workspace/.vimai/agent/models.json
         {
           "providers": {
-            "$${OPENAI_MODEL_PROVIDER:-openai}": {
-              "baseUrl": "$${OPENAI_BASE_URL:-https://api.openai.com/v1}",
+            "$$OPENAI_MODEL_PROVIDER": {
+              "baseUrl": "$$OPENAI_BASE_URL",
               "api": "openai-completions",
-              "apiKey": "$${OPENAI_API_KEY:-OPENAI_API_KEY}",
+              "apiKey": "$$OPENAI_API_KEY",
               "compat": {
                 "supportsDeveloperRole": false,
                 "supportsReasoningEffort": false
               },
               "models": [
                 {
-                  "id": "$${OPENAI_MODEL:-gpt-4o}",
-                  "name": "$${OPENAI_MODEL:-gpt-4o}",
+                  "id": "$$OPENAI_MODEL",
+                  "name": "$$OPENAI_MODEL",
                   "reasoning": false,
                   "input": ["text"],
                   "contextWindow": 128000,
@@ -57,15 +57,15 @@ services:
         if [ ! -f /workspace/.vimai/agent/settings.json ]; then
           cat <<EOF > /workspace/.vimai/agent/settings.json
         {
-          "defaultProvider": "$${OPENAI_MODEL_PROVIDER:-openai}",
-          "defaultModel": "$${OPENAI_MODEL:-gpt-4o}"
+          "defaultProvider": "$$OPENAI_MODEL_PROVIDER",
+          "defaultModel": "$$OPENAI_MODEL"
         }
         EOF
         fi
-        if [ -n "$$OPENAI_API_KEY" ] && [ ! -f /workspace/.vimai/agent/auth.json ]; then
+        if [ ! -f /workspace/.vimai/agent/auth.json ]; then
           cat <<EOF > /workspace/.vimai/agent/auth.json
         {
-          "$${OPENAI_MODEL_PROVIDER:-openai}": {
+          "$$OPENAI_MODEL_PROVIDER": {
             "type": "api_key",
             "key": "$$OPENAI_API_KEY"
           }

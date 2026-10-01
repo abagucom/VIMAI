@@ -10,10 +10,10 @@ services:
     tty: true
     environment:
       - NODE_ENV=production
-      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
-      - OPENAI_BASE_URL=${OPENAI_BASE_URL:-https://api.openai.com/v1}
-      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o}
-      - OPENAI_MODEL_PROVIDER=${OPENAI_MODEL_PROVIDER:-openai}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:?OPENAI_API_KEY environment variable is required}
+      - OPENAI_BASE_URL=${OPENAI_BASE_URL:?OPENAI_BASE_URL environment variable is required}
+      - OPENAI_MODEL=${OPENAI_MODEL:?OPENAI_MODEL environment variable is required}
+      - OPENAI_MODEL_PROVIDER=${OPENAI_MODEL_PROVIDER:?OPENAI_MODEL_PROVIDER environment variable is required}
       - VIMAI_CODING_AGENT_DIR=/workspace/.vimai/agent
       - TERM=xterm-256color
       - COLORTERM=truecolor
