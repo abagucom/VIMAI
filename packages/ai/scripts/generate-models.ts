@@ -50,7 +50,7 @@ async function generateModels(): Promise<void> {
 		{
 			id: "gpt-4o",
 			name: "GPT-4o",
-			api: "openai-responses",
+			api: "openai-completions",
 			provider: "openai",
 			baseUrl: "https://api.openai.com/v1",
 			reasoning: false,
@@ -63,11 +63,12 @@ async function generateModels(): Promise<void> {
 			},
 			contextWindow: 128000,
 			maxTokens: 16384,
+			compat: { supportsDeveloperRole: false, supportsReasoningEffort: false },
 		},
 		{
 			id: "gpt-4o-mini",
 			name: "GPT-4o mini",
-			api: "openai-responses",
+			api: "openai-completions",
 			provider: "openai",
 			baseUrl: "https://api.openai.com/v1",
 			reasoning: false,
@@ -80,6 +81,7 @@ async function generateModels(): Promise<void> {
 			},
 			contextWindow: 128000,
 			maxTokens: 16384,
+			compat: { supportsDeveloperRole: false, supportsReasoningEffort: false },
 		},
 	];
 

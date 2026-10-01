@@ -28,9 +28,10 @@ export const MODELS = {
 		"gpt-4o": {
 			id: "gpt-4o",
 			name: "GPT-4o",
-			api: "openai-responses",
+			api: "openai-completions",
 			provider: "openai",
 			baseUrl: "https://api.openai.com/v1",
+			compat: {"supportsDeveloperRole":false,"supportsReasoningEffort":false},
 			reasoning: false,
 			input: ["text"],
 			cost: {
@@ -41,13 +42,14 @@ export const MODELS = {
 			},
 			contextWindow: 128000,
 			maxTokens: 16384,
-		} satisfies Model<"openai-responses">,
+		} satisfies Model<"openai-completions">,
 		"gpt-4o-mini": {
 			id: "gpt-4o-mini",
 			name: "GPT-4o mini",
-			api: "openai-responses",
+			api: "openai-completions",
 			provider: "openai",
 			baseUrl: "https://api.openai.com/v1",
+			compat: {"supportsDeveloperRole":false,"supportsReasoningEffort":false},
 			reasoning: false,
 			input: ["text"],
 			cost: {
@@ -58,7 +60,7 @@ export const MODELS = {
 			},
 			contextWindow: 128000,
 			maxTokens: 16384,
-		} satisfies Model<"openai-responses">,
+		} satisfies Model<"openai-completions">,
 	},
 	"vllm": {
 		"default": {

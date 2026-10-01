@@ -39,14 +39,18 @@ HOST_UID="$(id -u)"
 HOST_GID="$(id -g)"
 HOST_USER_SPEC="$HOST_UID:$HOST_GID"
 CONTAINER_HOME="${VIMAI_CONTAINER_HOME:-/tmp/vimai-home}"
-LLAMA_IMAGE="${VIMAI_LLAMA_IMAGE}"
-MODEL_DOWNLOAD_IMAGE="${VIMAI_MODEL_DOWNLOAD_IMAGE}"
-LLAMA_MODEL_DIR="${VIMAI_LLAMA_MODEL_DIR}"
-LLAMA_MODEL_FILENAME="${VIMAI_LLAMA_MODEL_FILENAME}"
-LLAMA_MODEL_ALIAS="${VIMAI_LLAMA_MODEL_ALIAS}"
-LLAMA_MODEL_PROVIDER="${VIMAI_LLAMA_MODEL_PROVIDER}"
-LLAMA_PORT="${VIMAI_LLAMA_PORT}"
-LLAMA_CONTEXT_SIZE="${VIMAI_LLAMA_CONTEXT_SIZE}"
+OPENAI_API_KEY="${OPENAI_API_KEY:-${VIMAI_OPENAI_API_KEY:-}}"
+OPENAI_BASE_URL="${OPENAI_BASE_URL:-${VIMAI_OPENAI_BASE_URL:-https://api.openai.com/v1}}"
+OPENAI_MODEL="${OPENAI_MODEL:-${VIMAI_OPENAI_MODEL:-gpt-4o}}"
+OPENAI_MODEL_PROVIDER="${VIMAI_OPENAI_MODEL_PROVIDER:-openai}"
+LLAMA_IMAGE="${VIMAI_LLAMA_IMAGE:-ghcr.io/ggml-org/llama.cpp:server}"
+MODEL_DOWNLOAD_IMAGE="${VIMAI_MODEL_DOWNLOAD_IMAGE:-docker.io/curlimages/curl:8.12.1}"
+LLAMA_MODEL_DIR="${VIMAI_LLAMA_MODEL_DIR:-$REPO_ROOT/models}"
+LLAMA_MODEL_FILENAME="${VIMAI_LLAMA_MODEL_FILENAME:-}"
+LLAMA_MODEL_ALIAS="${VIMAI_LLAMA_MODEL_ALIAS:-gemma-3-270m}"
+LLAMA_MODEL_PROVIDER="${VIMAI_LLAMA_MODEL_PROVIDER:-llama-cpp}"
+LLAMA_PORT="${VIMAI_LLAMA_PORT:-8080}"
+LLAMA_CONTEXT_SIZE="${VIMAI_LLAMA_CONTEXT_SIZE:-32768}"
 LLAMA_REASONING="${VIMAI_LLAMA_REASONING:-off}"
 LLAMA_REASONING_FORMAT="${VIMAI_LLAMA_REASONING_FORMAT:-none}"
 
@@ -129,24 +133,52 @@ write_runtime_models_json() {
   cat > "$RUNTIME_DIR/agent/models.json" <<EOF
 {
   "providers": {
-    "$LLAMA_MODEL_PROVIDER": {
-      "baseUrl": "http://127.0.0.1:$LLAMA_PORT/v1",
+    "$OPENAI_MODEL_PROVIDER": {
+      "baseUrl": "$OPENAI_BASE_URL",
       "api": "openai-completions",
-      "apiKey": "llama-cpp",
+      "apiKey": "${OPENAI_API_KEY:-OPENAI_API_KEY}",
       "compat": {
         "supportsDeveloperRole": false,
         "supportsReasoningEffort": false
       },
       "models": [
         {
-          "id": "$LLAMA_MODEL_ALIAS",
-          "name": "Gemma 3 270M (llama.cpp)",
+          "id": "$OPENAI_MODEL",
+          "name": "$OPENAI_MODEL",
           "reasoning": false,
           "input": ["text"],
-          "contextWindow": $LLAMA_CONTEXT_SIZE,
+          "contextWindow": 128000,
           "maxTokens": 4096,
           "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 }
         }
+EOF
+  if [[ "$OPENAI_MODEL" != "gpt-4o" ]]; then
+    cat >> "$RUNTIME_DIR/agent/models.json" <<EOF
+        ,{
+          "id": "gpt-4o",
+          "name": "GPT-4o",
+          "reasoning": false,
+          "input": ["text"],
+          "contextWindow": 128000,
+          "maxTokens": 4096,
+          "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 }
+        }
+EOF
+  fi
+  if [[ "$OPENAI_MODEL" != "gpt-4o-mini" ]]; then
+    cat >> "$RUNTIME_DIR/agent/models.json" <<EOF
+        ,{
+          "id": "gpt-4o-mini",
+          "name": "GPT-4o mini",
+          "reasoning": false,
+          "input": ["text"],
+          "contextWindow": 128000,
+          "maxTokens": 4096,
+          "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 }
+        }
+EOF
+  fi
+  cat >> "$RUNTIME_DIR/agent/models.json" <<EOF
       ]
     }
   }
@@ -157,16 +189,31 @@ EOF
 write_runtime_settings_json() {
   cat > "$RUNTIME_DIR/agent/settings.json" <<EOF
 {
-  "defaultProvider": "$LLAMA_MODEL_PROVIDER",
-  "defaultModel": "$LLAMA_MODEL_ALIAS"
+  "defaultProvider": "$OPENAI_MODEL_PROVIDER",
+  "defaultModel": "$OPENAI_MODEL"
 }
 EOF
+}
+
+write_runtime_auth_json() {
+  if [[ -n "$OPENAI_API_KEY" ]]; then
+    cat > "$RUNTIME_DIR/agent/auth.json" <<EOF
+{
+  "$OPENAI_MODEL_PROVIDER": {
+    "type": "api_key",
+    "key": "$OPENAI_API_KEY"
+  }
+}
+EOF
+    chmod 600 "$RUNTIME_DIR/agent/auth.json" 2>/dev/null || true
+  fi
 }
 
 ensure_runtime_config() {
   ensure_runtime_dir
   write_runtime_models_json
   write_runtime_settings_json
+  write_runtime_auth_json
 }
 
 resolve_local_model_path() {
@@ -318,7 +365,7 @@ ensure_dev_setup_ready() {
 
 run_app() {
   ensure_app_image
-  bootstrap_llama
+  ensure_runtime_config
   log "Starting container $APP_CONTAINER_NAME"
   local parent_dir
   parent_dir="$(cd "$REPO_ROOT/.." && pwd)"
@@ -328,6 +375,9 @@ run_app() {
       --userns="$CONTAINER_USERNS" \
       --user "$HOST_USER_SPEC" \
       --env HOME="$CONTAINER_HOME" \
+      --env OPENAI_API_KEY="$OPENAI_API_KEY" \
+      --env OPENAI_BASE_URL="$OPENAI_BASE_URL" \
+      --env OPENAI_MODEL="$OPENAI_MODEL" \
       --mount type=bind,src="$REPO_ROOT",target="$WORKSPACE_TARGET""$MOUNT_SUFFIX" \
       --mount type=bind,src="$parent_dir",target="$parent_dir""$MOUNT_SUFFIX" \
       --mount type=bind,src="$RUNTIME_DIR",target="$RUNTIME_TARGET""$MOUNT_SUFFIX" \
@@ -340,6 +390,9 @@ run_app() {
     --userns="$CONTAINER_USERNS" \
     --user "$HOST_USER_SPEC" \
     --env HOME="$CONTAINER_HOME" \
+    --env OPENAI_API_KEY="$OPENAI_API_KEY" \
+    --env OPENAI_BASE_URL="$OPENAI_BASE_URL" \
+    --env OPENAI_MODEL="$OPENAI_MODEL" \
     --mount type=bind,src="$REPO_ROOT",target="$WORKSPACE_TARGET""$MOUNT_SUFFIX" \
     --mount type=bind,src="$parent_dir",target="$parent_dir""$MOUNT_SUFFIX" \
     --mount type=bind,src="$RUNTIME_DIR",target="$RUNTIME_TARGET""$MOUNT_SUFFIX" \
@@ -360,6 +413,9 @@ run_dev_setup() {
     --user "$HOST_USER_SPEC" \
     --env HOME="$CONTAINER_HOME" \
     --env npm_config_cache="$CONTAINER_HOME/.npm" \
+    --env OPENAI_API_KEY="$OPENAI_API_KEY" \
+    --env OPENAI_BASE_URL="$OPENAI_BASE_URL" \
+    --env OPENAI_MODEL="$OPENAI_MODEL" \
     --mount type=volume,src="$NODE_MODULES_VOLUME",target="$NODE_MODULES_TARGET" \
     --mount type=bind,src="$RUNTIME_DIR",target="$RUNTIME_TARGET""$MOUNT_SUFFIX" \
     "$IMAGE_NAME" sh -lc 'mkdir -p "$HOME" "$npm_config_cache" && test -x "$0"' "$NODE_MODULES_TARGET/.bin/nodemon"
@@ -371,7 +427,7 @@ run_dev() {
   ensure_app_image
   ensure_dev_setup_ready
   ensure_dev_temp_dir
-  bootstrap_llama
+  ensure_runtime_config
   log "Starting bind-mounted dev container $DEV_CONTAINER_NAME"
   local parent_dir
   parent_dir="$(cd "$REPO_ROOT/.." && pwd)"
@@ -381,6 +437,9 @@ run_dev() {
     --user "$HOST_USER_SPEC" \
     --env HOME="$CONTAINER_HOME" \
     --env npm_config_cache="$CONTAINER_HOME/.npm" \
+    --env OPENAI_API_KEY="$OPENAI_API_KEY" \
+    --env OPENAI_BASE_URL="$OPENAI_BASE_URL" \
+    --env OPENAI_MODEL="$OPENAI_MODEL" \
     --mount type=bind,src="$REPO_ROOT",target="$WORKSPACE_TARGET""$MOUNT_SUFFIX" \
     --mount type=bind,src="$parent_dir",target="$parent_dir""$MOUNT_SUFFIX" \
     --mount type=volume,src="$NODE_MODULES_VOLUME",target="$NODE_MODULES_TARGET" \

@@ -42,7 +42,7 @@ show_second_explorer_toggle = true
 swap_file_action = "delete" # Possible values: "delete" (default), "edit_anyway", "recover", "read_only"
 
 [explorer.ai_commit]
-model = "${env:VIMAI_LLAMA_MODEL_ALIAS}"
+model = "${env:OPENAI_MODEL:-gpt-4o}"
 use_thinking_model = false
 timeout_secs = 300
 
@@ -141,8 +141,8 @@ preset = "typescript"
 # mason_packages = ["lua-language-server", "stylua"]
 
 [aicoder]
-endpoint = "${env:VIMAI_AICODER_ENDPOINT:-http://127.0.0.1:11434/api/generate}"
-model = "${env:VIMAI_LLAMA_MODEL_ALIAS}"
+endpoint = "${env:OPENAI_BASE_URL:-https://api.openai.com/v1}"
+model = "${env:OPENAI_MODEL:-gpt-4o}"
 use_thinking_model = false
 token_count = "512" # Can be set to word lowest
 no_of_parallel_requests = 1

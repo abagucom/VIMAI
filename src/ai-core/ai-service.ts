@@ -41,7 +41,7 @@ export class AIService {
   private host: string;
   private customHeaders?: Record<string, string>;
 
-  constructor(host: string = 'http://localhost:11434', headers?: Record<string, string>) {
+  constructor(host: string = process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1', headers?: Record<string, string>) {
     this.host = host;
     this.customHeaders = headers;
   }
@@ -52,16 +52,15 @@ export class AIService {
     // Find first matching model (vimai model names might be 'provider/model-id')
     let model = allModels.find(m => m.id === modelName || `${m.provider}/${m.id}` === modelName);
     
-    // If not found in Vimai's registry, we can assume it's a local Ollama model if we want,
-    // but Vimai's streamSimple needs a proper Model<Api>.
+    // If not found in Vimai's registry, fall back to OpenAI-compatible model
     if (!model) {
-      // Fallback for custom ollama models
+      const baseUrl = process.env.OPENAI_BASE_URL || (this.host.includes('11434') ? 'https://api.openai.com/v1' : (this.host.endsWith('/v1') ? this.host : `${this.host}/v1`));
       return {
         id: modelName,
         name: modelName,
-        api: 'openai-completions', // many local servers are openai compatible
-        provider: 'ollama',
-        baseUrl: `${this.host}/v1`,
+        api: 'openai-completions', // many servers are openai compatible
+        provider: 'openai',
+        baseUrl,
         reasoning: false,
         input: ['text', 'image'],
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
@@ -69,6 +68,10 @@ export class AIService {
         maxTokens: 16384,
         headers: this.customHeaders
       } as Model<Api>;
+    }
+
+    if (process.env.OPENAI_BASE_URL && model.provider === 'openai') {
+      model = { ...model, baseUrl: process.env.OPENAI_BASE_URL };
     }
 
     if (this.customHeaders) {
