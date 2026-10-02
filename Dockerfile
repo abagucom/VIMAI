@@ -25,8 +25,14 @@ RUN mkdir -p /workspace/.vimai \
 USER node
 
 COPY --chown=node:node package*.json ./
+COPY --chown=node:node packages/ai/package*.json ./packages/ai/
+COPY --chown=node:node packages/tui/package*.json ./packages/tui/
+COPY --chown=node:node packages/agent/package*.json ./packages/agent/
 
-RUN npm install
+RUN npm install && \
+    npm install --prefix packages/ai && \
+    npm install --prefix packages/tui && \
+    npm install --prefix packages/agent
 
 COPY --chown=node:node . .
 
