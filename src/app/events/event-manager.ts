@@ -68,7 +68,7 @@ export class EventManager {
         const moveSelection = (delta: number): void => moveSidebarNavSelection(sidebarNav, screen, delta);
 
         const activateSidebarNavSelection = async (): Promise<void> => {
-            const { selected, itemCount } = readSidebarNavState(sidebarNav);
+            const { selected } = readSidebarNavState(sidebarNav);
             const viewIndex = Math.max(0, selected - SIDEBAR_NAV_HEADER_OFFSET);
             const viewId = sidebarHost.getAllPluginIds()[viewIndex];
             if (!viewId) return;
