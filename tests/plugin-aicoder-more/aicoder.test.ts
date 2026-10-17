@@ -17,8 +17,8 @@ import { AICODER_OPTION_DEFINITIONS, AICODER_ROW_MARKER_WIDTH } from '../../plug
 import {
     clearHistoryStoreForTest,
     getHistorySnapshot,
-} from '../../plugins/history-memory/history-memory.plugin.js';
-import { getRuntime } from '../../src/ai-history/history-memory.js';
+    getRuntime,
+} from '../../src/ai-history/history-memory.js';
 import { createSyntheticSourceInfo } from '../../src/system-telemetry/source-info.js';
 
 vi.mock('../../plugins/aicoder/core/aicoder.service.js', () => {

@@ -26,7 +26,6 @@ describe('BuiltinPluginLoader', () => {
             'command_palette',
             'explorer',
             'git',
-            'history_memory',
             'output',
             'search',
         ]));

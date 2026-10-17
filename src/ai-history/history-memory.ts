@@ -35,7 +35,7 @@ interface HistoryStore {
 }
 
 const SUMMARY_EMPTY = null;
-const HISTORY_MEMORY_ASSISTANT_USAGE = {
+const HISTORY_ASSISTANT_USAGE = {
     input: 0,
     output: 0,
     cacheRead: 0,
@@ -73,8 +73,8 @@ function appendHistoryItem(sessionManager: SessionManager, item: HistoryItem): v
         content: item.response ? [{ type: 'text', text: item.response }] : [],
         api: 'openai-responses',
         provider: 'openai',
-        model: 'history-memory',
-        usage: HISTORY_MEMORY_ASSISTANT_USAGE,
+        model: 'history',
+        usage: HISTORY_ASSISTANT_USAGE,
         stopReason: 'stop',
         timestamp: timestamp + 1,
     };
@@ -164,14 +164,14 @@ export function restoreHistorySnapshot(state: Partial<HistoryStore> | null | und
 export function updateHistoryMemory(request: string, response: string): void {
     const runtime = getRuntime();
     appendHistoryItem(runtime.sessionManager, { request, response });
-    pluginLog('history_memory', `saved turn 1 to memory`);
+    pluginLog('aicoder', `saved turn 1 to memory`);
 }
 
 export function updateHistorySummary(summary: string): void {
     const runtime = getRuntime();
     const leafId = runtime.sessionManager.getLeafId() || "root";
     runtime.sessionManager.appendCompaction(summary, leafId, 0);
-    pluginLog('history_memory', 'updated conversation summary');
+    pluginLog('aicoder', 'updated conversation summary');
 }
 
 export async function executeCompaction(
@@ -195,7 +195,7 @@ export async function executeCompaction(
     const shouldCompact = force || (compactionEnabled && totalTokens > maxContextTokens - reserveTokens);
     if (!shouldCompact || items.length === 0) {
         if (force) {
-            pluginLog('history_memory', 'Compaction forced but history is empty.');
+            pluginLog('aicoder', 'Compaction forced but history is empty.');
         }
         return;
     }
@@ -224,7 +224,7 @@ export async function executeCompaction(
 		historyPromptText += SUMMARIZATION_PROMPT;
 	}
 
-	pluginLog("history_memory", "generating LLM summary for " + preparation.itemsToSummarize.length + " old turns");
+	pluginLog("aicoder", "generating LLM summary for " + preparation.itemsToSummarize.length + " old turns");
 
 	try {
 		const ollama = new AIService(endpoint);
@@ -255,7 +255,7 @@ export async function executeCompaction(
 
 		let fullTurnPrefixSummary = "";
 		if (preparation.isSplitTurn && preparation.turnPrefixRequest) {
-			pluginLog("history_memory", "generating LLM turn prefix summary for split turn");
+			pluginLog("aicoder", "generating LLM turn prefix summary for split turn");
 			const turnPrefixPromptText =
 				"<turn-prefix>\n[User]: " +
 				preparation.turnPrefixRequest +
@@ -300,12 +300,12 @@ export async function executeCompaction(
 					firstKeptEntryId = messageEntries[preparation.firstKeptEntryIndex].id;
 				}
 				runtime.sessionManager.appendCompaction(finalSummary, firstKeptEntryId, totalTokens);
-				pluginLog("history_memory", "recomputed LLM summary, remaining turns mapped.");
+				pluginLog("aicoder", "recomputed LLM summary, remaining turns mapped.");
 			} catch (err) {
-				pluginLog("history_memory", "Failed to append compaction to session graph: " + err);
+				pluginLog("aicoder", "Failed to append compaction to session graph: " + err);
 			}
 		}
 	} catch (err) {
-		pluginLog("history_memory", "failed to generate summary: " + err);
+		pluginLog("aicoder", "failed to generate summary: " + err);
 	}
 }
