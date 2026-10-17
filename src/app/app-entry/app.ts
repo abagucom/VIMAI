@@ -94,11 +94,11 @@ const SIDEBAR_FOCUS_TARGET = 'sidebar';
 const DEFAULT_BUILTIN_PLUGIN_IDS = ['explorer', 'search', 'file_search', 'git', 'aicoder', 'command_palette'];
 export const SIDEBAR_NAV_ICONS: Record<string, string> = {
     explorer: '📁',
-    file_search: '📄',
     search: '🔍',
-    git: '⎇',
+    file_search: '📄',
+    git: '🌿',
     aicoder: '🤖',
-    command_palette: '⌘',
+    command_palette: '⚙️',
 };
 const COMMAND_PALETTE_PLUGIN_ID = 'command_palette';
 const EXPLORER_PLUGIN_ID = 'explorer';
@@ -281,28 +281,14 @@ export class VimaiApp {
         return SIDEBAR_NAV_ICONS[viewId] ?? viewId;
     }
 
-    static buildSidebarNavigationLines(viewIds: string[], activeViewId: string, innerWidth: number = 24, now: Date = new Date()): string[] {
-        const hours = String(now.getHours()).padStart(2, '0');
-        const minutes = String(now.getMinutes()).padStart(2, '0');
-        const seconds = String(now.getSeconds()).padStart(2, '0');
-        const ms = String(now.getMilliseconds()).padStart(3, '0');
-        const displayTime = innerWidth >= 14
-            ? `${hours}:${minutes}:${seconds}.${ms}`
-            : (innerWidth >= 5 ? `${hours}:${minutes}` : `${hours}${minutes}`);
-        const lineStr = '─'.repeat(Math.max(1, innerWidth - 2));
-        const timePad = Math.max(0, Math.floor((innerWidth - displayTime.length) / 2));
-        const divPad = Math.max(0, Math.floor((innerWidth - lineStr.length) / 2));
-        const iconPad = Math.max(1, Math.floor((innerWidth - 2) / 2));
-        return [
-            `${' '.repeat(timePad)}${displayTime}`,
-            `${' '.repeat(divPad)}${lineStr}`,
-            ...viewIds.map(viewId => {
-                const marker = viewId === activeViewId ? '>' : ' ';
-                const icon = this.resolveSidebarNavIcon(viewId);
-                const prefix = marker === '>' ? `>${' '.repeat(iconPad - 1)}` : ' '.repeat(iconPad);
-                return `${prefix}${icon}`;
-            }),
-        ];
+    static buildSidebarNavigationLines(viewIds: string[], activeViewId: string, innerWidth: number = 24, _now: Date = new Date()): string[] {
+        const iconPad = Math.max(0, Math.floor((innerWidth - 2) / 2));
+        return viewIds.map(viewId => {
+            const marker = viewId === activeViewId ? '>' : ' ';
+            const icon = this.resolveSidebarNavIcon(viewId);
+            const prefix = marker === '>' ? `>${' '.repeat(Math.max(0, iconPad - 1))}` : ' '.repeat(iconPad);
+            return `${prefix}${icon}`;
+        });
     }
 
     static buildSidebarPanelLabel(label: string, isActive: boolean): string {
@@ -570,30 +556,7 @@ export class VimaiApp {
     }
 
     startNavClockTimer(): void {
-        if (this.navClockTimer) return;
-        this.navClockTimer = setInterval(() => {
-            if (!this.screen || (this.screen as any).destroyed) return;
-            if (this.syncingSidebarNav) return;
-            const viewIds = this.sidebarHost.getAllPluginIds();
-            const activeViewId = this.sidebarHost.getActiveViewId();
-            const navWidth = Math.max(1, this.toNumber(this.sidebarNav.width, MIN_SIDEBAR_WIDTH) - 2);
-            const activeIndex = Math.max(0, viewIds.indexOf(activeViewId));
-            const isNavFocused = this.screen.focused === this.sidebarNav;
-            const currentSelection = (this.sidebarNav as any).selected;
-            const targetSelection = isNavFocused && typeof currentSelection === 'number'
-                ? currentSelection
-                : SIDEBAR_NAV_HEADER_OFFSET + activeIndex;
-
-            this.syncingSidebarNav = true;
-            if (typeof (this.sidebarNav as any).clearItems === 'function') {
-                (this.sidebarNav as any).clearItems();
-            }
-            const navLines = VimaiApp.buildSidebarNavigationLines(viewIds, activeViewId, navWidth);
-            this.sidebarNav.setItems(navLines.map(line => navWidth > line.length ? line.padEnd(navWidth, ' ') : line));
-            this.sidebarNav.select(targetSelection);
-            this.syncingSidebarNav = false;
-            this.screen.render();
-        }, 50);
+        // Clock removed from sidebar icons bar; no background tick loop needed.
     }
 
     stopNavClockTimer(): void {

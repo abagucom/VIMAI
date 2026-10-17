@@ -192,7 +192,7 @@ async function verifyAll() {
     logs.push('  Simulating mouse clicks on individual icons in ICONS sidebar...');
     for (let idx = 0; idx < allPluginIds.length; idx++) {
         const targetPluginId = allPluginIds[idx];
-        (app as any).sidebarNav.emit('select item', (app as any).sidebarNav.items?.[2 + idx], 2 + idx);
+        (app as any).sidebarNav.emit('select item', (app as any).sidebarNav.items?.[idx], idx);
         await sidebarHost.waitForView(targetPluginId);
         (app as any).refreshSidebar();
         assert(sidebarHost.getActiveViewId() === targetPluginId, `Clicking icon ${idx + 1} (${(VimaiApp as any).resolveSidebarNavIcon(targetPluginId)}) switches active view to "${targetPluginId}"`);

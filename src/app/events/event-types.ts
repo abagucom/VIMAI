@@ -31,7 +31,7 @@ export interface EventManagerActions {
 }
 
 export const SIDEBAR_BORDER_OFFSET = 1;
-export const SIDEBAR_NAV_HEADER_OFFSET = 2;
+export const SIDEBAR_NAV_HEADER_OFFSET = 0;
 
 export function readSidebarNavState(sidebarNav: blessed.Widgets.ListElement): {
 	selected: number;
