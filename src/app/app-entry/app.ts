@@ -76,9 +76,9 @@ const DEFAULT_SCREEN_WIDTH = 120;
 const MAX_PANE_LABEL_COMMAND_LENGTH = 28;
 const MIN_CONTENT_HEIGHT = 4;
 const MIN_CONTENT_WIDTH = 8;
-const ICONS_BAR_WIDTH = 20;
-const MIN_SIDEBAR_WIDTH = 34;
-const SIDEBAR_WIDTH_RATIO = 0.3;
+const ICONS_BAR_WIDTH = 6;
+const MIN_SIDEBAR_WIDTH = 24;
+const SIDEBAR_WIDTH_RATIO = 0.25;
 const STATUS_BAR_HEIGHT = 1;
 const STATUS_BAR_COMPACT_BINDING_SEPARATOR = ',';
 const STATUS_BAR_BINDING_SEPARATOR = ' | ';
@@ -288,7 +288,7 @@ export class VimaiApp {
         const ms = String(now.getMilliseconds()).padStart(3, '0');
         const displayTime = innerWidth >= 14
             ? `${hours}:${minutes}:${seconds}.${ms}`
-            : (innerWidth >= 8 ? `${hours}:${minutes}` : `${hours}:${minutes}:${seconds}`);
+            : (innerWidth >= 5 ? `${hours}:${minutes}` : `${hours}${minutes}`);
         const lineStr = '─'.repeat(Math.max(1, innerWidth - 2));
         const timePad = Math.max(0, Math.floor((innerWidth - displayTime.length) / 2));
         const divPad = Math.max(0, Math.floor((innerWidth - lineStr.length) / 2));
