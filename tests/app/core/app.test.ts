@@ -3,7 +3,7 @@ import path from 'path';
 import { describe, it, expect } from 'vitest';
 import { VimaiApp } from '../../../src/app/app-entry/app.js';
 import { ConfigManager } from '../../../src/app/app-entry/config.js';
-import { OUTPUT_PANE_ID, PRIMARY_PANE_ID, SECONDARY_PANE_ID } from '../../../src/system-panes/pane.js';
+import { PRIMARY_PANE_ID, SECONDARY_PANE_ID } from '../../../src/system-panes/pane.js';
 
 const TS_CONFIG_PATH = path.resolve(process.cwd(), 'tsconfig.json');
 const PACKAGE_JSON_PATH = path.resolve(process.cwd(), 'package.json');
@@ -22,7 +22,7 @@ type PackageJsonFile = {
 
 describe('Application Logic', () => {
     it('registers all built-in sidebar plugins', async () => {
-        expect(await VimaiApp.builtinPluginIds()).toEqual(['explorer', 'file_search', 'search', 'git', 'aicoder', 'output', 'command_palette']);
+        expect(await VimaiApp.builtinPluginIds()).toEqual(['explorer', 'file_search', 'search', 'git', 'aicoder', 'command_palette']);
     });
 
     it('prefers persisted pane commands over config defaults', () => {
@@ -75,13 +75,11 @@ describe('Application Logic', () => {
         expect(VimaiApp.buildFocusTargets([
             PRIMARY_PANE_ID,
             SECONDARY_PANE_ID,
-            OUTPUT_PANE_ID,
         ])).toEqual([
             'sidebarNav',
             'sidebar',
             PRIMARY_PANE_ID,
             SECONDARY_PANE_ID,
-            OUTPUT_PANE_ID,
         ]);
     });
 
@@ -89,12 +87,11 @@ describe('Application Logic', () => {
         const focusTargets = VimaiApp.buildFocusTargets([
             PRIMARY_PANE_ID,
             SECONDARY_PANE_ID,
-            OUTPUT_PANE_ID,
         ]);
 
         expect(VimaiApp.resolveRelativeFocusTarget(focusTargets, 'sidebar', 1)).toBe(PRIMARY_PANE_ID);
         expect(VimaiApp.resolveRelativeFocusTarget(focusTargets, PRIMARY_PANE_ID, -1)).toBe('sidebar');
-        expect(VimaiApp.resolveRelativeFocusTarget(focusTargets, 'sidebarNav', -1)).toBe(OUTPUT_PANE_ID);
+        expect(VimaiApp.resolveRelativeFocusTarget(focusTargets, 'sidebarNav', -1)).toBe(SECONDARY_PANE_ID);
     });
 
     it('builds sidebar panel labels with the active marker', () => {

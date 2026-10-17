@@ -1,9 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { SplitDirection } from '../../../../src/system-layout/layout.js';
 import {
-    BUFFER_LOG_PANE_ID,
     DEFAULT_NEXT_PANE_ID,
-    OUTPUT_PANE_ID,
     Pane,
     PaneManager,
     PaneType,
@@ -58,13 +56,9 @@ describe('PaneManager', () => {
         expect(manager.getAllPanes().map(pane => pane.id)).toEqual([
             PRIMARY_PANE_ID,
             SECONDARY_PANE_ID,
-            OUTPUT_PANE_ID,
-            BUFFER_LOG_PANE_ID,
         ]);
         expect(manager.getPane(PRIMARY_PANE_ID)?.lastCommand).toBe('hx');
         expect(manager.getPane(SECONDARY_PANE_ID)?.lastCommand).toBe('git status');
-        expect(manager.getPane(OUTPUT_PANE_ID)?.lastCommand).toBe('');
-        expect(manager.getPane(BUFFER_LOG_PANE_ID)?.lastCommand).toBe('');
         expect(manager.getActivePaneId()).toBe(PRIMARY_PANE_ID);
         expect(manager.getNextPaneId()).toBe(8);
     });
@@ -88,8 +82,6 @@ describe('PaneManager', () => {
         expect(manager.getAllPanes().map(pane => pane.id)).toEqual([
             PRIMARY_PANE_ID,
             SECONDARY_PANE_ID,
-            OUTPUT_PANE_ID,
-            BUFFER_LOG_PANE_ID,
         ]);
         expect(manager.getActivePaneId()).toBe(PRIMARY_PANE_ID);
         expect(manager.getNextPaneId()).toBe(DEFAULT_NEXT_PANE_ID);

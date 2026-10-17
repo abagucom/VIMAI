@@ -186,18 +186,10 @@ describe('AppRenderer', () => {
         expect(terminalMock).toHaveBeenCalledTimes(1);
     });
 
-    it('creates managed panes, status bar, help box, and applies rects with minimum size', () => {
-        AppRenderer.createManagedPaneBox({} as any, ' LOGS ');
+    it('creates status bar, help box, and applies rects with minimum size', () => {
         AppRenderer.createStatusBar({} as any);
         AppRenderer.createHelpBox({} as any);
 
-        expect(logMock).toHaveBeenCalledWith(expect.objectContaining({
-            scrollable: true,
-            alwaysScroll: true,
-            mouse: true,
-            keys: true,
-            tags: true,
-        }));
         expect(boxMock).toHaveBeenNthCalledWith(1, expect.objectContaining({
             bottom: 0,
             width: '100%',

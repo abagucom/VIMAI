@@ -195,7 +195,6 @@ pane1_left = "explorer"
 pane2_right_top = "${managed_vim_command}"
 pane3_right_bottom = ""
 sidebar_default = "explorer"
-output_default = "explorer"
 
 [shortcuts]
 split_vertical = ["${base_shortcut}+v"]
@@ -219,10 +218,6 @@ nav_open = ["enter", "right"]
 nav_left = ["h", "left"]
 nav_right = ["l", "right"]
 file_search_popup = ["${base_shortcut}+e"]
-log_clear = ["gg d G", "d G", ": % d"]
-log_top = ["g g"]
-log_bottom = ["G"]
-output_open = ["enter"]
 
 [explorer.shortcuts]
 tree_up = ["k", "up"]
@@ -299,7 +294,7 @@ The aicoder runtime now honors the `vimai.toml` aicoder settings for endpoint, m
 
 ## Verification checklist
 
-- Launch app and confirm the default six-region startup geometry: nav, sidebar, editor target, secondary terminal, output, and buffered logs:
+- Launch app and confirm the default four-region startup geometry: nav, sidebar, editor target, and secondary terminal:
 	- `npm run dev`
 - Split focused panes repeatedly (use the configured `base_shortcut`, default `${base_shortcut}`, e.g. `${base_shortcut}+V` / `${base_shortcut}+S`) and confirm each split creates a new visible pane.
 - Press `${base_shortcut}+M` and confirm shortcuts overlay appears/closes.
@@ -315,8 +310,7 @@ The aicoder runtime now honors the `vimai.toml` aicoder settings for endpoint, m
 ## Current MVP behavior
 
 - Terminal UI with a bottom status bar and fully dynamic visible panes
-- Default startup layout: left sidebar column split into navigation + active sidebar, with the content area split into editor target, secondary terminal, output, and buffered logs
-- Default output area: dedicated output and buffered-log panes are restored on startup alongside the editor and secondary terminal panes
+- Default startup layout: left sidebar column split into navigation + active sidebar, with the content area split into editor target and secondary terminal
 - Sidebar plugins: explorer, search, git, and aicoder
 - If persisted layout is missing explorer window `W1`, startup self-heals to the default layout so the explorer pane is visible.
 - The editor pane uses `commands.pane2_right_top`, which defaults to `${managed_neovim_command}` and resolves to `NVIM_APPNAME=<app_name> nvim -p`.
@@ -358,4 +352,4 @@ The aicoder runtime now honors the `vimai.toml` aicoder settings for endpoint, m
 
 - `tests/app.test.ts` covers app-level helpers and startup defaults.
 - `tests/core/*.test.ts` covers layout, state, PTY, Neovim, config, plugin host, and workflow helpers.
-- `tests/plugins/**/*.test.ts` covers explorer, search, git, output, history memory, and aicoder plugin behavior.
+- `tests/plugins/**/*.test.ts` covers explorer, search, git, and aicoder plugin behavior.

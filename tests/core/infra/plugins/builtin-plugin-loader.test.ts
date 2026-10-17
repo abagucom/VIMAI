@@ -26,7 +26,6 @@ describe('BuiltinPluginLoader', () => {
             'command_palette',
             'explorer',
             'git',
-            'output',
             'search',
         ]));
     }, 15000);
@@ -56,7 +55,6 @@ exports.createBuiltinPlugin = function createBuiltinPlugin() {
         const config = ConfigManager.defaults();
         const result = await BuiltinPluginLoader.loadPlugins({
             workspaceRoot: '/workspace',
-            outputDefault: 'explorer',
             config,
             skills: [],
             promptTemplates: [],
