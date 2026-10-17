@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import { VimaiApp } from './app/app-entry/app.ts';
 import { time, printTimings, resetTimings } from './system-shortcuts/timings.js';
 import { runMigrations, showDeprecationWarnings } from './app/app-types/migrations.js';
@@ -30,6 +31,11 @@ export { APP_NAME, CONFIG_DIR_NAME, VERSION, getAgentDir } from './app/app-entry
 // CLI Entry Point
 // -----------------------------------------------------------------------------
 export async function runCli(): Promise<void> {
+    try {
+        spawnSync('git', ['config', '--global', 'diff.tool', 'vimdiff'], { stdio: 'ignore' });
+    } catch {
+        // Ignore if git is unavailable
+    }
     resetTimings();
     await time('start', async () => {});
 
