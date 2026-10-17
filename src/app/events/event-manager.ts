@@ -87,7 +87,17 @@ export class EventManager {
                 case 'navPageDown': moveSelection(readSidebarNavState(sidebarNav).pageSize); return true;
                 case 'navOpen': await activateSidebarNavSelection(); return true;
                 case 'navLeft': sidebar.focus(); screen.render(); return true;
-                default: return false;
+                default: {
+                    if (key.name === 'tab' || key.full === 'tab' || key.full === 'S-tab') {
+                        if (key.shift || key.full === 'S-tab') {
+                            actions.onFocusPrevious();
+                        } else {
+                            actions.onFocusNext();
+                        }
+                        return true;
+                    }
+                    return false;
+                }
             }
         };
 
@@ -97,6 +107,16 @@ export class EventManager {
             }
 
             if (!sidebarHost.getActiveView()) {
+                return;
+            }
+
+            const activePlugin = sidebarHost.getActiveView();
+            if ((key.name === 'tab' || key.full === 'tab' || key.full === 'S-tab') && activePlugin?.id !== 'search' && activePlugin?.id !== 'aicoder') {
+                if (key.shift || key.full === 'S-tab') {
+                    actions.onFocusPrevious();
+                } else {
+                    actions.onFocusNext();
+                }
                 return;
             }
 

@@ -718,4 +718,66 @@ describe('EventManager', () => {
 
         expect(write).not.toHaveBeenCalled();
     });
+
+    it('navigates focus on tab and shift-tab in sidebarNav', async () => {
+        const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
+        const actions = createActions();
+
+        EventManager.setup(
+            screen,
+            sidebarNav,
+            sidebar,
+            {
+                getActiveView: vi.fn().mockReturnValue({ id: 'explorer' }),
+                getAllPluginIds: vi.fn().mockReturnValue(['explorer', 'git', 'search']),
+                handleActiveKey: vi.fn(),
+            } as any,
+            createConfig(),
+            () => null,
+            () => true,
+            vi.fn().mockResolvedValue(undefined),
+            vi.fn(),
+            actions,
+        );
+
+        screen.focused = sidebarNav;
+        emitScreen('keypress', '\t', { sequence: '\t', name: 'tab' });
+        await flushAsyncWork();
+        expect(actions.onFocusNext).toHaveBeenCalledTimes(1);
+
+        emitScreen('keypress', '', { sequence: '', name: 'tab', shift: true });
+        await flushAsyncWork();
+        expect(actions.onFocusPrevious).toHaveBeenCalledTimes(1);
+    });
+
+    it('navigates focus on tab and shift-tab in sidebar when active plugin does not consume tab', async () => {
+        const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
+        const actions = createActions();
+
+        EventManager.setup(
+            screen,
+            sidebarNav,
+            sidebar,
+            {
+                getActiveView: vi.fn().mockReturnValue({ id: 'explorer' }),
+                getAllPluginIds: vi.fn().mockReturnValue(['explorer', 'git', 'search']),
+                handleActiveKey: vi.fn().mockResolvedValue([]),
+            } as any,
+            createConfig(),
+            () => null,
+            () => true,
+            vi.fn().mockResolvedValue(undefined),
+            vi.fn(),
+            actions,
+        );
+
+        screen.focused = sidebar;
+        emitScreen('keypress', '\t', { sequence: '\t', name: 'tab' });
+        await flushAsyncWork();
+        expect(actions.onFocusNext).toHaveBeenCalledTimes(1);
+
+        emitScreen('keypress', '', { sequence: '', name: 'tab', shift: true });
+        await flushAsyncWork();
+        expect(actions.onFocusPrevious).toHaveBeenCalledTimes(1);
+    });
 });

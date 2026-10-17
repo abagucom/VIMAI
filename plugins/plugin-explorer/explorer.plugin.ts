@@ -102,8 +102,8 @@ export function createBuiltinPlugin(context: BuiltinPluginContext): ExplorerPlug
 
 export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlugin {
 	readonly id = constants.EXPLORER_SIDEBAR_PLUGIN_ID;
-	label = 'explorer';
-	title = 'Explorer';
+	label = 'Nav';
+	title = 'Nav';
 
 	items: ExplorerEntry[] = [];
 	selected = 0;

@@ -104,8 +104,8 @@ describe('Application Logic', () => {
         expect(VimaiApp.buildSidebarNavigationLines(['explorer', 'git'], 'git', 14, testDate)).toEqual([
             '  00:12:45.678',
             '  ────────────',
-            '  explorer',
-            '> git',
+            '  📁',
+            '> ⎇',
         ]);
 
         expect(VimaiApp.normalizeFocusedPaneId(2, {
@@ -127,7 +127,7 @@ describe('Application Logic', () => {
             const lines = VimaiApp.buildSidebarNavigationLines(plugins, active, 24);
             const selected = lines.filter(l => l.trimStart().startsWith('>'));
             expect(selected.length).toBe(1);
-            expect(selected[0]).toContain(active);
+            expect(selected[0]).toContain(VimaiApp.resolveSidebarNavIcon(active));
         }
     });
 

@@ -76,11 +76,9 @@ const DEFAULT_SCREEN_WIDTH = 120;
 const MAX_PANE_LABEL_COMMAND_LENGTH = 28;
 const MIN_CONTENT_HEIGHT = 4;
 const MIN_CONTENT_WIDTH = 8;
-const MIN_SIDEBAR_CONTENT_HEIGHT = 1;
+const ICONS_BAR_WIDTH = 10;
 const MIN_SIDEBAR_WIDTH = 24;
-const MIN_SIDEBAR_NAV_HEIGHT = 4;
 const SIDEBAR_WIDTH_RATIO = 0.25;
-const SIDEBAR_NAV_HEIGHT_RATIO = 0.3;
 const STATUS_BAR_HEIGHT = 1;
 const STATUS_BAR_COMPACT_BINDING_SEPARATOR = ',';
 const STATUS_BAR_BINDING_SEPARATOR = ' | ';
@@ -94,6 +92,14 @@ const LEGACY_SECONDARY_PANE_ID = 3;
 const SIDEBAR_NAV_FOCUS_TARGET = 'sidebarNav';
 const SIDEBAR_FOCUS_TARGET = 'sidebar';
 const DEFAULT_BUILTIN_PLUGIN_IDS = ['explorer', 'file_search', 'search', 'git', 'aicoder', 'command_palette'];
+export const SIDEBAR_NAV_ICONS: Record<string, string> = {
+    explorer: '📁',
+    file_search: '📄',
+    search: '🔍',
+    git: '⎇',
+    aicoder: '🤖',
+    command_palette: '⌘',
+};
 const COMMAND_PALETTE_PLUGIN_ID = 'command_palette';
 const EXPLORER_PLUGIN_ID = 'explorer';
 const DEFAULT_WORKSPACE_BROWSER_PATH = '..';
@@ -160,7 +166,6 @@ export class VimaiApp {
     private workspaceShortcutPath: string | null = null;
     private statusBarNotice: string = '';
     private sidebarWidthRatio: number = SIDEBAR_WIDTH_RATIO;
-    private sidebarNavHeightRatio: number = SIDEBAR_NAV_HEIGHT_RATIO;
     private pendingExplorerRefreshTimeout: NodeJS.Timeout | null = null;
     private navClockTimer: NodeJS.Timeout | null = null;
 
@@ -272,17 +277,27 @@ export class VimaiApp {
         return availablePaneIds[0] ?? null;
     }
 
+    static resolveSidebarNavIcon(viewId: string): string {
+        return SIDEBAR_NAV_ICONS[viewId] ?? viewId;
+    }
+
     static buildSidebarNavigationLines(viewIds: string[], activeViewId: string, innerWidth: number = 24, now: Date = new Date()): string[] {
         const hours = String(now.getHours()).padStart(2, '0');
         const minutes = String(now.getMinutes()).padStart(2, '0');
         const seconds = String(now.getSeconds()).padStart(2, '0');
         const ms = String(now.getMilliseconds()).padStart(3, '0');
-        const timeStr = `${hours}:${minutes}:${seconds}.${ms}`;
+        const displayTime = innerWidth >= 14
+            ? `${hours}:${minutes}:${seconds}.${ms}`
+            : (innerWidth >= 8 ? `${hours}:${minutes}` : `${hours}:${minutes}:${seconds}`);
         const lineStr = '─'.repeat(Math.max(1, innerWidth - 2));
         return [
-            `  ${timeStr}`,
+            `  ${displayTime}`,
             `  ${lineStr}`,
-            ...viewIds.map(viewId => `${viewId === activeViewId ? '>' : ' '} ${viewId}`),
+            ...viewIds.map(viewId => {
+                const marker = viewId === activeViewId ? '>' : ' ';
+                const icon = this.resolveSidebarNavIcon(viewId);
+                return `${marker} ${icon}`;
+            }),
         ];
     }
 
@@ -1248,11 +1263,12 @@ export class VimaiApp {
 
     private refreshSidebarFocusStyles(): void {
         const navFocused = this.screen.focused === this.sidebarNav;
-        this.sidebarNav.setLabel(VimaiApp.buildSidebarPanelLabel('NAV', navFocused));
+        this.sidebarNav.setLabel(VimaiApp.buildSidebarPanelLabel('ICONS', navFocused));
         this.sidebarNav.style.label = { bold: true };
 
         const sidebarFocused = this.screen.focused === this.sidebar;
-        const sidebarLabel = this.sidebarHost.getActiveView()?.label ?? 'explorer';
+        const activePlugin = this.sidebarHost.getActiveView();
+        const sidebarLabel = activePlugin?.id === 'explorer' ? 'Nav' : (activePlugin?.label ?? 'Nav');
         this.sidebar.setLabel(VimaiApp.buildSidebarPanelLabel(sidebarLabel, sidebarFocused));
         this.sidebar.style.label = { bold: true };
     }
@@ -1466,13 +1482,7 @@ export class VimaiApp {
     }
 
     private resizeFocusedPaneHeight(step: number): void {
-        if (this.isFocusedWithin(this.sidebarNav)) {
-            this.resizeSidebarNavHeight(step);
-            return;
-        }
-
-        if (this.isFocusedWithin(this.sidebar)) {
-            this.resizeSidebarNavHeight(-step);
+        if (this.isFocusedWithin(this.sidebarNav) || this.isFocusedWithin(this.sidebar)) {
             return;
         }
 
@@ -1483,7 +1493,6 @@ export class VimaiApp {
 
     private resetSidebarLayoutState(): void {
         this.sidebarWidthRatio = SIDEBAR_WIDTH_RATIO;
-        this.sidebarNavHeightRatio = SIDEBAR_NAV_HEIGHT_RATIO;
     }
 
     private resizeSidebarWidth(step: number): void {
@@ -1492,17 +1501,6 @@ export class VimaiApp {
         const maxRatio = Math.max(minRatio, (screenWidth - MIN_CONTENT_WIDTH) / screenWidth);
 
         this.sidebarWidthRatio = Math.min(maxRatio, Math.max(minRatio, this.sidebarWidthRatio + step));
-        this.refreshSidebar();
-        this.syncPaneLayout(false);
-    }
-
-    private resizeSidebarNavHeight(step: number): void {
-        const screenHeight = Math.max(1, this.toNumber(this.screen.height, DEFAULT_SCREEN_HEIGHT));
-        const layoutHeight = Math.max(1, VimaiApp.layoutHeight(screenHeight));
-        const minRatio = Math.min(1, MIN_SIDEBAR_NAV_HEIGHT / layoutHeight);
-        const maxRatio = Math.max(minRatio, (layoutHeight - MIN_SIDEBAR_CONTENT_HEIGHT) / layoutHeight);
-
-        this.sidebarNavHeightRatio = Math.min(maxRatio, Math.max(minRatio, this.sidebarNavHeightRatio + step));
         this.refreshSidebar();
         this.syncPaneLayout(false);
     }
@@ -1753,22 +1751,18 @@ export class VimaiApp {
         const minSidebarWidth = Math.min(screenWidth, MIN_SIDEBAR_WIDTH);
         const maxSidebarWidth = Math.max(minSidebarWidth, screenWidth - MIN_CONTENT_WIDTH);
         const sidebarWidth = Math.min(maxSidebarWidth, Math.max(minSidebarWidth, Math.floor(screenWidth * this.sidebarWidthRatio)));
-        const minSidebarNavHeight = Math.min(layoutHeight, MIN_SIDEBAR_NAV_HEIGHT);
-        const maxSidebarNavHeight = Math.max(minSidebarNavHeight, layoutHeight - MIN_SIDEBAR_CONTENT_HEIGHT);
-        const sidebarNavHeight = Math.min(
-            maxSidebarNavHeight,
-            Math.max(minSidebarNavHeight, Math.floor(layoutHeight * this.sidebarNavHeightRatio)),
-        );
+        const iconsWidth = Math.min(sidebarWidth, ICONS_BAR_WIDTH);
+        const navWidth = Math.max(1, sidebarWidth - iconsWidth);
 
         this.sidebarNav.top = 0;
         this.sidebarNav.left = 0;
-        this.sidebarNav.width = sidebarWidth;
-        this.sidebarNav.height = sidebarNavHeight;
+        this.sidebarNav.width = iconsWidth;
+        this.sidebarNav.height = layoutHeight;
 
-        this.sidebar.top = sidebarNavHeight;
-        this.sidebar.left = 0;
-        this.sidebar.width = sidebarWidth;
-        this.sidebar.height = Math.max(1, layoutHeight - sidebarNavHeight);
+        this.sidebar.top = 0;
+        this.sidebar.left = iconsWidth;
+        this.sidebar.width = navWidth;
+        this.sidebar.height = layoutHeight;
 
         this.statusBar.top = layoutHeight;
         this.statusBar.left = 0;

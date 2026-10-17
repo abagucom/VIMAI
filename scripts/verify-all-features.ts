@@ -94,6 +94,20 @@ async function verifyAll() {
     assert(allPluginIds.includes('aicoder'), 'Aicoder plugin is registered');
     assert(allPluginIds.includes('command_palette'), 'Command Palette plugin is registered');
 
+    // Verify ICONS and NAV sidebars geometry & labels
+    logs.push('\n[3b] Verifying ICONS and NAV Layout Geometry & Labels...');
+    (app as any).refreshSidebar();
+    const iconsBox = (app as any).sidebarNav;
+    const navBox = (app as any).sidebar;
+    assert(iconsBox.width === 10, `Icons vertical bar has decreased width of 10 (got: ${iconsBox.width})`);
+    assert(navBox.left === 10, `Nav bar is placed just right to icons at left 10 (got: ${navBox.left})`);
+    assert(iconsBox.top === 0 && navBox.top === 0, 'Both icons bar and nav start at top row 0');
+    assert(iconsBox.height === navBox.height, `Both icons and nav have matching full height (${iconsBox.height})`);
+    const iconsLabel = (iconsBox as any)._label?.content ?? '';
+    const navLabel = (navBox as any)._label?.content ?? '';
+    assert(iconsLabel.includes('ICONS'), `Icon sidebar is named ICONS (got: "${iconsLabel}")`);
+    assert(navLabel.includes('NAV'), `File list sidebar is named NAV (got: "${navLabel}")`);
+
     // Verify 3: Tab Button Focus Cycling
     logs.push('\n[4] Verifying Focus Cycling (Tab / Shift+Tab)...');
     const focusTargets = (app as any).buildFocusTargets();
@@ -108,37 +122,78 @@ async function verifyAll() {
     (app as any).focusNextPane();
     assert(screen.focused === (app as any).sidebar, 'Tab from sidebarNav focuses sidebar');
 
-    (app as any).focusNextPane();
     const primaryBox = (app as any).paneBoxes.get(PRIMARY_PANE_ID);
+    const secondaryBox = (app as any).paneBoxes.get(SECONDARY_PANE_ID);
+
+    (app as any).focusNextPane();
     assert(screen.focused === primaryBox, 'Tab from sidebar focuses Primary Pane (3)');
 
     (app as any).focusNextPane();
-    const secondaryBox = (app as any).paneBoxes.get(SECONDARY_PANE_ID);
     assert(screen.focused === secondaryBox, 'Tab from Primary Pane focuses Secondary Pane (4)');
 
     (app as any).focusNextPane();
     assert(screen.focused === sidebarNav, 'Tab from Secondary Pane wraps back to sidebarNav');
 
-    // Test cycling backward: sidebarNav -> 4 -> 3
+    // Test cycling backward: sidebarNav -> 4 -> 3 -> sidebar -> sidebarNav
     (app as any).focusPreviousPane();
     assert(screen.focused === secondaryBox, 'Shift+Tab moves back to Secondary Pane (4)');
 
     (app as any).focusPreviousPane();
     assert(screen.focused === primaryBox, 'Shift+Tab moves back to Primary Pane (3)');
 
-    // Verify 4: Mouse Click Navigation on Panes and Sidebar
+    (app as any).focusPreviousPane();
+    assert(screen.focused === (app as any).sidebar, 'Shift+Tab moves back to sidebar');
+
+    (app as any).focusPreviousPane();
+    assert(screen.focused === sidebarNav, 'Shift+Tab moves back to sidebarNav');
+
+    // Test simulating actual Tab and Shift+Tab keypress events from sidebarNav and sidebar
+    logs.push('  Simulating actual keyboard keypress events (Tab and Shift+Tab)...');
+    (app as any).focusTarget('sidebarNav');
+    (app as any).screen.emit('keypress', '\t', { name: 'tab', full: 'tab', sequence: '\t' });
+    assert(screen.focused === (app as any).sidebar, 'Simulating Tab keypress in ICONS moves focus to NAV');
+
+    (app as any).screen.emit('keypress', '\t', { name: 'tab', full: 'tab', sequence: '\t' });
+    assert(screen.focused === primaryBox, 'Simulating Tab keypress in NAV moves focus to Primary Pane (3)');
+
+    (app as any).focusTarget('sidebar');
+    (app as any).screen.emit('keypress', '', { name: 'tab', shift: true, full: 'S-tab' });
+    assert(screen.focused === sidebarNav, 'Simulating Shift+Tab keypress in NAV moves focus back to ICONS');
+
+    // Verify 4: Mouse Click Navigation on Panes, Sidebars, and Icons
     logs.push('\n[5] Verifying Mouse Click Handling on Panes & Sidebars...');
     secondaryBox.emit('click');
-    assert(paneManager.getActivePaneId() === SECONDARY_PANE_ID, 'Clicking Secondary Pane activates pane 4');
+    (app as any).refreshFocusStyles();
+    assert(paneManager.getActivePaneId() === SECONDARY_PANE_ID, 'Clicking Secondary Pane activates pane 4 (TERMINAL)');
+    assert((secondaryBox as any)._label?.content?.includes('TERMINAL'), 'Secondary pane shows TERMINAL title');
+    assert((secondaryBox as any)._label?.content?.startsWith(' *'), 'Secondary pane shows focused asterisk');
 
     primaryBox.emit('click');
-    assert(paneManager.getActivePaneId() === PRIMARY_PANE_ID, 'Clicking Primary Pane activates pane 3');
+    (app as any).refreshFocusStyles();
+    assert(paneManager.getActivePaneId() === PRIMARY_PANE_ID, 'Clicking Primary Pane activates pane 3 (EDITOR)');
+    assert((primaryBox as any)._label?.content?.includes('EDITOR'), 'Primary pane shows EDITOR title');
+    assert((primaryBox as any)._label?.content?.startsWith(' *'), 'Primary pane shows focused asterisk');
 
     sidebarNav.emit('click');
+    (app as any).refreshFocusStyles();
     assert(screen.focused === sidebarNav, 'Clicking sidebarNav focuses sidebarNav');
+    assert((sidebarNav as any)._label?.content?.includes('ICONS'), 'sidebarNav shows ICONS title');
+    assert((sidebarNav as any)._label?.content?.startsWith(' *'), 'sidebarNav shows focused asterisk');
 
     (app as any).sidebar.emit('click');
+    (app as any).refreshFocusStyles();
     assert(screen.focused === (app as any).sidebar, 'Clicking sidebar focuses sidebar');
+    assert(((app as any).sidebar as any)._label?.content?.startsWith(' *'), 'sidebar shows focused asterisk');
+
+    // Simulating mouse click on specific icons in ICONS bar (item click)
+    logs.push('  Simulating mouse clicks on individual icons in ICONS sidebar...');
+    for (let idx = 0; idx < allPluginIds.length; idx++) {
+        const targetPluginId = allPluginIds[idx];
+        (app as any).sidebarNav.emit('select item', (app as any).sidebarNav.items?.[2 + idx], 2 + idx);
+        await sidebarHost.waitForView(targetPluginId);
+        (app as any).refreshSidebar();
+        assert(sidebarHost.getActiveViewId() === targetPluginId, `Clicking icon ${idx + 1} (${(VimaiApp as any).resolveSidebarNavIcon(targetPluginId)}) switches active view to "${targetPluginId}"`);
+    }
 
     // Verify 5: Navigating Each Sidebar Feature (Clicking NAV tabs)
     logs.push('\n[6] Verifying Navigation across All Sidebar Plugins...');
@@ -151,8 +206,8 @@ async function verifyAll() {
         // Verify exactly one item in NAV is selected
         const navItems: string[] = (sidebarNav as any).items?.map((it: any) => it.getContent?.() ?? it.content ?? '') ?? [];
         const navSelected = navItems.filter((line: string) => line.trimStart().startsWith('>'));
-        assert(navSelected.length === 1, `Exactly one view is marked with '>' in NAV (found: ${navSelected.length}, active: ${pluginId})`);
-        assert(navSelected[0].includes(pluginId), `NAV marker matches active view "${pluginId}" (found: "${navSelected[0]?.trim()}")`);
+        const expectedIcon = (VimaiApp as any).resolveSidebarNavIcon(pluginId);
+        assert(navSelected[0].includes(expectedIcon), `NAV marker matches active view "${pluginId}" (icon: "${expectedIcon}", found: "${navSelected[0]?.trim()}")`);
 
         // Check active view can render lines
         const lines = sidebarHost.renderActiveLines(40, 20);

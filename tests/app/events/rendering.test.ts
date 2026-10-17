@@ -69,7 +69,7 @@ describe('AppRenderer', () => {
         AppRenderer.createSidebar({} as any);
 
         expect(listMock).toHaveBeenCalledWith(expect.objectContaining({
-            label: ' EXPLORER ',
+            label: ' NAV ',
             keys: false,
             tags: true,
             scrollbar: { ch: ' ', inverse: true },
@@ -94,7 +94,7 @@ describe('AppRenderer', () => {
         AppRenderer.createSidebarNav({} as any);
 
         expect(listMock).toHaveBeenCalledWith(expect.objectContaining({
-            label: ' NAV ',
+            label: ' ICONS ',
             keys: false,
         }));
     });

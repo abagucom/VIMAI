@@ -153,6 +153,9 @@ export class AppRenderer {
     }
 
     static createScreen() {
+        if (!process.env.LANG && !process.env.LC_ALL && !process.env.LC_CTYPE) {
+            process.env.LANG = 'C.UTF-8';
+        }
         initializeMouseSupport();
         patchTermJs();
         const screen = blessed.screen({
@@ -162,6 +165,9 @@ export class AppRenderer {
             dockBorders: true,
             useBCE: true,
         });
+
+        (screen as any).fullUnicode = true;
+        (screen as any)._unicode = true;
 
         if (screen && (screen as any).program) {
             const program = (screen as any).program;
@@ -188,7 +194,7 @@ export class AppRenderer {
     static createSidebar(parent: blessed.Widgets.Screen) {
         return createWithMouseFallback({ mouse: true }, ({ mouse }) => blessed.list({
             parent: parent,
-            label: ' EXPLORER ',
+            label: ' NAV ',
             keys: false,
             mouse,
             tags: true,
@@ -199,7 +205,7 @@ export class AppRenderer {
     static createSidebarNav(parent: blessed.Widgets.Screen) {
         return createWithMouseFallback({ mouse: true }, ({ mouse }) => blessed.list({
             parent,
-            label: ' NAV ',
+            label: ' ICONS ',
             keys: false,
             mouse,
             ...theme.sidebar as any,
