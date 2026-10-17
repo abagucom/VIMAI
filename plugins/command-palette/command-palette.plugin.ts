@@ -13,10 +13,12 @@ import { CircularNavigation } from '../../src/utils/navigation.js';
 const OPEN_WORKSPACE_COMMAND_ID = 'open_workspace';
 const OPEN_EXTERNAL_FILE_COMMAND_ID = 'open_external_file';
 const OPEN_EXTERNAL_DIR_COMMAND_ID = 'open_external_dir';
-const REMOVE_EXTERNAL_COMMAND_ID = 'remove_external';
+const ADD_FOLDER_TO_WORKSPACE_COMMAND_ID = 'add_folder_to_workspace';
+const REMOVE_FOLDER_FROM_WORKSPACE_COMMAND_ID = 'remove_folder_from_workspace';
 const OPEN_EXTERNAL_FILE_COMMAND_LABEL = 'Open File';
 const OPEN_EXTERNAL_DIR_COMMAND_LABEL = 'Open Dir';
-const REMOVE_EXTERNAL_COMMAND_LABEL = 'Remove External';
+const ADD_FOLDER_TO_WORKSPACE_COMMAND_LABEL = 'Add Folder to Workspace';
+const REMOVE_FOLDER_FROM_WORKSPACE_COMMAND_LABEL = 'Remove Folder from Workspace';
 const OPEN_WORKSPACE_COMMAND_LABEL = 'Open Workspace';
 
 export const pluginId = 'command_palette';
@@ -93,10 +95,20 @@ export class CommandPalettePlugin implements PaletteExecutionPlugin {
         };
     }
 
-    private static removeExternalCommand(): CommandPaletteCommand {
+    private static addFolderToWorkspaceCommand(): CommandPaletteCommand {
         return {
-            id: REMOVE_EXTERNAL_COMMAND_ID,
-            label: REMOVE_EXTERNAL_COMMAND_LABEL,
+            id: ADD_FOLDER_TO_WORKSPACE_COMMAND_ID,
+            label: ADD_FOLDER_TO_WORKSPACE_COMMAND_LABEL,
+            shortcutKeys: [],
+            returnToPreviousView: false,
+            action: () => [{ type: SidebarCommandType.OpenExternalFolderPicker }],
+        };
+    }
+
+    private static removeFolderFromWorkspaceCommand(): CommandPaletteCommand {
+        return {
+            id: REMOVE_FOLDER_FROM_WORKSPACE_COMMAND_ID,
+            label: REMOVE_FOLDER_FROM_WORKSPACE_COMMAND_LABEL,
             shortcutKeys: [],
             returnToPreviousView: false,
             action: () => [{ type: SidebarCommandType.RemoveExternal }],
@@ -117,7 +129,8 @@ export class CommandPalettePlugin implements PaletteExecutionPlugin {
         const commands: CommandPaletteCommand[] = [
             CommandPalettePlugin.openExternalFileCommand(),
             CommandPalettePlugin.openExternalDirCommand(),
-            CommandPalettePlugin.removeExternalCommand(),
+            CommandPalettePlugin.addFolderToWorkspaceCommand(),
+            CommandPalettePlugin.removeFolderFromWorkspaceCommand(),
             CommandPalettePlugin.openWorkspaceCommand(),
         ];
         if (!this.lastConfig) {

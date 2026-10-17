@@ -187,4 +187,14 @@ describe('Application Logic', () => {
     it('contentArea reserves status line', () => {
         expect(VimaiApp.layoutHeight(20)).toBe(19);
     });
+
+    it('labels primary pane as EDITOR and secondary pane 4 as TERMINAL', () => {
+        const app = new VimaiApp('/workspace');
+        expect((app as any).buildPaneLabel({ id: PRIMARY_PANE_ID, lastCommand: '' }, false)).toBe('   EDITOR ');
+        expect((app as any).buildPaneLabel({ id: PRIMARY_PANE_ID, lastCommand: '' }, true)).toBe(' * EDITOR ');
+        expect((app as any).buildPaneLabel({ id: SECONDARY_PANE_ID, lastCommand: '' }, false)).toBe('   TERMINAL ');
+        expect((app as any).buildPaneLabel({ id: SECONDARY_PANE_ID, lastCommand: '' }, true)).toBe(' * TERMINAL ');
+        expect((app as any).buildPaneLabel({ id: 5, lastCommand: '' }, false)).toBe('   PANE 5 ');
+        expect((app as any).buildPaneLabel({ id: 5, lastCommand: '' }, true)).toBe(' * PANE 5 ');
+    });
 });

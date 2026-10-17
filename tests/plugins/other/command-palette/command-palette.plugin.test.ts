@@ -6,12 +6,14 @@ const WORKSPACE_ROOT = '/workspace';
 const EMPTY_COMMANDS_LINE = '  No commands available.';
 const OPEN_FILE_LABEL = 'Open File';
 const OPEN_DIR_LABEL = 'Open Dir';
-const REMOVE_EXTERNAL_LABEL = 'Remove External';
+const ADD_FOLDER_LABEL = 'Add Folder to Workspace';
+const REMOVE_FOLDER_LABEL = 'Remove Folder from Workspace';
 const OPEN_WORKSPACE_LABEL = 'Open Workspace';
 const OPEN_FILE_SHORTCUT = '[alt+shift+1]';
 const OPEN_DIR_SHORTCUT = '[alt+shift+2]';
-const REMOVE_EXTERNAL_SHORTCUT = '[alt+shift+3]';
-const OPEN_WORKSPACE_SHORTCUT = '[alt+shift+4]';
+const ADD_FOLDER_SHORTCUT = '[alt+shift+3]';
+const REMOVE_FOLDER_SHORTCUT = '[alt+shift+4]';
+const OPEN_WORKSPACE_SHORTCUT = '[alt+shift+5]';
 const NEW_TAB_LABEL = 'New Tab';
 const SPLIT_VERTICAL_LABEL = 'Split Vertical';
 const config = ConfigManager.defaults();
@@ -25,11 +27,14 @@ describe('CommandPalettePlugin', () => {
         expect(lines).not.toContain(EMPTY_COMMANDS_LINE);
         expect(lines.some(line => line.includes(OPEN_FILE_LABEL))).toBe(true);
         expect(lines.some(line => line.includes(OPEN_DIR_LABEL))).toBe(true);
-        expect(lines.some(line => line.includes(REMOVE_EXTERNAL_LABEL))).toBe(true);
+        expect(lines.some(line => line.includes(ADD_FOLDER_LABEL))).toBe(true);
+        expect(lines.some(line => line.includes(REMOVE_FOLDER_LABEL))).toBe(true);
+        expect(lines.some(line => line.includes('Remove External'))).toBe(false);
         expect(lines.some(line => line.includes(OPEN_WORKSPACE_LABEL))).toBe(true);
         expect(lines.some(line => line.includes(OPEN_FILE_SHORTCUT))).toBe(true);
         expect(lines.some(line => line.includes(OPEN_DIR_SHORTCUT))).toBe(true);
-        expect(lines.some(line => line.includes(REMOVE_EXTERNAL_SHORTCUT))).toBe(true);
+        expect(lines.some(line => line.includes(ADD_FOLDER_SHORTCUT))).toBe(true);
+        expect(lines.some(line => line.includes(REMOVE_FOLDER_SHORTCUT))).toBe(true);
         expect(lines.some(line => line.includes(OPEN_WORKSPACE_SHORTCUT))).toBe(true);
         expect(lines.some(line => line.includes(NEW_TAB_LABEL))).toBe(true);
         expect(lines.some(line => line.includes(SPLIT_VERTICAL_LABEL))).toBe(false);
@@ -58,9 +63,12 @@ describe('CommandPalettePlugin', () => {
             { type: 'OpenExternalFolderPicker' },
         ]);
         expect(plugin.executeByIndex(2, config)).toEqual([
-            { type: 'RemoveExternal' },
+            { type: 'OpenExternalFolderPicker' },
         ]);
         expect(plugin.executeByIndex(3, config)).toEqual([
+            { type: 'RemoveExternal' },
+        ]);
+        expect(plugin.executeByIndex(4, config)).toEqual([
             { type: 'OpenWorkspacePicker' },
         ]);
     });
@@ -78,10 +86,10 @@ describe('CommandPalettePlugin', () => {
             { type: 'OpenExternalFolderPicker' },
         ]);
 
-        expect(plugin.handleKey('4', { name: '4' }, config)).toEqual([
+        expect(plugin.handleKey('5', { name: '5' }, config)).toEqual([
             { type: 'OpenWorkspacePicker' },
         ]);
-        expect(plugin.selectedIndex()).toBe(3);
+        expect(plugin.selectedIndex()).toBe(4);
 
         plugin.onActivated();
         expect(plugin.selectedIndex()).toBe(0);

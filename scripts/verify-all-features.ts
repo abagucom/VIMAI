@@ -67,6 +67,13 @@ async function verifyAll() {
         `Primary editor pane uses vim executable instead of neovim (found: "${baseExec}")`
     );
 
+    // Verify pane labels
+    const secondaryPane = paneManager.getPane(SECONDARY_PANE_ID);
+    const primaryLabel = (app as any).buildPaneLabel(primaryPane, false);
+    const secondaryLabel = (app as any).buildPaneLabel(secondaryPane, false);
+    assert(primaryLabel.includes('EDITOR'), `Primary pane is labeled EDITOR (got: "${primaryLabel.trim()}")`);
+    assert(secondaryLabel.includes('TERMINAL'), `Pane 4 is labeled TERMINAL (got: "${secondaryLabel.trim()}")`);
+
     // Verify 2: Sidebar NAV Plugins (no output, no history memory)
     logs.push('\n[3] Verifying Sidebar NAV & Registered Plugins...');
     const allPluginIds = sidebarHost.getAllPluginIds();
@@ -137,6 +144,12 @@ async function verifyAll() {
         // Check active view can render lines
         const lines = sidebarHost.renderActiveLines(40, 20);
         assert(Array.isArray(lines), `Plugin "${pluginId}" renders ${lines.length} lines cleanly`);
+
+        if (pluginId === 'command_palette') {
+            assert(lines.some((l: string) => l.includes('Add Folder to Workspace')), 'Command palette contains "Add Folder to Workspace"');
+            assert(lines.some((l: string) => l.includes('Remove Folder from Workspace')), 'Command palette contains "Remove Folder from Workspace"');
+            assert(!lines.some((l: string) => l.includes('Remove External')), 'Command palette does NOT contain "Remove External"');
+        }
     }
 
     // Switch back to explorer

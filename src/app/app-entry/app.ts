@@ -88,6 +88,7 @@ const STATUS_BAR_SEGMENT_SEPARATOR = '  |  ';
 const STATUS_BAR_BASE_LABEL = 'Base';
 const STATUS_BAR_BASE_ALIAS = 'base';
 const EDITOR_PANE_LABEL = 'EDITOR';
+const TERMINAL_PANE_LABEL = 'TERMINAL';
 const LEGACY_PRIMARY_PANE_ID = 2;
 const LEGACY_SECONDARY_PANE_ID = 3;
 const SIDEBAR_NAV_FOCUS_TARGET = 'sidebarNav';
@@ -1247,6 +1248,9 @@ export class VimaiApp {
     private buildPaneLabel(pane: Pane, isFocused: boolean = false): string {
         if (pane.id === PRIMARY_PANE_ID) {
             return this.buildNamedPaneLabel(EDITOR_PANE_LABEL, isFocused);
+        }
+        if (pane.id === SECONDARY_PANE_ID) {
+            return this.buildNamedPaneLabel(TERMINAL_PANE_LABEL, isFocused);
         }
 
         const prefix = isFocused ? '*' : ' ';
