@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
@@ -36,10 +36,13 @@ describe('StateManager', () => {
     });
 
     it('falls back to defaults when the state file contains invalid json', async () => {
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         await fs.writeFile(path.join(testDir, STATE_FILE_NAME), '{invalid json');
 
         const reloaded = await StateManager.load(testDir);
 
         expect(reloaded).toEqual(StateManager.defaultState());
+        expect(errorSpy).toHaveBeenCalled();
+        errorSpy.mockRestore();
     });
 });

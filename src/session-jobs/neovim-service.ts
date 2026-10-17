@@ -9,6 +9,7 @@ const XDG_STATE_DIRECTORY = 'state';
 const XDG_CACHE_DIRECTORY = 'cache';
 const RUNTIME_FILE_NAME = 'vimai.runtime.json';
 const MANAGED_NEOVIM_COMMAND_PLACEHOLDER = '${managed_neovim_command}';
+const MANAGED_VIM_COMMAND_PLACEHOLDER = '${managed_vim_command}';
 
 interface NeovimLanguageConfig {
     id: string;
@@ -75,7 +76,7 @@ export class NeovimService {
     private static WORKSPACE_NEOVIM_DIRECTORY = 'nvim';
 
     static isLaunchCommand(command: string): boolean {
-        return /\bnvim(?:\s|$)/.test(command.trim());
+        return /\b(?:vim|nvim)(?:\s|$)/.test(command.trim());
     }
 
     static async ensureRuntime(cwd: string, config: NeovimConfig): Promise<void> {
@@ -128,8 +129,10 @@ export class NeovimService {
             return workspaceCommand;
         }
 
-        if (trimmed.includes(MANAGED_NEOVIM_COMMAND_PLACEHOLDER)) {
-            return trimmed.replaceAll(MANAGED_NEOVIM_COMMAND_PLACEHOLDER, workspaceCommand);
+        if (trimmed.includes(MANAGED_NEOVIM_COMMAND_PLACEHOLDER) || trimmed.includes(MANAGED_VIM_COMMAND_PLACEHOLDER)) {
+            return trimmed
+                .replaceAll(MANAGED_NEOVIM_COMMAND_PLACEHOLDER, workspaceCommand)
+                .replaceAll(MANAGED_VIM_COMMAND_PLACEHOLDER, workspaceCommand);
         }
 
         for (const prefix of [workspaceCommand, bareCommand, baseCommand, DEFAULT_BASE_COMMAND]) {
@@ -284,3 +287,6 @@ export class NeovimService {
         return `'${value.replace(/'/g, `'\\''`)}'`;
     }
 }
+
+export { NeovimService as VimService };
+

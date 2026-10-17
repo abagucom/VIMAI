@@ -8,6 +8,7 @@ export const DEFAULT_CONFIG_FILE_NAME = 'vimai.toml';
 export const DEFAULT_ENV_FILE_NAME = 'env.dev';
 export const ENV_PLACEHOLDER_REGEX = /\$\{env:([A-Za-z0-9_]+)(?::-([^}]+))?\}/gi;
 export const MANAGED_NEOVIM_COMMAND_PLACEHOLDER = '${MANAGED_NEOVIM_COMMAND}';
+export const MANAGED_VIM_COMMAND_PLACEHOLDER = '${MANAGED_VIM_COMMAND}';
 
 export type ConfigTomlObject = Record<string, any>;
 
@@ -207,6 +208,7 @@ export const NeovimLanguageSchema = z.object({
 	debuggers: z.array(z.string()).default([]),
 	mason_packages: z.array(z.string()).default([]),
 });
+export const VimLanguageSchema = NeovimLanguageSchema;
 
 export const ConfigSchema = z.object({
 	commands: CommandsSchema.default(() => ({} as any)),
@@ -244,6 +246,18 @@ export const ConfigSchema = z.object({
 		custom_keymaps_lua: z.string().default(""),
 		lsp_settings: z.record(z.string(), PluginValueSchema).default(() => ({} as any)),
 		languages: z.array(NeovimLanguageSchema).default([]),
+	}).default(() => ({} as any)),
+	vim: z.object({
+		enabled: z.boolean().default(false),
+		app_name: z.string().default('vim'),
+		base_command: z.string().default('vim'),
+		auto_install: z.boolean().default(false),
+		format_on_save: z.boolean().default(false),
+		extra_mason_packages: z.array(z.string()).default([]),
+		custom_lua_files: z.array(z.string()).default([]),
+		custom_keymaps_lua: z.string().default(""),
+		lsp_settings: z.record(z.string(), PluginValueSchema).default(() => ({} as any)),
+		languages: z.array(VimLanguageSchema).default([]),
 	}).default(() => ({} as any)),
 	plugins: z.record(z.string(), PluginValueSchema).default(() => ({} as any)),
 	output: OutputConfigSchema.default(() => ({} as any)),

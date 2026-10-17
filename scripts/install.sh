@@ -2,11 +2,11 @@
 
 set -euo pipefail
 
-REQUIRED_COMMANDS=(node npm git nvim python3)
-APT_PACKAGES=(build-essential python3 make neovim git nodejs npm util-linux unzip)
-DNF_PACKAGES=(make gcc-c++ python3 neovim git nodejs npm util-linux unzip)
-PACMAN_PACKAGES=(base-devel python neovim git nodejs npm util-linux unzip)
-ZYPPER_PACKAGES=(make gcc-c++ python3 neovim git nodejs npm util-linux unzip)
+REQUIRED_COMMANDS=(node npm git vim python3)
+APT_PACKAGES=(build-essential python3 make vim git nodejs npm util-linux unzip)
+DNF_PACKAGES=(make gcc-c++ python3 vim git nodejs npm util-linux unzip)
+PACMAN_PACKAGES=(base-devel python vim git nodejs npm util-linux unzip)
+ZYPPER_PACKAGES=(make gcc-c++ python3 vim git nodejs npm util-linux unzip)
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
@@ -71,7 +71,7 @@ install_system_packages() {
     return
   fi
 
-  log "Unsupported Linux package manager. Install prerequisites manually: nodejs, npm, git, neovim, python3, util-linux, and a C/C++ toolchain."
+  log "Unsupported Linux package manager. Install prerequisites manually: nodejs, npm, git, vim, python3, util-linux, and a C/C++ toolchain."
   exit 1
 }
 

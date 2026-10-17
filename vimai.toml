@@ -1,6 +1,6 @@
 [commands]
 pane1_left = "explorer"
-pane2_right_top = "${managed_neovim_command}"
+pane2_right_top = "${managed_vim_command}"
 pane3_right_bottom = ""
 sidebar_default = "explorer"
 output_default = "explorer"
@@ -10,8 +10,8 @@ base_shortcut = "alt+shift"
 split_vertical = ["${base_shortcut}+v"]
 split_horizontal = ["${base_shortcut}+space"]
 new_tab = ["${base_shortcut}+t"]
-focus_next = ["${base_shortcut}+n"]
-focus_previous = ["${base_shortcut}+b"]
+focus_next = ["tab", "${base_shortcut}+n"]
+focus_previous = ["shift+tab", "${base_shortcut}+b"]
 close_pane = ["${base_shortcut}+w"]
 reset_layout = ["${base_shortcut}+r"]
 resize_width_increase = ["${base_shortcut}+l"]
@@ -117,7 +117,7 @@ logs_pane_line_count = 100
 [neovim]
 enabled = true
 app_name = "vimai"
-base_command = "nvim -n -p"
+base_command = "vim -n -p"
 auto_install = true
 format_on_save = true
 extra_mason_packages = []
@@ -128,6 +128,23 @@ id = "javascript"
 preset = "javascript"
 
 [[neovim.languages]]
+id = "typescript"
+preset = "typescript"
+
+[vim]
+enabled = true
+app_name = "vimai"
+base_command = "vim -n -p"
+auto_install = true
+format_on_save = true
+extra_mason_packages = []
+custom_lua_files = []
+
+[[vim.languages]]
+id = "javascript"
+preset = "javascript"
+
+[[vim.languages]]
 id = "typescript"
 preset = "typescript"
 

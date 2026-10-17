@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { NeovimService } from '../../../../src/session-jobs/neovim.service.js';
+import { NeovimService, VimService } from '../../../../src/session-jobs/neovim.service.js';
 import fs from 'fs-extra';
 import * as os from 'os';
 import * as path from 'path';
@@ -54,7 +54,16 @@ describe('NeovimService', () => {
         expect(NeovimService.buildPaneOpenCommand("dir/it's.ts", false)).toBe("\x1b:execute 'hide edit ' . fnameescape('dir/it''s.ts')");
         expect(NeovimService.buildPaneOpenCommand("dir/it's.ts", true)).toBe("\x1b:execute 'tab drop ' . fnameescape('dir/it''s.ts')");
         expect(NeovimService.isLaunchCommand('NVIM_APPNAME=vimai nvim -p')).toBe(true);
+        expect(NeovimService.isLaunchCommand('vim')).toBe(true);
+        expect(NeovimService.isLaunchCommand('vim -n -p')).toBe(true);
+        expect(NeovimService.isLaunchCommand('vim -p')).toBe(true);
         expect(NeovimService.isLaunchCommand('bash')).toBe(false);
+        expect(VimService).toBe(NeovimService);
+    });
+
+    it('rewriteCommandForWorkspace resolves the managed vim placeholder', () => {
+        const config = createNeovimConfig({ app_name: 'vimai', base_command: 'vim -n -p' });
+        expect(NeovimService.rewriteCommandForWorkspace('/workspace', config, '${managed_vim_command}')).toContain('vim -n -p');
     });
 
     it('ensureRuntime writes the managed runtime config with merged presets', async () => {

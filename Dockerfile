@@ -11,7 +11,7 @@ RUN apt-get update \
         build-essential \
         ca-certificates \
         git \
-        neovim \
+        vim \
         python3 \
         unzip \
         util-linux \

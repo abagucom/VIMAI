@@ -10,12 +10,12 @@ To run and develop VIMAI, you will need the following tools installed on your sy
    - Required for running the IDE and managing dependencies.
    - Install from: [Node.js Downloads](https://nodejs.org/en/download/)
 
-2. **Neovim**
+2. **Vim**
    - The core editor engine behind the IDE.
-   - Install instructions: [Neovim Installation Guide](https://neovim.io/doc/install/)
+   - Install instructions: [Vim Installation Guide](https://www.vim.org/)
 
 3. **Tree-sitter CLI**
-   - Required by `nvim-treesitter` to compile language parsers.
+   - Required by syntax parsers.
    - Install globally via npm:
      ```bash
      npm install -g tree-sitter-cli
@@ -23,7 +23,7 @@ To run and develop VIMAI, you will need the following tools installed on your sy
    - More info: [Tree-sitter Setup](https://tree-sitter.github.io/tree-sitter/creating-parsers#installation)
 
 4. **Git**
-   - Required for version control features and cloning Neovim plugins.
+   - Required for version control features and cloning plugins.
    - Install from: [Git Downloads](https://git-scm.com/downloads)
 
 5. **Python 3**
@@ -35,7 +35,7 @@ To run and develop VIMAI, you will need the following tools installed on your sy
    - Install via your system's package manager (e.g., `sudo apt install build-essential` or `sudo dnf install gcc-c++ make`).
 
 7. **util-linux & unzip** (Linux only)
-   - Required by the setup scripts and Neovim package managers.
+   - Required by the setup scripts and package managers.
    - Install via your system's package manager.
 
 ### Package Manager Commands (Linux)
@@ -43,13 +43,13 @@ To run and develop VIMAI, you will need the following tools installed on your sy
 Install dependencies on Fedora:
 
 ```bash
-sudo dnf install make gcc-c++ python3 neovim git nodejs npm util-linux unzip
+sudo dnf install make gcc-c++ python3 vim git nodejs npm util-linux unzip
 ```
 
 Install dependencies on Debian / Ubuntu:
 
 ```bash
-sudo apt-get update && sudo apt-get install -y build-essential python3 make neovim git nodejs npm util-linux unzip
+sudo apt-get update && sudo apt-get install -y build-essential python3 make vim git nodejs npm util-linux unzip
 ```
 
 Or run the automated setup installer:
@@ -187,12 +187,12 @@ npm run lint && npm test
 
 ## Config (`vimai.toml`)
 
-VIMAI reads the repo-local `vimai.toml` file on startup. This repository already ships one in the project root; edit it to change startup commands, shortcuts, explorer behavior, and the managed Neovim IDE stack used by the editor pane.
+VIMAI reads the repo-local `vimai.toml` file on startup. This repository already ships one in the project root; edit it to change startup commands, shortcuts, explorer behavior, and the managed Vim IDE stack used by the editor pane.
 
 ```toml
 [commands]
 pane1_left = "explorer"
-pane2_right_top = "${managed_neovim_command}"
+pane2_right_top = "${managed_vim_command}"
 pane3_right_bottom = ""
 sidebar_default = "explorer"
 output_default = "explorer"
@@ -201,8 +201,8 @@ output_default = "explorer"
 split_vertical = ["${base_shortcut}+v"]
 split_horizontal = ["${base_shortcut}+s"]
 new_tab = ["${base_shortcut}+t"]
-focus_next = ["${base_shortcut}+n"]
-focus_previous = ["${base_shortcut}+p"]
+focus_next = ["tab", "${base_shortcut}+n"]
+focus_previous = ["shift+tab", "${base_shortcut}+p"]
 close_pane = ["${base_shortcut}+w"]
 reset_layout = ["${base_shortcut}+r"]
 resize_width_increase = ["${base_shortcut}+l"]
@@ -240,18 +240,18 @@ load_state_file = false
 [workspace]
 base_path = ".."
 
-[neovim]
+[vim]
 enabled = true
 app_name = "vimai"
-base_command = "nvim -p"
+base_command = "vim -n -p"
 auto_install = true
 format_on_save = true
 
-[[neovim.languages]]
+[[vim.languages]]
 id = "javascript"
 preset = "javascript"
 
-[[neovim.languages]]
+[[vim.languages]]
 id = "typescript"
 preset = "typescript"
 

@@ -73,6 +73,9 @@ export function findSwapFiles(filePath: string, cwd: string = process.cwd()): st
     }
 
     const swapSubDirs = [
+        'vim/swap',
+        'vim/state/swap',
+        '.vim/swap',
         'nvim/data/nvim/swap',
         'nvim/state/nvim/swap',
         'nvim/cache/nvim/swap',
@@ -93,6 +96,8 @@ export function findSwapFiles(filePath: string, cwd: string = process.cwd()): st
     swapRootDirs.add(path.join(home, '.local', 'share', 'nvim', 'swap'));
     swapRootDirs.add(path.join(home, '.local', 'state', 'nvim', 'swap'));
     swapRootDirs.add(path.join(home, '.cache', 'nvim', 'swap'));
+    swapRootDirs.add(path.join(home, '.local', 'share', 'vim', 'swap'));
+    swapRootDirs.add(path.join(home, '.vim', 'swap'));
 
     const scanDirectory = (targetDir: string, depth = 0) => {
         if (depth > 5 || !fs.existsSync(targetDir)) {

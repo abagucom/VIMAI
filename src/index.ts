@@ -17,7 +17,7 @@ function isMainModule(): boolean {
 export { VimaiApp } from './app/app-entry/app.ts';
 export { RpcServer } from './modes/rpc/rpc.server.ts';
 export { PtyManager } from './session-pty/pty.manager.js';
-export { NeovimService } from './session-jobs/neovim.service.js';
+export { NeovimService, VimService } from './session-jobs/neovim.service.js';
 export { ConfigManager } from './app/app-entry/config.js';
 export type { Config } from './app/app-entry/config.js';
 export { BuiltinPluginLoader } from './plugins-loader/builtin-plugin-loader.js';
