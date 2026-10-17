@@ -177,6 +177,9 @@ export class AppRenderer {
             if (resized && typeof (screen as any).alloc === 'function') {
                 (screen as any).alloc();
             }
+            if (typeof program.clear === 'function') {
+                program.clear();
+            }
         }
 
         return screen;

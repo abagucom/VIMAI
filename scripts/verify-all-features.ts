@@ -74,6 +74,13 @@ async function verifyAll() {
     assert(primaryLabel.includes('EDITOR'), `Primary pane is labeled EDITOR (got: "${primaryLabel.trim()}")`);
     assert(secondaryLabel.includes('TERMINAL'), `Pane 4 is labeled TERMINAL (got: "${secondaryLabel.trim()}")`);
 
+    // Verify terminal is below editor pane
+    const initialLayout = paneManager.getLayout();
+    assert(
+        initialLayout.type === 'Split' && initialLayout.direction === SplitDirection.Horizontal,
+        'Default layout is split horizontally (Terminal is just below Editor pane)'
+    );
+
     // Verify 2: Sidebar NAV Plugins (no output, no history memory)
     logs.push('\n[3] Verifying Sidebar NAV & Registered Plugins...');
     const allPluginIds = sidebarHost.getAllPluginIds();
@@ -149,6 +156,8 @@ async function verifyAll() {
             assert(lines.some((l: string) => l.includes('Add Folder to Workspace')), 'Command palette contains "Add Folder to Workspace"');
             assert(lines.some((l: string) => l.includes('Remove Folder from Workspace')), 'Command palette contains "Remove Folder from Workspace"');
             assert(!lines.some((l: string) => l.includes('Remove External')), 'Command palette does NOT contain "Remove External"');
+            const selectedLines = lines.filter((l: string) => l.startsWith('>'));
+            assert(selectedLines.length === 1, `Exactly one option is selected in command palette (found: ${selectedLines.length})`);
         }
     }
 
@@ -161,23 +170,23 @@ async function verifyAll() {
     // Focus primary pane
     (app as any).focusTarget(PRIMARY_PANE_ID);
 
-    // Resizing width on initial vertical split
-    const resizeWidthOk = paneManager.resizeFocusedWidth(0.05);
-    assert(resizeWidthOk === true, 'Resize focused width on vertical split succeeds');
+    // Resizing height on initial horizontal split
+    const resizeHeightOk = paneManager.resizeFocusedHeight(0.05);
+    assert(resizeHeightOk === true, 'Resize focused height on initial horizontal split succeeds');
 
     // Split vertical
     const prevCountV = paneManager.getAllPanes().length;
     (app as any).splitFocusedPane(SplitDirection.Vertical);
     assert(paneManager.getAllPanes().length === prevCountV + 1, 'Split vertical increases pane count by 1 (now 3)');
 
+    // Resizing width on vertical split
+    const resizeWidthOk = paneManager.resizeFocusedWidth(0.05);
+    assert(resizeWidthOk === true, 'Resize focused width on vertical split succeeds');
+
     // Split horizontal
     const prevCountH = paneManager.getAllPanes().length;
     (app as any).splitFocusedPane(SplitDirection.Horizontal);
     assert(paneManager.getAllPanes().length === prevCountH + 1, 'Split horizontal increases pane count by 1 (now 4)');
-
-    // Resizing height on horizontal split
-    const resizeHeightOk = paneManager.resizeFocusedHeight(0.05);
-    assert(resizeHeightOk === true, 'Resize focused height on horizontal split succeeds');
 
     // Add Tab
     const prevCountTab = paneManager.getAllPanes().length;

@@ -254,7 +254,7 @@ export class PaneManager {
     private defaultLayout(): LayoutNode {
         return {
             type: 'Split',
-            direction: SplitDirection.Vertical,
+            direction: SplitDirection.Horizontal,
             ratio: DEFAULT_SECONDARY_SPLIT_RATIO,
             first: { type: 'TabGroup', active: 0, panes: [PRIMARY_PANE_ID] },
             second: { type: 'TabGroup', active: 0, panes: [SECONDARY_PANE_ID] },

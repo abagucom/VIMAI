@@ -111,4 +111,15 @@ describe('PaneManager', () => {
         expect(closed).toBeDefined();
         expect(manager.getAllPanes().some(pane => pane.id === closed?.id)).toBe(false);
     });
+
+    it('initializes default layout with horizontal split (terminal below editor)', () => {
+        const manager = new PaneManager();
+        const layout = manager.getLayout();
+        expect(layout.type).toBe('Split');
+        if (layout.type === 'Split') {
+            expect(layout.direction).toBe(SplitDirection.Horizontal);
+            expect(layout.first).toEqual({ type: 'TabGroup', active: 0, panes: [PRIMARY_PANE_ID] });
+            expect(layout.second).toEqual({ type: 'TabGroup', active: 0, panes: [SECONDARY_PANE_ID] });
+        }
+    });
 });
