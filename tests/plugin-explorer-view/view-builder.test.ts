@@ -10,9 +10,9 @@ describe('ExplorerViewBuilder', () => {
         ], 0, new Set(['/workspace/src']));
 
         expect(lines).toEqual([
-            '> v src',
+            '> ▾ src',
             '      app.ts',
-            '  > dist',
+            '  ▸ dist',
         ]);
     });
 
@@ -25,7 +25,7 @@ describe('ExplorerViewBuilder', () => {
 
         expect(lines).toEqual([
             '  {green-fg}A{/green-fg}   new.ts',
-            '> {green-fg}*{/green-fg} v src',
+            '> {green-fg}*{/green-fg} ▾ src',
             '    clean.ts',
         ]);
     });

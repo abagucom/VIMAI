@@ -69,9 +69,9 @@
   ✓ PASS: Clicking icon 1 (📁) switches active view to "explorer"
   ✓ PASS: Clicking icon 2 (🔍) switches active view to "search"
   ✓ PASS: Clicking icon 3 (📄) switches active view to "file_search"
-  ✓ PASS: Clicking icon 4 (⎇) switches active view to "git"
+  ✓ PASS: Clicking icon 4 (🌿) switches active view to "git"
   ✓ PASS: Clicking icon 5 (🤖) switches active view to "aicoder"
-  ✓ PASS: Clicking icon 6 (⌘) switches active view to "command_palette"
+  ✓ PASS: Clicking icon 6 (⚙️) switches active view to "command_palette"
 
 [6] Verifying Navigation across All Sidebar Plugins...
   ✓ PASS: Navigating to "explorer" activates it
@@ -84,13 +84,13 @@
   ✓ PASS: NAV marker matches active view "file_search" (icon: "📄", found: ">📄")
   ✓ PASS: Plugin "file_search" renders 20 lines cleanly
   ✓ PASS: Navigating to "git" activates it
-  ✓ PASS: NAV marker matches active view "git" (icon: "⎇", found: ">⎇")
+  ✓ PASS: NAV marker matches active view "git" (icon: "🌿", found: ">🌿")
   ✓ PASS: Plugin "git" renders 30 lines cleanly
   ✓ PASS: Navigating to "aicoder" activates it
   ✓ PASS: NAV marker matches active view "aicoder" (icon: "🤖", found: ">🤖")
   ✓ PASS: Plugin "aicoder" renders 20 lines cleanly
   ✓ PASS: Navigating to "command_palette" activates it
-  ✓ PASS: NAV marker matches active view "command_palette" (icon: "⌘", found: ">⌘")
+  ✓ PASS: NAV marker matches active view "command_palette" (icon: "⚙️", found: ">⚙️")
   ✓ PASS: Plugin "command_palette" renders 6 lines cleanly
   ✓ PASS: Command palette contains "Add Folder to Workspace"
   ✓ PASS: Command palette contains "Remove Folder from Workspace"
