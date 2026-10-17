@@ -95,6 +95,50 @@ function createWithMouseFallback<T>(
     }
 }
 
+let termJsPatched = false;
+
+function patchTermJs(): void {
+    if (termJsPatched) {
+        return;
+    }
+    termJsPatched = true;
+
+    try {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const termJs = require('term.js');
+        const proto = termJs?.Terminal?.prototype;
+        if (proto && !proto.__vimai_patched__) {
+            proto.__vimai_patched__ = true;
+            proto.setScrollRegion = function (params: number[]) {
+                if (this.prefix) return;
+                const maxRow = Math.max(0, this.rows - 1);
+                const top = Math.max(0, Math.min(maxRow, (params[0] || 1) - 1));
+                const bottom = Math.max(top, Math.min(maxRow, (params[1] || this.rows) - 1));
+                this.scrollTop = top;
+                this.scrollBottom = bottom;
+                this.x = 0;
+                this.y = 0;
+            };
+
+            const origWrite = proto.write;
+            proto.write = function (data: string) {
+                try {
+                    return origWrite.call(this, data);
+                } catch {
+                    while (this.lines && this.lines.length < this.rows) {
+                        this.lines.push(this.blankLine ? this.blankLine() : []);
+                    }
+                    if (this.y >= this.rows) {
+                        this.y = Math.max(0, this.rows - 1);
+                    }
+                }
+            };
+        }
+    } catch {
+        // term.js might not be installed or available in all environments
+    }
+}
+
 export class AppRenderer {
     static resetMouseSupport() {
         mouseSupportEnabled = true;
@@ -110,13 +154,32 @@ export class AppRenderer {
 
     static createScreen() {
         initializeMouseSupport();
-        return blessed.screen({
+        patchTermJs();
+        const screen = blessed.screen({
             smartCSR: true,
             title: 'VIMAI - Integrated Dev Environment',
             fullUnicode: true,
             dockBorders: true,
             useBCE: true,
         });
+
+        if (screen && (screen as any).program) {
+            const program = (screen as any).program;
+            let resized = false;
+            if (!process.stdout.columns || process.stdout.columns <= 1) {
+                program.cols = 120;
+                resized = true;
+            }
+            if (!process.stdout.rows || process.stdout.rows <= 1) {
+                program.rows = 40;
+                resized = true;
+            }
+            if (resized && typeof (screen as any).alloc === 'function') {
+                (screen as any).alloc();
+            }
+        }
+
+        return screen;
     }
 
     static createSidebar(parent: blessed.Widgets.Screen) {
@@ -167,6 +230,7 @@ export class AppRenderer {
     }
 
     static createPaneBox(parent: blessed.Widgets.Screen, label: string) {
+        patchTermJs();
         const terminalFactory = (blessed as any).terminal;
         if (typeof terminalFactory !== 'function') {
             throw new Error('Blessed terminal widget is unavailable. Install term.js to render PTY panes.');

@@ -24,10 +24,12 @@ export class PtyManager {
     try {
       const command = startupCommand.trim();
       const shellArgs = this.buildShellArgs(command);
+      const cols = process.stdout.columns && process.stdout.columns > 1 ? process.stdout.columns : 80;
+      const rows = process.stdout.rows && process.stdout.rows > 1 ? process.stdout.rows : 24;
       const ptyProcess = pty.spawn(this.shell, shellArgs, {
         name: 'xterm-color',
-        cols: process.stdout.columns || 80,
-        rows: process.stdout.rows || 24,
+        cols,
+        rows,
         cwd: cwd,
         env: process.env as any
       });

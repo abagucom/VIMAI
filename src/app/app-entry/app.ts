@@ -1128,6 +1128,8 @@ export class VimaiApp {
             this.startupCommands,
         );
 
+        this.syncPaneLayout(false);
+
         for (const pane of panes) {
             this.startPaneSession(pane);
         }
@@ -1296,7 +1298,11 @@ export class VimaiApp {
 
     private appendPaneOutput(box: PaneBoxElement, data: string): void {
         if (typeof box.write === 'function') {
-            box.write(data);
+            try {
+                box.write(data);
+            } catch {
+                // Safeguard against malformed terminal control sequences
+            }
             return;
         }
 
@@ -1819,8 +1825,10 @@ export class VimaiApp {
     }
 
     private contentArea(): Rect {
-        const screenWidth = this.toNumber(this.screen.width, DEFAULT_SCREEN_WIDTH);
-        const screenHeight = this.toNumber(this.screen.height, DEFAULT_SCREEN_HEIGHT);
+        const rawWidth = this.toNumber(this.screen.width, DEFAULT_SCREEN_WIDTH);
+        const rawHeight = this.toNumber(this.screen.height, DEFAULT_SCREEN_HEIGHT);
+        const screenWidth = rawWidth > 1 ? rawWidth : DEFAULT_SCREEN_WIDTH;
+        const screenHeight = rawHeight > 1 ? rawHeight : DEFAULT_SCREEN_HEIGHT;
         const layoutHeight = VimaiApp.layoutHeight(screenHeight);
         const minSidebarWidth = Math.min(screenWidth, MIN_SIDEBAR_WIDTH);
         const maxSidebarWidth = Math.max(minSidebarWidth, screenWidth - MIN_CONTENT_WIDTH);
