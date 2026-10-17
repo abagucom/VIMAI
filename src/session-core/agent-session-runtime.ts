@@ -256,3 +256,5 @@ export {
 	createAgentSessionFromServices,
 	createAgentSessionServices,
 } from "../session-branching/agent-session-services.js";
+
+export * from "./session-history.js";

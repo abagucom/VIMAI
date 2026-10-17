@@ -18,7 +18,7 @@ import {
     clearHistoryStoreForTest,
     getHistorySnapshot,
     getRuntime,
-} from '../../src/ai-history/history-memory.js';
+} from '../../src/session-core/agent-session-runtime.js';
 import { createSyntheticSourceInfo } from '../../src/system-telemetry/source-info.js';
 
 vi.mock('../../plugins/aicoder/core/aicoder.service.js', () => {

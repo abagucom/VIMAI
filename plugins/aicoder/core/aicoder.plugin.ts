@@ -25,7 +25,7 @@ import {
     updateHistoryMemory,
     updateHistorySummary,
     getRuntime
-} from '../../../src/ai-history/history-memory.js';
+} from '../../../src/session-core/agent-session-runtime.js';
 import { AuthStorage } from '../../../src/system-core/auth-storage.js';
 import { ModelRegistry } from '../../../src/ai-models-registry/model-registry.js';
 import { exportFromFile } from '../../../src/system-export/export-html.js';

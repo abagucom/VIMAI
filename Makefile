@@ -2,7 +2,7 @@
 
 dev:
 	@clear 
-	systemctl --user restart podman.service podman.socket
+	-systemctl --user restart podman.service podman.socket 2>/dev/null || true
 	podman compose -p vimai-dev -f docker-compose.dev.yml down --remove-orphans
 	podman image prune -f
 	podman compose -p vimai-dev -f docker-compose.dev.yml up -d --build --remove-orphans
@@ -10,7 +10,7 @@ dev:
 
 uat:
 	@clear 
-	systemctl --user restart podman.service podman.socket
+	-systemctl --user restart podman.service podman.socket 2>/dev/null || true
 	podman compose -p vimai-uat -f docker-compose.uat.yml down --remove-orphans
 	podman image prune -f
 	podman compose -p vimai-uat -f docker-compose.uat.yml up -d --build --remove-orphans
@@ -18,7 +18,7 @@ uat:
 
 prod:
 	@clear 
-	systemctl --user restart podman.service podman.socket
+	-systemctl --user restart podman.service podman.socket 2>/dev/null || true
 	podman compose -p vimai-prod -f docker-compose.prod.yml down --remove-orphans
 	podman image prune -f
 	podman compose -p vimai-prod -f docker-compose.prod.yml up -d --build --remove-orphans
