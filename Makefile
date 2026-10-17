@@ -5,21 +5,24 @@ dev:
 	systemctl --user restart podman.service podman.socket
 	podman compose -p vimai-dev -f docker-compose.dev.yml down --remove-orphans
 	podman image prune -f
-	podman compose -p vimai-dev -f docker-compose.dev.yml up --build --remove-orphans
+	podman compose -p vimai-dev -f docker-compose.dev.yml up -d --build --remove-orphans
+	podman attach vimai-dev
 
 uat:
 	@clear 
 	systemctl --user restart podman.service podman.socket
 	podman compose -p vimai-uat -f docker-compose.uat.yml down --remove-orphans
 	podman image prune -f
-	podman compose -p vimai-uat -f docker-compose.uat.yml up --build --remove-orphans
+	podman compose -p vimai-uat -f docker-compose.uat.yml up -d --build --remove-orphans
+	podman attach vimai-uat
 
 prod:
 	@clear 
 	systemctl --user restart podman.service podman.socket
 	podman compose -p vimai-prod -f docker-compose.prod.yml down --remove-orphans
 	podman image prune -f
-	podman compose -p vimai-prod -f docker-compose.prod.yml up --build --remove-orphans
+	podman compose -p vimai-prod -f docker-compose.prod.yml up -d --build --remove-orphans
+	podman attach vimai-prod
 
 prune:
 	podman image prune -f
