@@ -3,7 +3,6 @@ pane1_left = "explorer"
 pane2_right_top = "${managed_vim_command}"
 pane3_right_bottom = ""
 sidebar_default = "explorer"
-output_default = "explorer"
 
 [shortcuts]
 base_shortcut = "alt+shift"
@@ -32,10 +31,6 @@ nav_left = ["h", "left"]
 nav_right = ["l", "right"]
 file_search_popup = ["${base_shortcut}+e"]
 search = ["${base_shortcut}+f"]
-log_clear = ["gg d G", "d G", ": % d"]
-log_top = ["g g"]
-log_bottom = ["G"]
-output_open = ["enter"]
 
 [explorer]
 show_second_explorer_toggle = true
@@ -110,9 +105,6 @@ unstage_all = ["git reset HEAD"]
 list = ["find . -maxdepth 6 -not -path '*/.*' -ipath \"*$QUERY*\""]
 
 [plugins]
-
-[output]
-logs_pane_line_count = 100
 
 [neovim]
 enabled = true

@@ -116,10 +116,6 @@ export class ConfigManager {
 			nav_right: expand(config.shortcuts.nav_right),
 			file_search_popup: expand(config.shortcuts.file_search_popup),
 			search: expand(config.shortcuts.search),
-			log_clear: expand(config.shortcuts.log_clear),
-			log_top: expand(config.shortcuts.log_top),
-			log_bottom: expand(config.shortcuts.log_bottom),
-			output_open: expand(config.shortcuts.output_open),
 		};
 
 		const expandedExplorerShortcuts: Config['explorer']['shortcuts'] = {

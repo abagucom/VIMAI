@@ -187,7 +187,6 @@ export interface RunCommandPayload {
 
 export interface BuiltinPluginContext {
 	workspaceRoot: string;
-	outputDefault: string;
 	config: Config;
 	skills: Skill[];
 	promptTemplates: PromptTemplate[];
@@ -210,11 +209,6 @@ export interface SidebarPlugin {
 	handleKey(ch: string, key: any, config: Config): SidebarCommand[] | Promise<SidebarCommand[]>;
 	handleClick(area: Rect, col: number, row: number): SidebarCommand[];
 	handleSelect?(index: number): SidebarCommand[] | Promise<SidebarCommand[]>;
-	navigationLines?(): string[];
-	detailLines?(limit?: number): string[];
-	scroll?(): number;
-	setScroll?(value: number): void;
-	handlePaneKey?(ch: string, key: any, config: Config, pageSize: number): SidebarCommand[] | null;
 	executeByIndex?(index: number, config: Config): SidebarCommand[];
 	handleMouseDown?(area: Rect, col: number, row: number): SidebarCommand[];
 	handleMouseDrag?(area: Rect, col: number, row: number): SidebarCommand[];
@@ -229,15 +223,6 @@ export interface SidebarPlugin {
 	onViewOrderChanged?(viewIds: string[]): void;
 }
 
-export interface OutputPanePlugin extends SidebarPlugin {
-	navigationLines(): string[];
-	detailLines(limit?: number): string[];
-	scroll(): number;
-	setScroll(value: number): void;
-	handlePaneKey(ch: string, key: any, config: Config, pageSize: number): SidebarCommand[] | null;
-	handlePaneClick?(row: number): void;
-}
-
 export interface PaletteExecutionPlugin extends SidebarPlugin {
 	executeByIndex(index: number, config: Config): SidebarCommand[];
 }
@@ -250,17 +235,6 @@ export interface WorkspaceShortcutPickerPlugin extends SidebarPlugin {
 	removeSelectedExternalEntry?(): Promise<SidebarCommand[]> | SidebarCommand[];
 	completeWorkspaceShortcutSave?(savedPath: string): Promise<void> | void;
 	failWorkspaceShortcutSave?(message: string): Promise<void> | void;
-}
-
-export function isOutputPanePlugin(plugin: SidebarPlugin | null): plugin is OutputPanePlugin {
-	return Boolean(
-		plugin &&
-		typeof (plugin as OutputPanePlugin).navigationLines === "function" &&
-		typeof (plugin as OutputPanePlugin).detailLines === "function" &&
-		typeof (plugin as OutputPanePlugin).scroll === "function" &&
-		typeof (plugin as OutputPanePlugin).setScroll === "function" &&
-		typeof (plugin as OutputPanePlugin).handlePaneKey === "function"
-	);
 }
 
 export function isPaletteExecutionPlugin(plugin: SidebarPlugin | null): plugin is PaletteExecutionPlugin {

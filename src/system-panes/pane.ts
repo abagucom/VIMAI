@@ -5,11 +5,8 @@ import {
     PaneStartupCommands,
     PRIMARY_PANE_ID,
     SECONDARY_PANE_ID,
-    OUTPUT_PANE_ID,
-    BUFFER_LOG_PANE_ID,
     DEFAULT_NEXT_PANE_ID,
     DEFAULT_SECONDARY_SPLIT_RATIO,
-    DEFAULT_OUTPUT_SPLIT_RATIO,
     shouldResetToDefaultLayout,
     isLayoutNode,
 } from './pane-types.js';
@@ -257,22 +254,10 @@ export class PaneManager {
     private defaultLayout(): LayoutNode {
         return {
             type: 'Split',
-            direction: SplitDirection.Horizontal,
+            direction: SplitDirection.Vertical,
             ratio: DEFAULT_SECONDARY_SPLIT_RATIO,
-            first: {
-                type: 'Split',
-                direction: SplitDirection.Vertical,
-                ratio: DEFAULT_SECONDARY_SPLIT_RATIO,
-                first: { type: 'TabGroup', active: 0, panes: [PRIMARY_PANE_ID] },
-                second: { type: 'TabGroup', active: 0, panes: [SECONDARY_PANE_ID] },
-            },
-            second: {
-                type: 'Split',
-                direction: SplitDirection.Vertical,
-                ratio: DEFAULT_OUTPUT_SPLIT_RATIO,
-                first: { type: 'TabGroup', active: 0, panes: [OUTPUT_PANE_ID] },
-                second: { type: 'TabGroup', active: 0, panes: [BUFFER_LOG_PANE_ID] },
-            },
+            first: { type: 'TabGroup', active: 0, panes: [PRIMARY_PANE_ID] },
+            second: { type: 'TabGroup', active: 0, panes: [SECONDARY_PANE_ID] },
         };
     }
 

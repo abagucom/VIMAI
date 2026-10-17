@@ -90,9 +90,6 @@ base_shortcut = "ctrl"
 case_insensitive = "-i"
 whole_word = "-w"
 
-[output]
-logs_pane_line_count = 100
-
 [git]
 default_path = "/tmp"
 
@@ -113,7 +110,6 @@ formatters = ["stylua"]
         const config = await ConfigManager.load(configPath);
         expect(config.commands.pane2_right_top).toBe('${managed_neovim_command}');
         expect(config.search.flags.case_insensitive).toBe('-i');
-        expect(config.output.logs_pane_line_count).toBe(100);
         expect(config.git.default_path).toBe('/tmp');
         expect(config.neovim.format_on_save).toBe(false);
         expect(config.neovim.extra_mason_packages).toEqual(['stylua']);

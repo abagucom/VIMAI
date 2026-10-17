@@ -255,23 +255,6 @@ export class AppRenderer {
         }) as TerminalPaneElement);
     }
 
-    static createManagedPaneBox(parent: blessed.Widgets.Screen, label: string) {
-        return createWithMouseFallback({ mouse: true, keys: true }, ({ mouse, keys }) => blessed.log({
-            parent,
-            label,
-            top: 0,
-            left: 0,
-            width: 1,
-            height: 1,
-            scrollable: true,
-            alwaysScroll: true,
-            mouse,
-            keys,
-            tags: true,
-            ...theme.mainContent as any,
-        }));
-    }
-
     static createStatusBar(parent: blessed.Widgets.Screen) {
         return blessed.box({
             parent,

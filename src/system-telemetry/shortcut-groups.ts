@@ -15,7 +15,6 @@ export const STATUS_BAR_SHORTCUT_IDS: string[] = [
 	"command_palette",
 	"file_search",
 	"toggle_sidebar",
-	"toggle_output",
 	"toggle_focus",
 	"quick_switch",
 ];

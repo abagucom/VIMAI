@@ -6,11 +6,8 @@ export const NAV_PANE_ID = 1;
 export const SIDEBAR_PANE_ID = 2;
 export const PRIMARY_PANE_ID = 3;
 export const SECONDARY_PANE_ID = 4;
-export const OUTPUT_PANE_ID = 5;
-export const BUFFER_LOG_PANE_ID = 6;
-export const DEFAULT_NEXT_PANE_ID = 7;
+export const DEFAULT_NEXT_PANE_ID = 5;
 export const DEFAULT_SECONDARY_SPLIT_RATIO = 2 / 3;
-export const DEFAULT_OUTPUT_SPLIT_RATIO = 0.25;
 export const PANE_WIDTH_RESIZE_STEP = 0.05;
 export const PANE_HEIGHT_RESIZE_STEP = 0.05;
 
@@ -26,7 +23,7 @@ export enum PaneType {
 
 export function shouldResetToDefaultLayout(ids: number[]): boolean {
     const idSet = new Set(ids);
-    const requiredPaneIds = [PRIMARY_PANE_ID, SECONDARY_PANE_ID, OUTPUT_PANE_ID, BUFFER_LOG_PANE_ID];
+    const requiredPaneIds = [PRIMARY_PANE_ID, SECONDARY_PANE_ID];
 
     return idSet.has(NAV_PANE_ID)
         || idSet.has(SIDEBAR_PANE_ID)

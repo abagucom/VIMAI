@@ -65,7 +65,6 @@ export const CommandsSchema = z.object({
 	pane2_right_top: z.string().default('${managed_neovim_command}'),
 	pane3_right_bottom: z.string().default(''),
 	sidebar_default: z.string().default(''),
-	output_default: z.string().default(''),
 });
 
 export const ExplorerAiCommitSchema = z.object({
@@ -133,10 +132,6 @@ export const ShortcutsSchema = z.object({
 	nav_right: ShortcutBindingsSchema.default(['l', 'right']),
 	file_search_popup: ShortcutBindingsSchema.default(['${base_shortcut}+p']),
 	search: ShortcutBindingsSchema.default(['ctrl+f']),
-	log_clear: ShortcutBindingsSchema.default([]),
-	log_top: ShortcutBindingsSchema.default([]),
-	log_bottom: ShortcutBindingsSchema.default([]),
-	output_open: ShortcutBindingsSchema.default([]),
 });
 
 export const AICoderConfigSchema = z.object({
@@ -192,10 +187,6 @@ export const GitCommandsSchema = z.object({
 
 export const FileSearchCommandsSchema = z.object({
 	list: CommandPipelineSchema.default([]),
-});
-
-export const OutputConfigSchema = z.object({
-	logs_pane_line_count: z.number().int().positive().default(1000),
 });
 
 export const NeovimLanguageSchema = z.object({
@@ -260,7 +251,6 @@ export const ConfigSchema = z.object({
 		languages: z.array(VimLanguageSchema).default([]),
 	}).default(() => ({} as any)),
 	plugins: z.record(z.string(), PluginValueSchema).default(() => ({} as any)),
-	output: OutputConfigSchema.default(() => ({} as any)),
 	packages: z.array(z.string()).default([]),
 	workspace: z.object({
 		default_path: z.string().optional(),

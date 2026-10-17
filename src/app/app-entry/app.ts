@@ -10,11 +10,9 @@ import { PtyManager } from '../../session-pty/pty.manager.js';
 import {
     clearPluginLog,
     formatLogPath,
-    isOutputPanePlugin,
     isPaletteExecutionPlugin,
     isWorkspaceShortcutPickerPlugin,
     pluginLog,
-    OutputPanePlugin,
     RunCommandPayload,
     SidebarCommand,
     SidebarCommandType,
@@ -23,8 +21,6 @@ import {
     WorkspaceShortcutPickerPlugin,
 } from '../../plugins-tool-read/plugins.js';
 import {
-    BUFFER_LOG_PANE_ID,
-    OUTPUT_PANE_ID,
     PANE_HEIGHT_RESIZE_STEP,
     PANE_WIDTH_RESIZE_STEP,
     PRIMARY_PANE_ID,
@@ -84,7 +80,6 @@ const MIN_CONTENT_WIDTH = 8;
 const MIN_SIDEBAR_CONTENT_HEIGHT = 1;
 const MIN_SIDEBAR_WIDTH = 24;
 const MIN_SIDEBAR_NAV_HEIGHT = 4;
-const MANAGED_PANE_BORDER_OFFSET = 1;
 const SIDEBAR_WIDTH_RATIO = 0.25;
 const SIDEBAR_NAV_HEIGHT_RATIO = 0.3;
 const STATUS_BAR_HEIGHT = 1;
@@ -94,13 +89,11 @@ const STATUS_BAR_SEGMENT_SEPARATOR = '  |  ';
 const STATUS_BAR_BASE_LABEL = 'Base';
 const STATUS_BAR_BASE_ALIAS = 'base';
 const EDITOR_PANE_LABEL = 'EDITOR';
-const OUTPUT_PANE_LABEL = 'OUTPUT';
-const BUFFER_LOG_PANE_LABEL = 'LOGS';
 const LEGACY_PRIMARY_PANE_ID = 2;
 const LEGACY_SECONDARY_PANE_ID = 3;
 const SIDEBAR_NAV_FOCUS_TARGET = 'sidebarNav';
 const SIDEBAR_FOCUS_TARGET = 'sidebar';
-const DEFAULT_BUILTIN_PLUGIN_IDS = ['explorer', 'file_search', 'search', 'git', 'aicoder', 'output', 'command_palette'];
+const DEFAULT_BUILTIN_PLUGIN_IDS = ['explorer', 'file_search', 'search', 'git', 'aicoder', 'command_palette'];
 const COMMAND_PALETTE_PLUGIN_ID = 'command_palette';
 const EXPLORER_PLUGIN_ID = 'explorer';
 const DEFAULT_WORKSPACE_BROWSER_PATH = '..';
@@ -160,7 +153,6 @@ export class VimaiApp {
     private helpVisible: boolean = false;
     private focusTargetBeforeHelp: 'pane' | 'sidebar' | 'sidebarNav' = 'pane';
     private initialState: PersistedState = StateManager.defaultState();
-    private outputPlugin: OutputPanePlugin | null = null;
     private builtinPluginLoadErrors: string[] = [];
     private syncingSidebarNav: boolean = false;
     private shellFallbackPaneIds: Set<PaneId> = new Set();
@@ -440,11 +432,9 @@ export class VimaiApp {
         return Math.max(1, screenHeight - STATUS_BAR_HEIGHT);
     }
 
-    private async createBuiltinPlugins(outputDefault: string, config: Config, workspaceRoot: string, extensionPaths: string[], skills: Skill[] = [], promptTemplates: PromptTemplate[] = []): Promise<SidebarPlugin[]> {
-        this.outputPlugin = null;
+    private async createBuiltinPlugins(config: Config, workspaceRoot: string, extensionPaths: string[], skills: Skill[] = [], promptTemplates: PromptTemplate[] = []): Promise<SidebarPlugin[]> {
         const { plugins, errors } = await BuiltinPluginLoader.loadPlugins({
             workspaceRoot,
-            outputDefault,
             config,
             skills,
             promptTemplates,
@@ -452,37 +442,20 @@ export class VimaiApp {
         }, undefined, extensionPaths);
 
         this.builtinPluginLoadErrors = errors.map(error => `Builtin plugin failed: ${error}`);
-
-        for (const plugin of plugins) {
-            if (isOutputPanePlugin(plugin)) {
-                this.outputPlugin = plugin;
-            }
-        }
-
         return plugins;
     }
 
-    private async setupPlugins(state: PersistedState, outputDefault: string, config: Config, workspaceRoot: string = this.cwd, extensionPaths: string[] = [], skills: Skill[] = [], promptTemplates: PromptTemplate[] = []): Promise<string[]> {
+    private async setupPlugins(state: PersistedState, config: Config, workspaceRoot: string = this.cwd, extensionPaths: string[] = [], skills: Skill[] = [], promptTemplates: PromptTemplate[] = []): Promise<string[]> {
         for (const pluginId of await VimaiApp.builtinPluginIds(extensionPaths)) {
             clearPluginLog(pluginId);
         }
 
-        for (const plugin of await this.createBuiltinPlugins(outputDefault, config, workspaceRoot, extensionPaths, skills, promptTemplates)) {
+        for (const plugin of await this.createBuiltinPlugins(config, workspaceRoot, extensionPaths, skills, promptTemplates)) {
             plugin.restoreState(workspaceRoot, state.sidebar_plugin_state[plugin.id]);
-            if (isOutputPanePlugin(plugin)) {
-                this.outputPlugin = plugin;
-                continue;
-            }
             this.sidebarHost.registerPlugin(plugin);
         }
 
-        this.syncOutputPluginViewOrder();
-
         return [...this.builtinPluginLoadErrors];
-    }
-
-    private syncOutputPluginViewOrder(): void {
-        this.outputPlugin?.onViewOrderChanged?.(this.sidebarHost.getAllPluginIds());
     }
 
     private refreshSidebar() {
@@ -527,8 +500,6 @@ export class VimaiApp {
 
         this.refreshStatusBar();
         this.refreshFocusStyles();
-
-        this.refreshManagedPanes();
 
         if (this.helpVisible) {
             this.helpBox.setFront();
@@ -666,7 +637,7 @@ export class VimaiApp {
             cwd: this.cwd,
         });
 
-        startupErrors.push(...await this.setupPlugins(persistedState, config.commands.output_default, config, launchCwd, extensionPaths, loadedSkillsResult.skills, loadedPromptTemplatesResult.promptTemplates));
+        startupErrors.push(...await this.setupPlugins(persistedState, config, launchCwd, extensionPaths, loadedSkillsResult.skills, loadedPromptTemplatesResult.promptTemplates));
         const startupCommands = VimaiApp.resolveStartupCommands(
             config.commands,
             persistedState.pane_commands,
@@ -1066,9 +1037,6 @@ export class VimaiApp {
             plugin?.restoreState(workspaceRoot, state.sidebar_plugin_state[pluginId]);
         }
 
-        this.outputPlugin?.restoreState(workspaceRoot, state.sidebar_plugin_state[this.outputPlugin.id]);
-        this.syncOutputPluginViewOrder();
-
         const viewId = this.resolveRestoredSidebarViewId(state.sidebar_active_view || '');
         const activationCommands = viewId ? this.sidebarHost.activateView(viewId) : [];
         if (viewId) {
@@ -1138,11 +1106,6 @@ export class VimaiApp {
     }
 
     private startPaneSession(pane: Pane): void {
-        if (this.isManagedPane(pane.id)) {
-            this.refreshManagedPane(pane.id);
-            return;
-        }
-
         if (this.panePtys.has(pane.id)) {
             return;
         }
@@ -1161,7 +1124,6 @@ export class VimaiApp {
             }
             const box = this.ensurePaneBox(pane);
             this.appendPaneOutput(box, data);
-            this.refreshManagedPanes();
             this.scheduleExplorerRefreshFromEditor(pane);
             if (this.helpVisible) {
                 this.helpBox.setFront();
@@ -1218,33 +1180,20 @@ export class VimaiApp {
             return existing;
         }
 
-        const box = this.isManagedPane(pane.id)
-            ? AppRenderer.createManagedPaneBox(this.screen, this.buildPaneLabel(pane))
-            : AppRenderer.createPaneBox(this.screen, this.buildPaneLabel(pane));
+        const box = AppRenderer.createPaneBox(this.screen, this.buildPaneLabel(pane));
         for (const entry of pane.buffer) {
             this.appendPaneOutput(box, entry);
         }
 
-        box.on('click', mouse => {
-            this.handleManagedPaneClick(pane.id, box, mouse);
+        box.on('click', () => {
+            this.paneManager.setActivePane(pane.id);
+            this.syncPaneLayout(true);
         });
 
         box.on('focus', () => {
             this.paneManager.setActivePane(pane.id);
             this.syncPaneLayout(false);
         });
-
-        if (pane.id === OUTPUT_PANE_ID) {
-            box.on('keypress', (ch, key) => {
-                void this.handleOutputPaneKey(ch ?? '', key, this.toNumber(box.height, 1));
-            });
-        }
-
-        if (pane.id === BUFFER_LOG_PANE_ID) {
-            box.on('keypress', (ch, key) => {
-                void this.handleLogPaneKey(ch ?? '', key, box, this.toNumber(box.height, 1));
-            });
-        }
 
         this.paneBoxes.set(pane.id, box);
         this.updatePaneBox(box, pane);
@@ -1254,46 +1203,6 @@ export class VimaiApp {
     private updatePaneBox(box: PaneBoxElement, pane: Pane): void {
         const focused = this.screen.focused === box;
         box.setLabel(this.buildPaneLabel(pane, focused));
-    }
-
-    private handleManagedPaneClick(
-        paneId: PaneId,
-        box: PaneBoxElement,
-        mouse?: blessed.Widgets.Events.IMouseEventArg,
-    ): void {
-        if (paneId === OUTPUT_PANE_ID) {
-            this.handleOutputPaneClick(mouse, box);
-            return;
-        }
-
-        this.paneManager.setActivePane(paneId);
-        this.syncPaneLayout(true);
-    }
-
-    private handleOutputPaneClick(
-        mouse: blessed.Widgets.Events.IMouseEventArg | undefined,
-        box: PaneBoxElement,
-    ): void {
-        this.paneManager.setActivePane(OUTPUT_PANE_ID);
-
-        const row = this.managedPaneMouseRow(box, mouse);
-        if (row !== null) {
-            this.outputPlugin?.handlePaneClick?.(row);
-        }
-
-        this.syncPaneLayout(true);
-    }
-
-    private managedPaneMouseRow(
-        box: PaneBoxElement,
-        mouse: blessed.Widgets.Events.IMouseEventArg | undefined,
-    ): number | null {
-        const bounds = box.lpos;
-        if (!bounds || typeof mouse?.y !== 'number') {
-            return null;
-        }
-
-        return mouse.y - bounds.yi - MANAGED_PANE_BORDER_OFFSET;
     }
 
     private appendPaneOutput(box: PaneBoxElement, data: string): void {
@@ -1339,14 +1248,6 @@ export class VimaiApp {
     private buildPaneLabel(pane: Pane, isFocused: boolean = false): string {
         if (pane.id === PRIMARY_PANE_ID) {
             return this.buildNamedPaneLabel(EDITOR_PANE_LABEL, isFocused);
-        }
-
-        if (pane.id === OUTPUT_PANE_ID) {
-            return this.buildNamedPaneLabel(OUTPUT_PANE_LABEL, isFocused);
-        }
-
-        if (pane.id === BUFFER_LOG_PANE_ID) {
-            return this.buildNamedPaneLabel(BUFFER_LOG_PANE_LABEL, isFocused);
         }
 
         const prefix = isFocused ? '*' : ' ';
@@ -1409,7 +1310,6 @@ export class VimaiApp {
             this.focusActivePaneBox();
         }
 
-        this.refreshManagedPanes();
         this.refreshFocusStyles();
 
         if (this.helpVisible) {
@@ -1662,17 +1562,17 @@ export class VimaiApp {
     private resolveRunCommandPane(preferredPaneId?: PaneId): Pane | null {
         if (typeof preferredPaneId === 'number') {
             const preferredPane = this.paneManager.getPane(preferredPaneId);
-            if (preferredPane && !this.isManagedPane(preferredPane.id)) {
+            if (preferredPane) {
                 return preferredPane;
             }
         }
 
         const secondaryPane = this.paneManager.getPane(SECONDARY_PANE_ID);
-        if (secondaryPane && !this.isManagedPane(secondaryPane.id)) {
+        if (secondaryPane) {
             return secondaryPane;
         }
 
-        const candidates = this.paneManager.getAllPanes().filter(candidate => !this.isManagedPane(candidate.id));
+        const candidates = this.paneManager.getAllPanes();
         return candidates.find(candidate => candidate.id !== PRIMARY_PANE_ID) ?? candidates[0] ?? null;
     }
 
@@ -1764,9 +1664,9 @@ export class VimaiApp {
         this.setStatusNotice(message, isError);
 
         const activePane = this.paneManager.getActivePane();
-        const pane = activePane && !this.isManagedPane(activePane.id)
-            ? activePane
-            : this.paneManager.getPane(PRIMARY_PANE_ID) ?? this.paneManager.getAllPanes().find(candidate => !this.isManagedPane(candidate.id));
+        const pane = activePane
+            ?? this.paneManager.getPane(PRIMARY_PANE_ID)
+            ?? this.paneManager.getAllPanes()[0];
         if (!pane) {
             this.screen.render();
             return;
@@ -1863,88 +1763,6 @@ export class VimaiApp {
             width: Math.max(1, screenWidth - sidebarWidth),
             height: layoutHeight,
         };
-    }
-
-    private isManagedPane(paneId: PaneId): boolean {
-        return paneId === OUTPUT_PANE_ID || paneId === BUFFER_LOG_PANE_ID;
-    }
-
-    private refreshManagedPanes(): void {
-        this.refreshManagedPane(OUTPUT_PANE_ID);
-        this.refreshManagedPane(BUFFER_LOG_PANE_ID);
-    }
-
-    private refreshManagedPane(paneId: PaneId): void {
-        const pane = this.paneManager.getPane(paneId);
-        if (!pane) {
-            return;
-        }
-
-        const lines = paneId === OUTPUT_PANE_ID
-            ? this.outputPlugin?.navigationLines() ?? ['No views available']
-            : this.outputPlugin?.detailLines() ?? ['Logs unavailable'];
-
-        pane.setBuffer(lines);
-        const box = this.ensurePaneBox(pane);
-        box.setContent(lines.join('\n'));
-        if (paneId === BUFFER_LOG_PANE_ID) {
-            box.setScroll?.(this.outputPlugin?.scroll() ?? 0);
-        }
-    }
-
-    private async handleOutputPaneKey(ch: string, key: blessed.Widgets.Events.IKeyEventArg, paneHeight: number): Promise<void> {
-        if (!this.config || !this.outputPlugin) {
-            return;
-        }
-
-        const commands = this.outputPlugin.handlePaneKey(ch, key, this.config, Math.max(1, paneHeight - 1));
-        if (commands === null) {
-            return;
-        }
-
-        if (commands.length > 0) {
-            await this.applySidebarCommands(commands);
-            this.refreshSidebar();
-            return;
-        }
-
-        this.refreshManagedPanes();
-        this.screen.render();
-    }
-
-    private async handleLogPaneKey(
-        _ch: string,
-        key: blessed.Widgets.Events.IKeyEventArg,
-        box: PaneBoxElement,
-        paneHeight: number,
-    ): Promise<void> {
-        if (!this.config || !this.outputPlugin) {
-            return;
-        }
-
-        if (InputDispatcher.matchesShortcutBindings(key, this.config.shortcuts.nav_left)) {
-            this.focusTarget(OUTPUT_PANE_ID);
-            return;
-        }
-
-        if (InputDispatcher.matchesShortcutBindings(key, this.config.shortcuts.nav_up)) {
-            box.scroll?.(-1);
-        } else if (InputDispatcher.matchesShortcutBindings(key, this.config.shortcuts.nav_down)) {
-            box.scroll?.(1);
-        } else if (InputDispatcher.matchesShortcutBindings(key, this.config.shortcuts.nav_page_up)) {
-            box.scroll?.(-Math.max(1, paneHeight - 1));
-        } else if (InputDispatcher.matchesShortcutBindings(key, this.config.shortcuts.nav_page_down)) {
-            box.scroll?.(Math.max(1, paneHeight - 1));
-        } else if (InputDispatcher.matchesShortcutBindings(key, this.config.shortcuts.log_top)) {
-            box.setScroll?.(0);
-        } else if (InputDispatcher.matchesShortcutBindings(key, this.config.shortcuts.log_bottom)) {
-            box.setScroll?.(Number.MAX_SAFE_INTEGER);
-        } else {
-            return;
-        }
-
-        this.outputPlugin.setScroll(box.getScroll?.() ?? this.outputPlugin.scroll());
-        this.screen.render();
     }
 
     private toNumber(value: number | string | undefined, fallback: number): number {
