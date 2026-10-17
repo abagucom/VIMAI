@@ -36,6 +36,10 @@ export class EventManager {
             fileSearchPopup: config.shortcuts.file_search_popup,
             search: config.shortcuts.search,
             commandPalette: config.shortcuts.command_palette,
+            explorer: config.shortcuts.explorer,
+            aicoder: config.shortcuts.aicoder,
+            openFile: config.shortcuts.open_file,
+            newFile: config.shortcuts.new_file,
             help: config.shortcuts.help,
             splitVertical: config.shortcuts.split_vertical,
             splitHorizontal: config.shortcuts.split_horizontal,
@@ -152,6 +156,26 @@ export class EventManager {
                     await executeCommands([{ type: SidebarCommandType.ActivateView, payload: 'command_palette' }]);
                     sidebar.focus();
                     refreshSidebar();
+                    return true;
+                case 'explorer':
+                    await executeCommands([{ type: SidebarCommandType.ActivateView, payload: 'explorer' }]);
+                    sidebar.focus();
+                    refreshSidebar();
+                    return true;
+                case 'aicoder':
+                    await executeCommands([{ type: SidebarCommandType.ActivateView, payload: 'aicoder' }]);
+                    sidebar.focus();
+                    refreshSidebar();
+                    return true;
+                case 'openFile':
+                    if (actions.onOpenFile) {
+                        await actions.onOpenFile();
+                    } else {
+                        await executeCommands([{ type: SidebarCommandType.OpenExternalFilePicker }]);
+                    }
+                    return true;
+                case 'newFile':
+                    await actions.onNewFile?.();
                     return true;
                 case 'help':
                     actions.onToggleHelp();

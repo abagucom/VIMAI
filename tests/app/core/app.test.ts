@@ -22,7 +22,7 @@ type PackageJsonFile = {
 
 describe('Application Logic', () => {
     it('registers all built-in sidebar plugins', async () => {
-        expect(await VimaiApp.builtinPluginIds()).toEqual(['explorer', 'file_search', 'search', 'git', 'aicoder', 'command_palette']);
+        expect(await VimaiApp.builtinPluginIds()).toEqual(['explorer', 'search', 'file_search', 'git', 'aicoder', 'command_palette']);
     }, 15000);
 
     it('prefers persisted pane commands over config defaults', () => {
@@ -122,7 +122,7 @@ describe('Application Logic', () => {
     });
 
     it('ensures only one item has selection marker in sidebar navigation', () => {
-        const plugins = ['explorer', 'file_search', 'search', 'git', 'aicoder', 'command_palette'];
+        const plugins = ['explorer', 'search', 'file_search', 'git', 'aicoder', 'command_palette'];
         for (const active of plugins) {
             const lines = VimaiApp.buildSidebarNavigationLines(plugins, active, 24);
             const selected = lines.filter(l => l.trimStart().startsWith('>'));

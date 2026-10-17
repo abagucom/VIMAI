@@ -26,6 +26,8 @@ export interface EventManagerActions {
 	onResizeWidthDecrease: () => void;
 	onResizeHeightIncrease: () => void;
 	onResizeHeightDecrease: () => void;
+	onOpenFile?: () => Promise<void> | void;
+	onNewFile?: () => Promise<void> | void;
 }
 
 export const SIDEBAR_BORDER_OFFSET = 1;

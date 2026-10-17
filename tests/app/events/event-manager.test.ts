@@ -85,7 +85,11 @@ function createTargets() {
 function createConfig() {
     const config = ConfigManager.defaults();
     config.shortcuts.file_search_popup = ['ctrl+e'];
-    config.shortcuts.search = ['ctrl+f'];
+    config.shortcuts.search = ['ctrl+shift+f'];
+    config.shortcuts.explorer = ['ctrl+shift+e'];
+    config.shortcuts.aicoder = ['ctrl+shift+i'];
+    config.shortcuts.open_file = ['ctrl+o'];
+    config.shortcuts.new_file = ['ctrl+n'];
     config.shortcuts.help = ['ctrl+m'];
     config.shortcuts.quit = ['ctrl+q'];
     return config;
@@ -107,6 +111,8 @@ function createActions() {
         onResizeWidthDecrease: vi.fn(),
         onResizeHeightIncrease: vi.fn(),
         onResizeHeightDecrease: vi.fn(),
+        onOpenFile: vi.fn(async () => undefined),
+        onNewFile: vi.fn(async () => undefined),
     };
 }
 
@@ -169,7 +175,7 @@ describe('EventManager', () => {
             createActions(),
         );
 
-        emitScreen('keypress', '', { sequence: 'f', ctrl: true, name: 'f' });
+        emitScreen('keypress', '', { sequence: 'f', ctrl: true, shift: true, name: 'f' });
         await flushAsyncWork();
 
         expect(executeCommands).toHaveBeenCalledWith([
@@ -177,6 +183,116 @@ describe('EventManager', () => {
         ]);
         expect(sidebar.focus).toHaveBeenCalled();
         expect(refreshSidebar).toHaveBeenCalled();
+    });
+
+    it('activates explorer and focuses the sidebar for ctrl+shift+e', async () => {
+        const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
+        const executeCommands = vi.fn().mockResolvedValue(undefined);
+        const refreshSidebar = vi.fn();
+        const sidebarHost = {
+            getActiveView: vi.fn().mockReturnValue({ id: 'search' }),
+            handleActiveKey: vi.fn(),
+        } as any;
+
+        EventManager.setup(
+            screen,
+            sidebarNav,
+            sidebar,
+            sidebarHost,
+            createConfig(),
+            () => null,
+            () => true,
+            executeCommands,
+            refreshSidebar,
+            createActions(),
+        );
+
+        emitScreen('keypress', '', { sequence: 'e', ctrl: true, shift: true, name: 'e' });
+        await flushAsyncWork();
+
+        expect(executeCommands).toHaveBeenCalledWith([
+            { type: SidebarCommandType.ActivateView, payload: 'explorer' },
+        ]);
+        expect(sidebar.focus).toHaveBeenCalled();
+        expect(refreshSidebar).toHaveBeenCalled();
+    });
+
+    it('activates aicoder and focuses the sidebar for ctrl+shift+i', async () => {
+        const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
+        const executeCommands = vi.fn().mockResolvedValue(undefined);
+        const refreshSidebar = vi.fn();
+        const sidebarHost = {
+            getActiveView: vi.fn().mockReturnValue({ id: 'explorer' }),
+            handleActiveKey: vi.fn(),
+        } as any;
+
+        EventManager.setup(
+            screen,
+            sidebarNav,
+            sidebar,
+            sidebarHost,
+            createConfig(),
+            () => null,
+            () => true,
+            executeCommands,
+            refreshSidebar,
+            createActions(),
+        );
+
+        emitScreen('keypress', '', { sequence: 'i', ctrl: true, shift: true, name: 'i' });
+        await flushAsyncWork();
+
+        expect(executeCommands).toHaveBeenCalledWith([
+            { type: SidebarCommandType.ActivateView, payload: 'aicoder' },
+        ]);
+        expect(sidebar.focus).toHaveBeenCalled();
+        expect(refreshSidebar).toHaveBeenCalled();
+    });
+
+    it('triggers onOpenFile for ctrl+o shortcut', async () => {
+        const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
+        const actions = createActions();
+
+        EventManager.setup(
+            screen,
+            sidebarNav,
+            sidebar,
+            { getActiveView: vi.fn().mockReturnValue(null), handleActiveKey: vi.fn() } as any,
+            createConfig(),
+            () => null,
+            () => true,
+            vi.fn().mockResolvedValue(undefined),
+            vi.fn(),
+            actions,
+        );
+
+        emitScreen('keypress', '', { sequence: 'o', ctrl: true, name: 'o' });
+        await flushAsyncWork();
+
+        expect(actions.onOpenFile).toHaveBeenCalled();
+    });
+
+    it('triggers onNewFile for ctrl+n shortcut', async () => {
+        const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
+        const actions = createActions();
+
+        EventManager.setup(
+            screen,
+            sidebarNav,
+            sidebar,
+            { getActiveView: vi.fn().mockReturnValue(null), handleActiveKey: vi.fn() } as any,
+            createConfig(),
+            () => null,
+            () => true,
+            vi.fn().mockResolvedValue(undefined),
+            vi.fn(),
+            actions,
+        );
+
+        emitScreen('keypress', '', { sequence: 'n', ctrl: true, name: 'n' });
+        await flushAsyncWork();
+
+        expect(actions.onNewFile).toHaveBeenCalled();
     });
 
     it('routes plain text input to the focused pane PTY', async () => {

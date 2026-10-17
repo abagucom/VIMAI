@@ -45,6 +45,12 @@ export async function commitCreate(state: ItemOpsState): Promise<SidebarCommand[
 		state.createName = '';
 		await state.scheduleRefresh();
 		state.log(`created ${createMode === 'dir' ? EXPLORER_DIRECTORY_LABEL : EXPLORER_FILE_LABEL} ${state.describePath(createdPath)}`);
+		if (createMode === 'file') {
+			return [{
+				type: SidebarCommandType.OpenFile,
+				payload: { path: createdPath, focus: true, add_to_open_editors: true },
+			}];
+		}
 		return [];
 	} catch (error) {
 		state.createMode = null;

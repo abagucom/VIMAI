@@ -88,8 +88,11 @@ async function verifyAll() {
     assert(!allPluginIds.includes('output'), 'Output plugin is NOT registered');
     assert(!allPluginIds.includes('history_memory'), 'History memory plugin is NOT in NAV');
     assert(allPluginIds.includes('explorer'), 'Explorer plugin is registered');
-    assert(allPluginIds.includes('file_search'), 'File Search plugin is registered');
     assert(allPluginIds.includes('search'), 'Search plugin is registered');
+    assert(allPluginIds.includes('file_search'), 'File Search plugin is registered');
+    const searchIdx = allPluginIds.indexOf('search');
+    const fileSearchIdx = allPluginIds.indexOf('file_search');
+    assert(searchIdx !== -1 && fileSearchIdx !== -1 && searchIdx < fileSearchIdx, `Search (index ${searchIdx}) is ordered above File Search (index ${fileSearchIdx})`);
     assert(allPluginIds.includes('git'), 'Git plugin is registered');
     assert(allPluginIds.includes('aicoder'), 'Aicoder plugin is registered');
     assert(allPluginIds.includes('command_palette'), 'Command Palette plugin is registered');
@@ -283,6 +286,76 @@ async function verifyAll() {
     (app as any).toggleHelp(false);
     assert((app as any).helpVisible === false, 'Help overlay toggled hidden');
     assert((app as any).helpBox.hidden === true, 'Help box element is hidden');
+
+    // Verify 8: Shortcuts and File Operations
+    logs.push('\n[8b] Verifying Global Shortcuts & File Operations...');
+    // 1. ctrl+e -> file_search
+    screen.emit('keypress', '', { sequence: 'e', ctrl: true, name: 'e' });
+    await new Promise(r => setTimeout(r, 50));
+    (app as any).refreshSidebar();
+    assert(sidebarHost.getActiveViewId() === 'file_search', `ctrl+e activates file_search (got: "${sidebarHost.getActiveViewId()}")`);
+    assert(screen.focused === (app as any).sidebar, 'ctrl+e focuses sidebar');
+
+    // 2. ctrl+shift+f -> search
+    screen.emit('keypress', '', { sequence: 'f', ctrl: true, shift: true, name: 'f' });
+    await new Promise(r => setTimeout(r, 50));
+    (app as any).refreshSidebar();
+    assert(sidebarHost.getActiveViewId() === 'search', `ctrl+shift+f activates search (got: "${sidebarHost.getActiveViewId()}")`);
+    assert(screen.focused === (app as any).sidebar, 'ctrl+shift+f focuses sidebar');
+
+    // 3. ctrl+shift+e -> explorer
+    screen.emit('keypress', '', { sequence: 'e', ctrl: true, shift: true, name: 'e' });
+    await new Promise(r => setTimeout(r, 50));
+    (app as any).refreshSidebar();
+    assert(sidebarHost.getActiveViewId() === 'explorer', `ctrl+shift+e activates explorer (got: "${sidebarHost.getActiveViewId()}")`);
+    assert(screen.focused === (app as any).sidebar, 'ctrl+shift+e focuses sidebar');
+
+    // 4. ctrl+shift+i -> aicoder
+    screen.emit('keypress', '', { sequence: 'i', ctrl: true, shift: true, name: 'i' });
+    await new Promise(r => setTimeout(r, 50));
+    (app as any).refreshSidebar();
+    assert(sidebarHost.getActiveViewId() === 'aicoder', `ctrl+shift+i activates aicoder (got: "${sidebarHost.getActiveViewId()}")`);
+    assert(screen.focused === (app as any).sidebar, 'ctrl+shift+i focuses sidebar');
+
+    // 5. ctrl+o -> open any file on disk
+    screen.emit('keypress', '', { sequence: 'o', ctrl: true, name: 'o' });
+    await new Promise(r => setTimeout(r, 50));
+    (app as any).refreshSidebar();
+    const explorerPlugin = sidebarHost.getPlugin('explorer') as any;
+    assert(sidebarHost.getActiveViewId() === 'explorer', 'ctrl+o activates explorer file picker');
+    assert(explorerPlugin.externalPickerMode === 'file', `ctrl+o enters externalPickerMode 'file' (got: "${explorerPlugin.externalPickerMode}")`);
+    await explorerPlugin.exitExternalPickerMode(true);
+
+    // 6. ctrl+n -> create new file
+    screen.emit('keypress', '', { sequence: 'n', ctrl: true, name: 'n' });
+    await new Promise(r => setTimeout(r, 50));
+    (app as any).refreshSidebar();
+    assert(sidebarHost.getActiveViewId() === 'explorer', 'ctrl+n activates explorer for new file');
+    assert(explorerPlugin.createMode === 'file', `ctrl+n enters createMode 'file' (got: "${explorerPlugin.createMode}")`);
+    explorerPlugin.createMode = null;
+    explorerPlugin.createName = '';
+
+    // 7. Multi-root workspace file search
+    const fileSearchPlugin = sidebarHost.getPlugin('file_search') as any;
+    assert(typeof fileSearchPlugin.onRootsChanged === 'function', 'FileSearchPlugin supports multi-root workspaces');
+
+    const addedFolder = '/tmp/vimai-test-added-folder';
+    if (!fs.existsSync(addedFolder)) {
+        fs.mkdirSync(addedFolder, { recursive: true });
+    }
+    const addedFile = path.join(addedFolder, 'added-folder-sample.txt');
+    fs.writeFileSync(addedFile, 'test content for added folder search', 'utf-8');
+
+    fileSearchPlugin.onRootsChanged([cwd, addedFolder]);
+    await fileSearchPlugin.search('added-folder-sample');
+    const searchResults = (fileSearchPlugin as any).results || [];
+    assert(searchResults.some((r: string) => r.includes('added-folder-sample.txt')), 'ctrl+e search finds files in added folders in the workspace');
+
+    const openCmds = fileSearchPlugin.handleSelect(2); // select first result (row 2)
+    assert(openCmds.length === 1 && (openCmds[0].type === 'OpenFile' || openCmds[0].type === 'open_file'), 'Opening search result yields OpenFile command');
+    assert(openCmds[0].payload?.path === addedFile, `Opening search result opens exact path in added folder (got: "${openCmds[0].payload?.path}")`);
+
+    try { fs.rmSync(addedFolder, { recursive: true, force: true }); } catch {}
 
     // Clean shutdown of background sessions without exiting process
     logs.push('\n[9] Cleaning up...');

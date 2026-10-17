@@ -130,8 +130,12 @@ export const ShortcutsSchema = z.object({
 	nav_open_alt: ShortcutBindingsSchema.default([]),
 	nav_left: ShortcutBindingsSchema.default(['h', 'left']),
 	nav_right: ShortcutBindingsSchema.default(['l', 'right']),
-	file_search_popup: ShortcutBindingsSchema.default(['${base_shortcut}+p']),
-	search: ShortcutBindingsSchema.default(['ctrl+f']),
+	file_search_popup: ShortcutBindingsSchema.default(['ctrl+e']),
+	search: ShortcutBindingsSchema.default(['ctrl+shift+f']),
+	explorer: ShortcutBindingsSchema.default(['ctrl+shift+e']),
+	aicoder: ShortcutBindingsSchema.default(['ctrl+shift+i']),
+	open_file: ShortcutBindingsSchema.default(['ctrl+o']),
+	new_file: ShortcutBindingsSchema.default(['ctrl+n']),
 });
 
 export const AICoderConfigSchema = z.object({

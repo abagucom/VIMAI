@@ -116,6 +116,10 @@ export class ConfigManager {
 			nav_right: expand(config.shortcuts.nav_right),
 			file_search_popup: expand(config.shortcuts.file_search_popup),
 			search: expand(config.shortcuts.search),
+			explorer: expand(config.shortcuts.explorer),
+			aicoder: expand(config.shortcuts.aicoder),
+			open_file: expand(config.shortcuts.open_file),
+			new_file: expand(config.shortcuts.new_file),
 		};
 
 		const expandedExplorerShortcuts: Config['explorer']['shortcuts'] = {

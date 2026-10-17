@@ -12,7 +12,7 @@ const FILE_SEARCH_RESULT_LABEL = 'files';
 const FILE_SEARCH_RESULT_ROW_OFFSET = 2;
 
 export const pluginId = 'file_search';
-export const pluginOrder = 20;
+export const pluginOrder = 30;
 
 export function createBuiltinPlugin(context: BuiltinPluginContext): FileSearchPlugin {
     return new FileSearchPlugin(context.workspaceRoot);
@@ -22,6 +22,7 @@ export class FileSearchPlugin implements SidebarPlugin {
     id = pluginId;
     label = pluginId;
     private cwd: string;
+    private roots: string[];
     private query: string = '';
     private results: string[] = [];
     private selected: number = 0;
@@ -29,6 +30,7 @@ export class FileSearchPlugin implements SidebarPlugin {
 
     constructor(cwd: string) {
         this.cwd = cwd;
+        this.roots = [cwd];
     }
 
     commandLabel() { return 'file search'; }
@@ -57,10 +59,25 @@ export class FileSearchPlugin implements SidebarPlugin {
         try {
             const rawCommands = this.lastConfig?.file_search?.commands?.list || DEFAULT_FILE_SEARCH_COMMANDS;
             const listCommands = rawCommands.map((cmd: string) => cmd.replace(/\$QUERY/g, query));
-            const res = await executeShellPipeline(listCommands, this.cwd, { QUERY: query });
-            this.results = (res.stdout || '').split('\n')
-                .filter((line: string) => line.trim() && !line.includes('node_modules'))
-                .map((line: string) => line.replace('./', ''));
+            const searchRoots = this.roots.length > 0 ? this.roots : [this.cwd];
+            const allResults: string[] = [];
+            const seen = new Set<string>();
+
+            for (const root of searchRoots) {
+                const res = await executeShellPipeline(listCommands, root, { QUERY: query });
+                const lines = (res.stdout || '').split('\n')
+                    .filter((line: string) => line.trim() && !line.includes('node_modules'))
+                    .map((line: string) => line.replace('./', ''));
+                for (const line of lines) {
+                    const fullPath = path.isAbsolute(line) ? line : path.resolve(root, line);
+                    if (!seen.has(fullPath)) {
+                        seen.add(fullPath);
+                        const rel = path.relative(this.cwd, fullPath);
+                        allResults.push(rel || line);
+                    }
+                }
+            }
+            this.results = allResults;
             this.selected = Math.min(this.selected, Math.max(0, this.results.length - 1));
             this.log(`found ${this.results.length} ${FILE_SEARCH_RESULT_LABEL} for "${query}"`);
         } catch (e) {
@@ -110,9 +127,10 @@ export class FileSearchPlugin implements SidebarPlugin {
             return [];
         }
 
+        const targetPath = path.isAbsolute(res) ? res : path.resolve(this.cwd, res);
         return [{
             type: SidebarCommandType.OpenFile,
-            payload: { path: path.join(this.cwd, res), focus: true, add_to_open_editors: true }
+            payload: { path: targetPath, focus: true, add_to_open_editors: true }
         }];
     }
 
@@ -153,6 +171,7 @@ export class FileSearchPlugin implements SidebarPlugin {
 
     restoreState(cwd: string, state: any): void {
         this.cwd = cwd;
+        this.roots = [cwd];
         if (state) {
             this.query = state.query || '';
             this.results = state.results || [];
@@ -161,6 +180,7 @@ export class FileSearchPlugin implements SidebarPlugin {
 
     onRootsChanged(roots: string[]): void {
         if (roots.length > 0) {
+            this.roots = [...roots];
             this.cwd = roots[0];
             this.log(`changed search root to ${this.describePath(roots[0])}`);
             if (this.query.trim()) {

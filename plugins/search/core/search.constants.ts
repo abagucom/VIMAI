@@ -18,7 +18,7 @@ export interface SearchMatch {
 }
 
 export const pluginId = 'search';
-export const pluginOrder = 30;
+export const pluginOrder = 20;
 
 export const SEARCH_QUERY_ROW = 0;
 export const SEARCH_REPLACE_ROW = 1;

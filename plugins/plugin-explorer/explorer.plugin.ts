@@ -248,6 +248,17 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 	hasGitActionSection(): boolean { return this.currentGitActions().length > 0; }
 	shouldRenderExternalEntries(): boolean { return !this.workspaceMode && !this.externalPickerMode; }
 
+	beginCreateFile(): void {
+		this.openPending = false;
+		this.prefixPending = false;
+		this.deletePending = false;
+		this.restorePending = false;
+		this.workspaceMode = null;
+		this.externalPickerMode = null;
+		this.createMode = 'file';
+		this.createName = '';
+	}
+
 	async beginWorkspaceShortcutSave(browserRoot: string, defaultFileName: string): Promise<void> { return beginWorkspaceShortcutSave(this.getWorkspaceActionsState(), browserRoot, defaultFileName); }
 	async beginWorkspaceShortcutOpen(browserRoot: string): Promise<void> { return beginWorkspaceShortcutOpen(this.getWorkspaceActionsState(), browserRoot); }
 	async beginExternalFilePicker(browserRoot: string): Promise<void> { return beginExternalFilePicker(this.getWorkspaceActionsState(), browserRoot); }

@@ -80,7 +80,7 @@ base_shortcut = "ctrl"
         const config = await ConfigManager.load(configPath);
         expect(config.commands.pane1_left).toBe('explorer');
         expect(config.state.load_state_file).toBe(false);
-        expect(config.shortcuts.search).toEqual(['ctrl+f']);
+        expect(config.shortcuts.search).toEqual(['ctrl+shift+f']);
         expect(config.explorer.shortcuts.tree_remove_external).toEqual(['x']);
     });
 

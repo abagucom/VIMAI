@@ -91,7 +91,7 @@ const LEGACY_PRIMARY_PANE_ID = 2;
 const LEGACY_SECONDARY_PANE_ID = 3;
 const SIDEBAR_NAV_FOCUS_TARGET = 'sidebarNav';
 const SIDEBAR_FOCUS_TARGET = 'sidebar';
-const DEFAULT_BUILTIN_PLUGIN_IDS = ['explorer', 'file_search', 'search', 'git', 'aicoder', 'command_palette'];
+const DEFAULT_BUILTIN_PLUGIN_IDS = ['explorer', 'search', 'file_search', 'git', 'aicoder', 'command_palette'];
 export const SIDEBAR_NAV_ICONS: Record<string, string> = {
     explorer: '📁',
     file_search: '📄',
@@ -353,8 +353,12 @@ export class VimaiApp {
             'Focus cue: the active panel label starts with *.',
             'Selection cue: the active row uses > plus a high-contrast highlight.',
             `${config.shortcuts.command_palette.join(' | ')} : open command palette`,
-            `${config.shortcuts.file_search_popup.join(' | ')} : open file search`,
             `${config.shortcuts.search.join(' | ')} : open search`,
+            `${config.shortcuts.file_search_popup.join(' | ')} : open file search`,
+            `${config.shortcuts.explorer.join(' | ')} : open explorer`,
+            `${config.shortcuts.aicoder.join(' | ')} : open aicoder`,
+            `${config.shortcuts.open_file.join(' | ')} : open any file on disk`,
+            `${config.shortcuts.new_file.join(' | ')} : create new file`,
             `${config.shortcuts.split_vertical.join(' | ')} : split vertically`,
             `${config.shortcuts.split_horizontal.join(' | ')} : split horizontally`,
             `${config.shortcuts.new_tab.join(' | ')} : open new tab in focused pane`,
@@ -400,8 +404,8 @@ export class VimaiApp {
             ...config.shortcuts.resize_width_increase,
         ]);
         const focus = formatBindings([...config.shortcuts.focus_next, ...config.shortcuts.focus_previous]);
-        const fileSearch = formatBindings(config.shortcuts.file_search_popup);
         const search = formatBindings(config.shortcuts.search);
+        const fileSearch = formatBindings(config.shortcuts.file_search_popup);
         const palette = formatBindings(config.shortcuts.command_palette);
         const help = formatBindings(config.shortcuts.help);
         const quit = formatBindings(config.shortcuts.quit);
@@ -410,8 +414,8 @@ export class VimaiApp {
 
         return [
             `${STATUS_BAR_BASE_LABEL} ${baseShortcut}`,
-            `File Search ${fileSearch}`,
             `Search ${search}`,
+            `File Search ${fileSearch}`,
             `Palette ${palette}`,
             `Split ${split}`,
             `Resize ${resize}`,
@@ -724,6 +728,8 @@ export class VimaiApp {
                 onResizeWidthDecrease: () => this.resizeFocusedPaneWidth(-PANE_WIDTH_RESIZE_STEP),
                 onResizeHeightIncrease: () => this.resizeFocusedPaneHeight(PANE_HEIGHT_RESIZE_STEP),
                 onResizeHeightDecrease: () => this.resizeFocusedPaneHeight(-PANE_HEIGHT_RESIZE_STEP),
+                onOpenFile: async () => this.openExternalFilePicker(),
+                onNewFile: async () => this.startNewFileCreation(),
             },
             () => this.scheduleExplorerRefreshFromEditor(this.paneManager.getActivePane()),
         );
@@ -974,6 +980,18 @@ export class VimaiApp {
         }
 
         await this.applySidebarCommands(await Promise.resolve(picker.removeSelectedExternalEntry()));
+        this.sidebar.focus();
+        this.refreshSidebar();
+    }
+
+    private async startNewFileCreation(): Promise<void> {
+        const activationCommands = this.sidebarHost.activateView(EXPLORER_PLUGIN_ID);
+        await this.sidebarHost.waitForView(EXPLORER_PLUGIN_ID);
+        await this.applySidebarCommands(activationCommands);
+        const explorer = this.sidebarHost.getPlugin(EXPLORER_PLUGIN_ID) as any;
+        if (typeof explorer?.beginCreateFile === 'function') {
+            explorer.beginCreateFile();
+        }
         this.sidebar.focus();
         this.refreshSidebar();
     }
