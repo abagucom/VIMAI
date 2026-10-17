@@ -1,4 +1,4 @@
-.PHONY: dev uat prod prune lint test
+.PHONY: dev uat prod prune lint test ensure-dev
 
 dev:
 	@clear 
@@ -24,10 +24,23 @@ prod:
 prune:
 	podman image prune -f
 
-lint:
+ensure-dev:
+	@if [ "$$(podman container inspect -f '{{.State.Running}}' vimai-dev 2>/dev/null)" != "true" ]; then \
+		echo "Container vimai-dev is not running. Starting it..."; \
+		if podman container exists vimai-dev 2>/dev/null; then \
+			podman start vimai-dev; \
+		else \
+			podman compose -p vimai-dev -f docker-compose.dev.yml up -d; \
+		fi; \
+		until [ "$$(podman container inspect -f '{{.State.Running}}' vimai-dev 2>/dev/null)" = "true" ]; do \
+			sleep 0.5; \
+		done; \
+	fi
+
+lint: ensure-dev
 	podman exec vimai-dev npm run lint
 
-test:
+test: ensure-dev
 	podman exec vimai-dev npm test
 
 
