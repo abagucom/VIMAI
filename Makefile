@@ -1,4 +1,4 @@
-.PHONY: dev uat prod prune
+.PHONY: dev uat prod prune lint test
 
 dev:
 	@clear 
@@ -23,5 +23,12 @@ prod:
 
 prune:
 	podman image prune -f
+
+lint:
+	podman exec vimai-dev npm run lint
+
+test:
+	podman exec vimai-dev npm test
+
 
 
