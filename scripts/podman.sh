@@ -78,7 +78,7 @@ detect_podman() {
 
   # Check if running in distrobox (e.g. feforabox) or if podman is not locally available
   if command -v distrobox-host-exec >/dev/null 2>&1; then
-    if [[ -n "${DISTROBOX_ENTERED:-}" || ! -x "$(command -v podman 2>/dev/null || true)" ]]; then
+    if [[ -n "${DISTROBOX_ENTERED:-}" || ! -x "$(command -v podman )" ]]; then
       if distrobox-host-exec podman --version >/dev/null 2>&1; then
         PODMAN_CMD=(distrobox-host-exec podman)
         return 0
@@ -252,7 +252,7 @@ write_runtime_auth_json() {
   }
 }
 EOF
-    chmod 600 "$RUNTIME_DIR/agent/auth.json" 2>/dev/null || true
+    chmod 600 "$RUNTIME_DIR/agent/auth.json" 
   fi
 }
 
