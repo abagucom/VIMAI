@@ -148,6 +148,12 @@ async function verifyAll() {
         (app as any).refreshSidebar();
         assert(sidebarHost.getActiveViewId() === pluginId, `Navigating to "${pluginId}" activates it`);
 
+        // Verify exactly one item in NAV is selected
+        const navItems: string[] = (sidebarNav as any).items?.map((it: any) => it.getContent?.() ?? it.content ?? '') ?? [];
+        const navSelected = navItems.filter((line: string) => line.trimStart().startsWith('>'));
+        assert(navSelected.length === 1, `Exactly one view is marked with '>' in NAV (found: ${navSelected.length}, active: ${pluginId})`);
+        assert(navSelected[0].includes(pluginId), `NAV marker matches active view "${pluginId}" (found: "${navSelected[0]?.trim()}")`);
+
         // Check active view can render lines
         const lines = sidebarHost.renderActiveLines(40, 20);
         assert(Array.isArray(lines), `Plugin "${pluginId}" renders ${lines.length} lines cleanly`);

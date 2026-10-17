@@ -468,7 +468,8 @@ export class VimaiApp {
         if (typeof (this.sidebarNav as any).clearItems === 'function') {
             (this.sidebarNav as any).clearItems();
         }
-        this.sidebarNav.setItems(VimaiApp.buildSidebarNavigationLines(viewIds, activeViewId, navWidth));
+        const navLines = VimaiApp.buildSidebarNavigationLines(viewIds, activeViewId, navWidth);
+        this.sidebarNav.setItems(navLines.map(line => navWidth > line.length ? line.padEnd(navWidth, ' ') : line));
         const activeIndex = Math.max(0, viewIds.indexOf(activeViewId));
         this.sidebarNav.select(SIDEBAR_NAV_HEADER_OFFSET + activeIndex);
         this.syncingSidebarNav = false;
@@ -532,7 +533,8 @@ export class VimaiApp {
         if (typeof (this.sidebarNav as any).clearItems === 'function') {
             (this.sidebarNav as any).clearItems();
         }
-        this.sidebarNav.setItems(VimaiApp.buildSidebarNavigationLines(viewIds, viewId, navWidth));
+        const navLines = VimaiApp.buildSidebarNavigationLines(viewIds, viewId, navWidth);
+        this.sidebarNav.setItems(navLines.map(line => navWidth > line.length ? line.padEnd(navWidth, ' ') : line));
         this.sidebarNav.select(SIDEBAR_NAV_HEADER_OFFSET + pluginIndex);
         this.syncingSidebarNav = false;
 
@@ -548,18 +550,24 @@ export class VimaiApp {
         if (this.navClockTimer) return;
         this.navClockTimer = setInterval(() => {
             if (!this.screen || (this.screen as any).destroyed) return;
+            if (this.syncingSidebarNav) return;
             const viewIds = this.sidebarHost.getAllPluginIds();
             const activeViewId = this.sidebarHost.getActiveViewId();
             const navWidth = Math.max(1, this.toNumber(this.sidebarNav.width, MIN_SIDEBAR_WIDTH) - 2);
+            const activeIndex = Math.max(0, viewIds.indexOf(activeViewId));
+            const isNavFocused = this.screen.focused === this.sidebarNav;
             const currentSelection = (this.sidebarNav as any).selected;
+            const targetSelection = isNavFocused && typeof currentSelection === 'number'
+                ? currentSelection
+                : SIDEBAR_NAV_HEADER_OFFSET + activeIndex;
+
             this.syncingSidebarNav = true;
             if (typeof (this.sidebarNav as any).clearItems === 'function') {
                 (this.sidebarNav as any).clearItems();
             }
-            this.sidebarNav.setItems(VimaiApp.buildSidebarNavigationLines(viewIds, activeViewId, navWidth));
-            if (typeof currentSelection === 'number') {
-                this.sidebarNav.select(currentSelection);
-            }
+            const navLines = VimaiApp.buildSidebarNavigationLines(viewIds, activeViewId, navWidth);
+            this.sidebarNav.setItems(navLines.map(line => navWidth > line.length ? line.padEnd(navWidth, ' ') : line));
+            this.sidebarNav.select(targetSelection);
             this.syncingSidebarNav = false;
             this.screen.render();
         }, 50);
@@ -1073,14 +1081,23 @@ export class VimaiApp {
         return `${prefix}: ${error instanceof Error ? error.message : String(error)}`;
     }
 
-    private async shutdown(): Promise<void> {
+    public destroy(): void {
         this.stopNavClockTimer();
+        this.disposeAllPaneSessions();
+        this.pluginManager.stopAll();
+        if (this.screen && !(this.screen as any).destroyed) {
+            try {
+                this.screen.destroy();
+            } catch {}
+        }
+    }
+
+    private async shutdown(): Promise<void> {
         if (this.shouldPersistState) {
             await StateManager.save(this.cwd, this.buildPersistedState());
         }
 
-        this.disposeAllPaneSessions();
-        this.pluginManager.stopAll();
+        this.destroy();
         process.exit(0);
     }
 

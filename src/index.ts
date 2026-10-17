@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { resolve } from 'node:path';
+import { resolve, join } from 'node:path';
+import { existsSync, readFileSync, writeFileSync, unlinkSync, mkdirSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { VimaiApp } from './app/app-entry/app.ts';
@@ -9,6 +10,51 @@ import { runMigrations, showDeprecationWarnings } from './app/app-types/migratio
 function isMainModule(): boolean {
     const entryPath = process.argv[1];
     return !!entryPath && resolve(entryPath) === fileURLToPath(import.meta.url);
+}
+
+function killExistingVimaiInstances(): void {
+    const pidFile = join(process.cwd(), 'temp', 'vimai.pid');
+    try {
+        if (existsSync(pidFile)) {
+            const oldPid = parseInt(readFileSync(pidFile, 'utf8').trim(), 10);
+            if (oldPid && oldPid !== process.pid) {
+                try {
+                    process.kill(oldPid, 'SIGKILL');
+                } catch {}
+            }
+        }
+    } catch {}
+
+    try {
+        if (existsSync('/proc')) {
+            const entries = readdirSync('/proc');
+            for (const entry of entries) {
+                if (!/^\d+$/.test(entry)) continue;
+                const pid = Number(entry);
+                if (pid === process.pid || pid === process.ppid) continue;
+                try {
+                    const cmdline = readFileSync(`/proc/${pid}/cmdline`, 'utf8');
+                    if (cmdline.includes('src/index.ts') && !cmdline.includes('dev-run')) {
+                        process.kill(pid, 'SIGKILL');
+                    }
+                } catch {}
+            }
+        }
+    } catch {}
+
+    try {
+        mkdirSync(join(process.cwd(), 'temp'), { recursive: true });
+        writeFileSync(pidFile, String(process.pid));
+    } catch {}
+}
+
+function removePidFile(): void {
+    try {
+        const pidFile = join(process.cwd(), 'temp', 'vimai.pid');
+        if (existsSync(pidFile)) {
+            unlinkSync(pidFile);
+        }
+    } catch {}
 }
 
 // -----------------------------------------------------------------------------
@@ -31,6 +77,8 @@ export { APP_NAME, CONFIG_DIR_NAME, VERSION, getAgentDir } from './app/app-entry
 // CLI Entry Point
 // -----------------------------------------------------------------------------
 export async function runCli(): Promise<void> {
+    killExistingVimaiInstances();
+
     try {
         spawnSync('git', ['config', '--global', 'diff.tool', 'vimdiff'], { stdio: 'ignore' });
     } catch {
@@ -46,6 +94,25 @@ export async function runCli(): Promise<void> {
 
     await time('initApp', async () => {});
     const app = new VimaiApp(process.cwd());
+
+    let cleanedUp = false;
+    const cleanup = () => {
+        if (cleanedUp) return;
+        cleanedUp = true;
+        removePidFile();
+        try {
+            app.destroy();
+        } catch {}
+        process.exit(0);
+    };
+
+    process.once('SIGTERM', cleanup);
+    process.once('SIGINT', cleanup);
+    process.once('SIGQUIT', cleanup);
+    process.once('SIGHUP', cleanup);
+    process.once('SIGUSR2', cleanup);
+    process.once('exit', removePidFile);
+
     app.run();
     await time('appStarted', async () => {});
     printTimings();

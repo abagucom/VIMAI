@@ -121,6 +121,16 @@ describe('Application Logic', () => {
         expect(VimaiApp.normalizeFocusedPaneId(9, null)).toBe(9);
     });
 
+    it('ensures only one item has selection marker in sidebar navigation', () => {
+        const plugins = ['explorer', 'file_search', 'search', 'git', 'aicoder', 'command_palette'];
+        for (const active of plugins) {
+            const lines = VimaiApp.buildSidebarNavigationLines(plugins, active, 24);
+            const selected = lines.filter(l => l.trimStart().startsWith('>'));
+            expect(selected.length).toBe(1);
+            expect(selected[0]).toContain(active);
+        }
+    });
+
     it('lists shortcut help lines from expanded config bindings', () => {
         const config = ConfigManager.defaults();
         const lines = VimaiApp.buildShortcutHelpLines(config);
