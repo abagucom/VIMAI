@@ -9,7 +9,7 @@ import {
 } from '../../../../plugins/history-memory/history-memory.plugin.js';
 import { vi } from 'vitest';
 
-vi.mock( '../../../../src/core/ai/ai-service/part1/ai.service.js', () => {
+vi.mock('../../../../src/ai-core/ai.service.js', () => {
     return {
         AIService: class AIService {
             async *chatStream() {

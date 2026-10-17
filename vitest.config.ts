@@ -22,6 +22,7 @@ export default defineConfig({
     environment: 'node',
     env: {
       VIMAI_USE_FULL_MODEL_CATALOG: '1',
+      OPENAI_API_KEY: '',
     },
   },
 });

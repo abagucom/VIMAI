@@ -167,7 +167,7 @@ function createClient(
 
 	return new OpenAI({
 		apiKey,
-		baseURL: process.env.OPENAI_BASE_URL || model.baseUrl,
+		baseURL: (model.provider === "openai" && process.env.OPENAI_BASE_URL) ? process.env.OPENAI_BASE_URL : model.baseUrl,
 		dangerouslyAllowBrowser: true,
 		defaultHeaders: headers,
 	});
