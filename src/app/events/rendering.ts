@@ -172,19 +172,22 @@ export class AppRenderer {
             throw new Error('Blessed terminal widget is unavailable. Install term.js to render PTY panes.');
         }
 
+        const initialWidth = Math.max(80, typeof parent?.width === 'number' && parent.width > 0 ? parent.width : 80);
+        const initialHeight = Math.max(24, typeof parent?.height === 'number' && parent.height > 0 ? parent.height : 24);
+
         return createWithMouseFallback({ mouse: true, keys: true }, ({ mouse, keys }) => terminalFactory({
             parent,
             label,
+            ...theme.mainContent as any,
             top: 0,
             left: 0,
-            width: 1,
-            height: 1,
+            width: initialWidth,
+            height: initialHeight,
             mouse,
             keys,
             screenKeys: false,
             cursorBlink: false,
             handler: () => undefined,
-            ...theme.mainContent as any,
         }) as TerminalPaneElement);
     }
 

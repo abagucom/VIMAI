@@ -6,10 +6,12 @@ services:
       dockerfile: Dockerfile
     image: vimai:uat
     network_mode: host
+    userns_mode: keep-id
     stdin_open: true
     tty: true
     environment:
       - NODE_ENV=production
+      - NODE_OPTIONS=--max-old-space-size=4096
       - OPENAI_API_KEY=${OPENAI_API_KEY:?OPENAI_API_KEY environment variable is required}
       - OPENAI_BASE_URL=${OPENAI_BASE_URL:?OPENAI_BASE_URL environment variable is required}
       - OPENAI_MODEL=${OPENAI_MODEL:?OPENAI_MODEL environment variable is required}
@@ -19,5 +21,6 @@ services:
       - COLORTERM=truecolor
     volumes:
       - .:/workspace:z
+      - /home/ajha/Desktop:/home/ajha/Desktop:z
       - ./temp/podman-runtime:/workspace/.vimai:z
     command: ["node", "dist/src/index.js"]

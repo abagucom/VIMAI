@@ -1,19 +1,29 @@
-.PHONY: dev uat prod
+.PHONY: dev uat prod prune
+
+PODMAN := $(shell command -v podman >/dev/null 2>&1 && echo "podman" || (command -v distrobox-host-exec >/dev/null 2>&1 && echo "distrobox-host-exec podman") || echo "podman")
 
 dev:
-	clear
+	@clear 2>/dev/null || true
 	systemctl --user restart podman.service podman.socket
-	podman compose -p vimai-dev -f docker-compose.dev.yml down --remove-orphans
-	podman compose -p vimai-dev -f docker-compose.dev.yml up --build --remove-orphans
+	$(PODMAN) compose -p vimai-dev -f docker-compose.dev.yml down --remove-orphans
+	$(PODMAN) image prune -f
+	$(PODMAN) compose -p vimai-dev -f docker-compose.dev.yml up --build --remove-orphans
 
 uat:
-	clear
+	@clear 2>/dev/null || true
 	systemctl --user restart podman.service podman.socket
-	podman compose -p vimai-uat -f docker-compose.uat.yml down --remove-orphans
-	podman compose -p vimai-uat -f docker-compose.uat.yml up --build --remove-orphans
+	$(PODMAN) compose -p vimai-uat -f docker-compose.uat.yml down --remove-orphans
+	$(PODMAN) image prune -f
+	$(PODMAN) compose -p vimai-uat -f docker-compose.uat.yml up --build --remove-orphans
 
 prod:
-	clear
+	@clear 2>/dev/null || true
 	systemctl --user restart podman.service podman.socket
-	podman compose -p vimai-prod -f docker-compose.prod.yml down --remove-orphans
-	podman compose -p vimai-prod -f docker-compose.prod.yml up --build --remove-orphans
+	$(PODMAN) compose -p vimai-prod -f docker-compose.prod.yml down --remove-orphans
+	$(PODMAN) image prune -f
+	$(PODMAN) compose -p vimai-prod -f docker-compose.prod.yml up --build --remove-orphans
+
+prune:
+	$(PODMAN) image prune -f
+
+

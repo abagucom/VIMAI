@@ -396,8 +396,8 @@ build_image() {
     run_in_repo podman image rm "$previous_image_id" >/dev/null 2>&1 || true
   fi
 
-  log "Pruning dangling VIMAI images"
-  run_in_repo podman image prune --force --filter "label=$MANAGED_IMAGE_LABEL" >/dev/null
+  log "Pruning dangling images"
+  run_in_repo podman image prune --force >/dev/null
 }
 
 ensure_dev_setup_ready() {
