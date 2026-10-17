@@ -988,7 +988,7 @@ export class AICoderPlugin implements SidebarPlugin {
             this.runtimeState.endpoint,
             this.selectedModel(),
             true,
-        ).catch(err => {
+        ).catch((err: any) => {
             this.log(`Failed to compact session: ${err}`);
             this.appendSystemMessage(`Compaction failed: ${String(err)}`);
         });
@@ -2372,7 +2372,7 @@ export class AICoderPlugin implements SidebarPlugin {
                         this.log(`Switched to branch at node ${node.id}`);
                         this.scrollTranscriptToBottom();
                         this.notifyRender();
-                    }).catch(err => {
+                    }).catch((err: any) => {
                         this.log(`Failed to switch branch: ${err}`);
                     });
                 }

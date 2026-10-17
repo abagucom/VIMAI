@@ -32,7 +32,6 @@ import {
 } from '../../system-panes/pane.js';
 import { AppRenderer } from '../events/rendering.js';
 import { EventManager } from '../events-extra/event.manager.js';
-import { InputDispatcher } from '../events/input-dispatch.js';
 import { SIDEBAR_NAV_HEADER_OFFSET } from '../events/event-types.js';
 import { NeovimService } from '../../session-jobs/neovim.service.js';
 import { processSwapFiles } from '../../utils/fs/swap-file.js';

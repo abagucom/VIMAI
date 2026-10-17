@@ -11,7 +11,7 @@ import { join } from "path";
 import { getAgentDir } from '../app/app-entry/config.js';
 import { normalizePath } from '../utils/fs/paths.ts';
 import type { AuthStatus, AuthStorage } from '../system-core/auth-storage.js';
-import { loadCustomModels } from "../ai-history/model-registry-loader.js";
+import { loadCustomModels } from "../ai-models-loader/model-registry-loader.js";
 import { applyModelOverride, emptyCustomModelsResult, mergeCompat } from "../ai-models-loader/model-registry-overrides.js";
 import { applyProviderConfig, upsertRegisteredProvider, validateProviderConfig } from "../ai-models-loader/model-registry-providers.js";
 import type { ModelOverride } from "../ai-models-loader/model-registry-schemas.js";
@@ -77,8 +77,8 @@ export class ModelRegistry {
 		} = this.modelsJsonPath
 			? loadCustomModels(
 					this.modelsJsonPath,
-					(pName, cfg) => this.storeProviderRequestConfig(pName, cfg),
-					(pName, mId, hdrs) => this.storeModelHeaders(pName, mId, hdrs),
+					(pName: string, cfg: any) => this.storeProviderRequestConfig(pName, cfg),
+					(pName: string, mId: string, hdrs?: Record<string, string>) => this.storeModelHeaders(pName, mId, hdrs),
 				)
 			: emptyCustomModelsResult();
 
