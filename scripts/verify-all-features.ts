@@ -210,6 +210,14 @@ async function verifyAll() {
     logs.push(`  Panes after reset: ${JSON.stringify(resetPanes)}`);
     assert(resetPanes.length === 2, 'Reset layout returns to exactly 2 panes');
     assert(resetPanes.includes(PRIMARY_PANE_ID) && resetPanes.includes(SECONDARY_PANE_ID), 'Reset layout contains primary and secondary panes');
+    const resetLayout = paneManager.getLayout();
+    assert(
+        resetLayout.type === 'Split' && resetLayout.direction === SplitDirection.Horizontal,
+        'Reset layout is split horizontally (Terminal is just below Editor pane)'
+    );
+    const postResetSecondary = paneManager.getPane(SECONDARY_PANE_ID);
+    const postResetLabel = (app as any).buildPaneLabel(postResetSecondary, false);
+    assert(postResetLabel.includes('TERMINAL'), `Pane 4 is labeled TERMINAL after reset (got: "${postResetLabel.trim()}")`);
 
     // Verify 7: Help Overlay
     logs.push('\n[8] Verifying Shortcuts Help Overlay...');
