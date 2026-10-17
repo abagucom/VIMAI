@@ -76,9 +76,9 @@ const DEFAULT_SCREEN_WIDTH = 120;
 const MAX_PANE_LABEL_COMMAND_LENGTH = 28;
 const MIN_CONTENT_HEIGHT = 4;
 const MIN_CONTENT_WIDTH = 8;
-const ICONS_BAR_WIDTH = 10;
-const MIN_SIDEBAR_WIDTH = 24;
-const SIDEBAR_WIDTH_RATIO = 0.25;
+const ICONS_BAR_WIDTH = 20;
+const MIN_SIDEBAR_WIDTH = 34;
+const SIDEBAR_WIDTH_RATIO = 0.3;
 const STATUS_BAR_HEIGHT = 1;
 const STATUS_BAR_COMPACT_BINDING_SEPARATOR = ',';
 const STATUS_BAR_BINDING_SEPARATOR = ' | ';
@@ -290,13 +290,17 @@ export class VimaiApp {
             ? `${hours}:${minutes}:${seconds}.${ms}`
             : (innerWidth >= 8 ? `${hours}:${minutes}` : `${hours}:${minutes}:${seconds}`);
         const lineStr = '─'.repeat(Math.max(1, innerWidth - 2));
+        const timePad = Math.max(0, Math.floor((innerWidth - displayTime.length) / 2));
+        const divPad = Math.max(0, Math.floor((innerWidth - lineStr.length) / 2));
+        const iconPad = Math.max(1, Math.floor((innerWidth - 2) / 2));
         return [
-            `  ${displayTime}`,
-            `  ${lineStr}`,
+            `${' '.repeat(timePad)}${displayTime}`,
+            `${' '.repeat(divPad)}${lineStr}`,
             ...viewIds.map(viewId => {
                 const marker = viewId === activeViewId ? '>' : ' ';
                 const icon = this.resolveSidebarNavIcon(viewId);
-                return `${marker} ${icon}`;
+                const prefix = marker === '>' ? `>${' '.repeat(iconPad - 1)}` : ' '.repeat(iconPad);
+                return `${prefix}${icon}`;
             }),
         ];
     }

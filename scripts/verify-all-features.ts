@@ -99,8 +99,8 @@ async function verifyAll() {
     (app as any).refreshSidebar();
     const iconsBox = (app as any).sidebarNav;
     const navBox = (app as any).sidebar;
-    assert(iconsBox.width === 10, `Icons vertical bar has decreased width of 10 (got: ${iconsBox.width})`);
-    assert(navBox.left === 10, `Nav bar is placed just right to icons at left 10 (got: ${navBox.left})`);
+    assert(iconsBox.width === 20, `Icons vertical bar has doubled width of 20 (got: ${iconsBox.width})`);
+    assert(navBox.left === 20, `Nav bar is placed just right to icons at left 20 (got: ${navBox.left})`);
     assert(iconsBox.top === 0 && navBox.top === 0, 'Both icons bar and nav start at top row 0');
     assert(iconsBox.height === navBox.height, `Both icons and nav have matching full height (${iconsBox.height})`);
     const iconsLabel = (iconsBox as any)._label?.content ?? '';
