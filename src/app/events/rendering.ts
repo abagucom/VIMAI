@@ -203,13 +203,20 @@ export class AppRenderer {
     }
 
     static createSidebarNav(parent: blessed.Widgets.Screen) {
-        return createWithMouseFallback({ mouse: true }, ({ mouse }) => blessed.list({
-            parent,
-            label: ' ICONS ',
-            keys: false,
-            mouse,
-            ...theme.sidebar as any,
-        }));
+        return createWithMouseFallback({ mouse: true }, ({ mouse }) => {
+            const list = blessed.list({
+                parent,
+                label: ' ICONS ',
+                keys: false,
+                mouse,
+                ...((theme as any).sidebarNav ?? theme.sidebar) as any,
+            });
+            if ((list as any)._label) {
+                (list as any)._label.wrap = false;
+                (list as any)._label.height = 1;
+            }
+            return list;
+        });
     }
 
     static createTerminalBox(parent: blessed.Widgets.Screen) {

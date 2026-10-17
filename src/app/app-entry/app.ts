@@ -1249,6 +1249,10 @@ export class VimaiApp {
     private refreshSidebarFocusStyles(): void {
         const navFocused = this.screen.focused === this.sidebarNav;
         this.sidebarNav.setLabel(VimaiApp.buildSidebarPanelLabel('ICONS', navFocused));
+        if ((this.sidebarNav as any)._label) {
+            (this.sidebarNav as any)._label.wrap = false;
+            (this.sidebarNav as any)._label.height = 1;
+        }
         this.sidebarNav.style.label = { bold: true };
 
         const sidebarFocused = this.screen.focused === this.sidebar;

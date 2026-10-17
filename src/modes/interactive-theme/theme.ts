@@ -24,6 +24,13 @@ const HELP_BORDER_FG = 'magenta';
 const HELP_FG = 'white';
 const HELP_BG = 'black';
 const HELP_SCROLLBAR_BG = 'magenta';
+const SIDEBAR_NAV_BORDER_FG = 'grey';
+const SIDEBAR_NAV_FG = 'grey';
+const SIDEBAR_NAV_BG = 'black';
+const SIDEBAR_NAV_SELECTED_FG = 'white';
+const SIDEBAR_NAV_SELECTED_BG = 'black';
+const SIDEBAR_NAV_LABEL_FG = 'black';
+const SIDEBAR_NAV_LABEL_BG = 'grey';
 
 export const theme = {
   sidebar: {
@@ -51,6 +58,34 @@ export const theme = {
       },
       scrollbar: {
         bg: SIDEBAR_SCROLLBAR_BG,
+      },
+    }
+  },
+  sidebarNav: {
+    width: 6,
+    height: '100%',
+    border: { type: 'line' },
+    scrollbar: { ch: ' ', inverse: true },
+    style: {
+      fg: SIDEBAR_NAV_FG,
+      bg: SIDEBAR_NAV_BG,
+      border: { fg: SIDEBAR_NAV_BORDER_FG },
+      item: {
+        fg: SIDEBAR_NAV_FG,
+        bg: SIDEBAR_NAV_BG,
+      },
+      selected: {
+        fg: SIDEBAR_NAV_SELECTED_FG,
+        bg: SIDEBAR_NAV_SELECTED_BG,
+        bold: true,
+      },
+      label: {
+        fg: SIDEBAR_NAV_LABEL_FG,
+        bg: SIDEBAR_NAV_LABEL_BG,
+        bold: true,
+      },
+      scrollbar: {
+        bg: 'grey',
       },
     }
   },
