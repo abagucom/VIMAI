@@ -96,6 +96,10 @@ fn test_exhaustive_ui_clicks_and_shortcuts() {
         _ => panic!("Expected OpenFile command"),
     }
 
+    // Item 6 -> OpenFolderInNewWindow(None)
+    let cmds6 = cmd_plugin.execute_by_index(6, &app.config);
+    assert_eq!(cmds6, vec![SidebarCommand::OpenFolderInNewWindow(None)]);
+
     // Item 0 -> OpenExternalFilePicker
     let cmds0 = cmd_plugin.execute_by_index(0, &app.config);
     assert_eq!(cmds0, vec![SidebarCommand::OpenExternalFilePicker]);
@@ -214,9 +218,12 @@ fn test_exhaustive_ui_clicks_and_shortcuts() {
     );
     assert_eq!(app.sidebar_host.get_active_view_id(), "explorer");
 
-    // 2.5 Open File Shortcut (ctrl+o)
+    // 2.5 Open Folder in New Window Shortcut (ctrl+o)
+    assert!(!app.open_folder_popup.is_visible);
     app.handle_key_event(KeyCode::Char('o'), KeyModifiers::CONTROL);
-    assert_eq!(app.sidebar_host.get_active_view_id(), "explorer");
+    assert!(app.open_folder_popup.is_visible);
+    app.handle_key_event(KeyCode::Esc, KeyModifiers::empty());
+    assert!(!app.open_folder_popup.is_visible);
 
     // 2.6 New File Shortcut (ctrl+n) and Save File Shortcut (ctrl+s)
     app.handle_key_event(KeyCode::Char('n'), KeyModifiers::CONTROL);

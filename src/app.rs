@@ -1465,4 +1465,54 @@ mod tests {
         app.save_file_as_in_editor(&save_target);
         assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
     }
+
+    #[test]
+    fn ctrl_o_shows_open_folder_popup() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = VimaiApp::new(dir.path()).unwrap();
+        assert!(!app.open_folder_popup.is_visible);
+        app.handle_key_event(KeyCode::Char('o'), KeyModifiers::CONTROL);
+        assert!(app.open_folder_popup.is_visible);
+    }
+
+    #[test]
+    fn open_folder_popup_typing_and_esc() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = VimaiApp::new(dir.path()).unwrap();
+        app.show_open_folder_popup();
+        assert!(app.open_folder_popup.is_visible);
+
+        // Type characters
+        app.handle_key_event(KeyCode::Char('s'), KeyModifiers::empty());
+        app.handle_key_event(KeyCode::Char('r'), KeyModifiers::empty());
+        app.handle_key_event(KeyCode::Char('c'), KeyModifiers::empty());
+        assert_eq!(app.open_folder_popup.input, "src");
+
+        // Backspace
+        app.handle_key_event(KeyCode::Backspace, KeyModifiers::empty());
+        assert_eq!(app.open_folder_popup.input, "sr");
+
+        // Esc cancels
+        app.handle_key_event(KeyCode::Esc, KeyModifiers::empty());
+        assert!(!app.open_folder_popup.is_visible);
+    }
+
+    #[test]
+    fn open_folder_popup_confirm_triggers_window_opening() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = VimaiApp::new(dir.path()).unwrap();
+        app.show_open_folder_popup();
+        app.open_folder_popup.input = dir.path().to_string_lossy().to_string();
+        app.handle_key_event(KeyCode::Enter, KeyModifiers::empty());
+        assert!(!app.open_folder_popup.is_visible);
+        assert!(app.status_message.as_ref().unwrap().contains("in new window"));
+    }
+
+    #[test]
+    fn command_palette_opens_new_window_command() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = VimaiApp::new(dir.path()).unwrap();
+        app.apply_sidebar_command(SidebarCommand::OpenFolderInNewWindow(None));
+        assert!(app.open_folder_popup.is_visible);
+    }
 }
