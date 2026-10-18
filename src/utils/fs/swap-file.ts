@@ -65,11 +65,9 @@ export function findSwapFiles(filePath: string, cwd: string = process.cwd()): st
         path.resolve(cwd, '.vimai'),
     ]);
 
-    let curr = dir;
-    while (curr && curr !== path.parse(curr).root) {
-        candidateDirs.add(curr);
-        candidateDirs.add(path.join(curr, '.vimai'));
-        curr = path.dirname(curr);
+    if (dir && dir !== cwd) {
+        candidateDirs.add(dir);
+        candidateDirs.add(path.join(dir, '.vimai'));
     }
 
     const swapSubDirs = [
@@ -100,7 +98,7 @@ export function findSwapFiles(filePath: string, cwd: string = process.cwd()): st
     swapRootDirs.add(path.join(home, '.vim', 'swap'));
 
     const scanDirectory = (targetDir: string, depth = 0) => {
-        if (depth > 5 || !fs.existsSync(targetDir)) {
+        if (depth > 1 || !fs.existsSync(targetDir)) {
             return;
         }
         const entries = fs.readdirSync(targetDir, { withFileTypes: true });

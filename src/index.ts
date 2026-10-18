@@ -2,7 +2,7 @@
 import { resolve, join } from 'node:path';
 import { existsSync, readFileSync, writeFileSync, unlinkSync, mkdirSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { VimaiApp } from './app/app-entry/app.ts';
 import { time, printTimings, resetTimings } from './system-shortcuts/timings.js';
 import { runMigrations, showDeprecationWarnings } from './app/app-types/migrations.js';
@@ -78,7 +78,8 @@ export async function runCli(): Promise<void> {
     killExistingVimaiInstances();
 
     {
-        spawnSync('git', ['config', '--global', 'diff.tool', 'vimdiff'], { stdio: 'ignore' });
+        const gitConfigProc = spawn('git', ['config', '--global', 'diff.tool', 'vimdiff'], { stdio: 'ignore' });
+        gitConfigProc.unref();
     }
     resetTimings();
     await time('start', async () => {});

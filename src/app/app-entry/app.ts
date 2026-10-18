@@ -57,6 +57,7 @@ export class VimaiApp {
     sidebarWidthRatio = SIDEBAR_WIDTH_RATIO;
     navClockTimer: NodeJS.Timeout | null = null;
     lastNavViewId = '';
+    private activeViewSequence = 0;
     boxManager: PaneBoxManager;
     sessionManager: PaneSessionManager;
     workspaceHandler: WorkspaceHandler;
@@ -167,6 +168,7 @@ export class VimaiApp {
     }
 
     async activateSidebarViewAt(index: number): Promise<void> {
+        const seq = ++this.activeViewSequence;
         const viewIds = this.sidebarHost.getAllPluginIds();
         const viewId = viewIds[Math.max(0, index - SIDEBAR_NAV_HEADER_OFFSET)];
         if (!viewId) return;
@@ -175,8 +177,12 @@ export class VimaiApp {
         if (viewId === COMMAND_PALETTE_PLUGIN_ID) (this.sidebarHost.getPlugin(COMMAND_PALETTE_PLUGIN_ID) as any)?.setReturnViewId?.(sourceViewId);
         this.refreshSidebar();
         await this.sidebarHost.waitForView(viewId);
-        await this.applySidebarCommands(activationCommands);
-        this.refreshSidebar();
+        if (seq !== this.activeViewSequence) return;
+        if (activationCommands.length > 0) {
+            await this.applySidebarCommands(activationCommands);
+            if (seq !== this.activeViewSequence) return;
+            this.refreshSidebar();
+        }
     }
 
     initializePaneRuntime(state: PersistedState): void {

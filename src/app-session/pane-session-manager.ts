@@ -38,6 +38,7 @@ export interface PaneSessionContext {
 export class PaneSessionManager {
     private pendingExplorerRefreshTimeout: NodeJS.Timeout | null = null;
     private ptyRenderScheduled = false;
+    private ptyHasPendingRender = false;
     private ptyRenderTimer: NodeJS.Timeout | null = null;
     private lastPtyRenderTime = 0;
     private static readonly PTY_RENDER_THROTTLE_MS = 10;
@@ -46,6 +47,7 @@ export class PaneSessionManager {
 
     schedulePtyScreenRender(): void {
         if (this.ptyRenderScheduled) {
+            this.ptyHasPendingRender = true;
             return;
         }
 
@@ -60,6 +62,10 @@ export class PaneSessionManager {
                 this.ctx.helpBox.setFront();
             }
             this.ctx.screen.render();
+            if (this.ptyHasPendingRender) {
+                this.ptyHasPendingRender = false;
+                this.schedulePtyScreenRender();
+            }
         };
 
         this.ptyRenderScheduled = true;
@@ -89,13 +95,10 @@ export class PaneSessionManager {
 
         pty.onData((data: string) => {
             pane.addData(data);
-            if (NeovimService.isLaunchCommand(pane.lastCommand) && outputLooksLikeShellFallback(data)) {
+            if (NeovimService.isLaunchCommand(pane.lastCommand) && !this.ctx.shellFallbackPaneIds.has(pane.id) && data.length < 500 && outputLooksLikeShellFallback(data)) {
                 this.ctx.shellFallbackPaneIds.add(pane.id);
             }
-            const box = this.ctx.ensurePaneBox(pane);
-            if ((box as any).term) {
-                (box as any).term.refresh = () => {};
-            }
+            const box = this.ctx.paneBoxes.get(pane.id) ?? this.ctx.ensurePaneBox(pane);
             this.ctx.appendPaneOutput(box, data);
             this.scheduleExplorerRefreshFromEditor(pane);
             this.schedulePtyScreenRender();
@@ -112,6 +115,7 @@ export class PaneSessionManager {
                 this.ptyRenderTimer = null;
             }
             this.ptyRenderScheduled = false;
+            this.ptyHasPendingRender = false;
             this.ctx.screen.render();
         });
 
@@ -119,7 +123,7 @@ export class PaneSessionManager {
     }
 
     scheduleExplorerRefreshFromEditor(pane: Pane | undefined): void {
-        if (!pane || !NeovimService.isLaunchCommand(pane.lastCommand)) {
+        if (!pane || !NeovimService.isLaunchCommand(pane.lastCommand) || this.ctx.sidebarHost.getActiveViewId() !== EXPLORER_PLUGIN_ID) {
             return;
         }
 
@@ -134,6 +138,10 @@ export class PaneSessionManager {
     }
 
     async refreshExplorerFromEditor(): Promise<void> {
+        if (this.ctx.sidebarHost.getActiveViewId() !== EXPLORER_PLUGIN_ID) {
+            return;
+        }
+
         const explorerPlugin = this.ctx.sidebarHost.getPlugin(EXPLORER_PLUGIN_ID) as RefreshableSidebarPlugin | null;
         await explorerPlugin?.refresh?.();
 
