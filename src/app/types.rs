@@ -1,0 +1,50 @@
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+};
+
+use crate::config::Config;
+use crate::layout::LayoutNode;
+use crate::plugins::SidebarHost;
+use crate::session::{PaneSession, SessionManager};
+
+pub const PRIMARY_PANE_ID: u32 = 3;
+pub const SECONDARY_PANE_ID: u32 = 4;
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct OpenFolderPopup {
+    pub is_visible: bool,
+    pub input: String,
+    pub selected_index: usize,
+    pub suggestions: Vec<PathBuf>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RenamePopup {
+    pub is_visible: bool,
+    pub target_path: PathBuf,
+    pub is_dir: bool,
+    pub input: String,
+}
+
+pub struct VimaiApp {
+    pub cwd: PathBuf,
+    pub config: Config,
+    pub layout: LayoutNode,
+    pub panes: HashMap<u32, PaneSession>,
+    pub focused: String, // "sidebarNav", "sidebar", or pane id as string "3", "4"
+    pub sidebar_host: SidebarHost,
+    pub session_manager: SessionManager,
+    pub help_visible: bool,
+    pub status_message: Option<String>,
+    pub should_quit: bool,
+    pub next_pane_id: u32,
+    pub workspace_roots: Vec<PathBuf>,
+    pub open_folder_popup: OpenFolderPopup,
+    pub rename_popup: RenamePopup,
+    pub active_file: Option<PathBuf>,
+    pub editing_file_override: Option<bool>,
+    pub terminal_editing_file: bool,
+    pub terminal_editing_override: Option<bool>,
+}
+

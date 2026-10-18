@@ -1,0 +1,246 @@
+use std::collections::HashMap;
+use ratatui::layout::{Constraint, Direction, Layout, Rect};
+
+use crate::config::Config;
+use super::types::{PRIMARY_PANE_ID, SECONDARY_PANE_ID, VimaiApp};
+
+impl VimaiApp {
+    pub fn builtin_plugin_ids() -> Vec<&'static str> {
+        vec![
+            "explorer",
+            "search",
+            "file_search",
+            "git",
+            "layout",
+            "command_palette",
+        ]
+    }
+
+    pub fn resolve_startup_commands(
+        pane2_right_top: &str,
+        pane3_right_bottom: &str,
+        persisted_panes: &HashMap<u32, String>,
+    ) -> (String, String) {
+        let primary = persisted_panes
+            .get(&PRIMARY_PANE_ID)
+            .or_else(|| persisted_panes.get(&2))
+            .cloned()
+            .unwrap_or_else(|| {
+                if !pane2_right_top.is_empty() {
+                    pane2_right_top.to_string()
+                } else {
+                    "vim".to_string()
+                }
+            });
+
+        let secondary = persisted_panes
+            .get(&SECONDARY_PANE_ID)
+            .or_else(|| persisted_panes.get(&3))
+            .cloned()
+            .unwrap_or_else(|| pane3_right_bottom.to_string());
+
+        (primary, secondary)
+    }
+
+    pub fn resolve_initial_sidebar_view(
+        pane1_left: &str,
+        sidebar_default: &str,
+        persisted_view: Option<&str>,
+    ) -> String {
+        if let Some(view) = persisted_view {
+            if !view.is_empty() {
+                return view.to_string();
+            }
+        }
+        if !pane1_left.is_empty() {
+            pane1_left.to_string()
+        } else if !sidebar_default.is_empty() {
+            sidebar_default.to_string()
+        } else {
+            "explorer".to_string()
+        }
+    }
+
+    pub fn resolve_open_target_pane_id(open_panes: &[u32], active_pane_id: u32) -> u32 {
+        if open_panes.contains(&PRIMARY_PANE_ID) {
+            PRIMARY_PANE_ID
+        } else {
+            active_pane_id
+        }
+    }
+
+    pub fn build_focus_targets(open_panes: &[u32]) -> Vec<String> {
+        let mut targets = vec!["sidebarNav".to_string(), "sidebar".to_string()];
+        for pane_id in open_panes {
+            targets.push(pane_id.to_string());
+        }
+        targets
+    }
+
+    pub fn resolve_relative_focus_target(
+        targets: &[String],
+        current: &str,
+        delta: isize,
+    ) -> String {
+        if targets.is_empty() {
+            return current.to_string();
+        }
+        let current_idx = targets.iter().position(|t| t == current).unwrap_or(0);
+        let len = targets.len() as isize;
+        let next_idx = (((current_idx as isize + delta) % len) + len) % len;
+        targets[next_idx as usize].clone()
+    }
+
+    pub fn build_sidebar_panel_label(name: &str, is_active: bool) -> String {
+        if is_active {
+            format!(" * {} ", name.to_uppercase())
+        } else {
+            format!("   {} ", name.to_uppercase())
+        }
+    }
+
+    pub fn build_nav_sidebar_label(active_view: &str, is_focused: bool) -> String {
+        let name = if active_view.is_empty() {
+            "nav".to_string()
+        } else if active_view.to_lowercase().starts_with("nav-") {
+            active_view.to_string()
+        } else {
+            format!("nav-{}", active_view.replace('_', "-"))
+        };
+        Self::build_sidebar_panel_label(&name, is_focused)
+    }
+
+    pub fn build_pane_label(pane_id: u32, is_focused: bool) -> String {
+        let title = match pane_id {
+            PRIMARY_PANE_ID => "EDITOR",
+            SECONDARY_PANE_ID => "TERMINAL",
+            _ => "PANE",
+        };
+        let prefix = if is_focused { " *" } else { "  " };
+        if pane_id == PRIMARY_PANE_ID || pane_id == SECONDARY_PANE_ID {
+            format!("{} {} ", prefix, title)
+        } else {
+            format!("{} {} {} ", prefix, title, pane_id)
+        }
+    }
+
+    pub fn resolve_sidebar_nav_icon(id: &str) -> &'static str {
+        match id {
+            "explorer" => "📁",
+            "search" => "🔍",
+            "file_search" => "📄",
+            "git" => "🌿",
+            "layout" => "🪟",
+            "command_palette" => "⚙️",
+            _ => "📌",
+        }
+    }
+
+    pub fn build_sidebar_navigation_lines(
+        plugins: &[String],
+        active: &str,
+        width: u16,
+    ) -> Vec<String> {
+        let mut lines = Vec::new();
+        let pad = width.saturating_sub(2) as usize;
+        for plugin in plugins {
+            let icon = Self::resolve_sidebar_nav_icon(plugin);
+            let marker = if plugin == active { ">" } else { " " };
+            lines.push(format!("{}{:width$}", marker, icon, width = pad));
+        }
+        lines
+    }
+
+    pub fn build_shortcut_help_lines(config: &Config) -> Vec<String> {
+        let base = &config.shortcuts.base_shortcut;
+        vec![
+            format!("Shortcuts Reference (Base: {})", base),
+            "────────────────────────────────────────".to_string(),
+            format!("  {}+v            : split vertically", base),
+            format!("  {}+space        : split horizontally", base),
+            format!("  {}+t            : new tab", base),
+            format!("  ctrl+w / {}+w   : close pane", base),
+            format!("  {}+r            : reset layout", base),
+            format!("  {}+l/h          : resize width inc/dec", base),
+            format!("  {}+k/j          : resize height inc/dec", base),
+            format!("  {}+n / Tab      : focus next panel", base),
+            format!("  {}+b / Shift+Tab: focus previous panel", base),
+            format!("  {}+m            : toggle shortcuts help", base),
+            format!("  {}+s            : save workspace state", base),
+            format!("  {}+q            : quit", base),
+            "  ctrl+e          : open file search".to_string(),
+            "  ctrl+shift+f    : open search".to_string(),
+            "  ctrl+shift+e    : open explorer".to_string(),
+            "  ctrl+shift+p    : open command palette".to_string(),
+            "  ctrl+o          : open folder in new window".to_string(),
+            "  ctrl+n          : new tab in editor".to_string(),
+            "  ctrl+s          : save file in editor".to_string(),
+            "".to_string(),
+            "Explorer only:".to_string(),
+            "  browse and open external file from explorer".to_string(),
+            "  browse and add external dir from explorer".to_string(),
+            "  open workspace picker from explorer".to_string(),
+            "  create file from explorer".to_string(),
+            "  create dir from explorer".to_string(),
+            "  remove selected external file or dir".to_string(),
+            "docs/neovim-shortcuts-reference.md".to_string(),
+        ]
+    }
+
+    pub fn build_status_bar_content(config: &Config) -> String {
+        let base = &config.shortcuts.base_shortcut;
+        let v_bind = config
+            .shortcuts
+            .split_vertical
+            .first()
+            .cloned()
+            .unwrap_or_default()
+            .replace(&format!("{}+", base), "");
+        let h_bind = config
+            .shortcuts
+            .split_horizontal
+            .first()
+            .cloned()
+            .unwrap_or_default()
+            .replace(&format!("{}+", base), "");
+        let next_bind = config
+            .shortcuts
+            .focus_next
+            .iter()
+            .find(|b| b.contains(base))
+            .cloned()
+            .unwrap_or_default()
+            .replace(&format!("{}+", base), "");
+        let prev_bind = config
+            .shortcuts
+            .focus_previous
+            .iter()
+            .find(|b| b.contains(base))
+            .cloned()
+            .unwrap_or_default()
+            .replace(&format!("{}+", base), "");
+
+        format!(
+            " Base {} | File Search base+e | Search base+shift+f | Split base+{},{} | Resize base+h,j,k,l | Focus base+{},{} | Help base+m | Quit base+q",
+            base, v_bind, h_bind, next_bind, prev_bind
+        )
+    }
+
+    pub fn layout_height(height: u16) -> u16 {
+        height.saturating_sub(1)
+    }
+
+    pub fn compute_body_layout(body_area: Rect) -> (Rect, Rect, Rect) {
+        let body_chunks = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([
+                Constraint::Percentage(5),
+                Constraint::Percentage(20),
+                Constraint::Percentage(75),
+            ])
+            .split(body_area);
+
+        (body_chunks[0], body_chunks[1], body_chunks[2])
+    }
+}
+

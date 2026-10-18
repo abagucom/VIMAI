@@ -35,12 +35,7 @@ pub fn find_init_script_path(workspace_root: &Path) -> Option<PathBuf> {
         workspace_root.join(INIT_SCRIPT_NAME),
         workspace_root.join(".vimai").join(INIT_SCRIPT_NAME),
     ];
-    for candidate in candidates {
-        if candidate.exists() {
-            return Some(candidate);
-        }
-    }
-    None
+    candidates.into_iter().find(|candidate| candidate.exists())
 }
 
 pub fn ensure_init_script(workspace_root: &Path) -> PathBuf {
@@ -173,10 +168,8 @@ pub fn substitute_env_vars(text: &str, env: &HashMap<String, String>) -> String 
         let key = &caps[1];
         if let Some(val) = env.get(key) {
             val.to_string()
-        } else if let Ok(val) = std::env::var(key) {
-            val
         } else {
-            String::new()
+            std::env::var(key).unwrap_or_default()
         }
     })
     .into_owned()

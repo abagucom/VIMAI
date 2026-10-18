@@ -1,0 +1,253 @@
+use ratatui::{
+    layout::{Constraint, Direction, Layout},
+    style::{Color, Modifier, Style},
+    text::{Line, Span},
+    widgets::{Block, Borders, Clear, Paragraph},
+    Frame,
+};
+
+use crate::layout::compute_layout_rects;
+use crate::ui::{centered_rect, render_screen_lines};
+use super::types::VimaiApp;
+
+impl VimaiApp {
+    pub fn poll_sessions(&mut self) {
+        while let Ok(output) = self.session_manager.output_rx.try_recv() {
+            if let Some(session) = self.panes.get_mut(&output.pane_id) {
+                session.process_output(&output.bytes);
+            }
+        }
+    }
+
+    pub fn render(&mut self, f: &mut Frame) {
+        let size = f.area();
+        let main_height = Self::layout_height(size.height);
+
+        let chunks = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Length(main_height), Constraint::Length(1)])
+            .split(size);
+
+        let body_area = chunks[0];
+        let status_area = chunks[1];
+
+        // Body split: ICONS (5%), NAV (20%), Panes (75%)
+        let (icons_area, nav_area, panes_area) = Self::compute_body_layout(body_area);
+
+        // 1. Render ICONS Sidebar
+        let icons_focused = self.focused == "sidebarNav";
+        let icons_label = Self::build_sidebar_panel_label("ICONS", icons_focused);
+        let all_plugin_ids = self.sidebar_host.get_all_plugin_ids();
+        let active_id = self.sidebar_host.get_active_view_id();
+        let icon_lines =
+            Self::build_sidebar_navigation_lines(&all_plugin_ids, active_id, icons_area.width);
+
+        let icon_block = Block::default()
+            .borders(Borders::ALL)
+            .title(icons_label)
+            .border_style(if icons_focused {
+                Style::default().fg(Color::Yellow)
+            } else {
+                Style::default().fg(Color::DarkGray)
+            });
+
+        let icon_paragraph = Paragraph::new(
+            icon_lines
+                .into_iter()
+                .map(Line::from)
+                .collect::<Vec<Line>>(),
+        )
+        .block(icon_block);
+        f.render_widget(icon_paragraph, icons_area);
+
+        // 2. Render NAV Sidebar
+        let nav_focused = self.focused == "sidebar";
+        let nav_label = Self::build_nav_sidebar_label(active_id, nav_focused);
+        let nav_lines = self.sidebar_host.render_active_lines(nav_area.width);
+
+        let nav_block = Block::default()
+            .borders(Borders::ALL)
+            .title(nav_label)
+            .border_style(if nav_focused {
+                Style::default().fg(Color::Yellow)
+            } else {
+                Style::default().fg(Color::DarkGray)
+            });
+
+        let nav_paragraph = Paragraph::new(
+            nav_lines
+                .into_iter()
+                .map(Line::from)
+                .collect::<Vec<Line>>(),
+        )
+        .block(nav_block);
+        f.render_widget(nav_paragraph, nav_area);
+
+        // 3. Render Panes
+        let mut pane_rects = Vec::new();
+        compute_layout_rects(&self.layout, panes_area, &mut pane_rects);
+
+        for (pane_id, area) in pane_rects {
+            let is_focused = self.focused == pane_id.to_string();
+            let label = Self::build_pane_label(pane_id, is_focused);
+
+            let pane_block = Block::default()
+                .borders(Borders::ALL)
+                .title(label)
+                .border_style(if is_focused {
+                    Style::default().fg(Color::Green)
+                } else {
+                    Style::default().fg(Color::DarkGray)
+                });
+
+            let inner = pane_block.inner(area);
+            if let Some(session) = self.panes.get_mut(&pane_id) {
+                let _ = session.resize(inner.height, inner.width);
+                let lines = render_screen_lines(session.terminal.screen());
+                let p = Paragraph::new(lines).block(pane_block);
+                f.render_widget(p, area);
+            } else {
+                let p = Paragraph::new("Initializing terminal...").block(pane_block);
+                f.render_widget(p, area);
+            }
+        }
+
+        // 4. Render Status Bar
+        let status_content = if let Some(ref msg) = self.status_message {
+            format!(" {}", msg)
+        } else {
+            Self::build_status_bar_content(&self.config)
+        };
+        let status_p = Paragraph::new(status_content).style(
+            Style::default()
+                .bg(Color::Blue)
+                .fg(Color::White)
+                .add_modifier(Modifier::BOLD),
+        );
+        f.render_widget(status_p, status_area);
+
+        // 5. Render Help Overlay if visible
+        if self.help_visible {
+            let help_rect = centered_rect(60, 24, size);
+            let help_lines = Self::build_shortcut_help_lines(&self.config);
+            let help_block = Block::default()
+                .borders(Borders::ALL)
+                .title(" Shortcuts Help ")
+                .style(Style::default().bg(Color::Black).fg(Color::White));
+            let help_p = Paragraph::new(
+                help_lines
+                    .into_iter()
+                    .map(Line::from)
+                    .collect::<Vec<Line>>(),
+            )
+            .block(help_block);
+            f.render_widget(Clear, help_rect);
+            f.render_widget(help_p, help_rect);
+        }
+
+        // 6. Render Open Folder Popup if visible
+        if self.open_folder_popup.is_visible {
+            let popup_rect = centered_rect(70, 16, size);
+            let mut popup_lines = vec![
+                Line::from(vec![
+                    Span::styled(
+                        " Enter folder path to open in a new window: ",
+                        Style::default().add_modifier(Modifier::BOLD),
+                    ),
+                ]),
+                Line::from(vec![
+                    Span::raw(" > "),
+                    Span::styled(
+                        &self.open_folder_popup.input,
+                        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+                    ),
+                    Span::styled("_", Style::default().fg(Color::Gray)),
+                ]),
+                Line::from(""),
+                Line::from(Span::styled(
+                    " Suggestions (Up/Down to navigate, Tab to select):",
+                    Style::default().fg(Color::Cyan),
+                )),
+            ];
+
+            for (idx, suggestion) in self.open_folder_popup.suggestions.iter().take(8).enumerate() {
+                let is_selected = idx == self.open_folder_popup.selected_index;
+                let marker = if is_selected { "> " } else { "  " };
+                let style = if is_selected {
+                    Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)
+                } else {
+                    Style::default().fg(Color::White)
+                };
+                popup_lines.push(Line::from(vec![
+                    Span::raw(marker),
+                    Span::styled(format!("📁 {}", suggestion.display()), style),
+                ]));
+            }
+
+            popup_lines.push(Line::from(""));
+            popup_lines.push(Line::from(Span::styled(
+                " [Enter: Open in New Window | Esc: Cancel | Tab: Complete]",
+                Style::default().fg(Color::DarkGray),
+            )));
+
+            let popup_block = Block::default()
+                .borders(Borders::ALL)
+                .title(" Open Folder (New Window) ")
+                .border_style(Style::default().fg(Color::Cyan))
+                .style(Style::default().bg(Color::Black).fg(Color::White));
+
+            let popup_p = Paragraph::new(popup_lines).block(popup_block);
+            f.render_widget(Clear, popup_rect);
+            f.render_widget(popup_p, popup_rect);
+        }
+
+        // 7. Render Rename Popup if visible
+        if self.rename_popup.is_visible {
+            let popup_rect = centered_rect(65, 10, size);
+            let title = if self.rename_popup.is_dir {
+                " Rename Folder "
+            } else {
+                " Rename File "
+            };
+            let popup_lines = vec![
+                Line::from(vec![
+                    Span::styled(
+                        format!(" Current path: {}", self.rename_popup.target_path.display()),
+                        Style::default().fg(Color::Cyan),
+                    ),
+                ]),
+                Line::from(""),
+                Line::from(vec![
+                    Span::styled(
+                        " Enter new name: ",
+                        Style::default().add_modifier(Modifier::BOLD),
+                    ),
+                ]),
+                Line::from(vec![
+                    Span::raw(" > "),
+                    Span::styled(
+                        &self.rename_popup.input,
+                        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+                    ),
+                    Span::styled("_", Style::default().fg(Color::Gray)),
+                ]),
+                Line::from(""),
+                Line::from(Span::styled(
+                    " [Enter: Rename | Esc: Cancel]",
+                    Style::default().fg(Color::DarkGray),
+                )),
+            ];
+
+            let popup_block = Block::default()
+                .borders(Borders::ALL)
+                .title(title)
+                .border_style(Style::default().fg(Color::Yellow))
+                .style(Style::default().bg(Color::Black).fg(Color::White));
+
+            let popup_p = Paragraph::new(popup_lines).block(popup_block);
+            f.render_widget(Clear, popup_rect);
+            f.render_widget(popup_p, popup_rect);
+        }
+    }
+}
+

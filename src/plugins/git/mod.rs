@@ -1,18 +1,14 @@
 use crossterm::event::{KeyCode, KeyModifiers};
-use std::{
-    path::{Path, PathBuf},
-    process::Command,
-};
+use std::path::{Path, PathBuf};
 
 use crate::config::Config;
 use crate::plugins::{SidebarCommand, SidebarPlugin};
 
-#[derive(Debug, Clone)]
-pub struct GitFileEntry {
-    pub path: PathBuf,
-    pub status: String,
-    pub staged: bool,
-}
+pub mod operations;
+pub use operations::{
+    query_current_branch, query_git_status, run_git_commit, run_git_stage_all,
+    run_git_unstage_all, GitFileEntry,
+};
 
 pub struct GitPlugin {
     pub cwd: PathBuf,
@@ -38,58 +34,8 @@ impl GitPlugin {
     }
 
     pub fn refresh(&mut self) {
-        self.entries.clear();
-
-        // Branch
-        let branch_out = Command::new("git")
-            .args(["branch", "--show-current"])
-            .current_dir(&self.cwd)
-            .output();
-        if let Ok(out) = branch_out {
-            let b = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if !b.is_empty() {
-                self.current_branch = b;
-            }
-        }
-
-        // Status
-        let status_out = Command::new("git")
-            .args(["status", "--porcelain=1", "-uall"])
-            .current_dir(&self.cwd)
-            .output();
-        if let Ok(out) = status_out {
-            let stdout = String::from_utf8_lossy(&out.stdout);
-            for line in stdout.lines() {
-                if line.len() < 3 {
-                    continue;
-                }
-                let x = &line[0..1];
-                let y = &line[1..2];
-                let file_str = line[3..].trim();
-                let path = self.cwd.join(file_str);
-
-                if x != " " && x != "?" {
-                    self.entries.push(GitFileEntry {
-                        path: path.clone(),
-                        status: x.to_string(),
-                        staged: true,
-                    });
-                }
-                if y != " " && y != "?" {
-                    self.entries.push(GitFileEntry {
-                        path: path.clone(),
-                        status: y.to_string(),
-                        staged: false,
-                    });
-                } else if x == "?" {
-                    self.entries.push(GitFileEntry {
-                        path,
-                        status: "?".to_string(),
-                        staged: false,
-                    });
-                }
-            }
-        }
+        self.current_branch = query_current_branch(&self.cwd);
+        self.entries = query_git_status(&self.cwd);
 
         if self.selected >= self.selectable_count() && self.selectable_count() > 0 {
             self.selected = self.selectable_count() - 1;
@@ -102,27 +48,18 @@ impl GitPlugin {
     }
 
     pub fn stage_all(&mut self) {
-        let _ = Command::new("git")
-            .args(["add", "-A"])
-            .current_dir(&self.cwd)
-            .status();
+        run_git_stage_all(&self.cwd);
         self.refresh();
     }
 
     pub fn unstage_all(&mut self) {
-        let _ = Command::new("git")
-            .args(["reset"])
-            .current_dir(&self.cwd)
-            .status();
+        run_git_unstage_all(&self.cwd);
         self.refresh();
     }
 
     pub fn commit(&mut self) {
         if !self.commit_message.is_empty() {
-            let _ = Command::new("git")
-                .args(["commit", "-m", &self.commit_message])
-                .current_dir(&self.cwd)
-                .status();
+            run_git_commit(&self.cwd, &self.commit_message);
             self.commit_message.clear();
             self.commit_mode = false;
             self.refresh();
@@ -302,3 +239,4 @@ mod tests {
         assert!(lines.iter().any(|l| l.contains("[Commit Changes]")));
     }
 }
+

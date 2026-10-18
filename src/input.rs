@@ -77,7 +77,7 @@ pub fn matches_key_combo(code: KeyCode, modifiers: KeyModifiers, expected: &str)
 
     // Normalize characters to lowercase if matching Char
     let code_matches = match (code, target.code) {
-        (KeyCode::Char(c1), KeyCode::Char(c2)) => c1.to_ascii_lowercase() == c2.to_ascii_lowercase(),
+        (KeyCode::Char(c1), KeyCode::Char(c2)) => c1.eq_ignore_ascii_case(&c2),
         (KeyCode::BackTab, KeyCode::Tab) | (KeyCode::Tab, KeyCode::BackTab) => true,
         (a, b) => a == b,
     };

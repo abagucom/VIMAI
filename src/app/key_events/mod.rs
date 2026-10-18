@@ -1,0 +1,89 @@
+pub mod navigation;
+pub mod shortcuts;
+
+use crossterm::event::{KeyCode, KeyModifiers};
+use super::types::VimaiApp;
+
+impl VimaiApp {
+    pub fn handle_key_event(&mut self, code: KeyCode, modifiers: KeyModifiers) {
+        // 0. Modal Dialogs: Open Folder in New Window Popup
+        if self.open_folder_popup.is_visible {
+            match code {
+                KeyCode::Esc => {
+                    self.close_open_folder_popup();
+                    return;
+                }
+                KeyCode::Enter => {
+                    self.confirm_open_folder_popup();
+                    return;
+                }
+                KeyCode::Backspace => {
+                    self.open_folder_popup.input.pop();
+                    return;
+                }
+                KeyCode::Up => {
+                    if self.open_folder_popup.selected_index > 0 {
+                        self.open_folder_popup.selected_index -= 1;
+                    }
+                    return;
+                }
+                KeyCode::Down => {
+                    if !self.open_folder_popup.suggestions.is_empty()
+                        && self.open_folder_popup.selected_index + 1
+                            < self.open_folder_popup.suggestions.len()
+                    {
+                        self.open_folder_popup.selected_index += 1;
+                    }
+                    return;
+                }
+                KeyCode::Tab => {
+                    if let Some(s) = self
+                        .open_folder_popup
+                        .suggestions
+                        .get(self.open_folder_popup.selected_index)
+                    {
+                        self.open_folder_popup.input = s.display().to_string();
+                    }
+                    return;
+                }
+                KeyCode::Char(c) if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
+                    self.open_folder_popup.input.push(c);
+                    return;
+                }
+                _ => return,
+            }
+        }
+
+        // Rename Popup
+        if self.rename_popup.is_visible {
+            match code {
+                KeyCode::Esc => {
+                    self.close_rename_popup();
+                    return;
+                }
+                KeyCode::Enter => {
+                    self.confirm_rename_popup();
+                    return;
+                }
+                KeyCode::Backspace => {
+                    self.rename_popup.input.pop();
+                    return;
+                }
+                KeyCode::Char(c) if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
+                    self.rename_popup.input.push(c);
+                    return;
+                }
+                _ => return,
+            }
+        }
+
+        // 1. Global Shortcuts
+        if self.handle_global_shortcut(code, modifiers) {
+            return;
+        }
+
+        // 2. Focused Target Input Handling
+        self.handle_focused_target_key(code, modifiers);
+    }
+}
+

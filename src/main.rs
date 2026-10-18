@@ -146,31 +146,27 @@ fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, cwd: &Path) ->
                             }
                         }
                     }
-                    MouseEventKind::ScrollDown => {
-                        if app.focused == "sidebar" {
-                            if let Some(plugin) = app.sidebar_host.get_active_view_mut() {
-                                let cmds = plugin.handle_key(
-                                    KeyCode::Down,
-                                    event::KeyModifiers::empty(),
-                                    &app.config,
-                                );
-                                for cmd in cmds {
-                                    app.apply_sidebar_command(cmd);
-                                }
+                    MouseEventKind::ScrollDown if app.focused == "sidebar" => {
+                        if let Some(plugin) = app.sidebar_host.get_active_view_mut() {
+                            let cmds = plugin.handle_key(
+                                KeyCode::Down,
+                                event::KeyModifiers::empty(),
+                                &app.config,
+                            );
+                            for cmd in cmds {
+                                app.apply_sidebar_command(cmd);
                             }
                         }
                     }
-                    MouseEventKind::ScrollUp => {
-                        if app.focused == "sidebar" {
-                            if let Some(plugin) = app.sidebar_host.get_active_view_mut() {
-                                let cmds = plugin.handle_key(
-                                    KeyCode::Up,
-                                    event::KeyModifiers::empty(),
-                                    &app.config,
-                                );
-                                for cmd in cmds {
-                                    app.apply_sidebar_command(cmd);
-                                }
+                    MouseEventKind::ScrollUp if app.focused == "sidebar" => {
+                        if let Some(plugin) = app.sidebar_host.get_active_view_mut() {
+                            let cmds = plugin.handle_key(
+                                KeyCode::Up,
+                                event::KeyModifiers::empty(),
+                                &app.config,
+                            );
+                            for cmd in cmds {
+                                app.apply_sidebar_command(cmd);
                             }
                         }
                     }

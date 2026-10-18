@@ -1,0 +1,88 @@
+pub mod commands;
+pub mod editor;
+pub mod key_events;
+pub mod labels;
+pub mod panes;
+pub mod popups;
+pub mod render;
+pub mod types;
+#[cfg(test)]
+mod tests;
+
+use anyhow::Result;
+use std::{
+    collections::HashMap,
+    path::Path,
+};
+
+use crate::config::ConfigManager;
+use crate::layout::{LayoutNode, SplitDirection, DEFAULT_SPLIT_RATIO};
+use crate::plugins::SidebarHost;
+use crate::session::SessionManager;
+use crate::state::load_state;
+
+pub use types::{OpenFolderPopup, RenamePopup, VimaiApp, PRIMARY_PANE_ID, SECONDARY_PANE_ID};
+
+impl VimaiApp {
+    pub fn new(cwd: &Path) -> Result<Self> {
+        let config_path = cwd.join("vimai.toml");
+        let config = ConfigManager::load(&config_path);
+        let persisted = load_state(cwd).unwrap_or_default();
+
+        let initial_sidebar_view = Self::resolve_initial_sidebar_view(
+            &config.commands.pane1_left,
+            &config.commands.sidebar_default,
+            persisted.active_view.as_deref(),
+        );
+
+        let mut sidebar_host = SidebarHost::new(cwd, &config);
+        sidebar_host.activate_view(&initial_sidebar_view);
+
+        let layout = persisted.layout.unwrap_or_else(|| LayoutNode::Split {
+            direction: SplitDirection::Horizontal,
+            ratio: DEFAULT_SPLIT_RATIO,
+            first: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![PRIMARY_PANE_ID],
+            }),
+            second: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![SECONDARY_PANE_ID],
+            }),
+        });
+
+        let focused_id = persisted
+            .focused
+            .map(|id| id.to_string())
+            .unwrap_or_else(|| "sidebar".to_string());
+
+        let mut app = Self {
+            cwd: cwd.to_path_buf(),
+            config,
+            layout,
+            panes: HashMap::new(),
+            focused: focused_id,
+            sidebar_host,
+            session_manager: SessionManager::new(),
+            help_visible: false,
+            status_message: None,
+            should_quit: false,
+            next_pane_id: 10,
+            workspace_roots: if persisted.workspace_roots.is_empty() {
+                vec![cwd.to_path_buf()]
+            } else {
+                persisted.workspace_roots
+            },
+            open_folder_popup: OpenFolderPopup::default(),
+            rename_popup: RenamePopup::default(),
+            active_file: None,
+            editing_file_override: None,
+            terminal_editing_file: false,
+            terminal_editing_override: None,
+        };
+
+        app.spawn_initial_panes(&persisted.panes)?;
+        Ok(app)
+    }
+}
+
