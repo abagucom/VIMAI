@@ -175,7 +175,41 @@ async function runExhaustiveUIVerification() {
     const resetLayoutCmds = layoutPlugin.executeByIndex(8, config);
     assert(resetLayoutCmds.length > 0 && resetLayoutCmds[0].type === 'ResetLayout', 'Layout item 8 yields ResetLayout');
 
-    // 1.7 Mouse scrolling on NAV sidebar
+    // 1.8 Explorer File Action Buttons
+    sidebarHost.activateView('explorer');
+    await sidebarHost.waitForView('explorer');
+    (app as any).refreshSidebar();
+
+    const explorerPlugin = sidebarHost.getActiveView();
+    assert(explorerPlugin?.id === 'explorer', 'Active view is explorer');
+    const expLines = explorerPlugin.renderLines(40);
+    assert(expLines.some((l: string) => l.includes('+ New File')), 'Explorer renders + New File button');
+    assert(expLines.some((l: string) => l.includes('+ New Folder')), 'Explorer renders + New Folder button');
+    assert(expLines.some((l: string) => l.includes('🗑 Delete')), 'Explorer renders 🗑 Delete button');
+    assert(expLines.some((l: string) => l.includes('↺ Restore Deleted')), 'Explorer renders ↺ Restore Deleted button');
+    assert(expLines.some((l: string) => l.includes('📁 Open Folder')), 'Explorer renders 📁 Open Folder button');
+    assert(expLines.some((l: string) => l.includes('＋ Add Folder to Workspace')), 'Explorer renders ＋ Add Folder to Workspace button');
+    assert(expLines.some((l: string) => l.includes('− Remove External Folder')), 'Explorer renders − Remove External Folder button');
+
+    // Execute + New File action button
+    await explorerPlugin.executeFileAction('create-file');
+    assert(explorerPlugin.createMode === 'file', 'Executing + New File button activates createMode file');
+    explorerPlugin.createMode = null;
+
+    // Execute + New Folder action button
+    await explorerPlugin.executeFileAction('create-dir');
+    assert(explorerPlugin.createMode === 'dir', 'Executing + New Folder button activates createMode dir');
+    explorerPlugin.createMode = null;
+
+    // Execute Open Workspace action button
+    const openWsBtnCmds = await explorerPlugin.executeFileAction('open-workspace');
+    assert(openWsBtnCmds.length > 0 && openWsBtnCmds[0].type === 'OpenWorkspacePicker', 'Executing 📁 Open Folder button yields OpenWorkspacePicker');
+
+    // Execute Add External Folder action button
+    const addFolderBtnCmds = await explorerPlugin.executeFileAction('add-external-folder');
+    assert(addFolderBtnCmds.length > 0 && addFolderBtnCmds[0].type === 'OpenExternalFolderPicker', 'Executing ＋ Add Folder to Workspace button yields OpenExternalFolderPicker');
+
+    // 1.9 Mouse scrolling on NAV sidebar
     sidebar.emit('wheeldown', { x: 10, y: 5 });
     sidebar.emit('wheelup', { x: 10, y: 5 });
     assert(true, 'Mouse wheel down and up handled smoothly without error');

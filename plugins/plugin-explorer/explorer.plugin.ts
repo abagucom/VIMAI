@@ -19,6 +19,7 @@ import {
 } from '../plugin-explorer-git/explorer-git-handler.js';
 
 import { refreshItems } from '../plugin-explorer-view/explorer-item-builder.js';
+import { commitDelete, commitRestore } from '../plugin-explorer-actions/explorer-item-ops.js';
 import { ItemOpsState } from '../plugin-explorer-actions/explorer-item-ops.js';
 import { dispatchExplorerKey } from '../plugin-explorer-git-actions/explorer-key-dispatcher.js';
 import { PickerKeyHandlerState } from '../plugin-explorer-actions/explorer-picker-keys.js';
@@ -34,9 +35,11 @@ import {
 } from '../plugin-explorer-view/explorer-plugin-renderer.js';
 
 import {
+	currentFileActions,
 	currentGitActions,
 	currentSelectableCount,
 	currentSelectableEntries,
+	selectedFileAction,
 	selectedGitAction,
 	selectedItem,
 	selectedStagedFilePath,
@@ -59,6 +62,8 @@ import {
 	ExplorerContentRow,
 	ExplorerEntry,
 	ExplorerExternalEntry,
+	ExplorerFileAction,
+	ExplorerFileActionId,
 	ExplorerState,
 	ExplorerWorkspaceSnapshot,
 	ExternalPickerMode,
@@ -106,6 +111,7 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 	title = 'Nav';
 
 	items: ExplorerEntry[] = [];
+	lastSelectedItem: ExplorerEntry | null = null;
 	selected = 0;
 	expanded = new Set<string>();
 	roots: string[] = ['/'];
@@ -241,11 +247,20 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 	currentSelectableCount(): number { return currentSelectableCount(this); }
 	currentGitActions(): readonly ExplorerGitAction[] { return currentGitActions(this); }
 	currentSelectableEntries() { return currentSelectableEntries(this); }
-	selectedItem(): ExplorerEntry | null { return selectedItem(this); }
+	selectedItem(): ExplorerEntry | null {
+		const item = selectedItem(this);
+		if (item) {
+			this.lastSelectedItem = item;
+		}
+		return item;
+	}
 	selectedGitAction(): ExplorerGitAction | null { return selectedGitAction(this); }
 	selectedStagedFilePath(): string | null { return selectedStagedFilePath(this); }
+	selectedFileAction(): ExplorerFileAction | null { return selectedFileAction(this); }
+	currentFileActions(): readonly ExplorerFileAction[] { return currentFileActions(this); }
 
 	hasGitActionSection(): boolean { return this.currentGitActions().length > 0; }
+	hasFileActionSection(): boolean { return this.currentFileActions().length > 0; }
 	shouldRenderExternalEntries(): boolean { return !this.workspaceMode && !this.externalPickerMode; }
 
 	beginCreateFile(): void {
@@ -257,6 +272,69 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 		this.externalPickerMode = null;
 		this.createMode = 'file';
 		this.createName = '';
+	}
+
+	beginCreateDir(): void {
+		this.openPending = false;
+		this.prefixPending = false;
+		this.deletePending = false;
+		this.restorePending = false;
+		this.workspaceMode = null;
+		this.externalPickerMode = null;
+		this.createMode = 'dir';
+		this.createName = '';
+	}
+
+	async executeFileAction(actionId: ExplorerFileActionId): Promise<SidebarCommand[]> {
+		switch (actionId) {
+			case 'create-file': {
+				this.beginCreateFile();
+				await this.refresh();
+				return [];
+			}
+			case 'create-dir': {
+				this.beginCreateDir();
+				await this.refresh();
+				return [];
+			}
+			case 'delete-item': {
+				const target = this.selectedItem() ?? (this.lastSelectedItem && this.items.some((i) => i.path === this.lastSelectedItem!.path) ? this.lastSelectedItem : null);
+				if (target) {
+					const opsState = this.getItemOpsState();
+					opsState.selectedItem = () => target;
+					this.lastSelectedItem = null;
+					return commitDelete(opsState, target.isDir ? 'dir' : 'file');
+				}
+				this.deletePending = true;
+				await this.refresh();
+				return [];
+			}
+			case 'restore-item': {
+				return commitRestore(this.getItemOpsState());
+			}
+			case 'open-workspace': {
+				return [{ type: SidebarCommandType.OpenWorkspacePicker }];
+			}
+			case 'add-external-folder': {
+				return [{ type: SidebarCommandType.OpenExternalFolderPicker }];
+			}
+			case 'remove-external-folder': {
+				const target = this.selectedItem() ?? (this.lastSelectedItem && this.items.some((i) => i.path === this.lastSelectedItem!.path) ? this.lastSelectedItem : null);
+				if (target && target.scope === 'external') {
+					const wsState = this.getWorkspaceState();
+					wsState.selectedItem = () => target;
+					this.lastSelectedItem = null;
+					return removeSelectedExternalEntry(wsState);
+				}
+				return removeSelectedExternalEntry(this.getWorkspaceState());
+			}
+			default:
+				return [];
+		}
+	}
+
+	removeSelectedExternalEntry(): Promise<SidebarCommand[]> {
+		return removeSelectedExternalEntry(this.getWorkspaceState());
 	}
 
 	async beginWorkspaceShortcutSave(browserRoot: string, defaultFileName: string): Promise<void> { return beginWorkspaceShortcutSave(this.getWorkspaceActionsState(), browserRoot, defaultFileName); }

@@ -17,6 +17,8 @@ export interface SelectionState {
 	selectedItem: () => ExplorerEntry | null;
 	selectedGitAction: () => any;
 	selectedStagedFilePath: () => string | null;
+	selectedFileAction?: () => any;
+	executeFileAction?: (actionId: any) => Promise<SidebarCommand[]>;
 	getGitState: () => any;
 	scheduleRefresh: () => Promise<void>;
 	buildOpenFileCommand: (filePath: string, focus: boolean, addToOpenEditors: boolean) => SidebarCommand[];
@@ -35,7 +37,7 @@ export async function runDirectoryTransition<T>(state: SelectionState, action: (
 }
 
 export function previewSelectedItem(state: SelectionState): SidebarCommand[] {
-	if (state.selectedGitAction() || state.selectedStagedFilePath()) {
+	if (state.selectedGitAction() || state.selectedStagedFilePath() || state.selectedFileAction?.()) {
 		return [];
 	}
 
@@ -150,6 +152,11 @@ export async function handleRight(state: SelectionState, config: Config): Promis
 		return executeGitAction(state.getGitState(), selectedGitAction.id, config);
 	}
 
+	const selectedFileAction = state.selectedFileAction?.();
+	if (selectedFileAction) {
+		return state.executeFileAction ? state.executeFileAction(selectedFileAction.id) : [];
+	}
+
 	const item = state.selectedItem();
 	if (!item) return [];
 	if (item.isDir) {
@@ -174,6 +181,11 @@ export async function handleSelectedItem(state: SelectionState, config: Config):
 			return [];
 		}
 		return executeGitAction(state.getGitState(), selectedGitAction.id, config);
+	}
+
+	const selectedFileAction = state.selectedFileAction?.();
+	if (selectedFileAction) {
+		return state.executeFileAction ? state.executeFileAction(selectedFileAction.id) : [];
 	}
 
 	const item = state.selectedItem();

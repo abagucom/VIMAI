@@ -310,11 +310,13 @@ describe('ExplorerPlugin', () => {
 
         void plugin.handleKey('', { name: 'k', sequence: 'k' }, explorerConfig);
 
-        expect((plugin as any).selected).toBe(9);
+        const lastIndex = plugin.currentSelectableCount() - 1;
+        expect((plugin as any).selected).toBe(lastIndex);
     });
 
     it('wraps selection from bottom to top when navigating forward with j', () => {
-        (plugin as any).selected = 9;
+        const lastIndex = plugin.currentSelectableCount() - 1;
+        (plugin as any).selected = lastIndex;
 
         void plugin.handleKey('', { name: 'j', sequence: 'j' }, explorerConfig);
 
@@ -322,9 +324,10 @@ describe('ExplorerPlugin', () => {
     });
 
     it('wraps selection at the edges for arrow-key navigation', async () => {
+        const lastIndex = plugin.currentSelectableCount() - 1;
         let commands = await plugin.handleKey('', { name: 'up', sequence: '\u001b[A' }, explorerConfig);
 
-        expect((plugin as any).selected).toBe(9);
+        expect((plugin as any).selected).toBe(lastIndex);
         expect(commands).toEqual([]);
 
         commands = await plugin.handleKey('', { name: 'down', sequence: '\u001b[B' }, explorerConfig);
@@ -1015,5 +1018,61 @@ describe('ExplorerPlugin', () => {
         expect(commands).toEqual([]);
         expect(plugin.persistState().roots).toEqual(['/workspace']);
         expect(plugin.selectedIndex()).toBe(3);
+    });
+
+    it('renders file action buttons below git actions', () => {
+        const lines = plugin.renderLines(80);
+        expect(lines).toContain('  + New File');
+        expect(lines).toContain('  + New Folder');
+        expect(lines).toContain('  🗑 Delete');
+        expect(lines).toContain('  ↺ Restore Deleted');
+        expect(lines).toContain('  📁 Open Folder');
+        expect(lines).toContain('  ＋ Add Folder to Workspace');
+        expect(lines).toContain('  − Remove External Folder');
+    });
+
+    it('executes create-file when + New File button is selected', async () => {
+        const actionIndex = plugin.currentSelectableEntries().findIndex(e => e.kind === 'file-action' && e.actionId === 'create-file');
+        expect(actionIndex).toBeGreaterThan(-1);
+
+        const rows = plugin.currentContentRows();
+        const visualRowIndex = rows.findIndex(r => r.selectableIndex === actionIndex);
+        const listIndex = plugin.nonItemPrefixLineCount() + visualRowIndex;
+
+        await plugin.handleSelect(listIndex);
+        expect(plugin.createMode).toBe('file');
+    });
+
+    it('executes create-dir when + New Folder button is selected', async () => {
+        const actionIndex = plugin.currentSelectableEntries().findIndex(e => e.kind === 'file-action' && e.actionId === 'create-dir');
+        expect(actionIndex).toBeGreaterThan(-1);
+
+        const rows = plugin.currentContentRows();
+        const visualRowIndex = rows.findIndex(r => r.selectableIndex === actionIndex);
+        const listIndex = plugin.nonItemPrefixLineCount() + visualRowIndex;
+
+        await plugin.handleSelect(listIndex);
+        expect(plugin.createMode).toBe('dir');
+    });
+
+    it('executes delete and restore actions via file action buttons', async () => {
+        // Select file1.ts (index 0)
+        plugin.selected = 0;
+        expect(plugin.selectedItem()?.path).toBe('/workspace/file1.ts');
+
+        await plugin.executeFileAction('delete-item');
+        expect(plugin.deletedStack.length).toBe(1);
+        expect(plugin.deletedStack[0].originalPath).toBe('/workspace/file1.ts');
+
+        await plugin.executeFileAction('restore-item');
+        expect(plugin.deletedStack.length).toBe(0);
+    });
+
+    it('returns workspace and folder picker commands from file action buttons', async () => {
+        const openWsCommands = await plugin.executeFileAction('open-workspace');
+        expect(openWsCommands).toEqual([{ type: 'OpenWorkspacePicker' }]);
+
+        const addFolderCommands = await plugin.executeFileAction('add-external-folder');
+        expect(addFolderCommands).toEqual([{ type: 'OpenExternalFolderPicker' }]);
     });
 });

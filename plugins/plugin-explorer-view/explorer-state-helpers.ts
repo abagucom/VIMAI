@@ -144,6 +144,8 @@ export function getSelectionState(plugin: any): SelectionState {
 		selectedItem: () => plugin.selectedItem(),
 		selectedGitAction: () => plugin.selectedGitAction(),
 		selectedStagedFilePath: () => plugin.selectedStagedFilePath(),
+		selectedFileAction: () => plugin.selectedFileAction(),
+		executeFileAction: (actionId: any) => plugin.executeFileAction(actionId),
 		getGitState: () => getGitState(plugin),
 		scheduleRefresh: () => plugin.scheduleRefresh(),
 		buildOpenFileCommand: (filePath: string, focus: boolean, addToOpenEditors: boolean) => plugin.buildOpenFileCommand(filePath, focus, addToOpenEditors),

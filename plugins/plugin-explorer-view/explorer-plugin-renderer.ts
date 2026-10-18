@@ -26,6 +26,8 @@ export function renderLines(plugin: any, innerWidth: number): string[] {
 		plugin.gitActionMessages,
 		(action: ExplorerGitAction) => renderGitActionLabel(action, plugin.stagedFilesExpanded),
 		innerWidth,
+		() => plugin.hasFileActionSection?.() ?? false,
+		plugin.currentFileActions?.() ?? [],
 	);
 	return [...prefixLines, ...plugin.lastRenderedContentRows.map((row: any) => row.line)];
 }
@@ -54,6 +56,8 @@ export function currentContentRows(plugin: any): ExplorerContentRow[] {
 			plugin.gitActionMessages,
 			(action: ExplorerGitAction) => renderGitActionLabel(action, plugin.stagedFilesExpanded),
 			plugin.lastRenderedInnerWidth,
+			() => plugin.hasFileActionSection?.() ?? false,
+			plugin.currentFileActions?.() ?? [],
 		);
 }
 
@@ -75,7 +79,7 @@ export function shouldIgnoreSelectEvent(plugin: any, index: number): boolean {
 }
 
 export function previewSelectedItem(plugin: any): SidebarCommand[] {
-	if (plugin.selectedGitAction() || plugin.selectedStagedFilePath()) return [];
+	if (plugin.selectedGitAction() || plugin.selectedStagedFilePath() || plugin.selectedFileAction?.()) return [];
 	const item = plugin.selectedItem();
 	if (!item) return [];
 	if (item.isDir) {
@@ -103,6 +107,11 @@ export async function handleSelect(plugin: any, index: number): Promise<SidebarC
 
 	if (plugin.workspaceMode || plugin.externalPickerMode) {
 		return [];
+	}
+
+	const fileAction = plugin.selectedFileAction?.();
+	if (fileAction && typeof plugin.executeFileAction === 'function') {
+		return plugin.executeFileAction(fileAction.id);
 	}
 
 	return previewSelectedItem(plugin);

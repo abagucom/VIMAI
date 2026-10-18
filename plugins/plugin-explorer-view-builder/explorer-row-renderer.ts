@@ -137,6 +137,8 @@ export function buildContentRows(
 	gitActionMessages: Record<string, string>,
 	renderGitActionLabelFn: (action: ExplorerGitAction) => string,
 	innerWidth: number,
+	hasFileActionSection?: () => boolean,
+	fileActions?: readonly ExplorerFileAction[],
 ): ExplorerContentRow[] {
 	const rows: ExplorerContentRow[] = [];
 	const workspaceItems = items.slice(0, workspaceItemCount);
@@ -162,6 +164,17 @@ export function buildContentRows(
 	if (hasGitActionSection()) {
 		rows.push({ line: buildExplorerHeaderDivider(innerWidth), selectableIndex: null });
 		rows.push(...buildGitActionRows(gitActions, selected, stagedFilesExpanded, stagedFiles, selectedStagedFiles, gitActionMessages, renderGitActionLabelFn, innerWidth, rows.filter((row) => row.selectableIndex !== null).length));
+	}
+
+	if (hasFileActionSection?.() && fileActions && fileActions.length > 0) {
+		rows.push({ line: buildExplorerHeaderDivider(innerWidth), selectableIndex: null });
+		for (const action of fileActions) {
+			const actionSelectableIndex = rows.filter((row) => row.selectableIndex !== null).length;
+			rows.push({
+				line: ExplorerViewBuilder.renderActionLines([action.label], actionSelectableIndex === selected ? 0 : -1)[0],
+				selectableIndex: actionSelectableIndex,
+			});
+		}
 	}
 
 	return rows;

@@ -68,7 +68,6 @@ export { ConfigManager } from './app/app-entry/config.js';
 export type { Config } from './app/app-entry/config.js';
 export { BuiltinPluginLoader } from './plugins-loader/builtin-plugin-loader.js';
 export type { BuiltinPluginContext } from './plugins-tool-read/plugins.js';
-export { createAgentSession } from './system-sdk/sdk.js';
 export * from "./plugins-tool-view/index.js";
 export { APP_NAME, CONFIG_DIR_NAME, VERSION, getAgentDir } from './app/app-entry/config.js';
 
