@@ -49,6 +49,17 @@ pub fn parse_key_combo(s: &str) -> Option<KeyCombo> {
         "end" => KeyCode::End,
         "insert" => KeyCode::Insert,
         "delete" => KeyCode::Delete,
+        f if f.starts_with('f') && f.len() >= 2 => {
+            if let Ok(num) = f[1..].parse::<u8>() {
+                if (1..=12).contains(&num) {
+                    KeyCode::F(num)
+                } else {
+                    return None;
+                }
+            } else {
+                return None;
+            }
+        }
         c if c.len() == 1 => {
             let ch = c.chars().next().unwrap();
             KeyCode::Char(ch)
@@ -137,6 +148,18 @@ pub fn key_to_pty_bytes(code: KeyCode, modifiers: KeyModifiers) -> Option<Vec<u8
         KeyCode::PageUp => Some(b"\x1b[5~".to_vec()),
         KeyCode::PageDown => Some(b"\x1b[6~".to_vec()),
         KeyCode::Delete => Some(b"\x1b[3~".to_vec()),
+        KeyCode::F(1) => Some(b"\x1bOP".to_vec()),
+        KeyCode::F(2) => Some(b"\x1bOQ".to_vec()),
+        KeyCode::F(3) => Some(b"\x1bOR".to_vec()),
+        KeyCode::F(4) => Some(b"\x1bOS".to_vec()),
+        KeyCode::F(5) => Some(b"\x1b[15~".to_vec()),
+        KeyCode::F(6) => Some(b"\x1b[17~".to_vec()),
+        KeyCode::F(7) => Some(b"\x1b[18~".to_vec()),
+        KeyCode::F(8) => Some(b"\x1b[19~".to_vec()),
+        KeyCode::F(9) => Some(b"\x1b[20~".to_vec()),
+        KeyCode::F(10) => Some(b"\x1b[21~".to_vec()),
+        KeyCode::F(11) => Some(b"\x1b[23~".to_vec()),
+        KeyCode::F(12) => Some(b"\x1b[24~".to_vec()),
         _ => None,
     }
 }
@@ -171,6 +194,16 @@ mod tests {
             KeyCode::BackTab,
             KeyModifiers::SHIFT,
             "shift+tab"
+        ));
+        assert!(matches_key_combo(
+            KeyCode::F(2),
+            KeyModifiers::empty(),
+            "f2"
+        ));
+        assert!(matches_key_combo(
+            KeyCode::F(2),
+            KeyModifiers::empty(),
+            "F2"
         ));
     }
 

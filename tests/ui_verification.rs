@@ -364,4 +364,25 @@ fn test_exhaustive_ui_clicks_and_shortcuts() {
     }
     app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
     assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+
+    // Right arrow on EDITOR moves to TERMINAL when not editing a file
+    app.set_editing_file(false);
+    app.handle_key_event(KeyCode::Right, KeyModifiers::empty());
+    assert_eq!(app.focused, SECONDARY_PANE_ID.to_string());
+
+    // Left arrow on TERMINAL moves back to EDITOR when not editing a file
+    app.set_terminal_editing_file(false);
+    app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
+    assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+
+    // Right arrow on EDITOR stays in EDITOR when editing a file
+    app.set_editing_file(true);
+    app.handle_key_event(KeyCode::Right, KeyModifiers::empty());
+    assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+
+    // Left arrow on TERMINAL stays in TERMINAL when editing a file
+    app.focused = SECONDARY_PANE_ID.to_string();
+    app.set_terminal_editing_file(true);
+    app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
+    assert_eq!(app.focused, SECONDARY_PANE_ID.to_string());
 }

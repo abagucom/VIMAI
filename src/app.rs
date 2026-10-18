@@ -55,6 +55,10 @@ pub struct VimaiApp {
     pub next_pane_id: u32,
     pub workspace_roots: Vec<PathBuf>,
     pub open_folder_popup: OpenFolderPopup,
+    pub active_file: Option<PathBuf>,
+    pub editing_file_override: Option<bool>,
+    pub terminal_editing_file: bool,
+    pub terminal_editing_override: Option<bool>,
 }
 
 impl VimaiApp {
@@ -108,6 +112,10 @@ impl VimaiApp {
                 persisted.workspace_roots
             },
             open_folder_popup: OpenFolderPopup::default(),
+            active_file: None,
+            editing_file_override: None,
+            terminal_editing_file: false,
+            terminal_editing_override: None,
         };
 
         app.spawn_initial_panes(&persisted.panes)?;
@@ -489,6 +497,10 @@ impl VimaiApp {
             if let Some(mut session) = self.panes.remove(&active_id) {
                 let _ = session.kill();
             }
+            if active_id == PRIMARY_PANE_ID {
+                self.active_file = None;
+                self.editing_file_override = None;
+            }
             let mut remaining = Vec::new();
             collect_leaf_ids(&self.layout, &mut remaining);
             if let Some(&first) = remaining.first() {
@@ -561,6 +573,8 @@ impl VimaiApp {
             let cmd = format!(":e {}\r", path.display());
             let _ = session.write_bytes(cmd.as_bytes());
         }
+        self.active_file = Some(path.to_path_buf());
+        self.editing_file_override = Some(true);
         self.focused = target_pane.to_string();
     }
 
@@ -573,6 +587,8 @@ impl VimaiApp {
             let cmd = "\x1b:tabnew\r";
             let _ = session.write_bytes(cmd.as_bytes());
         }
+        self.active_file = Some(PathBuf::from("Untitled"));
+        self.editing_file_override = Some(true);
         self.focused = target_pane.to_string();
     }
 
@@ -597,7 +613,105 @@ impl VimaiApp {
             let cmd = format!("\x1b:w {}\r", path.display());
             let _ = session.write_bytes(cmd.as_bytes());
         }
+        self.active_file = Some(path.to_path_buf());
+        self.editing_file_override = Some(true);
         self.focused = target_pane.to_string();
+    }
+
+    pub fn is_editing_file(&self) -> bool {
+        if let Some(override_val) = self.editing_file_override {
+            return override_val;
+        }
+        if self.active_file.is_some() {
+            return true;
+        }
+        if let Some(session) = self.panes.get(&PRIMARY_PANE_ID) {
+            let contents = session.terminal.screen().contents();
+            if !contents.trim().is_empty()
+                && !contents.contains("VIM - Vi IMproved")
+                && !contents.contains("version ")
+                && !contents.contains("Bram Moolenaar")
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn set_editing_file(&mut self, is_editing: bool) {
+        self.editing_file_override = Some(is_editing);
+        if is_editing {
+            if self.active_file.is_none() {
+                self.active_file = Some(PathBuf::from("Untitled"));
+            }
+        } else {
+            self.active_file = None;
+        }
+    }
+
+    pub fn is_terminal_editing_file(&self) -> bool {
+        if let Some(override_val) = self.terminal_editing_override {
+            return override_val;
+        }
+        if self.terminal_editing_file {
+            return true;
+        }
+        if let Some(session) = self.panes.get(&SECONDARY_PANE_ID) {
+            if let Some(pid) = session.child.process_id() {
+                if Self::has_child_editor_process(pid) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    pub fn set_terminal_editing_file(&mut self, is_editing: bool) {
+        self.terminal_editing_override = Some(is_editing);
+        self.terminal_editing_file = is_editing;
+    }
+
+    #[cfg(target_os = "linux")]
+    fn has_child_editor_process(pid: u32) -> bool {
+        let children_path = format!("/proc/{}/task/{}/children", pid, pid);
+        if let Ok(content) = fs::read_to_string(&children_path) {
+            let child_pids: Vec<u32> = content
+                .split_whitespace()
+                .filter_map(|s| s.parse::<u32>().ok())
+                .collect();
+            for cpid in child_pids {
+                let comm_path = format!("/proc/{}/comm", cpid);
+                if let Ok(comm) = fs::read_to_string(&comm_path) {
+                    let comm_clean = comm.trim().to_lowercase();
+                    if matches!(
+                        comm_clean.as_str(),
+                        "vim"
+                            | "vi"
+                            | "nvim"
+                            | "nano"
+                            | "pico"
+                            | "emacs"
+                            | "helix"
+                            | "hx"
+                            | "micro"
+                            | "ed"
+                            | "less"
+                            | "more"
+                    ) {
+                        return true;
+                    }
+                }
+                if Self::has_child_editor_process(cpid) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn has_child_editor_process(_pid: u32) -> bool {
+        false
     }
 
     pub fn show_open_folder_popup(&mut self) {
@@ -1062,6 +1176,40 @@ impl VimaiApp {
                 }
             }
 
+            // Right arrow on editor moves to terminal if not editing a file:
+            if pane_id == PRIMARY_PANE_ID && modifiers.is_empty() && code == KeyCode::Right {
+                if !self.is_editing_file() {
+                    if self.panes.contains_key(&SECONDARY_PANE_ID) {
+                        self.focused = SECONDARY_PANE_ID.to_string();
+                        return;
+                    } else {
+                        let mut leaf_ids = Vec::new();
+                        collect_leaf_ids(&self.layout, &mut leaf_ids);
+                        if let Some(&other) = leaf_ids.iter().find(|&&id| id != PRIMARY_PANE_ID) {
+                            self.focused = other.to_string();
+                            return;
+                        }
+                    }
+                }
+            }
+
+            // Left arrow on terminal moves to editor if not editing a file (and vice versa):
+            if pane_id == SECONDARY_PANE_ID && modifiers.is_empty() && code == KeyCode::Left {
+                if !self.is_terminal_editing_file() {
+                    if self.panes.contains_key(&PRIMARY_PANE_ID) {
+                        self.focused = PRIMARY_PANE_ID.to_string();
+                        return;
+                    } else {
+                        let mut leaf_ids = Vec::new();
+                        collect_leaf_ids(&self.layout, &mut leaf_ids);
+                        if let Some(&other) = leaf_ids.first() {
+                            self.focused = other.to_string();
+                            return;
+                        }
+                    }
+                }
+            }
+
             if let Some(session) = self.panes.get_mut(&pane_id) {
                 if let Some(bytes) = key_to_pty_bytes(code, modifiers) {
                     let _ = session.write_bytes(&bytes);
@@ -1514,5 +1662,58 @@ mod tests {
         let mut app = VimaiApp::new(dir.path()).unwrap();
         app.apply_sidebar_command(SidebarCommand::OpenFolderInNewWindow(None));
         assert!(app.open_folder_popup.is_visible);
+    }
+
+    #[test]
+    fn right_arrow_on_editor_moves_to_terminal_when_not_editing() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = VimaiApp::new(dir.path()).unwrap();
+        app.focused = PRIMARY_PANE_ID.to_string();
+        assert!(!app.is_editing_file());
+        app.handle_key_event(KeyCode::Right, KeyModifiers::empty());
+        assert_eq!(app.focused, SECONDARY_PANE_ID.to_string());
+    }
+
+    #[test]
+    fn right_arrow_on_editor_stays_in_editor_when_editing() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = VimaiApp::new(dir.path()).unwrap();
+        app.focused = PRIMARY_PANE_ID.to_string();
+        app.set_editing_file(true);
+        assert!(app.is_editing_file());
+        app.handle_key_event(KeyCode::Right, KeyModifiers::empty());
+        assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+    }
+
+    #[test]
+    fn left_arrow_on_terminal_moves_to_editor_when_not_editing() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = VimaiApp::new(dir.path()).unwrap();
+        app.focused = SECONDARY_PANE_ID.to_string();
+        assert!(!app.is_terminal_editing_file());
+        app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
+        assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+    }
+
+    #[test]
+    fn left_arrow_on_terminal_stays_in_terminal_when_editing() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = VimaiApp::new(dir.path()).unwrap();
+        app.focused = SECONDARY_PANE_ID.to_string();
+        app.set_terminal_editing_file(true);
+        assert!(app.is_terminal_editing_file());
+        app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
+        assert_eq!(app.focused, SECONDARY_PANE_ID.to_string());
+    }
+
+    #[test]
+    fn open_file_updates_editing_state() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = VimaiApp::new(dir.path()).unwrap();
+        assert!(!app.is_editing_file());
+        let file_path = dir.path().join("test.txt");
+        app.open_file_in_editor(&file_path, None);
+        assert!(app.is_editing_file());
+        assert_eq!(app.active_file, Some(file_path));
     }
 }
