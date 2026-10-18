@@ -1,11 +1,8 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { AssistantMessage, Model } from "@earendil-works/vimai-ai";
-import { theme } from "../interactive-theme-color/theme.js";
 import { resolvePath } from "../utils/fs/paths.ts";
 import {
-	exportSessionToHtml,
-	type ToolHtmlRenderer,
 	type ContextUsage,
 	type AgentMessage,
 	type AgentState,
@@ -14,7 +11,6 @@ import {
 	calculateContextTokens,
 	estimateContextTokens,
 } from "../plugins-tool-view/index.js";
-import { createToolHtmlRenderer } from "../modes/interactive-views/export/tool-renderer.js";
 import type { SessionManager, SessionHeader } from "../session-storage-io/session-manager.js";
 import { CURRENT_SESSION_VERSION, getLatestCompactionEntry } from "../session-storage-io/session-manager.js";
 import type { SettingsManager } from "../system-settings/settings-manager.js";
@@ -115,23 +111,12 @@ export function getContextUsage(
 
 export async function exportToHtml(
 	sessionManager: SessionManager,
-	state: AgentState,
-	settingsManager: SettingsManager,
-	getToolDefinition: (name: string) => any,
+	_state: AgentState,
+	_settingsManager: SettingsManager,
+	_getToolDefinition: (name: string) => any,
 	outputPath?: string,
 ): Promise<string> {
-	const themeName = settingsManager.getTheme();
-	const toolRenderer: ToolHtmlRenderer = ((createToolHtmlRenderer as any) || (() => ({})))({
-		getToolDefinition,
-		theme,
-		cwd: sessionManager.getCwd(),
-	});
-
-	return await ((exportSessionToHtml as any) || (async () => ""))(sessionManager, state, {
-		outputPath,
-		themeName,
-		toolRenderer,
-	});
+	return exportToJsonl(sessionManager, outputPath);
 }
 
 export function exportToJsonl(

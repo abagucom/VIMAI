@@ -1,6 +1,5 @@
 import fs from 'fs-extra';
 import path from 'path';
-import { exportFromFile } from '../../src/system-export/export-html.js';
 import { getHistorySnapshot, getRuntime } from '../../src/session-core/agent-session-runtime.js';
 import {
     AICODER_CHANGELOG_FILE_LIMIT,
@@ -171,14 +170,11 @@ export async function handleSessionCommands(ctx: any, name: string, argsText: st
         const [rawTarget] = parseCommandArgs(argsText);
         let srcFile = runtime.sessionManager.getSessionFile();
         if (!srcFile || !fs.existsSync(srcFile)) srcFile = await writeTemporarySessionFile(ctx.cwd, runtime.sessionManager, ctx.generateId);
-        const defOut = path.join(ctx.cwd || process.cwd(), `${path.basename(srcFile, '.jsonl')}.html`);
-        const out = rawTarget ? resolveSlashCommandPath(ctx.cwd, rawTarget) : defOut;
+        const defOut = path.join(ctx.cwd || process.cwd(), `${path.basename(srcFile, '.jsonl')}.jsonl`);
+        let out = rawTarget ? resolveSlashCommandPath(ctx.cwd, rawTarget) : defOut;
+        if (!out.endsWith('.jsonl')) out = `${out}.jsonl`;
         await fs.ensureDir(path.dirname(out));
-        if (out.endsWith('.jsonl')) {
-            if (path.resolve(out) !== path.resolve(srcFile)) await fs.copy(srcFile, out);
-        } else {
-            await exportFromFile(srcFile, out);
-        }
+        if (path.resolve(out) !== path.resolve(srcFile)) await fs.copy(srcFile, out);
         ctx.log(`exported session to ${ctx.describePath(out)}`);
         ctx.appendSystemMessage(`Exported session to ${out}`);
         return;

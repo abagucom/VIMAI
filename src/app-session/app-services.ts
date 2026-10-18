@@ -149,12 +149,9 @@ export async function bootAppRuntime(app: any, builtinPluginIds: (exts?: string[
     processSwapFiles('', config.explorer.swap_file_action ?? 'delete', launchCwd);
     await NeovimService.ensureRuntime(launchCwd, { ...config.neovim, swap_file_action: config.explorer.swap_file_action });
 
-    const pm = new PackageManager({ cwd: app.cwd, agentDir: path.join(os.homedir(), '.vimai'), settingsManager: new VimaiSettingsAdapter(config) as any });
-    const resolvedPaths = await pm.resolve();
-    const loadedSkills: any = await (loadSkills as any)({ cwd: app.cwd, agentDir: path.join(os.homedir(), '.vimai'), skillPaths: resolvedPaths.skills.map((s: any) => s.path), includeDefaults: true });
+    const loadedSkills: any = await (loadSkills as any)({ cwd: app.cwd, agentDir: path.join(os.homedir(), '.vimai'), skillPaths: [], includeDefaults: true });
     const loadedPrompts: any = await (loadPromptTemplates as any)({ agentDir: "", promptPaths: [], includeDefaults: true, cwd: app.cwd });
-
-    const extPaths = resolvedPaths.extensions.map((e: any) => e.path);
+    const extPaths: string[] = [];
     for (const id of await builtinPluginIds(extPaths)) clearPluginLog(id);
     const { plugins, errors } = await BuiltinPluginLoader.loadPlugins({ workspaceRoot: launchCwd, config, skills: loadedSkills.skills, promptTemplates: loadedPrompts.promptTemplates, requestRender: () => app.refreshSidebar() }, undefined, extPaths);
     app.builtinPluginLoadErrors = errors.map((error: any) => `Builtin plugin failed: ${error}`);

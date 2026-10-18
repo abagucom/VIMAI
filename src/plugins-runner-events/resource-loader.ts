@@ -124,7 +124,7 @@ export class DefaultResourceLoader implements ResourceLoader {
 	async reload(): Promise<void> {
 		await this.settingsManager.reload();
 		const resolvedPaths: any = { extensions: [], skills: [], prompts: [], themes: [] };
-		const cliExtensionPaths: any[] = [];
+		const cliExtensionPaths: any = { extensions: [], skills: [], prompts: [], themes: [] };
 		const metadataByPath = new Map<string, PathMetadata>();
 
 		this.extensionSkillSourceInfos = new Map();
