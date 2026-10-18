@@ -17,10 +17,8 @@ function killExistingVimaiInstances(): void {
     {
         if (existsSync(pidFile)) {
             const oldPid = parseInt(readFileSync(pidFile, 'utf8').trim(), 10);
-            if (oldPid && oldPid !== process.pid) {
-                {
-                    process.kill(oldPid, 'SIGKILL');
-                }
+            if (oldPid && oldPid !== process.pid && existsSync(`/proc/${oldPid}`)) {
+                process.kill(oldPid, 'SIGKILL');
             }
         }
     }

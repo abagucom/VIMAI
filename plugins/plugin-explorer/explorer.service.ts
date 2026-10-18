@@ -253,20 +253,35 @@ export class ExplorerService {
             return cachedGitRepoRoot;
         }
 
-        {
-            const gitRepoRoot = (await simpleGit(gitSearchPath).raw([GIT_REPO_ROOT_COMMAND, GIT_REPO_ROOT_FLAG])).trim() || null;
-            this.gitRepoRootCache.set(gitSearchPath, gitRepoRoot);
-            return gitRepoRoot;
+        let current = gitSearchPath;
+        let hasGit = false;
+        while (current) {
+            if (await fs.pathExists(path.join(current, GIT_DIRECTORY_NAME))) {
+                hasGit = true;
+                break;
+            }
+            const parent = path.dirname(current);
+            if (parent === current) break;
+            current = parent;
         }
+
+        if (!hasGit) {
+            this.gitRepoRootCache.set(gitSearchPath, null);
+            return null;
+        }
+
+        const gitRepoRoot = (await simpleGit(gitSearchPath).raw([GIT_REPO_ROOT_COMMAND, GIT_REPO_ROOT_FLAG])).trim() || null;
+        this.gitRepoRootCache.set(gitSearchPath, gitRepoRoot);
+        return gitRepoRoot;
     }
 
     private async resolveGitSearchPath(targetPath: string): Promise<string> {
         const normalizedPath = path.resolve(targetPath);
-
-        {
+        if (await fs.pathExists(normalizedPath)) {
             const targetStat = await fs.stat(normalizedPath);
             return targetStat.isDirectory() ? normalizedPath : path.dirname(normalizedPath);
         }
+        return path.dirname(normalizedPath);
     }
 
     private async isGitRepoRoot(targetPath: string): Promise<boolean> {

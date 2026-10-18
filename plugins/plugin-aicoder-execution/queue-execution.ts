@@ -10,7 +10,7 @@ import {
 } from './stream-accumulator.js';
 
 export interface QueuedPromptEntry extends AICoderQueuedPrompt {
-    onSettled?: () => void;
+    onSettled?: (error?: unknown) => void;
 }
 
 export interface ExecutionContext {
@@ -109,6 +109,22 @@ export function enqueuePrompt(
     ctx.log(`queued prompt ${queuePosition}: ${ctx.summarizePrompt(prompt.content)}`);
 }
 
+function finishQueuedPrompt(ctx: ExecutionContext, prompt: QueuedPromptEntry, error?: unknown): void {
+    ctx.activeRequests = Math.max(0, ctx.activeRequests - 1);
+    ctx.stopProgressUpdatesIfIdle();
+    ctx.activePromptDisplays = ctx.activePromptDisplays.filter(activePrompt => activePrompt.id !== prompt.id);
+    prompt.onSettled?.(error);
+
+    if (ctx.activeRequests === 0 && ctx.followUpMessages.length > 0) {
+        const followUps = [...ctx.followUpMessages];
+        ctx.followUpMessages = [];
+        ctx.promptQueue.push(...followUps);
+    }
+
+    ctx.notifyRender();
+    dispatchQueuedPrompts(ctx);
+}
+
 export function dispatchQueuedPrompts(ctx: ExecutionContext): void {
     while (ctx.activeRequests < ctx.runtimeState.noOfParallelRequests && ctx.promptQueue.length > 0) {
         const nextPrompt = ctx.promptQueue.shift();
@@ -116,7 +132,12 @@ export function dispatchQueuedPrompts(ctx: ExecutionContext): void {
             return;
         }
 
-        void executeQueuedPrompt(ctx, nextPrompt);
+        executeQueuedPrompt(ctx, nextPrompt)
+            .then(() => {
+                finishQueuedPrompt(ctx, nextPrompt);
+            }, (error) => {
+                finishQueuedPrompt(ctx, nextPrompt, error);
+            });
     }
 }
 
@@ -246,20 +267,5 @@ export async function executeQueuedPrompt(ctx: ExecutionContext, prompt: QueuedP
         }
 
         ctx.notifyRender();
-    }
-{
-        ctx.activeRequests = Math.max(0, ctx.activeRequests - 1);
-        ctx.stopProgressUpdatesIfIdle();
-        ctx.activePromptDisplays = ctx.activePromptDisplays.filter(activePrompt => activePrompt.id !== prompt.id);
-        prompt.onSettled?.();
-
-        if (ctx.activeRequests === 0 && ctx.followUpMessages.length > 0) {
-            const followUps = [...ctx.followUpMessages];
-            ctx.followUpMessages = [];
-            ctx.promptQueue.push(...followUps);
-        }
-
-        ctx.notifyRender();
-        dispatchQueuedPrompts(ctx);
     }
 }

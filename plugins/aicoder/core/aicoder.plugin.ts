@@ -232,7 +232,15 @@ export class AICoderPlugin implements SidebarPlugin {
         const isFollowUp = draftText.startsWith('/followup ');
         const promptContent = isFollowUp ? draftText.slice(10).trim() : draftText;
         const queuedPrompt: QueuedPromptEntry = { id: this.createQueuedPromptId(), content: promptContent, attachments: [...this.attachments] };
-        const completion = new Promise<void>(resolve => { queuedPrompt.onSettled = resolve; });
+        const completion = new Promise<void>((resolve, reject) => {
+            queuedPrompt.onSettled = (error?: unknown) => {
+                if (error) {
+                    reject(error);
+                } else {
+                    resolve();
+                }
+            };
+        });
         this.enqueuePrompt(queuedPrompt, isFollowUp);
         this.resetComposerState(); this.notifyRender(); this.dispatchQueuedPrompts();
         return completion;

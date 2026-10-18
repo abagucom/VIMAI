@@ -447,13 +447,12 @@ describe('AICoderPlugin Full Maturity', () => {
         expect(persisted.promptQueue).toEqual([{ id: '1', content: 'queued next', attachments: [] }]);
     });
 
-    it('handles streaming errors gracefully', async () => {
+    it('fails immediately on streaming errors', async () => {
         mockService.chat.mockImplementation(async function* () {
             throw new Error('Explosion');
         });
         (plugin as any).draft = 'test';
-        await plugin.sendMessage();
-        expect((plugin as any).messages[1].content).toContain('Error: Error: Explosion');
+        await expect(plugin.sendMessage()).rejects.toThrow('Explosion');
     });
 
     it('copies the last assistant response through /copy', async () => {

@@ -292,7 +292,7 @@ async function runExhaustiveUIVerification() {
     // 2.11 Numeric Palette Shortcuts (alt+shift+1 .. alt+shift+6)
     // alt+shift+6 -> init_script.sh
     sendKey('\u001b6', { sequence: '\u001b6', meta: true, shift: true, name: '6', full: 'M-6' });
-    await flush();
+    await flush(500);
     assert(true, 'Shortcut alt+shift+6 executes init_script.sh palette item');
 
     // =========================================================================
@@ -308,17 +308,17 @@ async function runExhaustiveUIVerification() {
     // j / down
     const initialIndex = cmdPlugin.selectedIndex();
     sendKey('j', { name: 'j', full: 'j' });
-    await flush();
+    await flush(100);
     assert(cmdPlugin.selectedIndex() === initialIndex + 1, 'Pressing j in NAV increments selection index');
 
     // k / up
     sendKey('k', { name: 'k', full: 'k' });
-    await flush();
+    await flush(100);
     assert(cmdPlugin.selectedIndex() === initialIndex, 'Pressing k in NAV decrements selection index');
 
     // Left arrow moves to ICONS
     sendKey('', { name: 'left', full: 'left' });
-    await flush();
+    await flush(150);
     assert(screen.focused === sidebarNav, 'Pressing Left in NAV moves focus to ICONS sidebar');
 
     // Right arrow moves back to NAV

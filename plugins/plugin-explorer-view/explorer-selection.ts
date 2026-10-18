@@ -29,12 +29,9 @@ export async function runDirectoryTransition<T>(state: SelectionState, action: (
 		return fallback;
 	}
 	state.directoryTransitionInFlight = true;
-	{
-		return await action();
-	}
-{
-		state.directoryTransitionInFlight = false;
-	}
+	const result = await action();
+	state.directoryTransitionInFlight = false;
+	return result;
 }
 
 export function previewSelectedItem(state: SelectionState): SidebarCommand[] {

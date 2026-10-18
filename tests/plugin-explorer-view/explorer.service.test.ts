@@ -17,6 +17,7 @@ function resolveSimpleGitBaseDir(options?: string | Partial<SimpleGitOptions>): 
 describe('ExplorerService', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        vi.mocked(fs.pathExists).mockResolvedValue(true as any);
     });
 
     it('scanRoots calls readdir and recurses into expanded dirs', async () => {
@@ -52,24 +53,20 @@ describe('ExplorerService', () => {
         ]);
     });
 
-    it('swallows filesystem errors while scanning', async () => {
+    it('fails immediately on filesystem errors while scanning', async () => {
         vi.mocked(fs.readdir).mockRejectedValue(new Error('missing'));
 
         const service = new ExplorerService();
 
-        await expect(service.scanRoots(['/missing'], new Set())).resolves.toEqual([]);
+        await expect(service.scanRoots(['/missing'], new Set())).rejects.toThrow('missing');
     });
 
-    it('treats stat failures as non-directories', async () => {
+    it('fails immediately on stat failures', async () => {
         vi.mocked(fs.readdir).mockResolvedValue(['mystery'] as any);
         vi.mocked(fs.stat).mockRejectedValue(new Error('denied'));
 
         const service = new ExplorerService();
-        const items = await service.scanRoots(['/root'], new Set());
-
-        expect(items).toEqual([
-            { path: '/root/mystery', isDir: false, depth: 0, rootIndex: 0 },
-        ]);
+        await expect(service.scanRoots(['/root'], new Set())).rejects.toThrow('denied');
     });
 
     it('creates directories and files through fs-extra helpers', async () => {

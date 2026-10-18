@@ -205,11 +205,11 @@ export class PaneBoxManager {
     }
 
     currentFocusTarget(): FocusTarget {
-        if (this.ctx.screen.focused === this.ctx.sidebarNav) {
+        if (this.ctx.screen.focused === this.ctx.sidebarNav || isElementFocusedWithin(this.ctx.screen, this.ctx.sidebarNav)) {
             return SIDEBAR_NAV_FOCUS_TARGET;
         }
 
-        if (this.ctx.screen.focused === this.ctx.sidebar) {
+        if (this.ctx.screen.focused === this.ctx.sidebar || isElementFocusedWithin(this.ctx.screen, this.ctx.sidebar)) {
             return SIDEBAR_FOCUS_TARGET;
         }
 

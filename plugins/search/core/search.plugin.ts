@@ -5,7 +5,7 @@ import { Rect } from '../../../src/system-layout/layout.js';
 import { CircularNavigation } from '../../../src/utils/index.js';
 import { SearchService } from './search.service.js';
 import {
-    SearchMatch,
+    type SearchMatch,
     pluginId,
     pluginOrder,
     SEARCH_QUERY_ROW,
@@ -19,7 +19,8 @@ import {
 } from './search.constants.js';
 import { renderSearchLines } from '../engine/search-ui.js';
 
-export { SearchMatch, pluginId, pluginOrder };
+export type { SearchMatch };
+export { pluginId, pluginOrder };
 
 export function createBuiltinPlugin(context: BuiltinPluginContext): SearchPlugin {
     return new SearchPlugin(context.workspaceRoot);

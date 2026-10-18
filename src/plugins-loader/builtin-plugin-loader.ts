@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import type { BuiltinPluginContext, BuiltinPluginModule, SidebarPlugin } from '../plugins-tool-read/plugins.ts';
+import type { BuiltinPluginContext, SidebarPlugin } from '../plugins-tool-read/plugins.ts';
 
 const BUILTIN_PLUGIN_DIRECTORY = 'plugins';
 const DEFAULT_PLUGIN_ORDER = 1000;

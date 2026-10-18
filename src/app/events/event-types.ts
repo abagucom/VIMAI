@@ -1,7 +1,10 @@
+import { createRequire } from 'node:module';
 import blessed from "blessed";
 import type { Config } from "../app-entry/config.js";
 import { CircularNavigation } from "../../utils/index.js";
 import { ShortcutSequenceTracker } from "./input-dispatch.js";
+
+const requireModule = createRequire(import.meta.url);
 
 export type SidebarNavElement = blessed.Widgets.ListElement & {
 	selected?: number;
@@ -185,8 +188,7 @@ export function patchTermJs(): void {
 	if (termJsPatched) return;
 	termJsPatched = true;
 	{
-		// eslint-disable-next-line @typescript-eslint/no-require-imports
-		const termJs = require('term.js');
+		const termJs = requireModule('term.js');
 		const proto = termJs?.Terminal?.prototype;
 		if (proto && !proto.__vimai_patched__) {
 			proto.__vimai_patched__ = true;

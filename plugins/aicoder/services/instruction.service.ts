@@ -1,4 +1,5 @@
 import * as fs from 'fs/promises';
+import { existsSync } from 'fs';
 import * as path from 'path';
 import { glob } from 'glob';
 import { minimatch } from 'minimatch';
@@ -71,22 +72,32 @@ export class InstructionService {
 
         // Discover SYSTEM.md
         const projectSysPath = path.join(cwd, '.vimai', 'SYSTEM.md');
-
-        {
+        const globalSysPath = path.join(os.homedir(), '.vimai', 'agent', 'SYSTEM.md');
+        if (existsSync(projectSysPath)) {
             const stats = await fs.stat(projectSysPath);
             if (stats.isFile()) {
                 systemPrompt = (await fs.readFile(projectSysPath, 'utf-8')).trim();
+            }
+        } else if (existsSync(globalSysPath)) {
+            const stats = await fs.stat(globalSysPath);
+            if (stats.isFile()) {
+                systemPrompt = (await fs.readFile(globalSysPath, 'utf-8')).trim();
             }
         }
 
         // Discover APPEND_SYSTEM.md
         const projectAppPath = path.join(cwd, '.vimai', 'APPEND_SYSTEM.md');
+        const globalAppPath = path.join(os.homedir(), '.vimai', 'agent', 'APPEND_SYSTEM.md');
         let appendPrompt = '';
-
-        {
+        if (existsSync(projectAppPath)) {
             const stats = await fs.stat(projectAppPath);
             if (stats.isFile()) {
                 appendPrompt = (await fs.readFile(projectAppPath, 'utf-8')).trim();
+            }
+        } else if (existsSync(globalAppPath)) {
+            const stats = await fs.stat(globalAppPath);
+            if (stats.isFile()) {
+                appendPrompt = (await fs.readFile(globalAppPath, 'utf-8')).trim();
             }
         }
 
@@ -106,7 +117,7 @@ export class InstructionService {
         const globalCandidates = ['AGENTS.md', 'AGENTS.MD', 'CLAUDE.md', 'CLAUDE.MD'];
         for (const filename of globalCandidates) {
             const filePath = path.join(agentDir, filename);
-            {
+            if (existsSync(filePath)) {
                 const stats = await fs.stat(filePath);
                 if (stats.isFile()) {
                     const content = await fs.readFile(filePath, 'utf-8');
@@ -128,7 +139,7 @@ export class InstructionService {
                 const filePath = path.join(currentDir, filename);
                 if (seenPaths.has(filePath)) continue;
                 
-                {
+                if (existsSync(filePath)) {
                     const stats = await fs.stat(filePath);
                     if (stats.isFile()) {
                         const content = await fs.readFile(filePath, 'utf-8');
@@ -159,9 +170,7 @@ export class InstructionService {
         } else {
             const resolvedRoots = await Promise.all(contextPaths.map(async p => {
                 const absolutePath = path.isAbsolute(p) ? p : path.join(cwd, p);
-                {
-                    return await this.resolveInstructionRoot(absolutePath);
-                }
+                return await this.resolveInstructionRoot(absolutePath);
             }));
 
             resolvedRoots.forEach(root => roots.add(root));
@@ -171,23 +180,20 @@ export class InstructionService {
 
     private async resolveInstructionRoot(startPath: string): Promise<string> {
         let current: string;
-        {
+        if (existsSync(startPath)) {
             const stats = await fs.stat(startPath);
             current = stats.isFile() ? path.dirname(startPath) : startPath;
+        } else {
+            current = path.dirname(startPath);
         }
 
         while (current !== path.dirname(current)) {
             const githubPath = path.join(current, '.github');
             const gitPath = path.join(current, '.git');
-            {
-                const [ghStats, gitStats] = await Promise.allSettled([
-                    fs.stat(githubPath),
-                    fs.stat(gitPath)
-                ]);
-                if ((ghStats.status === 'fulfilled' && ghStats.value.isDirectory()) ||
-                    (gitStats.status === 'fulfilled' && gitStats.value.isDirectory())) {
-                    return current;
-                }
+            const hasGithub = existsSync(githubPath) && (await fs.stat(githubPath)).isDirectory();
+            const hasGit = existsSync(gitPath) && (await fs.stat(gitPath)).isDirectory();
+            if (hasGithub || hasGit) {
+                return current;
             }
             current = path.dirname(current);
         }
@@ -196,18 +202,18 @@ export class InstructionService {
 
     private async loadRepoInstructions(root: string): Promise<InstructionFile | null> {
         const p = path.join(root, '.github', 'copilot-instructions.md');
-        {
+        if (existsSync(p)) {
             const content = await fs.readFile(p, 'utf-8');
             return { relativePath: path.relative(root, p), content: content.trim() };
         }
+        return null;
     }
 
     private async loadPathInstructions(root: string, contextPaths: string[]): Promise<InstructionFile[]> {
         const promptsDir = path.join(root, '.github', 'prompts');
-        {
-            const stats = await fs.stat(promptsDir);
-            if (!stats.isDirectory()) return [];
-        }
+        if (!existsSync(promptsDir)) return [];
+        const stats = await fs.stat(promptsDir);
+        if (!stats.isDirectory()) return [];
 
         // Using glob v10/v11 API
         const files = await glob('**/*.prompt.md', { cwd: promptsDir, absolute: true });
