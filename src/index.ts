@@ -14,25 +14,24 @@ function isMainModule(): boolean {
 
 function killExistingVimaiInstances(): void {
     const pidFile = join(process.cwd(), 'temp', 'vimai.pid');
-    {
-        if (existsSync(pidFile)) {
-            const oldPid = parseInt(readFileSync(pidFile, 'utf8').trim(), 10);
-            if (oldPid && oldPid !== process.pid && existsSync(`/proc/${oldPid}`)) {
-                process.kill(oldPid, 'SIGKILL');
-            }
+    if (existsSync(pidFile)) {
+        const oldPid = parseInt(readFileSync(pidFile, 'utf8').trim(), 10);
+        if (oldPid && oldPid !== process.pid && existsSync(`/proc/${oldPid}`)) {
+            process.kill(oldPid, 'SIGKILL');
         }
     }
 
-    {
-        if (existsSync('/proc')) {
-            const entries = readdirSync('/proc');
-            for (const entry of entries) {
-                if (!/^\d+$/.test(entry)) continue;
-                const pid = Number(entry);
-                if (pid === process.pid || pid === process.ppid) continue;
-                {
-                    const cmdline = readFileSync(`/proc/${pid}/cmdline`, 'utf8');
-                    if (cmdline.includes('src/index.ts') && !cmdline.includes('dev-run')) {
+    if (existsSync('/proc')) {
+        const entries = readdirSync('/proc');
+        for (const entry of entries) {
+            if (!/^\d+$/.test(entry)) continue;
+            const pid = Number(entry);
+            if (pid === process.pid || pid === process.ppid) continue;
+            const cmdPath = `/proc/${pid}/cmdline`;
+            if (existsSync(cmdPath)) {
+                const cmdline = readFileSync(cmdPath, 'utf8');
+                if (cmdline.includes('src/index.ts') && !cmdline.includes('dev-run')) {
+                    if (existsSync(`/proc/${pid}`)) {
                         process.kill(pid, 'SIGKILL');
                     }
                 }
@@ -40,18 +39,14 @@ function killExistingVimaiInstances(): void {
         }
     }
 
-    {
-        mkdirSync(join(process.cwd(), 'temp'), { recursive: true });
-        writeFileSync(pidFile, String(process.pid));
-    }
+    mkdirSync(join(process.cwd(), 'temp'), { recursive: true });
+    writeFileSync(pidFile, String(process.pid));
 }
 
 function removePidFile(): void {
-    {
-        const pidFile = join(process.cwd(), 'temp', 'vimai.pid');
-        if (existsSync(pidFile)) {
-            unlinkSync(pidFile);
-        }
+    const pidFile = join(process.cwd(), 'temp', 'vimai.pid');
+    if (existsSync(pidFile)) {
+        unlinkSync(pidFile);
     }
 }
 

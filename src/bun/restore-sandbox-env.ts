@@ -6,7 +6,7 @@
  * the environment from `/proc/self/environ`.
  */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 /**
  * Restore environment variables from `/proc/self/environ` when running
@@ -18,7 +18,7 @@ export function restoreSandboxEnv(): void {
 	// If process.env already has entries, nothing to fix.
 	if (Object.keys(process.env).length > 0) return;
 
-	{
+	if (existsSync("/proc/self/environ")) {
 		const data = readFileSync("/proc/self/environ", "utf-8");
 		for (const entry of data.split("\0")) {
 			const idx = entry.indexOf("=");
