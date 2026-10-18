@@ -1,4 +1,4 @@
-import { BuiltinPluginContext, formatLogPath, pluginLog, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../../src/plugins-tool-read/plugins.js';
+import { BuiltinPluginContext, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../../src/plugins-tool-read/plugins.js';
 import { Config } from '../../../src/app/app-entry/config.js';
 
 import path from 'path';
@@ -56,8 +56,6 @@ export class GitPlugin implements SidebarPlugin {
     }
 
     commandLabel() { return 'git'; }
-    private log(message: string): void { pluginLog(this.id, message); }
-    private describePath(targetPath: string): string { return formatLogPath(this.cwd || process.cwd(), targetPath); }
     waitUntilReady(): Promise<void> { return this.refreshPromise; }
 
     async refresh() {
@@ -158,7 +156,6 @@ export class GitPlugin implements SidebarPlugin {
 
         this.diffPreviewVisible = !this.diffPreviewVisible;
         await this.updateDiffPreview();
-        this.log(`${this.diffPreviewVisible ? 'opened' : 'closed'} diff preview for ${item.label}`);
     }
 
     renderLines(innerWidth: number): string[] {
@@ -277,7 +274,6 @@ export class GitPlugin implements SidebarPlugin {
         this.cwd = roots[0];
         this.service = new GitService(roots[0]);
         void this.scheduleRefresh();
-        this.log(`changed repository root to ${this.describePath(roots[0])}`);
     }
 
     persistState(): any { return { selected: this.selected }; }
