@@ -197,8 +197,7 @@ impl ExplorerPlugin {
     }
 
     pub fn selectable_count(&self) -> usize {
-        // 7 action buttons + items
-        7 + self.items.len()
+        self.items.len()
     }
 
     pub fn execute_file_action(&mut self, action_id: &str) -> Vec<SidebarCommand> {
@@ -236,13 +235,10 @@ impl ExplorerPlugin {
     }
 
     pub fn get_selected_root(&self) -> Option<PathBuf> {
-        if self.selected >= 7 {
-            let item_idx = self.selected - 7;
-            if let Some(item) = self.items.get(item_idx) {
-                for root in self.roots.iter().rev() {
-                    if item.path == *root || item.path.starts_with(root) {
-                        return Some(root.clone());
-                    }
+        if let Some(item) = self.items.get(self.selected) {
+            for root in self.roots.iter().rev() {
+                if item.path == *root || item.path.starts_with(root) {
+                    return Some(root.clone());
                 }
             }
         }
@@ -259,30 +255,27 @@ impl ExplorerPlugin {
     }
 
     pub fn delete_selected(&mut self) {
-        if self.selected >= 7 {
-            let item_idx = self.selected - 7;
-            if let Some(item) = self.items.get(item_idx).cloned() {
-                if item.path == self.cwd || self.roots.contains(&item.path) {
-                    return;
-                }
-                if item.is_dir {
-                    let _ = fs::remove_dir_all(&item.path);
-                    self.deleted_history.push(DeletedItem {
-                        original_path: item.path,
-                        is_dir: true,
-                        content: None,
-                    });
-                } else {
-                    let content = fs::read(&item.path).ok();
-                    let _ = fs::remove_file(&item.path);
-                    self.deleted_history.push(DeletedItem {
-                        original_path: item.path,
-                        is_dir: false,
-                        content,
-                    });
-                }
-                self.rebuild_tree();
+        if let Some(item) = self.items.get(self.selected).cloned() {
+            if item.path == self.cwd || self.roots.contains(&item.path) {
+                return;
             }
+            if item.is_dir {
+                let _ = fs::remove_dir_all(&item.path);
+                self.deleted_history.push(DeletedItem {
+                    original_path: item.path,
+                    is_dir: true,
+                    content: None,
+                });
+            } else {
+                let content = fs::read(&item.path).ok();
+                let _ = fs::remove_file(&item.path);
+                self.deleted_history.push(DeletedItem {
+                    original_path: item.path,
+                    is_dir: false,
+                    content,
+                });
+            }
+            self.rebuild_tree();
         }
     }
 
@@ -303,16 +296,11 @@ impl ExplorerPlugin {
     pub fn commit_create(&mut self) {
         if let Some(mode) = self.create_mode.take() {
             if !self.create_name.is_empty() {
-                let target_dir = if self.selected >= 7 {
-                    let item_idx = self.selected - 7;
-                    if let Some(item) = self.items.get(item_idx) {
-                        if item.is_dir {
-                            item.path.clone()
-                        } else {
-                            item.path.parent().unwrap_or(&self.cwd).to_path_buf()
-                        }
+                let target_dir = if let Some(item) = self.items.get(self.selected) {
+                    if item.is_dir {
+                        item.path.clone()
                     } else {
-                        self.cwd.clone()
+                        item.path.parent().unwrap_or(&self.cwd).to_path_buf()
                     }
                 } else {
                     self.cwd.clone()
@@ -331,26 +319,18 @@ impl ExplorerPlugin {
     }
 
     pub fn update_last_selected_root(&mut self) {
-        if self.selected >= 7 {
-            let item_idx = self.selected - 7;
-            if let Some(item) = self.items.get(item_idx) {
-                for root in &self.roots {
-                    if item.path == *root || item.path.starts_with(root) {
-                        self.last_selected_root = Some(root.clone());
-                        break;
-                    }
+        if let Some(item) = self.items.get(self.selected) {
+            for root in &self.roots {
+                if item.path == *root || item.path.starts_with(root) {
+                    self.last_selected_root = Some(root.clone());
+                    break;
                 }
             }
         }
     }
 
     pub fn get_selected_item(&self) -> Option<(PathBuf, bool)> {
-        if self.selected >= 7 {
-            let item_idx = self.selected - 7;
-            self.items.get(item_idx).map(|item| (item.path.clone(), item.is_dir))
-        } else {
-            None
-        }
+        self.items.get(self.selected).map(|item| (item.path.clone(), item.is_dir))
     }
 }
 
@@ -374,31 +354,12 @@ impl SidebarPlugin for ExplorerPlugin {
     fn render_lines(&self, _width: u16) -> Vec<String> {
         let mut lines = Vec::new();
 
-        // Action buttons
-        let actions = [
-            "+ New File",
-            "+ New Folder",
-            "🗑 Delete",
-            "↺ Restore Deleted",
-            "📁 Open Folder",
-            "＋ Add Folder to Workspace",
-            "− Remove Folder from Workspace",
-        ];
-
-        for (i, action) in actions.iter().enumerate() {
-            let marker = if self.selected == i { "> " } else { "  " };
-            lines.push(format!("{}{}", marker, action));
-        }
-
-        lines.push("────────────────────────────────────────".to_string());
-
         if let Some(ref mode) = self.create_mode {
             lines.push(format!("new {}: {}_ (Enter create, Esc cancel)", mode, self.create_name));
         }
 
         for (i, item) in self.items.iter().enumerate() {
-            let select_idx = i + 7;
-            let marker = if self.selected == select_idx { "> " } else { "  " };
+            let marker = if self.selected == i { "> " } else { "  " };
             let indent = "  ".repeat(item.depth);
             let icon = if item.is_dir {
                 if self.expanded.contains(&item.path) {
@@ -427,41 +388,26 @@ impl SidebarPlugin for ExplorerPlugin {
     fn execute_by_index(&mut self, index: usize, config: &Config) -> Vec<SidebarCommand> {
         self.selected = index;
         self.update_last_selected_root();
-        if index < 7 {
-            let action_id = match index {
-                0 => "create-file",
-                1 => "create-dir",
-                2 => "delete",
-                3 => "restore",
-                4 => "open-workspace",
-                5 => "add-external-folder",
-                6 => "remove-folder-from-workspace",
-                _ => "",
-            };
-            self.execute_file_action(action_id)
-        } else {
-            let item_idx = index - 7;
-            if let Some(item) = self.items.get(item_idx).cloned() {
-                if item.is_dir {
-                    if self.expanded.contains(&item.path) {
-                        self.expanded.remove(&item.path);
-                    } else {
-                        self.expanded.insert(item.path);
-                    }
-                    self.rebuild_tree();
-                    Vec::new()
+        if let Some(item) = self.items.get(index).cloned() {
+            if item.is_dir {
+                if self.expanded.contains(&item.path) {
+                    self.expanded.remove(&item.path);
                 } else {
-                    process_swap_files(&item.path, &config.explorer.swap_file_action, &self.cwd);
-                    vec![SidebarCommand::OpenFile {
-                        path: item.path,
-                        line: None,
-                        focus: true,
-                        add_to_open_editors: true,
-                    }]
+                    self.expanded.insert(item.path);
                 }
-            } else {
+                self.rebuild_tree();
                 Vec::new()
+            } else {
+                process_swap_files(&item.path, &config.explorer.swap_file_action, &self.cwd);
+                vec![SidebarCommand::OpenFile {
+                    path: item.path,
+                    line: None,
+                    focus: true,
+                    add_to_open_editors: true,
+                }]
             }
+        } else {
+            Vec::new()
         }
     }
 
@@ -514,31 +460,25 @@ impl SidebarPlugin for ExplorerPlugin {
                     return self.execute_by_index(self.selected, config);
                 }
                 KeyCode::Char('h') | KeyCode::Esc => {
-                    if self.selected >= 7 {
-                        let item_idx = self.selected - 7;
-                        if let Some(item) = self.items.get(item_idx) {
-                            if item.is_dir && self.expanded.contains(&item.path) {
-                                let path = item.path.clone();
-                                self.expanded.remove(&path);
-                                self.rebuild_tree();
-                            }
+                    if let Some(item) = self.items.get(self.selected) {
+                        if item.is_dir && self.expanded.contains(&item.path) {
+                            let path = item.path.clone();
+                            self.expanded.remove(&path);
+                            self.rebuild_tree();
                         }
                     }
                     return Vec::new();
                 }
                 KeyCode::Char(' ') => {
-                    if self.selected >= 7 {
-                        let item_idx = self.selected - 7;
-                        if let Some(item) = self.items.get(item_idx) {
-                            if item.is_dir {
-                                let path = item.path.clone();
-                                if self.expanded.contains(&path) {
-                                    self.expanded.remove(&path);
-                                } else {
-                                    self.expanded.insert(path);
-                                }
-                                self.rebuild_tree();
+                    if let Some(item) = self.items.get(self.selected) {
+                        if item.is_dir {
+                            let path = item.path.clone();
+                            if self.expanded.contains(&path) {
+                                self.expanded.remove(&path);
+                            } else {
+                                self.expanded.insert(path);
                             }
+                            self.rebuild_tree();
                         }
                     }
                     return Vec::new();
@@ -561,11 +501,23 @@ impl SidebarPlugin for ExplorerPlugin {
     }
 
     fn handle_click(&mut self, row: usize, config: &Config) -> Vec<SidebarCommand> {
-        self.execute_by_index(row, config)
+        let index = if self.create_mode.is_some() {
+            if row == 0 {
+                return Vec::new();
+            }
+            row - 1
+        } else {
+            row
+        };
+        self.execute_by_index(index, config)
     }
 
     fn get_selected_path(&self) -> Option<PathBuf> {
         self.get_selected_item().map(|(p, _)| p)
+    }
+
+    fn execute_file_action(&mut self, action_id: &str) -> Vec<SidebarCommand> {
+        self.execute_file_action(action_id)
     }
 
     fn on_roots_changed(&mut self, roots: &[PathBuf]) {
@@ -602,25 +554,25 @@ mod tests {
         let mut plugin = ExplorerPlugin::new(path, &cfg);
         assert_eq!(plugin.id(), "explorer");
 
-        // Action buttons check
+        // Action buttons check: should not be in explorer lines
         let lines = plugin.render_lines(40);
-        assert!(lines.iter().any(|l| l.contains("+ New File")));
-        assert!(lines.iter().any(|l| l.contains("+ New Folder")));
-        assert!(lines.iter().any(|l| l.contains("🗑 Delete")));
-        assert!(lines.iter().any(|l| l.contains("↺ Restore Deleted")));
-        assert!(lines.iter().any(|l| l.contains("− Remove Folder from Workspace")));
+        assert!(!lines.iter().any(|l| l.contains("+ New File")));
+        assert!(!lines.iter().any(|l| l.contains("+ New Folder")));
+        assert!(!lines.iter().any(|l| l.contains("🗑 Delete")));
+        assert!(!lines.iter().any(|l| l.contains("↺ Restore Deleted")));
+        assert!(!lines.iter().any(|l| l.contains("− Remove Folder from Workspace")));
         assert!(!lines.iter().any(|l| l.contains("Remove External Folder")));
         assert!(!lines.iter().any(|l| l.contains("📁 📁")), "Should not have double folder icons");
 
-        // Test Remove Folder from Workspace action
-        let cmd = plugin.execute_by_index(6, &cfg);
+        // Test Remove Folder from Workspace action via execute_file_action
+        let cmd = plugin.execute_file_action("remove-folder-from-workspace");
         assert_eq!(cmd, vec![SidebarCommand::RemoveFolderFromWorkspace(None)]);
 
         // Test with multiple roots
         let extra_dir = tempdir().unwrap();
         plugin.on_roots_changed(&[path.to_path_buf(), extra_dir.path().to_path_buf()]);
         assert_eq!(plugin.roots.len(), 2);
-        let cmd_multi = plugin.execute_by_index(6, &cfg);
+        let cmd_multi = plugin.execute_file_action("remove-folder-from-workspace");
         assert_eq!(cmd_multi, vec![SidebarCommand::RemoveFolderFromWorkspace(Some(extra_dir.path().to_path_buf()))]);
 
         // Create file action
@@ -640,7 +592,7 @@ mod tests {
         // Expand subdir
         let subdir_pos = plugin.items.iter().position(|i| i.path == sub);
         assert!(subdir_pos.is_some());
-        let item_idx = subdir_pos.unwrap() + 7;
+        let item_idx = subdir_pos.unwrap();
         plugin.execute_by_index(item_idx, &cfg);
         assert!(plugin.expanded.contains(&sub));
 
@@ -650,7 +602,7 @@ mod tests {
 
         // Test delete and restore
         let test_file_pos = plugin.items.iter().position(|i| i.path == test_file).unwrap();
-        plugin.selected = test_file_pos + 7;
+        plugin.selected = test_file_pos;
         plugin.delete_selected();
         assert!(!test_file.exists());
         assert_eq!(plugin.deleted_history.len(), 1);

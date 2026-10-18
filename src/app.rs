@@ -1039,7 +1039,12 @@ impl VimaiApp {
                 self.remove_folder_from_workspace(None);
             }
             SidebarCommand::RemoveFolderFromWorkspace(target) => {
-                self.remove_folder_from_workspace(target.as_deref());
+                let actual_target = target.or_else(|| {
+                    self.sidebar_host
+                        .get_plugin("explorer")
+                        .and_then(|p| p.get_selected_path())
+                });
+                self.remove_folder_from_workspace(actual_target.as_deref());
             }
             SidebarCommand::SplitVertical => self.split_active_pane(SplitDirection::Vertical),
             SidebarCommand::SplitHorizontal => self.split_active_pane(SplitDirection::Horizontal),
@@ -1077,6 +1082,54 @@ impl VimaiApp {
             }
             SidebarCommand::RenameFolder(target) => {
                 self.show_rename_popup(target, Some(true));
+            }
+            SidebarCommand::CreateFile => {
+                self.sidebar_host.activate_view("explorer");
+                self.focused = "sidebar".to_string();
+                let cmds = if let Some(plugin) = self.sidebar_host.get_plugin_mut("explorer") {
+                    plugin.execute_file_action("create-file")
+                } else {
+                    Vec::new()
+                };
+                for c in cmds {
+                    self.apply_sidebar_command(c);
+                }
+            }
+            SidebarCommand::CreateFolder => {
+                self.sidebar_host.activate_view("explorer");
+                self.focused = "sidebar".to_string();
+                let cmds = if let Some(plugin) = self.sidebar_host.get_plugin_mut("explorer") {
+                    plugin.execute_file_action("create-dir")
+                } else {
+                    Vec::new()
+                };
+                for c in cmds {
+                    self.apply_sidebar_command(c);
+                }
+            }
+            SidebarCommand::DeleteSelected => {
+                self.sidebar_host.activate_view("explorer");
+                self.focused = "sidebar".to_string();
+                let cmds = if let Some(plugin) = self.sidebar_host.get_plugin_mut("explorer") {
+                    plugin.execute_file_action("delete")
+                } else {
+                    Vec::new()
+                };
+                for c in cmds {
+                    self.apply_sidebar_command(c);
+                }
+            }
+            SidebarCommand::RestoreDeleted => {
+                self.sidebar_host.activate_view("explorer");
+                self.focused = "sidebar".to_string();
+                let cmds = if let Some(plugin) = self.sidebar_host.get_plugin_mut("explorer") {
+                    plugin.execute_file_action("restore")
+                } else {
+                    Vec::new()
+                };
+                for c in cmds {
+                    self.apply_sidebar_command(c);
+                }
             }
         }
     }
@@ -2031,5 +2084,41 @@ mod tests {
 
         app.close_rename_popup();
         assert!(!app.rename_popup.is_visible);
+    }
+
+    #[test]
+    fn command_palette_file_operations_trigger_explorer_actions() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = VimaiApp::new(dir.path()).unwrap();
+
+        // 1. CreateFile from palette
+        app.apply_sidebar_command(SidebarCommand::CreateFile);
+        assert_eq!(app.sidebar_host.get_active_view_id(), "explorer");
+        assert_eq!(app.focused, "sidebar");
+        let lines = app.sidebar_host.render_active_lines(40);
+        assert!(lines.iter().any(|l| l.contains("new file:")));
+
+        // Cancel create mode
+        app.handle_key_event(KeyCode::Esc, KeyModifiers::empty());
+        let lines = app.sidebar_host.render_active_lines(40);
+        assert!(!lines.iter().any(|l| l.contains("new file:")));
+
+        // 2. CreateFolder from palette
+        app.apply_sidebar_command(SidebarCommand::CreateFolder);
+        assert_eq!(app.sidebar_host.get_active_view_id(), "explorer");
+        let lines = app.sidebar_host.render_active_lines(40);
+        assert!(lines.iter().any(|l| l.contains("new dir:")));
+
+        // Type folder name and confirm
+        for c in "my_new_dir".chars() {
+            app.handle_key_event(KeyCode::Char(c), KeyModifiers::empty());
+        }
+        app.handle_key_event(KeyCode::Enter, KeyModifiers::empty());
+        assert!(dir.path().join("my_new_dir").is_dir());
+
+        // 3. DeleteSelected from palette
+        app.apply_sidebar_command(SidebarCommand::DeleteSelected);
+        // 4. RestoreDeleted from palette
+        app.apply_sidebar_command(SidebarCommand::RestoreDeleted);
     }
 }
