@@ -1,5 +1,5 @@
 import { SidebarCommand, SidebarCommandType } from '../../../src/plugins-tool-read/plugins.js';
-import { CircularNavigation } from '../../../src/utils/navigation.js';
+import { CircularNavigation } from '../../../src/utils/index.js';
 
 export class GitKeyboardController {
     static handle(

@@ -8,7 +8,7 @@ import {
 import { Config } from '../../src/app/app-entry/config.js';
 import { Rect } from '../../src/system-layout/layout.js';
 import { STATUS_BAR_SHORTCUT_IDS } from '../../src/system-telemetry/shortcut-groups.js';
-import { CircularNavigation } from '../../src/utils/navigation.js';
+import { CircularNavigation } from '../../src/utils/index.js';
 
 const OPEN_WORKSPACE_COMMAND_ID = 'open_workspace';
 const OPEN_EXTERNAL_FILE_COMMAND_ID = 'open_external_file';

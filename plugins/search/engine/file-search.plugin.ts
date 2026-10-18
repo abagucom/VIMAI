@@ -3,7 +3,7 @@ import { Config } from '../../../src/app/app-entry/config.js';
 import { Rect } from '../../../src/system-layout/layout.js';
 import * as path from 'path';
 import { executeShellPipeline } from '../../../src/system-telemetry/shell.pipeline.js';
-import { CircularNavigation } from '../../../src/utils/navigation.js';
+import { CircularNavigation } from '../../../src/utils/index.js';
 
 const DEFAULT_FILE_SEARCH_COMMANDS = ['find . -maxdepth 6 -not -path \"*/.*\" -ipath \"*$QUERY*\"'];
 const FILE_SEARCH_RESULT_LIMIT = 15;

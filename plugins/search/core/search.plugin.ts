@@ -2,7 +2,7 @@ import * as path from 'path';
 import { BuiltinPluginContext, formatLogPath, pluginLog, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../../src/plugins-tool-read/plugins.js';
 import { Config } from '../../../src/app/app-entry/config.js';
 import { Rect } from '../../../src/system-layout/layout.js';
-import { CircularNavigation } from '../../../src/utils/navigation.js';
+import { CircularNavigation } from '../../../src/utils/index.js';
 import { SearchService } from './search.service.js';
 import {
     SearchMatch,

@@ -6,151 +6,32 @@ const HELP_BOX_HEIGHT = '70%';
 const HELP_BOX_LEFT = '20%';
 const HELP_BOX_TOP = '15%';
 const HELP_BOX_WIDTH = '60%';
-const RAW_MODE_EIO_CODE = 'EIO';
-const MOUSE_FALLBACK_MESSAGE = 'Blessed mouse support disabled after terminal raw-mode EIO; continuing without mouse input.';
-const TERMINAL_INPUT_UNAVAILABLE_MESSAGE = 'Terminal raw-mode input is unavailable in this terminal. VIMAI requires raw-mode keyboard support for its Blessed TUI. Run it in a terminal that supports raw mode or use --agent.';
+import {
+	TerminalInputUnavailableError,
+	createWithMouseFallback,
+	initializeMouseSupport,
+	patchBlessedUnicode,
+	patchTermJs,
+	resetMouseSupport,
+	setMouseSupportProbe,
+} from './event-types.js';
+
+export { TerminalInputUnavailableError };
+
 
 type TerminalPaneElement = blessed.Widgets.BoxElement & {
     write(data: string): void;
 };
 
-export class TerminalInputUnavailableError extends Error {
-    override readonly cause?: unknown;
-
-    constructor(cause?: unknown) {
-        super(TERMINAL_INPUT_UNAVAILABLE_MESSAGE);
-        this.name = 'TerminalInputUnavailableError';
-        this.cause = cause;
-        this.stack = `${this.name}: ${this.message}`;
-    }
-}
-
-let mouseSupportEnabled = true;
-let mouseSupportInitialized = false;
-let mouseSupportProbe = defaultMouseSupportProbe;
-
-function isRawModeEio(error: unknown): error is NodeJS.ErrnoException {
-    return typeof error === 'object'
-        && error !== null
-        && 'code' in error
-        && (error as NodeJS.ErrnoException).code === RAW_MODE_EIO_CODE;
-}
-
-function createTerminalInputUnavailableError(error: unknown): TerminalInputUnavailableError {
-    return new TerminalInputUnavailableError(error);
-}
-
-function defaultMouseSupportProbe(): void {
-    if (!process.stdin.isTTY || typeof process.stdin.setRawMode !== 'function') {
-        mouseSupportEnabled = false;
-        return;
-    }
-
-    if (process.stdin.isRaw) {
-        return;
-    }
-
-    process.stdin.setRawMode(true);
-    process.stdin.setRawMode(false);
-}
-
-function initializeMouseSupport(): void {
-    if (mouseSupportInitialized) {
-        return;
-    }
-
-    mouseSupportInitialized = true;
-    try {
-        mouseSupportProbe();
-    } catch (error) {
-        if (!isRawModeEio(error)) {
-            throw error;
-        }
-
-        throw createTerminalInputUnavailableError(error);
-    }
-}
-
-function createWithMouseFallback<T>(
-    options: { mouse: boolean; keys?: boolean },
-    createWidget: (inputOptions: { mouse: boolean; keys: boolean }) => T,
-): T {
-    const initialMouse = options.mouse && mouseSupportEnabled;
-    const keys = options.keys ?? false;
-
-    try {
-        return createWidget({ mouse: initialMouse, keys });
-    } catch (error) {
-        if (!initialMouse || !isRawModeEio(error)) {
-            throw error;
-        }
-
-        if (keys) {
-            throw createTerminalInputUnavailableError(error);
-        }
-
-        mouseSupportEnabled = false;
-        console.error(MOUSE_FALLBACK_MESSAGE);
-        return createWidget({ mouse: false, keys });
-    }
-}
-
-let termJsPatched = false;
-
-function patchTermJs(): void {
-    if (termJsPatched) {
-        return;
-    }
-    termJsPatched = true;
-
-    try {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const termJs = require('term.js');
-        const proto = termJs?.Terminal?.prototype;
-        if (proto && !proto.__vimai_patched__) {
-            proto.__vimai_patched__ = true;
-            proto.setScrollRegion = function (params: number[]) {
-                if (this.prefix) return;
-                const maxRow = Math.max(0, this.rows - 1);
-                const top = Math.max(0, Math.min(maxRow, (params[0] || 1) - 1));
-                const bottom = Math.max(top, Math.min(maxRow, (params[1] || this.rows) - 1));
-                this.scrollTop = top;
-                this.scrollBottom = bottom;
-                this.x = 0;
-                this.y = 0;
-            };
-
-            const origWrite = proto.write;
-            proto.write = function (data: string) {
-                try {
-                    return origWrite.call(this, data);
-                } catch {
-                    while (this.lines && this.lines.length < this.rows) {
-                        this.lines.push(this.blankLine ? this.blankLine() : []);
-                    }
-                    if (this.y >= this.rows) {
-                        this.y = Math.max(0, this.rows - 1);
-                    }
-                }
-            };
-        }
-    } catch {
-        // term.js might not be installed or available in all environments
-    }
-}
-
 export class AppRenderer {
     static resetMouseSupport() {
-        mouseSupportEnabled = true;
-        mouseSupportInitialized = false;
-        mouseSupportProbe = defaultMouseSupportProbe;
+        resetMouseSupport();
     }
 
     static setMouseSupportProbe(probe: () => void) {
-        mouseSupportEnabled = true;
-        mouseSupportInitialized = false;
-        mouseSupportProbe = probe;
+        setMouseSupportProbe(probe);
     }
+
 
     static createScreen() {
         if (!process.env.LANG && !process.env.LC_ALL && !process.env.LC_CTYPE) {
@@ -158,6 +39,7 @@ export class AppRenderer {
         }
         initializeMouseSupport();
         patchTermJs();
+        patchBlessedUnicode();
         const screen = blessed.screen({
             smartCSR: true,
             title: 'VIMAI - Integrated Dev Environment',
@@ -168,6 +50,10 @@ export class AppRenderer {
 
         (screen as any).fullUnicode = true;
         (screen as any)._unicode = true;
+
+        if (screen && (screen as any).tput?.strings) {
+            (screen as any).tput.strings.parm_right_cursor = '';
+        }
 
         if (screen && (screen as any).program) {
             const program = (screen as any).program;

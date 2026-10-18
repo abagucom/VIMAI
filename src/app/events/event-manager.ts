@@ -1,14 +1,13 @@
 import blessed from 'blessed';
 import { Config } from '../app-entry/config.ts';
 import { SidebarHost, SidebarCommandType } from '../../plugins-tool-read/plugins.ts';
-import { ShortcutSequenceTracker } from './input-dispatch.ts';
-
 import {
 	EventManagerActions,
+	calculateSidebarMousePosition,
+	createShortcutTrackers,
 	isFocusedWithin,
 	moveSidebarNavSelection,
 	readSidebarNavState,
-	SIDEBAR_BORDER_OFFSET,
 	SIDEBAR_NAV_HEADER_OFFSET,
 	SidebarElement,
 } from "../events-extra/event.types.js";
@@ -27,47 +26,7 @@ export class EventManager {
         actions: EventManagerActions,
         onTerminalInputRouted?: () => void,
     ) {
-        const paletteItemBindings: Record<string, string[]> = {};
-        for (let i = 1; i <= 9; i++) {
-            paletteItemBindings[`paletteItem${i}`] = [`${config.shortcuts.base_shortcut}+${i}`];
-        }
-
-        const shortcutTracker = new ShortcutSequenceTracker({
-            fileSearchPopup: config.shortcuts.file_search_popup,
-            search: config.shortcuts.search,
-            commandPalette: config.shortcuts.command_palette,
-            explorer: config.shortcuts.explorer,
-            aicoder: config.shortcuts.aicoder,
-            openFile: config.shortcuts.open_file,
-            newFile: config.shortcuts.new_file,
-            help: config.shortcuts.help,
-            splitVertical: config.shortcuts.split_vertical,
-            splitHorizontal: config.shortcuts.split_horizontal,
-            newTab: config.shortcuts.new_tab,
-            focusNext: config.shortcuts.focus_next,
-            focusPrevious: config.shortcuts.focus_previous,
-            closePane: config.shortcuts.close_pane,
-            resetLayout: config.shortcuts.reset_layout,
-            resizeWidthIncrease: config.shortcuts.resize_width_increase,
-            resizeWidthDecrease: config.shortcuts.resize_width_decrease,
-            resizeHeightIncrease: config.shortcuts.resize_height_increase,
-            resizeHeightDecrease: config.shortcuts.resize_height_decrease,
-            quit: config.shortcuts.quit,
-            saveWorkspace: config.shortcuts.save_workspace,
-            ...paletteItemBindings,
-        });
-        const sidebarNavTracker = new ShortcutSequenceTracker({
-            navUp: config.shortcuts.nav_up,
-            navDown: config.shortcuts.nav_down,
-            navPageUp: config.shortcuts.nav_page_up,
-            navPageDown: config.shortcuts.nav_page_down,
-            navOpen: [
-                ...config.shortcuts.nav_open,
-                ...config.shortcuts.nav_open_alt,
-                ...config.shortcuts.nav_right,
-            ],
-            navLeft: config.shortcuts.nav_left,
-        });
+        const { shortcutTracker, sidebarNavTracker } = createShortcutTrackers(config);
 
         const moveSelection = (delta: number): void => moveSidebarNavSelection(sidebarNav, screen, delta);
 
@@ -115,8 +74,18 @@ export class EventManager {
             }
 
             const activePlugin = sidebarHost.getActiveView();
-            if ((key.name === 'tab' || key.full === 'tab' || key.full === 'S-tab') && activePlugin?.id !== 'search' && activePlugin?.id !== 'aicoder') {
+            const isTextPlugin = activePlugin?.id === 'search' || activePlugin?.id === 'aicoder';
+            if ((key.name === 'tab' || key.full === 'tab' || key.full === 'S-tab') && !isTextPlugin) {
                 if (key.shift || key.full === 'S-tab') {
+                    actions.onFocusPrevious();
+                } else {
+                    actions.onFocusNext();
+                }
+                return;
+            }
+
+            if (!isTextPlugin && (key.name === 'left' || key.name === 'right')) {
+                if (key.name === 'left') {
                     actions.onFocusPrevious();
                 } else {
                     actions.onFocusNext();
@@ -234,18 +203,6 @@ export class EventManager {
 
         let sidebarMouseActive = false;
 
-        const sidebarMousePosition = (mouse: blessed.Widgets.Events.IMouseEventArg): { col: number; row: number } | null => {
-            const bounds = (sidebar as SidebarElement).lpos;
-            if (!bounds || typeof mouse?.x !== 'number' || typeof mouse?.y !== 'number') {
-                return null;
-            }
-
-            return {
-                col: mouse.x - bounds.xi - SIDEBAR_BORDER_OFFSET,
-                row: mouse.y - bounds.yi - SIDEBAR_BORDER_OFFSET,
-            };
-        };
-
         const runSidebarMouseHandler = async (
             handler: 'handleMouseDown' | 'handleMouseDrag' | 'handleMouseUp' | 'handleWheelDown' | 'handleWheelUp',
             mouse: blessed.Widgets.Events.IMouseEventArg,
@@ -255,7 +212,7 @@ export class EventManager {
                 return;
             }
 
-            const position = sidebarMousePosition(mouse);
+            const position = calculateSidebarMousePosition(sidebar, mouse);
             if (!position) {
                 return;
             }

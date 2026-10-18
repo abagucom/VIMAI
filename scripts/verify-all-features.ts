@@ -163,6 +163,24 @@ async function verifyAll() {
     (app as any).screen.emit('keypress', '', { name: 'tab', shift: true, full: 'S-tab' });
     assert(screen.focused === sidebarNav, 'Simulating Shift+Tab keypress in NAV moves focus back to ICONS');
 
+    // Directional arrow navigation: Left -> icons, Right -> right panel (editor)
+    (app as any).focusTarget('sidebar');
+    (app as any).screen.emit('keypress', '', { name: 'left', full: 'left' });
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert(screen.focused === sidebarNav, 'Pressing Left arrow in NAV moves focus to ICONS');
+    assert((sidebarNav as any)._label?.content?.startsWith(' *'), 'ICONS shows focused asterisk after Left arrow');
+
+    (app as any).focusTarget('sidebar');
+    (app as any).screen.emit('keypress', '', { name: 'right', full: 'right' });
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert(screen.focused === primaryBox, 'Pressing Right arrow in NAV moves focus to Primary Pane (3)');
+    assert((primaryBox as any)._label?.content?.startsWith(' *'), 'Primary Pane shows focused asterisk after Right arrow');
+
+    (app as any).focusTarget('sidebarNav');
+    (app as any).screen.emit('keypress', '', { name: 'right', full: 'right' });
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert(screen.focused === (app as any).sidebar, 'Pressing Right arrow in ICONS moves focus to NAV');
+
     // Verify 4: Mouse Click Navigation on Panes, Sidebars, and Icons
     logs.push('\n[5] Verifying Mouse Click Handling on Panes & Sidebars...');
     secondaryBox.emit('click');

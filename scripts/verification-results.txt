@@ -52,6 +52,11 @@
   ✓ PASS: Simulating Tab keypress in ICONS moves focus to NAV
   ✓ PASS: Simulating Tab keypress in NAV moves focus to Primary Pane (3)
   ✓ PASS: Simulating Shift+Tab keypress in NAV moves focus back to ICONS
+  ✓ PASS: Pressing Left arrow in NAV moves focus to ICONS
+  ✓ PASS: ICONS shows focused asterisk after Left arrow
+  ✓ PASS: Pressing Right arrow in NAV moves focus to Primary Pane (3)
+  ✓ PASS: Primary Pane shows focused asterisk after Right arrow
+  ✓ PASS: Pressing Right arrow in ICONS moves focus to NAV
 
 [5] Verifying Mouse Click Handling on Panes & Sidebars...
   ✓ PASS: Clicking Secondary Pane activates pane 4 (TERMINAL)
@@ -75,22 +80,22 @@
 
 [6] Verifying Navigation across All Sidebar Plugins...
   ✓ PASS: Navigating to "explorer" activates it
-  ✓ PASS: NAV marker matches active view "explorer" (icon: "📁", found: ">📁")
+  ✓ PASS: NAV marker matches active view "explorer" (icon: "📁", found: ">📁")
   ✓ PASS: Plugin "explorer" renders 12 lines cleanly
   ✓ PASS: Navigating to "search" activates it
-  ✓ PASS: NAV marker matches active view "search" (icon: "🔍", found: ">🔍")
+  ✓ PASS: NAV marker matches active view "search" (icon: "🔍", found: ">🔍")
   ✓ PASS: Plugin "search" renders 8 lines cleanly
   ✓ PASS: Navigating to "file_search" activates it
-  ✓ PASS: NAV marker matches active view "file_search" (icon: "📄", found: ">📄")
+  ✓ PASS: NAV marker matches active view "file_search" (icon: "📄", found: ">📄")
   ✓ PASS: Plugin "file_search" renders 20 lines cleanly
   ✓ PASS: Navigating to "git" activates it
-  ✓ PASS: NAV marker matches active view "git" (icon: "🌿", found: ">🌿")
+  ✓ PASS: NAV marker matches active view "git" (icon: "🌿", found: ">🌿")
   ✓ PASS: Plugin "git" renders 30 lines cleanly
   ✓ PASS: Navigating to "aicoder" activates it
-  ✓ PASS: NAV marker matches active view "aicoder" (icon: "🤖", found: ">🤖")
+  ✓ PASS: NAV marker matches active view "aicoder" (icon: "🤖", found: ">🤖")
   ✓ PASS: Plugin "aicoder" renders 20 lines cleanly
   ✓ PASS: Navigating to "command_palette" activates it
-  ✓ PASS: NAV marker matches active view "command_palette" (icon: "⚙️", found: ">⚙️")
+  ✓ PASS: NAV marker matches active view "command_palette" (icon: "⚙️", found: ">⚙️")
   ✓ PASS: Plugin "command_palette" renders 6 lines cleanly
   ✓ PASS: Command palette contains "Add Folder to Workspace"
   ✓ PASS: Command palette contains "Remove Folder from Workspace"
@@ -138,5 +143,5 @@
 [9] Cleaning up...
 
 ======================================================
-Verification Summary: 106 Passed, 0 Failed
+Verification Summary: 111 Passed, 0 Failed
 ======================================================

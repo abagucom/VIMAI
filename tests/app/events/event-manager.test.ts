@@ -896,4 +896,67 @@ describe('EventManager', () => {
         await flushAsyncWork();
         expect(actions.onFocusPrevious).toHaveBeenCalledTimes(1);
     });
+
+    it('navigates focus on left and right arrow keys in sidebar when active plugin is not text input', async () => {
+        const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
+        const actions = createActions();
+        const handleActiveKey = vi.fn().mockResolvedValue([]);
+
+        EventManager.setup(
+            screen,
+            sidebarNav,
+            sidebar,
+            {
+                getActiveView: vi.fn().mockReturnValue({ id: 'explorer' }),
+                getAllPluginIds: vi.fn().mockReturnValue(['explorer', 'git', 'search']),
+                handleActiveKey,
+            } as any,
+            createConfig(),
+            () => null,
+            () => true,
+            vi.fn().mockResolvedValue(undefined),
+            vi.fn(),
+            actions,
+        );
+
+        screen.focused = sidebar;
+        emitScreen('keypress', '', { sequence: '\u001b[D', name: 'left' });
+        await flushAsyncWork();
+        expect(actions.onFocusPrevious).toHaveBeenCalledTimes(1);
+        expect(handleActiveKey).not.toHaveBeenCalled();
+
+        emitScreen('keypress', '', { sequence: '\u001b[C', name: 'right' });
+        await flushAsyncWork();
+        expect(actions.onFocusNext).toHaveBeenCalledTimes(1);
+        expect(handleActiveKey).not.toHaveBeenCalled();
+    });
+
+    it('does not navigate away on left and right arrow keys when text input plugin is active', async () => {
+        const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
+        const actions = createActions();
+        const handleActiveKey = vi.fn().mockResolvedValue([]);
+
+        EventManager.setup(
+            screen,
+            sidebarNav,
+            sidebar,
+            {
+                getActiveView: vi.fn().mockReturnValue({ id: 'search' }),
+                getAllPluginIds: vi.fn().mockReturnValue(['explorer', 'git', 'search']),
+                handleActiveKey,
+            } as any,
+            createConfig(),
+            () => null,
+            () => true,
+            vi.fn().mockResolvedValue(undefined),
+            vi.fn(),
+            actions,
+        );
+
+        screen.focused = sidebar;
+        emitScreen('keypress', '', { sequence: '\u001b[D', name: 'left' });
+        await flushAsyncWork();
+        expect(actions.onFocusPrevious).not.toHaveBeenCalled();
+        expect(handleActiveKey).toHaveBeenCalledTimes(1);
+    });
 });

@@ -17,38 +17,33 @@ import {
 import { join } from "path";
 import { getAgentDir } from "../app/app-entry/config.js";
 import { resolveConfigValue } from "../system-panes/resolve-config-value.js";
-import { loginOAuthProvider, refreshOAuthTokenWithLock, resolveOAuthApiKey } from "./auth-storage-oauth.js";
+import {
+	type ApiKeyCredential,
+	type AuthCredential,
+	type AuthStatus,
+	AuthStorageBackend,
+	type AuthStorageData,
+	FileAuthStorageBackend,
+	InMemoryAuthStorageBackend,
+	type LockResult,
+	type OAuthCredential,
+	loginOAuthProvider,
+	parseAuthStorageData,
+	refreshOAuthTokenWithLock,
+	resolveOAuthApiKey,
+} from "./auth-storage-oauth.js";
 
-export interface AuthCredential {
-	type: string;
-	key?: string;
-	[key: string]: any;
-}
-
-export type ApiKeyCredential = AuthCredential;
-export type OAuthCredential = AuthCredential;
-export type AuthStatus = any;
-export type LockResult<T> = { result: T; next?: string };
-
-export interface AuthStorageData {
-	credentials?: Record<string, AuthCredential>;
-	[provider: string]: any;
-}
-
-export class AuthStorageBackend {
-	constructor(public filePath?: string) {}
-
-	async withLockAsync<T>(fn: (current: any) => Promise<T>): Promise<T> {
-		return fn({ credentials: {} });
-	}
-
-	withLock<T>(fn: (current: any) => T): T {
-		return fn({ credentials: {} });
-	}
-}
-
-export class FileAuthStorageBackend extends AuthStorageBackend {}
-export class InMemoryAuthStorageBackend extends AuthStorageBackend {}
+export {
+	type ApiKeyCredential,
+	type AuthCredential,
+	type AuthStatus,
+	AuthStorageBackend,
+	type AuthStorageData,
+	FileAuthStorageBackend,
+	InMemoryAuthStorageBackend,
+	type LockResult,
+	type OAuthCredential,
+};
 
 /**
  * Credential storage backed by a JSON file.
@@ -108,16 +103,6 @@ export class AuthStorage {
 		this.errors.push(normalizedError);
 	}
 
-	private parseStorageData(content: string | undefined): AuthStorageData {
-		if (!content) {
-			return {};
-		}
-		return JSON.parse(content) as AuthStorageData;
-	}
-
-	/**
-	 * Reload credentials from storage.
-	 */
 	reload(): void {
 		let content: string | undefined;
 		try {
@@ -125,7 +110,7 @@ export class AuthStorage {
 				content = current;
 				return { result: undefined };
 			});
-			this.data = this.parseStorageData(content);
+			this.data = parseAuthStorageData(content);
 			this.loadError = null;
 		} catch (error) {
 			this.loadError = error as Error;
@@ -140,7 +125,7 @@ export class AuthStorage {
 
 		try {
 			this.storage.withLock((current: any) => {
-				const currentData = this.parseStorageData(current);
+				const currentData = parseAuthStorageData(current);
 				const merged: AuthStorageData = { ...currentData };
 				if (credential) {
 					merged[provider] = credential;
@@ -252,7 +237,7 @@ export class AuthStorage {
 	}
 
 	private async refreshOAuthTokenWithLock(providerId: OAuthProviderId): Promise<{ apiKey: string; newCredentials: OAuthCredentials } | null> {
-		return refreshOAuthTokenWithLock(this.storage, (raw) => this.parseStorageData(raw), (data) => { this.data = data; this.loadError = null; }, providerId);
+		return refreshOAuthTokenWithLock(this.storage, (raw) => parseAuthStorageData(raw), (data) => { this.data = data; this.loadError = null; }, providerId);
 	}
 
 	/**

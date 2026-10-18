@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CircularNavigation, wrapIndex } from '../../../src/utils/navigation.js';
+import { CircularNavigation, wrapIndex } from '../../../src/utils/index.js';
 
 describe('CircularNavigation', () => {
     it('wraps index correctly when moving next', () => {

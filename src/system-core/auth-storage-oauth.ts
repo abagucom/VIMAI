@@ -1,6 +1,42 @@
 import type { OAuthCredentials, OAuthLoginCallbacks, OAuthProviderId } from "@earendil-works/vimai-ai";
 import { getOAuthApiKey, getOAuthProvider } from "@earendil-works/vimai-ai";
-import type { AuthCredential, AuthStorageBackend, AuthStorageData } from "./auth-storage.js";
+export interface AuthCredential {
+	type: string;
+	key?: string;
+	[key: string]: any;
+}
+
+export type ApiKeyCredential = AuthCredential;
+export type OAuthCredential = AuthCredential;
+export type AuthStatus = any;
+export type LockResult<T> = { result: T; next?: string };
+
+export interface AuthStorageData {
+	credentials?: Record<string, AuthCredential>;
+	[provider: string]: any;
+}
+
+export class AuthStorageBackend {
+	constructor(public filePath?: string) {}
+
+	async withLockAsync<T>(fn: (current: any) => Promise<T>): Promise<T> {
+		return fn({ credentials: {} });
+	}
+
+	withLock<T>(fn: (current: any) => T): T {
+		return fn({ credentials: {} });
+	}
+}
+
+export class FileAuthStorageBackend extends AuthStorageBackend {}
+export class InMemoryAuthStorageBackend extends AuthStorageBackend {}
+
+export function parseAuthStorageData(content: string | undefined): AuthStorageData {
+	if (!content) {
+		return {};
+	}
+	return JSON.parse(content) as AuthStorageData;
+}
 
 export async function loginOAuthProvider(
 	providerId: OAuthProviderId,

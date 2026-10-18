@@ -11,20 +11,16 @@ import { join } from "path";
 import { getAgentDir } from '../app/app-entry/config.js';
 import { normalizePath } from '../utils/fs/paths.ts';
 import type { AuthStatus, AuthStorage } from '../system-core/auth-storage.js';
-import { loadCustomModels } from "../ai-models-loader/model-registry-loader.js";
-import { applyModelOverride, emptyCustomModelsResult, mergeCompat } from "../ai-models-loader/model-registry-overrides.js";
-import { applyProviderConfig, upsertRegisteredProvider, validateProviderConfig } from "../ai-models-loader/model-registry-providers.js";
-import type { ModelOverride } from "../ai-models-loader/model-registry-schemas.js";
-import type { ProviderConfigInput, ProviderOverride, ProviderRequestConfig, ResolvedRequestAuth } from "../ai-models-loader/model-registry-types.js";
-import { BUILT_IN_PROVIDER_DISPLAY_NAMES } from '../ai-skills/provider-display-names.js';
 import {
-	resolveConfigValueOrThrow,
-	resolveConfigValueUncached,
-	resolveHeadersOrThrow,
-} from "../system-panes/resolve-config-value.js";
+	loadCustomModels, applyModelOverride, emptyCustomModelsResult, mergeCompat,
+	applyProviderConfig, upsertRegisteredProvider, validateProviderConfig,
+	type ModelOverride, type ProviderConfigInput, type ProviderOverride,
+	type ProviderRequestConfig, type ResolvedRequestAuth,
+} from "../ai-models-loader/index.js";
+import { BUILT_IN_PROVIDER_DISPLAY_NAMES } from '../ai-skills/provider-display-names.js';
+import { resolveConfigValueOrThrow, resolveConfigValueUncached, resolveHeadersOrThrow } from "../system-panes/resolve-config-value.js";
 
-export * from "../ai-models-loader/model-registry-types.js";
-export * from "../ai-models-loader/model-registry-schemas.js";
+export * from "../ai-models-loader/index.js";
 
 export class ModelRegistry {
 	private models: Model<Api>[] = [];
