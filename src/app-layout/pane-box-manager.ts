@@ -69,7 +69,11 @@ export class PaneBoxManager {
 
     updatePaneBox(box: PaneBoxElement, pane: Pane): void {
         const focused = this.ctx.screen.focused === box;
-        box.setLabel(buildPaneLabel(pane, focused));
+        const newLabel = buildPaneLabel(pane, focused);
+        if ((box as any)._prevLabel !== newLabel) {
+            (box as any)._prevLabel = newLabel;
+            box.setLabel(newLabel);
+        }
     }
 
     appendPaneOutput(box: PaneBoxElement, data: string): void {
@@ -96,18 +100,26 @@ export class PaneBoxManager {
 
     refreshSidebarFocusStyles(): void {
         const navFocused = this.ctx.screen.focused === this.ctx.sidebarNav;
-        this.ctx.sidebarNav.setLabel(buildSidebarPanelLabel('ICONS', navFocused));
-        if ((this.ctx.sidebarNav as any)._label) {
-            (this.ctx.sidebarNav as any)._label.wrap = false;
-            (this.ctx.sidebarNav as any)._label.height = 1;
+        const navLabel = buildSidebarPanelLabel('ICONS', navFocused);
+        if ((this.ctx.sidebarNav as any)._prevLabel !== navLabel) {
+            (this.ctx.sidebarNav as any)._prevLabel = navLabel;
+            this.ctx.sidebarNav.setLabel(navLabel);
+            if ((this.ctx.sidebarNav as any)._label) {
+                (this.ctx.sidebarNav as any)._label.wrap = false;
+                (this.ctx.sidebarNav as any)._label.height = 1;
+            }
+            this.ctx.sidebarNav.style.label = { bold: true };
         }
-        this.ctx.sidebarNav.style.label = { bold: true };
 
         const sidebarFocused = this.ctx.screen.focused === this.ctx.sidebar;
         const activePlugin = this.ctx.sidebarHost.getActiveView();
         const sidebarLabel = activePlugin?.id === 'explorer' ? 'Nav' : (activePlugin?.label ?? 'Nav');
-        this.ctx.sidebar.setLabel(buildSidebarPanelLabel(sidebarLabel, sidebarFocused));
-        this.ctx.sidebar.style.label = { bold: true };
+        const expectedLabel = buildSidebarPanelLabel(sidebarLabel, sidebarFocused);
+        if ((this.ctx.sidebar as any)._prevLabel !== expectedLabel) {
+            (this.ctx.sidebar as any)._prevLabel = expectedLabel;
+            this.ctx.sidebar.setLabel(expectedLabel);
+            this.ctx.sidebar.style.label = { bold: true };
+        }
     }
 
     refreshFocusStyles(): void {

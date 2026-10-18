@@ -66,29 +66,17 @@ describe('NeovimService', () => {
         expect(NeovimService.rewriteCommandForWorkspace('/workspace', config, '${managed_vim_command}')).toContain('vim -n -p');
     });
 
-    it('ensureRuntime writes the managed runtime config with merged presets', async () => {
+    it('ensureRuntime prepares the managed runtime config directory', async () => {
         const config = createNeovimConfig({
             app_name: 'test',
             base_command: 'nvim -p',
             extra_mason_packages: ['stylua'],
             custom_lua_files: ['lua/custom.lua'],
-            languages: [
-                { id: 'javascript', preset: 'javascript', treesitter: [], lsp_servers: [], formatters: [], linters: [], debuggers: [], mason_packages: [] },
-                { id: 'typescript', preset: 'typescript', treesitter: [], lsp_servers: [], formatters: [], linters: [], debuggers: [], mason_packages: [] },
-                { id: 'lua', preset: '', treesitter: ['lua'], lsp_servers: ['lua_ls'], formatters: ['stylua'], linters: [], debuggers: [], mason_packages: ['lua-language-server'] },
-            ],
         });
 
         await NeovimService.ensureRuntime(testDir, config);
 
-        const runtimeConfig = await fs.readJson(path.join(testDir, '.vimai', 'nvim', 'config', 'test', 'vimai.runtime.json'));
-        expect(runtimeConfig.lsp_servers).toContain('vtsls');
-        expect(runtimeConfig.lsp_servers).toContain('eslint');
-        expect(runtimeConfig.lsp_servers).toContain('lua_ls');
-        expect(runtimeConfig.mason_packages).toContain('js-debug-adapter');
-        expect(runtimeConfig.mason_packages).toContain('stylua');
-        expect(runtimeConfig.mason_packages).toContain('lua-language-server');
-        expect(runtimeConfig.custom_lua_files).toContain(path.join(testDir, 'lua/custom.lua'));
-        expect(await fs.pathExists(path.join(testDir, '.vimai', 'nvim', 'config', 'test', 'init.lua'))).toBe(true);
+        expect(await fs.pathExists(path.join(testDir, '.vimai', 'nvim', 'config', 'test'))).toBe(true);
+        expect(await fs.pathExists(path.join(testDir, '.vimai', 'nvim', 'config', 'test', 'vimai.runtime.json'))).toBe(false);
     });
 });

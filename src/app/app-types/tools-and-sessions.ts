@@ -9,6 +9,7 @@ import { migrateKeybindingsConfig } from "../../../packages/tui/src/keyboard-mat
  */
 export function migrateSessionsFromAgentRoot(): void {
 	const agentDir = getAgentDir();
+	if (!existsSync(agentDir)) return;
 
 	let files: string[];
 	{

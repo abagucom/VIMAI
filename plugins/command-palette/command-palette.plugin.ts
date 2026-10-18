@@ -64,6 +64,7 @@ export class CommandPalettePlugin implements PaletteExecutionPlugin {
     private selected: number = 0;
     private lastConfig: Config | null = null;
     private returnViewId: string = '';
+    private cachedCommands: CommandPaletteCommand[] | null = null;
 
     constructor(cwd: string, config?: Config) {
         this.cwd = cwd;
@@ -71,53 +72,23 @@ export class CommandPalettePlugin implements PaletteExecutionPlugin {
     }
 
     private static openWorkspaceCommand(): CommandPaletteCommand {
-        return {
-            id: OPEN_WORKSPACE_COMMAND_ID,
-            label: OPEN_WORKSPACE_COMMAND_LABEL,
-            shortcutKeys: [],
-            returnToPreviousView: false,
-            action: () => [{ type: SidebarCommandType.OpenWorkspacePicker }],
-        };
+        return { id: OPEN_WORKSPACE_COMMAND_ID, label: OPEN_WORKSPACE_COMMAND_LABEL, shortcutKeys: [], returnToPreviousView: false, action: () => [{ type: SidebarCommandType.OpenWorkspacePicker }] };
     }
 
     private static openExternalFileCommand(): CommandPaletteCommand {
-        return {
-            id: OPEN_EXTERNAL_FILE_COMMAND_ID,
-            label: OPEN_EXTERNAL_FILE_COMMAND_LABEL,
-            shortcutKeys: [],
-            returnToPreviousView: false,
-            action: () => [{ type: SidebarCommandType.OpenExternalFilePicker }],
-        };
+        return { id: OPEN_EXTERNAL_FILE_COMMAND_ID, label: OPEN_EXTERNAL_FILE_COMMAND_LABEL, shortcutKeys: [], returnToPreviousView: false, action: () => [{ type: SidebarCommandType.OpenExternalFilePicker }] };
     }
 
     private static openExternalDirCommand(): CommandPaletteCommand {
-        return {
-            id: OPEN_EXTERNAL_DIR_COMMAND_ID,
-            label: OPEN_EXTERNAL_DIR_COMMAND_LABEL,
-            shortcutKeys: [],
-            returnToPreviousView: false,
-            action: () => [{ type: SidebarCommandType.OpenExternalFolderPicker }],
-        };
+        return { id: OPEN_EXTERNAL_DIR_COMMAND_ID, label: OPEN_EXTERNAL_DIR_COMMAND_LABEL, shortcutKeys: [], returnToPreviousView: false, action: () => [{ type: SidebarCommandType.OpenExternalFolderPicker }] };
     }
 
     private static addFolderToWorkspaceCommand(): CommandPaletteCommand {
-        return {
-            id: ADD_FOLDER_TO_WORKSPACE_COMMAND_ID,
-            label: ADD_FOLDER_TO_WORKSPACE_COMMAND_LABEL,
-            shortcutKeys: [],
-            returnToPreviousView: false,
-            action: () => [{ type: SidebarCommandType.OpenExternalFolderPicker }],
-        };
+        return { id: ADD_FOLDER_TO_WORKSPACE_COMMAND_ID, label: ADD_FOLDER_TO_WORKSPACE_COMMAND_LABEL, shortcutKeys: [], returnToPreviousView: false, action: () => [{ type: SidebarCommandType.OpenExternalFolderPicker }] };
     }
 
     private static removeFolderFromWorkspaceCommand(): CommandPaletteCommand {
-        return {
-            id: REMOVE_FOLDER_FROM_WORKSPACE_COMMAND_ID,
-            label: REMOVE_FOLDER_FROM_WORKSPACE_COMMAND_LABEL,
-            shortcutKeys: [],
-            returnToPreviousView: false,
-            action: () => [{ type: SidebarCommandType.RemoveExternal }],
-        };
+        return { id: REMOVE_FOLDER_FROM_WORKSPACE_COMMAND_ID, label: REMOVE_FOLDER_FROM_WORKSPACE_COMMAND_LABEL, shortcutKeys: [], returnToPreviousView: false, action: () => [{ type: SidebarCommandType.RemoveExternal }] };
     }
 
     private initScriptCommand(): CommandPaletteCommand {
@@ -126,24 +97,20 @@ export class CommandPalettePlugin implements PaletteExecutionPlugin {
             label: INIT_SCRIPT_COMMAND_LABEL,
             shortcutKeys: [],
             returnToPreviousView: false,
-            action: () => [{
-                type: SidebarCommandType.OpenFile,
-                payload: { path: ensureInitScript(this.cwd), focus: true, add_to_open_editors: true },
-            }],
+            action: () => [{ type: SidebarCommandType.OpenFile, payload: { path: ensureInitScript(this.cwd), focus: true, add_to_open_editors: true } }],
         };
     }
 
     private executeCommand(command: CommandPaletteCommand | undefined): SidebarCommand[] {
-        if (!command) {
-            return [];
-        }
-
-        return command.returnToPreviousView
-            ? [...command.action(), ...this.buildReturnViewCommands()]
-            : command.action();
+        if (!command) return [];
+        return command.returnToPreviousView ? [...command.action(), ...this.buildReturnViewCommands()] : command.action();
     }
 
     private getCommands(): CommandPaletteCommand[] {
+        if (this.cachedCommands) {
+            return this.cachedCommands;
+        }
+
         const commands: CommandPaletteCommand[] = [
             CommandPalettePlugin.openExternalFileCommand(),
             CommandPalettePlugin.openExternalDirCommand(),
@@ -153,6 +120,7 @@ export class CommandPalettePlugin implements PaletteExecutionPlugin {
             this.initScriptCommand(),
         ];
         if (!this.lastConfig) {
+            this.cachedCommands = commands;
             return commands;
         }
 
@@ -181,6 +149,7 @@ export class CommandPalettePlugin implements PaletteExecutionPlugin {
             });
         }
 
+        this.cachedCommands = commands;
         return commands;
     }
 

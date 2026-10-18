@@ -198,7 +198,7 @@ export class InputDispatcher {
         return (lastToken.length === 1 && /[A-Z]/.test(lastToken)) || SPECIAL_SHIFT_CHARACTERS.has(lastToken);
     }
 
-    private static matchesParsedCombo(actual: ParsedKeyCombo, target: ParsedKeyCombo): boolean {
+    static matchesParsedCombo(actual: ParsedKeyCombo, target: ParsedKeyCombo): boolean {
         return actual.key === target.key
             && actual.modifiers.ctrl === target.modifiers.ctrl
             && actual.modifiers.alt === target.modifiers.alt
@@ -225,12 +225,14 @@ export class InputDispatcher {
 
 export class ShortcutSequenceTracker {
     private pending: ParsedKeyCombo[] = [];
-    private bindings: Record<string, string[]>;
     private actionOrder: string[];
+    private parsedBindings: Record<string, ParsedKeyCombo[][]> = {};
 
     constructor(bindings: Record<string, string[]>) {
-        this.bindings = bindings;
         this.actionOrder = Object.keys(bindings);
+        for (const action of this.actionOrder) {
+            this.parsedBindings[action] = (bindings[action] || []).map(b => InputDispatcher.parseShortcutSequence(b));
+        }
     }
 
     reset(): void {
@@ -272,15 +274,18 @@ export class ShortcutSequenceTracker {
 
     private findExactMatch(sequence: ParsedKeyCombo[]): string | null {
         for (const action of this.actionOrder) {
-            if (InputDispatcher.matchesShortcutSequence(sequence, this.bindings[action])) {
+            const targets = this.parsedBindings[action];
+            if (targets.some(target => sequence.length === target.length && sequence.every((c, i) => InputDispatcher.matchesParsedCombo(c, target[i])))) {
                 return action;
             }
         }
-
         return null;
     }
 
     private hasPrefix(sequence: ParsedKeyCombo[]): boolean {
-        return this.actionOrder.some(action => InputDispatcher.shortcutBindingsHavePrefix(sequence, this.bindings[action]));
+        return this.actionOrder.some(action => {
+            const targets = this.parsedBindings[action];
+            return targets.some(target => sequence.length < target.length && sequence.every((c, i) => InputDispatcher.matchesParsedCombo(c, target[i])));
+        });
     }
 }

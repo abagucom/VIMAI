@@ -1,6 +1,5 @@
 local M = {}
 
-local RUNTIME_FILE_NAME = "vimai.runtime.json"
 local FORMAT_AUGROUP = "VimaiFormatOnSave"
 local uv = vim.uv or vim.loop
 
@@ -18,7 +17,7 @@ local function notify(message, level)
 end
 
 local function read_runtime_config()
-  local defaults = {
+  return {
     auto_install = true,
     format_on_save = true,
     lsp_servers = {},
@@ -30,21 +29,6 @@ local function read_runtime_config()
     custom_lua_files = {},
     lsp_settings = {},
   }
-  local runtime_path = vim.fn.stdpath("config") .. "/" .. RUNTIME_FILE_NAME
-  local file = io.open(runtime_path, "r")
-  if not file then
-    return defaults
-  end
-
-  local content = file:read("*a")
-  file:close()
-  local ok, decoded = pcall(vim.json.decode, content)
-  if not ok or type(decoded) ~= "table" then
-    notify("vimai: failed to parse " .. runtime_path, vim.log.levels.ERROR)
-    return defaults
-  end
-
-  return vim.tbl_deep_extend("force", defaults, decoded)
 end
 
 local function bootstrap_lazy()

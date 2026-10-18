@@ -84,20 +84,20 @@ export function computeAppContentArea(
     const iconsWidth = Math.min(sidebarWidth, ICONS_BAR_WIDTH);
     const navWidth = Math.max(1, sidebarWidth - iconsWidth);
 
-    sidebarNav.top = 0;
-    sidebarNav.left = 0;
-    sidebarNav.width = iconsWidth;
-    sidebarNav.height = lHeight;
+    if (sidebarNav.top !== 0) sidebarNav.top = 0;
+    if (sidebarNav.left !== 0) sidebarNav.left = 0;
+    if (sidebarNav.width !== iconsWidth) sidebarNav.width = iconsWidth;
+    if (sidebarNav.height !== lHeight) sidebarNav.height = lHeight;
 
-    sidebar.top = 0;
-    sidebar.left = iconsWidth;
-    sidebar.width = navWidth;
-    sidebar.height = lHeight;
+    if (sidebar.top !== 0) sidebar.top = 0;
+    if (sidebar.left !== iconsWidth) sidebar.left = iconsWidth;
+    if (sidebar.width !== navWidth) sidebar.width = navWidth;
+    if (sidebar.height !== lHeight) sidebar.height = lHeight;
 
-    statusBar.top = lHeight;
-    statusBar.left = 0;
-    statusBar.width = screenWidth;
-    statusBar.height = STATUS_BAR_HEIGHT;
+    if (statusBar.top !== lHeight) statusBar.top = lHeight;
+    if (statusBar.left !== 0) statusBar.left = 0;
+    if (statusBar.width !== screenWidth) statusBar.width = screenWidth;
+    if (statusBar.height !== STATUS_BAR_HEIGHT) statusBar.height = STATUS_BAR_HEIGHT;
 
     return {
         x: sidebarWidth,

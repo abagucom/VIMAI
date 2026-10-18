@@ -113,11 +113,6 @@ export class GitPlugin implements SidebarPlugin {
     }
 
     private async executeAction(action: string): Promise<SidebarCommand[]> {
-        const terminalCommand = this.actionCommand(action);
-        if (terminalCommand) {
-            return this.runInTerminal(terminalCommand);
-        }
-
         return GitActions.execute(action, this.service, () => this.refresh());
     }
 

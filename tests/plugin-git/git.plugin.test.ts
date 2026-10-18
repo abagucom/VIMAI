@@ -58,18 +58,18 @@ describe('GitPlugin', () => {
         expect(mockService.getStatus).toHaveBeenCalled();
     });
 
-    it('routes fetch to the terminal pane instead of running it through the service', async () => {
+    it('executes fetch through the service instead of routing it to the terminal pane', async () => {
         const fetchIndex = (plugin as any).items.findIndex((item: any) => item.payload === 'fetch');
 
         const commands = await plugin.handleSelect(fetchIndex);
 
         expect(commands).toEqual([
             {
-                type: SidebarCommandType.RunCommand,
-                payload: { command: 'git fetch', cwd: '/root', focus: true },
+                type: SidebarCommandType.SetStatus,
+                payload: 'Fetched changes',
             },
         ]);
-        expect(mockService.fetch).not.toHaveBeenCalled();
+        expect(mockService.fetch).toHaveBeenCalled();
     });
 
     it('typing c opens a terminal commit prompt instead of an inline git sidebar prompt', async () => {
