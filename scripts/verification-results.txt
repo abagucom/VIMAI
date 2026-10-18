@@ -90,7 +90,7 @@
   ✓ PASS: Plugin "file_search" renders 20 lines cleanly
   ✓ PASS: Navigating to "git" activates it
   ✓ PASS: NAV marker matches active view "git" (icon: "🌿", found: ">🌿")
-  ✓ PASS: Plugin "git" renders 30 lines cleanly
+  ✓ PASS: Plugin "git" renders 31 lines cleanly
   ✓ PASS: Navigating to "aicoder" activates it
   ✓ PASS: NAV marker matches active view "aicoder" (icon: "🤖", found: ">🤖")
   ✓ PASS: Plugin "aicoder" renders 20 lines cleanly

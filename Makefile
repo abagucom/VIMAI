@@ -1,4 +1,4 @@
-.PHONY: dev uat prod prune lint test ensure-dev
+.PHONY: dev uat prod prune lint test test-ui verify ensure-dev
 
 dev:
 	@clear 
@@ -45,6 +45,12 @@ lint: ensure-dev
 
 test: ensure-dev
 	podman exec vimai-dev npm test
+
+test-ui: ensure-dev
+	podman exec vimai-dev npm run test:ui
+
+verify: ensure-dev
+	podman exec vimai-dev npm run verify
 
 
 

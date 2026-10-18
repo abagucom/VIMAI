@@ -21,6 +21,8 @@
     "check-structure": "node scripts/check-structure.js",
     "lint": "tsc --noEmit --project tsconfig.lint.json",
     "test": "vitest run",
+    "test:ui": "tsx scripts/verify-all-ui-and-shortcuts.ts",
+    "verify": "npm run check-structure && npm run lint && npm run test && npm run test:ui",
     "podman:build": "./scripts/podman.sh build",
     "podman:dev-setup": "./scripts/podman.sh dev-setup",
     "podman:dev": "./scripts/podman.sh dev",
