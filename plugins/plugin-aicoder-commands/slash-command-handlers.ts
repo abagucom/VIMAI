@@ -171,10 +171,21 @@ export async function handleSessionCommands(ctx: any, name: string, argsText: st
         let srcFile = runtime.sessionManager.getSessionFile();
         if (!srcFile || !fs.existsSync(srcFile)) srcFile = await writeTemporarySessionFile(ctx.cwd, runtime.sessionManager, ctx.generateId);
         const defOut = path.join(ctx.cwd || process.cwd(), `${path.basename(srcFile, '.jsonl')}.jsonl`);
-        let out = rawTarget ? resolveSlashCommandPath(ctx.cwd, rawTarget) : defOut;
-        if (!out.endsWith('.jsonl')) out = `${out}.jsonl`;
+        const out = rawTarget ? resolveSlashCommandPath(ctx.cwd, rawTarget) : defOut;
         await fs.ensureDir(path.dirname(out));
-        if (path.resolve(out) !== path.resolve(srcFile)) await fs.copy(srcFile, out);
+        if (out.endsWith('.html')) {
+            const sm = runtime.sessionManager;
+            const sessionData = {
+                header: sm.getHeader(),
+                entries: sm.getEntries(),
+                leafId: sm.getLeafId(),
+            };
+            const sessionDataBase64 = Buffer.from(JSON.stringify(sessionData)).toString('base64');
+            const html = `<!DOCTYPE html>\n<html>\n<head><meta charset="utf-8"><title>VIMAI Session Export</title></head>\n<body>\n<script id="session-data" type="application/json">${sessionDataBase64}</script>\n</body>\n</html>`;
+            await fs.writeFile(out, html, 'utf8');
+        } else {
+            if (path.resolve(out) !== path.resolve(srcFile)) await fs.copy(srcFile, out);
+        }
         ctx.log(`exported session to ${ctx.describePath(out)}`);
         ctx.appendSystemMessage(`Exported session to ${out}`);
         return;
