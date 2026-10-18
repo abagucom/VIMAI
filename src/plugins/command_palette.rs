@@ -39,7 +39,7 @@ impl CommandPalettePlugin {
             CommandPaletteItem {
                 id: "remove_folder_from_workspace",
                 label: "Remove Folder from Workspace",
-                command: SidebarCommand::RemoveExternal,
+                command: SidebarCommand::RemoveFolderFromWorkspace(None),
             },
             CommandPaletteItem {
                 id: "open_workspace",
@@ -184,7 +184,7 @@ mod tests {
         );
         assert_eq!(
             plugin.execute_by_index(3, &cfg),
-            vec![SidebarCommand::RemoveExternal]
+            vec![SidebarCommand::RemoveFolderFromWorkspace(None)]
         );
         assert_eq!(
             plugin.execute_by_index(4, &cfg),

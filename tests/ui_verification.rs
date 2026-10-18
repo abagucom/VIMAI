@@ -108,9 +108,9 @@ fn test_exhaustive_ui_clicks_and_shortcuts() {
     let cmds2 = cmd_plugin.execute_by_index(2, &app.config);
     assert_eq!(cmds2, vec![SidebarCommand::OpenExternalFolderPicker]);
 
-    // Item 3 -> RemoveExternal
+    // Item 3 -> RemoveFolderFromWorkspace
     let cmds3 = cmd_plugin.execute_by_index(3, &app.config);
-    assert_eq!(cmds3, vec![SidebarCommand::RemoveExternal]);
+    assert_eq!(cmds3, vec![SidebarCommand::RemoveFolderFromWorkspace(None)]);
 
     // Item 4 -> OpenWorkspacePicker
     let cmds4 = cmd_plugin.execute_by_index(4, &app.config);
@@ -173,7 +173,10 @@ fn test_exhaustive_ui_clicks_and_shortcuts() {
         .any(|l| l.contains("＋ Add Folder to Workspace")));
     assert!(explorer_lines
         .iter()
-        .any(|l| l.contains("− Remove External Folder")));
+        .any(|l| l.contains("− Remove Folder from Workspace")));
+    assert!(!explorer_lines
+        .iter()
+        .any(|l| l.contains("Remove External Folder")));
 
     // =========================================================================
     // SECTION 2: TESTING ALL KEYBOARD SHORTCUTS IN CONFIG

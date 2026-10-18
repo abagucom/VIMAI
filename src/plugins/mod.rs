@@ -23,6 +23,7 @@ pub enum SidebarCommand {
     OpenExternalFilePicker,
     OpenExternalFolderPicker,
     RemoveExternal,
+    RemoveFolderFromWorkspace(Option<PathBuf>),
     SplitVertical,
     SplitHorizontal,
     ClosePane,

@@ -550,6 +550,39 @@ impl VimaiApp {
         self.focused = target_pane.to_string();
     }
 
+    pub fn remove_folder_from_workspace(&mut self, target: Option<&Path>) {
+        if self.workspace_roots.len() <= 1 {
+            self.status_message = Some("Workspace must contain at least one folder".to_string());
+            return;
+        }
+
+        let removed = if let Some(target_path) = target {
+            if let Some(pos) = self
+                .workspace_roots
+                .iter()
+                .position(|r| r == target_path || target_path.starts_with(r))
+            {
+                Some(self.workspace_roots.remove(pos))
+            } else {
+                Some(self.workspace_roots.pop().unwrap())
+            }
+        } else {
+            Some(self.workspace_roots.pop().unwrap())
+        };
+
+        if let Some(ref r) = removed {
+            let name = r.file_name().unwrap_or_default().to_string_lossy();
+            let display_name = if name.is_empty() {
+                r.to_string_lossy()
+            } else {
+                name
+            };
+            self.status_message = Some(format!("Removed '{}' from workspace", display_name));
+        }
+
+        self.sidebar_host.notify_roots_changed(&self.workspace_roots);
+    }
+
     pub fn apply_sidebar_command(&mut self, cmd: SidebarCommand) {
         match cmd {
             SidebarCommand::ActivateView(id) => {
@@ -572,11 +605,10 @@ impl VimaiApp {
                 self.focused = "sidebar".to_string();
             }
             SidebarCommand::RemoveExternal => {
-                if self.workspace_roots.len() > 1 {
-                    self.workspace_roots.pop();
-                    self.sidebar_host
-                        .notify_roots_changed(&self.workspace_roots);
-                }
+                self.remove_folder_from_workspace(None);
+            }
+            SidebarCommand::RemoveFolderFromWorkspace(target) => {
+                self.remove_folder_from_workspace(target.as_deref());
             }
             SidebarCommand::SplitVertical => self.split_active_pane(SplitDirection::Vertical),
             SidebarCommand::SplitHorizontal => self.split_active_pane(SplitDirection::Horizontal),
@@ -1080,5 +1112,33 @@ mod tests {
         );
         assert_eq!(VimaiApp::build_pane_label(5, false), "   PANE 5 ");
         assert_eq!(VimaiApp::build_pane_label(5, true), " * PANE 5 ");
+    }
+
+    #[test]
+    fn remove_folder_from_workspace_test() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = VimaiApp::new(dir.path()).unwrap();
+        assert_eq!(app.workspace_roots.len(), 1);
+
+        // Attempting to remove single root should fail gracefully
+        app.remove_folder_from_workspace(None);
+        assert_eq!(app.workspace_roots.len(), 1);
+        assert_eq!(
+            app.status_message.as_deref(),
+            Some("Workspace must contain at least one folder")
+        );
+
+        // Add second root
+        let dir2 = tempfile::tempdir().unwrap();
+        let new_roots = vec![dir.path().to_path_buf(), dir2.path().to_path_buf()];
+        app.workspace_roots = new_roots.clone();
+        app.sidebar_host.notify_roots_changed(&new_roots);
+        assert_eq!(app.workspace_roots.len(), 2);
+
+        // Remove second root by path
+        app.remove_folder_from_workspace(Some(dir2.path()));
+        assert_eq!(app.workspace_roots.len(), 1);
+        assert_eq!(app.workspace_roots[0], dir.path());
+        assert!(app.status_message.as_ref().unwrap().starts_with("Removed '"));
     }
 }

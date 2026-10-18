@@ -3,6 +3,7 @@ use tempfile::tempdir;
 
 use vimai::app::{VimaiApp, PRIMARY_PANE_ID, SECONDARY_PANE_ID};
 use vimai::layout::{collect_leaf_ids, LayoutNode, SplitDirection};
+use vimai::plugins::SidebarCommand;
 
 #[test]
 fn test_comprehensive_vimai_features() {
@@ -124,4 +125,21 @@ fn test_comprehensive_vimai_features() {
             .iter()
             .any(|l| l.contains("external_sample.rs")));
     }
+
+    // 4.1 Test Remove Folder from Workspace
+    app.apply_sidebar_command(SidebarCommand::RemoveFolderFromWorkspace(Some(
+        external_dir.path().to_path_buf(),
+    )));
+    assert_eq!(app.workspace_roots.len(), 1);
+    assert_eq!(app.workspace_roots[0], cwd);
+    assert!(app.status_message.as_ref().unwrap().contains("Removed"));
+
+    // Attempting to remove the only remaining workspace root is prevented
+    app.apply_sidebar_command(SidebarCommand::RemoveFolderFromWorkspace(None));
+    assert_eq!(app.workspace_roots.len(), 1);
+    assert!(app
+        .status_message
+        .as_ref()
+        .unwrap()
+        .contains("Workspace must contain at least one folder"));
 }

@@ -37,6 +37,7 @@ pub struct ExplorerPlugin {
     pub external_picker_mode: Option<String>, // "file" or "dir"
     pub deleted_history: Vec<DeletedItem>,
     pub git_status_cache: HashMap<PathBuf, String>,
+    pub last_selected_root: Option<PathBuf>,
 }
 
 impl ExplorerPlugin {
@@ -52,6 +53,7 @@ impl ExplorerPlugin {
             external_picker_mode: None,
             deleted_history: Vec::new(),
             git_status_cache: HashMap::new(),
+            last_selected_root: None,
         };
         plugin.refresh_git_status();
         plugin.rebuild_tree();
@@ -217,8 +219,9 @@ impl ExplorerPlugin {
             "add-external-folder" => {
                 vec![SidebarCommand::OpenExternalFolderPicker]
             }
-            "remove-external-folder" => {
-                vec![SidebarCommand::RemoveExternal]
+            "remove-folder-from-workspace" | "remove-external-folder" => {
+                let target_root = self.get_selected_root();
+                vec![SidebarCommand::RemoveFolderFromWorkspace(target_root)]
             }
             "delete" => {
                 self.delete_selected();
@@ -229,6 +232,29 @@ impl ExplorerPlugin {
                 Vec::new()
             }
             _ => Vec::new(),
+        }
+    }
+
+    pub fn get_selected_root(&self) -> Option<PathBuf> {
+        if self.selected >= 7 {
+            let item_idx = self.selected - 7;
+            if let Some(item) = self.items.get(item_idx) {
+                for root in self.roots.iter().rev() {
+                    if item.path == *root || item.path.starts_with(root) {
+                        return Some(root.clone());
+                    }
+                }
+            }
+        }
+        if let Some(ref root) = self.last_selected_root {
+            if self.roots.contains(root) {
+                return Some(root.clone());
+            }
+        }
+        if self.roots.len() > 1 {
+            self.roots.last().cloned()
+        } else {
+            None
         }
     }
 
@@ -303,6 +329,20 @@ impl ExplorerPlugin {
             self.create_name.clear();
         }
     }
+
+    pub fn update_last_selected_root(&mut self) {
+        if self.selected >= 7 {
+            let item_idx = self.selected - 7;
+            if let Some(item) = self.items.get(item_idx) {
+                for root in &self.roots {
+                    if item.path == *root || item.path.starts_with(root) {
+                        self.last_selected_root = Some(root.clone());
+                        break;
+                    }
+                }
+            }
+        }
+    }
 }
 
 impl SidebarPlugin for ExplorerPlugin {
@@ -333,7 +373,7 @@ impl SidebarPlugin for ExplorerPlugin {
             "↺ Restore Deleted",
             "📁 Open Folder",
             "＋ Add Folder to Workspace",
-            "− Remove External Folder",
+            "− Remove Folder from Workspace",
         ];
 
         for (i, action) in actions.iter().enumerate() {
@@ -377,6 +417,7 @@ impl SidebarPlugin for ExplorerPlugin {
 
     fn execute_by_index(&mut self, index: usize, config: &Config) -> Vec<SidebarCommand> {
         self.selected = index;
+        self.update_last_selected_root();
         if index < 7 {
             let action_id = match index {
                 0 => "create-file",
@@ -385,7 +426,7 @@ impl SidebarPlugin for ExplorerPlugin {
                 3 => "restore",
                 4 => "open-workspace",
                 5 => "add-external-folder",
-                6 => "remove-external-folder",
+                6 => "remove-folder-from-workspace",
                 _ => "",
             };
             self.execute_file_action(action_id)
@@ -449,12 +490,14 @@ impl SidebarPlugin for ExplorerPlugin {
                 KeyCode::Up | KeyCode::Char('k') => {
                     if self.selected > 0 {
                         self.selected -= 1;
+                        self.update_last_selected_root();
                     }
                     return Vec::new();
                 }
                 KeyCode::Down | KeyCode::Char('j') => {
                     if self.selected + 1 < self.selectable_count() {
                         self.selected += 1;
+                        self.update_last_selected_root();
                     }
                     return Vec::new();
                 }
@@ -504,7 +547,15 @@ impl SidebarPlugin for ExplorerPlugin {
 
     fn on_roots_changed(&mut self, roots: &[PathBuf]) {
         self.roots = roots.to_vec();
+        if let Some(ref last) = self.last_selected_root {
+            if !self.roots.contains(last) {
+                self.last_selected_root = None;
+            }
+        }
         self.rebuild_tree();
+        if self.selected >= self.selectable_count() && self.selectable_count() > 0 {
+            self.selected = self.selectable_count() - 1;
+        }
     }
 }
 
@@ -534,7 +585,20 @@ mod tests {
         assert!(lines.iter().any(|l| l.contains("+ New Folder")));
         assert!(lines.iter().any(|l| l.contains("🗑 Delete")));
         assert!(lines.iter().any(|l| l.contains("↺ Restore Deleted")));
+        assert!(lines.iter().any(|l| l.contains("− Remove Folder from Workspace")));
+        assert!(!lines.iter().any(|l| l.contains("Remove External Folder")));
         assert!(!lines.iter().any(|l| l.contains("📁 📁")), "Should not have double folder icons");
+
+        // Test Remove Folder from Workspace action
+        let cmd = plugin.execute_by_index(6, &cfg);
+        assert_eq!(cmd, vec![SidebarCommand::RemoveFolderFromWorkspace(None)]);
+
+        // Test with multiple roots
+        let extra_dir = tempdir().unwrap();
+        plugin.on_roots_changed(&[path.to_path_buf(), extra_dir.path().to_path_buf()]);
+        assert_eq!(plugin.roots.len(), 2);
+        let cmd_multi = plugin.execute_by_index(6, &cfg);
+        assert_eq!(cmd_multi, vec![SidebarCommand::RemoveFolderFromWorkspace(Some(extra_dir.path().to_path_buf()))]);
 
         // Create file action
         plugin.execute_file_action("create-file");
