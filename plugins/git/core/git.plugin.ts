@@ -26,7 +26,7 @@ import {
 export { pluginId, pluginOrder };
 
 export function createBuiltinPlugin(context: BuiltinPluginContext): GitPlugin {
-    return new GitPlugin(context.workspaceRoot);
+    return new GitPlugin(context.workspaceRoot, context.requestRender);
 }
 
 export class GitPlugin implements SidebarPlugin {
@@ -37,6 +37,7 @@ export class GitPlugin implements SidebarPlugin {
     private selected: number = 0;
     private bStatus: any = null; // using bStatus to avoid conflicting with existing property if any
     private currentBranch: string = '';
+    private branches: any = { all: [], current: '' };
     private diffPreview: string[] = [];
     private branchSearchQuery: string = '';
     private promptMode: GitPromptMode | null = null;
@@ -45,10 +46,12 @@ export class GitPlugin implements SidebarPlugin {
     private cwd: string;
     private diffPreviewVisible: boolean = false;
     private refreshPromise: Promise<void> = Promise.resolve();
+    private requestRender?: () => void;
 
-    constructor(cwd: string) {
+    constructor(cwd: string, requestRender?: () => void) {
         this.cwd = cwd;
         this.service = new GitService(cwd);
+        this.requestRender = requestRender;
         void this.scheduleRefresh();
     }
 
@@ -60,10 +63,12 @@ export class GitPlugin implements SidebarPlugin {
     async refresh() {
         {
             const branches = await this.service.getBranches();
+            this.branches = branches;
             this.bStatus = await this.service.getStatus();
             this.currentBranch = branches.current ?? '';
             this.hasRepository = true;
-            await this.rebuildItems();
+            this.rebuildItems(branches);
+            this.requestRender?.();
         }
     }
 
@@ -78,9 +83,8 @@ export class GitPlugin implements SidebarPlugin {
         } else this.diffPreview = [];
     }
 
-    private async rebuildItems() {
+    private rebuildItems(branches: any = this.branches) {
         if (!this.hasRepository) { this.items = GitViewBuilder.buildNoRepositoryItems(); return; }
-        const branches = await this.service.getBranches();
         const remoteSummary = GitService.formatRemoteSummary(this.bStatus?.ahead || 0, this.bStatus?.behind || 0);
         this.items = GitViewBuilder.buildItems(this.bStatus, branches, this.currentBranch, this.branchSearchQuery, remoteSummary);
     }
@@ -90,7 +94,7 @@ export class GitPlugin implements SidebarPlugin {
     private async setPromptMode(mode: GitPromptMode): Promise<void> {
         this.promptMode = mode;
         this.promptValue = '';
-        if (mode === 'search_branches') { this.branchSearchQuery = ''; await this.rebuildItems(); this.selected = 0; }
+        if (mode === 'search_branches') { this.branchSearchQuery = ''; this.rebuildItems(); this.selected = 0; }
     }
 
     private clearPromptMode(): void { this.promptMode = null; this.promptValue = ''; this.branchSearchQuery = ''; }
@@ -166,7 +170,11 @@ export class GitPlugin implements SidebarPlugin {
     }
 
     onActivated(): SidebarCommand[] {
-        void this.scheduleRefresh();
+        if (this.items.length > 0) {
+            void this.refresh();
+        } else {
+            void this.scheduleRefresh();
+        }
         return [];
     }
 
@@ -213,14 +221,14 @@ export class GitPlugin implements SidebarPlugin {
         if (this.promptMode) {
             if (key.name === 'escape') {
                 this.clearPromptMode();
-                await this.rebuildItems();
+                this.rebuildItems();
             } else if (key.name === 'enter') {
                 return this.submitPrompt();
             } else if (key.name === 'backspace' || (ch && ch.length === 1)) {
                 this.promptValue = key.name === 'backspace' ? this.promptValue.slice(0, -1) : this.promptValue + ch;
                 if (this.promptMode === 'search_branches') {
                     this.branchSearchQuery = this.promptValue;
-                    await this.rebuildItems();
+                    this.rebuildItems();
                 }
             }
             return [];

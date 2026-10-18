@@ -2,7 +2,7 @@ import { canonicalizePath, resolvePath } from "../utils/fs/paths.ts";
 import type { EventBus } from "../system-events/event-bus.js";
 import { loadExtensionFromFactory } from "../../packages/tui/src/widget-components/loader.js";
 import type { Extension, ExtensionFactory, ExtensionRuntime } from "../plugins-tool-view/index.js";
-import type { PathMetadata } from "../plugins-manager/package-manager.js";
+import type { PathMetadata } from "../plugins-resource-themes/resource-loader-types.js";
 
 export function resolveResourcePath(p: string, cwd: string): string {
 	return resolvePath(p, cwd, { trim: true });

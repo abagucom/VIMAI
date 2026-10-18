@@ -12,7 +12,6 @@ import { PaneBoxManager } from '../app-layout/pane-box-manager.js';
 import { PaneSessionManager } from './pane-session-manager.js';
 import { WorkspaceHandler } from '../app-actions/workspace-handler.js';
 import { Rect, SplitDirection } from '../system-layout/layout.js';
-import { PackageManager } from '../plugins-manager/package-manager.js';
 import { loadSkills, loadPromptTemplates } from '../plugins-tool-view/index.js';
 import { processSwapFiles } from '../utils/fs/swap-file.js';
 import { NeovimService } from '../session-jobs/neovim.service.js';

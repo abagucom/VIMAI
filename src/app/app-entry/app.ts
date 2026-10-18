@@ -96,7 +96,7 @@ export class VimaiApp {
         this.workspaceHandler = services.workspaceHandler;
 
         this.sidebarNav.on('select item', (_item, index) => { if (!this.syncingSidebarNav) void this.activateSidebarViewAt(index); });
-        this.sidebarNav.on('click', () => { this.sidebarNav.focus(); this.refreshFocusStyles(); this.screen.render(); });
+        this.sidebarNav.on('click', () => { this.sidebarNav.focus(); this.refreshFocusStyles(); });
         this.sidebar.on('click', () => { this.sidebar.focus(); this.refreshFocusStyles(); this.screen.render(); });
         this.helpBox.on('keypress', (_ch, key) => { if (key.name === 'enter' || key.name === 'escape') this.toggleHelp(false); });
         this.helpBox.on('click', () => { this.toggleHelp(false); });
@@ -170,6 +170,7 @@ export class VimaiApp {
         const sourceViewId = this.sidebarHost.getActiveViewId();
         const activationCommands = this.sidebarHost.activateView(viewId);
         if (viewId === COMMAND_PALETTE_PLUGIN_ID) (this.sidebarHost.getPlugin(COMMAND_PALETTE_PLUGIN_ID) as any)?.setReturnViewId?.(sourceViewId);
+        this.refreshSidebar();
         await this.sidebarHost.waitForView(viewId);
         await this.applySidebarCommands(activationCommands);
         this.refreshSidebar();

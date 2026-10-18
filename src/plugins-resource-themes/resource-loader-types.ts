@@ -3,8 +3,28 @@ import type { ResourceDiagnostic } from "../../packages/ai/src/utils-helpers/dia
 import type { LoadExtensionsResult } from "../plugins-tool-view/index.js";
 
 export type { ResourceDiagnostic } from "../../packages/ai/src/utils-helpers/diagnostics.js"; export type ResourceCollision = any;
-export type { PathMetadata } from "../plugins-manager/package-manager.js";
-import type { PathMetadata } from "../plugins-manager/package-manager.js";
+
+export interface PathMetadata {
+	source: string;
+	path?: string;
+	origin?: string;
+	scope?: string;
+	baseDir?: string;
+	[key: string]: any;
+}
+
+export interface ResolvedResource {
+	path: string;
+	source: string;
+}
+
+export interface ResolvedPaths {
+	extensions: ResolvedResource[];
+	skills: ResolvedResource[];
+	prompts: ResolvedResource[];
+	themes: ResolvedResource[];
+}
+
 import type { PromptTemplate, Skill } from "../plugins-tool-view/index.js";
 import type { SettingsManager } from "../system-settings/settings-manager.js";
 import type { ExtensionFactory } from "../plugins-tool-view/index.js";

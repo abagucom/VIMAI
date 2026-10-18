@@ -37,8 +37,38 @@ export interface PaneSessionContext {
 
 export class PaneSessionManager {
     private pendingExplorerRefreshTimeout: NodeJS.Timeout | null = null;
+    private ptyRenderScheduled = false;
+    private ptyRenderTimer: NodeJS.Timeout | null = null;
+    private lastPtyRenderTime = 0;
+    private static readonly PTY_RENDER_THROTTLE_MS = 10;
 
     constructor(private ctx: PaneSessionContext) {}
+
+    schedulePtyScreenRender(): void {
+        if (this.ptyRenderScheduled) {
+            return;
+        }
+
+        const now = Date.now();
+        const elapsed = now - this.lastPtyRenderTime;
+
+        const performRender = () => {
+            this.ptyRenderScheduled = false;
+            this.ptyRenderTimer = null;
+            this.lastPtyRenderTime = Date.now();
+            if (this.ctx.isHelpVisible()) {
+                this.ctx.helpBox.setFront();
+            }
+            this.ctx.screen.render();
+        };
+
+        this.ptyRenderScheduled = true;
+        if (elapsed >= PaneSessionManager.PTY_RENDER_THROTTLE_MS) {
+            setImmediate(performRender);
+        } else {
+            this.ptyRenderTimer = setTimeout(performRender, PaneSessionManager.PTY_RENDER_THROTTLE_MS - elapsed);
+        }
+    }
 
     startPaneSession(pane: Pane): void {
         if (this.ctx.panePtys.has(pane.id)) {
@@ -63,12 +93,12 @@ export class PaneSessionManager {
                 this.ctx.shellFallbackPaneIds.add(pane.id);
             }
             const box = this.ctx.ensurePaneBox(pane);
+            if ((box as any).term) {
+                (box as any).term.refresh = () => {};
+            }
             this.ctx.appendPaneOutput(box, data);
             this.scheduleExplorerRefreshFromEditor(pane);
-            if (this.ctx.isHelpVisible()) {
-                this.ctx.helpBox.setFront();
-            }
-            this.ctx.screen.render();
+            this.schedulePtyScreenRender();
         });
 
         pty.onExit?.(() => {
@@ -77,6 +107,12 @@ export class PaneSessionManager {
             }
 
             this.ctx.shellFallbackPaneIds.delete(pane.id);
+            if (this.ptyRenderTimer) {
+                clearTimeout(this.ptyRenderTimer);
+                this.ptyRenderTimer = null;
+            }
+            this.ptyRenderScheduled = false;
+            this.ctx.screen.render();
         });
 
         return pty;

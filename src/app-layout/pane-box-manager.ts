@@ -48,6 +48,9 @@ export class PaneBoxManager {
         }
 
         const box = AppRenderer.createPaneBox(this.ctx.screen, buildPaneLabel(pane));
+        if ((box as any).term) {
+            (box as any).term.refresh = () => {};
+        }
         for (const entry of pane.buffer) {
             this.appendPaneOutput(box, entry);
         }

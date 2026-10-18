@@ -65,7 +65,9 @@ export function renderLines(
     ctx.lastViewportHeight = viewportHeight;
     const promptSelection = ctx.promptSelectionRange();
     ctx.clampTranscriptScroll();
-    ctx.log(`[render] draft=${JSON.stringify(ctx.draft)} msgs=${ctx.messages.length} userMsgs=${JSON.stringify(ctx.messages.filter((m: any) => m.role === 'user').map((m: any) => m.content.slice(0, 20)))}`);
+    if (process.env.DEBUG_RENDER) {
+        ctx.log(`[render] draft=${JSON.stringify(ctx.draft)} msgs=${ctx.messages.length} userMsgs=${JSON.stringify(ctx.messages.filter((m: any) => m.role === 'user').map((m: any) => m.content.slice(0, 20)))}`);
+    }
     return AICoderViewBuilder.renderLines(
         ctx.messages,
         ctx.attachments,

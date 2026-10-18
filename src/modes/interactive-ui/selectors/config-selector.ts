@@ -1,5 +1,5 @@
 import { Container, type Focusable, Spacer } from "@earendil-works/vimai-tui";
-import type { ResolvedPaths } from "../../../plugins-manager/package-manager.js";
+import type { ResolvedPaths } from "../../../plugins-resource-themes/resource-loader-types.js";
 import type { SettingsManager } from "../../../system-settings/settings-manager.js";
 import { buildGroups } from "../../../interactive-ui/selectors-more/config-selector-data.js";
 import { ConfigSelectorHeader, ResourceList } from "../../../interactive-ui/selectors-more/config-selector-list.js";

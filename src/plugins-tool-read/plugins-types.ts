@@ -113,8 +113,38 @@ export function pluginLogPath(id: string): string {
 	return path.join(process.cwd(), TEMP_DIRECTORY, `${id}${LOG_FILE_EXTENSION}`);
 }
 
+let logDirEnsured = false;
+const logBuffers = new Map<string, string[]>();
+let flushScheduled = false;
+
+function ensureLogDirectory(): void {
+	if (!logDirEnsured) {
+		const logDirectory = path.join(process.cwd(), TEMP_DIRECTORY);
+		if (!fs.existsSync(logDirectory)) {
+			fs.mkdirSync(logDirectory, { recursive: true });
+		}
+		logDirEnsured = true;
+	}
+}
+
+function flushLogBuffers(): void {
+	flushScheduled = false;
+	ensureLogDirectory();
+	for (const [logPath, lines] of logBuffers.entries()) {
+		if (lines.length === 0) continue;
+		const chunk = lines.join('');
+		lines.length = 0;
+		fs.appendFile(logPath, chunk, 'utf8', () => {});
+	}
+}
+
 export function clearPluginLog(id: string): void {
-	fs.removeSync(pluginLogPath(id));
+	const logPath = pluginLogPath(id);
+	const queue = logBuffers.get(logPath);
+	if (queue) queue.length = 0;
+	if (fs.existsSync(logPath)) {
+		fs.removeSync(logPath);
+	}
 }
 
 export function formatLogPath(basePath: string, targetPath: string): string {
@@ -125,10 +155,26 @@ export function formatLogPath(basePath: string, targetPath: string): string {
 }
 
 export function pluginLog(id: string, message: string): void {
-	const logDirectory = path.join(process.cwd(), TEMP_DIRECTORY);
 	const logPath = pluginLogPath(id);
-	fs.ensureDirSync(logDirectory);
-	fs.appendFileSync(logPath, `${new Date().toISOString()} ${message}\n`);
+	const line = `${new Date().toISOString()} ${message}\n`;
+	ensureLogDirectory();
+
+	if (process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST)) {
+		fs.appendFileSync(logPath, line);
+		return;
+	}
+
+	let queue = logBuffers.get(logPath);
+	if (!queue) {
+		queue = [];
+		logBuffers.set(logPath, queue);
+	}
+	queue.push(line);
+
+	if (!flushScheduled) {
+		flushScheduled = true;
+		setImmediate(flushLogBuffers);
+	}
 }
 
 export enum SidebarCommandType {

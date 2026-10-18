@@ -1,7 +1,7 @@
 import { statSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { CONFIG_DIR_NAME } from "../app/app-entry/config.js";
-import type { PathMetadata } from "../plugins-manager/package-manager.js";
+import type { PathMetadata } from "./resource-loader-types.js";
 import type { Extension } from "../plugins-tool-view/index.js";
 import { createSourceInfo, type SourceInfo } from "../system-telemetry/source-info.js";
 

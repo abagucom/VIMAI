@@ -5,7 +5,7 @@ import { isLocalPath, resolvePath } from '../utils/fs/paths.ts';
 import { createEventBus, type EventBus } from '../system-events/event-bus.js';
 import { createExtensionRuntime, loadExtensions } from '../../packages/tui/src/widget-components/loader.js';
 import type { ExtensionFactory, LoadExtensionsResult } from "../plugins-tool-view/index.js";
-import { PackageManager as DefaultPackageManager, type PathMetadata } from '../plugins-manager/package-manager.js';
+import type { PathMetadata } from '../plugins-resource-themes/resource-loader-types.js';
 import type { PromptTemplate, Skill } from "../plugins-tool-view/index.js";
 import { loadExtensionFactories, mergePaths, normalizeExtensionPaths, resolveResourcePath } from '../plugins-resource-context/resource-loader-extensions.js';
 import { discoverAppendSystemPromptFile, discoverSystemPromptFile } from '../plugins-resource-context/resource-loader-prompts.js';
@@ -26,7 +26,6 @@ export class DefaultResourceLoader implements ResourceLoader {
 	private agentDir: string;
 	private settingsManager: SettingsManager;
 	private eventBus: EventBus;
-	private packageManager: DefaultPackageManager;
 	private additionalExtensionPaths: string[];
 	private additionalSkillPaths: string[];
 	private additionalPromptTemplatePaths: string[];
@@ -69,7 +68,6 @@ export class DefaultResourceLoader implements ResourceLoader {
 		this.agentDir = resolvePath(options.agentDir);
 		this.settingsManager = options.settingsManager ?? SettingsManager.create(this.cwd, this.agentDir);
 		this.eventBus = options.eventBus ?? createEventBus();
-		this.packageManager = new DefaultPackageManager({ cwd: this.cwd, agentDir: this.agentDir, settingsManager: this.settingsManager });
 		this.additionalExtensionPaths = options.additionalExtensionPaths ?? [];
 		this.additionalSkillPaths = options.additionalSkillPaths ?? [];
 		this.additionalPromptTemplatePaths = options.additionalPromptTemplatePaths ?? [];
@@ -125,8 +123,8 @@ export class DefaultResourceLoader implements ResourceLoader {
 
 	async reload(): Promise<void> {
 		await this.settingsManager.reload();
-		const resolvedPaths = await this.packageManager.resolve();
-		const cliExtensionPaths = await (this.packageManager as any).resolveExtensionSources(this.additionalExtensionPaths, { temporary: true });
+		const resolvedPaths: any = { extensions: [], skills: [], prompts: [], themes: [] };
+		const cliExtensionPaths: any[] = [];
 		const metadataByPath = new Map<string, PathMetadata>();
 
 		this.extensionSkillSourceInfos = new Map();
