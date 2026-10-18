@@ -164,7 +164,7 @@ describe('SearchPlugin', () => {
         expect((plugin as any).searched).toBe(false);
     });
 
-    it('logs readable search activity', async () => {
+    it('performs search without writing log files', async () => {
         const executeSearch = vi.fn().mockResolvedValue([
             { path: '/workspace/file.ts', relative_path: 'file.ts', line_number: 1, column: 1, preview: 'todo item' },
         ]);
@@ -175,8 +175,7 @@ describe('SearchPlugin', () => {
 
         await plugin.search('todo');
 
-        const content = await fs.readFile(logPath, 'utf-8');
-        expect(content).toContain('found 1 matches for "todo"');
+        expect(await fs.pathExists(logPath)).toBe(false);
     });
 
     it('replace selected uses the active result file', async () => {

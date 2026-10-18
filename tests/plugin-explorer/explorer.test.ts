@@ -641,15 +641,12 @@ describe('ExplorerPlugin', () => {
         ]);
     });
 
-    it('logs when a selected dir becomes selectable', async () => {
+    it('updates selection when navigating to selectable dir without file logging', async () => {
         const appendFileSyncSpy = vi.spyOn(fs, 'appendFileSync').mockImplementation(() => undefined);
         const commands = await plugin.handleKey('', { name: 'j', sequence: 'j' }, explorerConfig);
 
         expect(commands).toEqual([]);
-        expect(appendFileSyncSpy).toHaveBeenCalledWith(
-            expect.stringContaining('explorer.log'),
-            expect.stringContaining('subdir is selectable'),
-        );
+        expect(appendFileSyncSpy).not.toHaveBeenCalled();
 
         appendFileSyncSpy.mockRestore();
     });

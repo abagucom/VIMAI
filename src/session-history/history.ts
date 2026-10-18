@@ -1,5 +1,4 @@
 import type { AssistantMessage, UserMessage } from '@earendil-works/vimai-ai';
-import { pluginLog } from '../plugins-tool-read/plugins.ts';
 import { AgentSessionRuntime } from '../session-core/agent-session-runtime.js';
 import { CompactionEntry, SessionManager } from '../session-storage-io/session-manager.js';
 
@@ -150,13 +149,11 @@ export function restoreHistorySnapshot(state: Partial<HistoryStore> | null | und
 export function updateHistoryMemory(request: string, response: string): void {
     const runtime = getRuntime();
     appendHistoryItem(runtime.sessionManager, { request, response });
-    pluginLog('session', `saved turn 1 to memory`);
 }
 
 export function updateHistorySummary(summary: string): void {
     const runtime = getRuntime();
     const leafId = runtime.sessionManager.getLeafId() || "root";
     runtime.sessionManager.appendCompaction(summary, leafId, 0);
-    pluginLog('session', 'updated conversation summary');
 }
 

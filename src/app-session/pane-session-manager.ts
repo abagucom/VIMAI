@@ -3,7 +3,7 @@ import { PtyManager } from '../session-pty/pty.manager.js';
 import { Pane, PaneId, PaneManager, PRIMARY_PANE_ID, SECONDARY_PANE_ID } from '../system-panes/pane.js';
 import { NeovimService } from '../session-jobs/neovim.service.js';
 import { processSwapFiles } from '../utils/fs/swap-file.js';
-import { pluginLog, RunCommandPayload, SidebarHost } from '../plugins-tool-read/plugins.js';
+import { RunCommandPayload, SidebarHost } from '../plugins-tool-read/plugins.js';
 import {
     EXPLORER_EDITOR_REFRESH_DEBOUNCE_MS,
     EXPLORER_PLUGIN_ID,
@@ -181,13 +181,7 @@ export class PaneSessionManager {
         const config = this.ctx.getConfig();
         const launchCwd = this.ctx.getLaunchCwd();
         const swapAction = config?.explorer.swap_file_action ?? 'delete';
-        const swapResult = processSwapFiles(filePath, swapAction, launchCwd);
-        if (swapResult.deletedSwapFiles.length > 0) {
-            const activeViewId = this.ctx.sidebarHost.getActiveViewId() || 'explorer';
-            for (const deletedFile of swapResult.deletedSwapFiles) {
-                pluginLog(activeViewId, `Deleted swap file: ${deletedFile}`);
-            }
-        }
+        processSwapFiles(filePath, swapAction, launchCwd);
 
         const targetPaneId = resolveOpenTargetPaneId(
             this.ctx.paneManager.getAllPanes().map((pane: Pane) => pane.id),

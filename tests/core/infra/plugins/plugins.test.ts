@@ -89,11 +89,10 @@ describe('SidebarHost', () => {
         expect(plugin.openFiles).toEqual([]);
     });
 
-    it('writes plugin logs to temp files', async () => {
+    it('no-ops plugin logs without writing to temp files', async () => {
         pluginLog('sidebar-host-test', 'hello world');
 
-        const content = await fs.readFile(logPath, 'utf-8');
-        expect(content).toContain('hello world');
+        expect(await fs.pathExists(logPath)).toBe(false);
     });
 
     it('clears plugin logs and formats workspace-relative log paths', async () => {

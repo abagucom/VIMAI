@@ -1,4 +1,3 @@
-import { pluginLog } from '../plugins-tool-read/plugins.ts';
 import { AIService } from '../ai-core/ai-service.js';
 import {
 	SUMMARIZATION_PROMPT,
@@ -35,9 +34,6 @@ export async function executeCompaction(
     
     const shouldCompact = force || (compactionEnabled && totalTokens > maxContextTokens - reserveTokens);
     if (!shouldCompact || items.length === 0) {
-        if (force) {
-            pluginLog('session', 'Compaction forced but history is empty.');
-        }
         return;
     }
 
@@ -65,8 +61,6 @@ export async function executeCompaction(
 		historyPromptText += SUMMARIZATION_PROMPT;
 	}
 
-	pluginLog("session", "generating LLM summary for " + preparation.itemsToSummarize.length + " old turns");
-
 	{
 		const ollama = new AIService(endpoint);
 
@@ -90,7 +84,6 @@ export async function executeCompaction(
 
 		let fullTurnPrefixSummary = "";
 		if (preparation.isSplitTurn && preparation.turnPrefixRequest) {
-			pluginLog("session", "generating LLM turn prefix summary for split turn");
 			const turnPrefixPromptText =
 				"<turn-prefix>\n[User]: " +
 				preparation.turnPrefixRequest +
@@ -129,7 +122,6 @@ export async function executeCompaction(
 					firstKeptEntryId = messageEntries[preparation.firstKeptEntryIndex].id;
 				}
 				runtime.sessionManager.appendCompaction(finalSummary, firstKeptEntryId, totalTokens);
-				pluginLog("session", "recomputed LLM summary, remaining turns mapped.");
 			}
 		}
 	}

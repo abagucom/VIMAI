@@ -73,8 +73,6 @@ describe('PluginManager', () => {
         manager.stopAll();
         expect(kill).toHaveBeenCalled();
 
-        const logContent = await fs.readFile(logPath, 'utf-8');
-        expect(logContent).toContain('plain text');
-        expect(logContent).toContain('[stderr] boom');
+        expect(await fs.pathExists(logPath)).toBe(false);
     });
 });

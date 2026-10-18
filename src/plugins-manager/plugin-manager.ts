@@ -1,7 +1,6 @@
 import { ChildProcessWithoutNullStreams, spawn } from 'child_process';
 import { EventEmitter } from 'events';
 import readline from 'readline';
-import { pluginLog } from '../plugins-tool-read/plugins.js';
 
 export type PluginEventMessage =
     | { kind: 'stdout'; value: string }
@@ -77,17 +76,14 @@ export class PluginManager extends EventEmitter {
                 if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
                     const parsed = JSON.parse(trimmed) as Record<string, unknown>;
                     this.injectEvent(name, { kind: 'rpc', value: parsed });
-                    pluginLog(name, line);
                     return;
                 }
 
                 this.injectEvent(name, { kind: 'stdout', value: line });
-                pluginLog(name, line);
                 return;
             }
 
             this.injectEvent(name, { kind: 'stderr', value: line });
-            pluginLog(name, `[stderr] ${line}`);
         });
     }
 }

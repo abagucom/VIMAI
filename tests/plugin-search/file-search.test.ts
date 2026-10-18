@@ -46,11 +46,10 @@ describe('FileSearchPlugin', () => {
         expect((plugin as any).results).toEqual(['custom-match.ts']);
     });
 
-    it('logs readable file search activity', async () => {
+    it('performs file search without writing log files', async () => {
         await plugin.search('target', buildConfig());
 
-        const content = await fs.readFile(logPath, 'utf-8');
-        expect(content).toContain('found 1 files for "target"');
+        expect(await fs.pathExists(logPath)).toBe(false);
     });
 
     it('handleKey Enter returns OpenFile command', async () => {

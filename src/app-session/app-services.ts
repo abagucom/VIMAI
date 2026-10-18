@@ -5,7 +5,7 @@ import fs from 'fs-extra';
 import { Config, ConfigManager } from '../app/app-entry/config.js';
 import { Pane, PaneId, PaneManager, PANE_HEIGHT_RESIZE_STEP, PANE_WIDTH_RESIZE_STEP } from '../system-panes/pane.js';
 import { PtyManager } from '../session-pty/pty.manager.js';
-import { clearPluginLog, SidebarCommand, SidebarHost } from '../plugins-tool-read/plugins.js';
+import { SidebarCommand, SidebarHost } from '../plugins-tool-read/plugins.js';
 import { PersistedState, StateManager } from '../system-telemetry/state.js';
 import { PaneBoxElement, PtySession, resolveStartupCommands } from '../app-layout/navigation-utils.js';
 import { PaneBoxManager } from '../app-layout/pane-box-manager.js';
@@ -152,7 +152,6 @@ export async function bootAppRuntime(app: any, builtinPluginIds: (exts?: string[
     const loadedSkills: any = await (loadSkills as any)({ cwd: app.cwd, agentDir: path.join(os.homedir(), '.vimai'), skillPaths: [], includeDefaults: true });
     const loadedPrompts: any = await (loadPromptTemplates as any)({ agentDir: "", promptPaths: [], includeDefaults: true, cwd: app.cwd });
     const extPaths: string[] = [];
-    for (const id of await builtinPluginIds(extPaths)) clearPluginLog(id);
     const { plugins, errors } = await BuiltinPluginLoader.loadPlugins({ workspaceRoot: launchCwd, config, skills: loadedSkills.skills, promptTemplates: loadedPrompts.promptTemplates, requestRender: () => app.refreshSidebar() }, undefined, extPaths);
     app.builtinPluginLoadErrors = errors.map((error: any) => `Builtin plugin failed: ${error}`);
     for (const plugin of plugins) {
