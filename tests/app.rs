@@ -1,0 +1,571 @@
+use ratatui::layout::Rect;
+use std::collections::HashMap;
+use tempfile::tempdir;
+use vimai::app::{VimaiApp, PRIMARY_PANE_ID, SECONDARY_PANE_ID};
+use vimai::config::Config;
+use vimai::layout::SplitDirection;
+use vimai::plugins::SidebarCommand;
+
+// ──── VimaiApp::new ───────────────────────────────────────────────────────────
+
+#[test]
+fn new_creates_app_with_default_state() {
+    let dir = tempdir().unwrap();
+    let app = VimaiApp::new(dir.path()).unwrap();
+    assert!(!app.panes.is_empty());
+    assert_eq!(app.focused, "sidebar");
+}
+
+// ──── builtin_plugin_ids ──────────────────────────────────────────────────────
+
+#[test]
+fn builtin_plugin_ids_returns_all_expected_ids() {
+    assert_eq!(
+        VimaiApp::builtin_plugin_ids(),
+        vec!["explorer", "search", "file_search", "git", "layout", "command_palette"]
+    );
+}
+
+// ──── resolve_startup_commands ────────────────────────────────────────────────
+
+#[test]
+fn resolve_startup_commands_uses_persisted_over_defaults() {
+    let mut map = HashMap::new();
+    map.insert(PRIMARY_PANE_ID, "hx".to_string());
+    map.insert(SECONDARY_PANE_ID, "git status".to_string());
+    let (p, s) = VimaiApp::resolve_startup_commands("nvim", "htop", &map);
+    assert_eq!(p, "hx");
+    assert_eq!(s, "git status");
+}
+
+#[test]
+fn resolve_startup_commands_falls_back_to_defaults() {
+    let map = HashMap::new();
+    let (p, s) = VimaiApp::resolve_startup_commands("nvim", "htop", &map);
+    assert_eq!(p, "nvim");
+    assert_eq!(s, "htop");
+}
+
+// ──── resolve_initial_sidebar_view ───────────────────────────────────────────
+
+#[test]
+fn resolve_initial_sidebar_view_returns_saved_view() {
+    let saved = Some("git".to_string());
+    let view = VimaiApp::resolve_initial_sidebar_view("nvim", "explorer", saved.as_deref());
+    assert_eq!(view, "git");
+}
+
+#[test]
+fn resolve_initial_sidebar_view_defaults_to_explorer() {
+    let view = VimaiApp::resolve_initial_sidebar_view("nvim", "explorer", None);
+    assert_eq!(view, "explorer");
+}
+
+// ──── resolve_open_target_pane_id ────────────────────────────────────────────
+
+#[test]
+fn resolve_open_target_pane_id_returns_first_non_active() {
+    let panes = vec![PRIMARY_PANE_ID, SECONDARY_PANE_ID];
+    let target = VimaiApp::resolve_open_target_pane_id(&panes, SECONDARY_PANE_ID);
+    assert_eq!(target, PRIMARY_PANE_ID);
+}
+
+// ──── build_focus_targets ─────────────────────────────────────────────────────
+
+#[test]
+fn build_focus_targets_includes_all_panes() {
+    let targets = VimaiApp::build_focus_targets(&[PRIMARY_PANE_ID, SECONDARY_PANE_ID]);
+    assert_eq!(
+        targets,
+        vec![
+            "sidebarNav".to_string(),
+            "sidebar".to_string(),
+            PRIMARY_PANE_ID.to_string(),
+            SECONDARY_PANE_ID.to_string()
+        ]
+    );
+}
+
+// ──── resolve_relative_focus_target ──────────────────────────────────────────
+
+#[test]
+fn resolve_relative_focus_target_next() {
+    let targets = VimaiApp::build_focus_targets(&[PRIMARY_PANE_ID, SECONDARY_PANE_ID]);
+    let next = VimaiApp::resolve_relative_focus_target(&targets, "sidebar", 1);
+    assert_eq!(next, PRIMARY_PANE_ID.to_string());
+}
+
+#[test]
+fn resolve_relative_focus_target_previous() {
+    let targets = VimaiApp::build_focus_targets(&[PRIMARY_PANE_ID, SECONDARY_PANE_ID]);
+    let prev = VimaiApp::resolve_relative_focus_target(&targets, "sidebar", -1);
+    assert_eq!(prev, "sidebarNav".to_string());
+}
+
+// ──── build_sidebar_panel_label ───────────────────────────────────────────────
+
+#[test]
+fn build_sidebar_panel_label_active() {
+    assert_eq!(VimaiApp::build_sidebar_panel_label("nav", true), " * NAV ");
+}
+
+#[test]
+fn build_sidebar_panel_label_inactive() {
+    assert_eq!(
+        VimaiApp::build_sidebar_panel_label("explorer", false),
+        "   EXPLORER "
+    );
+}
+
+// ──── build_nav_sidebar_label ─────────────────────────────────────────────────
+
+#[test]
+fn build_nav_sidebar_label_active_explorer() {
+    assert_eq!(
+        VimaiApp::build_nav_sidebar_label("explorer", true),
+        " * NAV-EXPLORER "
+    );
+}
+
+#[test]
+fn build_nav_sidebar_label_inactive_search() {
+    assert_eq!(
+        VimaiApp::build_nav_sidebar_label("search", false),
+        "   NAV-SEARCH "
+    );
+}
+
+#[test]
+fn build_nav_sidebar_label_empty_view() {
+    assert_eq!(VimaiApp::build_nav_sidebar_label("", true), " * NAV ");
+}
+
+// ──── build_pane_label ────────────────────────────────────────────────────────
+
+#[test]
+fn build_pane_label_primary_unfocused() {
+    assert_eq!(
+        VimaiApp::build_pane_label(PRIMARY_PANE_ID, false),
+        "   EDITOR "
+    );
+}
+
+#[test]
+fn build_pane_label_primary_focused() {
+    assert_eq!(
+        VimaiApp::build_pane_label(PRIMARY_PANE_ID, true),
+        " * EDITOR "
+    );
+}
+
+#[test]
+fn build_pane_label_secondary_unfocused() {
+    assert_eq!(
+        VimaiApp::build_pane_label(SECONDARY_PANE_ID, false),
+        "   TERMINAL "
+    );
+}
+
+#[test]
+fn build_pane_label_generic_pane() {
+    assert_eq!(VimaiApp::build_pane_label(5, false), "   PANE 5 ");
+    assert_eq!(VimaiApp::build_pane_label(5, true), " * PANE 5 ");
+}
+
+// ──── resolve_sidebar_nav_icon ────────────────────────────────────────────────
+
+#[test]
+fn resolve_sidebar_nav_icon_known_ids() {
+    let icon = VimaiApp::resolve_sidebar_nav_icon("explorer");
+    assert!(!icon.is_empty());
+    let icon2 = VimaiApp::resolve_sidebar_nav_icon("git");
+    assert!(!icon2.is_empty());
+}
+
+// ──── build_sidebar_navigation_lines ─────────────────────────────────────────
+
+#[test]
+fn build_sidebar_navigation_lines_non_empty() {
+    let ids: Vec<String> = VimaiApp::builtin_plugin_ids()
+        .into_iter()
+        .map(|s| s.to_string())
+        .collect();
+    let lines = VimaiApp::build_sidebar_navigation_lines(&ids, "explorer", 40);
+    assert!(!lines.is_empty());
+}
+
+// ──── build_shortcut_help_lines ───────────────────────────────────────────────
+
+#[test]
+fn build_shortcut_help_lines_non_empty() {
+    let cfg = Config::default();
+    let lines = VimaiApp::build_shortcut_help_lines(&cfg);
+    assert!(!lines.is_empty());
+}
+
+// ──── build_status_bar_content ────────────────────────────────────────────────
+
+#[test]
+fn build_status_bar_content_non_empty() {
+    let cfg = Config::default();
+    let content = VimaiApp::build_status_bar_content(&cfg);
+    assert!(!content.is_empty());
+}
+
+// ──── layout_height ───────────────────────────────────────────────────────────
+
+#[test]
+fn layout_height_subtracts_status_bar() {
+    let h = VimaiApp::layout_height(24);
+    assert!(h < 24);
+}
+
+// ──── compute_body_layout ─────────────────────────────────────────────────────
+
+#[test]
+fn compute_body_layout_proportions() {
+    let area = Rect::new(0, 0, 100, 40);
+    let (icons, nav, panes) = VimaiApp::compute_body_layout(area);
+    assert_eq!(icons.width, 5);
+    assert_eq!(nav.width, 20);
+    assert_eq!(panes.width, 75);
+}
+
+// ──── panes: get_active_pane_id ───────────────────────────────────────────────
+
+#[test]
+fn get_active_pane_id_returns_focused_pane() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.focused = PRIMARY_PANE_ID.to_string();
+    assert_eq!(app.get_active_pane_id(), PRIMARY_PANE_ID);
+}
+
+// ──── focus_next_pane / focus_previous_pane ───────────────────────────────────
+
+#[test]
+fn focus_next_and_previous_pane() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.focused = "sidebarNav".to_string();
+    app.focus_next_pane();
+    assert_eq!(app.focused, "sidebar");
+    app.focus_previous_pane();
+    assert_eq!(app.focused, "sidebarNav");
+}
+
+// ──── focus_target ────────────────────────────────────────────────────────────
+
+#[test]
+fn focus_target_sets_focused() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.focus_target("sidebarNav");
+    assert_eq!(app.focused, "sidebarNav");
+}
+
+// ──── save_workspace_state ────────────────────────────────────────────────────
+
+#[test]
+fn save_workspace_state_creates_state_file() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.save_workspace_state().unwrap();
+    assert!(dir.path().join(".vimai-state.json").exists());
+}
+
+// ──── split_active_pane ───────────────────────────────────────────────────────
+
+#[test]
+fn split_active_pane_vertical_increases_pane_count() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    let initial = app.panes.len();
+    app.split_active_pane(SplitDirection::Vertical);
+    assert_eq!(app.panes.len(), initial + 1);
+}
+
+#[test]
+fn split_active_pane_horizontal_increases_pane_count() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    let initial = app.panes.len();
+    app.split_active_pane(SplitDirection::Horizontal);
+    assert_eq!(app.panes.len(), initial + 1);
+}
+
+// ──── add_new_tab ─────────────────────────────────────────────────────────────
+
+#[test]
+fn add_new_tab_increases_pane_count() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    let initial = app.panes.len();
+    app.add_new_tab();
+    assert_eq!(app.panes.len(), initial + 1);
+}
+
+// ──── close_focused_pane ─────────────────────────────────────────────────────
+
+#[test]
+fn close_focused_pane_decreases_pane_count() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.focused = SECONDARY_PANE_ID.to_string();
+    let initial = app.panes.len();
+    app.close_focused_pane();
+    assert_eq!(app.panes.len(), initial - 1);
+}
+
+// ──── reset_layout ────────────────────────────────────────────────────────────
+
+#[test]
+fn reset_layout_restores_two_default_panes() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.split_active_pane(SplitDirection::Vertical);
+    app.split_active_pane(SplitDirection::Horizontal);
+    app.reset_layout();
+    assert_eq!(app.panes.len(), 2);
+    assert!(app.panes.contains_key(&PRIMARY_PANE_ID));
+    assert!(app.panes.contains_key(&SECONDARY_PANE_ID));
+}
+
+// ──── remove_folder_from_workspace ───────────────────────────────────────────
+
+#[test]
+fn remove_folder_from_workspace_prevents_removing_last_root() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    assert_eq!(app.workspace_roots.len(), 1);
+    app.remove_folder_from_workspace(None);
+    assert_eq!(app.workspace_roots.len(), 1);
+    assert_eq!(
+        app.status_message.as_deref(),
+        Some("Workspace must contain at least one folder")
+    );
+}
+
+#[test]
+fn remove_folder_from_workspace_removes_second_root() {
+    let dir = tempdir().unwrap();
+    let dir2 = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    let new_roots = vec![dir.path().to_path_buf(), dir2.path().to_path_buf()];
+    app.workspace_roots = new_roots.clone();
+    app.sidebar_host.notify_roots_changed(&new_roots);
+    app.remove_folder_from_workspace(Some(dir2.path()));
+    assert_eq!(app.workspace_roots.len(), 1);
+    assert!(app.status_message.as_ref().unwrap().starts_with("Removed '"));
+}
+
+// ──── apply_sidebar_command ───────────────────────────────────────────────────
+
+#[test]
+fn apply_sidebar_command_open_folder_in_new_window_shows_popup() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.apply_sidebar_command(SidebarCommand::OpenFolderInNewWindow(None));
+    assert!(app.open_folder_popup.is_visible);
+}
+
+#[test]
+fn apply_sidebar_command_rename_file_shows_popup() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.apply_sidebar_command(SidebarCommand::RenameFile(None));
+    assert!(app.rename_popup.is_visible);
+    assert!(!app.rename_popup.is_dir);
+}
+
+#[test]
+fn apply_sidebar_command_rename_folder_shows_popup() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.apply_sidebar_command(SidebarCommand::RenameFolder(None));
+    assert!(app.rename_popup.is_visible);
+    assert!(app.rename_popup.is_dir);
+}
+
+// ──── editor functions ────────────────────────────────────────────────────────
+
+#[test]
+fn open_file_in_editor_sets_editing_state() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    assert!(!app.is_editing_file());
+    let file_path = dir.path().join("test.txt");
+    app.open_file_in_editor(&file_path, None);
+    assert!(app.is_editing_file());
+    assert_eq!(app.active_file, Some(file_path));
+}
+
+#[test]
+fn new_file_in_editor_focuses_editor() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.new_file_in_editor();
+    assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+}
+
+#[test]
+fn save_file_as_in_editor_focuses_editor() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    let save_target = dir.path().join("my_new_file.txt");
+    app.save_file_as_in_editor(&save_target);
+    assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+}
+
+#[test]
+fn is_editing_file_false_initially() {
+    let dir = tempdir().unwrap();
+    let app = VimaiApp::new(dir.path()).unwrap();
+    assert!(!app.is_editing_file());
+}
+
+#[test]
+fn set_editing_file_changes_state() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.set_editing_file(true);
+    assert!(app.is_editing_file());
+    app.set_editing_file(false);
+    assert!(!app.is_editing_file());
+}
+
+#[test]
+fn is_terminal_editing_file_false_initially() {
+    let dir = tempdir().unwrap();
+    let app = VimaiApp::new(dir.path()).unwrap();
+    assert!(!app.is_terminal_editing_file());
+}
+
+#[test]
+fn set_terminal_editing_file_changes_state() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.set_terminal_editing_file(true);
+    assert!(app.is_terminal_editing_file());
+    app.set_terminal_editing_file(false);
+    assert!(!app.is_terminal_editing_file());
+}
+
+// ──── popups: folder popup ────────────────────────────────────────────────────
+
+#[test]
+fn show_and_close_open_folder_popup() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    assert!(!app.open_folder_popup.is_visible);
+    app.show_open_folder_popup();
+    assert!(app.open_folder_popup.is_visible);
+    app.close_open_folder_popup();
+    assert!(!app.open_folder_popup.is_visible);
+}
+
+#[test]
+fn scan_folder_suggestions_returns_dirs() {
+    let dir = tempdir().unwrap();
+    let sub = dir.path().join("subdir");
+    std::fs::create_dir(&sub).unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.open_folder_popup.input = dir.path().to_string_lossy().to_string();
+    let suggestions = app.scan_folder_suggestions();
+    assert!(suggestions.iter().any(|p| p == &sub));
+}
+
+#[test]
+fn confirm_open_folder_popup_closes_and_sets_status() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.show_open_folder_popup();
+    app.open_folder_popup.input = dir.path().to_string_lossy().to_string();
+    app.confirm_open_folder_popup();
+    assert!(!app.open_folder_popup.is_visible);
+    assert!(app.status_message.as_ref().unwrap().contains("in new window"));
+}
+
+#[test]
+fn open_folder_in_new_window_sets_status_message() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.open_folder_in_new_window(dir.path());
+    assert!(app.status_message.as_ref().unwrap().contains("in new window"));
+}
+
+// ──── popups: rename popup ────────────────────────────────────────────────────
+
+#[test]
+fn show_rename_popup_for_file() {
+    let dir = tempdir().unwrap();
+    let file_path = dir.path().join("old_name.txt");
+    std::fs::write(&file_path, "content").unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.show_rename_popup(Some(file_path.clone()), Some(false));
+    assert!(app.rename_popup.is_visible);
+    assert_eq!(app.rename_popup.input, "old_name.txt");
+    assert!(!app.rename_popup.is_dir);
+}
+
+#[test]
+fn show_rename_popup_for_folder() {
+    let dir = tempdir().unwrap();
+    let folder_path = dir.path().join("old_folder");
+    std::fs::create_dir(&folder_path).unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.show_rename_popup(Some(folder_path.clone()), Some(true));
+    assert!(app.rename_popup.is_visible);
+    assert_eq!(app.rename_popup.input, "old_folder");
+    assert!(app.rename_popup.is_dir);
+}
+
+#[test]
+fn close_rename_popup_hides_popup() {
+    let dir = tempdir().unwrap();
+    let file_path = dir.path().join("file.txt");
+    std::fs::write(&file_path, "").unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.show_rename_popup(Some(file_path), Some(false));
+    assert!(app.rename_popup.is_visible);
+    app.close_rename_popup();
+    assert!(!app.rename_popup.is_visible);
+}
+
+#[test]
+fn confirm_rename_popup_renames_file() {
+    let dir = tempdir().unwrap();
+    let file_path = dir.path().join("old.txt");
+    std::fs::write(&file_path, "content").unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.show_rename_popup(Some(file_path.clone()), Some(false));
+    app.rename_popup.input = "new.txt".to_string();
+    app.confirm_rename_popup();
+    assert!(!file_path.exists());
+    assert!(dir.path().join("new.txt").exists());
+    assert!(!app.rename_popup.is_visible);
+}
+
+#[test]
+fn confirm_rename_popup_renames_folder() {
+    let dir = tempdir().unwrap();
+    let folder_path = dir.path().join("old_folder");
+    std::fs::create_dir(&folder_path).unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.show_rename_popup(Some(folder_path.clone()), Some(true));
+    app.rename_popup.input = "new_folder".to_string();
+    app.confirm_rename_popup();
+    assert!(!folder_path.exists());
+    assert!(dir.path().join("new_folder").is_dir());
+    assert!(!app.rename_popup.is_visible);
+}
+
+// ──── default focused state ───────────────────────────────────────────────────
+
+#[test]
+fn default_focused_pane_is_nav_explorer() {
+    let dir = tempdir().unwrap();
+    let app = VimaiApp::new(dir.path()).unwrap();
+    assert_eq!(app.focused, "sidebar");
+    assert_eq!(app.sidebar_host.get_active_view_id(), "explorer");
+}
