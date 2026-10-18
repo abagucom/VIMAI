@@ -88,7 +88,7 @@ export class ConfigManager {
 		const base = config.shortcuts.base_shortcut || 'ctrl+a';
 		const expand = (bindings?: string[], defaultBindings: string[] = []) =>
 			(Array.isArray(bindings) && bindings.length > 0 ? bindings : defaultBindings).map(b => b.replace(/\$\{base_shortcut\}/g, base));
-		const expandEnv = (value: string) => this.expandEnvPlaceholders(value, envBindings);
+		const expandEnv = (value?: string) => this.expandEnvPlaceholders(value, envBindings);
 
 		const expandedShortcuts: Config['shortcuts'] = {
 			...config.shortcuts,
