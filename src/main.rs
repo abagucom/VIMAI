@@ -110,15 +110,19 @@ fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, cwd: &Path) ->
                 }
                 Event::Mouse(mouse) => match mouse.kind {
                     MouseEventKind::Down(MouseButton::Left) => {
-                        // Click handling can activate panes or sidebars
-                        if mouse.column < 6 {
+                        let term_size = terminal.size()?;
+                        let body_height = VimaiApp::layout_height(term_size.height);
+                        let body_area = ratatui::layout::Rect::new(0, 0, term_size.width, body_height);
+                        let (icons_area, nav_area, panes_area) = VimaiApp::compute_body_layout(body_area);
+
+                        if contains_point(icons_area, mouse.column, mouse.row) {
                             app.focused = "sidebarNav".to_string();
                             let plugin_idx = (mouse.row.saturating_sub(1) as usize).min(5);
                             let ids = app.sidebar_host.get_all_plugin_ids();
                             if let Some(id) = ids.get(plugin_idx) {
                                 app.sidebar_host.activate_view(id);
                             }
-                        } else if mouse.column < 34 {
+                        } else if contains_point(nav_area, mouse.column, mouse.row) {
                             app.focused = "sidebar".to_string();
                             let row_idx = mouse.row.saturating_sub(1) as usize;
                             if let Some(plugin) = app.sidebar_host.get_active_view_mut() {
@@ -127,14 +131,7 @@ fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, cwd: &Path) ->
                                     app.apply_sidebar_command(cmd);
                                 }
                             }
-                        } else {
-                            // Panes click
-                            let panes_area = ratatui::layout::Rect::new(
-                                34,
-                                0,
-                                terminal.size()?.width.saturating_sub(34),
-                                VimaiApp::layout_height(terminal.size()?.height),
-                            );
+                        } else if contains_point(panes_area, mouse.column, mouse.row) {
                             let mut pane_rects = Vec::new();
                             compute_layout_rects(
                                 &app.layout,

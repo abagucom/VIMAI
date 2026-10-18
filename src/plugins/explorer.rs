@@ -136,9 +136,9 @@ impl ExplorerPlugin {
                 is_dir: true,
                 depth: 0,
                 name: if roots.len() > 1 {
-                    format!("📁 [{}] {}", root_idx + 1, root_name)
+                    format!("[{}] {}", root_idx + 1, root_name)
                 } else {
-                    format!("📁 {}", root_name)
+                    root_name
                 },
                 git_status: None,
             });
@@ -534,6 +534,7 @@ mod tests {
         assert!(lines.iter().any(|l| l.contains("+ New Folder")));
         assert!(lines.iter().any(|l| l.contains("🗑 Delete")));
         assert!(lines.iter().any(|l| l.contains("↺ Restore Deleted")));
+        assert!(!lines.iter().any(|l| l.contains("📁 📁")), "Should not have double folder icons");
 
         // Create file action
         plugin.execute_file_action("create-file");

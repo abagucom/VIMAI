@@ -2,6 +2,7 @@ use crossterm::event::{KeyCode, KeyModifiers};
 use std::fs;
 use tempfile::tempdir;
 
+use ratatui::layout::Rect;
 use vimai::app::{VimaiApp, PRIMARY_PANE_ID, SECONDARY_PANE_ID};
 use vimai::plugins::SidebarCommand;
 
@@ -48,11 +49,26 @@ fn test_exhaustive_ui_clicks_and_shortcuts() {
     assert!(nav_label.contains("NAV"));
     assert!(nav_label.starts_with(" *"));
 
+    let exp_nav_label = VimaiApp::build_nav_sidebar_label("explorer", true);
+    assert_eq!(exp_nav_label, " * NAV-EXPLORER ");
+    let search_nav_label = VimaiApp::build_nav_sidebar_label("search", false);
+    assert_eq!(search_nav_label, "   NAV-SEARCH ");
+    let git_nav_label = VimaiApp::build_nav_sidebar_label("git", true);
+    assert_eq!(git_nav_label, " * NAV-GIT ");
+
+    // Verify 5% icons, 15% nav, 80% panes layout
+    let (icons_box, nav_box, panes_box) = VimaiApp::compute_body_layout(Rect::new(0, 0, 100, 40));
+    assert_eq!(icons_box.width, 5);
+    assert_eq!(nav_box.width, 15);
+    assert_eq!(panes_box.width, 80);
+
     // 1.5 Click each icon item in ICONS sidebar
     let all_plugin_ids = app.sidebar_host.get_all_plugin_ids();
     for id in &all_plugin_ids {
         app.sidebar_host.activate_view(id);
         assert_eq!(app.sidebar_host.get_active_view_id(), id);
+        let dynamic_nav = VimaiApp::build_nav_sidebar_label(id, true);
+        assert!(dynamic_nav.starts_with(" * NAV-"));
         let lines = app.sidebar_host.render_active_lines(40);
         assert!(!lines.is_empty(), "View '{}' should render lines", id);
     }

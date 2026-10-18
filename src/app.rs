@@ -1,7 +1,7 @@
 use anyhow::Result;
 use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::{
-    layout::{Constraint, Direction, Layout},
+    layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     text::Line,
     widgets::{Block, Borders, Clear, Paragraph},
@@ -195,6 +195,18 @@ impl VimaiApp {
         }
     }
 
+    pub fn build_nav_sidebar_label(active_view: &str, is_focused: bool) -> String {
+        let name = if active_view.is_empty() {
+            "nav".to_string()
+        } else if active_view.to_lowercase().starts_with("nav-") {
+            active_view.to_string()
+        } else {
+            format!("nav-{}", active_view.replace('_', "-"))
+        };
+        Self::build_sidebar_panel_label(&name, is_focused)
+    }
+
+
     pub fn build_pane_label(pane_id: u32, is_focused: bool) -> String {
         let title = match pane_id {
             PRIMARY_PANE_ID => "EDITOR",
@@ -311,6 +323,20 @@ impl VimaiApp {
     pub fn layout_height(height: u16) -> u16 {
         height.saturating_sub(1)
     }
+
+    pub fn compute_body_layout(body_area: Rect) -> (Rect, Rect, Rect) {
+        let body_chunks = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([
+                Constraint::Percentage(5),
+                Constraint::Percentage(15),
+                Constraint::Percentage(80),
+            ])
+            .split(body_area);
+
+        (body_chunks[0], body_chunks[1], body_chunks[2])
+    }
+
 
     fn spawn_initial_panes(&mut self, persisted_panes: &HashMap<u32, String>) -> Result<()> {
         let mut leaf_ids = Vec::new();
@@ -817,19 +843,8 @@ impl VimaiApp {
         let body_area = chunks[0];
         let status_area = chunks[1];
 
-        // Body split: ICONS (6), NAV (24), Panes (remaining)
-        let body_chunks = Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints([
-                Constraint::Length(6),
-                Constraint::Length(28),
-                Constraint::Min(10),
-            ])
-            .split(body_area);
-
-        let icons_area = body_chunks[0];
-        let nav_area = body_chunks[1];
-        let panes_area = body_chunks[2];
+        // Body split: ICONS (5%), NAV (15%), Panes (80%)
+        let (icons_area, nav_area, panes_area) = Self::compute_body_layout(body_area);
 
         // 1. Render ICONS Sidebar
         let icons_focused = self.focused == "sidebarNav";
@@ -859,7 +874,7 @@ impl VimaiApp {
 
         // 2. Render NAV Sidebar
         let nav_focused = self.focused == "sidebar";
-        let nav_label = Self::build_sidebar_panel_label("NAV", nav_focused);
+        let nav_label = Self::build_nav_sidebar_label(active_id, nav_focused);
         let nav_lines = self.sidebar_host.render_active_lines(nav_area.width);
 
         let nav_block = Block::default()
@@ -994,6 +1009,55 @@ mod tests {
             VimaiApp::build_sidebar_panel_label("explorer", false),
             "   EXPLORER "
         );
+        assert_eq!(
+            VimaiApp::build_sidebar_panel_label("nav-explorer", true),
+            " * NAV-EXPLORER "
+        );
+        assert_eq!(
+            VimaiApp::build_sidebar_panel_label("nav-search", false),
+            "   NAV-SEARCH "
+        );
+        assert_eq!(
+            VimaiApp::build_sidebar_panel_label("nav-git", true),
+            " * NAV-GIT "
+        );
+    }
+
+    #[test]
+    fn build_nav_sidebar_label_test() {
+        assert_eq!(
+            VimaiApp::build_nav_sidebar_label("explorer", true),
+            " * NAV-EXPLORER "
+        );
+        assert_eq!(
+            VimaiApp::build_nav_sidebar_label("search", false),
+            "   NAV-SEARCH "
+        );
+        assert_eq!(
+            VimaiApp::build_nav_sidebar_label("git", true),
+            " * NAV-GIT "
+        );
+        assert_eq!(
+            VimaiApp::build_nav_sidebar_label("file_search", false),
+            "   NAV-FILE-SEARCH "
+        );
+        assert_eq!(
+            VimaiApp::build_nav_sidebar_label("command_palette", true),
+            " * NAV-COMMAND-PALETTE "
+        );
+        assert_eq!(
+            VimaiApp::build_nav_sidebar_label("", true),
+            " * NAV "
+        );
+    }
+
+    #[test]
+    fn compute_body_layout_proportions() {
+        let area = Rect::new(0, 0, 100, 40);
+        let (icons, nav, panes) = VimaiApp::compute_body_layout(area);
+        assert_eq!(icons.width, 5);
+        assert_eq!(nav.width, 15);
+        assert_eq!(panes.width, 80);
     }
 
     #[test]
