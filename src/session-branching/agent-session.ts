@@ -145,10 +145,11 @@ export class AgentSession {
 	get promptTemplates(): ReadonlyArray<PromptTemplate> { return this._resourceLoader.getPrompts().prompts; }
 
 	private async _runAgentPrompt(messages: AgentMessage | AgentMessage[]): Promise<void> {
-		try {
+		{
 			await this.agent.prompt(messages);
 			while (await this._handlePostAgentRun()) await this.agent.continue();
-		} finally { this._bash.flushPendingBashMessages(this.agent, this.sessionManager); }
+		}
+{ this._bash.flushPendingBashMessages(this.agent, this.sessionManager); }
 	}
 
 	private async _handlePostAgentRun(): Promise<boolean> {

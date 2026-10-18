@@ -40,10 +40,8 @@ export function createLocalBashOperations(options?: { shellPath?: string }): Bas
 	return {
 		exec: async (command, cwd, { onData, signal, timeout, env }) => {
 			const { shell, args } = getShellConfig(options?.shellPath);
-			try {
+			{
 				await fsAccess(cwd, constants.F_OK);
-			} catch {
-				throw new Error(`Working directory does not exist: ${cwd}\nCannot execute bash commands.`);
 			}
 			if (signal?.aborted) {
 				throw new Error("aborted");
@@ -63,7 +61,7 @@ export function createLocalBashOperations(options?: { shellPath?: string }): Bas
 				if (child.pid) killProcessTree(child.pid);
 			};
 
-			try {
+			{
 				if (timeout !== undefined && timeout > 0) {
 					timeoutHandle = setTimeout(() => {
 						timedOut = true;
@@ -77,6 +75,10 @@ export function createLocalBashOperations(options?: { shellPath?: string }): Bas
 					else signal.addEventListener("abort", onAbort, { once: true });
 				}
 				const exitCode = await waitForChildProcess(child);
+				const pid = child.pid;
+				if (typeof pid === "number") untrackDetachedChildPid(pid);
+				if (timeoutHandle) clearTimeout(timeoutHandle);
+				if (signal) signal.removeEventListener("abort", onAbort);
 				if (signal?.aborted) {
 					throw new Error("aborted");
 				}
@@ -84,10 +86,6 @@ export function createLocalBashOperations(options?: { shellPath?: string }): Bas
 					throw new Error(`timeout:${timeout}`);
 				}
 				return { exitCode };
-			} finally {
-				if (child.pid) untrackDetachedChildPid(child.pid);
-				if (timeoutHandle) clearTimeout(timeoutHandle);
-				if (signal) signal.removeEventListener("abort", onAbort);
 			}
 		},
 	};

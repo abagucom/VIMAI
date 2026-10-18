@@ -39,7 +39,7 @@ export async function commitCreate(state: ItemOpsState): Promise<SidebarCommand[
 	const createdPath = path.join(baseDir, state.createName);
 	const createMode = state.createMode;
 
-	try {
+	{
 		await state.service.createEntry(baseDir, state.createName, createMode === 'dir');
 		state.createMode = null;
 		state.createName = '';
@@ -52,10 +52,6 @@ export async function commitCreate(state: ItemOpsState): Promise<SidebarCommand[
 			}];
 		}
 		return [];
-	} catch (error) {
-		state.createMode = null;
-		state.createName = '';
-		return [{ type: SidebarCommandType.SetError, payload: String(error) }];
 	}
 }
 
@@ -70,7 +66,7 @@ export async function commitDelete(state: ItemOpsState, mode: 'file' | 'dir'): P
 		return [{ type: SidebarCommandType.SetError, payload: EXPLORER_DELETE_ERROR_NO_ITEM }];
 	}
 
-	try {
+	{
 		const trashPath = await state.service.deleteEntry(item.path);
 		state.deletedStack.push({ originalPath: item.path, trashPath, isDir: item.isDir });
 		await state.scheduleRefresh();
@@ -79,8 +75,6 @@ export async function commitDelete(state: ItemOpsState, mode: 'file' | 'dir'): P
 		state.renderedPrefixLineCount = 0;
 		state.suppressNextSelectEvent = true;
 		return [];
-	} catch (e: any) {
-		return [{ type: SidebarCommandType.SetError, payload: e.message }];
 	}
 }
 
@@ -90,7 +84,7 @@ export async function commitRestore(state: ItemOpsState): Promise<SidebarCommand
 		return [{ type: SidebarCommandType.SetError, payload: EXPLORER_RESTORE_ERROR_NOTHING }];
 	}
 
-	try {
+	{
 		await state.service.restoreEntry(entry.trashPath, entry.originalPath);
 		await state.scheduleRefresh();
 		state.log(`restored ${entry.isDir ? EXPLORER_DIRECTORY_LABEL : EXPLORER_FILE_LABEL} ${state.describePath(entry.originalPath)}`);
@@ -98,7 +92,5 @@ export async function commitRestore(state: ItemOpsState): Promise<SidebarCommand
 		state.renderedPrefixLineCount = 0;
 		state.suppressNextSelectEvent = true;
 		return [];
-	} catch (e: any) {
-		return [{ type: SidebarCommandType.SetError, payload: e.message }];
 	}
 }

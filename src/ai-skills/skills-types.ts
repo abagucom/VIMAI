@@ -45,7 +45,7 @@ export function addIgnoreRules(ig: IgnoreMatcher, dir: string, rootDir: string):
 	for (const filename of IGNORE_FILE_NAMES) {
 		const ignorePath = join(dir, filename);
 		if (!existsSync(ignorePath)) continue;
-		try {
+		{
 			const content = readFileSync(ignorePath, "utf-8");
 			const patterns = content
 				.split(/\r?\n/)
@@ -54,7 +54,7 @@ export function addIgnoreRules(ig: IgnoreMatcher, dir: string, rootDir: string):
 			if (patterns.length > 0) {
 				ig.add(patterns);
 			}
-		} catch {}
+		}
 	}
 }
 

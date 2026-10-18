@@ -20,7 +20,7 @@ import {
 } from "../../system-layout/output-guard.js";
 import { killTrackedDetachedChildren } from "../../utils/process/shell.js";
 import { attachJsonlLineReader, serializeJsonLine } from "../../rpc-more/jsonl.js";
-import { createErrorResponse, handleRpcCommand } from "./rpc-command-handler.js";
+import { handleRpcCommand } from "./rpc-command-handler.js";
 import type {
 	RpcCommand,
 	RpcExtensionUIRequest,
@@ -159,18 +159,8 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 
 	const handleInputLine = async (line: string) => {
 		let parsed: unknown;
-		try {
+		{
 			parsed = JSON.parse(line);
-		} catch (parseError: unknown) {
-			output(
-				createErrorResponse(
-					undefined,
-					"parse",
-					`Failed to parse command: ${parseError instanceof Error ? parseError.message : String(parseError)}`,
-				),
-			);
-			await waitForRawStdoutBackpressure();
-			return;
 		}
 
 		if (
@@ -189,22 +179,13 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 		}
 
 		const command = parsed as RpcCommand;
-		try {
+		{
 			const response = await handleRpcCommand(command, runtimeHost, session, rebindSession, output);
 			if (response) {
 				output(response);
 				await waitForRawStdoutBackpressure();
 			}
 			await checkShutdownRequested();
-		} catch (commandError: unknown) {
-			output(
-				createErrorResponse(
-					command.id,
-					command.type,
-					commandError instanceof Error ? commandError.message : String(commandError),
-				),
-			);
-			await waitForRawStdoutBackpressure();
 		}
 	};
 

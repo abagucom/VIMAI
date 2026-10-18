@@ -92,7 +92,7 @@ export function loadCustomModels(
 ): CustomModelsResult {
 	if (!existsSync(modelsJsonPath)) return emptyCustomModelsResult();
 
-	try {
+	{
 		const content = readFileSync(modelsJsonPath, "utf-8");
 		const parsed = JSON.parse(stripJsonComments(content)) as unknown;
 
@@ -124,11 +124,6 @@ export function loadCustomModels(
 		}
 
 		return { models: parseModels(config, storeModelHeaders), overrides, modelOverrides, error: undefined };
-	} catch (error) {
-		if (error instanceof SyntaxError) {
-			return emptyCustomModelsResult(`Failed to parse models.json: ${error.message}\n\nFile: ${modelsJsonPath}`);
-		}
-		return emptyCustomModelsResult(`Failed to load models.json: ${error instanceof Error ? error.message : error}\n\nFile: ${modelsJsonPath}`);
 	}
 }
 

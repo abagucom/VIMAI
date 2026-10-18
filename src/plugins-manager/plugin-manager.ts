@@ -74,15 +74,11 @@ export class PluginManager extends EventEmitter {
         reader.on('line', line => {
             if (kind === 'stdout') {
                 const trimmed = line.trim();
-                if (trimmed) {
-                    try {
-                        const parsed = JSON.parse(trimmed) as Record<string, unknown>;
-                        this.injectEvent(name, { kind: 'rpc', value: parsed });
-                        pluginLog(name, line);
-                        return;
-                    } catch {
-                        // Fall through to plain stdout handling.
-                    }
+                if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+                    const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+                    this.injectEvent(name, { kind: 'rpc', value: parsed });
+                    pluginLog(name, line);
+                    return;
                 }
 
                 this.injectEvent(name, { kind: 'stdout', value: line });

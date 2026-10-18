@@ -105,16 +105,13 @@ export class AuthStorage {
 
 	reload(): void {
 		let content: string | undefined;
-		try {
+		{
 			this.storage.withLock((current: any) => {
 				content = current;
 				return { result: undefined };
 			});
 			this.data = parseAuthStorageData(content);
 			this.loadError = null;
-		} catch (error) {
-			this.loadError = error as Error;
-			this.recordError(error);
 		}
 	}
 
@@ -123,7 +120,7 @@ export class AuthStorage {
 			return;
 		}
 
-		try {
+		{
 			this.storage.withLock((current: any) => {
 				const currentData = parseAuthStorageData(current);
 				const merged: AuthStorageData = { ...currentData };
@@ -134,8 +131,6 @@ export class AuthStorage {
 				}
 				return { result: undefined, next: JSON.stringify(merged, null, 2) };
 			});
-		} catch (error) {
-			this.recordError(error);
 		}
 	}
 

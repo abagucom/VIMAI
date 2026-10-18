@@ -78,5 +78,5 @@ Followed by events as they occur:
 ## Example
 
 ```bash
-vimai --mode json "List files" 2>/dev/null | jq -c 'select(.type == "message_end")'
+vimai --mode json "List files" | jq -c 'select(.type == "message_end")'
 ```

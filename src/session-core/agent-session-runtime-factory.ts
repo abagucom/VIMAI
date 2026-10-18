@@ -1,7 +1,6 @@
 import type { ExtensionRunner, SessionShutdownEvent } from "../plugins-tool-view/index.js";
 import { emitSessionShutdownEvent } from "../plugins-runner-core/runner.js";
-import { pluginLog } from "../plugins-tool-read/plugins.ts";
-import { assertSessionCwdExists, MissingSessionCwdError } from "../session-pty/session-cwd.js";
+import { assertSessionCwdExists } from "../session-pty/session-cwd.js";
 import { SessionManager } from "../session-storage-io/session-manager.js";
 
 export async function emitBeforeSwitch(
@@ -56,15 +55,8 @@ export async function teardownCurrentSession(
 
 export function createSessionManagerForRuntime(cwd: string): SessionManager {
 	let sessionManager = SessionManager.continueRecent(cwd);
-	try {
+	{
 		(assertSessionCwdExists as any)(cwd);
-	} catch (error: any) {
-		if (error instanceof (MissingSessionCwdError as any)) {
-			pluginLog("session", error.message);
-			sessionManager = SessionManager.create(cwd);
-		} else {
-			throw error;
-		}
 	}
 	return sessionManager;
 }

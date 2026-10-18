@@ -99,17 +99,13 @@ export async function unstageSelectedStagedFiles(state: GitHandlerState): Promis
 		return [];
 	}
 
-	try {
+	{
 		await state.gitActionRunner.unstageFiles(repoRoot, filePaths);
 		state.selectedStagedFiles.clear();
 		state.gitActionMessages['staged-files'] = EXPLORER_GIT_UNSTAGE_SELECTED_SUCCESS;
 		state.selectGitAction('staged-files');
 		await state.scheduleRefresh();
 		state.log(`${EXPLORER_GIT_UNSTAGE_SELECTED_LOG_PREFIX} ${state.describePath(repoRoot)}: ${filePaths.join(', ')}`);
-	} catch (error) {
-		state.gitActionMessages['staged-files'] = error instanceof Error ? error.message : String(error);
-		state.selectGitAction('staged-files');
-		await state.scheduleRefresh();
 	}
 	return [];
 }
@@ -128,7 +124,7 @@ export async function executeGitAction(
 	}
 
 	delete state.gitActionMessages[actionId];
-	try {
+	{
 		switch (actionId) {
 			case 'stage-all':
 				await state.gitActionRunner.stageAll(repoRoot);
@@ -177,9 +173,6 @@ export async function executeGitAction(
 				state.log(`${EXPLORER_GIT_REVERT_ALL_UNSTAGED_LOG_PREFIX} ${state.describePath(repoRoot)}`);
 				break;
 		}
-	} catch (error) {
-		state.gitActionMessages[actionId] = error instanceof Error ? error.message : String(error);
-		await state.scheduleRefresh();
 	}
 	return [];
 }

@@ -94,19 +94,10 @@ export class RetryController {
 		}
 
 		this._retryAbortController = new AbortController();
-		try {
+		{
 			await ((sleep as any) || (async () => {}))(delayMs, this._retryAbortController.signal);
-		} catch {
-			const attempt = this._retryAttempt;
-			this._retryAttempt = 0;
-			emit({
-				type: "auto_retry_end",
-				success: false,
-				attempt,
-				finalError: "Retry cancelled",
-			});
-			return false;
-		} finally {
+		}
+{
 			this._retryAbortController = undefined;
 		}
 

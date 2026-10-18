@@ -3,7 +3,6 @@ import { executeCompaction, updateHistoryMemory, updateHistorySummary } from '..
 import { AICoderMessage, AICoderQueuedPrompt } from '../aicoder/core/aicoder.types.js';
 import {
     buildRequestMessages,
-    failPendingMessage,
     finalizePendingMessage,
     mergeMetadata,
     parseSummaryResponse,
@@ -159,7 +158,7 @@ export async function executeQueuedPrompt(ctx: ExecutionContext, prompt: QueuedP
         + `(${ctx.runtimeState.useThinkingModel ? 'thinking on' : 'thinking off'}): ${ctx.summarizePrompt(prompt.content)}`,
     );
 
-    try {
+    {
         let chatEndpoint = ctx.runtimeState.endpoint;
         let chatHeaders: Record<string, string> | undefined = undefined;
 
@@ -247,20 +246,8 @@ export async function executeQueuedPrompt(ctx: ExecutionContext, prompt: QueuedP
         }
 
         ctx.notifyRender();
-    } catch (error) {
-        failPendingMessage(
-            ctx.messages,
-            ctx.messageTree,
-            requestId,
-            error,
-            () => ctx.generateId(),
-            () => ctx.stopProgressUpdatesIfIdle(),
-            () => ctx.syncTranscriptAfterContentChange(),
-        );
-        await ctx.flushPendingLogWrites();
-        ctx.log(`request failed: ${String(error)}`);
-        ctx.notifyRender();
-    } finally {
+    }
+{
         ctx.activeRequests = Math.max(0, ctx.activeRequests - 1);
         ctx.stopProgressUpdatesIfIdle();
         ctx.activePromptDisplays = ctx.activePromptDisplays.filter(activePrompt => activePrompt.id !== prompt.id);

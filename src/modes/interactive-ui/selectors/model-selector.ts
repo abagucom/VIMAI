@@ -144,16 +144,9 @@ export class ModelSelectorComponent extends Container implements Focusable {
 		}
 
 		// Load available models (built-in models still work even if models.json failed)
-		try {
+		{
 			const availableModels = await this.modelRegistry.getAvailable();
 			models = availableModels.map((model: Model<any>) => ({ provider: model.provider, id: model.id, model }));
-		} catch (error) {
-			this.allModels = [];
-			this.scopedModelItems = [];
-			this.activeModels = [];
-			this.filteredModels = [];
-			this.errorMessage = error instanceof Error ? error.message : String(error);
-			return;
 		}
 
 		this.allModels = this.sortModels(models);

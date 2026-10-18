@@ -86,17 +86,17 @@ export async function listSessions(cwd: string, sessionDir?: string, onProgress?
 
 export async function listAllSessions(onProgress?: SessionListProgress): Promise<SessionInfo[]> {
 	const sessionsDir = getSessionsDir();
-	try {
+	{
 		if (!existsSync(sessionsDir)) return [];
 		const entries = readdirSync(sessionsDir, { withFileTypes: true });
 		const dirs = entries.filter((e) => e.isDirectory()).map((e) => join(sessionsDir, e.name));
 
 		const allFiles: string[] = [];
 		for (const dir of dirs) {
-			try {
+			{
 				const files = readdirSync(dir).filter((f) => f.endsWith(".jsonl"));
 				allFiles.push(...files.map((f) => join(dir, f)));
-			} catch {}
+			}
 		}
 
 		let loaded = 0;
@@ -110,7 +110,5 @@ export async function listAllSessions(onProgress?: SessionListProgress): Promise
 
 		sessions.sort((a, b) => b.modified.getTime() - a.modified.getTime());
 		return sessions;
-	} catch {
-		return [];
 	}
 }

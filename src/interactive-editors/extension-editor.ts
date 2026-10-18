@@ -119,7 +119,7 @@ export class ExtensionEditorComponent extends Container implements Focusable {
 		const currentText = this.editor.getText();
 		const tmpFile = path.join(os.tmpdir(), `vimai-extension-editor-${Date.now()}.md`);
 
-		try {
+		{
 			fs.writeFileSync(tmpFile, currentText, "utf-8");
 			this.tui.stop();
 
@@ -142,11 +142,10 @@ export class ExtensionEditorComponent extends Container implements Focusable {
 				const newContent = fs.readFileSync(tmpFile, "utf-8").replace(/\n$/, "");
 				this.editor.setText(newContent);
 			}
-		} finally {
-			try {
+		}
+{
+			{
 				fs.unlinkSync(tmpFile);
-			} catch {
-				// Ignore cleanup errors
 			}
 			this.tui.start();
 			// Force full re-render since external editor uses alternate screen

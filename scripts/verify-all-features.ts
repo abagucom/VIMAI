@@ -34,7 +34,7 @@ async function verifyAll() {
     // Remove any stale state file for a clean verification boot
     const stateFile = path.join(cwd, '.vimai-state.json');
     if (fs.existsSync(stateFile)) {
-        try { fs.unlinkSync(stateFile); } catch {}
+        fs.unlinkSync(stateFile);
     }
 
     logs.push('\n[1] Initializing and Booting VimaiApp...');
@@ -380,29 +380,23 @@ async function verifyAll() {
     assert(openCmds.length === 1 && (openCmds[0].type === 'OpenFile' || openCmds[0].type === 'open_file'), 'Opening search result yields OpenFile command');
     assert(openCmds[0].payload?.path === addedFile, `Opening search result opens exact path in added folder (got: "${openCmds[0].payload?.path}")`);
 
-    try { fs.rmSync(addedFolder, { recursive: true, force: true }); } catch {}
+    if (fs.existsSync(addedFolder)) {
+        fs.rmSync(addedFolder, { recursive: true, force: true });
+    }
 
     // Clean shutdown of background sessions without exiting process
     logs.push('\n[9] Cleaning up...');
-    try {
-        (app as any).stopNavClockTimer();
-        (app as any).disposeAllPaneSessions();
-        (app as any).pluginManager.stopAll();
-        screen.destroy();
-    } catch (e) {
-        logs.push(`  Cleanup notice: ${e}`);
-    }
+    (app as any).stopNavClockTimer();
+    (app as any).disposeAllPaneSessions();
+    (app as any).pluginManager.stopAll();
+    screen.destroy();
 
     logs.push('\n======================================================');
     logs.push(`Verification Summary: ${passCount} Passed, ${failCount} Failed`);
     logs.push('======================================================');
 
     const resultOutput = logs.join('\n') + '\n';
-    try {
-        fs.writeFileSync(path.join(cwd, 'scripts', 'verification-results.txt'), resultOutput, 'utf-8');
-    } catch (e) {
-        console.error('Failed to write results file:', e);
-    }
+    fs.writeFileSync(path.join(cwd, 'scripts', 'verification-results.txt'), resultOutput, 'utf-8');
 
     // Write to stderr so it does not get swallowed by blessed screen escapes
     process.stderr.write(resultOutput);

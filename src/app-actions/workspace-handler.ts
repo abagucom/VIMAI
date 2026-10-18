@@ -13,13 +13,11 @@ import {
     EXTERNAL_PICKER_UNAVAILABLE_MESSAGE,
     EXTERNAL_REMOVE_UNAVAILABLE_MESSAGE,
     resolveInitialSidebarView,
-    WORKSPACE_OPEN_FAILED_PREFIX,
     WORKSPACE_OPENED_PREFIX,
     WORKSPACE_PICKER_UNAVAILABLE_MESSAGE,
-    WORKSPACE_SAVE_FAILED_PREFIX,
     WORKSPACE_SAVED_PREFIX,
 } from '../app-layout/navigation-utils.js';
-import { formatWorkspaceCommandError, resolveWorkspaceBrowserRoot } from './command-executor.js';
+import { resolveWorkspaceBrowserRoot } from './command-executor.js';
 
 export interface WorkspaceHandlerContext {
     sidebarHost: SidebarHost;
@@ -158,28 +156,22 @@ export class WorkspaceHandler {
         const state = this.ctx.getPendingWorkspaceShortcutState() ?? this.ctx.buildPersistedState();
         const picker = this.getWorkspaceShortcutPicker();
 
-        try {
+        {
             const savedPath = await WorkspaceShortcutManager.save(filePath, this.ctx.getLaunchCwd() || this.ctx.getCwd(), state);
             this.ctx.setWorkspaceShortcutPath(savedPath);
             this.ctx.setPendingWorkspaceShortcutState(null);
             await picker?.completeWorkspaceShortcutSave?.(savedPath);
             this.ctx.setStatusNotice(`${WORKSPACE_SAVED_PREFIX} ${savedPath}.`);
-        } catch (error) {
-            const errorMessage = formatWorkspaceCommandError(WORKSPACE_SAVE_FAILED_PREFIX, error);
-            await picker?.failWorkspaceShortcutSave?.(errorMessage);
-            this.ctx.setStatusNotice(errorMessage, true);
         }
     }
 
     async openWorkspaceFile(filePath: string): Promise<void> {
-        try {
+        {
             const workspaceShortcut = await WorkspaceShortcutManager.load(filePath);
             await this.restoreWorkspace(workspaceShortcut.workspaceRoot, workspaceShortcut.state);
             this.ctx.setWorkspaceShortcutPath(workspaceShortcut.filePath);
             this.ctx.setPendingWorkspaceShortcutState(null);
             this.ctx.setStatusNotice(`${WORKSPACE_OPENED_PREFIX} ${workspaceShortcut.filePath}.`);
-        } catch (error) {
-            this.ctx.setStatusNotice(formatWorkspaceCommandError(WORKSPACE_OPEN_FAILED_PREFIX, error), true);
         }
     }
 

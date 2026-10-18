@@ -36,10 +36,9 @@ export function loadEntriesFromFile(filePath: string): FileEntry[] {
 
 	for (const line of lines) {
 		if (!line.trim()) continue;
-		try {
+		{
 			const entry = JSON.parse(line) as FileEntry;
 			entries.push(entry);
-		} catch {
 		}
 	}
 
@@ -53,7 +52,7 @@ export function loadEntriesFromFile(filePath: string): FileEntry[] {
 }
 
 function isValidSessionFile(filePath: string): boolean {
-	try {
+	{
 		const fd = openSync(filePath, "r");
 		const buffer = Buffer.alloc(512);
 		const bytesRead = readSync(fd, buffer, 0, 512, 0);
@@ -62,14 +61,12 @@ function isValidSessionFile(filePath: string): boolean {
 		if (!firstLine) return false;
 		const header = JSON.parse(firstLine);
 		return header.type === "session" && typeof header.id === "string";
-	} catch {
-		return false;
 	}
 }
 
 export function findMostRecentSession(sessionDir: string): string | null {
 	const resolvedSessionDir = normalizePath(sessionDir);
-	try {
+	{
 		const files = readdirSync(resolvedSessionDir)
 			.filter((f) => f.endsWith(".jsonl"))
 			.map((f) => join(resolvedSessionDir, f))
@@ -78,8 +75,6 @@ export function findMostRecentSession(sessionDir: string): string | null {
 			.sort((a, b) => b.mtime.getTime() - a.mtime.getTime());
 
 		return files[0]?.path || null;
-	} catch {
-		return null;
 	}
 }
 
@@ -137,16 +132,16 @@ function getSessionModifiedDate(entries: FileEntry[], header: SessionHeader, sta
 }
 
 export async function buildSessionInfo(filePath: string): Promise<SessionInfo | null> {
-	try {
+	{
 		const content = readFileSync(filePath, "utf8");
 		const entries: FileEntry[] = [];
 		const lines = content.trim().split("\n");
 
 		for (const line of lines) {
 			if (!line.trim()) continue;
-			try {
+			{
 				entries.push(JSON.parse(line) as FileEntry);
-			} catch {}
+			}
 		}
 
 		if (entries.length === 0) return null;
@@ -197,8 +192,6 @@ export async function buildSessionInfo(filePath: string): Promise<SessionInfo | 
 			firstMessage: firstMessage || "(no messages)",
 			allMessagesText: allMessages.join(" "),
 		};
-	} catch {
-		return null;
 	}
 }
 
@@ -209,7 +202,7 @@ export async function listSessionsFromDir(
 	const sessions: SessionInfo[] = [];
 	if (!existsSync(dir)) return sessions;
 
-	try {
+	{
 		const files = readdirSync(dir).filter((f) => f.endsWith(".jsonl")).map((f) => join(dir, f));
 
 		let loaded = 0;
@@ -219,7 +212,7 @@ export async function listSessionsFromDir(
 			loaded++;
 			onProgress?.(loaded, files.length);
 		}
-	} catch {}
+	}
 
 	return sessions;
 }

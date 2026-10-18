@@ -42,7 +42,7 @@ export function loadSkillFromFile(
 ): { skill: Skill | null; diagnostics: ResourceDiagnostic[] } {
 	const diagnostics: ResourceDiagnostic[] = [];
 
-	try {
+	{
 		const rawContent = readFileSync(filePath, "utf-8");
 		const { frontmatter } = parseFrontmatter<SkillFrontmatter>(rawContent);
 		const skillDir = dirname(filePath);
@@ -75,10 +75,6 @@ export function loadSkillFromFile(
 			},
 			diagnostics,
 		};
-	} catch (error) {
-		const message = error instanceof Error ? error.message : "failed to parse skill file";
-		diagnostics.push({ type: "warning", message, path: filePath });
-		return { skill: null, diagnostics };
 	}
 }
 
@@ -100,7 +96,7 @@ export function loadSkillsFromDirInternal(
 	const ig = parentIg ? parentIg : ignore();
 	addIgnoreRules(ig, dir, root);
 
-	try {
+	{
 		const entries = readdirSync(dir, { withFileTypes: true });
 
 		for (const entry of entries) {
@@ -117,12 +113,10 @@ export function loadSkillsFromDirInternal(
 			let isDirectory = entry.isDirectory();
 			let isFile = entry.isFile();
 			if (entry.isSymbolicLink()) {
-				try {
+				{
 					const stats = statSync(fullPath);
 					isDirectory = stats.isDirectory();
 					isFile = stats.isFile();
-				} catch {
-					continue;
 				}
 			}
 
@@ -149,7 +143,7 @@ export function loadSkillsFromDirInternal(
 			}
 			diagnostics.push(...result.diagnostics);
 		}
-	} catch {}
+	}
 
 	return { skills, diagnostics };
 }

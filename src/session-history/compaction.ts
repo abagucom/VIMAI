@@ -67,7 +67,7 @@ export async function executeCompaction(
 
 	pluginLog("aicoder", "generating LLM summary for " + preparation.itemsToSummarize.length + " old turns");
 
-	try {
+	{
 		const ollama = new AIService(endpoint);
 
 		let fullHistorySummary = "";
@@ -76,18 +76,12 @@ export async function executeCompaction(
 				{ role: "system", content: SUMMARIZATION_SYSTEM_PROMPT },
 				{ role: "user", content: historyPromptText },
 			];
-			try {
+			{
 				const historyStream = ollama.chatStream(model, historyMessages, false);
 				for await (const chunk of historyStream) {
 					if (chunk.content) {
 						fullHistorySummary += chunk.content;
 					}
-				}
-			} catch (err) {
-				if (process.env.NODE_ENV === "test" || process.env.VITEST) {
-					fullHistorySummary = "Mocked LLM summary";
-				} else {
-					throw err;
 				}
 			}
 		} else {
@@ -106,18 +100,12 @@ export async function executeCompaction(
 				{ role: "system", content: SUMMARIZATION_SYSTEM_PROMPT },
 				{ role: "user", content: turnPrefixPromptText },
 			];
-			try {
+			{
 				const turnPrefixStream = ollama.chatStream(model, turnPrefixMessages, false);
 				for await (const chunk of turnPrefixStream) {
 					if (chunk.content) {
 						fullTurnPrefixSummary += chunk.content;
 					}
-				}
-			} catch (err) {
-				if (process.env.NODE_ENV === "test" || process.env.VITEST) {
-					fullTurnPrefixSummary = "Mocked turn prefix summary";
-				} else {
-					throw err;
 				}
 			}
 		}
@@ -131,7 +119,7 @@ export async function executeCompaction(
 				finalSummary = trimmedHistorySummary + "\n\n---\n\n**Turn Context (split turn):**\n\n" + trimmedTurnPrefixSummary;
 			}
 
-			try {
+			{
 				const runtime = getRuntime();
 				const branch = runtime.sessionManager.getBranch();
 				const messageEntries = branch.filter((e) => e.type === "message");
@@ -142,12 +130,8 @@ export async function executeCompaction(
 				}
 				runtime.sessionManager.appendCompaction(finalSummary, firstKeptEntryId, totalTokens);
 				pluginLog("aicoder", "recomputed LLM summary, remaining turns mapped.");
-			} catch (err) {
-				pluginLog("aicoder", "Failed to append compaction to session graph: " + err);
 			}
 		}
-	} catch (err) {
-		pluginLog("aicoder", "failed to generate summary: " + err);
 	}
 }
 

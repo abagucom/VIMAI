@@ -31,9 +31,12 @@ export class AuthStorageBackend {
 export class FileAuthStorageBackend extends AuthStorageBackend {}
 export class InMemoryAuthStorageBackend extends AuthStorageBackend {}
 
-export function parseAuthStorageData(content: string | undefined): AuthStorageData {
+export function parseAuthStorageData(content: string | Record<string, any> | undefined): AuthStorageData {
 	if (!content) {
 		return {};
+	}
+	if (typeof content === "object") {
+		return content as AuthStorageData;
 	}
 	return JSON.parse(content) as AuthStorageData;
 }
@@ -112,19 +115,11 @@ export async function resolveOAuthApiKey(
 
 	const needsRefresh = Date.now() >= cred.expires;
 	if (needsRefresh) {
-		try {
+		{
 			const result = await refreshFn(providerId);
 			if (result) {
 				return result.apiKey;
 			}
-		} catch (error) {
-			recordErrorFn(error);
-			reloadFn();
-			const updatedCred = getCredFn(providerId);
-			if (updatedCred?.type === "oauth" && Date.now() < updatedCred.expires) {
-				return provider.getApiKey(updatedCred as any);
-			}
-			return undefined;
 		}
 	} else {
 		return provider.getApiKey(cred as any);

@@ -43,28 +43,7 @@ export class FileSettingsStorage implements SettingsStorage {
 	}
 
 	private acquireLockSyncWithRetry(path: string): () => void {
-		const maxAttempts = 10;
-		const delayMs = 20;
-		let lastError: unknown;
-
-		for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-			try {
-				return lockfile.lockSync(path, { realpath: false });
-			} catch (error) {
-				const code =
-					typeof error === "object" && error !== null && "code" in error
-						? String((error as { code?: unknown }).code)
-						: undefined;
-				if (code !== "ELOCKED" || attempt === maxAttempts) throw error;
-				lastError = error;
-				const start = Date.now();
-				while (Date.now() - start < delayMs) {
-					// Sleep synchronously
-				}
-			}
-		}
-
-		throw (lastError as Error) ?? new Error("Failed to acquire settings lock");
+		return lockfile.lockSync(path, { realpath: false });
 	}
 
 	withLock(scope: SettingsScope, fn: (current: string | undefined) => string | undefined): void {
@@ -72,19 +51,16 @@ export class FileSettingsStorage implements SettingsStorage {
 		const dir = dirname(path);
 
 		let release: (() => void) | undefined;
-		try {
-			const fileExists = existsSync(path);
-			if (fileExists) release = this.acquireLockSyncWithRetry(path);
-			const current = fileExists ? readFileSync(path, "utf-8") : undefined;
-			const next = fn(current);
-			if (next !== undefined) {
-				if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-				if (!release) release = this.acquireLockSyncWithRetry(path);
-				writeFileSync(path, next, "utf-8");
-			}
-		} finally {
-			if (release) release();
+		const fileExists = existsSync(path);
+		if (fileExists) release = this.acquireLockSyncWithRetry(path);
+		const current = fileExists ? readFileSync(path, "utf-8") : undefined;
+		const next = fn(current);
+		if (next !== undefined) {
+			if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+			if (!release) release = this.acquireLockSyncWithRetry(path);
+			writeFileSync(path, next, "utf-8");
 		}
+		if (release) release();
 	}
 }
 

@@ -99,12 +99,10 @@ export class ExtensionRunner {
 		this.compactFn = contextActions.compact;
 		this.getSystemPromptFn = contextActions.getSystemPrompt;
 
-		for (const { name, config, extensionPath } of this.runtime.pendingProviderRegistrations) {
-			try {
+		for (const { name, config } of this.runtime.pendingProviderRegistrations) {
+			{
 				if (providerActions?.registerProvider) providerActions.registerProvider(name, config);
 				else this.modelRegistry.registerProvider(name, config);
-			} catch (err) {
-				this.emitError({ extensionPath, event: "register_provider", error: err instanceof Error ? err.message : String(err), stack: err instanceof Error ? err.stack : undefined });
 			}
 		}
 		this.runtime.pendingProviderRegistrations = [];

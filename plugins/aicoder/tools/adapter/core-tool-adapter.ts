@@ -50,11 +50,6 @@ function serializeLegacyToolResult(result: LegacyToolResult): string {
 	return JSON.stringify(payload);
 }
 
-function serializeLegacyToolError(error: Error | { message?: string } | string | number | boolean | null | undefined): string {
-	const message = error instanceof Error ? error.message : typeof error === 'object' && error?.message ? error.message : String(error);
-	return JSON.stringify({ error: message });
-}
-
 export function toLegacyToolDefinition<TParams extends TSchema, TDetails, TState>(
 	definition: ToolDefinition<TParams, TDetails, TState>,
 ): LegacyToolDefinition {
@@ -72,7 +67,7 @@ export async function executeLegacyTool<TParams extends TSchema, TDetails, TStat
 	definition: ToolDefinition<TParams, TDetails, TState>,
 	input: Static<TParams>,
 ): Promise<string> {
-	try {
+	{
 		const result = await definition.execute(
 			LEGACY_TOOL_CALL_ID,
 			input,
@@ -84,7 +79,5 @@ export async function executeLegacyTool<TParams extends TSchema, TDetails, TStat
 			content: result.content as LegacyToolContentBlock[],
 			details: result.details as LegacyJsonValue | undefined,
 		});
-	} catch (error) {
-		return serializeLegacyToolError(error as Error | { message?: string } | string | number | boolean | null | undefined);
 	}
 }

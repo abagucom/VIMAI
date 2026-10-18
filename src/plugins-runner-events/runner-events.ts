@@ -32,7 +32,7 @@ export async function emitToolResultEvent(
 		if (!handlers || handlers.length === 0) continue;
 
 		for (const handler of handlers) {
-			try {
+			{
 				const handlerResult = (await handler(currentEvent, ctx)) as ToolResultEventResult | undefined;
 				if (!handlerResult) continue;
 
@@ -48,10 +48,6 @@ export async function emitToolResultEvent(
 					currentEvent.isError = handlerResult.isError;
 					modified = true;
 				}
-			} catch (err) {
-				const message = err instanceof Error ? err.message : String(err);
-				const stack = err instanceof Error ? err.stack : undefined;
-				emitError({ extensionPath: ext.path, event: "tool_result", error: message, stack });
 			}
 		}
 	}
@@ -93,13 +89,9 @@ export async function emitUserBashEvent(
 		if (!handlers || handlers.length === 0) continue;
 
 		for (const handler of handlers) {
-			try {
+			{
 				const handlerResult = await handler(event, ctx);
 				if (handlerResult) return handlerResult as UserBashEventResult;
-			} catch (err) {
-				const message = err instanceof Error ? err.message : String(err);
-				const stack = err instanceof Error ? err.stack : undefined;
-				emitError({ extensionPath: ext.path, event: "user_bash", error: message, stack });
 			}
 		}
 	}
@@ -119,7 +111,7 @@ export async function emitBeforeProviderRequestEvent(
 		if (!handlers || handlers.length === 0) continue;
 
 		for (const handler of handlers) {
-			try {
+			{
 				const event: BeforeProviderRequestEvent = {
 					type: "before_provider_request",
 					payload: currentPayload,
@@ -128,10 +120,6 @@ export async function emitBeforeProviderRequestEvent(
 				if (handlerResult !== undefined) {
 					currentPayload = handlerResult;
 				}
-			} catch (err) {
-				const message = err instanceof Error ? err.message : String(err);
-				const stack = err instanceof Error ? err.stack : undefined;
-				emitError({ extensionPath: ext.path, event: "before_provider_request", error: message, stack });
 			}
 		}
 	}
@@ -157,7 +145,7 @@ export async function emitBeforeAgentStartEvent(
 		if (!handlers || handlers.length === 0) continue;
 
 		for (const handler of handlers) {
-			try {
+			{
 				const event: BeforeAgentStartEvent = {
 					type: "before_agent_start",
 					prompt,
@@ -176,10 +164,6 @@ export async function emitBeforeAgentStartEvent(
 						systemPromptModified = true;
 					}
 				}
-			} catch (err) {
-				const message = err instanceof Error ? err.message : String(err);
-				const stack = err instanceof Error ? err.stack : undefined;
-				emitError({ extensionPath: ext.path, event: "before_agent_start", error: message, stack });
 			}
 		}
 	}

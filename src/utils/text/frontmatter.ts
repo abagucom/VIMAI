@@ -8,12 +8,10 @@ export function parseFrontmatter<T = Record<string, any>>(content: string): { fr
 		return { frontmatter: {} as T, body: content };
 	}
 
-	try {
+	{
 		const frontmatter = (yaml.load(match[1]) || {}) as T;
 		const body = content.slice(match[0].length);
 		return { frontmatter, body };
-	} catch {
-		return { frontmatter: {} as T, body: content };
 	}
 }
 

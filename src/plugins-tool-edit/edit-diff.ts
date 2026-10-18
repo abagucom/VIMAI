@@ -193,13 +193,10 @@ export async function computeEditsDiff(
 ): Promise<EditDiffResult | EditDiffError> {
 	const absolutePath = resolveToCwd(path, cwd);
 
-	try {
+	{
 		// Check if file exists and is readable
-		try {
+		{
 			await access(absolutePath, constants.R_OK);
-		} catch (error: unknown) {
-			const errorMessage = error instanceof Error && "code" in error ? `Error code: ${error.code}` : String(error);
-			return { error: `Could not edit file: ${path}. ${errorMessage}.` };
 		}
 
 		// Read the file
@@ -212,8 +209,6 @@ export async function computeEditsDiff(
 
 		// Generate the diff
 		return generateDiffString(baseContent, newContent);
-	} catch (err) {
-		return { error: err instanceof Error ? err.message : String(err) };
 	}
 }
 

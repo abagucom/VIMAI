@@ -121,11 +121,9 @@ export class ExplorerGitActionRunner {
     }
 
     private static resolveHost(endpoint: string): string {
-        try {
+        {
             const url = new URL(endpoint);
             return `${url.protocol}//${url.host}`;
-        } catch {
-            return AI_COMMIT_DEFAULT_HOST;
         }
     }
 
@@ -237,14 +235,15 @@ export class ExplorerGitActionRunner {
     private async withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
         let timeoutHandle: NodeJS.Timeout | undefined;
 
-        try {
+        {
             return await Promise.race([
                 promise,
                 new Promise<T>((_, reject) => {
                     timeoutHandle = setTimeout(() => reject(new Error(AI_COMMIT_TIMEOUT_ERROR)), timeoutMs);
                 }),
             ]);
-        } finally {
+        }
+{
             if (timeoutHandle) {
                 clearTimeout(timeoutHandle);
             }

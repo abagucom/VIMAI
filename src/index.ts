@@ -14,47 +14,47 @@ function isMainModule(): boolean {
 
 function killExistingVimaiInstances(): void {
     const pidFile = join(process.cwd(), 'temp', 'vimai.pid');
-    try {
+    {
         if (existsSync(pidFile)) {
             const oldPid = parseInt(readFileSync(pidFile, 'utf8').trim(), 10);
             if (oldPid && oldPid !== process.pid) {
-                try {
+                {
                     process.kill(oldPid, 'SIGKILL');
-                } catch {}
+                }
             }
         }
-    } catch {}
+    }
 
-    try {
+    {
         if (existsSync('/proc')) {
             const entries = readdirSync('/proc');
             for (const entry of entries) {
                 if (!/^\d+$/.test(entry)) continue;
                 const pid = Number(entry);
                 if (pid === process.pid || pid === process.ppid) continue;
-                try {
+                {
                     const cmdline = readFileSync(`/proc/${pid}/cmdline`, 'utf8');
                     if (cmdline.includes('src/index.ts') && !cmdline.includes('dev-run')) {
                         process.kill(pid, 'SIGKILL');
                     }
-                } catch {}
+                }
             }
         }
-    } catch {}
+    }
 
-    try {
+    {
         mkdirSync(join(process.cwd(), 'temp'), { recursive: true });
         writeFileSync(pidFile, String(process.pid));
-    } catch {}
+    }
 }
 
 function removePidFile(): void {
-    try {
+    {
         const pidFile = join(process.cwd(), 'temp', 'vimai.pid');
         if (existsSync(pidFile)) {
             unlinkSync(pidFile);
         }
-    } catch {}
+    }
 }
 
 // -----------------------------------------------------------------------------
@@ -79,10 +79,8 @@ export { APP_NAME, CONFIG_DIR_NAME, VERSION, getAgentDir } from './app/app-entry
 export async function runCli(): Promise<void> {
     killExistingVimaiInstances();
 
-    try {
+    {
         spawnSync('git', ['config', '--global', 'diff.tool', 'vimdiff'], { stdio: 'ignore' });
-    } catch {
-        // Ignore if git is unavailable
     }
     resetTimings();
     await time('start', async () => {});
@@ -100,9 +98,9 @@ export async function runCli(): Promise<void> {
         if (cleanedUp) return;
         cleanedUp = true;
         removePidFile();
-        try {
+        {
             app.destroy();
-        } catch {}
+        }
         process.exit(0);
     };
 

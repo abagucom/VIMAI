@@ -72,13 +72,8 @@ export function createEditToolDefinition(
 				throwIfAborted();
 
 				// Check if file exists.
-				try {
+				{
 					await ops.access(absolutePath);
-				} catch (error: unknown) {
-					throwIfAborted();
-					const errorMessage =
-						error instanceof Error && "code" in error ? `Error code: ${error.code}` : String(error);
-					throw new Error(`Could not edit file: ${path}. ${errorMessage}.`);
 				}
 				throwIfAborted();
 

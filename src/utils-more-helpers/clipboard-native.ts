@@ -18,10 +18,8 @@ export function loadClipboardNative(
 	requires: readonly ClipboardRequire[] = [moduleRequire, executableDirRequire],
 ): ClipboardModule | null {
 	for (const requireClipboard of requires) {
-		try {
+		{
 			return requireClipboard("@mariozechner/clipboard") as ClipboardModule;
-		} catch {
-			// Try the next resolution root.
 		}
 	}
 	return null;

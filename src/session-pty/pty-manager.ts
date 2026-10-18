@@ -21,7 +21,7 @@ export class PtyManager {
   }
 
   spawn(cwd: string = process.cwd(), startupCommand: string = '') {
-    try {
+    {
       const command = startupCommand.trim();
       const shellArgs = this.buildShellArgs(command);
       const cols = process.stdout.columns && process.stdout.columns > 1 ? process.stdout.columns : 80;
@@ -45,9 +45,6 @@ export class PtyManager {
       });
 
       return ptyProcess;
-    } catch (error) {
-      console.error('Failed to spawn PTY:', error);
-      throw error;
     }
   }
 

@@ -74,7 +74,7 @@ export class BashExecutionManager {
 		const shellPath = settingsManager.getShellPath();
 		const resolvedCommand = prefix ? `${prefix}\n${command}` : command;
 
-		try {
+		{
 			const result = await ((executeBashWithOperations as any) || (async () => ({})))(
 				resolvedCommand,
 				sessionManager.getCwd(),
@@ -87,7 +87,8 @@ export class BashExecutionManager {
 
 			this.recordBashResult(agent, sessionManager, command, result, options);
 			return result;
-		} finally {
+		}
+{
 			this._bashAbortController = undefined;
 		}
 	}

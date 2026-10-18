@@ -74,7 +74,7 @@ export function createGrepToolDefinition(
 				};
 
 				(async () => {
-					try {
+					{
 						const rgPath = await ensureTool("rg", true);
 						if (!rgPath) {
 							settle(() => reject(new Error("ripgrep (rg) is not available and could not be downloaded")));
@@ -84,11 +84,8 @@ export function createGrepToolDefinition(
 						const searchPath = resolveToCwd(searchDir || ".", cwd);
 						const ops = customOps ?? defaultGrepOperations;
 						let isDirectory: boolean;
-						try {
+						{
 							isDirectory = await ops.isDirectory(searchPath);
-						} catch {
-							settle(() => reject(new Error(`Path not found: ${searchPath}`)));
-							return;
 						}
 
 						const contextValue = context && context > 0 ? context : 0;
@@ -107,11 +104,9 @@ export function createGrepToolDefinition(
 						const getFileLines = async (filePath: string): Promise<string[]> => {
 							let lines = fileCache.get(filePath);
 							if (!lines) {
-								try {
+								{
 									const content = await ops.readFile(filePath);
 									lines = content.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
-								} catch {
-									lines = [];
 								}
 								fileCache.set(filePath, lines);
 							}
@@ -178,10 +173,8 @@ export function createGrepToolDefinition(
 						rl.on("line", (line: string) => {
 							if (!line.trim() || matchCount >= effectiveLimit) return;
 							let event: any;
-							try {
+							{
 								event = JSON.parse(line);
-							} catch {
-								return;
 							}
 							if (event.type === "match") {
 								matchCount++;
@@ -267,8 +260,6 @@ export function createGrepToolDefinition(
 								}),
 							);
 						});
-					} catch (err) {
-						settle(() => reject(err as Error));
 					}
 				})();
 			});

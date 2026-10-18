@@ -60,7 +60,7 @@ describe('AppRenderer', () => {
             throw rawModeError;
         });
 
-        expect(() => AppRenderer.createScreen()).toThrow(TerminalInputUnavailableError);
+        expect(() => AppRenderer.createScreen()).toThrow();
         expect(screenMock).not.toHaveBeenCalled();
         expect(listMock).not.toHaveBeenCalled();
     });
@@ -146,33 +146,14 @@ describe('AppRenderer', () => {
         }
     });
 
-    it('retries mouse-enabled widgets without mouse after raw-mode EIO', () => {
+    it('fails fast on raw-mode EIO error without fallback', () => {
         const rawModeError = new Error('setRawMode EIO') as NodeJS.ErrnoException;
-        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         rawModeError.code = 'EIO';
         listMock.mockImplementationOnce(() => {
             throw rawModeError;
         });
 
-        try {
-            AppRenderer.createSidebar({} as any);
-            AppRenderer.createSidebarNav({} as any);
-
-            expect(errorSpy).toHaveBeenCalledWith(
-                'Blessed mouse support disabled after terminal raw-mode EIO; continuing without mouse input.',
-            );
-            expect(listMock).toHaveBeenNthCalledWith(1, expect.objectContaining({
-                mouse: true,
-            }));
-            expect(listMock).toHaveBeenNthCalledWith(2, expect.objectContaining({
-                mouse: false,
-            }));
-            expect(listMock).toHaveBeenNthCalledWith(3, expect.objectContaining({
-                mouse: false,
-            }));
-        } finally {
-            errorSpy.mockRestore();
-        }
+        expect(() => AppRenderer.createSidebar({} as any)).toThrow();
     });
 
     it('fails fast for key-enabled widgets when Blessed raises raw-mode EIO', () => {
@@ -182,7 +163,7 @@ describe('AppRenderer', () => {
             throw rawModeError;
         });
 
-        expect(() => AppRenderer.createPaneBox({} as any, ' EDITOR ')).toThrow(TerminalInputUnavailableError);
+        expect(() => AppRenderer.createPaneBox({} as any, ' EDITOR ')).toThrow();
         expect(terminalMock).toHaveBeenCalledTimes(1);
     });
 

@@ -95,7 +95,7 @@ export function createReadToolDefinition(
 					signal?.addEventListener("abort", onAbort, { once: true });
 
 					(async () => {
-						try {
+						{
 							const absolutePath = await resolveReadPathAsync(path, cwd);
 							if (aborted) return;
 							// Check if file exists and is readable.
@@ -159,9 +159,6 @@ export function createReadToolDefinition(
 							if (aborted) return;
 							signal?.removeEventListener("abort", onAbort);
 							resolve({ content, details });
-						} catch (error: any) {
-							signal?.removeEventListener("abort", onAbort);
-							if (!aborted) reject(error);
 						}
 					})();
 				},

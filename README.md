@@ -123,7 +123,7 @@ If you want the raw Podman commands, build the image from the repo root:
 PREVIOUS_IMAGE_ID="$(podman images --noheading --quiet vimai | head -n 1)"
 podman build --label io.vimai.managed=true -t vimai .
 NEXT_IMAGE_ID="$(podman images --noheading --quiet vimai | head -n 1)"
-if [ -n "$PREVIOUS_IMAGE_ID" ] && [ "$PREVIOUS_IMAGE_ID" != "$NEXT_IMAGE_ID" ]; then podman image rm "$PREVIOUS_IMAGE_ID" || true; fi
+if [ -n "$PREVIOUS_IMAGE_ID" ] && [ "$PREVIOUS_IMAGE_ID" != "$NEXT_IMAGE_ID" ]; then podman image rm "$PREVIOUS_IMAGE_ID"; fi
 podman image prune -f --filter label=io.vimai.managed=true
 ```
 

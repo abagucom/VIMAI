@@ -28,7 +28,7 @@ export async function emitGenericEvent<TEvent extends RunnerEmitEvent>(
 		if (!handlers || handlers.length === 0) continue;
 
 		for (const handler of handlers) {
-			try {
+			{
 				const handlerResult = await handler(event, ctx);
 
 				const evtType = (event as any).type;
@@ -44,10 +44,6 @@ export async function emitGenericEvent<TEvent extends RunnerEmitEvent>(
 						return result as RunnerEmitResult<TEvent>;
 					}
 				}
-			} catch (err) {
-				const message = err instanceof Error ? err.message : String(err);
-				const stack = err instanceof Error ? err.stack : undefined;
-				emitError({ extensionPath: ext.path, event: (event as any).type, error: message, stack });
 			}
 		}
 	}
@@ -69,7 +65,7 @@ export async function emitMessageEndEvent(
 		if (!handlers || handlers.length === 0) continue;
 
 		for (const handler of handlers) {
-			try {
+			{
 				const currentEvent: MessageEndEvent = { ...event, message: currentMessage };
 				const handlerResult = (await handler(currentEvent, ctx)) as MessageEndEventResult | undefined;
 				if (!handlerResult?.message) continue;
@@ -85,10 +81,6 @@ export async function emitMessageEndEvent(
 
 				currentMessage = handlerResult.message;
 				modified = true;
-			} catch (err) {
-				const message = err instanceof Error ? err.message : String(err);
-				const stack = err instanceof Error ? err.stack : undefined;
-				emitError({ extensionPath: ext.path, event: "message_end", error: message, stack });
 			}
 		}
 	}
@@ -109,17 +101,13 @@ export async function emitContextEvent(
 		if (!handlers || handlers.length === 0) continue;
 
 		for (const handler of handlers) {
-			try {
+			{
 				const event: ContextEvent = { type: "context_query" as const, input: currentMessages };
 				const handlerResult = await handler(event, ctx);
 
 				if (handlerResult && (handlerResult as ContextEventResult).messages) {
 					currentMessages = (handlerResult as ContextEventResult).messages!;
 				}
-			} catch (err) {
-				const message = err instanceof Error ? err.message : String(err);
-				const stack = err instanceof Error ? err.stack : undefined;
-				emitError({ extensionPath: ext.path, event: "context", error: message, stack });
 			}
 		}
 	}
@@ -147,7 +135,7 @@ export async function emitResourcesDiscoverEvent(
 		if (!handlers || handlers.length === 0) continue;
 
 		for (const handler of handlers) {
-			try {
+			{
 				const event: ResourcesDiscoverEvent = { type: "resources_discover", cwd, reason };
 				const handlerResult = await handler(event, ctx);
 				const result = handlerResult as ResourcesDiscoverResult | undefined;
@@ -161,10 +149,6 @@ export async function emitResourcesDiscoverEvent(
 				if (result?.themePaths?.length) {
 					themePaths.push(...result.themePaths.map((path) => ({ path, extensionPath: ext.path })));
 				}
-			} catch (err) {
-				const message = err instanceof Error ? err.message : String(err);
-				const stack = err instanceof Error ? err.stack : undefined;
-				emitError({ extensionPath: ext.path, event: "resources_discover", error: message, stack });
 			}
 		}
 	}
@@ -183,20 +167,13 @@ export async function emitInputEvent(
 
 	for (const ext of extensions) {
 		for (const handler of ext.handlers.get("input") ?? []) {
-			try {
+			{
 				const event: InputEvent = { type: "input", text: currentText, source };
 				const result = (await handler(event, ctx)) as InputEventResult | undefined;
 				if (result?.action === "handled") return result;
 				if (result?.action === "transform") {
 					currentText = result.text;
 				}
-			} catch (err) {
-				emitError({
-					extensionPath: ext.path,
-					event: "input",
-					error: err instanceof Error ? err.message : String(err),
-					stack: err instanceof Error ? err.stack : undefined,
-				});
 			}
 		}
 	}

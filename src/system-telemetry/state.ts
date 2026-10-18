@@ -31,11 +31,9 @@ export class StateManager {
     static async load(cwd: string): Promise<PersistedState> {
         const statePath = path.join(cwd, STATE_FILE_NAME);
         if (await fs.pathExists(statePath)) {
-            try {
+            {
                 const content = await fs.readJson(statePath);
                 return { ...this.defaultState(), ...content };
-            } catch (e) {
-                console.error('Failed to load state, using defaults');
             }
         }
         return this.defaultState();

@@ -97,7 +97,7 @@ export function createToolHtmlRenderer(deps: ToolHtmlRendererDeps): ToolHtmlRend
 
 	return {
 		renderCall(toolCallId: string, toolName: string, args: unknown): string | undefined {
-			try {
+			{
 				renderedArgs.set(toolCallId, args);
 				const toolDef = getToolDefinition(toolName);
 				if (!toolDef?.renderCall) {
@@ -112,9 +112,6 @@ export function createToolHtmlRenderer(deps: ToolHtmlRendererDeps): ToolHtmlRend
 				renderedCallComponents.set(toolCallId, component);
 				const lines = component.render(width);
 				return ansiLinesToHtml(lines);
-			} catch {
-				// On error, return undefined so HTML export can fall back to structured result rendering
-				return undefined;
 			}
 		},
 
@@ -125,7 +122,7 @@ export function createToolHtmlRenderer(deps: ToolHtmlRendererDeps): ToolHtmlRend
 			details: unknown,
 			isError: boolean,
 		): { collapsed?: string; expanded?: string } | undefined {
-			try {
+			{
 				const toolDef = getToolDefinition(toolName);
 				if (!toolDef?.renderResult) {
 					return undefined;
@@ -163,9 +160,6 @@ export function createToolHtmlRenderer(deps: ToolHtmlRendererDeps): ToolHtmlRend
 					...(collapsed && collapsed !== expanded ? { collapsed } : {}),
 					expanded,
 				};
-			} catch {
-				// On error, return undefined so HTML export can fall back to structured result rendering
-				return undefined;
 			}
 		},
 	};

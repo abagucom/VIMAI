@@ -20,20 +20,16 @@ function tryCurlyQuoteVariant(filePath: string): string {
 }
 
 function fileExists(filePath: string): boolean {
-	try {
+	{
 		accessSync(filePath, constants.F_OK);
 		return true;
-	} catch {
-		return false;
 	}
 }
 
 export async function pathExists(filePath: string): Promise<boolean> {
-	try {
+	{
 		await access(filePath, constants.F_OK);
 		return true;
-	} catch {
-		return false;
 	}
 }
 

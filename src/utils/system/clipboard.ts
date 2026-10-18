@@ -13,10 +13,8 @@ type NativeClipboardExecOptions = {
 };
 
 function copyToX11Clipboard(options: NativeClipboardExecOptions): void {
-	try {
+	{
 		execSync("xclip -selection clipboard", options);
-	} catch {
-		execSync("xsel --clipboard --input", options);
 	}
 }
 
@@ -50,13 +48,11 @@ export async function copyToClipboard(text: string): Promise<void> {
 	// some X11 sessions the call resolves successfully without populating the
 	// clipboard. The platform tools below (wl-copy, xclip, xsel) properly
 	// daemonize and keep ownership.
-	try {
+	{
 		if (clipboard && p !== "linux") {
 			await clipboard.setText(text);
 			copied = true;
 		}
-	} catch {
-		// Fall through to platform-specific clipboard tools.
 	}
 
 	const remote = isRemoteSession();
@@ -67,7 +63,7 @@ export async function copyToClipboard(text: string): Promise<void> {
 	const options: NativeClipboardExecOptions = { input: text, timeout: 5000, stdio: ["pipe", "ignore", "ignore"] };
 
 	if (!copied) {
-		try {
+		{
 			if (p === "darwin") {
 				execSync("pbcopy", options);
 				copied = true;
@@ -77,11 +73,9 @@ export async function copyToClipboard(text: string): Promise<void> {
 			} else {
 				// Linux. Try Termux, Wayland, or X11 clipboard tools.
 				if (process.env.TERMUX_VERSION) {
-					try {
+					{
 						execSync("termux-clipboard-set", options);
 						copied = true;
-					} catch {
-						// Fall back to Wayland or X11 tools.
 					}
 				}
 
@@ -90,7 +84,7 @@ export async function copyToClipboard(text: string): Promise<void> {
 					const hasX11Display = Boolean(process.env.DISPLAY);
 					const isWayland = isWaylandSession();
 					if (isWayland && hasWaylandDisplay) {
-						try {
+						{
 							// Verify wl-copy exists (spawn errors are async and won't be caught)
 							execSync("which wl-copy", { stdio: "ignore" });
 							// wl-copy with execSync hangs due to fork behavior; use spawn instead
@@ -102,11 +96,6 @@ export async function copyToClipboard(text: string): Promise<void> {
 							proc.stdin.end();
 							proc.unref();
 							copied = true;
-						} catch {
-							if (hasX11Display) {
-								copyToX11Clipboard(options);
-								copied = true;
-							}
 						}
 					} else if (hasX11Display) {
 						copyToX11Clipboard(options);
@@ -114,8 +103,6 @@ export async function copyToClipboard(text: string): Promise<void> {
 					}
 				}
 			}
-		} catch {
-			// Fall through to OSC 52 fallback.
 		}
 	}
 
@@ -132,17 +119,15 @@ export async function copyToClipboard(text: string): Promise<void> {
 export async function readClipboardText(): Promise<string> {
 	const p = platform();
 
-	try {
+	{
 		if (clipboard && p !== "linux") {
 			// @ts-ignore - Some versions of clipboard type don't have getText properly typed, but it exists
 			const text = await clipboard.getText?.();
 			if (text) return text;
 		}
-	} catch {
-		// Fall through to platform-specific clipboard tools.
 	}
 
-	try {
+	{
 		if (p === "darwin") {
 			return execSync("pbpaste", { encoding: "utf-8", timeout: 5000 });
 		} else if (p === "win32") {
@@ -150,9 +135,9 @@ export async function readClipboardText(): Promise<string> {
 		} else {
 			// Linux
 			if (process.env.TERMUX_VERSION) {
-				try {
+				{
 					return execSync("termux-clipboard-get", { encoding: "utf-8", timeout: 5000 });
-				} catch {}
+				}
 			}
 
 			const hasWaylandDisplay = Boolean(process.env.WAYLAND_DISPLAY);
@@ -160,23 +145,15 @@ export async function readClipboardText(): Promise<string> {
 			const isWayland = isWaylandSession();
 
 			if (isWayland && hasWaylandDisplay) {
-				try {
+				{
 					return execSync("wl-paste -n", { encoding: "utf-8", timeout: 5000 });
-				} catch {
-					if (hasX11Display) {
-						return execSync("xclip -selection clipboard -o", { encoding: "utf-8", timeout: 5000 });
-					}
 				}
 			} else if (hasX11Display) {
-				try {
+				{
 					return execSync("xclip -selection clipboard -o", { encoding: "utf-8", timeout: 5000 });
-				} catch {
-					return execSync("xsel --clipboard --output", { encoding: "utf-8", timeout: 5000 });
 				}
 			}
 		}
-	} catch {
-		// Fallback
 	}
 
 	return "";

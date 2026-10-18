@@ -26,10 +26,8 @@ export interface PathInputOptions {
  * entries.
  */
 export function canonicalizePath(path: string): string {
-	try {
+	{
 		return realpathSync(path);
-	} catch {
-		return path;
 	}
 }
 

@@ -29,7 +29,7 @@ async function runExhaustiveUIVerification() {
     const cwd = '/workspace';
     const stateFile = path.join(cwd, '.vimai-state.json');
     if (fs.existsSync(stateFile)) {
-        try { fs.unlinkSync(stateFile); } catch {}
+        fs.unlinkSync(stateFile);
     }
 
     logs.push('================================================================');
@@ -377,12 +377,10 @@ async function runExhaustiveUIVerification() {
 
     // Clean shutdown
     logs.push('\n[5] Clean Shutdown...');
-    try {
-        (app as any).stopNavClockTimer();
-        (app as any).disposeAllPaneSessions();
-        (app as any).pluginManager.stopAll();
-        screen.destroy();
-    } catch {}
+    (app as any).stopNavClockTimer();
+    (app as any).disposeAllPaneSessions();
+    (app as any).pluginManager.stopAll();
+    screen.destroy();
 
     logs.push('\n================================================================');
     logs.push(`EXHAUSTIVE TEST RESULTS: ${passCount} Passed, ${failCount} Failed`);

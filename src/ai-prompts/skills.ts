@@ -135,7 +135,7 @@ export function loadSkills(options: LoadSkillsOptions): LoadSkillsResult {
 			continue;
 		}
 
-		try {
+		{
 			const stats = statSync(resolvedPath);
 			const source = getSource(resolvedPath);
 			if (stats.isDirectory()) {
@@ -150,9 +150,6 @@ export function loadSkills(options: LoadSkillsOptions): LoadSkillsResult {
 			} else {
 				allDiagnostics.push({ type: "warning", message: "skill path is not a markdown file", path: resolvedPath });
 			}
-		} catch (error) {
-			const message = error instanceof Error ? error.message : "failed to read skill path";
-			allDiagnostics.push({ type: "warning", message, path: resolvedPath });
 		}
 	}
 

@@ -77,22 +77,22 @@ detect_podman() {
   fi
 
   # Check if running in distrobox (e.g. feforabox) or if podman is not locally available
-  if command -v distrobox-host-exec >/dev/null 2>&1; then
-    if [[ -n "${DISTROBOX_ENTERED:-}" || ! -x "$(command -v podman )" ]]; then
-      if distrobox-host-exec podman --version >/dev/null 2>&1; then
+  if command -v distrobox-host-exec; then
+    if [[ -n "${DISTROBOX_ENTERED:-}" || ! -x "$(command -v podman)" ]]; then
+      if distrobox-host-exec podman --version; then
         PODMAN_CMD=(distrobox-host-exec podman)
         return 0
       fi
     fi
   fi
 
-  if command -v podman >/dev/null 2>&1; then
+  if command -v podman; then
     PODMAN_CMD=(podman)
     return 0
   fi
 
-  if command -v distrobox-host-exec >/dev/null 2>&1; then
-    if distrobox-host-exec podman --version >/dev/null 2>&1; then
+  if command -v distrobox-host-exec; then
+    if distrobox-host-exec podman --version; then
       PODMAN_CMD=(distrobox-host-exec podman)
       return 0
     fi
@@ -143,7 +143,7 @@ dev_setup_dependencies_ready() {
   local expected_hash="$1"
   local current_hash=""
 
-  if ! run_in_repo podman volume exists "$NODE_MODULES_VOLUME" >/dev/null 2>&1; then
+  if ! run_in_repo podman volume exists "$NODE_MODULES_VOLUME"; then
     return 1
   fi
 
@@ -171,7 +171,7 @@ dev_setup_dependencies_ready() {
 
 ensure_app_image() {
   require_podman
-  if ! run_in_repo podman image exists "$IMAGE_NAME" >/dev/null 2>&1; then
+  if ! run_in_repo podman image exists "$IMAGE_NAME"; then
     build_image
   fi
 }
@@ -285,14 +285,14 @@ resolve_local_model_path() {
   [[ -d "$LLAMA_MODEL_DIR" ]] || return 1
 
   local discovered
-  discovered="$(find "$LLAMA_MODEL_DIR" -maxdepth 1 -type f -name '*.gguf' | sort | head -n 1 || true)"
+  discovered="$(find "$LLAMA_MODEL_DIR" -maxdepth 1 -type f -name '*.gguf' | sort | head -n 1)"
   [[ -n "$discovered" ]] || return 1
   printf '%s\n' "$discovered"
 }
 
 ensure_image() {
   local image="$1"
-  if ! run_in_repo podman image exists "$image" >/dev/null 2>&1; then
+  if ! run_in_repo podman image exists "$image"; then
     log "Pulling image $image"
     run_in_repo podman pull "$image"
   fi
@@ -300,23 +300,9 @@ ensure_image() {
 
 ensure_model_path() {
   local model_path
-  model_path="$(resolve_local_model_path || true)"
-  if [[ -n "$model_path" ]]; then
-    log "Using local model $model_path"
-    printf '%s\n' "$model_path"
-    return 0
-  fi
-
-  local expected_path="$LLAMA_MODEL_DIR/$LLAMA_MODEL_FILENAME"
-  if [[ -n "${VIMAI_LLAMA_MODEL_FILE:-}" ]]; then
-    if [[ "$VIMAI_LLAMA_MODEL_FILE" = /* ]]; then
-      expected_path="$VIMAI_LLAMA_MODEL_FILE"
-    else
-      expected_path="$LLAMA_MODEL_DIR/$VIMAI_LLAMA_MODEL_FILE"
-    fi
-  fi
-
-  die "Local model file not found at path: '$expected_path' (or in directory: '$LLAMA_MODEL_DIR'). Expected model format: GGUF (.gguf file)."
+  model_path="$(resolve_local_model_path)"
+  log "Using local model $model_path"
+  printf '%s\n' "$model_path"
 }
 
 wait_for_llama() {
@@ -324,13 +310,13 @@ wait_for_llama() {
   local attempt
   ensure_image "$MODEL_DOWNLOAD_IMAGE"
   for (( attempt=1; attempt<=attempts; attempt+=1 )); do
-    if run_in_repo podman run --rm --network="$NETWORK_MODE" "$MODEL_DOWNLOAD_IMAGE" -fsS "http://127.0.0.1:$LLAMA_PORT/v1/models" >/dev/null 2>&1; then
+    if run_in_repo podman run --rm --network="$NETWORK_MODE" "$MODEL_DOWNLOAD_IMAGE" -fsS "http://127.0.0.1:$LLAMA_PORT/v1/models"; then
       return 0
     fi
     sleep 1
   done
 
-  run_in_repo podman logs "$LLAMA_CONTAINER_NAME" || true
+  run_in_repo podman logs "$LLAMA_CONTAINER_NAME"
   die "llama.cpp server did not become ready on port $LLAMA_PORT"
 }
 
@@ -359,7 +345,7 @@ start_llama_container() {
     --host 0.0.0.0 \
     --port "$LLAMA_PORT" \
     -c "$LLAMA_CONTEXT_SIZE" \
-    "${extra_args[@]}" >/dev/null
+    "${extra_args[@]}"
 
   wait_for_llama
 }
@@ -374,9 +360,9 @@ bootstrap_llama() {
 
 stop_llama_container() {
   require_podman
-  if run_in_repo podman container exists "$LLAMA_CONTAINER_NAME" >/dev/null 2>&1; then
+  if run_in_repo podman container exists "$LLAMA_CONTAINER_NAME"; then
     log "Stopping llama.cpp container $LLAMA_CONTAINER_NAME"
-    run_in_repo podman rm -f "$LLAMA_CONTAINER_NAME" >/dev/null 2>&1 || true
+    run_in_repo podman rm -f "$LLAMA_CONTAINER_NAME"
   fi
 }
 
@@ -386,18 +372,18 @@ build_image() {
 
   require_podman
 
-  previous_image_id="$(run_in_repo podman images --noheading --quiet "$IMAGE_NAME" | head -n 1 || true)"
+  previous_image_id="$(run_in_repo podman images --noheading --quiet "$IMAGE_NAME" | head -n 1)"
   log "Building image $IMAGE_NAME"
   run_in_repo podman build --label "$MANAGED_IMAGE_LABEL" -t "$IMAGE_NAME" .
-  next_image_id="$(run_in_repo podman images --noheading --quiet "$IMAGE_NAME" | head -n 1 || true)"
+  next_image_id="$(run_in_repo podman images --noheading --quiet "$IMAGE_NAME" | head -n 1)"
 
   if [[ -n "$previous_image_id" && "$previous_image_id" != "$next_image_id" ]]; then
     log "Removing replaced image $previous_image_id when it is no longer in use"
-    run_in_repo podman image rm "$previous_image_id" >/dev/null 2>&1 || true
+    run_in_repo podman image rm "$previous_image_id"
   fi
 
   log "Pruning dangling images"
-  run_in_repo podman image prune --force >/dev/null
+  run_in_repo podman image prune --force
 }
 
 ensure_dev_setup_ready() {
@@ -450,8 +436,8 @@ run_dev_setup() {
   build_image
   ensure_runtime_config
   log "Preparing dependencies volume $NODE_MODULES_VOLUME from image $IMAGE_NAME"
-  if run_in_repo podman volume exists "$NODE_MODULES_VOLUME" >/dev/null 2>&1; then
-    run_in_repo podman volume rm -f "$NODE_MODULES_VOLUME" >/dev/null 2>&1 || true
+  if run_in_repo podman volume exists "$NODE_MODULES_VOLUME"; then
+    run_in_repo podman volume rm -f "$NODE_MODULES_VOLUME"
   fi
 
   run_in_repo podman run --rm -it --replace --name "$DEV_SETUP_CONTAINER_NAME" \
@@ -516,7 +502,7 @@ main() {
     exit 1
   fi
 
-  shift || true
+  shift
 
   case "$command" in
     build)

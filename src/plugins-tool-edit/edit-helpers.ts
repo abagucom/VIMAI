@@ -70,10 +70,10 @@ export function prepareEditArguments(input: unknown): EditToolInput {
 	const args = input as Record<string, unknown>;
 
 	if (typeof args.edits === "string") {
-		try {
+		{
 			const parsed = JSON.parse(args.edits);
 			if (Array.isArray(parsed)) args.edits = parsed;
-		} catch {}
+		}
 	}
 
 	const legacy = args as LegacyEditToolInput;

@@ -40,22 +40,22 @@ export class ExplorerService {
     }
 
     private async scanDir(dir: string, depth: number, rootIndex: number, expanded: Set<string>, items: ExplorerEntry[]) {
-        try {
+        {
             const files = await fs.readdir(dir);
             for (const file of files) {
                 const fullPath = path.join(dir, file);
                 let isDir = false;
-                try {
+                {
                     const stat = await fs.stat(fullPath);
                     isDir = stat.isDirectory();
-                } catch (e) { }
+                }
 
                 items.push({ path: fullPath, isDir, depth, rootIndex });
                 if (isDir && expanded.has(fullPath)) {
                     await this.scanDir(fullPath, depth + 1, rootIndex, expanded, items);
                 }
             }
-        } catch (e) { }
+        }
     }
 
     async createEntry(dir: string, name: string, isDir: boolean): Promise<void> {
@@ -135,7 +135,7 @@ export class ExplorerService {
     }
 
     private async readGitStatuses(gitRepoRoot: string): Promise<Map<string, ExplorerGitStatus>> {
-        try {
+        {
             const output = await simpleGit(gitRepoRoot).raw([
                 GIT_CONFIG_FLAG,
                 GIT_QUOTE_PATH_OPTION,
@@ -144,8 +144,6 @@ export class ExplorerService {
                 GIT_STATUS_UNTRACKED_FLAG,
             ]);
             return this.parseGitStatusOutput(output);
-        } catch {
-            return new Map();
         }
     }
 
@@ -193,10 +191,8 @@ export class ExplorerService {
             return targetPath;
         }
 
-        try {
+        {
             return JSON.parse(targetPath) as string;
-        } catch {
-            return targetPath.slice(1, -1);
         }
     }
 
@@ -257,24 +253,19 @@ export class ExplorerService {
             return cachedGitRepoRoot;
         }
 
-        try {
+        {
             const gitRepoRoot = (await simpleGit(gitSearchPath).raw([GIT_REPO_ROOT_COMMAND, GIT_REPO_ROOT_FLAG])).trim() || null;
             this.gitRepoRootCache.set(gitSearchPath, gitRepoRoot);
             return gitRepoRoot;
-        } catch {
-            this.gitRepoRootCache.set(gitSearchPath, null);
-            return null;
         }
     }
 
     private async resolveGitSearchPath(targetPath: string): Promise<string> {
         const normalizedPath = path.resolve(targetPath);
 
-        try {
+        {
             const targetStat = await fs.stat(normalizedPath);
             return targetStat.isDirectory() ? normalizedPath : path.dirname(normalizedPath);
-        } catch {
-            return path.dirname(normalizedPath);
         }
     }
 

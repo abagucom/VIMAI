@@ -35,7 +35,7 @@ export async function dispatchPrompt(
 	const preflight = options?.preflightResult;
 	let messages: any[] | undefined;
 
-	try {
+	{
 		if (expand && text.startsWith("/") && (await tryExecuteExtensionCommand(ctx.extensionRunner, text))) {
 			preflight?.(true);
 			return;
@@ -86,12 +86,13 @@ export async function dispatchPrompt(
 
 		const lastAssistant = ctx.agent.state.messages.slice().reverse().find((m: any) => m.role === "assistant") as AssistantMessage | undefined;
 		if (lastAssistant && (await ctx.compaction.checkCompaction(ctx.getCompactionContext(), lastAssistant, false))) {
-			try {
+			{
 				await ctx.agent.continue();
 				while (await ctx.handlePostAgentRun()) {
 					await ctx.agent.continue();
 				}
-			} finally {
+			}
+{
 				ctx.flushPendingBashMessages();
 			}
 		}
@@ -115,9 +116,6 @@ export async function dispatchPrompt(
 			}
 		}
 		ctx.agent.state.systemPrompt = beforeRes?.systemPrompt ?? ctx.baseSystemPrompt;
-	} catch (e) {
-		preflight?.(false);
-		throw e;
 	}
 
 	if (!messages) return;

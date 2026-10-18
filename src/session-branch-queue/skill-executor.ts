@@ -16,15 +16,8 @@ export async function tryExecuteExtensionCommand(
 	if (!command) return false;
 
 	const ctx = runner.createCommandContext();
-	try {
+	{
 		await command.handler(args, ctx);
-		return true;
-	} catch (err) {
-		runner.emitError({
-			extensionPath: `command:${commandName}`,
-			event: "command",
-			error: err instanceof Error ? err.message : String(err),
-		});
 		return true;
 	}
 }
@@ -43,18 +36,11 @@ export function expandSkillCommand(
 	const skill = resourceLoader.getSkills().skills.find((s) => s.name === skillName);
 	if (!skill) return text;
 
-	try {
+	{
 		const content = readFileSync(skill.filePath, "utf-8");
 		const body = stripFrontmatter(content).trim();
 		const skillBlock = `<skill name="${skill.name}" location="${skill.filePath}">\nReferences are relative to ${skill.baseDir}.\n\n${body}\n</skill>`;
 		return args ? `${skillBlock}\n\n${args}` : skillBlock;
-	} catch (err) {
-		runner.emitError({
-			extensionPath: skill.filePath,
-			event: "skill_expansion",
-			error: err instanceof Error ? err.message : String(err),
-		});
-		return text;
 	}
 }
 

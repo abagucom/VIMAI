@@ -30,11 +30,9 @@ export class AICoderService {
     }
 
     private static resolveHost(endpoint: string): string {
-        try {
+        {
             const url = new URL(endpoint);
             return `${url.protocol}//${url.host}`;
-        } catch {
-            return 'http://127.0.0.1:11434';
         }
     }
 
@@ -56,15 +54,13 @@ export class AICoderService {
     async listModels(endpoint: string): Promise<string[]> {
         this.setEndpoint(endpoint);
         let ollamaModels: string[] = [];
-        try {
+        {
             const response = await this.ollama.listModels();
             if (response && Array.isArray(response.models)) {
                 ollamaModels = response.models
                     .map((model: any) => typeof model?.name === 'string' ? model.name : '')
                     .filter(Boolean);
             }
-        } catch (e) {
-            // Ignore ollama connection error when listing
         }
 
         let registryModels: string[] = [];
@@ -167,7 +163,7 @@ export class AICoderService {
             push({ done: true });
         });
 
-        try {
+        {
             while (true) {
                 if (queue.length > 0) {
                     const item = queue.shift()!;
@@ -177,7 +173,8 @@ export class AICoderService {
                     await new Promise<void>(resolve => { resolveQueue = resolve; });
                 }
             }
-        } finally {
+        }
+{
             unsubscribe();
         }
     }

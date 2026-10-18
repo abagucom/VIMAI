@@ -211,10 +211,10 @@ export class AICoderPlugin implements SidebarPlugin {
         const runtime = getRuntime();
         const tree = runtime.sessionManager.getTree();
         let flatNodes: any[] = [];
-        try {
+        {
             const { flattenSessionTree } = require('../../../src/interactive-ui/selectors-more/session-selector-tree.js');
             flatNodes = flattenSessionTree ? flattenSessionTree(tree, this.currentLeafId()) : [];
-        } catch { flatNodes = []; }
+        }
         this.treeNodes = flatNodes.map((n: any) => ({ id: n.node?.entry?.id ?? '', prefix: n.prefix ?? '', label: n.node?.entry?.id?.substring(0, 8) ?? '', isSelected: false }));
     }
     rebuildMessagesFromHistorySnapshot() { const res = rebuildMessagesFromHistorySnapshot(this.generateId); this.messages = res.messages; this.messageTree = res.messageTree; this.promptQueue = []; this.steeringMessages = []; this.followUpMessages = []; this.activePromptDisplays = []; this.activeRequests = 0; this.treeOpen = false; this.selectedTreeIdx = 0; this.stopProgressUpdatesIfIdle(); this.transcriptScroll = 0; this.followTranscriptOutput = true; this.scrollTranscriptToBottom(); }

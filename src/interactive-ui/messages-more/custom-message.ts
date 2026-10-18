@@ -57,7 +57,7 @@ export class CustomMessageComponent extends Container {
 
 		// Try custom renderer first - it handles its own styling
 		if (this.customRenderer) {
-			try {
+			{
 				const component = this.customRenderer(this.message, { expanded: this._expanded }, theme);
 				if (component) {
 					// Custom renderer provides its own styled component
@@ -65,8 +65,6 @@ export class CustomMessageComponent extends Container {
 					this.addChild(component);
 					return;
 				}
-			} catch {
-				// Fall through to default rendering
 			}
 		}
 

@@ -5,33 +5,25 @@ import { loadThemeFromPath, type Theme } from "../interactive-theme-color/theme.
 import type { ResourceDiagnostic } from "../../packages/ai/src/utils-helpers/diagnostics.js";
 
 export function loadThemeFromFile(filePath: string, themes: Theme[], diagnostics: ResourceDiagnostic[]): void {
-	try {
+	{
 		themes.push(loadThemeFromPath(filePath));
-	} catch (error) {
-		const message = error instanceof Error ? error.message : "failed to load theme";
-		diagnostics.push({ type: "warning", message, path: filePath });
 	}
 }
 
 export function loadThemesFromDir(dir: string, themes: Theme[], diagnostics: ResourceDiagnostic[]): void {
 	if (!existsSync(dir)) return;
-	try {
+	{
 		const entries = readdirSync(dir, { withFileTypes: true });
 		for (const entry of entries) {
 			let isFile = entry.isFile();
 			if (entry.isSymbolicLink()) {
-				try {
+				{
 					isFile = statSync(join(dir, entry.name)).isFile();
-				} catch {
-					continue;
 				}
 			}
 			if (!isFile || !entry.name.endsWith(".json")) continue;
 			loadThemeFromFile(join(dir, entry.name), themes, diagnostics);
 		}
-	} catch (error) {
-		const message = error instanceof Error ? error.message : "failed to read theme directory";
-		diagnostics.push({ type: "warning", message, path: dir });
 	}
 }
 
@@ -56,7 +48,7 @@ export function loadThemes(
 			continue;
 		}
 
-		try {
+		{
 			const stats = statSync(resolved);
 			if (stats.isDirectory()) {
 				loadThemesFromDir(resolved, themes, diagnostics);
@@ -65,9 +57,6 @@ export function loadThemes(
 			} else {
 				diagnostics.push({ type: "warning", message: "theme path is not a json file", path: resolved });
 			}
-		} catch (error) {
-			const message = error instanceof Error ? error.message : "failed to read theme path";
-			diagnostics.push({ type: "warning", message, path: resolved });
 		}
 	}
 

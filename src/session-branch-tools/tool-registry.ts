@@ -27,18 +27,13 @@ export function installAgentToolHooks(agent: Agent, getRunner: () => ExtensionRu
 			return undefined;
 		}
 
-		try {
+		{
 			return await runner.emitToolCall({
 				type: "tool_call",
 				toolName: toolCall.name,
 				toolCallId: toolCall.id,
 				input: args as Record<string, unknown>,
 			});
-		} catch (err) {
-			if (err instanceof Error) {
-				throw err;
-			}
-			throw new Error(`Extension failed, blocking execution: ${String(err)}`);
 		}
 	};
 

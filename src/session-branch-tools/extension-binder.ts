@@ -190,8 +190,7 @@ export class ExtensionBinder {
 				getContextUsage: () => ctx.getContextUsage(),
 				compact: (opts: any) => {
 					void (async () => {
-						try { const res = await ctx.compact(opts?.customInstructions); opts?.onComplete?.(res); }
-						catch (e) { opts?.onError?.(e instanceof Error ? e : new Error(String(e))); }
+						{ const res = await ctx.compact(opts?.customInstructions); opts?.onComplete?.(res); }
 					})();
 				},
 				getSystemPrompt: () => ctx.agent.state.systemPrompt,

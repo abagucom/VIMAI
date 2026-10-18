@@ -88,20 +88,16 @@ export function endSidebarRequest(id: string, startedAt: number): void {
 
 export function recordSidebarRequest<T>(id: string, label: string, callback: () => T): T {
 	const startedAt = beginSidebarRequest(id, label);
-	try {
-		return callback();
-	} finally {
-		endSidebarRequest(id, startedAt);
-	}
+	const result = callback();
+	endSidebarRequest(id, startedAt);
+	return result;
 }
 
 export async function recordSidebarRequestAsync<T>(id: string, label: string, callback: () => Promise<T>): Promise<T> {
 	const startedAt = beginSidebarRequest(id, label);
-	try {
-		return await callback();
-	} finally {
-		endSidebarRequest(id, startedAt);
-	}
+	const result = await callback();
+	endSidebarRequest(id, startedAt);
+	return result;
 }
 
 export function getSidebarWorkerStats(id: string): SidebarWorkerStatsSnapshot | undefined {

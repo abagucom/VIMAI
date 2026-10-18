@@ -185,10 +185,11 @@ export class SessionSelectorComponent extends Container implements Focusable {
 		const target = this.renameTargetPath;
 		if (!target || !this.renameSession) { this.exitRenameMode(); return; }
 
-		try {
+		{
 			await this.renameSession(target, next);
 			await this.refreshSessionsAfterMutation();
-		} finally {
+		}
+{
 			this.exitRenameMode();
 		}
 	}
@@ -211,7 +212,7 @@ export class SessionSelectorComponent extends Container implements Focusable {
 			this.requestRender();
 		};
 
-		try {
+		{
 			const sessions = await (scope === "current"
 				? this.currentSessionsLoader(onProgress)
 				: this.allSessionsLoader(onProgress));
@@ -234,21 +235,6 @@ export class SessionSelectorComponent extends Container implements Focusable {
 			if (scope === "all" && sessions.length === 0 && (this.currentSessions?.length ?? 0) === 0) {
 				this.onCancel();
 			}
-		} catch (err) {
-			if (scope === "current") this.currentLoading = false;
-			else this.allLoading = false;
-
-			if (scope !== this.scope) return;
-			if (seq !== undefined && seq !== this.allLoadSeq) return;
-
-			const message = err instanceof Error ? err.message : String(err);
-			this.header.setLoading(false);
-			this.header.setStatusMessage({ type: "error", message: `Failed to load sessions: ${message}` }, 4000);
-
-			if (reason === "initial") {
-				this.sessionList.setSessions([], showCwd);
-			}
-			this.requestRender();
 		}
 	}
 

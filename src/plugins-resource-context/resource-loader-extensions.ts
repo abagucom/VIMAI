@@ -46,12 +46,9 @@ export async function loadExtensionFactories(
 	const errors: Array<{ path: string; error: string }> = [];
 	for (const [index, factory] of extensionFactories.entries()) {
 		const extensionPath = `<inline:${index + 1}>`;
-		try {
+		{
 			const extension = await loadExtensionFromFactory(factory, cwd, eventBus, runtime, extensionPath);
 			extensions.push(extension);
-		} catch (error) {
-			const message = error instanceof Error ? error.message : "failed to load extension";
-			errors.push({ path: extensionPath, error: message });
 		}
 	}
 	return { extensions, errors };

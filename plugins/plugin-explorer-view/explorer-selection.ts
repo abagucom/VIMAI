@@ -29,9 +29,10 @@ export async function runDirectoryTransition<T>(state: SelectionState, action: (
 		return fallback;
 	}
 	state.directoryTransitionInFlight = true;
-	try {
+	{
 		return await action();
-	} finally {
+	}
+{
 		state.directoryTransitionInFlight = false;
 	}
 }

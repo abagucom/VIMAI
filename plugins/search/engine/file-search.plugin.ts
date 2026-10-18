@@ -56,7 +56,7 @@ export class FileSearchPlugin implements SidebarPlugin {
             return;
         }
 
-        try {
+        {
             const rawCommands = this.lastConfig?.file_search?.commands?.list || DEFAULT_FILE_SEARCH_COMMANDS;
             const listCommands = rawCommands.map((cmd: string) => cmd.replace(/\$QUERY/g, query));
             const searchRoots = this.roots.length > 0 ? this.roots : [this.cwd];
@@ -80,10 +80,6 @@ export class FileSearchPlugin implements SidebarPlugin {
             this.results = allResults;
             this.selected = Math.min(this.selected, Math.max(0, this.results.length - 1));
             this.log(`found ${this.results.length} ${FILE_SEARCH_RESULT_LABEL} for "${query}"`);
-        } catch (e) {
-            this.results = [];
-            this.selected = 0;
-            this.log(`file search failed for "${query}"`);
         }
     }
 

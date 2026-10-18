@@ -178,7 +178,7 @@ export async function bootAppRuntime(app: any, builtinPluginIds: (exts?: string[
 
     for (const [name, pluginCommand] of Object.entries(config.plugins)) {
         if (typeof pluginCommand === 'string') {
-            try { app.pluginManager.startPlugin(name, pluginCommand); } catch {}
+            { app.pluginManager.startPlugin(name, pluginCommand); }
         }
     }
 

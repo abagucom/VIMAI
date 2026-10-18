@@ -64,7 +64,7 @@ export class CompactionController {
 		this._compactionAbortController = new AbortController();
 		ctx.emit({ type: "compaction_start", reason: "manual" });
 
-		try {
+		{
 			const compactionResult = await runManualCompaction(ctx, this._compactionAbortController, customInstructions);
 			ctx.emit({
 				type: "compaction_end",
@@ -74,19 +74,8 @@ export class CompactionController {
 				willRetry: false,
 			});
 			return compactionResult;
-		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
-			const aborted = message === "Compaction cancelled" || (error instanceof Error && error.name === "AbortError");
-			ctx.emit({
-				type: "compaction_end",
-				reason: "manual",
-				result: undefined,
-				aborted,
-				willRetry: false,
-				errorMessage: aborted ? undefined : `Compaction failed: ${message}`,
-			});
-			throw error;
-		} finally {
+		}
+{
 			this._compactionAbortController = undefined;
 			ctx.reconnectToAgent();
 		}
@@ -112,9 +101,10 @@ export class CompactionController {
 		willRetry: boolean,
 	): Promise<boolean> {
 		this._autoCompactionAbortController = new AbortController();
-		try {
+		{
 			return await executeAutoCompaction(ctx, reason, willRetry, this._autoCompactionAbortController);
-		} finally {
+		}
+{
 			this._autoCompactionAbortController = undefined;
 		}
 	}

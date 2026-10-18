@@ -160,7 +160,7 @@ export function getThemeExportColors(themeName?: string): {
 	infoBg?: string;
 } {
 	const name = themeName ?? getDefaultTheme();
-	try {
+	{
 		const themeJson = loadThemeJson(name);
 		const exportSection = themeJson.export;
 		if (!exportSection) return {};
@@ -179,7 +179,5 @@ export function getThemeExportColors(themeName?: string): {
 			cardBg: resolve(exportSection.cardBg),
 			infoBg: resolve(exportSection.infoBg),
 		};
-	} catch {
-		return {};
 	}
 }

@@ -58,21 +58,11 @@
         const remaining = lines.length - maxLines;
 
         if (lang) {
-          let highlighted;
-          try {
-            highlighted = hljs.highlight(text, { language: lang }).value;
-          } catch {
-            highlighted = escapeHtml(text);
-          }
+          const highlighted = hljs.highlight(text, { language: lang }).value;
 
           if (remaining > 0) {
             const previewCode = displayLines.join('\n');
-            let previewHighlighted;
-            try {
-              previewHighlighted = hljs.highlight(previewCode, { language: lang }).value;
-            } catch {
-              previewHighlighted = escapeHtml(previewCode);
-            }
+            const previewHighlighted = hljs.highlight(previewCode, { language: lang }).value;
 
             return `<div class="tool-output expandable" onclick="if(window.getSelection().toString())return;this.classList.toggle('expanded')">
               <div class="output-preview"><pre><code class="hljs">${previewHighlighted}</code></pre>

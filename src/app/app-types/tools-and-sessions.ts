@@ -11,18 +11,16 @@ export function migrateSessionsFromAgentRoot(): void {
 	const agentDir = getAgentDir();
 
 	let files: string[];
-	try {
+	{
 		files = readdirSync(agentDir)
 			.filter((f) => f.endsWith(".jsonl"))
 			.map((f) => join(agentDir, f));
-	} catch {
-		return;
 	}
 
 	if (files.length === 0) return;
 
 	for (const file of files) {
-		try {
+		{
 			const content = readFileSync(file, "utf8");
 			const firstLine = content.split("\n")[0];
 			if (!firstLine?.trim()) continue;
@@ -45,8 +43,6 @@ export function migrateSessionsFromAgentRoot(): void {
 			if (existsSync(newPath)) continue;
 
 			renameSync(file, newPath);
-		} catch {
-			// Skip files that can't be migrated
 		}
 	}
 }
@@ -55,7 +51,7 @@ export function migrateKeybindingsConfigFile(): void {
 	const configPath = join(getAgentDir(), "keybindings.json");
 	if (!existsSync(configPath)) return;
 
-	try {
+	{
 		const parsed = JSON.parse(readFileSync(configPath, "utf-8")) as unknown;
 		if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
 			return;
@@ -63,8 +59,6 @@ export function migrateKeybindingsConfigFile(): void {
 		const { config, migrated } = migrateKeybindingsConfig(parsed as Record<string, unknown>);
 		if (!migrated) return;
 		writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`, "utf-8");
-	} catch {
-		// Ignore malformed files during migration
 	}
 }
 
@@ -90,17 +84,13 @@ export function migrateToolsToBin(): void {
 				mkdirSync(binDir, { recursive: true });
 			}
 			if (!existsSync(newPath)) {
-				try {
+				{
 					renameSync(oldPath, newPath);
 					movedAny = true;
-				} catch {
-					// Ignore errors
 				}
 			} else {
-				try {
+				{
 					rmSync?.(oldPath, { force: true });
-				} catch {
-					// Ignore
 				}
 			}
 		}

@@ -175,14 +175,10 @@ export class ToolExecutionComponent extends Container {
 				renderContainer.addChild(this.createCallFallback());
 				hasContent = true;
 			} else {
-				try {
+				{
 					const component = callRenderer(this.args, theme, this.getRenderContext(this.callRendererComponent));
 					this.callRendererComponent = component;
 					renderContainer.addChild(component);
-					hasContent = true;
-				} catch {
-					this.callRendererComponent = undefined;
-					renderContainer.addChild(this.createCallFallback());
 					hasContent = true;
 				}
 			}
@@ -196,7 +192,7 @@ export class ToolExecutionComponent extends Container {
 						hasContent = true;
 					}
 				} else {
-					try {
+					{
 						const component = resultRenderer(
 							{ content: this.result.content as any, details: this.result.details },
 							{ expanded: this.expanded, isPartial: this.isPartial },
@@ -206,13 +202,6 @@ export class ToolExecutionComponent extends Container {
 						this.resultRendererComponent = component;
 						renderContainer.addChild(component);
 						hasContent = true;
-					} catch {
-						this.resultRendererComponent = undefined;
-						const component = this.createResultFallback();
-						if (component) {
-							renderContainer.addChild(component);
-							hasContent = true;
-						}
 					}
 				}
 			}

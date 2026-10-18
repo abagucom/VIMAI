@@ -68,7 +68,7 @@ export async function navigateTree(
 	const abortController = new AbortController();
 	ctx.setBranchSummaryAbortController(abortController);
 
-	try {
+	{
 		let extensionSummary: { summary: string; details?: unknown } | undefined;
 		let fromExtension = false;
 
@@ -178,7 +178,8 @@ export async function navigateTree(
 		});
 
 		return { editorText, cancelled: false, summaryEntry };
-	} finally {
+	}
+{
 		ctx.setBranchSummaryAbortController(undefined);
 	}
 }

@@ -48,11 +48,8 @@ export function parseSearchQuery(query: string): ParsedSearchQuery {
 		if (!pattern) {
 			return { mode: "regex", tokens: [], regex: null, error: "Empty regex" };
 		}
-		try {
+		{
 			return { mode: "regex", tokens: [], regex: new RegExp(pattern, "i") };
-		} catch (err) {
-			const msg = err instanceof Error ? err.message : String(err);
-			return { mode: "regex", tokens: [], regex: null, error: msg };
 		}
 	}
 

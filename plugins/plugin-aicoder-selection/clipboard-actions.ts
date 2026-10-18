@@ -21,12 +21,10 @@ export async function copyPrompt(ctx: ClipboardContext): Promise<SidebarCommand[
         return [];
     }
 
-    try {
+    {
         await ClipboardService.writeText(text);
         ctx.logTextInteraction('copied', 'prompt', text);
         return [];
-    } catch (error) {
-        return [{ type: 'SetError' as any, payload: `${constants.AICODER_CLIPBOARD_COPY_ERROR_PREFIX}${String(error)}` }];
     }
 }
 
@@ -36,12 +34,10 @@ export async function copyTranscript(ctx: ClipboardContext): Promise<SidebarComm
         return [];
     }
 
-    try {
+    {
         await ClipboardService.writeText(text);
         ctx.logTextInteraction('copied', 'transcript', text);
         return [];
-    } catch (error) {
-        return [{ type: 'SetError' as any, payload: `${constants.AICODER_CLIPBOARD_COPY_ERROR_PREFIX}${String(error)}` }];
     }
 }
 
@@ -51,18 +47,16 @@ export async function cutPrompt(ctx: ClipboardContext): Promise<SidebarCommand[]
         return [];
     }
 
-    try {
+    {
         await ClipboardService.writeText(text);
         ctx.replacePromptSelection('');
         ctx.logTextInteraction('cut', 'prompt', text);
         return [];
-    } catch (error) {
-        return [{ type: 'SetError' as any, payload: `${constants.AICODER_CLIPBOARD_CUT_ERROR_PREFIX}${String(error)}` }];
     }
 }
 
 export async function pastePrompt(ctx: ClipboardContext): Promise<SidebarCommand[]> {
-    try {
+    {
         const text = await ClipboardService.readText();
         if (!text) {
             return [];
@@ -71,8 +65,6 @@ export async function pastePrompt(ctx: ClipboardContext): Promise<SidebarCommand
         ctx.replacePromptSelection(text);
         ctx.logTextInteraction('pasted', 'prompt', text);
         return [];
-    } catch (error) {
-        return [{ type: 'SetError' as any, payload: `${constants.AICODER_CLIPBOARD_PASTE_ERROR_PREFIX}${String(error)}` }];
     }
 }
 

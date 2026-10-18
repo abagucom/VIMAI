@@ -16,7 +16,7 @@ export function parseChangelog(changelogPath: string): ChangelogEntry[] {
 		return [];
 	}
 
-	try {
+	{
 		const content = readFileSync(changelogPath, "utf-8");
 		const lines = content.split("\n");
 		const entries: ChangelogEntry[] = [];
@@ -64,9 +64,6 @@ export function parseChangelog(changelogPath: string): ChangelogEntry[] {
 		}
 
 		return entries;
-	} catch (error) {
-		console.error(`Warning: Could not parse changelog: ${error}`);
-		return [];
 	}
 }
 

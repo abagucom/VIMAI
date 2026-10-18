@@ -34,7 +34,7 @@ function splitRef(url: string): { repo: string; ref?: string } {
 	}
 
 	if (url.includes("://")) {
-		try {
+		{
 			const parsed = new URL(url);
 			const pathWithMaybeRef = parsed.pathname.replace(/^\/+/, "");
 			const refSeparator = pathWithMaybeRef.indexOf("@");
@@ -47,8 +47,6 @@ function splitRef(url: string): { repo: string; ref?: string } {
 				repo: parsed.toString().replace(/\/$/, ""),
 				ref,
 			};
-		} catch {
-			return { repo: url };
 		}
 	}
 
@@ -89,12 +87,10 @@ function parseGenericGitUrl(url: string): GitSource | null {
 		repoWithoutRef.startsWith("ssh://") ||
 		repoWithoutRef.startsWith("git://")
 	) {
-		try {
+		{
 			const parsed = new URL(repoWithoutRef);
 			host = parsed.hostname;
 			path = parsed.pathname.replace(/^\/+/, "");
-		} catch {
-			return null;
 		}
 	} else {
 		const slashIndex = repoWithoutRef.indexOf("/");

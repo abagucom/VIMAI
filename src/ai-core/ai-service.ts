@@ -125,7 +125,7 @@ export class AIService {
       reasoning: think ? 'medium' : undefined
     });
 
-    try {
+    {
       for await (const event of stream) {
         if (event.type === 'text_delta') {
           yield { content: event.delta };
@@ -145,9 +145,6 @@ export class AIService {
           throw new Error(event.error.errorMessage || 'Unknown AI Stream Error');
         }
       }
-    } catch (error) {
-      console.error('AI Interaction Error:', error);
-      throw error;
     }
   }
 

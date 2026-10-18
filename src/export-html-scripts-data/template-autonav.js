@@ -61,18 +61,10 @@
             const lang = token.lang;
             let highlighted;
             if (lang && hljs.getLanguage(lang)) {
-              try {
-                highlighted = hljs.highlight(code, { language: lang }).value;
-              } catch {
-                highlighted = escapeHtml(code);
-              }
+              highlighted = hljs.highlight(code, { language: lang }).value;
             } else {
               // Auto-detect language if not specified
-              try {
-                highlighted = hljs.highlightAuto(code).value;
-              } catch {
-                highlighted = escapeHtml(code);
-              }
+              highlighted = hljs.highlightAuto(code).value;
             }
             return `<pre><code class="hljs">${highlighted}</code></pre>`;
           },
@@ -138,22 +130,14 @@
       }
 
       function loadSidebarWidth() {
-        try {
-          const raw = localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY);
-          if (raw === null) return null;
-          const width = Number(raw);
-          return Number.isFinite(width) ? width : null;
-        } catch {
-          return null;
-        }
+        const raw = localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY);
+        if (raw === null) return null;
+        const width = Number(raw);
+        return Number.isFinite(width) ? width : null;
       }
 
       function saveSidebarWidth(width) {
-        try {
-          localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(Math.round(clampSidebarWidth(width))));
-        } catch {
-          // Ignore storage failures (e.g. private browsing restrictions)
-        }
+        localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(Math.round(clampSidebarWidth(width))));
       }
 
       function setupSidebarResize() {

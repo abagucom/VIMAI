@@ -63,7 +63,7 @@ export function loadEnvFile(workspaceRoot: string): Record<string, string> {
 
     for (const envPath of envCandidates) {
         if (!fs.existsSync(envPath)) continue;
-        try {
+        {
             const content = fs.readFileSync(envPath, 'utf8');
             for (const rawLine of content.split('\n')) {
                 const line = rawLine.trim();
@@ -81,7 +81,7 @@ export function loadEnvFile(workspaceRoot: string): Record<string, string> {
                 }
                 env[key] = val;
             }
-        } catch {}
+        }
     }
 
     return { ...(process.env as Record<string, string>), ...env };
@@ -142,10 +142,8 @@ export function executeTerminalInitScript(pty: WritablePty, workspaceRoot: strin
     if (!scriptPath) return;
 
     let content = '';
-    try {
+    {
         content = fs.readFileSync(scriptPath, 'utf8');
-    } catch {
-        return;
     }
 
     const steps = parseInitScriptLines(content);

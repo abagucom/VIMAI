@@ -17,10 +17,8 @@ export function isConfigTomlObject(val: unknown): val is ConfigTomlObject {
 }
 
 export function parseTomlObject(content: string, filePath: string): ConfigTomlObject {
-	try {
+	{
 		return parseToml.parse(content);
-	} catch (e: any) {
-		throw new Error(`Failed to parse TOML at ${filePath}: ${e?.message || e}`);
 	}
 }
 

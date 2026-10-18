@@ -81,7 +81,6 @@ export function isFocusedWithin(screen: blessed.Widgets.Screen, target: blessed.
 }
 
 const RAW_MODE_EIO_CODE = 'EIO';
-const MOUSE_FALLBACK_MESSAGE = 'Blessed mouse support disabled after terminal raw-mode EIO; continuing without mouse input.';
 const TERMINAL_INPUT_UNAVAILABLE_MESSAGE = 'Terminal raw-mode input is unavailable in this terminal. VIMAI requires raw-mode keyboard support for its Blessed TUI. Run it in a terminal that supports raw mode or use --agent.';
 
 export class TerminalInputUnavailableError extends Error {
@@ -135,11 +134,8 @@ export function createTerminalInputUnavailableError(error: unknown): TerminalInp
 export function initializeMouseSupport(): void {
 	if (mouseSupportInitialized) return;
 	mouseSupportInitialized = true;
-	try {
+	{
 		mouseSupportProbe();
-	} catch (error) {
-		if (!isRawModeEio(error)) throw error;
-		throw createTerminalInputUnavailableError(error);
 	}
 }
 
@@ -149,14 +145,8 @@ export function createWithMouseFallback<T>(
 ): T {
 	const initialMouse = options.mouse && mouseSupportEnabled;
 	const keys = options.keys ?? false;
-	try {
+	{
 		return createWidget({ mouse: initialMouse, keys });
-	} catch (error) {
-		if (!initialMouse || !isRawModeEio(error)) throw error;
-		if (keys) throw createTerminalInputUnavailableError(error);
-		mouseSupportEnabled = false;
-		console.error(MOUSE_FALLBACK_MESSAGE);
-		return createWidget({ mouse: false, keys });
 	}
 }
 
@@ -166,7 +156,7 @@ let blessedUnicodePatched = false;
 export function patchBlessedUnicode(): void {
 	if (blessedUnicodePatched) return;
 	blessedUnicodePatched = true;
-	try {
+	{
 		const unicode = (blessed as any).unicode;
 		if (unicode && typeof unicode.charWidth === 'function' && !unicode.__vimai_patched__) {
 			unicode.__vimai_patched__ = true;
@@ -186,7 +176,7 @@ export function patchBlessedUnicode(): void {
 				unicode.chars.wide = new RegExp(`(${emojiSource}|${origWide})`, 'g');
 			}
 		}
-	} catch {}
+	}
 }
 
 patchBlessedUnicode();
@@ -194,7 +184,7 @@ patchBlessedUnicode();
 export function patchTermJs(): void {
 	if (termJsPatched) return;
 	termJsPatched = true;
-	try {
+	{
 		// eslint-disable-next-line @typescript-eslint/no-require-imports
 		const termJs = require('term.js');
 		const proto = termJs?.Terminal?.prototype;
@@ -212,17 +202,12 @@ export function patchTermJs(): void {
 			};
 			const origWrite = proto.write;
 			proto.write = function (data: string) {
-				try {
+				{
 					return origWrite.call(this, data);
-				} catch {
-					while (this.lines && this.lines.length < this.rows) {
-						this.lines.push(this.blankLine ? this.blankLine() : []);
-					}
-					if (this.y >= this.rows) this.y = Math.max(0, this.rows - 1);
 				}
 			};
 		}
-	} catch {}
+	}
 }
 
 export function calculateSidebarMousePosition(

@@ -27,10 +27,6 @@ export interface BuiltinPluginLoadResult {
     errors: string[];
 }
 
-function formatError(error: unknown): string {
-    return error instanceof Error ? error.message : String(error);
-}
-
 function isBuiltinPluginEntry(fileName: string): boolean {
     return fileName.endsWith('.plugin.js') || fileName.endsWith('.plugin.ts');
 }
@@ -58,14 +54,8 @@ export class BuiltinPluginLoader {
         const processFiles = async (files: string[], basePath: string) => {
             for (const entryPath of files) {
                 const runtimeModulePath = toRuntimeModulePath(entryPath);
-
-                try {
-                    let moduleExports: Partial<BuiltinPluginModule>;
-                    try {
-                        moduleExports = requireModule(runtimeModulePath);
-                    } catch {
-                        moduleExports = await import('file://' + runtimeModulePath);
-                    }
+                const targetPath = fs.existsSync(runtimeModulePath) ? runtimeModulePath : entryPath;
+                const moduleExports = targetPath.endsWith('.ts') ? await import(targetPath) : requireModule(targetPath);
 
                     if (typeof moduleExports.pluginId !== 'string' || !moduleExports.pluginId.trim()) {
                         errors.push(`Invalid builtin plugin id in ${path.relative(basePath, entryPath)}`);
@@ -83,9 +73,6 @@ export class BuiltinPluginLoader {
                         entryPath,
                         createBuiltinPlugin: moduleExports.createBuiltinPlugin,
                     });
-                } catch (error) {
-                    errors.push(`Unable to load ${path.relative(basePath, entryPath)}: ${formatError(error)}`);
-                }
             }
         };
         if (fs.existsSync(pluginRoot)) {
@@ -131,10 +118,8 @@ export class BuiltinPluginLoader {
         const plugins: SidebarPlugin[] = [];
 
         for (const definition of definitions) {
-            try {
+            {
                 plugins.push(definition.createBuiltinPlugin(context));
-            } catch (error) {
-                errors.push(`Unable to create builtin plugin ${definition.pluginId}: ${formatError(error)}`);
             }
         }
 

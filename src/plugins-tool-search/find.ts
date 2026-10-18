@@ -61,7 +61,7 @@ export function createFindToolDefinition(
 				signal?.addEventListener("abort", onAbort, { once: true });
 
 				(async () => {
-					try {
+					{
 						const searchPath = resolveToCwd(searchDir || ".", cwd);
 						const effectiveLimit = limit ?? DEFAULT_LIMIT;
 						const ops = customOps ?? defaultFindOperations;
@@ -253,13 +253,6 @@ export function createFindToolDefinition(
 								}),
 							);
 						});
-					} catch (e) {
-						if (signal?.aborted) {
-							settle(() => reject(new Error("Operation aborted")));
-							return;
-						}
-						const error = e instanceof Error ? e : new Error(String(e));
-						settle(() => reject(error));
 					}
 				})();
 			});

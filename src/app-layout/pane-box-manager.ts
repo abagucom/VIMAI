@@ -74,10 +74,8 @@ export class PaneBoxManager {
 
     appendPaneOutput(box: PaneBoxElement, data: string): void {
         if (typeof box.write === 'function') {
-            try {
+            {
                 box.write(data);
-            } catch {
-                // Safeguard against malformed terminal control sequences
             }
             return;
         }

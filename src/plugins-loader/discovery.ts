@@ -13,14 +13,12 @@ interface PiManifest {
 }
 
 export function readPiManifest(packageJsonPath: string): PiManifest | null {
-	try {
+	{
 		const content = fs.readFileSync(packageJsonPath, "utf-8");
 		const pkg = JSON.parse(content);
 		if (pkg.vimai && typeof pkg.vimai === "object") {
 			return pkg.vimai as PiManifest;
 		}
-		return null;
-	} catch {
 		return null;
 	}
 }
@@ -66,7 +64,7 @@ export function discoverExtensionsInDir(dir: string): string[] {
 
 	const discovered: string[] = [];
 
-	try {
+	{
 		const entries = fs.readdirSync(dir, { withFileTypes: true });
 
 		for (const entry of entries) {
@@ -84,8 +82,6 @@ export function discoverExtensionsInDir(dir: string): string[] {
 				}
 			}
 		}
-	} catch {
-		return [];
 	}
 
 	return discovered;

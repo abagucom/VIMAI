@@ -54,7 +54,7 @@ export async function executeSlashCommand(ctx: SlashCommandContext, draftText: s
     if (!AICODER_SUPPORTED_SLASH_COMMAND_NAMES.has(name)) return false;
     ctx.resetComposerState();
     ctx.notifyRender();
-    try {
+    {
         switch (name) {
             case 'settings':
                 ctx.openOptionsMenu();
@@ -141,10 +141,5 @@ export async function executeSlashCommand(ctx: SlashCommandContext, draftText: s
             default:
                 return false;
         }
-    } catch (error) {
-        const err = error instanceof Error ? error.message : String(error);
-        ctx.log(`command /${name} failed: ${err}`);
-        ctx.appendSystemMessage(`/${name} failed: ${err}`);
-        return true;
     }
 }

@@ -120,14 +120,16 @@ export class AgentSessionRuntime {
 	private async createRuntimeAndApply(sm: SessionManager, reason: "resume" | "new" | "fork", prevFile?: string): Promise<void> {
 		if (this.legacyRuntime) {
 			(this.legacyRuntime as any).sessionManager = sm;
-			try {
-				(this.legacyRuntime as any).session.sessionManager = sm;
-			} catch {}
-			try {
-				if (this._session) {
-					(this._session as any).sessionManager = sm;
-				}
-			} catch {}
+			if ((this.legacyRuntime as any).session) {
+				Object.defineProperty((this.legacyRuntime as any).session, "sessionManager", {
+					value: sm,
+					configurable: true,
+					writable: true,
+				});
+			}
+			if (this._session) {
+				(this._session as any).sessionManager = sm;
+			}
 			return;
 		}
 		this.apply(

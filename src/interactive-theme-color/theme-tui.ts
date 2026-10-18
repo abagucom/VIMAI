@@ -52,10 +52,8 @@ export function highlightCode(code: string, lang?: string): string[] {
 		ignoreIllegals: true,
 		theme: getCliHighlightTheme(theme),
 	};
-	try {
+	{
 		return highlight(code, opts).split("\n");
-	} catch {
-		return code.split("\n");
 	}
 }
 
@@ -153,10 +151,8 @@ export function getMarkdownTheme(): MarkdownTheme {
 				ignoreIllegals: true,
 				theme: getCliHighlightTheme(theme),
 			};
-			try {
+			{
 				return highlight(code, opts).split("\n");
-			} catch {
-				return code.split("\n").map((line) => theme.fg("mdCodeBlock" as any, line));
 			}
 		},
 	};

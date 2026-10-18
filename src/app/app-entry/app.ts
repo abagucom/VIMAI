@@ -153,10 +153,9 @@ export class VimaiApp {
         if (plugin) {
             const sidebar = this.sidebar as SidebarListElement;
             sidebar.vimaiSyncingSelection = true;
-            try {
-                this.sidebar.setItems(this.sidebarHost.renderActiveLines(Math.max(1, toNumber(this.sidebar.width, MIN_SIDEBAR_WIDTH) - 2), Math.max(1, toNumber(this.sidebar.height, 4) - 2)));
-                this.sidebar.select(plugin.selectedIndex?.() ?? 0);
-            } finally { sidebar.vimaiSyncingSelection = false; }
+            this.sidebar.setItems(this.sidebarHost.renderActiveLines(Math.max(1, toNumber(this.sidebar.width, MIN_SIDEBAR_WIDTH) - 2), Math.max(1, toNumber(this.sidebar.height, 4) - 2)));
+            this.sidebar.select(plugin.selectedIndex?.() ?? 0);
+            sidebar.vimaiSyncingSelection = false;
         }
         this.refreshStatusBar();
         this.refreshFocusStyles();
@@ -288,7 +287,7 @@ export class VimaiApp {
         this.sessionManager.disposeAllPaneSessions();
         this.pluginManager.stopAll();
         if (this.screen && !(this.screen as any).destroyed) {
-            try { this.screen.destroy(); } catch {}
+            this.screen.destroy();
         }
     }
 

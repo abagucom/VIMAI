@@ -18,12 +18,10 @@ import {
 
 // Check if a command exists in PATH by trying to run it
 function commandExists(cmd: string): boolean {
-	try {
+	{
 		const result = spawnSync(cmd, ["--version"], { stdio: "pipe" });
 		// Check for ENOENT error (command not found)
 		return result.error === undefined || result.error === null;
-	} catch {
-		return false;
 	}
 }
 
@@ -222,7 +220,7 @@ async function downloadTool(tool: "fd" | "rg"): Promise<string> {
 	);
 	mkdirSync(extractDir, { recursive: true });
 
-	try {
+	{
 		if (assetName.endsWith(".tar.gz")) {
 			extractTarGzArchive(archivePath, extractDir, assetName);
 		} else if (assetName.endsWith(".zip")) {
@@ -252,7 +250,8 @@ async function downloadTool(tool: "fd" | "rg"): Promise<string> {
 		if (plat !== "win32") {
 			chmodSync(binaryPath, 0o755);
 		}
-	} finally {
+	}
+{
 		// Cleanup
 		rmSync(archivePath, { force: true });
 		rmSync(extractDir, { recursive: true, force: true });
@@ -285,12 +284,9 @@ export async function ensureTool(tool: "fd" | "rg", silent: boolean = false): Pr
 
 	if (!silent) console.log(chalk.dim(`${config.name} not found. Downloading...`));
 
-	try {
+	{
 		const path = await downloadTool(tool);
 		if (!silent) console.log(chalk.dim(`${config.name} installed to ${path}`));
 		return path;
-	} catch (e) {
-		if (!silent) console.log(chalk.yellow(`Failed to download ${config.name}: ${e instanceof Error ? e.message : e}`));
-		return undefined;
 	}
 }

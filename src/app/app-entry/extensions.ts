@@ -17,16 +17,10 @@ export function migrateCommandsToPrompts(baseDir: string, label: string): boolea
 	const promptsDir = join(baseDir, "prompts");
 
 	if (existsSync(commandsDir) && !existsSync(promptsDir)) {
-		try {
+		{
 			renameSync(commandsDir, promptsDir);
 			console.log(chalk.green(`Migrated ${label} commands/ → prompts/`));
 			return true;
-		} catch (err) {
-			console.log(
-				chalk.yellow(
-					`Warning: Could not migrate ${label} commands/ to prompts/: ${err instanceof Error ? err.message : err}`,
-				),
-			);
 		}
 	}
 	return false;
@@ -46,7 +40,7 @@ export function checkDeprecatedExtensionDirs(baseDir: string, label: string): st
 	}
 
 	if (existsSync(toolsDir)) {
-		try {
+		{
 			const entries = readdirSync(toolsDir);
 			const customTools = entries.filter((e) => {
 				const lower = e.toLowerCase();
@@ -59,8 +53,6 @@ export function checkDeprecatedExtensionDirs(baseDir: string, label: string): st
 					`${label} tools/ directory contains custom tools. Custom tools have been merged into extensions.`,
 				);
 			}
-		} catch {
-			// Ignore read errors
 		}
 	}
 

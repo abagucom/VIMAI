@@ -124,7 +124,7 @@ export function createLsToolDefinition(
 				signal?.addEventListener("abort", onAbort, { once: true });
 
 				(async () => {
-					try {
+					{
 						const dirPath = resolveToCwd(path || ".", cwd);
 						const effectiveLimit = limit ?? DEFAULT_LIMIT;
 
@@ -143,11 +143,8 @@ export function createLsToolDefinition(
 
 						// Read directory entries.
 						let entries: string[];
-						try {
+						{
 							entries = await ops.readdir(dirPath);
-						} catch (e: any) {
-							reject(new Error(`Cannot read directory: ${e.message}`));
-							return;
 						}
 
 						// Sort alphabetically, case-insensitive.
@@ -164,12 +161,9 @@ export function createLsToolDefinition(
 
 							const fullPath = nodePath.join(dirPath, entry);
 							let suffix = "";
-							try {
+							{
 								const entryStat = await ops.stat(fullPath);
 								if (entryStat.isDirectory()) suffix = "/";
-							} catch {
-								// Skip entries we cannot stat.
-								continue;
 							}
 							results.push(entry + suffix);
 						}
@@ -204,9 +198,6 @@ export function createLsToolDefinition(
 							content: [{ type: "text", text: output }],
 							details: Object.keys(details).length > 0 ? details : undefined,
 						});
-					} catch (e: any) {
-						signal?.removeEventListener("abort", onAbort);
-						reject(e);
 					}
 				})();
 			});

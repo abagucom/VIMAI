@@ -13,11 +13,9 @@ export interface ToolExecutionResult {
 }
 
 export function resolveBuiltInToolDefinition(toolName: string, cwd: string): ToolDefinition<any, any> | undefined {
-	try {
+	{
 		const allBuiltIns = createAllToolDefinitions(cwd);
 		return (allBuiltIns as any)[toolName as ToolName];
-	} catch {
-		return undefined;
 	}
 }
 

@@ -21,21 +21,19 @@ export function migrateAuthToAuthJson(): string[] {
 
 	// Migrate oauth.json
 	if (existsSync(oauthPath)) {
-		try {
+		{
 			const oauth = JSON.parse(readFileSync(oauthPath, "utf-8"));
 			for (const [provider, cred] of Object.entries(oauth)) {
 				migrated[provider] = { type: "oauth", ...(cred as object) };
 				providers.push(provider);
 			}
 			renameSync(oauthPath, `${oauthPath}.migrated`);
-		} catch {
-			// Skip on error
 		}
 	}
 
 	// Migrate settings.json apiKeys
 	if (existsSync(settingsPath)) {
-		try {
+		{
 			const content = readFileSync(settingsPath, "utf-8");
 			const settings = JSON.parse(content);
 			if (settings.apiKeys && typeof settings.apiKeys === "object") {
@@ -48,8 +46,6 @@ export function migrateAuthToAuthJson(): string[] {
 				delete settings.apiKeys;
 				writeFileSync(settingsPath, JSON.stringify(settings, null, 2));
 			}
-		} catch {
-			// Skip on error
 		}
 	}
 

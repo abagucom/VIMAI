@@ -128,10 +128,8 @@ export class LoginDialogComponent extends Container implements Focusable {
 
 	private openUrl(url: string): void {
 		const openCmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "start" : "xdg-open";
-		try {
+		{
 			exec(`${openCmd} "${url}"`, () => {});
-		} catch {
-			// Ignore browser launch failures. The URL remains visible for manual opening/copying.
 		}
 	}
 

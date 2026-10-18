@@ -127,8 +127,7 @@ export async function handleKey(ctx: any, ch: string, key: any, config: Config):
     applyRuntimeConfig(ctx, config);
     if (matchesShortcut(key, ctx.runtimeState.attachShortcut)) { addAttachment(ctx); return []; }
     if (ctx.modelOpen && matchesShortcut(key, ctx.runtimeState.refreshShortcut)) {
-        try { await ctx.refreshAvailableModels(); return [{ type: 'SetStatus' as any, payload: 'Refreshed available models' }]; }
-        catch { return [{ type: 'SetError' as any, payload: 'Unable to refresh models' }]; }
+        { await ctx.refreshAvailableModels(); return [{ type: 'SetStatus' as any, payload: 'Refreshed available models' }]; }
     }
     const totalLines = Math.max(1, ctx.getRenderedLineCount());
     const selection = ctx.currentSelection();

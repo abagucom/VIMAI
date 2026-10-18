@@ -19,7 +19,7 @@
     "dev:local": "nodemon --no-stdin --watch src --watch plugins --watch runtime --watch packages/agent/src --watch packages/ai/src --watch packages/tui/src --watch package.json --watch packages/agent/package.json --watch packages/ai/package.json --watch packages/tui/package.json --watch vimai.toml --watch env.dev --watch .env --ignore 'packages/*/dist/**' --ignore '**/dist/**' --ignore 'packages/ai/src/models/models.generated.ts' --delay 1000ms --ext ts,js,mjs,cjs,json,lua,toml,dev,env --exec \"npm run dev:run\"",
     "dev:run": "./scripts/dev-run.sh",
     "check-structure": "node scripts/check-structure.js",
-    "lint": "tsc --noEmit --project tsconfig.lint.json",
+    "lint": "node scripts/lint-no-try.js && tsc --noEmit --project tsconfig.lint.json",
     "test": "vitest run",
     "test:ui": "tsx scripts/verify-all-ui-and-shortcuts.ts",
     "verify": "npm run check-structure && npm run lint && npm run test && npm run test:ui",

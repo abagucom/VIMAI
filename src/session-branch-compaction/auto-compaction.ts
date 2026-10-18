@@ -95,7 +95,7 @@ export async function executeAutoCompaction(
 	const settings = ctx.settingsManager.getCompactionSettings();
 	ctx.emit({ type: "compaction_start", reason });
 
-	try {
+	{
 		const model = ctx.agent.state.model;
 		if (!model) {
 			ctx.emit({ type: "compaction_end", reason, result: undefined, aborted: false, willRetry: false });
@@ -200,20 +200,6 @@ export async function executeAutoCompaction(
 		}
 
 		return ctx.agent.hasQueuedMessages();
-	} catch (error) {
-		const errorMessage = error instanceof Error ? error.message : "compaction failed";
-		ctx.emit({
-			type: "compaction_end",
-			reason,
-			result: undefined,
-			aborted: false,
-			willRetry: false,
-			errorMessage:
-				reason === "overflow"
-					? `Context overflow recovery failed: ${errorMessage}`
-					: `Auto-compaction failed: ${errorMessage}`,
-		});
-		return false;
 	}
 }
 

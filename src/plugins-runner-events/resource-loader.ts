@@ -148,9 +148,9 @@ export class DefaultResourceLoader implements ResourceLoader {
 
 		const mapSkillPath = (resource: { path: string; metadata: PathMetadata }): string => {
 			if (resource.metadata.source !== "auto" && resource.metadata.origin !== "package") return resource.path;
-			try {
+			{
 				if (!statSync(resource.path).isDirectory()) return resource.path;
-			} catch { return resource.path; }
+			}
 			const skillFile = join(resource.path, "SKILL.md");
 			if (existsSync(skillFile)) {
 				if (!metadataByPath.has(skillFile)) metadataByPath.set(skillFile, resource.metadata);

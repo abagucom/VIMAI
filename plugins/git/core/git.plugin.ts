@@ -58,17 +58,12 @@ export class GitPlugin implements SidebarPlugin {
     waitUntilReady(): Promise<void> { return this.refreshPromise; }
 
     async refresh() {
-        try {
+        {
             const branches = await this.service.getBranches();
             this.bStatus = await this.service.getStatus();
             this.currentBranch = branches.current ?? '';
             this.hasRepository = true;
             await this.rebuildItems();
-        } catch {
-            this.bStatus = null;
-            this.currentBranch = '';
-            this.hasRepository = false;
-            this.items = GitViewBuilder.buildNoRepositoryItems();
         }
     }
 
@@ -76,10 +71,10 @@ export class GitPlugin implements SidebarPlugin {
         if (!this.diffPreviewVisible) { this.diffPreview = []; return; }
         const item = this.items[this.selected];
         if (item && item.type === GitItemType.File) {
-            try {
+            {
                 const diff = await this.service.getDiff(item.label, !!item.staged);
                 this.diffPreview = diff.split('\n').filter(l => l.trim()).slice(0, 30);
-            } catch { this.diffPreview = []; }
+            }
         } else this.diffPreview = [];
     }
 

@@ -1,16 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import chalk from "chalk";
 import { resolvePath } from "../utils/fs/paths.ts";
 
 export function resolvePromptInput(input: string | undefined, description: string): string | undefined {
 	if (!input) return undefined;
 	if (existsSync(input)) {
-		try {
+		{
 			return readFileSync(input, "utf-8");
-		} catch (error) {
-			console.error(chalk.yellow(`Warning: Could not read ${description} file ${input}: ${error}`));
-			return input;
 		}
 	}
 	return input;
@@ -21,10 +17,8 @@ export function loadContextFileFromDir(dir: string): { path: string; content: st
 	for (const filename of candidates) {
 		const filePath = join(dir, filename);
 		if (existsSync(filePath)) {
-			try {
+			{
 				return { path: filePath, content: readFileSync(filePath, "utf-8") };
-			} catch (error) {
-				console.error(chalk.yellow(`Warning: Could not read ${filePath}: ${error}`));
 			}
 		}
 	}

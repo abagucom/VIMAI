@@ -27,7 +27,7 @@ export function createDefaultOptions(numCtx: number): AICoderOptions {
 }
 
 export async function refreshAvailableModels(ctx: any): Promise<void> {
-    try {
+    {
         const models = await ctx.service.listModels(ctx.runtimeState.endpoint);
         if (models.length === 0) {
             ctx.log('model refresh returned no models');
@@ -40,12 +40,6 @@ export async function refreshAvailableModels(ctx: any): Promise<void> {
         const preferredIndex = ctx.availableModels.indexOf(preferredModel);
         ctx.selectedModelIdx = preferredIndex === -1 ? 0 : preferredIndex;
         ctx.log(`loaded ${models.length} models from ${ctx.runtimeState.endpoint}`);
-    } catch {
-        if (ctx.availableModels.length === 0) {
-            ctx.availableModels = [ctx.runtimeState.model];
-            ctx.selectedModelIdx = 0;
-        }
-        ctx.log(`model refresh failed for ${ctx.runtimeState.endpoint}`);
     }
 }
 

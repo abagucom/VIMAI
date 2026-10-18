@@ -65,8 +65,7 @@ export class SettingsManager {
 	}
 
 	private static tryLoadFromStorage(storage: SettingsStorage, scope: SettingsScope): { settings: Settings; error: Error | null } {
-		try { return { settings: SettingsManager.loadFromStorage(storage, scope), error: null }; }
-		catch (error) { return { settings: {}, error: error as Error }; }
+		{ return { settings: SettingsManager.loadFromStorage(storage, scope), error: null }; }
 	}
 
 	getGlobalSettings(): Settings { return structuredClone(this.globalSettings); }

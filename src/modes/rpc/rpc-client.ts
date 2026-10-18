@@ -206,7 +206,7 @@ export class RpcClient extends RpcClientBaseCommands {
 	// =========================================================================
 
 	private handleLine(line: string): void {
-		try {
+		{
 			const data = JSON.parse(line);
 
 			// Check if it's a response to a pending request
@@ -221,8 +221,6 @@ export class RpcClient extends RpcClientBaseCommands {
 			for (const listener of this.eventListeners) {
 				listener(data as AgentEvent);
 			}
-		} catch {
-			// Ignore non-JSON lines
 		}
 	}
 
@@ -271,13 +269,8 @@ export class RpcClient extends RpcClientBaseCommands {
 				reject: (error) => { clearTimeout(timeout); reject(error); },
 			});
 
-			try {
+			{
 				stdin.write(serializeJsonLine(fullCommand));
-			} catch (error: unknown) {
-				const writeError = error instanceof Error ? error : new Error(String(error));
-				const pending = this.pendingRequests.get(id);
-				this.pendingRequests.delete(id);
-				pending?.reject(writeError);
 			}
 		});
 	}

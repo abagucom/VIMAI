@@ -20,11 +20,9 @@ export const theme: Theme = new Proxy({} as Theme, {
 	get(_target, prop) {
 		let t = (globalThis as Record<symbol, Theme>)[THEME_KEY];
 		if (!t) {
-			try {
+			{
 				initTheme("dark");
 				t = (globalThis as Record<symbol, Theme>)[THEME_KEY];
-			} catch {
-				// Ignore
 			}
 		}
 		if (!t) {
@@ -48,20 +46,17 @@ let onThemeChangeCallback: (() => void) | undefined;
 export function initTheme(themeName?: string, enableWatcher: boolean = false): void {
 	const name = themeName ?? getDefaultTheme();
 	currentThemeName = name;
-	try {
+	{
 		setGlobalTheme(loadTheme(name));
 		if (enableWatcher) {
 			startThemeWatcher();
 		}
-	} catch {
-		currentThemeName = "dark";
-		setGlobalTheme(loadTheme("dark"));
 	}
 }
 
 export function setTheme(name: string, enableWatcher: boolean = false): { success: boolean; error?: string } {
 	currentThemeName = name;
-	try {
+	{
 		setGlobalTheme(loadTheme(name));
 		if (enableWatcher) {
 			startThemeWatcher();
@@ -70,13 +65,6 @@ export function setTheme(name: string, enableWatcher: boolean = false): { succes
 			onThemeChangeCallback();
 		}
 		return { success: true };
-	} catch (error) {
-		currentThemeName = "dark";
-		setGlobalTheme(loadTheme("dark"));
-		return {
-			success: false,
-			error: error instanceof Error ? error.message : String(error),
-		};
 	}
 }
 
@@ -124,14 +112,12 @@ function startThemeWatcher(): void {
 				return;
 			}
 
-			try {
+			{
 				const reloadedTheme = loadThemeFromPath(themeFile);
 				setGlobalTheme(reloadedTheme);
 				if (onThemeChangeCallback) {
 					onThemeChangeCallback();
 				}
-			} catch {
-				// Ignore
 			}
 		}, 100);
 	};

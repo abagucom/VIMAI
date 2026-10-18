@@ -40,7 +40,7 @@ const DEFAULT_DARK_THEME_JSON: ThemeJson = {
 
 export function getBuiltinThemes(): Record<string, ThemeJson> {
 	if (!BUILTIN_THEMES) {
-		try {
+		{
 			const themesDir = getThemesDir();
 			const darkPath = path.join(themesDir, "dark.json");
 			const lightPath = path.join(themesDir, "light.json");
@@ -55,11 +55,6 @@ export function getBuiltinThemes(): Record<string, ThemeJson> {
 					light: DEFAULT_DARK_THEME_JSON,
 				};
 			}
-		} catch {
-			BUILTIN_THEMES = {
-				dark: DEFAULT_DARK_THEME_JSON,
-				light: DEFAULT_DARK_THEME_JSON,
-			};
 		}
 	}
 	return BUILTIN_THEMES;
@@ -102,13 +97,11 @@ function getCustomThemeInfos(): ThemeInfo[] {
 	for (const file of fs.readdirSync(customThemesDir)) {
 		if (!file.endsWith(".json")) continue;
 		const themePath = path.join(customThemesDir, file);
-		try {
+		{
 			const customTheme = loadThemeFromPath(themePath);
 			if (customTheme.name) {
 				result.push({ name: customTheme.name, path: themePath, isBuiltin: false });
 			}
-		} catch {
-			// Ignore invalid
 		}
 	}
 	return result;
@@ -147,10 +140,8 @@ export function parseThemeJson(label: string, json: unknown): ThemeJson {
 
 export function parseThemeJsonContent(label: string, content: string): ThemeJson {
 	let json: unknown;
-	try {
+	{
 		json = JSON.parse(content);
-	} catch (error) {
-		throw new Error(`Failed to parse theme ${label}: ${error}`);
 	}
 	return parseThemeJson(label, json);
 }
@@ -216,9 +207,7 @@ export function loadTheme(name: string, mode?: ColorMode): Theme {
 }
 
 export function getThemeByName(name: string): Theme | undefined {
-	try {
+	{
 		return loadTheme(name);
-	} catch {
-		return undefined;
 	}
 }

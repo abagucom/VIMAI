@@ -53,7 +53,7 @@ export class SearchEngine {
     }
 
     private static async searchInFile(cwd: string, fullPath: string, regex: RegExp, options: SearchOptions): Promise<SearchMatch[]> {
-        try {
+        {
             const stats = await fs.stat(fullPath);
             if (stats.size > options.maxFileBytes) return [];
 
@@ -78,8 +78,6 @@ export class SearchEngine {
                 }
             }
             return matches;
-        } catch {
-            return [];
         }
     }
 
@@ -91,14 +89,14 @@ export class SearchEngine {
         let replacedCount = 0;
 
         for (const file of files) {
-            try {
+            {
                 const content = await fs.readFile(file, 'utf-8');
                 const updated = content.replace(regex, (match: string) => this.applyReplacement(match, replacement, !!options.preserveCase));
                 if (updated !== content) {
                     await fs.writeFile(file, updated);
                     replacedCount++;
                 }
-            } catch { }
+            }
         }
         return replacedCount;
     }
