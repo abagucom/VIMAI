@@ -6,6 +6,9 @@ dev:
 	podman compose -p vimai-dev -f docker-compose.dev.yml down --remove-orphans
 	podman image prune -f
 	podman compose -p vimai-dev -f docker-compose.dev.yml up -d --build --remove-orphans
+	@echo "==> Running pre-flight checks (lint, test, test-ui, verify)..."
+	podman exec vimai-dev npm run verify
+	@echo "==> All checks passed (structure, lint, tests, UI & shortcuts). Launching VIMAI..."
 	podman attach vimai-dev
 
 uat:
