@@ -24,8 +24,6 @@ services:
       - .:/workspace:z
       - /home/ajha/Desktop:/home/ajha/Desktop:z
       - vimai-node_modules:/workspace/node_modules
-      - ./temp/podman-runtime:/workspace/.vimai:z
-      - ./temp/workspace-temp:/workspace/temp:z
     command: ["./scripts/dev-entrypoint.sh"]
 
 volumes:

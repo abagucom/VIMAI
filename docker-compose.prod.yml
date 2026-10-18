@@ -22,5 +22,4 @@ services:
     volumes:
       - .:/workspace:z
       - /home/ajha/Desktop:/home/ajha/Desktop:z
-      - ./temp/podman-runtime:/workspace/.vimai:z
     command: ["node", "dist/src/index.js"]
