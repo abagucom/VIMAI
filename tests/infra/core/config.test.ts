@@ -81,6 +81,7 @@ base_shortcut = "ctrl"
         expect(config.commands.pane1_left).toBe('explorer');
         expect(config.state.load_state_file).toBe(false);
         expect(config.shortcuts.search).toEqual(['ctrl+shift+f']);
+        expect(config.shortcuts.command_palette).toEqual(['ctrl+p', 'ctrl+shift+p']);
         expect(config.explorer.shortcuts.tree_remove_external).toEqual(['x']);
     });
 

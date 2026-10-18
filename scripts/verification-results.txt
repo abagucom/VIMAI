@@ -131,6 +131,8 @@
   ✓ PASS: ctrl+shift+e focuses sidebar
   ✓ PASS: ctrl+shift+i activates aicoder (got: "aicoder")
   ✓ PASS: ctrl+shift+i focuses sidebar
+  ✓ PASS: ctrl+shift+p activates command_palette (got: "command_palette")
+  ✓ PASS: ctrl+shift+p focuses sidebar
   ✓ PASS: ctrl+o activates explorer file picker
   ✓ PASS: ctrl+o enters externalPickerMode 'file' (got: "file")
   ✓ PASS: ctrl+n activates explorer for new file
@@ -143,5 +145,5 @@
 [9] Cleaning up...
 
 ======================================================
-Verification Summary: 111 Passed, 0 Failed
+Verification Summary: 113 Passed, 0 Failed
 ======================================================

@@ -121,7 +121,7 @@ export const ShortcutsSchema = z.object({
 	quit: ShortcutBindingsSchema.default(['${base_shortcut}+q']),
 	help: ShortcutBindingsSchema.default(['${base_shortcut}+m']),
 	save_workspace: ShortcutBindingsSchema.default(['${base_shortcut}+s']),
-	command_palette: ShortcutBindingsSchema.default(['${base_shortcut}+p']),
+	command_palette: ShortcutBindingsSchema.default(['${base_shortcut}+p', 'ctrl+shift+p']),
 	nav_up: ShortcutBindingsSchema.default(['k', 'up']),
 	nav_down: ShortcutBindingsSchema.default(['j', 'down']),
 	nav_page_up: ShortcutBindingsSchema.default(['pageup']),

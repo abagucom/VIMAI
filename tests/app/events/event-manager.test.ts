@@ -249,6 +249,38 @@ describe('EventManager', () => {
         expect(refreshSidebar).toHaveBeenCalled();
     });
 
+    it('activates command palette and focuses the sidebar for ctrl+shift+p', async () => {
+        const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
+        const executeCommands = vi.fn().mockResolvedValue(undefined);
+        const refreshSidebar = vi.fn();
+        const sidebarHost = {
+            getActiveView: vi.fn().mockReturnValue({ id: 'explorer' }),
+            handleActiveKey: vi.fn(),
+        } as any;
+
+        EventManager.setup(
+            screen,
+            sidebarNav,
+            sidebar,
+            sidebarHost,
+            createConfig(),
+            () => null,
+            () => true,
+            executeCommands,
+            refreshSidebar,
+            createActions(),
+        );
+
+        emitScreen('keypress', '', { sequence: 'p', ctrl: true, shift: true, name: 'p' });
+        await flushAsyncWork();
+
+        expect(executeCommands).toHaveBeenCalledWith([
+            { type: SidebarCommandType.ActivateView, payload: 'command_palette' },
+        ]);
+        expect(sidebar.focus).toHaveBeenCalled();
+        expect(refreshSidebar).toHaveBeenCalled();
+    });
+
     it('triggers onOpenFile for ctrl+o shortcut', async () => {
         const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
         const actions = createActions();

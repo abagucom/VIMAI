@@ -335,6 +335,13 @@ async function verifyAll() {
     assert(sidebarHost.getActiveViewId() === 'aicoder', `ctrl+shift+i activates aicoder (got: "${sidebarHost.getActiveViewId()}")`);
     assert(screen.focused === (app as any).sidebar, 'ctrl+shift+i focuses sidebar');
 
+    // 4b. ctrl+shift+p -> command_palette
+    screen.emit('keypress', '', { sequence: 'p', ctrl: true, shift: true, name: 'p' });
+    await new Promise(r => setTimeout(r, 50));
+    (app as any).refreshSidebar();
+    assert(sidebarHost.getActiveViewId() === 'command_palette', `ctrl+shift+p activates command_palette (got: "${sidebarHost.getActiveViewId()}")`);
+    assert(screen.focused === (app as any).sidebar, 'ctrl+shift+p focuses sidebar');
+
     // 5. ctrl+o -> open any file on disk
     screen.emit('keypress', '', { sequence: 'o', ctrl: true, name: 'o' });
     await new Promise(r => setTimeout(r, 50));
