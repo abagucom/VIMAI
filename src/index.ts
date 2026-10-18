@@ -13,6 +13,10 @@ function isMainModule(): boolean {
 }
 
 function killExistingVimaiInstances(): void {
+    if (process.env.NODE_ENV === 'test' || process.env.VITEST) {
+        return;
+    }
+
     const pidFile = join(process.cwd(), 'temp', 'vimai.pid');
     if (existsSync(pidFile)) {
         const oldPid = parseInt(readFileSync(pidFile, 'utf8').trim(), 10);
@@ -44,6 +48,10 @@ function killExistingVimaiInstances(): void {
 }
 
 function removePidFile(): void {
+    if (process.env.NODE_ENV === 'test' || process.env.VITEST) {
+        return;
+    }
+
     const pidFile = join(process.cwd(), 'temp', 'vimai.pid');
     if (existsSync(pidFile)) {
         unlinkSync(pidFile);
