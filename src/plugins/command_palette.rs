@@ -56,6 +56,11 @@ impl CommandPalettePlugin {
                     add_to_open_editors: true,
                 },
             },
+            CommandPaletteItem {
+                id: "open_new_window",
+                label: "Open New Window",
+                command: SidebarCommand::OpenFolderInNewWindow(None),
+            },
         ];
 
         Self {
@@ -198,10 +203,15 @@ mod tests {
             }
             _ => panic!("Expected OpenFile"),
         }
+        assert_eq!(
+            plugin.execute_by_index(6, &cfg),
+            vec![SidebarCommand::OpenFolderInNewWindow(None)]
+        );
 
         // Render check
         let lines = plugin.render_lines(40);
-        assert_eq!(lines.len(), 6);
+        assert_eq!(lines.len(), 7);
         assert!(lines[0].contains("Open File"));
+        assert!(lines[6].contains("Open New Window"));
     }
 }

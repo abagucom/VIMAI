@@ -98,6 +98,8 @@ pub struct ShortcutsConfig {
     pub open_file: Vec<String>,
     #[serde(default = "default_new_file")]
     pub new_file: Vec<String>,
+    #[serde(default = "default_save_file")]
+    pub save_file: Vec<String>,
 }
 
 fn default_base_shortcut() -> String {
@@ -119,7 +121,7 @@ fn default_focus_previous() -> Vec<String> {
     vec!["shift+tab".to_string(), "${base_shortcut}+b".to_string()]
 }
 fn default_close_pane() -> Vec<String> {
-    vec!["${base_shortcut}+w".to_string()]
+    vec!["ctrl+w".to_string(), "${base_shortcut}+w".to_string()]
 }
 fn default_reset_layout() -> Vec<String> {
     vec!["${base_shortcut}+r".to_string()]
@@ -190,6 +192,9 @@ fn default_open_file() -> Vec<String> {
 fn default_new_file() -> Vec<String> {
     vec!["ctrl+n".to_string()]
 }
+fn default_save_file() -> Vec<String> {
+    vec!["ctrl+s".to_string()]
+}
 
 impl Default for ShortcutsConfig {
     fn default() -> Self {
@@ -223,6 +228,7 @@ impl Default for ShortcutsConfig {
             explorer: default_explorer(),
             open_file: default_open_file(),
             new_file: default_new_file(),
+            save_file: default_save_file(),
         }
     }
 }
@@ -461,6 +467,7 @@ impl ConfigManager {
         expand(&mut cfg.shortcuts.help);
         expand(&mut cfg.shortcuts.save_workspace);
         expand(&mut cfg.shortcuts.command_palette);
+        expand(&mut cfg.shortcuts.save_file);
 
         cfg.commands.pane2_right_top =
             Self::expand_env_string(&cfg.commands.pane2_right_top, env_bindings);
@@ -516,6 +523,8 @@ mod tests {
             .split_horizontal
             .contains(&"alt+shift+space".to_string()));
         assert!(cfg.shortcuts.command_palette.contains(&"ctrl+shift+p".to_string()));
+        assert!(cfg.shortcuts.close_pane.contains(&"ctrl+w".to_string()));
+        assert!(cfg.shortcuts.save_file.contains(&"ctrl+s".to_string()));
     }
 
     #[test]

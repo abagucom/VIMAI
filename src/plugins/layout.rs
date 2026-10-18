@@ -35,7 +35,7 @@ impl LayoutPlugin {
             },
             LayoutAction {
                 label: "Close Pane",
-                shortcut: "Ctrl+W c",
+                shortcut: "Ctrl+W",
                 command: SidebarCommand::ClosePane,
             },
             LayoutAction {

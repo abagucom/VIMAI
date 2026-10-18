@@ -3,13 +3,16 @@ use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
-    text::Line,
+    text::{Line, Span},
     widgets::{Block, Borders, Clear, Paragraph},
     Frame,
 };
 use std::{
     collections::HashMap,
+    env,
+    fs,
     path::{Path, PathBuf},
+    process::Command,
 };
 
 use crate::config::{Config, ConfigManager};
@@ -30,6 +33,14 @@ use crate::ui::{centered_rect, render_screen_lines};
 pub const PRIMARY_PANE_ID: u32 = 3;
 pub const SECONDARY_PANE_ID: u32 = 4;
 
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct OpenFolderPopup {
+    pub is_visible: bool,
+    pub input: String,
+    pub selected_index: usize,
+    pub suggestions: Vec<PathBuf>,
+}
+
 pub struct VimaiApp {
     pub cwd: PathBuf,
     pub config: Config,
@@ -43,6 +54,7 @@ pub struct VimaiApp {
     pub should_quit: bool,
     pub next_pane_id: u32,
     pub workspace_roots: Vec<PathBuf>,
+    pub open_folder_popup: OpenFolderPopup,
 }
 
 impl VimaiApp {
@@ -76,7 +88,7 @@ impl VimaiApp {
         let focused_id = persisted
             .focused
             .map(|id| id.to_string())
-            .unwrap_or_else(|| PRIMARY_PANE_ID.to_string());
+            .unwrap_or_else(|| "sidebar".to_string());
 
         let mut app = Self {
             cwd: cwd.to_path_buf(),
@@ -95,6 +107,7 @@ impl VimaiApp {
             } else {
                 persisted.workspace_roots
             },
+            open_folder_popup: OpenFolderPopup::default(),
         };
 
         app.spawn_initial_panes(&persisted.panes)?;
@@ -256,7 +269,7 @@ impl VimaiApp {
             format!("  {}+v            : split vertically", base),
             format!("  {}+space        : split horizontally", base),
             format!("  {}+t            : new tab", base),
-            format!("  {}+w            : close pane", base),
+            format!("  ctrl+w / {}+w   : close pane", base),
             format!("  {}+r            : reset layout", base),
             format!("  {}+l/h          : resize width inc/dec", base),
             format!("  {}+k/j          : resize height inc/dec", base),
@@ -269,6 +282,9 @@ impl VimaiApp {
             "  ctrl+shift+f    : open search".to_string(),
             "  ctrl+shift+e    : open explorer".to_string(),
             "  ctrl+shift+p    : open command palette".to_string(),
+            "  ctrl+o          : open folder in new window".to_string(),
+            "  ctrl+n          : new tab in editor".to_string(),
+            "  ctrl+s          : save file in editor".to_string(),
             "".to_string(),
             "Explorer only:".to_string(),
             "  browse and open external file from explorer".to_string(),
@@ -533,8 +549,6 @@ impl VimaiApp {
                 self.panes.insert(SECONDARY_PANE_ID, s);
             }
         }
-
-        self.focused = PRIMARY_PANE_ID.to_string();
     }
 
     pub fn open_file_in_editor(&mut self, path: &Path, _line: Option<usize>) {
@@ -548,6 +562,149 @@ impl VimaiApp {
             let _ = session.write_bytes(cmd.as_bytes());
         }
         self.focused = target_pane.to_string();
+    }
+
+    pub fn new_file_in_editor(&mut self) {
+        let mut leaf_ids = Vec::new();
+        collect_leaf_ids(&self.layout, &mut leaf_ids);
+        let target_pane = Self::resolve_open_target_pane_id(&leaf_ids, self.get_active_pane_id());
+
+        if let Some(session) = self.panes.get_mut(&target_pane) {
+            let cmd = "\x1b:tabnew\r";
+            let _ = session.write_bytes(cmd.as_bytes());
+        }
+        self.focused = target_pane.to_string();
+    }
+
+    pub fn save_file_in_editor(&mut self) {
+        let mut leaf_ids = Vec::new();
+        collect_leaf_ids(&self.layout, &mut leaf_ids);
+        let target_pane = Self::resolve_open_target_pane_id(&leaf_ids, self.get_active_pane_id());
+
+        if let Some(session) = self.panes.get_mut(&target_pane) {
+            let cmd = "\x1b:w ";
+            let _ = session.write_bytes(cmd.as_bytes());
+        }
+        self.focused = target_pane.to_string();
+    }
+
+    pub fn save_file_as_in_editor(&mut self, path: &Path) {
+        let mut leaf_ids = Vec::new();
+        collect_leaf_ids(&self.layout, &mut leaf_ids);
+        let target_pane = Self::resolve_open_target_pane_id(&leaf_ids, self.get_active_pane_id());
+
+        if let Some(session) = self.panes.get_mut(&target_pane) {
+            let cmd = format!("\x1b:w {}\r", path.display());
+            let _ = session.write_bytes(cmd.as_bytes());
+        }
+        self.focused = target_pane.to_string();
+    }
+
+    pub fn show_open_folder_popup(&mut self) {
+        let suggestions = self.scan_folder_suggestions();
+        self.open_folder_popup = OpenFolderPopup {
+            is_visible: true,
+            input: String::new(),
+            selected_index: 0,
+            suggestions,
+        };
+    }
+
+    pub fn close_open_folder_popup(&mut self) {
+        self.open_folder_popup.is_visible = false;
+        self.open_folder_popup.input.clear();
+    }
+
+    pub fn scan_folder_suggestions(&self) -> Vec<PathBuf> {
+        let mut dirs = Vec::new();
+        for root in &self.workspace_roots {
+            if !dirs.contains(root) {
+                dirs.push(root.clone());
+            }
+        }
+        if let Ok(entries) = fs::read_dir(&self.cwd) {
+            for entry in entries.flatten() {
+                if let Ok(ft) = entry.file_type() {
+                    if ft.is_dir() {
+                        let path = entry.path();
+                        let name = entry.file_name().to_string_lossy().to_string();
+                        if !name.starts_with('.') && !dirs.contains(&path) {
+                            dirs.push(path);
+                        }
+                    }
+                }
+            }
+        }
+        dirs
+    }
+
+    pub fn confirm_open_folder_popup(&mut self) {
+        let target = if !self.open_folder_popup.input.trim().is_empty() {
+            let input_path = PathBuf::from(self.open_folder_popup.input.trim());
+            if input_path.is_absolute() {
+                input_path
+            } else {
+                self.cwd.join(input_path)
+            }
+        } else if let Some(suggested) = self
+            .open_folder_popup
+            .suggestions
+            .get(self.open_folder_popup.selected_index)
+        {
+            suggested.clone()
+        } else {
+            self.cwd.clone()
+        };
+
+        self.close_open_folder_popup();
+        self.open_folder_in_new_window(&target);
+    }
+
+    pub fn open_folder_in_new_window(&mut self, folder: &Path) {
+        let current_exe = env::current_exe().unwrap_or_else(|_| PathBuf::from("vimai"));
+        let folder_path = if folder.exists() {
+            folder.to_path_buf()
+        } else {
+            let _ = fs::create_dir_all(folder);
+            folder.to_path_buf()
+        };
+
+        let display_name = folder_path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| folder_path.to_string_lossy().to_string());
+
+        let mut spawned = false;
+        let terms = [
+            ("x-terminal-emulator", vec!["-e", current_exe.to_str().unwrap_or("vimai")]),
+            ("gnome-terminal", vec!["--", current_exe.to_str().unwrap_or("vimai")]),
+            ("ptyxis", vec!["--", current_exe.to_str().unwrap_or("vimai")]),
+            ("alacritty", vec!["-e", current_exe.to_str().unwrap_or("vimai")]),
+            ("kitty", vec![current_exe.to_str().unwrap_or("vimai")]),
+            ("konsole", vec!["-e", current_exe.to_str().unwrap_or("vimai")]),
+            ("wezterm", vec!["start", "--", current_exe.to_str().unwrap_or("vimai")]),
+            ("xterm", vec!["-e", current_exe.to_str().unwrap_or("vimai")]),
+        ];
+
+        for (term, args) in terms {
+            if Command::new(term)
+                .args(&args)
+                .current_dir(&folder_path)
+                .spawn()
+                .is_ok()
+            {
+                spawned = true;
+                break;
+            }
+        }
+
+        if !spawned {
+            let _ = Command::new(&current_exe)
+                .current_dir(&folder_path)
+                .spawn();
+        }
+
+        self.status_message = Some(format!("Opened '{}' in new window", display_name));
     }
 
     pub fn remove_folder_from_workspace(&mut self, target: Option<&Path>) {
@@ -604,6 +761,13 @@ impl VimaiApp {
                 self.sidebar_host.activate_view("explorer");
                 self.focused = "sidebar".to_string();
             }
+            SidebarCommand::OpenFolderInNewWindow(folder) => {
+                if let Some(path) = folder {
+                    self.open_folder_in_new_window(&path);
+                } else {
+                    self.show_open_folder_popup();
+                }
+            }
             SidebarCommand::RemoveExternal => {
                 self.remove_folder_from_workspace(None);
             }
@@ -614,6 +778,9 @@ impl VimaiApp {
             SidebarCommand::SplitHorizontal => self.split_active_pane(SplitDirection::Horizontal),
             SidebarCommand::ClosePane => self.close_focused_pane(),
             SidebarCommand::NewTab => self.add_new_tab(),
+            SidebarCommand::NewFileTab => self.new_file_in_editor(),
+            SidebarCommand::SaveFile => self.save_file_in_editor(),
+            SidebarCommand::SaveFileAs(target) => self.save_file_as_in_editor(&target),
             SidebarCommand::ResizeWidthIncrease => {
                 let id = self.get_active_pane_id();
                 resize_focused(&mut self.layout, id, 0.05, SplitDirection::Vertical);
@@ -642,6 +809,54 @@ impl VimaiApp {
     }
 
     pub fn handle_key_event(&mut self, code: KeyCode, modifiers: KeyModifiers) {
+        // 0. Modal Dialogs: Open Folder in New Window Popup
+        if self.open_folder_popup.is_visible {
+            match code {
+                KeyCode::Esc => {
+                    self.close_open_folder_popup();
+                    return;
+                }
+                KeyCode::Enter => {
+                    self.confirm_open_folder_popup();
+                    return;
+                }
+                KeyCode::Backspace => {
+                    self.open_folder_popup.input.pop();
+                    return;
+                }
+                KeyCode::Up => {
+                    if self.open_folder_popup.selected_index > 0 {
+                        self.open_folder_popup.selected_index -= 1;
+                    }
+                    return;
+                }
+                KeyCode::Down => {
+                    if !self.open_folder_popup.suggestions.is_empty()
+                        && self.open_folder_popup.selected_index + 1
+                            < self.open_folder_popup.suggestions.len()
+                    {
+                        self.open_folder_popup.selected_index += 1;
+                    }
+                    return;
+                }
+                KeyCode::Tab => {
+                    if let Some(s) = self
+                        .open_folder_popup
+                        .suggestions
+                        .get(self.open_folder_popup.selected_index)
+                    {
+                        self.open_folder_popup.input = s.display().to_string();
+                    }
+                    return;
+                }
+                KeyCode::Char(c) if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
+                    self.open_folder_popup.input.push(c);
+                    return;
+                }
+                _ => return,
+            }
+        }
+
         // 1. Global Shortcuts
         if matches_any_binding(code, modifiers, &self.config.shortcuts.quit) {
             self.should_quit = true;
@@ -758,24 +973,24 @@ impl VimaiApp {
         }
 
         if matches_any_binding(code, modifiers, &self.config.shortcuts.open_file) {
-            self.sidebar_host.activate_view("explorer");
-            self.focused = "sidebar".to_string();
+            self.show_open_folder_popup();
             return;
         }
 
         if matches_any_binding(code, modifiers, &self.config.shortcuts.new_file) {
-            self.sidebar_host.activate_view("explorer");
-            if let Some(exp) = self.sidebar_host.get_plugin_mut("explorer") {
-                let _ = exp.execute_by_index(0, &self.config);
-            }
-            self.focused = "sidebar".to_string();
+            self.new_file_in_editor();
             return;
         }
 
-        // Numeric palette shortcuts (alt+shift+1 .. alt+shift+6)
+        if matches_any_binding(code, modifiers, &self.config.shortcuts.save_file) {
+            self.save_file_in_editor();
+            return;
+        }
+
+        // Numeric palette shortcuts (alt+shift+1 .. alt+shift+7)
         if modifiers.contains(KeyModifiers::ALT) && modifiers.contains(KeyModifiers::SHIFT) {
             if let KeyCode::Char(c) = code {
-                if ('1'..='6').contains(&c) {
+                if ('1'..='7').contains(&c) {
                     let idx = (c as usize) - ('1' as usize);
                     let mut cmd_plugin = CommandPalettePlugin::new(&self.cwd, &self.config);
                     let cmds = cmd_plugin.execute_by_index(idx, &self.config);
@@ -988,6 +1203,61 @@ impl VimaiApp {
             f.render_widget(Clear, help_rect);
             f.render_widget(help_p, help_rect);
         }
+
+        // 6. Render Open Folder Popup if visible
+        if self.open_folder_popup.is_visible {
+            let popup_rect = centered_rect(70, 16, size);
+            let mut popup_lines = Vec::new();
+            popup_lines.push(Line::from(vec![
+                Span::styled(
+                    " Enter folder path to open in a new window: ",
+                    Style::default().add_modifier(Modifier::BOLD),
+                ),
+            ]));
+            popup_lines.push(Line::from(vec![
+                Span::raw(" > "),
+                Span::styled(
+                    &self.open_folder_popup.input,
+                    Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+                ),
+                Span::styled("_", Style::default().fg(Color::Gray)),
+            ]));
+            popup_lines.push(Line::from(""));
+            popup_lines.push(Line::from(Span::styled(
+                " Suggestions (Up/Down to navigate, Tab to select):",
+                Style::default().fg(Color::Cyan),
+            )));
+
+            for (idx, suggestion) in self.open_folder_popup.suggestions.iter().take(8).enumerate() {
+                let is_selected = idx == self.open_folder_popup.selected_index;
+                let marker = if is_selected { "> " } else { "  " };
+                let style = if is_selected {
+                    Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)
+                } else {
+                    Style::default().fg(Color::White)
+                };
+                popup_lines.push(Line::from(vec![
+                    Span::raw(marker),
+                    Span::styled(format!("📁 {}", suggestion.display()), style),
+                ]));
+            }
+
+            popup_lines.push(Line::from(""));
+            popup_lines.push(Line::from(Span::styled(
+                " [Enter: Open in New Window | Esc: Cancel | Tab: Complete]",
+                Style::default().fg(Color::DarkGray),
+            )));
+
+            let popup_block = Block::default()
+                .borders(Borders::ALL)
+                .title(" Open Folder (New Window) ")
+                .border_style(Style::default().fg(Color::Cyan))
+                .style(Style::default().bg(Color::Black).fg(Color::White));
+
+            let popup_p = Paragraph::new(popup_lines).block(popup_block);
+            f.render_widget(Clear, popup_rect);
+            f.render_widget(popup_p, popup_rect);
+        }
     }
 }
 
@@ -1140,5 +1410,59 @@ mod tests {
         assert_eq!(app.workspace_roots.len(), 1);
         assert_eq!(app.workspace_roots[0], dir.path());
         assert!(app.status_message.as_ref().unwrap().starts_with("Removed '"));
+    }
+
+    #[test]
+    fn default_focused_pane_is_nav_explorer() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = VimaiApp::new(dir.path()).unwrap();
+        assert_eq!(app.focused, "sidebar");
+        assert_eq!(app.sidebar_host.get_active_view_id(), "explorer");
+        let label = VimaiApp::build_nav_sidebar_label(
+            app.sidebar_host.get_active_view_id(),
+            app.focused == "sidebar",
+        );
+        assert_eq!(label, " * NAV-EXPLORER ");
+    }
+
+    #[test]
+    fn ctrl_w_closes_focused_pane() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = VimaiApp::new(dir.path()).unwrap();
+        assert_eq!(app.panes.len(), 2);
+        // Focus pane 4
+        app.focused = SECONDARY_PANE_ID.to_string();
+        // Send Ctrl+W
+        app.handle_key_event(KeyCode::Char('w'), KeyModifiers::CONTROL);
+        assert_eq!(app.panes.len(), 1);
+        assert!(app.panes.contains_key(&PRIMARY_PANE_ID));
+        assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+    }
+
+    #[test]
+    fn ctrl_n_creates_new_tab_in_editor() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = VimaiApp::new(dir.path()).unwrap();
+        assert_eq!(app.focused, "sidebar");
+        app.handle_key_event(KeyCode::Char('n'), KeyModifiers::CONTROL);
+        assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+    }
+
+    #[test]
+    fn ctrl_s_initiates_save_in_editor() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = VimaiApp::new(dir.path()).unwrap();
+        assert_eq!(app.focused, "sidebar");
+        app.handle_key_event(KeyCode::Char('s'), KeyModifiers::CONTROL);
+        assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+    }
+
+    #[test]
+    fn save_file_as_in_editor_targets_editor() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = VimaiApp::new(dir.path()).unwrap();
+        let save_target = dir.path().join("my_new_file.txt");
+        app.save_file_as_in_editor(&save_target);
+        assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
     }
 }

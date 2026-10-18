@@ -218,9 +218,12 @@ fn test_exhaustive_ui_clicks_and_shortcuts() {
     app.handle_key_event(KeyCode::Char('o'), KeyModifiers::CONTROL);
     assert_eq!(app.sidebar_host.get_active_view_id(), "explorer");
 
-    // 2.6 New File Shortcut (ctrl+n)
+    // 2.6 New File Shortcut (ctrl+n) and Save File Shortcut (ctrl+s)
     app.handle_key_event(KeyCode::Char('n'), KeyModifiers::CONTROL);
-    assert_eq!(app.sidebar_host.get_active_view_id(), "explorer");
+    assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+
+    app.handle_key_event(KeyCode::Char('s'), KeyModifiers::CONTROL);
+    assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
 
     // 2.7 Help Overlay Shortcut (alt+shift+m)
     assert!(!app.help_visible);
@@ -249,10 +252,14 @@ fn test_exhaustive_ui_clicks_and_shortcuts() {
     app.handle_key_event(KeyCode::Char('t'), KeyModifiers::ALT | KeyModifiers::SHIFT);
     assert_eq!(app.panes.len(), count_after_h + 1);
 
-    // Close Pane (alt+shift+w)
+    // Close Pane (ctrl+w and alt+shift+w)
     let count_before_close = app.panes.len();
-    app.handle_key_event(KeyCode::Char('w'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    app.handle_key_event(KeyCode::Char('w'), KeyModifiers::CONTROL);
     assert_eq!(app.panes.len(), count_before_close - 1);
+
+    let count_before_close2 = app.panes.len();
+    app.handle_key_event(KeyCode::Char('w'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    assert_eq!(app.panes.len(), count_before_close2 - 1);
 
     // Reset Layout (alt+shift+r)
     app.handle_key_event(KeyCode::Char('r'), KeyModifiers::ALT | KeyModifiers::SHIFT);
