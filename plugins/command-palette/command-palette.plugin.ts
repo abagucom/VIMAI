@@ -9,6 +9,11 @@ import { Config } from '../../src/app/app-entry/config.js';
 import { Rect } from '../../src/system-layout/layout.js';
 import { STATUS_BAR_SHORTCUT_IDS } from '../../src/system-telemetry/shortcut-groups.js';
 import { CircularNavigation } from '../../src/utils/index.js';
+import {
+    ensureInitScript,
+    INIT_SCRIPT_COMMAND_ID,
+    INIT_SCRIPT_COMMAND_LABEL,
+} from '../../src/app-session/terminal-init-script.js';
 
 const OPEN_WORKSPACE_COMMAND_ID = 'open_workspace';
 const OPEN_EXTERNAL_FILE_COMMAND_ID = 'open_external_file';
@@ -115,6 +120,19 @@ export class CommandPalettePlugin implements PaletteExecutionPlugin {
         };
     }
 
+    private initScriptCommand(): CommandPaletteCommand {
+        return {
+            id: INIT_SCRIPT_COMMAND_ID,
+            label: INIT_SCRIPT_COMMAND_LABEL,
+            shortcutKeys: [],
+            returnToPreviousView: false,
+            action: () => [{
+                type: SidebarCommandType.OpenFile,
+                payload: { path: ensureInitScript(this.cwd), focus: true, add_to_open_editors: true },
+            }],
+        };
+    }
+
     private executeCommand(command: CommandPaletteCommand | undefined): SidebarCommand[] {
         if (!command) {
             return [];
@@ -132,6 +150,7 @@ export class CommandPalettePlugin implements PaletteExecutionPlugin {
             CommandPalettePlugin.addFolderToWorkspaceCommand(),
             CommandPalettePlugin.removeFolderFromWorkspaceCommand(),
             CommandPalettePlugin.openWorkspaceCommand(),
+            this.initScriptCommand(),
         ];
         if (!this.lastConfig) {
             return commands;

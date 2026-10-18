@@ -13,6 +13,7 @@ import {
     resolveOpenTargetPaneId,
 } from '../app-layout/navigation-utils.js';
 import { buildTerminalPaneCommand, outputLooksLikeShellFallback } from './terminal-command.js';
+import { executeTerminalInitScript } from './terminal-init-script.js';
 import { Config } from '../app/app-entry/config.js';
 
 export interface PaneSessionContext {
@@ -51,6 +52,10 @@ export class PaneSessionManager {
         const pty = this.ctx.ptyManager.spawn(this.ctx.getLaunchCwd(), startupCommand);
         this.ctx.shellFallbackPaneIds.delete(pane.id);
         this.ctx.panePtys.set(pane.id, pty);
+
+        if (pane.id !== PRIMARY_PANE_ID && !NeovimService.isLaunchCommand(startupCommand)) {
+            executeTerminalInitScript(pty, this.ctx.getLaunchCwd());
+        }
 
         pty.onData((data: string) => {
             pane.addData(data);

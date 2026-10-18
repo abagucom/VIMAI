@@ -31,6 +31,7 @@ describe('CommandPalettePlugin', () => {
         expect(lines.some(line => line.includes(REMOVE_FOLDER_LABEL))).toBe(true);
         expect(lines.some(line => line.includes('Remove External'))).toBe(false);
         expect(lines.some(line => line.includes(OPEN_WORKSPACE_LABEL))).toBe(true);
+        expect(lines.some(line => line.includes('init_script.sh'))).toBe(true);
         expect(lines.some(line => line.includes(OPEN_FILE_SHORTCUT))).toBe(true);
         expect(lines.some(line => line.includes(OPEN_DIR_SHORTCUT))).toBe(true);
         expect(lines.some(line => line.includes(ADD_FOLDER_SHORTCUT))).toBe(true);
@@ -71,6 +72,9 @@ describe('CommandPalettePlugin', () => {
         expect(plugin.executeByIndex(4, config)).toEqual([
             { type: 'OpenWorkspacePicker' },
         ]);
+        const initCmds = plugin.executeByIndex(5, config);
+        expect(initCmds[0].type).toBe('OpenFile');
+        expect(initCmds[0].payload?.path).toContain('init_script.sh');
     });
 
     it('supports navigation, enter execution, activation reset, and numeric selection', () => {

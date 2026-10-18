@@ -96,7 +96,7 @@
   ✓ PASS: Plugin "aicoder" renders 20 lines cleanly
   ✓ PASS: Navigating to "command_palette" activates it
   ✓ PASS: NAV marker matches active view "command_palette" (icon: "⚙️", found: ">⚙️")
-  ✓ PASS: Plugin "command_palette" renders 6 lines cleanly
+  ✓ PASS: Plugin "command_palette" renders 7 lines cleanly
   ✓ PASS: Command palette contains "Add Folder to Workspace"
   ✓ PASS: Command palette contains "Remove Folder from Workspace"
   ✓ PASS: Command palette does NOT contain "Remove External"
