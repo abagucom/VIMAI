@@ -241,7 +241,6 @@ This pattern makes the fetched models available during normal startup and to `vi
 ~/.vimai/agent/extensions/
 └── my-extension/
     ├── package.json    # Declares dependencies and entry points
-    ├── package-lock.json
     ├── node_modules/   # After npm install
     └── src/
         └── index.ts
