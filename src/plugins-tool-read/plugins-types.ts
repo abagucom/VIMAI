@@ -202,6 +202,10 @@ export enum SidebarCommandType {
 	ClosePane = "ClosePane",
 	NewTab = "NewTab",
 	ExecutePaletteItem = "ExecutePaletteItem",
+	ResizeWidthIncrease = "ResizeWidthIncrease",
+	ResizeWidthDecrease = "ResizeWidthDecrease",
+	ResizeHeightIncrease = "ResizeHeightIncrease",
+	ResizeHeightDecrease = "ResizeHeightDecrease",
 }
 
 export const PALETTE_COMMAND_TYPES = new Set<SidebarCommandType>([
@@ -213,6 +217,10 @@ export const PALETTE_COMMAND_TYPES = new Set<SidebarCommandType>([
 	SidebarCommandType.FocusPrevious,
 	SidebarCommandType.ClosePane,
 	SidebarCommandType.NewTab,
+	SidebarCommandType.ResizeWidthIncrease,
+	SidebarCommandType.ResizeWidthDecrease,
+	SidebarCommandType.ResizeHeightIncrease,
+	SidebarCommandType.ResizeHeightDecrease,
 ]);
 
 export interface SidebarCommand {

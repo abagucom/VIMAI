@@ -140,6 +140,41 @@ async function runExhaustiveUIVerification() {
     const openWsCmds = cmdPlugin.executeByIndex(4, config);
     assert(openWsCmds.length > 0 && openWsCmds[0].type === 'OpenWorkspacePicker', 'Executing item 4 yields OpenWorkspacePicker');
 
+    // 1.7 Click items inside Layout Plugin
+    sidebarHost.activateView('layout');
+    await sidebarHost.waitForView('layout');
+    (app as any).refreshSidebar();
+
+    const layoutPlugin = sidebarHost.getActiveView();
+    assert(layoutPlugin?.id === 'layout', 'Active view is layout');
+
+    const splitVCmds = layoutPlugin.executeByIndex(0, config);
+    assert(splitVCmds.length > 0 && splitVCmds[0].type === 'SplitVertical', 'Layout item 0 yields SplitVertical');
+
+    const splitHCmds = layoutPlugin.executeByIndex(1, config);
+    assert(splitHCmds.length > 0 && splitHCmds[0].type === 'SplitHorizontal', 'Layout item 1 yields SplitHorizontal');
+
+    const closeCmds = layoutPlugin.executeByIndex(2, config);
+    assert(closeCmds.length > 0 && closeCmds[0].type === 'ClosePane', 'Layout item 2 yields ClosePane');
+
+    const newTabCmds = layoutPlugin.executeByIndex(3, config);
+    assert(newTabCmds.length > 0 && newTabCmds[0].type === 'NewTab', 'Layout item 3 yields NewTab');
+
+    const resizeWIncCmds = layoutPlugin.executeByIndex(4, config);
+    assert(resizeWIncCmds.length > 0 && resizeWIncCmds[0].type === 'ResizeWidthIncrease', 'Layout item 4 yields ResizeWidthIncrease');
+
+    const resizeWDecCmds = layoutPlugin.executeByIndex(5, config);
+    assert(resizeWDecCmds.length > 0 && resizeWDecCmds[0].type === 'ResizeWidthDecrease', 'Layout item 5 yields ResizeWidthDecrease');
+
+    const resizeHIncCmds = layoutPlugin.executeByIndex(6, config);
+    assert(resizeHIncCmds.length > 0 && resizeHIncCmds[0].type === 'ResizeHeightIncrease', 'Layout item 6 yields ResizeHeightIncrease');
+
+    const resizeHDecCmds = layoutPlugin.executeByIndex(7, config);
+    assert(resizeHDecCmds.length > 0 && resizeHDecCmds[0].type === 'ResizeHeightDecrease', 'Layout item 7 yields ResizeHeightDecrease');
+
+    const resetLayoutCmds = layoutPlugin.executeByIndex(8, config);
+    assert(resetLayoutCmds.length > 0 && resetLayoutCmds[0].type === 'ResetLayout', 'Layout item 8 yields ResetLayout');
+
     // 1.7 Mouse scrolling on NAV sidebar
     sidebar.emit('wheeldown', { x: 10, y: 5 });
     sidebar.emit('wheelup', { x: 10, y: 5 });

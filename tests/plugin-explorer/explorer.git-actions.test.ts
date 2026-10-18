@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ExplorerGitActionRunner } from '../../plugins/plugin-explorer-git/explorer.git-actions.js';
+import { ExplorerGitActionRunner, AIService } from '../../plugins/plugin-explorer-git/explorer.git-actions.js';
 
 const mockCommit = vi.fn();
 const mockCommitAll = vi.fn();
@@ -24,14 +24,6 @@ vi.mock('../../plugins/git/core/git.service.js', () => ({
     }),
 }));
 
-vi.mock('../../src/ai-core/ai-service.js', () => ({
-    AIService: vi.fn().mockImplementation(function () {
-        return {
-            chatStream: mockChatStream,
-        };
-    }),
-}));
-
 describe('ExplorerGitActionRunner', () => {
     const config = {
         explorer: {
@@ -46,6 +38,7 @@ describe('ExplorerGitActionRunner', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        AIService.prototype.chatStream = mockChatStream;
     });
 
     it('stages all changes through the git service', async () => {

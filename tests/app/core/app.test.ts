@@ -22,7 +22,7 @@ type PackageJsonFile = {
 
 describe('Application Logic', () => {
     it('registers all built-in sidebar plugins', async () => {
-        expect(await VimaiApp.builtinPluginIds()).toEqual(['explorer', 'search', 'file_search', 'git', 'command_palette']);
+        expect(await VimaiApp.builtinPluginIds()).toEqual(['explorer', 'search', 'file_search', 'git', 'layout', 'command_palette']);
     }, 15000);
 
     it('prefers persisted pane commands over config defaults', () => {

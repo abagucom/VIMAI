@@ -271,16 +271,16 @@ export class PaneBoxManager {
         this.syncPaneLayout(true);
     }
 
-    resizeFocusedPaneWidth(step: number): void {
-        if (isElementFocusedWithin(this.ctx.screen, this.ctx.sidebar) || isElementFocusedWithin(this.ctx.screen, this.ctx.sidebarNav)) {
+    resizeFocusedPaneWidth(step: number, forcePane = false): void {
+        if (!forcePane && (isElementFocusedWithin(this.ctx.screen, this.ctx.sidebar) || isElementFocusedWithin(this.ctx.screen, this.ctx.sidebarNav))) {
             this.resizeSidebarWidth(step);
             return;
         }
         if (this.ctx.paneManager.resizeFocusedWidth(step)) this.syncPaneLayout(true);
     }
 
-    resizeFocusedPaneHeight(step: number): void {
-        if (isElementFocusedWithin(this.ctx.screen, this.ctx.sidebarNav) || isElementFocusedWithin(this.ctx.screen, this.ctx.sidebar)) {
+    resizeFocusedPaneHeight(step: number, forcePane = false): void {
+        if (!forcePane && (isElementFocusedWithin(this.ctx.screen, this.ctx.sidebarNav) || isElementFocusedWithin(this.ctx.screen, this.ctx.sidebar))) {
             return;
         }
         if (this.ctx.paneManager.resizeFocusedHeight(step)) this.syncPaneLayout(true);

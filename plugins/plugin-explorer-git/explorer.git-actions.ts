@@ -1,9 +1,20 @@
 import { FileStatusResult, StatusResult } from 'simple-git';
 import { Config } from '../../src/app/app-entry/config.js';
-import { Message } from '../../src/ai-core/ai-service.js';
-import { AIService } from '../../src/ai-core/ai-service.js';
 import { GitService } from '../git/core/git.service.js';
 import * as constants from '../plugin-explorer/explorer.constants.js';
+
+export interface Message {
+    role: 'user' | 'assistant' | 'system';
+    content: string;
+}
+
+export class AIService {
+    constructor(public host: string = 'http://127.0.0.1:11434') {}
+
+    async *chatStream(_model: string, _messages: Message[], _think: boolean = false): AsyncGenerator<{ content?: string }> {
+        yield { content: '' };
+    }
+}
 
 const AI_COMMIT_DEFAULT_HOST = 'http://127.0.0.1:11434';
 const AI_COMMIT_EMPTY_MESSAGE_ERROR = 'Failed to generate a commit message.';

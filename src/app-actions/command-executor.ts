@@ -17,6 +17,7 @@ import {
     SIDEBAR_NAV_FOCUS_TARGET,
 } from '../app-layout/navigation-utils.js';
 import { SplitDirection } from '../system-layout/layout.js';
+import { PANE_HEIGHT_RESIZE_STEP, PANE_WIDTH_RESIZE_STEP } from '../system-panes/pane.js';
 import { PaneBoxManager } from '../app-layout/pane-box-manager.js';
 import { PaneSessionManager } from '../app-session/pane-session-manager.js';
 import { WorkspaceHandler } from './workspace-handler.js';
@@ -163,6 +164,10 @@ export async function executeSidebarCommands(
             case SidebarCommandType.FocusPrevious: ctx.boxManager.focusPreviousPane(); break;
             case SidebarCommandType.ClosePane: ctx.boxManager.closeFocusedPane(); break;
             case SidebarCommandType.NewTab: ctx.boxManager.addTabToFocusedPane(); break;
+            case SidebarCommandType.ResizeWidthIncrease: ctx.boxManager.resizeFocusedPaneWidth(PANE_WIDTH_RESIZE_STEP, true); break;
+            case SidebarCommandType.ResizeWidthDecrease: ctx.boxManager.resizeFocusedPaneWidth(-PANE_WIDTH_RESIZE_STEP, true); break;
+            case SidebarCommandType.ResizeHeightIncrease: ctx.boxManager.resizeFocusedPaneHeight(PANE_HEIGHT_RESIZE_STEP, true); break;
+            case SidebarCommandType.ResizeHeightDecrease: ctx.boxManager.resizeFocusedPaneHeight(-PANE_HEIGHT_RESIZE_STEP, true); break;
             case SidebarCommandType.ExecutePaletteItem: {
                 const config = ctx.getConfig();
                 if (typeof command.payload === 'number' && config) {

@@ -27,8 +27,23 @@ export interface ExplorerState {
 export type WorkspaceMode = 'open' | 'save';
 export type ExternalPickerMode = 'file' | 'folder';
 
+export type ExplorerFileActionId =
+    | 'create-file'
+    | 'create-dir'
+    | 'delete-item'
+    | 'restore-item'
+    | 'open-workspace'
+    | 'add-external-folder'
+    | 'remove-external-folder';
+
+export interface ExplorerFileAction {
+    id: ExplorerFileActionId;
+    label: string;
+}
+
 export type ExplorerSelectableEntry =
     | { kind: 'item'; itemIndex: number }
+    | { kind: 'file-action'; actionId: ExplorerFileActionId }
     | { kind: 'action'; actionId: ExplorerGitActionId }
     | { kind: 'staged-file'; filePath: string };
 

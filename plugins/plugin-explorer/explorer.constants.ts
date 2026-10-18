@@ -20,6 +20,24 @@ export const EXPLORER_GIT_ACTION_UNSTAGE_ALL_LABEL = 'Unstage All';
 export const EXPLORER_GIT_ACTION_REVERT_ALL_UNSTAGED_LABEL = 'Revert All Unstaged';
 export const EXPLORER_GIT_ACTION_STAGED_FILES_LABEL = 'Staged Files';
 
+export const EXPLORER_ACTION_CREATE_FILE_LABEL = '+ New File';
+export const EXPLORER_ACTION_CREATE_DIR_LABEL = '+ New Folder';
+export const EXPLORER_ACTION_DELETE_LABEL = '🗑 Delete';
+export const EXPLORER_ACTION_RESTORE_LABEL = '↺ Restore Deleted';
+export const EXPLORER_ACTION_OPEN_WORKSPACE_LABEL = '📁 Open Folder';
+export const EXPLORER_ACTION_ADD_EXTERNAL_FOLDER_LABEL = '＋ Add Folder to Workspace';
+export const EXPLORER_ACTION_REMOVE_EXTERNAL_FOLDER_LABEL = '− Remove External Folder';
+
+export const EXPLORER_FILE_ACTIONS = [
+    { id: 'create-file' as const, label: EXPLORER_ACTION_CREATE_FILE_LABEL },
+    { id: 'create-dir' as const, label: EXPLORER_ACTION_CREATE_DIR_LABEL },
+    { id: 'delete-item' as const, label: EXPLORER_ACTION_DELETE_LABEL },
+    { id: 'restore-item' as const, label: EXPLORER_ACTION_RESTORE_LABEL },
+    { id: 'open-workspace' as const, label: EXPLORER_ACTION_OPEN_WORKSPACE_LABEL },
+    { id: 'add-external-folder' as const, label: EXPLORER_ACTION_ADD_EXTERNAL_FOLDER_LABEL },
+    { id: 'remove-external-folder' as const, label: EXPLORER_ACTION_REMOVE_EXTERNAL_FOLDER_LABEL },
+];
+
 export const EXPLORER_SELECTED_MARKER = '>';
 export const EXPLORER_UNSELECTED_MARKER = ' ';
 

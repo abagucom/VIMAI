@@ -29,15 +29,17 @@ export const LEGACY_PRIMARY_PANE_ID = 2;
 export const LEGACY_SECONDARY_PANE_ID = 3;
 export const SIDEBAR_NAV_FOCUS_TARGET = 'sidebarNav';
 export const SIDEBAR_FOCUS_TARGET = 'sidebar';
-export const DEFAULT_BUILTIN_PLUGIN_IDS = ['explorer', 'search', 'file_search', 'git', 'command_palette'];
+export const DEFAULT_BUILTIN_PLUGIN_IDS = ['explorer', 'search', 'file_search', 'git', 'layout', 'command_palette'];
 export const SIDEBAR_NAV_ICONS: Record<string, string> = {
     explorer: '📁',
     search: '🔍',
     file_search: '📄',
     git: '🌿',
+    layout: '🪟',
     command_palette: '⚙️',
 };
 export const COMMAND_PALETTE_PLUGIN_ID = 'command_palette';
+export const LAYOUT_PLUGIN_ID = 'layout';
 export const EXPLORER_PLUGIN_ID = 'explorer';
 export const DEFAULT_WORKSPACE_BROWSER_PATH = '..';
 export const WORKSPACE_PICKER_UNAVAILABLE_MESSAGE = 'Explorer workspace picker is unavailable.';

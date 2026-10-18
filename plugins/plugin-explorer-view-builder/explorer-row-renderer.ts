@@ -15,7 +15,7 @@ import {
 } from '../plugin-explorer/explorer.constants.js';
 
 import type { ExplorerGitAction } from '../plugin-explorer-git/explorer.git-actions.js';
-import type { ExplorerContentRow, ExplorerEntry } from '../plugin-explorer/explorer.types.js';
+import type { ExplorerContentRow, ExplorerEntry, ExplorerFileAction } from '../plugin-explorer/explorer.types.js';
 import { ExplorerViewBuilder } from './view-builder.js';
 
 export function buildExplorerHeaderDivider(width: number): string {
