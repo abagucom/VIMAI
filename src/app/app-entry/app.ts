@@ -12,7 +12,7 @@ import { SIDEBAR_NAV_HEADER_OFFSET } from '../events/event-types.js';
 
 import {
     COMMAND_PALETTE_PLUGIN_ID, DEFAULT_BUILTIN_PLUGIN_IDS, FocusTarget, MIN_SIDEBAR_WIDTH,
-    PaneBoxElement, PtySession, SIDEBAR_NAV_ICONS, SIDEBAR_WIDTH_RATIO, STATUS_BAR_SEGMENT_SEPARATOR,
+    PaneBoxElement, PtySession, SIDEBAR_FOCUS_TARGET, SIDEBAR_NAV_ICONS, SIDEBAR_WIDTH_RATIO, STATUS_BAR_SEGMENT_SEPARATOR,
     SidebarListElement, buildFocusTargets, buildSidebarNavigationLines, buildSidebarPanelLabel,
     layoutHeight, normalizeFocusedPaneId, normalizePaneCommandState, resolveInitialSidebarView,
     resolveOpenTargetPaneId, resolveRelativeFocusTarget, resolveSidebarNavIcon, resolveStartupCommands,
@@ -124,8 +124,11 @@ export class VimaiApp {
     buildPaneLabel(pane: Pane, isFocused = false) { return buildPaneLabel(pane, isFocused); }
     buildFocusTargets() { return this.boxManager.buildFocusTargetsList(); }
     focusTarget(t: FocusTarget) { this.boxManager.focusTarget(t); }
+    focusNav() { this.boxManager.focusTarget(SIDEBAR_FOCUS_TARGET); }
     focusNextPane() { this.boxManager.focusNextPane(); }
     focusPreviousPane() { this.boxManager.focusPreviousPane(); }
+    isEditorFocused() { return this.boxManager.isEditorFocused(); }
+    isEditorAtStartOfLine() { return this.boxManager.isEditorAtStartOfLine(); }
     refreshFocusStyles() { this.boxManager.refreshFocusStyles(); }
     syncPaneLayout(focus = false) { this.boxManager.syncPaneLayout(focus); }
     splitFocusedPane(direction: any) { this.boxManager.splitFocusedPane(direction); }

@@ -33,6 +33,9 @@ export interface EventManagerActions {
 	onResizeHeightDecrease: () => void;
 	onOpenFile?: () => Promise<void> | void;
 	onNewFile?: () => Promise<void> | void;
+	onFocusNav?: () => void;
+	isEditorFocused?: () => boolean;
+	isEditorAtStartOfLine?: () => boolean;
 }
 
 export const SIDEBAR_BORDER_OFFSET = 1;

@@ -175,6 +175,11 @@ async function verifyAll() {
     assert(screen.focused === primaryBox, 'Pressing Right arrow in NAV moves focus to Primary Pane (3)');
     assert((primaryBox as any)._label?.content?.startsWith(' *'), 'Primary Pane shows focused asterisk after Right arrow');
 
+    (app as any).screen.emit('keypress', '', { name: 'left', full: 'left' });
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert(screen.focused === (app as any).sidebar, 'Pressing Left arrow in EDITOR moves focus to NAV');
+    assert(((app as any).sidebar as any)._label?.content?.startsWith(' *'), 'NAV shows focused asterisk after Left arrow from EDITOR');
+
     (app as any).focusTarget('sidebarNav');
     (app as any).screen.emit('keypress', '', { name: 'right', full: 'right' });
     await new Promise(resolve => setTimeout(resolve, 20));

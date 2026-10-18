@@ -241,8 +241,24 @@ export class EventManager {
                     return;
                 }
 
+                const isLeftArrow = (key.name === 'left' || key.full === 'left') && !key.ctrl && !key.meta && !key.shift;
+                if (isLeftArrow) {
+                    const inEditor = actions.isEditorFocused ? actions.isEditorFocused() : (actions.onFocusNav !== undefined || actions.isEditorAtStartOfLine !== undefined);
+                    if (inEditor) {
+                        const atStartOfLine = actions.isEditorAtStartOfLine ? actions.isEditorAtStartOfLine() : true;
+                        if (atStartOfLine) {
+                            if (actions.onFocusNav) {
+                                actions.onFocusNav();
+                            } else {
+                                actions.onFocusPrevious();
+                            }
+                            return;
+                        }
+                    }
+                }
+
                 const pty = getCurrentPty();
-                const input = ch ?? key.sequence;
+                const input = (ch && ch.length > 0) ? ch : key.sequence;
                 if (pty && input) {
                     pty.write(input);
                     onTerminalInputRouted?.();

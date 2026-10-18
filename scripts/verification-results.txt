@@ -1,0 +1,148 @@
+======================================================
+--- Starting Comprehensive VIMAI Feature Verification ---
+======================================================
+
+[1] Initializing and Booting VimaiApp...
+
+[2] Verifying Layout & Panes...
+  Initial pane IDs: [3,4]
+  ✓ PASS: Contains PRIMARY_PANE_ID (3)
+  ✓ PASS: Contains SECONDARY_PANE_ID (4)
+  ✓ PASS: Does NOT contain legacy OUTPUT_PANE_ID (5)
+  ✓ PASS: Does NOT contain legacy BUFFER_LOG_PANE_ID (6)
+  ✓ PASS: Default layout contains exactly 2 content panes (Editor + Terminal)
+  Primary pane command: "XDG_CONFIG_HOME=/home/ajha/Desktop/test/.vimai/nvim/config XDG_DATA_HOME=/home/ajha/Desktop/test/.vimai/nvim/data XDG_STATE_HOME=/home/ajha/Desktop/test/.vimai/nvim/state XDG_CACHE_HOME=/home/ajha/Desktop/test/.vimai/nvim/cache NVIM_APPNAME=vimai vim -n -p"
+  ✓ PASS: Primary editor pane uses vim executable instead of neovim (found: "vim")
+  ✓ PASS: Primary pane is labeled EDITOR (got: "EDITOR")
+  ✓ PASS: Pane 4 is labeled TERMINAL (got: "TERMINAL")
+  ✓ PASS: Default layout is split horizontally (Terminal is just below Editor pane)
+
+[3] Verifying Sidebar NAV & Registered Plugins...
+  Active plugin IDs: ["explorer","search","file_search","git","layout","command_palette"]
+  ✓ PASS: Output plugin is NOT registered
+  ✓ PASS: History memory plugin is NOT in NAV
+  ✓ PASS: Explorer plugin is registered
+  ✓ PASS: Search plugin is registered
+  ✓ PASS: File Search plugin is registered
+  ✓ PASS: Search (index 1) is ordered above File Search (index 2)
+  ✓ PASS: Git plugin is registered
+  ✓ PASS: Command Palette plugin is registered
+
+[3b] Verifying ICONS and NAV Layout Geometry & Labels...
+  ✓ PASS: Icons vertical bar has compact width of 6 (got: 6)
+  ✓ PASS: Nav bar is placed just right to icons at left 6 (got: 6)
+  ✓ PASS: Both icons bar and nav start at top row 0
+  ✓ PASS: Both icons and nav have matching full height (39)
+  ✓ PASS: Icon sidebar is named ICONS (got: "   ICONS ")
+  ✓ PASS: File list sidebar is named NAV (got: " * NAV ")
+
+[4] Verifying Focus Cycling (Tab / Shift+Tab)...
+  Focus ring targets: ["sidebarNav","sidebar",3,4]
+  ✓ PASS: Focus ring consists of: [sidebarNav, sidebar, Primary Pane (3), Secondary Pane (4)]
+  ✓ PASS: Tab from sidebarNav focuses sidebar
+  ✓ PASS: Tab from sidebar focuses Primary Pane (3)
+  ✓ PASS: Tab from Primary Pane focuses Secondary Pane (4)
+  ✓ PASS: Tab from Secondary Pane wraps back to sidebarNav
+  ✓ PASS: Shift+Tab moves back to Secondary Pane (4)
+  ✓ PASS: Shift+Tab moves back to Primary Pane (3)
+  ✓ PASS: Shift+Tab moves back to sidebar
+  ✓ PASS: Shift+Tab moves back to sidebarNav
+  Simulating actual keyboard keypress events (Tab and Shift+Tab)...
+  ✓ PASS: Simulating Tab keypress in ICONS moves focus to NAV
+  ✓ PASS: Simulating Tab keypress in NAV moves focus to Primary Pane (3)
+  ✓ PASS: Simulating Shift+Tab keypress in NAV moves focus back to ICONS
+  ✓ PASS: Pressing Left arrow in NAV moves focus to ICONS
+  ✓ PASS: ICONS shows focused asterisk after Left arrow
+  ✓ PASS: Pressing Right arrow in NAV moves focus to Primary Pane (3)
+  ✓ PASS: Primary Pane shows focused asterisk after Right arrow
+  ✓ PASS: Pressing Left arrow in EDITOR moves focus to NAV
+  ✓ PASS: NAV shows focused asterisk after Left arrow from EDITOR
+  ✓ PASS: Pressing Right arrow in ICONS moves focus to NAV
+
+[5] Verifying Mouse Click Handling on Panes & Sidebars...
+  ✓ PASS: Clicking Secondary Pane activates pane 4 (TERMINAL)
+  ✓ PASS: Secondary pane shows TERMINAL title
+  ✓ PASS: Secondary pane shows focused asterisk
+  ✓ PASS: Clicking Primary Pane activates pane 3 (EDITOR)
+  ✓ PASS: Primary pane shows EDITOR title
+  ✓ PASS: Primary pane shows focused asterisk
+  ✓ PASS: Clicking sidebarNav focuses sidebarNav
+  ✓ PASS: sidebarNav shows ICONS title
+  ✓ PASS: sidebarNav shows focused asterisk
+  ✓ PASS: Clicking sidebar focuses sidebar
+  ✓ PASS: sidebar shows focused asterisk
+  Simulating mouse clicks on individual icons in ICONS sidebar...
+  ✓ PASS: Clicking icon 1 (📁) switches active view to "explorer"
+  ✓ PASS: Clicking icon 2 (🔍) switches active view to "search"
+  ✓ PASS: Clicking icon 3 (📄) switches active view to "file_search"
+  ✓ PASS: Clicking icon 4 (🌿) switches active view to "git"
+  ✓ PASS: Clicking icon 5 (🪟) switches active view to "layout"
+  ✓ PASS: Clicking icon 6 (⚙️) switches active view to "command_palette"
+
+[6] Verifying Navigation across All Sidebar Plugins...
+  ✓ PASS: Navigating to "explorer" activates it
+  ✓ PASS: NAV marker matches active view "explorer" (icon: "📁", found: ">📁")
+  ✓ PASS: Plugin "explorer" renders 20 lines cleanly
+  ✓ PASS: Navigating to "search" activates it
+  ✓ PASS: NAV marker matches active view "search" (icon: "🔍", found: ">🔍")
+  ✓ PASS: Plugin "search" renders 8 lines cleanly
+  ✓ PASS: Navigating to "file_search" activates it
+  ✓ PASS: NAV marker matches active view "file_search" (icon: "📄", found: ">📄")
+  ✓ PASS: Plugin "file_search" renders 20 lines cleanly
+  ✓ PASS: Navigating to "git" activates it
+  ✓ PASS: NAV marker matches active view "git" (icon: "🌿", found: ">🌿")
+  ✓ PASS: Plugin "git" renders 27 lines cleanly
+  ✓ PASS: Navigating to "layout" activates it
+  ✓ PASS: NAV marker matches active view "layout" (icon: "🪟", found: ">🪟")
+  ✓ PASS: Plugin "layout" renders 9 lines cleanly
+  ✓ PASS: Navigating to "command_palette" activates it
+  ✓ PASS: NAV marker matches active view "command_palette" (icon: "⚙️", found: ">⚙️")
+  ✓ PASS: Plugin "command_palette" renders 7 lines cleanly
+  ✓ PASS: Command palette contains "Add Folder to Workspace"
+  ✓ PASS: Command palette contains "Remove Folder from Workspace"
+  ✓ PASS: Command palette does NOT contain "Remove External"
+  ✓ PASS: Exactly one option is selected in command palette (found: 1)
+
+[7] Verifying Dynamic Pane Operations...
+  ✓ PASS: Resize focused height on initial horizontal split succeeds
+  ✓ PASS: Split vertical increases pane count by 1 (now 3)
+  ✓ PASS: Resize focused width on vertical split succeeds
+  ✓ PASS: Split horizontal increases pane count by 1 (now 4)
+  ✓ PASS: Adding tab increases pane count by 1 (now 5)
+  ✓ PASS: Pane count decremented after close (now 4)
+  Panes after reset: [3,4]
+  ✓ PASS: Reset layout returns to exactly 2 panes
+  ✓ PASS: Reset layout contains primary and secondary panes
+  ✓ PASS: Reset layout is split horizontally (Terminal is just below Editor pane)
+  ✓ PASS: Pane 4 is labeled TERMINAL after reset (got: "TERMINAL")
+
+[8] Verifying Shortcuts Help Overlay...
+  ✓ PASS: Help overlay initially hidden
+  ✓ PASS: Help overlay toggled visible
+  ✓ PASS: Help box element is visible
+  ✓ PASS: Help overlay toggled hidden
+  ✓ PASS: Help box element is hidden
+
+[8b] Verifying Global Shortcuts & File Operations...
+  ✓ PASS: ctrl+e activates file_search (got: "file_search")
+  ✓ PASS: ctrl+e focuses sidebar
+  ✓ PASS: ctrl+shift+f activates search (got: "search")
+  ✓ PASS: ctrl+shift+f focuses sidebar
+  ✓ PASS: ctrl+shift+e activates explorer (got: "explorer")
+  ✓ PASS: ctrl+shift+e focuses sidebar
+  ✓ PASS: ctrl+shift+p activates command_palette (got: "command_palette")
+  ✓ PASS: ctrl+shift+p focuses sidebar
+  ✓ PASS: ctrl+o activates explorer file picker
+  ✓ PASS: ctrl+o enters externalPickerMode 'file' (got: "file")
+  ✓ PASS: ctrl+n activates explorer for new file
+  ✓ PASS: ctrl+n enters createMode 'file' (got: "file")
+  ✓ PASS: FileSearchPlugin supports multi-root workspaces
+  ✓ PASS: ctrl+e search finds files in added folders in the workspace
+  ✓ PASS: Opening search result yields OpenFile command
+  ✓ PASS: Opening search result opens exact path in added folder (got: "/tmp/vimai-test-added-folder/added-folder-sample.txt")
+
+[9] Cleaning up...
+
+======================================================
+Verification Summary: 112 Passed, 0 Failed
+======================================================

@@ -7,7 +7,7 @@ import { Pane, PaneId, PaneManager, PANE_HEIGHT_RESIZE_STEP, PANE_WIDTH_RESIZE_S
 import { PtyManager } from '../session-pty/pty.manager.js';
 import { SidebarCommand, SidebarHost } from '../plugins-tool-read/plugins.js';
 import { PersistedState, StateManager } from '../system-telemetry/state.js';
-import { PaneBoxElement, PtySession, resolveStartupCommands } from '../app-layout/navigation-utils.js';
+import { PaneBoxElement, PtySession, resolveStartupCommands, SIDEBAR_FOCUS_TARGET } from '../app-layout/navigation-utils.js';
 import { PaneBoxManager } from '../app-layout/pane-box-manager.js';
 import { PaneSessionManager } from './pane-session-manager.js';
 import { WorkspaceHandler } from '../app-actions/workspace-handler.js';
@@ -202,6 +202,9 @@ export async function bootAppRuntime(app: any, builtinPluginIds: (exts?: string[
             onResizeHeightDecrease: () => app.boxManager.resizeFocusedPaneHeight(-PANE_HEIGHT_RESIZE_STEP),
             onOpenFile: async () => app.workspaceHandler.openExternalFilePicker(),
             onNewFile: async () => app.workspaceHandler.startNewFileCreation(),
+            onFocusNav: () => app.boxManager.focusTarget(SIDEBAR_FOCUS_TARGET),
+            isEditorFocused: () => app.boxManager.isEditorFocused(),
+            isEditorAtStartOfLine: () => app.boxManager.isEditorAtStartOfLine(),
         },
         () => app.sessionManager.scheduleExplorerRefreshFromEditor(app.paneManager.getActivePane()),
     );

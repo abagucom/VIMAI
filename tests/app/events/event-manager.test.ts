@@ -958,4 +958,141 @@ describe('EventManager', () => {
         expect(actions.onFocusPrevious).not.toHaveBeenCalled();
         expect(handleActiveKey).toHaveBeenCalledTimes(1);
     });
+
+    it('moves to nav pane when left arrow is pressed in editor and already on start of line', async () => {
+        const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
+        const actions = {
+            ...createActions(),
+            onFocusNav: vi.fn(),
+            isEditorFocused: vi.fn().mockReturnValue(true),
+            isEditorAtStartOfLine: vi.fn().mockReturnValue(true),
+        };
+        const ptyWrite = vi.fn();
+
+        EventManager.setup(
+            screen,
+            sidebarNav,
+            sidebar,
+            {
+                getActiveView: vi.fn().mockReturnValue({ id: 'explorer' }),
+                getAllPluginIds: vi.fn().mockReturnValue(['explorer']),
+                handleActiveKey: vi.fn(),
+            } as any,
+            createConfig(),
+            () => ({ write: ptyWrite }),
+            () => true,
+            vi.fn().mockResolvedValue(undefined),
+            vi.fn(),
+            actions,
+        );
+
+        emitScreen('keypress', '', { sequence: '\u001b[D', name: 'left' });
+        await flushAsyncWork();
+
+        expect(actions.onFocusNav).toHaveBeenCalledTimes(1);
+        expect(ptyWrite).not.toHaveBeenCalled();
+    });
+
+    it('falls back to onFocusPrevious when onFocusNav is not provided and editor is on start of line', async () => {
+        const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
+        const actions = {
+            ...createActions(),
+            isEditorFocused: vi.fn().mockReturnValue(true),
+            isEditorAtStartOfLine: vi.fn().mockReturnValue(true),
+        };
+        const ptyWrite = vi.fn();
+
+        EventManager.setup(
+            screen,
+            sidebarNav,
+            sidebar,
+            {
+                getActiveView: vi.fn().mockReturnValue({ id: 'explorer' }),
+                getAllPluginIds: vi.fn().mockReturnValue(['explorer']),
+                handleActiveKey: vi.fn(),
+            } as any,
+            createConfig(),
+            () => ({ write: ptyWrite }),
+            () => true,
+            vi.fn().mockResolvedValue(undefined),
+            vi.fn(),
+            actions,
+        );
+
+        emitScreen('keypress', '', { sequence: '\u001b[D', name: 'left' });
+        await flushAsyncWork();
+
+        expect(actions.onFocusPrevious).toHaveBeenCalledTimes(1);
+        expect(ptyWrite).not.toHaveBeenCalled();
+    });
+
+    it('routes input to pty when left arrow is pressed in editor but not on start of line', async () => {
+        const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
+        const actions = {
+            ...createActions(),
+            onFocusNav: vi.fn(),
+            isEditorFocused: vi.fn().mockReturnValue(true),
+            isEditorAtStartOfLine: vi.fn().mockReturnValue(false),
+        };
+        const ptyWrite = vi.fn();
+
+        EventManager.setup(
+            screen,
+            sidebarNav,
+            sidebar,
+            {
+                getActiveView: vi.fn().mockReturnValue({ id: 'explorer' }),
+                getAllPluginIds: vi.fn().mockReturnValue(['explorer']),
+                handleActiveKey: vi.fn(),
+            } as any,
+            createConfig(),
+            () => ({ write: ptyWrite }),
+            () => true,
+            vi.fn().mockResolvedValue(undefined),
+            vi.fn(),
+            actions,
+        );
+
+        emitScreen('keypress', '', { sequence: '\u001b[D', name: 'left' });
+        await flushAsyncWork();
+
+        expect(actions.onFocusNav).not.toHaveBeenCalled();
+        expect(actions.onFocusPrevious).not.toHaveBeenCalled();
+        expect(ptyWrite).toHaveBeenCalledWith('\u001b[D');
+    });
+
+    it('routes input to pty when left arrow is pressed in non-editor pane', async () => {
+        const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
+        const actions = {
+            ...createActions(),
+            onFocusNav: vi.fn(),
+            isEditorFocused: vi.fn().mockReturnValue(false),
+            isEditorAtStartOfLine: vi.fn().mockReturnValue(true),
+        };
+        const ptyWrite = vi.fn();
+
+        EventManager.setup(
+            screen,
+            sidebarNav,
+            sidebar,
+            {
+                getActiveView: vi.fn().mockReturnValue({ id: 'explorer' }),
+                getAllPluginIds: vi.fn().mockReturnValue(['explorer']),
+                handleActiveKey: vi.fn(),
+            } as any,
+            createConfig(),
+            () => ({ write: ptyWrite }),
+            () => true,
+            vi.fn().mockResolvedValue(undefined),
+            vi.fn(),
+            actions,
+        );
+
+        emitScreen('keypress', '', { sequence: '\u001b[D', name: 'left' });
+        await flushAsyncWork();
+
+        expect(actions.onFocusNav).not.toHaveBeenCalled();
+        expect(actions.onFocusPrevious).not.toHaveBeenCalled();
+        expect(ptyWrite).toHaveBeenCalledWith('\u001b[D');
+    });
 });

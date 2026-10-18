@@ -1,7 +1,7 @@
 import blessed from 'blessed';
 import { AppRenderer } from '../app/events/rendering.js';
 import { LayoutManager, Rect, SplitDirection } from '../system-layout/layout.js';
-import { Pane, PaneId, PaneManager } from '../system-panes/pane.js';
+import { Pane, PaneId, PaneManager, PRIMARY_PANE_ID } from '../system-panes/pane.js';
 import { SidebarHost } from '../plugins-tool-read/plugins.js';
 import {
     FocusTarget,
@@ -248,6 +248,42 @@ export class PaneBoxManager {
 
         this.ctx.paneManager.setActivePane(target);
         this.syncPaneLayout(true);
+    }
+
+    isEditorFocused(): boolean {
+        const activePaneId = this.ctx.paneManager.getActivePaneId();
+        if (activePaneId !== PRIMARY_PANE_ID) {
+            return false;
+        }
+
+        const editorBox = this.ctx.paneBoxes.get(PRIMARY_PANE_ID);
+        if (!editorBox) {
+            return false;
+        }
+
+        if (this.ctx.screen.focused === editorBox || isElementFocusedWithin(this.ctx.screen, editorBox)) {
+            return true;
+        }
+
+        return this.ctx.screen.focused !== this.ctx.sidebar && this.ctx.screen.focused !== this.ctx.sidebarNav;
+    }
+
+    isEditorAtStartOfLine(): boolean {
+        const editorBox = this.ctx.paneBoxes.get(PRIMARY_PANE_ID);
+        if (!editorBox) {
+            return true;
+        }
+
+        const term = (editorBox as any).term;
+        if (term && typeof term.x === 'number') {
+            return term.x === 0;
+        }
+
+        if (typeof (editorBox as any).cursorX === 'number') {
+            return (editorBox as any).cursorX === 0;
+        }
+
+        return true;
     }
 
     splitFocusedPane(direction: SplitDirection): void {

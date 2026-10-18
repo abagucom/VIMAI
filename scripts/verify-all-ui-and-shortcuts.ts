@@ -413,6 +413,33 @@ async function runExhaustiveUIVerification() {
     await flush(100);
     assert(screen.focused === (app as any).paneBoxes.get(PRIMARY_PANE_ID), 'In Explorer: Right arrow moves focus to EDITOR pane');
 
+    // Left arrow in EDITOR when on start of line moves back to NAV sidebar
+    sendKey('', { name: 'left', full: 'left' });
+    await flush(100);
+    assert(screen.focused === sidebar, 'In Explorer: Left arrow in EDITOR on start of line moves focus to NAV sidebar');
+
+    // Move back to EDITOR
+    sendKey('', { name: 'right', full: 'right' });
+    await flush(100);
+    assert(screen.focused === (app as any).paneBoxes.get(PRIMARY_PANE_ID), 'Right arrow in NAV moves focus to EDITOR pane');
+
+    // When cursor is not at start of line, Left arrow stays in EDITOR
+    const editorBoxElem = (app as any).paneBoxes.get(PRIMARY_PANE_ID);
+    if (editorBoxElem?.term) {
+        editorBoxElem.term.x = 5;
+    }
+    sendKey('', { name: 'left', full: 'left' });
+    await flush(100);
+    assert(screen.focused === editorBoxElem, 'Left arrow in EDITOR when not on start of line stays in EDITOR pane');
+
+    // Reset cursor to start of line (x = 0), Left arrow moves to NAV sidebar
+    if (editorBoxElem?.term) {
+        editorBoxElem.term.x = 0;
+    }
+    sendKey('', { name: 'left', full: 'left' });
+    await flush(100);
+    assert(screen.focused === sidebar, 'Left arrow in EDITOR when cursor is at start of line moves to NAV sidebar');
+
     // =========================================================================
     // SECTION 4: VISUAL BUFFER INTEGRITY & LAYOUT INSPECTION
     // =========================================================================
