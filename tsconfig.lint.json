@@ -3,8 +3,6 @@
     "compilerOptions": {
         "noUnusedLocals": true,
         "paths": {
-            "@earendil-works/vimai-ai": ["./packages/ai/src/index.ts"],
-            "@earendil-works/vimai-ai/*": ["./packages/ai/src/*"],
             "@earendil-works/vimai-tui": ["./packages/tui/src/index.ts"],
             "@earendil-works/vimai-tui/*": ["./packages/tui/src/*"],
             "@earendil-works/vimai-agent-core": ["./packages/agent/src/index.ts"],

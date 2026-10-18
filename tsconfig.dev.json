@@ -8,12 +8,6 @@
       "@earendil-works/vimai-agent-core/node": [
         "./packages/agent/src/node.ts"
       ],
-      "@earendil-works/vimai-ai": [
-        "./packages/ai/src/index.ts"
-      ],
-      "@earendil-works/vimai-ai/oauth": [
-        "./packages/ai/src/oauth.ts"
-      ],
       "@earendil-works/vimai-tui": [
         "./packages/tui/src/index.ts"
       ]
