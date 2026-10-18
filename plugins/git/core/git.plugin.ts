@@ -3,7 +3,7 @@ import { Config } from '../../../src/app/app-entry/config.js';
 
 import path from 'path';
 import { GitService } from './git.service.js';
-import { GitViewBuilder } from '../../aicoder/tools/view/view-builder.js';
+import { GitViewBuilder } from '../view/view-builder.js';
 import { GitItem, GitItemType, GitPromptMode } from './git.types.js';
 import { GitKeyboardController } from '../view/keyboard.controller.js';
 import { GitActions } from '../view/git.actions.js';

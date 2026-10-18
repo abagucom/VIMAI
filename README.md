@@ -127,7 +127,7 @@ if [ -n "$PREVIOUS_IMAGE_ID" ] && [ "$PREVIOUS_IMAGE_ID" != "$NEXT_IMAGE_ID" ]; 
 podman image prune -f --filter label=io.vimai.managed=true
 ```
 
-The checked-in `env.dev` sets `VIMAI_AICODER_ENDPOINT=http://127.0.0.1:11434/api/generate`, and `vimai.toml` reads that value. The Podman commands below use `--network=host`, so the container keeps talking to your host Ollama instead of trying to start one inside the image.
+The Podman commands below use `--network=host`, so the container keeps talking to your host services directly.
 
 Run the app with an interactive terminal:
 
@@ -162,8 +162,6 @@ podman run --rm -it --replace --name vimai-dev --network=host \
 	--mount type=volume,src=vimai-runtime,target=/workspace/.vimai \
 	vimai npm run dev
 ```
-
-If you want to point the container at a different host-side Ollama endpoint, change `VIMAI_AICODER_ENDPOINT` in `env.dev` before starting the container.
 
 ## Validation
 
@@ -250,10 +248,6 @@ preset = "javascript"
 id = "typescript"
 preset = "typescript"
 
-[aicoder]
-endpoint = "${env:VIMAI_AICODER_ENDPOINT:-http://127.0.0.1:11434/api/generate}"
-model = "qwen3.5:9b"
-
 [plugins]
 
 ```
@@ -284,14 +278,6 @@ All plugins must be created under the `plugins/` directory only, including out-o
 
 Built-in sidebar plugins are implemented in TypeScript under `plugins/` and discovered at runtime by the core app. The code under `src/` no longer imports builtin plugin classes directly, so missing or broken plugins degrade functionality instead of breaking startup. Out-of-process plugins are still started from the `[plugins]` table in `vimai.toml`.
 
-The built-in `aicoder` sidebar acts like a local copilot front-end for the Ollama endpoint. It also supports command-style tool actions inside the sidebar:
-
-- `/create path :: content` creates a file. Use escaped `\n` for multi-line content.
-- `/modify path :: find :: replace` performs one exact replacement in a file. Use escaped `\n` for multi-line text.
-- `/clear` clears the aicoder transcript.
-
-The aicoder runtime now honors the `vimai.toml` aicoder settings for endpoint, model, token count, attach shortcut, refresh shortcut, history summary thresholds, and default raw/parsed output mode.
-
 ## Verification checklist
 
 - Launch app and confirm the default four-region startup geometry: nav, sidebar, editor target, and secondary terminal:
@@ -311,7 +297,7 @@ The aicoder runtime now honors the `vimai.toml` aicoder settings for endpoint, m
 
 - Terminal UI with a bottom status bar and fully dynamic visible panes
 - Default startup layout: left sidebar column split into navigation + active sidebar, with the content area split into editor target and secondary terminal
-- Sidebar plugins: explorer, search, git, and aicoder
+- Sidebar plugins: explorer, search, and git
 - If persisted layout is missing explorer window `W1`, startup self-heals to the default layout so the explorer pane is visible.
 - The editor pane uses `commands.pane2_right_top`, which defaults to `${managed_neovim_command}` and resolves to `NVIM_APPNAME=<app_name> nvim -p`.
 - The managed Neovim profile is regenerated at startup from the checked-in Lua runtime and current `vimai.toml` language/tool settings.
@@ -342,14 +328,9 @@ The aicoder runtime now honors the `vimai.toml` aicoder settings for endpoint, m
 - Window title format: `W<id> <cmd-prefix> | cmd:<last-command>`
 - Tab labels in pane headers use a `T` prefix while window identifiers in status and commands use `W`.
 - Layout tree, focused pane, and explorer root persist between runs in `.vimai-state.json` when `state.load_state_file = true`
-- aicoder sidebar behavior:
-	- attached files are embedded into the next text request from the workspace only
-	- attach and model refresh shortcuts come from `vimai.toml`
-	- history responses are mirrored into the history sidebar and summarized once the configured context threshold is crossed
-	- `/read`, `/fetch`, `/run`, `/create`, and `/modify` execute locally, then send a structured tool
-
+ 
 ## Tests
-
+ 
 - `tests/app.test.ts` covers app-level helpers and startup defaults.
 - `tests/core/*.test.ts` covers layout, state, PTY, Neovim, config, plugin host, and workflow helpers.
-- `tests/plugins/**/*.test.ts` covers explorer, search, git, and aicoder plugin behavior.
+- `tests/plugins/**/*.test.ts` covers explorer, search, and git plugin behavior.

@@ -4,7 +4,7 @@ import * as path from 'path';
 import * as os from 'os';
 import { ConfigManager } from '../../../src/app/app-entry/config.js';
 
-const TEST_AICODER_ENDPOINT_ENV = 'VIMAI_TEST_AICODER_ENDPOINT';
+const TEST_CUSTOM_PATH_ENV = 'VIMAI_TEST_CUSTOM_PATH';
 
 describe('ConfigManager', () => {
     let testDir: string;
@@ -13,15 +13,15 @@ describe('ConfigManager', () => {
     beforeEach(async () => {
         testDir = path.join(os.tmpdir(), `vimai-test-${Date.now()}`);
         await fs.ensureDir(testDir);
-        previousTestEndpointEnv = process.env[TEST_AICODER_ENDPOINT_ENV];
-        delete process.env[TEST_AICODER_ENDPOINT_ENV];
+        previousTestEndpointEnv = process.env[TEST_CUSTOM_PATH_ENV];
+        delete process.env[TEST_CUSTOM_PATH_ENV];
     });
 
     afterEach(async () => {
         if (previousTestEndpointEnv === undefined) {
-            delete process.env[TEST_AICODER_ENDPOINT_ENV];
+            delete process.env[TEST_CUSTOM_PATH_ENV];
         } else {
-            process.env[TEST_AICODER_ENDPOINT_ENV] = previousTestEndpointEnv;
+            process.env[TEST_CUSTOM_PATH_ENV] = previousTestEndpointEnv;
         }
 
         await fs.remove(testDir);
@@ -34,10 +34,10 @@ base_shortcut = "alt+shift"
 split_vertical = "j"
 split_horizontal = ["j", "down"]
 
-[aicoder]
-navigate_down_shortcut = ["down", "\${base_shortcut}+j"]
-send_shortcut = "enter"
-menu_shortcut = ["space", "\${base_shortcut}+o"]
+[explorer.shortcuts]
+tree_up = ["k", "\${base_shortcut}+k"]
+tree_open = "enter"
+tree_select = ["space", "\${base_shortcut}+o"]
 `;
         const configPath = path.join(testDir, 'vimai.toml');
         await fs.writeFile(configPath, tomlContent);
@@ -45,9 +45,9 @@ menu_shortcut = ["space", "\${base_shortcut}+o"]
         const config = await ConfigManager.load(configPath);
         expect(config.shortcuts.split_vertical).toEqual(['j']);
         expect(config.shortcuts.split_horizontal).toEqual(['j', 'down']);
-        expect(config.aicoder.navigate_down_shortcut).toEqual(['down', 'alt+shift+j']);
-        expect(config.aicoder.send_shortcut).toEqual(['enter']);
-        expect(config.aicoder.menu_shortcut).toEqual(['space', 'alt+shift+o']);
+        expect(config.explorer.shortcuts.tree_up).toEqual(['k', 'alt+shift+k']);
+        expect(config.explorer.shortcuts.tree_open).toEqual(['enter']);
+        expect(config.explorer.shortcuts.tree_select).toEqual(['space', 'alt+shift+o']);
     });
 
     it('shortcut placeholders are expanded', async () => {
@@ -118,45 +118,45 @@ formatters = ["stylua"]
         expect(config.neovim.languages.some((language: { id: string }) => language.id === 'lua')).toBe(true);
     });
 
-    it('loads the aicoder endpoint from env.dev placeholders', async () => {
+    it('loads the git default_path from env.dev placeholders', async () => {
         const tomlContent = `
-[aicoder]
-endpoint = "\${env:${TEST_AICODER_ENDPOINT_ENV}}"
+[git]
+default_path = "\${env:${TEST_CUSTOM_PATH_ENV}}"
 `;
         const configPath = path.join(testDir, 'vimai.toml');
         const envPath = path.join(testDir, 'env.dev');
         await fs.writeFile(configPath, tomlContent);
-        await fs.writeFile(envPath, `${TEST_AICODER_ENDPOINT_ENV}=http://127.0.0.1:22440/api/generate\n`);
+        await fs.writeFile(envPath, `${TEST_CUSTOM_PATH_ENV}=/custom/dev/path\n`);
 
         const config = await ConfigManager.load(configPath);
-        expect(config.aicoder.endpoint).toBe('http://127.0.0.1:22440/api/generate');
+        expect(config.git.default_path).toBe('/custom/dev/path');
     });
 
     it('falls back when an env placeholder default is provided', async () => {
         const tomlContent = `
-[aicoder]
-endpoint = "\${env:${TEST_AICODER_ENDPOINT_ENV}:-http://127.0.0.1:11434/api/generate}"
+[git]
+default_path = "\${env:${TEST_CUSTOM_PATH_ENV}:-/fallback/path}"
 `;
         const configPath = path.join(testDir, 'vimai.toml');
         await fs.writeFile(configPath, tomlContent);
 
         const config = await ConfigManager.load(configPath);
-        expect(config.aicoder.endpoint).toBe('http://127.0.0.1:11434/api/generate');
+        expect(config.git.default_path).toBe('/fallback/path');
     });
 
     it('loads and overrides placeholders from .env over env.dev', async () => {
         const tomlContent = `
-[aicoder]
-endpoint = "\${env:${TEST_AICODER_ENDPOINT_ENV}}"
+[git]
+default_path = "\${env:${TEST_CUSTOM_PATH_ENV}}"
 `;
         const configPath = path.join(testDir, 'vimai.toml');
         const envDevPath = path.join(testDir, 'env.dev');
         const dotEnvPath = path.join(testDir, '.env');
         await fs.writeFile(configPath, tomlContent);
-        await fs.writeFile(envDevPath, `${TEST_AICODER_ENDPOINT_ENV}=http://127.0.0.1:1111/api\n`);
-        await fs.writeFile(dotEnvPath, `${TEST_AICODER_ENDPOINT_ENV}=http://127.0.0.1:2222/api\n`);
+        await fs.writeFile(envDevPath, `${TEST_CUSTOM_PATH_ENV}=/dev/path\n`);
+        await fs.writeFile(dotEnvPath, `${TEST_CUSTOM_PATH_ENV}=/prod/path\n`);
 
         const config = await ConfigManager.load(configPath);
-        expect(config.aicoder.endpoint).toBe('http://127.0.0.1:2222/api');
+        expect(config.git.default_path).toBe('/prod/path');
     });
 });

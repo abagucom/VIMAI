@@ -8,7 +8,7 @@ import {
 	DEFAULT_MAX_LINES,
 	type TruncationResult,
 	truncateTail,
-} from "../../../../plugins/aicoder/tools/view/truncate.js";
+} from "../../../../packages/agent/src/harness-truncate/harness-truncate.js";
 import { stripAnsi } from "../../../../packages/tui/src/text-utils/utils-ansi.js";
 import { theme } from "../../../interactive-theme-color/theme.js";
 import { DynamicBorder } from "../../../interactive-renderers-border/dynamic-border.js";

@@ -188,13 +188,7 @@ async function runExhaustiveUIVerification() {
     (app as any).refreshSidebar();
     assert(sidebarHost.getActiveViewId() === 'explorer', 'Shortcut ctrl+shift+e opens explorer');
 
-    // 2.5 AICoder Shortcut (ctrl+shift+i)
-    sendKey('', { sequence: 'i', ctrl: true, shift: true, name: 'i' });
-    await flush();
-    (app as any).refreshSidebar();
-    assert(sidebarHost.getActiveViewId() === 'aicoder', 'Shortcut ctrl+shift+i opens aicoder');
-
-    // 2.6 Open File Shortcut (ctrl+o)
+    // 2.5 Open File Shortcut (ctrl+o)
     sendKey('', { sequence: 'o', ctrl: true, name: 'o' });
     await flush();
     (app as any).refreshSidebar();

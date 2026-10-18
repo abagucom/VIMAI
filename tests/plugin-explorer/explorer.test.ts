@@ -13,11 +13,9 @@ const mockUnstageAll = vi.fn().mockResolvedValue(undefined);
 const mockUnstageFiles = vi.fn().mockResolvedValue(undefined);
 
 const explorerConfig = {
-    aicoder: {
-        endpoint: 'http://127.0.0.1:11434/api/generate',
-    },
     explorer: {
         ai_commit: {
+            endpoint: 'http://127.0.0.1:11434/api/generate',
             model: 'gemma-3-270m-q4_k_m',
             use_thinking_model: false,
             timeout_secs: 30,

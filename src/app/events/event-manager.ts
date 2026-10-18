@@ -74,7 +74,7 @@ export class EventManager {
             }
 
             const activePlugin = sidebarHost.getActiveView();
-            const isTextPlugin = activePlugin?.id === 'search' || activePlugin?.id === 'aicoder';
+            const isTextPlugin = activePlugin?.id === 'search';
             if ((key.name === 'tab' || key.full === 'tab' || key.full === 'S-tab') && !isTextPlugin) {
                 if (key.shift || key.full === 'S-tab') {
                     actions.onFocusPrevious();
@@ -128,11 +128,6 @@ export class EventManager {
                     return true;
                 case 'explorer':
                     await executeCommands([{ type: SidebarCommandType.ActivateView, payload: 'explorer' }]);
-                    sidebar.focus();
-                    refreshSidebar();
-                    return true;
-                case 'aicoder':
-                    await executeCommands([{ type: SidebarCommandType.ActivateView, payload: 'aicoder' }]);
                     sidebar.focus();
                     refreshSidebar();
                     return true;

@@ -94,7 +94,6 @@ async function verifyAll() {
     const fileSearchIdx = allPluginIds.indexOf('file_search');
     assert(searchIdx !== -1 && fileSearchIdx !== -1 && searchIdx < fileSearchIdx, `Search (index ${searchIdx}) is ordered above File Search (index ${fileSearchIdx})`);
     assert(allPluginIds.includes('git'), 'Git plugin is registered');
-    assert(allPluginIds.includes('aicoder'), 'Aicoder plugin is registered');
     assert(allPluginIds.includes('command_palette'), 'Command Palette plugin is registered');
 
     // Verify ICONS and NAV sidebars geometry & labels
@@ -328,14 +327,7 @@ async function verifyAll() {
     assert(sidebarHost.getActiveViewId() === 'explorer', `ctrl+shift+e activates explorer (got: "${sidebarHost.getActiveViewId()}")`);
     assert(screen.focused === (app as any).sidebar, 'ctrl+shift+e focuses sidebar');
 
-    // 4. ctrl+shift+i -> aicoder
-    screen.emit('keypress', '', { sequence: 'i', ctrl: true, shift: true, name: 'i' });
-    await new Promise(r => setTimeout(r, 50));
-    (app as any).refreshSidebar();
-    assert(sidebarHost.getActiveViewId() === 'aicoder', `ctrl+shift+i activates aicoder (got: "${sidebarHost.getActiveViewId()}")`);
-    assert(screen.focused === (app as any).sidebar, 'ctrl+shift+i focuses sidebar');
-
-    // 4b. ctrl+shift+p -> command_palette
+    // 4. ctrl+shift+p -> command_palette
     screen.emit('keypress', '', { sequence: 'p', ctrl: true, shift: true, name: 'p' });
     await new Promise(r => setTimeout(r, 50));
     (app as any).refreshSidebar();

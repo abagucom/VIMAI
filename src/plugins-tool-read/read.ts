@@ -1,13 +1,12 @@
-import type { AgentTool } from "../plugins-tool-view/index.js";
+import type { AgentTool, ToolDefinition, ToolRenderResultOptions } from "../plugins-tool-view/index.js";
 import { type TextContent } from "@earendil-works/vimai-ai";
 import { Text } from "@earendil-works/vimai-tui";
 import { keyHint } from "../modes/interactive-ui/renderers/keybinding-hints.js";
 import { getLanguageFromPath, highlightCode, type Theme } from "../interactive-theme-color/theme.js";
-import type { ToolDefinition, ToolRenderResultOptions } from "../plugins-tool-view/index.js";
 import { resolveReadPathAsync } from "../plugins-manager/path-utils.js";
 import { getTextOutput, replaceTabs, str } from "../plugins-resource-context/render-utils.js";
 import { wrapToolDefinition } from "../plugins-runner-core/tool-definition-wrapper.js";
-import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, formatSize, truncateHead } from "../../plugins/aicoder/tools/view/truncate.js";
+import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, formatSize, truncateHead } from "../../packages/agent/src/harness-truncate/harness-truncate.js";
 
 import {
 	defaultReadOperations,

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { GitViewBuilder } from '../../plugins/aicoder/tools/view/view-builder.js';
+import { GitViewBuilder } from '../../plugins/git/view/view-builder.js';
 import { GitItemType } from '../../plugins/git/core/git.types.js';
 
 describe('GitViewBuilder', () => {

@@ -10,8 +10,8 @@ import {
 	normalizeToLF,
 	restoreLineEndings,
 	stripBom,
-} from "../../plugins/aicoder/diff/edit-diff.js";
-import { withFileMutationQueue } from "../../plugins/aicoder/tools/edit/file-mutation-queue.js";
+} from "./edit-diff.js";
+import { withFileMutationQueue } from "./file-mutation-queue.js";
 import { resolveToCwd } from "../plugins-manager/path-utils.js";
 import { wrapToolDefinition } from "../plugins-runner-core/tool-definition-wrapper.js";
 import {

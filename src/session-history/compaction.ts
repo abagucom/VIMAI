@@ -36,7 +36,7 @@ export async function executeCompaction(
     const shouldCompact = force || (compactionEnabled && totalTokens > maxContextTokens - reserveTokens);
     if (!shouldCompact || items.length === 0) {
         if (force) {
-            pluginLog('aicoder', 'Compaction forced but history is empty.');
+            pluginLog('session', 'Compaction forced but history is empty.');
         }
         return;
     }
@@ -65,7 +65,7 @@ export async function executeCompaction(
 		historyPromptText += SUMMARIZATION_PROMPT;
 	}
 
-	pluginLog("aicoder", "generating LLM summary for " + preparation.itemsToSummarize.length + " old turns");
+	pluginLog("session", "generating LLM summary for " + preparation.itemsToSummarize.length + " old turns");
 
 	{
 		const ollama = new AIService(endpoint);
@@ -90,7 +90,7 @@ export async function executeCompaction(
 
 		let fullTurnPrefixSummary = "";
 		if (preparation.isSplitTurn && preparation.turnPrefixRequest) {
-			pluginLog("aicoder", "generating LLM turn prefix summary for split turn");
+			pluginLog("session", "generating LLM turn prefix summary for split turn");
 			const turnPrefixPromptText =
 				"<turn-prefix>\n[User]: " +
 				preparation.turnPrefixRequest +
@@ -129,7 +129,7 @@ export async function executeCompaction(
 					firstKeptEntryId = messageEntries[preparation.firstKeptEntryIndex].id;
 				}
 				runtime.sessionManager.appendCompaction(finalSummary, firstKeptEntryId, totalTokens);
-				pluginLog("aicoder", "recomputed LLM summary, remaining turns mapped.");
+				pluginLog("session", "recomputed LLM summary, remaining turns mapped.");
 			}
 		}
 	}

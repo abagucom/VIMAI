@@ -150,13 +150,13 @@ export function restoreHistorySnapshot(state: Partial<HistoryStore> | null | und
 export function updateHistoryMemory(request: string, response: string): void {
     const runtime = getRuntime();
     appendHistoryItem(runtime.sessionManager, { request, response });
-    pluginLog('aicoder', `saved turn 1 to memory`);
+    pluginLog('session', `saved turn 1 to memory`);
 }
 
 export function updateHistorySummary(summary: string): void {
     const runtime = getRuntime();
     const leafId = runtime.sessionManager.getLeafId() || "root";
     runtime.sessionManager.appendCompaction(summary, leafId, 0);
-    pluginLog('aicoder', 'updated conversation summary');
+    pluginLog('session', 'updated conversation summary');
 }
 

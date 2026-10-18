@@ -66,6 +66,7 @@ export const CommandsSchema = z.object({
 });
 
 export const ExplorerAiCommitSchema = z.object({
+	endpoint: z.string().default('http://127.0.0.1:11434/api/generate'),
 	model: z.string().default(''),
 	use_thinking_model: z.boolean().default(false),
 	timeout_secs: z.number().default(30),
@@ -131,30 +132,8 @@ export const ShortcutsSchema = z.object({
 	file_search_popup: ShortcutBindingsSchema.default(['ctrl+e']),
 	search: ShortcutBindingsSchema.default(['ctrl+shift+f']),
 	explorer: ShortcutBindingsSchema.default(['ctrl+shift+e']),
-	aicoder: ShortcutBindingsSchema.default(['ctrl+shift+i']),
 	open_file: ShortcutBindingsSchema.default(['ctrl+o']),
 	new_file: ShortcutBindingsSchema.default(['ctrl+n']),
-});
-
-export const AICoderConfigSchema = z.object({
-	endpoint: z.string().default(''),
-	model: z.string().default(''),
-	use_thinking_model: z.boolean().default(false),
-	token_count: z.string().default('0'),
-	no_of_parallel_requests: z.number().default(1),
-	navigate_up_shortcut: ShortcutBindingsSchema.default([]),
-	navigate_down_shortcut: ShortcutBindingsSchema.default([]),
-	navigate_left_shortcut: ShortcutBindingsSchema.default([]),
-	navigate_right_shortcut: ShortcutBindingsSchema.default([]),
-	send_shortcut: ShortcutBindingsSchema.default([]),
-	clear_shortcut: ShortcutBindingsSchema.default([]),
-	menu_shortcut: ShortcutBindingsSchema.default([]),
-	attach_shortcut: ShortcutBindingsSchema.default([]),
-	refresh_shortcut: ShortcutBindingsSchema.default([]),
-	summary_trigger_percent: z.number().default(80),
-	output_buffer_percent: z.number().default(20),
-	summary_percent: z.number().default(50),
-	default_show_mode: z.string().default('diff'),
 });
 
 export const SearchFlagsSchema = z.object({
@@ -217,7 +196,6 @@ export const ConfigSchema = z.object({
 		flags: SearchFlagsSchema.default(() => ({} as any)),
 		commands: SearchCommandsSchema.default(() => ({} as any)),
 	}).default(() => ({} as any)),
-	aicoder: AICoderConfigSchema.default(() => ({} as any)),
 	git: z.object({
 		default_path: z.string().default(''),
 		commands: GitCommandsSchema.default(() => ({} as any)),

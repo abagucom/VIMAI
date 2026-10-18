@@ -16,7 +16,7 @@ import {
 
 import type { ExplorerGitAction } from '../plugin-explorer-git/explorer.git-actions.js';
 import type { ExplorerContentRow, ExplorerEntry } from '../plugin-explorer/explorer.types.js';
-import { ExplorerViewBuilder } from '../aicoder/tools/view/view-builder.js';
+import { ExplorerViewBuilder } from './view-builder.js';
 
 export function buildExplorerHeaderDivider(width: number): string {
 	return EXPLORER_HEADER_DIVIDER_CHARACTER.repeat(Math.max(1, width));

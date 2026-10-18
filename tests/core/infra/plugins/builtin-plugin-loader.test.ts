@@ -22,7 +22,6 @@ describe('BuiltinPluginLoader', () => {
         const res = await BuiltinPluginLoader.discoverDefinitions();
         const pluginIds = res.definitions.map(d => d.pluginId);
         expect(pluginIds).toEqual(expect.arrayContaining([
-            'aicoder',
             'command_palette',
             'explorer',
             'git',

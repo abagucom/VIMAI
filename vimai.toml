@@ -32,7 +32,6 @@ nav_right = ["l", "right"]
 file_search_popup = ["ctrl+e"]
 search = ["ctrl+shift+f"]
 explorer = ["ctrl+shift+e"]
-aicoder = ["ctrl+shift+i"]
 open_file = ["ctrl+o"]
 new_file = ["ctrl+n"]
 
@@ -153,25 +152,6 @@ preset = "typescript"
 # formatters = ["stylua"]
 # mason_packages = ["lua-language-server", "stylua"]
 
-[aicoder]
-endpoint = "${env:OPENAI_BASE_URL:-https://api.openai.com/v1}"
-model = "${env:OPENAI_MODEL:-gpt-4o}"
-use_thinking_model = false
-token_count = "512" # Can be set to word lowest
-no_of_parallel_requests = 1
-navigate_up_shortcut = ["up"]
-navigate_down_shortcut = ["down"]
-navigate_left_shortcut = ["left"]
-navigate_right_shortcut = ["right"]
-send_shortcut = ["enter"]
-clear_shortcut = ["ctrl+l"]
-menu_shortcut = ["space", "enter"]
-attach_shortcut = ["@"]
-refresh_shortcut = ["ctrl+r"]
-summary_trigger_percent = 0.8 # Threshold to trigger summarization (80% of context)
-output_buffer_percent = 0.5  # Reserved space for LLM response (50% of context)
-summary_percent = 0.2         # Desired length of the summary (20% of context)
-default_show_mode = "parsed" # Values can be raw or parsed
 [git]
 default_path = "/home/ajha/Desktop/test"
 

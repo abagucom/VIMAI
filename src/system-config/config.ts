@@ -66,7 +66,8 @@ export class ConfigManager {
 		return { ...fileBindings, ...process.env };
 	}
 
-	private static expandEnvPlaceholders(value: string, envBindings: NodeJS.Dict<string>): string {
+	private static expandEnvPlaceholders(value: string | undefined, envBindings: NodeJS.Dict<string>): string {
+		if (typeof value !== 'string') return '';
 		return value.replace(ENV_PLACEHOLDER_REGEX, (match, envName: string, fallback?: string) => {
 			const envValue = envBindings[envName];
 			return envValue ?? fallback ?? match;
@@ -117,7 +118,6 @@ export class ConfigManager {
 			file_search_popup: expand(config.shortcuts.file_search_popup),
 			search: expand(config.shortcuts.search),
 			explorer: expand(config.shortcuts.explorer),
-			aicoder: expand(config.shortcuts.aicoder),
 			open_file: expand(config.shortcuts.open_file),
 			new_file: expand(config.shortcuts.new_file),
 		};
@@ -152,19 +152,14 @@ export class ConfigManager {
 			explorer: {
 				...config.explorer,
 				shortcuts: expandedExplorerShortcuts,
+				ai_commit: {
+					...config.explorer.ai_commit,
+					endpoint: expandEnv(config.explorer.ai_commit.endpoint),
+				},
 			},
-			aicoder: {
-				...config.aicoder,
-				endpoint: expandEnv(config.aicoder.endpoint),
-				navigate_up_shortcut: expand(config.aicoder.navigate_up_shortcut),
-				navigate_down_shortcut: expand(config.aicoder.navigate_down_shortcut),
-				navigate_left_shortcut: expand(config.aicoder.navigate_left_shortcut),
-				navigate_right_shortcut: expand(config.aicoder.navigate_right_shortcut),
-				send_shortcut: expand(config.aicoder.send_shortcut),
-				clear_shortcut: expand(config.aicoder.clear_shortcut),
-				menu_shortcut: expand(config.aicoder.menu_shortcut),
-				attach_shortcut: expand(config.aicoder.attach_shortcut),
-				refresh_shortcut: expand(config.aicoder.refresh_shortcut),
+			git: {
+				...config.git,
+				default_path: expandEnv(config.git.default_path),
 			},
 		};
 	}

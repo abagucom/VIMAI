@@ -24,7 +24,6 @@ export function buildShortcutHelpLines(config: Config): string[] {
         `${config.shortcuts.search.join(' | ')} : open search`,
         `${config.shortcuts.file_search_popup.join(' | ')} : open file search`,
         `${config.shortcuts.explorer.join(' | ')} : open explorer`,
-        `${config.shortcuts.aicoder.join(' | ')} : open aicoder`,
         `${config.shortcuts.open_file.join(' | ')} : open any file on disk`,
         `${config.shortcuts.new_file.join(' | ')} : create new file`,
         `${config.shortcuts.split_vertical.join(' | ')} : split vertically`,

@@ -235,7 +235,6 @@ export function createShortcutTrackers(config: Config) {
 		search: config.shortcuts.search,
 		commandPalette: config.shortcuts.command_palette,
 		explorer: config.shortcuts.explorer,
-		aicoder: config.shortcuts.aicoder,
 		openFile: config.shortcuts.open_file,
 		newFile: config.shortcuts.new_file,
 		help: config.shortcuts.help,

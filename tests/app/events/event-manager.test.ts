@@ -87,7 +87,6 @@ function createConfig() {
     config.shortcuts.file_search_popup = ['ctrl+e'];
     config.shortcuts.search = ['ctrl+shift+f'];
     config.shortcuts.explorer = ['ctrl+shift+e'];
-    config.shortcuts.aicoder = ['ctrl+shift+i'];
     config.shortcuts.open_file = ['ctrl+o'];
     config.shortcuts.new_file = ['ctrl+n'];
     config.shortcuts.help = ['ctrl+m'];
@@ -212,38 +211,6 @@ describe('EventManager', () => {
 
         expect(executeCommands).toHaveBeenCalledWith([
             { type: SidebarCommandType.ActivateView, payload: 'explorer' },
-        ]);
-        expect(sidebar.focus).toHaveBeenCalled();
-        expect(refreshSidebar).toHaveBeenCalled();
-    });
-
-    it('activates aicoder and focuses the sidebar for ctrl+shift+i', async () => {
-        const { screen, sidebarNav, sidebar, emitScreen } = createTargets();
-        const executeCommands = vi.fn().mockResolvedValue(undefined);
-        const refreshSidebar = vi.fn();
-        const sidebarHost = {
-            getActiveView: vi.fn().mockReturnValue({ id: 'explorer' }),
-            handleActiveKey: vi.fn(),
-        } as any;
-
-        EventManager.setup(
-            screen,
-            sidebarNav,
-            sidebar,
-            sidebarHost,
-            createConfig(),
-            () => null,
-            () => true,
-            executeCommands,
-            refreshSidebar,
-            createActions(),
-        );
-
-        emitScreen('keypress', '', { sequence: 'i', ctrl: true, shift: true, name: 'i' });
-        await flushAsyncWork();
-
-        expect(executeCommands).toHaveBeenCalledWith([
-            { type: SidebarCommandType.ActivateView, payload: 'aicoder' },
         ]);
         expect(sidebar.focus).toHaveBeenCalled();
         expect(refreshSidebar).toHaveBeenCalled();
@@ -481,7 +448,7 @@ describe('EventManager', () => {
             { type: SidebarCommandType.SetStatus, payload: 'typed' },
         ]);
         const sidebarHost = {
-            getActiveView: vi.fn().mockReturnValue({ id: 'aicoder' }),
+            getActiveView: vi.fn().mockReturnValue({ id: 'search' }),
             handleActiveKey,
         } as any;
 
@@ -516,7 +483,7 @@ describe('EventManager', () => {
         const actions = createActions();
         const handleActiveKey = vi.fn().mockResolvedValue([]);
         const sidebarHost = {
-            getActiveView: vi.fn().mockReturnValue({ id: 'aicoder' }),
+            getActiveView: vi.fn().mockReturnValue({ id: 'search' }),
             handleActiveKey,
         } as any;
         const config = createConfig();
@@ -625,7 +592,7 @@ describe('EventManager', () => {
         expect(refreshSidebar).toHaveBeenCalled();
     });
 
-    it('routes AICoder mouse events through plugin mouse handlers with relative coordinates', async () => {
+    it('routes plugin mouse events through plugin mouse handlers with relative coordinates', async () => {
         const { screen, sidebarNav, sidebar, emitSidebar } = createTargets();
         const executeCommands = vi.fn().mockResolvedValue(undefined);
         const refreshSidebar = vi.fn();
@@ -635,7 +602,7 @@ describe('EventManager', () => {
             { type: SidebarCommandType.SetStatus, payload: 'options toggled' },
         ]);
         const sidebarHost = {
-            getActiveView: vi.fn().mockReturnValue({ id: 'aicoder', handleMouseDown, handleMouseDrag, handleMouseUp }),
+            getActiveView: vi.fn().mockReturnValue({ id: 'search', handleMouseDown, handleMouseDrag, handleMouseUp }),
             handleActiveKey: vi.fn(),
         } as any;
 

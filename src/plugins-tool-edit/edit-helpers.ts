@@ -2,7 +2,7 @@ import { constants, access as fsAccess, readFile as fsReadFile, writeFile as fsW
 import { type Static, Type } from "@earendil-works/vimai-ai";
 import { Box, Spacer, Text } from "@earendil-works/vimai-tui";
 import { renderDiff } from "../modes/interactive-ui/renderers/diff.js";
-import type { Edit, EditDiffError, EditDiffResult } from "../../plugins/aicoder/diff/edit-diff.js";
+import type { Edit, EditDiffError, EditDiffResult } from "./edit-diff.js";
 import { invalidArgText, shortenPath, str } from "../plugins-resource-context/render-utils.js";
 
 export type EditPreview = EditDiffResult | EditDiffError;

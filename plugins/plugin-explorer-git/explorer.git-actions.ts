@@ -181,7 +181,7 @@ export class ExplorerGitActionRunner {
     }
 
     private async generateCommitMessage(changedFiles: string[], config: Config, scope: string): Promise<string> {
-        this.setEndpoint(config.aicoder.endpoint);
+        this.setEndpoint((config.explorer?.ai_commit as any)?.endpoint || AI_COMMIT_DEFAULT_HOST);
         const messages: Message[] = [
             { role: 'system', content: AI_COMMIT_SYSTEM_PROMPT },
             {
