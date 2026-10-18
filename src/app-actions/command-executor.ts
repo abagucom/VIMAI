@@ -1,9 +1,7 @@
 import * as path from 'path';
 import fs from 'fs-extra';
 import {
-    formatLogPath,
     isPaletteExecutionPlugin,
-    pluginLog,
     RunCommandPayload,
     SidebarCommand,
     SidebarCommandType,
@@ -22,44 +20,6 @@ import { PaneBoxManager } from '../app-layout/pane-box-manager.js';
 import { PaneSessionManager } from '../app-session/pane-session-manager.js';
 import { WorkspaceHandler } from './workspace-handler.js';
 import { Config } from '../app/app-entry/config.js';
-
-export function formatLogFilePath(baseDir: string, targetPath: string): string {
-    return formatLogPath(baseDir || process.cwd(), targetPath);
-}
-
-export function logSidebarCommand(baseDir: string, sourceViewId: string, command: SidebarCommand): void {
-    if (!sourceViewId) return;
-
-    switch (command.type) {
-        case SidebarCommandType.OpenFile:
-            if (command.payload?.path) {
-                const filePath = formatLogFilePath(baseDir, command.payload.path);
-                const lineSuffix = typeof command.payload.line_number === 'number' ? `:${command.payload.line_number}` : '';
-                const action = command.payload.focus === false ? 'previewed' : 'opened';
-                pluginLog(sourceViewId, `${filePath}${lineSuffix} ${action}`);
-            }
-            break;
-        case SidebarCommandType.SetWorkspacePath:
-            if (typeof command.payload === 'string') {
-                pluginLog(sourceViewId, `changed root to ${formatLogFilePath(baseDir, command.payload)}`);
-            }
-            break;
-        case SidebarCommandType.SetStatus:
-            if (command.payload) pluginLog(sourceViewId, String(command.payload));
-            break;
-        case SidebarCommandType.SetError:
-            if (command.payload) pluginLog(sourceViewId, `Error: ${String(command.payload)}`);
-            break;
-        case SidebarCommandType.OpenWorkspaceFile:
-            if (command.payload?.path) pluginLog(sourceViewId, `opened workspace ${formatLogFilePath(baseDir, command.payload.path)}`);
-            break;
-        case SidebarCommandType.SaveWorkspaceFile:
-            if (command.payload?.path) pluginLog(sourceViewId, `saved workspace ${formatLogFilePath(baseDir, command.payload.path)}`);
-            break;
-        default:
-            break;
-    }
-}
 
 export function formatWorkspaceCommandError(prefix: string, error: unknown): string {
     return `${prefix}: ${error instanceof Error ? error.message : String(error)}`;
@@ -110,7 +70,6 @@ export async function executeSidebarCommands(
 ): Promise<void> {
     for (const command of commands) {
         const sourceViewId = ctx.sidebarHost.getActiveViewId();
-        logSidebarCommand(ctx.getBaseDir(), sourceViewId, command);
         switch (command.type) {
             case SidebarCommandType.ActivateView:
                 if (typeof command.payload === 'string') {
