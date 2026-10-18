@@ -832,50 +832,95 @@ impl VimaiApp {
     }
 
     pub fn show_rename_popup(&mut self, target: Option<PathBuf>, is_dir_hint: Option<bool>) {
-        let (resolved_target, is_dir) = if let Some(path) = target {
-            let is_d = path.is_dir() || is_dir_hint == Some(true);
-            (path, is_d)
-        } else if self.focused == "sidebar" {
-            if let Some(path) = self
-                .sidebar_host
-                .get_active_view()
-                .and_then(|p| p.get_selected_path())
-            {
-                let is_d = path.is_dir() || is_dir_hint == Some(true);
-                (path, is_d)
-            } else if is_dir_hint == Some(true) {
-                (
+        let (resolved_target, is_dir) = if let Some(hint) = is_dir_hint {
+            if hint {
+                // Rename folder requested
+                let path = if let Some(p) = target {
+                    p
+                } else if self.focused == "sidebar" {
+                    if let Some(p) = self
+                        .sidebar_host
+                        .get_active_view()
+                        .and_then(|v| v.get_selected_path())
+                    {
+                        if p.is_dir() {
+                            p
+                        } else {
+                            p.parent().unwrap_or(&self.cwd).to_path_buf()
+                        }
+                    } else if let Some(ref active) = self.active_file {
+                        active.parent().unwrap_or(&self.cwd).to_path_buf()
+                    } else {
+                        self.workspace_roots
+                            .first()
+                            .cloned()
+                            .unwrap_or_else(|| self.cwd.clone())
+                    }
+                } else if let Some(ref active) = self.active_file {
+                    active.parent().unwrap_or(&self.cwd).to_path_buf()
+                } else {
                     self.workspace_roots
                         .first()
                         .cloned()
-                        .unwrap_or_else(|| self.cwd.clone()),
-                    true,
-                )
-            } else if let Some(ref active) = self.active_file {
-                (active.clone(), false)
+                        .unwrap_or_else(|| self.cwd.clone())
+                };
+                (path, true)
             } else {
-                (self.cwd.clone(), is_dir_hint.unwrap_or(true))
+                // Rename file requested
+                let path = if let Some(p) = target {
+                    p
+                } else if self.focused == "sidebar" {
+                    if let Some(p) = self
+                        .sidebar_host
+                        .get_active_view()
+                        .and_then(|v| v.get_selected_path())
+                    {
+                        if !p.is_dir() {
+                            p
+                        } else if let Some(ref active) = self.active_file {
+                            active.clone()
+                        } else {
+                            self.find_first_workspace_file().unwrap_or(p)
+                        }
+                    } else if let Some(ref active) = self.active_file {
+                        active.clone()
+                    } else {
+                        self.find_first_workspace_file()
+                            .unwrap_or_else(|| self.cwd.clone())
+                    }
+                } else if let Some(ref active) = self.active_file {
+                    active.clone()
+                } else {
+                    self.find_first_workspace_file()
+                        .unwrap_or_else(|| self.cwd.clone())
+                };
+                (path, false)
             }
-        } else if let Some(ref active) = self.active_file {
-            if is_dir_hint == Some(true) {
-                (active.parent().unwrap_or(&self.cwd).to_path_buf(), true)
-            } else {
-                (active.clone(), false)
-            }
-        } else if is_dir_hint == Some(true) {
-            (
-                self.workspace_roots
-                    .first()
-                    .cloned()
-                    .unwrap_or_else(|| self.cwd.clone()),
-                true,
-            )
         } else {
-            let file = self
-                .find_first_workspace_file()
-                .unwrap_or_else(|| self.cwd.clone());
-            let is_d = file.is_dir();
-            (file, is_d)
+            // No hint (e.g. F2 pressed)
+            let path = if let Some(p) = target {
+                p
+            } else if self.focused == "sidebar" {
+                if let Some(p) = self
+                    .sidebar_host
+                    .get_active_view()
+                    .and_then(|v| v.get_selected_path())
+                {
+                    p
+                } else if let Some(ref active) = self.active_file {
+                    active.clone()
+                } else {
+                    self.find_first_workspace_file()
+                        .unwrap_or_else(|| self.cwd.clone())
+                }
+            } else if let Some(ref active) = self.active_file {
+                active.clone()
+            } else {
+                self.find_first_workspace_file()
+                    .unwrap_or_else(|| self.cwd.clone())
+            };
+            let is_d = path.is_dir();
+            (path, is_d)
         };
 
         let initial_name = resolved_target
@@ -2117,8 +2162,22 @@ mod tests {
         assert!(dir.path().join("my_new_dir").is_dir());
 
         // 3. DeleteSelected from palette
+        let sample_file = dir.path().join("sample.txt");
+        fs::write(&sample_file, "content").unwrap();
+        if let Some(plugin) = app.sidebar_host.get_plugin_mut("explorer") {
+            let exp = plugin;
+            exp.on_roots_changed(&[dir.path().to_path_buf()]);
+            // Find sample_file in items and select it
+            if let Some(pos) = exp.render_lines(40).iter().position(|l| l.contains("sample.txt")) {
+                let _ = exp.execute_by_index(pos, &app.config);
+            }
+        }
+        assert!(sample_file.exists());
         app.apply_sidebar_command(SidebarCommand::DeleteSelected);
+        assert!(!sample_file.exists());
+
         // 4. RestoreDeleted from palette
         app.apply_sidebar_command(SidebarCommand::RestoreDeleted);
+        assert!(sample_file.exists());
     }
 }

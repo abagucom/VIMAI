@@ -108,6 +108,22 @@ fn test_exhaustive_ui_clicks_and_shortcuts() {
     let cmds8 = cmd_plugin.execute_by_index(8, &app.config);
     assert_eq!(cmds8, vec![SidebarCommand::RenameFolder(None)]);
 
+    // Item 9 -> CreateFile
+    let cmds9 = cmd_plugin.execute_by_index(9, &app.config);
+    assert_eq!(cmds9, vec![SidebarCommand::CreateFile]);
+
+    // Item 10 -> CreateFolder
+    let cmds10 = cmd_plugin.execute_by_index(10, &app.config);
+    assert_eq!(cmds10, vec![SidebarCommand::CreateFolder]);
+
+    // Item 11 -> DeleteSelected
+    let cmds11 = cmd_plugin.execute_by_index(11, &app.config);
+    assert_eq!(cmds11, vec![SidebarCommand::DeleteSelected]);
+
+    // Item 12 -> RestoreDeleted
+    let cmds12 = cmd_plugin.execute_by_index(12, &app.config);
+    assert_eq!(cmds12, vec![SidebarCommand::RestoreDeleted]);
+
     // Item 0 -> OpenExternalFilePicker
     let cmds0 = cmd_plugin.execute_by_index(0, &app.config);
     assert_eq!(cmds0, vec![SidebarCommand::OpenExternalFilePicker]);
@@ -172,18 +188,18 @@ fn test_exhaustive_ui_clicks_and_shortcuts() {
         vec![SidebarCommand::ResetLayout]
     );
 
-    // 1.8 Explorer File Action Buttons
+    // 1.8 Explorer File Action Buttons moved to Command Palette
     app.sidebar_host.activate_view("explorer");
     let explorer_lines = app.sidebar_host.render_active_lines(40);
-    assert!(explorer_lines.iter().any(|l| l.contains("+ New File")));
-    assert!(explorer_lines.iter().any(|l| l.contains("+ New Folder")));
-    assert!(explorer_lines.iter().any(|l| l.contains("🗑 Delete")));
-    assert!(explorer_lines.iter().any(|l| l.contains("↺ Restore Deleted")));
-    assert!(explorer_lines.iter().any(|l| l.contains("📁 Open Folder")));
-    assert!(explorer_lines
+    assert!(!explorer_lines.iter().any(|l| l.contains("+ New File")));
+    assert!(!explorer_lines.iter().any(|l| l.contains("+ New Folder")));
+    assert!(!explorer_lines.iter().any(|l| l.contains("🗑 Delete")));
+    assert!(!explorer_lines.iter().any(|l| l.contains("↺ Restore Deleted")));
+    assert!(!explorer_lines.iter().any(|l| l.contains("📁 Open Folder")));
+    assert!(!explorer_lines
         .iter()
         .any(|l| l.contains("＋ Add Folder to Workspace")));
-    assert!(explorer_lines
+    assert!(!explorer_lines
         .iter()
         .any(|l| l.contains("− Remove Folder from Workspace")));
     assert!(!explorer_lines

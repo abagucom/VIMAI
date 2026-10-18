@@ -235,6 +235,9 @@ impl ExplorerPlugin {
     }
 
     pub fn get_selected_root(&self) -> Option<PathBuf> {
+        if self.roots.len() <= 1 {
+            return None;
+        }
         if let Some(item) = self.items.get(self.selected) {
             for root in self.roots.iter().rev() {
                 if item.path == *root || item.path.starts_with(root) {
@@ -247,11 +250,7 @@ impl ExplorerPlugin {
                 return Some(root.clone());
             }
         }
-        if self.roots.len() > 1 {
-            self.roots.last().cloned()
-        } else {
-            None
-        }
+        self.roots.last().cloned()
     }
 
     pub fn delete_selected(&mut self) {
@@ -330,7 +329,12 @@ impl ExplorerPlugin {
     }
 
     pub fn get_selected_item(&self) -> Option<(PathBuf, bool)> {
-        self.items.get(self.selected).map(|item| (item.path.clone(), item.is_dir))
+        if let Some(item) = self.items.get(self.selected) {
+            if !self.roots.contains(&item.path) && item.path != self.cwd {
+                return Some((item.path.clone(), item.is_dir));
+            }
+        }
+        None
     }
 }
 
@@ -568,14 +572,17 @@ mod tests {
         let cmd = plugin.execute_file_action("remove-folder-from-workspace");
         assert_eq!(cmd, vec![SidebarCommand::RemoveFolderFromWorkspace(None)]);
 
-        // Test with multiple roots
+        // Test with multiple roots: select extra_dir and test Remove Folder from Workspace
         let extra_dir = tempdir().unwrap();
         plugin.on_roots_changed(&[path.to_path_buf(), extra_dir.path().to_path_buf()]);
         assert_eq!(plugin.roots.len(), 2);
+        let extra_pos = plugin.items.iter().position(|i| i.path == extra_dir.path()).unwrap();
+        plugin.selected = extra_pos;
         let cmd_multi = plugin.execute_file_action("remove-folder-from-workspace");
         assert_eq!(cmd_multi, vec![SidebarCommand::RemoveFolderFromWorkspace(Some(extra_dir.path().to_path_buf()))]);
 
         // Create file action
+        plugin.selected = 0;
         plugin.execute_file_action("create-file");
         assert_eq!(plugin.create_mode.as_deref(), Some("file"));
         plugin.create_name = "created.txt".to_string();
