@@ -1,6 +1,6 @@
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { type Component, truncateToWidth, visibleWidth } from "@earendil-works/vimai-tui";
-import type { AgentSession } from "../../session-branching/agent-session.js";
+type AgentSession = any;
 import type { ReadonlyFooterDataProvider } from "../../system-export/footer-data-provider.js";
 import { theme } from "../../interactive-theme-color/theme.js";
 

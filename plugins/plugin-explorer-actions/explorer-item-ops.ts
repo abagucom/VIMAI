@@ -3,8 +3,6 @@ import { SidebarCommand, SidebarCommandType } from '../../src/plugins-tool-read/
 import {
 	EXPLORER_DELETE_ERROR_NO_ITEM,
 	EXPLORER_DELETE_SUCCESS_PREFIX,
-	EXPLORER_DIRECTORY_LABEL,
-	EXPLORER_FILE_LABEL,
 	EXPLORER_RESTORE_ERROR_NOTHING,
 	EXPLORER_RESTORE_SUCCESS_PREFIX,
 } from '../plugin-explorer/explorer.constants.js';
@@ -22,8 +20,6 @@ export interface ItemOpsState {
 	selectedItem: () => ExplorerEntry | null;
 	service: any;
 	scheduleRefresh: () => Promise<void>;
-	log: (msg: string) => void;
-	describePath: (p: string) => string;
 }
 
 export async function commitCreate(state: ItemOpsState): Promise<SidebarCommand[]> {
@@ -44,7 +40,6 @@ export async function commitCreate(state: ItemOpsState): Promise<SidebarCommand[
 		state.createMode = null;
 		state.createName = '';
 		await state.scheduleRefresh();
-		state.log(`created ${createMode === 'dir' ? EXPLORER_DIRECTORY_LABEL : EXPLORER_FILE_LABEL} ${state.describePath(createdPath)}`);
 		if (createMode === 'file') {
 			return [{
 				type: SidebarCommandType.OpenFile,
@@ -70,7 +65,6 @@ export async function commitDelete(state: ItemOpsState, mode: 'file' | 'dir'): P
 		const trashPath = await state.service.deleteEntry(item.path);
 		state.deletedStack.push({ originalPath: item.path, trashPath, isDir: item.isDir });
 		await state.scheduleRefresh();
-		state.log(`deleted ${item.isDir ? EXPLORER_DIRECTORY_LABEL : EXPLORER_FILE_LABEL} ${state.describePath(item.path)}`);
 		state.workspaceNotice = `${EXPLORER_DELETE_SUCCESS_PREFIX} ${path.basename(item.path)}`;
 		state.renderedPrefixLineCount = 0;
 		state.suppressNextSelectEvent = true;
@@ -87,7 +81,6 @@ export async function commitRestore(state: ItemOpsState): Promise<SidebarCommand
 	{
 		await state.service.restoreEntry(entry.trashPath, entry.originalPath);
 		await state.scheduleRefresh();
-		state.log(`restored ${entry.isDir ? EXPLORER_DIRECTORY_LABEL : EXPLORER_FILE_LABEL} ${state.describePath(entry.originalPath)}`);
 		state.workspaceNotice = `${EXPLORER_RESTORE_SUCCESS_PREFIX} ${path.basename(entry.originalPath)}`;
 		state.renderedPrefixLineCount = 0;
 		state.suppressNextSelectEvent = true;

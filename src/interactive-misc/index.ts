@@ -3,8 +3,6 @@ export { ArminComponent } from "../modes/interactive-views/armin/armin.js";
 export { AssistantMessageComponent } from "../modes/interactive-ui/messages/assistant-message.js";
 export { BashExecutionComponent } from "../modes/interactive-views/tools/bash-execution.js";
 export { BorderedLoader } from "../modes/interactive-ui/renderers/bordered-loader.js";
-export { BranchSummaryMessageComponent } from "../modes/interactive-ui/messages/branch-summary-message.js";
-export { CompactionSummaryMessageComponent } from "../modes/interactive-ui/messages/compaction-summary-message.js";
 export { CustomEditor } from "../interactive-editors/custom-editor.js";
 export { CustomMessageComponent } from "../interactive-ui/messages-more/custom-message.js";
 export { DaxnutsComponent } from "../modes/interactive-views/armin/daxnuts.js";
@@ -19,7 +17,6 @@ export { LoginDialogComponent } from "../modes/interactive-ui/dialogs/login-dial
 export { ModelSelectorComponent } from "../modes/interactive-ui/selectors/model-selector.js";
 export { OAuthSelectorComponent } from "../modes/interactive-ui/dialogs/oauth-selector.js";
 export { type ModelsCallbacks, type ModelsConfig, ScopedModelsSelectorComponent } from "../interactive-ui/selectors-more/scoped-models-selector.js";
-export { SessionSelectorComponent } from "../modes/interactive-ui/selectors/session-selector.js";
 export { type SettingsCallbacks, type SettingsConfig, SettingsSelectorComponent } from "../modes/interactive-ui/selectors/settings-selector.js";
 export { SkillInvocationMessageComponent } from "../interactive-ui/messages-more/skill-invocation-message.js";
 export { ThemeSelectorComponent } from "../modes/interactive-ui/dialogs/theme-selector.js";

@@ -83,7 +83,6 @@ export function previewSelectedItem(plugin: any): SidebarCommand[] {
 	const item = plugin.selectedItem();
 	if (!item) return [];
 	if (item.isDir) {
-		plugin.log(`${plugin.describePath(item.path)} ${constants.EXPLORER_SELECTABLE_LOG_SUFFIX}`);
 		return [];
 	}
 	return plugin.buildOpenFileCommand(item.path, constants.PREVIEW_FILE_FOCUS, constants.PREVIEW_FILE_ADD_TO_OPEN_EDITORS);

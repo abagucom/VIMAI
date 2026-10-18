@@ -1,5 +1,5 @@
 
-import type { BuildSystemPromptOptions } from "../../packages/agent/src/harness-prompts/system-prompt.js";
+import type { BuildSystemPromptOptions } from "../plugins-tool-write/types.js";
 import type { BeforeAgentStartCombinedResult } from "../plugins-runner-core/runner-types.js";
 import type {
 	BeforeAgentStartEvent,

@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { spawnSync } from 'node:child_process';
 import { VimaiApp } from '../src/app/app-entry/app.js';
 import { PRIMARY_PANE_ID, SECONDARY_PANE_ID } from '../src/system-panes/pane.js';
 import { SplitDirection } from '../src/system-layout/layout.js';
@@ -27,6 +28,7 @@ async function runExhaustiveUIVerification() {
     }
 
     const cwd = '/workspace';
+    spawnSync('git', ['config', '--global', '--add', 'safe.directory', cwd], { stdio: 'ignore' });
     const stateFile = path.join(cwd, '.vimai-state.json');
     if (fs.existsSync(stateFile)) {
         fs.unlinkSync(stateFile);

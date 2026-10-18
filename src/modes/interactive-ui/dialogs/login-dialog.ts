@@ -1,4 +1,5 @@
-import { getOAuthProviders, type OAuthDeviceCodeInfo } from "@earendil-works/vimai-ai";
+import { getOAuthProviders } from "../../../system-core/auth-storage-oauth.js";
+import type { OAuthDeviceCodeInfo } from "../../../system-layout/messages.js";
 import { Container, type Focusable, getKeybindings, Input, Spacer, Text, type TUI } from "@earendil-works/vimai-tui";
 import { exec } from "child_process";
 import { theme } from "../../../interactive-theme-color/theme.js";
@@ -18,12 +19,12 @@ export class LoginDialogComponent extends Container implements Focusable {
 	private onComplete: (success: boolean, message?: string) => void;
 
 	// Focusable implementation - propagate to input for IME cursor positioning
-	private _focused = false;
+	private isFocused = false;
 	get focused(): boolean {
-		return this._focused;
+		return this.isFocused;
 	}
 	set focused(value: boolean) {
-		this._focused = value;
+		this.isFocused = value;
 		this.input.focused = value;
 	}
 
@@ -38,7 +39,7 @@ export class LoginDialogComponent extends Container implements Focusable {
 		this.tui = tui;
 		this.onComplete = onComplete;
 
-		const providerInfo = getOAuthProviders().find((p) => p.id === providerId);
+		const providerInfo = (getOAuthProviders() as any[]).find((p: any) => p.id === providerId);
 		const providerName = providerNameOverride || providerInfo?.name || providerId;
 		const title = titleOverride ?? `Login to ${providerName}`;
 

@@ -1,8 +1,6 @@
 import * as path from 'path';
 import { SidebarCommand } from '../../src/plugins-tool-read/plugins.js';
 import {
-	EXPLORER_DIRECTORY_LABEL,
-	EXPLORER_FILE_LABEL,
 	EXPLORER_REMOVE_EXTERNAL_ERROR,
 	EXPLORER_REMOVED_NOTICE_PREFIX,
 	OPEN_FILE_ADD_TO_OPEN_EDITORS,
@@ -22,7 +20,6 @@ export interface WorkspaceHandlerState {
 	roots: string[];
 	selected: number;
 	workspaceSnapshot: any;
-	log: (msg: string) => void;
 	buildOpenFileCommand: (filePath: string, focus: boolean, addToOpenEditors: boolean) => SidebarCommand[];
 	exitExternalPickerMode: (restoreSnapshot: boolean) => Promise<void>;
 }
@@ -58,7 +55,6 @@ export async function removeSelectedExternalEntry(state: WorkspaceHandlerState):
 	state.renderedPrefixLineCount = 0;
 	state.suppressNextSelectEvent = true;
 	await state.scheduleRefresh();
-	state.log(`removed external ${externalEntry.isDir ? EXPLORER_DIRECTORY_LABEL : EXPLORER_FILE_LABEL} ${externalRootPath}`);
 	return [];
 }
 
@@ -73,7 +69,6 @@ export async function confirmExternalFileSelection(state: WorkspaceHandlerState)
 	state.suppressNextSelectEvent = true;
 
 	await state.scheduleRefresh();
-	state.log(`opened external ${EXPLORER_FILE_LABEL} ${item.path}`);
 	return state.buildOpenFileCommand(item.path, OPEN_FILE_FOCUS, OPEN_FILE_ADD_TO_OPEN_EDITORS);
 }
 
@@ -89,7 +84,6 @@ export async function confirmExternalFolderSelection(state: WorkspaceHandlerStat
 	state.suppressNextSelectEvent = true;
 
 	await state.scheduleRefresh();
-	state.log(`added external ${EXPLORER_DIRECTORY_LABEL} ${item.path}`);
 	return [];
 }
 

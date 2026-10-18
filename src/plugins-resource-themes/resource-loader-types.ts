@@ -1,8 +1,8 @@
 import type { Theme } from "../interactive-theme-color/theme.js";
-import type { ResourceDiagnostic } from "../../packages/ai/src/utils-helpers/diagnostics.js";
+import type { ResourceDiagnostic } from "../system-events/diagnostics.js";
 import type { LoadExtensionsResult } from "../plugins-tool-view/index.js";
 
-export type { ResourceDiagnostic } from "../../packages/ai/src/utils-helpers/diagnostics.js"; export type ResourceCollision = any;
+export type { ResourceDiagnostic } from "../system-events/diagnostics.js"; export type ResourceCollision = any;
 
 export interface PathMetadata {
 	source: string;

@@ -1,4 +1,4 @@
-import type { Model } from "@earendil-works/vimai-ai";
+import type { Model } from "../../system-layout/messages.js";
 import {
 	Container,
 	type Focusable,

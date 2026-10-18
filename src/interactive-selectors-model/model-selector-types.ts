@@ -1,4 +1,4 @@
-import { type Model, modelsAreEqual } from "@earendil-works/vimai-ai";
+import { type Model, modelsAreEqual } from "../system-layout/messages.js";
 import { theme } from "../interactive-theme-color/theme.js";
 import { keyHint } from "../modes/interactive-ui/renderers/keybinding-hints.js";
 

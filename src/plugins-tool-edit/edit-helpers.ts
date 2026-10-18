@@ -1,5 +1,5 @@
 import { constants, access as fsAccess, readFile as fsReadFile, writeFile as fsWriteFile } from "node:fs/promises";
-import { type Static, Type } from "@earendil-works/vimai-ai";
+import { type Static, Type } from "typebox";
 import { Box, Spacer, Text } from "@earendil-works/vimai-tui";
 import { renderDiff } from "../modes/interactive-ui/renderers/diff.js";
 import type { Edit, EditDiffError, EditDiffResult } from "./edit-diff.js";

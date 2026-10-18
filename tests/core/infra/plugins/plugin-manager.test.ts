@@ -1,7 +1,5 @@
-import path from 'path';
-import fs from 'fs-extra';
 import { PassThrough } from 'stream';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { spawnMock } = vi.hoisted(() => ({
     spawnMock: vi.fn(),
@@ -14,14 +12,8 @@ vi.mock('child_process', () => ({
 import { PluginManager } from '../../../../src/plugins-manager/plugin.manager.js';
 
 describe('PluginManager', () => {
-    const logPath = path.join(process.cwd(), 'temp', 'demo.log');
-
     beforeEach(() => {
         spawnMock.mockReset();
-    });
-
-    afterEach(async () => {
-        await fs.remove(logPath);
     });
 
     it('queues injected events', () => {
@@ -72,7 +64,5 @@ describe('PluginManager', () => {
 
         manager.stopAll();
         expect(kill).toHaveBeenCalled();
-
-        expect(await fs.pathExists(logPath)).toBe(false);
     });
 });

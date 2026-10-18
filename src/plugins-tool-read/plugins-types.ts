@@ -1,11 +1,7 @@
-import fs from "fs-extra";
 import path from "path";
 import type { Config } from "../app/app-entry/config.js";
 import type { Rect } from "../system-layout/layout.js";
 import type { Skill, PromptTemplate } from "../plugins-tool-view/index.js";
-
-const TEMP_DIRECTORY = "temp";
-const LOG_FILE_EXTENSION = ".log";
 
 export interface SidebarWorkerStatsSnapshot {
 	id: string;
@@ -109,72 +105,11 @@ export function clearSidebarWorkerStatsForTest(): void {
 	SIDEBAR_WORKER_REGISTRY.clear();
 }
 
-export function pluginLogPath(id: string): string {
-	return path.join(process.cwd(), TEMP_DIRECTORY, `${id}${LOG_FILE_EXTENSION}`);
-}
-
-let logDirEnsured = false;
-const logBuffers = new Map<string, string[]>();
-let flushScheduled = false;
-
-function ensureLogDirectory(): void {
-	if (!logDirEnsured) {
-		const logDirectory = path.join(process.cwd(), TEMP_DIRECTORY);
-		if (!fs.existsSync(logDirectory)) {
-			fs.mkdirSync(logDirectory, { recursive: true });
-		}
-		logDirEnsured = true;
-	}
-}
-
-function flushLogBuffers(): void {
-	flushScheduled = false;
-	ensureLogDirectory();
-	for (const [logPath, lines] of logBuffers.entries()) {
-		if (lines.length === 0) continue;
-		const chunk = lines.join('');
-		lines.length = 0;
-		fs.appendFile(logPath, chunk, 'utf8', () => {});
-	}
-}
-
-export function clearPluginLog(id: string): void {
-	const logPath = pluginLogPath(id);
-	const queue = logBuffers.get(logPath);
-	if (queue) queue.length = 0;
-	if (fs.existsSync(logPath)) {
-		fs.removeSync(logPath);
-	}
-}
-
 export function formatLogPath(basePath: string, targetPath: string): string {
 	const relativePath = path.relative(basePath, targetPath);
 	if (!relativePath) return path.basename(targetPath) || targetPath;
 	if (!relativePath.startsWith("..") && !path.isAbsolute(relativePath)) return relativePath;
 	return targetPath;
-}
-
-export function pluginLog(id: string, message: string): void {
-	const logPath = pluginLogPath(id);
-	const line = `${new Date().toISOString()} ${message}\n`;
-	ensureLogDirectory();
-
-	if (process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST)) {
-		fs.appendFileSync(logPath, line);
-		return;
-	}
-
-	let queue = logBuffers.get(logPath);
-	if (!queue) {
-		queue = [];
-		logBuffers.set(logPath, queue);
-	}
-	queue.push(line);
-
-	if (!flushScheduled) {
-		flushScheduled = true;
-		setImmediate(flushLogBuffers);
-	}
 }
 
 export enum SidebarCommandType {

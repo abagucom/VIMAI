@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { type TLocalizedValidationError } from "@earendil-works/vimai-ai";
+import type { TLocalizedValidationError } from "typebox/error";
 
 import { getCustomThemesDir, getThemesDir } from "../../app/app-entry/config.js";
 import { resolveThemeColors } from "../../interactive-selectors-settings/theme-color-utils.js";

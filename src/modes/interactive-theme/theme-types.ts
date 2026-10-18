@@ -1,4 +1,5 @@
-import { Compile, type Static, Type } from "@earendil-works/vimai-ai";
+import { type Static, Type } from "typebox";
+import { Compile } from "typebox/compile";
 
 export const ColorValueSchema = Type.Union([
 	Type.String(),

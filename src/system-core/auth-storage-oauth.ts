@@ -1,5 +1,77 @@
-import type { OAuthCredentials, OAuthLoginCallbacks, OAuthProviderId } from "@earendil-works/vimai-ai";
-import { getOAuthApiKey, getOAuthProvider } from "@earendil-works/vimai-ai";
+export type OAuthProviderId = string;
+
+export interface OAuthCredentials {
+	access_token?: string;
+	refresh_token?: string;
+	expires?: number;
+	[key: string]: any;
+}
+
+export interface OAuthLoginCallbacks {
+	onAuthUrl?: (url: string) => void;
+	onPrompt?: (prompt: string) => Promise<string>;
+}
+
+export interface OAuthProvider {
+	id: string;
+	name: string;
+	login: (callbacks: OAuthLoginCallbacks) => Promise<OAuthCredentials>;
+	getApiKey: (credentials: OAuthCredentials) => string;
+	refreshToken: (credentials: OAuthCredentials) => Promise<OAuthCredentials>;
+}
+
+const oauthProviders = new Map<string, OAuthProvider>();
+
+export function getOAuthProviders(): OAuthProvider[] {
+	return Array.from(oauthProviders.values());
+}
+
+export function getOAuthProvider(providerId: string): OAuthProvider | undefined {
+	return oauthProviders.get(providerId);
+}
+
+export async function getOAuthApiKey(
+	providerId: string,
+	credentialsMap: Record<string, OAuthCredentials>,
+): Promise<{ apiKey: string; newCredentials: OAuthCredentials } | null> {
+	const provider = getOAuthProvider(providerId);
+	const creds = credentialsMap[providerId];
+	if (!provider || !creds) return null;
+	const newCredentials = await provider.refreshToken(creds);
+	const apiKey = provider.getApiKey(newCredentials);
+	return { apiKey, newCredentials };
+}
+
+const PROVIDER_ENV_MAP: Record<string, string[]> = {
+	anthropic: ["ANTHROPIC_API_KEY"],
+	openai: ["OPENAI_API_KEY"],
+	google: ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
+	mistral: ["MISTRAL_API_KEY"],
+	groq: ["GROQ_API_KEY"],
+	cerebras: ["CEREBRAS_API_KEY"],
+	xai: ["XAI_API_KEY"],
+	openrouter: ["OPENROUTER_API_KEY"],
+};
+
+export function findEnvKeys(provider: string): string[] {
+	const lower = provider.toLowerCase();
+	if (PROVIDER_ENV_MAP[lower]) {
+		return PROVIDER_ENV_MAP[lower];
+	}
+	const candidate = `${provider.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_API_KEY`;
+	return [candidate];
+}
+
+export function getEnvApiKey(provider: string): string | undefined {
+	const keys = findEnvKeys(provider);
+	for (const key of keys) {
+		const val = process.env[key];
+		if (val && val.trim().length > 0) {
+			return val.trim();
+		}
+	}
+	return undefined;
+}
 export interface AuthCredential {
 	type: string;
 	key?: string;

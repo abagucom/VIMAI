@@ -1,1 +1,1 @@
-export { Compile } from "@earendil-works/vimai-ai";
+export { Compile } from "typebox/compile";

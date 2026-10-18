@@ -1,4 +1,4 @@
-import type { SessionTreeNode } from "../../../session-storage-io/session-manager.js";
+import type { SessionTreeNode } from "../../../interactive-selectors-tree/tree-selector-types.js";
 import { theme } from "../../../interactive-theme-color/theme.js";
 import type { ToolCallInfo } from "../../../interactive-selectors-tree/tree-selector-types.js";
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LayoutPlugin, LAYOUT_ACTIONS } from '../../../../plugins/layout/layout.plugin.js';
+import { LayoutPlugin } from '../../../../plugins/layout/layout.plugin.js';
 import { SidebarCommandType } from '../../../../src/plugins-tool-read/plugins.js';
 import { ConfigManager } from '../../../../src/app/app-entry/config.js';
 

@@ -1,4 +1,3 @@
-import fs from 'fs-extra';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ExplorerPlugin } from '../../plugins/plugin-explorer/explorer.plugin.js';
 
@@ -641,14 +640,10 @@ describe('ExplorerPlugin', () => {
         ]);
     });
 
-    it('updates selection when navigating to selectable dir without file logging', async () => {
-        const appendFileSyncSpy = vi.spyOn(fs, 'appendFileSync').mockImplementation(() => undefined);
+    it('navigates to selectable dir', async () => {
         const commands = await plugin.handleKey('', { name: 'j', sequence: 'j' }, explorerConfig);
 
         expect(commands).toEqual([]);
-        expect(appendFileSyncSpy).not.toHaveBeenCalled();
-
-        appendFileSyncSpy.mockRestore();
     });
 
     it('starts the external file picker from the explorer open prompt', async () => {

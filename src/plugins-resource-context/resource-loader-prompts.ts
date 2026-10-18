@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { CONFIG_DIR_NAME } from "../app/app-entry/config.js";
-import type { ResourceDiagnostic } from "../../packages/ai/src/utils-helpers/diagnostics.js";
+import type { ResourceDiagnostic } from "../system-events/diagnostics.js";
 import type { PromptTemplate } from "../plugins-tool-view/index.js";
 
 export function dedupePrompts(prompts: PromptTemplate[]): { prompts: PromptTemplate[]; diagnostics: ResourceDiagnostic[] } {

@@ -1,21 +1,13 @@
 import type { Config } from '../../src/app/app-entry/config.js';
 import type { SidebarCommand } from '../../src/plugins-tool-read/plugins.js';
 import {
-	EXPLORER_GIT_COMMIT_STAGED_LOG_PREFIX,
 	EXPLORER_GIT_REPOSITORY_ERROR,
-	EXPLORER_GIT_REVERT_ALL_UNSTAGED_LOG_PREFIX,
 	EXPLORER_GIT_REVERT_ALL_UNSTAGED_SUCCESS,
-	EXPLORER_GIT_STAGE_ALL_AND_COMMIT_LOG_PREFIX,
-	EXPLORER_GIT_STAGE_ALL_LOG_PREFIX,
 	EXPLORER_GIT_STAGE_ALL_SUCCESS,
-	EXPLORER_GIT_STAGE_ALL_TRACKED_AND_COMMIT_LOG_PREFIX,
-	EXPLORER_GIT_STAGE_ALL_TRACKED_LOG_PREFIX,
 	EXPLORER_GIT_STAGE_ALL_TRACKED_SUCCESS,
 	EXPLORER_GIT_STAGED_FILES_COLLAPSED_PREFIX,
 	EXPLORER_GIT_STAGED_FILES_EXPANDED_PREFIX,
-	EXPLORER_GIT_UNSTAGE_ALL_LOG_PREFIX,
 	EXPLORER_GIT_UNSTAGE_ALL_SUCCESS,
-	EXPLORER_GIT_UNSTAGE_SELECTED_LOG_PREFIX,
 	EXPLORER_GIT_UNSTAGE_SELECTED_SUCCESS,
 } from '../plugin-explorer/explorer.constants.js';
 import type { ExplorerGitAction, ExplorerGitActionId, ExplorerGitActionRunner } from './explorer.git-actions.js';
@@ -34,8 +26,6 @@ export interface GitHandlerState {
 	selectedStagedFilePath: () => string | null;
 	selectGitAction: (id: ExplorerGitActionId) => void;
 	scheduleRefresh: () => Promise<void>;
-	log: (msg: string) => void;
-	describePath: (path: string) => string;
 }
 
 export function renderGitActionLabel(action: ExplorerGitAction, stagedFilesExpanded = false): string {
@@ -105,7 +95,6 @@ export async function unstageSelectedStagedFiles(state: GitHandlerState): Promis
 		state.gitActionMessages['staged-files'] = EXPLORER_GIT_UNSTAGE_SELECTED_SUCCESS;
 		state.selectGitAction('staged-files');
 		await state.scheduleRefresh();
-		state.log(`${EXPLORER_GIT_UNSTAGE_SELECTED_LOG_PREFIX} ${state.describePath(repoRoot)}: ${filePaths.join(', ')}`);
 	}
 	return [];
 }
@@ -130,33 +119,28 @@ export async function executeGitAction(
 				await state.gitActionRunner.stageAll(repoRoot);
 				state.gitActionMessages[actionId] = EXPLORER_GIT_STAGE_ALL_SUCCESS;
 				await state.scheduleRefresh();
-				state.log(`${EXPLORER_GIT_STAGE_ALL_LOG_PREFIX} ${state.describePath(repoRoot)}`);
 				break;
 			case 'stage-all-tracked':
 				await state.gitActionRunner.stageAllTracked(repoRoot);
 				state.gitActionMessages[actionId] = EXPLORER_GIT_STAGE_ALL_TRACKED_SUCCESS;
 				await state.scheduleRefresh();
-				state.log(`${EXPLORER_GIT_STAGE_ALL_TRACKED_LOG_PREFIX} ${state.describePath(repoRoot)}`);
 				break;
 			case 'stage-all-and-commit': {
 				const commitMessage = await state.gitActionRunner.stageAllAndCommit(repoRoot, config);
 				state.gitActionMessages[actionId] = commitMessage;
 				await state.scheduleRefresh();
-				state.log(`${EXPLORER_GIT_STAGE_ALL_AND_COMMIT_LOG_PREFIX} ${state.describePath(repoRoot)}: ${commitMessage}`);
 				break;
 			}
 			case 'stage-all-tracked-and-commit': {
 				const commitMessage = await state.gitActionRunner.stageAllTrackedAndCommit(repoRoot, config);
 				state.gitActionMessages[actionId] = commitMessage;
 				await state.scheduleRefresh();
-				state.log(`${EXPLORER_GIT_STAGE_ALL_TRACKED_AND_COMMIT_LOG_PREFIX} ${state.describePath(repoRoot)}: ${commitMessage}`);
 				break;
 			}
 			case 'commit-staged': {
 				const commitMessage = await state.gitActionRunner.commitStaged(repoRoot, config);
 				state.gitActionMessages[actionId] = commitMessage;
 				await state.scheduleRefresh();
-				state.log(`${EXPLORER_GIT_COMMIT_STAGED_LOG_PREFIX} ${state.describePath(repoRoot)}: ${commitMessage}`);
 				break;
 			}
 			case 'unstage-all':
@@ -164,13 +148,11 @@ export async function executeGitAction(
 				state.selectedStagedFiles.clear();
 				state.gitActionMessages[actionId] = EXPLORER_GIT_UNSTAGE_ALL_SUCCESS;
 				await state.scheduleRefresh();
-				state.log(`${EXPLORER_GIT_UNSTAGE_ALL_LOG_PREFIX} ${state.describePath(repoRoot)}`);
 				break;
 			case 'revert-all-unstaged':
 				await state.gitActionRunner.revertAllUnstaged(repoRoot);
 				state.gitActionMessages[actionId] = EXPLORER_GIT_REVERT_ALL_UNSTAGED_SUCCESS;
 				await state.scheduleRefresh();
-				state.log(`${EXPLORER_GIT_REVERT_ALL_UNSTAGED_LOG_PREFIX} ${state.describePath(repoRoot)}`);
 				break;
 		}
 	}

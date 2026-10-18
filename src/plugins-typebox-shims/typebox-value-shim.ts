@@ -1,1 +1,1 @@
-export { Value } from "@earendil-works/vimai-ai";
+export { Value } from "typebox/value";

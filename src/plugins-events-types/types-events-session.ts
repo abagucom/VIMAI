@@ -1,8 +1,10 @@
 import type { AgentMessage, ThinkingLevel } from "../plugins-tool-view/index.js";
-import type { AssistantMessageEvent, Model, ToolResultMessage } from "@earendil-works/vimai-ai";
+import type { AssistantMessageEvent, Model, ToolResultMessage } from "../system-layout/messages.js";
 import type { CompactionPreparation } from "../plugins-tool-view/index.js";
-import type { BranchSummaryEntry, CompactionEntry, SessionEntry } from "../session-storage-io/session-manager.js";
-import type { BuildSystemPromptOptions } from "../../packages/agent/src/harness-prompts/system-prompt.js";
+export type BranchSummaryEntry = any;
+export type CompactionEntry = any;
+export type SessionEntry = any;
+export type BuildSystemPromptOptions = any;
 
 export interface ResourcesDiscoverEvent {
 	type: "resources_discover";

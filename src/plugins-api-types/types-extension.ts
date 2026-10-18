@@ -1,8 +1,7 @@
 import type { ThinkingLevel } from "../plugins-tool-view/index.js";
-import type { Api, Model, OAuthCredentials, OAuthLoginCallbacks, SimpleStreamOptions, TextContent } from "@earendil-works/vimai-ai";
+import type { Api, CustomMessage, Model, OAuthCredentials, OAuthLoginCallbacks, SimpleStreamOptions, TextContent } from "../system-layout/messages.js";
 import type { KeyId } from "@earendil-works/vimai-tui";
-import type { CustomMessage } from "../../packages/agent/src/harness-output-text/messages.js";
-import type { SessionManager } from "../session-storage-io/session-manager.js";
+type SessionManager = any;
 import type { SlashCommandInfo } from "../ai-prompts/slash-commands.js";
 import type { SourceInfo } from "../system-telemetry/source-info.js";
 import type { ExtensionContext, ReplacedSessionContext } from "../plugins-events-types/types-context.js";

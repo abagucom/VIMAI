@@ -13,7 +13,7 @@ import {
 	type OAuthCredentials,
 	type OAuthLoginCallbacks,
 	type OAuthProviderId,
-} from "@earendil-works/vimai-ai";
+} from "./auth-storage-oauth.js";
 import { join } from "path";
 import { getAgentDir } from "../app/app-entry/config.js";
 import { resolveConfigValue } from "../system-panes/resolve-config-value.js";

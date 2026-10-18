@@ -1,5 +1,5 @@
 import type { Theme } from "../interactive-theme-color/theme.js";
-import type { ResourceDiagnostic } from "../../packages/ai/src/utils-helpers/diagnostics.js";
+import type { ResourceDiagnostic } from "../system-events/diagnostics.js";
 import type { PathMetadata } from "./resource-loader-types.js";
 import { type PromptTemplate, loadPromptTemplates } from "../plugins-tool-view/index.js";
 import { dedupePrompts } from "../plugins-resource-context/resource-loader-prompts.js";

@@ -1,4 +1,4 @@
-import { BuiltinPluginContext, formatLogPath, pluginLog, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../../src/plugins-tool-read/plugins.js';
+import { BuiltinPluginContext, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../../src/plugins-tool-read/plugins.js';
 import { Config } from '../../../src/app/app-entry/config.js';
 import { Rect } from '../../../src/system-layout/layout.js';
 import * as path from 'path';
@@ -8,7 +8,6 @@ import { CircularNavigation } from '../../../src/utils/index.js';
 const DEFAULT_FILE_SEARCH_COMMANDS = ['find . -maxdepth 6 -not -path \"*/.*\" -ipath \"*$QUERY*\"'];
 const FILE_SEARCH_RESULT_LIMIT = 15;
 const FILE_SEARCH_EMPTY_STATE = 'Type to find files...';
-const FILE_SEARCH_RESULT_LABEL = 'files';
 const FILE_SEARCH_RESULT_ROW_OFFSET = 2;
 
 export const pluginId = 'file_search';
@@ -35,14 +34,6 @@ export class FileSearchPlugin implements SidebarPlugin {
 
     commandLabel() { return 'file search'; }
 
-    private log(message: string): void {
-        pluginLog(this.id, message);
-    }
-
-    private describePath(targetPath: string): string {
-        return formatLogPath(this.cwd || process.cwd(), targetPath);
-    }
-
     async search(query: string, config?: Config) {
         this.query = query;
         if (config) {
@@ -52,7 +43,6 @@ export class FileSearchPlugin implements SidebarPlugin {
         if (!query.trim()) {
             this.results = [];
             this.selected = 0;
-            this.log('cleared file search query');
             return;
         }
 
@@ -79,7 +69,6 @@ export class FileSearchPlugin implements SidebarPlugin {
             }
             this.results = allResults;
             this.selected = Math.min(this.selected, Math.max(0, this.results.length - 1));
-            this.log(`found ${this.results.length} ${FILE_SEARCH_RESULT_LABEL} for "${query}"`);
         }
     }
 
@@ -178,7 +167,6 @@ export class FileSearchPlugin implements SidebarPlugin {
         if (roots.length > 0) {
             this.roots = [...roots];
             this.cwd = roots[0];
-            this.log(`changed search root to ${this.describePath(roots[0])}`);
             if (this.query.trim()) {
                 void this.search(this.query, this.lastConfig || undefined);
             }

@@ -1,5 +1,5 @@
 import { basename, dirname, isAbsolute, relative, resolve as resolvePath, sep } from "node:path";
-import { type Static, Type } from "@earendil-works/vimai-ai";
+import { type Static, Type } from "typebox";
 import { constants } from "fs";
 import { access as fsAccess, readFile as fsReadFile } from "fs/promises";
 import { getReadmePath } from "../app/app-entry/config.js";
@@ -8,7 +8,8 @@ import type { Theme } from "../interactive-theme-color/theme.js";
 import { formatPathRelativeToCwdOrAbsolute } from "../utils/fs/paths.js";
 import { resolveToCwd } from "../plugins-manager/path-utils.js";
 import { invalidArgText, shortenPath, str } from "../plugins-resource-context/render-utils.js";
-import type { TruncationResult } from "../../packages/agent/src/harness-truncate/harness-truncate.js";
+import type { TruncationResult } from "../utils-more/truncate.js";
+export type { TruncationResult } from "../utils-more/truncate.js";
 
 export const readSchema = Type.Object({
 	path: Type.String({ description: "Path to the file to read (relative or absolute)" }),

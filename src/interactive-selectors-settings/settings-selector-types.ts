@@ -1,5 +1,5 @@
 import type { ThinkingLevel } from "../plugins-tool-view/index.js";
-import type { Transport } from "@earendil-works/vimai-ai";
+import type { Transport } from "../system-layout/messages.js";
 import type { SelectListLayoutOptions } from "@earendil-works/vimai-tui";
 import type { WarningSettings } from "../system-settings/settings-manager.js";
 

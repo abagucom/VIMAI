@@ -1,6 +1,6 @@
 import type { KeyId } from "@earendil-works/vimai-tui";
 import { type Theme, theme } from "../interactive-theme-color/theme.js";
-import type { SessionManager } from "../session-storage-io/session-manager.js";
+type SessionManager = any;
 import type {
 	BeforeAgentStartEventResult,
 	BeforeAgentStartEvent,

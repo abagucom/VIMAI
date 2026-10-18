@@ -1,4 +1,11 @@
-import type { SessionTreeNode } from "../session-storage-io/session-manager.js";
+export interface SessionTreeNode {
+	id: string;
+	parentId: string | null;
+	children: SessionTreeNode[];
+	entry?: any;
+	label?: string;
+	[key: string]: any;
+}
 
 export interface GutterInfo {
 	position: number;

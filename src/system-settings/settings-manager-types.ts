@@ -1,4 +1,4 @@
-import type { Transport } from "@earendil-works/vimai-ai";
+import type { Transport } from "../system-layout/messages.js";
 
 export interface CompactionSettings {
 	enabled?: boolean;

@@ -1,5 +1,5 @@
 import type { KeyId } from "@earendil-works/vimai-tui";
-import type { ResourceDiagnostic } from "../../packages/ai/src/utils-helpers/diagnostics.js";
+import type { ResourceDiagnostic } from "../system-events/diagnostics.js";
 import type { KeybindingsConfig } from "../../packages/tui/src/keyboard-matchers/keybindings.js";
 import type { BuiltInKeyBindings } from "./runner-types.js";
 import type { Extension, ExtensionShortcut } from "../plugins-tool-view/index.js";
@@ -54,9 +54,6 @@ export function resolveShortcuts(
 
 	const addDiagnostic = (message: string, extensionPath: string) => {
 		diagnostics.push({ type: "warning", message, path: extensionPath });
-		if (!hasUI) {
-			console.warn(message);
-		}
 	};
 
 	for (const ext of extensions) {

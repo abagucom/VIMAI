@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { BuiltinPluginContext, formatLogPath, pluginLog, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../../src/plugins-tool-read/plugins.js';
+import { BuiltinPluginContext, SidebarPlugin, SidebarCommand, SidebarCommandType } from '../../../src/plugins-tool-read/plugins.js';
 import { Config } from '../../../src/app/app-entry/config.js';
 import { Rect } from '../../../src/system-layout/layout.js';
 import { CircularNavigation } from '../../../src/utils/index.js';
@@ -47,14 +47,6 @@ export class SearchPlugin implements SidebarPlugin {
         this.service = new SearchService();
     }
 
-    private log(message: string): void {
-        pluginLog(this.id, message);
-    }
-
-    private describePath(targetPath: string): string {
-        return formatLogPath(this.cwd || process.cwd(), targetPath);
-    }
-
     commandLabel() {
         const query = this.query.trim();
         return query ? `search ${query}` : 'search';
@@ -70,11 +62,9 @@ export class SearchPlugin implements SidebarPlugin {
 
         this.results = await this.service.executeSearch(this.cwd, query, this.caseSensitive, this.wholeWord);
         this.selected = Math.min(this.selected, Math.max(0, this.results.length - 1));
-        const searchFlags = this.buildSearchFlags();
-        this.log(`found ${this.results.length} matches for "${query}"${searchFlags ? ` (${searchFlags})` : ''}`);
     }
 
-    private buildSearchFlags(): string {
+    buildSearchFlags(): string {
         let flags = '';
         if (!this.caseSensitive) flags += '-i ';
         if (this.wholeWord) flags += '-w ';
@@ -85,7 +75,6 @@ export class SearchPlugin implements SidebarPlugin {
         this.results = [];
         this.selected = 0;
         this.searched = false;
-        this.log('cleared search query');
     }
 
     async replaceSelected(all: boolean): Promise<SidebarCommand[]> {
@@ -217,19 +206,16 @@ export class SearchPlugin implements SidebarPlugin {
         } else if (this.focus === 2) {
             if (key.name === 'space' || key.name === 'enter') {
                 this.wholeWord = !this.wholeWord;
-                this.log(`whole-word search ${this.wholeWord ? 'enabled' : 'disabled'}`);
                 await this.search(this.query);
             }
         } else if (this.focus === 3) {
             if (key.name === 'space' || key.name === 'enter') {
                 this.caseSensitive = !this.caseSensitive;
-                this.log(`case-sensitive search ${this.caseSensitive ? 'enabled' : 'disabled'}`);
                 await this.search(this.query);
             }
         } else if (this.focus === 4) {
             if (key.name === 'space' || key.name === 'enter') {
                 this.preserveCase = !this.preserveCase;
-                this.log(`preserve-case replace ${this.preserveCase ? 'enabled' : 'disabled'}`);
             }
         } else if (this.focus === 5 && key.name === 'enter') return this.openSelectedResult();
 
@@ -247,19 +233,16 @@ export class SearchPlugin implements SidebarPlugin {
         if (index === SEARCH_REPLACE_ROW) { this.focus = 1; return []; }
         if (index === SEARCH_WHOLE_WORD_ROW) {
             this.focus = 2; this.wholeWord = !this.wholeWord;
-            this.log(`whole-word search ${this.wholeWord ? 'enabled' : 'disabled'}`);
             await this.search(this.query);
             return [];
         }
         if (index === SEARCH_CASE_SENSITIVE_ROW) {
             this.focus = 3; this.caseSensitive = !this.caseSensitive;
-            this.log(`case-sensitive search ${this.caseSensitive ? 'enabled' : 'disabled'}`);
             await this.search(this.query);
             return [];
         }
         if (index === SEARCH_PRESERVE_CASE_ROW) {
             this.focus = 4; this.preserveCase = !this.preserveCase;
-            this.log(`preserve-case replace ${this.preserveCase ? 'enabled' : 'disabled'}`);
             return [];
         }
         if (index >= SEARCH_RESULT_SUMMARY_ROW && this.results.length > 0) {
@@ -269,7 +252,7 @@ export class SearchPlugin implements SidebarPlugin {
         return [];
     }
 
-    handleClick(_area: Rect, _col: number, _row: number): SidebarCommand[] { return []; }
+    handleClick(area: Rect, col: number, row: number): SidebarCommand[] { return []; }
 
     restoreState(cwd: string, state: any): void {
         this.cwd = cwd;
@@ -288,7 +271,6 @@ export class SearchPlugin implements SidebarPlugin {
     onRootsChanged(roots: string[]): void {
         if (roots.length === 0) return;
         this.cwd = roots[0];
-        this.log(`changed search root to ${this.describePath(roots[0])}`);
         if (this.query.trim()) void this.search(this.query);
     }
 

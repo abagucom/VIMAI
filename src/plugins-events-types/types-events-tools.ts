@@ -1,7 +1,6 @@
 import type { AgentMessage } from "../plugins-tool-view/index.js";
-import type { TextContent } from "@earendil-works/vimai-ai";
+import type { TextContent, CustomMessage } from "../system-layout/messages.js";
 import type { BashResult } from "../system-core/bash-executor.js";
-import type { CustomMessage } from "../../packages/agent/src/harness-output-text/messages.js";
 
 export interface UserBashEvent {
 	type: "user_bash";

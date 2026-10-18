@@ -22,8 +22,6 @@ export interface SelectionState {
 	getGitState: () => any;
 	scheduleRefresh: () => Promise<void>;
 	buildOpenFileCommand: (filePath: string, focus: boolean, addToOpenEditors: boolean) => SidebarCommand[];
-	log?: (msg: string) => void;
-	describePath?: (p: string) => string;
 }
 
 export async function runDirectoryTransition<T>(state: SelectionState, action: () => Promise<T>, fallback: T): Promise<T> {
@@ -47,7 +45,6 @@ export function previewSelectedItem(state: SelectionState): SidebarCommand[] {
 	}
 
 	if (item.isDir) {
-		state.log?.(`${state.describePath?.(item.path) ?? item.path} is selectable`);
 		return [];
 	}
 

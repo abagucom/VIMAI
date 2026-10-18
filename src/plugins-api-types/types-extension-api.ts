@@ -1,9 +1,9 @@
 import type { ThinkingLevel } from "../plugins-tool-view/index.js";
-import type { Model, TextContent, TSchema } from "@earendil-works/vimai-ai";
+import type { Model, TextContent, CustomMessage } from "../system-layout/messages.js";
+import type { TSchema } from "typebox";
 import type { KeyId } from "@earendil-works/vimai-tui";
 import type { EventBus } from "../system-events/event-bus.js";
 import type { ExecOptions, ExecResult } from "../system-events/exec.js";
-import type { CustomMessage } from "../../packages/agent/src/harness-output-text/messages.js";
 import type { SlashCommandInfo } from "../ai-prompts/slash-commands.js";
 export type { SlashCommandInfo };
 export type SlashCommandSource = any;
@@ -46,16 +46,15 @@ import type {
 	ToolResultEventResult,
 	UserBashEvent,
 	UserBashEventResult,
-} from "../../packages/agent/src/harness-types/types-events.js";
-
-export type MessageEndEvent = any;
-export type MessageEndEventResult = any;
-export type MessageStartEvent = any;
-export type MessageUpdateEvent = any;
-export type SessionShutdownEvent = any;
-export type SessionStartEvent = any;
-export type TurnEndEvent = any;
-export type TurnStartEvent = any;
+	MessageEndEvent,
+	MessageEndEventResult,
+	MessageStartEvent,
+	MessageUpdateEvent,
+	SessionShutdownEvent,
+	SessionStartEvent,
+	TurnEndEvent,
+	TurnStartEvent,
+} from "../plugins-events-types/types-events.js";
 import type { MessageRenderer, ToolDefinition } from "./types-tools.js";
 
 export interface RegisteredCommand {

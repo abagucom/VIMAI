@@ -4,7 +4,6 @@ import { WORKSPACE_SHORTCUT_EXTENSION } from '../../src/system-shortcuts/workspa
 import {
 	WORKSPACE_EMPTY_NAME_ERROR,
 	WORKSPACE_ERROR_NOTICE_PREFIX,
-	WORKSPACE_FILE_LABEL,
 	WORKSPACE_SAVED_NOTICE_PREFIX,
 	WORKSPACE_SELECTION_ERROR,
 	WORKSPACE_SLASH_ERROR,
@@ -41,8 +40,6 @@ export interface WorkspaceActionsState {
 	renderedPrefixLineCount: number;
 	suppressNextSelectEvent: boolean;
 	scheduleRefresh: () => Promise<void>;
-	log: (msg: string) => void;
-	describePath: (p: string) => string;
 	selectedItem: () => ExplorerEntry | null;
 	currentWorkspaceRoot: () => string;
 	service: any;
@@ -150,7 +147,6 @@ export async function commitWorkspaceSave(state: WorkspaceActionsState): Promise
 
 	const targetPath = path.join(state.currentWorkspaceRoot(), workspaceFileName(currentName));
 	state.suppressNextSelectEvent = true;
-	state.log(`saving ${WORKSPACE_FILE_LABEL} ${state.describePath(targetPath)}`);
 	return [{ type: SidebarCommandType.SaveWorkspaceFile, payload: { path: targetPath } }];
 }
 
@@ -164,7 +160,6 @@ export function openSelectedWorkspaceFile(state: WorkspaceActionsState): Sidebar
 		return [{ type: SidebarCommandType.SetError, payload: WORKSPACE_SELECTION_ERROR }];
 	}
 
-	state.log(`opening ${WORKSPACE_FILE_LABEL} ${state.describePath(item.path)}`);
 	return [{ type: SidebarCommandType.OpenWorkspaceFile, payload: { path: item.path } }];
 }
 

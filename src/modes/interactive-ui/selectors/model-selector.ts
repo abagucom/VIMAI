@@ -1,4 +1,4 @@
-import { type Model, modelsAreEqual } from "@earendil-works/vimai-ai";
+import { type Model, modelsAreEqual } from "../../../system-layout/messages.js";
 import {
 	Container,
 	type Focusable,

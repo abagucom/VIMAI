@@ -1,10 +1,10 @@
 import type { AgentMessage } from "../plugins-tool-view/index.js";
-import type { Model } from "@earendil-works/vimai-ai";
+import type { Model } from "../system-layout/messages.js";
 import type { KeyId } from "@earendil-works/vimai-tui";
-import type { ResourceDiagnostic } from '../../packages/ai/src/utils-helpers/diagnostics.js';
+import type { ResourceDiagnostic } from '../system-events/diagnostics.js';
 import type { KeybindingsConfig } from '../../packages/tui/src/keyboard-matchers/keybindings.js';
 import type { ModelRegistry } from '../ai-models-registry/model-registry.js';
-import type { SessionManager } from '../session-storage-io/session-manager.js';
+type SessionManager = any;
 type BuildSystemPromptOptions = any;
 import { resolveRegisteredCommands } from "../plugins-runner-events/runner-commands.js";
 import {

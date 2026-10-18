@@ -21,8 +21,6 @@ export function getGitState(plugin: any): GitHandlerState {
 		selectedStagedFilePath: () => plugin.selectedStagedFilePath(),
 		selectGitAction: (id) => plugin.selectGitAction(id),
 		scheduleRefresh: () => plugin.scheduleRefresh(),
-		log: (msg) => plugin.log(msg),
-		describePath: (p) => plugin.describePath(p),
 	};
 }
 
@@ -46,7 +44,6 @@ export function getWorkspaceState(plugin: any): WorkspaceHandlerState {
 		set selected(val) { plugin.selected = val; },
 		get workspaceSnapshot() { return plugin.workspaceSnapshot; },
 		set workspaceSnapshot(val) { plugin.workspaceSnapshot = val; },
-		log: (msg) => plugin.log(msg),
 		buildOpenFileCommand: (p, f, a) => plugin.buildOpenFileCommand(p, f, a),
 		exitExternalPickerMode: (c) => plugin.exitExternalPickerMode(c),
 	};
@@ -89,8 +86,6 @@ export function getWorkspaceActionsState(plugin: any): WorkspaceActionsState {
 		get suppressNextSelectEvent() { return plugin.suppressNextSelectEvent; },
 		set suppressNextSelectEvent(val) { plugin.suppressNextSelectEvent = val; },
 		scheduleRefresh: () => plugin.scheduleRefresh(),
-		log: (msg) => plugin.log(msg),
-		describePath: (p) => plugin.describePath(p),
 		selectedItem: () => plugin.selectedItem(),
 		currentWorkspaceRoot: () => plugin.currentWorkspaceRoot(),
 		service: plugin.service,
@@ -119,8 +114,6 @@ export function getItemOpsState(plugin: any): ItemOpsState {
 		selectedItem: () => plugin.selectedItem(),
 		service: plugin.service,
 		scheduleRefresh: () => plugin.scheduleRefresh(),
-		log: (msg) => plugin.log(msg),
-		describePath: (p) => plugin.describePath(p),
 	};
 }
 
@@ -149,8 +142,6 @@ export function getSelectionState(plugin: any): SelectionState {
 		getGitState: () => getGitState(plugin),
 		scheduleRefresh: () => plugin.scheduleRefresh(),
 		buildOpenFileCommand: (filePath: string, focus: boolean, addToOpenEditors: boolean) => plugin.buildOpenFileCommand(filePath, focus, addToOpenEditors),
-		log: (msg: string) => plugin.log(msg),
-		describePath: (p: string) => plugin.describePath(p),
 	};
 }
 

@@ -1,8 +1,7 @@
-import type { TextContent } from "@earendil-works/vimai-ai";
+import type { TextContent, CustomMessage } from "../../system-layout/messages.js";
 import type { Component } from "@earendil-works/vimai-tui";
 import { Box, Container, Markdown, type MarkdownTheme, Spacer, Text } from "@earendil-works/vimai-tui";
 import type { MessageRenderer } from '../../plugins-api-types/types-tools.js';
-import type { CustomMessage } from "../../../packages/agent/src/harness-output-text/messages.js";
 import { getMarkdownTheme, theme } from "../../interactive-theme-color/theme.js";
 
 /**
@@ -15,7 +14,7 @@ export class CustomMessageComponent extends Container {
 	private box: Box;
 	private customComponent?: Component;
 	private markdownTheme: MarkdownTheme;
-	private _expanded = false;
+	private isExpanded = false;
 
 	constructor(
 		message: CustomMessage<unknown>,
@@ -36,8 +35,8 @@ export class CustomMessageComponent extends Container {
 	}
 
 	setExpanded(expanded: boolean): void {
-		if (this._expanded !== expanded) {
-			this._expanded = expanded;
+		if (this.isExpanded !== expanded) {
+			this.isExpanded = expanded;
 			this.rebuild();
 		}
 	}
@@ -58,7 +57,7 @@ export class CustomMessageComponent extends Container {
 		// Try custom renderer first - it handles its own styling
 		if (this.customRenderer) {
 			{
-				const component = this.customRenderer(this.message, { expanded: this._expanded }, theme);
+				const component = this.customRenderer(this.message, { expanded: this.isExpanded }, theme);
 				if (component) {
 					// Custom renderer provides its own styled component
 					this.customComponent = component;

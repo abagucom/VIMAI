@@ -16,6 +16,7 @@ import { updatePromptsFromPaths, updateSkillsFromPaths, updateThemesFromPaths } 
 import { SettingsManager } from '../system-settings/settings-manager.js';
 
 import { createSourceInfo, type SourceInfo } from '../system-telemetry/source-info.js';
+import type { ResourceDiagnostic } from "../system-events/diagnostics.js";
 
 export * from '../plugins-resource-themes/resource-loader-types.js';
 export * from '../plugins-resource-context/resource-loader-context.js';

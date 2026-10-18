@@ -6,10 +6,10 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import * as _bundledPiAgentCore from "./index.js";
-import * as _bundledPiAi from "@earendil-works/vimai-ai";
-import * as _bundledPiAiOauth from "@earendil-works/vimai-ai";
-import * as _bundledPiTui from "@earendil-works/vimai-tui";
+import * as bundledPiAgentCore from "./index.js";
+const bundledPiAi = {};
+const bundledPiAiOauth = {};
+import * as bundledPiTui from "@earendil-works/vimai-tui";
 const createJiti = (...args: any[]) => ({} as any);
 // Static imports of packages that extensions may use.
 // These MUST be static so Bun bundles them into the compiled binary.
@@ -39,25 +39,25 @@ const VIRTUAL_MODULES: Record<string, unknown> = {
 	"@sinclair/typebox": _bundledTypebox,
 	"@sinclair/typebox/compile": _bundledTypeboxCompile,
 	"@sinclair/typebox/value": _bundledTypeboxValue,
-	"./index.js": _bundledPiAgentCore,
-	"@earendil-works/vimai-tui": _bundledPiTui,
-	"@earendil-works/vimai-ai": _bundledPiAi,
-	"@earendil-works/vimai-ai/oauth": _bundledPiAiOauth,
+	"./index.js": bundledPiAgentCore,
+	"@earendil-works/vimai-tui": bundledPiTui,
+	"@earendil-works/vimai-ai": bundledPiAi,
+	"@earendil-works/vimai-ai/oauth": bundledPiAiOauth,
 	"@earendil-works/vimai-coding-agent": _bundledPiCodingAgent,
-	"@mariozechner/vimai-agent-core": _bundledPiAgentCore,
-	"@mariozechner/vimai-tui": _bundledPiTui,
-	"@mariozechner/vimai-ai": _bundledPiAi,
-	"@mariozechner/vimai-ai/oauth": _bundledPiAiOauth,
+	"@mariozechner/vimai-agent-core": bundledPiAgentCore,
+	"@mariozechner/vimai-tui": bundledPiTui,
+	"@mariozechner/vimai-ai": bundledPiAi,
+	"@mariozechner/vimai-ai/oauth": bundledPiAiOauth,
 	"@mariozechner/vimai-coding-agent": _bundledPiCodingAgent,
 };
 /**
  * Get aliases for jiti (used in Node.js/development mode).
  * In Bun binary mode, virtualModules is used instead.
  */
-let _aliases: Record<string, string> | null = null;
+let aliases: Record<string, string> | null = null;
 
 function getAliases(): Record<string, string> {
-	if (_aliases) return _aliases;
+	if (aliases) return aliases;
 
 	const __dirname = path.dirname(fileURLToPath(import.meta.url));
 	const packageIndex = path.resolve(__dirname, "../..", "index.js");
@@ -78,10 +78,10 @@ function getAliases(): Record<string, string> {
 	const piCodingAgentEntry = packageIndex;
 	const piAgentCoreEntry = resolveWorkspaceOrImport("agent/dist/index.js", "./index.js");
 	const piTuiEntry = resolveWorkspaceOrImport("tui/dist/index.js", "@earendil-works/vimai-tui");
-	const piAiEntry = resolveWorkspaceOrImport("ai/dist/index.js", "@earendil-works/vimai-ai");
-	const piAiOauthEntry = resolveWorkspaceOrImport("ai/dist/oauth.js", "@earendil-works/vimai-ai/oauth");
+	const piAiEntry = packageIndex;
+	const piAiOauthEntry = packageIndex;
 
-	_aliases = {
+	aliases = {
 		"@earendil-works/vimai-coding-agent": piCodingAgentEntry,
 		"./index.js": piAgentCoreEntry,
 		"@earendil-works/vimai-tui": piTuiEntry,
@@ -100,7 +100,7 @@ function getAliases(): Record<string, string> {
 		"@sinclair/typebox/value": typeboxValueEntry,
 	};
 
-	return _aliases;
+	return aliases;
 }
 
 /**

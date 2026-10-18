@@ -1,4 +1,4 @@
-import type { Transport } from "@earendil-works/vimai-ai";
+import type { Transport } from "../../../system-layout/messages.js";
 import { Container, SettingsList } from "@earendil-works/vimai-tui";
 import { HTTP_IDLE_TIMEOUT_CHOICES, formatHttpIdleTimeoutMs } from "../../../system-export/http-dispatcher.js";
 import { getSettingsListTheme } from "../../../interactive-theme-color/theme.js";

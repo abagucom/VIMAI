@@ -2,7 +2,7 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { CONFIG_DIR_NAME } from "../app/app-entry/config.js";
 import { loadThemeFromPath, type Theme } from "../interactive-theme-color/theme.js";
-import type { ResourceDiagnostic } from "../../packages/ai/src/utils-helpers/diagnostics.js";
+import type { ResourceDiagnostic } from "../system-events/diagnostics.js";
 
 export function loadThemeFromFile(filePath: string, themes: Theme[], diagnostics: ResourceDiagnostic[]): void {
 	{

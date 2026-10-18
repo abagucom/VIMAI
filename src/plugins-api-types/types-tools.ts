@@ -1,8 +1,8 @@
 import type { AgentToolResult, ToolExecutionMode } from "../plugins-tool-view/index.js";
-import type { Static, TSchema } from "@earendil-works/vimai-ai";
+import type { Static, TSchema } from "typebox";
 import type { Component } from "@earendil-works/vimai-tui";
 import type { Theme } from "../interactive-theme-color/theme.js";
-import type { CustomMessage } from "../../packages/agent/src/harness-output-text/messages.js";
+import type { CustomMessage } from "../system-layout/messages.js";
 
 export interface ToolRenderResultOptions {
 	expanded: boolean;

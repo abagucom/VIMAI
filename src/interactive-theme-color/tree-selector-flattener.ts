@@ -1,4 +1,4 @@
-import type { SessionTreeNode } from "../session-storage-io/session-manager.js";
+import type { SessionTreeNode } from "../interactive-selectors-tree/tree-selector-types.js";
 import { extractContent, hasTextContent } from "../modes/interactive-views/tree/tree-selector-renderer.js";
 import type { FilterMode, FlatNode, GutterInfo, ToolCallInfo } from "../interactive-selectors-tree/tree-selector-types.js";
 

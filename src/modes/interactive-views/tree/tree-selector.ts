@@ -9,7 +9,7 @@ import {
 	type Component,
 	type Focusable,
 } from "@earendil-works/vimai-tui";
-import type { SessionTreeNode } from "../../../session-storage-io/session-manager.js";
+import type { SessionTreeNode } from "../../../interactive-selectors-tree/tree-selector-types.js";
 import { theme } from "../../../interactive-theme-color/theme.js";
 import { DynamicBorder } from "../../../interactive-renderers-border/dynamic-border.js";
 import { keyHint, keyText } from "../../interactive-ui/renderers/keybinding-hints.js";

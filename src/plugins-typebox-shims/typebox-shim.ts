@@ -1,2 +1,2 @@
-export { Type } from "@earendil-works/vimai-ai";
-export type { Static, TSchema } from "@earendil-works/vimai-ai";
+export { Type } from "typebox";
+export type { Static, TSchema } from "typebox";

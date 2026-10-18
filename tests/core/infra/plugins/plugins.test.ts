@@ -1,14 +1,10 @@
-import path from 'path';
-import fs from 'fs-extra';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
     SidebarHost,
     SidebarPlugin,
-    clearPluginLog,
     clearSidebarWorkerStatsForTest,
     formatLogPath,
     getSidebarWorkerStats,
-    pluginLog,
 } from '../../../../src/plugins-tool-read/plugins.js';
 
 class MockPlugin implements SidebarPlugin {
@@ -30,15 +26,10 @@ class MockPlugin implements SidebarPlugin {
 
 describe('SidebarHost', () => {
     let host: SidebarHost;
-    const logPath = path.join(process.cwd(), 'temp', 'sidebar-host-test.log');
 
     beforeEach(() => {
         host = new SidebarHost();
         clearSidebarWorkerStatsForTest();
-    });
-
-    afterEach(async () => {
-        await fs.remove(logPath);
     });
 
     it('can register and activate plugins', () => {
@@ -89,17 +80,7 @@ describe('SidebarHost', () => {
         expect(plugin.openFiles).toEqual([]);
     });
 
-    it('no-ops plugin logs without writing to temp files', async () => {
-        pluginLog('sidebar-host-test', 'hello world');
-
-        expect(await fs.pathExists(logPath)).toBe(false);
-    });
-
-    it('clears plugin logs and formats workspace-relative log paths', async () => {
-        pluginLog('sidebar-host-test', 'stale line');
-        clearPluginLog('sidebar-host-test');
-
-        expect(await fs.pathExists(logPath)).toBe(false);
+    it('formats workspace-relative log paths', () => {
         expect(formatLogPath('/workspace', '/workspace/src/app.ts')).toBe('src/app.ts');
         expect(formatLogPath('/workspace', '/workspace')).toBe('workspace');
         expect(formatLogPath('/workspace', '/tmp/app.ts')).toBe('/tmp/app.ts');

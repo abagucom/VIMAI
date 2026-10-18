@@ -1,8 +1,8 @@
-import type { Model, TextContent } from "@earendil-works/vimai-ai";
+import type { Model, TextContent, CustomMessage } from "../system-layout/messages.js";
 import type { CompactionResult } from "../plugins-tool-view/index.js";
-import type { CustomMessage } from "../../packages/agent/src/harness-output-text/messages.js";
 import type { ModelRegistry } from "../ai-models-registry/model-registry.js";
-import type { ReadonlySessionManager, SessionManager } from "../session-storage-io/session-manager.js";
+export type ReadonlySessionManager = any;
+export type SessionManager = any;
 import type { ExtensionUIContext } from "../plugins-api-types/types-ui.js";
 
 export interface ContextUsage {

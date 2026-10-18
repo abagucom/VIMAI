@@ -2,8 +2,6 @@ import { Config } from '../../src/app/app-entry/config.js';
 import { Rect } from '../../src/system-layout/layout.js';
 import {
 	BuiltinPluginContext,
-	formatLogPath,
-	pluginLog,
 	SidebarCommand,
 	SidebarCommandType,
 	SidebarPlugin,
@@ -94,7 +92,7 @@ import {
 	WorkspaceActionsState,
 } from '../plugin-explorer-actions/explorer-workspace-actions.js';
 
-import { WorkspaceHandlerState } from '../plugin-explorer-git-actions/explorer-workspace-handler.js';
+import { removeSelectedExternalEntry, WorkspaceHandlerState } from '../plugin-explorer-git-actions/explorer-workspace-handler.js';
 
 export const pluginId = constants.EXPLORER_SIDEBAR_PLUGIN_ID;
 export const pluginOrder = 10;
@@ -190,16 +188,8 @@ export class ExplorerPlugin implements SidebarPlugin, WorkspaceShortcutPickerPlu
 		await this.refreshItems();
 	}
 
-	log(msg: string): void {
-		pluginLog(constants.EXPLORER_SIDEBAR_PLUGIN_ID, msg);
-	}
-
 	currentWorkspaceRoot(): string {
 		return this.roots[0] ?? '/';
-	}
-
-	describePath(p: string): string {
-		return formatLogPath(this.roots[0] ?? '/', p);
 	}
 
 	async scheduleRefresh(explicitRoots?: string[]): Promise<void> {
