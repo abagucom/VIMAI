@@ -7,8 +7,6 @@ const TARGET_ROOTS = [
   'src',
   'tests',
   'plugins',
-  'packages/ai/src',
-  'packages/ai/test',
   'packages/tui/src',
   'packages/tui/test',
   'packages/agent/src',

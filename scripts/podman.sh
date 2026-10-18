@@ -135,7 +135,7 @@ ensure_dev_temp_dir() {
 compute_dev_setup_hash() {
   (
     cd "$REPO_ROOT"
-    cat package.json packages/agent/package.json packages/ai/package.json packages/tui/package.json | sha256sum | awk '{print $1}'
+    cat package.json packages/agent/package.json packages/tui/package.json | sha256sum | awk '{print $1}'
   )
 }
 
