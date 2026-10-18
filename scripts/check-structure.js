@@ -9,8 +9,6 @@ const TARGET_ROOTS = [
   'plugins',
   'packages/tui/src',
   'packages/tui/test',
-  'packages/agent/src',
-  'packages/agent/test',
 ];
 
 let totalViolations = 0;

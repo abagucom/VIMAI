@@ -26,11 +26,9 @@ USER node
 
 COPY --chown=node:node package*.json ./
 COPY --chown=node:node packages/tui/package*.json ./packages/tui/
-COPY --chown=node:node packages/agent/package*.json ./packages/agent/
 
 RUN npm install && \
-    npm install --prefix packages/tui && \
-    npm install --prefix packages/agent
+    npm install --prefix packages/tui
 
 COPY --chown=node:node . .
 
