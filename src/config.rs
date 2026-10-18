@@ -100,6 +100,8 @@ pub struct ShortcutsConfig {
     pub new_file: Vec<String>,
     #[serde(default = "default_save_file")]
     pub save_file: Vec<String>,
+    #[serde(default = "default_rename")]
+    pub rename: Vec<String>,
 }
 
 fn default_base_shortcut() -> String {
@@ -195,6 +197,9 @@ fn default_new_file() -> Vec<String> {
 fn default_save_file() -> Vec<String> {
     vec!["ctrl+s".to_string()]
 }
+fn default_rename() -> Vec<String> {
+    vec!["f2".to_string()]
+}
 
 impl Default for ShortcutsConfig {
     fn default() -> Self {
@@ -229,6 +234,7 @@ impl Default for ShortcutsConfig {
             open_file: default_open_file(),
             new_file: default_new_file(),
             save_file: default_save_file(),
+            rename: default_rename(),
         }
     }
 }
@@ -468,6 +474,7 @@ impl ConfigManager {
         expand(&mut cfg.shortcuts.save_workspace);
         expand(&mut cfg.shortcuts.command_palette);
         expand(&mut cfg.shortcuts.save_file);
+        expand(&mut cfg.shortcuts.rename);
 
         cfg.commands.pane2_right_top =
             Self::expand_env_string(&cfg.commands.pane2_right_top, env_bindings);
@@ -525,6 +532,7 @@ mod tests {
         assert!(cfg.shortcuts.command_palette.contains(&"ctrl+shift+p".to_string()));
         assert!(cfg.shortcuts.close_pane.contains(&"ctrl+w".to_string()));
         assert!(cfg.shortcuts.save_file.contains(&"ctrl+s".to_string()));
+        assert!(cfg.shortcuts.rename.contains(&"f2".to_string()));
     }
 
     #[test]

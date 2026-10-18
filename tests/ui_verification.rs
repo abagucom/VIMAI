@@ -56,11 +56,11 @@ fn test_exhaustive_ui_clicks_and_shortcuts() {
     let git_nav_label = VimaiApp::build_nav_sidebar_label("git", true);
     assert_eq!(git_nav_label, " * NAV-GIT ");
 
-    // Verify 5% icons, 15% nav, 80% panes layout
+    // Verify 5% icons, 20% nav, 75% panes layout
     let (icons_box, nav_box, panes_box) = VimaiApp::compute_body_layout(Rect::new(0, 0, 100, 40));
     assert_eq!(icons_box.width, 5);
-    assert_eq!(nav_box.width, 15);
-    assert_eq!(panes_box.width, 80);
+    assert_eq!(nav_box.width, 20);
+    assert_eq!(panes_box.width, 75);
 
     // 1.5 Click each icon item in ICONS sidebar
     let all_plugin_ids = app.sidebar_host.get_all_plugin_ids();
@@ -99,6 +99,14 @@ fn test_exhaustive_ui_clicks_and_shortcuts() {
     // Item 6 -> OpenFolderInNewWindow(None)
     let cmds6 = cmd_plugin.execute_by_index(6, &app.config);
     assert_eq!(cmds6, vec![SidebarCommand::OpenFolderInNewWindow(None)]);
+
+    // Item 7 -> RenameFile(None)
+    let cmds7 = cmd_plugin.execute_by_index(7, &app.config);
+    assert_eq!(cmds7, vec![SidebarCommand::RenameFile(None)]);
+
+    // Item 8 -> RenameFolder(None)
+    let cmds8 = cmd_plugin.execute_by_index(8, &app.config);
+    assert_eq!(cmds8, vec![SidebarCommand::RenameFolder(None)]);
 
     // Item 0 -> OpenExternalFilePicker
     let cmds0 = cmd_plugin.execute_by_index(0, &app.config);
@@ -385,4 +393,10 @@ fn test_exhaustive_ui_clicks_and_shortcuts() {
     app.set_terminal_editing_file(true);
     app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
     assert_eq!(app.focused, SECONDARY_PANE_ID.to_string());
+
+    // F2 triggers rename popup
+    app.handle_key_event(KeyCode::F(2), KeyModifiers::empty());
+    assert!(app.rename_popup.is_visible);
+    app.handle_key_event(KeyCode::Esc, KeyModifiers::empty());
+    assert!(!app.rename_popup.is_visible);
 }

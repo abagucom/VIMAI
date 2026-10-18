@@ -343,6 +343,15 @@ impl ExplorerPlugin {
             }
         }
     }
+
+    pub fn get_selected_item(&self) -> Option<(PathBuf, bool)> {
+        if self.selected >= 7 {
+            let item_idx = self.selected - 7;
+            self.items.get(item_idx).map(|item| (item.path.clone(), item.is_dir))
+        } else {
+            None
+        }
+    }
 }
 
 impl SidebarPlugin for ExplorerPlugin {
@@ -534,6 +543,16 @@ impl SidebarPlugin for ExplorerPlugin {
                     }
                     return Vec::new();
                 }
+                KeyCode::F(2) => {
+                    if let Some((path, is_dir)) = self.get_selected_item() {
+                        if is_dir {
+                            return vec![SidebarCommand::RenameFolder(Some(path))];
+                        } else {
+                            return vec![SidebarCommand::RenameFile(Some(path))];
+                        }
+                    }
+                    return Vec::new();
+                }
                 _ => {}
             }
         }
@@ -543,6 +562,10 @@ impl SidebarPlugin for ExplorerPlugin {
 
     fn handle_click(&mut self, row: usize, config: &Config) -> Vec<SidebarCommand> {
         self.execute_by_index(row, config)
+    }
+
+    fn get_selected_path(&self) -> Option<PathBuf> {
+        self.get_selected_item().map(|(p, _)| p)
     }
 
     fn on_roots_changed(&mut self, roots: &[PathBuf]) {

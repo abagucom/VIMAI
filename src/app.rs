@@ -41,6 +41,14 @@ pub struct OpenFolderPopup {
     pub suggestions: Vec<PathBuf>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RenamePopup {
+    pub is_visible: bool,
+    pub target_path: PathBuf,
+    pub is_dir: bool,
+    pub input: String,
+}
+
 pub struct VimaiApp {
     pub cwd: PathBuf,
     pub config: Config,
@@ -55,6 +63,7 @@ pub struct VimaiApp {
     pub next_pane_id: u32,
     pub workspace_roots: Vec<PathBuf>,
     pub open_folder_popup: OpenFolderPopup,
+    pub rename_popup: RenamePopup,
     pub active_file: Option<PathBuf>,
     pub editing_file_override: Option<bool>,
     pub terminal_editing_file: bool,
@@ -112,6 +121,7 @@ impl VimaiApp {
                 persisted.workspace_roots
             },
             open_folder_popup: OpenFolderPopup::default(),
+            rename_popup: RenamePopup::default(),
             active_file: None,
             editing_file_override: None,
             terminal_editing_file: false,
@@ -353,8 +363,8 @@ impl VimaiApp {
             .direction(Direction::Horizontal)
             .constraints([
                 Constraint::Percentage(5),
-                Constraint::Percentage(15),
-                Constraint::Percentage(80),
+                Constraint::Percentage(20),
+                Constraint::Percentage(75),
             ])
             .split(body_area);
 
@@ -821,6 +831,149 @@ impl VimaiApp {
         self.status_message = Some(format!("Opened '{}' in new window", display_name));
     }
 
+    pub fn show_rename_popup(&mut self, target: Option<PathBuf>, is_dir_hint: Option<bool>) {
+        let (resolved_target, is_dir) = if let Some(path) = target {
+            let is_d = path.is_dir() || is_dir_hint == Some(true);
+            (path, is_d)
+        } else if self.focused == "sidebar" {
+            if let Some(path) = self
+                .sidebar_host
+                .get_active_view()
+                .and_then(|p| p.get_selected_path())
+            {
+                let is_d = path.is_dir() || is_dir_hint == Some(true);
+                (path, is_d)
+            } else if is_dir_hint == Some(true) {
+                (
+                    self.workspace_roots
+                        .first()
+                        .cloned()
+                        .unwrap_or_else(|| self.cwd.clone()),
+                    true,
+                )
+            } else if let Some(ref active) = self.active_file {
+                (active.clone(), false)
+            } else {
+                (self.cwd.clone(), is_dir_hint.unwrap_or(true))
+            }
+        } else if let Some(ref active) = self.active_file {
+            if is_dir_hint == Some(true) {
+                (active.parent().unwrap_or(&self.cwd).to_path_buf(), true)
+            } else {
+                (active.clone(), false)
+            }
+        } else if is_dir_hint == Some(true) {
+            (
+                self.workspace_roots
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(|| self.cwd.clone()),
+                true,
+            )
+        } else {
+            let file = self
+                .find_first_workspace_file()
+                .unwrap_or_else(|| self.cwd.clone());
+            let is_d = file.is_dir();
+            (file, is_d)
+        };
+
+        let initial_name = resolved_target
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
+
+        self.rename_popup = RenamePopup {
+            is_visible: true,
+            target_path: resolved_target,
+            is_dir,
+            input: initial_name,
+        };
+    }
+
+    pub fn close_rename_popup(&mut self) {
+        self.rename_popup.is_visible = false;
+        self.rename_popup.input.clear();
+    }
+
+    pub fn confirm_rename_popup(&mut self) {
+        let new_name = self.rename_popup.input.trim().to_string();
+        let old_path = self.rename_popup.target_path.clone();
+        let is_dir = self.rename_popup.is_dir;
+        self.close_rename_popup();
+
+        if new_name.is_empty() {
+            return;
+        }
+
+        let old_name = old_path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
+
+        if new_name == old_name {
+            return;
+        }
+
+        let parent = old_path.parent().unwrap_or(&self.cwd);
+        let new_path = parent.join(&new_name);
+
+        if let Some(new_parent) = new_path.parent() {
+            let _ = fs::create_dir_all(new_parent);
+        }
+
+        if let Err(err) = fs::rename(&old_path, &new_path) {
+            self.status_message = Some(format!("Failed to rename '{}': {}", old_name, err));
+            return;
+        }
+
+        // Update active_file if renamed
+        if let Some(ref active) = self.active_file {
+            if active == &old_path {
+                self.active_file = Some(new_path.clone());
+                if let Some(session) = self.panes.get_mut(&PRIMARY_PANE_ID) {
+                    let cmd = format!(":file {}\r:w\r", new_path.display());
+                    let _ = session.write_bytes(cmd.as_bytes());
+                }
+            } else if active.starts_with(&old_path) {
+                if let Ok(suffix) = active.strip_prefix(&old_path) {
+                    let updated = new_path.join(suffix);
+                    self.active_file = Some(updated.clone());
+                    if let Some(session) = self.panes.get_mut(&PRIMARY_PANE_ID) {
+                        let cmd = format!(":file {}\r:w\r", updated.display());
+                        let _ = session.write_bytes(cmd.as_bytes());
+                    }
+                }
+            }
+        }
+
+        // Update workspace_roots if renamed
+        for root in &mut self.workspace_roots {
+            if root == &old_path {
+                *root = new_path.clone();
+            }
+        }
+
+        self.sidebar_host.notify_roots_changed(&self.workspace_roots);
+        let item_type = if is_dir { "folder" } else { "file" };
+        self.status_message = Some(format!("Renamed {} '{}' to '{}'", item_type, old_name, new_name));
+    }
+
+    fn find_first_workspace_file(&self) -> Option<PathBuf> {
+        for root in &self.workspace_roots {
+            if let Ok(entries) = fs::read_dir(root) {
+                for entry in entries.flatten() {
+                    if let Ok(ft) = entry.file_type() {
+                        if ft.is_file() {
+                            return Some(entry.path());
+                        }
+                    }
+                }
+            }
+        }
+        None
+    }
+
     pub fn remove_folder_from_workspace(&mut self, target: Option<&Path>) {
         if self.workspace_roots.len() <= 1 {
             self.status_message = Some("Workspace must contain at least one folder".to_string());
@@ -919,6 +1072,12 @@ impl VimaiApp {
                 self.workspace_roots = roots.clone();
                 self.sidebar_host.notify_roots_changed(&roots);
             }
+            SidebarCommand::RenameFile(target) => {
+                self.show_rename_popup(target, Some(false));
+            }
+            SidebarCommand::RenameFolder(target) => {
+                self.show_rename_popup(target, Some(true));
+            }
         }
     }
 
@@ -965,6 +1124,29 @@ impl VimaiApp {
                 }
                 KeyCode::Char(c) if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
                     self.open_folder_popup.input.push(c);
+                    return;
+                }
+                _ => return,
+            }
+        }
+
+        // Rename Popup
+        if self.rename_popup.is_visible {
+            match code {
+                KeyCode::Esc => {
+                    self.close_rename_popup();
+                    return;
+                }
+                KeyCode::Enter => {
+                    self.confirm_rename_popup();
+                    return;
+                }
+                KeyCode::Backspace => {
+                    self.rename_popup.input.pop();
+                    return;
+                }
+                KeyCode::Char(c) if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
+                    self.rename_popup.input.push(c);
                     return;
                 }
                 _ => return,
@@ -1101,10 +1283,22 @@ impl VimaiApp {
             return;
         }
 
-        // Numeric palette shortcuts (alt+shift+1 .. alt+shift+7)
+        if matches_any_binding(code, modifiers, &self.config.shortcuts.rename) {
+            let target = if self.focused == "sidebar" {
+                self.sidebar_host
+                    .get_active_view()
+                    .and_then(|p| p.get_selected_path())
+            } else {
+                None
+            };
+            self.show_rename_popup(target, None);
+            return;
+        }
+
+        // Numeric palette shortcuts (alt+shift+1 .. alt+shift+9)
         if modifiers.contains(KeyModifiers::ALT) && modifiers.contains(KeyModifiers::SHIFT) {
             if let KeyCode::Char(c) = code {
-                if ('1'..='7').contains(&c) {
+                if ('1'..='9').contains(&c) {
                     let idx = (c as usize) - ('1' as usize);
                     let mut cmd_plugin = CommandPalettePlugin::new(&self.cwd, &self.config);
                     let cmds = cmd_plugin.execute_by_index(idx, &self.config);
@@ -1238,7 +1432,7 @@ impl VimaiApp {
         let body_area = chunks[0];
         let status_area = chunks[1];
 
-        // Body split: ICONS (5%), NAV (15%), Panes (80%)
+        // Body split: ICONS (5%), NAV (20%), Panes (75%)
         let (icons_area, nav_area, panes_area) = Self::compute_body_layout(body_area);
 
         // 1. Render ICONS Sidebar
@@ -1406,6 +1600,53 @@ impl VimaiApp {
             f.render_widget(Clear, popup_rect);
             f.render_widget(popup_p, popup_rect);
         }
+
+        // 7. Render Rename Popup if visible
+        if self.rename_popup.is_visible {
+            let popup_rect = centered_rect(65, 10, size);
+            let title = if self.rename_popup.is_dir {
+                " Rename Folder "
+            } else {
+                " Rename File "
+            };
+            let mut popup_lines = Vec::new();
+            popup_lines.push(Line::from(vec![
+                Span::styled(
+                    format!(" Current path: {}", self.rename_popup.target_path.display()),
+                    Style::default().fg(Color::Cyan),
+                ),
+            ]));
+            popup_lines.push(Line::from(""));
+            popup_lines.push(Line::from(vec![
+                Span::styled(
+                    " Enter new name: ",
+                    Style::default().add_modifier(Modifier::BOLD),
+                ),
+            ]));
+            popup_lines.push(Line::from(vec![
+                Span::raw(" > "),
+                Span::styled(
+                    &self.rename_popup.input,
+                    Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+                ),
+                Span::styled("_", Style::default().fg(Color::Gray)),
+            ]));
+            popup_lines.push(Line::from(""));
+            popup_lines.push(Line::from(Span::styled(
+                " [Enter: Rename | Esc: Cancel]",
+                Style::default().fg(Color::DarkGray),
+            )));
+
+            let popup_block = Block::default()
+                .borders(Borders::ALL)
+                .title(title)
+                .border_style(Style::default().fg(Color::Yellow))
+                .style(Style::default().bg(Color::Black).fg(Color::White));
+
+            let popup_p = Paragraph::new(popup_lines).block(popup_block);
+            f.render_widget(Clear, popup_rect);
+            f.render_widget(popup_p, popup_rect);
+        }
     }
 }
 
@@ -1506,8 +1747,8 @@ mod tests {
         let area = Rect::new(0, 0, 100, 40);
         let (icons, nav, panes) = VimaiApp::compute_body_layout(area);
         assert_eq!(icons.width, 5);
-        assert_eq!(nav.width, 15);
-        assert_eq!(panes.width, 80);
+        assert_eq!(nav.width, 20);
+        assert_eq!(panes.width, 75);
     }
 
     #[test]
@@ -1715,5 +1956,80 @@ mod tests {
         app.open_file_in_editor(&file_path, None);
         assert!(app.is_editing_file());
         assert_eq!(app.active_file, Some(file_path));
+    }
+
+    #[test]
+    fn f2_shows_rename_popup_and_renames_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let file_path = dir.path().join("old_name.txt");
+        fs::write(&file_path, "hello world").unwrap();
+
+        let mut app = VimaiApp::new(dir.path()).unwrap();
+        app.active_file = Some(file_path.clone());
+        assert!(!app.rename_popup.is_visible);
+
+        // Press F2
+        app.handle_key_event(KeyCode::F(2), KeyModifiers::empty());
+        assert!(app.rename_popup.is_visible);
+        assert_eq!(app.rename_popup.input, "old_name.txt");
+        assert_eq!(app.rename_popup.target_path, file_path);
+        assert!(!app.rename_popup.is_dir);
+
+        // Change name to new_name.txt and confirm with Enter
+        app.rename_popup.input = "new_name.txt".to_string();
+        app.handle_key_event(KeyCode::Enter, KeyModifiers::empty());
+        assert!(!app.rename_popup.is_visible);
+
+        let new_file_path = dir.path().join("new_name.txt");
+        assert!(!file_path.exists());
+        assert!(new_file_path.exists());
+        assert_eq!(app.active_file, Some(new_file_path));
+        assert!(app.status_message.as_ref().unwrap().contains("Renamed file 'old_name.txt' to 'new_name.txt'"));
+    }
+
+    #[test]
+    fn f2_shows_rename_popup_and_renames_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder_path = dir.path().join("old_folder");
+        fs::create_dir(&folder_path).unwrap();
+
+        let mut app = VimaiApp::new(dir.path()).unwrap();
+        app.show_rename_popup(Some(folder_path.clone()), Some(true));
+        assert!(app.rename_popup.is_visible);
+        assert_eq!(app.rename_popup.input, "old_folder");
+        assert!(app.rename_popup.is_dir);
+
+        // Change name to new_folder and press Enter
+        app.rename_popup.input = "new_folder".to_string();
+        app.handle_key_event(KeyCode::Enter, KeyModifiers::empty());
+        assert!(!app.rename_popup.is_visible);
+
+        let new_folder_path = dir.path().join("new_folder");
+        assert!(!folder_path.exists());
+        assert!(new_folder_path.exists());
+        assert!(app.status_message.as_ref().unwrap().contains("Renamed folder 'old_folder' to 'new_folder'"));
+    }
+
+    #[test]
+    fn command_palette_rename_commands_trigger_popup() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = VimaiApp::new(dir.path()).unwrap();
+
+        // RenameFile command from palette
+        app.apply_sidebar_command(SidebarCommand::RenameFile(None));
+        assert!(app.rename_popup.is_visible);
+        assert!(!app.rename_popup.is_dir);
+
+        // Esc cancels
+        app.handle_key_event(KeyCode::Esc, KeyModifiers::empty());
+        assert!(!app.rename_popup.is_visible);
+
+        // RenameFolder command from palette
+        app.apply_sidebar_command(SidebarCommand::RenameFolder(None));
+        assert!(app.rename_popup.is_visible);
+        assert!(app.rename_popup.is_dir);
+
+        app.close_rename_popup();
+        assert!(!app.rename_popup.is_visible);
     }
 }

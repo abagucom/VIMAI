@@ -61,6 +61,36 @@ impl CommandPalettePlugin {
                 label: "Open New Window",
                 command: SidebarCommand::OpenFolderInNewWindow(None),
             },
+            CommandPaletteItem {
+                id: "rename_file",
+                label: "Rename File",
+                command: SidebarCommand::RenameFile(None),
+            },
+            CommandPaletteItem {
+                id: "rename_folder",
+                label: "Rename Folder",
+                command: SidebarCommand::RenameFolder(None),
+            },
+            CommandPaletteItem {
+                id: "new_file",
+                label: "New File",
+                command: SidebarCommand::CreateFile,
+            },
+            CommandPaletteItem {
+                id: "new_folder",
+                label: "New Folder",
+                command: SidebarCommand::CreateFolder,
+            },
+            CommandPaletteItem {
+                id: "delete",
+                label: "Delete",
+                command: SidebarCommand::DeleteSelected,
+            },
+            CommandPaletteItem {
+                id: "restore_deleted",
+                label: "Restore Deleted",
+                command: SidebarCommand::RestoreDeleted,
+            },
         ];
 
         Self {
@@ -207,11 +237,41 @@ mod tests {
             plugin.execute_by_index(6, &cfg),
             vec![SidebarCommand::OpenFolderInNewWindow(None)]
         );
+        assert_eq!(
+            plugin.execute_by_index(7, &cfg),
+            vec![SidebarCommand::RenameFile(None)]
+        );
+        assert_eq!(
+            plugin.execute_by_index(8, &cfg),
+            vec![SidebarCommand::RenameFolder(None)]
+        );
+        assert_eq!(
+            plugin.execute_by_index(9, &cfg),
+            vec![SidebarCommand::CreateFile]
+        );
+        assert_eq!(
+            plugin.execute_by_index(10, &cfg),
+            vec![SidebarCommand::CreateFolder]
+        );
+        assert_eq!(
+            plugin.execute_by_index(11, &cfg),
+            vec![SidebarCommand::DeleteSelected]
+        );
+        assert_eq!(
+            plugin.execute_by_index(12, &cfg),
+            vec![SidebarCommand::RestoreDeleted]
+        );
 
         // Render check
         let lines = plugin.render_lines(40);
-        assert_eq!(lines.len(), 7);
+        assert_eq!(lines.len(), 13);
         assert!(lines[0].contains("Open File"));
         assert!(lines[6].contains("Open New Window"));
+        assert!(lines[7].contains("Rename File"));
+        assert!(lines[8].contains("Rename Folder"));
+        assert!(lines[9].contains("New File"));
+        assert!(lines[10].contains("New Folder"));
+        assert!(lines[11].contains("Delete"));
+        assert!(lines[12].contains("Restore Deleted"));
     }
 }

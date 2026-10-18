@@ -35,6 +35,7 @@ explorer = ["ctrl+shift+e"]
 open_file = ["ctrl+o"]
 new_file = ["ctrl+n"]
 save_file = ["ctrl+s"]
+rename = ["f2"]
 
 [explorer]
 show_second_explorer_toggle = true

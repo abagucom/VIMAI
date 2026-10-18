@@ -41,6 +41,12 @@ pub enum SidebarCommand {
     ClearStatus,
     FocusTarget,
     SetWorkspaceRoots(Vec<PathBuf>),
+    RenameFile(Option<PathBuf>),
+    RenameFolder(Option<PathBuf>),
+    CreateFile,
+    CreateFolder,
+    DeleteSelected,
+    RestoreDeleted,
 }
 
 pub trait SidebarPlugin: Send {
@@ -62,6 +68,12 @@ pub trait SidebarPlugin: Send {
         vec![SidebarCommand::ClearStatus]
     }
     fn on_roots_changed(&mut self, _roots: &[PathBuf]) {}
+    fn get_selected_path(&self) -> Option<PathBuf> {
+        None
+    }
+    fn execute_file_action(&mut self, _action_id: &str) -> Vec<SidebarCommand> {
+        Vec::new()
+    }
 }
 
 pub struct SidebarHost {
