@@ -68,3 +68,4 @@ if (totalViolations > 0) {
   console.log('✅ LINT CHECK PASSED: 0 "try" statements found in src/ and plugins/.');
   process.exit(0);
 }
+

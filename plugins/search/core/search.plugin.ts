@@ -19,8 +19,7 @@ import {
 } from './search.constants.js';
 import { renderSearchLines } from '../engine/search-ui.js';
 
-export type { SearchMatch };
-export { pluginId, pluginOrder };
+export { type SearchMatch, pluginId, pluginOrder };
 
 export function createBuiltinPlugin(context: BuiltinPluginContext): SearchPlugin {
     return new SearchPlugin(context.workspaceRoot);
