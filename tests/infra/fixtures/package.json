@@ -1,8 +1,0 @@
-{
-  "name": "dummy-extension",
-  "version": "1.0.0",
-  "description": "Dummy extension for testing",
-  "vimai": {
-    "extensions": ["extensions/*.plugin.js"]
-  }
-}

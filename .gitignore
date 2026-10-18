@@ -1,7 +1,10 @@
+target
+target
 dist
 temp
 .vimai
 .vimai-state.json
 node_modules
 .env
+package-lock.json
 package-lock.json

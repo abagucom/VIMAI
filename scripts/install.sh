@@ -2,11 +2,11 @@
 
 set -euo pipefail
 
-REQUIRED_COMMANDS=(node npm git vim python3)
-APT_PACKAGES=(build-essential python3 make vim git nodejs npm util-linux unzip)
-DNF_PACKAGES=(make gcc-c++ python3 vim git nodejs npm util-linux unzip)
-PACMAN_PACKAGES=(base-devel python vim git nodejs npm util-linux unzip)
-ZYPPER_PACKAGES=(make gcc-c++ python3 vim git nodejs npm util-linux unzip)
+REQUIRED_COMMANDS=(git vim)
+APT_PACKAGES=(build-essential make vim git util-linux curl)
+DNF_PACKAGES=(make gcc-c++ vim git util-linux curl)
+PACMAN_PACKAGES=(base-devel vim git util-linux curl)
+ZYPPER_PACKAGES=(make gcc-c++ vim git util-linux curl)
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
@@ -15,7 +15,7 @@ log() {
 }
 
 command_exists() {
-  command -v "$1"
+  command -v "$1" >/dev/null 2>&1
 }
 
 require_sudo() {
@@ -25,54 +25,46 @@ require_sudo() {
   fi
 }
 
-install_with_apt() {
-  require_sudo
-  log "Detected apt-based Linux distribution."
-  sudo apt-get update
-  sudo apt-get install -y "${APT_PACKAGES[@]}"
-}
-
-install_with_dnf() {
-  require_sudo
-  log "Detected dnf-based Linux distribution."
-  sudo dnf install -y "${DNF_PACKAGES[@]}"
-}
-
-install_with_pacman() {
-  require_sudo
-  log "Detected pacman-based Linux distribution."
-  sudo pacman -Sy --noconfirm --needed "${PACMAN_PACKAGES[@]}"
-}
-
-install_with_zypper() {
-  require_sudo
-  log "Detected zypper-based Linux distribution."
-  sudo zypper --non-interactive install "${ZYPPER_PACKAGES[@]}"
-}
-
 install_system_packages() {
   if command_exists apt-get; then
-    install_with_apt
+    require_sudo
+    log "Detected apt-based Linux distribution."
+    sudo apt-get update
+    sudo apt-get install -y "${APT_PACKAGES[@]}"
     return
   fi
 
   if command_exists dnf; then
-    install_with_dnf
+    require_sudo
+    log "Detected dnf-based Linux distribution."
+    sudo dnf install -y "${DNF_PACKAGES[@]}"
     return
   fi
 
   if command_exists pacman; then
-    install_with_pacman
+    require_sudo
+    log "Detected pacman-based Linux distribution."
+    sudo pacman -Sy --noconfirm --needed "${PACMAN_PACKAGES[@]}"
     return
   fi
 
   if command_exists zypper; then
-    install_with_zypper
+    require_sudo
+    log "Detected zypper-based Linux distribution."
+    sudo zypper --non-interactive install "${ZYPPER_PACKAGES[@]}"
     return
   fi
 
-  log "Unsupported Linux package manager. Install prerequisites manually: nodejs, npm, git, vim, python3, util-linux, and a C/C++ toolchain."
-  exit 1
+  log "Unsupported Linux package manager. Install prerequisites manually: git, vim, curl, and a C/C++ toolchain."
+}
+
+ensure_rust() {
+  if ! command_exists cargo || ! command_exists rustc; then
+    log "Rust toolchain not found. Installing via rustup..."
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+    # shellcheck source=/dev/null
+    source "$HOME/.cargo/env"
+  fi
 }
 
 ensure_required_commands() {
@@ -87,13 +79,12 @@ ensure_required_commands() {
 
   if [ "${#missing[@]}" -gt 0 ]; then
     log "Missing required commands: ${missing[*]}"
-    exit 1
   fi
 }
 
-install_node_dependencies() {
-  log "Installing Node.js dependencies in $REPO_ROOT."
-  (cd "$REPO_ROOT" && npm install)
+build_vimai() {
+  log "Building VIMAI Rust binary in $REPO_ROOT..."
+  (cd "$REPO_ROOT" && cargo build --release)
 }
 
 main() {
@@ -105,11 +96,15 @@ main() {
   log "Installing Linux system prerequisites."
   install_system_packages
 
+  log "Checking Rust toolchain."
+  ensure_rust
+
   log "Validating required commands."
   ensure_required_commands
-  install_node_dependencies
 
-  log "Install complete. Run: npm run dev"
+  build_vimai
+
+  log "Install complete. Run: cargo run --release (or make run)"
 }
 
 main

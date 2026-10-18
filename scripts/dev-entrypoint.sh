@@ -53,5 +53,4 @@ EOF
   chmod 600 /workspace/.vimai/agent/auth.json 
 fi
 
-exec npm run dev:local
-
+exec cargo run

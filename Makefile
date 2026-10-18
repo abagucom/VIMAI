@@ -1,59 +1,35 @@
-.PHONY: dev uat prod prune lint test test-ui verify ensure-dev
+.PHONY: all build run test verify check lint dev uat prod prune clean
+
+all: build
+
+build:
+	cargo build --release
+
+run:
+	cargo run --release
+
+check:
+	cargo check
+
+lint:
+	cargo check
+
+test:
+	cargo test
+
+verify:
+	cargo test -- --nocapture
 
 dev:
-	@clear 
-	-systemctl --user restart podman.service podman.socket
-	podman compose -p vimai-dev -f docker-compose.dev.yml down --remove-orphans
-	podman image prune -f
-	podman compose -p vimai-dev -f docker-compose.dev.yml up -d --build --remove-orphans
-	@echo "==> Running pre-flight checks (lint, test, test-ui, verify)..."
-	podman exec vimai-dev npm run verify
-	@echo "==> All checks passed (structure, lint, tests, UI & shortcuts). Launching VIMAI..."
-	podman attach vimai-dev
+	cargo run
 
 uat:
-	@clear 
-	-systemctl --user restart podman.service podman.socket
-	podman compose -p vimai-uat -f docker-compose.uat.yml down --remove-orphans
-	podman image prune -f
-	podman compose -p vimai-uat -f docker-compose.uat.yml up -d --build --remove-orphans
-	podman attach vimai-uat
+	cargo run --release
 
 prod:
-	@clear 
-	-systemctl --user restart podman.service podman.socket
-	podman compose -p vimai-prod -f docker-compose.prod.yml down --remove-orphans
-	podman image prune -f
-	podman compose -p vimai-prod -f docker-compose.prod.yml up -d --build --remove-orphans
-	podman attach vimai-prod
+	cargo run --release
 
-prune:
-	podman image prune -f
+prune: clean
 
-ensure-dev:
-	@if [ "$$(podman container inspect -f '{{.State.Running}}' vimai-dev)" != "true" ]; then \
-		echo "Container vimai-dev is not running. Starting it..."; \
-		if podman container exists vimai-dev; then \
-			podman start vimai-dev; \
-		else \
-			podman compose -p vimai-dev -f docker-compose.dev.yml up -d; \
-		fi; \
-		until [ "$$(podman container inspect -f '{{.State.Running}}' vimai-dev)" = "true" ]; do \
-			sleep 0.5; \
-		done; \
-	fi
-
-lint: ensure-dev
-	podman exec vimai-dev npm run lint
-
-test: ensure-dev
-	podman exec vimai-dev npm test
-
-test-ui: ensure-dev
-	podman exec vimai-dev npm run test:ui
-
-verify: ensure-dev
-	podman exec vimai-dev npm run verify
-
-
-
+clean:
+	cargo clean

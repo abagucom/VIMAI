@@ -1,0 +1,334 @@
+use crossterm::event::{KeyCode, KeyModifiers};
+use std::fs;
+use tempfile::tempdir;
+
+use vimai::app::{VimaiApp, PRIMARY_PANE_ID, SECONDARY_PANE_ID};
+use vimai::plugins::SidebarCommand;
+
+#[test]
+fn test_exhaustive_ui_clicks_and_shortcuts() {
+    let dir = tempdir().unwrap();
+    let cwd = dir.path();
+
+    // Create a dummy init_script.sh
+    let init_script = cwd.join("init_script.sh");
+    fs::write(&init_script, "#!/bin/bash\necho init\n").unwrap();
+
+    let mut app = VimaiApp::new(cwd).expect("App initialization should succeed");
+
+    // =========================================================================
+    // SECTION 1: VISITING THE UI & CLICKING EVERYWHERE
+    // =========================================================================
+
+    // 1.1 Click Primary Pane (EDITOR)
+    app.focused = PRIMARY_PANE_ID.to_string();
+    assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+    let label = VimaiApp::build_pane_label(PRIMARY_PANE_ID, true);
+    assert!(label.contains("EDITOR"));
+    assert!(label.starts_with(" *"));
+
+    // 1.2 Click Secondary Pane (TERMINAL)
+    app.focused = SECONDARY_PANE_ID.to_string();
+    assert_eq!(app.focused, SECONDARY_PANE_ID.to_string());
+    let sec_label = VimaiApp::build_pane_label(SECONDARY_PANE_ID, true);
+    assert!(sec_label.contains("TERMINAL"));
+    assert!(sec_label.starts_with(" *"));
+
+    // 1.3 Click ICONS sidebarNav
+    app.focused = "sidebarNav".to_string();
+    assert_eq!(app.focused, "sidebarNav");
+    let icons_label = VimaiApp::build_sidebar_panel_label("ICONS", true);
+    assert!(icons_label.contains("ICONS"));
+    assert!(icons_label.starts_with(" *"));
+
+    // 1.4 Click NAV sidebar
+    app.focused = "sidebar".to_string();
+    assert_eq!(app.focused, "sidebar");
+    let nav_label = VimaiApp::build_sidebar_panel_label("NAV", true);
+    assert!(nav_label.contains("NAV"));
+    assert!(nav_label.starts_with(" *"));
+
+    // 1.5 Click each icon item in ICONS sidebar
+    let all_plugin_ids = app.sidebar_host.get_all_plugin_ids();
+    for id in &all_plugin_ids {
+        app.sidebar_host.activate_view(id);
+        assert_eq!(app.sidebar_host.get_active_view_id(), id);
+        let lines = app.sidebar_host.render_active_lines(40);
+        assert!(!lines.is_empty(), "View '{}' should render lines", id);
+    }
+
+    // 1.6 Click items inside Command Palette
+    app.sidebar_host.activate_view("command_palette");
+    assert_eq!(app.sidebar_host.get_active_view_id(), "command_palette");
+
+    let cmd_plugin = app
+        .sidebar_host
+        .get_plugin_mut("command_palette")
+        .expect("Command palette should exist");
+
+    // Item 5 is init_script.sh
+    let init_cmds = cmd_plugin.execute_by_index(5, &app.config);
+    assert_eq!(init_cmds.len(), 1);
+    match &init_cmds[0] {
+        SidebarCommand::OpenFile { path, .. } => {
+            assert!(
+                path.to_string_lossy().ends_with("init_script.sh"),
+                "Path should end with init_script.sh, got {:?}",
+                path
+            );
+        }
+        _ => panic!("Expected OpenFile command"),
+    }
+
+    // Item 0 -> OpenExternalFilePicker
+    let cmds0 = cmd_plugin.execute_by_index(0, &app.config);
+    assert_eq!(cmds0, vec![SidebarCommand::OpenExternalFilePicker]);
+
+    // Item 1 -> OpenExternalFolderPicker
+    let cmds1 = cmd_plugin.execute_by_index(1, &app.config);
+    assert_eq!(cmds1, vec![SidebarCommand::OpenExternalFolderPicker]);
+
+    // Item 2 -> Add Folder picker (OpenExternalFolderPicker)
+    let cmds2 = cmd_plugin.execute_by_index(2, &app.config);
+    assert_eq!(cmds2, vec![SidebarCommand::OpenExternalFolderPicker]);
+
+    // Item 3 -> RemoveExternal
+    let cmds3 = cmd_plugin.execute_by_index(3, &app.config);
+    assert_eq!(cmds3, vec![SidebarCommand::RemoveExternal]);
+
+    // Item 4 -> OpenWorkspacePicker
+    let cmds4 = cmd_plugin.execute_by_index(4, &app.config);
+    assert_eq!(cmds4, vec![SidebarCommand::OpenWorkspacePicker]);
+
+    // 1.7 Click items inside Layout Plugin
+    app.sidebar_host.activate_view("layout");
+    let layout_plugin = app
+        .sidebar_host
+        .get_plugin_mut("layout")
+        .expect("Layout plugin should exist");
+
+    assert_eq!(
+        layout_plugin.execute_by_index(0, &app.config),
+        vec![SidebarCommand::SplitVertical]
+    );
+    assert_eq!(
+        layout_plugin.execute_by_index(1, &app.config),
+        vec![SidebarCommand::SplitHorizontal]
+    );
+    assert_eq!(
+        layout_plugin.execute_by_index(2, &app.config),
+        vec![SidebarCommand::ClosePane]
+    );
+    assert_eq!(
+        layout_plugin.execute_by_index(3, &app.config),
+        vec![SidebarCommand::NewTab]
+    );
+    assert_eq!(
+        layout_plugin.execute_by_index(4, &app.config),
+        vec![SidebarCommand::ResizeWidthIncrease]
+    );
+    assert_eq!(
+        layout_plugin.execute_by_index(5, &app.config),
+        vec![SidebarCommand::ResizeWidthDecrease]
+    );
+    assert_eq!(
+        layout_plugin.execute_by_index(6, &app.config),
+        vec![SidebarCommand::ResizeHeightIncrease]
+    );
+    assert_eq!(
+        layout_plugin.execute_by_index(7, &app.config),
+        vec![SidebarCommand::ResizeHeightDecrease]
+    );
+    assert_eq!(
+        layout_plugin.execute_by_index(8, &app.config),
+        vec![SidebarCommand::ResetLayout]
+    );
+
+    // 1.8 Explorer File Action Buttons
+    app.sidebar_host.activate_view("explorer");
+    let explorer_lines = app.sidebar_host.render_active_lines(40);
+    assert!(explorer_lines.iter().any(|l| l.contains("+ New File")));
+    assert!(explorer_lines.iter().any(|l| l.contains("+ New Folder")));
+    assert!(explorer_lines.iter().any(|l| l.contains("🗑 Delete")));
+    assert!(explorer_lines.iter().any(|l| l.contains("↺ Restore Deleted")));
+    assert!(explorer_lines.iter().any(|l| l.contains("📁 Open Folder")));
+    assert!(explorer_lines
+        .iter()
+        .any(|l| l.contains("＋ Add Folder to Workspace")));
+    assert!(explorer_lines
+        .iter()
+        .any(|l| l.contains("− Remove External Folder")));
+
+    // =========================================================================
+    // SECTION 2: TESTING ALL KEYBOARD SHORTCUTS IN CONFIG
+    // =========================================================================
+
+    // 2.1 Command Palette Shortcuts
+    // ctrl+shift+p
+    app.handle_key_event(
+        KeyCode::Char('p'),
+        KeyModifiers::CONTROL | KeyModifiers::SHIFT,
+    );
+    assert_eq!(app.sidebar_host.get_active_view_id(), "command_palette");
+    assert_eq!(app.focused, "sidebar");
+
+    // alt+shift+p
+    app.sidebar_host.activate_view("explorer");
+    app.handle_key_event(KeyCode::Char('p'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    assert_eq!(app.sidebar_host.get_active_view_id(), "command_palette");
+
+    // 2.2 File Search Shortcut (ctrl+e)
+    app.handle_key_event(KeyCode::Char('e'), KeyModifiers::CONTROL);
+    assert_eq!(app.sidebar_host.get_active_view_id(), "file_search");
+
+    // 2.3 Search Shortcut (ctrl+shift+f)
+    app.handle_key_event(
+        KeyCode::Char('f'),
+        KeyModifiers::CONTROL | KeyModifiers::SHIFT,
+    );
+    assert_eq!(app.sidebar_host.get_active_view_id(), "search");
+
+    // 2.4 Explorer Shortcut (ctrl+shift+e)
+    app.handle_key_event(
+        KeyCode::Char('e'),
+        KeyModifiers::CONTROL | KeyModifiers::SHIFT,
+    );
+    assert_eq!(app.sidebar_host.get_active_view_id(), "explorer");
+
+    // 2.5 Open File Shortcut (ctrl+o)
+    app.handle_key_event(KeyCode::Char('o'), KeyModifiers::CONTROL);
+    assert_eq!(app.sidebar_host.get_active_view_id(), "explorer");
+
+    // 2.6 New File Shortcut (ctrl+n)
+    app.handle_key_event(KeyCode::Char('n'), KeyModifiers::CONTROL);
+    assert_eq!(app.sidebar_host.get_active_view_id(), "explorer");
+
+    // 2.7 Help Overlay Shortcut (alt+shift+m)
+    assert!(!app.help_visible);
+    app.handle_key_event(KeyCode::Char('m'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    assert!(app.help_visible);
+    app.handle_key_event(KeyCode::Char('m'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    assert!(!app.help_visible);
+
+    // 2.8 Save Workspace Shortcut (alt+shift+s)
+    app.handle_key_event(KeyCode::Char('s'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    assert!(cwd.join(".vimai-state.json").exists());
+
+    // 2.9 Pane Management Shortcuts
+    let initial_count = app.panes.len();
+    // Split Vertical (alt+shift+v)
+    app.handle_key_event(KeyCode::Char('v'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    assert_eq!(app.panes.len(), initial_count + 1);
+
+    // Split Horizontal (alt+shift+space)
+    let count_after_v = app.panes.len();
+    app.handle_key_event(KeyCode::Char(' '), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    assert_eq!(app.panes.len(), count_after_v + 1);
+
+    // New Tab (alt+shift+t)
+    let count_after_h = app.panes.len();
+    app.handle_key_event(KeyCode::Char('t'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    assert_eq!(app.panes.len(), count_after_h + 1);
+
+    // Close Pane (alt+shift+w)
+    let count_before_close = app.panes.len();
+    app.handle_key_event(KeyCode::Char('w'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    assert_eq!(app.panes.len(), count_before_close - 1);
+
+    // Reset Layout (alt+shift+r)
+    app.handle_key_event(KeyCode::Char('r'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    assert_eq!(app.panes.len(), 2);
+    assert!(app.panes.contains_key(&PRIMARY_PANE_ID));
+    assert!(app.panes.contains_key(&SECONDARY_PANE_ID));
+
+    // Resize Shortcuts (dispatch without panic)
+    app.handle_key_event(KeyCode::Char('l'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    app.handle_key_event(KeyCode::Char('h'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    app.handle_key_event(KeyCode::Char('k'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    app.handle_key_event(KeyCode::Char('j'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+
+    // Focus Next (alt+shift+n) and Focus Previous (alt+shift+b)
+    app.focused = "sidebarNav".to_string();
+    app.handle_key_event(KeyCode::Char('n'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    assert_eq!(app.focused, "sidebar");
+
+    app.handle_key_event(KeyCode::Char('b'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    assert_eq!(app.focused, "sidebarNav");
+
+    // 2.10 Numeric Palette Shortcuts (alt+shift+6)
+    app.handle_key_event(KeyCode::Char('6'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+
+    // =========================================================================
+    // SECTION 3: DIRECTIONAL KEYBOARD NAVIGATION IN NAV SIDEBAR
+    // =========================================================================
+
+    app.sidebar_host.activate_view("command_palette");
+    app.focused = "sidebar".to_string();
+
+    let initial_idx = app
+        .sidebar_host
+        .get_plugin("command_palette")
+        .unwrap()
+        .selected_index()
+        .unwrap();
+
+    // j in NAV
+    app.handle_key_event(KeyCode::Char('j'), KeyModifiers::empty());
+    assert_eq!(
+        app.sidebar_host
+            .get_plugin("command_palette")
+            .unwrap()
+            .selected_index()
+            .unwrap(),
+        initial_idx + 1
+    );
+
+    // k in NAV
+    app.handle_key_event(KeyCode::Char('k'), KeyModifiers::empty());
+    assert_eq!(
+        app.sidebar_host
+            .get_plugin("command_palette")
+            .unwrap()
+            .selected_index()
+            .unwrap(),
+        initial_idx
+    );
+
+    // Left arrow in NAV moves to ICONS
+    app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebarNav");
+
+    // Right arrow in ICONS moves back to NAV
+    app.handle_key_event(KeyCode::Right, KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebar");
+
+    // Right arrow in NAV moves to Primary Pane (EDITOR)
+    app.handle_key_event(KeyCode::Right, KeyModifiers::empty());
+    assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+
+    // In Explorer: Left moves to ICONS, Right moves to EDITOR
+    app.sidebar_host.activate_view("explorer");
+    app.focused = "sidebar".to_string();
+
+    app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebarNav");
+
+    app.focused = "sidebar".to_string();
+    app.handle_key_event(KeyCode::Right, KeyModifiers::empty());
+    assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+
+    // Left arrow in EDITOR on start of line (cursor_x == 0) moves back to NAV
+    if let Some(session) = app.panes.get_mut(&PRIMARY_PANE_ID) {
+        session.cursor_x = 0;
+    }
+    app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebar");
+
+    // Left arrow in EDITOR when cursor_x > 0 stays in EDITOR
+    app.focused = PRIMARY_PANE_ID.to_string();
+    if let Some(session) = app.panes.get_mut(&PRIMARY_PANE_ID) {
+        session.cursor_x = 5;
+    }
+    app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
+    assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+}

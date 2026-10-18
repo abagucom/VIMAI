@@ -1,37 +1,38 @@
-FROM docker.io/library/node:slim
+FROM docker.io/library/rust:slim AS builder
 
-ENV DEBIAN_FRONTEND=noninteractive \
-    NODE_ENV=development \
-    TERM=xterm-256color \
-    COLORTERM=truecolor \
-    VIMAI_CODING_AGENT_DIR=/workspace/.vimai/agent
+WORKDIR /workspace
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         build-essential \
+        pkg-config \
+        libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY Cargo.toml Cargo.lock ./
+COPY src ./src
+COPY tests ./tests
+
+RUN cargo build --release
+
+FROM docker.io/library/debian:bookworm-slim
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    TERM=xterm-256color \
+    COLORTERM=truecolor
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
         ca-certificates \
         git \
         vim \
-        python3 \
-        unzip \
+        bash \
         util-linux \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /workspace
 
-RUN mkdir -p /workspace/.vimai \
-    && chown -R node:node /workspace
+COPY --from=builder /workspace/target/release/vimai /usr/local/bin/vimai
+COPY init_script.sh vimai.toml ./
 
-USER node
-
-COPY --chown=node:node package*.json ./
-COPY --chown=node:node packages/tui/package*.json ./packages/tui/
-
-RUN npm install && \
-    npm install --prefix packages/tui
-
-COPY --chown=node:node . .
-
-RUN npm run build:app-local
-
-CMD ["node", "dist/src/index.js"]
+CMD ["vimai"]

@@ -1,0 +1,169 @@
+use anyhow::{Context, Result};
+use portable_pty::{native_pty_system, CommandBuilder, MasterPty, PtySize};
+use std::{
+    io::{Read, Write},
+    path::Path,
+    sync::mpsc::{channel, Receiver, Sender},
+    thread,
+};
+
+pub const DEFAULT_ROWS: u16 = 24;
+pub const DEFAULT_COLS: u16 = 80;
+
+pub struct PaneOutput {
+    pub pane_id: u32,
+    pub bytes: Vec<u8>,
+}
+
+pub struct PaneSession {
+    pub pane_id: u32,
+    pub master: Box<dyn MasterPty + Send>,
+    pub writer: Box<dyn Write + Send>,
+    pub child: Box<dyn portable_pty::Child + Send + Sync>,
+    pub terminal: vt100::Parser,
+    pub launch_command: String,
+    pub last_command: String,
+    pub cursor_x: usize,
+    pub cursor_y: usize,
+}
+
+impl PaneSession {
+    pub fn new(
+        pane_id: u32,
+        command_line: &str,
+        cwd: &Path,
+        envs: &[(String, String)],
+        output_tx: Sender<PaneOutput>,
+    ) -> Result<Self> {
+        let pty_system = native_pty_system();
+        let pair = pty_system
+            .openpty(PtySize {
+                rows: DEFAULT_ROWS,
+                cols: DEFAULT_COLS,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
+            .context("failed to open pty")?;
+
+        let parts = shell_words::split(command_line).unwrap_or_else(|_| vec!["bash".to_string()]);
+        let program = parts.first().cloned().unwrap_or_else(|| "bash".to_string());
+        let args = if parts.len() > 1 {
+            parts[1..].to_vec()
+        } else {
+            Vec::new()
+        };
+
+        let mut cmd = CommandBuilder::new(&program);
+        cmd.cwd(cwd);
+        cmd.args(args);
+        for (k, v) in envs {
+            cmd.env(k, v);
+        }
+
+        let mut spawn_res = pair.slave.spawn_command(cmd);
+        if spawn_res.is_err() && program != "bash" && program != "sh" {
+            let mut fallback_cmd = CommandBuilder::new("bash");
+            fallback_cmd.cwd(cwd);
+            for (k, v) in envs {
+                fallback_cmd.env(k, v);
+            }
+            if let Ok(c) = pair.slave.spawn_command(fallback_cmd) {
+                spawn_res = Ok(c);
+            } else {
+                let mut sh_cmd = CommandBuilder::new("sh");
+                sh_cmd.cwd(cwd);
+                spawn_res = pair.slave.spawn_command(sh_cmd);
+            }
+        }
+
+        let child = spawn_res.context("failed to spawn child command")?;
+        let master = pair.master;
+        let mut reader = master
+            .try_clone_reader()
+            .context("failed to clone pty reader")?;
+        let writer = master.take_writer().context("failed to take pty writer")?;
+
+        let tx = output_tx;
+        thread::spawn(move || {
+            let mut buf = [0u8; 4096];
+            while let Ok(n) = reader.read(&mut buf) {
+                if n == 0 {
+                    break;
+                }
+                if tx
+                    .send(PaneOutput {
+                        pane_id,
+                        bytes: buf[..n].to_vec(),
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        });
+
+        Ok(Self {
+            pane_id,
+            master,
+            writer,
+            child,
+            terminal: vt100::Parser::new(DEFAULT_ROWS, DEFAULT_COLS, 0),
+            launch_command: command_line.to_string(),
+            last_command: command_line.to_string(),
+            cursor_x: 0,
+            cursor_y: 0,
+        })
+    }
+
+    pub fn write_bytes(&mut self, bytes: &[u8]) -> Result<()> {
+        self.writer.write_all(bytes)?;
+        self.writer.flush()?;
+        Ok(())
+    }
+
+    pub fn resize(&mut self, rows: u16, cols: u16) -> Result<()> {
+        let rows = rows.max(1);
+        let cols = cols.max(1);
+        let _ = self.master.resize(PtySize {
+            rows,
+            cols,
+            pixel_width: 0,
+            pixel_height: 0,
+        });
+        self.terminal.set_size(rows, cols);
+        Ok(())
+    }
+
+    pub fn process_output(&mut self, bytes: &[u8]) {
+        self.terminal.process(bytes);
+        let (row, col) = self.terminal.screen().cursor_position();
+        self.cursor_x = col as usize;
+        self.cursor_y = row as usize;
+    }
+
+    pub fn kill(&mut self) -> Result<()> {
+        let _ = self.child.kill();
+        Ok(())
+    }
+}
+
+pub struct SessionManager {
+    pub output_tx: Sender<PaneOutput>,
+    pub output_rx: Receiver<PaneOutput>,
+}
+
+impl SessionManager {
+    pub fn new() -> Self {
+        let (output_tx, output_rx) = channel();
+        Self {
+            output_tx,
+            output_rx,
+        }
+    }
+}
+
+impl Default for SessionManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}

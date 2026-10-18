@@ -1,0 +1,151 @@
+pub mod command_palette;
+pub mod explorer;
+pub mod file_search;
+pub mod git;
+pub mod layout;
+pub mod search;
+
+use crossterm::event::{KeyCode, KeyModifiers};
+use std::path::{Path, PathBuf};
+
+use crate::config::Config;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SidebarCommand {
+    ActivateView(String),
+    OpenFile {
+        path: PathBuf,
+        line: Option<usize>,
+        focus: bool,
+        add_to_open_editors: bool,
+    },
+    OpenWorkspacePicker,
+    OpenExternalFilePicker,
+    OpenExternalFolderPicker,
+    RemoveExternal,
+    SplitVertical,
+    SplitHorizontal,
+    ClosePane,
+    NewTab,
+    ResizeWidthIncrease,
+    ResizeWidthDecrease,
+    ResizeHeightIncrease,
+    ResizeHeightDecrease,
+    ResetLayout,
+    SetStatus(String),
+    ClearStatus,
+    FocusTarget,
+    SetWorkspaceRoots(Vec<PathBuf>),
+}
+
+pub trait SidebarPlugin: Send {
+    fn id(&self) -> &'static str;
+    fn label(&self) -> &'static str;
+    fn icon(&self) -> &'static str;
+    fn command_label(&self) -> String;
+    fn render_lines(&self, width: u16) -> Vec<String>;
+    fn selected_index(&self) -> Option<usize>;
+    fn execute_by_index(&mut self, index: usize, config: &Config) -> Vec<SidebarCommand>;
+    fn handle_key(
+        &mut self,
+        code: KeyCode,
+        modifiers: KeyModifiers,
+        config: &Config,
+    ) -> Vec<SidebarCommand>;
+    fn handle_click(&mut self, row: usize, config: &Config) -> Vec<SidebarCommand>;
+    fn on_activated(&mut self) -> Vec<SidebarCommand> {
+        vec![SidebarCommand::ClearStatus]
+    }
+    fn on_roots_changed(&mut self, _roots: &[PathBuf]) {}
+}
+
+pub struct SidebarHost {
+    pub plugins: Vec<Box<dyn SidebarPlugin>>,
+    pub active_view_id: String,
+}
+
+impl SidebarHost {
+    pub fn new(cwd: &Path, config: &Config) -> Self {
+        let plugins: Vec<Box<dyn SidebarPlugin>> = vec![
+            Box::new(explorer::ExplorerPlugin::new(cwd, config)),
+            Box::new(search::SearchPlugin::new(cwd)),
+            Box::new(file_search::FileSearchPlugin::new(cwd)),
+            Box::new(git::GitPlugin::new(cwd)),
+            Box::new(layout::LayoutPlugin::new()),
+            Box::new(command_palette::CommandPalettePlugin::new(cwd, config)),
+        ];
+
+        let active_view_id = if plugins.iter().any(|p| p.id() == config.commands.pane1_left) {
+            config.commands.pane1_left.clone()
+        } else if plugins
+            .iter()
+            .any(|p| p.id() == config.commands.sidebar_default)
+        {
+            config.commands.sidebar_default.clone()
+        } else {
+            "explorer".to_string()
+        };
+
+        Self {
+            plugins,
+            active_view_id,
+        }
+    }
+
+    pub fn get_all_plugin_ids(&self) -> Vec<String> {
+        self.plugins.iter().map(|p| p.id().to_string()).collect()
+    }
+
+    pub fn get_active_view_id(&self) -> &str {
+        &self.active_view_id
+    }
+
+    pub fn get_active_view(&self) -> Option<&dyn SidebarPlugin> {
+        self.plugins
+            .iter()
+            .find(|p| p.id() == self.active_view_id)
+            .map(|b| b.as_ref())
+    }
+
+    pub fn get_active_view_mut(&mut self) -> Option<&mut Box<dyn SidebarPlugin>> {
+        self.plugins
+            .iter_mut()
+            .find(|p| p.id() == self.active_view_id)
+    }
+
+    pub fn get_plugin(&self, id: &str) -> Option<&dyn SidebarPlugin> {
+        self.plugins
+            .iter()
+            .find(|p| p.id() == id)
+            .map(|b| b.as_ref())
+    }
+
+    pub fn get_plugin_mut(&mut self, id: &str) -> Option<&mut Box<dyn SidebarPlugin>> {
+        self.plugins.iter_mut().find(|p| p.id() == id)
+    }
+
+    pub fn activate_view(&mut self, id: &str) -> Vec<SidebarCommand> {
+        if self.plugins.iter().any(|p| p.id() == id) {
+            self.active_view_id = id.to_string();
+            if let Some(plugin) = self.get_active_view_mut() {
+                return plugin.on_activated();
+            }
+        }
+        Vec::new()
+    }
+
+    pub fn render_active_lines(&self, width: u16) -> Vec<String> {
+        if let Some(plugin) = self.get_active_view() {
+            plugin.render_lines(width)
+        } else {
+            Vec::new()
+        }
+    }
+
+    pub fn notify_roots_changed(&mut self, roots: &[PathBuf]) {
+        for plugin in &mut self.plugins {
+            plugin.on_roots_changed(roots);
+        }
+    }
+}
+

@@ -1,0 +1,207 @@
+use crossterm::event::{KeyCode, KeyModifiers};
+use std::path::{Path, PathBuf};
+
+use crate::config::Config;
+use crate::init_script::ensure_init_script;
+use crate::plugins::{SidebarCommand, SidebarPlugin};
+
+pub struct CommandPaletteItem {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub command: SidebarCommand,
+}
+
+pub struct CommandPalettePlugin {
+    pub cwd: PathBuf,
+    pub selected: usize,
+    pub items: Vec<CommandPaletteItem>,
+}
+
+impl CommandPalettePlugin {
+    pub fn new(cwd: &Path, _config: &Config) -> Self {
+        let init_script_path = ensure_init_script(cwd);
+        let items = vec![
+            CommandPaletteItem {
+                id: "open_external_file",
+                label: "Open File",
+                command: SidebarCommand::OpenExternalFilePicker,
+            },
+            CommandPaletteItem {
+                id: "open_external_dir",
+                label: "Open Dir",
+                command: SidebarCommand::OpenExternalFolderPicker,
+            },
+            CommandPaletteItem {
+                id: "add_folder_to_workspace",
+                label: "Add Folder to Workspace",
+                command: SidebarCommand::OpenExternalFolderPicker,
+            },
+            CommandPaletteItem {
+                id: "remove_folder_from_workspace",
+                label: "Remove Folder from Workspace",
+                command: SidebarCommand::RemoveExternal,
+            },
+            CommandPaletteItem {
+                id: "open_workspace",
+                label: "Open Workspace",
+                command: SidebarCommand::OpenWorkspacePicker,
+            },
+            CommandPaletteItem {
+                id: "init_script",
+                label: "init_script.sh",
+                command: SidebarCommand::OpenFile {
+                    path: init_script_path,
+                    line: None,
+                    focus: true,
+                    add_to_open_editors: true,
+                },
+            },
+        ];
+
+        Self {
+            cwd: cwd.to_path_buf(),
+            selected: 0,
+            items,
+        }
+    }
+
+    fn select_item(&mut self, index: usize) -> Vec<SidebarCommand> {
+        if index < self.items.len() {
+            self.selected = index;
+            vec![self.items[index].command.clone()]
+        } else {
+            Vec::new()
+        }
+    }
+}
+
+impl SidebarPlugin for CommandPalettePlugin {
+    fn id(&self) -> &'static str {
+        "command_palette"
+    }
+
+    fn label(&self) -> &'static str {
+        "command_palette"
+    }
+
+    fn icon(&self) -> &'static str {
+        "⚙️"
+    }
+
+    fn command_label(&self) -> String {
+        "Command Palette".to_string()
+    }
+
+    fn render_lines(&self, _width: u16) -> Vec<String> {
+        let mut lines = Vec::new();
+        for (i, item) in self.items.iter().enumerate() {
+            let marker = if i == self.selected { "> " } else { "  " };
+            lines.push(format!("{}{}. {}", marker, i + 1, item.label));
+        }
+        lines
+    }
+
+    fn selected_index(&self) -> Option<usize> {
+        Some(self.selected)
+    }
+
+    fn execute_by_index(&mut self, index: usize, _config: &Config) -> Vec<SidebarCommand> {
+        self.select_item(index)
+    }
+
+    fn handle_key(
+        &mut self,
+        code: KeyCode,
+        modifiers: KeyModifiers,
+        _config: &Config,
+    ) -> Vec<SidebarCommand> {
+        if modifiers.is_empty() {
+            match code {
+                KeyCode::Up | KeyCode::Char('k') => {
+                    if self.selected == 0 {
+                        self.selected = self.items.len().saturating_sub(1);
+                    } else {
+                        self.selected -= 1;
+                    }
+                    return Vec::new();
+                }
+                KeyCode::Down | KeyCode::Char('j') => {
+                    self.selected = (self.selected + 1) % self.items.len();
+                    return Vec::new();
+                }
+                KeyCode::Enter => {
+                    return self.select_item(self.selected);
+                }
+                KeyCode::Char(c) if c.is_ascii_digit() && c != '0' => {
+                    let idx = (c as usize) - ('1' as usize);
+                    return self.select_item(idx);
+                }
+                _ => {}
+            }
+        }
+        Vec::new()
+    }
+
+    fn handle_click(&mut self, row: usize, _config: &Config) -> Vec<SidebarCommand> {
+        self.select_item(row)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn command_palette_plugin_navigation_and_items() {
+        let dir = tempdir().unwrap();
+        let cfg = Config::default();
+        let mut plugin = CommandPalettePlugin::new(dir.path(), &cfg);
+
+        assert_eq!(plugin.id(), "command_palette");
+        assert_eq!(plugin.selected_index(), Some(0));
+
+        // Down navigates
+        plugin.handle_key(KeyCode::Char('j'), KeyModifiers::empty(), &cfg);
+        assert_eq!(plugin.selected_index(), Some(1));
+
+        // Up navigates
+        plugin.handle_key(KeyCode::Char('k'), KeyModifiers::empty(), &cfg);
+        assert_eq!(plugin.selected_index(), Some(0));
+
+        // Items 0..5
+        assert_eq!(
+            plugin.execute_by_index(0, &cfg),
+            vec![SidebarCommand::OpenExternalFilePicker]
+        );
+        assert_eq!(
+            plugin.execute_by_index(1, &cfg),
+            vec![SidebarCommand::OpenExternalFolderPicker]
+        );
+        assert_eq!(
+            plugin.execute_by_index(2, &cfg),
+            vec![SidebarCommand::OpenExternalFolderPicker]
+        );
+        assert_eq!(
+            plugin.execute_by_index(3, &cfg),
+            vec![SidebarCommand::RemoveExternal]
+        );
+        assert_eq!(
+            plugin.execute_by_index(4, &cfg),
+            vec![SidebarCommand::OpenWorkspacePicker]
+        );
+        let init_cmds = plugin.execute_by_index(5, &cfg);
+        assert_eq!(init_cmds.len(), 1);
+        match &init_cmds[0] {
+            SidebarCommand::OpenFile { path, .. } => {
+                assert!(path.to_string_lossy().ends_with("init_script.sh"));
+            }
+            _ => panic!("Expected OpenFile"),
+        }
+
+        // Render check
+        let lines = plugin.render_lines(40);
+        assert_eq!(lines.len(), 6);
+        assert!(lines[0].contains("Open File"));
+    }
+}

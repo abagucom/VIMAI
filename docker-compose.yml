@@ -11,21 +11,13 @@ services:
     tty: true
     environment:
       - HOME=/tmp/vimai-home
-      - npm_config_cache=/tmp/vimai-home/.npm
-      - NODE_OPTIONS=--max-old-space-size=4096
-      - OPENAI_API_KEY=${OPENAI_API_KEY:?OPENAI_API_KEY environment variable is required}
-      - OPENAI_BASE_URL=${OPENAI_BASE_URL:?OPENAI_BASE_URL environment variable is required}
-      - OPENAI_MODEL=${OPENAI_MODEL:?OPENAI_MODEL environment variable is required}
-      - OPENAI_MODEL_PROVIDER=${OPENAI_MODEL_PROVIDER:?OPENAI_MODEL_PROVIDER environment variable is required}
-      - VIMAI_CODING_AGENT_DIR=/workspace/.vimai/agent
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENAI_BASE_URL=${OPENAI_BASE_URL:-}
+      - OPENAI_MODEL=${OPENAI_MODEL:-}
+      - OPENAI_MODEL_PROVIDER=${OPENAI_MODEL_PROVIDER:-}
       - TERM=xterm-256color
       - COLORTERM=truecolor
     volumes:
       - .:/workspace:z
       - /home/ajha/Desktop:/home/ajha/Desktop:z
-      - vimai-node_modules:/workspace/node_modules
-    command: ["./scripts/dev-entrypoint.sh"]
-
-volumes:
-  vimai-node_modules:
-    name: vimai-node_modules
+    command: ["vimai"]
