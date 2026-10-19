@@ -32,3 +32,32 @@ regex = "1.13"
 [dev-dependencies]
 tempfile = "3.17"
 
+# ── Integration test binaries (tests/plugins/* need explicit entries) ──────────
+
+[[test]]
+name = "plugins_command_palette"
+path = "tests/plugins/command_palette.rs"
+
+[[test]]
+name = "plugins_explorer"
+path = "tests/plugins/explorer.rs"
+
+[[test]]
+name = "plugins_file_search"
+path = "tests/plugins/file_search.rs"
+
+[[test]]
+name = "plugins_git"
+path = "tests/plugins/git.rs"
+
+[[test]]
+name = "plugins_layout"
+path = "tests/plugins/layout.rs"
+
+[[test]]
+name = "plugins_search"
+path = "tests/plugins/search.rs"
+
+[[test]]
+name = "plugins_sidebar_host"
+path = "tests/plugins/sidebar_host.rs"

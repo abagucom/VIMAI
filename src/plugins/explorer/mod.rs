@@ -1,8 +1,7 @@
 pub mod operations;
 pub mod tree;
 pub mod types;
-#[cfg(test)]
-mod tests;
+
 
 use crossterm::event::{KeyCode, KeyModifiers};
 use std::{

@@ -220,3 +220,14 @@ fn set_and_exit_external_picker_mode() {
     plugin.exit_external_picker_mode();
 }
 
+// ──── refresh_git_status ──────────────────────────────────────────────────────
+
+#[test]
+fn refresh_git_status_does_not_panic_in_non_git_dir() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = ExplorerPlugin::new(dir.path(), &cfg);
+    // In a non-git directory, refresh should silently do nothing
+    plugin.refresh_git_status();
+    assert!(plugin.git_status_cache.is_empty());
+}

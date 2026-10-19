@@ -6,8 +6,7 @@ pub mod panes;
 pub mod popups;
 pub mod render;
 pub mod types;
-#[cfg(test)]
-mod tests;
+
 
 use anyhow::Result;
 use std::{
