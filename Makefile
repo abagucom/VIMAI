@@ -1,25 +1,74 @@
-export PATH := $(HOME)/.cargo/bin:$(PATH)
+# ── Container runtime (Podman preferred, Docker fallback) ─────────────────────
+RUNTIME := $(shell command -v podman 2>/dev/null || command -v docker 2>/dev/null)
+DEV_IMAGE := vimai-dev-env
 
-.PHONY: build run test verify check lint dev
+.PHONY: build run test check dev dev-build shell
 
+# ── Dev: live-reload inside container (no local Rust needed) ──────────────────
+dev: dev-build
+	$(RUNTIME) run --rm -it \
+		--network=host \
+		--userns=keep-id \
+		-e HOME=/tmp/vimai-home \
+		-e TERM=xterm-256color \
+		-e COLORTERM=truecolor \
+		-e OPENAI_API_KEY=$${OPENAI_API_KEY:-} \
+		-e OPENAI_BASE_URL=$${OPENAI_BASE_URL:-} \
+		-e OPENAI_MODEL=$${OPENAI_MODEL:-} \
+		-e OPENAI_MODEL_PROVIDER=$${OPENAI_MODEL_PROVIDER:-} \
+		-v $(CURDIR):/workspace:z \
+		-v vimai-cargo-cache:/usr/local/cargo/registry \
+		-v vimai-target-cache:/workspace/target \
+		$(DEV_IMAGE)
+
+dev-build:
+	$(RUNTIME) build --target dev -t $(DEV_IMAGE) .
+
+# ── Shell: drop into the dev container interactively ─────────────────────────
+shell: dev-build
+	$(RUNTIME) run --rm -it \
+		--network=host \
+		--userns=keep-id \
+		-e HOME=/tmp/vimai-home \
+		-e TERM=xterm-256color \
+		-e COLORTERM=truecolor \
+		-v $(CURDIR):/workspace:z \
+		-v vimai-cargo-cache:/usr/local/cargo/registry \
+		-v vimai-target-cache:/workspace/target \
+		$(DEV_IMAGE) bash
+
+# ── Build release binary inside container ─────────────────────────────────────
 build:
-	cargo build --release
+	$(RUNTIME) build --target prod -t vimai:prod .
 
+# ── Run the production image ──────────────────────────────────────────────────
 run:
-	cargo run --release
+	$(RUNTIME) run --rm -it \
+		--network=host \
+		--userns=keep-id \
+		-e TERM=xterm-256color \
+		-e COLORTERM=truecolor \
+		-e OPENAI_API_KEY=$${OPENAI_API_KEY:-} \
+		-e OPENAI_BASE_URL=$${OPENAI_BASE_URL:-} \
+		-e OPENAI_MODEL=$${OPENAI_MODEL:-} \
+		-e OPENAI_MODEL_PROVIDER=$${OPENAI_MODEL_PROVIDER:-} \
+		-v $(CURDIR):/workspace:z \
+		vimai:prod
 
-check:
-	cargo check
-
+# ── Run tests inside container ────────────────────────────────────────────────
 test:
-	cargo test
+	$(RUNTIME) run --rm \
+		--userns=keep-id \
+		-v $(CURDIR):/workspace:z \
+		-v vimai-cargo-cache:/usr/local/cargo/registry \
+		-v vimai-target-cache:/workspace/target \
+		$(DEV_IMAGE) cargo test
 
-dev:
-	@if command -v cargo-watch >/dev/null 2>&1; then \
-		cargo watch -c -w src -w vimai.toml -w Cargo.toml -w init_script.sh -x run; \
-	elif command -v nodemon >/dev/null 2>&1; then \
-		nodemon --watch src --watch vimai.toml --watch Cargo.toml -e rs,toml,sh --exec "cargo run"; \
-	else \
-		echo "Installing cargo-watch for automatic reloading..."; \
-		cargo install cargo-watch && cargo watch -c -w src -w vimai.toml -w Cargo.toml -w init_script.sh -x run; \
-	fi
+# ── Check (fast compile check) inside container ───────────────────────────────
+check:
+	$(RUNTIME) run --rm \
+		--userns=keep-id \
+		-v $(CURDIR):/workspace:z \
+		-v vimai-cargo-cache:/usr/local/cargo/registry \
+		-v vimai-target-cache:/workspace/target \
+		$(DEV_IMAGE) cargo check

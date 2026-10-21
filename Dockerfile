@@ -1,4 +1,5 @@
-FROM docker.io/library/rust:slim AS builder
+# ── Stage 1: Common Rust base ─────────────────────────────────────────────────
+FROM docker.io/library/rust:slim AS base
 
 WORKDIR /workspace
 
@@ -9,13 +10,30 @@ RUN apt-get update \
         libssl-dev \
     && rm -rf /var/lib/apt/lists/*
 
+# Cache dependencies by compiling a dummy project first
 COPY Cargo.toml Cargo.lock ./
+RUN mkdir -p src && echo "fn main() {}" > src/main.rs \
+    && cargo build 2>/dev/null || true \
+    && rm -f src/main.rs
+
+# ── Stage 2: Dev (live-reload via cargo-watch) ────────────────────────────────
+FROM base AS dev
+
+RUN cargo install cargo-watch
+
+# Source is bind-mounted at runtime; this CMD is the entrypoint for `make dev`
+CMD ["cargo", "watch", "-c", "-w", "src", "-w", "vimai.toml", "-w", "Cargo.toml", "-w", "init_script.sh", "-x", "run"]
+
+# ── Stage 3: Builder (release binary) ─────────────────────────────────────────
+FROM base AS builder
+
 COPY src ./src
 COPY tests ./tests
 
 RUN cargo build --release
 
-FROM docker.io/library/debian:bookworm-slim
+# ── Stage 4: Production (slim runtime image) ──────────────────────────────────
+FROM docker.io/library/debian:bookworm-slim AS prod
 
 ENV DEBIAN_FRONTEND=noninteractive \
     TERM=xterm-256color \
