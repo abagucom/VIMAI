@@ -1,0 +1,203 @@
+/// Integration tests for src/app/render.rs
+/// Covers: VimaiApp::poll_sessions, VimaiApp::render.
+use tempfile::tempdir;
+use vimai::app::VimaiApp;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Helpers
+// ─────────────────────────────────────────────────────────────────────────────
+
+fn make_app() -> (VimaiApp, tempfile::TempDir) {
+    let dir = tempdir().unwrap();
+    let app = VimaiApp::new(dir.path()).unwrap();
+    (app, dir)
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// VimaiApp::poll_sessions  (src/app/render.rs)
+// ═════════════════════════════════════════════════════════════════════════════
+
+#[test]
+fn poll_sessions_does_not_panic_when_channel_is_empty() {
+    let (mut app, _dir) = make_app();
+    // No output has been sent; poll should drain nothing and not panic.
+    app.poll_sessions();
+}
+
+#[test]
+fn poll_sessions_processes_output_for_known_pane() {
+    use vimai::session::PaneOutput;
+    let (mut app, _dir) = make_app();
+
+    // Grab a known pane id from the open panes.
+    let pane_id = *app.panes.keys().next().expect("app should have at least one pane");
+
+    // Send some raw bytes via the session manager's sender.
+    app.session_manager
+        .output_tx
+        .send(PaneOutput {
+            pane_id,
+            bytes: b"hello\n".to_vec(),
+        })
+        .expect("send should succeed");
+
+    // poll_sessions should receive the bytes and call session.process_output.
+    app.poll_sessions();
+    // After processing, the channel should be empty again.
+    assert!(app.session_manager.output_rx.try_recv().is_err());
+}
+
+#[test]
+fn poll_sessions_ignores_output_for_unknown_pane() {
+    use vimai::session::PaneOutput;
+    let (mut app, _dir) = make_app();
+
+    // Send for a pane_id that doesn't exist – should not panic.
+    app.session_manager
+        .output_tx
+        .send(PaneOutput {
+            pane_id: 9999,
+            bytes: b"ghost\n".to_vec(),
+        })
+        .unwrap();
+
+    app.poll_sessions(); // must not panic
+}
+
+#[test]
+fn poll_sessions_drains_multiple_messages() {
+    use vimai::session::PaneOutput;
+    let (mut app, _dir) = make_app();
+
+    let pane_id = *app.panes.keys().next().unwrap();
+
+    for i in 0..5u8 {
+        app.session_manager
+            .output_tx
+            .send(PaneOutput {
+                pane_id,
+                bytes: vec![b'a' + i],
+            })
+            .unwrap();
+    }
+
+    app.poll_sessions();
+    // All messages consumed.
+    assert!(app.session_manager.output_rx.try_recv().is_err());
+}
+
+#[test]
+fn poll_sessions_called_multiple_times_does_not_panic() {
+    let (mut app, _dir) = make_app();
+    app.poll_sessions();
+    app.poll_sessions();
+    app.poll_sessions();
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// VimaiApp::render  (src/app/render.rs)
+// ═════════════════════════════════════════════════════════════════════════════
+
+/// A minimal in-memory ratatui backend for exercising `render` without a real
+/// terminal.
+use ratatui::{backend::TestBackend, Terminal};
+
+fn make_terminal(width: u16, height: u16) -> Terminal<TestBackend> {
+    Terminal::new(TestBackend::new(width, height)).expect("TestBackend should succeed")
+}
+
+#[test]
+fn render_does_not_panic_with_default_app() {
+    let (mut app, _dir) = make_app();
+    let mut terminal = make_terminal(120, 40);
+    terminal
+        .draw(|f| {
+            app.render(f);
+        })
+        .expect("draw should succeed");
+}
+
+#[test]
+fn render_does_not_panic_with_small_terminal() {
+    let (mut app, _dir) = make_app();
+    // Very small terminal (edge case for layout math).
+    let mut terminal = make_terminal(30, 10);
+    terminal
+        .draw(|f| {
+            app.render(f);
+        })
+        .expect("draw should succeed");
+}
+
+#[test]
+fn render_with_help_visible_does_not_panic() {
+    let (mut app, _dir) = make_app();
+    app.help_visible = true;
+    let mut terminal = make_terminal(120, 40);
+    terminal
+        .draw(|f| {
+            app.render(f);
+        })
+        .expect("draw should succeed");
+}
+
+#[test]
+fn render_with_open_folder_popup_visible_does_not_panic() {
+    let (mut app, _dir) = make_app();
+    app.show_open_folder_popup();
+    let mut terminal = make_terminal(120, 40);
+    terminal
+        .draw(|f| {
+            app.render(f);
+        })
+        .expect("draw should succeed");
+}
+
+#[test]
+fn render_with_rename_popup_visible_does_not_panic() {
+    let (mut app, _dir) = make_app();
+    app.show_rename_popup(None, None);
+    let mut terminal = make_terminal(120, 40);
+    terminal
+        .draw(|f| {
+            app.render(f);
+        })
+        .expect("draw should succeed");
+}
+
+#[test]
+fn render_after_split_does_not_panic() {
+    let (mut app, _dir) = make_app();
+    app.split_active_pane(vimai::layout::SplitDirection::Vertical);
+    let mut terminal = make_terminal(120, 40);
+    terminal
+        .draw(|f| {
+            app.render(f);
+        })
+        .expect("draw should succeed");
+}
+
+#[test]
+fn render_called_multiple_times_does_not_panic() {
+    let (mut app, _dir) = make_app();
+    let mut terminal = make_terminal(120, 40);
+    for _ in 0..3 {
+        terminal
+            .draw(|f| {
+                app.render(f);
+            })
+            .expect("draw should succeed");
+    }
+}
+
+#[test]
+fn render_with_sidebar_nav_focused_does_not_panic() {
+    let (mut app, _dir) = make_app();
+    app.focused = "sidebarNav".to_string();
+    let mut terminal = make_terminal(120, 40);
+    terminal
+        .draw(|f| {
+            app.render(f);
+        })
+        .expect("draw should succeed");
+}
