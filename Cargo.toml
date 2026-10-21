@@ -61,3 +61,11 @@ path = "tests/plugins/search.rs"
 [[test]]
 name = "plugins_sidebar_host"
 path = "tests/plugins/sidebar_host.rs"
+
+[[test]]
+name = "app_key_events"
+path = "tests/app_key_events.rs"
+
+[[test]]
+name = "app_render"
+path = "tests/app_render.rs"
