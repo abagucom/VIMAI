@@ -60,6 +60,9 @@ impl SidebarPlugin for ExplorerPlugin {
     fn render_lines(&self, _width: u16) -> Vec<String> {
         let mut lines = Vec::new();
 
+        // Non-selectable "WORKSPACE" section header (like VSCode)
+        lines.push("  WORKSPACE".to_string());
+
         if let Some(ref mode) = self.create_mode {
             lines.push(format!("new {}: {}_ (Enter create, Esc cancel)", mode, self.create_name));
         }
@@ -207,6 +210,11 @@ impl SidebarPlugin for ExplorerPlugin {
     }
 
     fn handle_click(&mut self, row: usize, config: &Config) -> Vec<SidebarCommand> {
+        // Row 0 is the non-selectable "WORKSPACE" header
+        if row == 0 {
+            return Vec::new();
+        }
+        let row = row - 1; // offset past the WORKSPACE header
         let index = if self.create_mode.is_some() {
             if row == 0 {
                 return Vec::new();
