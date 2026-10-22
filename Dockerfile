@@ -12,9 +12,11 @@ RUN apt-get update \
 
 # Cache dependencies by compiling a dummy project first
 COPY Cargo.toml Cargo.lock ./
-RUN mkdir -p src && echo "fn main() {}" > src/main.rs \
+RUN mkdir -p src \
+    && echo "fn main() {}" > src/main.rs \
+    && touch src/lib.rs \
     && cargo build \
-    && rm -f src/main.rs
+    && rm -f src/main.rs src/lib.rs
 
 # ── Stage 2: Dev (live-reload via cargo-watch) ────────────────────────────────
 FROM base AS dev

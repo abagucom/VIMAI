@@ -1,12 +1,22 @@
 # ── Container runtime (Podman preferred, Docker fallback) ─────────────────────
-RUNTIME := $(shell command -v podman 2>/dev/null || command -v docker 2>/dev/null)
-DEV_IMAGE := vimai-dev-env
+RUNTIME    := $(shell command -v podman 2>/dev/null || command -v docker 2>/dev/null)
+DEV_IMAGE  := vimai-dev-env
+DEV_LABEL  := dev.vimai.project=vimai-dev
 
-.PHONY: build run test check dev dev-build shell
+.PHONY: build run test check dev dev-build shell clean-dev
+
+# ── Clean up any leftover dev containers + dangling images ────────────────────
+clean-dev:
+	@echo "→ Stopping any running vimai-dev containers..."
+	@$(RUNTIME) ps -a --filter "label=$(DEV_LABEL)" --format "{{.ID}}" \
+		| xargs -r $(RUNTIME) rm -f
+	@echo "→ Removing dangling images..."
+	@$(RUNTIME) image prune -f
 
 # ── Dev: live-reload inside container (no local Rust needed) ──────────────────
-dev: dev-build
+dev: clean-dev dev-build
 	$(RUNTIME) run --rm -it \
+		--label $(DEV_LABEL) \
 		--network=host \
 		--userns=keep-id \
 		-e HOME=/tmp/vimai-home \
