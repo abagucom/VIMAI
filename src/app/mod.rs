@@ -72,6 +72,7 @@ impl VimaiApp {
             } else {
                 persisted.workspace_roots
             },
+            workspace_name: persisted.workspace_name.clone(),
             open_folder_popup: OpenFolderPopup::default(),
             rename_popup: RenamePopup::default(),
             active_file: None,
@@ -79,6 +80,11 @@ impl VimaiApp {
             terminal_editing_file: false,
             terminal_editing_override: None,
         };
+
+        // Restore saved workspace name into the explorer header
+        if let Some(ref name) = persisted.workspace_name {
+            app.sidebar_host.notify_workspace_name(Some(name.clone()));
+        }
 
         app.spawn_initial_panes(&persisted.panes)?;
         Ok(app)

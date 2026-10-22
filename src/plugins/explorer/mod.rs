@@ -29,6 +29,7 @@ impl ExplorerPlugin {
             deleted_history: Vec::new(),
             git_status_cache: HashMap::new(),
             last_selected_root: None,
+            workspace_name: None,
         };
         plugin.refresh_git_status();
         plugin.rebuild_tree();
@@ -60,31 +61,37 @@ impl SidebarPlugin for ExplorerPlugin {
     fn render_lines(&self, _width: u16) -> Vec<String> {
         let mut lines = Vec::new();
 
-        // Non-selectable "WORKSPACE" section header (like VSCode)
-        lines.push("  WORKSPACE".to_string());
-
         if let Some(ref mode) = self.create_mode {
             lines.push(format!("new {}: {}_ (Enter create, Esc cancel)", mode, self.create_name));
         }
 
         for (i, item) in self.items.iter().enumerate() {
-            let marker = if self.selected == i { "> " } else { "  " };
-            let indent = "  ".repeat(item.depth);
-            let icon = if item.is_dir {
-                if self.expanded.contains(&item.path) {
-                    "▾ 📁 "
+            if item.depth == 0 && item.is_dir {
+                // Root workspace folder — render as a section header (like VSCode)
+                // Use the saved workspace name, or fall back to the folder's actual name
+                let header_label = self.workspace_name
+                    .as_deref()
+                    .unwrap_or(item.name.as_str());
+                let expand_arrow = if self.expanded.contains(&item.path) { "▾" } else { "▸" };
+                let marker = if self.selected == i { "> " } else { "  " };
+                lines.push(format!("{}{} {}", marker, expand_arrow, header_label.to_uppercase()));
+            } else {
+                let marker = if self.selected == i { "> " } else { "  " };
+                // Indent children of root one level less so they feel "inside" the header
+                let visual_depth = item.depth.saturating_sub(1);
+                let indent = "  ".repeat(visual_depth);
+                let icon = if item.is_dir {
+                    if self.expanded.contains(&item.path) { "▾ 📁 " } else { "▸ 📁 " }
                 } else {
-                    "▸ 📁 "
-                }
-            } else {
-                "  📄 "
-            };
-            let git_badge = if let Some(ref st) = item.git_status {
-                format!(" [{}]", st)
-            } else {
-                String::new()
-            };
-            lines.push(format!("{}{}{}{}{}", marker, indent, icon, item.name, git_badge));
+                    "  📄 "
+                };
+                let git_badge = if let Some(ref st) = item.git_status {
+                    format!(" [{}]", st)
+                } else {
+                    String::new()
+                };
+                lines.push(format!("{}{}{}{}{}", marker, indent, icon, item.name, git_badge));
+            }
         }
 
         lines
@@ -210,11 +217,6 @@ impl SidebarPlugin for ExplorerPlugin {
     }
 
     fn handle_click(&mut self, row: usize, config: &Config) -> Vec<SidebarCommand> {
-        // Row 0 is the non-selectable "WORKSPACE" header
-        if row == 0 {
-            return Vec::new();
-        }
-        let row = row - 1; // offset past the WORKSPACE header
         let index = if self.create_mode.is_some() {
             if row == 0 {
                 return Vec::new();
@@ -245,6 +247,10 @@ impl SidebarPlugin for ExplorerPlugin {
         if self.selected >= self.selectable_count() && self.selectable_count() > 0 {
             self.selected = self.selectable_count() - 1;
         }
+    }
+
+    fn set_workspace_name(&mut self, name: Option<String>) {
+        self.workspace_name = name;
     }
 }
 

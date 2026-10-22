@@ -162,6 +162,17 @@ impl VimaiApp {
                     self.apply_sidebar_command(c);
                 }
             }
+            SidebarCommand::SaveWorkspace(name) => {
+                let saved_name = if name.is_empty() { None } else { Some(name.clone()) };
+                self.workspace_name = saved_name.clone();
+                self.sidebar_host.notify_workspace_name(saved_name);
+                let display = if name.is_empty() {
+                    "Workspace name cleared".to_string()
+                } else {
+                    format!("Workspace saved as '{}'", name)
+                };
+                self.status_message = Some(display);
+            }
         }
     }
 }

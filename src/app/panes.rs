@@ -87,6 +87,7 @@ impl VimaiApp {
             focused: self.focused.parse::<u32>().ok(),
             active_view: Some(self.sidebar_host.get_active_view_id().to_string()),
             workspace_roots: self.workspace_roots.clone(),
+            workspace_name: self.workspace_name.clone(),
         };
 
         save_state(&self.cwd, &state)?;

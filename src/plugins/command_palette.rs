@@ -15,6 +15,8 @@ pub struct CommandPalettePlugin {
     pub cwd: PathBuf,
     pub selected: usize,
     pub items: Vec<CommandPaletteItem>,
+    /// When Some, we're prompting the user to type a workspace name
+    pub save_workspace_input: Option<String>,
 }
 
 impl CommandPalettePlugin {
@@ -91,18 +93,29 @@ impl CommandPalettePlugin {
                 label: "Restore Deleted",
                 command: SidebarCommand::RestoreDeleted,
             },
+            CommandPaletteItem {
+                id: "save_workspace",
+                label: "Save Workspace",
+                command: SidebarCommand::SaveWorkspace(String::new()), // placeholder; handled via input mode
+            },
         ];
 
         Self {
             cwd: cwd.to_path_buf(),
             selected: 0,
             items,
+            save_workspace_input: None,
         }
     }
 
     fn select_item(&mut self, index: usize) -> Vec<SidebarCommand> {
         if index < self.items.len() {
             self.selected = index;
+            if self.items[index].id == "save_workspace" {
+                // Enter name-input mode instead of firing the command directly
+                self.save_workspace_input = Some(String::new());
+                return Vec::new();
+            }
             vec![self.items[index].command.clone()]
         } else {
             Vec::new()
@@ -129,6 +142,10 @@ impl SidebarPlugin for CommandPalettePlugin {
 
     fn render_lines(&self, _width: u16) -> Vec<String> {
         let mut lines = Vec::new();
+        if let Some(ref input) = self.save_workspace_input {
+            lines.push(format!("Workspace name: {}_ (Enter save, Esc cancel)", input));
+            return lines;
+        }
         for (i, item) in self.items.iter().enumerate() {
             let marker = if i == self.selected { "> " } else { "  " };
             lines.push(format!("{}{}. {}", marker, i + 1, item.label));
@@ -150,6 +167,33 @@ impl SidebarPlugin for CommandPalettePlugin {
         modifiers: KeyModifiers,
         _config: &Config,
     ) -> Vec<SidebarCommand> {
+        // Handle workspace-name input mode
+        if let Some(ref mut input) = self.save_workspace_input {
+            match code {
+                KeyCode::Esc => {
+                    self.save_workspace_input = None;
+                    return Vec::new();
+                }
+                KeyCode::Enter => {
+                    let name = input.trim().to_string();
+                    self.save_workspace_input = None;
+                    if name.is_empty() {
+                        return vec![SidebarCommand::SaveWorkspace(String::new())];
+                    }
+                    return vec![SidebarCommand::SaveWorkspace(name)];
+                }
+                KeyCode::Backspace => {
+                    input.pop();
+                    return Vec::new();
+                }
+                KeyCode::Char(c) if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
+                    input.push(c);
+                    return Vec::new();
+                }
+                _ => return Vec::new(),
+            }
+        }
+
         if modifiers.is_empty() {
             match code {
                 KeyCode::Up | KeyCode::Char('k') => {

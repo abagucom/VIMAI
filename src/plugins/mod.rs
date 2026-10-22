@@ -47,6 +47,7 @@ pub enum SidebarCommand {
     CreateFolder,
     DeleteSelected,
     RestoreDeleted,
+    SaveWorkspace(String),
 }
 
 pub trait SidebarPlugin: Send {
@@ -74,6 +75,7 @@ pub trait SidebarPlugin: Send {
     fn execute_file_action(&mut self, _action_id: &str) -> Vec<SidebarCommand> {
         Vec::new()
     }
+    fn set_workspace_name(&mut self, _name: Option<String>) {}
 }
 
 pub struct SidebarHost {
@@ -162,6 +164,12 @@ impl SidebarHost {
     pub fn notify_roots_changed(&mut self, roots: &[PathBuf]) {
         for plugin in &mut self.plugins {
             plugin.on_roots_changed(roots);
+        }
+    }
+
+    pub fn notify_workspace_name(&mut self, name: Option<String>) {
+        for plugin in &mut self.plugins {
+            plugin.set_workspace_name(name.clone());
         }
     }
 }

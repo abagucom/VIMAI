@@ -31,5 +31,6 @@ pub struct ExplorerPlugin {
     pub deleted_history: Vec<DeletedItem>,
     pub git_status_cache: HashMap<PathBuf, String>,
     pub last_selected_root: Option<PathBuf>,
+    pub workspace_name: Option<String>, // user-defined workspace name; None = show "WORKSPACE"
 }
 

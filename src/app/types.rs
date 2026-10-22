@@ -40,6 +40,7 @@ pub struct VimaiApp {
     pub should_quit: bool,
     pub next_pane_id: u32,
     pub workspace_roots: Vec<PathBuf>,
+    pub workspace_name: Option<String>,
     pub open_folder_popup: OpenFolderPopup,
     pub rename_popup: RenamePopup,
     pub active_file: Option<PathBuf>,
