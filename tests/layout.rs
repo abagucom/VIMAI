@@ -195,7 +195,7 @@ fn resize_focused_increases_ratio() {
             panes: vec![2],
         }),
     };
-    resize_focused(&mut root, 1, SplitDirection::Vertical, 0.05);
+    resize_focused(&mut root, 1, 0.05, SplitDirection::Vertical);
     match &root {
         LayoutNode::Split { ratio, .. } => {
             assert!(*ratio > 0.5);

@@ -14,6 +14,7 @@ services:
       - OPENAI_BASE_URL=${OPENAI_BASE_URL:-}
       - OPENAI_MODEL=${OPENAI_MODEL:-}
       - OPENAI_MODEL_PROVIDER=${OPENAI_MODEL_PROVIDER:-}
+      - VIMAI_WORKSPACE_NAME=${VIMAI_WORKSPACE_NAME:-VIMAI}
       - TERM=xterm-256color
       - COLORTERM=truecolor
     volumes:

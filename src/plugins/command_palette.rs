@@ -308,7 +308,7 @@ mod tests {
 
         // Render check
         let lines = plugin.render_lines(40);
-        assert_eq!(lines.len(), 13);
+        assert_eq!(lines.len(), 14);
         assert!(lines[0].contains("Open File"));
         assert!(lines[6].contains("Open New Window"));
         assert!(lines[7].contains("Rename File"));
@@ -317,5 +317,6 @@ mod tests {
         assert!(lines[10].contains("New Folder"));
         assert!(lines[11].contains("Delete"));
         assert!(lines[12].contains("Restore Deleted"));
+        assert!(lines[13].contains("Save Workspace"));
     }
 }

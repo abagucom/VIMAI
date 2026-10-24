@@ -155,7 +155,7 @@ fn command_palette_render_lines_count() {
     let cfg = Config::default();
     let plugin = CommandPalettePlugin::new(dir.path(), &cfg);
     let lines = plugin.render_lines(40);
-    assert_eq!(lines.len(), 13);
+    assert_eq!(lines.len(), 14);
 }
 
 #[test]

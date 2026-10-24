@@ -52,7 +52,7 @@ impl VimaiApp {
                 return view.to_string();
             }
         }
-        if !pane1_left.is_empty() {
+        if !pane1_left.is_empty() && Self::builtin_plugin_ids().contains(&pane1_left) {
             pane1_left.to_string()
         } else if !sidebar_default.is_empty() {
             sidebar_default.to_string()

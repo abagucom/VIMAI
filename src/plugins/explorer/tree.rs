@@ -6,6 +6,65 @@ use std::{
 
 use super::types::{ExplorerPlugin, TreeItem};
 
+pub const WORKSPACE_HEADER_PATH: &str = "__WORKSPACE_HEADER__";
+
+pub fn resolve_root_folder_name(root: &Path) -> String {
+    // 1. Explicit env vars
+    if let Ok(name) = std::env::var("VIMAI_WORKSPACE_NAME") {
+        let trimmed = name.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_string();
+        }
+    }
+    if let Ok(name) = std::env::var("WORKSPACE_NAME") {
+        let trimmed = name.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_string();
+        }
+    }
+
+    let default_name = root.file_name().unwrap_or_default().to_string_lossy().to_string();
+    if default_name.is_empty() || default_name == "workspace" {
+        // 2. Try git remote repository name if .git exists
+        if let Ok(git_cfg) = fs::read_to_string(root.join(".git").join("config")) {
+            for line in git_cfg.lines() {
+                let trimmed = line.trim();
+                if trimmed.starts_with("url") {
+                    if let Some((_, url)) = trimmed.split_once('=') {
+                        let url_trim = url.trim().trim_end_matches(".git");
+                        if let Some((_, repo_name)) = url_trim.rsplit_once('/') {
+                            if !repo_name.is_empty() {
+                                return repo_name.to_string();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Try Cargo.toml package name if available
+        if let Ok(cargo_str) = fs::read_to_string(root.join("Cargo.toml")) {
+            for line in cargo_str.lines() {
+                let trimmed = line.trim();
+                if trimmed.starts_with("name") {
+                    if let Some((_, val)) = trimmed.split_once('=') {
+                        let pkg = val.trim().trim_matches('"').trim_matches('\'').trim();
+                        if !pkg.is_empty() {
+                            return pkg.to_string();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if default_name.is_empty() {
+        "workspace".to_string()
+    } else {
+        default_name
+    }
+}
+
 impl ExplorerPlugin {
     pub fn set_external_picker_mode(&mut self, mode: Option<String>) {
         self.external_picker_mode = mode;
@@ -77,22 +136,40 @@ impl ExplorerPlugin {
             return;
         }
 
-        let roots = self.roots.clone();
-        for (root_idx, root) in roots.iter().enumerate() {
-            let root_name = root.file_name().unwrap_or_default().to_string_lossy().to_string();
-            self.items.push(TreeItem {
-                path: root.clone(),
-                is_dir: true,
-                depth: 0,
-                name: if roots.len() > 1 {
-                    format!("[{}] {}", root_idx + 1, root_name)
-                } else {
-                    root_name
-                },
-                git_status: None,
-            });
+        // Section header for workspace (depth 0)
+        let ws_header_path = PathBuf::from(WORKSPACE_HEADER_PATH);
+        let header_name = self.workspace_name.clone().unwrap_or_else(|| "WORKSPACE".to_string());
+        self.items.push(TreeItem {
+            path: ws_header_path.clone(),
+            is_dir: true,
+            depth: 0,
+            name: header_name,
+            git_status: None,
+        });
 
-            self.populate_dir(root, 1);
+        // When workspace is expanded, show root folders (depth 1)
+        if self.expanded.contains(&ws_header_path) {
+            let roots = self.roots.clone();
+            for (root_idx, root) in roots.iter().enumerate() {
+                let root_folder_name = resolve_root_folder_name(root);
+                let display_name = if roots.len() > 1 {
+                    format!("[{}] {}", root_idx + 1, root_folder_name)
+                } else {
+                    root_folder_name
+                };
+
+                self.items.push(TreeItem {
+                    path: root.clone(),
+                    is_dir: true,
+                    depth: 1,
+                    name: display_name,
+                    git_status: None,
+                });
+
+                if self.expanded.contains(root) {
+                    self.populate_dir(root, 2);
+                }
+            }
         }
 
         if self.selected >= self.selectable_count() && self.selectable_count() > 0 {
@@ -101,7 +178,7 @@ impl ExplorerPlugin {
     }
 
     pub(crate) fn populate_dir(&mut self, dir: &Path, depth: usize) {
-        if !self.expanded.contains(dir) && depth > 1 {
+        if !self.expanded.contains(dir) {
             return;
         }
 
@@ -143,4 +220,3 @@ impl ExplorerPlugin {
         }
     }
 }
-

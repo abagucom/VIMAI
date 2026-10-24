@@ -25,6 +25,7 @@ dev: clean-dev dev-build
 		-e OPENAI_BASE_URL=$${OPENAI_BASE_URL:-} \
 		-e OPENAI_MODEL=$${OPENAI_MODEL:-} \
 		-e OPENAI_MODEL_PROVIDER=$${OPENAI_MODEL_PROVIDER:-} \
+		-e VIMAI_WORKSPACE_NAME=$(notdir $(CURDIR)) \
 		-v $(CURDIR):/workspace:z \
 		-v vimai-cargo-cache:/usr/local/cargo/registry \
 		-v vimai-target-cache:/workspace/target \
@@ -41,6 +42,7 @@ shell: dev-build
 		-e HOME=/tmp/vimai-home \
 		-e TERM=xterm-256color \
 		-e COLORTERM=truecolor \
+		-e VIMAI_WORKSPACE_NAME=$(notdir $(CURDIR)) \
 		-v $(CURDIR):/workspace:z \
 		-v vimai-cargo-cache:/usr/local/cargo/registry \
 		-v vimai-target-cache:/workspace/target \
@@ -61,6 +63,7 @@ run:
 		-e OPENAI_BASE_URL=$${OPENAI_BASE_URL:-} \
 		-e OPENAI_MODEL=$${OPENAI_MODEL:-} \
 		-e OPENAI_MODEL_PROVIDER=$${OPENAI_MODEL_PROVIDER:-} \
+		-e VIMAI_WORKSPACE_NAME=$(notdir $(CURDIR)) \
 		-v $(CURDIR):/workspace:z \
 		vimai:prod
 
@@ -68,6 +71,7 @@ run:
 test:
 	$(RUNTIME) run --rm \
 		--userns=keep-id \
+		-e VIMAI_WORKSPACE_NAME=$(notdir $(CURDIR)) \
 		-v $(CURDIR):/workspace:z \
 		-v vimai-cargo-cache:/usr/local/cargo/registry \
 		-v vimai-target-cache:/workspace/target \
@@ -77,6 +81,7 @@ test:
 check:
 	$(RUNTIME) run --rm \
 		--userns=keep-id \
+		-e VIMAI_WORKSPACE_NAME=$(notdir $(CURDIR)) \
 		-v $(CURDIR):/workspace:z \
 		-v vimai-cargo-cache:/usr/local/cargo/registry \
 		-v vimai-target-cache:/workspace/target \

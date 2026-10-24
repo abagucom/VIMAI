@@ -231,3 +231,47 @@ fn refresh_git_status_does_not_panic_in_non_git_dir() {
     plugin.refresh_git_status();
     assert!(plugin.git_status_cache.is_empty());
 }
+
+// ──── workspace header and root folder rendering ──────────────────────────────
+
+#[test]
+fn explorer_renders_workspace_header_and_root_folder_with_icon() {
+    let dir = tempdir().unwrap();
+    let sub = dir.path().join("src");
+    fs::create_dir(&sub).unwrap();
+    fs::write(sub.join("main.rs"), "fn main() {}").unwrap();
+    fs::write(dir.path().join("Cargo.toml"), "[package]\nname=\"vimai\"").unwrap();
+
+    let cfg = Config::default();
+    let plugin = ExplorerPlugin::new(dir.path(), &cfg);
+    let lines = plugin.render_lines(40);
+
+    // Line 0: WORKSPACE header (no folder icon)
+    assert!(lines[0].contains("WORKSPACE"));
+    assert!(!lines[0].contains("📁"));
+
+    // Line 1: Root folder with 📁 icon and folder name
+    assert!(lines[1].contains("📁"));
+    let root_name = dir.path().file_name().unwrap().to_string_lossy();
+    assert!(lines[1].contains(&*root_name));
+
+    // Lines inside root folder: src directory with 📁 icon
+    assert!(lines.iter().any(|l| l.contains("📁 src")));
+    // File inside root folder: Cargo.toml with 📄 icon
+    assert!(lines.iter().any(|l| l.contains("📄 Cargo.toml")));
+}
+
+#[test]
+fn explorer_resolves_workspace_folder_name_from_env_or_cargo() {
+    let dir = tempdir().unwrap();
+    let ws_dir = dir.path().join("workspace");
+    fs::create_dir(&ws_dir).unwrap();
+    fs::write(ws_dir.join("Cargo.toml"), "[package]\nname = \"vimai\"").unwrap();
+
+    let cfg = Config::default();
+    let plugin = ExplorerPlugin::new(&ws_dir, &cfg);
+    let lines = plugin.render_lines(40);
+
+    // Root folder should resolve "workspace" to "vimai" from Cargo.toml
+    assert!(lines[1].contains("📁 vimai"));
+}

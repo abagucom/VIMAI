@@ -17,10 +17,14 @@ pub use types::{DeletedItem, ExplorerPlugin, TreeItem};
 
 impl ExplorerPlugin {
     pub fn new(cwd: &Path, _config: &Config) -> Self {
+        let mut expanded = HashSet::new();
+        expanded.insert(PathBuf::from(tree::WORKSPACE_HEADER_PATH));
+        expanded.insert(cwd.to_path_buf());
+
         let mut plugin = Self {
             cwd: cwd.to_path_buf(),
             roots: vec![cwd.to_path_buf()],
-            expanded: HashSet::new(),
+            expanded,
             selected: 0,
             items: Vec::new(),
             create_mode: None,
@@ -66,18 +70,16 @@ impl SidebarPlugin for ExplorerPlugin {
         }
 
         for (i, item) in self.items.iter().enumerate() {
-            if item.depth == 0 && item.is_dir {
-                // Root workspace folder — render as a section header (like VSCode)
-                // Use the saved workspace name, or fall back to the folder's actual name
+            let marker = if self.selected == i { "> " } else { "  " };
+
+            if item.depth == 0 {
+                // Root workspace section header (e.g. WORKSPACE)
                 let header_label = self.workspace_name
                     .as_deref()
                     .unwrap_or(item.name.as_str());
                 let expand_arrow = if self.expanded.contains(&item.path) { "▾" } else { "▸" };
-                let marker = if self.selected == i { "> " } else { "  " };
                 lines.push(format!("{}{} {}", marker, expand_arrow, header_label.to_uppercase()));
             } else {
-                let marker = if self.selected == i { "> " } else { "  " };
-                // Indent children of root one level less so they feel "inside" the header
                 let visual_depth = item.depth.saturating_sub(1);
                 let indent = "  ".repeat(visual_depth);
                 let icon = if item.is_dir {
@@ -238,6 +240,9 @@ impl SidebarPlugin for ExplorerPlugin {
 
     fn on_roots_changed(&mut self, roots: &[PathBuf]) {
         self.roots = roots.to_vec();
+        for r in &self.roots {
+            self.expanded.insert(r.clone());
+        }
         if let Some(ref last) = self.last_selected_root {
             if !self.roots.contains(last) {
                 self.last_selected_root = None;
@@ -251,6 +256,6 @@ impl SidebarPlugin for ExplorerPlugin {
 
     fn set_workspace_name(&mut self, name: Option<String>) {
         self.workspace_name = name;
+        self.rebuild_tree();
     }
 }
-

@@ -27,7 +27,11 @@ impl ExplorerPlugin {
                 vec![SidebarCommand::OpenExternalFolderPicker]
             }
             "remove-folder-from-workspace" | "remove-external-folder" => {
-                let target_root = self.get_selected_root();
+                let target_root = if self.roots.len() <= 1 {
+                    None
+                } else {
+                    self.get_selected_root()
+                };
                 vec![SidebarCommand::RemoveFolderFromWorkspace(target_root)]
             }
             "delete" => {
@@ -43,9 +47,6 @@ impl ExplorerPlugin {
     }
 
     pub fn get_selected_root(&self) -> Option<PathBuf> {
-        if self.roots.len() <= 1 {
-            return None;
-        }
         if let Some(item) = self.items.get(self.selected) {
             for root in self.roots.iter().rev() {
                 if item.path == *root || item.path.starts_with(root) {
@@ -58,12 +59,13 @@ impl ExplorerPlugin {
                 return Some(root.clone());
             }
         }
-        self.roots.last().cloned()
+        self.roots.first().cloned()
     }
 
     pub fn delete_selected(&mut self) {
+        let ws_header = PathBuf::from(super::tree::WORKSPACE_HEADER_PATH);
         if let Some(item) = self.items.get(self.selected).cloned() {
-            if item.path == self.cwd || self.roots.contains(&item.path) {
+            if item.path == ws_header || item.path == self.cwd || self.roots.contains(&item.path) {
                 return;
             }
             if item.is_dir {
@@ -103,8 +105,11 @@ impl ExplorerPlugin {
     pub fn commit_create(&mut self) {
         if let Some(mode) = self.create_mode.take() {
             if !self.create_name.is_empty() {
+                let ws_header = PathBuf::from(super::tree::WORKSPACE_HEADER_PATH);
                 let target_dir = if let Some(item) = self.items.get(self.selected) {
-                    if item.is_dir {
+                    if item.path == ws_header {
+                        self.get_selected_root().unwrap_or_else(|| self.cwd.clone())
+                    } else if item.is_dir {
                         item.path.clone()
                     } else {
                         item.path.parent().unwrap_or(&self.cwd).to_path_buf()
@@ -137,12 +142,17 @@ impl ExplorerPlugin {
     }
 
     pub fn get_selected_item(&self) -> Option<(PathBuf, bool)> {
+        let ws_header = PathBuf::from(super::tree::WORKSPACE_HEADER_PATH);
         if let Some(item) = self.items.get(self.selected) {
-            if !self.roots.contains(&item.path) && item.path != self.cwd {
+            if item.path != ws_header && !self.roots.contains(&item.path) && item.path != self.cwd {
+                return Some((item.path.clone(), item.is_dir));
+            }
+        }
+        for item in &self.items {
+            if item.path != ws_header && !self.roots.contains(&item.path) && item.path != self.cwd {
                 return Some((item.path.clone(), item.is_dir));
             }
         }
         None
     }
 }
-
