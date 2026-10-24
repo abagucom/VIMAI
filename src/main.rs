@@ -1,6 +1,6 @@
 use anyhow::Result;
 use crossterm::{
-    cursor::{Hide, Show},
+    cursor::{Hide, SetCursorStyle, Show},
     event::{self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, MouseButton, MouseEventKind},
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
@@ -76,6 +76,7 @@ fn main() -> Result<()> {
         terminal.backend_mut(),
         LeaveAlternateScreen,
         DisableMouseCapture,
+        SetCursorStyle::DefaultUserShape,
         Show
     )?;
     terminal.show_cursor()?;
@@ -92,6 +93,7 @@ fn main() -> Result<()> {
 fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, cwd: &Path) -> Result<()> {
     let mut app = VimaiApp::new(cwd)?;
     let mut needs_redraw = true;
+    let mut last_cursor_style = None;
 
     loop {
         if app.poll_sessions() {
@@ -102,6 +104,13 @@ fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, cwd: &Path) ->
             terminal.draw(|f| {
                 app.render(f);
             })?;
+            if let Some(style) = app.desired_cursor_style() {
+                if last_cursor_style != Some(style) {
+                    let mut out = io::stdout();
+                    let _ = execute!(out, style);
+                    last_cursor_style = Some(style);
+                }
+            }
             needs_redraw = false;
         }
 
@@ -150,6 +159,7 @@ fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, cwd: &Path) ->
                                     let was_already_focused = app.focused == id.to_string();
                                     app.focused = id.to_string();
                                     if !was_already_focused && id == PRIMARY_PANE_ID {
+                                        app.ensure_editor_running();
                                         if let Some(session) = app.panes.get_mut(&PRIMARY_PANE_ID) {
                                             if VimaiApp::is_session_editor(session) {
                                                 let _ = session.write_bytes(b"\x1b:setlocal swapfile\r");

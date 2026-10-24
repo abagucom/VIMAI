@@ -3,7 +3,11 @@ use portable_pty::{native_pty_system, CommandBuilder, MasterPty, PtySize};
 use std::{
     io::{Read, Write},
     path::Path,
-    sync::mpsc::{channel, Receiver, Sender},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::{channel, Receiver, Sender},
+        Arc,
+    },
     thread,
 };
 
@@ -27,6 +31,7 @@ pub struct PaneSession {
     pub cursor_y: usize,
     pub current_rows: u16,
     pub current_cols: u16,
+    pub is_alive: Arc<AtomicBool>,
 }
 
 impl PaneSession {
@@ -85,6 +90,8 @@ impl PaneSession {
             .context("failed to clone pty reader")?;
         let writer = master.take_writer().context("failed to take pty writer")?;
 
+        let is_alive = Arc::new(AtomicBool::new(true));
+        let is_alive_reader = Arc::clone(&is_alive);
         let tx = output_tx;
         thread::spawn(move || {
             let mut buf = [0u8; 4096];
@@ -102,6 +109,7 @@ impl PaneSession {
                     break;
                 }
             }
+            is_alive_reader.store(false, Ordering::SeqCst);
         });
 
         Ok(Self {
@@ -116,6 +124,7 @@ impl PaneSession {
             cursor_y: 0,
             current_rows: DEFAULT_ROWS,
             current_cols: DEFAULT_COLS,
+            is_alive,
         })
     }
 
@@ -150,7 +159,42 @@ impl PaneSession {
         self.cursor_y = row as usize;
     }
 
+    pub fn is_alive(&mut self) -> bool {
+        if !self.is_alive.load(Ordering::SeqCst) {
+            return false;
+        }
+        #[cfg(target_os = "linux")]
+        if let Some(pid) = self.child.process_id() {
+            if !std::path::Path::new(&format!("/proc/{}", pid)).exists() {
+                self.is_alive.store(false, Ordering::SeqCst);
+                return false;
+            }
+        }
+        match self.child.try_wait() {
+            Ok(Some(_)) | Err(_) => {
+                self.is_alive.store(false, Ordering::SeqCst);
+                false
+            }
+            Ok(None) => true,
+        }
+    }
+
+    pub fn is_alive_ref(&self) -> bool {
+        if !self.is_alive.load(Ordering::SeqCst) {
+            return false;
+        }
+        #[cfg(target_os = "linux")]
+        if let Some(pid) = self.child.process_id() {
+            if !std::path::Path::new(&format!("/proc/{}", pid)).exists() {
+                self.is_alive.store(false, Ordering::SeqCst);
+                return false;
+            }
+        }
+        true
+    }
+
     pub fn kill(&mut self) -> Result<()> {
+        self.is_alive.store(false, Ordering::SeqCst);
         let _ = self.child.kill();
         Ok(())
     }

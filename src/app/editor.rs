@@ -39,6 +39,10 @@ impl VimaiApp {
     }
 
     pub fn is_session_editor(session: &crate::session::PaneSession) -> bool {
+        if !session.is_alive_ref() {
+            return false;
+        }
+
         #[cfg(target_os = "linux")]
         if let Some(pid) = session.child.process_id() {
             if Self::has_child_editor_process(pid) {
@@ -60,6 +64,47 @@ impl VimaiApp {
         }
 
         false
+    }
+
+    pub fn is_editor_insert_mode(session: &crate::session::PaneSession) -> bool {
+        let (rows_u16, cols_u16) = session.terminal.screen().size();
+        let rows = rows_u16 as usize;
+        let cols = cols_u16 as usize;
+        if rows == 0 || cols == 0 {
+            return false;
+        }
+
+        let screen = session.terminal.screen();
+        let check_start = rows.saturating_sub(2);
+        for r in check_start..rows {
+            let mut line = String::new();
+            for c in 0..cols {
+                if let Some(cell) = screen.cell(r as u16, c as u16) {
+                    line.push_str(&cell.contents());
+                }
+            }
+            if line.to_uppercase().contains("-- INSERT") {
+                return true;
+            }
+        }
+
+        false
+    }
+
+    pub fn desired_cursor_style(&self) -> Option<crossterm::cursor::SetCursorStyle> {
+        if self.focused == PRIMARY_PANE_ID.to_string() {
+            if let Some(session) = self.panes.get(&PRIMARY_PANE_ID) {
+                if Self::is_editor_insert_mode(session) {
+                    return Some(crossterm::cursor::SetCursorStyle::BlinkingBar);
+                } else {
+                    return Some(crossterm::cursor::SetCursorStyle::SteadyBlock);
+                }
+            }
+        }
+        if self.focused.parse::<u32>().is_ok() {
+            return Some(crossterm::cursor::SetCursorStyle::SteadyBlock);
+        }
+        None
     }
 
     pub fn is_editor_normal_mode(session: &crate::session::PaneSession) -> bool {
@@ -191,6 +236,46 @@ impl VimaiApp {
         collect_leaf_ids(&self.layout, &mut leaf_ids);
         let target_pane = Self::resolve_open_target_pane_id(&leaf_ids, self.get_active_pane_id());
 
+        let is_alive = if let Some(session) = self.panes.get_mut(&target_pane) {
+            session.is_alive()
+        } else {
+            false
+        };
+
+        if !is_alive {
+            let env_map = crate::init_script::load_env_file(&self.cwd);
+            let env_vec: Vec<(String, String)> = env_map.into_iter().collect();
+            let editor_cmd = Self::editor_command_name();
+            let cmd = if let Some(ref path) = self.active_file {
+                let rel_path = path.strip_prefix(&self.cwd).unwrap_or(path);
+                let path_str = if rel_path.as_os_str().is_empty() {
+                    path.to_string_lossy().to_string()
+                } else {
+                    rel_path.to_string_lossy().to_string()
+                };
+                format!("{} {}", editor_cmd, path_str.replace(' ', "\\ "))
+            } else {
+                editor_cmd.to_string()
+            };
+            let (rows, cols) = if let Some(old_session) = self.panes.get(&target_pane) {
+                (old_session.current_rows, old_session.current_cols)
+            } else {
+                (crate::session::DEFAULT_ROWS, crate::session::DEFAULT_COLS)
+            };
+            if let Ok(mut new_session) = crate::session::PaneSession::new(
+                target_pane,
+                &cmd,
+                &self.cwd,
+                &env_vec,
+                self.session_manager.output_tx.clone(),
+            ) {
+                let _ = new_session.resize(rows, cols);
+                self.panes.insert(target_pane, new_session);
+            }
+            self.editing_file_override = Some(true);
+            return;
+        }
+
         if let Some(session) = self.panes.get_mut(&target_pane) {
             if !Self::is_session_editor(session) {
                 let editor_cmd = Self::editor_command_name();
@@ -259,7 +344,37 @@ impl VimaiApp {
         let prev_file_modified = self.is_active_file_modified();
         let prev_file = self.active_file.clone();
 
-        if let Some(session) = self.panes.get_mut(&target_pane) {
+        let is_alive = if let Some(session) = self.panes.get_mut(&target_pane) {
+            session.is_alive()
+        } else {
+            false
+        };
+
+        if !is_alive {
+            let env_map = crate::init_script::load_env_file(&self.cwd);
+            let env_vec: Vec<(String, String)> = env_map.into_iter().collect();
+            let editor_cmd = Self::editor_command_name();
+            let cmd = if focus {
+                format!("{} {}", editor_cmd, escaped_path)
+            } else {
+                format!("{} -n {}", editor_cmd, escaped_path)
+            };
+            let (rows, cols) = if let Some(old_session) = self.panes.get(&target_pane) {
+                (old_session.current_rows, old_session.current_cols)
+            } else {
+                (crate::session::DEFAULT_ROWS, crate::session::DEFAULT_COLS)
+            };
+            if let Ok(mut new_session) = crate::session::PaneSession::new(
+                target_pane,
+                &cmd,
+                &self.cwd,
+                &env_vec,
+                self.session_manager.output_tx.clone(),
+            ) {
+                let _ = new_session.resize(rows, cols);
+                self.panes.insert(target_pane, new_session);
+            }
+        } else if let Some(session) = self.panes.get_mut(&target_pane) {
             let is_editor = Self::is_session_editor(session);
 
             if is_editor {
@@ -347,6 +462,11 @@ impl VimaiApp {
     }
 
     pub fn is_editing_file(&self) -> bool {
+        if let Some(session) = self.panes.get(&PRIMARY_PANE_ID) {
+            if !session.is_alive_ref() {
+                return false;
+            }
+        }
         if let Some(override_val) = self.editing_file_override {
             return override_val;
         }
@@ -375,6 +495,11 @@ impl VimaiApp {
     }
 
     pub fn is_pane_editing_file(&self, pane_id: u32) -> bool {
+        if let Some(session) = self.panes.get(&pane_id) {
+            if !session.is_alive_ref() {
+                return false;
+            }
+        }
         if pane_id == PRIMARY_PANE_ID {
             self.is_editing_file()
         } else if pane_id == SECONDARY_PANE_ID {

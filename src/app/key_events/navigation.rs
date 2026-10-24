@@ -50,6 +50,7 @@ impl VimaiApp {
                         return;
                     }
                     KeyCode::Right => {
+                        self.ensure_editor_running();
                         self.focused = PRIMARY_PANE_ID.to_string();
                         return;
                     }
@@ -61,6 +62,24 @@ impl VimaiApp {
 
             if modifiers.is_empty() {
                 if pane_id == PRIMARY_PANE_ID {
+                    if let Some(session) = self.panes.get_mut(&pane_id) {
+                        if !session.is_alive() {
+                            match code {
+                                KeyCode::Left => {
+                                    self.focused = "sidebar".to_string();
+                                    return;
+                                }
+                                KeyCode::Down => {
+                                    if let Some(target) = self.resolve_directional_target(pane_id, KeyCode::Down) {
+                                        self.focused = target;
+                                        return;
+                                    }
+                                }
+                                _ => {}
+                            }
+                            return;
+                        }
+                    }
                     if let Some(session) = self.panes.get(&pane_id) {
                         let is_normal = Self::is_editor_normal_mode(session);
                         let on_last_line = Self::is_editor_on_last_line(session);

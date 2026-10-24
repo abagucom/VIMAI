@@ -305,7 +305,7 @@ fn explorer_handle_key_up_down_navigates_items() {
 }
 
 #[test]
-fn explorer_handle_key_right_expands_folder_and_enters_child() {
+fn explorer_handle_spacebar_toggles_folder() {
     let dir = tempdir().unwrap();
     let sub = dir.path().join("src");
     fs::create_dir(&sub).unwrap();
@@ -322,57 +322,33 @@ fn explorer_handle_key_right_expands_folder_and_enters_child() {
     // Initially src is not expanded
     assert!(!plugin.expanded.contains(&sub));
 
-    // Right arrow on collapsed folder expands it
-    let cmds = plugin.handle_key(KeyCode::Right, KeyModifiers::empty(), &cfg);
+    // Spacebar on collapsed folder expands it
+    let cmds = plugin.handle_key(KeyCode::Char(' '), KeyModifiers::empty(), &cfg);
     assert_eq!(cmds, vec![SidebarCommand::Noop]);
     assert!(plugin.expanded.contains(&sub));
     assert!(plugin.items.iter().any(|i| i.path == file));
 
-    // Right arrow on already expanded folder moves selection to first child
-    let cmds = plugin.handle_key(KeyCode::Right, KeyModifiers::empty(), &cfg);
-    assert_eq!(
-        cmds,
-        vec![SidebarCommand::OpenFile {
-            path: file.clone(),
-            line: None,
-            focus: false,
-            add_to_open_editors: false,
-        }]
-    );
-    assert_eq!(plugin.selected, src_pos + 1);
-    assert_eq!(plugin.items[plugin.selected].path, file);
+    // Spacebar on already expanded folder collapses it
+    let cmds = plugin.handle_key(KeyCode::Char(' '), KeyModifiers::empty(), &cfg);
+    assert_eq!(cmds, vec![SidebarCommand::Noop]);
+    assert!(!plugin.expanded.contains(&sub));
 }
 
 #[test]
-fn explorer_handle_key_left_collapses_folder_and_moves_to_parent() {
+fn explorer_handle_key_left_moves_to_sidebar_nav() {
     let dir = tempdir().unwrap();
     let sub = dir.path().join("src");
     fs::create_dir(&sub).unwrap();
-    let file = sub.join("main.rs");
-    fs::write(&file, "fn main() {}").unwrap();
 
     let cfg = Config::default();
     let mut plugin = ExplorerPlugin::new(dir.path(), &cfg);
 
-    // Expand src folder
     let src_pos = plugin.items.iter().position(|i| i.path == sub).unwrap();
     plugin.selected = src_pos;
-    plugin.handle_key(KeyCode::Right, KeyModifiers::empty(), &cfg);
 
-    // Move selection into child file
-    plugin.handle_key(KeyCode::Right, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.items[plugin.selected].path, file);
-
-    // Left arrow on child file moves selection back to parent folder (src)
+    // Left arrow does NOT collapse folder; it moves focus to sidebarNav
     let cmds = plugin.handle_key(KeyCode::Left, KeyModifiers::empty(), &cfg);
-    assert_eq!(cmds, vec![SidebarCommand::Noop]);
-    assert_eq!(plugin.selected, src_pos);
-    assert_eq!(plugin.items[plugin.selected].path, sub);
-
-    // Left arrow on expanded folder (src) collapses it
-    let cmds = plugin.handle_key(KeyCode::Left, KeyModifiers::empty(), &cfg);
-    assert_eq!(cmds, vec![SidebarCommand::Noop]);
-    assert!(!plugin.expanded.contains(&sub));
+    assert_eq!(cmds, vec![SidebarCommand::FocusSidebarNav]);
 }
 
 #[test]
@@ -388,7 +364,7 @@ fn explorer_handle_key_left_at_root_moves_to_sidebar_nav() {
 }
 
 #[test]
-fn explorer_handle_key_right_on_file_opens_file() {
+fn explorer_handle_key_right_moves_to_editor() {
     let dir = tempdir().unwrap();
     let file = dir.path().join("file.txt");
     fs::write(&file, "content").unwrap();
@@ -399,16 +375,9 @@ fn explorer_handle_key_right_on_file_opens_file() {
     let file_pos = plugin.items.iter().position(|i| i.path == file).unwrap();
     plugin.selected = file_pos;
 
-    // Right arrow on file returns OpenFile command
+    // Right arrow on file moves focus to editor
     let cmds = plugin.handle_key(KeyCode::Right, KeyModifiers::empty(), &cfg);
-    assert_eq!(cmds.len(), 1);
-    match &cmds[0] {
-        SidebarCommand::OpenFile { path, focus, .. } => {
-            assert_eq!(path, &file);
-            assert!(focus);
-        }
-        other => panic!("Expected OpenFile command, got {:?}", other),
-    }
+    assert_eq!(cmds, vec![SidebarCommand::FocusEditor]);
 }
 
 #[test]

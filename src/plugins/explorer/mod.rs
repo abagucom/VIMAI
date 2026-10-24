@@ -194,124 +194,14 @@ impl SidebarPlugin for ExplorerPlugin {
                     }
                     return vec![SidebarCommand::Noop];
                 }
-                KeyCode::Right => {
-                    if let Some(item) = self.items.get(self.selected).cloned() {
-                        if item.depth == 0 {
-                            return vec![SidebarCommand::FocusEditor];
-                        }
-                        if item.is_dir {
-                            if !self.expanded.contains(&item.path) {
-                                self.expanded.insert(item.path);
-                                self.rebuild_tree();
-                                return vec![SidebarCommand::Noop];
-                            } else if self.selected + 1 < self.items.len()
-                                && self.items[self.selected + 1].depth > item.depth
-                            {
-                                self.selected += 1;
-                                self.update_last_selected_root();
-                                if let Some(child) = self.items.get(self.selected) {
-                                    if !child.is_dir && child.depth > 0 {
-                                        return vec![SidebarCommand::OpenFile {
-                                            path: child.path.clone(),
-                                            line: None,
-                                            focus: false,
-                                            add_to_open_editors: false,
-                                        }];
-                                    }
-                                }
-                                return vec![SidebarCommand::Noop];
-                            } else {
-                                return vec![SidebarCommand::FocusEditor];
-                            }
-                        } else {
-                            return self.execute_by_index(self.selected, config);
-                        }
-                    }
+                KeyCode::Right | KeyCode::Char('l') => {
                     return vec![SidebarCommand::FocusEditor];
                 }
-                KeyCode::Left => {
-                    if let Some(item) = self.items.get(self.selected).cloned() {
-                        if item.depth == 0 {
-                            return vec![SidebarCommand::FocusSidebarNav];
-                        }
-                        if item.is_dir && self.expanded.contains(&item.path) {
-                            self.expanded.remove(&item.path);
-                            self.rebuild_tree();
-                            return vec![SidebarCommand::Noop];
-                        } else {
-                            let mut parent_idx = None;
-                            for i in (0..self.selected).rev() {
-                                if self.items[i].is_dir && self.items[i].depth < item.depth {
-                                    parent_idx = Some(i);
-                                    break;
-                                }
-                            }
-                            if let Some(p_idx) = parent_idx {
-                                self.selected = p_idx;
-                                self.update_last_selected_root();
-                                return vec![SidebarCommand::Noop];
-                            } else {
-                                return vec![SidebarCommand::FocusSidebarNav];
-                            }
-                        }
-                    }
+                KeyCode::Left | KeyCode::Char('h') | KeyCode::Esc => {
                     return vec![SidebarCommand::FocusSidebarNav];
                 }
                 KeyCode::Enter => {
                     return self.execute_by_index(self.selected, config);
-                }
-                KeyCode::Char('l') => {
-                    if let Some(item) = self.items.get(self.selected).cloned() {
-                        if item.is_dir {
-                            if !self.expanded.contains(&item.path) {
-                                self.expanded.insert(item.path);
-                                self.rebuild_tree();
-                                return vec![SidebarCommand::Noop];
-                            } else if self.selected + 1 < self.items.len()
-                                && self.items[self.selected + 1].depth > item.depth
-                            {
-                                self.selected += 1;
-                                self.update_last_selected_root();
-                                if let Some(child) = self.items.get(self.selected) {
-                                    if !child.is_dir && child.depth > 0 {
-                                        return vec![SidebarCommand::OpenFile {
-                                            path: child.path.clone(),
-                                            line: None,
-                                            focus: false,
-                                            add_to_open_editors: false,
-                                        }];
-                                    }
-                                }
-                                return vec![SidebarCommand::Noop];
-                            }
-                        } else {
-                            return self.execute_by_index(self.selected, config);
-                        }
-                    }
-                    return vec![SidebarCommand::Noop];
-                }
-                KeyCode::Char('h') | KeyCode::Esc => {
-                    if let Some(item) = self.items.get(self.selected).cloned() {
-                        if item.is_dir && self.expanded.contains(&item.path) {
-                            self.expanded.remove(&item.path);
-                            self.rebuild_tree();
-                            return vec![SidebarCommand::Noop];
-                        } else {
-                            let mut parent_idx = None;
-                            for i in (0..self.selected).rev() {
-                                if self.items[i].is_dir && self.items[i].depth < item.depth {
-                                    parent_idx = Some(i);
-                                    break;
-                                }
-                            }
-                            if let Some(p_idx) = parent_idx {
-                                self.selected = p_idx;
-                                self.update_last_selected_root();
-                                return vec![SidebarCommand::Noop];
-                            }
-                        }
-                    }
-                    return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Char(' ') => {
                     if let Some(item) = self.items.get(self.selected) {

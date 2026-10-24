@@ -7,7 +7,7 @@ use ratatui::{
 };
 
 use crate::layout::compute_layout_rects;
-use crate::ui::{centered_rect, render_screen_lines};
+use crate::ui::{centered_rect, cursor_position_in_area, render_screen_lines};
 use super::types::VimaiApp;
 
 impl VimaiApp {
@@ -17,6 +17,15 @@ impl VimaiApp {
             if let Some(session) = self.panes.get_mut(&output.pane_id) {
                 session.process_output(&output.bytes);
                 had_output = true;
+            }
+        }
+        if self.active_file.is_some() {
+            if let Some(session) = self.panes.get_mut(&crate::app::PRIMARY_PANE_ID) {
+                if !session.is_alive() {
+                    self.active_file = None;
+                    self.editing_file_override = Some(false);
+                    had_output = true;
+                }
             }
         }
         had_output
@@ -107,6 +116,8 @@ impl VimaiApp {
         // 3. Render Panes
         let mut pane_rects = Vec::new();
         compute_layout_rects(&self.layout, panes_area, &mut pane_rects);
+        let mut focused_cursor = None;
+        let popups_active = self.help_visible || self.open_folder_popup.is_visible || self.rename_popup.is_visible;
 
         for (pane_id, area) in pane_rects {
             let is_focused = self.focused == pane_id.to_string();
@@ -127,6 +138,11 @@ impl VimaiApp {
                 let lines = render_screen_lines(session.terminal.screen());
                 let p = Paragraph::new(lines).block(pane_block);
                 f.render_widget(p, area);
+
+                if is_focused && !popups_active && !session.terminal.screen().hide_cursor() {
+                    let (row, col) = session.terminal.screen().cursor_position();
+                    focused_cursor = cursor_position_in_area(inner, col as usize, row as usize, 0);
+                }
             } else {
                 let p = Paragraph::new("Initializing terminal...").block(pane_block);
                 f.render_widget(p, area);
@@ -281,6 +297,10 @@ impl VimaiApp {
             let popup_p = Paragraph::new(popup_lines).block(popup_block);
             f.render_widget(Clear, popup_rect);
             f.render_widget(popup_p, popup_rect);
+        }
+
+        if let Some(pos) = focused_cursor {
+            f.set_cursor_position(pos);
         }
     }
 }

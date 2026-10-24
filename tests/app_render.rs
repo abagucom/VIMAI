@@ -201,3 +201,32 @@ fn render_with_sidebar_nav_focused_does_not_panic() {
         })
         .expect("draw should succeed");
 }
+
+#[test]
+fn render_focused_pane_sets_cursor_position() {
+    let (mut app, _dir) = make_app();
+    app.focused = vimai::app::PRIMARY_PANE_ID.to_string();
+    let mut terminal = make_terminal(120, 40);
+    terminal.draw(|f| app.render(f)).unwrap();
+    let pos = terminal.get_cursor_position().unwrap();
+    assert!(pos.x > 0 && pos.y > 0);
+}
+
+#[test]
+fn editor_insert_mode_and_cursor_style_detection() {
+    let (mut app, _dir) = make_app();
+    app.focused = vimai::app::PRIMARY_PANE_ID.to_string();
+
+    if let Some(session) = app.panes.get_mut(&vimai::app::PRIMARY_PANE_ID) {
+        let rows = session.terminal.screen().size().0;
+        let msg = format!("\x1b[{};1H-- INSERT --\x1b[5;10H", rows);
+        session.process_output(msg.as_bytes());
+        assert!(VimaiApp::is_editor_insert_mode(session));
+        assert!(!VimaiApp::is_editor_normal_mode(session));
+    }
+
+    assert_eq!(
+        app.desired_cursor_style(),
+        Some(crossterm::cursor::SetCursorStyle::BlinkingBar)
+    );
+}
