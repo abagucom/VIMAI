@@ -68,13 +68,13 @@ impl VimaiApp {
                         if is_normal {
                             match code {
                                 KeyCode::Left => {
-                                    if session.cursor_x == 0 || (is_editing && on_last_line) {
+                                    if session.cursor_x == 0 || on_last_line {
                                         self.focused = "sidebar".to_string();
                                         return;
                                     }
                                 }
                                 KeyCode::Down => {
-                                    if is_editing && on_last_line {
+                                    if !is_editing || on_last_line {
                                         if let Some(target) = self.resolve_directional_target(pane_id, KeyCode::Down) {
                                             self.focused = target;
                                             return;
@@ -82,9 +82,11 @@ impl VimaiApp {
                                     }
                                 }
                                 KeyCode::Right => {
-                                    if let Some(target) = self.resolve_directional_target(pane_id, KeyCode::Right) {
-                                        self.focused = target;
-                                        return;
+                                    if !is_editing {
+                                        if let Some(target) = self.resolve_directional_target(pane_id, KeyCode::Right) {
+                                            self.focused = target;
+                                            return;
+                                        }
                                     }
                                 }
                                 _ => {}

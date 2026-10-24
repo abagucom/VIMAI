@@ -85,7 +85,6 @@ test:
 	$(RUNTIME) run --rm \
 		--userns=keep-id \
 		--pids-limit=4096 \
-		-e VIMAI_WORKSPACE_NAME=$(notdir $(CURDIR)) \
 		-v $(CURDIR):/workspace:z \
 		-v vimai-cargo-cache:/usr/local/cargo/registry \
 		-v vimai-target-cache:/workspace/target \
@@ -95,7 +94,6 @@ test:
 check:
 	$(RUNTIME) run --rm \
 		--userns=keep-id \
-		-e VIMAI_WORKSPACE_NAME=$(notdir $(CURDIR)) \
 		-v $(CURDIR):/workspace:z \
 		-v vimai-cargo-cache:/usr/local/cargo/registry \
 		-v vimai-target-cache:/workspace/target \

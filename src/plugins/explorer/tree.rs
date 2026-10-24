@@ -9,22 +9,22 @@ use super::types::{ExplorerPlugin, TreeItem};
 pub const WORKSPACE_HEADER_PATH: &str = "__WORKSPACE_HEADER__";
 
 pub fn resolve_root_folder_name(root: &Path) -> String {
-    // 1. Explicit env vars
-    if let Ok(name) = std::env::var("VIMAI_WORKSPACE_NAME") {
-        let trimmed = name.trim();
-        if !trimmed.is_empty() {
-            return trimmed.to_string();
-        }
-    }
-    if let Ok(name) = std::env::var("WORKSPACE_NAME") {
-        let trimmed = name.trim();
-        if !trimmed.is_empty() {
-            return trimmed.to_string();
-        }
-    }
-
     let default_name = root.file_name().unwrap_or_default().to_string_lossy().to_string();
     if default_name.is_empty() || default_name == "workspace" {
+        // 1. Explicit env vars
+        if let Ok(name) = std::env::var("VIMAI_WORKSPACE_NAME") {
+            let trimmed = name.trim();
+            if !trimmed.is_empty() {
+                return trimmed.to_string();
+            }
+        }
+        if let Ok(name) = std::env::var("WORKSPACE_NAME") {
+            let trimmed = name.trim();
+            if !trimmed.is_empty() {
+                return trimmed.to_string();
+            }
+        }
+
         // 2. Try git remote repository name if .git exists
         if let Ok(git_cfg) = fs::read_to_string(root.join(".git").join("config")) {
             for line in git_cfg.lines() {

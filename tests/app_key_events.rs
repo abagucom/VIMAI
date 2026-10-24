@@ -6,7 +6,7 @@
 /// which calls both internally.
 use crossterm::event::{KeyCode, KeyModifiers};
 use tempfile::tempdir;
-use vimai::app::{VimaiApp, PRIMARY_PANE_ID};
+use vimai::app::{VimaiApp, PRIMARY_PANE_ID, SECONDARY_PANE_ID};
 use vimai::layout::SplitDirection;
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -123,6 +123,38 @@ fn navigation_sidebar_right_moves_to_primary_pane() {
     let (code, mods) = key(KeyCode::Right);
     app.handle_key_event(code, mods);
     assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+}
+
+#[test]
+fn navigation_editor_last_line_down_moves_to_terminal() {
+    let (mut app, _dir) = make_app();
+    app.focused = PRIMARY_PANE_ID.to_string();
+    app.set_editing_file(true);
+
+    if let Some(session) = app.panes.get_mut(&PRIMARY_PANE_ID) {
+        let rows = session.terminal.screen().size().0;
+        let msg = format!("\x1b[{};1H:setlocal swapfile                                        71,1 Bot\x1b[{};1H", rows, rows - 1);
+        session.process_output(msg.as_bytes());
+    }
+
+    app.handle_key_event(KeyCode::Down, KeyModifiers::empty());
+    assert_eq!(app.focused, SECONDARY_PANE_ID.to_string());
+}
+
+#[test]
+fn navigation_editor_last_line_left_moves_to_sidebar() {
+    let (mut app, _dir) = make_app();
+    app.focused = PRIMARY_PANE_ID.to_string();
+    app.set_editing_file(true);
+
+    if let Some(session) = app.panes.get_mut(&PRIMARY_PANE_ID) {
+        let rows = session.terminal.screen().size().0;
+        let msg = format!("\x1b[{};1H:setlocal swapfile                                        71,1 Bot\x1b[{};1H", rows, rows - 1);
+        session.process_output(msg.as_bytes());
+    }
+
+    app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebar");
 }
 
 // ═════════════════════════════════════════════════════════════════════════════

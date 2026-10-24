@@ -97,13 +97,6 @@ impl VimaiApp {
             {
                 return false;
             }
-            // Check command prompt (: or /) on the last row
-            if r == rows.saturating_sub(1) {
-                let trimmed = line.trim_start();
-                if trimmed.starts_with(':') || trimmed.starts_with('/') || trimmed.starts_with('?') {
-                    return false;
-                }
-            }
         }
 
         true
@@ -154,13 +147,13 @@ impl VimaiApp {
         let last_row = get_row(rows - 1);
         let second_last_row = if rows >= 2 { get_row(rows - 2) } else { String::new() };
 
-        // 2. If cursor is at the bottom-most text row (rows - 2 when statusline is at rows - 1)
-        if cursor_y == rows.saturating_sub(2) && (is_bot_line(&last_row) || is_bot_line(&second_last_row)) {
+        // 2. If cursor is at the bottom-most text rows (rows - 2 or rows - 3) and statusline indicates Bot or All
+        if cursor_y >= rows.saturating_sub(3) && (is_bot_line(&last_row) || is_bot_line(&second_last_row)) {
             return true;
         }
 
-        // 3. If cursor is at rows - 3 (when laststatus=2 has statusline at rows - 2)
-        if cursor_y == rows.saturating_sub(3) && is_bot_line(&second_last_row) {
+        // 3. If line directly below cursor is the statusline/ruler containing Bot/All
+        if cursor_y + 1 < rows && is_bot_line(&get_row(cursor_y + 1)) {
             return true;
         }
 
