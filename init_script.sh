@@ -14,7 +14,7 @@
 #   ls -ltr
 # ==============================================================================
 
-# su - priti
-# {{PRITI_PASSWORD}}
-# cd Desktop/llama
-# ls -ltr
+su - priti
+{{PRITI_PASSWORD}}
+cd Desktop/llama
+ls -ltr
