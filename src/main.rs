@@ -14,7 +14,7 @@ use std::{
     time::Duration,
 };
 
-use vimai::app::VimaiApp;
+use vimai::app::{PRIMARY_PANE_ID, VimaiApp};
 use vimai::layout::compute_layout_rects;
 use vimai::ui::contains_point;
 
@@ -141,6 +141,13 @@ fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, cwd: &Path) ->
                             for (id, rect) in pane_rects {
                                 if contains_point(rect, mouse.column, mouse.row) {
                                     app.focused = id.to_string();
+                                    if id == PRIMARY_PANE_ID {
+                                        if let Some(session) = app.panes.get_mut(&PRIMARY_PANE_ID) {
+                                            if VimaiApp::is_session_editor(session) {
+                                                let _ = session.write_bytes(b"\x1b:setlocal swapfile\r");
+                                            }
+                                        }
+                                    }
                                     break;
                                 }
                             }

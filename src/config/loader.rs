@@ -17,9 +17,6 @@ impl ConfigManager {
 
     pub fn load_env_bindings(cwd: &Path) -> HashMap<String, String> {
         let mut bindings = HashMap::new();
-        for (k, v) in env::vars() {
-            bindings.insert(k, v);
-        }
 
         let candidates = [
             cwd.join("env.dev"),
@@ -84,7 +81,31 @@ impl ConfigManager {
             }
         });
 
-        result2.into_owned()
+        let re_bracket = regex::Regex::new(r"\$\{([a-zA-Z0-9_]+)\}").unwrap();
+        let result3 = re_bracket.replace_all(&result2, |caps: &regex::Captures| {
+            let var = &caps[1];
+            if let Some(val) = env_bindings.get(var) {
+                val.to_string()
+            } else if let Ok(val) = env::var(var) {
+                val
+            } else {
+                caps[0].to_string()
+            }
+        });
+
+        let re_dollar = regex::Regex::new(r"\$([a-zA-Z0-9_]+)").unwrap();
+        let result4 = re_dollar.replace_all(&result3, |caps: &regex::Captures| {
+            let var = &caps[1];
+            if let Some(val) = env_bindings.get(var) {
+                val.to_string()
+            } else if let Ok(val) = env::var(var) {
+                val
+            } else {
+                caps[0].to_string()
+            }
+        });
+
+        result4.into_owned()
     }
 
     pub fn expand_placeholders(cfg: &mut Config, env_bindings: &HashMap<String, String>) {

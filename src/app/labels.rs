@@ -1,5 +1,9 @@
 use std::collections::HashMap;
-use ratatui::layout::{Constraint, Direction, Layout, Rect};
+use ratatui::{
+    layout::{Constraint, Direction, Layout, Rect},
+    style::{Color, Modifier, Style},
+    text::{Line, Span},
+};
 
 use crate::config::Config;
 use super::types::{PRIMARY_PANE_ID, SECONDARY_PANE_ID, VimaiApp};
@@ -224,6 +228,80 @@ impl VimaiApp {
             " Base {} | File Search base+e | Search base+shift+f | Split base+{},{} | Resize base+h,j,k,l | Focus base+{},{} | Help base+m | Quit base+q",
             base, v_bind, h_bind, next_bind, prev_bind
         )
+    }
+
+    pub fn build_status_bar_line<'a>(config: &Config) -> Line<'a> {
+        let base = &config.shortcuts.base_shortcut;
+        let v_bind = config
+            .shortcuts
+            .split_vertical
+            .first()
+            .cloned()
+            .unwrap_or_default()
+            .replace(&format!("{}+", base), "");
+        let h_bind = config
+            .shortcuts
+            .split_horizontal
+            .first()
+            .cloned()
+            .unwrap_or_default()
+            .replace(&format!("{}+", base), "");
+        let next_bind = config
+            .shortcuts
+            .focus_next
+            .iter()
+            .find(|b| b.contains(base))
+            .cloned()
+            .unwrap_or_default()
+            .replace(&format!("{}+", base), "");
+        let prev_bind = config
+            .shortcuts
+            .focus_previous
+            .iter()
+            .find(|b| b.contains(base))
+            .cloned()
+            .unwrap_or_default()
+            .replace(&format!("{}+", base), "");
+
+        let badge_style = Style::default()
+            .bg(Color::Rgb(0, 61, 122))
+            .fg(Color::Rgb(255, 255, 255))
+            .add_modifier(Modifier::BOLD);
+        let label_style = Style::default()
+            .fg(Color::Rgb(255, 255, 255))
+            .add_modifier(Modifier::BOLD);
+        let key_style = Style::default()
+            .fg(Color::Rgb(255, 235, 59))
+            .add_modifier(Modifier::BOLD);
+        let sep_style = Style::default()
+            .fg(Color::Rgb(140, 195, 255));
+
+        Line::from(vec![
+            Span::styled(" VIMAI ", badge_style),
+            Span::styled(" Base ", label_style),
+            Span::styled(base.clone(), key_style),
+            Span::styled(" | ", sep_style),
+            Span::styled("File Search ", label_style),
+            Span::styled("base+e", key_style),
+            Span::styled(" | ", sep_style),
+            Span::styled("Search ", label_style),
+            Span::styled("base+shift+f", key_style),
+            Span::styled(" | ", sep_style),
+            Span::styled("Split ", label_style),
+            Span::styled(format!("base+{},{}", v_bind, h_bind), key_style),
+            Span::styled(" | ", sep_style),
+            Span::styled("Resize ", label_style),
+            Span::styled("base+h,j,k,l", key_style),
+            Span::styled(" | ", sep_style),
+            Span::styled("Focus ", label_style),
+            Span::styled(format!("base+{},{}", next_bind, prev_bind), key_style),
+            Span::styled(" | ", sep_style),
+            Span::styled("Help ", label_style),
+            Span::styled("base+m", key_style),
+            Span::styled(" | ", sep_style),
+            Span::styled("Quit ", label_style),
+            Span::styled("base+q", key_style),
+        ])
     }
 
     pub fn layout_height(height: u16) -> u16 {

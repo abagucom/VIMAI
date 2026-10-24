@@ -190,6 +190,10 @@ impl ExplorerPlugin {
                 if name == ".git" || name == "node_modules" || name == "target" || name == "dist" {
                     continue;
                 }
+                if crate::swap_file::is_vim_temporary_file(&name) {
+                    let _ = fs::remove_file(&path);
+                    continue;
+                }
                 entries.push((path, entry.file_type().map(|ft| ft.is_dir()).unwrap_or(false), name));
             }
         }

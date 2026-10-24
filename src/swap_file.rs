@@ -11,7 +11,7 @@ pub struct ProcessSwapFileResult {
     pub action_taken: String,
 }
 
-fn is_any_swap_file(file_name: &str) -> bool {
+pub fn is_any_swap_file(file_name: &str) -> bool {
     let lower = file_name.to_lowercase();
     if lower.contains(".sw") {
         if lower.ends_with(".swp") || lower.ends_with(".swo") || lower.ends_with(".swn") {
@@ -27,7 +27,39 @@ fn is_any_swap_file(file_name: &str) -> bool {
     false
 }
 
-fn is_swap_file_for_target(file_name: &str, target_path: &Path) -> bool {
+pub fn is_vim_temporary_file(file_name: &str) -> bool {
+    let lower = file_name.to_lowercase();
+    is_any_swap_file(file_name)
+        || (lower.starts_with(".viminf") && lower.ends_with(".tmp"))
+        || lower == ".viminfo.tmp"
+        || lower == ".viminfo.swp"
+}
+
+pub fn clean_blank_swap_files(dir: &Path, active_file: Option<&Path>, is_active_modified: bool) {
+    if !dir.exists() {
+        return;
+    }
+    if let Ok(entries) = fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            if let Ok(file_type) = entry.file_type() {
+                if file_type.is_file() {
+                    let name = entry.file_name();
+                    let name_str = name.to_string_lossy();
+                    if is_vim_temporary_file(&name_str) {
+                        if let Some(active) = active_file {
+                            if is_active_modified && is_swap_file_for_target(&name_str, active) {
+                                continue;
+                            }
+                        }
+                        let _ = fs::remove_file(entry.path());
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn is_swap_file_for_target(file_name: &str, target_path: &Path) -> bool {
     if !is_any_swap_file(file_name) {
         return false;
     }
@@ -37,6 +69,10 @@ fn is_swap_file_for_target(file_name: &str, target_path: &Path) -> bool {
         .and_then(|s| s.to_str())
         .unwrap_or("");
     if basename.is_empty() {
+        return true;
+    }
+
+    if basename == file_name {
         return true;
     }
 

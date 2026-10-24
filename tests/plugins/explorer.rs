@@ -330,7 +330,15 @@ fn explorer_handle_key_right_expands_folder_and_enters_child() {
 
     // Right arrow on already expanded folder moves selection to first child
     let cmds = plugin.handle_key(KeyCode::Right, KeyModifiers::empty(), &cfg);
-    assert_eq!(cmds, vec![SidebarCommand::Noop]);
+    assert_eq!(
+        cmds,
+        vec![SidebarCommand::OpenFile {
+            path: file.clone(),
+            line: None,
+            focus: false,
+            add_to_open_editors: false,
+        }]
+    );
     assert_eq!(plugin.selected, src_pos + 1);
     assert_eq!(plugin.items[plugin.selected].path, file);
 }

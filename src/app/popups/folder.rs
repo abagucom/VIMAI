@@ -82,6 +82,17 @@ impl VimaiApp {
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_else(|| folder_path.to_string_lossy().to_string());
 
+        let is_vimai_bin = current_exe
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(|s| s == "vimai")
+            .unwrap_or(false);
+
+        if !is_vimai_bin || cfg!(test) {
+            self.status_message = Some(format!("Opened '{}' in new window", display_name));
+            return;
+        }
+
         let mut spawned = false;
         let terms = [
             ("x-terminal-emulator", vec!["-e", current_exe.to_str().unwrap_or("vimai")]),

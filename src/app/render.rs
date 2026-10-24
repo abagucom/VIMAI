@@ -131,16 +131,29 @@ impl VimaiApp {
         }
 
         // 4. Render Status Bar
-        let status_content = if let Some(ref msg) = self.status_message {
-            format!(" {}", msg)
+        let status_line = if let Some(ref msg) = self.status_message {
+            Line::from(vec![
+                Span::styled(
+                    " VIMAI ",
+                    Style::default()
+                        .bg(Color::Rgb(0, 61, 122))
+                        .fg(Color::Rgb(255, 255, 255))
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(
+                    format!("  {}", msg),
+                    Style::default()
+                        .fg(Color::Rgb(255, 255, 255))
+                        .add_modifier(Modifier::BOLD),
+                ),
+            ])
         } else {
-            Self::build_status_bar_content(&self.config)
+            Self::build_status_bar_line(&self.config)
         };
-        let status_p = Paragraph::new(status_content).style(
+        let status_p = Paragraph::new(status_line).style(
             Style::default()
-                .bg(Color::Blue)
-                .fg(Color::White)
-                .add_modifier(Modifier::BOLD),
+                .bg(Color::Rgb(0, 85, 170))
+                .fg(Color::Rgb(255, 255, 255)),
         );
         f.render_widget(status_p, status_area);
 

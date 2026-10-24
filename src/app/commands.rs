@@ -43,6 +43,11 @@ impl VimaiApp {
             SidebarCommand::Noop => {}
             SidebarCommand::FocusEditor => {
                 self.ensure_editor_running();
+                if let Some(session) = self.panes.get_mut(&PRIMARY_PANE_ID) {
+                    if Self::is_session_editor(session) {
+                        let _ = session.write_bytes(b"\x1b:setlocal swapfile\r");
+                    }
+                }
                 self.focused = PRIMARY_PANE_ID.to_string();
             }
             SidebarCommand::FocusSidebarNav => {

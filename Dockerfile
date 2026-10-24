@@ -41,7 +41,9 @@ FROM docker.io/library/debian:trixie-slim AS prod
 
 ENV DEBIAN_FRONTEND=noninteractive \
     TERM=xterm-256color \
-    COLORTERM=truecolor
+    COLORTERM=truecolor \
+    HOME=/tmp/vimai-home \
+    VIMINIT="set viminfo='100,<50,s10,h,n/tmp/vimai-home/.viminfo"
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -50,7 +52,9 @@ RUN apt-get update \
         vim \
         bash \
         util-linux \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /tmp/vimai-home \
+    && chmod 777 /tmp/vimai-home
 
 WORKDIR /workspace
 

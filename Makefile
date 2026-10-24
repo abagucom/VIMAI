@@ -67,6 +67,7 @@ run: clean-prod build
 		--name $(PROD_CONTAINER) \
 		--network=host \
 		--userns=keep-id \
+		-e HOME=/tmp/vimai-home \
 		-e TERM=xterm-256color \
 		-e COLORTERM=truecolor \
 		-e OPENAI_API_KEY=$${OPENAI_API_KEY:-} \

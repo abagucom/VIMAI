@@ -4,7 +4,7 @@
 ///         activate_view, render_active_lines, notify_roots_changed.
 use tempfile::tempdir;
 use vimai::config::Config;
-use vimai::plugins::{SidebarCommand, SidebarHost, SidebarPlugin};
+use vimai::plugins::SidebarHost;
 
 fn make_host() -> (SidebarHost, tempfile::TempDir) {
     let dir = tempdir().unwrap();

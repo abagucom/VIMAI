@@ -62,6 +62,137 @@ impl VimaiApp {
         false
     }
 
+    pub fn is_editor_normal_mode(session: &crate::session::PaneSession) -> bool {
+        let (rows_u16, cols_u16) = session.terminal.screen().size();
+        let rows = rows_u16 as usize;
+        let cols = cols_u16 as usize;
+        if rows == 0 || cols == 0 {
+            return false;
+        }
+
+        // If cursor is on the bottom command/message line, we might be in command mode
+        if session.cursor_y >= rows.saturating_sub(1) {
+            return false;
+        }
+
+        let screen = session.terminal.screen();
+
+        // Check the bottom 2 rows for mode indicators
+        let check_start = rows.saturating_sub(2);
+        for r in check_start..rows {
+            let mut line = String::new();
+            for c in 0..cols {
+                if let Some(cell) = screen.cell(r as u16, c as u16) {
+                    line.push_str(&cell.contents());
+                }
+            }
+            let upper = line.to_uppercase();
+            if upper.contains("-- INSERT")
+                || upper.contains("-- VISUAL")
+                || upper.contains("-- REPLACE")
+                || upper.contains("-- SELECT")
+                || upper.contains("-- TERMINAL")
+                || upper.contains("RECORDING @")
+                || upper.contains("PRESS ENTER")
+            {
+                return false;
+            }
+            // Check command prompt (: or /) on the last row
+            if r == rows.saturating_sub(1) {
+                let trimmed = line.trim_start();
+                if trimmed.starts_with(':') || trimmed.starts_with('/') || trimmed.starts_with('?') {
+                    return false;
+                }
+            }
+        }
+
+        true
+    }
+
+    pub fn is_editor_on_last_line(session: &crate::session::PaneSession) -> bool {
+        let (rows_u16, cols_u16) = session.terminal.screen().size();
+        let rows = rows_u16 as usize;
+        let cols = cols_u16 as usize;
+        if rows < 2 || cols == 0 {
+            return false;
+        }
+
+        let cursor_y = session.cursor_y;
+        let screen = session.terminal.screen();
+
+        let get_row = |r: usize| -> String {
+            let mut s = String::new();
+            for c in 0..cols {
+                if let Some(cell) = screen.cell(r as u16, c as u16) {
+                    s.push_str(&cell.contents());
+                }
+            }
+            s
+        };
+
+        // 1. If row directly below cursor starts with '~', cursor is on the last line of buffer.
+        if cursor_y + 1 < rows {
+            let next_line = get_row(cursor_y + 1);
+            if next_line.trim_start().starts_with('~') {
+                return true;
+            }
+        }
+
+        // Helper to check for bottom-of-file indicators in status lines
+        let is_bot_line = |line: &str| -> bool {
+            let t = line.trim();
+            t.ends_with("Bot")
+                || t.ends_with("All")
+                || t.ends_with("100%")
+                || line.contains(" Bot ")
+                || line.contains(" All ")
+                || line.contains(" 100% ")
+                || line.contains("Bot")
+                || line.contains("All")
+        };
+
+        let last_row = get_row(rows - 1);
+        let second_last_row = if rows >= 2 { get_row(rows - 2) } else { String::new() };
+
+        // 2. If cursor is at the bottom-most text row (rows - 2 when statusline is at rows - 1)
+        if cursor_y == rows.saturating_sub(2) && (is_bot_line(&last_row) || is_bot_line(&second_last_row)) {
+            return true;
+        }
+
+        // 3. If cursor is at rows - 3 (when laststatus=2 has statusline at rows - 2)
+        if cursor_y == rows.saturating_sub(3) && is_bot_line(&second_last_row) {
+            return true;
+        }
+
+        false
+    }
+
+    pub fn is_editor_at_line_start(session: &crate::session::PaneSession) -> bool {
+        if session.cursor_x == 0 {
+            return true;
+        }
+        let (rows_u16, cols_u16) = session.terminal.screen().size();
+        let rows = rows_u16 as usize;
+        let cols = cols_u16 as usize;
+        let cy = session.cursor_y;
+        if cy >= rows || cols == 0 {
+            return false;
+        }
+
+        let screen = session.terminal.screen();
+        for c in 0..session.cursor_x {
+            if let Some(cell) = screen.cell(cy as u16, c as u16) {
+                let ch_str = cell.contents();
+                for ch in ch_str.chars() {
+                    if !ch.is_whitespace() && !ch.is_ascii_digit() {
+                        return false;
+                    }
+                }
+            }
+        }
+        true
+    }
+
     pub fn ensure_editor_running(&mut self) {
         let mut leaf_ids = Vec::new();
         collect_leaf_ids(&self.layout, &mut leaf_ids);
@@ -85,6 +216,27 @@ impl VimaiApp {
                 self.editing_file_override = Some(true);
             }
         }
+    }
+
+    pub fn is_active_file_modified(&self) -> bool {
+        if let Some(session) = self.panes.get(&PRIMARY_PANE_ID) {
+            let (rows, cols) = session.terminal.screen().size();
+            let screen = session.terminal.screen();
+            // Check statusline and message rows for [+] or [Modified]
+            let check_start = rows.saturating_sub(3);
+            for r in check_start..rows {
+                let mut line = String::new();
+                for c in 0..cols {
+                    if let Some(cell) = screen.cell(r, c) {
+                        line.push_str(&cell.contents());
+                    }
+                }
+                if line.contains("[+]") || line.contains("[Modified]") {
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     pub fn open_file_in_editor(&mut self, path: &Path, line: Option<usize>) {
@@ -111,13 +263,27 @@ impl VimaiApp {
         let escaped_path = path_str.replace(' ', "\\ ");
 
         let already_active = self.active_file.as_deref() == Some(path);
+        let prev_file_modified = self.is_active_file_modified();
+        let prev_file = self.active_file.clone();
 
         if let Some(session) = self.panes.get_mut(&target_pane) {
             let is_editor = Self::is_session_editor(session);
 
             if is_editor {
                 if !already_active || focus {
-                    let cmd = format!("\x1b:set hidden\r\x1b:e! {}\r", escaped_path);
+                    let cmd = if prev_file_modified {
+                        if focus {
+                            format!("\x1b:edit! {}\r", escaped_path)
+                        } else {
+                            format!("\x1b:noswapfile edit! {}\r", escaped_path)
+                        }
+                    } else {
+                        if focus {
+                            format!("\x1b:edit! {} | silent! bwipeout! #\r", escaped_path)
+                        } else {
+                            format!("\x1b:noswapfile edit! {} | silent! bwipeout! #\r", escaped_path)
+                        }
+                    };
                     let _ = session.write_bytes(cmd.as_bytes());
                 }
             } else {
@@ -126,6 +292,19 @@ impl VimaiApp {
                 let _ = session.write_bytes(cmd.as_bytes());
             }
         }
+
+        // If the previously active file had no unsaved changes, clean up any swap files left behind for it
+        if let Some(ref prev) = prev_file {
+            if prev != path && !prev_file_modified {
+                process_swap_files(prev, &self.config.explorer.swap_file_action, &self.cwd);
+            }
+        }
+
+        // Clean up any blank/stale swap files in directory and cwd
+        if let Some(parent) = path.parent() {
+            crate::swap_file::clean_blank_swap_files(parent, self.active_file.as_deref(), self.is_active_file_modified());
+        }
+        crate::swap_file::clean_blank_swap_files(&self.cwd, self.active_file.as_deref(), self.is_active_file_modified());
 
         self.active_file = Some(path.to_path_buf());
         self.editing_file_override = Some(true);

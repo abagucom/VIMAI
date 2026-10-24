@@ -1,6 +1,6 @@
 use std::{
     collections::HashMap,
-    env, fs,
+    fs,
     path::{Path, PathBuf},
 };
 
@@ -60,9 +60,6 @@ pub fn ensure_init_script(workspace_root: &Path) -> PathBuf {
 
 pub fn load_env_file(workspace_root: &Path) -> HashMap<String, String> {
     let mut map = HashMap::new();
-    for (k, v) in env::vars() {
-        map.insert(k, v);
-    }
 
     let candidates = [
         workspace_root.join(".env"),
@@ -163,16 +160,43 @@ pub fn parse_init_script_lines(content: &str) -> Vec<InitScriptStep> {
 }
 
 pub fn substitute_env_vars(text: &str, env: &HashMap<String, String>) -> String {
-    let re = regex::Regex::new(r"\{\{([a-zA-Z0-9_]+)\}\}").unwrap();
-    re.replace_all(text, |caps: &regex::Captures| {
+    let re_curly = regex::Regex::new(r"\{\{([a-zA-Z0-9_]+)\}\}").unwrap();
+    let res1 = re_curly.replace_all(text, |caps: &regex::Captures| {
         let key = &caps[1];
         if let Some(val) = env.get(key) {
             val.to_string()
+        } else if let Ok(val) = std::env::var(key) {
+            val
         } else {
-            std::env::var(key).unwrap_or_default()
+            caps[0].to_string()
         }
-    })
-    .into_owned()
+    });
+
+    let re_bracket = regex::Regex::new(r"\$\{([a-zA-Z0-9_]+)\}").unwrap();
+    let res2 = re_bracket.replace_all(&res1, |caps: &regex::Captures| {
+        let key = &caps[1];
+        if let Some(val) = env.get(key) {
+            val.to_string()
+        } else if let Ok(val) = std::env::var(key) {
+            val
+        } else {
+            caps[0].to_string()
+        }
+    });
+
+    let re_dollar = regex::Regex::new(r"\$([a-zA-Z0-9_]+)").unwrap();
+    let res3 = re_dollar.replace_all(&res2, |caps: &regex::Captures| {
+        let key = &caps[1];
+        if let Some(val) = env.get(key) {
+            val.to_string()
+        } else if let Ok(val) = std::env::var(key) {
+            val
+        } else {
+            caps[0].to_string()
+        }
+    });
+
+    res3.into_owned()
 }
 
 pub fn is_password_prompt(data: &str) -> bool {

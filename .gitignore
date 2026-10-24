@@ -11,4 +11,6 @@ package-lock.json
 *.swp
 .bash_history
 .viminfo
+.viminf*
+*.tmp
 .gitconfig

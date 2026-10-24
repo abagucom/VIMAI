@@ -49,3 +49,83 @@ fn process_swap_files_no_op_when_no_swap() {
     assert!(result.deleted_swap_files.is_empty());
 }
 
+#[test]
+fn switching_files_in_app_deletes_unmodified_swap_file() {
+    let dir = tempdir().unwrap();
+    let file_a = dir.path().join("file_a.txt");
+    let file_b = dir.path().join("file_b.txt");
+    fs::write(&file_a, "Hello A").unwrap();
+    fs::write(&file_b, "Hello B").unwrap();
+
+    let mut app = vimai::app::VimaiApp::new(dir.path()).unwrap();
+
+    // Open file A
+    app.open_file_in_editor_with_focus(&file_a, None, true);
+    assert_eq!(app.active_file.as_deref(), Some(file_a.as_path()));
+
+    // Create a swap file for file A
+    let swp_a = dir.path().join(".file_a.txt.swp");
+    fs::write(&swp_a, "b0VIM").unwrap();
+    assert!(swp_a.exists());
+
+    // Switch to file B while file A was NOT modified
+    app.open_file_in_editor_with_focus(&file_b, None, false);
+    assert_eq!(app.active_file.as_deref(), Some(file_b.as_path()));
+
+    // Swap file for file A should have been automatically deleted
+    assert!(!swp_a.exists(), "Unmodified file A's swap file should be deleted on switch");
+}
+
+#[test]
+fn switching_files_in_app_preserves_modified_swap_file() {
+    let dir = tempdir().unwrap();
+    let file_a = dir.path().join("file_a.txt");
+    let file_b = dir.path().join("file_b.txt");
+    fs::write(&file_a, "Hello A").unwrap();
+    fs::write(&file_b, "Hello B").unwrap();
+
+    let mut app = vimai::app::VimaiApp::new(dir.path()).unwrap();
+
+    // Open file A
+    app.open_file_in_editor_with_focus(&file_a, None, true);
+    assert_eq!(app.active_file.as_deref(), Some(file_a.as_path()));
+
+    // Create a swap file for file A
+    let swp_a = dir.path().join(".file_a.txt.swp");
+    fs::write(&swp_a, "b0VIM").unwrap();
+    assert!(swp_a.exists());
+
+    // Simulate file A being modified (Vim displays [+] on statusline)
+    if let Some(session) = app.panes.get_mut(&vimai::app::PRIMARY_PANE_ID) {
+        let rows = session.terminal.screen().size().0;
+        let msg = format!("\x1b[{};1Hfile_a.txt [+] 1,1 All", rows);
+        session.process_output(msg.as_bytes());
+    }
+
+    // Switch to file B
+    app.open_file_in_editor_with_focus(&file_b, None, false);
+
+    // Swap file for file A should be preserved because it was modified
+    assert!(swp_a.exists(), "Modified file A's swap file should be preserved on switch");
+}
+
+#[test]
+fn clean_blank_swap_files_removes_stale_and_temp_files() {
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("foo.rs");
+    fs::write(&file, "fn foo() {}").unwrap();
+
+    let swp = dir.path().join(".foo.rs.swp");
+    fs::write(&swp, "b0VIM").unwrap();
+    let tmp = dir.path().join(".viminfa.tmp");
+    fs::write(&tmp, "").unwrap();
+
+    assert!(swp.exists());
+    assert!(tmp.exists());
+
+    vimai::swap_file::clean_blank_swap_files(dir.path(), None, false);
+
+    assert!(!swp.exists(), "Swap file should be removed");
+    assert!(!tmp.exists(), "Viminfo tmp file should be removed");
+}
+
