@@ -1,9 +1,11 @@
 # ── Container runtime (Podman preferred, Docker fallback) ─────────────────────
-RUNTIME        := $(shell command -v podman 2>/dev/null || command -v docker 2>/dev/null)
-DEV_IMAGE      := vimai-dev-env
-DEV_CONTAINER  := vimai-dev
+RUNTIME         := $(shell command -v podman 2>/dev/null || command -v docker 2>/dev/null)
+DEV_IMAGE       := vimai-dev-env
+DEV_CONTAINER   := vimai-dev
+PROD_IMAGE      := vimai:prod
+PROD_CONTAINER  := vimai-prod
 
-.PHONY: build run test check dev dev-build shell clean-dev
+.PHONY: build run prod test check dev dev-build shell clean-dev clean-prod clean
 
 # ── Clean up any leftover dev containers + dangling images ────────────────────
 clean-dev:
@@ -11,6 +13,13 @@ clean-dev:
 	@$(RUNTIME) rm -f $(DEV_CONTAINER) && echo "  Removed." || echo "  None found, skipping."
 	@echo "→ Removing dangling images..."
 	@$(RUNTIME) image prune -f
+
+# ── Clean up any leftover prod containers ──────────────────────────────────────
+clean-prod:
+	@echo "→ Removing any existing '$(PROD_CONTAINER)' container..."
+	@$(RUNTIME) rm -f $(PROD_CONTAINER) && echo "  Removed." || echo "  None found, skipping."
+
+clean: clean-dev clean-prod
 
 # ── Dev: live-reload inside container (no local Rust needed) ──────────────────
 dev: clean-dev dev-build
@@ -50,11 +59,12 @@ shell: dev-build
 
 # ── Build release binary inside container ─────────────────────────────────────
 build:
-	$(RUNTIME) build --target prod -t vimai:prod .
+	$(RUNTIME) build --target prod -t $(PROD_IMAGE) .
 
 # ── Run the production image ──────────────────────────────────────────────────
-run:
+run: clean-prod
 	$(RUNTIME) run --rm -it \
+		--name $(PROD_CONTAINER) \
 		--network=host \
 		--userns=keep-id \
 		-e TERM=xterm-256color \
@@ -65,7 +75,9 @@ run:
 		-e OPENAI_MODEL_PROVIDER=$${OPENAI_MODEL_PROVIDER:-} \
 		-e VIMAI_WORKSPACE_NAME=$(notdir $(CURDIR)) \
 		-v $(CURDIR):/workspace:z \
-		vimai:prod
+		$(PROD_IMAGE)
+
+prod: run
 
 # ── Run tests inside container ────────────────────────────────────────────────
 test:

@@ -6,7 +6,7 @@
 /// which calls both internally.
 use crossterm::event::{KeyCode, KeyModifiers};
 use tempfile::tempdir;
-use vimai::app::{VimaiApp, PRIMARY_PANE_ID, SECONDARY_PANE_ID};
+use vimai::app::{VimaiApp, PRIMARY_PANE_ID};
 use vimai::layout::SplitDirection;
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -23,6 +23,7 @@ fn key(code: KeyCode) -> (KeyCode, KeyModifiers) {
     (code, KeyModifiers::empty())
 }
 
+#[allow(dead_code)]
 fn ctrl(code: KeyCode) -> (KeyCode, KeyModifiers) {
     (code, KeyModifiers::CONTROL)
 }
@@ -134,8 +135,8 @@ fn navigation_sidebar_right_moves_to_primary_pane() {
 fn shortcut_quit_sets_should_quit() {
     let (mut app, _dir) = make_app();
     assert!(!app.should_quit);
-    // Default quit binding is Ctrl+q
-    let (code, mods) = ctrl(KeyCode::Char('q'));
+    // Default quit binding is Alt+Shift+q
+    let (code, mods) = alt_shift('q');
     app.handle_key_event(code, mods);
     assert!(app.should_quit);
 }
@@ -214,8 +215,9 @@ fn shortcut_reset_layout_does_not_panic() {
 fn shortcut_help_toggles_help_visible() {
     let (mut app, _dir) = make_app();
     let initial = app.help_visible;
-    // Default help binding: F1
-    app.handle_key_event(KeyCode::F(1), KeyModifiers::empty());
+    // Default help binding: Alt+Shift+m
+    let (code, mods) = alt_shift('m');
+    app.handle_key_event(code, mods);
     assert_ne!(app.help_visible, initial);
 }
 
@@ -223,8 +225,9 @@ fn shortcut_help_toggles_help_visible() {
 fn shortcut_help_toggle_twice_restores_state() {
     let (mut app, _dir) = make_app();
     let initial = app.help_visible;
-    app.handle_key_event(KeyCode::F(1), KeyModifiers::empty());
-    app.handle_key_event(KeyCode::F(1), KeyModifiers::empty());
+    let (code, mods) = alt_shift('m');
+    app.handle_key_event(code, mods);
+    app.handle_key_event(code, mods);
     assert_eq!(app.help_visible, initial);
 }
 
@@ -248,8 +251,8 @@ fn shortcut_command_palette_activates_command_palette_view() {
 #[test]
 fn shortcut_file_search_activates_file_search_view() {
     let (mut app, _dir) = make_app();
-    // Default file_search_popup: Ctrl+p
-    let (code, mods) = (KeyCode::Char('p'), KeyModifiers::CONTROL);
+    // Default file_search_popup: Ctrl+e
+    let (code, mods) = (KeyCode::Char('e'), KeyModifiers::CONTROL);
     app.handle_key_event(code, mods);
     assert_eq!(app.sidebar_host.get_active_view_id(), "file_search");
     assert_eq!(app.focused, "sidebar");
@@ -260,8 +263,11 @@ fn shortcut_file_search_activates_file_search_view() {
 #[test]
 fn shortcut_search_activates_search_view() {
     let (mut app, _dir) = make_app();
-    // Default search: Ctrl+f
-    let (code, mods) = (KeyCode::Char('f'), KeyModifiers::CONTROL);
+    // Default search: Ctrl+Shift+f
+    let (code, mods) = (
+        KeyCode::Char('f'),
+        KeyModifiers::CONTROL | KeyModifiers::SHIFT,
+    );
     app.handle_key_event(code, mods);
     assert_eq!(app.sidebar_host.get_active_view_id(), "search");
     assert_eq!(app.focused, "sidebar");
@@ -274,8 +280,11 @@ fn shortcut_explorer_activates_explorer_view() {
     let (mut app, _dir) = make_app();
     // First switch away from explorer
     app.sidebar_host.activate_view("search");
-    // Default explorer: Ctrl+e
-    let (code, mods) = (KeyCode::Char('e'), KeyModifiers::CONTROL);
+    // Default explorer: Ctrl+Shift+e
+    let (code, mods) = (
+        KeyCode::Char('e'),
+        KeyModifiers::CONTROL | KeyModifiers::SHIFT,
+    );
     app.handle_key_event(code, mods);
     assert_eq!(app.sidebar_host.get_active_view_id(), "explorer");
     assert_eq!(app.focused, "sidebar");

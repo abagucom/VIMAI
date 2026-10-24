@@ -72,15 +72,39 @@ impl VimaiApp {
         }
         if let Some(session) = self.panes.get(&PRIMARY_PANE_ID) {
             let contents = session.terminal.screen().contents();
-            if !contents.trim().is_empty()
-                && !contents.contains("VIM - Vi IMproved")
-                && !contents.contains("version ")
-                && !contents.contains("Bram Moolenaar")
-            {
+            let trimmed = contents.trim();
+            if trimmed.is_empty() {
+                return false;
+            }
+            let is_welcome_screen = (contents.contains("VIM - Vi IMproved")
+                && contents.contains("Bram Moolenaar"))
+                || contents.contains("NVIM v")
+                || contents.contains("Nvim is open source")
+                || contents.lines().all(|l| {
+                    let s = l.trim();
+                    s.is_empty() || s == "~"
+                });
+            if !is_welcome_screen {
                 return true;
             }
         }
         false
+    }
+
+    pub fn is_pane_editing_file(&self, pane_id: u32) -> bool {
+        if pane_id == PRIMARY_PANE_ID {
+            self.is_editing_file()
+        } else if pane_id == SECONDARY_PANE_ID {
+            self.is_terminal_editing_file()
+        } else if let Some(session) = self.panes.get(&pane_id) {
+            if let Some(pid) = session.child.process_id() {
+                Self::has_child_editor_process(pid)
+            } else {
+                false
+            }
+        } else {
+            false
+        }
     }
 
     pub fn set_editing_file(&mut self, is_editing: bool) {

@@ -83,15 +83,33 @@ pub fn verify_navigation(app: &mut VimaiApp) {
     app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
     assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
 
+    // Down arrow on EDITOR moves to TERMINAL when not editing a file
+    app.set_editing_file(false);
+    app.handle_key_event(KeyCode::Down, KeyModifiers::empty());
+    assert_eq!(app.focused, SECONDARY_PANE_ID.to_string());
+
+    // Up arrow on TERMINAL moves back to EDITOR when not editing a file
+    app.set_terminal_editing_file(false);
+    app.handle_key_event(KeyCode::Up, KeyModifiers::empty());
+    assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+
     // Right arrow on EDITOR stays in EDITOR when editing a file
     app.set_editing_file(true);
     app.handle_key_event(KeyCode::Right, KeyModifiers::empty());
+    assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+
+    // Down arrow on EDITOR stays in EDITOR when editing a file
+    app.handle_key_event(KeyCode::Down, KeyModifiers::empty());
     assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
 
     // Left arrow on TERMINAL stays in TERMINAL when editing a file
     app.focused = SECONDARY_PANE_ID.to_string();
     app.set_terminal_editing_file(true);
     app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
+    assert_eq!(app.focused, SECONDARY_PANE_ID.to_string());
+
+    // Up arrow on TERMINAL stays in TERMINAL when editing a file
+    app.handle_key_event(KeyCode::Up, KeyModifiers::empty());
     assert_eq!(app.focused, SECONDARY_PANE_ID.to_string());
 
     // F2 triggers rename popup
