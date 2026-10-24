@@ -25,6 +25,8 @@ pub struct PaneSession {
     pub last_command: String,
     pub cursor_x: usize,
     pub cursor_y: usize,
+    pub current_rows: u16,
+    pub current_cols: u16,
 }
 
 impl PaneSession {
@@ -112,6 +114,8 @@ impl PaneSession {
             last_command: command_line.to_string(),
             cursor_x: 0,
             cursor_y: 0,
+            current_rows: DEFAULT_ROWS,
+            current_cols: DEFAULT_COLS,
         })
     }
 
@@ -124,6 +128,11 @@ impl PaneSession {
     pub fn resize(&mut self, rows: u16, cols: u16) -> Result<()> {
         let rows = rows.max(1);
         let cols = cols.max(1);
+        if rows == self.current_rows && cols == self.current_cols {
+            return Ok(());
+        }
+        self.current_rows = rows;
+        self.current_cols = cols;
         let _ = self.master.resize(PtySize {
             rows,
             cols,

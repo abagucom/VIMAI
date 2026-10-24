@@ -11,12 +11,15 @@ use crate::ui::{centered_rect, render_screen_lines};
 use super::types::VimaiApp;
 
 impl VimaiApp {
-    pub fn poll_sessions(&mut self) {
+    pub fn poll_sessions(&mut self) -> bool {
+        let mut had_output = false;
         while let Ok(output) = self.session_manager.output_rx.try_recv() {
             if let Some(session) = self.panes.get_mut(&output.pane_id) {
                 session.process_output(&output.bytes);
+                had_output = true;
             }
         }
+        had_output
     }
 
     pub fn render(&mut self, f: &mut Frame) {

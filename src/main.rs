@@ -91,19 +91,26 @@ fn main() -> Result<()> {
 
 fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, cwd: &Path) -> Result<()> {
     let mut app = VimaiApp::new(cwd)?;
+    let mut needs_redraw = true;
 
     loop {
-        app.poll_sessions();
+        if app.poll_sessions() {
+            needs_redraw = true;
+        }
 
-        terminal.draw(|f| {
-            app.render(f);
-        })?;
+        if needs_redraw {
+            terminal.draw(|f| {
+                app.render(f);
+            })?;
+            needs_redraw = false;
+        }
 
         if app.should_quit {
             break;
         }
 
         if event::poll(Duration::from_millis(20))? {
+            needs_redraw = true;
             match event::read()? {
                 Event::Key(key) => {
                     app.handle_key_event(key.code, key.modifiers);
@@ -140,8 +147,9 @@ fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, cwd: &Path) ->
                             );
                             for (id, rect) in pane_rects {
                                 if contains_point(rect, mouse.column, mouse.row) {
+                                    let was_already_focused = app.focused == id.to_string();
                                     app.focused = id.to_string();
-                                    if id == PRIMARY_PANE_ID {
+                                    if !was_already_focused && id == PRIMARY_PANE_ID {
                                         if let Some(session) = app.panes.get_mut(&PRIMARY_PANE_ID) {
                                             if VimaiApp::is_session_editor(session) {
                                                 let _ = session.write_bytes(b"\x1b:setlocal swapfile\r");

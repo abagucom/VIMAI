@@ -60,17 +60,38 @@ impl VimaiApp {
             let is_editing = self.is_pane_editing_file(pane_id);
 
             if modifiers.is_empty() {
-                // Directional navigation out of editor to sidebar on start of line (cursor_x == 0):
-                if pane_id == PRIMARY_PANE_ID && code == KeyCode::Left {
+                if pane_id == PRIMARY_PANE_ID {
                     if let Some(session) = self.panes.get(&pane_id) {
-                        if session.cursor_x == 0 {
-                            self.focused = "sidebar".to_string();
-                            return;
+                        let is_normal = Self::is_editor_normal_mode(session);
+                        let on_last_line = Self::is_editor_on_last_line(session);
+
+                        if is_normal {
+                            match code {
+                                KeyCode::Left => {
+                                    if session.cursor_x == 0 || (is_editing && on_last_line) {
+                                        self.focused = "sidebar".to_string();
+                                        return;
+                                    }
+                                }
+                                KeyCode::Down => {
+                                    if is_editing && on_last_line {
+                                        if let Some(target) = self.resolve_directional_target(pane_id, KeyCode::Down) {
+                                            self.focused = target;
+                                            return;
+                                        }
+                                    }
+                                }
+                                KeyCode::Right => {
+                                    if let Some(target) = self.resolve_directional_target(pane_id, KeyCode::Right) {
+                                        self.focused = target;
+                                        return;
+                                    }
+                                }
+                                _ => {}
+                            }
                         }
                     }
-                }
-
-                if !is_editing {
+                } else if !is_editing {
                     match code {
                         KeyCode::Up => {
                             if let Some(target) = self.resolve_directional_target(pane_id, KeyCode::Up) {
