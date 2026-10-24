@@ -27,10 +27,11 @@ fn save_and_load_state_round_trip() {
 }
 
 #[test]
-fn load_state_missing_file_returns_error() {
+fn load_state_missing_file_returns_default() {
     let dir = tempdir().unwrap();
-    let result = load_state(dir.path());
-    assert!(result.is_err());
+    let result = load_state(dir.path()).unwrap();
+    assert_eq!(result.focused, None);
+    assert!(result.panes.is_empty());
 }
 
 #[test]

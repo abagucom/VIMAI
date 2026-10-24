@@ -11,10 +11,10 @@ pub fn contains_point(area: Rect, column: u16, row: u16) -> bool {
 }
 
 pub fn centered_rect(width: u16, height: u16, area: Rect) -> Rect {
-    let popup_width = width.min(area.width.saturating_sub(2));
-    let popup_height = height.min(area.height.saturating_sub(2));
-    let x = area.x + area.width.saturating_sub(popup_width) / 2;
-    let y = area.y + area.height.saturating_sub(popup_height) / 2;
+    let popup_width = width.min(area.width);
+    let popup_height = height.min(area.height);
+    let x = area.x + (area.width.saturating_sub(popup_width)) / 2;
+    let y = area.y + (area.height.saturating_sub(popup_height)) / 2;
     Rect::new(x, y, popup_width, popup_height)
 }
 

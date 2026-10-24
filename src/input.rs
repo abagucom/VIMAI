@@ -31,7 +31,13 @@ pub fn parse_key_combo(s: &str) -> Option<KeyCombo> {
 
     let code = match key_part {
         "enter" | "return" => KeyCode::Enter,
-        "tab" => KeyCode::Tab,
+        "tab" => {
+            if modifiers.contains(KeyModifiers::SHIFT) {
+                KeyCode::BackTab
+            } else {
+                KeyCode::Tab
+            }
+        }
         "backtab" => {
             modifiers.insert(KeyModifiers::SHIFT);
             KeyCode::BackTab

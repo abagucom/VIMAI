@@ -74,13 +74,31 @@ impl VimaiApp {
                 Style::default().fg(Color::DarkGray)
             });
 
+        let inner_height = nav_area.height.saturating_sub(2) as usize;
+        let selected = self
+            .sidebar_host
+            .get_active_view()
+            .and_then(|p| p.selected_index())
+            .unwrap_or(0);
+
+        if inner_height > 0 {
+            if selected < self.sidebar_scroll_offset {
+                self.sidebar_scroll_offset = selected;
+            } else if selected >= self.sidebar_scroll_offset + inner_height {
+                self.sidebar_scroll_offset = selected + 1 - inner_height;
+            }
+        } else {
+            self.sidebar_scroll_offset = 0;
+        }
+
         let nav_paragraph = Paragraph::new(
             nav_lines
                 .into_iter()
                 .map(Line::from)
                 .collect::<Vec<Line>>(),
         )
-        .block(nav_block);
+        .block(nav_block)
+        .scroll((self.sidebar_scroll_offset as u16, 0));
         f.render_widget(nav_paragraph, nav_area);
 
         // 3. Render Panes

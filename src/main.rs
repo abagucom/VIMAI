@@ -124,7 +124,7 @@ fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, cwd: &Path) ->
                             }
                         } else if contains_point(nav_area, mouse.column, mouse.row) {
                             app.focused = "sidebar".to_string();
-                            let row_idx = mouse.row.saturating_sub(1) as usize;
+                            let row_idx = (mouse.row.saturating_sub(1) as usize) + app.sidebar_scroll_offset;
                             if let Some(plugin) = app.sidebar_host.get_active_view_mut() {
                                 let cmds = plugin.handle_click(row_idx, &app.config);
                                 for cmd in cmds {

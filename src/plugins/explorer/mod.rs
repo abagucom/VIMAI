@@ -140,21 +140,21 @@ impl SidebarPlugin for ExplorerPlugin {
                 KeyCode::Esc => {
                     self.create_mode = None;
                     self.create_name.clear();
-                    return Vec::new();
+                    return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Enter => {
                     self.commit_create();
-                    return Vec::new();
+                    return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Backspace => {
                     self.create_name.pop();
-                    return Vec::new();
+                    return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Char(c) if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
                     self.create_name.push(c);
-                    return Vec::new();
+                    return vec![SidebarCommand::Noop];
                 }
-                _ => return Vec::new(),
+                _ => return vec![SidebarCommand::Noop],
             }
         }
 
@@ -165,27 +165,153 @@ impl SidebarPlugin for ExplorerPlugin {
                         self.selected -= 1;
                         self.update_last_selected_root();
                     }
-                    return Vec::new();
+                    if let Some(item) = self.items.get(self.selected) {
+                        if !item.is_dir && item.depth > 0 {
+                            return vec![SidebarCommand::OpenFile {
+                                path: item.path.clone(),
+                                line: None,
+                                focus: false,
+                                add_to_open_editors: false,
+                            }];
+                        }
+                    }
+                    return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Down | KeyCode::Char('j') => {
                     if self.selected + 1 < self.selectable_count() {
                         self.selected += 1;
                         self.update_last_selected_root();
                     }
-                    return Vec::new();
-                }
-                KeyCode::Enter | KeyCode::Char('l') => {
-                    return self.execute_by_index(self.selected, config);
-                }
-                KeyCode::Char('h') | KeyCode::Esc => {
                     if let Some(item) = self.items.get(self.selected) {
-                        if item.is_dir && self.expanded.contains(&item.path) {
-                            let path = item.path.clone();
-                            self.expanded.remove(&path);
-                            self.rebuild_tree();
+                        if !item.is_dir && item.depth > 0 {
+                            return vec![SidebarCommand::OpenFile {
+                                path: item.path.clone(),
+                                line: None,
+                                focus: false,
+                                add_to_open_editors: false,
+                            }];
                         }
                     }
-                    return Vec::new();
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Right => {
+                    if let Some(item) = self.items.get(self.selected).cloned() {
+                        if item.depth == 0 {
+                            return vec![SidebarCommand::FocusEditor];
+                        }
+                        if item.is_dir {
+                            if !self.expanded.contains(&item.path) {
+                                self.expanded.insert(item.path);
+                                self.rebuild_tree();
+                                return vec![SidebarCommand::Noop];
+                            } else if self.selected + 1 < self.items.len()
+                                && self.items[self.selected + 1].depth > item.depth
+                            {
+                                self.selected += 1;
+                                self.update_last_selected_root();
+                                if let Some(child) = self.items.get(self.selected) {
+                                    if !child.is_dir && child.depth > 0 {
+                                        return vec![SidebarCommand::OpenFile {
+                                            path: child.path.clone(),
+                                            line: None,
+                                            focus: false,
+                                            add_to_open_editors: false,
+                                        }];
+                                    }
+                                }
+                                return vec![SidebarCommand::Noop];
+                            } else {
+                                return vec![SidebarCommand::FocusEditor];
+                            }
+                        } else {
+                            return self.execute_by_index(self.selected, config);
+                        }
+                    }
+                    return vec![SidebarCommand::FocusEditor];
+                }
+                KeyCode::Left => {
+                    if let Some(item) = self.items.get(self.selected).cloned() {
+                        if item.depth == 0 {
+                            return vec![SidebarCommand::FocusSidebarNav];
+                        }
+                        if item.is_dir && self.expanded.contains(&item.path) {
+                            self.expanded.remove(&item.path);
+                            self.rebuild_tree();
+                            return vec![SidebarCommand::Noop];
+                        } else {
+                            let mut parent_idx = None;
+                            for i in (0..self.selected).rev() {
+                                if self.items[i].is_dir && self.items[i].depth < item.depth {
+                                    parent_idx = Some(i);
+                                    break;
+                                }
+                            }
+                            if let Some(p_idx) = parent_idx {
+                                self.selected = p_idx;
+                                self.update_last_selected_root();
+                                return vec![SidebarCommand::Noop];
+                            } else {
+                                return vec![SidebarCommand::FocusSidebarNav];
+                            }
+                        }
+                    }
+                    return vec![SidebarCommand::FocusSidebarNav];
+                }
+                KeyCode::Enter => {
+                    return self.execute_by_index(self.selected, config);
+                }
+                KeyCode::Char('l') => {
+                    if let Some(item) = self.items.get(self.selected).cloned() {
+                        if item.is_dir {
+                            if !self.expanded.contains(&item.path) {
+                                self.expanded.insert(item.path);
+                                self.rebuild_tree();
+                                return vec![SidebarCommand::Noop];
+                            } else if self.selected + 1 < self.items.len()
+                                && self.items[self.selected + 1].depth > item.depth
+                            {
+                                self.selected += 1;
+                                self.update_last_selected_root();
+                                if let Some(child) = self.items.get(self.selected) {
+                                    if !child.is_dir && child.depth > 0 {
+                                        return vec![SidebarCommand::OpenFile {
+                                            path: child.path.clone(),
+                                            line: None,
+                                            focus: false,
+                                            add_to_open_editors: false,
+                                        }];
+                                    }
+                                }
+                                return vec![SidebarCommand::Noop];
+                            }
+                        } else {
+                            return self.execute_by_index(self.selected, config);
+                        }
+                    }
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Char('h') | KeyCode::Esc => {
+                    if let Some(item) = self.items.get(self.selected).cloned() {
+                        if item.is_dir && self.expanded.contains(&item.path) {
+                            self.expanded.remove(&item.path);
+                            self.rebuild_tree();
+                            return vec![SidebarCommand::Noop];
+                        } else {
+                            let mut parent_idx = None;
+                            for i in (0..self.selected).rev() {
+                                if self.items[i].is_dir && self.items[i].depth < item.depth {
+                                    parent_idx = Some(i);
+                                    break;
+                                }
+                            }
+                            if let Some(p_idx) = parent_idx {
+                                self.selected = p_idx;
+                                self.update_last_selected_root();
+                                return vec![SidebarCommand::Noop];
+                            }
+                        }
+                    }
+                    return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Char(' ') => {
                     if let Some(item) = self.items.get(self.selected) {
@@ -199,7 +325,7 @@ impl SidebarPlugin for ExplorerPlugin {
                             self.rebuild_tree();
                         }
                     }
-                    return Vec::new();
+                    return vec![SidebarCommand::Noop];
                 }
                 KeyCode::F(2) => {
                     if let Some((path, is_dir)) = self.get_selected_item() {
@@ -209,7 +335,7 @@ impl SidebarPlugin for ExplorerPlugin {
                             return vec![SidebarCommand::RenameFile(Some(path))];
                         }
                     }
-                    return Vec::new();
+                    return vec![SidebarCommand::Noop];
                 }
                 _ => {}
             }
@@ -232,6 +358,21 @@ impl SidebarPlugin for ExplorerPlugin {
 
     fn get_selected_path(&self) -> Option<PathBuf> {
         self.get_selected_item().map(|(p, _)| p)
+    }
+
+    fn on_activated(&mut self) -> Vec<SidebarCommand> {
+        let mut cmds = vec![SidebarCommand::ClearStatus];
+        if let Some(item) = self.items.get(self.selected) {
+            if !item.is_dir && item.depth > 0 {
+                cmds.push(SidebarCommand::OpenFile {
+                    path: item.path.clone(),
+                    line: None,
+                    focus: false,
+                    add_to_open_editors: false,
+                });
+            }
+        }
+        cmds
     }
 
     fn execute_file_action(&mut self, action_id: &str) -> Vec<SidebarCommand> {

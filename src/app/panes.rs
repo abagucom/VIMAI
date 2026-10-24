@@ -20,8 +20,8 @@ impl VimaiApp {
             persisted_panes,
         );
 
-        if primary_cmd.contains("${managed_vim_command}") {
-            primary_cmd = "vim".to_string();
+        if primary_cmd.contains("${managed_vim_command}") || primary_cmd == "vim" {
+            primary_cmd = Self::editor_command_name().to_string();
         }
         if secondary_cmd.is_empty() {
             secondary_cmd = "bash".to_string();

@@ -12,6 +12,9 @@ use crate::config::Config;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SidebarCommand {
+    Noop,
+    FocusEditor,
+    FocusSidebarNav,
     ActivateView(String),
     OpenFile {
         path: PathBuf,

@@ -62,7 +62,7 @@ build:
 	$(RUNTIME) build --target prod -t $(PROD_IMAGE) .
 
 # ── Run the production image ──────────────────────────────────────────────────
-run: clean-prod
+run: clean-prod build
 	$(RUNTIME) run --rm -it \
 		--name $(PROD_CONTAINER) \
 		--network=host \
@@ -83,6 +83,7 @@ prod: run
 test:
 	$(RUNTIME) run --rm \
 		--userns=keep-id \
+		--pids-limit=4096 \
 		-e VIMAI_WORKSPACE_NAME=$(notdir $(CURDIR)) \
 		-v $(CURDIR):/workspace:z \
 		-v vimai-cargo-cache:/usr/local/cargo/registry \

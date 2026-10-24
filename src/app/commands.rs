@@ -2,7 +2,7 @@ use std::path::Path;
 
 use crate::layout::{resize_focused, SplitDirection};
 use crate::plugins::SidebarCommand;
-use super::types::VimaiApp;
+use super::types::{PRIMARY_PANE_ID, VimaiApp};
 
 impl VimaiApp {
     pub fn remove_folder_from_workspace(&mut self, target: Option<&Path>) {
@@ -40,12 +40,23 @@ impl VimaiApp {
 
     pub fn apply_sidebar_command(&mut self, cmd: SidebarCommand) {
         match cmd {
-            SidebarCommand::ActivateView(id) => {
-                self.sidebar_host.activate_view(&id);
-                self.focused = "sidebar".to_string();
+            SidebarCommand::Noop => {}
+            SidebarCommand::FocusEditor => {
+                self.ensure_editor_running();
+                self.focused = PRIMARY_PANE_ID.to_string();
             }
-            SidebarCommand::OpenFile { path, line, .. } => {
-                self.open_file_in_editor(&path, line);
+            SidebarCommand::FocusSidebarNav => {
+                self.focused = "sidebarNav".to_string();
+            }
+            SidebarCommand::ActivateView(id) => {
+                let cmds = self.sidebar_host.activate_view(&id);
+                self.focused = "sidebar".to_string();
+                for c in cmds {
+                    self.apply_sidebar_command(c);
+                }
+            }
+            SidebarCommand::OpenFile { path, line, focus, .. } => {
+                self.open_file_in_editor_with_focus(&path, line, focus);
             }
             SidebarCommand::OpenWorkspacePicker => {
                 self.sidebar_host.activate_view("explorer");

@@ -155,9 +155,8 @@ fn key_to_pty_bytes_enter() {
 
 #[test]
 fn key_to_pty_bytes_unknown_returns_none() {
-    // Alt+Shift+P is not a PTY byte sequence we handle directly
     assert_eq!(
-        key_to_pty_bytes(KeyCode::F(12), KeyModifiers::ALT),
+        key_to_pty_bytes(KeyCode::Null, KeyModifiers::empty()),
         None
     );
 }

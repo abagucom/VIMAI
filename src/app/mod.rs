@@ -79,6 +79,7 @@ impl VimaiApp {
             editing_file_override: None,
             terminal_editing_file: false,
             terminal_editing_override: None,
+            sidebar_scroll_offset: 0,
         };
 
         // Restore saved workspace name into the explorer header

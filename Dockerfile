@@ -8,6 +8,8 @@ RUN apt-get update \
         build-essential \
         pkg-config \
         libssl-dev \
+        git \
+        vim \
     && rm -rf /var/lib/apt/lists/*
 
 # Cache dependencies by compiling a dummy project first
@@ -35,7 +37,7 @@ COPY tests ./tests
 RUN cargo build --release
 
 # ── Stage 4: Production (slim runtime image) ──────────────────────────────────
-FROM docker.io/library/debian:bookworm-slim AS prod
+FROM docker.io/library/debian:trixie-slim AS prod
 
 ENV DEBIAN_FRONTEND=noninteractive \
     TERM=xterm-256color \

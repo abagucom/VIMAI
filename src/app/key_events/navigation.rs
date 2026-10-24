@@ -9,7 +9,7 @@ impl VimaiApp {
         if self.focused == "sidebarNav" {
             if modifiers.is_empty() {
                 match code {
-                    KeyCode::Right => {
+                    KeyCode::Right | KeyCode::Enter | KeyCode::Char('l') => {
                         self.focused = "sidebar".to_string();
                     }
                     KeyCode::Up | KeyCode::Char('k') => {
@@ -30,6 +30,19 @@ impl VimaiApp {
                 }
             }
         } else if self.focused == "sidebar" {
+            let handled_cmds = if let Some(plugin) = self.sidebar_host.get_active_view_mut() {
+                plugin.handle_key(code, modifiers, &self.config)
+            } else {
+                Vec::new()
+            };
+
+            if !handled_cmds.is_empty() {
+                for cmd in handled_cmds {
+                    self.apply_sidebar_command(cmd);
+                }
+                return;
+            }
+
             if modifiers.is_empty() {
                 match code {
                     KeyCode::Left => {
@@ -41,13 +54,6 @@ impl VimaiApp {
                         return;
                     }
                     _ => {}
-                }
-            }
-
-            if let Some(plugin) = self.sidebar_host.get_active_view_mut() {
-                let cmds = plugin.handle_key(code, modifiers, &self.config);
-                for cmd in cmds {
-                    self.apply_sidebar_command(cmd);
                 }
             }
         } else if let Ok(pane_id) = self.focused.parse::<u32>() {
@@ -272,8 +278,10 @@ impl VimaiApp {
                     }
                 }
 
-                // Editor or leftmost pane: moves to sidebar if cursor_x == 0
-                if let Some(session) = self.panes.get(&current_pane_id) {
+                // Editor or leftmost pane: moves to sidebar
+                if current_pane_id == PRIMARY_PANE_ID {
+                    return Some("sidebar".to_string());
+                } else if let Some(session) = self.panes.get(&current_pane_id) {
                     if session.cursor_x == 0 {
                         return Some("sidebar".to_string());
                     }

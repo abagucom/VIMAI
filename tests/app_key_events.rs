@@ -373,3 +373,40 @@ fn shortcut_focus_previous_changes_active_pane() {
     }
     assert!(!app.focused.is_empty());
 }
+
+#[test]
+fn explorer_file_navigation_previews_without_focusing_editor() {
+    let dir = tempdir().unwrap();
+    let file1 = dir.path().join("a_first.txt");
+    let file2 = dir.path().join("b_second.txt");
+    std::fs::write(&file1, "First file content").unwrap();
+    std::fs::write(&file2, "Second file content").unwrap();
+
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.focused = "sidebar".to_string();
+
+    // Explorer initializes with WORKSPACE (index 0) and root (index 1) expanded.
+    // Index 2 is a_first.txt, index 3 is b_second.txt.
+    // First Down: from 0 to 1 (root directory)
+    app.handle_key_event(KeyCode::Down, KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebar");
+
+    // Second Down: from 1 to 2 (a_first.txt)
+    app.handle_key_event(KeyCode::Down, KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebar");
+    assert_eq!(app.active_file.as_deref(), Some(file1.as_path()));
+
+    // Third Down: from 2 to 3 (b_second.txt)
+    app.handle_key_event(KeyCode::Down, KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebar");
+    assert_eq!(app.active_file.as_deref(), Some(file2.as_path()));
+
+    // Fourth Up: back to 2 (a_first.txt)
+    app.handle_key_event(KeyCode::Up, KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebar");
+    assert_eq!(app.active_file.as_deref(), Some(file1.as_path()));
+
+    // Now press Right on file to switch focus to editor
+    app.handle_key_event(KeyCode::Right, KeyModifiers::empty());
+    assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+}

@@ -1,3 +1,4 @@
+use crossterm::event::{KeyCode, KeyModifiers};
 use std::fs;
 use tempfile::tempdir;
 use vimai::config::Config;
@@ -274,4 +275,161 @@ fn explorer_resolves_workspace_folder_name_from_env_or_cargo() {
 
     // Root folder should resolve "workspace" to "vimai" from Cargo.toml
     assert!(lines[1].contains("📁 vimai"));
+}
+
+// ──── handle_key folder navigation tests ─────────────────────────────────────
+
+#[test]
+fn explorer_handle_key_up_down_navigates_items() {
+    let dir = tempdir().unwrap();
+    let sub = dir.path().join("src");
+    fs::create_dir(&sub).unwrap();
+    fs::write(dir.path().join("file.txt"), "hello").unwrap();
+
+    let cfg = Config::default();
+    let mut plugin = ExplorerPlugin::new(dir.path(), &cfg);
+    assert_eq!(plugin.selected_index(), Some(0));
+
+    // Down arrow advances selection
+    let cmds = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    assert_eq!(cmds, vec![SidebarCommand::Noop]);
+    assert_eq!(plugin.selected_index(), Some(1));
+
+    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected_index(), Some(2));
+
+    // Up arrow moves selection back
+    let cmds = plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
+    assert_eq!(cmds, vec![SidebarCommand::Noop]);
+    assert_eq!(plugin.selected_index(), Some(1));
+}
+
+#[test]
+fn explorer_handle_key_right_expands_folder_and_enters_child() {
+    let dir = tempdir().unwrap();
+    let sub = dir.path().join("src");
+    fs::create_dir(&sub).unwrap();
+    let file = sub.join("main.rs");
+    fs::write(&file, "fn main() {}").unwrap();
+
+    let cfg = Config::default();
+    let mut plugin = ExplorerPlugin::new(dir.path(), &cfg);
+
+    // Find src folder position
+    let src_pos = plugin.items.iter().position(|i| i.path == sub).unwrap();
+    plugin.selected = src_pos;
+
+    // Initially src is not expanded
+    assert!(!plugin.expanded.contains(&sub));
+
+    // Right arrow on collapsed folder expands it
+    let cmds = plugin.handle_key(KeyCode::Right, KeyModifiers::empty(), &cfg);
+    assert_eq!(cmds, vec![SidebarCommand::Noop]);
+    assert!(plugin.expanded.contains(&sub));
+    assert!(plugin.items.iter().any(|i| i.path == file));
+
+    // Right arrow on already expanded folder moves selection to first child
+    let cmds = plugin.handle_key(KeyCode::Right, KeyModifiers::empty(), &cfg);
+    assert_eq!(cmds, vec![SidebarCommand::Noop]);
+    assert_eq!(plugin.selected, src_pos + 1);
+    assert_eq!(plugin.items[plugin.selected].path, file);
+}
+
+#[test]
+fn explorer_handle_key_left_collapses_folder_and_moves_to_parent() {
+    let dir = tempdir().unwrap();
+    let sub = dir.path().join("src");
+    fs::create_dir(&sub).unwrap();
+    let file = sub.join("main.rs");
+    fs::write(&file, "fn main() {}").unwrap();
+
+    let cfg = Config::default();
+    let mut plugin = ExplorerPlugin::new(dir.path(), &cfg);
+
+    // Expand src folder
+    let src_pos = plugin.items.iter().position(|i| i.path == sub).unwrap();
+    plugin.selected = src_pos;
+    plugin.handle_key(KeyCode::Right, KeyModifiers::empty(), &cfg);
+
+    // Move selection into child file
+    plugin.handle_key(KeyCode::Right, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.items[plugin.selected].path, file);
+
+    // Left arrow on child file moves selection back to parent folder (src)
+    let cmds = plugin.handle_key(KeyCode::Left, KeyModifiers::empty(), &cfg);
+    assert_eq!(cmds, vec![SidebarCommand::Noop]);
+    assert_eq!(plugin.selected, src_pos);
+    assert_eq!(plugin.items[plugin.selected].path, sub);
+
+    // Left arrow on expanded folder (src) collapses it
+    let cmds = plugin.handle_key(KeyCode::Left, KeyModifiers::empty(), &cfg);
+    assert_eq!(cmds, vec![SidebarCommand::Noop]);
+    assert!(!plugin.expanded.contains(&sub));
+}
+
+#[test]
+fn explorer_handle_key_left_at_root_moves_to_sidebar_nav() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = ExplorerPlugin::new(dir.path(), &cfg);
+
+    // At index 0 (WORKSPACE header, depth 0), Left arrow signals FocusSidebarNav
+    plugin.selected = 0;
+    let cmds = plugin.handle_key(KeyCode::Left, KeyModifiers::empty(), &cfg);
+    assert_eq!(cmds, vec![SidebarCommand::FocusSidebarNav]);
+}
+
+#[test]
+fn explorer_handle_key_right_on_file_opens_file() {
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("file.txt");
+    fs::write(&file, "content").unwrap();
+
+    let cfg = Config::default();
+    let mut plugin = ExplorerPlugin::new(dir.path(), &cfg);
+
+    let file_pos = plugin.items.iter().position(|i| i.path == file).unwrap();
+    plugin.selected = file_pos;
+
+    // Right arrow on file returns OpenFile command
+    let cmds = plugin.handle_key(KeyCode::Right, KeyModifiers::empty(), &cfg);
+    assert_eq!(cmds.len(), 1);
+    match &cmds[0] {
+        SidebarCommand::OpenFile { path, focus, .. } => {
+            assert_eq!(path, &file);
+            assert!(focus);
+        }
+        other => panic!("Expected OpenFile command, got {:?}", other),
+    }
+}
+
+#[test]
+fn explorer_handle_key_enter_and_space_toggle_folder() {
+    let dir = tempdir().unwrap();
+    let sub = dir.path().join("src");
+    fs::create_dir(&sub).unwrap();
+
+    let cfg = Config::default();
+    let mut plugin = ExplorerPlugin::new(dir.path(), &cfg);
+
+    let src_pos = plugin.items.iter().position(|i| i.path == sub).unwrap();
+    plugin.selected = src_pos;
+
+    assert!(!plugin.expanded.contains(&sub));
+
+    // Space expands folder
+    plugin.handle_key(KeyCode::Char(' '), KeyModifiers::empty(), &cfg);
+    assert!(plugin.expanded.contains(&sub));
+
+    // Space collapses folder
+    plugin.handle_key(KeyCode::Char(' '), KeyModifiers::empty(), &cfg);
+    assert!(!plugin.expanded.contains(&sub));
+
+    // Enter expands folder
+    plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
+    assert!(plugin.expanded.contains(&sub));
+
+    // Enter collapses folder
+    plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
+    assert!(!plugin.expanded.contains(&sub));
 }
