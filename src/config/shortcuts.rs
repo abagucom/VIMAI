@@ -73,7 +73,7 @@ fn default_split_vertical() -> Vec<String> {
     vec!["${base_shortcut}+v".to_string()]
 }
 fn default_split_horizontal() -> Vec<String> {
-    vec!["${base_shortcut}+space".to_string()]
+    vec!["${base_shortcut}+h".to_string()]
 }
 fn default_new_tab() -> Vec<String> {
     vec!["${base_shortcut}+t".to_string()]
@@ -91,16 +91,16 @@ fn default_reset_layout() -> Vec<String> {
     vec!["${base_shortcut}+r".to_string()]
 }
 fn default_resize_width_increase() -> Vec<String> {
-    vec!["${base_shortcut}+l".to_string()]
+    vec!["${base_shortcut}+right".to_string()]
 }
 fn default_resize_width_decrease() -> Vec<String> {
-    vec!["${base_shortcut}+h".to_string()]
+    vec!["${base_shortcut}+left".to_string()]
 }
 fn default_resize_height_increase() -> Vec<String> {
-    vec!["${base_shortcut}+k".to_string()]
+    vec!["${base_shortcut}+up".to_string()]
 }
 fn default_resize_height_decrease() -> Vec<String> {
-    vec!["${base_shortcut}+j".to_string()]
+    vec!["${base_shortcut}+down".to_string()]
 }
 fn default_quit() -> Vec<String> {
     vec!["${base_shortcut}+q".to_string()]

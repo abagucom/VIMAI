@@ -67,9 +67,9 @@ pub fn verify_shortcuts(app: &mut VimaiApp, cwd: &Path) {
     app.handle_key_event(KeyCode::Char('v'), KeyModifiers::ALT);
     assert_eq!(app.panes.len(), initial_count + 1);
 
-    // Split Horizontal (alt+space)
+    // Split Horizontal (alt+h)
     let count_after_v = app.panes.len();
-    app.handle_key_event(KeyCode::Char(' '), KeyModifiers::ALT);
+    app.handle_key_event(KeyCode::Char('h'), KeyModifiers::ALT);
     assert_eq!(app.panes.len(), count_after_v + 1);
 
     // New Tab (alt+t)
@@ -92,25 +92,25 @@ pub fn verify_shortcuts(app: &mut VimaiApp, cwd: &Path) {
     assert!(app.panes.contains_key(&PRIMARY_PANE_ID));
     assert!(app.panes.contains_key(&SECONDARY_PANE_ID));
 
-    // Resize Shortcuts (verify actual ratio updates in UI)
-    app.handle_key_event(KeyCode::Char('k'), KeyModifiers::ALT);
+    // Resize Shortcuts (verify actual ratio updates in UI with Alt+Up and Alt+Down)
+    app.handle_key_event(KeyCode::Up, KeyModifiers::ALT);
     if let vimai::layout::LayoutNode::Split { ratio, .. } = app.layout {
-        assert!((ratio - 0.55).abs() < 1e-4, "Alt+k must increase split ratio");
+        assert!((ratio - 0.55).abs() < 1e-4, "Alt+Up must increase split ratio");
     } else {
         panic!("Expected Split layout node");
     }
 
-    app.handle_key_event(KeyCode::Char('j'), KeyModifiers::ALT);
+    app.handle_key_event(KeyCode::Down, KeyModifiers::ALT);
     if let vimai::layout::LayoutNode::Split { ratio, .. } = app.layout {
-        assert!((ratio - 0.50).abs() < 1e-4, "Alt+j must restore split ratio");
+        assert!((ratio - 0.50).abs() < 1e-4, "Alt+Down must restore split ratio");
     } else {
         panic!("Expected Split layout node");
     }
 
-    // Split vertical and verify width resize
+    // Split vertical and verify width resize with Alt+Right and Alt+Left
     app.handle_key_event(KeyCode::Char('v'), KeyModifiers::ALT);
-    app.handle_key_event(KeyCode::Char('l'), KeyModifiers::ALT);
-    app.handle_key_event(KeyCode::Char('h'), KeyModifiers::ALT);
+    app.handle_key_event(KeyCode::Right, KeyModifiers::ALT);
+    app.handle_key_event(KeyCode::Left, KeyModifiers::ALT);
     app.handle_key_event(KeyCode::Char('r'), KeyModifiers::ALT);
 
     // Focus Next (alt+n) and Focus Previous (alt+b)

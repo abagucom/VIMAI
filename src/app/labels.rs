@@ -197,12 +197,12 @@ impl VimaiApp {
             format!("Shortcuts Reference (Base: {})", base),
             "────────────────────────────────────────".to_string(),
             format!("  {}+v            : split vertically", base),
-            format!("  {}+space        : split horizontally", base),
+            format!("  {}+h            : split horizontally", base),
             format!("  {}+t            : new tab", base),
             format!("  ctrl+w / {}+w   : close pane", base),
             format!("  {}+r            : reset layout", base),
-            format!("  {}+l/h          : resize width inc/dec", base),
-            format!("  {}+k/j          : resize height inc/dec", base),
+            format!("  {}+Left/Right   : resize width dec/inc", base),
+            format!("  {}+Down/Up      : resize height dec/inc", base),
             format!("  {}+n / Tab      : focus next panel", base),
             format!("  {}+b / Shift+Tab: focus previous panel", base),
             format!("  {}+m            : toggle shortcuts help", base),
@@ -261,7 +261,7 @@ impl VimaiApp {
             .replace(&format!("{}+", base), "");
 
         format!(
-            " Base {} | File Search base+e | Search base+f | Split base+{},{} | Resize base+h,j,k,l | Focus base+{},{} | Help base+m | Quit base+q",
+            " Base {} | File Search base+e | Search base+f | Split base+{},{} | Resize base+arrows | Focus base+{},{} | Help base+m | Quit base+q",
             base, v_bind, h_bind, next_bind, prev_bind
         )
     }
@@ -327,7 +327,7 @@ impl VimaiApp {
             Span::styled(format!("base+{},{}", v_bind, h_bind), key_style),
             Span::styled(" | ", sep_style),
             Span::styled("Resize ", label_style),
-            Span::styled("base+h,j,k,l", key_style),
+            Span::styled("base+arrows", key_style),
             Span::styled(" | ", sep_style),
             Span::styled("Focus ", label_style),
             Span::styled(format!("base+{},{}", next_bind, prev_bind), key_style),

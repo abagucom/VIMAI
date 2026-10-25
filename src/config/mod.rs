@@ -25,7 +25,23 @@ mod tests {
         assert!(cfg
             .shortcuts
             .split_horizontal
-            .contains(&"alt+space".to_string()));
+            .contains(&"alt+h".to_string()));
+        assert!(cfg
+            .shortcuts
+            .resize_width_increase
+            .contains(&"alt+right".to_string()));
+        assert!(cfg
+            .shortcuts
+            .resize_width_decrease
+            .contains(&"alt+left".to_string()));
+        assert!(cfg
+            .shortcuts
+            .resize_height_increase
+            .contains(&"alt+up".to_string()));
+        assert!(cfg
+            .shortcuts
+            .resize_height_decrease
+            .contains(&"alt+down".to_string()));
         assert!(cfg.shortcuts.command_palette.contains(&"ctrl+shift+p".to_string()));
         assert!(cfg.shortcuts.file_search_popup.contains(&"alt+e".to_string()));
         assert!(cfg.shortcuts.search.contains(&"alt+f".to_string()));

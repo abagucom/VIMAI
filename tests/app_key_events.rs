@@ -192,7 +192,7 @@ fn shortcut_split_vertical_increases_pane_count() {
 fn shortcut_split_horizontal_increases_pane_count() {
     let (mut app, _dir) = make_app();
     let before = app.panes.len();
-    let (code, mods) = alt(' ');
+    let (code, mods) = alt('h');
     app.handle_key_event(code, mods);
     assert_eq!(app.panes.len(), before + 1);
     assert_eq!(app.focused, "4");
@@ -240,7 +240,7 @@ fn shortcut_reset_layout_restores_default_two_panes() {
     // Split multiple times
     let (v_code, v_mods) = alt('v');
     app.handle_key_event(v_code, v_mods);
-    let (h_code, h_mods) = alt(' ');
+    let (h_code, h_mods) = alt('h');
     app.handle_key_event(h_code, h_mods);
     assert!(app.panes.len() > 2);
 
@@ -263,23 +263,21 @@ fn shortcut_resize_height_modifies_horizontal_split_ratio() {
     };
     assert!((initial_ratio - 0.50).abs() < 1e-4);
 
-    // Alt+k: increase height
-    let (code, mods) = alt('k');
-    app.handle_key_event(code, mods);
-    let ratio_after_k = match app.layout {
+    // Alt+Up: increase height
+    app.handle_key_event(KeyCode::Up, KeyModifiers::ALT);
+    let ratio_after_up = match app.layout {
         vimai::layout::LayoutNode::Split { ratio, .. } => ratio,
         _ => panic!("Expected Split node"),
     };
-    assert!((ratio_after_k - 0.55).abs() < 1e-4);
+    assert!((ratio_after_up - 0.55).abs() < 1e-4);
 
-    // Alt+j: decrease height
-    let (code_j, mods_j) = alt('j');
-    app.handle_key_event(code_j, mods_j);
-    let ratio_after_j = match app.layout {
+    // Alt+Down: decrease height
+    app.handle_key_event(KeyCode::Down, KeyModifiers::ALT);
+    let ratio_after_down = match app.layout {
         vimai::layout::LayoutNode::Split { ratio, .. } => ratio,
         _ => panic!("Expected Split node"),
     };
-    assert!((ratio_after_j - 0.50).abs() < 1e-4);
+    assert!((ratio_after_down - 0.50).abs() < 1e-4);
 }
 
 #[test]
@@ -289,13 +287,11 @@ fn shortcut_resize_width_modifies_vertical_split_ratio() {
     let (v_code, v_mods) = alt('v');
     app.handle_key_event(v_code, v_mods);
 
-    // Alt+l: increase width
-    let (code_l, mods_l) = alt('l');
-    app.handle_key_event(code_l, mods_l);
+    // Alt+Right: increase width
+    app.handle_key_event(KeyCode::Right, KeyModifiers::ALT);
 
-    // Alt+h: decrease width
-    let (code_h, mods_h) = alt('h');
-    app.handle_key_event(code_h, mods_h);
+    // Alt+Left: decrease width
+    app.handle_key_event(KeyCode::Left, KeyModifiers::ALT);
 }
 
 // ──── help toggle ─────────────────────────────────────────────────────────────
