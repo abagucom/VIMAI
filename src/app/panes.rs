@@ -233,5 +233,9 @@ impl VimaiApp {
                 self.panes.insert(SECONDARY_PANE_ID, s);
             }
         }
+
+        if self.focused != "sidebarNav" && self.focused != "sidebar" && self.focused != SECONDARY_PANE_ID.to_string() {
+            self.focused = PRIMARY_PANE_ID.to_string();
+        }
     }
 }

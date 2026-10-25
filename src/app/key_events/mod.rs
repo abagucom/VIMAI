@@ -77,6 +77,12 @@ impl VimaiApp {
             }
         }
 
+        // Help Overlay
+        if self.help_visible && (code == KeyCode::Esc || (code == KeyCode::Char('q') && modifiers.is_empty())) {
+            self.help_visible = false;
+            return;
+        }
+
         // 1. Global Shortcuts
         if self.handle_global_shortcut(code, modifiers) {
             return;

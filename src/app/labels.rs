@@ -208,10 +208,10 @@ impl VimaiApp {
             format!("  {}+m            : toggle shortcuts help", base),
             format!("  {}+s            : save workspace state", base),
             format!("  {}+q            : quit", base),
-            "  ctrl+e          : open file search".to_string(),
-            "  ctrl+shift+f    : open search".to_string(),
-            "  ctrl+shift+e    : open explorer".to_string(),
-            "  ctrl+shift+p    : open command palette".to_string(),
+            format!("  ctrl+e / {}+e   : open file search", base),
+            format!("  ctrl+shift+f / {}+f: open search", base),
+            format!("  ctrl+shift+e / {}+shift+e: open explorer", base),
+            format!("  ctrl+shift+p / {}+p: open command palette", base),
             "  ctrl+o          : open folder in new window".to_string(),
             "  ctrl+n          : new tab in editor".to_string(),
             "  ctrl+s          : save file in editor".to_string(),
@@ -261,7 +261,7 @@ impl VimaiApp {
             .replace(&format!("{}+", base), "");
 
         format!(
-            " Base {} | File Search base+e | Search base+shift+f | Split base+{},{} | Resize base+h,j,k,l | Focus base+{},{} | Help base+m | Quit base+q",
+            " Base {} | File Search base+e | Search base+f | Split base+{},{} | Resize base+h,j,k,l | Focus base+{},{} | Help base+m | Quit base+q",
             base, v_bind, h_bind, next_bind, prev_bind
         )
     }
@@ -321,7 +321,7 @@ impl VimaiApp {
             Span::styled("base+e", key_style),
             Span::styled(" | ", sep_style),
             Span::styled("Search ", label_style),
-            Span::styled("base+shift+f", key_style),
+            Span::styled("base+f", key_style),
             Span::styled(" | ", sep_style),
             Span::styled("Split ", label_style),
             Span::styled(format!("base+{},{}", v_bind, h_bind), key_style),

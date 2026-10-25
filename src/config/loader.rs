@@ -131,6 +131,19 @@ impl ConfigManager {
         expand(&mut cfg.shortcuts.help);
         expand(&mut cfg.shortcuts.save_workspace);
         expand(&mut cfg.shortcuts.command_palette);
+        expand(&mut cfg.shortcuts.nav_up);
+        expand(&mut cfg.shortcuts.nav_down);
+        expand(&mut cfg.shortcuts.nav_page_up);
+        expand(&mut cfg.shortcuts.nav_page_down);
+        expand(&mut cfg.shortcuts.nav_open);
+        expand(&mut cfg.shortcuts.nav_open_alt);
+        expand(&mut cfg.shortcuts.nav_left);
+        expand(&mut cfg.shortcuts.nav_right);
+        expand(&mut cfg.shortcuts.file_search_popup);
+        expand(&mut cfg.shortcuts.search);
+        expand(&mut cfg.shortcuts.explorer);
+        expand(&mut cfg.shortcuts.open_file);
+        expand(&mut cfg.shortcuts.new_file);
         expand(&mut cfg.shortcuts.save_file);
         expand(&mut cfg.shortcuts.rename);
 

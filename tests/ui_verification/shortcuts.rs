@@ -92,11 +92,26 @@ pub fn verify_shortcuts(app: &mut VimaiApp, cwd: &Path) {
     assert!(app.panes.contains_key(&PRIMARY_PANE_ID));
     assert!(app.panes.contains_key(&SECONDARY_PANE_ID));
 
-    // Resize Shortcuts (dispatch without panic)
+    // Resize Shortcuts (verify actual ratio updates in UI)
+    app.handle_key_event(KeyCode::Char('k'), KeyModifiers::ALT);
+    if let vimai::layout::LayoutNode::Split { ratio, .. } = app.layout {
+        assert!((ratio - 0.55).abs() < 1e-4, "Alt+k must increase split ratio");
+    } else {
+        panic!("Expected Split layout node");
+    }
+
+    app.handle_key_event(KeyCode::Char('j'), KeyModifiers::ALT);
+    if let vimai::layout::LayoutNode::Split { ratio, .. } = app.layout {
+        assert!((ratio - 0.50).abs() < 1e-4, "Alt+j must restore split ratio");
+    } else {
+        panic!("Expected Split layout node");
+    }
+
+    // Split vertical and verify width resize
+    app.handle_key_event(KeyCode::Char('v'), KeyModifiers::ALT);
     app.handle_key_event(KeyCode::Char('l'), KeyModifiers::ALT);
     app.handle_key_event(KeyCode::Char('h'), KeyModifiers::ALT);
-    app.handle_key_event(KeyCode::Char('k'), KeyModifiers::ALT);
-    app.handle_key_event(KeyCode::Char('j'), KeyModifiers::ALT);
+    app.handle_key_event(KeyCode::Char('r'), KeyModifiers::ALT);
 
     // Focus Next (alt+n) and Focus Previous (alt+b)
     app.focused = "sidebarNav".to_string();

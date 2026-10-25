@@ -27,6 +27,8 @@ mod tests {
             .split_horizontal
             .contains(&"alt+space".to_string()));
         assert!(cfg.shortcuts.command_palette.contains(&"ctrl+shift+p".to_string()));
+        assert!(cfg.shortcuts.file_search_popup.contains(&"alt+e".to_string()));
+        assert!(cfg.shortcuts.search.contains(&"alt+f".to_string()));
         assert!(cfg.shortcuts.close_pane.contains(&"ctrl+w".to_string()));
         assert!(cfg.shortcuts.save_file.contains(&"ctrl+s".to_string()));
         assert!(cfg.shortcuts.rename.contains(&"f2".to_string()));

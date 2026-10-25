@@ -25,22 +25,22 @@ impl LayoutPlugin {
         let actions = vec![
             LayoutAction {
                 label: "Split Pane Vertically",
-                shortcut: "Ctrl+W v",
+                shortcut: "Alt+v",
                 command: SidebarCommand::SplitVertical,
             },
             LayoutAction {
                 label: "Split Pane Horizontally",
-                shortcut: "Ctrl+W s",
+                shortcut: "Alt+Space",
                 command: SidebarCommand::SplitHorizontal,
             },
             LayoutAction {
                 label: "Close Pane",
-                shortcut: "Ctrl+W",
+                shortcut: "Alt+w / Ctrl+w",
                 command: SidebarCommand::ClosePane,
             },
             LayoutAction {
                 label: "New Tab",
-                shortcut: "Ctrl+W t",
+                shortcut: "Alt+t",
                 command: SidebarCommand::NewTab,
             },
             LayoutAction {

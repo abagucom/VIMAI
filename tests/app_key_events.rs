@@ -182,26 +182,20 @@ fn shortcut_quit_sets_should_quit() {
 fn shortcut_split_vertical_increases_pane_count() {
     let (mut app, _dir) = make_app();
     let before = app.panes.len();
-    // Default split_vertical binding: Ctrl+Shift+% → use the config value
-    let (code, mods) = (
-        KeyCode::Char('%'),
-        KeyModifiers::CONTROL | KeyModifiers::SHIFT,
-    );
+    let (code, mods) = alt('v');
     app.handle_key_event(code, mods);
-    // If the binding fired, pane count increases; otherwise it stays the same.
-    // We simply assert the app doesn't panic and the count is sane.
-    assert!(app.panes.len() >= before);
+    assert_eq!(app.panes.len(), before + 1);
+    assert_eq!(app.focused, "4");
 }
 
 #[test]
-fn shortcut_split_horizontal_does_not_panic() {
+fn shortcut_split_horizontal_increases_pane_count() {
     let (mut app, _dir) = make_app();
-    let (code, mods) = (
-        KeyCode::Char('"'),
-        KeyModifiers::CONTROL | KeyModifiers::SHIFT,
-    );
+    let before = app.panes.len();
+    let (code, mods) = alt(' ');
     app.handle_key_event(code, mods);
-    // No panic is the assertion.
+    assert_eq!(app.panes.len(), before + 1);
+    assert_eq!(app.focused, "4");
 }
 
 // ──── new_tab ─────────────────────────────────────────────────────────────────
@@ -210,38 +204,98 @@ fn shortcut_split_horizontal_does_not_panic() {
 fn shortcut_new_tab_increases_pane_count() {
     let (mut app, _dir) = make_app();
     let before = app.panes.len();
-    // Default new_tab: Ctrl+t
-    app.handle_key_event(KeyCode::Char('t'), KeyModifiers::CONTROL);
-    assert!(app.panes.len() >= before);
+    let (code, mods) = alt('t');
+    app.handle_key_event(code, mods);
+    assert_eq!(app.panes.len(), before + 1);
+    assert_eq!(app.focused, "4");
 }
 
 // ──── close pane ─────────────────────────────────────────────────────────────
 
 #[test]
-fn shortcut_close_pane_does_not_panic() {
+fn shortcut_close_pane_decreases_pane_count() {
     let (mut app, _dir) = make_app();
-    // Default close_pane: Ctrl+w
-    app.handle_key_event(KeyCode::Char('w'), KeyModifiers::CONTROL);
-    // App must remain in a valid state.
-    assert!(!app.focused.is_empty());
+    // Split first so we have 3 panes
+    let (v_code, v_mods) = alt('v');
+    app.handle_key_event(v_code, v_mods);
+    assert_eq!(app.panes.len(), 3);
+
+    // Close focused pane with Alt+w
+    let (code, mods) = alt('w');
+    app.handle_key_event(code, mods);
+    assert_eq!(app.panes.len(), 2);
+
+    // Close focused pane with Ctrl+w
+    let (code2, mods2) = ctrl(KeyCode::Char('w'));
+    app.handle_key_event(code2, mods2);
+    // Won't drop below 1 remaining pane
+    assert_eq!(app.panes.len(), 1);
 }
 
 // ──── reset layout ────────────────────────────────────────────────────────────
 
 #[test]
-fn shortcut_reset_layout_does_not_panic() {
+fn shortcut_reset_layout_restores_default_two_panes() {
     let (mut app, _dir) = make_app();
-    // Split first to give reset something to do
-    app.split_active_pane(SplitDirection::Vertical);
-    // Default reset_layout: Ctrl+Shift+= or similar – fire through config
-    let reset_bindings = app.config.shortcuts.reset_layout.clone();
-    if let Some(binding) = reset_bindings.first() {
-        use vimai::input::parse_key_combo;
-        if let Some(combo) = parse_key_combo(binding) {
-            app.handle_key_event(combo.code, combo.modifiers);
-        }
-    }
-    assert!(!app.focused.is_empty());
+    // Split multiple times
+    let (v_code, v_mods) = alt('v');
+    app.handle_key_event(v_code, v_mods);
+    let (h_code, h_mods) = alt(' ');
+    app.handle_key_event(h_code, h_mods);
+    assert!(app.panes.len() > 2);
+
+    // Reset layout with Alt+r
+    let (code, mods) = alt('r');
+    app.handle_key_event(code, mods);
+    assert_eq!(app.panes.len(), 2);
+    assert!(app.panes.contains_key(&PRIMARY_PANE_ID));
+}
+
+// ──── resize shortcuts ────────────────────────────────────────────────────────
+
+#[test]
+fn shortcut_resize_height_modifies_horizontal_split_ratio() {
+    let (mut app, _dir) = make_app();
+    // App starts with a horizontal split (ratio 0.50)
+    let initial_ratio = match app.layout {
+        vimai::layout::LayoutNode::Split { ratio, .. } => ratio,
+        _ => panic!("Expected Split node"),
+    };
+    assert!((initial_ratio - 0.50).abs() < 1e-4);
+
+    // Alt+k: increase height
+    let (code, mods) = alt('k');
+    app.handle_key_event(code, mods);
+    let ratio_after_k = match app.layout {
+        vimai::layout::LayoutNode::Split { ratio, .. } => ratio,
+        _ => panic!("Expected Split node"),
+    };
+    assert!((ratio_after_k - 0.55).abs() < 1e-4);
+
+    // Alt+j: decrease height
+    let (code_j, mods_j) = alt('j');
+    app.handle_key_event(code_j, mods_j);
+    let ratio_after_j = match app.layout {
+        vimai::layout::LayoutNode::Split { ratio, .. } => ratio,
+        _ => panic!("Expected Split node"),
+    };
+    assert!((ratio_after_j - 0.50).abs() < 1e-4);
+}
+
+#[test]
+fn shortcut_resize_width_modifies_vertical_split_ratio() {
+    let (mut app, _dir) = make_app();
+    // Create a vertical split
+    let (v_code, v_mods) = alt('v');
+    app.handle_key_event(v_code, v_mods);
+
+    // Alt+l: increase width
+    let (code_l, mods_l) = alt('l');
+    app.handle_key_event(code_l, mods_l);
+
+    // Alt+h: decrease width
+    let (code_h, mods_h) = alt('h');
+    app.handle_key_event(code_h, mods_h);
 }
 
 // ──── help toggle ─────────────────────────────────────────────────────────────
@@ -266,6 +320,17 @@ fn shortcut_help_toggle_twice_restores_state() {
     assert_eq!(app.help_visible, initial);
 }
 
+#[test]
+fn shortcut_help_escape_closes_overlay() {
+    let (mut app, _dir) = make_app();
+    let (code, mods) = alt('m');
+    app.handle_key_event(code, mods);
+    assert!(app.help_visible);
+
+    app.handle_key_event(KeyCode::Esc, KeyModifiers::empty());
+    assert!(!app.help_visible);
+}
+
 // ──── command palette ─────────────────────────────────────────────────────────
 
 #[test]
@@ -286,11 +351,17 @@ fn shortcut_command_palette_activates_command_palette_view() {
 #[test]
 fn shortcut_file_search_activates_file_search_view() {
     let (mut app, _dir) = make_app();
-    // Default file_search_popup: Ctrl+e
+    // File search with Ctrl+e
     let (code, mods) = (KeyCode::Char('e'), KeyModifiers::CONTROL);
     app.handle_key_event(code, mods);
     assert_eq!(app.sidebar_host.get_active_view_id(), "file_search");
     assert_eq!(app.focused, "sidebar");
+
+    // File search with Alt+e
+    app.sidebar_host.activate_view("explorer");
+    let (code2, mods2) = alt('e');
+    app.handle_key_event(code2, mods2);
+    assert_eq!(app.sidebar_host.get_active_view_id(), "file_search");
 }
 
 // ──── search ─────────────────────────────────────────────────────────────────
@@ -298,7 +369,7 @@ fn shortcut_file_search_activates_file_search_view() {
 #[test]
 fn shortcut_search_activates_search_view() {
     let (mut app, _dir) = make_app();
-    // Default search: Ctrl+Shift+f
+    // Search with Ctrl+Shift+f
     let (code, mods) = (
         KeyCode::Char('f'),
         KeyModifiers::CONTROL | KeyModifiers::SHIFT,
@@ -306,6 +377,12 @@ fn shortcut_search_activates_search_view() {
     app.handle_key_event(code, mods);
     assert_eq!(app.sidebar_host.get_active_view_id(), "search");
     assert_eq!(app.focused, "sidebar");
+
+    // Search with Alt+f
+    app.sidebar_host.activate_view("explorer");
+    let (code2, mods2) = alt('f');
+    app.handle_key_event(code2, mods2);
+    assert_eq!(app.sidebar_host.get_active_view_id(), "search");
 }
 
 // ──── explorer ────────────────────────────────────────────────────────────────

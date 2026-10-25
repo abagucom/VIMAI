@@ -142,13 +142,20 @@ fn default_nav_right() -> Vec<String> {
     vec!["l".to_string(), "right".to_string()]
 }
 fn default_file_search_popup() -> Vec<String> {
-    vec!["ctrl+e".to_string()]
+    vec!["ctrl+e".to_string(), "${base_shortcut}+e".to_string()]
 }
 fn default_search() -> Vec<String> {
-    vec!["ctrl+shift+f".to_string()]
+    vec![
+        "ctrl+shift+f".to_string(),
+        "${base_shortcut}+f".to_string(),
+        "${base_shortcut}+shift+f".to_string(),
+    ]
 }
 fn default_explorer() -> Vec<String> {
-    vec!["ctrl+shift+e".to_string()]
+    vec![
+        "ctrl+shift+e".to_string(),
+        "${base_shortcut}+shift+e".to_string(),
+    ]
 }
 fn default_open_file() -> Vec<String> {
     vec!["ctrl+o".to_string()]
