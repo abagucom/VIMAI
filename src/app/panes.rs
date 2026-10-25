@@ -248,18 +248,18 @@ impl VimaiApp {
             || self.focused == "1"
         {
             if delta > 0.0 {
-                self.sidebar_width_percent = (self.sidebar_width_percent + 5).min(50);
+                self.sidebar_width_percent = (self.sidebar_width_percent + 1).min(50);
             } else {
-                self.sidebar_width_percent = (self.sidebar_width_percent.saturating_sub(5)).max(10);
+                self.sidebar_width_percent = (self.sidebar_width_percent.saturating_sub(1)).max(10);
             }
         } else {
             let id = self.get_active_pane_id();
             if !resize_focused(&mut self.layout, id, delta, SplitDirection::Vertical) {
                 // If there's no vertical split among editor panes, adjust boundary with sidebar:
                 if delta > 0.0 {
-                    self.sidebar_width_percent = (self.sidebar_width_percent.saturating_sub(5)).max(10);
+                    self.sidebar_width_percent = (self.sidebar_width_percent.saturating_sub(1)).max(10);
                 } else {
-                    self.sidebar_width_percent = (self.sidebar_width_percent + 5).min(50);
+                    self.sidebar_width_percent = (self.sidebar_width_percent + 1).min(50);
                 }
             }
         }

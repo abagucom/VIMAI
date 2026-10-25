@@ -53,7 +53,7 @@ impl VimaiApp {
             modifiers,
             &self.config.shortcuts.resize_width_increase,
         ) {
-            self.resize_pane_width(0.05);
+            self.resize_pane_width(0.01);
             return true;
         }
 
@@ -62,7 +62,7 @@ impl VimaiApp {
             modifiers,
             &self.config.shortcuts.resize_width_decrease,
         ) {
-            self.resize_pane_width(-0.05);
+            self.resize_pane_width(-0.01);
             return true;
         }
 
@@ -71,7 +71,7 @@ impl VimaiApp {
             modifiers,
             &self.config.shortcuts.resize_height_increase,
         ) {
-            self.resize_pane_height(0.05);
+            self.resize_pane_height(0.01);
             return true;
         }
 
@@ -80,7 +80,7 @@ impl VimaiApp {
             modifiers,
             &self.config.shortcuts.resize_height_decrease,
         ) {
-            self.resize_pane_height(-0.05);
+            self.resize_pane_height(-0.01);
             return true;
         }
 

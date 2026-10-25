@@ -269,7 +269,7 @@ fn shortcut_resize_height_modifies_horizontal_split_ratio() {
         vimai::layout::LayoutNode::Split { ratio, .. } => ratio,
         _ => panic!("Expected Split node"),
     };
-    assert!((ratio_after_up - 0.55).abs() < 1e-4);
+    assert!((ratio_after_up - 0.51).abs() < 1e-4);
 
     // Alt+Down: decrease height
     app.handle_key_event(KeyCode::Down, KeyModifiers::ALT);
@@ -302,7 +302,7 @@ fn shortcut_resize_width_in_nav_pane_modifies_sidebar_width() {
 
     // Alt+Right in nav pane increases nav width
     app.handle_key_event(KeyCode::Right, KeyModifiers::ALT);
-    assert_eq!(app.sidebar_width_percent, 25);
+    assert_eq!(app.sidebar_width_percent, 21);
 
     // Alt+Left in nav pane decreases nav width
     app.handle_key_event(KeyCode::Left, KeyModifiers::ALT);

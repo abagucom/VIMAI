@@ -95,7 +95,7 @@ pub fn verify_shortcuts(app: &mut VimaiApp, cwd: &Path) {
     // Resize Shortcuts (verify actual ratio updates in UI with Alt+Up and Alt+Down)
     app.handle_key_event(KeyCode::Up, KeyModifiers::ALT);
     if let vimai::layout::LayoutNode::Split { ratio, .. } = app.layout {
-        assert!((ratio - 0.55).abs() < 1e-4, "Alt+Up must increase split ratio");
+        assert!((ratio - 0.51).abs() < 1e-4, "Alt+Up must increase split ratio");
     } else {
         panic!("Expected Split layout node");
     }
@@ -117,7 +117,7 @@ pub fn verify_shortcuts(app: &mut VimaiApp, cwd: &Path) {
     app.focused = "sidebar".to_string();
     assert_eq!(app.sidebar_width_percent, 20);
     app.handle_key_event(KeyCode::Right, KeyModifiers::ALT);
-    assert_eq!(app.sidebar_width_percent, 25);
+    assert_eq!(app.sidebar_width_percent, 21);
     app.handle_key_event(KeyCode::Left, KeyModifiers::ALT);
     assert_eq!(app.sidebar_width_percent, 20);
 
