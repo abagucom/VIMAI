@@ -113,6 +113,14 @@ pub fn verify_shortcuts(app: &mut VimaiApp, cwd: &Path) {
     app.handle_key_event(KeyCode::Left, KeyModifiers::ALT);
     app.handle_key_event(KeyCode::Char('r'), KeyModifiers::ALT);
 
+    // Nav pane width resize
+    app.focused = "sidebar".to_string();
+    assert_eq!(app.sidebar_width_percent, 20);
+    app.handle_key_event(KeyCode::Right, KeyModifiers::ALT);
+    assert_eq!(app.sidebar_width_percent, 25);
+    app.handle_key_event(KeyCode::Left, KeyModifiers::ALT);
+    assert_eq!(app.sidebar_width_percent, 20);
+
     // Focus Next (alt+n) and Focus Previous (alt+b)
     app.focused = "sidebarNav".to_string();
     app.handle_key_event(KeyCode::Char('n'), KeyModifiers::ALT);

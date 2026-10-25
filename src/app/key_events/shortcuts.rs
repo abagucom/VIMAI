@@ -1,7 +1,7 @@
 use crossterm::event::{KeyCode, KeyModifiers};
 
 use crate::input::matches_any_binding;
-use crate::layout::{resize_focused, SplitDirection};
+use crate::layout::SplitDirection;
 use crate::plugins::command_palette::CommandPalettePlugin;
 use crate::plugins::SidebarPlugin;
 use super::super::types::VimaiApp;
@@ -53,8 +53,7 @@ impl VimaiApp {
             modifiers,
             &self.config.shortcuts.resize_width_increase,
         ) {
-            let id = self.get_active_pane_id();
-            resize_focused(&mut self.layout, id, 0.05, SplitDirection::Vertical);
+            self.resize_pane_width(0.05);
             return true;
         }
 
@@ -63,8 +62,7 @@ impl VimaiApp {
             modifiers,
             &self.config.shortcuts.resize_width_decrease,
         ) {
-            let id = self.get_active_pane_id();
-            resize_focused(&mut self.layout, id, -0.05, SplitDirection::Vertical);
+            self.resize_pane_width(-0.05);
             return true;
         }
 
@@ -73,8 +71,7 @@ impl VimaiApp {
             modifiers,
             &self.config.shortcuts.resize_height_increase,
         ) {
-            let id = self.get_active_pane_id();
-            resize_focused(&mut self.layout, id, 0.05, SplitDirection::Horizontal);
+            self.resize_pane_height(0.05);
             return true;
         }
 
@@ -83,8 +80,7 @@ impl VimaiApp {
             modifiers,
             &self.config.shortcuts.resize_height_decrease,
         ) {
-            let id = self.get_active_pane_id();
-            resize_focused(&mut self.layout, id, -0.05, SplitDirection::Horizontal);
+            self.resize_pane_height(-0.05);
             return true;
         }
 

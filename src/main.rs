@@ -129,7 +129,8 @@ fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, cwd: &Path) ->
                         let term_size = terminal.size()?;
                         let body_height = VimaiApp::layout_height(term_size.height);
                         let body_area = ratatui::layout::Rect::new(0, 0, term_size.width, body_height);
-                        let (icons_area, nav_area, panes_area) = VimaiApp::compute_body_layout(body_area);
+                        let (icons_area, nav_area, panes_area) =
+                            VimaiApp::compute_body_layout_with_width(body_area, app.sidebar_width_percent);
 
                         if contains_point(icons_area, mouse.column, mouse.row) {
                             app.focused = "sidebarNav".to_string();

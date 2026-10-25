@@ -24,6 +24,8 @@ pub struct PersistedState {
     pub workspace_roots: Vec<PathBuf>,
     #[serde(default)]
     pub workspace_name: Option<String>,
+    #[serde(default)]
+    pub sidebar_width_percent: Option<u16>,
 }
 
 pub fn state_file_path(cwd: &Path) -> PathBuf {

@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use crate::layout::{resize_focused, SplitDirection};
+use crate::layout::SplitDirection;
 use crate::plugins::SidebarCommand;
 use super::types::{PRIMARY_PANE_ID, SECONDARY_PANE_ID, VimaiApp};
 
@@ -98,22 +98,10 @@ impl VimaiApp {
             SidebarCommand::NewFileTab => self.new_file_in_editor(),
             SidebarCommand::SaveFile => self.save_file_in_editor(),
             SidebarCommand::SaveFileAs(target) => self.save_file_as_in_editor(&target),
-            SidebarCommand::ResizeWidthIncrease => {
-                let id = self.get_active_pane_id();
-                resize_focused(&mut self.layout, id, 0.05, SplitDirection::Vertical);
-            }
-            SidebarCommand::ResizeWidthDecrease => {
-                let id = self.get_active_pane_id();
-                resize_focused(&mut self.layout, id, -0.05, SplitDirection::Vertical);
-            }
-            SidebarCommand::ResizeHeightIncrease => {
-                let id = self.get_active_pane_id();
-                resize_focused(&mut self.layout, id, 0.05, SplitDirection::Horizontal);
-            }
-            SidebarCommand::ResizeHeightDecrease => {
-                let id = self.get_active_pane_id();
-                resize_focused(&mut self.layout, id, -0.05, SplitDirection::Horizontal);
-            }
+            SidebarCommand::ResizeWidthIncrease => self.resize_pane_width(0.05),
+            SidebarCommand::ResizeWidthDecrease => self.resize_pane_width(-0.05),
+            SidebarCommand::ResizeHeightIncrease => self.resize_pane_height(0.05),
+            SidebarCommand::ResizeHeightDecrease => self.resize_pane_height(-0.05),
             SidebarCommand::ResetLayout => self.reset_layout(),
             SidebarCommand::SetStatus(msg) => self.status_message = Some(msg),
             SidebarCommand::ClearStatus => self.status_message = None,

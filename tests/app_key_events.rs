@@ -294,6 +294,21 @@ fn shortcut_resize_width_modifies_vertical_split_ratio() {
     app.handle_key_event(KeyCode::Left, KeyModifiers::ALT);
 }
 
+#[test]
+fn shortcut_resize_width_in_nav_pane_modifies_sidebar_width() {
+    let (mut app, _dir) = make_app();
+    app.focused = "sidebar".to_string();
+    assert_eq!(app.sidebar_width_percent, 20);
+
+    // Alt+Right in nav pane increases nav width
+    app.handle_key_event(KeyCode::Right, KeyModifiers::ALT);
+    assert_eq!(app.sidebar_width_percent, 25);
+
+    // Alt+Left in nav pane decreases nav width
+    app.handle_key_event(KeyCode::Left, KeyModifiers::ALT);
+    assert_eq!(app.sidebar_width_percent, 20);
+}
+
 // ──── help toggle ─────────────────────────────────────────────────────────────
 
 #[test]

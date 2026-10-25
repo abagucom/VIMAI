@@ -3,7 +3,7 @@ use std::collections::HashMap;
 
 use crate::init_script::load_env_file;
 use crate::layout::{
-    add_tab, collect_leaf_ids, remove_leaf, split_leaf, LayoutNode, SplitDirection, DEFAULT_SPLIT_RATIO,
+    add_tab, collect_leaf_ids, remove_leaf, resize_focused, split_leaf, LayoutNode, SplitDirection, DEFAULT_SPLIT_RATIO,
 };
 use crate::session::PaneSession;
 use crate::state::{save_state, PersistedState};
@@ -108,6 +108,7 @@ impl VimaiApp {
             active_view: Some(self.sidebar_host.get_active_view_id().to_string()),
             workspace_roots: self.workspace_roots.clone(),
             workspace_name: self.workspace_name.clone(),
+            sidebar_width_percent: Some(self.sidebar_width_percent),
         };
 
         save_state(&self.cwd, &state)?;
@@ -237,5 +238,35 @@ impl VimaiApp {
         if self.focused != "sidebarNav" && self.focused != "sidebar" && self.focused != SECONDARY_PANE_ID.to_string() {
             self.focused = PRIMARY_PANE_ID.to_string();
         }
+        self.sidebar_width_percent = 20;
+    }
+
+    pub fn resize_pane_width(&mut self, delta: f32) {
+        if self.focused == "sidebar"
+            || self.focused == "sidebarNav"
+            || self.focused == "0"
+            || self.focused == "1"
+        {
+            if delta > 0.0 {
+                self.sidebar_width_percent = (self.sidebar_width_percent + 5).min(50);
+            } else {
+                self.sidebar_width_percent = (self.sidebar_width_percent.saturating_sub(5)).max(10);
+            }
+        } else {
+            let id = self.get_active_pane_id();
+            if !resize_focused(&mut self.layout, id, delta, SplitDirection::Vertical) {
+                // If there's no vertical split among editor panes, adjust boundary with sidebar:
+                if delta > 0.0 {
+                    self.sidebar_width_percent = (self.sidebar_width_percent.saturating_sub(5)).max(10);
+                } else {
+                    self.sidebar_width_percent = (self.sidebar_width_percent + 5).min(50);
+                }
+            }
+        }
+    }
+
+    pub fn resize_pane_height(&mut self, delta: f32) {
+        let id = self.get_active_pane_id();
+        resize_focused(&mut self.layout, id, delta, SplitDirection::Horizontal);
     }
 }

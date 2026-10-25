@@ -52,5 +52,6 @@ pub struct VimaiApp {
     pub terminal_editing_file: bool,
     pub terminal_editing_override: Option<bool>,
     pub sidebar_scroll_offset: usize,
+    pub sidebar_width_percent: u16,
 }
 

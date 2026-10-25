@@ -57,8 +57,9 @@ impl VimaiApp {
         let body_area = chunks[0];
         let status_area = chunks[1];
 
-        // Body split: ICONS (5%), NAV (20%), Panes (75%)
-        let (icons_area, nav_area, panes_area) = Self::compute_body_layout(body_area);
+        // Body split: ICONS (5%), NAV (customizable %), Panes (remaining %)
+        let (icons_area, nav_area, panes_area) =
+            Self::compute_body_layout_with_width(body_area, self.sidebar_width_percent);
 
         // 1. Render ICONS Sidebar
         let icons_focused = self.focused == "sidebarNav" || self.focused == "0";

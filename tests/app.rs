@@ -210,6 +210,7 @@ fn build_status_bar_content_non_empty() {
     let cfg = Config::default();
     let content = VimaiApp::build_status_bar_content(&cfg);
     assert!(!content.is_empty());
+    assert!(content.contains("Close base+w"));
 }
 
 // ──── layout_height ───────────────────────────────────────────────────────────
@@ -229,6 +230,15 @@ fn compute_body_layout_proportions() {
     assert_eq!(icons.width, 5);
     assert_eq!(nav.width, 20);
     assert_eq!(panes.width, 75);
+}
+
+#[test]
+fn compute_body_layout_with_custom_width() {
+    let area = Rect::new(0, 0, 100, 40);
+    let (icons, nav, panes) = VimaiApp::compute_body_layout_with_width(area, 30);
+    assert_eq!(icons.width, 5);
+    assert_eq!(nav.width, 30);
+    assert_eq!(panes.width, 65);
 }
 
 // ──── panes: get_active_pane_id ───────────────────────────────────────────────

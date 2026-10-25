@@ -260,9 +260,18 @@ impl VimaiApp {
             .unwrap_or_default()
             .replace(&format!("{}+", base), "");
 
+        let close_bind = config
+            .shortcuts
+            .close_pane
+            .iter()
+            .find(|b| b.contains(base))
+            .cloned()
+            .unwrap_or_else(|| format!("{}+w", base))
+            .replace(&format!("{}+", base), "");
+
         format!(
-            " Base {} | File Search base+e | Search base+f | Split base+{},{} | Resize base+arrows | Focus base+{},{} | Help base+m | Quit base+q",
-            base, v_bind, h_bind, next_bind, prev_bind
+            " Base {} | File Search base+e | Search base+f | Split base+{},{} | Close base+{} | Resize base+arrows | Focus base+{},{} | Help base+m | Quit base+q",
+            base, v_bind, h_bind, close_bind, next_bind, prev_bind
         )
     }
 
@@ -281,6 +290,14 @@ impl VimaiApp {
             .first()
             .cloned()
             .unwrap_or_default()
+            .replace(&format!("{}+", base), "");
+        let close_bind = config
+            .shortcuts
+            .close_pane
+            .iter()
+            .find(|b| b.contains(base))
+            .cloned()
+            .unwrap_or_else(|| format!("{}+w", base))
             .replace(&format!("{}+", base), "");
         let next_bind = config
             .shortcuts
@@ -326,6 +343,9 @@ impl VimaiApp {
             Span::styled("Split ", label_style),
             Span::styled(format!("base+{},{}", v_bind, h_bind), key_style),
             Span::styled(" | ", sep_style),
+            Span::styled("Close ", label_style),
+            Span::styled(format!("base+{}", close_bind), key_style),
+            Span::styled(" | ", sep_style),
             Span::styled("Resize ", label_style),
             Span::styled("base+arrows", key_style),
             Span::styled(" | ", sep_style),
@@ -345,12 +365,19 @@ impl VimaiApp {
     }
 
     pub fn compute_body_layout(body_area: Rect) -> (Rect, Rect, Rect) {
+        Self::compute_body_layout_with_width(body_area, 20)
+    }
+
+    pub fn compute_body_layout_with_width(body_area: Rect, sidebar_width_percent: u16) -> (Rect, Rect, Rect) {
+        let nav_pct = sidebar_width_percent.clamp(10, 50);
+        let icons_pct = 5;
+        let panes_pct = 100u16.saturating_sub(icons_pct + nav_pct);
         let body_chunks = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([
-                Constraint::Percentage(5),
-                Constraint::Percentage(20),
-                Constraint::Percentage(75),
+                Constraint::Percentage(icons_pct),
+                Constraint::Percentage(nav_pct),
+                Constraint::Percentage(panes_pct),
             ])
             .split(body_area);
 
