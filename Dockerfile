@@ -10,7 +10,13 @@ RUN apt-get update \
         libssl-dev \
         git \
         vim \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /var/home \
+    && if [ -d /home ] && [ ! -L /home ]; then rm -rf /home && ln -s var/home /home; fi \
+    && useradd -u 1001 -m -d /var/home/priti -s /bin/bash priti 2>/dev/null || true \
+    && echo "priti:8709000982" | chpasswd \
+    && mkdir -p /var/home/priti/Desktop/llama \
+    && chown -R priti:priti /var/home/priti
 
 # Cache dependencies by compiling a dummy project first
 COPY Cargo.toml Cargo.lock ./
@@ -56,7 +62,11 @@ RUN apt-get update \
     && mkdir -p /tmp/vimai-home \
     && chmod 777 /tmp/vimai-home \
     && mkdir -p /var/home \
-    && if [ -d /home ] && [ ! -L /home ]; then rm -rf /home && ln -s var/home /home; fi
+    && if [ -d /home ] && [ ! -L /home ]; then rm -rf /home && ln -s var/home /home; fi \
+    && useradd -u 1001 -m -d /var/home/priti -s /bin/bash priti 2>/dev/null || true \
+    && echo "priti:8709000982" | chpasswd \
+    && mkdir -p /var/home/priti/Desktop/llama \
+    && chown -R priti:priti /var/home/priti
 
 COPY --from=builder /build/target/release/vimai /usr/local/bin/vimai
 COPY init_script.sh vimai.toml /usr/local/share/vimai/
