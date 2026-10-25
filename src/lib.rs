@@ -8,6 +8,7 @@ pub mod session;
 pub mod state;
 pub mod swap_file;
 pub mod ui;
+pub mod watcher;
 
 pub use app::{
     VimaiApp, ICONS_PANE_ID, NAV_PANE_ID, PRIMARY_PANE_ID, SECONDARY_PANE_ID,
@@ -15,4 +16,5 @@ pub use app::{
 pub use config::{Config, ConfigManager};
 pub use layout::{LayoutNode, SplitDirection};
 pub use plugins::{SidebarCommand, SidebarHost, SidebarPlugin};
+pub use watcher::FileWatcher;
 

@@ -46,6 +46,8 @@ pub struct VimaiApp {
     pub open_folder_popup: OpenFolderPopup,
     pub rename_popup: RenamePopup,
     pub active_file: Option<PathBuf>,
+    pub file_watcher: crate::watcher::FileWatcher,
+    pub pending_editor_reload: bool,
     pub editing_file_override: Option<bool>,
     pub terminal_editing_file: bool,
     pub terminal_editing_override: Option<bool>,

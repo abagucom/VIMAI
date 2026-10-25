@@ -43,7 +43,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     TERM=xterm-256color \
     COLORTERM=truecolor \
     HOME=/tmp/vimai-home \
-    VIMINIT="set viminfo='100,<50,s10,h,n/tmp/vimai-home/.viminfo"
+    VIMINIT="set autoread | set viminfo='100,<50,s10,h,n/tmp/vimai-home/.viminfo"
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \

@@ -160,12 +160,7 @@ fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, cwd: &Path) ->
                                     let was_already_focused = app.focused == id.to_string();
                                     app.focused = id.to_string();
                                     if !was_already_focused && id == PRIMARY_PANE_ID {
-                                        app.ensure_editor_running();
-                                        if let Some(session) = app.panes.get_mut(&PRIMARY_PANE_ID) {
-                                            if VimaiApp::is_session_editor(session) {
-                                                let _ = session.write_bytes(b"\x1b:setlocal swapfile\r");
-                                            }
-                                        }
+                                        app.on_focus_editor();
                                     }
                                     break;
                                 }

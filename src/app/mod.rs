@@ -79,6 +79,8 @@ impl VimaiApp {
             open_folder_popup: OpenFolderPopup::default(),
             rename_popup: RenamePopup::default(),
             active_file: None,
+            file_watcher: crate::watcher::FileWatcher::new(),
+            pending_editor_reload: false,
             editing_file_override: None,
             terminal_editing_file: false,
             terminal_editing_override: None,

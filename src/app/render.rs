@@ -23,11 +23,25 @@ impl VimaiApp {
             if let Some(session) = self.panes.get_mut(&crate::app::PRIMARY_PANE_ID) {
                 if !session.is_alive() {
                     self.active_file = None;
+                    self.file_watcher.unwatch();
+                    self.pending_editor_reload = false;
                     self.editing_file_override = Some(false);
                     had_output = true;
                 }
             }
         }
+
+        // Event-driven file change notification:
+        if self.file_watcher.poll_file_changed() {
+            if self.try_reload_active_file() {
+                had_output = true;
+            }
+        } else if self.pending_editor_reload {
+            if self.try_reload_active_file() {
+                had_output = true;
+            }
+        }
+
         had_output
     }
 

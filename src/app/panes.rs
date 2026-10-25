@@ -168,6 +168,8 @@ impl VimaiApp {
             }
             if active_id == PRIMARY_PANE_ID {
                 self.active_file = None;
+                self.file_watcher.unwatch();
+                self.pending_editor_reload = false;
                 self.editing_file_override = None;
             }
             let mut remaining = Vec::new();

@@ -296,25 +296,81 @@ impl VimaiApp {
         }
     }
 
-    pub fn is_active_file_modified(&self) -> bool {
-        if let Some(session) = self.panes.get(&PRIMARY_PANE_ID) {
-            let (rows, cols) = session.terminal.screen().size();
-            let screen = session.terminal.screen();
-            // Check statusline and message rows for [+] or [Modified]
-            let check_start = rows.saturating_sub(3);
-            for r in check_start..rows {
-                let mut line = String::new();
-                for c in 0..cols {
-                    if let Some(cell) = screen.cell(r, c) {
-                        line.push_str(&cell.contents());
-                    }
+    pub fn is_session_buffer_modified(session: &crate::session::PaneSession) -> bool {
+        let (rows, cols) = session.terminal.screen().size();
+        let screen = session.terminal.screen();
+        // Check statusline and message rows for [+] or [Modified]
+        let check_start = rows.saturating_sub(3);
+        for r in check_start..rows {
+            let mut line = String::new();
+            for c in 0..cols {
+                if let Some(cell) = screen.cell(r, c) {
+                    line.push_str(&cell.contents());
                 }
-                if line.contains("[+]") || line.contains("[Modified]") {
-                    return true;
-                }
+            }
+            if line.contains("[+]") || line.contains("[Modified]") {
+                return true;
             }
         }
         false
+    }
+
+    pub fn is_active_file_modified(&self) -> bool {
+        if let Some(session) = self.panes.get(&PRIMARY_PANE_ID) {
+            Self::is_session_buffer_modified(session)
+        } else {
+            false
+        }
+    }
+
+    pub fn try_reload_active_file(&mut self) -> bool {
+        if self.active_file.is_none() {
+            self.pending_editor_reload = false;
+            return false;
+        }
+
+        if let Some(session) = self.panes.get_mut(&PRIMARY_PANE_ID) {
+            if !session.is_alive() || !Self::is_session_editor(session) {
+                return false;
+            }
+
+            // If the buffer has unsaved changes inside Vim, protect user work
+            if Self::is_session_buffer_modified(session) {
+                self.pending_editor_reload = false;
+                return false;
+            }
+
+            // If user is currently in insert mode or on the bottom command line, defer
+            if !Self::is_editor_normal_mode(session) {
+                self.pending_editor_reload = true;
+                return false;
+            }
+
+            // Vim is in normal mode and buffer is unmodified: reload silently from disk
+            let _ = session.write_bytes(b"\x1b:silent! checktime\r");
+            self.pending_editor_reload = false;
+            return true;
+        }
+
+        false
+    }
+
+    pub fn on_focus_editor(&mut self) {
+        self.ensure_editor_running();
+        let file_changed = self.pending_editor_reload || self.file_watcher.check_and_update();
+        if let Some(session) = self.panes.get_mut(&PRIMARY_PANE_ID) {
+            if Self::is_session_editor(session) {
+                let _ = session.write_bytes(b"\x1b:setlocal swapfile\r");
+                if Self::is_editor_normal_mode(session) && !Self::is_session_buffer_modified(session) {
+                    if file_changed {
+                        let _ = session.write_bytes(b"\x1b:silent! checktime\r");
+                    }
+                }
+            }
+        }
+        if file_changed {
+            self.pending_editor_reload = false;
+        }
     }
 
     pub fn open_file_in_editor(&mut self, path: &Path, line: Option<usize>) {
@@ -380,9 +436,9 @@ impl VimaiApp {
             if is_editor {
                 if !already_active || focus {
                     let cmd = if focus {
-                        format!("\x1b:edit! {}\r", escaped_path)
+                        format!("\x1b:set autoread\r:edit! {}\r", escaped_path)
                     } else {
-                        format!("\x1b:noswapfile edit! {}\r", escaped_path)
+                        format!("\x1b:set autoread\r:noswapfile edit! {}\r", escaped_path)
                     };
                     let _ = session.write_bytes(cmd.as_bytes());
                 }
@@ -407,6 +463,8 @@ impl VimaiApp {
         crate::swap_file::clean_blank_swap_files(&self.cwd, self.active_file.as_deref(), self.is_active_file_modified());
 
         self.active_file = Some(path.to_path_buf());
+        self.file_watcher.watch_file(path);
+        self.pending_editor_reload = false;
         self.editing_file_override = Some(true);
         if focus {
             self.focused = target_pane.to_string();
@@ -423,6 +481,8 @@ impl VimaiApp {
             let _ = session.write_bytes(cmd.as_bytes());
         }
         self.active_file = Some(PathBuf::from("Untitled"));
+        self.file_watcher.unwatch();
+        self.pending_editor_reload = false;
         self.editing_file_override = Some(true);
         self.focused = target_pane.to_string();
     }
@@ -449,6 +509,8 @@ impl VimaiApp {
             let _ = session.write_bytes(cmd.as_bytes());
         }
         self.active_file = Some(path.to_path_buf());
+        self.file_watcher.watch_file(path);
+        self.pending_editor_reload = false;
         self.editing_file_override = Some(true);
         self.focused = target_pane.to_string();
     }
@@ -512,9 +574,13 @@ impl VimaiApp {
         if is_editing {
             if self.active_file.is_none() {
                 self.active_file = Some(PathBuf::from("Untitled"));
+                self.file_watcher.unwatch();
+                self.pending_editor_reload = false;
             }
         } else {
             self.active_file = None;
+            self.file_watcher.unwatch();
+            self.pending_editor_reload = false;
         }
     }
 

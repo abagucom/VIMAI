@@ -151,6 +151,7 @@ impl VimaiApp {
         if let Some(ref active) = self.active_file {
             if active == &old_path {
                 self.active_file = Some(new_path.clone());
+                self.file_watcher.watch_file(&new_path);
                 if let Some(session) = self.panes.get_mut(&PRIMARY_PANE_ID) {
                     let cmd = format!(":file {}\r:w\r", new_path.display());
                     let _ = session.write_bytes(cmd.as_bytes());
@@ -159,6 +160,7 @@ impl VimaiApp {
                 if let Ok(suffix) = active.strip_prefix(&old_path) {
                     let updated = new_path.join(suffix);
                     self.active_file = Some(updated.clone());
+                    self.file_watcher.watch_file(&updated);
                     if let Some(session) = self.panes.get_mut(&PRIMARY_PANE_ID) {
                         let cmd = format!(":file {}\r:w\r", updated.display());
                         let _ = session.write_bytes(cmd.as_bytes());

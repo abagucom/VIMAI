@@ -50,7 +50,7 @@ impl VimaiApp {
                         return;
                     }
                     KeyCode::Right => {
-                        self.ensure_editor_running();
+                        self.on_focus_editor();
                         self.focused = PRIMARY_PANE_ID.to_string();
                         return;
                     }
@@ -116,6 +116,9 @@ impl VimaiApp {
                     match code {
                         KeyCode::Up => {
                             if let Some(target) = self.resolve_directional_target(pane_id, KeyCode::Up) {
+                                if target == PRIMARY_PANE_ID.to_string() {
+                                    self.on_focus_editor();
+                                }
                                 self.focused = target;
                                 return;
                             }
