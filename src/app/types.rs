@@ -8,8 +8,10 @@ use crate::layout::LayoutNode;
 use crate::plugins::SidebarHost;
 use crate::session::{PaneSession, SessionManager};
 
-pub const PRIMARY_PANE_ID: u32 = 3;
-pub const SECONDARY_PANE_ID: u32 = 4;
+pub const ICONS_PANE_ID: u32 = 0;
+pub const NAV_PANE_ID: u32 = 1;
+pub const PRIMARY_PANE_ID: u32 = 2;
+pub const SECONDARY_PANE_ID: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct OpenFolderPopup {

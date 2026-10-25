@@ -7,7 +7,7 @@ use crate::layout::{
 };
 use crate::session::PaneSession;
 use crate::state::{save_state, PersistedState};
-use super::types::{PRIMARY_PANE_ID, SECONDARY_PANE_ID, VimaiApp};
+use super::types::{ICONS_PANE_ID, NAV_PANE_ID, PRIMARY_PANE_ID, SECONDARY_PANE_ID, VimaiApp};
 
 impl VimaiApp {
     pub(crate) fn spawn_initial_panes(&mut self, persisted_panes: &HashMap<u32, String>) -> Result<()> {
@@ -54,7 +54,23 @@ impl VimaiApp {
     }
 
     pub fn get_active_pane_id(&self) -> u32 {
-        self.focused.parse::<u32>().unwrap_or(PRIMARY_PANE_ID)
+        if self.focused == "sidebarNav"
+            || self.focused == "0"
+            || self.focused == "sidebar"
+            || self.focused == "1"
+        {
+            PRIMARY_PANE_ID
+        } else {
+            self.focused.parse::<u32>().unwrap_or(PRIMARY_PANE_ID)
+        }
+    }
+
+    pub fn get_focused_pane_id(&self) -> u32 {
+        match self.focused.as_str() {
+            "sidebarNav" | "0" => ICONS_PANE_ID,
+            "sidebar" | "1" => NAV_PANE_ID,
+            other => other.parse::<u32>().unwrap_or(PRIMARY_PANE_ID),
+        }
     }
 
     pub fn focus_next_pane(&mut self) {
@@ -72,7 +88,11 @@ impl VimaiApp {
     }
 
     pub fn focus_target(&mut self, target: &str) {
-        self.focused = target.to_string();
+        self.focused = match target {
+            "0" => "sidebarNav".to_string(),
+            "1" => "sidebar".to_string(),
+            _ => target.to_string(),
+        };
     }
 
     pub fn save_workspace_state(&mut self) -> Result<()> {
@@ -159,6 +179,7 @@ impl VimaiApp {
     }
 
     pub fn reset_layout(&mut self) {
+        self.next_pane_id = 4;
         self.layout = LayoutNode::Split {
             direction: SplitDirection::Horizontal,
             ratio: DEFAULT_SPLIT_RATIO,

@@ -20,7 +20,10 @@ use crate::plugins::SidebarHost;
 use crate::session::SessionManager;
 use crate::state::load_state;
 
-pub use types::{OpenFolderPopup, RenamePopup, VimaiApp, PRIMARY_PANE_ID, SECONDARY_PANE_ID};
+pub use types::{
+    OpenFolderPopup, RenamePopup, VimaiApp, ICONS_PANE_ID, NAV_PANE_ID, PRIMARY_PANE_ID,
+    SECONDARY_PANE_ID,
+};
 
 impl VimaiApp {
     pub fn new(cwd: &Path) -> Result<Self> {
@@ -66,7 +69,7 @@ impl VimaiApp {
             help_visible: false,
             status_message: None,
             should_quit: false,
-            next_pane_id: 10,
+            next_pane_id: 4,
             workspace_roots: if persisted.workspace_roots.is_empty() {
                 vec![cwd.to_path_buf()]
             } else {

@@ -22,6 +22,7 @@ pub enum SidebarCommand {
         focus: bool,
         add_to_open_editors: bool,
     },
+    ExecuteScript(PathBuf),
     OpenWorkspacePicker,
     OpenExternalFilePicker,
     OpenExternalFolderPicker,
@@ -68,6 +69,14 @@ pub trait SidebarPlugin: Send {
         config: &Config,
     ) -> Vec<SidebarCommand>;
     fn handle_click(&mut self, row: usize, config: &Config) -> Vec<SidebarCommand>;
+    fn handle_click_at(
+        &mut self,
+        row: usize,
+        _col: usize,
+        config: &Config,
+    ) -> Vec<SidebarCommand> {
+        self.handle_click(row, config)
+    }
     fn on_activated(&mut self) -> Vec<SidebarCommand> {
         vec![SidebarCommand::ClearStatus]
     }

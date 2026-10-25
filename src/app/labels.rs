@@ -6,7 +6,7 @@ use ratatui::{
 };
 
 use crate::config::Config;
-use super::types::{PRIMARY_PANE_ID, SECONDARY_PANE_ID, VimaiApp};
+use super::types::{ICONS_PANE_ID, NAV_PANE_ID, PRIMARY_PANE_ID, SECONDARY_PANE_ID, VimaiApp};
 
 impl VimaiApp {
     pub fn builtin_plugin_ids() -> Vec<&'static str> {
@@ -28,6 +28,7 @@ impl VimaiApp {
         let primary = persisted_panes
             .get(&PRIMARY_PANE_ID)
             .or_else(|| persisted_panes.get(&2))
+            .or_else(|| persisted_panes.get(&3))
             .cloned()
             .unwrap_or_else(|| {
                 if !pane2_right_top.is_empty() {
@@ -40,6 +41,7 @@ impl VimaiApp {
         let secondary = persisted_panes
             .get(&SECONDARY_PANE_ID)
             .or_else(|| persisted_panes.get(&3))
+            .or_else(|| persisted_panes.get(&4))
             .cloned()
             .unwrap_or_else(|| pane3_right_bottom.to_string());
 
@@ -89,10 +91,44 @@ impl VimaiApp {
         if targets.is_empty() {
             return current.to_string();
         }
-        let current_idx = targets.iter().position(|t| t == current).unwrap_or(0);
+        let normalized = match current {
+            "0" => "sidebarNav",
+            "1" => "sidebar",
+            other => other,
+        };
+        let current_idx = targets
+            .iter()
+            .position(|t| t == current || t == normalized)
+            .unwrap_or(0);
         let len = targets.len() as isize;
         let next_idx = (((current_idx as isize + delta) % len) + len) % len;
         targets[next_idx as usize].clone()
+    }
+
+    pub fn pane_id_by_name(name: &str) -> Option<u32> {
+        match name.to_lowercase().as_str() {
+            "icons" | "sidebarnav" => Some(ICONS_PANE_ID),
+            "nav" | "nav-explorer" | "explorer" | "sidebar" => Some(NAV_PANE_ID),
+            "editor" => Some(PRIMARY_PANE_ID),
+            "terminal" => Some(SECONDARY_PANE_ID),
+            other => {
+                if let Some(stripped) = other.strip_prefix("pane") {
+                    stripped.trim().parse::<u32>().ok()
+                } else {
+                    other.parse::<u32>().ok()
+                }
+            }
+        }
+    }
+
+    pub fn pane_name_by_id(pane_id: u32) -> &'static str {
+        match pane_id {
+            ICONS_PANE_ID => "icons",
+            NAV_PANE_ID => "nav-explorer",
+            PRIMARY_PANE_ID => "editor",
+            SECONDARY_PANE_ID => "terminal",
+            _ => "pane",
+        }
     }
 
     pub fn build_sidebar_panel_label(name: &str, is_active: bool) -> String {

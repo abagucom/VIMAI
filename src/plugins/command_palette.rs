@@ -121,6 +121,58 @@ impl CommandPalettePlugin {
             Vec::new()
         }
     }
+
+    pub fn get_init_script_path(&self) -> Option<PathBuf> {
+        self.items.iter().find(|it| it.id == "init_script").and_then(|it| {
+            if let SidebarCommand::OpenFile { path, .. } = &it.command {
+                Some(path.clone())
+            } else {
+                None
+            }
+        })
+    }
+
+    pub fn get_init_script_preview_lines(&self) -> Vec<String> {
+        if let Some(path) = self.get_init_script_path() {
+            if let Ok(content) = std::fs::read_to_string(&path) {
+                let mut lines = Vec::new();
+                lines.push("     ┌─ Preview ─────────────────".to_string());
+                let mut count = 0;
+                for l in content.lines() {
+                    let trimmed = l.trim();
+                    if trimmed.is_empty() {
+                        continue;
+                    }
+                    lines.push(format!("     │ {}", trimmed));
+                    count += 1;
+                    if count >= 3 {
+                        break;
+                    }
+                }
+                lines.push("     └───────────────────────────".to_string());
+                return lines;
+            }
+        }
+        Vec::new()
+    }
+
+    fn row_to_item_index(&self, row: usize) -> Option<usize> {
+        let mut cur_row = 0;
+        for (i, item) in self.items.iter().enumerate() {
+            if cur_row == row {
+                return Some(i);
+            }
+            cur_row += 1;
+            if item.id == "init_script" && i == self.selected {
+                let preview_len = self.get_init_script_preview_lines().len();
+                if row >= cur_row && row < cur_row + preview_len {
+                    return Some(i);
+                }
+                cur_row += preview_len;
+            }
+        }
+        None
+    }
 }
 
 impl SidebarPlugin for CommandPalettePlugin {
@@ -148,7 +200,16 @@ impl SidebarPlugin for CommandPalettePlugin {
         }
         for (i, item) in self.items.iter().enumerate() {
             let marker = if i == self.selected { "> " } else { "  " };
-            lines.push(format!("{}{}. {}", marker, i + 1, item.label));
+            if item.id == "init_script" {
+                lines.push(format!("{}{}. {}  ▶", marker, i + 1, item.label));
+                if i == self.selected {
+                    for prev_line in self.get_init_script_preview_lines() {
+                        lines.push(prev_line);
+                    }
+                }
+            } else {
+                lines.push(format!("{}{}. {}", marker, i + 1, item.label));
+            }
         }
         lines
     }
@@ -202,14 +263,39 @@ impl SidebarPlugin for CommandPalettePlugin {
                     } else {
                         self.selected -= 1;
                     }
+                    if self.items[self.selected].id == "init_script" {
+                        if let Some(path) = self.get_init_script_path() {
+                            return vec![SidebarCommand::OpenFile {
+                                path,
+                                line: None,
+                                focus: false,
+                                add_to_open_editors: false,
+                            }];
+                        }
+                    }
                     return Vec::new();
                 }
                 KeyCode::Down | KeyCode::Char('j') => {
                     self.selected = (self.selected + 1) % self.items.len();
+                    if self.items[self.selected].id == "init_script" {
+                        if let Some(path) = self.get_init_script_path() {
+                            return vec![SidebarCommand::OpenFile {
+                                path,
+                                line: None,
+                                focus: false,
+                                add_to_open_editors: false,
+                            }];
+                        }
+                    }
                     return Vec::new();
                 }
                 KeyCode::Enter => {
                     return self.select_item(self.selected);
+                }
+                KeyCode::Char(c) if (c == 'x' || c == 'p' || c == 'r') && self.items[self.selected].id == "init_script" => {
+                    if let Some(path) = self.get_init_script_path() {
+                        return vec![SidebarCommand::ExecuteScript(path)];
+                    }
                 }
                 KeyCode::Char(c) if c.is_ascii_digit() && c != '0' => {
                     let idx = (c as usize) - ('1' as usize);
@@ -222,7 +308,26 @@ impl SidebarPlugin for CommandPalettePlugin {
     }
 
     fn handle_click(&mut self, row: usize, _config: &Config) -> Vec<SidebarCommand> {
-        self.select_item(row)
+        let idx = self.row_to_item_index(row).unwrap_or(row);
+        self.select_item(idx)
+    }
+
+    fn handle_click_at(
+        &mut self,
+        row: usize,
+        col: usize,
+        _config: &Config,
+    ) -> Vec<SidebarCommand> {
+        if let Some(idx) = self.row_to_item_index(row) {
+            if self.items[idx].id == "init_script" && col >= 18 {
+                if let Some(path) = self.get_init_script_path() {
+                    return vec![SidebarCommand::ExecuteScript(path)];
+                }
+            }
+            self.select_item(idx)
+        } else {
+            self.select_item(row)
+        }
     }
 }
 

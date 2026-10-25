@@ -6,7 +6,7 @@ use super::super::types::{PRIMARY_PANE_ID, SECONDARY_PANE_ID, VimaiApp};
 
 impl VimaiApp {
     pub(crate) fn handle_focused_target_key(&mut self, code: KeyCode, modifiers: KeyModifiers) {
-        if self.focused == "sidebarNav" {
+        if self.focused == "sidebarNav" || self.focused == "0" {
             if modifiers.is_empty() {
                 match code {
                     KeyCode::Right | KeyCode::Enter | KeyCode::Char('l') => {
@@ -29,7 +29,7 @@ impl VimaiApp {
                     _ => {}
                 }
             }
-        } else if self.focused == "sidebar" {
+        } else if self.focused == "sidebar" || self.focused == "1" {
             let handled_cmds = if let Some(plugin) = self.sidebar_host.get_active_view_mut() {
                 plugin.handle_key(code, modifiers, &self.config)
             } else {

@@ -34,11 +34,19 @@ pub fn find_init_script_path(workspace_root: &Path) -> Option<PathBuf> {
     let candidates = [
         workspace_root.join(INIT_SCRIPT_NAME),
         workspace_root.join(".vimai").join(INIT_SCRIPT_NAME),
+        workspace_root.join(".bashrc"),
+        workspace_root.join(".vimai").join(".bashrc"),
+        workspace_root.join("rc.local"),
+        workspace_root.join(".vimai").join("rc.local"),
+        workspace_root.join("init.sh"),
     ];
     candidates.into_iter().find(|candidate| candidate.exists())
 }
 
 pub fn ensure_init_script(workspace_root: &Path) -> PathBuf {
+    if let Some(existing) = find_init_script_path(workspace_root) {
+        return existing;
+    }
     let target = workspace_root.join(INIT_SCRIPT_NAME);
     if !target.exists() {
         if let Some(parent) = target.parent() {

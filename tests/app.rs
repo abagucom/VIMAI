@@ -569,3 +569,99 @@ fn default_focused_pane_is_nav_explorer() {
     assert_eq!(app.focused, "sidebar");
     assert_eq!(app.sidebar_host.get_active_view_id(), "explorer");
 }
+
+// ──── Pane IDs & Incremental creation ────────────────────────────────────────
+
+#[test]
+fn pane_ids_are_ordered_from_zero_incrementally() {
+    use vimai::app::{ICONS_PANE_ID, NAV_PANE_ID};
+
+    assert_eq!(ICONS_PANE_ID, 0);
+    assert_eq!(NAV_PANE_ID, 1);
+    assert_eq!(PRIMARY_PANE_ID, 2);
+    assert_eq!(SECONDARY_PANE_ID, 3);
+
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    assert_eq!(app.next_pane_id, 4);
+
+    // Initial panes are 2 (editor) and 3 (terminal)
+    assert!(app.panes.contains_key(&2));
+    assert!(app.panes.contains_key(&3));
+
+    // Splitting active pane creates pane 4
+    app.focused = "2".to_string();
+    app.split_active_pane(vimai::layout::SplitDirection::Vertical);
+    assert!(app.panes.contains_key(&4));
+    assert_eq!(app.next_pane_id, 5);
+
+    // Splitting again creates pane 5
+    app.split_active_pane(vimai::layout::SplitDirection::Horizontal);
+    assert!(app.panes.contains_key(&5));
+    assert_eq!(app.next_pane_id, 6);
+
+    // Adding a new tab creates pane 6
+    app.add_new_tab();
+    assert!(app.panes.contains_key(&6));
+    assert_eq!(app.next_pane_id, 7);
+}
+
+#[test]
+fn pane_id_by_name_and_name_by_id() {
+    use vimai::app::{ICONS_PANE_ID, NAV_PANE_ID};
+
+    assert_eq!(VimaiApp::pane_id_by_name("icons"), Some(ICONS_PANE_ID));
+    assert_eq!(VimaiApp::pane_id_by_name("nav-explorer"), Some(NAV_PANE_ID));
+    assert_eq!(VimaiApp::pane_id_by_name("editor"), Some(PRIMARY_PANE_ID));
+    assert_eq!(VimaiApp::pane_id_by_name("terminal"), Some(SECONDARY_PANE_ID));
+    assert_eq!(VimaiApp::pane_id_by_name("pane 4"), Some(4));
+
+    assert_eq!(VimaiApp::pane_name_by_id(0), "icons");
+    assert_eq!(VimaiApp::pane_name_by_id(1), "nav-explorer");
+    assert_eq!(VimaiApp::pane_name_by_id(2), "editor");
+    assert_eq!(VimaiApp::pane_name_by_id(3), "terminal");
+    assert_eq!(VimaiApp::pane_name_by_id(4), "pane");
+}
+
+#[test]
+fn focused_pane_id_maps_all_panes() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+
+    app.focused = "sidebarNav".to_string();
+    assert_eq!(app.get_focused_pane_id(), 0);
+
+    app.focused = "0".to_string();
+    assert_eq!(app.get_focused_pane_id(), 0);
+
+    app.focused = "sidebar".to_string();
+    assert_eq!(app.get_focused_pane_id(), 1);
+
+    app.focused = "1".to_string();
+    assert_eq!(app.get_focused_pane_id(), 1);
+
+    app.focused = "2".to_string();
+    assert_eq!(app.get_focused_pane_id(), 2);
+
+    app.focused = "3".to_string();
+    assert_eq!(app.get_focused_pane_id(), 3);
+
+    app.focused = "4".to_string();
+    assert_eq!(app.get_focused_pane_id(), 4);
+}
+
+#[test]
+fn execute_script_in_terminal_runs_in_secondary_pane() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    let script_path = dir.path().join("init_script.sh");
+    std::fs::write(&script_path, "echo test\n").unwrap();
+
+    app.execute_script_in_terminal(&script_path);
+
+    // Should focus terminal pane (pane 3)
+    assert_eq!(app.focused, SECONDARY_PANE_ID.to_string());
+    assert!(app.status_message.is_some());
+    let status = app.status_message.unwrap();
+    assert!(status.contains("Executing init_script.sh"));
+}

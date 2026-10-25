@@ -47,7 +47,7 @@ impl VimaiApp {
         let (icons_area, nav_area, panes_area) = Self::compute_body_layout(body_area);
 
         // 1. Render ICONS Sidebar
-        let icons_focused = self.focused == "sidebarNav";
+        let icons_focused = self.focused == "sidebarNav" || self.focused == "0";
         let icons_label = Self::build_sidebar_panel_label("ICONS", icons_focused);
         let all_plugin_ids = self.sidebar_host.get_all_plugin_ids();
         let active_id = self.sidebar_host.get_active_view_id();
@@ -73,7 +73,7 @@ impl VimaiApp {
         f.render_widget(icon_paragraph, icons_area);
 
         // 2. Render NAV Sidebar
-        let nav_focused = self.focused == "sidebar";
+        let nav_focused = self.focused == "sidebar" || self.focused == "1";
         let nav_label = Self::build_nav_sidebar_label(active_id, nav_focused);
         let nav_lines = self.sidebar_host.render_active_lines(nav_area.width);
 

@@ -174,3 +174,114 @@ fn command_palette_render_lines_content() {
     assert!(lines[12].contains("Restore Deleted"));
 }
 
+#[test]
+fn command_palette_init_script_has_play_icon() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let plugin = CommandPalettePlugin::new(dir.path(), &cfg);
+    let lines = plugin.render_lines(40);
+    assert!(lines[5].contains("init_script.sh"));
+    assert!(lines[5].contains("▶"));
+}
+
+#[test]
+fn command_palette_navigation_to_init_script_previews_in_editor() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = CommandPalettePlugin::new(dir.path(), &cfg);
+
+    // Navigate down to item 5 (init_script.sh)
+    let mut cmds = Vec::new();
+    for _ in 0..5 {
+        cmds = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    }
+    assert_eq!(plugin.selected_index(), Some(5));
+    assert_eq!(cmds.len(), 1);
+    match &cmds[0] {
+        SidebarCommand::OpenFile {
+            path,
+            focus,
+            add_to_open_editors,
+            ..
+        } => {
+            assert!(path.to_string_lossy().ends_with("init_script.sh"));
+            assert!(!focus, "Preview should not focus editor");
+            assert!(!add_to_open_editors, "Preview should not add to open editors tab list");
+        }
+        _ => panic!("Expected OpenFile preview command"),
+    }
+}
+
+#[test]
+fn command_palette_selected_init_script_renders_preview_lines() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = CommandPalettePlugin::new(dir.path(), &cfg);
+
+    for _ in 0..5 {
+        plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    }
+    assert_eq!(plugin.selected_index(), Some(5));
+
+    let lines = plugin.render_lines(40);
+    // When selected, lines count should be greater than 14 due to preview box
+    assert!(lines.len() > 14);
+    assert!(lines.iter().any(|l| l.contains("Preview")));
+}
+
+#[test]
+fn command_palette_clicking_play_icon_executes_script() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = CommandPalettePlugin::new(dir.path(), &cfg);
+
+    // Row 5 is init_script.sh. Column >= 18 is the play icon
+    let cmds = plugin.handle_click_at(5, 20, &cfg);
+    assert_eq!(cmds.len(), 1);
+    match &cmds[0] {
+        SidebarCommand::ExecuteScript(path) => {
+            assert!(path.to_string_lossy().ends_with("init_script.sh"));
+        }
+        _ => panic!("Expected ExecuteScript command when clicking play icon"),
+    }
+}
+
+#[test]
+fn command_palette_clicking_label_opens_file() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = CommandPalettePlugin::new(dir.path(), &cfg);
+
+    // Row 5, Column 5 is on the label
+    let cmds = plugin.handle_click_at(5, 5, &cfg);
+    assert_eq!(cmds.len(), 1);
+    match &cmds[0] {
+        SidebarCommand::OpenFile { path, focus, .. } => {
+            assert!(path.to_string_lossy().ends_with("init_script.sh"));
+            assert!(focus);
+        }
+        _ => panic!("Expected OpenFile command when clicking file label"),
+    }
+}
+
+#[test]
+fn command_palette_pressing_run_key_executes_script() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = CommandPalettePlugin::new(dir.path(), &cfg);
+
+    for _ in 0..5 {
+        plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    }
+    assert_eq!(plugin.selected_index(), Some(5));
+
+    let cmds = plugin.handle_key(KeyCode::Char('x'), KeyModifiers::empty(), &cfg);
+    assert_eq!(cmds.len(), 1);
+    match &cmds[0] {
+        SidebarCommand::ExecuteScript(path) => {
+            assert!(path.to_string_lossy().ends_with("init_script.sh"));
+        }
+        _ => panic!("Expected ExecuteScript command"),
+    }
+}
+
