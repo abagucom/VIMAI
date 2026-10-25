@@ -45,27 +45,27 @@ impl LayoutPlugin {
             },
             LayoutAction {
                 label: "Increase Pane Width",
-                shortcut: "Alt+Shift+l",
+                shortcut: "Alt+l",
                 command: SidebarCommand::ResizeWidthIncrease,
             },
             LayoutAction {
                 label: "Decrease Pane Width",
-                shortcut: "Alt+Shift+h",
+                shortcut: "Alt+h",
                 command: SidebarCommand::ResizeWidthDecrease,
             },
             LayoutAction {
                 label: "Increase Pane Height",
-                shortcut: "Alt+Shift+k",
+                shortcut: "Alt+k",
                 command: SidebarCommand::ResizeHeightIncrease,
             },
             LayoutAction {
                 label: "Decrease Pane Height",
-                shortcut: "Alt+Shift+j",
+                shortcut: "Alt+j",
                 command: SidebarCommand::ResizeHeightDecrease,
             },
             LayoutAction {
                 label: "Reset Layout",
-                shortcut: "Alt+Shift+r",
+                shortcut: "Alt+r",
                 command: SidebarCommand::ResetLayout,
             },
         ];

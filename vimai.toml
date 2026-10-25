@@ -5,7 +5,7 @@ pane3_right_bottom = ""
 sidebar_default = "explorer"
 
 [shortcuts]
-base_shortcut = "alt+shift"
+base_shortcut = "alt"
 split_vertical = ["${base_shortcut}+v"]
 split_horizontal = ["${base_shortcut}+space"]
 new_tab = ["${base_shortcut}+t"]

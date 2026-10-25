@@ -58,94 +58,6 @@ impl VimaiApp {
                 }
             }
         } else if let Ok(pane_id) = self.focused.parse::<u32>() {
-            let is_editing = self.is_pane_editing_file(pane_id);
-
-            if modifiers.is_empty() {
-                if pane_id == PRIMARY_PANE_ID {
-                    if let Some(session) = self.panes.get_mut(&pane_id) {
-                        if !session.is_alive() {
-                            match code {
-                                KeyCode::Left => {
-                                    self.focused = "sidebar".to_string();
-                                    return;
-                                }
-                                KeyCode::Down => {
-                                    if let Some(target) = self.resolve_directional_target(pane_id, KeyCode::Down) {
-                                        self.focused = target;
-                                        return;
-                                    }
-                                }
-                                _ => {}
-                            }
-                            return;
-                        }
-                    }
-                    if let Some(session) = self.panes.get(&pane_id) {
-                        let is_normal = Self::is_editor_normal_mode(session);
-                        let on_last_line = Self::is_editor_on_last_line(session);
-
-                        if is_normal {
-                            match code {
-                                KeyCode::Left => {
-                                    if session.cursor_x == 0 || on_last_line {
-                                        self.focused = "sidebar".to_string();
-                                        return;
-                                    }
-                                }
-                                KeyCode::Down => {
-                                    if !is_editing || on_last_line {
-                                        if let Some(target) = self.resolve_directional_target(pane_id, KeyCode::Down) {
-                                            self.focused = target;
-                                            return;
-                                        }
-                                    }
-                                }
-                                KeyCode::Right => {
-                                    if !is_editing {
-                                        if let Some(target) = self.resolve_directional_target(pane_id, KeyCode::Right) {
-                                            self.focused = target;
-                                            return;
-                                        }
-                                    }
-                                }
-                                _ => {}
-                            }
-                        }
-                    }
-                } else if !is_editing {
-                    match code {
-                        KeyCode::Up => {
-                            if let Some(target) = self.resolve_directional_target(pane_id, KeyCode::Up) {
-                                if target == PRIMARY_PANE_ID.to_string() {
-                                    self.on_focus_editor();
-                                }
-                                self.focused = target;
-                                return;
-                            }
-                        }
-                        KeyCode::Down => {
-                            if let Some(target) = self.resolve_directional_target(pane_id, KeyCode::Down) {
-                                self.focused = target;
-                                return;
-                            }
-                        }
-                        KeyCode::Right => {
-                            if let Some(target) = self.resolve_directional_target(pane_id, KeyCode::Right) {
-                                self.focused = target;
-                                return;
-                            }
-                        }
-                        KeyCode::Left => {
-                            if let Some(target) = self.resolve_directional_target(pane_id, KeyCode::Left) {
-                                self.focused = target;
-                                return;
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-            }
-
             if let Some(session) = self.panes.get_mut(&pane_id) {
                 if let Some(bytes) = key_to_pty_bytes(code, modifiers) {
                     let _ = session.write_bytes(&bytes);
@@ -154,6 +66,7 @@ impl VimaiApp {
         }
     }
 
+    #[allow(dead_code)]
     pub fn resolve_directional_target(
         &self,
         current_pane_id: u32,

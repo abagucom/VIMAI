@@ -149,8 +149,8 @@ impl VimaiApp {
             return true;
         }
 
-        // Numeric palette shortcuts (alt+shift+1 .. alt+shift+9)
-        if modifiers.contains(KeyModifiers::ALT) && modifiers.contains(KeyModifiers::SHIFT) {
+        // Numeric palette shortcuts (alt+1 .. alt+9 or alt+shift+1 .. alt+shift+9)
+        if modifiers == KeyModifiers::ALT || (modifiers.contains(KeyModifiers::ALT) && modifiers.contains(KeyModifiers::SHIFT)) {
             if let KeyCode::Char(c) = code {
                 if ('1'..='9').contains(&c) {
                     let idx = (c as usize) - ('1' as usize);

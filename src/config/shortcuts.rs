@@ -67,7 +67,7 @@ pub struct ShortcutsConfig {
 }
 
 fn default_base_shortcut() -> String {
-    "alt+shift".to_string()
+    "alt".to_string()
 }
 fn default_split_vertical() -> Vec<String> {
     vec!["${base_shortcut}+v".to_string()]

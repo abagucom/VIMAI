@@ -13,9 +13,9 @@ pub fn verify_shortcuts(app: &mut VimaiApp, cwd: &Path) {
     assert_eq!(app.sidebar_host.get_active_view_id(), "command_palette");
     assert_eq!(app.focused, "sidebar");
 
-    // alt+shift+p
+    // alt+p
     app.sidebar_host.activate_view("explorer");
-    app.handle_key_event(KeyCode::Char('p'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    app.handle_key_event(KeyCode::Char('p'), KeyModifiers::ALT);
     assert_eq!(app.sidebar_host.get_active_view_id(), "command_palette");
 
     // 2.2 File Search Shortcut (ctrl+e)
@@ -50,63 +50,63 @@ pub fn verify_shortcuts(app: &mut VimaiApp, cwd: &Path) {
     app.handle_key_event(KeyCode::Char('s'), KeyModifiers::CONTROL);
     assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
 
-    // 2.7 Help Overlay Shortcut (alt+shift+m)
+    // 2.7 Help Overlay Shortcut (alt+m)
     assert!(!app.help_visible);
-    app.handle_key_event(KeyCode::Char('m'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    app.handle_key_event(KeyCode::Char('m'), KeyModifiers::ALT);
     assert!(app.help_visible);
-    app.handle_key_event(KeyCode::Char('m'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    app.handle_key_event(KeyCode::Char('m'), KeyModifiers::ALT);
     assert!(!app.help_visible);
 
-    // 2.8 Save Workspace Shortcut (alt+shift+s)
-    app.handle_key_event(KeyCode::Char('s'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    // 2.8 Save Workspace Shortcut (alt+s)
+    app.handle_key_event(KeyCode::Char('s'), KeyModifiers::ALT);
     assert!(cwd.join(".vimai-state.json").exists());
 
     // 2.9 Pane Management Shortcuts
     let initial_count = app.panes.len();
-    // Split Vertical (alt+shift+v)
-    app.handle_key_event(KeyCode::Char('v'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    // Split Vertical (alt+v)
+    app.handle_key_event(KeyCode::Char('v'), KeyModifiers::ALT);
     assert_eq!(app.panes.len(), initial_count + 1);
 
-    // Split Horizontal (alt+shift+space)
+    // Split Horizontal (alt+space)
     let count_after_v = app.panes.len();
-    app.handle_key_event(KeyCode::Char(' '), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    app.handle_key_event(KeyCode::Char(' '), KeyModifiers::ALT);
     assert_eq!(app.panes.len(), count_after_v + 1);
 
-    // New Tab (alt+shift+t)
+    // New Tab (alt+t)
     let count_after_h = app.panes.len();
-    app.handle_key_event(KeyCode::Char('t'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    app.handle_key_event(KeyCode::Char('t'), KeyModifiers::ALT);
     assert_eq!(app.panes.len(), count_after_h + 1);
 
-    // Close Pane (ctrl+w and alt+shift+w)
+    // Close Pane (ctrl+w and alt+w)
     let count_before_close = app.panes.len();
     app.handle_key_event(KeyCode::Char('w'), KeyModifiers::CONTROL);
     assert_eq!(app.panes.len(), count_before_close - 1);
 
     let count_before_close2 = app.panes.len();
-    app.handle_key_event(KeyCode::Char('w'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    app.handle_key_event(KeyCode::Char('w'), KeyModifiers::ALT);
     assert_eq!(app.panes.len(), count_before_close2 - 1);
 
-    // Reset Layout (alt+shift+r)
-    app.handle_key_event(KeyCode::Char('r'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    // Reset Layout (alt+r)
+    app.handle_key_event(KeyCode::Char('r'), KeyModifiers::ALT);
     assert_eq!(app.panes.len(), 2);
     assert!(app.panes.contains_key(&PRIMARY_PANE_ID));
     assert!(app.panes.contains_key(&SECONDARY_PANE_ID));
 
     // Resize Shortcuts (dispatch without panic)
-    app.handle_key_event(KeyCode::Char('l'), KeyModifiers::ALT | KeyModifiers::SHIFT);
-    app.handle_key_event(KeyCode::Char('h'), KeyModifiers::ALT | KeyModifiers::SHIFT);
-    app.handle_key_event(KeyCode::Char('k'), KeyModifiers::ALT | KeyModifiers::SHIFT);
-    app.handle_key_event(KeyCode::Char('j'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    app.handle_key_event(KeyCode::Char('l'), KeyModifiers::ALT);
+    app.handle_key_event(KeyCode::Char('h'), KeyModifiers::ALT);
+    app.handle_key_event(KeyCode::Char('k'), KeyModifiers::ALT);
+    app.handle_key_event(KeyCode::Char('j'), KeyModifiers::ALT);
 
-    // Focus Next (alt+shift+n) and Focus Previous (alt+shift+b)
+    // Focus Next (alt+n) and Focus Previous (alt+b)
     app.focused = "sidebarNav".to_string();
-    app.handle_key_event(KeyCode::Char('n'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    app.handle_key_event(KeyCode::Char('n'), KeyModifiers::ALT);
     assert_eq!(app.focused, "sidebar");
 
-    app.handle_key_event(KeyCode::Char('b'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    app.handle_key_event(KeyCode::Char('b'), KeyModifiers::ALT);
     assert_eq!(app.focused, "sidebarNav");
 
-    // 2.10 Numeric Palette Shortcuts (alt+shift+6)
-    app.handle_key_event(KeyCode::Char('6'), KeyModifiers::ALT | KeyModifiers::SHIFT);
+    // 2.10 Numeric Palette Shortcuts (alt+6)
+    app.handle_key_event(KeyCode::Char('6'), KeyModifiers::ALT);
 }
 

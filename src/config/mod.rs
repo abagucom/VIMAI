@@ -17,15 +17,15 @@ mod tests {
     #[test]
     fn default_config_expands_shortcuts() {
         let cfg = ConfigManager::defaults();
-        assert_eq!(cfg.shortcuts.base_shortcut, "alt+shift");
+        assert_eq!(cfg.shortcuts.base_shortcut, "alt");
         assert!(cfg
             .shortcuts
             .split_vertical
-            .contains(&"alt+shift+v".to_string()));
+            .contains(&"alt+v".to_string()));
         assert!(cfg
             .shortcuts
             .split_horizontal
-            .contains(&"alt+shift+space".to_string()));
+            .contains(&"alt+space".to_string()));
         assert!(cfg.shortcuts.command_palette.contains(&"ctrl+shift+p".to_string()));
         assert!(cfg.shortcuts.close_pane.contains(&"ctrl+w".to_string()));
         assert!(cfg.shortcuts.save_file.contains(&"ctrl+s".to_string()));

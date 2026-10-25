@@ -6,7 +6,7 @@
 /// which calls both internally.
 use crossterm::event::{KeyCode, KeyModifiers};
 use tempfile::tempdir;
-use vimai::app::{VimaiApp, PRIMARY_PANE_ID, SECONDARY_PANE_ID};
+use vimai::app::{VimaiApp, PRIMARY_PANE_ID};
 use vimai::layout::SplitDirection;
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -28,10 +28,18 @@ fn ctrl(code: KeyCode) -> (KeyCode, KeyModifiers) {
     (code, KeyModifiers::CONTROL)
 }
 
+#[allow(dead_code)]
 fn alt_shift(c: char) -> (KeyCode, KeyModifiers) {
     (
         KeyCode::Char(c),
         KeyModifiers::ALT | KeyModifiers::SHIFT,
+    )
+}
+
+fn alt(c: char) -> (KeyCode, KeyModifiers) {
+    (
+        KeyCode::Char(c),
+        KeyModifiers::ALT,
     )
 }
 
@@ -126,7 +134,7 @@ fn navigation_sidebar_right_moves_to_primary_pane() {
 }
 
 #[test]
-fn navigation_editor_last_line_down_moves_to_terminal() {
+fn navigation_editor_arrow_keys_do_not_navigate_panes() {
     let (mut app, _dir) = make_app();
     app.focused = PRIMARY_PANE_ID.to_string();
     app.set_editing_file(true);
@@ -138,23 +146,18 @@ fn navigation_editor_last_line_down_moves_to_terminal() {
     }
 
     app.handle_key_event(KeyCode::Down, KeyModifiers::empty());
-    assert_eq!(app.focused, SECONDARY_PANE_ID.to_string());
+    assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+
+    app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
+    assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
 }
 
 #[test]
-fn navigation_editor_last_line_left_moves_to_sidebar() {
+fn navigation_tab_cycles_panes() {
     let (mut app, _dir) = make_app();
     app.focused = PRIMARY_PANE_ID.to_string();
-    app.set_editing_file(true);
-
-    if let Some(session) = app.panes.get_mut(&PRIMARY_PANE_ID) {
-        let rows = session.terminal.screen().size().0;
-        let msg = format!("\x1b[{};1H:setlocal swapfile                                        71,1 Bot\x1b[{};1H", rows, rows - 1);
-        session.process_output(msg.as_bytes());
-    }
-
-    app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
-    assert_eq!(app.focused, "sidebar");
+    app.handle_key_event(KeyCode::Tab, KeyModifiers::empty());
+    assert_ne!(app.focused, PRIMARY_PANE_ID.to_string());
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -167,8 +170,8 @@ fn navigation_editor_last_line_left_moves_to_sidebar() {
 fn shortcut_quit_sets_should_quit() {
     let (mut app, _dir) = make_app();
     assert!(!app.should_quit);
-    // Default quit binding is Alt+Shift+q
-    let (code, mods) = alt_shift('q');
+    // Default quit binding is Alt+q
+    let (code, mods) = alt('q');
     app.handle_key_event(code, mods);
     assert!(app.should_quit);
 }
@@ -247,8 +250,8 @@ fn shortcut_reset_layout_does_not_panic() {
 fn shortcut_help_toggles_help_visible() {
     let (mut app, _dir) = make_app();
     let initial = app.help_visible;
-    // Default help binding: Alt+Shift+m
-    let (code, mods) = alt_shift('m');
+    // Default help binding: Alt+m
+    let (code, mods) = alt('m');
     app.handle_key_event(code, mods);
     assert_ne!(app.help_visible, initial);
 }
@@ -257,7 +260,7 @@ fn shortcut_help_toggles_help_visible() {
 fn shortcut_help_toggle_twice_restores_state() {
     let (mut app, _dir) = make_app();
     let initial = app.help_visible;
-    let (code, mods) = alt_shift('m');
+    let (code, mods) = alt('m');
     app.handle_key_event(code, mods);
     app.handle_key_event(code, mods);
     assert_eq!(app.help_visible, initial);
