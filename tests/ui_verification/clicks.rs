@@ -68,14 +68,14 @@ pub fn verify_ui_clicks(app: &mut VimaiApp) {
     let init_cmds = cmd_plugin.execute_by_index(5, &app.config);
     assert_eq!(init_cmds.len(), 1);
     match &init_cmds[0] {
-        SidebarCommand::OpenFile { path, .. } => {
+        SidebarCommand::ExecuteScript(path) => {
             assert!(
                 path.to_string_lossy().ends_with("init_script.sh"),
                 "Path should end with init_script.sh, got {:?}",
                 path
             );
         }
-        _ => panic!("Expected OpenFile command"),
+        _ => panic!("Expected ExecuteScript command"),
     }
 
     // Item 6 -> OpenFolderInNewWindow(None)

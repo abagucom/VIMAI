@@ -1,7 +1,7 @@
 # ── Stage 1: Common Rust base ─────────────────────────────────────────────────
 FROM docker.io/library/rust:slim AS base
 
-WORKDIR /workspace
+WORKDIR /build
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -54,11 +54,11 @@ RUN apt-get update \
         util-linux \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /tmp/vimai-home \
-    && chmod 777 /tmp/vimai-home
+    && chmod 777 /tmp/vimai-home \
+    && mkdir -p /var/home \
+    && if [ -d /home ] && [ ! -L /home ]; then rm -rf /home && ln -s var/home /home; fi
 
-WORKDIR /workspace
-
-COPY --from=builder /workspace/target/release/vimai /usr/local/bin/vimai
-COPY init_script.sh vimai.toml ./
+COPY --from=builder /build/target/release/vimai /usr/local/bin/vimai
+COPY init_script.sh vimai.toml /usr/local/share/vimai/
 
 CMD ["vimai"]

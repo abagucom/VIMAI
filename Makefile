@@ -35,9 +35,10 @@ dev: clean-dev dev-build
 		-e OPENAI_MODEL=$${OPENAI_MODEL:-} \
 		-e OPENAI_MODEL_PROVIDER=$${OPENAI_MODEL_PROVIDER:-} \
 		-e VIMAI_WORKSPACE_NAME=$(notdir $(CURDIR)) \
-		-v $(CURDIR):/workspace:z \
+		-v $(CURDIR):$(CURDIR):z \
 		-v vimai-cargo-cache:/usr/local/cargo/registry \
-		-v vimai-target-cache:/workspace/target \
+		-v vimai-target-cache:$(CURDIR)/target \
+		-w $(CURDIR) \
 		$(DEV_IMAGE)
 
 dev-build:
@@ -52,9 +53,10 @@ shell: dev-build
 		-e TERM=xterm-256color \
 		-e COLORTERM=truecolor \
 		-e VIMAI_WORKSPACE_NAME=$(notdir $(CURDIR)) \
-		-v $(CURDIR):/workspace:z \
+		-v $(CURDIR):$(CURDIR):z \
 		-v vimai-cargo-cache:/usr/local/cargo/registry \
-		-v vimai-target-cache:/workspace/target \
+		-v vimai-target-cache:$(CURDIR)/target \
+		-w $(CURDIR) \
 		$(DEV_IMAGE) bash
 
 # ── Build release binary inside container ─────────────────────────────────────
@@ -75,7 +77,8 @@ run: clean-prod build
 		-e OPENAI_MODEL=$${OPENAI_MODEL:-} \
 		-e OPENAI_MODEL_PROVIDER=$${OPENAI_MODEL_PROVIDER:-} \
 		-e VIMAI_WORKSPACE_NAME=$(notdir $(CURDIR)) \
-		-v $(CURDIR):/workspace:z \
+		-v $(CURDIR):$(CURDIR):z \
+		-w $(CURDIR) \
 		$(PROD_IMAGE)
 
 prod: run
@@ -85,16 +88,18 @@ test:
 	$(RUNTIME) run --rm \
 		--userns=keep-id \
 		--pids-limit=4096 \
-		-v $(CURDIR):/workspace:z \
+		-v $(CURDIR):$(CURDIR):z \
 		-v vimai-cargo-cache:/usr/local/cargo/registry \
-		-v vimai-target-cache:/workspace/target \
+		-v vimai-target-cache:$(CURDIR)/target \
+		-w $(CURDIR) \
 		$(DEV_IMAGE) cargo test
 
 # ── Check (fast compile check) inside container ───────────────────────────────
 check:
 	$(RUNTIME) run --rm \
 		--userns=keep-id \
-		-v $(CURDIR):/workspace:z \
+		-v $(CURDIR):$(CURDIR):z \
 		-v vimai-cargo-cache:/usr/local/cargo/registry \
-		-v vimai-target-cache:/workspace/target \
+		-v vimai-target-cache:$(CURDIR)/target \
+		-w $(CURDIR) \
 		$(DEV_IMAGE) cargo check

@@ -9,6 +9,7 @@ services:
     userns_mode: keep-id
     stdin_open: true
     tty: true
+    working_dir: ${PWD:-/var/home/ajha/Desktop/VIMAI}
     environment:
       - HOME=/tmp/vimai-home
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
@@ -19,6 +20,6 @@ services:
       - TERM=xterm-256color
       - COLORTERM=truecolor
     volumes:
-      - .:/workspace:z
+      - .:${PWD:-/var/home/ajha/Desktop/VIMAI}:z
       - /home/ajha/Desktop:/home/ajha/Desktop:z
     command: ["vimai"]

@@ -379,18 +379,10 @@ impl VimaiApp {
 
             if is_editor {
                 if !already_active || focus {
-                    let cmd = if prev_file_modified {
-                        if focus {
-                            format!("\x1b:edit! {}\r", escaped_path)
-                        } else {
-                            format!("\x1b:noswapfile edit! {}\r", escaped_path)
-                        }
+                    let cmd = if focus {
+                        format!("\x1b:edit! {}\r", escaped_path)
                     } else {
-                        if focus {
-                            format!("\x1b:edit! {} | silent! bwipeout! #\r", escaped_path)
-                        } else {
-                            format!("\x1b:noswapfile edit! {} | silent! bwipeout! #\r", escaped_path)
-                        }
+                        format!("\x1b:noswapfile edit! {}\r", escaped_path)
                     };
                     let _ = session.write_bytes(cmd.as_bytes());
                 }

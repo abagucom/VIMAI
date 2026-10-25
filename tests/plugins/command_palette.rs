@@ -213,7 +213,7 @@ fn command_palette_navigation_to_init_script_previews_in_editor() {
 }
 
 #[test]
-fn command_palette_selected_init_script_renders_preview_lines() {
+fn command_palette_selected_init_script_does_not_render_preview_lines() {
     let dir = tempdir().unwrap();
     let cfg = Config::default();
     let mut plugin = CommandPalettePlugin::new(dir.path(), &cfg);
@@ -224,9 +224,9 @@ fn command_palette_selected_init_script_renders_preview_lines() {
     assert_eq!(plugin.selected_index(), Some(5));
 
     let lines = plugin.render_lines(40);
-    // When selected, lines count should be greater than 14 due to preview box
-    assert!(lines.len() > 14);
-    assert!(lines.iter().any(|l| l.contains("Preview")));
+    // When selected, lines count should still be 14 without inline preview box
+    assert_eq!(lines.len(), 14);
+    assert!(!lines.iter().any(|l| l.contains("Preview")));
 }
 
 #[test]
@@ -247,7 +247,7 @@ fn command_palette_clicking_play_icon_executes_script() {
 }
 
 #[test]
-fn command_palette_clicking_label_opens_file() {
+fn command_palette_clicking_label_previews_in_editor() {
     let dir = tempdir().unwrap();
     let cfg = Config::default();
     let mut plugin = CommandPalettePlugin::new(dir.path(), &cfg);
@@ -258,14 +258,14 @@ fn command_palette_clicking_label_opens_file() {
     match &cmds[0] {
         SidebarCommand::OpenFile { path, focus, .. } => {
             assert!(path.to_string_lossy().ends_with("init_script.sh"));
-            assert!(focus);
+            assert!(!focus);
         }
         _ => panic!("Expected OpenFile command when clicking file label"),
     }
 }
 
 #[test]
-fn command_palette_pressing_run_key_executes_script() {
+fn command_palette_on_activated_previews_when_init_script_selected() {
     let dir = tempdir().unwrap();
     let cfg = Config::default();
     let mut plugin = CommandPalettePlugin::new(dir.path(), &cfg);
@@ -275,13 +275,73 @@ fn command_palette_pressing_run_key_executes_script() {
     }
     assert_eq!(plugin.selected_index(), Some(5));
 
-    let cmds = plugin.handle_key(KeyCode::Char('x'), KeyModifiers::empty(), &cfg);
+    let cmds = plugin.on_activated();
+    assert_eq!(cmds.len(), 1);
+    match &cmds[0] {
+        SidebarCommand::OpenFile { path, focus, .. } => {
+            assert!(path.to_string_lossy().ends_with("init_script.sh"));
+            assert!(!focus);
+        }
+        _ => panic!("Expected OpenFile command on activated"),
+    }
+}
+
+#[test]
+fn command_palette_pressing_enter_executes_script() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = CommandPalettePlugin::new(dir.path(), &cfg);
+
+    for _ in 0..5 {
+        plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    }
+    assert_eq!(plugin.selected_index(), Some(5));
+
+    let cmds = plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
     assert_eq!(cmds.len(), 1);
     match &cmds[0] {
         SidebarCommand::ExecuteScript(path) => {
             assert!(path.to_string_lossy().ends_with("init_script.sh"));
         }
-        _ => panic!("Expected ExecuteScript command"),
+        _ => panic!("Expected ExecuteScript command on Enter"),
+    }
+}
+
+#[test]
+fn command_palette_pressing_spacebar_executes_script() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = CommandPalettePlugin::new(dir.path(), &cfg);
+
+    for _ in 0..5 {
+        plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    }
+    assert_eq!(plugin.selected_index(), Some(5));
+
+    let cmds = plugin.handle_key(KeyCode::Char(' '), KeyModifiers::empty(), &cfg);
+    assert_eq!(cmds.len(), 1);
+    match &cmds[0] {
+        SidebarCommand::ExecuteScript(path) => {
+            assert!(path.to_string_lossy().ends_with("init_script.sh"));
+        }
+        _ => panic!("Expected ExecuteScript command on Spacebar"),
+    }
+}
+
+#[test]
+fn command_palette_x_p_r_keys_do_not_execute_script() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = CommandPalettePlugin::new(dir.path(), &cfg);
+
+    for _ in 0..5 {
+        plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    }
+    assert_eq!(plugin.selected_index(), Some(5));
+
+    for key in ['x', 'p', 'r'] {
+        let cmds = plugin.handle_key(KeyCode::Char(key), KeyModifiers::empty(), &cfg);
+        assert!(cmds.is_empty(), "Key {} should not execute script", key);
     }
 }
 
