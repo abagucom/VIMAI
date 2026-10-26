@@ -1,7 +1,9 @@
 use std::{
+    collections::HashSet,
     fs,
     path::{Path, PathBuf},
     process::Command,
+    time::Instant,
 };
 
 use super::types::{ExplorerPlugin, TreeItem};
@@ -120,8 +122,144 @@ impl ExplorerPlugin {
         }
     }
 
+    pub fn sync_watches(&mut self) {
+        #[cfg(target_os = "linux")]
+        if let Some(fd) = self.inotify_fd {
+            let mut desired = HashSet::new();
+            let roots = if self.roots.is_empty() {
+                vec![self.cwd.clone()]
+            } else {
+                self.roots.clone()
+            };
+
+            for r in &roots {
+                if r.is_dir() {
+                    desired.insert(r.clone());
+                    let git_dir = r.join(".git");
+                    if git_dir.is_dir() {
+                        desired.insert(git_dir);
+                    }
+                }
+            }
+
+            for exp in &self.expanded {
+                if exp.is_dir() && !exp.starts_with(WORKSPACE_HEADER_PATH) {
+                    desired.insert(exp.clone());
+                }
+            }
+
+            // Remove watches for paths that are no longer in desired set
+            self.watched_wds.retain(|path, &mut wd| {
+                if !desired.contains(path) {
+                    unsafe {
+                        libc::inotify_rm_watch(fd, wd);
+                    }
+                    false
+                } else {
+                    true
+                }
+            });
+
+            // Add watches for newly desired paths
+            let mask = libc::IN_MODIFY
+                | libc::IN_CLOSE_WRITE
+                | libc::IN_MOVED_TO
+                | libc::IN_MOVED_FROM
+                | libc::IN_CREATE
+                | libc::IN_DELETE
+                | libc::IN_ATTRIB;
+
+            for path in desired {
+                if !self.watched_wds.contains_key(&path) {
+                    if let Ok(c_path) = std::ffi::CString::new(path.to_string_lossy().as_bytes()) {
+                        let wd = unsafe { libc::inotify_add_watch(fd, c_path.as_ptr(), mask) };
+                        if wd >= 0 {
+                            self.watched_wds.insert(path, wd);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn poll_events(&mut self) -> bool {
+        #[cfg(target_os = "linux")]
+        if let Some(fd) = self.inotify_fd {
+            let mut buf = [0u8; 4096];
+            let n = unsafe {
+                libc::read(fd, buf.as_mut_ptr() as *mut libc::c_void, buf.len())
+            };
+
+            if n > 0 {
+                // Drain any additional events in the inotify queue
+                while unsafe {
+                    libc::read(fd, buf.as_mut_ptr() as *mut libc::c_void, buf.len())
+                } > 0 {}
+
+                self.git_dirty = true;
+                self.last_git_event = Some(Instant::now());
+            }
+
+            if self.git_dirty {
+                if let Some(last) = self.last_git_event {
+                    if last.elapsed() >= std::time::Duration::from_millis(80) {
+                        self.git_dirty = false;
+                        self.last_git_event = None;
+                        self.rebuild_tree();
+                        return true;
+                    }
+                }
+            }
+
+            return self.poll_fallback_git_status();
+        }
+
+        self.poll_fallback_git_status()
+    }
+
+    pub fn poll_fallback_git_status(&mut self) -> bool {
+        let mut changed = false;
+        let roots = if self.roots.is_empty() {
+            vec![self.cwd.clone()]
+        } else {
+            self.roots.clone()
+        };
+
+        for r in &roots {
+            let index_path = r.join(".git").join("index");
+            if let Ok(meta) = fs::metadata(&index_path) {
+                if let Ok(mtime) = meta.modified() {
+                    let prev = self.last_known_index_mtime.get(&index_path).copied();
+                    if prev != Some(mtime) {
+                        self.last_known_index_mtime.insert(index_path, mtime);
+                        changed = true;
+                    }
+                }
+            }
+
+            let head_path = r.join(".git").join("HEAD");
+            if let Ok(meta) = fs::metadata(&head_path) {
+                if let Ok(mtime) = meta.modified() {
+                    let prev = self.last_known_head_mtime.get(&head_path).copied();
+                    if prev != Some(mtime) {
+                        self.last_known_head_mtime.insert(head_path, mtime);
+                        changed = true;
+                    }
+                }
+            }
+        }
+
+        if changed {
+            self.rebuild_tree();
+            true
+        } else {
+            false
+        }
+    }
+
     pub fn rebuild_tree(&mut self) {
         self.refresh_git_status();
+        self.sync_watches();
         self.items.clear();
 
         if self.external_picker_mode.is_some() {

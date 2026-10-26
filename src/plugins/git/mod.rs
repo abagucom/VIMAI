@@ -17,6 +17,8 @@ pub struct GitPlugin {
     pub selected: usize,
     pub commit_message: String,
     pub commit_mode: bool,
+    pub last_known_index_mtime: Option<std::time::SystemTime>,
+    pub last_known_head_mtime: Option<std::time::SystemTime>,
 }
 
 impl GitPlugin {
@@ -28,6 +30,8 @@ impl GitPlugin {
             selected: 0,
             commit_message: String::new(),
             commit_mode: false,
+            last_known_index_mtime: None,
+            last_known_head_mtime: None,
         };
         plugin.refresh();
         plugin
@@ -218,6 +222,34 @@ impl SidebarPlugin for GitPlugin {
     fn on_activated(&mut self) -> Vec<SidebarCommand> {
         self.refresh();
         vec![SidebarCommand::ClearStatus]
+    }
+
+    fn poll_events(&mut self) -> bool {
+        let mut changed = false;
+        let index_path = self.cwd.join(".git").join("index");
+        if let Ok(meta) = std::fs::metadata(&index_path) {
+            if let Ok(mtime) = meta.modified() {
+                if Some(mtime) != self.last_known_index_mtime {
+                    self.last_known_index_mtime = Some(mtime);
+                    changed = true;
+                }
+            }
+        }
+        let head_path = self.cwd.join(".git").join("HEAD");
+        if let Ok(meta) = std::fs::metadata(&head_path) {
+            if let Ok(mtime) = meta.modified() {
+                if Some(mtime) != self.last_known_head_mtime {
+                    self.last_known_head_mtime = Some(mtime);
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            self.refresh();
+            true
+        } else {
+            false
+        }
     }
 }
 

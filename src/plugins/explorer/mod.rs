@@ -21,6 +21,16 @@ impl ExplorerPlugin {
         expanded.insert(PathBuf::from(tree::WORKSPACE_HEADER_PATH));
         expanded.insert(cwd.to_path_buf());
 
+        #[cfg(target_os = "linux")]
+        let inotify_fd = {
+            let fd = unsafe { libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC) };
+            if fd >= 0 {
+                Some(fd)
+            } else {
+                None
+            }
+        };
+
         let mut plugin = Self {
             cwd: cwd.to_path_buf(),
             roots: vec![cwd.to_path_buf()],
@@ -34,7 +44,16 @@ impl ExplorerPlugin {
             git_status_cache: HashMap::new(),
             last_selected_root: None,
             workspace_name: None,
+            #[cfg(target_os = "linux")]
+            inotify_fd,
+            #[cfg(target_os = "linux")]
+            watched_wds: HashMap::new(),
+            git_dirty: false,
+            last_git_event: None,
+            last_known_index_mtime: HashMap::new(),
+            last_known_head_mtime: HashMap::new(),
         };
+        plugin.sync_watches();
         plugin.refresh_git_status();
         plugin.rebuild_tree();
         plugin
@@ -426,5 +445,9 @@ impl SidebarPlugin for ExplorerPlugin {
     fn set_workspace_name(&mut self, name: Option<String>) {
         self.workspace_name = name;
         self.rebuild_tree();
+    }
+
+    fn poll_events(&mut self) -> bool {
+        self.poll_events()
     }
 }

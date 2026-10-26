@@ -1,6 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
+    time::{Instant, SystemTime},
 };
 
 #[derive(Debug, Clone)]
@@ -33,5 +34,25 @@ pub struct ExplorerPlugin {
     pub git_status_cache: HashMap<PathBuf, String>,
     pub last_selected_root: Option<PathBuf>,
     pub workspace_name: Option<String>, // user-defined workspace name; None = show "WORKSPACE"
+
+    #[cfg(target_os = "linux")]
+    pub inotify_fd: Option<libc::c_int>,
+    #[cfg(target_os = "linux")]
+    pub watched_wds: HashMap<PathBuf, libc::c_int>,
+    pub git_dirty: bool,
+    pub last_git_event: Option<Instant>,
+    pub last_known_index_mtime: HashMap<PathBuf, SystemTime>,
+    pub last_known_head_mtime: HashMap<PathBuf, SystemTime>,
+}
+
+impl Drop for ExplorerPlugin {
+    fn drop(&mut self) {
+        #[cfg(target_os = "linux")]
+        if let Some(fd) = self.inotify_fd {
+            unsafe {
+                libc::close(fd);
+            }
+        }
+    }
 }
 

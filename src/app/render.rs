@@ -42,6 +42,11 @@ impl VimaiApp {
             }
         }
 
+        // Event-driven sidebar plugins notification (e.g. git status, explorer file changes)
+        if self.sidebar_host.poll_events() {
+            had_output = true;
+        }
+
         had_output
     }
 

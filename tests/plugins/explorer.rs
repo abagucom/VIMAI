@@ -511,6 +511,63 @@ fn explorer_styled_lines_renders_changed_files_in_red() {
 }
 
 #[test]
+fn explorer_poll_events_detects_git_commit_and_restores_original_color() {
+    let dir = tempdir().unwrap();
+    let _ = Command::new("git").args(["init"]).current_dir(dir.path()).output();
+    let _ = Command::new("git").args(["config", "user.name", "Tester"]).current_dir(dir.path()).output();
+    let _ = Command::new("git").args(["config", "user.email", "test@example.com"]).current_dir(dir.path()).output();
+
+    let file = dir.path().join("modified.txt");
+    fs::write(&file, "initial").unwrap();
+    let _ = Command::new("git").args(["add", "modified.txt"]).current_dir(dir.path()).output();
+    let _ = Command::new("git").args(["commit", "-m", "init"]).current_dir(dir.path()).output();
+
+    // Modify the file on disk
+    fs::write(&file, "modified content").unwrap();
+
+    let cfg = Config::default();
+    let mut plugin = ExplorerPlugin::new(dir.path(), &cfg);
+    plugin.rebuild_tree();
+
+    // Before commit: should be red [M]
+    let styled_before = plugin.render_styled_lines(40);
+    let mut red_before = false;
+    for line in &styled_before {
+        for span in &line.spans {
+            if span.content == "modified.txt" {
+                assert_eq!(span.style.fg, Some(Color::Red));
+                red_before = true;
+            }
+        }
+    }
+    assert!(red_before, "File should initially be red");
+
+    // Stage and commit the change in git (as user would in terminal)
+    let _ = Command::new("git").args(["add", "modified.txt"]).current_dir(dir.path()).output();
+    let _ = Command::new("git").args(["commit", "-m", "commit change"]).current_dir(dir.path()).output();
+
+    // Event-driven poll: sleep slightly for debounce then poll
+    std::thread::sleep(std::time::Duration::from_millis(120));
+    let detected = plugin.poll_events();
+    assert!(detected, "poll_events should detect git commit");
+
+    // After commit: should be restored to default style (no red, no [M])
+    let styled_after = plugin.render_styled_lines(40);
+    let mut found_after = false;
+    for line in &styled_after {
+        for span in &line.spans {
+            if span.content == "modified.txt" {
+                assert_ne!(span.style.fg, Some(Color::Red), "Committed file should not be red");
+                assert_eq!(span.style.fg, None, "Committed file should be restored to default color");
+                found_after = true;
+            }
+        }
+        assert!(!line.spans.iter().any(|s| s.content.contains("[M]")), "Should not have [M] marker");
+    }
+    assert!(found_after, "File should be found after commit");
+}
+
+#[test]
 fn explorer_styled_lines_renders_new_files_in_green() {
     let dir = tempdir().unwrap();
     let _ = Command::new("git").args(["init"]).current_dir(dir.path()).output();

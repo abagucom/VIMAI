@@ -93,6 +93,9 @@ pub trait SidebarPlugin: Send {
         Vec::new()
     }
     fn set_workspace_name(&mut self, _name: Option<String>) {}
+    fn poll_events(&mut self) -> bool {
+        false
+    }
 }
 
 pub struct SidebarHost {
@@ -196,6 +199,16 @@ impl SidebarHost {
         for plugin in &mut self.plugins {
             plugin.set_workspace_name(name.clone());
         }
+    }
+
+    pub fn poll_events(&mut self) -> bool {
+        let mut had_event = false;
+        for plugin in &mut self.plugins {
+            if plugin.poll_events() {
+                had_event = true;
+            }
+        }
+        had_event
     }
 }
 
