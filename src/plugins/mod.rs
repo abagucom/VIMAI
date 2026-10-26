@@ -59,6 +59,12 @@ pub trait SidebarPlugin: Send {
     fn icon(&self) -> &'static str;
     fn command_label(&self) -> String;
     fn render_lines(&self, width: u16) -> Vec<String>;
+    fn render_styled_lines(&self, width: u16) -> Vec<ratatui::text::Line<'static>> {
+        self.render_lines(width)
+            .into_iter()
+            .map(ratatui::text::Line::from)
+            .collect()
+    }
     fn selected_index(&self) -> Option<usize>;
     fn execute_by_index(&mut self, index: usize, config: &Config) -> Vec<SidebarCommand>;
     fn handle_key(
@@ -167,6 +173,14 @@ impl SidebarHost {
     pub fn render_active_lines(&self, width: u16) -> Vec<String> {
         if let Some(plugin) = self.get_active_view() {
             plugin.render_lines(width)
+        } else {
+            Vec::new()
+        }
+    }
+
+    pub fn render_active_styled_lines(&self, width: u16) -> Vec<ratatui::text::Line<'static>> {
+        if let Some(plugin) = self.get_active_view() {
+            plugin.render_styled_lines(width)
         } else {
             Vec::new()
         }

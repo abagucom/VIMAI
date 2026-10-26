@@ -78,34 +78,50 @@ impl ExplorerPlugin {
 
     pub fn refresh_git_status(&mut self) {
         self.git_status_cache.clear();
-        let output = Command::new("git")
-            .args(["status", "--porcelain=1", "-uall"])
-            .current_dir(&self.cwd)
-            .output();
+        let roots_to_check = if self.roots.is_empty() {
+            vec![self.cwd.clone()]
+        } else {
+            self.roots.clone()
+        };
 
-        if let Ok(out) = output {
-            let stdout = String::from_utf8_lossy(&out.stdout);
-            for line in stdout.lines() {
-                if line.len() < 3 {
+        for root in roots_to_check {
+            let output = Command::new("git")
+                .args(["status", "--porcelain=1", "-uall"])
+                .current_dir(&root)
+                .output();
+
+            if let Ok(out) = output {
+                if !out.status.success() {
                     continue;
                 }
-                let status_code = &line[0..2];
-                let file_part = line[3..].trim();
-                let full_path = self.cwd.join(file_part);
+                let stdout = String::from_utf8_lossy(&out.stdout);
+                for line in stdout.lines() {
+                    if line.len() < 3 {
+                        continue;
+                    }
+                    let status_code = &line[0..2];
+                    let file_part = line[3..].trim();
+                    let full_path = root.join(file_part);
 
-                let marker = if status_code.contains('A') {
-                    "A"
-                } else if status_code.contains('?') {
-                    "U"
-                } else {
-                    "*"
-                };
-                self.git_status_cache.insert(full_path, marker.to_string());
+                    let marker = if status_code.contains('D') {
+                        "D"
+                    } else if status_code.contains('A') {
+                        "A"
+                    } else if status_code.contains('?') {
+                        "U"
+                    } else if status_code.contains('M') {
+                        "M"
+                    } else {
+                        "*"
+                    };
+                    self.git_status_cache.insert(full_path, marker.to_string());
+                }
             }
         }
     }
 
     pub fn rebuild_tree(&mut self) {
+        self.refresh_git_status();
         self.items.clear();
 
         if self.external_picker_mode.is_some() {
@@ -117,6 +133,7 @@ impl ExplorerPlugin {
                 depth: 0,
                 name: "/ (root)".to_string(),
                 git_status: None,
+                is_deleted: false,
             });
             if let Ok(entries) = fs::read_dir(&root_to_browse) {
                 let mut list: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
@@ -130,6 +147,7 @@ impl ExplorerPlugin {
                         depth: 1,
                         name,
                         git_status: None,
+                        is_deleted: false,
                     });
                 }
             }
@@ -145,6 +163,7 @@ impl ExplorerPlugin {
             depth: 0,
             name: header_name,
             git_status: None,
+            is_deleted: false,
         });
 
         // When workspace is expanded, show root folders (depth 1)
@@ -164,6 +183,7 @@ impl ExplorerPlugin {
                     depth: 1,
                     name: display_name,
                     git_status: None,
+                    is_deleted: false,
                 });
 
                 if self.expanded.contains(root) {
@@ -198,6 +218,26 @@ impl ExplorerPlugin {
             }
         }
 
+        // Include deleted files from deleted_history
+        for item in &self.deleted_history {
+            if item.original_path.parent() == Some(dir) && !item.original_path.exists() {
+                if !entries.iter().any(|(p, _, _)| p == &item.original_path) {
+                    let name = item.original_path.file_name().unwrap_or_default().to_string_lossy().to_string();
+                    entries.push((item.original_path.clone(), item.is_dir, name));
+                }
+            }
+        }
+
+        // Include deleted files from git_status_cache
+        for (path, marker) in &self.git_status_cache {
+            if marker == "D" && path.parent() == Some(dir) && !path.exists() {
+                if !entries.iter().any(|(p, _, _)| p == path) {
+                    let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
+                    entries.push((path.clone(), false, name));
+                }
+            }
+        }
+
         entries.sort_by(|a, b| {
             if a.1 == b.1 {
                 a.2.cmp(&b.2)
@@ -209,13 +249,23 @@ impl ExplorerPlugin {
         });
 
         for (path, is_dir, name) in entries {
-            let git_status = self.git_status_cache.get(&path).cloned();
+            let is_in_deleted_history = self.deleted_history.iter().any(|d| d.original_path == path && !path.exists());
+            let is_git_deleted = self.git_status_cache.get(&path).map(|s| s == "D").unwrap_or(false) && !path.exists();
+            let is_deleted = is_in_deleted_history || is_git_deleted;
+
+            let git_status = if is_deleted {
+                Some("D".to_string())
+            } else {
+                self.git_status_cache.get(&path).cloned()
+            };
+
             self.items.push(TreeItem {
                 path: path.clone(),
                 is_dir,
                 depth,
                 name,
                 git_status,
+                is_deleted,
             });
 
             if is_dir && self.expanded.contains(&path) {

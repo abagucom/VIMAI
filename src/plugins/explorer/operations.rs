@@ -93,6 +93,11 @@ impl ExplorerPlugin {
             if item.path == ws_header || item.path == self.cwd || self.roots.contains(&item.path) {
                 return;
             }
+            if item.is_deleted {
+                self.deleted_history.retain(|d| d.original_path != item.path);
+                self.rebuild_tree();
+                return;
+            }
             if item.is_dir {
                 let _ = fs::remove_dir_all(&item.path);
                 self.deleted_history.push(DeletedItem {
@@ -110,6 +115,53 @@ impl ExplorerPlugin {
                 });
             }
             self.rebuild_tree();
+        }
+    }
+
+    pub fn get_preview_path_for_item(&self, item: &super::types::TreeItem) -> PathBuf {
+        if !item.is_deleted && item.path.exists() {
+            return item.path.clone();
+        }
+
+        let content_opt = self.deleted_history.iter().rev().find_map(|d| {
+            if d.original_path == item.path {
+                d.content.clone()
+            } else {
+                None
+            }
+        });
+
+        let content = if let Some(bytes) = content_opt {
+            Some(bytes)
+        } else {
+            let rel_path = item.path.strip_prefix(&self.cwd).unwrap_or(&item.path);
+            let rel_str = rel_path.to_string_lossy().to_string();
+            let output = std::process::Command::new("git")
+                .args(["show", &format!("HEAD:{}", rel_str)])
+                .current_dir(&self.cwd)
+                .output();
+            if let Ok(out) = output {
+                if out.status.success() {
+                    Some(out.stdout)
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        };
+
+        if let Some(bytes) = content {
+            let preview_dir = std::env::temp_dir()
+                .join("vimai_preview")
+                .join(format!("pid_{}", std::process::id()));
+            let _ = fs::create_dir_all(&preview_dir);
+            let filename = item.path.file_name().unwrap_or_default();
+            let preview_file = preview_dir.join(filename);
+            let _ = fs::write(&preview_file, bytes);
+            preview_file
+        } else {
+            item.path.clone()
         }
     }
 

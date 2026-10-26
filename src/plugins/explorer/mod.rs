@@ -99,6 +99,99 @@ impl SidebarPlugin for ExplorerPlugin {
         lines
     }
 
+    fn render_styled_lines(&self, _width: u16) -> Vec<ratatui::text::Line<'static>> {
+        use ratatui::style::{Color, Modifier, Style};
+        use ratatui::text::{Line, Span};
+
+        let mut lines = Vec::new();
+
+        if let Some(ref mode) = self.create_mode {
+            lines.push(Line::from(vec![
+                Span::styled(format!("new {}: ", mode), Style::default().fg(Color::Yellow)),
+                Span::raw(format!("{}_ (Enter create, Esc cancel)", self.create_name)),
+            ]));
+        }
+
+        for (i, item) in self.items.iter().enumerate() {
+            let is_selected = self.selected == i;
+            let marker = if is_selected { "> " } else { "  " };
+
+            if item.depth == 0 {
+                let header_label = self.workspace_name
+                    .as_deref()
+                    .unwrap_or(item.name.as_str());
+                let expand_arrow = if self.expanded.contains(&item.path) { "▾" } else { "▸" };
+                let marker_style = if is_selected {
+                    Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+                } else {
+                    Style::default()
+                };
+                lines.push(Line::from(vec![
+                    Span::styled(marker, marker_style),
+                    Span::styled(
+                        format!("{} {}", expand_arrow, header_label.to_uppercase()),
+                        Style::default().add_modifier(Modifier::BOLD),
+                    ),
+                ]));
+            } else {
+                let visual_depth = item.depth.saturating_sub(1);
+                let indent = "  ".repeat(visual_depth);
+                let icon = if item.is_dir {
+                    if self.expanded.contains(&item.path) { "▾ 📁 " } else { "▸ 📁 " }
+                } else {
+                    "  📄 "
+                };
+
+                let marker_style = if is_selected {
+                    Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+                } else {
+                    Style::default()
+                };
+
+                let (file_style, badge_style) = if item.is_deleted || item.git_status.as_deref() == Some("D") {
+                    (
+                        Style::default().add_modifier(Modifier::CROSSED_OUT).fg(Color::Red),
+                        Style::default().fg(Color::Red),
+                    )
+                } else if let Some(ref st) = item.git_status {
+                    match st.as_str() {
+                        "*" | "M" => (
+                            Style::default().fg(Color::Red),
+                            Style::default().fg(Color::Red),
+                        ),
+                        "A" | "U" | "?" => (
+                            Style::default().fg(Color::Green),
+                            Style::default().fg(Color::Green),
+                        ),
+                        _ => (Style::default(), Style::default()),
+                    }
+                } else {
+                    (Style::default(), Style::default())
+                };
+
+                let mut name_style = file_style;
+                if is_selected {
+                    name_style = name_style.add_modifier(Modifier::BOLD);
+                }
+
+                let mut spans = vec![
+                    Span::styled(marker, marker_style),
+                    Span::raw(indent),
+                    Span::raw(icon),
+                    Span::styled(item.name.clone(), name_style),
+                ];
+
+                if let Some(ref st) = item.git_status {
+                    spans.push(Span::styled(format!(" [{}]", st), badge_style));
+                }
+
+                lines.push(Line::from(spans));
+            }
+        }
+
+        lines
+    }
+
     fn selected_index(&self) -> Option<usize> {
         Some(self.selected)
     }
@@ -116,9 +209,10 @@ impl SidebarPlugin for ExplorerPlugin {
                 self.rebuild_tree();
                 Vec::new()
             } else {
-                process_swap_files(&item.path, &config.explorer.swap_file_action, &self.cwd);
+                let open_path = self.get_preview_path_for_item(&item);
+                process_swap_files(&open_path, &config.explorer.swap_file_action, &self.cwd);
                 vec![SidebarCommand::OpenFile {
-                    path: item.path,
+                    path: open_path,
                     line: None,
                     focus: true,
                     add_to_open_editors: true,
@@ -167,8 +261,9 @@ impl SidebarPlugin for ExplorerPlugin {
                     }
                     if let Some(item) = self.items.get(self.selected) {
                         if !item.is_dir && item.depth > 0 {
+                            let open_path = self.get_preview_path_for_item(item);
                             return vec![SidebarCommand::OpenFile {
-                                path: item.path.clone(),
+                                path: open_path,
                                 line: None,
                                 focus: false,
                                 add_to_open_editors: false,
@@ -184,8 +279,9 @@ impl SidebarPlugin for ExplorerPlugin {
                     }
                     if let Some(item) = self.items.get(self.selected) {
                         if !item.is_dir && item.depth > 0 {
+                            let open_path = self.get_preview_path_for_item(item);
                             return vec![SidebarCommand::OpenFile {
-                                path: item.path.clone(),
+                                path: open_path,
                                 line: None,
                                 focus: false,
                                 add_to_open_editors: false,
@@ -295,8 +391,9 @@ impl SidebarPlugin for ExplorerPlugin {
         let mut cmds = vec![SidebarCommand::ClearStatus];
         if let Some(item) = self.items.get(self.selected) {
             if !item.is_dir && item.depth > 0 {
+                let open_path = self.get_preview_path_for_item(item);
                 cmds.push(SidebarCommand::OpenFile {
-                    path: item.path.clone(),
+                    path: open_path,
                     line: None,
                     focus: false,
                     add_to_open_editors: false,

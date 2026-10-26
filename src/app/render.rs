@@ -85,7 +85,7 @@ impl VimaiApp {
         // 2. Render NAV Sidebar
         let nav_focused = self.focused == "sidebar" || self.focused == "1";
         let nav_label = Self::build_nav_sidebar_label(active_id, nav_focused);
-        let nav_lines = self.sidebar_host.render_active_lines(nav_area.width);
+        let nav_lines = self.sidebar_host.render_active_styled_lines(nav_area.width);
 
         let nav_block = Block::default()
             .borders(Borders::ALL)
@@ -113,14 +113,9 @@ impl VimaiApp {
             self.sidebar_scroll_offset = 0;
         }
 
-        let nav_paragraph = Paragraph::new(
-            nav_lines
-                .into_iter()
-                .map(Line::from)
-                .collect::<Vec<Line>>(),
-        )
-        .block(nav_block)
-        .scroll((self.sidebar_scroll_offset as u16, 0));
+        let nav_paragraph = Paragraph::new(nav_lines)
+            .block(nav_block)
+            .scroll((self.sidebar_scroll_offset as u16, 0));
         f.render_widget(nav_paragraph, nav_area);
 
         // 3. Render Panes

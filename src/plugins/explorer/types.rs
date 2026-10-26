@@ -10,6 +10,7 @@ pub struct TreeItem {
     pub depth: usize,
     pub name: String,
     pub git_status: Option<String>,
+    pub is_deleted: bool,
 }
 
 #[derive(Debug, Clone)]

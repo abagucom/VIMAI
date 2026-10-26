@@ -1,5 +1,7 @@
 use crossterm::event::{KeyCode, KeyModifiers};
+use ratatui::style::{Color, Modifier};
 use std::fs;
+use std::process::Command;
 use tempfile::tempdir;
 use vimai::config::Config;
 use vimai::plugins::explorer::ExplorerPlugin;
@@ -474,4 +476,135 @@ fn explorer_handle_key_n_creates_files_incrementally() {
     // Third press of 'n' creates test-3.txt
     plugin.handle_key(KeyCode::Char('n'), KeyModifiers::empty(), &cfg);
     assert!(dir.path().join("test-3.txt").is_file(), "test-3.txt should exist");
+}
+
+#[test]
+fn explorer_styled_lines_renders_changed_files_in_red() {
+    let dir = tempdir().unwrap();
+    let _ = Command::new("git").args(["init"]).current_dir(dir.path()).output();
+    let _ = Command::new("git").args(["config", "user.name", "Tester"]).current_dir(dir.path()).output();
+    let _ = Command::new("git").args(["config", "user.email", "test@example.com"]).current_dir(dir.path()).output();
+
+    let file = dir.path().join("modified.txt");
+    fs::write(&file, "initial").unwrap();
+    let _ = Command::new("git").args(["add", "modified.txt"]).current_dir(dir.path()).output();
+    let _ = Command::new("git").args(["commit", "-m", "init"]).current_dir(dir.path()).output();
+
+    // Now modify the file
+    fs::write(&file, "modified content").unwrap();
+
+    let cfg = Config::default();
+    let mut plugin = ExplorerPlugin::new(dir.path(), &cfg);
+    plugin.rebuild_tree();
+
+    let styled_lines = plugin.render_styled_lines(40);
+    let mut found_span = false;
+    for line in &styled_lines {
+        for span in &line.spans {
+            if span.content == "modified.txt" {
+                assert_eq!(span.style.fg, Some(Color::Red), "Changed file should have red font");
+                found_span = true;
+            }
+        }
+    }
+    assert!(found_span, "Should have rendered modified.txt span");
+}
+
+#[test]
+fn explorer_styled_lines_renders_new_files_in_green() {
+    let dir = tempdir().unwrap();
+    let _ = Command::new("git").args(["init"]).current_dir(dir.path()).output();
+    let _ = Command::new("git").args(["config", "user.name", "Tester"]).current_dir(dir.path()).output();
+    let _ = Command::new("git").args(["config", "user.email", "test@example.com"]).current_dir(dir.path()).output();
+
+    let file = dir.path().join("new_untracked.txt");
+    fs::write(&file, "brand new file").unwrap();
+
+    let cfg = Config::default();
+    let mut plugin = ExplorerPlugin::new(dir.path(), &cfg);
+    plugin.rebuild_tree();
+
+    let styled_lines = plugin.render_styled_lines(40);
+    let mut found_span = false;
+    for line in &styled_lines {
+        for span in &line.spans {
+            if span.content == "new_untracked.txt" {
+                assert_eq!(span.style.fg, Some(Color::Green), "New file should have green font");
+                found_span = true;
+            }
+        }
+    }
+    assert!(found_span, "Should have rendered new_untracked.txt span");
+}
+
+#[test]
+fn explorer_styled_lines_renders_deleted_files_with_strikethrough() {
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("delete_me.txt");
+    fs::write(&file, "will be deleted").unwrap();
+
+    let cfg = Config::default();
+    let mut plugin = ExplorerPlugin::new(dir.path(), &cfg);
+
+    let pos = plugin.items.iter().position(|i| i.path == file).unwrap();
+    plugin.selected = pos;
+    plugin.delete_selected();
+
+    assert!(!file.exists(), "file should be deleted on disk");
+    assert!(plugin.items.iter().any(|i| i.path == file && i.is_deleted), "file should remain in explorer items as deleted");
+
+    let styled_lines = plugin.render_styled_lines(40);
+    let mut found_span = false;
+    for line in &styled_lines {
+        for span in &line.spans {
+            if span.content == "delete_me.txt" {
+                assert!(
+                    span.style.add_modifier.contains(Modifier::CROSSED_OUT),
+                    "Deleted file should have strikethrough (CROSSED_OUT) modifier"
+                );
+                found_span = true;
+            }
+        }
+    }
+    assert!(found_span, "Should have rendered delete_me.txt span");
+}
+
+#[test]
+fn deleted_file_content_is_previewable_without_affecting_git_status() {
+    let dir = tempdir().unwrap();
+    let _ = Command::new("git").args(["init"]).current_dir(dir.path()).output();
+    let _ = Command::new("git").args(["config", "user.name", "Tester"]).current_dir(dir.path()).output();
+    let _ = Command::new("git").args(["config", "user.email", "test@example.com"]).current_dir(dir.path()).output();
+
+    let file = dir.path().join("deleted_tracked.txt");
+    fs::write(&file, "precious original content").unwrap();
+    let _ = Command::new("git").args(["add", "deleted_tracked.txt"]).current_dir(dir.path()).output();
+    let _ = Command::new("git").args(["commit", "-m", "add tracked file"]).current_dir(dir.path()).output();
+
+    // Now delete it
+    fs::remove_file(&file).unwrap();
+
+    let status_before = Command::new("git").args(["status", "--porcelain"]).current_dir(dir.path()).output().unwrap();
+    let status_str_before = String::from_utf8_lossy(&status_before.stdout).to_string();
+    assert!(status_str_before.contains("D deleted_tracked.txt"));
+
+    let cfg = Config::default();
+    let mut plugin = ExplorerPlugin::new(dir.path(), &cfg);
+    plugin.rebuild_tree();
+
+    let deleted_item = plugin.items.iter().find(|i| i.path == file).expect("Deleted file should be present in explorer");
+    assert!(deleted_item.is_deleted);
+
+    let preview_path = plugin.get_preview_path_for_item(deleted_item);
+    assert!(preview_path.exists(), "Preview path should exist");
+    let preview_content = fs::read_to_string(&preview_path).unwrap();
+    assert_eq!(preview_content, "precious original content", "Deleted file preview content should match");
+
+    // Original file still does NOT exist in workspace
+    assert!(!file.exists(), "Original file must not be restored to workspace disk by preview");
+
+    // Git status must not be affected by the preview
+    let status_after = Command::new("git").args(["status", "--porcelain"]).current_dir(dir.path()).output().unwrap();
+    let status_str_after = String::from_utf8_lossy(&status_after.stdout).to_string();
+    assert_eq!(status_str_before, status_str_after, "Git status must remain unaffected by previewing");
 }
