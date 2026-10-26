@@ -162,6 +162,21 @@ impl ConfigManager {
 
         let mut base_config = Config::default();
 
+        let system_paths = [
+            Path::new("/etc/vimai/vimai.toml"),
+            Path::new("/usr/local/share/vimai/vimai.toml"),
+        ];
+        for sys_path in &system_paths {
+            if sys_path.exists() {
+                if let Ok(content) = fs::read_to_string(sys_path) {
+                    if let Ok(parsed) = toml::from_str::<Config>(&content) {
+                        base_config = parsed;
+                        break;
+                    }
+                }
+            }
+        }
+
         if let Some(home) = dirs::home_dir() {
             let global_path = home.join(".vimai").join("vimai.toml");
             if global_path.exists() {

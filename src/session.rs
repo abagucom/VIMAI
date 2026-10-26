@@ -66,6 +66,14 @@ impl PaneSession {
         for (k, v) in envs {
             cmd.env(k, v);
         }
+        if !envs.iter().any(|(k, _)| k == "TERM") {
+            let term = std::env::var("TERM").unwrap_or_else(|_| "xterm-256color".to_string());
+            cmd.env("TERM", term);
+        }
+        if !envs.iter().any(|(k, _)| k == "COLORTERM") {
+            let colorterm = std::env::var("COLORTERM").unwrap_or_else(|_| "truecolor".to_string());
+            cmd.env("COLORTERM", colorterm);
+        }
 
         let mut spawn_res = pair.slave.spawn_command(cmd);
         if spawn_res.is_err() && program != "bash" && program != "sh" {
@@ -74,11 +82,27 @@ impl PaneSession {
             for (k, v) in envs {
                 fallback_cmd.env(k, v);
             }
+            if !envs.iter().any(|(k, _)| k == "TERM") {
+                let term = std::env::var("TERM").unwrap_or_else(|_| "xterm-256color".to_string());
+                fallback_cmd.env("TERM", term);
+            }
+            if !envs.iter().any(|(k, _)| k == "COLORTERM") {
+                let colorterm = std::env::var("COLORTERM").unwrap_or_else(|_| "truecolor".to_string());
+                fallback_cmd.env("COLORTERM", colorterm);
+            }
             if let Ok(c) = pair.slave.spawn_command(fallback_cmd) {
                 spawn_res = Ok(c);
             } else {
                 let mut sh_cmd = CommandBuilder::new("sh");
                 sh_cmd.cwd(cwd);
+                if !envs.iter().any(|(k, _)| k == "TERM") {
+                    let term = std::env::var("TERM").unwrap_or_else(|_| "xterm-256color".to_string());
+                    sh_cmd.env("TERM", term);
+                }
+                if !envs.iter().any(|(k, _)| k == "COLORTERM") {
+                    let colorterm = std::env::var("COLORTERM").unwrap_or_else(|_| "truecolor".to_string());
+                    sh_cmd.env("COLORTERM", colorterm);
+                }
                 spawn_res = pair.slave.spawn_command(sh_cmd);
             }
         }

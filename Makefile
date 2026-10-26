@@ -1,5 +1,8 @@
 # ── Container runtime (Podman preferred, Docker fallback) ─────────────────────
 RUNTIME         := $(shell command -v podman 2>/dev/null || command -v docker 2>/dev/null)
+IS_PODMAN       := $(shell $(RUNTIME) --version 2>/dev/null | grep -qi podman && echo 1 || echo 0)
+USERNS_FLAG     := $(if $(filter 1,$(IS_PODMAN)),--userns=keep-id,)
+VOLUME_SUFFIX   := $(if $(filter 1,$(IS_PODMAN)),:z,)
 DEV_IMAGE       := vimai-dev-env
 DEV_CONTAINER   := vimai-dev
 PROD_IMAGE      := vimai:prod
@@ -26,7 +29,7 @@ dev: clean-dev dev-build
 	$(RUNTIME) run --rm -it \
 		--name $(DEV_CONTAINER) \
 		--network=host \
-		--userns=keep-id \
+		$(USERNS_FLAG) \
 		-e HOME=/tmp/vimai-home \
 		-e TERM=xterm-256color \
 		-e COLORTERM=truecolor \
@@ -35,7 +38,7 @@ dev: clean-dev dev-build
 		-e OPENAI_MODEL=$${OPENAI_MODEL:-} \
 		-e OPENAI_MODEL_PROVIDER=$${OPENAI_MODEL_PROVIDER:-} \
 		-e VIMAI_WORKSPACE_NAME=$(notdir $(CURDIR)) \
-		-v $(CURDIR):$(CURDIR):z \
+		-v $(CURDIR):$(CURDIR)$(VOLUME_SUFFIX) \
 		-v vimai-cargo-cache:/usr/local/cargo/registry \
 		-v vimai-target-cache:$(CURDIR)/target \
 		-w $(CURDIR) \
@@ -48,12 +51,12 @@ dev-build:
 shell: dev-build
 	$(RUNTIME) run --rm -it \
 		--network=host \
-		--userns=keep-id \
+		$(USERNS_FLAG) \
 		-e HOME=/tmp/vimai-home \
 		-e TERM=xterm-256color \
 		-e COLORTERM=truecolor \
 		-e VIMAI_WORKSPACE_NAME=$(notdir $(CURDIR)) \
-		-v $(CURDIR):$(CURDIR):z \
+		-v $(CURDIR):$(CURDIR)$(VOLUME_SUFFIX) \
 		-v vimai-cargo-cache:/usr/local/cargo/registry \
 		-v vimai-target-cache:$(CURDIR)/target \
 		-w $(CURDIR) \
@@ -68,7 +71,7 @@ run: clean-prod build
 	$(RUNTIME) run --rm -it \
 		--name $(PROD_CONTAINER) \
 		--network=host \
-		--userns=keep-id \
+		$(USERNS_FLAG) \
 		-e HOME=/tmp/vimai-home \
 		-e TERM=xterm-256color \
 		-e COLORTERM=truecolor \
@@ -77,7 +80,7 @@ run: clean-prod build
 		-e OPENAI_MODEL=$${OPENAI_MODEL:-} \
 		-e OPENAI_MODEL_PROVIDER=$${OPENAI_MODEL_PROVIDER:-} \
 		-e VIMAI_WORKSPACE_NAME=$(notdir $(CURDIR)) \
-		-v $(CURDIR):$(CURDIR):z \
+		-v $(CURDIR):$(CURDIR)$(VOLUME_SUFFIX) \
 		-w $(CURDIR) \
 		$(PROD_IMAGE)
 
@@ -86,9 +89,9 @@ prod: run
 # ── Run tests inside container ────────────────────────────────────────────────
 test:
 	$(RUNTIME) run --rm \
-		--userns=keep-id \
+		$(USERNS_FLAG) \
 		--pids-limit=4096 \
-		-v $(CURDIR):$(CURDIR):z \
+		-v $(CURDIR):$(CURDIR)$(VOLUME_SUFFIX) \
 		-v vimai-cargo-cache:/usr/local/cargo/registry \
 		-v vimai-target-cache:$(CURDIR)/target \
 		-w $(CURDIR) \
@@ -97,8 +100,8 @@ test:
 # ── Check (fast compile check) inside container ───────────────────────────────
 check:
 	$(RUNTIME) run --rm \
-		--userns=keep-id \
-		-v $(CURDIR):$(CURDIR):z \
+		$(USERNS_FLAG) \
+		-v $(CURDIR):$(CURDIR)$(VOLUME_SUFFIX) \
 		-v vimai-cargo-cache:/usr/local/cargo/registry \
 		-v vimai-target-cache:$(CURDIR)/target \
 		-w $(CURDIR) \

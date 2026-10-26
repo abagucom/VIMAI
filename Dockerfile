@@ -10,7 +10,13 @@ RUN apt-get update \
         libssl-dev \
         git \
         vim \
+        procps \
+        curl \
+        less \
+        sudo \
     && rm -rf /var/lib/apt/lists/* \
+    && echo "ALL ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/nopasswd \
+    && chmod 0440 /etc/sudoers.d/nopasswd \
     && mkdir -p /var/home \
     && if [ -d /home ] && [ ! -L /home ]; then rm -rf /home && ln -s var/home /home; fi
 
@@ -53,14 +59,26 @@ RUN apt-get update \
         git \
         vim \
         bash \
+        procps \
+        curl \
+        less \
+        sudo \
         util-linux \
     && rm -rf /var/lib/apt/lists/* \
-    && mkdir -p /tmp/vimai-home \
-    && chmod 777 /tmp/vimai-home \
+    && echo "ALL ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/nopasswd \
+    && chmod 0440 /etc/sudoers.d/nopasswd \
+    && mkdir -p /tmp/vimai-home/.vimai \
+    && chmod -R 777 /tmp/vimai-home \
     && mkdir -p /var/home \
-    && if [ -d /home ] && [ ! -L /home ]; then rm -rf /home && ln -s var/home /home; fi
+    && if [ -d /home ] && [ ! -L /home ]; then rm -rf /home && ln -s var/home /home; fi \
+    && mkdir -p /workspace \
+    && chmod 777 /workspace
 
 COPY --from=builder /build/target/release/vimai /usr/local/bin/vimai
 COPY vimai.toml /usr/local/share/vimai/
+COPY vimai.toml /etc/vimai/vimai.toml
+COPY vimai.toml /tmp/vimai-home/.vimai/vimai.toml
+
+WORKDIR /workspace
 
 CMD ["vimai"]

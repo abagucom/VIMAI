@@ -157,8 +157,8 @@ preset = "typescript"
 # mason_packages = ["lua-language-server", "stylua"]
 
 [git]
-default_path = "/home/ajha/Desktop/test"
+default_path = "."
 
 [workspace]
-default_path = "/home/ajha/Desktop/test"
-base_path = ".."
+default_path = "."
+base_path = "."
