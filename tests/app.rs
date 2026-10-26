@@ -757,3 +757,29 @@ fn status_bar_includes_new_tab_and_reset_layout_with_alt_base() {
     assert!(content_forced.contains("Base alt"));
     assert!(!content_forced.contains("Base ctrl"));
 }
+
+#[test]
+fn app_command_palette_create_and_delete_operations() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+
+    // Create folder via command palette command
+    app.apply_sidebar_command(vimai::plugins::SidebarCommand::CreateFolder);
+    assert!(dir.path().join("test-1").is_dir(), "test-1 folder should exist");
+
+    // Create another folder
+    app.apply_sidebar_command(vimai::plugins::SidebarCommand::CreateFolder);
+    assert!(dir.path().join("test-2").is_dir(), "test-2 folder should exist");
+
+    // Create file via command palette command
+    app.apply_sidebar_command(vimai::plugins::SidebarCommand::CreateFile);
+    assert!(dir.path().join("test-1.txt").is_file(), "test-1.txt file should exist");
+
+    // Create another file
+    app.apply_sidebar_command(vimai::plugins::SidebarCommand::CreateFile);
+    assert!(dir.path().join("test-2.txt").is_file(), "test-2.txt file should exist");
+
+    // Delete selected file via command palette command
+    app.apply_sidebar_command(vimai::plugins::SidebarCommand::DeleteSelected);
+    assert!(!dir.path().join("test-2.txt").exists(), "test-2.txt should have been deleted");
+}

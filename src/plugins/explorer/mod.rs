@@ -239,6 +239,25 @@ impl SidebarPlugin for ExplorerPlugin {
                     }
                     return vec![SidebarCommand::Noop];
                 }
+                KeyCode::Delete => {
+                    self.delete_selected();
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Char('d') => {
+                    self.create_auto_dir();
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Char('n') => {
+                    if let Some(path) = self.create_auto_file() {
+                        return vec![SidebarCommand::OpenFile {
+                            path,
+                            line: None,
+                            focus: false,
+                            add_to_open_editors: false,
+                        }];
+                    }
+                    return vec![SidebarCommand::Noop];
+                }
                 KeyCode::F(2) => {
                     if let Some((path, is_dir)) = self.get_selected_item() {
                         if is_dir {

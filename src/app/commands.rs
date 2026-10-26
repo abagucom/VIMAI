@@ -117,7 +117,7 @@ impl VimaiApp {
                 self.sidebar_host.activate_view("explorer");
                 self.focused = "sidebar".to_string();
                 let cmds = if let Some(plugin) = self.sidebar_host.get_plugin_mut("explorer") {
-                    plugin.execute_file_action("create-file")
+                    plugin.execute_file_action("create-auto-file")
                 } else {
                     Vec::new()
                 };
@@ -129,7 +129,7 @@ impl VimaiApp {
                 self.sidebar_host.activate_view("explorer");
                 self.focused = "sidebar".to_string();
                 let cmds = if let Some(plugin) = self.sidebar_host.get_plugin_mut("explorer") {
-                    plugin.execute_file_action("create-dir")
+                    plugin.execute_file_action("create-auto-dir")
                 } else {
                     Vec::new()
                 };

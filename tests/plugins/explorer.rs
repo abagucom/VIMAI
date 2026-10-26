@@ -413,3 +413,65 @@ fn explorer_handle_key_enter_and_space_toggle_folder() {
     plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
     assert!(!plugin.expanded.contains(&sub));
 }
+
+#[test]
+fn explorer_handle_key_delete_deletes_file() {
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("delete_me.txt");
+    fs::write(&file, "sample text").unwrap();
+
+    let cfg = Config::default();
+    let mut plugin = ExplorerPlugin::new(dir.path(), &cfg);
+
+    let pos = plugin.items.iter().position(|i| i.path == file).unwrap();
+    plugin.selected = pos;
+
+    let cmds = plugin.handle_key(KeyCode::Delete, KeyModifiers::empty(), &cfg);
+    assert_eq!(cmds, vec![SidebarCommand::Noop]);
+    assert!(!file.exists(), "file should be deleted from disk");
+}
+
+#[test]
+fn explorer_handle_key_d_creates_folders_incrementally() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = ExplorerPlugin::new(dir.path(), &cfg);
+
+    // Initial press of 'd' creates test-1
+    let cmds = plugin.handle_key(KeyCode::Char('d'), KeyModifiers::empty(), &cfg);
+    assert_eq!(cmds, vec![SidebarCommand::Noop]);
+    assert!(dir.path().join("test-1").is_dir(), "test-1 should exist");
+
+    // Second press of 'd' creates test-2
+    plugin.handle_key(KeyCode::Char('d'), KeyModifiers::empty(), &cfg);
+    assert!(dir.path().join("test-2").is_dir(), "test-2 should exist");
+
+    // Third press of 'd' creates test-3
+    plugin.handle_key(KeyCode::Char('d'), KeyModifiers::empty(), &cfg);
+    assert!(dir.path().join("test-3").is_dir(), "test-3 should exist");
+}
+
+#[test]
+fn explorer_handle_key_n_creates_files_incrementally() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = ExplorerPlugin::new(dir.path(), &cfg);
+
+    // Initial press of 'n' creates test-1.txt and previews it
+    let cmds = plugin.handle_key(KeyCode::Char('n'), KeyModifiers::empty(), &cfg);
+    assert!(dir.path().join("test-1.txt").is_file(), "test-1.txt should exist");
+    match &cmds[0] {
+        SidebarCommand::OpenFile { path, .. } => {
+            assert_eq!(path, &dir.path().join("test-1.txt"));
+        }
+        other => panic!("Expected OpenFile command, got {:?}", other),
+    }
+
+    // Second press of 'n' creates test-2.txt
+    plugin.handle_key(KeyCode::Char('n'), KeyModifiers::empty(), &cfg);
+    assert!(dir.path().join("test-2.txt").is_file(), "test-2.txt should exist");
+
+    // Third press of 'n' creates test-3.txt
+    plugin.handle_key(KeyCode::Char('n'), KeyModifiers::empty(), &cfg);
+    assert!(dir.path().join("test-3.txt").is_file(), "test-3.txt should exist");
+}
