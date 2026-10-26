@@ -14,9 +14,9 @@ RUN apt-get update \
         curl \
         less \
         sudo \
-    && rm -rf /var/lib/apt/lists/* \
     && echo "ALL ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/nopasswd \
     && chmod 0440 /etc/sudoers.d/nopasswd \
+    && apt-get update \
     && mkdir -p /var/home \
     && if [ -d /home ] && [ ! -L /home ]; then rm -rf /home && ln -s var/home /home; fi
 
@@ -64,9 +64,9 @@ RUN apt-get update \
         less \
         sudo \
         util-linux \
-    && rm -rf /var/lib/apt/lists/* \
     && echo "ALL ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/nopasswd \
     && chmod 0440 /etc/sudoers.d/nopasswd \
+    && apt-get update \
     && mkdir -p /tmp/vimai-home/.vimai \
     && chmod -R 777 /tmp/vimai-home \
     && mkdir -p /var/home \
