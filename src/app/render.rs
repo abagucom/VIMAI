@@ -57,7 +57,7 @@ impl VimaiApp {
         let body_area = chunks[0];
         let status_area = chunks[1];
 
-        // Body split: ICONS (5%), NAV (customizable %), Panes (remaining %)
+        // Body split: Sidebar (ICONS 3 lines + NAV customizable %) and Panes (remaining %)
         let (icons_area, nav_area, panes_area) =
             Self::compute_body_layout_with_width(body_area, self.sidebar_width_percent);
 
@@ -66,8 +66,8 @@ impl VimaiApp {
         let icons_label = Self::build_sidebar_panel_label("ICONS", icons_focused);
         let all_plugin_ids = self.sidebar_host.get_all_plugin_ids();
         let active_id = self.sidebar_host.get_active_view_id();
-        let icon_lines =
-            Self::build_sidebar_navigation_lines(&all_plugin_ids, active_id, icons_area.width);
+        let icon_line =
+            Self::build_sidebar_navigation_spans(&all_plugin_ids, active_id, icons_area.width);
 
         let icon_block = Block::default()
             .borders(Borders::ALL)
@@ -78,13 +78,8 @@ impl VimaiApp {
                 Style::default().fg(Color::DarkGray)
             });
 
-        let icon_paragraph = Paragraph::new(
-            icon_lines
-                .into_iter()
-                .map(Line::from)
-                .collect::<Vec<Line>>(),
-        )
-        .block(icon_block);
+        let icon_paragraph = Paragraph::new(vec![icon_line])
+            .block(icon_block);
         f.render_widget(icon_paragraph, icons_area);
 
         // 2. Render NAV Sidebar

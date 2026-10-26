@@ -253,3 +253,98 @@ fn render_browser_tabs_displays_all_open_tabs_and_plus_button() {
     assert!(rendered_text.contains("2: PANE 4"), "Buffer should contain tab 2");
     assert!(rendered_text.contains("[+]"), "Buffer should contain plus button");
 }
+
+#[test]
+fn render_horizontal_icons_above_nav_explorer() {
+    let (mut app, _dir) = make_app();
+    let mut terminal = make_terminal(120, 40);
+    terminal.draw(|f| app.render(f)).unwrap();
+
+    let buffer = terminal.backend().buffer();
+    let mut rendered_text = String::new();
+    for y in 0..buffer.area.height {
+        for x in 0..buffer.area.width {
+            rendered_text.push_str(buffer[(x, y)].symbol());
+        }
+        rendered_text.push('\n');
+    }
+
+    assert!(rendered_text.contains("ICONS"), "Buffer should contain ICONS panel title");
+    assert!(rendered_text.contains("NAV-EXPLORER"), "Buffer should contain NAV-EXPLORER");
+    assert!(rendered_text.contains("📁"), "Buffer should contain folder icon");
+    assert!(rendered_text.contains("🔍"), "Buffer should contain search icon");
+}
+
+#[test]
+fn test_ui_arrow_keys_navigate_icons_and_do_not_change_pane() {
+    let (mut app, _dir) = make_app();
+    let mut terminal = make_terminal(100, 30);
+
+    // Initial state: app is focused on sidebar ("sidebar")
+    assert_eq!(app.focused, "sidebar");
+
+    // Pressing arrow keys in sidebar does NOT change pane
+    app.handle_key_event(crossterm::event::KeyCode::Left, crossterm::event::KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebar");
+    app.handle_key_event(crossterm::event::KeyCode::Right, crossterm::event::KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebar");
+    app.handle_key_event(crossterm::event::KeyCode::Up, crossterm::event::KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebar");
+    app.handle_key_event(crossterm::event::KeyCode::Down, crossterm::event::KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebar");
+
+    // Cycle focus with Tab to primary pane, then secondary pane, then sidebarNav
+    app.handle_key_event(crossterm::event::KeyCode::Tab, crossterm::event::KeyModifiers::empty());
+    assert_eq!(app.focused, vimai::app::PRIMARY_PANE_ID.to_string());
+
+    app.handle_key_event(crossterm::event::KeyCode::Tab, crossterm::event::KeyModifiers::empty());
+    assert_eq!(app.focused, vimai::app::SECONDARY_PANE_ID.to_string());
+
+    app.handle_key_event(crossterm::event::KeyCode::Tab, crossterm::event::KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebarNav");
+
+    // Now in sidebarNav (icons toolbar)!
+    let initial_view = app.sidebar_host.get_active_view_id().to_string();
+    assert_eq!(initial_view, "explorer");
+
+    // Press Right arrow: navigates to next icon (search), pane does NOT change!
+    app.handle_key_event(crossterm::event::KeyCode::Right, crossterm::event::KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebarNav");
+    assert_eq!(app.sidebar_host.get_active_view_id(), "search");
+
+    // Press Right arrow again: navigates to next icon (file_search), pane does NOT change!
+    app.handle_key_event(crossterm::event::KeyCode::Right, crossterm::event::KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebarNav");
+    assert_eq!(app.sidebar_host.get_active_view_id(), "file_search");
+
+    // Press Left arrow: navigates to previous icon (search), pane does NOT change!
+    app.handle_key_event(crossterm::event::KeyCode::Left, crossterm::event::KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebarNav");
+    assert_eq!(app.sidebar_host.get_active_view_id(), "search");
+
+    // Press Down arrow: navigates to next icon (file_search), pane does NOT change!
+    app.handle_key_event(crossterm::event::KeyCode::Down, crossterm::event::KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebarNav");
+    assert_eq!(app.sidebar_host.get_active_view_id(), "file_search");
+
+    // Press Up arrow: navigates to previous icon (search), pane does NOT change!
+    app.handle_key_event(crossterm::event::KeyCode::Up, crossterm::event::KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebarNav");
+    assert_eq!(app.sidebar_host.get_active_view_id(), "search");
+
+    // Press Tab: moves focus to sidebar (active view panel)
+    app.handle_key_event(crossterm::event::KeyCode::Tab, crossterm::event::KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebar");
+
+    // Render to inspect output
+    terminal.draw(|f| app.render(f)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let mut rendered = String::new();
+    for y in 0..12 {
+        for x in 0..buffer.area.width {
+            rendered.push_str(buffer[(x, y)].symbol());
+        }
+        rendered.push('\n');
+    }
+    println!("RENDERED UI OUTPUT:\n{}", rendered);
+}

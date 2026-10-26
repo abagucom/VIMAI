@@ -35,28 +35,35 @@ pub fn verify_navigation(app: &mut VimaiApp) {
         initial_idx
     );
 
-    // Left arrow in NAV moves to ICONS
+    // Arrow keys in NAV stay in NAV (arrow keys never change panes)
     app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
-    assert_eq!(app.focused, "sidebarNav");
-
-    // Right arrow in ICONS moves back to NAV
-    app.handle_key_event(KeyCode::Right, KeyModifiers::empty());
     assert_eq!(app.focused, "sidebar");
 
-    // Right arrow in NAV moves to Primary Pane (EDITOR)
+    // Move to ICONS via focus_target
+    app.focus_target("sidebarNav");
+    assert_eq!(app.focused, "sidebarNav");
+
+    // Right arrow in ICONS navigates icons without changing pane
     app.handle_key_event(KeyCode::Right, KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebarNav");
+
+    // Tab in ICONS moves to NAV
+    app.handle_key_event(KeyCode::Tab, KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebar");
+
+    // Tab in NAV moves to Primary Pane (EDITOR)
+    app.handle_key_event(KeyCode::Tab, KeyModifiers::empty());
     assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
 
-    // In Explorer: Left moves to ICONS, Right moves to EDITOR
+    // In Explorer: Left and Right stay in NAV (arrow keys never change panes)
     app.sidebar_host.activate_view("explorer");
     app.focused = "sidebar".to_string();
 
     app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
-    assert_eq!(app.focused, "sidebarNav");
+    assert_eq!(app.focused, "sidebar");
 
-    app.focused = "sidebar".to_string();
     app.handle_key_event(KeyCode::Right, KeyModifiers::empty());
-    assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+    assert_eq!(app.focused, "sidebar");
 
     // Arrow keys in EDITOR stay in EDITOR (they do not navigate between panes)
     app.focused = PRIMARY_PANE_ID.to_string();

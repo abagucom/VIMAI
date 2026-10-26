@@ -346,38 +346,41 @@ fn explorer_handle_key_left_moves_to_sidebar_nav() {
     let src_pos = plugin.items.iter().position(|i| i.path == sub).unwrap();
     plugin.selected = src_pos;
 
-    // Left arrow does NOT collapse folder; it moves focus to sidebarNav
+    // Left arrow collapses expanded folder; it does not change pane
+    plugin.expanded.insert(sub.clone());
     let cmds = plugin.handle_key(KeyCode::Left, KeyModifiers::empty(), &cfg);
-    assert_eq!(cmds, vec![SidebarCommand::FocusSidebarNav]);
+    assert_eq!(cmds, vec![SidebarCommand::Noop]);
+    assert!(!plugin.expanded.contains(&sub));
 }
 
 #[test]
-fn explorer_handle_key_left_at_root_moves_to_sidebar_nav() {
+fn explorer_handle_key_left_at_root_noop() {
     let dir = tempdir().unwrap();
     let cfg = Config::default();
     let mut plugin = ExplorerPlugin::new(dir.path(), &cfg);
 
-    // At index 0 (WORKSPACE header, depth 0), Left arrow signals FocusSidebarNav
+    // At index 0 (WORKSPACE header, depth 0), Left arrow does not change pane
     plugin.selected = 0;
     let cmds = plugin.handle_key(KeyCode::Left, KeyModifiers::empty(), &cfg);
-    assert_eq!(cmds, vec![SidebarCommand::FocusSidebarNav]);
+    assert_eq!(cmds, vec![SidebarCommand::Noop]);
 }
 
 #[test]
-fn explorer_handle_key_right_moves_to_editor() {
+fn explorer_handle_key_right_expands_folder() {
     let dir = tempdir().unwrap();
-    let file = dir.path().join("file.txt");
-    fs::write(&file, "content").unwrap();
+    let sub = dir.path().join("src");
+    fs::create_dir(&sub).unwrap();
 
     let cfg = Config::default();
     let mut plugin = ExplorerPlugin::new(dir.path(), &cfg);
 
-    let file_pos = plugin.items.iter().position(|i| i.path == file).unwrap();
-    plugin.selected = file_pos;
+    let src_pos = plugin.items.iter().position(|i| i.path == sub).unwrap();
+    plugin.selected = src_pos;
 
-    // Right arrow on file moves focus to editor
+    // Right arrow on folder expands folder without moving focus to editor
     let cmds = plugin.handle_key(KeyCode::Right, KeyModifiers::empty(), &cfg);
-    assert_eq!(cmds, vec![SidebarCommand::FocusEditor]);
+    assert_eq!(cmds, vec![SidebarCommand::Noop]);
+    assert!(plugin.expanded.contains(&sub));
 }
 
 #[test]

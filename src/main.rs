@@ -133,14 +133,18 @@ fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, cwd: &Path) ->
 
                         if contains_point(icons_area, mouse.column, mouse.row) {
                             app.focused = "sidebarNav".to_string();
-                            let plugin_idx = (mouse.row.saturating_sub(1) as usize).min(5);
                             let ids = app.sidebar_host.get_all_plugin_ids();
+                            let inner_width = icons_area.width.saturating_sub(2) as usize;
+                            let num = ids.len().max(1);
+                            let slot_width = (inner_width / num).max(3);
+                            let col_offset = mouse.column.saturating_sub(icons_area.x + 1) as usize;
+                            let plugin_idx = (col_offset / slot_width).min(ids.len().saturating_sub(1));
                             if let Some(id) = ids.get(plugin_idx) {
                                 app.sidebar_host.activate_view(id);
                             }
                         } else if contains_point(nav_area, mouse.column, mouse.row) {
                             app.focused = "sidebar".to_string();
-                            let row_idx = (mouse.row.saturating_sub(1) as usize) + app.sidebar_scroll_offset;
+                            let row_idx = (mouse.row.saturating_sub(nav_area.y + 1) as usize) + app.sidebar_scroll_offset;
                             let col_idx = mouse.column.saturating_sub(nav_area.x) as usize;
                             if let Some(plugin) = app.sidebar_host.get_active_view_mut() {
                                 let cmds = plugin.handle_click_at(row_idx, col_idx, &app.config);

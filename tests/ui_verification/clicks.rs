@@ -38,11 +38,15 @@ pub fn verify_ui_clicks(app: &mut VimaiApp) {
     let git_nav_label = VimaiApp::build_nav_sidebar_label("git", true);
     assert_eq!(git_nav_label, " * NAV-GIT ");
 
-    // Verify 5% icons, 20% nav, 75% panes layout
+    // Verify icons stacked above nav: sidebar (20%) and panes (80%)
     let (icons_box, nav_box, panes_box) = VimaiApp::compute_body_layout(Rect::new(0, 0, 100, 40));
-    assert_eq!(icons_box.width, 5);
+    assert_eq!(icons_box.width, 20);
+    assert_eq!(icons_box.height, 3);
+    assert_eq!(icons_box.y, 0);
     assert_eq!(nav_box.width, 20);
-    assert_eq!(panes_box.width, 75);
+    assert_eq!(nav_box.height, 37);
+    assert_eq!(nav_box.y, 3);
+    assert_eq!(panes_box.width, 80);
 
     // 1.5 Click each icon item in ICONS sidebar
     let all_plugin_ids = app.sidebar_host.get_all_plugin_ids();

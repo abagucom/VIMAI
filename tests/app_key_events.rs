@@ -50,10 +50,41 @@ fn alt(c: char) -> (KeyCode, KeyModifiers) {
 // ──── sidebarNav focus ───────────────────────────────────────────────────────
 
 #[test]
-fn navigation_sidebar_nav_right_moves_to_sidebar() {
+fn navigation_sidebar_nav_right_advances_active_plugin_without_changing_pane() {
     let (mut app, _dir) = make_app();
     app.focused = "sidebarNav".to_string();
+    let initial_view = app.sidebar_host.get_active_view_id().to_string();
     let (code, mods) = key(KeyCode::Right);
+    app.handle_key_event(code, mods);
+    assert_eq!(app.focused, "sidebarNav");
+    assert_ne!(app.sidebar_host.get_active_view_id(), initial_view.as_str());
+}
+
+#[test]
+fn navigation_sidebar_nav_left_cycles_active_plugin_backward() {
+    let (mut app, _dir) = make_app();
+    app.focused = "sidebarNav".to_string();
+    let initial_view = app.sidebar_host.get_active_view_id().to_string();
+    let (code, mods) = key(KeyCode::Left);
+    app.handle_key_event(code, mods);
+    assert_eq!(app.focused, "sidebarNav");
+    assert_ne!(app.sidebar_host.get_active_view_id(), initial_view.as_str());
+}
+
+#[test]
+fn navigation_sidebar_nav_tab_moves_to_sidebar() {
+    let (mut app, _dir) = make_app();
+    app.focused = "sidebarNav".to_string();
+    let (code, mods) = key(KeyCode::Tab);
+    app.handle_key_event(code, mods);
+    assert_eq!(app.focused, "sidebar");
+}
+
+#[test]
+fn navigation_sidebar_nav_enter_moves_to_sidebar() {
+    let (mut app, _dir) = make_app();
+    app.focused = "sidebarNav".to_string();
+    let (code, mods) = key(KeyCode::Enter);
     app.handle_key_event(code, mods);
     assert_eq!(app.focused, "sidebar");
 }
@@ -116,19 +147,23 @@ fn navigation_sidebar_nav_down_then_up_returns_to_original_plugin() {
 // ──── sidebar focus ───────────────────────────────────────────────────────────
 
 #[test]
-fn navigation_sidebar_left_moves_to_sidebar_nav() {
+fn navigation_sidebar_arrow_keys_do_not_navigate_panes() {
     let (mut app, _dir) = make_app();
     app.focused = "sidebar".to_string();
     let (code, mods) = key(KeyCode::Left);
     app.handle_key_event(code, mods);
-    assert_eq!(app.focused, "sidebarNav");
+    assert_eq!(app.focused, "sidebar");
+
+    let (code, mods) = key(KeyCode::Right);
+    app.handle_key_event(code, mods);
+    assert_eq!(app.focused, "sidebar");
 }
 
 #[test]
-fn navigation_sidebar_right_moves_to_primary_pane() {
+fn navigation_sidebar_tab_moves_to_primary_pane() {
     let (mut app, _dir) = make_app();
     app.focused = "sidebar".to_string();
-    let (code, mods) = key(KeyCode::Right);
+    let (code, mods) = key(KeyCode::Tab);
     app.handle_key_event(code, mods);
     assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
 }
@@ -529,7 +564,11 @@ fn explorer_file_navigation_previews_without_focusing_editor() {
     assert_eq!(app.focused, "sidebar");
     assert_eq!(app.active_file.as_deref(), Some(file1.as_path()));
 
-    // Now press Right on file to switch focus to editor
+    // Right arrow does not change pane
     app.handle_key_event(KeyCode::Right, KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebar");
+
+    // Press Tab to switch focus to editor
+    app.handle_key_event(KeyCode::Tab, KeyModifiers::empty());
     assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
 }

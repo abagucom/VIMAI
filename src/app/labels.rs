@@ -231,19 +231,57 @@ impl VimaiApp {
         }
     }
 
+    pub fn build_sidebar_navigation_spans(
+        plugins: &[String],
+        active: &str,
+        width: u16,
+    ) -> Line<'static> {
+        let inner_width = width.saturating_sub(2) as usize;
+        let num = plugins.len().max(1);
+        let slot_width = (inner_width / num).max(3);
+
+        let mut spans = Vec::new();
+        for plugin in plugins {
+            let icon = Self::resolve_sidebar_nav_icon(plugin);
+            let is_active = plugin == active;
+            if is_active {
+                let bracket_style = Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD);
+                let icon_style = Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD);
+                if slot_width >= 4 {
+                    spans.push(Span::styled("[", bracket_style));
+                    spans.push(Span::styled(icon.to_string(), icon_style));
+                    spans.push(Span::styled("]", bracket_style));
+                } else {
+                    spans.push(Span::styled(">", bracket_style));
+                    spans.push(Span::styled(icon.to_string(), icon_style));
+                }
+            } else {
+                let icon_style = Style::default().fg(Color::DarkGray);
+                if slot_width >= 4 {
+                    spans.push(Span::raw(" "));
+                    spans.push(Span::styled(icon.to_string(), icon_style));
+                    spans.push(Span::raw(" "));
+                } else {
+                    spans.push(Span::raw(" "));
+                    spans.push(Span::styled(icon.to_string(), icon_style));
+                }
+            }
+            if slot_width > 4 {
+                spans.push(Span::raw(" ".repeat(slot_width - 4)));
+            }
+        }
+
+        Line::from(spans)
+    }
+
     pub fn build_sidebar_navigation_lines(
         plugins: &[String],
         active: &str,
         width: u16,
     ) -> Vec<String> {
-        let mut lines = Vec::new();
-        let pad = width.saturating_sub(2) as usize;
-        for plugin in plugins {
-            let icon = Self::resolve_sidebar_nav_icon(plugin);
-            let marker = if plugin == active { ">" } else { " " };
-            lines.push(format!("{}{:width$}", marker, icon, width = pad));
-        }
-        lines
+        let line = Self::build_sidebar_navigation_spans(plugins, active, width);
+        let s: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
+        vec![s]
     }
 
     pub fn build_shortcut_help_lines(config: &Config) -> Vec<String> {
@@ -457,19 +495,32 @@ impl VimaiApp {
     }
 
     pub fn compute_body_layout_with_width(body_area: Rect, sidebar_width_percent: u16) -> (Rect, Rect, Rect) {
-        let nav_pct = sidebar_width_percent.clamp(10, 50);
-        let icons_pct = 5;
-        let panes_pct = 100u16.saturating_sub(icons_pct + nav_pct);
-        let body_chunks = Layout::default()
+        let sidebar_pct = sidebar_width_percent.clamp(10, 50);
+        let panes_pct = 100u16.saturating_sub(sidebar_pct);
+        let horizontal_chunks = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([
-                Constraint::Percentage(icons_pct),
-                Constraint::Percentage(nav_pct),
+                Constraint::Percentage(sidebar_pct),
                 Constraint::Percentage(panes_pct),
             ])
             .split(body_area);
 
-        (body_chunks[0], body_chunks[1], body_chunks[2])
+        let sidebar_area = horizontal_chunks[0];
+        let panes_area = horizontal_chunks[1];
+
+        let icons_height = 3.min(sidebar_area.height);
+        let sidebar_chunks = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([
+                Constraint::Length(icons_height),
+                Constraint::Min(0),
+            ])
+            .split(sidebar_area);
+
+        let icons_area = sidebar_chunks[0];
+        let nav_area = sidebar_chunks[1];
+
+        (icons_area, nav_area, panes_area)
     }
 }
 

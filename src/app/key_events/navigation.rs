@@ -9,22 +9,22 @@ impl VimaiApp {
         if self.focused == "sidebarNav" || self.focused == "0" {
             if modifiers.is_empty() {
                 match code {
-                    KeyCode::Right | KeyCode::Enter | KeyCode::Char('l') => {
-                        self.focused = "sidebar".to_string();
-                    }
-                    KeyCode::Up | KeyCode::Char('k') => {
+                    KeyCode::Up | KeyCode::Char('k') | KeyCode::Left | KeyCode::Char('h') => {
                         let ids = self.sidebar_host.get_all_plugin_ids();
                         let cur_id = self.sidebar_host.get_active_view_id().to_string();
                         let idx = ids.iter().position(|id| id == &cur_id).unwrap_or(0);
                         let prev_idx = if idx == 0 { ids.len() - 1 } else { idx - 1 };
                         self.sidebar_host.activate_view(&ids[prev_idx]);
                     }
-                    KeyCode::Down | KeyCode::Char('j') => {
+                    KeyCode::Down | KeyCode::Char('j') | KeyCode::Right | KeyCode::Char('l') => {
                         let ids = self.sidebar_host.get_all_plugin_ids();
                         let cur_id = self.sidebar_host.get_active_view_id().to_string();
                         let idx = ids.iter().position(|id| id == &cur_id).unwrap_or(0);
                         let next_idx = (idx + 1) % ids.len();
                         self.sidebar_host.activate_view(&ids[next_idx]);
+                    }
+                    KeyCode::Enter => {
+                        self.focused = "sidebar".to_string();
                     }
                     _ => {}
                 }
@@ -39,22 +39,6 @@ impl VimaiApp {
             if !handled_cmds.is_empty() {
                 for cmd in handled_cmds {
                     self.apply_sidebar_command(cmd);
-                }
-                return;
-            }
-
-            if modifiers.is_empty() {
-                match code {
-                    KeyCode::Left => {
-                        self.focused = "sidebarNav".to_string();
-                        return;
-                    }
-                    KeyCode::Right => {
-                        self.on_focus_editor();
-                        self.focused = PRIMARY_PANE_ID.to_string();
-                        return;
-                    }
-                    _ => {}
                 }
             }
         } else if let Ok(pane_id) = self.focused.parse::<u32>() {

@@ -227,18 +227,26 @@ fn layout_height_subtracts_status_bar() {
 fn compute_body_layout_proportions() {
     let area = Rect::new(0, 0, 100, 40);
     let (icons, nav, panes) = VimaiApp::compute_body_layout(area);
-    assert_eq!(icons.width, 5);
+    assert_eq!(icons.width, 20);
+    assert_eq!(icons.height, 3);
+    assert_eq!(icons.y, 0);
     assert_eq!(nav.width, 20);
-    assert_eq!(panes.width, 75);
+    assert_eq!(nav.height, 37);
+    assert_eq!(nav.y, 3);
+    assert_eq!(panes.width, 80);
 }
 
 #[test]
 fn compute_body_layout_with_custom_width() {
     let area = Rect::new(0, 0, 100, 40);
     let (icons, nav, panes) = VimaiApp::compute_body_layout_with_width(area, 30);
-    assert_eq!(icons.width, 5);
+    assert_eq!(icons.width, 30);
+    assert_eq!(icons.height, 3);
+    assert_eq!(icons.y, 0);
     assert_eq!(nav.width, 30);
-    assert_eq!(panes.width, 65);
+    assert_eq!(nav.height, 37);
+    assert_eq!(nav.y, 3);
+    assert_eq!(panes.width, 70);
 }
 
 // ──── panes: get_active_pane_id ───────────────────────────────────────────────

@@ -195,10 +195,32 @@ impl SidebarPlugin for ExplorerPlugin {
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Right | KeyCode::Char('l') => {
-                    return vec![SidebarCommand::FocusEditor];
+                    if let Some(item) = self.items.get(self.selected) {
+                        if item.is_dir && !self.expanded.contains(&item.path) {
+                            self.expanded.insert(item.path.clone());
+                            self.rebuild_tree();
+                        }
+                    }
+                    return vec![SidebarCommand::Noop];
                 }
-                KeyCode::Left | KeyCode::Char('h') | KeyCode::Esc => {
-                    return vec![SidebarCommand::FocusSidebarNav];
+                KeyCode::Left | KeyCode::Char('h') => {
+                    if let Some(item) = self.items.get(self.selected) {
+                        if item.is_dir && self.expanded.contains(&item.path) {
+                            self.expanded.remove(&item.path);
+                            self.rebuild_tree();
+                        } else if item.depth > 0 {
+                            let parent = item.path.parent();
+                            if let Some(p) = parent {
+                                if let Some(idx) = self.items.iter().position(|i| i.path == p) {
+                                    self.selected = idx;
+                                }
+                            }
+                        }
+                    }
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Esc => {
+                    return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Enter => {
                     return self.execute_by_index(self.selected, config);
