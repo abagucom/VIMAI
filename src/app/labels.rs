@@ -164,6 +164,61 @@ impl VimaiApp {
         }
     }
 
+    pub fn pane_tab_name(&self, pane_id: u32) -> String {
+        match pane_id {
+            PRIMARY_PANE_ID => {
+                if let Some(ref path) = self.active_file {
+                    path.file_name()
+                        .map(|n| n.to_string_lossy().to_string())
+                        .unwrap_or_else(|| "EDITOR".to_string())
+                } else {
+                    "EDITOR".to_string()
+                }
+            }
+            SECONDARY_PANE_ID => "TERMINAL".to_string(),
+            _ => format!("PANE {}", pane_id),
+        }
+    }
+
+    pub fn build_tab_bar_line<'a>(&self, pane_id: u32, is_focused: bool) -> Line<'a> {
+        let (_active_idx, panes) = crate::layout::find_tab_group(&self.layout, pane_id)
+            .unwrap_or((0, vec![pane_id]));
+
+        let mut spans = Vec::new();
+        spans.push(Span::raw(" "));
+
+        for (i, &p_id) in panes.iter().enumerate() {
+            let name = self.pane_tab_name(p_id);
+            let is_active_tab = p_id == pane_id;
+
+            if is_active_tab {
+                let bracket_style = if is_focused {
+                    Style::default().fg(Color::Green)
+                } else {
+                    Style::default().fg(Color::DarkGray)
+                };
+                let text_style = if is_focused {
+                    Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+                } else {
+                    Style::default().fg(Color::White).add_modifier(Modifier::BOLD)
+                };
+                let prefix = if is_focused { "* " } else { "" };
+
+                spans.push(Span::styled("[", bracket_style));
+                spans.push(Span::styled(format!("{}{}: {}", prefix, i + 1, name), text_style));
+                spans.push(Span::styled("] ", bracket_style));
+            } else {
+                let inactive_style = Style::default().fg(Color::DarkGray);
+                spans.push(Span::styled(format!("[{}: {}] ", i + 1, name), inactive_style));
+            }
+        }
+
+        spans.push(Span::styled("[+]", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)));
+        spans.push(Span::raw(" "));
+
+        Line::from(spans)
+    }
+
     pub fn resolve_sidebar_nav_icon(id: &str) -> &'static str {
         match id {
             "explorer" => "📁",
@@ -199,6 +254,8 @@ impl VimaiApp {
             format!("  {}+v            : split vertically", base),
             format!("  {}+h            : split horizontally", base),
             format!("  {}+t            : new tab", base),
+            format!("  {}+]            : next tab", base),
+            format!("  {}+[            : previous tab", base),
             format!("  ctrl+w / {}+w   : close pane", base),
             format!("  {}+r            : reset layout", base),
             format!("  {}+Left/Right   : resize width dec/inc", base),
@@ -228,93 +285,118 @@ impl VimaiApp {
     }
 
     pub fn build_status_bar_content(config: &Config) -> String {
-        let base = &config.shortcuts.base_shortcut;
-        let v_bind = config
-            .shortcuts
-            .split_vertical
-            .first()
-            .cloned()
-            .unwrap_or_default()
-            .replace(&format!("{}+", base), "");
-        let h_bind = config
-            .shortcuts
-            .split_horizontal
-            .first()
-            .cloned()
-            .unwrap_or_default()
-            .replace(&format!("{}+", base), "");
-        let next_bind = config
-            .shortcuts
-            .focus_next
-            .iter()
-            .find(|b| b.contains(base))
-            .cloned()
-            .unwrap_or_default()
-            .replace(&format!("{}+", base), "");
-        let prev_bind = config
-            .shortcuts
-            .focus_previous
-            .iter()
-            .find(|b| b.contains(base))
-            .cloned()
-            .unwrap_or_default()
-            .replace(&format!("{}+", base), "");
+        let base_str = if config.shortcuts.base_shortcut.is_empty() || config.shortcuts.base_shortcut == "ctrl" {
+            "alt"
+        } else {
+            &config.shortcuts.base_shortcut
+        };
+        let base = base_str;
 
-        let close_bind = config
-            .shortcuts
-            .close_pane
-            .iter()
-            .find(|b| b.contains(base))
-            .cloned()
-            .unwrap_or_else(|| format!("{}+w", base))
-            .replace(&format!("{}+", base), "");
+        let clean_bind = |raw: Option<&String>, fallback: &str| -> String {
+            if let Some(s) = raw {
+                let cleaned = s
+                    .replace("${base_shortcut}+", "")
+                    .replace(&format!("{}+", base), "")
+                    .replace("alt+", "")
+                    .replace("ctrl+", "");
+                if cleaned.is_empty() {
+                    fallback.to_string()
+                } else {
+                    cleaned
+                }
+            } else {
+                fallback.to_string()
+            }
+        };
+
+        let v_bind = clean_bind(config.shortcuts.split_vertical.first(), "v");
+        let h_bind = clean_bind(config.shortcuts.split_horizontal.first(), "h");
+        let tab_bind = clean_bind(config.shortcuts.new_tab.first(), "t");
+        let reset_bind = clean_bind(config.shortcuts.reset_layout.first(), "r");
+        let close_bind = clean_bind(
+            config
+                .shortcuts
+                .close_pane
+                .iter()
+                .find(|b| b.contains(base) || b.contains("${base_shortcut}")),
+            "w",
+        );
+        let next_bind = clean_bind(
+            config
+                .shortcuts
+                .focus_next
+                .iter()
+                .find(|b| b.contains(base) || b.contains("${base_shortcut}")),
+            "n",
+        );
+        let prev_bind = clean_bind(
+            config
+                .shortcuts
+                .focus_previous
+                .iter()
+                .find(|b| b.contains(base) || b.contains("${base_shortcut}")),
+            "b",
+        );
 
         format!(
-            " Base {} | File Search base+e | Search base+f | Split base+{},{} | Close base+{} | Resize base+arrows | Focus base+{},{} | Help base+m | Quit base+q",
-            base, v_bind, h_bind, close_bind, next_bind, prev_bind
+            " Base {} | File Search base+e | Search base+f | Split base+{},{} | New Tab base+{} | Reset Layout base+{} | Close base+{} | Resize base+arrows | Focus base+{},{} | Help base+m | Quit base+q",
+            base, v_bind, h_bind, tab_bind, reset_bind, close_bind, next_bind, prev_bind
         )
     }
 
     pub fn build_status_bar_line<'a>(config: &Config) -> Line<'a> {
-        let base = &config.shortcuts.base_shortcut;
-        let v_bind = config
-            .shortcuts
-            .split_vertical
-            .first()
-            .cloned()
-            .unwrap_or_default()
-            .replace(&format!("{}+", base), "");
-        let h_bind = config
-            .shortcuts
-            .split_horizontal
-            .first()
-            .cloned()
-            .unwrap_or_default()
-            .replace(&format!("{}+", base), "");
-        let close_bind = config
-            .shortcuts
-            .close_pane
-            .iter()
-            .find(|b| b.contains(base))
-            .cloned()
-            .unwrap_or_else(|| format!("{}+w", base))
-            .replace(&format!("{}+", base), "");
-        let next_bind = config
-            .shortcuts
-            .focus_next
-            .iter()
-            .find(|b| b.contains(base))
-            .cloned()
-            .unwrap_or_default()
-            .replace(&format!("{}+", base), "");
-        let prev_bind = config
-            .shortcuts
-            .focus_previous
-            .iter()
-            .find(|b| b.contains(base))
-            .cloned()
-            .unwrap_or_default()
-            .replace(&format!("{}+", base), "");
+        let base_str = if config.shortcuts.base_shortcut.is_empty() || config.shortcuts.base_shortcut == "ctrl" {
+            "alt"
+        } else {
+            &config.shortcuts.base_shortcut
+        };
+        let base = base_str;
+
+        let clean_bind = |raw: Option<&String>, fallback: &str| -> String {
+            if let Some(s) = raw {
+                let cleaned = s
+                    .replace("${base_shortcut}+", "")
+                    .replace(&format!("{}+", base), "")
+                    .replace("alt+", "")
+                    .replace("ctrl+", "");
+                if cleaned.is_empty() {
+                    fallback.to_string()
+                } else {
+                    cleaned
+                }
+            } else {
+                fallback.to_string()
+            }
+        };
+
+        let v_bind = clean_bind(config.shortcuts.split_vertical.first(), "v");
+        let h_bind = clean_bind(config.shortcuts.split_horizontal.first(), "h");
+        let tab_bind = clean_bind(config.shortcuts.new_tab.first(), "t");
+        let reset_bind = clean_bind(config.shortcuts.reset_layout.first(), "r");
+        let close_bind = clean_bind(
+            config
+                .shortcuts
+                .close_pane
+                .iter()
+                .find(|b| b.contains(base) || b.contains("${base_shortcut}")),
+            "w",
+        );
+        let next_bind = clean_bind(
+            config
+                .shortcuts
+                .focus_next
+                .iter()
+                .find(|b| b.contains(base) || b.contains("${base_shortcut}")),
+            "n",
+        );
+        let prev_bind = clean_bind(
+            config
+                .shortcuts
+                .focus_previous
+                .iter()
+                .find(|b| b.contains(base) || b.contains("${base_shortcut}")),
+            "b",
+        );
 
         let badge_style = Style::default()
             .bg(Color::Rgb(0, 61, 122))
@@ -332,7 +414,7 @@ impl VimaiApp {
         Line::from(vec![
             Span::styled(" VIMAI ", badge_style),
             Span::styled(" Base ", label_style),
-            Span::styled(base.clone(), key_style),
+            Span::styled(base.to_string(), key_style),
             Span::styled(" | ", sep_style),
             Span::styled("File Search ", label_style),
             Span::styled("base+e", key_style),
@@ -342,6 +424,12 @@ impl VimaiApp {
             Span::styled(" | ", sep_style),
             Span::styled("Split ", label_style),
             Span::styled(format!("base+{},{}", v_bind, h_bind), key_style),
+            Span::styled(" | ", sep_style),
+            Span::styled("New Tab ", label_style),
+            Span::styled(format!("base+{}", tab_bind), key_style),
+            Span::styled(" | ", sep_style),
+            Span::styled("Reset Layout ", label_style),
+            Span::styled(format!("base+{}", reset_bind), key_style),
             Span::styled(" | ", sep_style),
             Span::styled("Close ", label_style),
             Span::styled(format!("base+{}", close_bind), key_style),

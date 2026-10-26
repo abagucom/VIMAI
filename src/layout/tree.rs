@@ -113,6 +113,47 @@ pub fn activate_tab(node: &mut LayoutNode, pane_id: u32) -> bool {
     }
 }
 
+pub fn find_tab_group(node: &LayoutNode, target_pane_id: u32) -> Option<(usize, Vec<u32>)> {
+    match node {
+        LayoutNode::TabGroup { active, panes } => {
+            if panes.contains(&target_pane_id) {
+                Some((*active, panes.clone()))
+            } else {
+                None
+            }
+        }
+        LayoutNode::Split { first, second, .. } => {
+            find_tab_group(first, target_pane_id).or_else(|| find_tab_group(second, target_pane_id))
+        }
+    }
+}
+
+pub fn cycle_tab(node: &mut LayoutNode, target_pane_id: u32, forward: bool) -> Option<u32> {
+    match node {
+        LayoutNode::TabGroup { active, panes } => {
+            if panes.contains(&target_pane_id) {
+                if panes.len() <= 1 {
+                    return None;
+                }
+                if forward {
+                    *active = (*active + 1) % panes.len();
+                } else if *active == 0 {
+                    *active = panes.len() - 1;
+                } else {
+                    *active -= 1;
+                }
+                Some(panes[*active])
+            } else {
+                None
+            }
+        }
+        LayoutNode::Split { first, second, .. } => {
+            cycle_tab(first, target_pane_id, forward)
+                .or_else(|| cycle_tab(second, target_pane_id, forward))
+        }
+    }
+}
+
 pub fn resize_focused(
     node: &mut LayoutNode,
     pane_id: u32,

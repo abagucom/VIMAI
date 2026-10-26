@@ -230,3 +230,26 @@ fn editor_insert_mode_and_cursor_style_detection() {
         Some(crossterm::cursor::SetCursorStyle::BlinkingBar)
     );
 }
+
+#[test]
+fn render_browser_tabs_displays_all_open_tabs_and_plus_button() {
+    let (mut app, _dir) = make_app();
+    app.focused = vimai::app::SECONDARY_PANE_ID.to_string();
+    app.add_new_tab();
+
+    let mut terminal = make_terminal(120, 40);
+    terminal.draw(|f| app.render(f)).unwrap();
+
+    let buffer = terminal.backend().buffer();
+    let mut rendered_text = String::new();
+    for y in 0..buffer.area.height {
+        for x in 0..buffer.area.width {
+            rendered_text.push_str(buffer[(x, y)].symbol());
+        }
+        rendered_text.push('\n');
+    }
+
+    assert!(rendered_text.contains("1: TERMINAL"), "Buffer should contain tab 1");
+    assert!(rendered_text.contains("2: PANE 4"), "Buffer should contain tab 2");
+    assert!(rendered_text.contains("[+]"), "Buffer should contain plus button");
+}

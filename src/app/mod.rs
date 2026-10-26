@@ -20,6 +20,7 @@ use crate::plugins::SidebarHost;
 use crate::session::SessionManager;
 use crate::state::load_state;
 
+pub use panes::TabClickAction;
 pub use types::{
     OpenFolderPopup, RenamePopup, VimaiApp, ICONS_PANE_ID, NAV_PANE_ID, PRIMARY_PANE_ID,
     SECONDARY_PANE_ID,

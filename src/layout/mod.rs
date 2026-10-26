@@ -4,7 +4,8 @@ pub mod types;
 
 pub use rects::{compute_layout_rects, find_pane_rect};
 pub use tree::{
-    activate_tab, add_tab, collect_leaf_ids, remove_leaf, resize_focused, split_leaf,
+    activate_tab, add_tab, collect_leaf_ids, cycle_tab, find_tab_group, remove_leaf,
+    resize_focused, split_leaf,
 };
 pub use types::{
     clamp_ratio, LayoutNode, SplitBoundary, SplitDirection, DEFAULT_SPLIT_RATIO,
@@ -108,6 +109,40 @@ mod tests {
         let mut ids = Vec::new();
         collect_leaf_ids(&root, &mut ids);
         assert_eq!(ids, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn find_tab_group_locates_group_and_active_index() {
+        let root = LayoutNode::Split {
+            direction: SplitDirection::Vertical,
+            ratio: 0.5,
+            first: Box::new(LayoutNode::TabGroup {
+                active: 1,
+                panes: vec![1, 2],
+            }),
+            second: Box::new(LayoutNode::TabGroup {
+                active: 0,
+                panes: vec![3],
+            }),
+        };
+        assert_eq!(find_tab_group(&root, 2), Some((1, vec![1, 2])));
+        assert_eq!(find_tab_group(&root, 3), Some((0, vec![3])));
+        assert_eq!(find_tab_group(&root, 99), None);
+    }
+
+    #[test]
+    fn cycle_tab_cycles_forward_and_backward() {
+        let mut root = LayoutNode::TabGroup {
+            active: 0,
+            panes: vec![1, 2, 3],
+        };
+        // Forward
+        assert_eq!(cycle_tab(&mut root, 1, true), Some(2));
+        assert_eq!(cycle_tab(&mut root, 2, true), Some(3));
+        assert_eq!(cycle_tab(&mut root, 3, true), Some(1));
+        // Backward
+        assert_eq!(cycle_tab(&mut root, 1, false), Some(3));
+        assert_eq!(cycle_tab(&mut root, 3, false), Some(2));
     }
 }
 

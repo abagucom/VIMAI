@@ -119,6 +119,8 @@ impl ConfigManager {
         expand(&mut cfg.shortcuts.split_vertical);
         expand(&mut cfg.shortcuts.split_horizontal);
         expand(&mut cfg.shortcuts.new_tab);
+        expand(&mut cfg.shortcuts.next_tab);
+        expand(&mut cfg.shortcuts.previous_tab);
         expand(&mut cfg.shortcuts.focus_next);
         expand(&mut cfg.shortcuts.focus_previous);
         expand(&mut cfg.shortcuts.close_pane);

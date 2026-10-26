@@ -14,8 +14,7 @@ use std::{
     time::Duration,
 };
 
-use vimai::app::{PRIMARY_PANE_ID, VimaiApp};
-use vimai::layout::compute_layout_rects;
+use vimai::app::VimaiApp;
 use vimai::ui::contains_point;
 
 fn kill_existing_vimai_instances(cwd: &Path) {
@@ -150,22 +149,7 @@ fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, cwd: &Path) ->
                                 }
                             }
                         } else if contains_point(panes_area, mouse.column, mouse.row) {
-                            let mut pane_rects = Vec::new();
-                            compute_layout_rects(
-                                &app.layout,
-                                panes_area,
-                                &mut pane_rects,
-                            );
-                            for (id, rect) in pane_rects {
-                                if contains_point(rect, mouse.column, mouse.row) {
-                                    let was_already_focused = app.focused == id.to_string();
-                                    app.focused = id.to_string();
-                                    if !was_already_focused && id == PRIMARY_PANE_ID {
-                                        app.on_focus_editor();
-                                    }
-                                    break;
-                                }
-                            }
+                            app.handle_panes_click(panes_area, mouse.column, mouse.row);
                         }
                     }
                     MouseEventKind::ScrollDown if app.focused == "sidebar" => {

@@ -9,6 +9,12 @@ use crate::session::PaneSession;
 use crate::state::{save_state, PersistedState};
 use super::types::{ICONS_PANE_ID, NAV_PANE_ID, PRIMARY_PANE_ID, SECONDARY_PANE_ID, VimaiApp};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TabClickAction {
+    SelectTab(u32),
+    NewTab(u32),
+}
+
 impl VimaiApp {
     pub(crate) fn spawn_initial_panes(&mut self, persisted_panes: &HashMap<u32, String>) -> Result<()> {
         let mut leaf_ids = Vec::new();
@@ -78,6 +84,9 @@ impl VimaiApp {
         collect_leaf_ids(&self.layout, &mut leaf_ids);
         let targets = Self::build_focus_targets(&leaf_ids);
         self.focused = Self::resolve_relative_focus_target(&targets, &self.focused, 1);
+        if let Ok(id) = self.focused.parse::<u32>() {
+            crate::layout::activate_tab(&mut self.layout, id);
+        }
     }
 
     pub fn focus_previous_pane(&mut self) {
@@ -85,6 +94,9 @@ impl VimaiApp {
         collect_leaf_ids(&self.layout, &mut leaf_ids);
         let targets = Self::build_focus_targets(&leaf_ids);
         self.focused = Self::resolve_relative_focus_target(&targets, &self.focused, -1);
+        if let Ok(id) = self.focused.parse::<u32>() {
+            crate::layout::activate_tab(&mut self.layout, id);
+        }
     }
 
     pub fn focus_target(&mut self, target: &str) {
@@ -93,6 +105,9 @@ impl VimaiApp {
             "1" => "sidebar".to_string(),
             _ => target.to_string(),
         };
+        if let Ok(id) = self.focused.parse::<u32>() {
+            crate::layout::activate_tab(&mut self.layout, id);
+        }
     }
 
     pub fn save_workspace_state(&mut self) -> Result<()> {
@@ -137,12 +152,11 @@ impl VimaiApp {
         }
     }
 
-    pub fn add_new_tab(&mut self) {
-        let active_id = self.get_active_pane_id();
+    pub fn add_new_tab_to_group(&mut self, target_pane_id: u32) {
         let new_id = self.next_pane_id;
         self.next_pane_id += 1;
 
-        if add_tab(&mut self.layout, active_id, new_id) {
+        if add_tab(&mut self.layout, target_pane_id, new_id) {
             let env_map = ConfigManager::load_env_bindings(&self.cwd);
             let env_vec: Vec<(String, String)> = env_map.into_iter().collect();
             if let Ok(session) = PaneSession::new(
@@ -158,25 +172,139 @@ impl VimaiApp {
         }
     }
 
+    pub fn add_new_tab(&mut self) {
+        let active_id = self.get_active_pane_id();
+        self.add_new_tab_to_group(active_id);
+    }
+
+    pub fn cycle_focused_tab(&mut self, forward: bool) {
+        let active_id = self.get_active_pane_id();
+        if let Some(new_pane_id) = crate::layout::cycle_tab(&mut self.layout, active_id, forward) {
+            let was_focused = self.focused == new_pane_id.to_string();
+            self.focused = new_pane_id.to_string();
+            if !was_focused && new_pane_id == PRIMARY_PANE_ID {
+                self.on_focus_editor();
+            }
+        }
+    }
+
     pub fn close_focused_pane(&mut self) {
         let active_id = self.get_active_pane_id();
         let mut leaf_ids = Vec::new();
         collect_leaf_ids(&self.layout, &mut leaf_ids);
 
-        if leaf_ids.len() > 1 && remove_leaf(&mut self.layout, active_id) {
-            if let Some(mut session) = self.panes.remove(&active_id) {
-                let _ = session.kill();
+        if leaf_ids.len() > 1 {
+            let sibling_to_focus = crate::layout::find_tab_group(&self.layout, active_id)
+                .and_then(|(active_idx, panes)| {
+                    if panes.len() > 1 {
+                        let next_idx = if active_idx + 1 < panes.len() {
+                            active_idx + 1
+                        } else {
+                            active_idx.saturating_sub(1)
+                        };
+                        Some(panes[next_idx])
+                    } else {
+                        None
+                    }
+                });
+
+            if remove_leaf(&mut self.layout, active_id) {
+                if let Some(mut session) = self.panes.remove(&active_id) {
+                    let _ = session.kill();
+                }
+                if active_id == PRIMARY_PANE_ID {
+                    self.active_file = None;
+                    self.file_watcher.unwatch();
+                    self.pending_editor_reload = false;
+                    self.editing_file_override = None;
+                }
+                if let Some(next_id) = sibling_to_focus {
+                    crate::layout::activate_tab(&mut self.layout, next_id);
+                    self.focused = next_id.to_string();
+                } else {
+                    let mut remaining = Vec::new();
+                    collect_leaf_ids(&self.layout, &mut remaining);
+                    if let Some(&first) = remaining.first() {
+                        crate::layout::activate_tab(&mut self.layout, first);
+                        self.focused = first.to_string();
+                    }
+                }
             }
-            if active_id == PRIMARY_PANE_ID {
-                self.active_file = None;
-                self.file_watcher.unwatch();
-                self.pending_editor_reload = false;
-                self.editing_file_override = None;
+        }
+    }
+
+    pub fn find_tab_click_action(
+        &self,
+        active_pane_id: u32,
+        rect: ratatui::layout::Rect,
+        col: u16,
+    ) -> Option<TabClickAction> {
+        let (_active_idx, panes) = crate::layout::find_tab_group(&self.layout, active_pane_id)
+            .unwrap_or((0, vec![active_pane_id]));
+
+        if col <= rect.x {
+            return None;
+        }
+
+        let mut current_offset = rect.x + 1;
+        current_offset += 1;
+
+        for (i, &p_id) in panes.iter().enumerate() {
+            let name = self.pane_tab_name(p_id);
+            let is_active_tab = p_id == active_pane_id;
+            let prefix = if is_active_tab && self.focused == active_pane_id.to_string() {
+                "* "
+            } else {
+                ""
+            };
+            let tab_text = format!("[{}{}: {}]", prefix, i + 1, name);
+            let tab_len = tab_text.chars().count() as u16;
+
+            if col >= current_offset && col < current_offset + tab_len {
+                return Some(TabClickAction::SelectTab(p_id));
             }
-            let mut remaining = Vec::new();
-            collect_leaf_ids(&self.layout, &mut remaining);
-            if let Some(&first) = remaining.first() {
-                self.focused = first.to_string();
+            current_offset += tab_len + 1;
+        }
+
+        let plus_len = 3;
+        if col >= current_offset && col < current_offset + plus_len {
+            return Some(TabClickAction::NewTab(active_pane_id));
+        }
+
+        None
+    }
+
+    pub fn handle_panes_click(&mut self, panes_area: ratatui::layout::Rect, col: u16, row: u16) {
+        let mut pane_rects = Vec::new();
+        crate::layout::compute_layout_rects(&self.layout, panes_area, &mut pane_rects);
+        for (id, rect) in pane_rects {
+            if col >= rect.x && col < rect.x + rect.width && row >= rect.y && row < rect.y + rect.height {
+                if row == rect.y {
+                    if let Some(action) = self.find_tab_click_action(id, rect, col) {
+                        match action {
+                            TabClickAction::SelectTab(target_id) => {
+                                crate::layout::activate_tab(&mut self.layout, target_id);
+                                let was_focused = self.focused == target_id.to_string();
+                                self.focused = target_id.to_string();
+                                if !was_focused && target_id == PRIMARY_PANE_ID {
+                                    self.on_focus_editor();
+                                }
+                                return;
+                            }
+                            TabClickAction::NewTab(target_id) => {
+                                self.add_new_tab_to_group(target_id);
+                                return;
+                            }
+                        }
+                    }
+                }
+                let was_already_focused = self.focused == id.to_string();
+                crate::layout::activate_tab(&mut self.layout, id);
+                self.focused = id.to_string();
+                if !was_already_focused && id == PRIMARY_PANE_ID {
+                    self.on_focus_editor();
+                }
+                return;
             }
         }
     }

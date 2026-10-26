@@ -659,3 +659,93 @@ fn focused_pane_id_maps_all_panes() {
     app.focused = "4".to_string();
     assert_eq!(app.get_focused_pane_id(), 4);
 }
+
+#[test]
+fn tab_bar_line_renders_browser_tabs_and_plus() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.focused = SECONDARY_PANE_ID.to_string();
+    app.add_new_tab(); // Pane 4 in same tab group as Pane 3
+
+    let line = app.build_tab_bar_line(4, true);
+    let rendered: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
+
+    assert!(rendered.contains("1: TERMINAL"));
+    assert!(rendered.contains("* 2: PANE 4"));
+    assert!(rendered.contains("[+]"));
+}
+
+#[test]
+fn tab_click_action_detects_tabs_and_plus() {
+    use vimai::app::TabClickAction;
+
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.focused = SECONDARY_PANE_ID.to_string();
+    app.add_new_tab(); // Pane 4 in same group as Pane 3
+
+    let rect = Rect::new(20, 10, 80, 20);
+
+    // Click on tab 1 (SECONDARY_PANE_ID = 3)
+    let action_tab1 = app.find_tab_click_action(4, rect, 25);
+    assert_eq!(action_tab1, Some(TabClickAction::SelectTab(SECONDARY_PANE_ID)));
+
+    // Click on tab 2 (PANE 4)
+    let action_tab2 = app.find_tab_click_action(4, rect, 40);
+    assert_eq!(action_tab2, Some(TabClickAction::SelectTab(4)));
+
+    // Click on [+] button
+    let action_plus = app.find_tab_click_action(4, rect, 50);
+    assert_eq!(action_plus, Some(TabClickAction::NewTab(4)));
+}
+
+#[test]
+fn cycle_focused_tab_navigates_between_sibling_tabs() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.focused = SECONDARY_PANE_ID.to_string();
+    app.add_new_tab(); // Now pane 4 is active and focused
+
+    assert_eq!(app.focused, "4");
+
+    // Cycle forward wraps back to pane 3
+    app.cycle_focused_tab(true);
+    assert_eq!(app.focused, SECONDARY_PANE_ID.to_string());
+
+    // Cycle forward again goes to pane 4
+    app.cycle_focused_tab(true);
+    assert_eq!(app.focused, "4");
+
+    // Cycle backward goes to pane 3
+    app.cycle_focused_tab(false);
+    assert_eq!(app.focused, SECONDARY_PANE_ID.to_string());
+}
+
+#[test]
+fn close_focused_pane_focuses_sibling_tab() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.focused = SECONDARY_PANE_ID.to_string();
+    app.add_new_tab(); // Pane 4 added to same group as Pane 3
+    assert_eq!(app.focused, "4");
+
+    app.close_focused_pane();
+    assert_eq!(app.focused, SECONDARY_PANE_ID.to_string());
+}
+
+#[test]
+fn status_bar_includes_new_tab_and_reset_layout_with_alt_base() {
+    let mut cfg = Config::default();
+    cfg.shortcuts.base_shortcut = "alt".to_string();
+
+    let content = VimaiApp::build_status_bar_content(&cfg);
+    assert!(content.contains("New Tab base+t"), "Expected New Tab base+t in status bar");
+    assert!(content.contains("Reset Layout base+r"), "Expected Reset Layout base+r in status bar");
+    assert!(content.contains("Base alt"), "Expected Base alt in status bar");
+
+    // Even if base_shortcut is set to ctrl, status bar strictly uses alt
+    cfg.shortcuts.base_shortcut = "ctrl".to_string();
+    let content_forced = VimaiApp::build_status_bar_content(&cfg);
+    assert!(content_forced.contains("Base alt"));
+    assert!(!content_forced.contains("Base ctrl"));
+}

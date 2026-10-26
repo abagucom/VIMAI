@@ -10,6 +10,10 @@ pub struct ShortcutsConfig {
     pub split_horizontal: Vec<String>,
     #[serde(default = "default_new_tab")]
     pub new_tab: Vec<String>,
+    #[serde(default = "default_next_tab")]
+    pub next_tab: Vec<String>,
+    #[serde(default = "default_previous_tab")]
+    pub previous_tab: Vec<String>,
     #[serde(default = "default_focus_next")]
     pub focus_next: Vec<String>,
     #[serde(default = "default_focus_previous")]
@@ -77,6 +81,12 @@ fn default_split_horizontal() -> Vec<String> {
 }
 fn default_new_tab() -> Vec<String> {
     vec!["${base_shortcut}+t".to_string()]
+}
+fn default_next_tab() -> Vec<String> {
+    vec!["${base_shortcut}+]".to_string()]
+}
+fn default_previous_tab() -> Vec<String> {
+    vec!["${base_shortcut}+[".to_string()]
 }
 fn default_focus_next() -> Vec<String> {
     vec!["tab".to_string(), "${base_shortcut}+n".to_string()]
@@ -177,6 +187,8 @@ impl Default for ShortcutsConfig {
             split_vertical: default_split_vertical(),
             split_horizontal: default_split_horizontal(),
             new_tab: default_new_tab(),
+            next_tab: default_next_tab(),
+            previous_tab: default_previous_tab(),
             focus_next: default_focus_next(),
             focus_previous: default_focus_previous(),
             close_pane: default_close_pane(),

@@ -136,7 +136,7 @@ impl VimaiApp {
 
         for (pane_id, area) in pane_rects {
             let is_focused = self.focused == pane_id.to_string();
-            let label = Self::build_pane_label(pane_id, is_focused);
+            let label = self.build_tab_bar_line(pane_id, is_focused);
 
             let pane_block = Block::default()
                 .borders(Borders::ALL)

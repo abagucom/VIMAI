@@ -38,6 +38,16 @@ impl VimaiApp {
             return true;
         }
 
+        if matches_any_binding(code, modifiers, &self.config.shortcuts.next_tab) {
+            self.cycle_focused_tab(true);
+            return true;
+        }
+
+        if matches_any_binding(code, modifiers, &self.config.shortcuts.previous_tab) {
+            self.cycle_focused_tab(false);
+            return true;
+        }
+
         if matches_any_binding(code, modifiers, &self.config.shortcuts.close_pane) {
             self.close_focused_pane();
             return true;
