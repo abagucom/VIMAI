@@ -64,47 +64,33 @@ pub fn verify_ui_clicks(app: &mut VimaiApp) {
         .get_plugin_mut("command_palette")
         .expect("Command palette should exist");
 
-    // Item 5 is init_script.sh
-    let init_cmds = cmd_plugin.execute_by_index(5, &app.config);
-    assert_eq!(init_cmds.len(), 1);
-    match &init_cmds[0] {
-        SidebarCommand::ExecuteScript(path) => {
-            assert!(
-                path.to_string_lossy().ends_with("init_script.sh"),
-                "Path should end with init_script.sh, got {:?}",
-                path
-            );
-        }
-        _ => panic!("Expected ExecuteScript command"),
-    }
+    // Item 5 -> OpenFolderInNewWindow(None)
+    let cmds5 = cmd_plugin.execute_by_index(5, &app.config);
+    assert_eq!(cmds5, vec![SidebarCommand::OpenFolderInNewWindow(None)]);
 
-    // Item 6 -> OpenFolderInNewWindow(None)
+    // Item 6 -> RenameFile(None)
     let cmds6 = cmd_plugin.execute_by_index(6, &app.config);
-    assert_eq!(cmds6, vec![SidebarCommand::OpenFolderInNewWindow(None)]);
+    assert_eq!(cmds6, vec![SidebarCommand::RenameFile(None)]);
 
-    // Item 7 -> RenameFile(None)
+    // Item 7 -> RenameFolder(None)
     let cmds7 = cmd_plugin.execute_by_index(7, &app.config);
-    assert_eq!(cmds7, vec![SidebarCommand::RenameFile(None)]);
+    assert_eq!(cmds7, vec![SidebarCommand::RenameFolder(None)]);
 
-    // Item 8 -> RenameFolder(None)
+    // Item 8 -> CreateFile
     let cmds8 = cmd_plugin.execute_by_index(8, &app.config);
-    assert_eq!(cmds8, vec![SidebarCommand::RenameFolder(None)]);
+    assert_eq!(cmds8, vec![SidebarCommand::CreateFile]);
 
-    // Item 9 -> CreateFile
+    // Item 9 -> CreateFolder
     let cmds9 = cmd_plugin.execute_by_index(9, &app.config);
-    assert_eq!(cmds9, vec![SidebarCommand::CreateFile]);
+    assert_eq!(cmds9, vec![SidebarCommand::CreateFolder]);
 
-    // Item 10 -> CreateFolder
+    // Item 10 -> DeleteSelected
     let cmds10 = cmd_plugin.execute_by_index(10, &app.config);
-    assert_eq!(cmds10, vec![SidebarCommand::CreateFolder]);
+    assert_eq!(cmds10, vec![SidebarCommand::DeleteSelected]);
 
-    // Item 11 -> DeleteSelected
+    // Item 11 -> RestoreDeleted
     let cmds11 = cmd_plugin.execute_by_index(11, &app.config);
-    assert_eq!(cmds11, vec![SidebarCommand::DeleteSelected]);
-
-    // Item 12 -> RestoreDeleted
-    let cmds12 = cmd_plugin.execute_by_index(12, &app.config);
-    assert_eq!(cmds12, vec![SidebarCommand::RestoreDeleted]);
+    assert_eq!(cmds11, vec![SidebarCommand::RestoreDeleted]);
 
     // Item 0 -> OpenExternalFilePicker
     let cmds0 = cmd_plugin.execute_by_index(0, &app.config);

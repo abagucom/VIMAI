@@ -243,7 +243,7 @@ impl VimaiApp {
         };
 
         if !is_alive {
-            let env_map = crate::init_script::load_env_file(&self.cwd);
+            let env_map = crate::config::ConfigManager::load_env_bindings(&self.cwd);
             let env_vec: Vec<(String, String)> = env_map.into_iter().collect();
             let editor_cmd = Self::editor_command_name();
             let cmd = if let Some(ref path) = self.active_file {
@@ -407,7 +407,7 @@ impl VimaiApp {
         };
 
         if !is_alive {
-            let env_map = crate::init_script::load_env_file(&self.cwd);
+            let env_map = crate::config::ConfigManager::load_env_bindings(&self.cwd);
             let env_vec: Vec<(String, String)> = env_map.into_iter().collect();
             let editor_cmd = Self::editor_command_name();
             let cmd = if focus {

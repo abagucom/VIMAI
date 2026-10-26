@@ -131,5 +131,8 @@ pub fn verify_shortcuts(app: &mut VimaiApp, cwd: &Path) {
 
     // 2.10 Numeric Palette Shortcuts (alt+6)
     app.handle_key_event(KeyCode::Char('6'), KeyModifiers::ALT);
+    if app.open_folder_popup.is_visible {
+        app.close_open_folder_popup();
+    }
 }
 

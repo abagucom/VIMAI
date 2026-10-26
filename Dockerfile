@@ -12,11 +12,7 @@ RUN apt-get update \
         vim \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /var/home \
-    && if [ -d /home ] && [ ! -L /home ]; then rm -rf /home && ln -s var/home /home; fi \
-    && useradd -u 1001 -m -d /var/home/priti -s /bin/bash priti 2>/dev/null || true \
-    && echo "priti:8709000982" | chpasswd \
-    && mkdir -p /var/home/priti/Desktop/llama \
-    && chown -R priti:priti /var/home/priti
+    && if [ -d /home ] && [ ! -L /home ]; then rm -rf /home && ln -s var/home /home; fi
 
 # Cache dependencies by compiling a dummy project first
 COPY Cargo.toml Cargo.lock ./
@@ -32,7 +28,7 @@ FROM base AS dev
 RUN cargo install cargo-watch
 
 # Source is bind-mounted at runtime; this CMD is the entrypoint for `make dev`
-CMD ["cargo", "watch", "-c", "-w", "src", "-w", "vimai.toml", "-w", "Cargo.toml", "-w", "init_script.sh", "-x", "run"]
+CMD ["cargo", "watch", "-c", "-w", "src", "-w", "vimai.toml", "-w", "Cargo.toml", "-x", "run"]
 
 # ── Stage 3: Builder (release binary) ─────────────────────────────────────────
 FROM base AS builder
@@ -62,13 +58,9 @@ RUN apt-get update \
     && mkdir -p /tmp/vimai-home \
     && chmod 777 /tmp/vimai-home \
     && mkdir -p /var/home \
-    && if [ -d /home ] && [ ! -L /home ]; then rm -rf /home && ln -s var/home /home; fi \
-    && useradd -u 1001 -m -d /var/home/priti -s /bin/bash priti 2>/dev/null || true \
-    && echo "priti:8709000982" | chpasswd \
-    && mkdir -p /var/home/priti/Desktop/llama \
-    && chown -R priti:priti /var/home/priti
+    && if [ -d /home ] && [ ! -L /home ]; then rm -rf /home && ln -s var/home /home; fi
 
 COPY --from=builder /build/target/release/vimai /usr/local/bin/vimai
-COPY init_script.sh vimai.toml /usr/local/share/vimai/
+COPY vimai.toml /usr/local/share/vimai/
 
 CMD ["vimai"]

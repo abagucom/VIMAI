@@ -1,6 +1,5 @@
 pub mod app;
 pub mod config;
-pub mod init_script;
 pub mod input;
 pub mod layout;
 pub mod plugins;

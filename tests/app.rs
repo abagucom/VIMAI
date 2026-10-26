@@ -659,19 +659,3 @@ fn focused_pane_id_maps_all_panes() {
     app.focused = "4".to_string();
     assert_eq!(app.get_focused_pane_id(), 4);
 }
-
-#[test]
-fn execute_script_in_terminal_runs_in_secondary_pane() {
-    let dir = tempdir().unwrap();
-    let mut app = VimaiApp::new(dir.path()).unwrap();
-    let script_path = dir.path().join("init_script.sh");
-    std::fs::write(&script_path, "echo test\n").unwrap();
-
-    app.execute_script_in_terminal(&script_path);
-
-    // Should focus terminal pane (pane 3)
-    assert_eq!(app.focused, SECONDARY_PANE_ID.to_string());
-    assert!(app.status_message.is_some());
-    let status = app.status_message.unwrap();
-    assert!(status.contains("Executing init_script.sh"));
-}

@@ -2,7 +2,7 @@ use std::path::Path;
 
 use crate::layout::SplitDirection;
 use crate::plugins::SidebarCommand;
-use super::types::{PRIMARY_PANE_ID, SECONDARY_PANE_ID, VimaiApp};
+use super::types::{PRIMARY_PANE_ID, VimaiApp};
 
 impl VimaiApp {
     pub fn remove_folder_from_workspace(&mut self, target: Option<&Path>) {
@@ -57,9 +57,6 @@ impl VimaiApp {
             }
             SidebarCommand::OpenFile { path, line, focus, .. } => {
                 self.open_file_in_editor_with_focus(&path, line, focus);
-            }
-            SidebarCommand::ExecuteScript(path) => {
-                self.execute_script_in_terminal(&path);
             }
             SidebarCommand::OpenWorkspacePicker => {
                 self.sidebar_host.activate_view("explorer");
@@ -175,50 +172,6 @@ impl VimaiApp {
                 };
                 self.status_message = Some(display);
             }
-        }
-    }
-
-    pub fn execute_script_in_terminal(&mut self, path: &Path) {
-        let mut leaf_ids = Vec::new();
-        crate::layout::collect_leaf_ids(&self.layout, &mut leaf_ids);
-        let terminal_pane = if self.panes.contains_key(&SECONDARY_PANE_ID) {
-            SECONDARY_PANE_ID
-        } else {
-            leaf_ids
-                .into_iter()
-                .find(|&id| id != PRIMARY_PANE_ID)
-                .unwrap_or(SECONDARY_PANE_ID)
-        };
-
-        let session_alive = self
-            .panes
-            .get_mut(&terminal_pane)
-            .map(|s| s.is_alive())
-            .unwrap_or(false);
-
-        if !session_alive {
-            let env_map = crate::init_script::load_env_file(&self.cwd);
-            let env_vec: Vec<(String, String)> = env_map.into_iter().collect();
-            if let Ok(s) = crate::session::PaneSession::new(
-                terminal_pane,
-                "bash",
-                &self.cwd,
-                &env_vec,
-                self.session_manager.output_tx.clone(),
-            ) {
-                self.panes.insert(terminal_pane, s);
-            }
-        }
-
-        let cmd = format!("bash \"{}\"\r", path.display());
-        if let Some(session) = self.panes.get_mut(&terminal_pane) {
-            let _ = session.write_bytes(cmd.as_bytes());
-            self.focused = terminal_pane.to_string();
-            self.status_message = Some(format!(
-                "Executing {} in terminal pane {}",
-                path.file_name().unwrap_or_default().to_string_lossy(),
-                terminal_pane
-            ));
         }
     }
 }

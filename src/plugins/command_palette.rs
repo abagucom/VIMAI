@@ -2,7 +2,6 @@ use crossterm::event::{KeyCode, KeyModifiers};
 use std::path::{Path, PathBuf};
 
 use crate::config::Config;
-use crate::init_script::ensure_init_script;
 use crate::plugins::{SidebarCommand, SidebarPlugin};
 
 pub struct CommandPaletteItem {
@@ -21,7 +20,6 @@ pub struct CommandPalettePlugin {
 
 impl CommandPalettePlugin {
     pub fn new(cwd: &Path, _config: &Config) -> Self {
-        let init_script_path = ensure_init_script(cwd);
         let items = vec![
             CommandPaletteItem {
                 id: "open_external_file",
@@ -47,11 +45,6 @@ impl CommandPalettePlugin {
                 id: "open_workspace",
                 label: "Open Workspace",
                 command: SidebarCommand::OpenWorkspacePicker,
-            },
-            CommandPaletteItem {
-                id: "init_script",
-                label: "init_script.sh",
-                command: SidebarCommand::ExecuteScript(init_script_path),
             },
             CommandPaletteItem {
                 id: "open_new_window",
@@ -117,16 +110,6 @@ impl CommandPalettePlugin {
         }
     }
 
-    pub fn get_init_script_path(&self) -> Option<PathBuf> {
-        self.items.iter().find(|it| it.id == "init_script").and_then(|it| {
-            match &it.command {
-                SidebarCommand::ExecuteScript(path) => Some(path.clone()),
-                SidebarCommand::OpenFile { path, .. } => Some(path.clone()),
-                _ => None,
-            }
-        })
-    }
-
     fn row_to_item_index(&self, row: usize) -> Option<usize> {
         if row < self.items.len() {
             Some(row)
@@ -161,11 +144,7 @@ impl SidebarPlugin for CommandPalettePlugin {
         }
         for (i, item) in self.items.iter().enumerate() {
             let marker = if i == self.selected { "> " } else { "  " };
-            if item.id == "init_script" {
-                lines.push(format!("{}{}. {}  ▶", marker, i + 1, item.label));
-            } else {
-                lines.push(format!("{}{}. {}", marker, i + 1, item.label));
-            }
+            lines.push(format!("{}{}. {}", marker, i + 1, item.label));
         }
         lines
     }
@@ -219,36 +198,13 @@ impl SidebarPlugin for CommandPalettePlugin {
                     } else {
                         self.selected -= 1;
                     }
-                    if self.items[self.selected].id == "init_script" {
-                        if let Some(path) = self.get_init_script_path() {
-                            return vec![SidebarCommand::OpenFile {
-                                path,
-                                line: None,
-                                focus: false,
-                                add_to_open_editors: false,
-                            }];
-                        }
-                    }
                     return Vec::new();
                 }
                 KeyCode::Down | KeyCode::Char('j') => {
                     self.selected = (self.selected + 1) % self.items.len();
-                    if self.items[self.selected].id == "init_script" {
-                        if let Some(path) = self.get_init_script_path() {
-                            return vec![SidebarCommand::OpenFile {
-                                path,
-                                line: None,
-                                focus: false,
-                                add_to_open_editors: false,
-                            }];
-                        }
-                    }
                     return Vec::new();
                 }
                 KeyCode::Enter => {
-                    return self.select_item(self.selected);
-                }
-                KeyCode::Char(' ') if self.items[self.selected].id == "init_script" => {
                     return self.select_item(self.selected);
                 }
                 KeyCode::Char(c) if c.is_ascii_digit() && c != '0' => {
@@ -262,16 +218,6 @@ impl SidebarPlugin for CommandPalettePlugin {
     }
 
     fn on_activated(&mut self) -> Vec<SidebarCommand> {
-        if self.items.get(self.selected).map(|it| it.id) == Some("init_script") {
-            if let Some(path) = self.get_init_script_path() {
-                return vec![SidebarCommand::OpenFile {
-                    path,
-                    line: None,
-                    focus: false,
-                    add_to_open_editors: false,
-                }];
-            }
-        }
         Vec::new()
     }
 
@@ -282,29 +228,10 @@ impl SidebarPlugin for CommandPalettePlugin {
     fn handle_click_at(
         &mut self,
         row: usize,
-        col: usize,
+        _col: usize,
         _config: &Config,
     ) -> Vec<SidebarCommand> {
         let idx = self.row_to_item_index(row).unwrap_or(row);
-        if idx < self.items.len() {
-            self.selected = idx;
-            if self.items[idx].id == "init_script" {
-                if col >= 18 {
-                    if let Some(path) = self.get_init_script_path() {
-                        return vec![SidebarCommand::ExecuteScript(path)];
-                    }
-                } else {
-                    if let Some(path) = self.get_init_script_path() {
-                        return vec![SidebarCommand::OpenFile {
-                            path,
-                            line: None,
-                            focus: false,
-                            add_to_open_editors: false,
-                        }];
-                    }
-                }
-            }
-        }
         self.select_item(idx)
     }
 }
@@ -352,54 +279,46 @@ mod tests {
             plugin.execute_by_index(4, &cfg),
             vec![SidebarCommand::OpenWorkspacePicker]
         );
-        let init_cmds = plugin.execute_by_index(5, &cfg);
-        assert_eq!(init_cmds.len(), 1);
-        match &init_cmds[0] {
-            SidebarCommand::ExecuteScript(path) => {
-                assert!(path.to_string_lossy().ends_with("init_script.sh"));
-            }
-            _ => panic!("Expected ExecuteScript"),
-        }
         assert_eq!(
-            plugin.execute_by_index(6, &cfg),
+            plugin.execute_by_index(5, &cfg),
             vec![SidebarCommand::OpenFolderInNewWindow(None)]
         );
         assert_eq!(
-            plugin.execute_by_index(7, &cfg),
+            plugin.execute_by_index(6, &cfg),
             vec![SidebarCommand::RenameFile(None)]
         );
         assert_eq!(
-            plugin.execute_by_index(8, &cfg),
+            plugin.execute_by_index(7, &cfg),
             vec![SidebarCommand::RenameFolder(None)]
         );
         assert_eq!(
-            plugin.execute_by_index(9, &cfg),
+            plugin.execute_by_index(8, &cfg),
             vec![SidebarCommand::CreateFile]
         );
         assert_eq!(
-            plugin.execute_by_index(10, &cfg),
+            plugin.execute_by_index(9, &cfg),
             vec![SidebarCommand::CreateFolder]
         );
         assert_eq!(
-            plugin.execute_by_index(11, &cfg),
+            plugin.execute_by_index(10, &cfg),
             vec![SidebarCommand::DeleteSelected]
         );
         assert_eq!(
-            plugin.execute_by_index(12, &cfg),
+            plugin.execute_by_index(11, &cfg),
             vec![SidebarCommand::RestoreDeleted]
         );
 
         // Render check
         let lines = plugin.render_lines(40);
-        assert_eq!(lines.len(), 14);
+        assert_eq!(lines.len(), 13);
         assert!(lines[0].contains("Open File"));
-        assert!(lines[6].contains("Open New Window"));
-        assert!(lines[7].contains("Rename File"));
-        assert!(lines[8].contains("Rename Folder"));
-        assert!(lines[9].contains("New File"));
-        assert!(lines[10].contains("New Folder"));
-        assert!(lines[11].contains("Delete"));
-        assert!(lines[12].contains("Restore Deleted"));
-        assert!(lines[13].contains("Save Workspace"));
+        assert!(lines[5].contains("Open New Window"));
+        assert!(lines[6].contains("Rename File"));
+        assert!(lines[7].contains("Rename Folder"));
+        assert!(lines[8].contains("New File"));
+        assert!(lines[9].contains("New Folder"));
+        assert!(lines[10].contains("Delete"));
+        assert!(lines[11].contains("Restore Deleted"));
+        assert!(lines[12].contains("Save Workspace"));
     }
 }

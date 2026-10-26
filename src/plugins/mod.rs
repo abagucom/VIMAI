@@ -22,7 +22,6 @@ pub enum SidebarCommand {
         focus: bool,
         add_to_open_editors: bool,
     },
-    ExecuteScript(PathBuf),
     OpenWorkspacePicker,
     OpenExternalFilePicker,
     OpenExternalFolderPicker,

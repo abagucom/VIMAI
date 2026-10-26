@@ -1,7 +1,7 @@
 use anyhow::Result;
 use std::collections::HashMap;
 
-use crate::init_script::load_env_file;
+use crate::config::ConfigManager;
 use crate::layout::{
     add_tab, collect_leaf_ids, remove_leaf, resize_focused, split_leaf, LayoutNode, SplitDirection, DEFAULT_SPLIT_RATIO,
 };
@@ -27,7 +27,7 @@ impl VimaiApp {
             secondary_cmd = "bash".to_string();
         }
 
-        let env_map = load_env_file(&self.cwd);
+        let env_map = ConfigManager::load_env_bindings(&self.cwd);
         let env_vec: Vec<(String, String)> = env_map.into_iter().collect();
 
         for pane_id in leaf_ids {
@@ -122,7 +122,7 @@ impl VimaiApp {
         self.next_pane_id += 1;
 
         if split_leaf(&mut self.layout, active_id, new_id, direction) {
-            let env_map = load_env_file(&self.cwd);
+            let env_map = ConfigManager::load_env_bindings(&self.cwd);
             let env_vec: Vec<(String, String)> = env_map.into_iter().collect();
             if let Ok(session) = PaneSession::new(
                 new_id,
@@ -143,7 +143,7 @@ impl VimaiApp {
         self.next_pane_id += 1;
 
         if add_tab(&mut self.layout, active_id, new_id) {
-            let env_map = load_env_file(&self.cwd);
+            let env_map = ConfigManager::load_env_bindings(&self.cwd);
             let env_vec: Vec<(String, String)> = env_map.into_iter().collect();
             if let Ok(session) = PaneSession::new(
                 new_id,
@@ -208,7 +208,7 @@ impl VimaiApp {
             }
         }
 
-        let env_map = load_env_file(&self.cwd);
+        let env_map = ConfigManager::load_env_bindings(&self.cwd);
         let env_vec: Vec<(String, String)> = env_map.into_iter().collect();
 
         if !self.panes.contains_key(&PRIMARY_PANE_ID) {
