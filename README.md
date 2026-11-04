@@ -209,12 +209,16 @@ VIMAI features six built-in sidebar plugins accessible from the top ICONS bar or
 - **Diff Inspection**: Select any changed file to view status and open it in the editor.
 
 ### 5. AI Coder (`🤖`) — `Ctrl+Shift+A` / `Alt+A`
-An intelligent AI coding assistant powered by a dummy OpenAI-compatible client (`DummyOpenAiClient`) with Copilot-aligned prompts and interactive execution:
-- **`[1] Summarize`**: Generates a high-level overview, architectural components, and control flow breakdown using the default Copilot `/summarize` prompt.
-- **`[2] Explain`**: Step-by-step logic walkthrough, key functions, and edge cases using the default Copilot `/explain` prompt.
-- **`[3] Add Missing Unit Tests`**: Generates idiomatic Rust unit test suites (`#[cfg(test)]`, `#[test]`) covering happy paths, edge cases, and boundary conditions using the default Copilot `/tests` prompt.
-- **`[4] Agent (Custom Writable Field)`**: Features an editable text field (`Agent Prompt: > _`). Type custom instructions (e.g. `"Refactor error handling"`, `"Add async support"`), press `Enter`, and the agent analyzes the context and produces a step-by-step execution plan with code changes.
-- **Hotkeys**: Press `1`, `2`, `3`, or `4` to instantly switch and execute sections.
+An intelligent AI coding assistant powered by a dummy OpenAI-compatible client (`DummyOpenAiClient`) with Copilot-aligned prompts, multi-turn conversational agents, queueing, steering, and parallel execution:
+- **`[1] Agent (Multiple Parallel & Multi-Turn Agents)`** (top section, similar to VS Code Copilot):
+  - **Multi-Turn Interaction**: Once an agent response arrives, continue the conversation by typing your next instruction and pressing `Enter`. Full turn history (`History: N turn(s) completed`) is preserved.
+  - **Queueing (`Enter`)**: Submit follow-up tasks while the agent is running; requests are queued and executed sequentially in the background.
+  - **Steering (`Alt+Enter`)**: Inject real-time priority steering directives directly into the active running agent without restarting.
+  - **Multiple Parallel Agents**: Spawn and manage multiple concurrent agent tasks (`[+ New]` or `n`), switch between them (`Tab` / `Shift+Tab`), run all in parallel (`p`), cancel (`c`), delete (`d`), or rerun (`r`).
+- **`[2] Summarize`**: Generates a high-level overview, architectural components, and control flow breakdown using the default Copilot `/summarize` prompt.
+- **`[3] Explain`**: Step-by-step logic walkthrough, key functions, and edge cases using the default Copilot `/explain` prompt.
+- **`[4] Add Missing Unit Tests`**: Generates idiomatic Rust unit test suites (`#[cfg(test)]`, `#[test]`) covering happy paths, edge cases, and boundary conditions using the default Copilot `/tests` prompt.
+- **Hotkeys**: Press `1` for Agent, `2` for Summarize, `3` for Explain, and `4` for Unit Tests. In Agent section: `Enter` (Send/Queue), `Alt+Enter` (Steer), `n` (new agent), `p` (run all parallel), `Tab` (cycle agents), `c` (cancel), `d` (delete), `r` (rerun).
 
 ### 6. Layout (`🪟`)
 - **Interactive Pane Presets**:

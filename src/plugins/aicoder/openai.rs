@@ -4,34 +4,37 @@ use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AiCoderSection {
+    Agent,
     Summarize,
     Explain,
     UnitTests,
-    Agent,
 }
 
 impl AiCoderSection {
     pub fn id(&self) -> &'static str {
         match self {
+            AiCoderSection::Agent => "agent",
             AiCoderSection::Summarize => "summarize",
             AiCoderSection::Explain => "explain",
             AiCoderSection::UnitTests => "unit_tests",
-            AiCoderSection::Agent => "agent",
         }
     }
 
     pub fn title(&self) -> &'static str {
         match self {
+            AiCoderSection::Agent => "Agent",
             AiCoderSection::Summarize => "Summarize",
             AiCoderSection::Explain => "Explain",
             AiCoderSection::UnitTests => "Add Missing Unit Tests",
-            AiCoderSection::Agent => "Agent",
         }
     }
 
-    /// Default Copilot prompt matching GitHub Copilot /summarize, /explain, /tests, and /agent
+    /// Default Copilot prompt matching GitHub Copilot /agent, /summarize, /explain, and /tests
     pub fn default_copilot_prompt(&self) -> &'static str {
         match self {
+            AiCoderSection::Agent => {
+                "You are an autonomous AI coding agent. Analyze the user's task, inspect the codebase context, formulate an execution plan, and generate the necessary code modifications."
+            }
             AiCoderSection::Summarize => {
                 "Provide a clear, high-level summary of the provided code, explaining its overall purpose, architecture, key functions, and data structures."
             }
@@ -39,10 +42,7 @@ impl AiCoderSection {
                 "Explain how this code works step by step, including its logic flow, data structures, inputs and outputs, and any edge cases or error handling."
             }
             AiCoderSection::UnitTests => {
-                "Generate comprehensive unit tests for this code, covering standard behavior, edge cases, failure conditions, and boundary values using idiomatic Rust testing patterns."
-            }
-            AiCoderSection::Agent => {
-                "You are an autonomous AI coding agent. Analyze the user's task, inspect the codebase context, formulate an execution plan, and generate the necessary code modifications."
+                "Generate comprehensive unit tests for this code, covering standard behavior, edge cases, failure conditions, and boundary values using proper testing patterns without touching source files much."
             }
         }
     }

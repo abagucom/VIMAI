@@ -665,3 +665,155 @@ fn deleted_file_content_is_previewable_without_affecting_git_status() {
     let status_str_after = String::from_utf8_lossy(&status_after.stdout).to_string();
     assert_eq!(status_str_before, status_str_after, "Git status must remain unaffected by previewing");
 }
+
+#[test]
+fn explorer_parent_folder_changes_to_same_red_color_when_file_is_modified() {
+    let dir = tempdir().unwrap();
+    let _ = Command::new("git").args(["init"]).current_dir(dir.path()).output();
+    let _ = Command::new("git").args(["config", "user.name", "Tester"]).current_dir(dir.path()).output();
+    let _ = Command::new("git").args(["config", "user.email", "test@example.com"]).current_dir(dir.path()).output();
+
+    let sub_dir = dir.path().join("src").join("sub");
+    fs::create_dir_all(&sub_dir).unwrap();
+    let file = sub_dir.join("app.rs");
+    fs::write(&file, "fn init() {}").unwrap();
+    let _ = Command::new("git").args(["add", "."]).current_dir(dir.path()).output();
+    let _ = Command::new("git").args(["commit", "-m", "init app"]).current_dir(dir.path()).output();
+
+    // Modify app.rs
+    fs::write(&file, "fn init() { panic!(); }").unwrap();
+
+    let cfg = Config::default();
+    let mut plugin = ExplorerPlugin::new(dir.path(), &cfg);
+    // Expand src and sub
+    plugin.expanded.insert(dir.path().join("src"));
+    plugin.expanded.insert(sub_dir.clone());
+    plugin.rebuild_tree();
+
+    let styled_lines = plugin.render_styled_lines(40);
+
+    // Verify app.rs is red
+    let mut file_red = false;
+    // Verify immediate parent folder "sub" is red
+    let mut sub_red = false;
+    // Verify ancestor folder "src" is red
+    let mut src_red = false;
+    // Verify root folder is red
+    let mut root_red = false;
+    let root_name = dir.path().file_name().unwrap().to_string_lossy();
+
+    for line in &styled_lines {
+        for span in &line.spans {
+            if span.content == "app.rs" {
+                assert_eq!(span.style.fg, Some(Color::Red), "File app.rs should have red font");
+                file_red = true;
+            }
+            if span.content == "sub" {
+                assert_eq!(span.style.fg, Some(Color::Red), "Parent folder 'sub' should have red font matching modified file");
+                sub_red = true;
+            }
+            if span.content == "src" {
+                assert_eq!(span.style.fg, Some(Color::Red), "Ancestor folder 'src' should have red font matching modified file");
+                src_red = true;
+            }
+            if span.content.contains(&*root_name) {
+                assert_eq!(span.style.fg, Some(Color::Red), "Root folder should have red font matching modified file");
+                root_red = true;
+            }
+        }
+    }
+
+    assert!(file_red, "Modified file app.rs span should be found and red");
+    assert!(sub_red, "Parent folder 'sub' span should be found and red");
+    assert!(src_red, "Ancestor folder 'src' span should be found and red");
+    assert!(root_red, "Root folder span should be found and red");
+}
+
+#[test]
+fn explorer_parent_folder_changes_to_same_green_color_when_file_is_new_or_untracked() {
+    let dir = tempdir().unwrap();
+    let _ = Command::new("git").args(["init"]).current_dir(dir.path()).output();
+    let _ = Command::new("git").args(["config", "user.name", "Tester"]).current_dir(dir.path()).output();
+    let _ = Command::new("git").args(["config", "user.email", "test@example.com"]).current_dir(dir.path()).output();
+
+    let root_file = dir.path().join("README.md");
+    fs::write(&root_file, "# Readme").unwrap();
+    let _ = Command::new("git").args(["add", "."]).current_dir(dir.path()).output();
+    let _ = Command::new("git").args(["commit", "-m", "initial commit"]).current_dir(dir.path()).output();
+
+    // Create a new untracked file inside components
+    let comp_dir = dir.path().join("components");
+    fs::create_dir_all(&comp_dir).unwrap();
+    let new_file = comp_dir.join("button.rs");
+    fs::write(&new_file, "pub struct Button;").unwrap();
+
+    let cfg = Config::default();
+    let mut plugin = ExplorerPlugin::new(dir.path(), &cfg);
+    plugin.expanded.insert(comp_dir.clone());
+    plugin.rebuild_tree();
+
+    let styled_lines = plugin.render_styled_lines(40);
+
+    let mut button_green = false;
+    let mut comp_green = false;
+    let mut root_green = false;
+    let root_name = dir.path().file_name().unwrap().to_string_lossy();
+
+    for line in &styled_lines {
+        for span in &line.spans {
+            if span.content == "button.rs" {
+                assert_eq!(span.style.fg, Some(Color::Green), "New file button.rs should have green font");
+                button_green = true;
+            }
+            if span.content == "components" {
+                assert_eq!(span.style.fg, Some(Color::Green), "Parent folder 'components' should have green font matching untracked file");
+                comp_green = true;
+            }
+            if span.content.contains(&*root_name) {
+                assert_eq!(span.style.fg, Some(Color::Green), "Root folder should have green font matching untracked file");
+                root_green = true;
+            }
+        }
+    }
+
+    assert!(button_green, "Untracked file span should be found and green");
+    assert!(comp_green, "Parent folder 'components' span should be found and green");
+    assert!(root_green, "Root folder span should be found and green");
+}
+
+#[test]
+fn explorer_collapsed_parent_folder_still_reflects_descendant_change_color() {
+    let dir = tempdir().unwrap();
+    let _ = Command::new("git").args(["init"]).current_dir(dir.path()).output();
+    let _ = Command::new("git").args(["config", "user.name", "Tester"]).current_dir(dir.path()).output();
+    let _ = Command::new("git").args(["config", "user.email", "test@example.com"]).current_dir(dir.path()).output();
+
+    let sub_dir = dir.path().join("src");
+    fs::create_dir_all(&sub_dir).unwrap();
+    let file = sub_dir.join("lib.rs");
+    fs::write(&file, "pub fn hello() {}").unwrap();
+    let _ = Command::new("git").args(["add", "."]).current_dir(dir.path()).output();
+    let _ = Command::new("git").args(["commit", "-m", "init"]).current_dir(dir.path()).output();
+
+    // Modify file
+    fs::write(&file, "pub fn hello() { println!(\"changed\"); }").unwrap();
+
+    let cfg = Config::default();
+    let mut plugin = ExplorerPlugin::new(dir.path(), &cfg);
+    // Keep 'src' collapsed (do not insert into expanded)
+    plugin.expanded.remove(&sub_dir);
+    plugin.rebuild_tree();
+
+    let styled_lines = plugin.render_styled_lines(40);
+
+    let mut src_found_and_red = false;
+    for line in &styled_lines {
+        for span in &line.spans {
+            if span.content == "src" {
+                assert_eq!(span.style.fg, Some(Color::Red), "Collapsed folder 'src' should still have red font because children are modified");
+                src_found_and_red = true;
+            }
+        }
+    }
+    assert!(src_found_and_red, "Collapsed folder 'src' span should be found and colored red");
+}

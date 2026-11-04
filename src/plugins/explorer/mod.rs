@@ -167,14 +167,14 @@ impl SidebarPlugin for ExplorerPlugin {
                     Style::default()
                 };
 
-                let (file_style, badge_style) = if item.is_deleted || item.git_status.as_deref() == Some("D") {
+                let (file_style, badge_style) = if item.is_deleted || (!item.is_dir && item.git_status.as_deref() == Some("D")) {
                     (
                         Style::default().add_modifier(Modifier::CROSSED_OUT).fg(Color::Red),
                         Style::default().fg(Color::Red),
                     )
                 } else if let Some(ref st) = item.git_status {
                     match st.as_str() {
-                        "*" | "M" => (
+                        "*" | "M" | "D" => (
                             Style::default().fg(Color::Red),
                             Style::default().fg(Color::Red),
                         ),

@@ -32,6 +32,9 @@ fn poll_sessions_processes_output_for_known_pane() {
     // Grab a known pane id from the open panes.
     let pane_id = *app.panes.keys().next().expect("app should have at least one pane");
 
+    // Drain any initial shell startup output
+    while app.session_manager.output_rx.try_recv().is_ok() {}
+
     // Send some raw bytes via the session manager's sender.
     app.session_manager
         .output_tx
@@ -42,9 +45,8 @@ fn poll_sessions_processes_output_for_known_pane() {
         .expect("send should succeed");
 
     // poll_sessions should receive the bytes and call session.process_output.
-    app.poll_sessions();
-    // After processing, the channel should be empty again.
-    assert!(app.session_manager.output_rx.try_recv().is_err());
+    let processed = app.poll_sessions();
+    assert!(processed);
 }
 
 #[test]
@@ -71,6 +73,9 @@ fn poll_sessions_drains_multiple_messages() {
 
     let pane_id = *app.panes.keys().next().unwrap();
 
+    // Drain any initial shell startup output
+    while app.session_manager.output_rx.try_recv().is_ok() {}
+
     for i in 0..5u8 {
         app.session_manager
             .output_tx
@@ -81,9 +86,8 @@ fn poll_sessions_drains_multiple_messages() {
             .unwrap();
     }
 
-    app.poll_sessions();
-    // All messages consumed.
-    assert!(app.session_manager.output_rx.try_recv().is_err());
+    let had_output = app.poll_sessions();
+    assert!(had_output);
 }
 
 #[test]

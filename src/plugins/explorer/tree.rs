@@ -1,5 +1,5 @@
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
     process::Command,
@@ -120,6 +120,50 @@ impl ExplorerPlugin {
                 }
             }
         }
+    }
+
+    /// Aggregates git status for folders based on descendant files and deleted history.
+    /// Modified/deleted files give folder status "M", untracked/added give "U" or "A".
+    pub fn build_folder_git_status_map(&self) -> HashMap<PathBuf, String> {
+        let mut map: HashMap<PathBuf, String> = HashMap::new();
+
+        // 1. Process git_status_cache
+        for (path, status) in &self.git_status_cache {
+            let is_modified = matches!(status.as_str(), "*" | "M" | "D");
+
+            // If the path itself is a directory in git status
+            if path.is_dir() {
+                if is_modified {
+                    map.insert(path.clone(), "M".to_string());
+                } else {
+                    map.entry(path.clone()).or_insert_with(|| status.clone());
+                }
+            }
+
+            // Walk up all ancestor directories
+            let mut current = path.parent();
+            while let Some(dir) = current {
+                if is_modified {
+                    map.insert(dir.to_path_buf(), "M".to_string());
+                } else if !map.get(dir).map(|s| s == "M" || s == "*").unwrap_or(false) {
+                    map.insert(dir.to_path_buf(), status.clone());
+                }
+                current = dir.parent();
+            }
+        }
+
+        // 2. Process deleted_history
+        for item in &self.deleted_history {
+            if !item.original_path.exists() {
+                let mut current = item.original_path.parent();
+                while let Some(dir) = current {
+                    map.insert(dir.to_path_buf(), "M".to_string());
+                    current = dir.parent();
+                }
+            }
+        }
+
+        map
     }
 
     pub fn sync_watches(&mut self) {
@@ -306,6 +350,7 @@ impl ExplorerPlugin {
 
         // When workspace is expanded, show root folders (depth 1)
         if self.expanded.contains(&ws_header_path) {
+            let folder_status_map = self.build_folder_git_status_map();
             let roots = self.roots.clone();
             for (root_idx, root) in roots.iter().enumerate() {
                 let root_folder_name = resolve_root_folder_name(root);
@@ -315,17 +360,19 @@ impl ExplorerPlugin {
                     root_folder_name
                 };
 
+                let git_status = folder_status_map.get(root).cloned();
+
                 self.items.push(TreeItem {
                     path: root.clone(),
                     is_dir: true,
                     depth: 1,
                     name: display_name,
-                    git_status: None,
+                    git_status,
                     is_deleted: false,
                 });
 
                 if self.expanded.contains(root) {
-                    self.populate_dir(root, 2);
+                    self.populate_dir(root, 2, &folder_status_map);
                 }
             }
         }
@@ -335,7 +382,12 @@ impl ExplorerPlugin {
         }
     }
 
-    pub(crate) fn populate_dir(&mut self, dir: &Path, depth: usize) {
+    pub(crate) fn populate_dir(
+        &mut self,
+        dir: &Path,
+        depth: usize,
+        folder_status_map: &HashMap<PathBuf, String>,
+    ) {
         if !self.expanded.contains(dir) {
             return;
         }
@@ -393,6 +445,8 @@ impl ExplorerPlugin {
 
             let git_status = if is_deleted {
                 Some("D".to_string())
+            } else if is_dir {
+                folder_status_map.get(&path).cloned()
             } else {
                 self.git_status_cache.get(&path).cloned()
             };
@@ -407,7 +461,7 @@ impl ExplorerPlugin {
             });
 
             if is_dir && self.expanded.contains(&path) {
-                self.populate_dir(&path, depth + 1);
+                self.populate_dir(&path, depth + 1, folder_status_map);
             }
         }
     }
