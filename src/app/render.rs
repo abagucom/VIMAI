@@ -93,15 +93,6 @@ impl VimaiApp {
         let content_width = nav_area.width.saturating_sub(2);
         let nav_lines = self.sidebar_host.render_active_styled_lines(content_width);
 
-        let nav_block = Block::default()
-            .borders(Borders::ALL)
-            .title(nav_label)
-            .border_style(if nav_focused {
-                Style::default().fg(Color::Yellow)
-            } else {
-                Style::default().fg(Color::DarkGray)
-            });
-
         let inner_height = nav_area.height.saturating_sub(2) as usize;
         let selected = self
             .sidebar_host
@@ -119,13 +110,60 @@ impl VimaiApp {
             self.sidebar_scroll_offset = 0;
         }
 
-        let mut nav_paragraph = Paragraph::new(nav_lines)
+        let max_scroll = nav_lines.len().saturating_sub(inner_height);
+        let scroll_badge = if nav_lines.len() > inner_height && max_scroll > 0 {
+            if self.sidebar_scroll_offset == 0 {
+                " [Top] ".to_string()
+            } else if self.sidebar_scroll_offset >= max_scroll {
+                " [Bot] ".to_string()
+            } else {
+                let pct = (self.sidebar_scroll_offset * 100) / max_scroll;
+                format!(" [{}%] ", pct)
+            }
+        } else {
+            String::new()
+        };
+
+        let mut nav_block = Block::default()
+            .borders(Borders::ALL)
+            .title(nav_label)
+            .border_style(if nav_focused {
+                Style::default().fg(Color::Yellow)
+            } else {
+                Style::default().fg(Color::DarkGray)
+            });
+
+        if !scroll_badge.is_empty() {
+            nav_block = nav_block.title_top(
+                ratatui::text::Line::from(ratatui::text::Span::styled(
+                    scroll_badge,
+                    Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+                ))
+                .alignment(ratatui::layout::Alignment::Right),
+            );
+        }
+
+        let mut nav_paragraph = Paragraph::new(nav_lines.clone())
             .block(nav_block)
             .scroll((self.sidebar_scroll_offset as u16, 0));
         if active_id == "aicoder" {
             nav_paragraph = nav_paragraph.wrap(Wrap { trim: false });
         }
         f.render_widget(nav_paragraph, nav_area);
+
+        if nav_lines.len() > inner_height && inner_height > 0 {
+            use ratatui::widgets::{Scrollbar, ScrollbarOrientation, ScrollbarState};
+            let mut scrollbar_state = ScrollbarState::new(max_scroll)
+                .position(self.sidebar_scroll_offset);
+            let scrollbar = Scrollbar::new(ScrollbarOrientation::VerticalRight)
+                .begin_symbol(Some("▲"))
+                .end_symbol(Some("▼"))
+                .track_symbol(Some("│"))
+                .thumb_symbol("█")
+                .thumb_style(Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD))
+                .track_style(Style::default().fg(Color::DarkGray));
+            f.render_stateful_widget(scrollbar, nav_area, &mut scrollbar_state);
+        }
 
         // 3. Render Panes
         let mut pane_rects = Vec::new();

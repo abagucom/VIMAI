@@ -38,6 +38,91 @@ impl VimaiApp {
         }
     }
 
+    pub fn vimdiff_command_name() -> &'static str {
+        if Self::command_exists("vimdiff") {
+            "vimdiff"
+        } else if Self::command_exists("nvim") {
+            "nvim -d"
+        } else if Self::command_exists("vim") {
+            "vim -d"
+        } else {
+            "vimdiff"
+        }
+    }
+
+    /// Checks if a file exists in git HEAD and has modifications compared to HEAD.
+    pub fn is_file_changed(&self, path: &Path) -> bool {
+        let rel_path = path.strip_prefix(&self.cwd).unwrap_or(path);
+        let rel_str = rel_path.to_string_lossy();
+        if rel_str.is_empty() {
+            return false;
+        }
+
+        // Fast check: verify file exists in git HEAD
+        let in_head = std::process::Command::new("git")
+            .args(["cat-file", "-e", &format!("HEAD:{}", rel_str)])
+            .current_dir(&self.cwd)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+
+        if !in_head {
+            return false;
+        }
+
+        // Check if working tree has differences against HEAD
+        let diff_exit = std::process::Command::new("git")
+            .args(["diff", "--quiet", "HEAD", "--"])
+            .arg(rel_path)
+            .current_dir(&self.cwd)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .map(|s| s.code())
+            .unwrap_or(None);
+
+        diff_exit == Some(1)
+    }
+
+    /// Extracts the original unmodified version of the file from git HEAD,
+    /// writes it to a temporary file, and returns the path to that temporary file.
+    pub fn get_original_file_for_diff(&self, path: &Path) -> Option<PathBuf> {
+        let rel_path = path.strip_prefix(&self.cwd).unwrap_or(path);
+        let rel_str = rel_path.to_string_lossy();
+        let show_spec = format!("HEAD:{}", rel_str);
+
+        let output = std::process::Command::new("git")
+            .args(["show", &show_spec])
+            .current_dir(&self.cwd)
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()?;
+
+        if !output.status.success() {
+            return None;
+        }
+
+        let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("");
+        let file_stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("file");
+        let temp_filename = if ext.is_empty() {
+            format!("HEAD_{}", file_stem)
+        } else {
+            format!("HEAD_{}.{}", file_stem, ext)
+        };
+
+        let temp_dir = std::env::temp_dir().join("vimai_diff");
+        let _ = std::fs::create_dir_all(&temp_dir);
+        let temp_path = temp_dir.join(temp_filename);
+
+        if std::fs::write(&temp_path, &output.stdout).is_ok() {
+            Some(temp_path)
+        } else {
+            None
+        }
+    }
+
     pub fn is_session_editor(session: &crate::session::PaneSession) -> bool {
         if !session.is_alive_ref() {
             return false;
@@ -242,6 +327,17 @@ impl VimaiApp {
             false
         };
 
+        let is_changed = if let Some(ref p) = self.active_file {
+            self.is_file_changed(p)
+        } else {
+            false
+        };
+        let orig_diff_file = if is_changed {
+            self.active_file.as_deref().and_then(|p| self.get_original_file_for_diff(p))
+        } else {
+            None
+        };
+
         if !is_alive {
             let env_map = crate::config::ConfigManager::load_env_bindings(&self.cwd);
             let env_vec: Vec<(String, String)> = env_map.into_iter().collect();
@@ -253,7 +349,17 @@ impl VimaiApp {
                 } else {
                     rel_path.to_string_lossy().to_string()
                 };
-                format!("{} {}", editor_cmd, path_str.replace(' ', "\\ "))
+                let escaped_path = path_str.replace(' ', "\\ ");
+                if let Some(ref orig_path) = orig_diff_file {
+                    let orig_escaped = orig_path.to_string_lossy().replace(' ', "\\ ");
+                    let vimdiff_bin = Self::vimdiff_command_name();
+                    format!(
+                        "{} -c \"wincmd h | setlocal readonly buftype=nowrite | wincmd l\" {} {}",
+                        vimdiff_bin, orig_escaped, escaped_path
+                    )
+                } else {
+                    format!("{} {}", editor_cmd, escaped_path)
+                }
             } else {
                 editor_cmd.to_string()
             };
@@ -278,7 +384,6 @@ impl VimaiApp {
 
         if let Some(session) = self.panes.get_mut(&target_pane) {
             if !Self::is_session_editor(session) {
-                let editor_cmd = Self::editor_command_name();
                 let cmd = if let Some(ref path) = self.active_file {
                     let rel_path = path.strip_prefix(&self.cwd).unwrap_or(path);
                     let path_str = if rel_path.as_os_str().is_empty() {
@@ -286,8 +391,20 @@ impl VimaiApp {
                     } else {
                         rel_path.to_string_lossy().to_string()
                     };
-                    format!("\x03\x15{} {}\r", editor_cmd, path_str.replace(' ', "\\ "))
+                    let escaped_path = path_str.replace(' ', "\\ ");
+                    if let Some(ref orig_path) = orig_diff_file {
+                        let orig_escaped = orig_path.to_string_lossy().replace(' ', "\\ ");
+                        let vimdiff_bin = Self::vimdiff_command_name();
+                        format!(
+                            "\x03\x15{} -c \"wincmd h | setlocal readonly buftype=nowrite | wincmd l\" {} {}\r",
+                            vimdiff_bin, orig_escaped, escaped_path
+                        )
+                    } else {
+                        let editor_cmd = Self::editor_command_name();
+                        format!("\x03\x15{} {}\r", editor_cmd, escaped_path)
+                    }
                 } else {
+                    let editor_cmd = Self::editor_command_name();
                     format!("\x03\x15{}\r", editor_cmd)
                 };
                 let _ = session.write_bytes(cmd.as_bytes());
@@ -324,10 +441,20 @@ impl VimaiApp {
     }
 
     pub fn try_reload_active_file(&mut self) -> bool {
-        if self.active_file.is_none() {
-            self.pending_editor_reload = false;
-            return false;
-        }
+        let active_path = match self.active_file {
+            Some(ref p) => p.clone(),
+            None => {
+                self.pending_editor_reload = false;
+                return false;
+            }
+        };
+
+        let is_changed = self.is_file_changed(&active_path);
+        let orig_diff_file = if is_changed {
+            self.get_original_file_for_diff(&active_path)
+        } else {
+            None
+        };
 
         if let Some(session) = self.panes.get_mut(&PRIMARY_PANE_ID) {
             if !session.is_alive() || !Self::is_session_editor(session) {
@@ -344,6 +471,20 @@ impl VimaiApp {
             if !Self::is_editor_normal_mode(session) {
                 self.pending_editor_reload = true;
                 return false;
+            }
+
+            // If file is changed compared to git HEAD, update or switch to vimdiff side by side
+            if let Some(ref orig_path) = orig_diff_file {
+                let rel_path = active_path.strip_prefix(&self.cwd).unwrap_or(&active_path);
+                let escaped_path = rel_path.to_string_lossy().replace(' ', "\\ ");
+                let orig_escaped = orig_path.to_string_lossy().replace(' ', "\\ ");
+                let cmd = format!(
+                    "\x1b:set autoread\r:silent! only\r:diffoff!\r:edit! {}\r:vert diffsplit {}\r:wincmd h\r:setlocal readonly buftype=nowrite\r:wincmd l\r",
+                    escaped_path, orig_escaped
+                );
+                let _ = session.write_bytes(cmd.as_bytes());
+                self.pending_editor_reload = false;
+                return true;
             }
 
             // Vim is in normal mode and buffer is unmodified: reload silently from disk
@@ -363,7 +504,7 @@ impl VimaiApp {
                 let _ = session.write_bytes(b"\x1b:setlocal swapfile\r");
                 if Self::is_editor_normal_mode(session) && !Self::is_session_buffer_modified(session) {
                     if file_changed {
-                        let _ = session.write_bytes(b"\x1b:silent! checktime\r");
+                        let _ = self.try_reload_active_file();
                     }
                 }
             }
@@ -406,11 +547,25 @@ impl VimaiApp {
             false
         };
 
+        let is_changed = self.is_file_changed(path);
+        let orig_diff_file = if is_changed {
+            self.get_original_file_for_diff(path)
+        } else {
+            None
+        };
+
         if !is_alive {
             let env_map = crate::config::ConfigManager::load_env_bindings(&self.cwd);
             let env_vec: Vec<(String, String)> = env_map.into_iter().collect();
             let editor_cmd = Self::editor_command_name();
-            let cmd = if focus {
+            let cmd = if let Some(ref orig_path) = orig_diff_file {
+                let orig_escaped = orig_path.to_string_lossy().replace(' ', "\\ ");
+                let vimdiff_bin = Self::vimdiff_command_name();
+                format!(
+                    "{} -c \"wincmd h | setlocal readonly buftype=nowrite | wincmd l\" {} {}",
+                    vimdiff_bin, orig_escaped, escaped_path
+                )
+            } else if focus {
                 format!("{} {}", editor_cmd, escaped_path)
             } else {
                 format!("{} -n {}", editor_cmd, escaped_path)
@@ -435,16 +590,32 @@ impl VimaiApp {
 
             if is_editor {
                 if !already_active || focus {
-                    let cmd = if focus {
-                        format!("\x1b:set autoread\r:edit! {}\r", escaped_path)
+                    let cmd = if let Some(ref orig_path) = orig_diff_file {
+                        let orig_escaped = orig_path.to_string_lossy().replace(' ', "\\ ");
+                        format!(
+                            "\x1b:set autoread\r:silent! only\r:diffoff!\r:edit! {}\r:vert diffsplit {}\r:wincmd h\r:setlocal readonly buftype=nowrite\r:wincmd l\r",
+                            escaped_path, orig_escaped
+                        )
+                    } else if focus {
+                        format!("\x1b:set autoread\r:silent! only\r:diffoff!\r:edit! {}\r", escaped_path)
                     } else {
-                        format!("\x1b:set autoread\r:noswapfile edit! {}\r", escaped_path)
+                        format!("\x1b:set autoread\r:silent! only\r:diffoff!\r:noswapfile edit! {}\r", escaped_path)
                     };
                     let _ = session.write_bytes(cmd.as_bytes());
                 }
             } else {
-                let editor_cmd = Self::editor_command_name();
-                let cmd = format!("\x03\x15{} {}\r", editor_cmd, escaped_path);
+                let editor_cmd = if let Some(ref orig_path) = orig_diff_file {
+                    let orig_escaped = orig_path.to_string_lossy().replace(' ', "\\ ");
+                    let vimdiff_bin = Self::vimdiff_command_name();
+                    format!(
+                        "{} -c \"wincmd h | setlocal readonly buftype=nowrite | wincmd l\" {} {}",
+                        vimdiff_bin, orig_escaped, escaped_path
+                    )
+                } else {
+                    let ed = Self::editor_command_name();
+                    format!("{} {}", ed, escaped_path)
+                };
+                let cmd = format!("\x03\x15{}\r", editor_cmd);
                 let _ = session.write_bytes(cmd.as_bytes());
             }
         }
@@ -625,6 +796,7 @@ impl VimaiApp {
                     if matches!(
                         comm_clean.as_str(),
                         "vim"
+                            | "vimdiff"
                             | "vi"
                             | "nvim"
                             | "nano"

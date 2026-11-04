@@ -169,9 +169,14 @@ impl VimaiApp {
         match pane_id {
             PRIMARY_PANE_ID => {
                 if let Some(ref path) = self.active_file {
-                    path.file_name()
+                    let base_name = path.file_name()
                         .map(|n| n.to_string_lossy().to_string())
-                        .unwrap_or_else(|| "EDITOR".to_string())
+                        .unwrap_or_else(|| "EDITOR".to_string());
+                    if self.is_file_changed(path) {
+                        format!("{} [DIFF]", base_name)
+                    } else {
+                        base_name
+                    }
                 } else {
                     "EDITOR".to_string()
                 }

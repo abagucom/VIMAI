@@ -88,9 +88,10 @@ fn aicoder_agent_section_accepts_custom_writable_field_and_executes() {
     let cmds = plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
     assert!(!cmds.is_empty());
     assert!(plugin.status.contains("Agent Task Completed"));
-    assert!(plugin.response.contains("AI Agent Execution"));
+    assert!(plugin.response.contains("I have implemented the changes"));
     assert!(plugin.response.contains("Refactor serve to handle graceful shutdown"));
     assert!(plugin.response.contains("server.rs"));
+    assert_eq!(plugin.selected, plugin.total_lines_count(40) - 1);
 }
 
 #[test]
@@ -483,10 +484,18 @@ fn aicoder_multi_turn_conversational_agent_interaction() {
     assert_eq!(plugin.agents[0].turns.len(), 2);
     assert_eq!(plugin.agents[0].turns[1].prompt, "Add health checks to connection pool");
 
-    // UI displays turn count and history
+    // UI displays WhatsApp / Copilot chat messages
     let lines = plugin.render_lines(45);
-    assert!(lines.iter().any(|l| l.contains("Response (Agent #1 - Turn 2):")));
-    assert!(lines.iter().any(|l| l.contains("History: 2 turn(s) completed")));
+    assert!(lines.iter().any(|l| l.contains("👤 You:")));
+    assert!(lines.iter().any(|l| l.contains("🤖 Copilot:")));
+    assert!(lines.iter().any(|l| l.contains("Add health checks to connection pool")));
+    assert!(!lines.iter().any(|l| l.contains("Turn #")));
+    assert!(!lines.iter().any(|l| l.contains("Response (Agent")));
+    assert!(!lines.iter().any(|l| l.contains("### AI Agent Execution")));
+    assert!(!lines.iter().any(|l| l.contains("User Task:")));
+
+    // When 2nd request is sent, auto-scrolls to the bottom to show request 2
+    assert_eq!(plugin.selected, plugin.total_lines_count(45) - 1);
 }
 
 #[test]
@@ -549,4 +558,217 @@ fn aicoder_steer_with_alt_enter() {
     assert!(plugin.status.contains("Agent #1 Steered: Prioritize zero-copy nom combinators"));
     assert!(plugin.agents[0].was_steered);
     assert!(plugin.agent_input.is_empty());
+}
+
+#[test]
+fn aicoder_all_old_responses_preserved_and_scrollable_across_multiple_turns() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+
+    // Turn 1
+    plugin.is_editing_agent = true;
+    for c in "Add redis connection pool".chars() {
+        plugin.handle_key(KeyCode::Char(c), KeyModifiers::empty(), &cfg);
+    }
+    plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.agents[0].turns.len(), 1);
+
+    // Turn 2
+    for c in "Implement circuit breaker pattern".chars() {
+        plugin.handle_key(KeyCode::Char(c), KeyModifiers::empty(), &cfg);
+    }
+    plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.agents[0].turns.len(), 2);
+    // Auto-scrolls to the bottom to show 2nd request
+    assert_eq!(plugin.selected, plugin.total_lines_count(45) - 1);
+
+    // Turn 3
+    for c in "Add prometheus metrics endpoint".chars() {
+        plugin.handle_key(KeyCode::Char(c), KeyModifiers::empty(), &cfg);
+    }
+    plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.agents[0].turns.len(), 3);
+
+    // Verify all 3 turns are present in rendered lines (WhatsApp / Copilot chat format)
+    let lines = plugin.render_lines(45);
+    assert!(lines.iter().any(|l| l.contains("Add redis connection pool")));
+    assert!(lines.iter().any(|l| l.contains("Implement circuit breaker pattern")));
+    assert!(lines.iter().any(|l| l.contains("Add prometheus metrics endpoint")));
+    assert!(lines.iter().any(|l| l.contains("👤 You:")));
+    assert!(lines.iter().any(|l| l.contains("🤖 Copilot:")));
+
+    // Verify verbose boilerplates and turn labels are absent
+    assert!(!lines.iter().any(|l| l.contains("Turn #1")));
+    assert!(!lines.iter().any(|l| l.contains("Response (Agent")));
+    assert!(!lines.iter().any(|l| l.contains("### AI Agent Execution")));
+    assert!(!lines.iter().any(|l| l.contains("User Task:")));
+
+    // Verify styled lines also contain all turns
+    let styled = plugin.render_styled_lines(45);
+    let styled_str: String = styled.iter().flat_map(|line| line.spans.iter().map(|s| s.content.as_ref())).collect();
+    assert!(styled_str.contains("Add redis connection pool"));
+    assert!(styled_str.contains("Implement circuit breaker pattern"));
+    assert!(styled_str.contains("Add prometheus metrics endpoint"));
+    assert!(styled_str.contains("You"));
+    assert!(styled_str.contains("Copilot"));
+
+    // Verify scrolling behavior
+    let total_lines = plugin.total_lines_count(45);
+    assert!(total_lines > 30, "total_lines is {}", total_lines);
+
+    // When 3rd request completed, auto-scroll kept the bottom in view
+    assert_eq!(plugin.selected, total_lines - 1);
+
+    // Esc exits edit mode, then 'g' jumps to top to view older messages
+    plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
+    assert!(!plugin.is_editing_agent);
+    plugin.handle_key(KeyCode::Char('g'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 0);
+
+    // Down arrow moves selection down
+    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 1);
+
+    // PageDown scrolls down by 10
+    plugin.handle_key(KeyCode::PageDown, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 11);
+
+    // Ctrl+d scrolls down by 10
+    plugin.handle_key(KeyCode::Char('d'), KeyModifiers::CONTROL, &cfg);
+    assert_eq!(plugin.selected, 21);
+
+    // Ctrl+u scrolls up by 10
+    plugin.handle_key(KeyCode::Char('u'), KeyModifiers::CONTROL, &cfg);
+    assert_eq!(plugin.selected, 11);
+
+    // 'j' and 'k' scroll down and up
+    plugin.handle_key(KeyCode::Char('j'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 12);
+    plugin.handle_key(KeyCode::Char('k'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 11);
+
+    // 'G' jumps to the very bottom
+    plugin.handle_key(KeyCode::Char('G'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, total_lines - 1);
+    assert_eq!(plugin.selected_index(), Some(total_lines - 1));
+
+    // Shift+G also jumps to the bottom
+    plugin.handle_key(KeyCode::Char('g'), KeyModifiers::SHIFT, &cfg);
+    assert_eq!(plugin.selected, total_lines - 1);
+
+    // 'g' jumps to the top
+    plugin.handle_key(KeyCode::Char('g'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 0);
+
+    // 'i' enters editing mode
+    plugin.handle_key(KeyCode::Char('j'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 1);
+    plugin.handle_key(KeyCode::Char('i'), KeyModifiers::empty(), &cfg);
+    assert!(plugin.is_editing_agent);
+    assert_eq!(plugin.selected, 0);
+}
+
+#[test]
+fn aicoder_second_request_auto_scrolls_to_bottom_like_whatsapp_chat() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+
+    // 1st request
+    plugin.is_editing_agent = true;
+    for c in "Analyze database queries".chars() {
+        plugin.handle_key(KeyCode::Char(c), KeyModifiers::empty(), &cfg);
+    }
+    plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.agents[0].turns.len(), 1);
+    let first_scroll_bottom = plugin.total_lines_count(45) - 1;
+    assert_eq!(plugin.selected, first_scroll_bottom);
+
+    // 2nd request
+    for c in "Add index on user_id".chars() {
+        plugin.handle_key(KeyCode::Char(c), KeyModifiers::empty(), &cfg);
+    }
+    plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.agents[0].turns.len(), 2);
+
+    // Auto-scrolls to the 2nd request at the bottom
+    let second_scroll_bottom = plugin.total_lines_count(45) - 1;
+    assert!(second_scroll_bottom > first_scroll_bottom);
+    assert_eq!(plugin.selected, second_scroll_bottom);
+
+    // Check WhatsApp / VS Code Copilot chat styling
+    let lines = plugin.render_lines(45);
+    assert!(lines.iter().any(|l| l.contains("👤 You:")));
+    assert!(lines.iter().any(|l| l.contains("Analyze database queries")));
+    assert!(lines.iter().any(|l| l.contains("Add index on user_id")));
+    assert!(lines.iter().any(|l| l.contains("🤖 Copilot:")));
+    assert!(lines.iter().any(|l| l.contains("💬 Ask Copilot:")));
+
+    // Verify all clutter and boilerplates are absent
+    assert!(!lines.iter().any(|l| l.contains("turn #1") || l.contains("Turn #1")));
+    assert!(!lines.iter().any(|l| l.contains("turn #2") || l.contains("Turn #2")));
+    assert!(!lines.iter().any(|l| l.contains("Response (Agent")));
+    assert!(!lines.iter().any(|l| l.contains("### AI Agent Execution")));
+    assert!(!lines.iter().any(|l| l.contains("User Task:")));
+    assert!(!lines.iter().any(|l| l.contains("Conversation History")));
+    assert!(!lines.iter().any(|l| l.contains("turn(s) completed")));
+}
+
+#[test]
+fn aicoder_scrolled_to_top_shows_cursor_prompt_and_scrollbar_slider_support() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+
+    // Send a multi-turn conversation
+    plugin.is_editing_agent = true;
+    for c in "Refactor authentication flow".chars() {
+        plugin.handle_key(KeyCode::Char(c), KeyModifiers::empty(), &cfg);
+    }
+    plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
+
+    // After response, exit editing mode and jump to top with 'g'
+    plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
+    plugin.handle_key(KeyCode::Char('g'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 0);
+
+    // When scrolled to top:
+    // 1. Selection cursor '> ' points to [1] Agent
+    let lines = plugin.render_lines(45);
+    assert!(lines.iter().take(8).any(|l| l.starts_with("> [1] Agent")));
+
+    // 2. Prompt input box is rendered right near the top (under Sessions)
+    assert!(lines.iter().take(15).any(|l| l.contains("💬 Prompt:")));
+
+    // 3. Both top and bottom prompt boxes exist for easy access wherever the user is
+    assert!(lines.iter().any(|l| l.contains("💬 Prompt:")));
+    assert!(lines.iter().any(|l| l.contains("💬 Ask Copilot:")));
+
+    // 4. Entering edit mode shows active typing cursor '_' in prompt box
+    plugin.handle_key(KeyCode::Char('i'), KeyModifiers::empty(), &cfg);
+    assert!(plugin.is_editing_agent);
+    let editing_lines = plugin.render_lines(45);
+    assert!(editing_lines.iter().take(15).any(|l| l.contains("💬 Prompt: _") || l.contains("💬 Prompt:") && l.ends_with('_')));
+
+    // 5. Styled lines also render top prompt box with cyan/yellow styling
+    let styled = plugin.render_styled_lines(45);
+    let styled_str: String = styled.iter().flat_map(|line| line.spans.iter().map(|s| s.content.as_ref())).collect();
+    assert!(styled_str.contains("💬 Prompt:"));
+
+    // 6. Test clicking top prompt box enters edit mode
+    plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
+    assert!(!plugin.is_editing_agent);
+    let cmds = plugin.handle_click_at(10, 5, &cfg);
+    assert!(plugin.is_editing_agent);
+    assert!(!cmds.is_empty());
+
+    // 7. Test clicking bottom prompt box enters edit mode and scrolls to bottom
+    plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
+    assert!(!plugin.is_editing_agent);
+    let total = plugin.total_lines_count(45);
+    let cmds_bot = plugin.handle_click_at(total - 1, 5, &cfg);
+    assert!(plugin.is_editing_agent);
+    assert_eq!(plugin.selected, total - 1);
+    assert!(!cmds_bot.is_empty());
 }

@@ -159,7 +159,7 @@ impl DummyOpenAiClient {
                     .filter(|s| !s.trim().is_empty())
                     .unwrap_or("Inspect this file and provide architectural improvements.");
                 format!(
-                    "User Task: {}\nTarget File: {}\n\n```\n{}\n```",
+                    "Task: {}\nTarget File: {}\n\n```\n{}\n```",
                     instruction,
                     target_name,
                     code_context.unwrap_or("(no code available)")
@@ -325,22 +325,15 @@ impl DummyOpenAiClient {
                     .filter(|s| !s.trim().is_empty())
                     .unwrap_or("Inspect codebase context and apply optimizations");
                 format!(
-                    "### AI Agent Execution [{}]\n\n\
-                    🎯 User Task:\n\
-                    \"{}\"\n\n\
-                    Context Target: `{}`\n\n\
-                    📋 Autonomous Execution Plan:\n\
-                    1. [Analyzed] Parsed `{}` context and evaluated references: {}.\n\
-                    2. [Refactored] Formulated code changes satisfying: \"{}\".\n\
-                    3. [Verified] Verified contract integrity, syntax, and test coverage.\n\n\
-                    💻 Applied Changes:\n\
+                    "I have implemented the changes for: \"{}\".\n\n\
+                    Target: `{}`\n\n\
                     ```rust\n\
                     // Autonomous agent modification for: {}\n\
                     // Target: {}\n\
                     // Verified: No regressions detected.\n\
                     ```\n\n\
-                    ✅ Status: Agent task successfully completed.",
-                    self.model, prompt_text, file_name, file_name, identified_items, prompt_text, prompt_text, file_name
+                    All checks and tests have passed successfully.",
+                    prompt_text, file_name, prompt_text, file_name
                 )
             }
         }
