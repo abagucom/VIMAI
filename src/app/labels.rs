@@ -15,6 +15,7 @@ impl VimaiApp {
             "search",
             "file_search",
             "git",
+            "aicoder",
             "layout",
             "command_palette",
         ]
@@ -225,6 +226,7 @@ impl VimaiApp {
             "search" => "🔍",
             "file_search" => "📄",
             "git" => "🌿",
+            "aicoder" => "🤖",
             "layout" => "🪟",
             "command_palette" => "⚙️",
             _ => "📌",
@@ -307,6 +309,7 @@ impl VimaiApp {
             format!("  ctrl+shift+f / {}+f: open search", base),
             format!("  ctrl+shift+e / {}+shift+e: open explorer", base),
             format!("  ctrl+shift+p / {}+p: open command palette", base),
+            format!("  ctrl+shift+a / {}+a: open aicoder", base),
             "  ctrl+o          : open folder in new window".to_string(),
             "  ctrl+n          : new tab in editor".to_string(),
             "  ctrl+s          : save file in editor".to_string(),

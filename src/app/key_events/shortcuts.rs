@@ -128,6 +128,12 @@ impl VimaiApp {
             return true;
         }
 
+        if matches_any_binding(code, modifiers, &self.config.shortcuts.aicoder) {
+            self.sidebar_host.activate_view("aicoder");
+            self.focused = "sidebar".to_string();
+            return true;
+        }
+
         if matches_any_binding(code, modifiers, &self.config.shortcuts.open_file) {
             self.show_open_folder_popup();
             return true;

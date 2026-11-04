@@ -53,6 +53,7 @@ fn test_comprehensive_vimai_features() {
     assert!(all_plugins.contains(&"search".to_string()));
     assert!(all_plugins.contains(&"file_search".to_string()));
     assert!(all_plugins.contains(&"git".to_string()));
+    assert!(all_plugins.contains(&"aicoder".to_string()));
     assert!(all_plugins.contains(&"layout".to_string()));
     assert!(all_plugins.contains(&"command_palette".to_string()));
 

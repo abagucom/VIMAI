@@ -463,6 +463,7 @@ impl VimaiApp {
         crate::swap_file::clean_blank_swap_files(&self.cwd, self.active_file.as_deref(), self.is_active_file_modified());
 
         self.active_file = Some(path.to_path_buf());
+        self.sidebar_host.notify_active_file(Some(path));
         self.file_watcher.watch_file(path);
         self.pending_editor_reload = false;
         self.editing_file_override = Some(true);
@@ -481,6 +482,7 @@ impl VimaiApp {
             let _ = session.write_bytes(cmd.as_bytes());
         }
         self.active_file = Some(PathBuf::from("Untitled"));
+        self.sidebar_host.notify_active_file(self.active_file.as_deref());
         self.file_watcher.unwatch();
         self.pending_editor_reload = false;
         self.editing_file_override = Some(true);
@@ -509,6 +511,7 @@ impl VimaiApp {
             let _ = session.write_bytes(cmd.as_bytes());
         }
         self.active_file = Some(path.to_path_buf());
+        self.sidebar_host.notify_active_file(Some(path));
         self.file_watcher.watch_file(path);
         self.pending_editor_reload = false;
         self.editing_file_override = Some(true);
@@ -582,6 +585,7 @@ impl VimaiApp {
             self.file_watcher.unwatch();
             self.pending_editor_reload = false;
         }
+        self.sidebar_host.notify_active_file(self.active_file.as_deref());
     }
 
     pub fn is_terminal_editing_file(&self) -> bool {

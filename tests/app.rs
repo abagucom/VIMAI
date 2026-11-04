@@ -22,7 +22,15 @@ fn new_creates_app_with_default_state() {
 fn builtin_plugin_ids_returns_all_expected_ids() {
     assert_eq!(
         VimaiApp::builtin_plugin_ids(),
-        vec!["explorer", "search", "file_search", "git", "layout", "command_palette"]
+        vec![
+            "explorer",
+            "search",
+            "file_search",
+            "git",
+            "aicoder",
+            "layout",
+            "command_palette",
+        ]
     );
 }
 
@@ -180,6 +188,8 @@ fn resolve_sidebar_nav_icon_known_ids() {
     assert!(!icon.is_empty());
     let icon2 = VimaiApp::resolve_sidebar_nav_icon("git");
     assert!(!icon2.is_empty());
+    let icon3 = VimaiApp::resolve_sidebar_nav_icon("aicoder");
+    assert_eq!(icon3, "🤖");
 }
 
 // ──── build_sidebar_navigation_lines ─────────────────────────────────────────

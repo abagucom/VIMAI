@@ -1,3 +1,4 @@
+pub mod aicoder;
 pub mod command_palette;
 pub mod explorer;
 pub mod file_search;
@@ -93,6 +94,7 @@ pub trait SidebarPlugin: Send {
         Vec::new()
     }
     fn set_workspace_name(&mut self, _name: Option<String>) {}
+    fn set_active_file(&mut self, _path: Option<&Path>) {}
     fn poll_events(&mut self) -> bool {
         false
     }
@@ -110,6 +112,7 @@ impl SidebarHost {
             Box::new(search::SearchPlugin::new(cwd)),
             Box::new(file_search::FileSearchPlugin::new(cwd)),
             Box::new(git::GitPlugin::new(cwd)),
+            Box::new(aicoder::AiCoderPlugin::new(cwd, config)),
             Box::new(layout::LayoutPlugin::new()),
             Box::new(command_palette::CommandPalettePlugin::new(cwd, config)),
         ];
@@ -198,6 +201,12 @@ impl SidebarHost {
     pub fn notify_workspace_name(&mut self, name: Option<String>) {
         for plugin in &mut self.plugins {
             plugin.set_workspace_name(name.clone());
+        }
+    }
+
+    pub fn notify_active_file(&mut self, file: Option<&Path>) {
+        for plugin in &mut self.plugins {
+            plugin.set_active_file(file);
         }
     }
 

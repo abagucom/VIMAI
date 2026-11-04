@@ -27,8 +27,9 @@
   - [2. Search (`🔍`)](#2-search-)
   - [3. File Search (`📄`)](#3-file-search-)
   - [4. Git (`🌿`)](#4-git-)
-  - [5. Layout (`🪟`)](#5-layout-)
-  - [6. Command Palette (`⚙️`)](#6-command-palette-️)
+  - [5. AI Coder (`🤖`)](#5-ai-coder-)
+  - [6. Layout (`🪟`)](#6-layout-)
+  - [7. Command Palette (`⚙️`)](#7-command-palette-️)
 - [Core Subsystems](#core-subsystems)
   - [Linux Inotify File Watcher & Silent Auto-Reload](#linux-inotify-file-watcher--silent-auto-reload)
   - [Automatic Swap File Cleanup](#automatic-swap-file-cleanup)
@@ -69,7 +70,7 @@ VIMAI structures the terminal screen into three primary functional zones, topped
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────┐
-│ [ICONS]  📁  🔍  📄  🌿  🪟  ⚙️                                                  │
+│ [ICONS]  📁  🔍  📄  🌿  🤖  🪟  ⚙️                                                  │
 ├──────────────┬───────────────────────────────────────────────────────────────────┤
 │ * NAV-EXPL   │ [* 1: main.rs] [+]                                                │
 │              │                                                                   │
@@ -207,7 +208,15 @@ VIMAI features six built-in sidebar plugins accessible from the top ICONS bar or
   - `[Commit Changes]`: Prompts for commit message directly in the TUI and commits.
 - **Diff Inspection**: Select any changed file to view status and open it in the editor.
 
-### 5. Layout (`🪟`)
+### 5. AI Coder (`🤖`) — `Ctrl+Shift+A` / `Alt+A`
+An intelligent AI coding assistant powered by a dummy OpenAI-compatible client (`DummyOpenAiClient`) with Copilot-aligned prompts and interactive execution:
+- **`[1] Summarize`**: Generates a high-level overview, architectural components, and control flow breakdown using the default Copilot `/summarize` prompt.
+- **`[2] Explain`**: Step-by-step logic walkthrough, key functions, and edge cases using the default Copilot `/explain` prompt.
+- **`[3] Add Missing Unit Tests`**: Generates idiomatic Rust unit test suites (`#[cfg(test)]`, `#[test]`) covering happy paths, edge cases, and boundary conditions using the default Copilot `/tests` prompt.
+- **`[4] Agent (Custom Writable Field)`**: Features an editable text field (`Agent Prompt: > _`). Type custom instructions (e.g. `"Refactor error handling"`, `"Add async support"`), press `Enter`, and the agent analyzes the context and produces a step-by-step execution plan with code changes.
+- **Hotkeys**: Press `1`, `2`, `3`, or `4` to instantly switch and execute sections.
+
+### 6. Layout (`🪟`)
 - **Interactive Pane Presets**:
   1. `Split Pane Vertically` (`Alt+v`)
   2. `Split Pane Horizontally` (`Alt+h`)
@@ -220,7 +229,7 @@ VIMAI features six built-in sidebar plugins accessible from the top ICONS bar or
   9. `Reset Layout` (`Alt+r`)
 - Press keys `1`–`9` while in the Layout view to execute any action instantly.
 
-### 6. Command Palette (`⚙️`) — `Ctrl+Shift+P` / `Alt+P`
+### 7. Command Palette (`⚙️`) — `Ctrl+Shift+P` / `Alt+P`
 Central command runner providing quick access to:
 - Open External File / Folder
 - Add / Remove Folder from Workspace
@@ -352,6 +361,7 @@ The default modifier key is `Alt` (configurable via `base_shortcut`).
 | `Alt+e` / `Ctrl+E` | Open File Search |
 | `Alt+f` / `Ctrl+Shift+F` | Open Workspace Search |
 | `Alt+Shift+E` / `Ctrl+Shift+E` | Open File Explorer |
+| `Alt+a` / `Ctrl+Shift+a` | Open AI Coder (`🤖`) |
 | `Ctrl+O` | Open Folder Popup (launch workspace in new window) |
 | `Ctrl+N` | Open New Tab in Editor |
 | `Ctrl+S` | Save Active File in Editor (`:w`) |
@@ -439,6 +449,7 @@ VIMAI/
 │   │
 │   └── plugins/                # Modular sidebar plugins
 │       ├── mod.rs              # SidebarPlugin trait & SidebarHost
+│       ├── aicoder/            # AI Coder assistant with dummy OpenAI API & Copilot prompts
 │       ├── explorer/           # Inotify-backed live file tree & Git decorators
 │       ├── search/             # Regex grep search & replace
 │       ├── file_search/        # Fast recursive fuzzy file finder
@@ -455,7 +466,7 @@ VIMAI/
     ├── features_verification.rs# Core features and multi-root workspace tests
     ├── swap_file.rs            # Swap file discovery and deletion tests
     ├── ui_verification/        # Clicks, navigation, and shortcut verifications
-    └── plugins/                # Unit & integration tests for all 6 plugins
+    └── plugins/                # Unit & integration tests for all 7 plugins
 ```
 
 ---

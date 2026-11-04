@@ -23,6 +23,7 @@ fn sidebar_host_new_registers_all_builtin_plugins() {
     assert!(ids.contains(&"search".to_string()));
     assert!(ids.contains(&"file_search".to_string()));
     assert!(ids.contains(&"git".to_string()));
+    assert!(ids.contains(&"aicoder".to_string()));
     assert!(ids.contains(&"layout".to_string()));
     assert!(ids.contains(&"command_palette".to_string()));
 }
@@ -30,7 +31,7 @@ fn sidebar_host_new_registers_all_builtin_plugins() {
 #[test]
 fn sidebar_host_get_all_plugin_ids_count() {
     let (host, _dir) = make_host();
-    assert_eq!(host.get_all_plugin_ids().len(), 6);
+    assert_eq!(host.get_all_plugin_ids().len(), 7);
 }
 
 // ──── get_active_view_id ──────────────────────────────────────────────────────

@@ -60,6 +60,8 @@ pub struct ShortcutsConfig {
     pub search: Vec<String>,
     #[serde(default = "default_explorer")]
     pub explorer: Vec<String>,
+    #[serde(default = "default_aicoder")]
+    pub aicoder: Vec<String>,
     #[serde(default = "default_open_file")]
     pub open_file: Vec<String>,
     #[serde(default = "default_new_file")]
@@ -167,6 +169,12 @@ fn default_explorer() -> Vec<String> {
         "${base_shortcut}+shift+e".to_string(),
     ]
 }
+fn default_aicoder() -> Vec<String> {
+    vec![
+        "${base_shortcut}+a".to_string(),
+        "ctrl+shift+a".to_string(),
+    ]
+}
 fn default_open_file() -> Vec<String> {
     vec!["ctrl+o".to_string()]
 }
@@ -212,6 +220,7 @@ impl Default for ShortcutsConfig {
             file_search_popup: default_file_search_popup(),
             search: default_search(),
             explorer: default_explorer(),
+            aicoder: default_aicoder(),
             open_file: default_open_file(),
             new_file: default_new_file(),
             save_file: default_save_file(),

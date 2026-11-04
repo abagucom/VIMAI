@@ -28,6 +28,7 @@ dirs = "7.0"
 glob = "0.3"
 regex = "1.13"
 libc = "0.2"
+unicode-width = "0.2"
 
 [dev-dependencies]
 tempfile = "3.17"
@@ -49,6 +50,10 @@ path = "tests/plugins/file_search.rs"
 [[test]]
 name = "plugins_git"
 path = "tests/plugins/git.rs"
+
+[[test]]
+name = "plugins_aicoder"
+path = "tests/plugins/aicoder.rs"
 
 [[test]]
 name = "plugins_layout"

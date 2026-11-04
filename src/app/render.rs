@@ -2,7 +2,7 @@ use ratatui::{
     layout::{Constraint, Direction, Layout},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Clear, Paragraph},
+    widgets::{Block, Borders, Clear, Paragraph, Wrap},
     Frame,
 };
 
@@ -90,7 +90,8 @@ impl VimaiApp {
         // 2. Render NAV Sidebar
         let nav_focused = self.focused == "sidebar" || self.focused == "1";
         let nav_label = Self::build_nav_sidebar_label(active_id, nav_focused);
-        let nav_lines = self.sidebar_host.render_active_styled_lines(nav_area.width);
+        let content_width = nav_area.width.saturating_sub(2);
+        let nav_lines = self.sidebar_host.render_active_styled_lines(content_width);
 
         let nav_block = Block::default()
             .borders(Borders::ALL)
@@ -118,9 +119,12 @@ impl VimaiApp {
             self.sidebar_scroll_offset = 0;
         }
 
-        let nav_paragraph = Paragraph::new(nav_lines)
+        let mut nav_paragraph = Paragraph::new(nav_lines)
             .block(nav_block)
             .scroll((self.sidebar_scroll_offset as u16, 0));
+        if active_id == "aicoder" {
+            nav_paragraph = nav_paragraph.wrap(Wrap { trim: false });
+        }
         f.render_widget(nav_paragraph, nav_area);
 
         // 3. Render Panes
