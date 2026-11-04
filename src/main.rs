@@ -1,7 +1,7 @@
 use anyhow::Result;
 use crossterm::{
     cursor::{Hide, SetCursorStyle, Show},
-    event::{self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, MouseButton, MouseEventKind},
+    event::{self, DisableMouseCapture, EnableMouseCapture, Event, MouseButton, MouseEventKind},
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };
@@ -123,65 +123,111 @@ fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, cwd: &Path) ->
                 Event::Key(key) => {
                     app.handle_key_event(key.code, key.modifiers);
                 }
-                Event::Mouse(mouse) => match mouse.kind {
-                    MouseEventKind::Down(MouseButton::Left) => {
-                        let term_size = terminal.size()?;
-                        let body_height = VimaiApp::layout_height(term_size.height);
-                        let body_area = ratatui::layout::Rect::new(0, 0, term_size.width, body_height);
-                        let (icons_area, nav_area, panes_area) =
-                            VimaiApp::compute_body_layout_with_width(body_area, app.sidebar_width_percent);
+                Event::Mouse(mouse) => {
+                    let term_size = terminal.size()?;
+                    let body_height = VimaiApp::layout_height(term_size.height);
+                    let body_area = ratatui::layout::Rect::new(0, 0, term_size.width, body_height);
+                    let (icons_area, nav_area, panes_area) =
+                        VimaiApp::compute_body_layout_with_width(body_area, app.sidebar_width_percent);
 
-                        if contains_point(icons_area, mouse.column, mouse.row) {
-                            app.focused = "sidebarNav".to_string();
-                            let ids = app.sidebar_host.get_all_plugin_ids();
-                            let inner_width = icons_area.width.saturating_sub(2) as usize;
-                            let num = ids.len().max(1);
-                            let slot_width = (inner_width / num).max(3);
-                            let col_offset = mouse.column.saturating_sub(icons_area.x + 1) as usize;
-                            let plugin_idx = (col_offset / slot_width).min(ids.len().saturating_sub(1));
-                            if let Some(id) = ids.get(plugin_idx) {
-                                app.sidebar_host.activate_view(id);
+                    let content_width = nav_area.width.saturating_sub(2);
+                    let inner_height = nav_area.height.saturating_sub(2) as usize;
+                    let max_scroll = app.get_sidebar_max_scroll(content_width, inner_height);
+
+                    match mouse.kind {
+                        MouseEventKind::Down(MouseButton::Left) => {
+                            if contains_point(icons_area, mouse.column, mouse.row) {
+                                app.focused = "sidebarNav".to_string();
+                                let ids = app.sidebar_host.get_all_plugin_ids();
+                                let inner_width = icons_area.width.saturating_sub(2) as usize;
+                                let num = ids.len().max(1);
+                                let slot_width = (inner_width / num).max(3);
+                                let col_offset = mouse.column.saturating_sub(icons_area.x + 1) as usize;
+                                let plugin_idx = (col_offset / slot_width).min(ids.len().saturating_sub(1));
+                                if let Some(id) = ids.get(plugin_idx) {
+                                    app.sidebar_host.activate_view(id);
+                                }
+                            } else if contains_point(nav_area, mouse.column, mouse.row) {
+                                app.focused = "sidebar".to_string();
+                                let is_scrollbar_col = mouse.column >= nav_area.right().saturating_sub(1);
+                                let is_top_badge = mouse.row == nav_area.y && mouse.column >= nav_area.right().saturating_sub(10);
+
+                                if max_scroll > 0 && (is_scrollbar_col || is_top_badge) {
+                                    app.sidebar_scrollbar_dragging = true;
+                                    if mouse.row <= nav_area.y {
+                                        if is_top_badge && !is_scrollbar_col {
+                                            app.set_sidebar_scroll(0, max_scroll);
+                                        } else {
+                                            app.scroll_sidebar(-3, max_scroll);
+                                        }
+                                    } else if mouse.row >= nav_area.bottom().saturating_sub(1) {
+                                        app.scroll_sidebar(3, max_scroll);
+                                    } else {
+                                        let track_top = nav_area.y + 1;
+                                        let track_bot = nav_area.bottom().saturating_sub(2);
+                                        if track_bot >= track_top {
+                                            let track_len = (track_bot - track_top).max(1) as f64;
+                                            let click_pos = (mouse.row.saturating_sub(track_top) as f64).clamp(0.0, track_len);
+                                            let target_offset = ((click_pos / track_len) * max_scroll as f64).round() as usize;
+                                            app.set_sidebar_scroll(target_offset, max_scroll);
+                                        }
+                                    }
+                                } else {
+                                    let row_idx = (mouse.row.saturating_sub(nav_area.y + 1) as usize) + app.sidebar_scroll_offset;
+                                    let col_idx = mouse.column.saturating_sub(nav_area.x) as usize;
+                                    if let Some(plugin) = app.sidebar_host.get_active_view_mut() {
+                                        let cmds = plugin.handle_click_at(row_idx, col_idx, &app.config);
+                                        for cmd in cmds {
+                                            app.apply_sidebar_command(cmd);
+                                        }
+                                    }
+                                }
+                            } else if contains_point(panes_area, mouse.column, mouse.row) {
+                                app.handle_panes_click(panes_area, mouse.column, mouse.row);
                             }
-                        } else if contains_point(nav_area, mouse.column, mouse.row) {
-                            app.focused = "sidebar".to_string();
-                            let row_idx = (mouse.row.saturating_sub(nav_area.y + 1) as usize) + app.sidebar_scroll_offset;
-                            let col_idx = mouse.column.saturating_sub(nav_area.x) as usize;
-                            if let Some(plugin) = app.sidebar_host.get_active_view_mut() {
-                                let cmds = plugin.handle_click_at(row_idx, col_idx, &app.config);
-                                for cmd in cmds {
-                                    app.apply_sidebar_command(cmd);
+                        }
+                        MouseEventKind::Drag(MouseButton::Left) => {
+                            if max_scroll > 0 {
+                                let is_scrollbar_col = mouse.column >= nav_area.right().saturating_sub(1);
+                                if app.sidebar_scrollbar_dragging || (contains_point(nav_area, mouse.column, mouse.row) && is_scrollbar_col) {
+                                    app.sidebar_scrollbar_dragging = true;
+                                    let track_top = nav_area.y + 1;
+                                    let track_bot = nav_area.bottom().saturating_sub(2);
+                                    if mouse.row <= track_top {
+                                        app.set_sidebar_scroll(0, max_scroll);
+                                    } else if mouse.row >= track_bot {
+                                        app.set_sidebar_scroll(max_scroll, max_scroll);
+                                    } else {
+                                        let track_len = (track_bot - track_top).max(1) as f64;
+                                        let click_pos = (mouse.row.saturating_sub(track_top) as f64).clamp(0.0, track_len);
+                                        let target_offset = ((click_pos / track_len) * max_scroll as f64).round() as usize;
+                                        app.set_sidebar_scroll(target_offset, max_scroll);
+                                    }
                                 }
                             }
-                        } else if contains_point(panes_area, mouse.column, mouse.row) {
-                            app.handle_panes_click(panes_area, mouse.column, mouse.row);
                         }
-                    }
-                    MouseEventKind::ScrollDown if app.focused == "sidebar" => {
-                        if let Some(plugin) = app.sidebar_host.get_active_view_mut() {
-                            let cmds = plugin.handle_key(
-                                KeyCode::Down,
-                                event::KeyModifiers::empty(),
-                                &app.config,
-                            );
-                            for cmd in cmds {
-                                app.apply_sidebar_command(cmd);
+                        MouseEventKind::Up(MouseButton::Left) => {
+                            app.sidebar_scrollbar_dragging = false;
+                        }
+                        MouseEventKind::ScrollDown => {
+                            if contains_point(nav_area, mouse.column, mouse.row)
+                                || (app.focused == "sidebar" && !contains_point(panes_area, mouse.column, mouse.row))
+                            {
+                                app.focused = "sidebar".to_string();
+                                app.scroll_sidebar(3, max_scroll);
                             }
                         }
-                    }
-                    MouseEventKind::ScrollUp if app.focused == "sidebar" => {
-                        if let Some(plugin) = app.sidebar_host.get_active_view_mut() {
-                            let cmds = plugin.handle_key(
-                                KeyCode::Up,
-                                event::KeyModifiers::empty(),
-                                &app.config,
-                            );
-                            for cmd in cmds {
-                                app.apply_sidebar_command(cmd);
+                        MouseEventKind::ScrollUp => {
+                            if contains_point(nav_area, mouse.column, mouse.row)
+                                || (app.focused == "sidebar" && !contains_point(panes_area, mouse.column, mouse.row))
+                            {
+                                app.focused = "sidebar".to_string();
+                                app.scroll_sidebar(-3, max_scroll);
                             }
                         }
+                        _ => {}
                     }
-                    _ => {}
-                },
+                }
                 Event::Resize(cols, rows) => {
                     let _ = terminal.resize(ratatui::layout::Rect::new(0, 0, cols, rows));
                 }

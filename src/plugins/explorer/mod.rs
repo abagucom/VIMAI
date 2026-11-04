@@ -215,6 +215,25 @@ impl SidebarPlugin for ExplorerPlugin {
         Some(self.selected)
     }
 
+    fn set_selected_index(&mut self, index: usize) {
+        if !self.items.is_empty() {
+            self.selected = index.min(self.items.len().saturating_sub(1));
+            self.update_last_selected_root();
+        }
+    }
+
+    fn scroll_by(&mut self, delta: i32) {
+        if !self.items.is_empty() {
+            let max_idx = self.items.len().saturating_sub(1);
+            if delta < 0 {
+                self.selected = self.selected.saturating_sub((-delta) as usize);
+            } else {
+                self.selected = (self.selected + delta as usize).min(max_idx);
+            }
+            self.update_last_selected_root();
+        }
+    }
+
     fn execute_by_index(&mut self, index: usize, config: &Config) -> Vec<SidebarCommand> {
         self.selected = index;
         self.update_last_selected_root();

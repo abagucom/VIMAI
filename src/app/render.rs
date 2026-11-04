@@ -101,16 +101,23 @@ impl VimaiApp {
             .unwrap_or(0);
 
         if inner_height > 0 {
-            if selected < self.sidebar_scroll_offset {
-                self.sidebar_scroll_offset = selected;
-            } else if selected >= self.sidebar_scroll_offset + inner_height {
-                self.sidebar_scroll_offset = selected + 1 - inner_height;
+            if !self.sidebar_scrollbar_dragging {
+                if selected < self.sidebar_scroll_offset {
+                    self.sidebar_scroll_offset = selected;
+                } else if selected >= self.sidebar_scroll_offset + inner_height {
+                    self.sidebar_scroll_offset = selected + 1 - inner_height;
+                }
             }
         } else {
             self.sidebar_scroll_offset = 0;
         }
 
         let max_scroll = nav_lines.len().saturating_sub(inner_height);
+        if max_scroll > 0 {
+            self.sidebar_scroll_offset = self.sidebar_scroll_offset.min(max_scroll);
+        } else {
+            self.sidebar_scroll_offset = 0;
+        }
         let scroll_badge = if nav_lines.len() > inner_height && max_scroll > 0 {
             if self.sidebar_scroll_offset == 0 {
                 " [Top] ".to_string()

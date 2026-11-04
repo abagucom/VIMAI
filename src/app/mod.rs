@@ -86,6 +86,7 @@ impl VimaiApp {
             terminal_editing_file: false,
             terminal_editing_override: None,
             sidebar_scroll_offset: 0,
+            sidebar_scrollbar_dragging: false,
             sidebar_width_percent: persisted.sidebar_width_percent.unwrap_or(20),
         };
 

@@ -1057,6 +1057,20 @@ impl SidebarPlugin for AiCoderPlugin {
         Some(self.selected.min(max_selectable))
     }
 
+    fn set_selected_index(&mut self, index: usize) {
+        let max_selectable = self.total_lines_count(0).saturating_sub(1).max(3);
+        self.selected = index.min(max_selectable);
+    }
+
+    fn scroll_by(&mut self, delta: i32) {
+        let max_selectable = self.total_lines_count(0).saturating_sub(1).max(3);
+        if delta < 0 {
+            self.selected = self.selected.saturating_sub((-delta) as usize);
+        } else {
+            self.selected = (self.selected + delta as usize).min(max_selectable);
+        }
+    }
+
     fn execute_by_index(&mut self, index: usize, _config: &Config) -> Vec<SidebarCommand> {
         self.selected = index.min(3);
         match self.selected {

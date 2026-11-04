@@ -67,6 +67,8 @@ pub trait SidebarPlugin: Send {
             .collect()
     }
     fn selected_index(&self) -> Option<usize>;
+    fn set_selected_index(&mut self, _index: usize) {}
+    fn scroll_by(&mut self, _delta: i32) {}
     fn execute_by_index(&mut self, index: usize, config: &Config) -> Vec<SidebarCommand>;
     fn handle_key(
         &mut self,
@@ -189,6 +191,18 @@ impl SidebarHost {
             plugin.render_styled_lines(width)
         } else {
             Vec::new()
+        }
+    }
+
+    pub fn set_selected_index(&mut self, index: usize) {
+        if let Some(p) = self.get_active_view_mut() {
+            p.set_selected_index(index);
+        }
+    }
+
+    pub fn scroll_by(&mut self, delta: i32) {
+        if let Some(p) = self.get_active_view_mut() {
+            p.scroll_by(delta);
         }
     }
 

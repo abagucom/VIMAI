@@ -309,6 +309,37 @@ impl VimaiApp {
         }
     }
 
+    pub fn get_sidebar_total_lines(&self, width: u16) -> usize {
+        self.sidebar_host.render_active_styled_lines(width).len()
+    }
+
+    pub fn get_sidebar_max_scroll(&self, width: u16, inner_height: usize) -> usize {
+        self.get_sidebar_total_lines(width).saturating_sub(inner_height)
+    }
+
+    pub fn scroll_sidebar(&mut self, delta: i32, max_scroll: usize) {
+        if max_scroll == 0 {
+            self.sidebar_scroll_offset = 0;
+            self.sidebar_host.set_selected_index(0);
+            return;
+        }
+
+        let new_offset = if delta < 0 {
+            self.sidebar_scroll_offset.saturating_sub((-delta) as usize)
+        } else {
+            (self.sidebar_scroll_offset + delta as usize).min(max_scroll)
+        };
+
+        self.sidebar_scroll_offset = new_offset;
+        self.sidebar_host.set_selected_index(new_offset);
+    }
+
+    pub fn set_sidebar_scroll(&mut self, target_offset: usize, max_scroll: usize) {
+        let clamped = target_offset.min(max_scroll);
+        self.sidebar_scroll_offset = clamped;
+        self.sidebar_host.set_selected_index(clamped);
+    }
+
     pub fn reset_layout(&mut self) {
         self.next_pane_id = 4;
         self.layout = LayoutNode::Split {

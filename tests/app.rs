@@ -793,3 +793,76 @@ fn app_command_palette_create_and_delete_operations() {
     app.apply_sidebar_command(vimai::plugins::SidebarCommand::DeleteSelected);
     assert!(!dir.path().join("test-2.txt").exists(), "test-2.txt should have been deleted");
 }
+
+#[test]
+fn test_sidebar_scroll_and_set_scroll() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+
+    // With max_scroll = 50
+    let max_scroll = 50;
+    assert_eq!(app.sidebar_scroll_offset, 0);
+
+    // Scroll down by 3
+    app.scroll_sidebar(3, max_scroll);
+    assert_eq!(app.sidebar_scroll_offset, 3);
+
+    // Scroll down by 10
+    app.scroll_sidebar(10, max_scroll);
+    assert_eq!(app.sidebar_scroll_offset, 13);
+
+    // Scroll up by 5
+    app.scroll_sidebar(-5, max_scroll);
+    assert_eq!(app.sidebar_scroll_offset, 8);
+
+    // Scroll up beyond 0
+    app.scroll_sidebar(-20, max_scroll);
+    assert_eq!(app.sidebar_scroll_offset, 0);
+
+    // Scroll down beyond max_scroll
+    app.scroll_sidebar(100, max_scroll);
+    assert_eq!(app.sidebar_scroll_offset, 50);
+
+    // Set scroll directly
+    app.set_sidebar_scroll(25, max_scroll);
+    assert_eq!(app.sidebar_scroll_offset, 25);
+
+    // Set scroll clamped to max_scroll
+    app.set_sidebar_scroll(999, max_scroll);
+    assert_eq!(app.sidebar_scroll_offset, 50);
+
+    // If max_scroll is 0
+    app.scroll_sidebar(5, 0);
+    assert_eq!(app.sidebar_scroll_offset, 0);
+}
+
+#[test]
+fn test_sidebar_scrollbar_dragging_flag() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+
+    assert!(!app.sidebar_scrollbar_dragging);
+    app.sidebar_scrollbar_dragging = true;
+    assert!(app.sidebar_scrollbar_dragging);
+    app.sidebar_scrollbar_dragging = false;
+    assert!(!app.sidebar_scrollbar_dragging);
+}
+
+#[test]
+fn test_sidebar_max_scroll_calculation() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.sidebar_host.activate_view("aicoder");
+
+    let total = app.get_sidebar_total_lines(40);
+    assert!(total > 0);
+
+    let max_scroll_large = app.get_sidebar_max_scroll(40, total + 10);
+    assert_eq!(max_scroll_large, 0);
+
+    let inner_height = 5;
+    if total > inner_height {
+        let max_scroll = app.get_sidebar_max_scroll(40, inner_height);
+        assert_eq!(max_scroll, total - inner_height);
+    }
+}
