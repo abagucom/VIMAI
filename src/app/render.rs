@@ -175,7 +175,7 @@ impl VimaiApp {
         let mut nav_paragraph = Paragraph::new(nav_lines.clone())
             .block(nav_block)
             .scroll((self.sidebar_scroll_offset as u16, 0));
-        if active_id == "aicoder" {
+        if active_id == "aicoder" || active_id == "command_palette" {
             nav_paragraph = nav_paragraph.wrap(Wrap { trim: false });
         }
         f.render_widget(nav_paragraph, nav_area);

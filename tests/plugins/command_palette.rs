@@ -154,8 +154,14 @@ fn command_palette_render_lines_count() {
     let dir = tempdir().unwrap();
     let cfg = Config::default();
     let plugin = CommandPalettePlugin::new(dir.path(), &cfg);
+    // At width 80, all 17 items fit without wrapping
+    assert_eq!(plugin.render_lines(80).len(), 17);
+    // At width 40, item 14 wraps to 2 lines
     let lines = plugin.render_lines(40);
-    assert_eq!(lines.len(), 17);
+    assert_eq!(lines.len(), 18);
+    for line in &lines {
+        assert!(line.chars().count() <= 40, "Line exceeds width 40: {:?}", line);
+    }
 }
 
 #[test]
@@ -168,10 +174,35 @@ fn command_palette_render_lines_content() {
     assert!(lines[5].contains("Open New Window"));
     assert!(lines[6].contains("Rename File"));
     assert!(lines[7].contains("Rename Folder"));
-    assert!(lines[13].contains("Accessibility Help"));
-    assert!(lines[14].contains("Toggle Accessibility Mode"));
-    assert!(lines[15].contains("Toggle High Contrast"));
-    assert!(lines[16].contains("Toggle Screen Reader Mode"));
+    assert!(lines[13].contains("Accessibility Help & WCAG Guide"));
+    assert!(lines[14].contains("(F1)"));
+    assert!(lines[15].contains("Toggle Accessibility Mode"));
+    assert!(lines[16].contains("Toggle High Contrast"));
+    assert!(lines[17].contains("Toggle Screen Reader Mode"));
+}
+
+#[test]
+fn command_palette_word_wraps_at_narrow_width() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = CommandPalettePlugin::new(dir.path(), &cfg);
+
+    // At width 40: items 0..12 do not wrap; item 13 wraps into rows 13 and 14
+    let lines40 = plugin.render_lines(40);
+    assert_eq!(lines40.len(), 18);
+    assert_eq!(plugin.handle_click(13, &cfg), vec![SidebarCommand::ShowAccessibilityHelp]);
+    assert_eq!(plugin.handle_click(14, &cfg), vec![SidebarCommand::ShowAccessibilityHelp]);
+    assert_eq!(plugin.handle_click(15, &cfg), vec![SidebarCommand::ToggleAccessibility]);
+
+    // At width 28: multiple items wrap with hanging indentation
+    let lines28 = plugin.render_lines(28);
+    for line in &lines28 {
+        assert!(line.chars().count() <= 28, "Line exceeds width 28: {:?}", line);
+    }
+    // Verify row mapping correctly maps both visual lines of item 13
+    let item_13_first_row = plugin.row_to_item.lock().unwrap().iter().position(|&idx| idx == 13).unwrap();
+    assert_eq!(plugin.handle_click(item_13_first_row, &cfg), vec![SidebarCommand::ShowAccessibilityHelp]);
+    assert_eq!(plugin.handle_click(item_13_first_row + 1, &cfg), vec![SidebarCommand::ShowAccessibilityHelp]);
 }
 
 #[test]

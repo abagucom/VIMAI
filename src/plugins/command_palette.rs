@@ -16,6 +16,7 @@ pub struct CommandPalettePlugin {
     pub items: Vec<CommandPaletteItem>,
     /// When Some, we're prompting the user to type a workspace name
     pub save_workspace_input: Option<String>,
+    pub row_to_item: std::sync::Mutex<Vec<usize>>,
 }
 
 impl CommandPalettePlugin {
@@ -113,6 +114,7 @@ impl CommandPalettePlugin {
             selected: 0,
             items,
             save_workspace_input: None,
+            row_to_item: std::sync::Mutex::new(Vec::new()),
         }
     }
 
@@ -131,6 +133,11 @@ impl CommandPalettePlugin {
     }
 
     fn row_to_item_index(&self, row: usize) -> Option<usize> {
+        if let Ok(map) = self.row_to_item.lock() {
+            if let Some(&item_idx) = map.get(row) {
+                return Some(item_idx);
+            }
+        }
         if row < self.items.len() {
             Some(row)
         } else {
@@ -156,20 +163,118 @@ impl SidebarPlugin for CommandPalettePlugin {
         "Command Palette".to_string()
     }
 
-    fn render_lines(&self, _width: u16) -> Vec<String> {
+    fn render_lines(&self, width: u16) -> Vec<String> {
+        let max_w = if width > 0 { width as usize } else { 80 };
         let mut lines = Vec::new();
+        let mut row_map = Vec::new();
+
         if let Some(ref input) = self.save_workspace_input {
-            lines.push(format!("Workspace name: {}_ (Enter save, Esc cancel)", input));
+            let full = format!("Workspace name: {}_ (Enter save, Esc cancel)", input);
+            if full.len() <= max_w {
+                lines.push(full);
+                row_map.push(0);
+            } else {
+                lines.push(format!("Workspace name: {}_", input));
+                lines.push("  (Enter save, Esc cancel)".to_string());
+                row_map.push(0);
+                row_map.push(0);
+            }
+            if let Ok(mut lock) = self.row_to_item.lock() {
+                *lock = row_map;
+            }
             return lines;
         }
+
         for (i, item) in self.items.iter().enumerate() {
             let marker = if i == self.selected { "> " } else { "  " };
-            lines.push(format!("{}{}. {}", marker, i + 1, item.label));
+            let prefix = format!("{}{}. ", marker, i + 1);
+            let prefix_len = prefix.len();
+            let full_line = format!("{}{}", prefix, item.label);
+
+            if full_line.len() <= max_w {
+                lines.push(full_line);
+                row_map.push(i);
+            } else {
+                let cont_indent = " ".repeat(prefix_len);
+                let words: Vec<&str> = item.label.split_whitespace().collect();
+                let mut current_line = prefix.clone();
+
+                for word in words {
+                    if current_line == prefix {
+                        current_line.push_str(word);
+                    } else if current_line.len() + 1 + word.len() <= max_w {
+                        current_line.push(' ');
+                        current_line.push_str(word);
+                    } else {
+                        lines.push(current_line);
+                        row_map.push(i);
+                        current_line = format!("{}{}", cont_indent, word);
+                    }
+                }
+                if !current_line.is_empty() {
+                    lines.push(current_line);
+                    row_map.push(i);
+                }
+            }
         }
+
+        if let Ok(mut lock) = self.row_to_item.lock() {
+            *lock = row_map;
+        }
+
         lines
     }
 
+    fn render_styled_lines(&self, width: u16) -> Vec<ratatui::text::Line<'static>> {
+        let lines = self.render_lines(width);
+        if self.save_workspace_input.is_some() {
+            return lines
+                .into_iter()
+                .map(|l| {
+                    ratatui::text::Line::from(ratatui::text::Span::styled(
+                        l,
+                        ratatui::style::Style::default()
+                            .fg(ratatui::style::Color::Cyan)
+                            .add_modifier(ratatui::style::Modifier::BOLD),
+                    ))
+                })
+                .collect();
+        }
+
+        let selected_item = self.selected;
+        let map = self.row_to_item.lock().ok();
+        let mut styled = Vec::new();
+
+        for (row_idx, line) in lines.into_iter().enumerate() {
+            let is_selected_row = if let Some(ref m) = map {
+                m.get(row_idx) == Some(&selected_item)
+            } else {
+                line.starts_with("> ")
+            };
+
+            if is_selected_row {
+                styled.push(ratatui::text::Line::from(ratatui::text::Span::styled(
+                    line,
+                    ratatui::style::Style::default()
+                        .fg(ratatui::style::Color::Yellow)
+                        .add_modifier(ratatui::style::Modifier::BOLD),
+                )));
+            } else {
+                styled.push(ratatui::text::Line::from(ratatui::text::Span::styled(
+                    line,
+                    ratatui::style::Style::default().fg(ratatui::style::Color::White),
+                )));
+            }
+        }
+        styled
+    }
+
     fn selected_index(&self) -> Option<usize> {
+        if let Ok(map) = self.row_to_item.lock() {
+            if let Some(visual_row) = map.iter().position(|&item_idx| item_idx == self.selected) {
+                return Some(visual_row);
+            }
+        }
         Some(self.selected)
     }
 
@@ -344,9 +449,16 @@ mod tests {
             vec![SidebarCommand::ToggleScreenReader]
         );
 
-        // Render check
+        // Render check at width 80 (no wrap needed)
+        let wide_lines = plugin.render_lines(80);
+        assert_eq!(wide_lines.len(), 17);
+
+        // Render check at width 40 (word wraps item 14)
         let lines = plugin.render_lines(40);
-        assert_eq!(lines.len(), 17);
+        assert_eq!(lines.len(), 18);
+        for line in &lines {
+            assert!(line.chars().count() <= 40, "Line exceeds width 40: {:?}", line);
+        }
         assert!(lines[0].contains("Open File"));
         assert!(lines[5].contains("Open New Window"));
         assert!(lines[6].contains("Rename File"));
@@ -356,9 +468,15 @@ mod tests {
         assert!(lines[10].contains("Delete"));
         assert!(lines[11].contains("Restore Deleted"));
         assert!(lines[12].contains("Save Workspace"));
-        assert!(lines[13].contains("Accessibility Help"));
-        assert!(lines[14].contains("Toggle Accessibility Mode"));
-        assert!(lines[15].contains("Toggle High Contrast"));
-        assert!(lines[16].contains("Toggle Screen Reader Mode"));
+        assert!(lines[13].contains("Accessibility Help & WCAG Guide"));
+        assert!(lines[14].contains("(F1)"));
+        assert!(lines[15].contains("Toggle Accessibility Mode"));
+        assert!(lines[16].contains("Toggle High Contrast"));
+        assert!(lines[17].contains("Toggle Screen Reader Mode"));
+
+        // Clicking either line 13 or line 14 triggers Accessibility Help
+        assert_eq!(plugin.handle_click(13, &cfg), vec![SidebarCommand::ShowAccessibilityHelp]);
+        assert_eq!(plugin.handle_click(14, &cfg), vec![SidebarCommand::ShowAccessibilityHelp]);
+        assert_eq!(plugin.handle_click(15, &cfg), vec![SidebarCommand::ToggleAccessibility]);
     }
 }
