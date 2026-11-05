@@ -951,7 +951,7 @@ fn test_toggle_pane_expand_shortcuts_and_layout() {
     // Pressing Alt+z again restores layout
     app.handle_key_event(KeyCode::Char('z'), KeyModifiers::ALT);
     assert_eq!(app.maximized_pane, None);
-    assert!(app.status_message.as_ref().unwrap().contains("Collapsed"));
+    assert!(app.status_message.as_ref().unwrap().contains("Restored"));
 
     // 3. Expand Terminal pane (Alt+z)
     app.focused = SECONDARY_PANE_ID.to_string();
@@ -992,4 +992,25 @@ fn test_status_bar_and_shortcuts_include_pane_expand() {
 
     let help_lines = VimaiApp::build_shortcut_help_lines(&cfg);
     assert!(help_lines.iter().any(|line| line.contains("toggle expand/collapse pane")));
+}
+
+#[test]
+fn test_status_bar_always_shows_shortcuts_even_when_status_message_set() {
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(140, 40)).unwrap();
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.status_message = Some("Collapsed Editor/Terminal Pane 3 (Restored Layout)".to_string());
+
+    terminal.draw(|f| app.render(f)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let mut status_bar_line = String::new();
+    let status_row = 39; // last row
+    for x in 0..140 {
+        status_bar_line.push_str(buffer[(x, status_row)].symbol());
+    }
+
+    assert!(status_bar_line.contains("Base"), "Status bar must show shortcuts: {}", status_bar_line);
+    assert!(status_bar_line.contains("Split"), "Status bar must show shortcuts: {}", status_bar_line);
+    assert!(status_bar_line.contains("Expand/Collapse"), "Status bar must show shortcuts: {}", status_bar_line);
+    assert!(!status_bar_line.contains("Collapsed Editor/Terminal Pane 3"), "Status bar must not be overridden by status_message");
 }

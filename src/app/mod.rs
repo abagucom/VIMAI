@@ -201,7 +201,7 @@ impl VimaiApp {
                     if self.maximized_pane == Some(id) {
                         self.maximized_pane = None;
                         let label = self.focused_pane_accessible_label();
-                        let msg = format!("Collapsed {} (Restored Layout)", label);
+                        let msg = format!("Restored Split Layout ({})", label);
                         self.status_message = Some(msg.clone());
                         self.announce(&msg);
                     } else {

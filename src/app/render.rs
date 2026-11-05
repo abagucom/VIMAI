@@ -252,36 +252,8 @@ impl VimaiApp {
             }
         }
 
-        // 4. Render Status Bar
-        let status_line = if let Some(ref msg) = self.status_message {
-            let badge_bg = if self.config.accessibility.high_contrast {
-                Color::Black
-            } else {
-                Color::Rgb(0, 61, 122)
-            };
-            let badge_fg = if self.config.accessibility.high_contrast {
-                Color::Yellow
-            } else {
-                Color::Rgb(255, 255, 255)
-            };
-            Line::from(vec![
-                Span::styled(
-                    " VIMAI ",
-                    Style::default()
-                        .bg(badge_bg)
-                        .fg(badge_fg)
-                        .add_modifier(Modifier::BOLD),
-                ),
-                Span::styled(
-                    format!("  {}", msg),
-                    Style::default()
-                        .fg(Color::Rgb(255, 255, 255))
-                        .add_modifier(Modifier::BOLD),
-                ),
-            ])
-        } else {
-            Self::build_status_bar_line(&self.config)
-        };
+        // 4. Render Status Bar (always show status bar shortcuts)
+        let status_line = Self::build_status_bar_line(&self.config);
         let status_style = if self.config.accessibility.high_contrast {
             Style::default().bg(Color::Black).fg(Color::White)
         } else {
