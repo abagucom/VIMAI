@@ -1,6 +1,7 @@
 pub mod add_feature;
 pub mod agent;
 pub mod openai;
+pub mod prompts;
 
 use crossterm::event::{KeyCode, KeyModifiers};
 use std::path::{Path, PathBuf};
@@ -11,6 +12,7 @@ use crate::plugins::{SidebarCommand, SidebarPlugin};
 pub use add_feature::{AddFeatureSessionData, AddFeatureStage, AddFeatureTurn, AddFeatureWorkflow};
 pub use agent::{AgentEvent, AgentSession, AgentStatus};
 pub use openai::{AiCoderSection, DummyOpenAiClient};
+pub use prompts::PromptBook;
 
 pub struct AiCoderPlugin {
     pub cwd: PathBuf,

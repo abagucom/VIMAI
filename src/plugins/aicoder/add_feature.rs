@@ -130,12 +130,11 @@ impl AddFeatureWorkflow {
         self.prompt = prompt_text.to_string();
         self.sessions.clear();
 
+        let book = super::prompts::PromptBook::global();
+
         // ── Session 1: Implementation & Unit Tests ───────────────────────────
         // Turn 1: Feature Implementation + 300-line modular breakdown rule
-        let p1 = format!(
-            "Implement the requested feature: \"{}\".\n\nRule: Any file that crosses beyond 300 lines must be broken down into multiple cohesive, modular files under 300 lines each.",
-            prompt_text
-        );
+        let p1 = book.format_add_feature_stage_1(prompt_text);
         let resp1 = client.complete_add_feature_stage(
             &AddFeatureStage::Implementation,
             prompt_text,
@@ -150,7 +149,7 @@ impl AddFeatureWorkflow {
         };
 
         // Turn 2: Add Unit Tests in the SAME session
-        let p2 = "In the same session, add unit tests for the newly implemented feature. Ensure all newly introduced modules and methods are covered with tests.".to_string();
+        let p2 = book.format_add_feature_stage_2(prompt_text);
         let resp2 = client.complete_add_feature_stage(
             &AddFeatureStage::UnitTestsInSession,
             prompt_text,
@@ -172,10 +171,7 @@ impl AddFeatureWorkflow {
         });
 
         // ── Session 2: Completeness & Standards Verification (New Session) ────
-        let p3 = format!(
-            "In this new session, verify: Is the feature ask ('{}') really complete and following the existing coding standards?",
-            prompt_text
-        );
+        let p3 = book.format_add_feature_stage_3(prompt_text);
         let resp3 = client.complete_add_feature_stage(
             &AddFeatureStage::CompletenessVerification,
             prompt_text,
@@ -197,10 +193,7 @@ impl AddFeatureWorkflow {
         });
 
         // ── Session 3: Branch Test Coverage & API Mocking Audit (New Session) ──
-        let p4 = format!(
-            "In this new session, verify whether there are ample test cases for feature ('{}'): every function/method and every branch must have a unit test case, and all third-party APIs using extensive RAM, CPU, VRAM, and bandwidth must be mocked.",
-            prompt_text
-        );
+        let p4 = book.format_add_feature_stage_4(prompt_text);
         let resp4 = client.complete_add_feature_stage(
             &AddFeatureStage::TestCoverageAudit,
             prompt_text,

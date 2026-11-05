@@ -35,27 +35,16 @@ impl AiCoderSection {
         }
     }
 
-    /// Default Copilot prompt matching GitHub Copilot /agent, /summarize, /explain, /tests, /ask, and /add_feature
+    /// Default Copilot prompt loaded dynamically from `prompt.md` matching /agent, /summarize, /explain, /tests, /ask, and /add_feature
     pub fn default_copilot_prompt(&self) -> &'static str {
+        let book = super::prompts::PromptBook::global();
         match self {
-            AiCoderSection::Agent => {
-                "You are an autonomous AI coding agent. Analyze the user's task, inspect the codebase context, formulate an execution plan, and generate the necessary code modifications."
-            }
-            AiCoderSection::Summarize => {
-                "Provide a clear, high-level summary of the provided code, explaining its overall purpose, architecture, key functions, and data structures."
-            }
-            AiCoderSection::Explain => {
-                "Explain how this code works step by step, including its logic flow, data structures, inputs and outputs, and any edge cases or error handling."
-            }
-            AiCoderSection::UnitTests => {
-                "Generate comprehensive unit tests for this code, covering standard behavior, edge cases, failure conditions, and boundary values using proper testing patterns without touching source files much."
-            }
-            AiCoderSection::Ask => {
-                "You are GitHub Copilot, an AI programming assistant. Answer the user's question clearly and concisely with code examples and best practices based on the provided codebase context."
-            }
-            AiCoderSection::AddFeature => {
-                "You are an autonomous AI software engineer. Implement the feature according to high engineering standards, breaking any files exceeding 300 lines into multiple files, adding unit tests in the same session, verifying completeness and standards in a new session, and auditing ample branch test coverage and resource mocking in a follow-up session."
-            }
+            AiCoderSection::Agent => &book.agent_system,
+            AiCoderSection::Summarize => &book.summarize_system,
+            AiCoderSection::Explain => &book.explain_system,
+            AiCoderSection::UnitTests => &book.unit_tests_system,
+            AiCoderSection::Ask => &book.ask_copilot_system,
+            AiCoderSection::AddFeature => &book.add_feature_system,
         }
     }
 }

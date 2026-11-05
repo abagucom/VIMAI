@@ -49,6 +49,7 @@ FROM base AS builder
 
 COPY src ./src
 COPY tests ./tests
+COPY prompt.md ./prompt.md
 
 RUN cargo build --release
 
@@ -88,6 +89,9 @@ COPY --from=base /usr/local/bin/agy /usr/local/bin/copilot /usr/local/bin/
 COPY vimai.toml /usr/local/share/vimai/
 COPY vimai.toml /etc/vimai/vimai.toml
 COPY vimai.toml /tmp/vimai-home/.vimai/vimai.toml
+COPY prompt.md /usr/local/share/vimai/prompt.md
+COPY prompt.md /etc/vimai/prompt.md
+COPY prompt.md /tmp/vimai-home/.vimai/prompt.md
 
 WORKDIR /workspace
 
