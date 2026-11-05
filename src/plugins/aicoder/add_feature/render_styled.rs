@@ -19,7 +19,7 @@ pub fn render_styled_lines(
     lines.push(Line::from(vec![
         Span::styled("Active Mode: ", Style::default().fg(Color::Cyan)),
         Span::styled(
-            "Add Feature (NiFi Pipeline Flow & Architecture)",
+            "Add Feature (Autonomous Pipeline Flow)",
             Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
         ),
     ]));
@@ -33,8 +33,8 @@ pub fn render_styled_lines(
 
     // View selector
     let (f_marker, t_marker) = match wf.view_mode {
-        super::AddFeatureViewMode::Flow => ("> 🌊 Flow Graph", "📄 Transcript"),
-        super::AddFeatureViewMode::Transcript => ("🌊 Flow Graph", "> 📄 Transcript"),
+        super::AddFeatureViewMode::Flow => ("> 🌊 Flow Graph", "💬 WhatsApp Chat"),
+        super::AddFeatureViewMode::Transcript => ("🌊 Flow Graph", "> 💬 WhatsApp Chat"),
     };
     lines.push(Line::from(vec![
         Span::styled("View: ", Style::default().fg(Color::DarkGray)),
@@ -94,7 +94,7 @@ pub fn render_styled_lines(
 
     lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
     lines.push(Line::from(vec![
-        Span::styled("🌊 NIFI PIPELINE FLOW CANVAS", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
+        Span::styled("🌊 PIPELINE FLOW CANVAS", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
     ]));
     lines.push(Line::from(vec![
         Span::styled("Progress: [", Style::default().fg(Color::DarkGray)),
@@ -207,23 +207,36 @@ pub fn render_styled_lines(
         lines.push(Line::from(Span::styled(sess_header, Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD))));
 
         for turn in &session.turns {
-            lines.push(Line::from(Span::raw("")));
-            let turn_tag = match turn.stage {
-                AddFeatureStage::Implementation => "👤 You [Turn 1 - Implementation & 300L Breakdown]:",
-                AddFeatureStage::UnitTestsInSession => "👤 You [Turn 2 - Unit Tests (Same Session)]:",
-                AddFeatureStage::CompletenessVerification => "👤 You [New Session - Completeness Verification]:",
-                AddFeatureStage::TestCoverageAudit => "👤 You [New Session - Test Coverage & Mocking Audit]:",
+            let stage_name = match turn.stage {
+                AddFeatureStage::Implementation => "Turn 1: Implementation & 300L Breakdown",
+                AddFeatureStage::UnitTestsInSession => "Turn 2: Unit Tests (Same Session)",
+                AddFeatureStage::CompletenessVerification => "New Session: Completeness Verification",
+                AddFeatureStage::TestCoverageAudit => "New Session: Test Coverage & Mocking Audit",
             };
-            lines.push(Line::from(Span::styled(turn_tag, Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD))));
-            for p_line in wrap_text_line(&turn.prompt, max_w) {
+
+            // WhatsApp Chat Bubble: Outgoing User Prompt (Signature WhatsApp Green Card)
+            lines.push(Line::from(Span::raw("")));
+            lines.push(Line::from(vec![
+                Span::styled("┌─ 💬 You [", Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)),
+                Span::styled(stage_name, Style::default().fg(Color::LightGreen)),
+                Span::styled("] ──", Style::default().fg(Color::Green)),
+            ]));
+            for p_line in wrap_text_line(&turn.prompt, max_w.saturating_sub(4)) {
                 lines.push(Line::from(vec![
-                    Span::raw("  "),
+                    Span::styled("│  ", Style::default().fg(Color::Green)),
                     Span::styled(p_line, Style::default().fg(Color::White)),
                 ]));
             }
+            lines.push(Line::from(vec![
+                Span::styled("└───────────────────────────────────────── ", Style::default().fg(Color::Green)),
+                Span::styled("✔✔ Read ──", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
+            ]));
 
+            // WhatsApp Chat Bubble: Incoming Copilot Response (Cyan Card)
             lines.push(Line::from(Span::raw("")));
-            lines.push(Line::from(Span::styled("🤖 Copilot:", Style::default().fg(Color::Green).add_modifier(Modifier::BOLD))));
+            lines.push(Line::from(vec![
+                Span::styled("┌─ 🤖 Copilot ─────────────────────────────────────────", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
+            ]));
             for r_line in turn.response.lines() {
                 let style = if r_line.starts_with("```") {
                     Style::default().fg(Color::DarkGray)
@@ -236,10 +249,16 @@ pub fn render_styled_lines(
                 } else {
                     Style::default().fg(Color::White)
                 };
-                for wrapped in wrap_text_line(r_line, max_w) {
-                    lines.push(Line::from(Span::styled(wrapped, style)));
+                for wrapped in wrap_text_line(r_line, max_w.saturating_sub(4)) {
+                    lines.push(Line::from(vec![
+                        Span::styled("│  ", Style::default().fg(Color::Cyan)),
+                        Span::styled(wrapped, style),
+                    ]));
                 }
             }
+            lines.push(Line::from(vec![
+                Span::styled("└───────────────────────────────────────── Delivered ──", Style::default().fg(Color::DarkGray)),
+            ]));
         }
     }
 

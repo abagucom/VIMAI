@@ -13,15 +13,15 @@ pub fn render_lines(
     let mut lines = Vec::new();
     let tick = animation_tick();
 
-    lines.push("Active Mode: Add Feature (NiFi Pipeline Flow & Architecture)".to_string());
+    lines.push("Active Mode: Add Feature (Autonomous Pipeline Flow)".to_string());
     if let Some(name) = target_name {
         lines.push(format!("Target: {}", name));
     }
 
     // View selector & session tabs
     let view_str = match wf.view_mode {
-        super::AddFeatureViewMode::Flow => "View: [> 🌊 Flow Graph] [📄 Transcript]",
-        super::AddFeatureViewMode::Transcript => "View: [🌊 Flow Graph] [> 📄 Transcript]",
+        super::AddFeatureViewMode::Flow => "View: [> 🌊 Flow Graph] [💬 WhatsApp Chat]",
+        super::AddFeatureViewMode::Transcript => "View: [🌊 Flow Graph] [> 💬 WhatsApp Chat]",
     };
     lines.push(view_str.to_string());
 
@@ -39,7 +39,7 @@ pub fn render_lines(
     for t_line in wrap_text_line(&tab_str, max_w) {
         lines.push(t_line);
     }
-    lines.push("  (Tab: Cycle Islands/Tabs | v: Toggle Flow/Transcript | Enter: Run Pipeline)".to_string());
+    lines.push("  (Tab: Cycle Islands/Tabs | v: Toggle Flow/Chat | Enter: Run Pipeline)".to_string());
 
     // Prompt input box
     let edit_indicator = if is_editing { "_" } else { "" };
@@ -53,7 +53,7 @@ pub fn render_lines(
         lines.push("  (Enter/i: Edit Prompt | 1-4: Select Island | 1-6: Modes)".to_string());
     }
 
-    // ── NiFi Flow Canvas Section ─────────────────────────────────────────────
+    // ── Pipeline Flow Canvas Section ─────────────────────────────────────────
     let percent = if wf.is_completed {
         100
     } else if let Some(stg) = wf.current_stage {
@@ -64,7 +64,7 @@ pub fn render_lines(
     let (pbar, pstatus) = flowing_progress_bar(max_w, percent, tick);
 
     lines.push(sep.clone());
-    lines.push("🌊 NIFI PIPELINE FLOW CANVAS".to_string());
+    lines.push("🌊 PIPELINE FLOW CANVAS".to_string());
     lines.push(format!("Progress: [{}] {}", pbar, pstatus));
     lines.push(format!(
         "DAG Flow: [1: Impl] ──► [2: Tests] ══► [3: Verify] ══► [4: Mock Audit]"
@@ -146,25 +146,30 @@ pub fn render_lines(
         lines.push(sess_header);
 
         for turn in &session.turns {
-            lines.push(String::new());
-            let turn_tag = match turn.stage {
-                AddFeatureStage::Implementation => "👤 You [Turn 1 - Implementation & 300L Breakdown]:",
-                AddFeatureStage::UnitTestsInSession => "👤 You [Turn 2 - Unit Tests (Same Session)]:",
-                AddFeatureStage::CompletenessVerification => "👤 You [New Session - Completeness Verification]:",
-                AddFeatureStage::TestCoverageAudit => "👤 You [New Session - Test Coverage & Mocking Audit]:",
+            let stage_name = match turn.stage {
+                AddFeatureStage::Implementation => "Turn 1: Implementation & 300L Breakdown",
+                AddFeatureStage::UnitTestsInSession => "Turn 2: Unit Tests (Same Session)",
+                AddFeatureStage::CompletenessVerification => "New Session: Completeness Verification",
+                AddFeatureStage::TestCoverageAudit => "New Session: Test Coverage & Mocking Audit",
             };
-            lines.push(turn_tag.to_string());
-            for p_line in wrap_text_line(&turn.prompt, max_w) {
-                lines.push(format!("  {}", p_line));
-            }
 
+            // WhatsApp Chat Bubble: Outgoing User Prompt
             lines.push(String::new());
-            lines.push("🤖 Copilot:".to_string());
+            lines.push(format!("┌─ 💬 You [{}] ──", stage_name));
+            for p_line in wrap_text_line(&turn.prompt, max_w.saturating_sub(4)) {
+                lines.push(format!("│  {}", p_line));
+            }
+            lines.push("└───────────────────────────────────────── ✔✔ Read ──".to_string());
+
+            // WhatsApp Chat Bubble: Incoming Copilot Response
+            lines.push(String::new());
+            lines.push("┌─ 🤖 Copilot ─────────────────────────────────────────".to_string());
             for r_line in turn.response.lines() {
-                for wrapped in wrap_text_line(r_line, max_w) {
-                    lines.push(wrapped);
+                for wrapped in wrap_text_line(r_line, max_w.saturating_sub(4)) {
+                    lines.push(format!("│  {}", wrapped));
                 }
             }
+            lines.push("└───────────────────────────────────────── Delivered ──".to_string());
         }
     }
 

@@ -68,7 +68,7 @@ pub struct AddFeatureSessionData {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AddFeatureViewMode {
-    /// Visual NiFi DAG Flow graph with Process Islands, animated flow dotted lines & inspector
+    /// Visual Pipeline DAG Flow graph with Process Islands, animated flow dotted lines & inspector
     Flow,
     /// Full transcript view of sessions, prompts & responses
     Transcript,
@@ -162,12 +162,12 @@ impl AddFeatureWorkflow {
         client: &DummyOpenAiClient,
         file_path: Option<&Path>,
     ) {
-        let prompt_trimmed = user_prompt.trim();
-        let prompt_text = if prompt_trimmed.is_empty() {
-            "Implement high-performance modular feature"
-        } else {
-            prompt_trimmed
-        };
+        let prompt_trimmed = user_prompt.trim_end();
+        if prompt_trimmed.is_empty() {
+            self.status = "Prompt cannot be empty".to_string();
+            return;
+        }
+        let prompt_text = prompt_trimmed;
         self.prompt = prompt_text.to_string();
         self.sessions.clear();
 

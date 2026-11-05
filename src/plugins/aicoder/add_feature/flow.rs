@@ -4,7 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::AddFeatureStage;
 
-/// Visual representation of an Apache NiFi-style Processor Island.
+/// Visual representation of a Pipeline Flow Node Island.
 #[derive(Debug, Clone)]
 pub struct ProcessIsland {
     pub stage: AddFeatureStage,
@@ -24,7 +24,7 @@ impl ProcessIsland {
             ProcessIsland {
                 stage: AddFeatureStage::Implementation,
                 index: 0,
-                id_tag: "NiFi-Proc-01 [Impl]",
+                id_tag: "Stage-01 [Impl]",
                 title: "📦 S1.1: Feature Implementation (<300L)",
                 session_label: "Session 1 (Turn 1) • New Context",
                 policy: "Partition logic exceeding 300L into cohesive submodules",
@@ -35,7 +35,7 @@ impl ProcessIsland {
             ProcessIsland {
                 stage: AddFeatureStage::UnitTestsInSession,
                 index: 1,
-                id_tag: "NiFi-Proc-02 [Tests]",
+                id_tag: "Stage-02 [Tests]",
                 title: "🧪 S1.2: Unit Tests (Same Session)",
                 session_label: "Session 1 (Turn 2) • In-Session Context",
                 policy: "Add unit tests in the same active session",
@@ -46,7 +46,7 @@ impl ProcessIsland {
             ProcessIsland {
                 stage: AddFeatureStage::CompletenessVerification,
                 index: 2,
-                id_tag: "NiFi-Proc-03 [Verify]",
+                id_tag: "Stage-03 [Verify]",
                 title: "🔍 S2.1: Completeness & Standards Audit",
                 session_label: "Session 2 (Turn 1) • New Session Handshake",
                 policy: "Audit requirement fulfillment & repository conventions",
@@ -57,7 +57,7 @@ impl ProcessIsland {
             ProcessIsland {
                 stage: AddFeatureStage::TestCoverageAudit,
                 index: 3,
-                id_tag: "NiFi-Proc-04 [MockAudit]",
+                id_tag: "Stage-04 [MockAudit]",
                 title: "🛡️ S3.1: Branch Coverage & Resource Mocking",
                 session_label: "Session 3 (Turn 1) • New Session Handshake",
                 policy: "Ample tests for every method/branch + Mock heavy APIs",

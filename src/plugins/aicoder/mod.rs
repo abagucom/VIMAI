@@ -489,14 +489,15 @@ impl AiCoderPlugin {
                 )]
             }
             AiCoderSection::Ask => {
-                let prompt = if !self.ask_input.trim().is_empty() {
-                    Some(self.ask_input.as_str())
-                } else {
-                    None
-                };
+                let trimmed = self.ask_input.trim_end();
+                if trimmed.is_empty() {
+                    return vec![SidebarCommand::SetStatus(
+                        "AI Coder: Question cannot be empty. Please enter a question.".to_string(),
+                    )];
+                }
                 let resp = self.client.complete(
                     AiCoderSection::Ask,
-                    prompt,
+                    Some(trimmed),
                     target_file,
                 );
                 self.set_response(resp);
@@ -506,11 +507,13 @@ impl AiCoderPlugin {
                 )]
             }
             AiCoderSection::AddFeature => {
-                let prompt = if !self.add_feature_input.trim().is_empty() {
-                    self.add_feature_input.clone()
-                } else {
-                    "Implement high-performance modular feature".to_string()
-                };
+                let trimmed = self.add_feature_input.trim_end();
+                if trimmed.is_empty() {
+                    return vec![SidebarCommand::SetStatus(
+                        "AI Coder: Prompt cannot be empty. Please enter a feature request.".to_string(),
+                    )];
+                }
+                let prompt = trimmed.to_string();
                 self.add_feature_workflow.execute_pipeline(
                     &prompt,
                     &self.client,
@@ -1300,13 +1303,12 @@ impl SidebarPlugin for AiCoderPlugin {
                 self.active_section = AiCoderSection::Ask;
                 self.is_editing_agent = false;
                 self.is_editing_add_feature = false;
-                if !self.is_editing_ask && self.ask_input.is_empty() {
-                    self.is_editing_ask = true;
+                self.is_editing_ask = true;
+                if self.ask_input.trim_end().is_empty() {
                     vec![SidebarCommand::SetStatus(
                         "AI Coder: Ask Copilot (Type question and press Enter)".to_string(),
                     )]
                 } else {
-                    self.is_editing_ask = true;
                     self.run_active_section()
                 }
             }
@@ -1314,13 +1316,12 @@ impl SidebarPlugin for AiCoderPlugin {
                 self.active_section = AiCoderSection::AddFeature;
                 self.is_editing_agent = false;
                 self.is_editing_ask = false;
-                if !self.is_editing_add_feature && self.add_feature_input.is_empty() {
-                    self.is_editing_add_feature = true;
+                self.is_editing_add_feature = true;
+                if self.add_feature_input.trim_end().is_empty() {
                     vec![SidebarCommand::SetStatus(
                         "AI Coder: Add Feature (Type prompt and press Enter to run pipeline)".to_string(),
                     )]
                 } else {
-                    self.is_editing_add_feature = true;
                     self.run_active_section()
                 }
             }
@@ -1418,6 +1419,12 @@ impl SidebarPlugin for AiCoderPlugin {
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Enter => {
+                    let trimmed = self.ask_input.trim_end();
+                    if trimmed.is_empty() {
+                        return vec![SidebarCommand::SetStatus(
+                            "AI Coder: Question cannot be empty. Please enter a question.".to_string(),
+                        )];
+                    }
                     self.is_editing_ask = true;
                     return self.run_active_section();
                 }
@@ -1466,6 +1473,12 @@ impl SidebarPlugin for AiCoderPlugin {
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Enter => {
+                    let trimmed = self.add_feature_input.trim_end();
+                    if trimmed.is_empty() {
+                        return vec![SidebarCommand::SetStatus(
+                            "AI Coder: Prompt cannot be empty. Please enter a feature request.".to_string(),
+                        )];
+                    }
                     self.is_editing_add_feature = true;
                     return self.run_active_section();
                 }

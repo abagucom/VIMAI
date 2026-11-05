@@ -1034,7 +1034,7 @@ fn aicoder_add_feature_pipeline_multi_session_and_audit() {
 }
 
 #[test]
-fn aicoder_add_feature_nifi_flow_canvas_and_island_inspection() {
+fn aicoder_add_feature_flow_canvas_and_island_inspection() {
     let dir = tempdir().unwrap();
     let file = dir.path().join("pipeline.rs");
     fs::write(&file, "pub fn run_pipeline() {}\n").unwrap();
@@ -1050,17 +1050,17 @@ fn aicoder_add_feature_nifi_flow_canvas_and_island_inspection() {
     plugin.run_active_section();
     assert!(plugin.add_feature_workflow.is_completed);
 
-    // 2. Verify NiFi Flow Canvas is rendered
+    // 2. Verify Pipeline Flow Canvas is rendered
     let lines = plugin.render_lines(70);
-    assert!(lines.iter().any(|l| l.contains("NIFI PIPELINE FLOW CANVAS")));
+    assert!(lines.iter().any(|l| l.contains("PIPELINE FLOW CANVAS")));
     assert!(lines.iter().any(|l| l.contains("DAG Flow: [1: Impl] ──► [2: Tests] ══► [3: Verify] ══► [4: Mock Audit]")));
     assert!(lines.iter().any(|l| l.contains("Progress: [") && l.contains("100% [✔ Pipeline Complete]")));
 
     // 3. Verify all 4 Process Islands exist in the canvas
-    assert!(lines.iter().any(|l| l.contains("NiFi-Proc-01 [Impl]") && l.contains("[✔ COMPLETE]")));
-    assert!(lines.iter().any(|l| l.contains("NiFi-Proc-02 [Tests]") && l.contains("[✔ COMPLETE]")));
-    assert!(lines.iter().any(|l| l.contains("NiFi-Proc-03 [Verify]") && l.contains("[✔ COMPLETE]")));
-    assert!(lines.iter().any(|l| l.contains("NiFi-Proc-04 [MockAudit]") && l.contains("[✔ COMPLETE]")));
+    assert!(lines.iter().any(|l| l.contains("Stage-01 [Impl]") && l.contains("[✔ COMPLETE]")));
+    assert!(lines.iter().any(|l| l.contains("Stage-02 [Tests]") && l.contains("[✔ COMPLETE]")));
+    assert!(lines.iter().any(|l| l.contains("Stage-03 [Verify]") && l.contains("[✔ COMPLETE]")));
+    assert!(lines.iter().any(|l| l.contains("Stage-04 [MockAudit]") && l.contains("[✔ COMPLETE]")));
 
     // 4. Verify flowing connectors exist with data bus and handshake labels
     assert!(lines.iter().any(|l| l.contains("Same Session Active Bus") || l.contains("In-Transit Data")));
@@ -1068,7 +1068,7 @@ fn aicoder_add_feature_nifi_flow_canvas_and_island_inspection() {
 
     // 5. Verify initial Inspector focuses Island 0
     assert_eq!(plugin.add_feature_workflow.selected_island, 0);
-    assert!(lines.iter().any(|l| l.contains("INSPECTOR: NiFi-Proc-01 [Impl]")));
+    assert!(lines.iter().any(|l| l.contains("INSPECTOR: Stage-01 [Impl]")));
 
     // Exit editing mode with Esc to enter Flow Canvas normal mode
     plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
@@ -1078,12 +1078,12 @@ fn aicoder_add_feature_nifi_flow_canvas_and_island_inspection() {
     plugin.handle_key(KeyCode::Right, KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.add_feature_workflow.selected_island, 1);
     let lines_i1 = plugin.render_lines(70);
-    assert!(lines_i1.iter().any(|l| l.contains("INSPECTOR: NiFi-Proc-02 [Tests]")));
+    assert!(lines_i1.iter().any(|l| l.contains("INSPECTOR: Stage-02 [Tests]")));
 
     plugin.handle_key(KeyCode::Char('l'), KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.add_feature_workflow.selected_island, 2);
     let lines_i2 = plugin.render_lines(70);
-    assert!(lines_i2.iter().any(|l| l.contains("INSPECTOR: NiFi-Proc-03 [Verify]")));
+    assert!(lines_i2.iter().any(|l| l.contains("INSPECTOR: Stage-03 [Verify]")));
 
     // Left arrow or 'h' moves backward
     plugin.handle_key(KeyCode::Left, KeyModifiers::empty(), &cfg);
@@ -1093,7 +1093,7 @@ fn aicoder_add_feature_nifi_flow_canvas_and_island_inspection() {
     plugin.add_feature_workflow.set_island(3);
     assert_eq!(plugin.add_feature_workflow.selected_island, 3);
     let lines_i3 = plugin.render_lines(70);
-    assert!(lines_i3.iter().any(|l| l.contains("INSPECTOR: NiFi-Proc-04 [MockAudit]")));
+    assert!(lines_i3.iter().any(|l| l.contains("INSPECTOR: Stage-04 [MockAudit]")));
 
     // 7. Mouse click on Island region selects island
     plugin.handle_click_at(22, 10, &cfg);
@@ -1115,8 +1115,56 @@ fn aicoder_add_feature_nifi_flow_canvas_and_island_inspection() {
         .iter()
         .flat_map(|line| line.spans.iter().map(|s| s.content.as_ref()))
         .collect();
-    assert!(styled_str.contains("NIFI PIPELINE FLOW CANVAS"));
-    assert!(styled_str.contains("NiFi-Proc-01 [Impl]"));
+    assert!(styled_str.contains("PIPELINE FLOW CANVAS"));
+    assert!(styled_str.contains("Stage-01 [Impl]"));
     assert!(styled_str.contains("NEW SESSION HANDSHAKE"));
+
+    // 10. Verify WhatsApp chat bubble rendering with read receipts
+    assert!(lines.iter().any(|l| l.contains("💬 You [Turn 1")));
+    assert!(lines.iter().any(|l| l.contains("✔✔ Read")));
+    assert!(lines.iter().any(|l| l.contains("Delivered")));
+    assert!(styled_str.contains("✔✔ Read"));
+}
+
+#[test]
+fn aicoder_add_feature_empty_prompt_after_rtrim_does_not_send_request() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+
+    // 1. Switch to AddFeature
+    plugin.handle_key(KeyCode::Char('6'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.active_section, AiCoderSection::AddFeature);
+    assert!(plugin.is_editing_add_feature);
+
+    // 2. Type only whitespace / trailing spaces
+    for ch in "   \t   ".chars() {
+        plugin.handle_key(KeyCode::Char(ch), KeyModifiers::empty(), &cfg);
+    }
+    assert_eq!(plugin.add_feature_input, "   \t   ");
+    assert!(plugin.add_feature_input.trim_end().is_empty());
+
+    // 3. Press Enter - request MUST NOT be sent!
+    let cmds = plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
+    assert!(!cmds.is_empty());
+    assert!(plugin.add_feature_workflow.sessions.is_empty());
+    assert!(!plugin.add_feature_workflow.is_completed);
+    assert!(plugin.add_feature_workflow.prompt.is_empty());
+    let status_cmd_str = format!("{:?}", cmds);
+    assert!(status_cmd_str.contains("Prompt cannot be empty"));
+
+    // 4. Now type valid text and send
+    plugin.add_feature_input.clear();
+    let valid_text = "Realtime Audio Streaming";
+    for ch in valid_text.chars() {
+        plugin.handle_key(KeyCode::Char(ch), KeyModifiers::empty(), &cfg);
+    }
+    assert!(!plugin.add_feature_input.trim_end().is_empty());
+
+    let send_cmds = plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
+    assert!(!send_cmds.is_empty());
+    assert_eq!(plugin.add_feature_workflow.sessions.len(), 3);
+    assert!(plugin.add_feature_workflow.is_completed);
+    assert!(plugin.status.contains("Add Feature Pipeline Completed"));
 }
 
