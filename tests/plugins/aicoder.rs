@@ -1033,3 +1033,90 @@ fn aicoder_add_feature_pipeline_multi_session_and_audit() {
     assert_eq!(plugin.active_section, AiCoderSection::AddFeature);
 }
 
+#[test]
+fn aicoder_add_feature_nifi_flow_canvas_and_island_inspection() {
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("pipeline.rs");
+    fs::write(&file, "pub fn run_pipeline() {}\n").unwrap();
+
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+    plugin.set_active_file(Some(&file));
+
+    // 1. Switch to AddFeature and execute a prompt
+    plugin.execute_by_index(5, &cfg);
+    assert_eq!(plugin.active_section, AiCoderSection::AddFeature);
+    plugin.add_feature_input = "Distributed Stream Aggregator".to_string();
+    plugin.run_active_section();
+    assert!(plugin.add_feature_workflow.is_completed);
+
+    // 2. Verify NiFi Flow Canvas is rendered
+    let lines = plugin.render_lines(70);
+    assert!(lines.iter().any(|l| l.contains("NIFI PIPELINE FLOW CANVAS")));
+    assert!(lines.iter().any(|l| l.contains("DAG Flow: [1: Impl] ──► [2: Tests] ══► [3: Verify] ══► [4: Mock Audit]")));
+    assert!(lines.iter().any(|l| l.contains("Progress: [") && l.contains("100% [✔ Pipeline Complete]")));
+
+    // 3. Verify all 4 Process Islands exist in the canvas
+    assert!(lines.iter().any(|l| l.contains("NiFi-Proc-01 [Impl]") && l.contains("[✔ COMPLETE]")));
+    assert!(lines.iter().any(|l| l.contains("NiFi-Proc-02 [Tests]") && l.contains("[✔ COMPLETE]")));
+    assert!(lines.iter().any(|l| l.contains("NiFi-Proc-03 [Verify]") && l.contains("[✔ COMPLETE]")));
+    assert!(lines.iter().any(|l| l.contains("NiFi-Proc-04 [MockAudit]") && l.contains("[✔ COMPLETE]")));
+
+    // 4. Verify flowing connectors exist with data bus and handshake labels
+    assert!(lines.iter().any(|l| l.contains("Same Session Active Bus") || l.contains("In-Transit Data")));
+    assert!(lines.iter().any(|l| l.contains("NEW SESSION HANDSHAKE") || l.contains("Transfer: Code Context")));
+
+    // 5. Verify initial Inspector focuses Island 0
+    assert_eq!(plugin.add_feature_workflow.selected_island, 0);
+    assert!(lines.iter().any(|l| l.contains("INSPECTOR: NiFi-Proc-01 [Impl]")));
+
+    // Exit editing mode with Esc to enter Flow Canvas normal mode
+    plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
+    assert!(!plugin.is_editing_add_feature);
+
+    // 6. Navigation: Right arrow or 'l' advances selected island
+    plugin.handle_key(KeyCode::Right, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.add_feature_workflow.selected_island, 1);
+    let lines_i1 = plugin.render_lines(70);
+    assert!(lines_i1.iter().any(|l| l.contains("INSPECTOR: NiFi-Proc-02 [Tests]")));
+
+    plugin.handle_key(KeyCode::Char('l'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.add_feature_workflow.selected_island, 2);
+    let lines_i2 = plugin.render_lines(70);
+    assert!(lines_i2.iter().any(|l| l.contains("INSPECTOR: NiFi-Proc-03 [Verify]")));
+
+    // Left arrow or 'h' moves backward
+    plugin.handle_key(KeyCode::Left, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.add_feature_workflow.selected_island, 1);
+
+    // Direct selection via set_island
+    plugin.add_feature_workflow.set_island(3);
+    assert_eq!(plugin.add_feature_workflow.selected_island, 3);
+    let lines_i3 = plugin.render_lines(70);
+    assert!(lines_i3.iter().any(|l| l.contains("INSPECTOR: NiFi-Proc-04 [MockAudit]")));
+
+    // 7. Mouse click on Island region selects island
+    plugin.handle_click_at(22, 10, &cfg);
+    assert_eq!(plugin.add_feature_workflow.selected_island, 0);
+
+    plugin.handle_click_at(30, 10, &cfg);
+    assert_eq!(plugin.add_feature_workflow.selected_island, 1);
+
+    // 8. View mode toggle with 'v'
+    assert_eq!(plugin.add_feature_workflow.view_mode, vimai::plugins::aicoder::AddFeatureViewMode::Flow);
+    plugin.handle_key(KeyCode::Char('v'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.add_feature_workflow.view_mode, vimai::plugins::aicoder::AddFeatureViewMode::Transcript);
+    plugin.handle_key(KeyCode::Char('v'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.add_feature_workflow.view_mode, vimai::plugins::aicoder::AddFeatureViewMode::Flow);
+
+    // 9. Styled lines rendering contains styled spans
+    let styled = plugin.render_styled_lines(70);
+    let styled_str: String = styled
+        .iter()
+        .flat_map(|line| line.spans.iter().map(|s| s.content.as_ref()))
+        .collect();
+    assert!(styled_str.contains("NIFI PIPELINE FLOW CANVAS"));
+    assert!(styled_str.contains("NiFi-Proc-01 [Impl]"));
+    assert!(styled_str.contains("NEW SESSION HANDSHAKE"));
+}
+

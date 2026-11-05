@@ -9,7 +9,10 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::config::Config;
 use crate::plugins::{SidebarCommand, SidebarPlugin};
-pub use add_feature::{AddFeatureSessionData, AddFeatureStage, AddFeatureTurn, AddFeatureWorkflow};
+pub use add_feature::{
+    AddFeatureSessionData, AddFeatureStage, AddFeatureTurn, AddFeatureViewMode, AddFeatureWorkflow,
+    ProcessIsland,
+};
 pub use agent::{AgentEvent, AgentSession, AgentStatus};
 pub use openai::{AiCoderSection, DummyOpenAiClient};
 pub use prompts::PromptBook;
@@ -1634,6 +1637,22 @@ impl SidebarPlugin for AiCoderPlugin {
                 KeyCode::Char(c) if self.active_section == AiCoderSection::AddFeature && ('1'..='4').contains(&c) => {
                     let tab = (c as usize) - ('1' as usize);
                     self.add_feature_workflow.set_tab(tab);
+                    self.add_feature_workflow.set_island(tab);
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Char('v') if self.active_section == AiCoderSection::AddFeature => {
+                    self.add_feature_workflow.toggle_view_mode();
+                    return vec![SidebarCommand::SetStatus(format!(
+                        "AI Coder: Switched view to {:?}",
+                        self.add_feature_workflow.view_mode
+                    ))];
+                }
+                KeyCode::Left | KeyCode::Char('h') if self.active_section == AiCoderSection::AddFeature => {
+                    self.add_feature_workflow.prev_island();
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Right | KeyCode::Char('l') if self.active_section == AiCoderSection::AddFeature => {
+                    self.add_feature_workflow.next_island();
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Tab if self.active_section == AiCoderSection::Agent => {
@@ -1740,6 +1759,12 @@ impl SidebarPlugin for AiCoderPlugin {
             return vec![SidebarCommand::SetStatus(
                 "AI Coder: Add Feature (Type prompt and press Enter to run pipeline)".to_string(),
             )];
+        }
+
+        if self.active_section == AiCoderSection::AddFeature && (18..=60).contains(&row) {
+            let island_idx = ((row - 18) / 8).min(3);
+            self.add_feature_workflow.set_island(island_idx);
+            return vec![SidebarCommand::Noop];
         }
 
         let total = self.total_lines_count(0);
