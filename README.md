@@ -192,7 +192,7 @@ VIMAI features six built-in sidebar plugins accessible from the top ICONS bar or
 
 ### 2. Search (`🔍`) — `Ctrl+Shift+F` / `Alt+F`
 - **Workspace-Wide Grep**: Searches all workspace roots using regular expressions.
-- **Flags**: Toggles case-insensitivity (`-i`) and whole-word matching (`-w`).
+- **Flags**: Toggles Case-Insensitive (`Alt+C` / `Alt+I` or click) and Whole Word (`Alt+W` or click) matching.
 - **Interactive Results**: Navigate results with `Up`/`Down`; press `Enter` to open the file directly at the matched line number in the editor.
 - **Find & Replace**: Dedicated query and replacement fields with global replace capabilities.
 

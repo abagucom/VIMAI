@@ -115,7 +115,7 @@ impl SidebarPlugin for SearchPlugin {
         lines.push(format!("{}Search: {}_", query_marker, self.query));
         lines.push(format!("{}Replace: {}", replace_marker, self.replacement));
         lines.push(format!(
-            "  Flags: [-i: {}] [-w: {}]",
+            "  Flags: [Case-Insensitive: {}] [Whole Word: {}]",
             if self.case_insensitive { "ON" } else { "OFF" },
             if self.whole_word { "ON" } else { "OFF" }
         ));
@@ -172,6 +172,22 @@ impl SidebarPlugin for SearchPlugin {
         modifiers: KeyModifiers,
         config: &Config,
     ) -> Vec<SidebarCommand> {
+        if modifiers.contains(KeyModifiers::ALT) {
+            match code {
+                KeyCode::Char('c') | KeyCode::Char('i') => {
+                    self.case_insensitive = !self.case_insensitive;
+                    self.execute_search();
+                    return Vec::new();
+                }
+                KeyCode::Char('w') => {
+                    self.whole_word = !self.whole_word;
+                    self.execute_search();
+                    return Vec::new();
+                }
+                _ => {}
+            }
+        }
+
         if modifiers.is_empty() {
             match code {
                 KeyCode::Up => {
@@ -223,6 +239,35 @@ impl SidebarPlugin for SearchPlugin {
     }
 
     fn handle_click(&mut self, row: usize, config: &Config) -> Vec<SidebarCommand> {
+        self.handle_click_at(row, 0, config)
+    }
+
+    fn handle_click_at(
+        &mut self,
+        row: usize,
+        col: usize,
+        config: &Config,
+    ) -> Vec<SidebarCommand> {
+        if row == 2 {
+            if col > 26 {
+                self.whole_word = !self.whole_word;
+            } else {
+                self.case_insensitive = !self.case_insensitive;
+            }
+            self.execute_search();
+            return Vec::new();
+        }
+        if row >= 4 {
+            let res_idx = row - 4;
+            if let Some(res) = self.results.get(res_idx) {
+                return vec![SidebarCommand::OpenFile {
+                    path: res.file.clone(),
+                    line: Some(res.line_number),
+                    focus: true,
+                    add_to_open_editors: true,
+                }];
+            }
+        }
         self.execute_by_index(row, config)
     }
 

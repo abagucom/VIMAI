@@ -69,3 +69,35 @@ fn search_plugin_render_lines_non_empty_after_search() {
     assert!(!lines.is_empty());
 }
 
+#[test]
+fn search_plugin_renders_full_meaning_flags_and_toggles() {
+    use crossterm::event::{KeyCode, KeyModifiers};
+    use vimai::config::Config;
+
+    let dir = tempdir().unwrap();
+    let mut plugin = SearchPlugin::new(dir.path());
+    let cfg = Config::default();
+
+    let lines = plugin.render_lines(50);
+    assert!(lines.iter().any(|l| l.contains("[Case-Insensitive: ON]")));
+    assert!(lines.iter().any(|l| l.contains("[Whole Word: OFF]")));
+
+    // Toggle case-insensitive with Alt+C
+    plugin.handle_key(KeyCode::Char('c'), KeyModifiers::ALT, &cfg);
+    assert!(!plugin.case_insensitive);
+    let lines2 = plugin.render_lines(50);
+    assert!(lines2.iter().any(|l| l.contains("[Case-Insensitive: OFF]")));
+
+    // Toggle whole word with Alt+W
+    plugin.handle_key(KeyCode::Char('w'), KeyModifiers::ALT, &cfg);
+    assert!(plugin.whole_word);
+    let lines3 = plugin.render_lines(50);
+    assert!(lines3.iter().any(|l| l.contains("[Whole Word: ON]")));
+
+    // Toggle by click on row 2
+    plugin.handle_click_at(2, 5, &cfg); // click case-insensitive flag
+    assert!(plugin.case_insensitive);
+    plugin.handle_click_at(2, 30, &cfg); // click whole-word flag
+    assert!(!plugin.whole_word);
+}
+
