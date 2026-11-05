@@ -101,3 +101,86 @@ fn search_plugin_renders_full_meaning_flags_and_toggles() {
     assert!(!plugin.whole_word);
 }
 
+#[test]
+fn search_plugin_word_wraps_flags_on_default_width_40() {
+    use vimai::config::Config;
+
+    let dir = tempdir().unwrap();
+    let mut plugin = SearchPlugin::new(dir.path());
+    let cfg = Config::default();
+
+    // In a 40-character sidebar, flags wrap across two lines so text does not overflow
+    let lines = plugin.render_lines(40);
+    for line in &lines {
+        assert!(
+            line.chars().count() <= 40,
+            "Line exceeds 40 characters: {:?}",
+            line
+        );
+    }
+
+    assert!(lines[2].contains("Flags: [Case-Insensitive: ON]"));
+    assert!(lines[3].contains("[Whole Word: OFF]"));
+    assert_eq!(lines[4], "─".repeat(40));
+
+    // Clicking row 2 toggles case-insensitive
+    plugin.handle_click_at(2, 5, &cfg);
+    assert!(!plugin.case_insensitive);
+    let lines2 = plugin.render_lines(40);
+    assert!(lines2[2].contains("Flags: [Case-Insensitive: OFF]"));
+
+    // Clicking row 3 toggles whole-word
+    plugin.handle_click_at(3, 10, &cfg);
+    assert!(plugin.whole_word);
+    let lines3 = plugin.render_lines(40);
+    assert!(lines3[3].contains("[Whole Word: ON]"));
+}
+
+#[test]
+fn search_plugin_wrapped_flags_results_click_and_selected_index() {
+    use vimai::config::Config;
+    use vimai::plugins::SidebarCommand;
+
+    let dir = tempdir().unwrap();
+    let path = dir.path();
+    let file = path.join("matched.rs");
+    fs::write(&file, "first line\nneedle match\n").unwrap();
+
+    let mut plugin = SearchPlugin::new(path);
+    let cfg = Config::default();
+    plugin.query = "needle".to_string();
+    plugin.execute_search();
+
+    assert_eq!(plugin.results.len(), 1);
+
+    // Render at width 40:
+    // row 0: Search
+    // row 1: Replace
+    // row 2: Flags: [Case-Insensitive: ON]
+    // row 3:        [Whole Word: OFF]
+    // row 4: ────────────────────────────────────────
+    // row 5: > matched.rs:2 - needle match
+    let lines = plugin.render_lines(40);
+    assert_eq!(lines.len(), 6);
+    assert!(lines[5].contains("matched.rs:2 - needle match"));
+
+    // Selected index defaults to 0 (Search input)
+    assert_eq!(plugin.selected_index(), Some(0));
+
+    // When result 0 is selected (plugin.selected = 2), selected_index points to visual row 5
+    plugin.selected = 2;
+    assert_eq!(plugin.selected_index(), Some(5));
+
+    // Clicking on row 5 opens result 0
+    let cmds = plugin.handle_click_at(5, 5, &cfg);
+    assert_eq!(cmds.len(), 1);
+    match &cmds[0] {
+        SidebarCommand::OpenFile { path, line, .. } => {
+            assert_eq!(path, &file);
+            assert_eq!(*line, Some(2));
+        }
+        other => panic!("Unexpected command: {:?}", other),
+    }
+}
+
+

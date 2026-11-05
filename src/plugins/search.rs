@@ -2,11 +2,24 @@ use crossterm::event::{KeyCode, KeyModifiers};
 use std::{
     fs,
     path::{Path, PathBuf},
+    sync::Mutex,
 };
 use walkdir::WalkDir;
 
 use crate::config::Config;
 use crate::plugins::{SidebarCommand, SidebarPlugin};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SearchRowAction {
+    SelectSearchInput,
+    SelectReplaceInput,
+    ToggleCaseInsensitive,
+    ToggleWholeWord,
+    ToggleCaseOrWord,
+    Separator,
+    OpenResult(usize),
+    Message,
+}
 
 #[derive(Debug, Clone)]
 pub struct SearchResult {
@@ -24,6 +37,7 @@ pub struct SearchPlugin {
     pub whole_word: bool,
     pub selected: usize,
     pub results: Vec<SearchResult>,
+    pub row_actions: Mutex<Vec<SearchRowAction>>,
 }
 
 impl SearchPlugin {
@@ -37,6 +51,7 @@ impl SearchPlugin {
             whole_word: false,
             selected: 0,
             results: Vec::new(),
+            row_actions: Mutex::new(Vec::new()),
         }
     }
 
@@ -107,25 +122,66 @@ impl SidebarPlugin for SearchPlugin {
         "Search".to_string()
     }
 
-    fn render_lines(&self, _width: u16) -> Vec<String> {
+    fn render_lines(&self, width: u16) -> Vec<String> {
+        let max_w = if width > 0 { width as usize } else { 40 };
         let mut lines = Vec::new();
+        let mut actions = Vec::new();
+
         let query_marker = if self.selected == 0 { "> " } else { "  " };
         let replace_marker = if self.selected == 1 { "> " } else { "  " };
 
         lines.push(format!("{}Search: {}_", query_marker, self.query));
+        actions.push(SearchRowAction::SelectSearchInput);
+
         lines.push(format!("{}Replace: {}", replace_marker, self.replacement));
-        lines.push(format!(
-            "  Flags: [Case-Insensitive: {}] [Whole Word: {}]",
-            if self.case_insensitive { "ON" } else { "OFF" },
+        actions.push(SearchRowAction::SelectReplaceInput);
+
+        let flag_case = format!(
+            "[Case-Insensitive: {}]",
+            if self.case_insensitive { "ON" } else { "OFF" }
+        );
+        let flag_word = format!(
+            "[Whole Word: {}]",
             if self.whole_word { "ON" } else { "OFF" }
-        ));
-        lines.push("────────────────────────────────────────".to_string());
+        );
+        let single_line = format!("  Flags: {} {}", flag_case, flag_word);
+
+        if single_line.len() <= max_w {
+            lines.push(single_line);
+            actions.push(SearchRowAction::ToggleCaseOrWord);
+        } else if format!("  Flags: {}", flag_case).len() <= max_w {
+            lines.push(format!("  Flags: {}", flag_case));
+            actions.push(SearchRowAction::ToggleCaseInsensitive);
+            lines.push(format!("         {}", flag_word));
+            actions.push(SearchRowAction::ToggleWholeWord);
+        } else {
+            lines.push("  Flags:".to_string());
+            actions.push(SearchRowAction::Message);
+            lines.push(format!("  {}", flag_case));
+            actions.push(SearchRowAction::ToggleCaseInsensitive);
+            lines.push(format!("  {}", flag_word));
+            actions.push(SearchRowAction::ToggleWholeWord);
+        }
+
+        let sep = "─".repeat(max_w.max(10));
+        lines.push(sep);
+        actions.push(SearchRowAction::Separator);
 
         if self.results.is_empty() {
             if !self.query.is_empty() {
                 lines.push("  No results found.".to_string());
+                actions.push(SearchRowAction::Message);
             } else {
-                lines.push("  Type query and press Enter to search.".to_string());
+                let msg = "  Type query and press Enter to search.";
+                if msg.len() > max_w && max_w >= 20 {
+                    lines.push("  Type query and press Enter".to_string());
+                    actions.push(SearchRowAction::Message);
+                    lines.push("  to search.".to_string());
+                    actions.push(SearchRowAction::Message);
+                } else {
+                    lines.push(msg.to_string());
+                    actions.push(SearchRowAction::Message);
+                }
             }
         } else {
             for (i, res) in self.results.iter().enumerate() {
@@ -140,14 +196,39 @@ impl SidebarPlugin for SearchPlugin {
                     "{}{}:{} - {}",
                     marker, file_name, res.line_number, res.line_text
                 ));
+                actions.push(SearchRowAction::OpenResult(i));
             }
+        }
+
+        if let Ok(mut lock) = self.row_actions.lock() {
+            *lock = actions;
         }
 
         lines
     }
 
     fn selected_index(&self) -> Option<usize> {
-        Some(self.selected)
+        if let Ok(actions) = self.row_actions.lock() {
+            if self.selected == 0 {
+                actions
+                    .iter()
+                    .position(|a| *a == SearchRowAction::SelectSearchInput)
+                    .or(Some(0))
+            } else if self.selected == 1 {
+                actions
+                    .iter()
+                    .position(|a| *a == SearchRowAction::SelectReplaceInput)
+                    .or(Some(1))
+            } else {
+                let target_res = self.selected - 2;
+                actions
+                    .iter()
+                    .position(|a| *a == SearchRowAction::OpenResult(target_res))
+                    .or(Some(self.selected))
+            }
+        } else {
+            Some(self.selected)
+        }
     }
 
     fn execute_by_index(&mut self, index: usize, _config: &Config) -> Vec<SidebarCommand> {
@@ -248,27 +329,69 @@ impl SidebarPlugin for SearchPlugin {
         col: usize,
         config: &Config,
     ) -> Vec<SidebarCommand> {
-        if row == 2 {
-            if col > 26 {
-                self.whole_word = !self.whole_word;
-            } else {
+        let action = self
+            .row_actions
+            .lock()
+            .ok()
+            .and_then(|a| a.get(row).copied());
+
+        match action {
+            Some(SearchRowAction::SelectSearchInput) => {
+                self.selected = 0;
+                Vec::new()
+            }
+            Some(SearchRowAction::SelectReplaceInput) => {
+                self.selected = 1;
+                Vec::new()
+            }
+            Some(SearchRowAction::ToggleCaseInsensitive) => {
                 self.case_insensitive = !self.case_insensitive;
+                self.execute_search();
+                Vec::new()
             }
-            self.execute_search();
-            return Vec::new();
-        }
-        if row >= 4 {
-            let res_idx = row - 4;
-            if let Some(res) = self.results.get(res_idx) {
-                return vec![SidebarCommand::OpenFile {
-                    path: res.file.clone(),
-                    line: Some(res.line_number),
-                    focus: true,
-                    add_to_open_editors: true,
-                }];
+            Some(SearchRowAction::ToggleWholeWord) => {
+                self.whole_word = !self.whole_word;
+                self.execute_search();
+                Vec::new()
+            }
+            Some(SearchRowAction::ToggleCaseOrWord) => {
+                if col > 26 {
+                    self.whole_word = !self.whole_word;
+                } else {
+                    self.case_insensitive = !self.case_insensitive;
+                }
+                self.execute_search();
+                Vec::new()
+            }
+            Some(SearchRowAction::OpenResult(res_idx)) => {
+                self.selected = 2 + res_idx;
+                self.execute_by_index(self.selected, config)
+            }
+            Some(SearchRowAction::Separator) | Some(SearchRowAction::Message) => Vec::new(),
+            None => {
+                if row == 2 {
+                    if col > 26 {
+                        self.whole_word = !self.whole_word;
+                    } else {
+                        self.case_insensitive = !self.case_insensitive;
+                    }
+                    self.execute_search();
+                    return Vec::new();
+                }
+                if row >= 4 {
+                    let res_idx = row - 4;
+                    if let Some(res) = self.results.get(res_idx) {
+                        return vec![SidebarCommand::OpenFile {
+                            path: res.file.clone(),
+                            line: Some(res.line_number),
+                            focus: true,
+                            add_to_open_editors: true,
+                        }];
+                    }
+                }
+                self.execute_by_index(row, config)
             }
         }
-        self.execute_by_index(row, config)
     }
 
     fn on_roots_changed(&mut self, roots: &[PathBuf]) {
