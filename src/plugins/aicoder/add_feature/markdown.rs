@@ -1,6 +1,6 @@
 use ratatui::style::{Color, Modifier, Style};
 
-/// Parses a line of markdown into semantic components for TUI display.
+/// Parses a line of markdown into semantic components for modern TUI display.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MarkdownLineKind<'a> {
     Heading { level: usize, text: &'a str },
@@ -64,7 +64,7 @@ pub fn strip_markdown_bold(s: &str) -> String {
     s.replace("**", "").replace("__", "")
 }
 
-/// Formats a markdown line for plain-text rendering (no raw ###, no raw fences)
+/// Formats a markdown line for plain-text rendering (no raw ###, sleek modern dividers)
 pub fn format_markdown_plain(line: &str) -> String {
     match parse_markdown_line(line) {
         MarkdownLineKind::Heading { level, text } => {
@@ -78,10 +78,10 @@ pub fn format_markdown_plain(line: &str) -> String {
         }
         MarkdownLineKind::CodeFence { lang } => {
             let label = if lang.is_empty() { "code" } else { lang };
-            format!("┌─ Code: {} ──────────────────────────────", label)
+            format!("── {} ──────────────────────────────", label)
         }
         MarkdownLineKind::CodeFenceEnd => {
-            "└────────────────────────────────────────────────".to_string()
+            "────────────────────────────────────────".to_string()
         }
         MarkdownLineKind::Bullet { text } => {
             format!("• {}", strip_markdown_bold(text))
@@ -119,12 +119,12 @@ pub fn format_markdown_styled(line: &str) -> (String, Style) {
         MarkdownLineKind::CodeFence { lang } => {
             let label = if lang.is_empty() { "code" } else { lang };
             (
-                format!("┌─ Code: {} ──────────────────────────────", label),
+                format!("── {} ──────────────────────────────", label),
                 Style::default().fg(Color::DarkGray).add_modifier(Modifier::BOLD),
             )
         }
         MarkdownLineKind::CodeFenceEnd => (
-            "└────────────────────────────────────────────────".to_string(),
+            "────────────────────────────────────────".to_string(),
             Style::default().fg(Color::DarkGray),
         ),
         MarkdownLineKind::Bullet { text } => (

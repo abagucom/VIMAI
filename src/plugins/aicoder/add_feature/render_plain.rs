@@ -1,6 +1,6 @@
 use super::flow::{ProcessIsland, animation_tick, flowing_dotted_connector, flowing_progress_bar};
 use super::markdown::format_markdown_plain;
-use super::{AddFeatureStage, AddFeatureWorkflow};
+use super::AddFeatureWorkflow;
 use crate::plugins::aicoder::wrap_text_line;
 
 pub fn render_lines(
@@ -14,44 +14,29 @@ pub fn render_lines(
     let mut lines = Vec::new();
     let tick = animation_tick();
 
-    lines.push("Active Mode: Add Feature (Autonomous Pipeline Flow)".to_string());
+    lines.push("Add Feature".to_string());
     if let Some(name) = target_name {
         lines.push(format!("Target: {}", name));
     }
 
-    // View selector & single-session tabs
+    // Modern clean view & stage switcher (no symbols/cheat sheets)
     let view_str = match wf.view_mode {
-        super::AddFeatureViewMode::Flow => "View: [> 🌊 Flow Graph] [💬 WhatsApp Chat]",
-        super::AddFeatureViewMode::Transcript => "View: [🌊 Flow Graph] [> 💬 WhatsApp Chat]",
+        super::AddFeatureViewMode::Flow => "View: Flow* | Chat",
+        super::AddFeatureViewMode::Transcript => "View: Flow | Chat*",
     };
     lines.push(view_str.to_string());
 
     let tab_labels = [
-        (1, "1: Impl & Tests"),
-        (2, "2: Standards"),
-        (3, "3: Mock Audit"),
+        (1, "1. Code"),
+        (2, "2. Standards"),
+        (3, "3. Tests"),
     ];
-    let mut tab_str = "Sessions: ".to_string();
+    let mut tab_str = "Stages: ".to_string();
     for (idx, label) in tab_labels {
-        let marker = if wf.active_tab == idx { "> " } else { "" };
-        tab_str.push_str(&format!("[{}{}] ", marker, label));
+        let marker = if wf.active_tab == idx { "*" } else { "" };
+        tab_str.push_str(&format!("{}{}{}  ", label, marker, ""));
     }
-    for t_line in wrap_text_line(&tab_str, max_w) {
-        lines.push(t_line);
-    }
-    lines.push("  (Tab / 1-3: Switch Session | v: Toggle Flow/Chat | Enter: Run)".to_string());
-
-    // Prompt input box
-    let edit_indicator = if is_editing { "_" } else { "" };
-    let prompt_line = format!("💬 Feature Prompt: {}{}", input, edit_indicator);
-    for p_line in wrap_text_line(&prompt_line, max_w) {
-        lines.push(p_line);
-    }
-    if is_editing {
-        lines.push("  (Enter: Execute Add Feature Pipeline | Esc: Exit)".to_string());
-    } else {
-        lines.push("  (Enter/i: Edit Prompt | 1-3: Select Session Tab)".to_string());
-    }
+    lines.push(tab_str.trim_end().to_string());
 
     let percent = if wf.is_completed {
         100
@@ -65,11 +50,9 @@ pub fn render_lines(
     // ── Optional DAG Flow Canvas (only when view_mode is Flow) ────────────────
     if wf.view_mode == super::AddFeatureViewMode::Flow {
         lines.push(sep.clone());
-        lines.push("🌊 PIPELINE FLOW CANVAS".to_string());
+        lines.push("PIPELINE FLOW CANVAS".to_string());
         lines.push(format!("Progress: [{}] {}", pbar, pstatus));
-        lines.push(format!(
-            "DAG Flow: [1: Impl] ──► [2: Tests] ══► [3: Verify] ══► [4: Mock Audit]"
-        ));
+        lines.push("DAG Flow: [1: Impl] ──► [2: Tests] ══► [3: Verify] ══► [4: Mock Audit]".to_string());
 
         let islands = ProcessIsland::all();
         for (i, island) in islands.iter().enumerate() {
@@ -85,29 +68,14 @@ pub fn render_lines(
                 "[⏳ PENDING]"
             };
 
-            let sel_marker = if is_selected { "► " } else { "  " };
-            let top_border = if is_selected {
-                format!("╔═ [{}] {} ═══════ {} ═╗", island.id_tag, island.title, status_badge)
-            } else {
-                format!("┌─ [{}] {} ─────── {} ─┐", island.id_tag, island.title, status_badge)
-            };
-            lines.push(top_border);
+            let sel_marker = if is_selected { "> " } else { "  " };
             lines.push(format!(
-                "│ {}Island: [{}]  {}",
-                sel_marker, island.id_tag, island.session_label
+                "{}Stage: [{}] {} {}",
+                sel_marker, island.id_tag, island.title, status_badge
             ));
-            lines.push(format!("│   Policy: {}", island.policy));
-            lines.push(format!(
-                "│   In: {} ──► Out: {}",
-                island.in_queue, island.out_queue
-            ));
-            lines.push(format!("│   Summary: {}", island.output_summary));
-            let bot_border = if is_selected {
-                "╚════════════════════════════════════════════════════════╝"
-            } else {
-                "└────────────────────────────────────────────────────────┘"
-            };
-            lines.push(bot_border.to_string());
+            lines.push(format!("    Policy: {}", island.policy));
+            lines.push(format!("    Data: {} ──► {}", island.in_queue, island.out_queue));
+            lines.push(format!("    Summary: {}", island.output_summary));
 
             if i < 3 {
                 let is_cross = i == 1 || i == 2;
@@ -120,65 +88,58 @@ pub fn render_lines(
 
         if let Some(selected) = islands.get(wf.selected_island) {
             lines.push(sep.clone());
-            lines.push(format!("🔎 INSPECTOR: {} (Processor Details)", selected.id_tag));
-            lines.push(format!("  Target Stage: {}", selected.title));
-            lines.push(format!("  Session Policy: {}", selected.policy));
-            lines.push(format!("  Data Contract: In=[{}] Out=[{}]", selected.in_queue, selected.out_queue));
+            lines.push(format!("INSPECTOR: {}", selected.id_tag));
+            lines.push(format!("  Stage: {}", selected.title));
+            lines.push(format!("  Policy: {}", selected.policy));
         }
     } else {
         lines.push(sep.clone());
-        lines.push(format!("🌊 Pipeline Progress: [{}] {}", pbar, pstatus));
+        lines.push(format!("Progress: [{}] {}", pbar, pstatus));
     }
 
-    // ── Isolated Session WhatsApp Chat (Renders ONLY the active session) ─────
+    // ── Modern Chat Stream (ChatGPT / Gemini / OpenWebUI style) ──────────────
     let active_session = wf.sessions.iter().find(|s| s.session_number == wf.active_tab);
 
     if let Some(session) = active_session {
         lines.push(sep.clone());
-        let sess_header = format!(
-            "📦 SESSION {} - {} ({})",
-            session.session_number,
-            session.title,
-            if session.is_new_session { "New Session" } else { "Continued Session" }
-        );
-        lines.push(sess_header);
+        lines.push(format!("SESSION {} - {}", session.session_number, session.title));
 
         for turn in &session.turns {
-            let stage_name = match turn.stage {
-                AddFeatureStage::Implementation => "Turn 1: Feature Implementation",
-                AddFeatureStage::UnitTestsInSession => "Turn 2: Unit Tests (Same Session)",
-                AddFeatureStage::CompletenessVerification => "Audit: Standards Verification",
-                AddFeatureStage::TestCoverageAudit => "Audit: Mocking & Branch Coverage",
-            };
-
-            // WhatsApp Chat Bubble: Outgoing User Message
+            // User query - clean, no boxes, no "User:" or "You:"
             lines.push(String::new());
-            lines.push(format!("┌─ 💬 You [{}] ──", stage_name));
             let user_text = if !turn.user_display_text.is_empty() {
                 &turn.user_display_text
             } else {
                 &turn.prompt
             };
-            for p_line in wrap_text_line(user_text, max_w.saturating_sub(4)) {
-                lines.push(format!("│  {}", p_line));
+            for p_line in wrap_text_line(user_text, max_w.saturating_sub(2)) {
+                lines.push(format!("> {}", p_line));
             }
-            lines.push("└───────────────────────────────────────── ✔✔ Read ──".to_string());
 
-            // WhatsApp Chat Bubble: Incoming Assistant Response (No raw ###, No Copilot)
+            // AI Response - clean markdown stream directly underneath (no "Assistant:" or "Copilot:")
             lines.push(String::new());
-            lines.push("┌─ 🤖 Assistant ─────────────────────────────────────────".to_string());
             for r_line in turn.response.lines() {
                 let formatted_line = format_markdown_plain(r_line);
-                for wrapped in wrap_text_line(&formatted_line, max_w.saturating_sub(4)) {
-                    lines.push(format!("│  {}", wrapped));
+                for wrapped in wrap_text_line(&formatted_line, max_w) {
+                    lines.push(wrapped);
                 }
             }
-            lines.push("└───────────────────────────────────────── Delivered ──".to_string());
         }
     } else if wf.sessions.is_empty() {
-        lines.push(sep);
-        lines.push("💬 WhatsApp Chat: Ready".to_string());
-        lines.push("  Enter a feature prompt above and press Enter to launch the 3-session pipeline.".to_string());
+        lines.push(sep.clone());
+        lines.push("Describe a feature below to run autonomous implementation, testing, and audits.".to_string());
+    }
+
+    // ── Modern Input Field (at bottom, ChatGPT style) ─────────────────────────
+    lines.push(sep);
+    let edit_indicator = if is_editing { "_" } else { "" };
+    let input_line = if input.is_empty() && !is_editing {
+        "Describe a feature to build...".to_string()
+    } else {
+        format!("> {}{}", input, edit_indicator)
+    };
+    for p_line in wrap_text_line(&input_line, max_w) {
+        lines.push(p_line);
     }
 
     lines

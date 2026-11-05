@@ -710,17 +710,14 @@ impl SidebarPlugin for AiCoderPlugin {
 
         if self.active_section == AiCoderSection::Agent {
             if let Some(cur) = self.agents.get(self.active_agent_idx) {
-                // Sessions bar
-                let mut sess_str = "Sessions: ".to_string();
+                // Chats switcher bar (OpenWebUI / ChatGPT style)
+                let mut sess_str = "Chats: ".to_string();
                 for (idx, agent) in self.agents.iter().enumerate() {
-                    let marker = if idx == self.active_agent_idx { "> " } else { "" };
-                    sess_str.push_str(&format!("[{}A{}{}] ", marker, agent.id, agent.status.badge()));
+                    let marker = if idx == self.active_agent_idx { "*" } else { "" };
+                    sess_str.push_str(&format!("{}{}{}  ", agent.id, marker, if agent.status.is_running() { "⚡" } else { "" }));
                 }
-                sess_str.push_str("[+ New]");
-                for s_line in wrap_text_line(&sess_str, max_w) {
-                    lines.push(s_line);
-                }
-                lines.push("  (Tab: next | n: new | p: run all | c: cancel | d: del)".to_string());
+                sess_str.push_str("+");
+                lines.push(sess_str);
 
                 if !cur.queue.is_empty() {
                     let q_str = format!("Queue ({}): {}", cur.queue.len(), cur.queue.join(" | "));
@@ -729,32 +726,13 @@ impl SidebarPlugin for AiCoderPlugin {
                     }
                 }
 
-                // Prompt input field at the top
-                let edit_indicator = if self.is_editing_agent { "_" } else { "" };
-                let raw_prompt = format!("💬 Prompt: {}{}", self.agent_input, edit_indicator);
-                for p_line in wrap_text_line(&raw_prompt, max_w) {
-                    lines.push(p_line);
-                }
-                if self.is_editing_agent {
-                    lines.push("  (Enter: Send/Queue | Alt+Enter: Steer | Esc: Exit)".to_string());
-                } else {
-                    lines.push("  (Enter/i: Edit | Alt+Enter: Steer | p: Parallel)".to_string());
-                }
-
-                // Chat Messages (WhatsApp / VS Code Copilot style)
+                // Chat Messages (ChatGPT / Gemini stream style: no "You:" or "Copilot:", clean text)
                 for turn in &cur.turns {
-                    lines.push(sep.clone());
-                    let user_header = if turn.steered {
-                        "👤 You [Steered]:".to_string()
-                    } else {
-                        "👤 You:".to_string()
-                    };
-                    lines.push(user_header);
+                    lines.push(String::new());
                     for p_line in wrap_text_line(&turn.prompt, max_w) {
-                        lines.push(format!("  {}", p_line));
+                        lines.push(format!("> {}", p_line));
                     }
                     lines.push(String::new());
-                    lines.push("🤖 Copilot:".to_string());
                     let cleaned = clean_chat_response(&turn.response);
                     for r_line in cleaned.lines() {
                         for wrapped in wrap_text_line(r_line, max_w) {
@@ -764,17 +742,14 @@ impl SidebarPlugin for AiCoderPlugin {
                 }
 
                 if let AgentStatus::Running { ref progress } = cur.status {
-                    lines.push(sep.clone());
-                    lines.push("👤 You:".to_string());
+                    lines.push(String::new());
                     for p_line in wrap_text_line(&cur.prompt, max_w) {
-                        lines.push(format!("  {}", p_line));
+                        lines.push(format!("> {}", p_line));
                     }
                     lines.push(String::new());
-                    lines.push("🤖 Copilot:".to_string());
-                    lines.push(format!("  ⚡ Thinking... ({})", progress));
+                    lines.push(format!("Thinking... ({})", progress));
                 } else if cur.turns.is_empty() && !self.response_lines.is_empty() {
-                    lines.push(sep.clone());
-                    lines.push("🤖 Copilot:".to_string());
+                    lines.push(String::new());
                     let cleaned = clean_chat_response(&self.response);
                     for r_line in cleaned.lines() {
                         for wrapped in wrap_text_line(r_line, max_w) {
@@ -783,50 +758,44 @@ impl SidebarPlugin for AiCoderPlugin {
                     }
                 }
 
-                // If chat turns exist, also render prompt box at the bottom
-                if !cur.turns.is_empty() || cur.status.is_running() {
-                    lines.push(sep.clone());
-                    let raw_prompt_bot = format!("💬 Ask Copilot: {}{}", self.agent_input, edit_indicator);
-                    for p_line in wrap_text_line(&raw_prompt_bot, max_w) {
-                        lines.push(p_line);
-                    }
-                    if self.is_editing_agent {
-                        lines.push("  (Enter: Send/Queue | Alt+Enter: Steer | Esc: Exit)".to_string());
-                    } else {
-                        lines.push("  (Enter/i: Edit | Alt+Enter: Steer | p: Parallel)".to_string());
-                    }
+                // Modern Input Field (bottom, ChatGPT style)
+                lines.push(sep.clone());
+                let edit_indicator = if self.is_editing_agent { "_" } else { "" };
+                let input_display = if self.agent_input.is_empty() && !self.is_editing_agent {
+                    "Message AI...".to_string()
+                } else {
+                    format!("> {}{}", self.agent_input, edit_indicator)
+                };
+                for p_line in wrap_text_line(&input_display, max_w) {
+                    lines.push(p_line);
                 }
             }
         } else if self.active_section == AiCoderSection::Ask {
-            let prompt_desc = "Ask Copilot (Q&A)";
-            let active_mode_raw = format!("Active Mode: {}", prompt_desc);
-            for m_line in wrap_text_line(&active_mode_raw, max_w) {
-                lines.push(m_line);
-            }
+            lines.push("Ask".to_string());
             if let Some(ref file) = self.active_file {
                 let file_label = format!("Target: {}", file.file_name().unwrap_or_default().to_string_lossy());
                 lines.push(file_label);
             }
-            let q_indicator = if self.is_editing_ask { "_" } else { "" };
-            let raw_q = format!("💬 Question: {}{}", self.ask_input, q_indicator);
-            for q_line in wrap_text_line(&raw_q, max_w) {
-                lines.push(q_line);
-            }
-            if self.is_editing_ask {
-                lines.push("  (Enter: Ask Copilot | Esc: Exit)".to_string());
-            } else {
-                lines.push("  (Enter/i: Edit Question | 1-5: Switch Mode)".to_string());
-            }
 
             if !self.response_lines.is_empty() {
                 lines.push(sep.clone());
-                lines.push("🤖 Copilot:".to_string());
                 let cleaned = clean_chat_response(&self.response);
                 for r_line in cleaned.lines() {
                     for wrapped in wrap_text_line(r_line, max_w) {
                         lines.push(wrapped);
                     }
                 }
+            }
+
+            lines.push(sep.clone());
+            let q_indicator = if self.is_editing_ask { "_" } else { "" };
+            let raw_q = if self.ask_input.is_empty() && !self.is_editing_ask {
+                "Ask a question...".to_string()
+            } else {
+                format!("> {}{}", self.ask_input, q_indicator)
+            };
+            for q_line in wrap_text_line(&raw_q, max_w) {
+                lines.push(q_line);
             }
         } else if self.active_section == AiCoderSection::AddFeature {
             let target_name = self.active_file.as_ref().map(|f| f.file_name().unwrap_or_default().to_string_lossy());
@@ -934,99 +903,39 @@ impl SidebarPlugin for AiCoderPlugin {
 
         if self.active_section == AiCoderSection::Agent {
             if let Some(cur) = self.agents.get(self.active_agent_idx) {
-                // Sessions bar
-                let mut sess_spans = vec![
-                    Span::styled("Sessions: ", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
-                ];
+                // Chats switcher bar (OpenWebUI / ChatGPT style)
+                let mut chat_spans = vec![Span::styled("Chats: ", Style::default().fg(Color::DarkGray))];
                 for (idx, agent) in self.agents.iter().enumerate() {
                     let is_active = idx == self.active_agent_idx;
-                    let badge_fg = match &agent.status {
-                        AgentStatus::Running { .. } => Color::Yellow,
-                        AgentStatus::Completed => Color::Green,
-                        AgentStatus::Failed { .. } => Color::Red,
-                        AgentStatus::Cancelled => Color::DarkGray,
-                        AgentStatus::Idle => Color::White,
-                    };
-                    let tag = if is_active {
-                        format!("[> A{}{}] ", agent.id, agent.status.badge())
+                    let style = if is_active {
+                        Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
                     } else {
-                        format!("[A{}{}] ", agent.id, agent.status.badge())
+                        Style::default().fg(Color::Gray)
                     };
-                    let mut style = Style::default().fg(badge_fg);
-                    if is_active {
-                        style = style.add_modifier(Modifier::BOLD);
-                    }
-                    sess_spans.push(Span::styled(tag, style));
+                    let suffix = if is_active { "*  " } else { "  " };
+                    let running_badge = if agent.status.is_running() { "⚡" } else { "" };
+                    chat_spans.push(Span::styled(format!("{}{}{}", agent.id, running_badge, suffix), style));
                 }
-                sess_spans.push(Span::styled(
-                    "[+ New]",
-                    Style::default().fg(Color::Cyan).add_modifier(Modifier::UNDERLINED),
-                ));
-                lines.push(Line::from(sess_spans));
-
-                lines.push(Line::from(Span::styled(
-                    "  (Tab: next | n: new | p: run all | c: cancel | d: del)",
-                    Style::default().fg(Color::DarkGray),
-                )));
+                chat_spans.push(Span::styled("+", Style::default().fg(Color::LightGreen).add_modifier(Modifier::BOLD)));
+                lines.push(Line::from(chat_spans));
 
                 if !cur.queue.is_empty() {
-                    let q_str = format!("Queue ({}): {}", cur.queue.len(), cur.queue.join(" | "));
-                    for q_line in wrap_text_line(&q_str, max_w) {
-                        lines.push(Line::from(Span::styled(q_line, Style::default().fg(Color::Yellow))));
-                    }
-                }
-
-                // Prompt input field at the top
-                let edit_indicator = if self.is_editing_agent { "_" } else { "" };
-                let prompt_style = if self.is_editing_agent {
-                    Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
-                } else {
-                    Style::default().fg(Color::Cyan)
-                };
-                let raw_prompt = format!("💬 Prompt: {}{}", self.agent_input, edit_indicator);
-                for p_line in wrap_text_line(&raw_prompt, max_w) {
-                    lines.push(Line::from(Span::styled(p_line, prompt_style)));
-                }
-                if self.is_editing_agent {
                     lines.push(Line::from(Span::styled(
-                        "  (Enter: Send/Queue | Alt+Enter: Steer | Esc: Exit)",
-                        Style::default().fg(Color::DarkGray),
-                    )));
-                } else {
-                    lines.push(Line::from(Span::styled(
-                        "  (Enter/i: Edit | Alt+Enter: Steer | p: Parallel)",
+                        format!("Queue: {} pending", cur.queue.len()),
                         Style::default().fg(Color::DarkGray),
                     )));
                 }
 
-                // Chat Messages (WhatsApp / VS Code Copilot style)
+                // Chat Messages (ChatGPT / Gemini stream style: clean text, no "You:" or "Copilot:", no boxes)
                 for turn in &cur.turns {
-                    lines.push(Line::from(Span::styled(
-                        sep.clone(),
-                        Style::default().fg(Color::DarkGray),
-                    )));
-                    let user_header = if turn.steered {
-                        "👤 You [Steered]:"
-                    } else {
-                        "👤 You:"
-                    };
-                    lines.push(Line::from(Span::styled(
-                        user_header,
-                        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
-                    )));
-                    for p_line in wrap_text_line(&turn.prompt, max_w) {
+                    lines.push(Line::from(Span::raw("")));
+                    for p_line in wrap_text_line(&turn.prompt, max_w.saturating_sub(2)) {
                         lines.push(Line::from(vec![
-                            Span::raw("  "),
+                            Span::styled("> ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
                             Span::styled(p_line, Style::default().fg(Color::White)),
                         ]));
                     }
-
                     lines.push(Line::from(Span::raw("")));
-                    lines.push(Line::from(Span::styled(
-                        "🤖 Copilot:",
-                        Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
-                    )));
-
                     let cleaned = clean_chat_response(&turn.response);
                     for r_line in cleaned.lines() {
                         let style = if r_line.starts_with("```") {
@@ -1045,38 +954,20 @@ impl SidebarPlugin for AiCoderPlugin {
                 }
 
                 if let AgentStatus::Running { ref progress } = cur.status {
-                    lines.push(Line::from(Span::styled(
-                        sep.clone(),
-                        Style::default().fg(Color::DarkGray),
-                    )));
-                    lines.push(Line::from(Span::styled(
-                        "👤 You:",
-                        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
-                    )));
-                    for p_line in wrap_text_line(&cur.prompt, max_w) {
+                    lines.push(Line::from(Span::raw("")));
+                    for p_line in wrap_text_line(&cur.prompt, max_w.saturating_sub(2)) {
                         lines.push(Line::from(vec![
-                            Span::raw("  "),
+                            Span::styled("> ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
                             Span::styled(p_line, Style::default().fg(Color::White)),
                         ]));
                     }
                     lines.push(Line::from(Span::raw("")));
-                    lines.push(Line::from(Span::styled(
-                        "🤖 Copilot:",
-                        Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
-                    )));
                     lines.push(Line::from(vec![
-                        Span::styled("  ⚡ Thinking... ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
+                        Span::styled("Thinking... ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
                         Span::styled(progress.clone(), Style::default().fg(Color::DarkGray)),
                     ]));
                 } else if cur.turns.is_empty() && !self.response_lines.is_empty() {
-                    lines.push(Line::from(Span::styled(
-                        sep.clone(),
-                        Style::default().fg(Color::DarkGray),
-                    )));
-                    lines.push(Line::from(Span::styled(
-                        "🤖 Copilot:",
-                        Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
-                    )));
+                    lines.push(Line::from(Span::raw("")));
                     let cleaned = clean_chat_response(&self.response);
                     for r_line in cleaned.lines() {
                         let style = if r_line.starts_with("```") {
@@ -1092,40 +983,33 @@ impl SidebarPlugin for AiCoderPlugin {
                     }
                 }
 
-                // If chat turns exist, also render prompt box at the bottom
-                if !cur.turns.is_empty() || cur.status.is_running() {
+                // Modern Input Field (bottom)
+                lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
+                let edit_indicator = if self.is_editing_agent { "_" } else { "" };
+                if self.agent_input.is_empty() && !self.is_editing_agent {
                     lines.push(Line::from(Span::styled(
-                        sep.clone(),
+                        "Message AI...",
                         Style::default().fg(Color::DarkGray),
                     )));
-
-                    let raw_prompt_bot = format!("💬 Ask Copilot: {}{}", self.agent_input, edit_indicator);
-                    for p_line in wrap_text_line(&raw_prompt_bot, max_w) {
-                        lines.push(Line::from(Span::styled(p_line, prompt_style)));
-                    }
-
-                    if self.is_editing_agent {
+                } else {
+                    let input_text = format!("> {}{}", self.agent_input, edit_indicator);
+                    for p_line in wrap_text_line(&input_text, max_w) {
                         lines.push(Line::from(Span::styled(
-                            "  (Enter: Send/Queue | Alt+Enter: Steer | Esc: Exit)",
-                            Style::default().fg(Color::DarkGray),
-                        )));
-                    } else {
-                        lines.push(Line::from(Span::styled(
-                            "  (Enter/i: Edit | Alt+Enter: Steer | p: Parallel)",
-                            Style::default().fg(Color::DarkGray),
+                            p_line,
+                            if self.is_editing_agent {
+                                Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+                            } else {
+                                Style::default().fg(Color::White)
+                            },
                         )));
                     }
                 }
             }
         } else if self.active_section == AiCoderSection::Ask {
-            let prompt_desc = "Ask Copilot (Q&A)";
-            let active_mode_raw = format!("Active Mode: {}", prompt_desc);
-            for m_line in wrap_text_line(&active_mode_raw, max_w) {
-                lines.push(Line::from(Span::styled(
-                    m_line,
-                    Style::default().fg(Color::Yellow),
-                )));
-            }
+            lines.push(Line::from(Span::styled(
+                "Ask",
+                Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+            )));
             if let Some(ref file) = self.active_file {
                 let file_label = format!("Target: {}", file.file_name().unwrap_or_default().to_string_lossy());
                 lines.push(Line::from(Span::styled(
@@ -1133,47 +1017,42 @@ impl SidebarPlugin for AiCoderPlugin {
                     Style::default().fg(Color::DarkGray),
                 )));
             }
-            let q_indicator = if self.is_editing_ask { "_" } else { "" };
-            let raw_q = format!("💬 Question: {}{}", self.ask_input, q_indicator);
-            for q_line in wrap_text_line(&raw_q, max_w) {
-                lines.push(Line::from(Span::styled(
-                    q_line,
-                    Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
-                )));
-            }
-            if self.is_editing_ask {
-                lines.push(Line::from(Span::styled(
-                    "  (Enter: Ask Copilot | Esc: Exit)",
-                    Style::default().fg(Color::DarkGray),
-                )));
-            } else {
-                lines.push(Line::from(Span::styled(
-                    "  (Enter/i: Edit Question | 1-5: Switch Mode)",
-                    Style::default().fg(Color::DarkGray),
-                )));
-            }
 
             if !self.response_lines.is_empty() {
-                lines.push(Line::from(Span::styled(
-                    sep,
-                    Style::default().fg(Color::DarkGray),
-                )));
-                lines.push(Line::from(Span::styled(
-                    "🤖 Copilot:".to_string(),
-                    Style::default().fg(Color::Green).add_modifier(Modifier::BOLD),
-                )));
+                lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
                 let cleaned = clean_chat_response(&self.response);
                 for r_line in cleaned.lines() {
-                    let style = if r_line.starts_with("### ") || r_line.starts_with("**") {
-                        Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
-                    } else if r_line.starts_with("```") {
+                    let style = if r_line.starts_with("```") {
                         Style::default().fg(Color::DarkGray)
+                    } else if r_line.starts_with("### ") || r_line.starts_with("**") {
+                        Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
                     } else {
                         Style::default().fg(Color::White)
                     };
                     for wrapped in wrap_text_line(r_line, max_w) {
                         lines.push(Line::from(Span::styled(wrapped, style)));
                     }
+                }
+            }
+
+            lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
+            let q_indicator = if self.is_editing_ask { "_" } else { "" };
+            if self.ask_input.is_empty() && !self.is_editing_ask {
+                lines.push(Line::from(Span::styled(
+                    "Ask a question...",
+                    Style::default().fg(Color::DarkGray),
+                )));
+            } else {
+                let raw_q = format!("> {}{}", self.ask_input, q_indicator);
+                for q_line in wrap_text_line(&raw_q, max_w) {
+                    lines.push(Line::from(Span::styled(
+                        q_line,
+                        if self.is_editing_ask {
+                            Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+                        } else {
+                            Style::default().fg(Color::White)
+                        },
+                    )));
                 }
             }
         } else if self.active_section == AiCoderSection::AddFeature {
@@ -1730,21 +1609,21 @@ impl SidebarPlugin for AiCoderPlugin {
         config: &Config,
     ) -> Vec<SidebarCommand> {
         // Agent session tabs row click: [+ New] or [A1], [A2]
-        if self.active_section == AiCoderSection::Agent && (row == 8 || row == 9 || row == 10) && col >= 10 {
-            let new_button_start = 10 + self.agents.len() * 8;
-            if col >= new_button_start && col <= new_button_start + 8 {
+        if self.active_section == AiCoderSection::Agent && (row == 8 || row == 9 || row == 10) && col >= 7 {
+            let new_button_start = 7 + self.agents.len() * 4;
+            if col >= new_button_start {
                 let id = self.spawn_agent(None);
                 return vec![SidebarCommand::SetStatus(format!(
-                    "AI Coder: Spawned parallel Agent #{}",
+                    "AI Coder: Started Chat #{}",
                     id
                 ))];
             }
 
-            let tab_idx = (col - 10) / 8;
+            let tab_idx = (col - 7) / 4;
             if tab_idx < self.agents.len() {
                 self.select_agent(tab_idx);
                 return vec![SidebarCommand::SetStatus(format!(
-                    "Switched to Agent #{}",
+                    "Switched to Chat #{}",
                     self.agents[self.active_agent_idx].id
                 ))];
             }

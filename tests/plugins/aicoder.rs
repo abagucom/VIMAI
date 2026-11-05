@@ -436,10 +436,10 @@ fn aicoder_parallel_agents_render_sessions_bar_and_counts() {
     let lines = plugin.render_lines(45);
     // Menu item should indicate parallel count
     assert!(lines.iter().any(|l| l.contains("[1] Agent (2 parallel)")));
-    // Sessions row
-    assert!(lines.iter().any(|l| l.contains("Sessions:")));
-    assert!(lines.iter().any(|l| l.contains("[+ New]")));
-    assert!(lines.iter().any(|l| l.contains("Tab: next")));
+    // Chats row
+    assert!(lines.iter().any(|l| l.contains("Chats:")));
+    assert!(lines.iter().any(|l| l.contains("1*") || l.contains("2")));
+    assert!(lines.iter().any(|l| l.contains("+")));
 
     let styled = plugin.render_styled_lines(45);
     assert!(!styled.is_empty());
@@ -484,10 +484,10 @@ fn aicoder_multi_turn_conversational_agent_interaction() {
     assert_eq!(plugin.agents[0].turns.len(), 2);
     assert_eq!(plugin.agents[0].turns[1].prompt, "Add health checks to connection pool");
 
-    // UI displays WhatsApp / Copilot chat messages
+    // UI displays modern stream chat messages (clean text, no "You:" or "Copilot:")
     let lines = plugin.render_lines(45);
-    assert!(lines.iter().any(|l| l.contains("👤 You:")));
-    assert!(lines.iter().any(|l| l.contains("🤖 Copilot:")));
+    assert!(!lines.iter().any(|l| l.contains("👤 You:")));
+    assert!(!lines.iter().any(|l| l.contains("🤖 Copilot:")));
     assert!(lines.iter().any(|l| l.contains("Add health checks to connection pool")));
     assert!(!lines.iter().any(|l| l.contains("Turn #")));
     assert!(!lines.iter().any(|l| l.contains("Response (Agent")));
@@ -590,13 +590,13 @@ fn aicoder_all_old_responses_preserved_and_scrollable_across_multiple_turns() {
     plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.agents[0].turns.len(), 3);
 
-    // Verify all 3 turns are present in rendered lines (WhatsApp / Copilot chat format)
+    // Verify all 3 turns are present in rendered lines (clean conversation stream)
     let lines = plugin.render_lines(45);
     assert!(lines.iter().any(|l| l.contains("Add redis connection pool")));
     assert!(lines.iter().any(|l| l.contains("Implement circuit breaker pattern")));
     assert!(lines.iter().any(|l| l.contains("Add prometheus metrics endpoint")));
-    assert!(lines.iter().any(|l| l.contains("👤 You:")));
-    assert!(lines.iter().any(|l| l.contains("🤖 Copilot:")));
+    assert!(!lines.iter().any(|l| l.contains("👤 You:")));
+    assert!(!lines.iter().any(|l| l.contains("🤖 Copilot:")));
 
     // Verify verbose boilerplates and turn labels are absent
     assert!(!lines.iter().any(|l| l.contains("Turn #1")));
@@ -610,8 +610,7 @@ fn aicoder_all_old_responses_preserved_and_scrollable_across_multiple_turns() {
     assert!(styled_str.contains("Add redis connection pool"));
     assert!(styled_str.contains("Implement circuit breaker pattern"));
     assert!(styled_str.contains("Add prometheus metrics endpoint"));
-    assert!(styled_str.contains("You"));
-    assert!(styled_str.contains("Copilot"));
+    assert!(!styled_str.contains("Copilot"));
 
     // Verify scrolling behavior
     let total_lines = plugin.total_lines_count(45);
@@ -699,11 +698,10 @@ fn aicoder_second_request_auto_scrolls_to_bottom_like_whatsapp_chat() {
 
     // Check WhatsApp / VS Code Copilot chat styling
     let lines = plugin.render_lines(45);
-    assert!(lines.iter().any(|l| l.contains("👤 You:")));
+    assert!(!lines.iter().any(|l| l.contains("👤 You:")));
     assert!(lines.iter().any(|l| l.contains("Analyze database queries")));
     assert!(lines.iter().any(|l| l.contains("Add index on user_id")));
-    assert!(lines.iter().any(|l| l.contains("🤖 Copilot:")));
-    assert!(lines.iter().any(|l| l.contains("💬 Ask Copilot:")));
+    assert!(!lines.iter().any(|l| l.contains("🤖 Copilot:")));
 
     // Verify all clutter and boilerplates are absent
     assert!(!lines.iter().any(|l| l.contains("turn #1") || l.contains("Turn #1")));
@@ -738,32 +736,29 @@ fn aicoder_scrolled_to_top_shows_cursor_prompt_and_scrollbar_slider_support() {
     let lines = plugin.render_lines(45);
     assert!(lines.iter().take(8).any(|l| l.starts_with("> [1] Agent")));
 
-    // 2. Prompt input box is rendered right near the top (under Sessions)
-    assert!(lines.iter().take(15).any(|l| l.contains("💬 Prompt:")));
+    // 2. Modern input field is rendered without ugly 90s Prompt labels
+    assert!(!lines.iter().any(|l| l.contains("💬 Prompt:")));
+    assert!(!lines.iter().any(|l| l.contains("💬 Ask Copilot:")));
 
-    // 3. Both top and bottom prompt boxes exist for easy access wherever the user is
-    assert!(lines.iter().any(|l| l.contains("💬 Prompt:")));
-    assert!(lines.iter().any(|l| l.contains("💬 Ask Copilot:")));
-
-    // 4. Entering edit mode shows active typing cursor '_' in prompt box
+    // 3. Entering edit mode shows active typing cursor '_'
     plugin.handle_key(KeyCode::Char('i'), KeyModifiers::empty(), &cfg);
     assert!(plugin.is_editing_agent);
     let editing_lines = plugin.render_lines(45);
-    assert!(editing_lines.iter().take(15).any(|l| l.contains("💬 Prompt: _") || l.contains("💬 Prompt:") && l.ends_with('_')));
+    assert!(editing_lines.iter().any(|l| l.ends_with('_') || l.contains("> _")));
 
-    // 5. Styled lines also render top prompt box with cyan/yellow styling
+    // 4. Styled lines verification
     let styled = plugin.render_styled_lines(45);
     let styled_str: String = styled.iter().flat_map(|line| line.spans.iter().map(|s| s.content.as_ref())).collect();
-    assert!(styled_str.contains("💬 Prompt:"));
+    assert!(!styled_str.contains("💬 Prompt:"));
 
-    // 6. Test clicking top prompt box enters edit mode
+    // 5. Test clicking prompt input area enters edit mode
     plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
     assert!(!plugin.is_editing_agent);
-    let cmds = plugin.handle_click_at(10, 5, &cfg);
+    let total = plugin.total_lines_count(45);
+    let cmds = plugin.handle_click_at(total.saturating_sub(1), 5, &cfg);
     assert!(plugin.is_editing_agent);
     assert!(!cmds.is_empty());
 
-    // 7. Test clicking bottom prompt box enters edit mode and scrolls to bottom
     plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
     assert!(!plugin.is_editing_agent);
     let total = plugin.total_lines_count(45);
@@ -808,7 +803,7 @@ fn aicoder_ask_feature_just_like_copilot() {
     // 4. Verify lines rendered in Ask mode
     let lines = plugin.render_lines(50);
     assert!(lines.iter().any(|l| l.contains("[5] Ask")));
-    assert!(lines.iter().any(|l| l.contains("Question: How do I connect to the database?_")));
+    assert!(lines.iter().any(|l| l.contains("How do I connect to the database?_")));
 
     // 5. Press Enter to Ask Copilot
     let cmds = plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
@@ -952,11 +947,10 @@ fn aicoder_add_feature_pipeline_multi_session_and_audit() {
     assert!(lines_s1.iter().any(|l| l.contains("SESSION 1 - Implementation")));
     assert!(!lines_s1.iter().any(|l| l.contains("SESSION 2 - Completeness")));
     assert!(!lines_s1.iter().any(|l| l.contains("SESSION 3 - Ample Test Coverage")));
-    // User prompt is clearly visible in WhatsApp bubble
+    // User prompt is clearly visible
     assert!(lines_s1.iter().any(|l| l.contains("Realtime Streaming Audio Transcriber")));
-    // Assistant card header is WhatsApp-style 🤖 Assistant (not Copilot)
-    assert!(lines_s1.iter().any(|l| l.contains("🤖 Assistant")));
     assert!(!lines_s1.iter().any(|l| l.contains("Copilot")));
+    assert!(!lines_s1.iter().any(|l| l.contains("Assistant")));
     // Markdown headers are rendered cleanly without raw "###"
     assert!(!lines_s1.iter().any(|l| l.contains("### ")));
 
@@ -1020,7 +1014,7 @@ fn aicoder_add_feature_pipeline_multi_session_and_audit() {
         .collect();
     assert!(styled_str.contains("Add Feature"));
     assert!(styled_str.contains("SESSION 1"));
-    assert!(styled_str.contains("🤖 Assistant"));
+    assert!(!styled_str.contains("Copilot"));
     assert!(!styled_str.contains("### "));
 
     // 9. Mouse click handling:
@@ -1119,11 +1113,12 @@ fn aicoder_add_feature_flow_canvas_and_island_inspection() {
     assert!(styled_str.contains("Stage-01 [Impl]"));
     assert!(styled_str.contains("NEW SESSION HANDSHAKE"));
 
-    // 10. Verify WhatsApp chat bubble rendering with read receipts
-    assert!(lines.iter().any(|l| l.contains("💬 You [Turn 1")));
-    assert!(lines.iter().any(|l| l.contains("✔✔ Read")));
-    assert!(lines.iter().any(|l| l.contains("Delivered")));
-    assert!(styled_str.contains("✔✔ Read"));
+    // 10. Verify clean modern stream rendering
+    assert!(lines.iter().any(|l| l.contains("Distributed Stream Aggregator")));
+    assert!(!lines.iter().any(|l| l.contains("Copilot")));
+    assert!(!lines.iter().any(|l| l.contains("Delivered")));
+    assert!(!lines.iter().any(|l| l.contains("✔✔ Read")));
+    assert!(!styled_str.contains("Delivered"));
 }
 
 #[test]
@@ -1194,16 +1189,13 @@ fn aicoder_add_feature_single_session_whatsapp_bubbles_and_markdown_rendering() 
     // 4. Render lines for Session 1:
     let lines_s1 = plugin.render_lines(60);
 
-    // The user's typed "hi" is immediately visible in the prompt line and WhatsApp bubble!
-    assert!(lines_s1.iter().any(|l| l.contains("💬 Feature Prompt: hi")));
-    assert!(lines_s1.iter().any(|l| l.contains("┌─ 💬 You [Turn 1: Feature Implementation]")));
-    assert!(lines_s1.iter().any(|l| l.trim() == "│  hi"));
-    assert!(lines_s1.iter().any(|l| l.contains("✔✔ Read")));
-
-    // Assistant response card is 🤖 Assistant (NO Copilot!)
-    assert!(lines_s1.iter().any(|l| l.contains("┌─ 🤖 Assistant")));
+    // The user's typed "hi" is immediately visible in modern stream format
+    assert!(lines_s1.iter().any(|l| l.contains("> hi")));
+    assert!(!lines_s1.iter().any(|l| l.contains("┌─")));
     assert!(!lines_s1.iter().any(|l| l.contains("Copilot")));
-    assert!(lines_s1.iter().any(|l| l.contains("Delivered")));
+    assert!(!lines_s1.iter().any(|l| l.contains("Assistant")));
+    assert!(!lines_s1.iter().any(|l| l.contains("Delivered")));
+    assert!(!lines_s1.iter().any(|l| l.contains("✔✔ Read")));
 
     // Markdown headers are rendered cleanly with icons (NO raw "###"!)
     assert!(!lines_s1.iter().any(|l| l.contains("### ")));
@@ -1240,7 +1232,7 @@ fn aicoder_add_feature_single_session_whatsapp_bubbles_and_markdown_rendering() 
         .iter()
         .flat_map(|line| line.spans.iter().map(|s| s.content.as_ref()))
         .collect();
-    assert!(styled_str.contains("🤖 Assistant"));
+    assert!(!styled_str.contains("Assistant"));
     assert!(!styled_str.contains("### "));
     assert!(!styled_str.contains("Copilot"));
 }

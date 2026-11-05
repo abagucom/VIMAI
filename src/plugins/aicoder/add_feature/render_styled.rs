@@ -5,7 +5,7 @@ use super::flow::{
     ProcessIsland, animation_tick, flowing_progress_bar, styled_flowing_dotted_connector,
 };
 use super::markdown::format_markdown_styled;
-use super::{AddFeatureStage, AddFeatureWorkflow};
+use super::AddFeatureWorkflow;
 use crate::plugins::aicoder::wrap_text_line;
 
 pub fn render_styled_lines(
@@ -20,10 +20,9 @@ pub fn render_styled_lines(
     let tick = animation_tick();
 
     lines.push(Line::from(vec![
-        Span::styled("Active Mode: ", Style::default().fg(Color::Cyan)),
         Span::styled(
-            "Add Feature (Autonomous Pipeline Flow)",
-            Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+            "Add Feature",
+            Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
         ),
     ]));
 
@@ -34,30 +33,39 @@ pub fn render_styled_lines(
         ]));
     }
 
-    // View selector
-    let (f_marker, t_marker) = match wf.view_mode {
-        super::AddFeatureViewMode::Flow => ("> 🌊 Flow Graph", "💬 WhatsApp Chat"),
-        super::AddFeatureViewMode::Transcript => ("🌊 Flow Graph", "> 💬 WhatsApp Chat"),
+    // Modern View switcher
+    let (f_active, t_active) = match wf.view_mode {
+        super::AddFeatureViewMode::Flow => (true, false),
+        super::AddFeatureViewMode::Transcript => (false, true),
     };
     lines.push(Line::from(vec![
         Span::styled("View: ", Style::default().fg(Color::DarkGray)),
         Span::styled(
-            format!("[{}] ", f_marker),
-            Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+            if f_active { "Flow* " } else { "Flow " },
+            if f_active {
+                Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
+            } else {
+                Style::default().fg(Color::Gray)
+            },
         ),
+        Span::styled("| ", Style::default().fg(Color::DarkGray)),
         Span::styled(
-            format!("[{}]", t_marker),
-            Style::default().fg(Color::Gray),
+            if t_active { "Chat*" } else { "Chat" },
+            if t_active {
+                Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
+            } else {
+                Style::default().fg(Color::Gray)
+            },
         ),
     ]));
 
-    // Session tabs: Only individual sessions (1, 2, 3), strictly isolated
+    // Modern Stage tabs (no symbols, no cheat sheets)
     let tab_labels = [
-        (1, "1: Impl & Tests"),
-        (2, "2: Standards"),
-        (3, "3: Mock Audit"),
+        (1, "1. Code"),
+        (2, "2. Standards"),
+        (3, "3. Tests"),
     ];
-    let mut tab_spans = vec![Span::styled("Sessions: ", Style::default().fg(Color::DarkGray))];
+    let mut tab_spans = vec![Span::styled("Stages: ", Style::default().fg(Color::DarkGray))];
     for (idx, label) in tab_labels {
         let is_active = wf.active_tab == idx;
         let style = if is_active {
@@ -65,24 +73,10 @@ pub fn render_styled_lines(
         } else {
             Style::default().fg(Color::Gray)
         };
-        let marker = if is_active { "> " } else { "" };
-        tab_spans.push(Span::styled(format!("[{}{}] ", marker, label), style));
+        let suffix = if is_active { "*  " } else { "  " };
+        tab_spans.push(Span::styled(format!("{}{}", label, suffix), style));
     }
     lines.push(Line::from(tab_spans));
-
-    // Feature Prompt input box
-    let edit_indicator = if is_editing { "_" } else { "" };
-    let prompt_styled = format!("💬 Feature Prompt: {}{}", input, edit_indicator);
-    for p_line in wrap_text_line(&prompt_styled, max_w) {
-        lines.push(Line::from(Span::styled(
-            p_line,
-            if is_editing {
-                Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
-            } else {
-                Style::default().fg(Color::White)
-            },
-        )));
-    }
 
     let percent = if wf.is_completed {
         100
@@ -98,7 +92,7 @@ pub fn render_styled_lines(
         lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
         lines.push(Line::from(vec![
             Span::styled(
-                "🌊 PIPELINE FLOW CANVAS",
+                "PIPELINE FLOW CANVAS",
                 Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
             ),
         ]));
@@ -122,43 +116,29 @@ pub fn render_styled_lines(
                 ("[⏳ PENDING]", Color::DarkGray)
             };
 
-            let sel_color = if is_selected { Color::Cyan } else { Color::DarkGray };
-            let top_border = if is_selected {
-                format!("╔═ [{}] {} ═══════ ", island.id_tag, island.title)
-            } else {
-                format!("┌─ [{}] {} ─────── ", island.id_tag, island.title)
-            };
-            lines.push(Line::from(vec![
-                Span::styled(top_border, Style::default().fg(sel_color)),
-                Span::styled(badge_text, Style::default().fg(badge_color).add_modifier(Modifier::BOLD)),
-                Span::styled(if is_selected { " ═╗" } else { " ─┐" }, Style::default().fg(sel_color)),
-            ]));
+            let sel_color = if is_selected { Color::Cyan } else { Color::White };
+            let sel_marker = if is_selected { "> " } else { "  " };
 
-            let sel_marker = if is_selected { "► " } else { "  " };
             lines.push(Line::from(vec![
-                Span::styled(format!("│ {}Island: [{}]  ", sel_marker, island.id_tag), Style::default().fg(sel_color)),
-                Span::styled(island.session_label, Style::default().fg(Color::White)),
+                Span::styled(sel_marker, Style::default().fg(Color::Cyan)),
+                Span::styled(format!("Stage [{}]: ", island.id_tag), Style::default().fg(Color::DarkGray)),
+                Span::styled(island.title, Style::default().fg(sel_color).add_modifier(Modifier::BOLD)),
+                Span::raw(" "),
+                Span::styled(badge_text, Style::default().fg(badge_color)),
             ]));
             lines.push(Line::from(vec![
-                Span::styled("│   Policy: ", Style::default().fg(Color::DarkGray)),
+                Span::styled("    Policy: ", Style::default().fg(Color::DarkGray)),
                 Span::styled(island.policy, Style::default().fg(Color::LightCyan)),
             ]));
             lines.push(Line::from(vec![
                 Span::styled(
-                    format!("│   In: {} ──► Out: {}", island.in_queue, island.out_queue),
+                    format!("    Data: {} ──► {}", island.in_queue, island.out_queue),
                     Style::default().fg(Color::Yellow),
                 ),
             ]));
             lines.push(Line::from(vec![
-                Span::styled(format!("│   Summary: {}", island.output_summary), Style::default().fg(Color::DarkGray)),
+                Span::styled(format!("    Summary: {}", island.output_summary), Style::default().fg(Color::DarkGray)),
             ]));
-
-            let bot_border = if is_selected {
-                "╚════════════════════════════════════════════════════════╝"
-            } else {
-                "└────────────────────────────────────────────────────────┘"
-            };
-            lines.push(Line::from(Span::styled(bot_border.to_string(), Style::default().fg(sel_color))));
 
             if i < 3 {
                 let is_cross = i == 1 || i == 2;
@@ -173,12 +153,11 @@ pub fn render_styled_lines(
         if let Some(selected) = islands.get(wf.selected_island) {
             lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
             lines.push(Line::from(vec![
-                Span::styled("🔎 INSPECTOR: ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
+                Span::styled("Inspector: ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
                 Span::styled(selected.id_tag, Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
-                Span::styled(" (Processor Node Properties)", Style::default().fg(Color::Gray)),
             ]));
             lines.push(Line::from(vec![
-                Span::styled("  Node: ", Style::default().fg(Color::DarkGray)),
+                Span::styled("  Stage: ", Style::default().fg(Color::DarkGray)),
                 Span::styled(selected.title, Style::default().fg(Color::White)),
             ]));
             lines.push(Line::from(vec![
@@ -189,93 +168,75 @@ pub fn render_styled_lines(
     } else {
         lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
         lines.push(Line::from(vec![
-            Span::styled("🌊 Pipeline Progress: [", Style::default().fg(Color::DarkGray)),
+            Span::styled("Progress: [", Style::default().fg(Color::DarkGray)),
             Span::styled(pbar, Style::default().fg(Color::Green)),
             Span::styled(format!("] {}", pstatus), Style::default().fg(Color::LightCyan)),
         ]));
     }
 
-    // ── Single Isolated Session WhatsApp Chat (active_tab only) ──────────────
+    // ── Modern Chat Stream (ChatGPT / Gemini / OpenWebUI style) ──────────────
     let active_session = wf.sessions.iter().find(|s| s.session_number == wf.active_tab);
 
     if let Some(session) = active_session {
         lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
-        let sess_header = format!(
-            "📦 SESSION {} - {} ({})",
-            session.session_number,
-            session.title,
-            if session.is_new_session { "New Session" } else { "Continued Session" }
-        );
+        let sess_header = format!("SESSION {} - {}", session.session_number, session.title);
         lines.push(Line::from(Span::styled(
             sess_header,
             Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
         )));
 
         for turn in &session.turns {
-            let stage_name = match turn.stage {
-                AddFeatureStage::Implementation => "Turn 1: Feature Implementation",
-                AddFeatureStage::UnitTestsInSession => "Turn 2: Unit Tests (Same Session)",
-                AddFeatureStage::CompletenessVerification => "Audit: Standards Verification",
-                AddFeatureStage::TestCoverageAudit => "Audit: Mocking & Branch Coverage",
-            };
-
-            // WhatsApp Chat Bubble: Outgoing User Message (Signature Green Card)
+            // User query - modern prompt marker, no boxes, no "User:" or "You:"
             lines.push(Line::from(Span::raw("")));
-            lines.push(Line::from(vec![
-                Span::styled("┌─ 💬 You [", Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)),
-                Span::styled(stage_name, Style::default().fg(Color::LightGreen)),
-                Span::styled("] ──", Style::default().fg(Color::Green)),
-            ]));
             let user_text = if !turn.user_display_text.is_empty() {
                 &turn.user_display_text
             } else {
                 &turn.prompt
             };
-            for p_line in wrap_text_line(user_text, max_w.saturating_sub(4)) {
+            for p_line in wrap_text_line(user_text, max_w.saturating_sub(2)) {
                 lines.push(Line::from(vec![
-                    Span::styled("│  ", Style::default().fg(Color::Green)),
+                    Span::styled("> ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
                     Span::styled(p_line, Style::default().fg(Color::White)),
                 ]));
             }
-            lines.push(Line::from(vec![
-                Span::styled("└───────────────────────────────────────── ", Style::default().fg(Color::Green)),
-                Span::styled("✔✔ Read ──", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
-            ]));
 
-            // WhatsApp Chat Bubble: Incoming Assistant Response (Cyan Card, No raw ###, No Copilot)
+            // AI Response - clean markdown stream (no "Assistant:" or "Copilot:")
             lines.push(Line::from(Span::raw("")));
-            lines.push(Line::from(vec![
-                Span::styled(
-                    "┌─ 🤖 Assistant ─────────────────────────────────────────",
-                    Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
-                ),
-            ]));
             for r_line in turn.response.lines() {
                 let (formatted_text, style) = format_markdown_styled(r_line);
-                for wrapped in wrap_text_line(&formatted_text, max_w.saturating_sub(4)) {
-                    lines.push(Line::from(vec![
-                        Span::styled("│  ", Style::default().fg(Color::Cyan)),
-                        Span::styled(wrapped, style),
-                    ]));
+                for wrapped in wrap_text_line(&formatted_text, max_w) {
+                    lines.push(Line::from(Span::styled(wrapped, style)));
                 }
             }
-            lines.push(Line::from(vec![
-                Span::styled(
-                    "└───────────────────────────────────────── Delivered ──",
-                    Style::default().fg(Color::DarkGray),
-                ),
-            ]));
         }
     } else if wf.sessions.is_empty() {
-        lines.push(Line::from(Span::styled(sep, Style::default().fg(Color::DarkGray))));
-        lines.push(Line::from(vec![
-            Span::styled("💬 WhatsApp Chat: ", Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)),
-            Span::styled("Ready", Style::default().fg(Color::White)),
-        ]));
+        lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
         lines.push(Line::from(Span::styled(
-            "  Enter a feature prompt above and press Enter to launch the 3-session pipeline.",
+            "Describe a feature below to run autonomous implementation, testing, and audits.",
             Style::default().fg(Color::DarkGray),
         )));
+    }
+
+    // ── Modern Input Field (at bottom, ChatGPT style) ─────────────────────────
+    lines.push(Line::from(Span::styled(sep, Style::default().fg(Color::DarkGray))));
+    let edit_indicator = if is_editing { "_" } else { "" };
+    if input.is_empty() && !is_editing {
+        lines.push(Line::from(Span::styled(
+            "Describe a feature to build...",
+            Style::default().fg(Color::DarkGray),
+        )));
+    } else {
+        let input_text = format!("> {}{}", input, edit_indicator);
+        for p_line in wrap_text_line(&input_text, max_w) {
+            lines.push(Line::from(Span::styled(
+                p_line,
+                if is_editing {
+                    Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+                } else {
+                    Style::default().fg(Color::White)
+                },
+            )));
+        }
     }
 
     lines
