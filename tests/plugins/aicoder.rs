@@ -945,20 +945,20 @@ fn aicoder_add_feature_pipeline_multi_session_and_audit() {
     assert!(turn4.response.contains("MOCK VERIFIED - Bandwidth"));
     assert!(turn4.response.contains("Ample test cases exist for every function, method, and branch"));
 
-    // 6. Test session tab navigation:
-    // Tab 0: All sessions rendered
-    let lines_all = plugin.render_lines(60);
-    assert!(lines_all.iter().any(|l| l.contains("SESSION 1 - Implementation")));
-    assert!(lines_all.iter().any(|l| l.contains("SESSION 2 - Completeness")));
-    assert!(lines_all.iter().any(|l| l.contains("SESSION 3 - Ample Test Coverage")));
-
-    // Switch to Tab 1 (Session 1 only) via Tab key
-    plugin.handle_key(KeyCode::Tab, KeyModifiers::empty(), &cfg);
+    // 6. Test isolated single-session tab navigation:
+    // Tab 1 (Default): ONLY Session 1 is rendered (no confusing multi-session dump)
     assert_eq!(plugin.add_feature_workflow.active_tab, 1);
     let lines_s1 = plugin.render_lines(60);
     assert!(lines_s1.iter().any(|l| l.contains("SESSION 1 - Implementation")));
     assert!(!lines_s1.iter().any(|l| l.contains("SESSION 2 - Completeness")));
     assert!(!lines_s1.iter().any(|l| l.contains("SESSION 3 - Ample Test Coverage")));
+    // User prompt is clearly visible in WhatsApp bubble
+    assert!(lines_s1.iter().any(|l| l.contains("Realtime Streaming Audio Transcriber")));
+    // Assistant card header is WhatsApp-style 🤖 Assistant (not Copilot)
+    assert!(lines_s1.iter().any(|l| l.contains("🤖 Assistant")));
+    assert!(!lines_s1.iter().any(|l| l.contains("Copilot")));
+    // Markdown headers are rendered cleanly without raw "###"
+    assert!(!lines_s1.iter().any(|l| l.contains("### ")));
 
     // Switch to Tab 2 (Session 2 only) via Tab key
     plugin.handle_key(KeyCode::Tab, KeyModifiers::empty(), &cfg);
@@ -967,6 +967,7 @@ fn aicoder_add_feature_pipeline_multi_session_and_audit() {
     assert!(!lines_s2.iter().any(|l| l.contains("SESSION 1 - Implementation")));
     assert!(lines_s2.iter().any(|l| l.contains("SESSION 2 - Completeness")));
     assert!(!lines_s2.iter().any(|l| l.contains("SESSION 3 - Ample Test Coverage")));
+    assert!(!lines_s2.iter().any(|l| l.contains("### ")));
 
     // Switch to Tab 3 (Session 3 only) via Tab key
     plugin.handle_key(KeyCode::Tab, KeyModifiers::empty(), &cfg);
@@ -975,35 +976,32 @@ fn aicoder_add_feature_pipeline_multi_session_and_audit() {
     assert!(!lines_s3.iter().any(|l| l.contains("SESSION 1 - Implementation")));
     assert!(!lines_s3.iter().any(|l| l.contains("SESSION 2 - Completeness")));
     assert!(lines_s3.iter().any(|l| l.contains("SESSION 3 - Ample Test Coverage")));
+    assert!(!lines_s3.iter().any(|l| l.contains("### ")));
 
-    // Tab wraps around back to 0
+    // Tab wraps around from 3 back to 1
     plugin.handle_key(KeyCode::Tab, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.add_feature_workflow.active_tab, 0);
+    assert_eq!(plugin.add_feature_workflow.active_tab, 1);
 
-    // BackTab wraps around to 3
+    // BackTab wraps around from 1 to 3
     plugin.handle_key(KeyCode::BackTab, KeyModifiers::SHIFT, &cfg);
     assert_eq!(plugin.add_feature_workflow.active_tab, 3);
 
-    // 7. Test mouse click on session tabs bar (row 9, col >= 10)
-    // Tab 0 ("All"): col 10
-    plugin.handle_click_at(9, 10, &cfg);
-    assert_eq!(plugin.add_feature_workflow.active_tab, 0);
-
-    // Tab 1 ("S1"): col 22
-    plugin.handle_click_at(9, 22, &cfg);
+    // 7. Test mouse click on session tabs bar (row 9)
+    // Tab 1 ("1: Impl"): col 15
+    plugin.handle_click_at(9, 15, &cfg);
     assert_eq!(plugin.add_feature_workflow.active_tab, 1);
 
-    // Tab 2 ("S2"): col 34
-    plugin.handle_click_at(9, 34, &cfg);
+    // Tab 2 ("2: Standards"): col 30
+    plugin.handle_click_at(9, 30, &cfg);
     assert_eq!(plugin.add_feature_workflow.active_tab, 2);
 
-    // Tab 3 ("S3"): col 46
-    plugin.handle_click_at(9, 46, &cfg);
+    // Tab 3 ("3: Mock Audit"): col 45
+    plugin.handle_click_at(9, 45, &cfg);
     assert_eq!(plugin.add_feature_workflow.active_tab, 3);
 
-    // Reset to tab 0
-    plugin.add_feature_workflow.set_tab(0);
-    assert_eq!(plugin.add_feature_workflow.active_tab, 0);
+    // Direct tab switch
+    plugin.add_feature_workflow.set_tab(1);
+    assert_eq!(plugin.add_feature_workflow.active_tab, 1);
 
     // Press Esc to exit editing mode
     plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
@@ -1021,7 +1019,9 @@ fn aicoder_add_feature_pipeline_multi_session_and_audit() {
         .flat_map(|line| line.spans.iter().map(|s| s.content.as_ref()))
         .collect();
     assert!(styled_str.contains("Add Feature"));
-    assert!(styled_str.contains("SESSION 3"));
+    assert!(styled_str.contains("SESSION 1"));
+    assert!(styled_str.contains("🤖 Assistant"));
+    assert!(!styled_str.contains("### "));
 
     // 9. Mouse click handling:
     // Switch to another section (e.g. Summarize)
@@ -1167,4 +1167,82 @@ fn aicoder_add_feature_empty_prompt_after_rtrim_does_not_send_request() {
     assert!(plugin.add_feature_workflow.is_completed);
     assert!(plugin.status.contains("Add Feature Pipeline Completed"));
 }
+
+#[test]
+fn aicoder_add_feature_single_session_whatsapp_bubbles_and_markdown_rendering() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+
+    // 1. Switch to AddFeature mode
+    plugin.handle_key(KeyCode::Char('6'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.active_section, AiCoderSection::AddFeature);
+    assert!(plugin.is_editing_add_feature);
+
+    // 2. Type "hi" as prompt and submit
+    for ch in "hi".chars() {
+        plugin.handle_key(KeyCode::Char(ch), KeyModifiers::empty(), &cfg);
+    }
+    assert_eq!(plugin.add_feature_input, "hi");
+    plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
+    assert!(plugin.add_feature_workflow.is_completed);
+
+    // 3. View focus is at the top (selected == 0) and active_tab is Session 1
+    assert_eq!(plugin.selected, 0);
+    assert_eq!(plugin.add_feature_workflow.active_tab, 1);
+
+    // 4. Render lines for Session 1:
+    let lines_s1 = plugin.render_lines(60);
+
+    // The user's typed "hi" is immediately visible in the prompt line and WhatsApp bubble!
+    assert!(lines_s1.iter().any(|l| l.contains("💬 Feature Prompt: hi")));
+    assert!(lines_s1.iter().any(|l| l.contains("┌─ 💬 You [Turn 1: Feature Implementation]")));
+    assert!(lines_s1.iter().any(|l| l.trim() == "│  hi"));
+    assert!(lines_s1.iter().any(|l| l.contains("✔✔ Read")));
+
+    // Assistant response card is 🤖 Assistant (NO Copilot!)
+    assert!(lines_s1.iter().any(|l| l.contains("┌─ 🤖 Assistant")));
+    assert!(!lines_s1.iter().any(|l| l.contains("Copilot")));
+    assert!(lines_s1.iter().any(|l| l.contains("Delivered")));
+
+    // Markdown headers are rendered cleanly with icons (NO raw "###"!)
+    assert!(!lines_s1.iter().any(|l| l.contains("### ")));
+    assert!(lines_s1.iter().any(|l| l.contains("📌 Feature Implementation for: \"hi\"")));
+
+    // Strictly isolated: Session 2 and Session 3 are NOT rendered in Session 1
+    assert!(lines_s1.iter().any(|l| l.contains("SESSION 1 - Implementation")));
+    assert!(!lines_s1.iter().any(|l| l.contains("SESSION 2 - Completeness")));
+    assert!(!lines_s1.iter().any(|l| l.contains("SESSION 3 - Ample Test Coverage")));
+
+    // 5. Switch to Session 2 via Tab: ONLY Session 2 is rendered
+    plugin.handle_key(KeyCode::Tab, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.add_feature_workflow.active_tab, 2);
+    let lines_s2 = plugin.render_lines(60);
+    assert!(!lines_s2.iter().any(|l| l.contains("SESSION 1 - Implementation")));
+    assert!(lines_s2.iter().any(|l| l.contains("SESSION 2 - Completeness")));
+    assert!(!lines_s2.iter().any(|l| l.contains("SESSION 3 - Ample Test Coverage")));
+    assert!(!lines_s2.iter().any(|l| l.contains("### ")));
+    assert!(lines_s2.iter().any(|l| l.contains("📌 Completeness & Coding Standards Audit")));
+
+    // 6. Switch to Session 3 via Tab: ONLY Session 3 is rendered
+    plugin.handle_key(KeyCode::Tab, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.add_feature_workflow.active_tab, 3);
+    let lines_s3 = plugin.render_lines(60);
+    assert!(!lines_s3.iter().any(|l| l.contains("SESSION 1 - Implementation")));
+    assert!(!lines_s3.iter().any(|l| l.contains("SESSION 2 - Completeness")));
+    assert!(lines_s3.iter().any(|l| l.contains("SESSION 3 - Ample Test Coverage")));
+    assert!(!lines_s3.iter().any(|l| l.contains("### ")));
+    assert!(lines_s3.iter().any(|l| l.contains("📌 Test Coverage & Resource-Intensive Mocking Audit")));
+
+    // 7. Verify Styled lines
+    let styled = plugin.render_styled_lines(60);
+    let styled_str: String = styled
+        .iter()
+        .flat_map(|line| line.spans.iter().map(|s| s.content.as_ref()))
+        .collect();
+    assert!(styled_str.contains("🤖 Assistant"));
+    assert!(!styled_str.contains("### "));
+    assert!(!styled_str.contains("Copilot"));
+}
+
 

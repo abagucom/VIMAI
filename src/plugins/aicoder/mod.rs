@@ -527,9 +527,9 @@ impl AiCoderPlugin {
                     .flat_map(|s| s.turns.iter().map(|t| t.response.clone()))
                     .collect();
                 self.set_response(all_responses.join("\n\n"));
-                self.scroll_to_bottom();
+                self.selected = 0;
                 vec![SidebarCommand::SetStatus(
-                    "AI Coder: Add Feature 3-session pipeline completed".to_string(),
+                    "AI Coder: Add Feature 3-session pipeline completed. Press Tab / 1-3 to switch sessions.".to_string(),
                 )]
             }
         }
@@ -1484,10 +1484,12 @@ impl SidebarPlugin for AiCoderPlugin {
                 }
                 KeyCode::Tab => {
                     self.add_feature_workflow.next_tab();
+                    self.selected = 0;
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::BackTab => {
                     self.add_feature_workflow.prev_tab();
+                    self.selected = 0;
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Backspace => {
@@ -1592,7 +1594,7 @@ impl SidebarPlugin for AiCoderPlugin {
                     }
                     return vec![SidebarCommand::Noop];
                 }
-                KeyCode::Char('i') | KeyCode::Char('a') if self.active_section == AiCoderSection::Agent || self.selected == 0 => {
+                KeyCode::Char('i') | KeyCode::Char('a') if self.active_section == AiCoderSection::Agent => {
                     self.selected = 0;
                     self.active_section = AiCoderSection::Agent;
                     self.is_editing_agent = true;
@@ -1600,7 +1602,7 @@ impl SidebarPlugin for AiCoderPlugin {
                         "AI Coder: Type prompt (Enter: Send/Queue, Alt+Enter: Steer, Esc: Exit)".to_string(),
                     )];
                 }
-                KeyCode::Char('i') | KeyCode::Char('a') if self.active_section == AiCoderSection::Ask || self.selected == 4 => {
+                KeyCode::Char('i') | KeyCode::Char('a') if self.active_section == AiCoderSection::Ask => {
                     self.selected = 4;
                     self.active_section = AiCoderSection::Ask;
                     self.is_editing_ask = true;
@@ -1608,7 +1610,7 @@ impl SidebarPlugin for AiCoderPlugin {
                         "AI Coder: Ask Copilot (Type question and press Enter)".to_string(),
                     )];
                 }
-                KeyCode::Char('i') | KeyCode::Char('a') if self.active_section == AiCoderSection::AddFeature || self.selected == 5 => {
+                KeyCode::Char('i') | KeyCode::Char('a') if self.active_section == AiCoderSection::AddFeature => {
                     self.selected = 5;
                     self.active_section = AiCoderSection::AddFeature;
                     self.is_editing_add_feature = true;
@@ -1641,16 +1643,18 @@ impl SidebarPlugin for AiCoderPlugin {
                 }
                 KeyCode::Tab if self.active_section == AiCoderSection::AddFeature => {
                     self.add_feature_workflow.next_tab();
+                    self.selected = 0;
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::BackTab if self.active_section == AiCoderSection::AddFeature => {
                     self.add_feature_workflow.prev_tab();
+                    self.selected = 0;
                     return vec![SidebarCommand::Noop];
                 }
-                KeyCode::Char(c) if self.active_section == AiCoderSection::AddFeature && ('1'..='4').contains(&c) => {
-                    let tab = (c as usize) - ('1' as usize);
+                KeyCode::Char(c) if self.active_section == AiCoderSection::AddFeature && ('1'..='3').contains(&c) => {
+                    let tab = (c as usize) - ('0' as usize);
                     self.add_feature_workflow.set_tab(tab);
-                    self.add_feature_workflow.set_island(tab);
+                    self.selected = 0;
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Char('v') if self.active_section == AiCoderSection::AddFeature => {
@@ -1761,8 +1765,15 @@ impl SidebarPlugin for AiCoderPlugin {
         }
 
         if self.active_section == AiCoderSection::AddFeature && (9..=11).contains(&row) && col >= 10 {
-            let tab_idx = (col - 10) / 12;
+            let tab_idx = if col < 27 {
+                1
+            } else if col < 41 {
+                2
+            } else {
+                3
+            };
             self.add_feature_workflow.set_tab(tab_idx);
+            self.selected = 0;
             return vec![SidebarCommand::Noop];
         }
 
