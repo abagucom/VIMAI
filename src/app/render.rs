@@ -176,7 +176,10 @@ impl VimaiApp {
         let mut pane_rects = Vec::new();
         compute_layout_rects(&self.layout, panes_area, &mut pane_rects);
         let mut focused_cursor = None;
-        let popups_active = self.help_visible || self.open_folder_popup.is_visible || self.rename_popup.is_visible;
+        let popups_active = self.help_visible
+            || self.open_folder_popup.is_visible
+            || self.open_file_popup.is_visible
+            || self.rename_popup.is_visible;
 
         for (pane_id, area) in pane_rects {
             let is_focused = self.focused == pane_id.to_string();
@@ -303,6 +306,73 @@ impl VimaiApp {
                 .borders(Borders::ALL)
                 .title(" Open Folder (New Window) ")
                 .border_style(Style::default().fg(Color::Cyan))
+                .style(Style::default().bg(Color::Black).fg(Color::White));
+
+            let popup_p = Paragraph::new(popup_lines).block(popup_block);
+            f.render_widget(Clear, popup_rect);
+            f.render_widget(popup_p, popup_rect);
+        }
+
+        // 6b. Render Open File Popup if visible
+        if self.open_file_popup.is_visible {
+            let popup_rect = centered_rect(70, 16, size);
+            let mut popup_lines = vec![
+                Line::from(vec![
+                    Span::styled(
+                        " Enter file path to open in editor: ",
+                        Style::default().add_modifier(Modifier::BOLD),
+                    ),
+                ]),
+                Line::from(vec![
+                    Span::raw(" > "),
+                    Span::styled(
+                        &self.open_file_popup.input,
+                        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+                    ),
+                    Span::styled("_", Style::default().fg(Color::Gray)),
+                ]),
+                Line::from(""),
+                Line::from(Span::styled(
+                    " Suggestions (Up/Down to navigate, Tab to select):",
+                    Style::default().fg(Color::Cyan),
+                )),
+            ];
+
+            let filtered_suggestions: Vec<&std::path::PathBuf> = if self.open_file_popup.input.trim().is_empty() {
+                self.open_file_popup.suggestions.iter().collect()
+            } else {
+                let query = self.open_file_popup.input.trim().to_lowercase();
+                self.open_file_popup
+                    .suggestions
+                    .iter()
+                    .filter(|p| p.to_string_lossy().to_lowercase().contains(&query))
+                    .collect()
+            };
+
+            for (idx, suggestion) in filtered_suggestions.iter().take(8).enumerate() {
+                let is_selected = idx == self.open_file_popup.selected_index;
+                let marker = if is_selected { "> " } else { "  " };
+                let style = if is_selected {
+                    Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)
+                } else {
+                    Style::default().fg(Color::White)
+                };
+                popup_lines.push(Line::from(vec![
+                    Span::raw(marker),
+                    Span::styled(format!("📄 {}", suggestion.display()), style),
+                ]));
+            }
+
+            popup_lines.push(Line::from(""));
+            popup_lines.push(Line::from(Span::styled(
+                " [Enter: Open in Editor | Esc: Cancel | Tab: Complete]",
+                Style::default().fg(Color::DarkGray),
+            )));
+
+            let popup_block = Block::default()
+                .borders(Borders::ALL)
+                .title(" Open File ")
+                .border_style(Style::default().fg(Color::Green))
                 .style(Style::default().bg(Color::Black).fg(Color::White));
 
             let popup_p = Paragraph::new(popup_lines).block(popup_block);

@@ -8,6 +8,34 @@ use super::super::types::VimaiApp;
 
 impl VimaiApp {
     pub(crate) fn handle_global_shortcut(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
+        let current_combo = crate::input::KeyCombo { code, modifiers };
+
+        // Handle pending chord if one was waiting
+        if let Some(prev) = self.pending_chord.take() {
+            self.status_message = None;
+            if code == KeyCode::Esc {
+                return true;
+            }
+            let history = [prev];
+            if crate::input::matches_any_chord(&history, current_combo, &self.config.shortcuts.open_folder) {
+                self.show_open_folder_popup();
+                return true;
+            }
+        }
+
+        // Check if current key starts a chord (e.g. Ctrl+K in Ctrl+K Ctrl+O)
+        if crate::input::is_any_chord_prefix(&[], current_combo, &self.config.shortcuts.open_folder) {
+            self.pending_chord = Some(current_combo);
+            self.status_message = Some("(Ctrl+K) was pressed. Waiting for second key of chord...".to_string());
+            return true;
+        }
+
+        // Direct match for open_folder (if configured as single key without chord)
+        if crate::input::matches_any_chord(&[], current_combo, &self.config.shortcuts.open_folder) {
+            self.show_open_folder_popup();
+            return true;
+        }
+
         if matches_any_binding(code, modifiers, &self.config.shortcuts.quit) {
             self.should_quit = true;
             return true;
@@ -135,7 +163,7 @@ impl VimaiApp {
         }
 
         if matches_any_binding(code, modifiers, &self.config.shortcuts.open_file) {
-            self.show_open_folder_popup();
+            self.show_open_file_popup();
             return true;
         }
 

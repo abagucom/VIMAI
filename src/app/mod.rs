@@ -22,7 +22,7 @@ use crate::state::load_state;
 
 pub use panes::TabClickAction;
 pub use types::{
-    OpenFolderPopup, RenamePopup, VimaiApp, ICONS_PANE_ID, NAV_PANE_ID, PRIMARY_PANE_ID,
+    OpenFilePopup, OpenFolderPopup, RenamePopup, VimaiApp, ICONS_PANE_ID, NAV_PANE_ID, PRIMARY_PANE_ID,
     SECONDARY_PANE_ID,
 };
 
@@ -78,7 +78,9 @@ impl VimaiApp {
             },
             workspace_name: persisted.workspace_name.clone(),
             open_folder_popup: OpenFolderPopup::default(),
+            open_file_popup: OpenFilePopup::default(),
             rename_popup: RenamePopup::default(),
+            pending_chord: None,
             active_file: None,
             file_watcher: crate::watcher::FileWatcher::new(),
             pending_editor_reload: false,

@@ -22,6 +22,14 @@ pub struct OpenFolderPopup {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct OpenFilePopup {
+    pub is_visible: bool,
+    pub input: String,
+    pub selected_index: usize,
+    pub suggestions: Vec<PathBuf>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RenamePopup {
     pub is_visible: bool,
     pub target_path: PathBuf,
@@ -44,7 +52,9 @@ pub struct VimaiApp {
     pub workspace_roots: Vec<PathBuf>,
     pub workspace_name: Option<String>,
     pub open_folder_popup: OpenFolderPopup,
+    pub open_file_popup: OpenFilePopup,
     pub rename_popup: RenamePopup,
+    pub pending_chord: Option<crate::input::KeyCombo>,
     pub active_file: Option<PathBuf>,
     pub file_watcher: crate::watcher::FileWatcher,
     pub pending_editor_reload: bool,

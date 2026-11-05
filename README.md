@@ -334,6 +334,7 @@ file_search_popup = ["ctrl+e", "${base_shortcut}+e"]
 search = ["ctrl+shift+f", "${base_shortcut}+f"]
 explorer = ["ctrl+shift+e", "${base_shortcut}+shift+e"]
 open_file = ["ctrl+o"]
+open_folder = ["ctrl+k ctrl+o"]
 new_file = ["ctrl+n"]
 save_file = ["ctrl+s"]
 rename = ["f2"]
@@ -366,7 +367,8 @@ The default modifier key is `Alt` (configurable via `base_shortcut`).
 | `Alt+f` / `Ctrl+Shift+F` | Open Workspace Search |
 | `Alt+Shift+E` / `Ctrl+Shift+E` | Open File Explorer |
 | `Alt+a` / `Ctrl+Shift+a` | Open AI Coder (`🤖`) |
-| `Ctrl+O` | Open Folder Popup (launch workspace in new window) |
+| `Ctrl+O` | Open File Popup (open file in editor) |
+| `Ctrl+K Ctrl+O` | Open Folder Popup (launch workspace in new window) |
 | `Ctrl+N` | Open New Tab in Editor |
 | `Ctrl+S` | Save Active File in Editor (`:w`) |
 | `F2` | Rename Selected File or Directory |

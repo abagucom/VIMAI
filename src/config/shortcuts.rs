@@ -64,6 +64,8 @@ pub struct ShortcutsConfig {
     pub aicoder: Vec<String>,
     #[serde(default = "default_open_file")]
     pub open_file: Vec<String>,
+    #[serde(default = "default_open_folder")]
+    pub open_folder: Vec<String>,
     #[serde(default = "default_new_file")]
     pub new_file: Vec<String>,
     #[serde(default = "default_save_file")]
@@ -178,6 +180,9 @@ fn default_aicoder() -> Vec<String> {
 fn default_open_file() -> Vec<String> {
     vec!["ctrl+o".to_string()]
 }
+fn default_open_folder() -> Vec<String> {
+    vec!["ctrl+k ctrl+o".to_string()]
+}
 fn default_new_file() -> Vec<String> {
     vec!["ctrl+n".to_string()]
 }
@@ -222,6 +227,7 @@ impl Default for ShortcutsConfig {
             explorer: default_explorer(),
             aicoder: default_aicoder(),
             open_file: default_open_file(),
+            open_folder: default_open_folder(),
             new_file: default_new_file(),
             save_file: default_save_file(),
             rename: default_rename(),

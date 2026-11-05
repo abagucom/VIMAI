@@ -1,6 +1,6 @@
 use crossterm::event::{KeyCode, KeyModifiers};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KeyCombo {
     pub code: KeyCode,
     pub modifiers: KeyModifiers,
@@ -116,6 +116,101 @@ pub fn matches_any_binding(code: KeyCode, modifiers: KeyModifiers, bindings: &[S
         .any(|b| matches_key_combo(code, modifiers, b))
 }
 
+pub fn parse_chord_binding(s: &str) -> Option<Vec<KeyCombo>> {
+    let mut combos = Vec::new();
+    for part in s.split_whitespace() {
+        combos.push(parse_key_combo(part)?);
+    }
+    if combos.is_empty() {
+        None
+    } else {
+        Some(combos)
+    }
+}
+
+pub fn matches_chord(
+    history: &[KeyCombo],
+    current: KeyCombo,
+    binding: &str,
+) -> bool {
+    let Some(expected_chord) = parse_chord_binding(binding) else {
+        return false;
+    };
+    if expected_chord.is_empty() {
+        return false;
+    }
+    if expected_chord.len() == 1 && history.is_empty() {
+        return combo_matches(current, &expected_chord[0]);
+    }
+    if expected_chord.len() == history.len() + 1 {
+        for (h, exp) in history.iter().zip(&expected_chord[..history.len()]) {
+            if !combo_matches(*h, exp) {
+                return false;
+            }
+        }
+        return combo_matches(current, &expected_chord[history.len()]);
+    }
+    false
+}
+
+pub fn matches_any_chord(
+    history: &[KeyCombo],
+    current: KeyCombo,
+    bindings: &[String],
+) -> bool {
+    bindings.iter().any(|b| matches_chord(history, current, b))
+}
+
+pub fn is_chord_prefix(
+    history: &[KeyCombo],
+    current: KeyCombo,
+    binding: &str,
+) -> bool {
+    let Some(expected_chord) = parse_chord_binding(binding) else {
+        return false;
+    };
+    if expected_chord.len() <= history.len() + 1 {
+        return false;
+    }
+    for (h, exp) in history.iter().zip(&expected_chord[..history.len()]) {
+        if !combo_matches(*h, exp) {
+            return false;
+        }
+    }
+    combo_matches(current, &expected_chord[history.len()])
+}
+
+pub fn is_any_chord_prefix(
+    history: &[KeyCombo],
+    current: KeyCombo,
+    bindings: &[String],
+) -> bool {
+    bindings.iter().any(|b| is_chord_prefix(history, current, b))
+}
+
+fn combo_matches(actual: KeyCombo, target: &KeyCombo) -> bool {
+    let code_matches = match (actual.code, target.code) {
+        (KeyCode::Char(c1), KeyCode::Char(c2)) => c1.eq_ignore_ascii_case(&c2),
+        (KeyCode::BackTab, KeyCode::Tab) | (KeyCode::Tab, KeyCode::BackTab) => true,
+        (a, b) => a == b,
+    };
+    if !code_matches {
+        return false;
+    }
+    let mut actual_mods = actual.modifiers;
+    if actual.code == KeyCode::BackTab {
+        actual_mods.insert(KeyModifiers::SHIFT);
+    }
+    let mut expected_mods = target.modifiers;
+    if let KeyCode::Char(c) = actual.code {
+        if c.is_ascii_uppercase() && actual_mods.contains(KeyModifiers::SHIFT) {
+            actual_mods.remove(KeyModifiers::SHIFT);
+            expected_mods.remove(KeyModifiers::SHIFT);
+        }
+    }
+    actual_mods == expected_mods
+}
+
 pub fn is_plain_text_input(code: KeyCode, modifiers: KeyModifiers) -> bool {
     if modifiers.contains(KeyModifiers::CONTROL) || modifiers.contains(KeyModifiers::ALT) {
         return false;
@@ -211,6 +306,29 @@ mod tests {
             KeyModifiers::empty(),
             "F2"
         ));
+    }
+
+    #[test]
+    fn parse_and_match_chord() {
+        let binding = "ctrl+k ctrl+o";
+        let k1 = KeyCombo {
+            code: KeyCode::Char('k'),
+            modifiers: KeyModifiers::CONTROL,
+        };
+        let k2 = KeyCombo {
+            code: KeyCode::Char('o'),
+            modifiers: KeyModifiers::CONTROL,
+        };
+        let k_other = KeyCombo {
+            code: KeyCode::Char('c'),
+            modifiers: KeyModifiers::CONTROL,
+        };
+
+        assert!(is_chord_prefix(&[], k1, binding));
+        assert!(!is_chord_prefix(&[], k2, binding));
+        assert!(matches_chord(&[k1], k2, binding));
+        assert!(!matches_chord(&[k1], k_other, binding));
+        assert!(!matches_chord(&[], k2, binding));
     }
 
     #[test]

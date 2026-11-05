@@ -146,6 +146,7 @@ impl ConfigManager {
         expand(&mut cfg.shortcuts.explorer);
         expand(&mut cfg.shortcuts.aicoder);
         expand(&mut cfg.shortcuts.open_file);
+        expand(&mut cfg.shortcuts.open_folder);
         expand(&mut cfg.shortcuts.new_file);
         expand(&mut cfg.shortcuts.save_file);
         expand(&mut cfg.shortcuts.rename);

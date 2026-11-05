@@ -36,12 +36,20 @@ pub fn verify_shortcuts(app: &mut VimaiApp, cwd: &Path) {
     );
     assert_eq!(app.sidebar_host.get_active_view_id(), "explorer");
 
-    // 2.5 Open Folder in New Window Shortcut (ctrl+o)
+    // 2.5 Open Folder in New Window Shortcut (ctrl+k ctrl+o)
     assert!(!app.open_folder_popup.is_visible);
+    app.handle_key_event(KeyCode::Char('k'), KeyModifiers::CONTROL);
     app.handle_key_event(KeyCode::Char('o'), KeyModifiers::CONTROL);
     assert!(app.open_folder_popup.is_visible);
     app.handle_key_event(KeyCode::Esc, KeyModifiers::empty());
     assert!(!app.open_folder_popup.is_visible);
+
+    // Open File in Editor Shortcut (ctrl+o)
+    assert!(!app.open_file_popup.is_visible);
+    app.handle_key_event(KeyCode::Char('o'), KeyModifiers::CONTROL);
+    assert!(app.open_file_popup.is_visible);
+    app.handle_key_event(KeyCode::Esc, KeyModifiers::empty());
+    assert!(!app.open_file_popup.is_visible);
 
     // 2.6 New File Shortcut (ctrl+n) and Save File Shortcut (ctrl+s)
     app.handle_key_event(KeyCode::Char('n'), KeyModifiers::CONTROL);
@@ -133,6 +141,9 @@ pub fn verify_shortcuts(app: &mut VimaiApp, cwd: &Path) {
     app.handle_key_event(KeyCode::Char('6'), KeyModifiers::ALT);
     if app.open_folder_popup.is_visible {
         app.close_open_folder_popup();
+    }
+    if app.open_file_popup.is_visible {
+        app.close_open_file_popup();
     }
 }
 

@@ -482,6 +482,40 @@ fn set_terminal_editing_file_changes_state() {
 // ──── popups: folder popup ────────────────────────────────────────────────────
 
 #[test]
+fn show_and_close_open_file_popup() {
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    assert!(!app.open_file_popup.is_visible);
+    app.show_open_file_popup();
+    assert!(app.open_file_popup.is_visible);
+    app.close_open_file_popup();
+    assert!(!app.open_file_popup.is_visible);
+}
+
+#[test]
+fn scan_file_suggestions_returns_files() {
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("test_file.txt");
+    std::fs::write(&file, "hello").unwrap();
+    let app = VimaiApp::new(dir.path()).unwrap();
+    let suggestions = app.scan_file_suggestions();
+    assert!(suggestions.iter().any(|p| p == &file));
+}
+
+#[test]
+fn confirm_open_file_popup_opens_file() {
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("doc.rs");
+    std::fs::write(&file, "// doc").unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.show_open_file_popup();
+    app.open_file_popup.input = file.to_string_lossy().to_string();
+    app.confirm_open_file_popup();
+    assert!(!app.open_file_popup.is_visible);
+    assert_eq!(app.active_file, Some(file));
+}
+
+#[test]
 fn show_and_close_open_folder_popup() {
     let dir = tempdir().unwrap();
     let mut app = VimaiApp::new(dir.path()).unwrap();

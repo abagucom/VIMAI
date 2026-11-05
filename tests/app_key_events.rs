@@ -448,15 +448,27 @@ fn shortcut_explorer_activates_explorer_view() {
     assert_eq!(app.focused, "sidebar");
 }
 
-// ──── open folder popup ───────────────────────────────────────────────────────
+// ──── open file & folder popups ───────────────────────────────────────────────
 
 #[test]
-fn shortcut_open_file_shows_open_folder_popup() {
+fn shortcut_open_file_shows_open_file_popup() {
     let (mut app, _dir) = make_app();
     // Default open_file: Ctrl+o
     let (code, mods) = (KeyCode::Char('o'), KeyModifiers::CONTROL);
     app.handle_key_event(code, mods);
+    assert!(app.open_file_popup.is_visible);
+    assert!(!app.open_folder_popup.is_visible);
+}
+
+#[test]
+fn shortcut_open_folder_chord_shows_open_folder_popup() {
+    let (mut app, _dir) = make_app();
+    // Default open_folder: Ctrl+k Ctrl+o
+    app.handle_key_event(KeyCode::Char('k'), KeyModifiers::CONTROL);
+    assert!(app.pending_chord.is_some());
+    app.handle_key_event(KeyCode::Char('o'), KeyModifiers::CONTROL);
     assert!(app.open_folder_popup.is_visible);
+    assert!(!app.open_file_popup.is_visible);
 }
 
 // ──── rename popup ────────────────────────────────────────────────────────────

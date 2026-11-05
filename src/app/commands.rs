@@ -63,12 +63,10 @@ impl VimaiApp {
                 self.focused = "sidebar".to_string();
             }
             SidebarCommand::OpenExternalFilePicker => {
-                self.sidebar_host.activate_view("explorer");
-                self.focused = "sidebar".to_string();
+                self.show_open_file_popup();
             }
             SidebarCommand::OpenExternalFolderPicker => {
-                self.sidebar_host.activate_view("explorer");
-                self.focused = "sidebar".to_string();
+                self.show_open_folder_popup();
             }
             SidebarCommand::OpenFolderInNewWindow(folder) => {
                 if let Some(path) = folder {

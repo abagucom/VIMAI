@@ -158,6 +158,18 @@ fn render_with_open_folder_popup_visible_does_not_panic() {
 }
 
 #[test]
+fn render_with_open_file_popup_visible_does_not_panic() {
+    let (mut app, _dir) = make_app();
+    app.show_open_file_popup();
+    let mut terminal = make_terminal(120, 40);
+    terminal
+        .draw(|f| {
+            app.render(f);
+        })
+        .expect("draw should succeed");
+}
+
+#[test]
 fn render_with_rename_popup_visible_does_not_panic() {
     let (mut app, _dir) = make_app();
     app.show_rename_popup(None, None);
