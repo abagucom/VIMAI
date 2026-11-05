@@ -59,8 +59,14 @@ fn layout_plugin_key_9_triggers_reset_layout() {
 #[test]
 fn layout_plugin_render_lines_count() {
     let plugin = LayoutPlugin::new();
+    // At width 80 (unwrapped), all 9 actions fit on single lines
+    assert_eq!(plugin.render_lines(80).len(), 9);
+    // At width 40, action 2 (Split Pane Horizontally) wraps to 2 lines
     let lines = plugin.render_lines(40);
-    assert_eq!(lines.len(), 9);
+    assert_eq!(lines.len(), 10);
+    for line in &lines {
+        assert!(line.chars().count() <= 40, "Line exceeds width 40: {:?}", line);
+    }
 }
 
 #[test]
@@ -68,5 +74,24 @@ fn layout_plugin_render_lines_content() {
     let plugin = LayoutPlugin::new();
     let lines = plugin.render_lines(40);
     assert!(lines[0].contains("Split Pane Vertically"));
+    assert!(lines[1].contains("Split Pane Horizontally"));
+    assert!(lines[2].contains("[Alt+Space]"));
+}
+
+#[test]
+fn layout_plugin_word_wraps_at_narrow_width() {
+    let mut plugin = LayoutPlugin::new();
+    let cfg = Config::default();
+
+    // At width 25, labels and shortcuts wrap cleanly
+    let lines = plugin.render_lines(25);
+    for line in &lines {
+        assert!(line.chars().count() <= 25, "Line exceeds width 25: {:?}", line);
+    }
+
+    // Verify row mapping correctly maps both visual lines of action 1 (SplitHorizontal)
+    let act_1_first_row = plugin.row_to_action.lock().unwrap().iter().position(|&idx| idx == 1).unwrap();
+    assert_eq!(plugin.handle_click(act_1_first_row, &cfg), vec![SidebarCommand::SplitHorizontal]);
+    assert_eq!(plugin.handle_click(act_1_first_row + 1, &cfg), vec![SidebarCommand::SplitHorizontal]);
 }
 
