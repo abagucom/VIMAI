@@ -87,6 +87,10 @@ impl VimaiApp {
         if let Ok(id) = self.focused.parse::<u32>() {
             crate::layout::activate_tab(&mut self.layout, id);
         }
+        if self.config.accessibility.status_announcements || self.config.accessibility.screen_reader_mode {
+            let label = self.focused_pane_accessible_label();
+            self.announce(&format!("Focused {}", label));
+        }
     }
 
     pub fn focus_previous_pane(&mut self) {
@@ -96,6 +100,10 @@ impl VimaiApp {
         self.focused = Self::resolve_relative_focus_target(&targets, &self.focused, -1);
         if let Ok(id) = self.focused.parse::<u32>() {
             crate::layout::activate_tab(&mut self.layout, id);
+        }
+        if self.config.accessibility.status_announcements || self.config.accessibility.screen_reader_mode {
+            let label = self.focused_pane_accessible_label();
+            self.announce(&format!("Focused {}", label));
         }
     }
 
@@ -107,6 +115,10 @@ impl VimaiApp {
         };
         if let Ok(id) = self.focused.parse::<u32>() {
             crate::layout::activate_tab(&mut self.layout, id);
+        }
+        if self.config.accessibility.status_announcements || self.config.accessibility.screen_reader_mode {
+            let label = self.focused_pane_accessible_label();
+            self.announce(&format!("Focused {}", label));
         }
     }
 

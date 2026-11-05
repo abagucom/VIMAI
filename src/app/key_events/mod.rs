@@ -6,7 +6,38 @@ use super::types::VimaiApp;
 
 impl VimaiApp {
     pub fn handle_key_event(&mut self, code: KeyCode, modifiers: KeyModifiers) {
-        // 0. Modal Dialogs: Open Folder in New Window Popup
+        // 0. Modal Dialogs: Accessibility & WCAG Help Popup
+        if self.accessibility_help_popup.is_visible {
+            match code {
+                KeyCode::Esc | KeyCode::Enter => {
+                    self.close_accessibility_help();
+                    return;
+                }
+                KeyCode::Up | KeyCode::Char('k') => {
+                    self.scroll_accessibility_help(-1);
+                    return;
+                }
+                KeyCode::Down | KeyCode::Char('j') => {
+                    self.scroll_accessibility_help(1);
+                    return;
+                }
+                KeyCode::PageUp => {
+                    self.scroll_accessibility_help(-10);
+                    return;
+                }
+                KeyCode::PageDown => {
+                    self.scroll_accessibility_help(10);
+                    return;
+                }
+                KeyCode::Home => {
+                    self.accessibility_help_popup.scroll_offset = 0;
+                    return;
+                }
+                _ => return,
+            }
+        }
+
+        // Open Folder in New Window Popup
         if self.open_folder_popup.is_visible {
             match code {
                 KeyCode::Esc => {

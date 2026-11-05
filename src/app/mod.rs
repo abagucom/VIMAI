@@ -20,9 +20,10 @@ use crate::plugins::SidebarHost;
 use crate::session::SessionManager;
 use crate::state::load_state;
 
+use std::io::Write;
 pub use panes::TabClickAction;
 pub use types::{
-    OpenFilePopup, OpenFolderPopup, RenamePopup, VimaiApp, ICONS_PANE_ID, NAV_PANE_ID, PRIMARY_PANE_ID,
+    AccessibilityHelpPopup, OpenFilePopup, OpenFolderPopup, RenamePopup, VimaiApp, ICONS_PANE_ID, NAV_PANE_ID, PRIMARY_PANE_ID,
     SECONDARY_PANE_ID,
 };
 
@@ -80,6 +81,7 @@ impl VimaiApp {
             open_folder_popup: OpenFolderPopup::default(),
             open_file_popup: OpenFilePopup::default(),
             rename_popup: RenamePopup::default(),
+            accessibility_help_popup: AccessibilityHelpPopup::default(),
             pending_chord: None,
             active_file: None,
             file_watcher: crate::watcher::FileWatcher::new(),
@@ -113,6 +115,55 @@ impl VimaiApp {
             "VIMAI".to_string()
         } else {
             format!("VIMAI - {}", branch)
+        }
+    }
+
+    pub fn toggle_accessibility_mode(&mut self) {
+        self.config.accessibility.enabled = !self.config.accessibility.enabled;
+        let status = if self.config.accessibility.enabled { "Enabled" } else { "Disabled" };
+        let msg = format!("Accessibility Mode {}", status);
+        self.status_message = Some(msg.clone());
+        self.announce(&msg);
+    }
+
+    pub fn toggle_high_contrast(&mut self) {
+        self.config.accessibility.high_contrast = !self.config.accessibility.high_contrast;
+        let status = if self.config.accessibility.high_contrast { "Enabled (WCAG AAA >= 7:1)" } else { "Disabled" };
+        let msg = format!("High-Contrast Mode {}", status);
+        self.status_message = Some(msg.clone());
+        self.announce(&msg);
+    }
+
+    pub fn toggle_screen_reader(&mut self) {
+        self.config.accessibility.screen_reader_mode = !self.config.accessibility.screen_reader_mode;
+        let status = if self.config.accessibility.screen_reader_mode { "Enabled (Plain text headers)" } else { "Disabled" };
+        let msg = format!("Screen-Reader Mode {}", status);
+        self.status_message = Some(msg.clone());
+        self.announce(&msg);
+    }
+
+    pub fn announce(&self, message: &str) {
+        if self.config.accessibility.audio_alerts {
+            print!("\x07");
+        }
+        if self.config.accessibility.status_announcements {
+            print!("\x1b]9;VIMAI: {}\x07", message);
+            print!("\x1b]777;notify;VIMAI;{}\x07", message);
+        }
+        let _ = std::io::stdout().flush();
+    }
+
+    pub fn focused_pane_accessible_label(&self) -> String {
+        match self.focused.as_str() {
+            "sidebarNav" | "0" => "Navigation (Icon Bar)".to_string(),
+            "sidebar" | "1" => format!("Sidebar ({})", self.sidebar_host.get_active_view_id()),
+            other => {
+                if let Ok(id) = other.parse::<u32>() {
+                    format!("Editor/Terminal Pane {}", id)
+                } else {
+                    format!("Pane {}", other)
+                }
+            }
         }
     }
 }

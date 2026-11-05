@@ -98,8 +98,15 @@ impl VimaiApp {
             SidebarCommand::ResizeHeightIncrease => self.resize_pane_height(0.01),
             SidebarCommand::ResizeHeightDecrease => self.resize_pane_height(-0.01),
             SidebarCommand::ResetLayout => self.reset_layout(),
-            SidebarCommand::SetStatus(msg) => self.status_message = Some(msg),
+            SidebarCommand::SetStatus(msg) => {
+                self.announce(&msg);
+                self.status_message = Some(msg);
+            }
             SidebarCommand::ClearStatus => self.status_message = None,
+            SidebarCommand::ToggleAccessibility => self.toggle_accessibility_mode(),
+            SidebarCommand::ToggleHighContrast => self.toggle_high_contrast(),
+            SidebarCommand::ToggleScreenReader => self.toggle_screen_reader(),
+            SidebarCommand::ShowAccessibilityHelp => self.show_accessibility_help(),
             SidebarCommand::FocusTarget => self.focus_next_pane(),
             SidebarCommand::SetWorkspaceRoots(roots) => {
                 self.workspace_roots = roots.clone();

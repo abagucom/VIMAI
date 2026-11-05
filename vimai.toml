@@ -40,6 +40,10 @@ open_folder = ["ctrl+k ctrl+o"]
 new_file = ["ctrl+n"]
 save_file = ["ctrl+s"]
 rename = ["f2"]
+accessibility_help = ["f1", "${base_shortcut}+?"]
+toggle_accessibility = ["${base_shortcut}+f1"]
+toggle_high_contrast = ["${base_shortcut}+f2"]
+toggle_screen_reader = ["${base_shortcut}+f3"]
 
 [explorer]
 show_second_explorer_toggle = true
@@ -157,6 +161,14 @@ preset = "typescript"
 # lsp_servers = ["lua_ls"]
 # formatters = ["stylua"]
 # mason_packages = ["lua-language-server", "stylua"]
+
+[accessibility]
+enabled = false             # Global accessibility features toggle (can also toggle with Alt+F1 or Command Palette)
+high_contrast = false       # WCAG AAA (>= 7:1) High-Contrast mode (pure white/black, high-visibility focus borders)
+screen_reader_mode = false  # Screen-reader optimized mode (disables noisy box-drawings, emits clean text headers)
+show_roles = true           # Explicit semantic UI roles on interactive elements ([Button], [Checkbox], etc.)
+audio_alerts = true         # Terminal bell (\x07) for error alerts and task completion
+status_announcements = true # Terminal notifications (OSC 9 / OSC 777) for desktop/screen reader announcements
 
 [git]
 default_path = "."

@@ -86,6 +86,26 @@ impl CommandPalettePlugin {
                 label: "Save Workspace",
                 command: SidebarCommand::SaveWorkspace(String::new()), // placeholder; handled via input mode
             },
+            CommandPaletteItem {
+                id: "accessibility_help",
+                label: "Accessibility Help & WCAG Guide (F1)",
+                command: SidebarCommand::ShowAccessibilityHelp,
+            },
+            CommandPaletteItem {
+                id: "toggle_accessibility",
+                label: "Toggle Accessibility Mode",
+                command: SidebarCommand::ToggleAccessibility,
+            },
+            CommandPaletteItem {
+                id: "toggle_high_contrast",
+                label: "Toggle High Contrast (WCAG AAA)",
+                command: SidebarCommand::ToggleHighContrast,
+            },
+            CommandPaletteItem {
+                id: "toggle_screen_reader",
+                label: "Toggle Screen Reader Mode",
+                command: SidebarCommand::ToggleScreenReader,
+            },
         ];
 
         Self {
@@ -307,10 +327,26 @@ mod tests {
             plugin.execute_by_index(11, &cfg),
             vec![SidebarCommand::RestoreDeleted]
         );
+        assert_eq!(
+            plugin.execute_by_index(13, &cfg),
+            vec![SidebarCommand::ShowAccessibilityHelp]
+        );
+        assert_eq!(
+            plugin.execute_by_index(14, &cfg),
+            vec![SidebarCommand::ToggleAccessibility]
+        );
+        assert_eq!(
+            plugin.execute_by_index(15, &cfg),
+            vec![SidebarCommand::ToggleHighContrast]
+        );
+        assert_eq!(
+            plugin.execute_by_index(16, &cfg),
+            vec![SidebarCommand::ToggleScreenReader]
+        );
 
         // Render check
         let lines = plugin.render_lines(40);
-        assert_eq!(lines.len(), 13);
+        assert_eq!(lines.len(), 17);
         assert!(lines[0].contains("Open File"));
         assert!(lines[5].contains("Open New Window"));
         assert!(lines[6].contains("Rename File"));
@@ -320,5 +356,9 @@ mod tests {
         assert!(lines[10].contains("Delete"));
         assert!(lines[11].contains("Restore Deleted"));
         assert!(lines[12].contains("Save Workspace"));
+        assert!(lines[13].contains("Accessibility Help"));
+        assert!(lines[14].contains("Toggle Accessibility Mode"));
+        assert!(lines[15].contains("Toggle High Contrast"));
+        assert!(lines[16].contains("Toggle Screen Reader Mode"));
     }
 }

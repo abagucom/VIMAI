@@ -150,6 +150,10 @@ impl ConfigManager {
         expand(&mut cfg.shortcuts.new_file);
         expand(&mut cfg.shortcuts.save_file);
         expand(&mut cfg.shortcuts.rename);
+        expand(&mut cfg.shortcuts.accessibility_help);
+        expand(&mut cfg.shortcuts.toggle_accessibility);
+        expand(&mut cfg.shortcuts.toggle_high_contrast);
+        expand(&mut cfg.shortcuts.toggle_screen_reader);
 
         cfg.commands.pane2_right_top =
             Self::expand_env_string(&cfg.commands.pane2_right_top, env_bindings);

@@ -199,9 +199,17 @@ impl VimaiApp {
 
             if is_active_tab {
                 let bracket_style = if is_focused {
-                    Style::default().fg(Color::Green)
+                    if self.config.accessibility.high_contrast {
+                        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+                    } else {
+                        Style::default().fg(Color::Green)
+                    }
                 } else {
-                    Style::default().fg(Color::DarkGray)
+                    if self.config.accessibility.high_contrast {
+                        Style::default().fg(Color::White)
+                    } else {
+                        Style::default().fg(Color::DarkGray)
+                    }
                 };
                 let text_style = if is_focused {
                     Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
@@ -212,9 +220,16 @@ impl VimaiApp {
 
                 spans.push(Span::styled("[", bracket_style));
                 spans.push(Span::styled(format!("{}{}: {}", prefix, i + 1, name), text_style));
+                if is_focused && self.config.accessibility.screen_reader_mode {
+                    spans.push(Span::styled(" [FOCUSED]", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)));
+                }
                 spans.push(Span::styled("] ", bracket_style));
             } else {
-                let inactive_style = Style::default().fg(Color::DarkGray);
+                let inactive_style = if self.config.accessibility.high_contrast {
+                    Style::default().fg(Color::White)
+                } else {
+                    Style::default().fg(Color::DarkGray)
+                };
                 spans.push(Span::styled(format!("[{}: {}] ", i + 1, name), inactive_style));
             }
         }
@@ -385,10 +400,19 @@ impl VimaiApp {
             "b",
         );
 
-        format!(
+        let mut content = format!(
             " Base {} | File Search base+e | Search base+f | Split base+{},{} | New Tab base+{} | Reset Layout base+{} | Close base+{} | Resize base+arrows | Focus base+{},{} | Help base+m | Quit base+q",
             base, v_bind, h_bind, tab_bind, reset_bind, close_bind, next_bind, prev_bind
-        )
+        );
+        if config.accessibility.high_contrast {
+            content.push_str(" | [WCAG AAA]");
+        } else if config.accessibility.enabled {
+            content.push_str(" | [A11y: ON]");
+        }
+        if config.accessibility.screen_reader_mode {
+            content.push_str(" | [ScreenReader]");
+        }
+        content
     }
 
     pub fn build_status_bar_line<'a>(config: &Config) -> Line<'a> {
@@ -445,21 +469,46 @@ impl VimaiApp {
             "b",
         );
 
-        let badge_style = Style::default()
-            .bg(Color::Rgb(0, 61, 122))
-            .fg(Color::Rgb(255, 255, 255))
-            .add_modifier(Modifier::BOLD);
-        let label_style = Style::default()
-            .fg(Color::Rgb(255, 255, 255))
-            .add_modifier(Modifier::BOLD);
-        let key_style = Style::default()
-            .fg(Color::Rgb(255, 235, 59))
-            .add_modifier(Modifier::BOLD);
-        let sep_style = Style::default()
-            .fg(Color::Rgb(140, 195, 255));
+        let (badge_style, label_style, key_style, sep_style) = if config.accessibility.high_contrast {
+            (
+                Style::default().bg(Color::Black).fg(Color::Yellow).add_modifier(Modifier::BOLD),
+                Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
+                Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+                Style::default().fg(Color::White),
+            )
+        } else {
+            (
+                Style::default().bg(Color::Rgb(0, 61, 122)).fg(Color::Rgb(255, 255, 255)).add_modifier(Modifier::BOLD),
+                Style::default().fg(Color::Rgb(255, 255, 255)).add_modifier(Modifier::BOLD),
+                Style::default().fg(Color::Rgb(255, 235, 59)).add_modifier(Modifier::BOLD),
+                Style::default().fg(Color::Rgb(140, 195, 255)),
+            )
+        };
 
-        Line::from(vec![
+        let mut spans = vec![
             Span::styled(" VIMAI ", badge_style),
+        ];
+
+        if config.accessibility.high_contrast {
+            spans.push(Span::styled(
+                " [WCAG AAA] ",
+                Style::default().bg(Color::Yellow).fg(Color::Black).add_modifier(Modifier::BOLD),
+            ));
+        } else if config.accessibility.enabled {
+            spans.push(Span::styled(
+                " [A11y: ON] ",
+                Style::default().bg(Color::Yellow).fg(Color::Black).add_modifier(Modifier::BOLD),
+            ));
+        }
+
+        if config.accessibility.screen_reader_mode {
+            spans.push(Span::styled(
+                " [ScreenReader] ",
+                Style::default().bg(Color::Cyan).fg(Color::Black).add_modifier(Modifier::BOLD),
+            ));
+        }
+
+        spans.extend(vec![
             Span::styled(" Base ", label_style),
             Span::styled(base.to_string(), key_style),
             Span::styled(" | ", sep_style),
@@ -492,7 +541,9 @@ impl VimaiApp {
             Span::styled(" | ", sep_style),
             Span::styled("Quit ", label_style),
             Span::styled("base+q", key_style),
-        ])
+        ]);
+
+        Line::from(spans)
     }
 
     pub fn layout_height(height: u16) -> u16 {

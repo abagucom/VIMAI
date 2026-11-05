@@ -52,6 +52,10 @@ pub enum SidebarCommand {
     DeleteSelected,
     RestoreDeleted,
     SaveWorkspace(String),
+    ToggleAccessibility,
+    ToggleHighContrast,
+    ToggleScreenReader,
+    ShowAccessibilityHelp,
 }
 
 pub trait SidebarPlugin: Send {

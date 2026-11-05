@@ -72,6 +72,14 @@ pub struct ShortcutsConfig {
     pub save_file: Vec<String>,
     #[serde(default = "default_rename")]
     pub rename: Vec<String>,
+    #[serde(default = "default_accessibility_help")]
+    pub accessibility_help: Vec<String>,
+    #[serde(default = "default_toggle_accessibility")]
+    pub toggle_accessibility: Vec<String>,
+    #[serde(default = "default_toggle_high_contrast")]
+    pub toggle_high_contrast: Vec<String>,
+    #[serde(default = "default_toggle_screen_reader")]
+    pub toggle_screen_reader: Vec<String>,
 }
 
 fn default_base_shortcut() -> String {
@@ -192,6 +200,18 @@ fn default_save_file() -> Vec<String> {
 fn default_rename() -> Vec<String> {
     vec!["f2".to_string()]
 }
+fn default_accessibility_help() -> Vec<String> {
+    vec!["f1".to_string(), "${base_shortcut}+?".to_string()]
+}
+fn default_toggle_accessibility() -> Vec<String> {
+    vec!["${base_shortcut}+f1".to_string()]
+}
+fn default_toggle_high_contrast() -> Vec<String> {
+    vec!["${base_shortcut}+f2".to_string()]
+}
+fn default_toggle_screen_reader() -> Vec<String> {
+    vec!["${base_shortcut}+f3".to_string()]
+}
 
 impl Default for ShortcutsConfig {
     fn default() -> Self {
@@ -231,6 +251,10 @@ impl Default for ShortcutsConfig {
             new_file: default_new_file(),
             save_file: default_save_file(),
             rename: default_rename(),
+            accessibility_help: default_accessibility_help(),
+            toggle_accessibility: default_toggle_accessibility(),
+            toggle_high_contrast: default_toggle_high_contrast(),
+            toggle_screen_reader: default_toggle_screen_reader(),
         }
     }
 }

@@ -37,6 +37,12 @@ pub struct RenamePopup {
     pub input: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct AccessibilityHelpPopup {
+    pub is_visible: bool,
+    pub scroll_offset: usize,
+}
+
 pub struct VimaiApp {
     pub cwd: PathBuf,
     pub config: Config,
@@ -54,6 +60,7 @@ pub struct VimaiApp {
     pub open_folder_popup: OpenFolderPopup,
     pub open_file_popup: OpenFilePopup,
     pub rename_popup: RenamePopup,
+    pub accessibility_help_popup: AccessibilityHelpPopup,
     pub pending_chord: Option<crate::input::KeyCombo>,
     pub active_file: Option<PathBuf>,
     pub file_watcher: crate::watcher::FileWatcher,

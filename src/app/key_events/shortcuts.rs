@@ -46,6 +46,26 @@ impl VimaiApp {
             return true;
         }
 
+        if matches_any_binding(code, modifiers, &self.config.shortcuts.accessibility_help) {
+            self.toggle_accessibility_help();
+            return true;
+        }
+
+        if matches_any_binding(code, modifiers, &self.config.shortcuts.toggle_accessibility) {
+            self.toggle_accessibility_mode();
+            return true;
+        }
+
+        if matches_any_binding(code, modifiers, &self.config.shortcuts.toggle_high_contrast) {
+            self.toggle_high_contrast();
+            return true;
+        }
+
+        if matches_any_binding(code, modifiers, &self.config.shortcuts.toggle_screen_reader) {
+            self.toggle_screen_reader();
+            return true;
+        }
+
         if matches_any_binding(code, modifiers, &self.config.shortcuts.save_workspace) {
             let _ = self.save_workspace_state();
             return true;

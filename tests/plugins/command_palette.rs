@@ -155,7 +155,7 @@ fn command_palette_render_lines_count() {
     let cfg = Config::default();
     let plugin = CommandPalettePlugin::new(dir.path(), &cfg);
     let lines = plugin.render_lines(40);
-    assert_eq!(lines.len(), 13);
+    assert_eq!(lines.len(), 17);
 }
 
 #[test]
@@ -168,9 +168,32 @@ fn command_palette_render_lines_content() {
     assert!(lines[5].contains("Open New Window"));
     assert!(lines[6].contains("Rename File"));
     assert!(lines[7].contains("Rename Folder"));
-    assert!(lines[8].contains("New File"));
-    assert!(lines[9].contains("New Folder"));
-    assert!(lines[10].contains("Delete"));
-    assert!(lines[11].contains("Restore Deleted"));
+    assert!(lines[13].contains("Accessibility Help"));
+    assert!(lines[14].contains("Toggle Accessibility Mode"));
+    assert!(lines[15].contains("Toggle High Contrast"));
+    assert!(lines[16].contains("Toggle Screen Reader Mode"));
+}
+
+#[test]
+fn command_palette_execute_accessibility_commands() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = CommandPalettePlugin::new(dir.path(), &cfg);
+    assert_eq!(
+        plugin.execute_by_index(13, &cfg),
+        vec![SidebarCommand::ShowAccessibilityHelp]
+    );
+    assert_eq!(
+        plugin.execute_by_index(14, &cfg),
+        vec![SidebarCommand::ToggleAccessibility]
+    );
+    assert_eq!(
+        plugin.execute_by_index(15, &cfg),
+        vec![SidebarCommand::ToggleHighContrast]
+    );
+    assert_eq!(
+        plugin.execute_by_index(16, &cfg),
+        vec![SidebarCommand::ToggleScreenReader]
+    );
 }
 

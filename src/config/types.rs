@@ -142,6 +142,35 @@ pub struct GitConfig {
     pub commands: HashMap<String, Vec<String>>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AccessibilityConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub high_contrast: bool,
+    #[serde(default)]
+    pub screen_reader_mode: bool,
+    #[serde(default = "default_true")]
+    pub show_roles: bool,
+    #[serde(default = "default_true")]
+    pub audio_alerts: bool,
+    #[serde(default = "default_true")]
+    pub status_announcements: bool,
+}
+
+impl Default for AccessibilityConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            high_contrast: false,
+            screen_reader_mode: false,
+            show_roles: true,
+            audio_alerts: true,
+            status_announcements: true,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Config {
     #[serde(default)]
@@ -156,5 +185,7 @@ pub struct Config {
     pub search: SearchConfig,
     #[serde(default)]
     pub git: GitConfig,
+    #[serde(default)]
+    pub accessibility: AccessibilityConfig,
 }
 

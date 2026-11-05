@@ -53,6 +53,14 @@ fn main() -> Result<()> {
         return Ok(());
     }
 
+    if args.iter().any(|a| a == "--help-accessibility" || a == "--a11y-help") {
+        let app = VimaiApp::new(&cwd)?;
+        for line in app.build_accessibility_help_lines() {
+            println!("{}", line);
+        }
+        return Ok(());
+    }
+
     kill_existing_vimai_instances(&cwd);
 
     // Setup git safe.directory
@@ -85,7 +93,7 @@ fn main() -> Result<()> {
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
 
-    let app_res = run_app(&mut terminal, &cwd);
+    let app_res = run_app(&mut terminal, &cwd, &args);
 
     // Restore terminal
     disable_raw_mode()?;
@@ -107,8 +115,21 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, cwd: &Path) -> Result<()> {
+fn run_app(
+    terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
+    cwd: &Path,
+    args: &[String],
+) -> Result<()> {
     let mut app = VimaiApp::new(cwd)?;
+    if args.iter().any(|a| a == "--accessible" || a == "--a11y") {
+        app.config.accessibility.enabled = true;
+    }
+    if args.iter().any(|a| a == "--high-contrast" || a == "--hc") {
+        app.config.accessibility.high_contrast = true;
+    }
+    if args.iter().any(|a| a == "--screen-reader" || a == "--sr") {
+        app.config.accessibility.screen_reader_mode = true;
+    }
     let mut needs_redraw = true;
     let mut last_cursor_style = None;
     let mut last_title = app.window_title();
