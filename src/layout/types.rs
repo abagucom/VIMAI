@@ -1,7 +1,7 @@
 use ratatui::layout::Rect;
 use serde::{Deserialize, Serialize};
 
-pub const DEFAULT_SPLIT_RATIO: f32 = 0.55;
+pub const DEFAULT_SPLIT_RATIO: f32 = 0.60;
 pub const MIN_RATIO: f32 = 0.1;
 pub const MAX_RATIO: f32 = 0.85;
 

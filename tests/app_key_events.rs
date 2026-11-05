@@ -291,12 +291,12 @@ fn shortcut_reset_layout_restores_default_two_panes() {
 #[test]
 fn shortcut_resize_height_modifies_horizontal_split_ratio() {
     let (mut app, _dir) = make_app();
-    // App starts with a horizontal split (ratio 0.55: editor 55%, terminal 45%)
+    // App starts with a horizontal split (ratio 0.60: editor 60%, terminal 40%)
     let initial_ratio = match app.layout {
         vimai::layout::LayoutNode::Split { ratio, .. } => ratio,
         _ => panic!("Expected Split node"),
     };
-    assert!((initial_ratio - 0.55).abs() < 1e-4);
+    assert!((initial_ratio - 0.60).abs() < 1e-4);
 
     // Alt+Up: increase height
     app.handle_key_event(KeyCode::Up, KeyModifiers::ALT);
@@ -304,7 +304,7 @@ fn shortcut_resize_height_modifies_horizontal_split_ratio() {
         vimai::layout::LayoutNode::Split { ratio, .. } => ratio,
         _ => panic!("Expected Split node"),
     };
-    assert!((ratio_after_up - 0.56).abs() < 1e-4);
+    assert!((ratio_after_up - 0.61).abs() < 1e-4);
 
     // Alt+Down: decrease height
     app.handle_key_event(KeyCode::Down, KeyModifiers::ALT);
@@ -312,7 +312,7 @@ fn shortcut_resize_height_modifies_horizontal_split_ratio() {
         vimai::layout::LayoutNode::Split { ratio, .. } => ratio,
         _ => panic!("Expected Split node"),
     };
-    assert!((ratio_after_down - 0.55).abs() < 1e-4);
+    assert!((ratio_after_down - 0.60).abs() < 1e-4);
 }
 
 #[test]

@@ -905,12 +905,12 @@ fn test_sidebar_max_scroll_calculation() {
 #[test]
 fn test_default_split_ratio_decreases_terminal_height_by_5_percent() {
     use vimai::layout::DEFAULT_SPLIT_RATIO;
-    assert!((DEFAULT_SPLIT_RATIO - 0.55).abs() < 1e-4);
+    assert!((DEFAULT_SPLIT_RATIO - 0.60).abs() < 1e-4);
 
     let dir = tempdir().unwrap();
     let app = VimaiApp::new(dir.path()).unwrap();
     if let vimai::layout::LayoutNode::Split { ratio, .. } = app.layout {
-        assert!((ratio - 0.55).abs() < 1e-4);
+        assert!((ratio - 0.60).abs() < 1e-4);
     } else {
         panic!("Expected Split layout node");
     }
@@ -919,12 +919,12 @@ fn test_default_split_ratio_decreases_terminal_height_by_5_percent() {
     let mut rects = Vec::new();
     vimai::layout::compute_layout_rects(&app.layout, panes_area, &mut rects);
     assert_eq!(rects.len(), 2);
-    // Primary pane (Editor, top) takes 55% of height (22 rows)
-    // Secondary pane (Terminal, bottom) takes 45% of height (18 rows)
+    // Primary pane (Editor, top) takes 60% of height (24 rows)
+    // Secondary pane (Terminal, bottom) takes 40% of height (16 rows)
     let (_, editor_rect) = rects.iter().find(|(id, _)| *id == PRIMARY_PANE_ID).unwrap();
     let (_, term_rect) = rects.iter().find(|(id, _)| *id == SECONDARY_PANE_ID).unwrap();
-    assert_eq!(editor_rect.height, 22);
-    assert_eq!(term_rect.height, 18);
+    assert_eq!(editor_rect.height, 24);
+    assert_eq!(term_rect.height, 16);
 }
 
 #[test]
