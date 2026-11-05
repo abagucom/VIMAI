@@ -292,7 +292,7 @@ impl SidebarPlugin for ExplorerPlugin {
 
         if modifiers.is_empty() {
             match code {
-                KeyCode::Up | KeyCode::Char('k') => {
+                KeyCode::Up => {
                     if self.selected > 0 {
                         self.selected -= 1;
                         self.update_last_selected_root();
@@ -310,7 +310,7 @@ impl SidebarPlugin for ExplorerPlugin {
                     }
                     return vec![SidebarCommand::Noop];
                 }
-                KeyCode::Down | KeyCode::Char('j') => {
+                KeyCode::Down => {
                     if self.selected + 1 < self.selectable_count() {
                         self.selected += 1;
                         self.update_last_selected_root();
@@ -328,7 +328,7 @@ impl SidebarPlugin for ExplorerPlugin {
                     }
                     return vec![SidebarCommand::Noop];
                 }
-                KeyCode::Right | KeyCode::Char('l') => {
+                KeyCode::Right => {
                     if let Some(item) = self.items.get(self.selected) {
                         if item.is_dir && !self.expanded.contains(&item.path) {
                             self.expanded.insert(item.path.clone());
@@ -337,7 +337,7 @@ impl SidebarPlugin for ExplorerPlugin {
                     }
                     return vec![SidebarCommand::Noop];
                 }
-                KeyCode::Left | KeyCode::Char('h') => {
+                KeyCode::Left => {
                     if let Some(item) = self.items.get(self.selected) {
                         if item.is_dir && self.expanded.contains(&item.path) {
                             self.expanded.remove(&item.path);

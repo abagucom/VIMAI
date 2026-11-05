@@ -404,13 +404,13 @@ impl SidebarPlugin for GitPlugin {
 
         if modifiers.is_empty() {
             match code {
-                KeyCode::Up | KeyCode::Char('k') => {
+                KeyCode::Up => {
                     if self.selected > 0 {
                         self.selected -= 1;
                     }
                     return Vec::new();
                 }
-                KeyCode::Down | KeyCode::Char('j') => {
+                KeyCode::Down => {
                     if self.selected + 1 < self.selectable_count() {
                         self.selected += 1;
                     }

@@ -19,7 +19,11 @@ fn layout_plugin_initial_selected_index_is_zero() {
 fn layout_plugin_navigates_down() {
     let mut plugin = LayoutPlugin::new();
     let cfg = Config::default();
+    // 'j' does not navigate
     plugin.handle_key(KeyCode::Char('j'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected_index(), Some(0));
+    // Arrow down navigates
+    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.selected_index(), Some(1));
 }
 
@@ -27,8 +31,13 @@ fn layout_plugin_navigates_down() {
 fn layout_plugin_navigates_up() {
     let mut plugin = LayoutPlugin::new();
     let cfg = Config::default();
-    plugin.handle_key(KeyCode::Char('j'), KeyModifiers::empty(), &cfg);
+    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected_index(), Some(1));
+    // 'k' does not navigate
     plugin.handle_key(KeyCode::Char('k'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected_index(), Some(1));
+    // Arrow up navigates
+    plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.selected_index(), Some(0));
 }
 

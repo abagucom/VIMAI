@@ -89,22 +89,21 @@ impl Default for ExplorerConfig {
         let mut shortcuts = HashMap::new();
         shortcuts.insert(
             "tree_up".to_string(),
-            vec!["k".to_string(), "up".to_string()],
+            vec!["up".to_string()],
         );
         shortcuts.insert(
             "tree_down".to_string(),
-            vec!["j".to_string(), "down".to_string()],
+            vec!["down".to_string()],
         );
         shortcuts.insert(
             "tree_open".to_string(),
-            vec!["l".to_string(), "right".to_string()],
+            vec!["right".to_string()],
         );
         shortcuts.insert("tree_select".to_string(), vec!["enter".to_string()]);
         shortcuts.insert("tree_toggle".to_string(), vec!["space".to_string()]);
         shortcuts.insert(
             "tree_parent".to_string(),
             vec![
-                "h".to_string(),
                 "esc".to_string(),
                 "left".to_string(),
                 "backspace".to_string(),

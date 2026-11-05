@@ -13,11 +13,11 @@ impl VimaiApp {
                     self.close_accessibility_help();
                     return;
                 }
-                KeyCode::Up | KeyCode::Char('k') => {
+                KeyCode::Up => {
                     self.scroll_accessibility_help(-1);
                     return;
                 }
-                KeyCode::Down | KeyCode::Char('j') => {
+                KeyCode::Down => {
                     self.scroll_accessibility_help(1);
                     return;
                 }

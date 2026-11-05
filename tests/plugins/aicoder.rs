@@ -158,12 +158,20 @@ fn aicoder_hotkeys_and_navigation() {
 
     assert_eq!(plugin.selected, 0);
 
-    // Navigate down with 'j'
+    // Verify 'j' does not navigate
     plugin.handle_key(KeyCode::Char('j'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 0);
+
+    // Navigate down with Down arrow
+    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.selected, 1);
 
-    // Navigate up with 'k'
+    // Verify 'k' does not navigate
     plugin.handle_key(KeyCode::Char('k'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 1);
+
+    // Navigate up with Up arrow
+    plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.selected, 0);
 
     // Hotkey '2' switches to Summarize and executes
@@ -290,14 +298,14 @@ fn aicoder_scrolls_down_through_response() {
 
     // Scroll down past section 3 into response lines
     for _ in 0..10 {
-        plugin.handle_key(KeyCode::Char('j'), KeyModifiers::empty(), &cfg);
+        plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
     }
     assert!(plugin.selected > 3);
 
     // Scroll back up
-    plugin.handle_key(KeyCode::Char('k'), KeyModifiers::empty(), &cfg);
+    plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
     let prev = plugin.selected;
-    plugin.handle_key(KeyCode::Char('k'), KeyModifiers::empty(), &cfg);
+    plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.selected, prev - 1);
 
     // Hotkey '1' resets scroll back to section 0
@@ -641,10 +649,14 @@ fn aicoder_all_old_responses_preserved_and_scrollable_across_multiple_turns() {
     plugin.handle_key(KeyCode::Char('u'), KeyModifiers::CONTROL, &cfg);
     assert_eq!(plugin.selected, 11);
 
-    // 'j' and 'k' scroll down and up
+    // Verify 'j' and 'k' do not scroll, Down and Up scroll
     plugin.handle_key(KeyCode::Char('j'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 11);
+    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.selected, 12);
     plugin.handle_key(KeyCode::Char('k'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 12);
+    plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.selected, 11);
 
     // 'G' jumps to the very bottom
@@ -661,7 +673,7 @@ fn aicoder_all_old_responses_preserved_and_scrollable_across_multiple_turns() {
     assert_eq!(plugin.selected, 0);
 
     // 'i' enters editing mode
-    plugin.handle_key(KeyCode::Char('j'), KeyModifiers::empty(), &cfg);
+    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.selected, 1);
     plugin.handle_key(KeyCode::Char('i'), KeyModifiers::empty(), &cfg);
     assert!(plugin.is_editing_agent);
@@ -1068,18 +1080,27 @@ fn aicoder_add_feature_flow_canvas_and_island_inspection() {
     plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
     assert!(!plugin.is_editing_add_feature);
 
-    // 6. Navigation: Right arrow or 'l' advances selected island
+    // 6. Navigation: Right arrow advances selected island ('l' no longer advances)
     plugin.handle_key(KeyCode::Right, KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.add_feature_workflow.selected_island, 1);
     let lines_i1 = plugin.render_lines(70);
     assert!(lines_i1.iter().any(|l| l.contains("INSPECTOR: Stage-02 [Tests]")));
 
+    // 'l' does not advance island
     plugin.handle_key(KeyCode::Char('l'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.add_feature_workflow.selected_island, 1);
+
+    // Right arrow advances to island 2
+    plugin.handle_key(KeyCode::Right, KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.add_feature_workflow.selected_island, 2);
     let lines_i2 = plugin.render_lines(70);
     assert!(lines_i2.iter().any(|l| l.contains("INSPECTOR: Stage-03 [Verify]")));
 
-    // Left arrow or 'h' moves backward
+    // 'h' does not move backward
+    plugin.handle_key(KeyCode::Char('h'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.add_feature_workflow.selected_island, 2);
+
+    // Left arrow moves backward
     plugin.handle_key(KeyCode::Left, KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.add_feature_workflow.selected_island, 1);
 

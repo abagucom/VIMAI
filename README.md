@@ -399,11 +399,11 @@ When focused inside the Explorer (`sidebar`):
 
 | Key | Action |
 |---|---|
-| `j` / `Down` | Move cursor down |
-| `k` / `Up` | Move cursor up |
+| `Down` | Move cursor down |
+| `Up` | Move cursor up |
 | `Enter` / `Space` | Toggle directory expansion / Open file |
-| `h` / `Left` | Collapse directory or jump to parent |
-| `l` / `Right` | Expand directory |
+| `Left` | Collapse directory or jump to parent |
+| `Right` | Expand directory |
 | `n` | Create auto-incrementing file (`test-1.txt`, etc.) |
 | `d` | Create auto-incrementing directory (`test-1`, etc.) |
 | `Delete` | Delete selected file/folder (moves to restore history) |

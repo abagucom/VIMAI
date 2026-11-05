@@ -142,10 +142,10 @@ fn default_command_palette() -> Vec<String> {
     ]
 }
 fn default_nav_up() -> Vec<String> {
-    vec!["k".to_string(), "up".to_string()]
+    vec!["up".to_string()]
 }
 fn default_nav_down() -> Vec<String> {
-    vec!["j".to_string(), "down".to_string()]
+    vec!["down".to_string()]
 }
 fn default_nav_page_up() -> Vec<String> {
     vec!["ctrl+b".to_string(), "pageup".to_string()]
@@ -157,13 +157,13 @@ fn default_nav_open() -> Vec<String> {
     vec!["enter".to_string(), "right".to_string()]
 }
 fn default_nav_open_alt() -> Vec<String> {
-    vec!["l".to_string(), "right".to_string()]
+    vec!["right".to_string()]
 }
 fn default_nav_left() -> Vec<String> {
-    vec!["h".to_string(), "left".to_string()]
+    vec!["left".to_string()]
 }
 fn default_nav_right() -> Vec<String> {
-    vec!["l".to_string(), "right".to_string()]
+    vec!["right".to_string()]
 }
 fn default_file_search_popup() -> Vec<String> {
     vec!["ctrl+e".to_string(), "${base_shortcut}+e".to_string()]

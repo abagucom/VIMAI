@@ -67,8 +67,12 @@ fn accessibility_help_popup_lifecycle_and_scrolling() {
     assert!(app.accessibility_help_popup.is_visible);
     assert_eq!(app.accessibility_help_popup.scroll_offset, 0);
 
-    // Scroll down with j / Down
+    // Verify 'j' does not scroll (arrow keys used for navigation)
     app.handle_key_event(KeyCode::Char('j'), KeyModifiers::empty());
+    assert_eq!(app.accessibility_help_popup.scroll_offset, 0);
+
+    // Scroll down with Down arrow
+    app.handle_key_event(KeyCode::Down, KeyModifiers::empty());
     assert_eq!(app.accessibility_help_popup.scroll_offset, 1);
     app.handle_key_event(KeyCode::Down, KeyModifiers::empty());
     assert_eq!(app.accessibility_help_popup.scroll_offset, 2);
@@ -77,8 +81,12 @@ fn accessibility_help_popup_lifecycle_and_scrolling() {
     app.handle_key_event(KeyCode::PageDown, KeyModifiers::empty());
     assert_eq!(app.accessibility_help_popup.scroll_offset, 12);
 
-    // Scroll up with k / Up
+    // Verify 'k' does not scroll
     app.handle_key_event(KeyCode::Char('k'), KeyModifiers::empty());
+    assert_eq!(app.accessibility_help_popup.scroll_offset, 12);
+
+    // Scroll up with Up arrow
+    app.handle_key_event(KeyCode::Up, KeyModifiers::empty());
     assert_eq!(app.accessibility_help_popup.scroll_offset, 11);
     app.handle_key_event(KeyCode::Up, KeyModifiers::empty());
     assert_eq!(app.accessibility_help_popup.scroll_offset, 10);

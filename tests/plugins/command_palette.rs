@@ -25,7 +25,11 @@ fn command_palette_navigates_down() {
     let dir = tempdir().unwrap();
     let cfg = Config::default();
     let mut plugin = CommandPalettePlugin::new(dir.path(), &cfg);
+    // 'j' does not navigate
     plugin.handle_key(KeyCode::Char('j'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected_index(), Some(0));
+    // Arrow down navigates
+    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.selected_index(), Some(1));
 }
 
@@ -34,8 +38,13 @@ fn command_palette_navigates_up() {
     let dir = tempdir().unwrap();
     let cfg = Config::default();
     let mut plugin = CommandPalettePlugin::new(dir.path(), &cfg);
-    plugin.handle_key(KeyCode::Char('j'), KeyModifiers::empty(), &cfg);
+    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected_index(), Some(1));
+    // 'k' does not navigate
     plugin.handle_key(KeyCode::Char('k'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected_index(), Some(1));
+    // Arrow up navigates
+    plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.selected_index(), Some(0));
 }
 

@@ -102,13 +102,14 @@ fn navigation_sidebar_nav_down_advances_active_plugin() {
 }
 
 #[test]
-fn navigation_sidebar_nav_j_advances_active_plugin() {
+fn navigation_sidebar_nav_j_does_not_advance_active_plugin() {
     let (mut app, _dir) = make_app();
     app.focused = "sidebarNav".to_string();
     let initial_view = app.sidebar_host.get_active_view_id().to_string();
     let (code, mods) = key(KeyCode::Char('j'));
     app.handle_key_event(code, mods);
-    assert_ne!(app.sidebar_host.get_active_view_id(), initial_view.as_str());
+    // j is no longer used for navigation; view must not change
+    assert_eq!(app.sidebar_host.get_active_view_id(), initial_view.as_str());
 }
 
 #[test]
@@ -122,13 +123,14 @@ fn navigation_sidebar_nav_up_cycles_active_plugin_backward() {
 }
 
 #[test]
-fn navigation_sidebar_nav_k_cycles_active_plugin_backward() {
+fn navigation_sidebar_nav_k_does_not_cycle_active_plugin_backward() {
     let (mut app, _dir) = make_app();
     app.focused = "sidebarNav".to_string();
     let initial_view = app.sidebar_host.get_active_view_id().to_string();
     let (code, mods) = key(KeyCode::Char('k'));
     app.handle_key_event(code, mods);
-    assert_ne!(app.sidebar_host.get_active_view_id(), initial_view.as_str());
+    // k is no longer used for navigation; view must not change
+    assert_eq!(app.sidebar_host.get_active_view_id(), initial_view.as_str());
 }
 
 #[test]

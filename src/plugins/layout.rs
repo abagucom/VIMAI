@@ -244,7 +244,7 @@ impl SidebarPlugin for LayoutPlugin {
     ) -> Vec<SidebarCommand> {
         if modifiers.is_empty() {
             match code {
-                KeyCode::Up | KeyCode::Char('k') => {
+                KeyCode::Up => {
                     if self.selected == 0 {
                         self.selected = self.actions.len().saturating_sub(1);
                     } else {
@@ -252,7 +252,7 @@ impl SidebarPlugin for LayoutPlugin {
                     }
                     return Vec::new();
                 }
-                KeyCode::Down | KeyCode::Char('j') => {
+                KeyCode::Down => {
                     self.selected = (self.selected + 1) % self.actions.len();
                     return Vec::new();
                 }
@@ -291,12 +291,12 @@ mod tests {
         assert_eq!(plugin.id(), "layout");
         assert_eq!(plugin.selected_index(), Some(0));
 
-        // Down navigates
-        plugin.handle_key(KeyCode::Char('j'), KeyModifiers::empty(), &cfg);
+        // Down navigates with arrow
+        plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
         assert_eq!(plugin.selected_index(), Some(1));
 
-        // Up navigates
-        plugin.handle_key(KeyCode::Char('k'), KeyModifiers::empty(), &cfg);
+        // Up navigates with arrow
+        plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
         assert_eq!(plugin.selected_index(), Some(0));
 
         // Pressing 1 selects SplitVertical

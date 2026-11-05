@@ -1439,13 +1439,13 @@ impl SidebarPlugin for AiCoderPlugin {
 
         if modifiers.is_empty() {
             match code {
-                KeyCode::Up | KeyCode::Char('k') => {
+                KeyCode::Up => {
                     if self.selected > 0 {
                         self.selected -= 1;
                     }
                     return vec![SidebarCommand::Noop];
                 }
-                KeyCode::Down | KeyCode::Char('j') => {
+                KeyCode::Down => {
                     if self.selected < max_selectable {
                         self.selected += 1;
                     }
@@ -1543,11 +1543,11 @@ impl SidebarPlugin for AiCoderPlugin {
                         self.add_feature_workflow.view_mode
                     ))];
                 }
-                KeyCode::Left | KeyCode::Char('h') if self.active_section == AiCoderSection::AddFeature => {
+                KeyCode::Left if self.active_section == AiCoderSection::AddFeature => {
                     self.add_feature_workflow.prev_island();
                     return vec![SidebarCommand::Noop];
                 }
-                KeyCode::Right | KeyCode::Char('l') if self.active_section == AiCoderSection::AddFeature => {
+                KeyCode::Right if self.active_section == AiCoderSection::AddFeature => {
                     self.add_feature_workflow.next_island();
                     return vec![SidebarCommand::Noop];
                 }

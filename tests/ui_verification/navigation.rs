@@ -13,8 +13,19 @@ pub fn verify_navigation(app: &mut VimaiApp) {
         .selected_index()
         .unwrap();
 
-    // j in NAV
+    // Verify j does not navigate
     app.handle_key_event(KeyCode::Char('j'), KeyModifiers::empty());
+    assert_eq!(
+        app.sidebar_host
+            .get_plugin("command_palette")
+            .unwrap()
+            .selected_index()
+            .unwrap(),
+        initial_idx
+    );
+
+    // Down arrow in NAV
+    app.handle_key_event(KeyCode::Down, KeyModifiers::empty());
     assert_eq!(
         app.sidebar_host
             .get_plugin("command_palette")
@@ -24,8 +35,19 @@ pub fn verify_navigation(app: &mut VimaiApp) {
         initial_idx + 1
     );
 
-    // k in NAV
+    // Verify k does not navigate
     app.handle_key_event(KeyCode::Char('k'), KeyModifiers::empty());
+    assert_eq!(
+        app.sidebar_host
+            .get_plugin("command_palette")
+            .unwrap()
+            .selected_index()
+            .unwrap(),
+        initial_idx + 1
+    );
+
+    // Up arrow in NAV
+    app.handle_key_event(KeyCode::Up, KeyModifiers::empty());
     assert_eq!(
         app.sidebar_host
             .get_plugin("command_palette")

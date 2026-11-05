@@ -9,14 +9,14 @@ impl VimaiApp {
         if self.focused == "sidebarNav" || self.focused == "0" {
             if modifiers.is_empty() {
                 match code {
-                    KeyCode::Up | KeyCode::Char('k') | KeyCode::Left | KeyCode::Char('h') => {
+                    KeyCode::Up | KeyCode::Left => {
                         let ids = self.sidebar_host.get_all_plugin_ids();
                         let cur_id = self.sidebar_host.get_active_view_id().to_string();
                         let idx = ids.iter().position(|id| id == &cur_id).unwrap_or(0);
                         let prev_idx = if idx == 0 { ids.len() - 1 } else { idx - 1 };
                         self.sidebar_host.activate_view(&ids[prev_idx]);
                     }
-                    KeyCode::Down | KeyCode::Char('j') | KeyCode::Right | KeyCode::Char('l') => {
+                    KeyCode::Down | KeyCode::Right => {
                         let ids = self.sidebar_host.get_all_plugin_ids();
                         let cur_id = self.sidebar_host.get_active_view_id().to_string();
                         let idx = ids.iter().position(|id| id == &cur_id).unwrap_or(0);
