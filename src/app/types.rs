@@ -71,5 +71,7 @@ pub struct VimaiApp {
     pub sidebar_scroll_offset: usize,
     pub sidebar_scrollbar_dragging: bool,
     pub sidebar_width_percent: u16,
+    pub maximized_pane: Option<u32>,
+    pub sidebar_collapsed: bool,
 }
 

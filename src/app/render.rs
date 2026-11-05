@@ -64,139 +64,149 @@ impl VimaiApp {
 
         // Body split: Sidebar (ICONS 3 lines + NAV customizable %) and Panes (remaining %)
         let (icons_area, nav_area, panes_area) =
-            Self::compute_body_layout_with_width(body_area, self.sidebar_width_percent);
+            self.compute_current_body_layout(body_area);
 
-        // 1. Render Navigation Sidebar
-        let icons_focused = self.focused == "sidebarNav" || self.focused == "0";
-        let mut icons_label = Self::build_sidebar_panel_label("NAVIGATION", icons_focused);
-        if self.config.accessibility.screen_reader_mode && icons_focused {
-            icons_label = format!("{} [FOCUSED]", icons_label.trim_end());
-        }
-        let all_plugin_ids = self.sidebar_host.get_all_plugin_ids();
-        let active_id = self.sidebar_host.get_active_view_id();
-        let icon_line =
-            Self::build_sidebar_navigation_spans(&all_plugin_ids, active_id, icons_area.width);
-
-        let icon_block = Block::default()
-            .borders(Borders::ALL)
-            .title(icons_label)
-            .border_style(if icons_focused {
-                if self.config.accessibility.high_contrast {
-                    Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
-                } else {
-                    Style::default().fg(Color::Yellow)
-                }
-            } else {
-                if self.config.accessibility.high_contrast {
-                    Style::default().fg(Color::White)
-                } else {
-                    Style::default().fg(Color::DarkGray)
-                }
-            });
-
-        let icon_paragraph = Paragraph::new(vec![icon_line])
-            .block(icon_block);
-        f.render_widget(icon_paragraph, icons_area);
-
-        // 2. Render NAV Sidebar
-        let nav_focused = self.focused == "sidebar" || self.focused == "1";
-        let mut nav_label = Self::build_nav_sidebar_label(active_id, nav_focused);
-        if self.config.accessibility.screen_reader_mode && nav_focused {
-            nav_label = format!("{} [FOCUSED]", nav_label.trim_end());
-        }
-        let content_width = nav_area.width.saturating_sub(2);
-        let nav_lines = self.sidebar_host.render_active_styled_lines(content_width);
-
-        let inner_height = nav_area.height.saturating_sub(2) as usize;
-        let selected = self
-            .sidebar_host
-            .get_active_view()
-            .and_then(|p| p.selected_index())
-            .unwrap_or(0);
-
-        if inner_height > 0 {
-            if !self.sidebar_scrollbar_dragging {
-                if selected < self.sidebar_scroll_offset {
-                    self.sidebar_scroll_offset = selected;
-                } else if selected >= self.sidebar_scroll_offset + inner_height {
-                    self.sidebar_scroll_offset = selected + 1 - inner_height;
-                }
+        if !self.sidebar_collapsed && icons_area.width > 0 && nav_area.width > 0 {
+            // 1. Render Navigation Sidebar
+            let icons_focused = self.focused == "sidebarNav" || self.focused == "0";
+            let mut icons_label = Self::build_sidebar_panel_label("NAVIGATION", icons_focused);
+            if self.config.accessibility.screen_reader_mode && icons_focused {
+                icons_label = format!("{} [FOCUSED]", icons_label.trim_end());
             }
-        } else {
-            self.sidebar_scroll_offset = 0;
-        }
+            let all_plugin_ids = self.sidebar_host.get_all_plugin_ids();
+            let active_id = self.sidebar_host.get_active_view_id();
+            let icon_line =
+                Self::build_sidebar_navigation_spans(&all_plugin_ids, active_id, icons_area.width);
 
-        let max_scroll = nav_lines.len().saturating_sub(inner_height);
-        if max_scroll > 0 {
-            self.sidebar_scroll_offset = self.sidebar_scroll_offset.min(max_scroll);
-        } else {
-            self.sidebar_scroll_offset = 0;
-        }
-        let scroll_badge = if nav_lines.len() > inner_height && max_scroll > 0 {
-            if self.sidebar_scroll_offset == 0 {
-                " [Top] ".to_string()
-            } else if self.sidebar_scroll_offset >= max_scroll {
-                " [Bot] ".to_string()
-            } else {
-                let pct = (self.sidebar_scroll_offset * 100) / max_scroll;
-                format!(" [{}%] ", pct)
+            let icon_block = Block::default()
+                .borders(Borders::ALL)
+                .title(icons_label)
+                .border_style(if icons_focused {
+                    if self.config.accessibility.high_contrast {
+                        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+                    } else {
+                        Style::default().fg(Color::Yellow)
+                    }
+                } else {
+                    if self.config.accessibility.high_contrast {
+                        Style::default().fg(Color::White)
+                    } else {
+                        Style::default().fg(Color::DarkGray)
+                    }
+                });
+
+            let icon_paragraph = Paragraph::new(vec![icon_line])
+                .block(icon_block);
+            f.render_widget(icon_paragraph, icons_area);
+
+            // 2. Render NAV Sidebar
+            let nav_focused = self.focused == "sidebar" || self.focused == "1";
+            let mut nav_label = Self::build_nav_sidebar_label(active_id, nav_focused);
+            if self.config.accessibility.screen_reader_mode && nav_focused {
+                nav_label = format!("{} [FOCUSED]", nav_label.trim_end());
             }
-        } else {
-            String::new()
-        };
+            let content_width = nav_area.width.saturating_sub(2);
+            let nav_lines = self.sidebar_host.render_active_styled_lines(content_width);
 
-        let mut nav_block = Block::default()
-            .borders(Borders::ALL)
-            .title(nav_label)
-            .border_style(if nav_focused {
-                if self.config.accessibility.high_contrast {
-                    Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
-                } else {
-                    Style::default().fg(Color::Yellow)
+            let inner_height = nav_area.height.saturating_sub(2) as usize;
+            let selected = self
+                .sidebar_host
+                .get_active_view()
+                .and_then(|p| p.selected_index())
+                .unwrap_or(0);
+
+            if inner_height > 0 {
+                if !self.sidebar_scrollbar_dragging {
+                    if selected < self.sidebar_scroll_offset {
+                        self.sidebar_scroll_offset = selected;
+                    } else if selected >= self.sidebar_scroll_offset + inner_height {
+                        self.sidebar_scroll_offset = selected + 1 - inner_height;
+                    }
                 }
             } else {
-                if self.config.accessibility.high_contrast {
-                    Style::default().fg(Color::White)
+                self.sidebar_scroll_offset = 0;
+            }
+
+            let max_scroll = nav_lines.len().saturating_sub(inner_height);
+            if max_scroll > 0 {
+                self.sidebar_scroll_offset = self.sidebar_scroll_offset.min(max_scroll);
+            } else {
+                self.sidebar_scroll_offset = 0;
+            }
+            let scroll_badge = if nav_lines.len() > inner_height && max_scroll > 0 {
+                if self.sidebar_scroll_offset == 0 {
+                    " [Top] ".to_string()
+                } else if self.sidebar_scroll_offset >= max_scroll {
+                    " [Bot] ".to_string()
                 } else {
-                    Style::default().fg(Color::DarkGray)
+                    let pct = (self.sidebar_scroll_offset * 100) / max_scroll;
+                    format!(" [{}%] ", pct)
                 }
-            });
+            } else {
+                String::new()
+            };
 
-        if !scroll_badge.is_empty() {
-            nav_block = nav_block.title_top(
-                ratatui::text::Line::from(ratatui::text::Span::styled(
-                    scroll_badge,
-                    Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
-                ))
-                .alignment(ratatui::layout::Alignment::Right),
-            );
-        }
+            let mut nav_block = Block::default()
+                .borders(Borders::ALL)
+                .title(nav_label)
+                .border_style(if nav_focused {
+                    if self.config.accessibility.high_contrast {
+                        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+                    } else {
+                        Style::default().fg(Color::Yellow)
+                    }
+                } else {
+                    if self.config.accessibility.high_contrast {
+                        Style::default().fg(Color::White)
+                    } else {
+                        Style::default().fg(Color::DarkGray)
+                    }
+                });
 
-        let mut nav_paragraph = Paragraph::new(nav_lines.clone())
-            .block(nav_block)
-            .scroll((self.sidebar_scroll_offset as u16, 0));
-        if active_id == "aicoder" || active_id == "command_palette" || active_id == "layout" {
-            nav_paragraph = nav_paragraph.wrap(Wrap { trim: false });
-        }
-        f.render_widget(nav_paragraph, nav_area);
+            if !scroll_badge.is_empty() {
+                nav_block = nav_block.title_top(
+                    ratatui::text::Line::from(ratatui::text::Span::styled(
+                        scroll_badge,
+                        Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+                    ))
+                    .alignment(ratatui::layout::Alignment::Right),
+                );
+            }
 
-        if nav_lines.len() > inner_height && inner_height > 0 {
-            use ratatui::widgets::{Scrollbar, ScrollbarOrientation, ScrollbarState};
-            let mut scrollbar_state = ScrollbarState::new(max_scroll)
-                .position(self.sidebar_scroll_offset);
-            let scrollbar = Scrollbar::new(ScrollbarOrientation::VerticalRight)
-                .begin_symbol(Some("▲"))
-                .end_symbol(Some("▼"))
-                .track_symbol(Some("│"))
-                .thumb_symbol("█")
-                .thumb_style(Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD))
-                .track_style(Style::default().fg(Color::DarkGray));
-            f.render_stateful_widget(scrollbar, nav_area, &mut scrollbar_state);
+            let mut nav_paragraph = Paragraph::new(nav_lines.clone())
+                .block(nav_block)
+                .scroll((self.sidebar_scroll_offset as u16, 0));
+            if active_id == "aicoder" || active_id == "command_palette" || active_id == "layout" {
+                nav_paragraph = nav_paragraph.wrap(Wrap { trim: false });
+            }
+            f.render_widget(nav_paragraph, nav_area);
+
+            if nav_lines.len() > inner_height && inner_height > 0 {
+                use ratatui::widgets::{Scrollbar, ScrollbarOrientation, ScrollbarState};
+                let mut scrollbar_state = ScrollbarState::new(max_scroll)
+                    .position(self.sidebar_scroll_offset);
+                let scrollbar = Scrollbar::new(ScrollbarOrientation::VerticalRight)
+                    .begin_symbol(Some("▲"))
+                    .end_symbol(Some("▼"))
+                    .track_symbol(Some("│"))
+                    .thumb_symbol("█")
+                    .thumb_style(Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD))
+                    .track_style(Style::default().fg(Color::DarkGray));
+                f.render_stateful_widget(scrollbar, nav_area, &mut scrollbar_state);
+            }
         }
 
         // 3. Render Panes
         let mut pane_rects = Vec::new();
-        compute_layout_rects(&self.layout, panes_area, &mut pane_rects);
+        if let Some(max_id) = self.maximized_pane {
+            if self.panes.contains_key(&max_id) {
+                pane_rects.push((max_id, panes_area));
+            } else {
+                compute_layout_rects(&self.layout, panes_area, &mut pane_rects);
+            }
+        } else {
+            compute_layout_rects(&self.layout, panes_area, &mut pane_rects);
+        }
         let mut focused_cursor = None;
         let popups_active = self.help_visible
             || self.open_folder_popup.is_visible

@@ -107,6 +107,7 @@ impl VimaiApp {
             SidebarCommand::ToggleHighContrast => self.toggle_high_contrast(),
             SidebarCommand::ToggleScreenReader => self.toggle_screen_reader(),
             SidebarCommand::ShowAccessibilityHelp => self.show_accessibility_help(),
+            SidebarCommand::TogglePaneExpand => self.toggle_pane_expand(),
             SidebarCommand::FocusTarget => self.focus_next_pane(),
             SidebarCommand::SetWorkspaceRoots(roots) => {
                 self.workspace_roots = roots.clone();

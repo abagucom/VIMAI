@@ -92,6 +92,8 @@ impl VimaiApp {
             sidebar_scroll_offset: 0,
             sidebar_scrollbar_dragging: false,
             sidebar_width_percent: persisted.sidebar_width_percent.unwrap_or(20),
+            maximized_pane: None,
+            sidebar_collapsed: false,
         };
 
         // Restore saved workspace name into the explorer header
@@ -162,6 +164,53 @@ impl VimaiApp {
                     format!("Editor/Terminal Pane {}", id)
                 } else {
                     format!("Pane {}", other)
+                }
+            }
+        }
+    }
+
+    pub fn compute_current_body_layout(
+        &self,
+        body_area: ratatui::layout::Rect,
+    ) -> (ratatui::layout::Rect, ratatui::layout::Rect, ratatui::layout::Rect) {
+        if self.sidebar_collapsed {
+            (
+                ratatui::layout::Rect::new(body_area.x, body_area.y, 0, 0),
+                ratatui::layout::Rect::new(body_area.x, body_area.y, 0, 0),
+                body_area,
+            )
+        } else {
+            Self::compute_body_layout_with_width(body_area, self.sidebar_width_percent)
+        }
+    }
+
+    pub fn toggle_pane_expand(&mut self) {
+        match self.focused.as_str() {
+            "sidebarNav" | "0" | "sidebar" | "1" => {
+                self.sidebar_collapsed = !self.sidebar_collapsed;
+                let msg = if self.sidebar_collapsed {
+                    "Sidebar Collapsed"
+                } else {
+                    "Sidebar Expanded"
+                };
+                self.status_message = Some(msg.to_string());
+                self.announce(msg);
+            }
+            other => {
+                if let Ok(id) = other.parse::<u32>() {
+                    if self.maximized_pane == Some(id) {
+                        self.maximized_pane = None;
+                        let label = self.focused_pane_accessible_label();
+                        let msg = format!("Collapsed {} (Restored Layout)", label);
+                        self.status_message = Some(msg.clone());
+                        self.announce(&msg);
+                    } else {
+                        self.maximized_pane = Some(id);
+                        let label = self.focused_pane_accessible_label();
+                        let msg = format!("Expanded {} (Maximized)", label);
+                        self.status_message = Some(msg.clone());
+                        self.announce(&msg);
+                    }
                 }
             }
         }

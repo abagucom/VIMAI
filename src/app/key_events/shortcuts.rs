@@ -66,6 +66,11 @@ impl VimaiApp {
             return true;
         }
 
+        if matches_any_binding(code, modifiers, &self.config.shortcuts.toggle_pane_expand) {
+            self.toggle_pane_expand();
+            return true;
+        }
+
         if matches_any_binding(code, modifiers, &self.config.shortcuts.save_workspace) {
             let _ = self.save_workspace_state();
             return true;

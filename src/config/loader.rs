@@ -154,6 +154,7 @@ impl ConfigManager {
         expand(&mut cfg.shortcuts.toggle_accessibility);
         expand(&mut cfg.shortcuts.toggle_high_contrast);
         expand(&mut cfg.shortcuts.toggle_screen_reader);
+        expand(&mut cfg.shortcuts.toggle_pane_expand);
 
         cfg.commands.pane2_right_top =
             Self::expand_env_string(&cfg.commands.pane2_right_top, env_bindings);

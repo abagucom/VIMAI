@@ -56,6 +56,7 @@ pub enum SidebarCommand {
     ToggleHighContrast,
     ToggleScreenReader,
     ShowAccessibilityHelp,
+    TogglePaneExpand,
 }
 
 pub trait SidebarPlugin: Send {

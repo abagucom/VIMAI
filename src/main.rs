@@ -178,7 +178,7 @@ fn run_app(
                     let body_height = VimaiApp::layout_height(term_size.height);
                     let body_area = ratatui::layout::Rect::new(0, 0, term_size.width, body_height);
                     let (icons_area, nav_area, panes_area) =
-                        VimaiApp::compute_body_layout_with_width(body_area, app.sidebar_width_percent);
+                        app.compute_current_body_layout(body_area);
 
                     let content_width = nav_area.width.saturating_sub(2);
                     let inner_height = nav_area.height.saturating_sub(2) as usize;

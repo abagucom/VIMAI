@@ -901,3 +901,95 @@ fn test_sidebar_max_scroll_calculation() {
         assert_eq!(max_scroll, total - inner_height);
     }
 }
+
+#[test]
+fn test_default_split_ratio_decreases_terminal_height_by_5_percent() {
+    use vimai::layout::DEFAULT_SPLIT_RATIO;
+    assert!((DEFAULT_SPLIT_RATIO - 0.55).abs() < 1e-4);
+
+    let dir = tempdir().unwrap();
+    let app = VimaiApp::new(dir.path()).unwrap();
+    if let vimai::layout::LayoutNode::Split { ratio, .. } = app.layout {
+        assert!((ratio - 0.55).abs() < 1e-4);
+    } else {
+        panic!("Expected Split layout node");
+    }
+
+    let panes_area = Rect::new(0, 0, 100, 40);
+    let mut rects = Vec::new();
+    vimai::layout::compute_layout_rects(&app.layout, panes_area, &mut rects);
+    assert_eq!(rects.len(), 2);
+    // Primary pane (Editor, top) takes 55% of height (22 rows)
+    // Secondary pane (Terminal, bottom) takes 45% of height (18 rows)
+    let (_, editor_rect) = rects.iter().find(|(id, _)| *id == PRIMARY_PANE_ID).unwrap();
+    let (_, term_rect) = rects.iter().find(|(id, _)| *id == SECONDARY_PANE_ID).unwrap();
+    assert_eq!(editor_rect.height, 22);
+    assert_eq!(term_rect.height, 18);
+}
+
+#[test]
+fn test_toggle_pane_expand_shortcuts_and_layout() {
+    use crossterm::event::{KeyCode, KeyModifiers};
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+
+    // 1. Initial state: neither pane nor sidebar expanded/collapsed
+    assert_eq!(app.maximized_pane, None);
+    assert!(!app.sidebar_collapsed);
+
+    // 2. Expand focused Editor pane (Alt+z)
+    app.focused = PRIMARY_PANE_ID.to_string();
+    app.handle_key_event(KeyCode::Char('z'), KeyModifiers::ALT);
+    assert_eq!(app.maximized_pane, Some(PRIMARY_PANE_ID));
+    assert!(app.status_message.as_ref().unwrap().contains("Expanded"));
+
+    // Check tab bar contains [EXPANDED] badge
+    let tab_line = app.build_tab_bar_line(PRIMARY_PANE_ID, true);
+    let tab_text: String = tab_line.spans.iter().map(|s| s.content.as_ref()).collect();
+    assert!(tab_text.contains("[EXPANDED]"));
+
+    // Pressing Alt+z again restores layout
+    app.handle_key_event(KeyCode::Char('z'), KeyModifiers::ALT);
+    assert_eq!(app.maximized_pane, None);
+    assert!(app.status_message.as_ref().unwrap().contains("Collapsed"));
+
+    // 3. Expand Terminal pane (Alt+z)
+    app.focused = SECONDARY_PANE_ID.to_string();
+    app.handle_key_event(KeyCode::Char('z'), KeyModifiers::ALT);
+    assert_eq!(app.maximized_pane, Some(SECONDARY_PANE_ID));
+
+    // Resetting layout clears maximized state
+    app.reset_layout();
+    assert_eq!(app.maximized_pane, None);
+    assert!(!app.sidebar_collapsed);
+
+    // 4. Collapse and expand Sidebar
+    app.focused = "sidebar".to_string();
+    app.handle_key_event(KeyCode::Char('z'), KeyModifiers::ALT);
+    assert!(app.sidebar_collapsed);
+    assert_eq!(app.status_message.as_deref(), Some("Sidebar Collapsed"));
+
+    let body = Rect::new(0, 0, 100, 40);
+    let (icons_area, nav_area, panes_area) = app.compute_current_body_layout(body);
+    assert_eq!(icons_area.width, 0);
+    assert_eq!(nav_area.width, 0);
+    assert_eq!(panes_area.width, 100);
+
+    // Toggle again restores sidebar
+    app.handle_key_event(KeyCode::Char('z'), KeyModifiers::ALT);
+    assert!(!app.sidebar_collapsed);
+    assert_eq!(app.status_message.as_deref(), Some("Sidebar Expanded"));
+    let (icons_area2, _, panes_area2) = app.compute_current_body_layout(body);
+    assert_eq!(icons_area2.width, 20);
+    assert_eq!(panes_area2.width, 80);
+}
+
+#[test]
+fn test_status_bar_and_shortcuts_include_pane_expand() {
+    let cfg = Config::default();
+    let content = VimaiApp::build_status_bar_content(&cfg);
+    assert!(content.contains("Expand/Collapse base+z"), "Status bar should contain Expand/Collapse base+z: {}", content);
+
+    let help_lines = VimaiApp::build_shortcut_help_lines(&cfg);
+    assert!(help_lines.iter().any(|line| line.contains("toggle expand/collapse pane")));
+}

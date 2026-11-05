@@ -80,6 +80,8 @@ pub struct ShortcutsConfig {
     pub toggle_high_contrast: Vec<String>,
     #[serde(default = "default_toggle_screen_reader")]
     pub toggle_screen_reader: Vec<String>,
+    #[serde(default = "default_toggle_pane_expand")]
+    pub toggle_pane_expand: Vec<String>,
 }
 
 fn default_base_shortcut() -> String {
@@ -212,6 +214,9 @@ fn default_toggle_high_contrast() -> Vec<String> {
 fn default_toggle_screen_reader() -> Vec<String> {
     vec!["${base_shortcut}+f3".to_string()]
 }
+fn default_toggle_pane_expand() -> Vec<String> {
+    vec!["${base_shortcut}+z".to_string()]
+}
 
 impl Default for ShortcutsConfig {
     fn default() -> Self {
@@ -255,6 +260,7 @@ impl Default for ShortcutsConfig {
             toggle_accessibility: default_toggle_accessibility(),
             toggle_high_contrast: default_toggle_high_contrast(),
             toggle_screen_reader: default_toggle_screen_reader(),
+            toggle_pane_expand: default_toggle_pane_expand(),
         }
     }
 }

@@ -147,6 +147,7 @@ impl VimaiApp {
         let active_id = self.get_active_pane_id();
         let new_id = self.next_pane_id;
         self.next_pane_id += 1;
+        self.maximized_pane = None;
 
         if split_leaf(&mut self.layout, active_id, new_id, direction) {
             let env_map = ConfigManager::load_env_bindings(&self.cwd);
@@ -202,6 +203,9 @@ impl VimaiApp {
 
     pub fn close_focused_pane(&mut self) {
         let active_id = self.get_active_pane_id();
+        if self.maximized_pane == Some(active_id) {
+            self.maximized_pane = None;
+        }
         let mut leaf_ids = Vec::new();
         collect_leaf_ids(&self.layout, &mut leaf_ids);
 
@@ -288,7 +292,11 @@ impl VimaiApp {
 
     pub fn handle_panes_click(&mut self, panes_area: ratatui::layout::Rect, col: u16, row: u16) {
         let mut pane_rects = Vec::new();
-        crate::layout::compute_layout_rects(&self.layout, panes_area, &mut pane_rects);
+        if let Some(max_id) = self.maximized_pane {
+            pane_rects.push((max_id, panes_area));
+        } else {
+            crate::layout::compute_layout_rects(&self.layout, panes_area, &mut pane_rects);
+        }
         for (id, rect) in pane_rects {
             if col >= rect.x && col < rect.x + rect.width && row >= rect.y && row < rect.y + rect.height {
                 if row == rect.y {
@@ -354,6 +362,8 @@ impl VimaiApp {
 
     pub fn reset_layout(&mut self) {
         self.next_pane_id = 4;
+        self.maximized_pane = None;
+        self.sidebar_collapsed = false;
         self.layout = LayoutNode::Split {
             direction: SplitDirection::Horizontal,
             ratio: DEFAULT_SPLIT_RATIO,

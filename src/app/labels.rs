@@ -220,6 +220,9 @@ impl VimaiApp {
 
                 spans.push(Span::styled("[", bracket_style));
                 spans.push(Span::styled(format!("{}{}: {}", prefix, i + 1, name), text_style));
+                if self.maximized_pane == Some(pane_id) {
+                    spans.push(Span::styled(" [EXPANDED]", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)));
+                }
                 if is_focused && self.config.accessibility.screen_reader_mode {
                     spans.push(Span::styled(" [FOCUSED]", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)));
                 }
@@ -313,6 +316,7 @@ impl VimaiApp {
             "────────────────────────────────────────".to_string(),
             format!("  {}+v            : split vertically", base),
             format!("  {}+h            : split horizontally", base),
+            format!("  {}+z            : toggle expand/collapse pane", base),
             format!("  {}+t            : new tab", base),
             format!("  {}+]            : next tab", base),
             format!("  {}+[            : previous tab", base),
@@ -373,6 +377,7 @@ impl VimaiApp {
 
         let v_bind = clean_bind(config.shortcuts.split_vertical.first(), "v");
         let h_bind = clean_bind(config.shortcuts.split_horizontal.first(), "h");
+        let expand_bind = clean_bind(config.shortcuts.toggle_pane_expand.first(), "z");
         let tab_bind = clean_bind(config.shortcuts.new_tab.first(), "t");
         let reset_bind = clean_bind(config.shortcuts.reset_layout.first(), "r");
         let close_bind = clean_bind(
@@ -401,8 +406,8 @@ impl VimaiApp {
         );
 
         let mut content = format!(
-            " Base {} | File Search base+e | Search base+f | Split base+{},{} | New Tab base+{} | Reset Layout base+{} | Close base+{} | Resize base+arrows | Focus base+{},{} | Help base+m | Quit base+q",
-            base, v_bind, h_bind, tab_bind, reset_bind, close_bind, next_bind, prev_bind
+            " Base {} | File Search base+e | Search base+f | Split base+{},{} | Expand/Collapse base+{} | New Tab base+{} | Reset Layout base+{} | Close base+{} | Resize base+arrows | Focus base+{},{} | Help base+m | Quit base+q",
+            base, v_bind, h_bind, expand_bind, tab_bind, reset_bind, close_bind, next_bind, prev_bind
         );
         if config.accessibility.high_contrast {
             content.push_str(" | [WCAG AAA]");
@@ -442,6 +447,7 @@ impl VimaiApp {
 
         let v_bind = clean_bind(config.shortcuts.split_vertical.first(), "v");
         let h_bind = clean_bind(config.shortcuts.split_horizontal.first(), "h");
+        let expand_bind = clean_bind(config.shortcuts.toggle_pane_expand.first(), "z");
         let tab_bind = clean_bind(config.shortcuts.new_tab.first(), "t");
         let reset_bind = clean_bind(config.shortcuts.reset_layout.first(), "r");
         let close_bind = clean_bind(
@@ -520,6 +526,9 @@ impl VimaiApp {
             Span::styled(" | ", sep_style),
             Span::styled("Split ", label_style),
             Span::styled(format!("base+{},{}", v_bind, h_bind), key_style),
+            Span::styled(" | ", sep_style),
+            Span::styled("Expand/Collapse ", label_style),
+            Span::styled(format!("base+{}", expand_bind), key_style),
             Span::styled(" | ", sep_style),
             Span::styled("New Tab ", label_style),
             Span::styled(format!("base+{}", tab_bind), key_style),

@@ -44,6 +44,7 @@ accessibility_help = ["f1", "${base_shortcut}+?"]
 toggle_accessibility = ["${base_shortcut}+f1"]
 toggle_high_contrast = ["${base_shortcut}+f2"]
 toggle_screen_reader = ["${base_shortcut}+f3"]
+toggle_pane_expand = ["${base_shortcut}+z"]
 
 [explorer]
 show_second_explorer_toggle = true
