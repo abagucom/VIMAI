@@ -108,7 +108,7 @@ impl VimaiApp {
 
     pub fn pane_id_by_name(name: &str) -> Option<u32> {
         match name.to_lowercase().as_str() {
-            "icons" | "sidebarnav" => Some(ICONS_PANE_ID),
+            "navigation" | "icons" | "sidebarnav" => Some(ICONS_PANE_ID),
             "nav" | "nav-explorer" | "explorer" | "sidebar" => Some(NAV_PANE_ID),
             "editor" => Some(PRIMARY_PANE_ID),
             "terminal" => Some(SECONDARY_PANE_ID),

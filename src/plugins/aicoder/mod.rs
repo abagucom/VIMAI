@@ -18,6 +18,8 @@ pub struct AiCoderPlugin {
     pub active_section: AiCoderSection,
     pub agent_input: String,           // Custom writable field for Agent section
     pub is_editing_agent: bool,
+    pub ask_input: String,             // Custom writable question field for Ask section
+    pub is_editing_ask: bool,
     pub response: String,
     pub response_lines: Vec<String>,
     pub status: String,
@@ -50,6 +52,8 @@ impl AiCoderPlugin {
             active_section: AiCoderSection::Agent,
             agent_input: String::new(),
             is_editing_agent: false,
+            ask_input: String::new(),
+            is_editing_ask: false,
             response: String::new(),
             response_lines: Vec::new(),
             status: "Ready".to_string(),
@@ -74,7 +78,7 @@ impl AiCoderPlugin {
 
     /// Automatically scroll to the latest message and input field at the bottom
     pub fn scroll_to_bottom(&mut self) {
-        let max_selectable = self.total_lines_count(0).saturating_sub(1).max(3);
+        let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
         self.selected = max_selectable;
     }
 
@@ -471,6 +475,23 @@ impl AiCoderPlugin {
                     "AI Coder: Missing unit tests generated".to_string(),
                 )]
             }
+            AiCoderSection::Ask => {
+                let prompt = if !self.ask_input.trim().is_empty() {
+                    Some(self.ask_input.as_str())
+                } else {
+                    None
+                };
+                let resp = self.client.complete(
+                    AiCoderSection::Ask,
+                    prompt,
+                    target_file,
+                );
+                self.set_response(resp);
+                self.status = "Answer Generated".to_string();
+                vec![SidebarCommand::SetStatus(
+                    "AI Coder: Copilot answered question".to_string(),
+                )]
+            }
         }
     }
 }
@@ -635,6 +656,7 @@ impl SidebarPlugin for AiCoderPlugin {
             (1, "[2] Summarize".to_string()),
             (2, "[3] Explain".to_string()),
             (3, "[4] Add Missing Unit Tests".to_string()),
+            (4, "[5] Ask".to_string()),
         ];
 
         for (idx, label) in &sections {
@@ -734,11 +756,43 @@ impl SidebarPlugin for AiCoderPlugin {
                     }
                 }
             }
+        } else if self.active_section == AiCoderSection::Ask {
+            let prompt_desc = "Ask Copilot (Q&A)";
+            let active_mode_raw = format!("Active Mode: {}", prompt_desc);
+            for m_line in wrap_text_line(&active_mode_raw, max_w) {
+                lines.push(m_line);
+            }
+            if let Some(ref file) = self.active_file {
+                let file_label = format!("Target: {}", file.file_name().unwrap_or_default().to_string_lossy());
+                lines.push(file_label);
+            }
+            let q_indicator = if self.is_editing_ask { "_" } else { "" };
+            let raw_q = format!("💬 Question: {}{}", self.ask_input, q_indicator);
+            for q_line in wrap_text_line(&raw_q, max_w) {
+                lines.push(q_line);
+            }
+            if self.is_editing_ask {
+                lines.push("  (Enter: Ask Copilot | Esc: Exit)".to_string());
+            } else {
+                lines.push("  (Enter/i: Edit Question | 1-5: Switch Mode)".to_string());
+            }
+
+            if !self.response_lines.is_empty() {
+                lines.push(sep.clone());
+                lines.push("🤖 Copilot:".to_string());
+                let cleaned = clean_chat_response(&self.response);
+                for r_line in cleaned.lines() {
+                    for wrapped in wrap_text_line(r_line, max_w) {
+                        lines.push(wrapped);
+                    }
+                }
+            }
         } else {
             let prompt_desc = match self.active_section {
                 AiCoderSection::Summarize => "Default Copilot /summarize prompt",
                 AiCoderSection::Explain => "Default Copilot /explain prompt",
                 AiCoderSection::UnitTests => "Default Copilot /tests prompt",
+                AiCoderSection::Ask => "Ask Copilot (Q&A)",
                 AiCoderSection::Agent => "",
             };
             let active_mode_raw = format!("Active Mode: {}", prompt_desc);
@@ -747,7 +801,7 @@ impl SidebarPlugin for AiCoderPlugin {
             }
 
             if !self.response_lines.is_empty() {
-                lines.push(sep);
+                lines.push(sep.clone());
                 lines.push("Response:".to_string());
                 for r_line in &self.response_lines {
                     for wrapped in wrap_text_line(r_line, max_w) {
@@ -798,6 +852,7 @@ impl SidebarPlugin for AiCoderPlugin {
             (1, "[2] Summarize".to_string()),
             (2, "[3] Explain".to_string()),
             (3, "[4] Add Missing Unit Tests".to_string()),
+            (4, "[5] Ask".to_string()),
         ];
 
         for (idx, label) in &sections {
@@ -1009,11 +1064,71 @@ impl SidebarPlugin for AiCoderPlugin {
                     }
                 }
             }
+        } else if self.active_section == AiCoderSection::Ask {
+            let prompt_desc = "Ask Copilot (Q&A)";
+            let active_mode_raw = format!("Active Mode: {}", prompt_desc);
+            for m_line in wrap_text_line(&active_mode_raw, max_w) {
+                lines.push(Line::from(Span::styled(
+                    m_line,
+                    Style::default().fg(Color::Yellow),
+                )));
+            }
+            if let Some(ref file) = self.active_file {
+                let file_label = format!("Target: {}", file.file_name().unwrap_or_default().to_string_lossy());
+                lines.push(Line::from(Span::styled(
+                    file_label,
+                    Style::default().fg(Color::DarkGray),
+                )));
+            }
+            let q_indicator = if self.is_editing_ask { "_" } else { "" };
+            let raw_q = format!("💬 Question: {}{}", self.ask_input, q_indicator);
+            for q_line in wrap_text_line(&raw_q, max_w) {
+                lines.push(Line::from(Span::styled(
+                    q_line,
+                    Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+                )));
+            }
+            if self.is_editing_ask {
+                lines.push(Line::from(Span::styled(
+                    "  (Enter: Ask Copilot | Esc: Exit)",
+                    Style::default().fg(Color::DarkGray),
+                )));
+            } else {
+                lines.push(Line::from(Span::styled(
+                    "  (Enter/i: Edit Question | 1-5: Switch Mode)",
+                    Style::default().fg(Color::DarkGray),
+                )));
+            }
+
+            if !self.response_lines.is_empty() {
+                lines.push(Line::from(Span::styled(
+                    sep,
+                    Style::default().fg(Color::DarkGray),
+                )));
+                lines.push(Line::from(Span::styled(
+                    "🤖 Copilot:".to_string(),
+                    Style::default().fg(Color::Green).add_modifier(Modifier::BOLD),
+                )));
+                let cleaned = clean_chat_response(&self.response);
+                for r_line in cleaned.lines() {
+                    let style = if r_line.starts_with("### ") || r_line.starts_with("**") {
+                        Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
+                    } else if r_line.starts_with("```") {
+                        Style::default().fg(Color::DarkGray)
+                    } else {
+                        Style::default().fg(Color::White)
+                    };
+                    for wrapped in wrap_text_line(r_line, max_w) {
+                        lines.push(Line::from(Span::styled(wrapped, style)));
+                    }
+                }
+            }
         } else {
             let prompt_desc = match self.active_section {
                 AiCoderSection::Summarize => "Default Copilot /summarize prompt",
                 AiCoderSection::Explain => "Default Copilot /explain prompt",
                 AiCoderSection::UnitTests => "Default Copilot /tests prompt",
+                AiCoderSection::Ask => "Ask Copilot (Q&A)",
                 AiCoderSection::Agent => "",
             };
             let active_mode_raw = format!("Active Mode: {}", prompt_desc);
@@ -1053,17 +1168,17 @@ impl SidebarPlugin for AiCoderPlugin {
     }
 
     fn selected_index(&self) -> Option<usize> {
-        let max_selectable = self.total_lines_count(0).saturating_sub(1).max(3);
+        let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
         Some(self.selected.min(max_selectable))
     }
 
     fn set_selected_index(&mut self, index: usize) {
-        let max_selectable = self.total_lines_count(0).saturating_sub(1).max(3);
+        let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
         self.selected = index.min(max_selectable);
     }
 
     fn scroll_by(&mut self, delta: i32) {
-        let max_selectable = self.total_lines_count(0).saturating_sub(1).max(3);
+        let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
         if delta < 0 {
             self.selected = self.selected.saturating_sub((-delta) as usize);
         } else {
@@ -1072,10 +1187,11 @@ impl SidebarPlugin for AiCoderPlugin {
     }
 
     fn execute_by_index(&mut self, index: usize, _config: &Config) -> Vec<SidebarCommand> {
-        self.selected = index.min(3);
+        self.selected = index.min(4);
         match self.selected {
             0 => {
                 self.active_section = AiCoderSection::Agent;
+                self.is_editing_ask = false;
                 if !self.is_editing_agent && self.agent_input.is_empty() {
                     self.is_editing_agent = true;
                     self.scroll_to_bottom();
@@ -1100,17 +1216,33 @@ impl SidebarPlugin for AiCoderPlugin {
             1 => {
                 self.active_section = AiCoderSection::Summarize;
                 self.is_editing_agent = false;
+                self.is_editing_ask = false;
                 self.run_active_section()
             }
             2 => {
                 self.active_section = AiCoderSection::Explain;
                 self.is_editing_agent = false;
+                self.is_editing_ask = false;
                 self.run_active_section()
             }
             3 => {
                 self.active_section = AiCoderSection::UnitTests;
                 self.is_editing_agent = false;
+                self.is_editing_ask = false;
                 self.run_active_section()
+            }
+            4 => {
+                self.active_section = AiCoderSection::Ask;
+                self.is_editing_agent = false;
+                if !self.is_editing_ask && self.ask_input.is_empty() {
+                    self.is_editing_ask = true;
+                    vec![SidebarCommand::SetStatus(
+                        "AI Coder: Ask Copilot (Type question and press Enter)".to_string(),
+                    )]
+                } else {
+                    self.is_editing_ask = true;
+                    self.run_active_section()
+                }
             }
             _ => Vec::new(),
         }
@@ -1171,7 +1303,7 @@ impl SidebarPlugin for AiCoderPlugin {
                 }
                 KeyCode::Down => {
                     self.is_editing_agent = false;
-                    let max_selectable = self.total_lines_count(0).saturating_sub(1).max(3);
+                    let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
                     if self.selected < max_selectable {
                         self.selected += 1;
                     }
@@ -1184,7 +1316,7 @@ impl SidebarPlugin for AiCoderPlugin {
                 }
                 KeyCode::PageDown => {
                     self.is_editing_agent = false;
-                    let max_selectable = self.total_lines_count(0).saturating_sub(1).max(3);
+                    let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
                     self.selected = (self.selected + 10).min(max_selectable);
                     return vec![SidebarCommand::Noop];
                 }
@@ -1199,7 +1331,55 @@ impl SidebarPlugin for AiCoderPlugin {
             }
         }
 
-        let max_selectable = self.total_lines_count(0).saturating_sub(1).max(3);
+        if self.is_editing_ask {
+            match code {
+                KeyCode::Esc => {
+                    self.is_editing_ask = false;
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Enter => {
+                    self.is_editing_ask = true;
+                    return self.run_active_section();
+                }
+                KeyCode::Backspace => {
+                    self.ask_input.pop();
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Up => {
+                    self.is_editing_ask = false;
+                    if self.selected > 0 {
+                        self.selected -= 1;
+                    }
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Down => {
+                    self.is_editing_ask = false;
+                    let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
+                    if self.selected < max_selectable {
+                        self.selected += 1;
+                    }
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::PageUp => {
+                    self.is_editing_ask = false;
+                    self.selected = self.selected.saturating_sub(10);
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::PageDown => {
+                    self.is_editing_ask = false;
+                    let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
+                    self.selected = (self.selected + 10).min(max_selectable);
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Char(c) if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
+                    self.ask_input.push(c);
+                    return vec![SidebarCommand::Noop];
+                }
+                _ => return vec![SidebarCommand::Noop],
+            }
+        }
+
+        let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
 
         // Control navigation: Ctrl+d, Ctrl+u, Ctrl+f, Ctrl+b
         if modifiers.contains(KeyModifiers::CONTROL) {
@@ -1258,7 +1438,7 @@ impl SidebarPlugin for AiCoderPlugin {
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Enter => {
-                    if self.selected <= 3 {
+                    if self.selected <= 4 {
                         return self.execute_by_index(self.selected, config);
                     }
                     return vec![SidebarCommand::Noop];
@@ -1269,6 +1449,14 @@ impl SidebarPlugin for AiCoderPlugin {
                     self.is_editing_agent = true;
                     return vec![SidebarCommand::SetStatus(
                         "AI Coder: Type prompt (Enter: Send/Queue, Alt+Enter: Steer, Esc: Exit)".to_string(),
+                    )];
+                }
+                KeyCode::Char('i') | KeyCode::Char('a') if self.active_section == AiCoderSection::Ask || self.selected == 4 => {
+                    self.selected = 4;
+                    self.active_section = AiCoderSection::Ask;
+                    self.is_editing_ask = true;
+                    return vec![SidebarCommand::SetStatus(
+                        "AI Coder: Ask Copilot (Type question and press Enter)".to_string(),
                     )];
                 }
                 KeyCode::Char('1') => {
@@ -1287,6 +1475,9 @@ impl SidebarPlugin for AiCoderPlugin {
                 }
                 KeyCode::Char('4') => {
                     return self.execute_by_index(3, config);
+                }
+                KeyCode::Char('5') => {
+                    return self.execute_by_index(4, config);
                 }
                 KeyCode::Tab if self.active_section == AiCoderSection::Agent => {
                     self.next_agent();
@@ -1345,12 +1536,12 @@ impl SidebarPlugin for AiCoderPlugin {
         col: usize,
         config: &Config,
     ) -> Vec<SidebarCommand> {
-        if (3..=6).contains(&row) {
+        if (3..=7).contains(&row) {
             let index = row - 3;
             return self.execute_by_index(index, config);
         }
 
-        if self.active_section == AiCoderSection::Agent && row == 8 {
+        if self.active_section == AiCoderSection::Agent && (row == 8 || row == 9) {
             let new_button_start = 10 + self.agents.len() * 8;
             if col >= new_button_start && col <= new_button_start + 8 {
                 let id = self.spawn_agent(None);
@@ -1372,8 +1563,16 @@ impl SidebarPlugin for AiCoderPlugin {
             }
         }
 
+        if self.active_section == AiCoderSection::Ask && (9..=12).contains(&row) {
+            self.is_editing_ask = true;
+            self.selected = 4;
+            return vec![SidebarCommand::SetStatus(
+                "AI Coder: Ask Copilot (Type question and press Enter)".to_string(),
+            )];
+        }
+
         let total = self.total_lines_count(0);
-        let max_selectable = total.saturating_sub(1).max(3);
+        let max_selectable = total.saturating_sub(1).max(4);
 
         if self.active_section == AiCoderSection::Agent {
             // Clicking either the top prompt box (under sessions) or bottom prompt box enters edit mode

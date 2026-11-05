@@ -673,6 +673,7 @@ fn pane_id_by_name_and_name_by_id() {
     use vimai::app::{ICONS_PANE_ID, NAV_PANE_ID};
 
     assert_eq!(VimaiApp::pane_id_by_name("icons"), Some(ICONS_PANE_ID));
+    assert_eq!(VimaiApp::pane_id_by_name("navigation"), Some(ICONS_PANE_ID));
     assert_eq!(VimaiApp::pane_id_by_name("nav-explorer"), Some(NAV_PANE_ID));
     assert_eq!(VimaiApp::pane_id_by_name("editor"), Some(PRIMARY_PANE_ID));
     assert_eq!(VimaiApp::pane_id_by_name("terminal"), Some(SECONDARY_PANE_ID));

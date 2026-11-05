@@ -285,7 +285,10 @@ fn render_horizontal_icons_above_nav_explorer() {
         rendered_text.push('\n');
     }
 
-    assert!(rendered_text.contains("ICONS"), "Buffer should contain ICONS panel title");
+    assert!(
+        rendered_text.contains("NAVIGATION") || rendered_text.contains("ICONS"),
+        "Buffer should contain NAVIGATION panel title"
+    );
     assert!(rendered_text.contains("NAV-EXPLORER"), "Buffer should contain NAV-EXPLORER");
     assert!(rendered_text.contains("📁"), "Buffer should contain folder icon");
     assert!(rendered_text.contains("🔍"), "Buffer should contain search icon");

@@ -8,6 +8,7 @@ pub enum AiCoderSection {
     Summarize,
     Explain,
     UnitTests,
+    Ask,
 }
 
 impl AiCoderSection {
@@ -17,6 +18,7 @@ impl AiCoderSection {
             AiCoderSection::Summarize => "summarize",
             AiCoderSection::Explain => "explain",
             AiCoderSection::UnitTests => "unit_tests",
+            AiCoderSection::Ask => "ask",
         }
     }
 
@@ -26,10 +28,11 @@ impl AiCoderSection {
             AiCoderSection::Summarize => "Summarize",
             AiCoderSection::Explain => "Explain",
             AiCoderSection::UnitTests => "Add Missing Unit Tests",
+            AiCoderSection::Ask => "Ask Copilot",
         }
     }
 
-    /// Default Copilot prompt matching GitHub Copilot /agent, /summarize, /explain, and /tests
+    /// Default Copilot prompt matching GitHub Copilot /agent, /summarize, /explain, /tests, and /ask
     pub fn default_copilot_prompt(&self) -> &'static str {
         match self {
             AiCoderSection::Agent => {
@@ -43,6 +46,9 @@ impl AiCoderSection {
             }
             AiCoderSection::UnitTests => {
                 "Generate comprehensive unit tests for this code, covering standard behavior, edge cases, failure conditions, and boundary values using proper testing patterns without touching source files much."
+            }
+            AiCoderSection::Ask => {
+                "You are GitHub Copilot, an AI programming assistant. Answer the user's question clearly and concisely with code examples and best practices based on the provided codebase context."
             }
         }
     }
@@ -161,6 +167,17 @@ impl DummyOpenAiClient {
                 format!(
                     "Task: {}\nTarget File: {}\n\n```\n{}\n```",
                     instruction,
+                    target_name,
+                    code_context.unwrap_or("(no code available)")
+                )
+            }
+            AiCoderSection::Ask => {
+                let question = custom_prompt
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or("What does this code do and how can I use or improve it?");
+                format!(
+                    "Question: {}\nTarget File: {}\n\n```\n{}\n```",
+                    question,
                     target_name,
                     code_context.unwrap_or("(no code available)")
                 )
@@ -334,6 +351,26 @@ impl DummyOpenAiClient {
                     ```\n\n\
                     All checks and tests have passed successfully.",
                     prompt_text, file_name, prompt_text, file_name
+                )
+            }
+            AiCoderSection::Ask => {
+                let question = custom_prompt
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or("How does this code work?");
+                format!(
+                    "### Copilot Answer for `{}` [{}]\n\n\
+                    💬 Question: \"{}\"\n\n\
+                    💡 Explanation & Guidance:\n\
+                    • In `{}`: This module encapsulates the logic and definitions for {}.\n\
+                    • Key symbols: {}.\n\
+                    • Answer:\n\
+                    Based on the implementation, {}.\n\n\
+                    ```rust\n\
+                    // Example pattern related to \"{}\"\n\
+                    // Target: {}\n\
+                    ```\n\n\
+                    Feel free to ask follow-up questions about this code!",
+                    file_name, self.model, question, file_name, file_name, identified_items, question, question, file_name
                 )
             }
         }

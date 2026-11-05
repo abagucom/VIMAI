@@ -66,9 +66,9 @@ impl VimaiApp {
         let (icons_area, nav_area, panes_area) =
             Self::compute_body_layout_with_width(body_area, self.sidebar_width_percent);
 
-        // 1. Render ICONS Sidebar
+        // 1. Render Navigation Sidebar
         let icons_focused = self.focused == "sidebarNav" || self.focused == "0";
-        let icons_label = Self::build_sidebar_panel_label("ICONS", icons_focused);
+        let icons_label = Self::build_sidebar_panel_label("NAVIGATION", icons_focused);
         let all_plugin_ids = self.sidebar_host.get_all_plugin_ids();
         let active_id = self.sidebar_host.get_active_view_id();
         let icon_line =

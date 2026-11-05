@@ -772,3 +772,60 @@ fn aicoder_scrolled_to_top_shows_cursor_prompt_and_scrollbar_slider_support() {
     assert_eq!(plugin.selected, total - 1);
     assert!(!cmds_bot.is_empty());
 }
+
+#[test]
+fn aicoder_ask_feature_just_like_copilot() {
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("database.rs");
+    fs::write(&file, "pub struct DatabasePool;\nimpl DatabasePool {\n    pub fn connect(url: &str) -> Self { Self }\n    pub fn query(&self, sql: &str) -> bool { true }\n}\n").unwrap();
+
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+    plugin.set_active_file(Some(&file));
+
+    // Verify Ask prompt from DummyOpenAiClient
+    let ask_prompt = AiCoderSection::Ask.default_copilot_prompt();
+    assert!(ask_prompt.contains("GitHub Copilot") && ask_prompt.contains("Answer the user's question"));
+
+    // 1. Hotkey '5' switches to Ask section and enables typing
+    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 4);
+    assert_eq!(plugin.active_section, AiCoderSection::Ask);
+    assert!(plugin.is_editing_ask);
+
+    // 2. Type question into Ask field
+    let question = "How do I connect to the database?";
+    for ch in question.chars() {
+        plugin.handle_key(KeyCode::Char(ch), KeyModifiers::empty(), &cfg);
+    }
+    assert_eq!(plugin.ask_input, question);
+
+    // 3. Backspace test
+    plugin.handle_key(KeyCode::Backspace, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.ask_input, "How do I connect to the database");
+    plugin.handle_key(KeyCode::Char('?'), KeyModifiers::empty(), &cfg);
+
+    // 4. Verify lines rendered in Ask mode
+    let lines = plugin.render_lines(50);
+    assert!(lines.iter().any(|l| l.contains("[5] Ask")));
+    assert!(lines.iter().any(|l| l.contains("Question: How do I connect to the database?_")));
+
+    // 5. Press Enter to Ask Copilot
+    let cmds = plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
+    assert!(!cmds.is_empty());
+    assert_eq!(plugin.status, "Answer Generated");
+    assert!(plugin.response.contains("Copilot Answer for `database.rs`"));
+    assert!(plugin.response.contains("How do I connect to the database?"));
+    assert!(plugin.response.contains("connect()"));
+
+    // 6. Esc exits editing mode
+    plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
+    assert!(!plugin.is_editing_ask);
+
+    // 7. Mouse click on section 4 (row 7) executes Ask
+    plugin.execute_by_index(1, &cfg); // switch to Summarize
+    assert_eq!(plugin.active_section, AiCoderSection::Summarize);
+    plugin.handle_click_at(7, 5, &cfg); // click row 7 ([5] Ask)
+    assert_eq!(plugin.active_section, AiCoderSection::Ask);
+}
+
