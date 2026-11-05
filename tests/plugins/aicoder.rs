@@ -4,7 +4,7 @@ use tempfile::tempdir;
 
 use vimai::config::Config;
 use vimai::plugins::aicoder::openai::{AiCoderSection, DummyOpenAiClient};
-use vimai::plugins::aicoder::{AgentStatus, AiCoderPlugin};
+use vimai::plugins::aicoder::{AddFeatureStage, AgentStatus, AiCoderPlugin};
 use vimai::plugins::SidebarPlugin;
 
 #[test]
@@ -827,5 +827,209 @@ fn aicoder_ask_feature_just_like_copilot() {
     assert_eq!(plugin.active_section, AiCoderSection::Summarize);
     plugin.handle_click_at(7, 5, &cfg); // click row 7 ([5] Ask)
     assert_eq!(plugin.active_section, AiCoderSection::Ask);
+}
+
+#[test]
+fn aicoder_add_feature_pipeline_multi_session_and_audit() {
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("transcriber.rs");
+    fs::write(
+        &file,
+        "pub struct Transcriber;\nimpl Transcriber {\n    pub fn stream_pcm(&self, _data: &[u8]) -> String { String::new() }\n}\n",
+    )
+    .unwrap();
+
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+    plugin.set_active_file(Some(&file));
+
+    // Verify AddFeature prompt from DummyOpenAiClient
+    let add_feature_prompt = AiCoderSection::AddFeature.default_copilot_prompt();
+    assert!(add_feature_prompt.contains("autonomous AI software engineer"));
+    assert!(add_feature_prompt.contains("300 lines"));
+
+    // 1. Hotkey '6' switches to Add Feature section and enables editing
+    plugin.handle_key(KeyCode::Char('6'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 5);
+    assert_eq!(plugin.active_section, AiCoderSection::AddFeature);
+    assert!(plugin.is_editing_add_feature);
+
+    // 2. Type feature prompt into Add Feature field
+    let prompt_text = "Realtime Streaming Audio Transcriber";
+    for ch in prompt_text.chars() {
+        plugin.handle_key(KeyCode::Char(ch), KeyModifiers::empty(), &cfg);
+    }
+    assert_eq!(plugin.add_feature_input, prompt_text);
+
+    // Backspace test
+    plugin.handle_key(KeyCode::Backspace, KeyModifiers::empty(), &cfg);
+    assert_eq!(
+        plugin.add_feature_input,
+        "Realtime Streaming Audio Transcribe"
+    );
+    plugin.handle_key(KeyCode::Char('r'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.add_feature_input, prompt_text);
+
+    // 3. Verify lines rendered in Add Feature editing mode
+    let lines_editing = plugin.render_lines(60);
+    assert!(lines_editing.iter().any(|l| l.contains("[6] Add Feature")));
+    assert!(lines_editing.iter().any(|l| l.contains("Realtime Streaming Audio Transcriber_")));
+
+    // 4. Press Enter to execute the complete autonomous 3-session pipeline
+    let cmds = plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
+    assert!(!cmds.is_empty());
+    assert!(plugin.status.contains("Add Feature Pipeline Completed"));
+
+    // 5. Verify the 3 sessions and 4 turns structure in AddFeatureWorkflow
+    let wf = &plugin.add_feature_workflow;
+    assert_eq!(wf.sessions.len(), 3);
+    assert!(wf.is_completed);
+
+    // ── Session 1: Implementation (<300 lines modular breakdown) + Unit Tests in SAME session ──
+    let sess1 = &wf.sessions[0];
+    assert_eq!(sess1.session_number, 1);
+    assert_eq!(sess1.turns.len(), 2);
+    assert!(sess1.is_new_session);
+
+    // Session 1, Turn 1: Feature Implementation + 300-line modular breakdown
+    let turn1 = &sess1.turns[0];
+    assert_eq!(turn1.stage, AddFeatureStage::Implementation);
+    assert!(turn1.is_new_session);
+    assert!(turn1.prompt.contains("Realtime Streaming Audio Transcriber"));
+    assert!(turn1.prompt.contains("300 lines"));
+    assert!(turn1.response.contains("300-Line Modular Breakdown"));
+    assert!(turn1.response.contains("under 300 lines each"));
+
+    // Session 1, Turn 2: Unit tests in the SAME session
+    let turn2 = &sess1.turns[1];
+    assert_eq!(turn2.stage, AddFeatureStage::UnitTestsInSession);
+    assert!(!turn2.is_new_session); // Must be same session
+    assert!(turn2.prompt.contains("same session"));
+    assert!(turn2.prompt.contains("unit tests"));
+    assert!(turn2.response.contains("Unit Tests (Generated in Same Session)"));
+    assert!(turn2.response.contains("Unit tests added and verified within the active session"));
+
+    // ── Session 2: Completeness & Standards Verification in a NEW session ──
+    let sess2 = &wf.sessions[1];
+    assert_eq!(sess2.session_number, 2);
+    assert_eq!(sess2.turns.len(), 1);
+    assert!(sess2.is_new_session); // Must be a new session
+
+    let turn3 = &sess2.turns[0];
+    assert_eq!(turn3.stage, AddFeatureStage::CompletenessVerification);
+    assert!(turn3.is_new_session);
+    assert!(turn3.prompt.contains("new session"));
+    assert!(turn3.prompt.contains("really complete"));
+    assert!(turn3.prompt.contains("existing coding standard"));
+    assert!(turn3.response.contains("Completeness & Coding Standards Audit (New Session)"));
+    assert!(turn3.response.contains("Existing Coding Standards Compliance"));
+    assert!(turn3.response.contains("completely fulfilled and complies 100% with existing codebase standards"));
+
+    // ── Session 3: Branch Coverage & Resource-Intensive Mocking Audit in a NEW session ──
+    let sess3 = &wf.sessions[2];
+    assert_eq!(sess3.session_number, 3);
+    assert_eq!(sess3.turns.len(), 1);
+    assert!(sess3.is_new_session); // Must be a new session
+
+    let turn4 = &sess3.turns[0];
+    assert_eq!(turn4.stage, AddFeatureStage::TestCoverageAudit);
+    assert!(turn4.is_new_session);
+    assert!(turn4.prompt.contains("new session"));
+    assert!(turn4.prompt.contains("every function/method and every branch"));
+    assert!(turn4.prompt.contains("RAM, CPU, VRAM, and bandwidth must be mocked"));
+    assert!(turn4.response.contains("Test Coverage & Resource-Intensive Mocking Audit (New Session)"));
+    assert!(turn4.response.contains("Branch & Execution Path Coverage"));
+    assert!(turn4.response.contains("MOCK VERIFIED - RAM"));
+    assert!(turn4.response.contains("MOCK VERIFIED - CPU"));
+    assert!(turn4.response.contains("MOCK VERIFIED - VRAM"));
+    assert!(turn4.response.contains("MOCK VERIFIED - Bandwidth"));
+    assert!(turn4.response.contains("Ample test cases exist for every function, method, and branch"));
+
+    // 6. Test session tab navigation:
+    // Tab 0: All sessions rendered
+    let lines_all = plugin.render_lines(60);
+    assert!(lines_all.iter().any(|l| l.contains("SESSION 1 - Implementation")));
+    assert!(lines_all.iter().any(|l| l.contains("SESSION 2 - Completeness")));
+    assert!(lines_all.iter().any(|l| l.contains("SESSION 3 - Ample Test Coverage")));
+
+    // Switch to Tab 1 (Session 1 only) via Tab key
+    plugin.handle_key(KeyCode::Tab, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.add_feature_workflow.active_tab, 1);
+    let lines_s1 = plugin.render_lines(60);
+    assert!(lines_s1.iter().any(|l| l.contains("SESSION 1 - Implementation")));
+    assert!(!lines_s1.iter().any(|l| l.contains("SESSION 2 - Completeness")));
+    assert!(!lines_s1.iter().any(|l| l.contains("SESSION 3 - Ample Test Coverage")));
+
+    // Switch to Tab 2 (Session 2 only) via Tab key
+    plugin.handle_key(KeyCode::Tab, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.add_feature_workflow.active_tab, 2);
+    let lines_s2 = plugin.render_lines(60);
+    assert!(!lines_s2.iter().any(|l| l.contains("SESSION 1 - Implementation")));
+    assert!(lines_s2.iter().any(|l| l.contains("SESSION 2 - Completeness")));
+    assert!(!lines_s2.iter().any(|l| l.contains("SESSION 3 - Ample Test Coverage")));
+
+    // Switch to Tab 3 (Session 3 only) via Tab key
+    plugin.handle_key(KeyCode::Tab, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.add_feature_workflow.active_tab, 3);
+    let lines_s3 = plugin.render_lines(60);
+    assert!(!lines_s3.iter().any(|l| l.contains("SESSION 1 - Implementation")));
+    assert!(!lines_s3.iter().any(|l| l.contains("SESSION 2 - Completeness")));
+    assert!(lines_s3.iter().any(|l| l.contains("SESSION 3 - Ample Test Coverage")));
+
+    // Tab wraps around back to 0
+    plugin.handle_key(KeyCode::Tab, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.add_feature_workflow.active_tab, 0);
+
+    // BackTab wraps around to 3
+    plugin.handle_key(KeyCode::BackTab, KeyModifiers::SHIFT, &cfg);
+    assert_eq!(plugin.add_feature_workflow.active_tab, 3);
+
+    // 7. Test mouse click on session tabs bar (row 9, col >= 10)
+    // Tab 0 ("All"): col 10
+    plugin.handle_click_at(9, 10, &cfg);
+    assert_eq!(plugin.add_feature_workflow.active_tab, 0);
+
+    // Tab 1 ("S1"): col 22
+    plugin.handle_click_at(9, 22, &cfg);
+    assert_eq!(plugin.add_feature_workflow.active_tab, 1);
+
+    // Tab 2 ("S2"): col 34
+    plugin.handle_click_at(9, 34, &cfg);
+    assert_eq!(plugin.add_feature_workflow.active_tab, 2);
+
+    // Tab 3 ("S3"): col 46
+    plugin.handle_click_at(9, 46, &cfg);
+    assert_eq!(plugin.add_feature_workflow.active_tab, 3);
+
+    // Reset to tab 0
+    plugin.add_feature_workflow.set_tab(0);
+    assert_eq!(plugin.add_feature_workflow.active_tab, 0);
+
+    // Press Esc to exit editing mode
+    plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
+    assert!(!plugin.is_editing_add_feature);
+
+    // Press 'i' to re-enter editing mode
+    plugin.handle_key(KeyCode::Char('i'), KeyModifiers::empty(), &cfg);
+    assert!(plugin.is_editing_add_feature);
+
+    // 8. Styled lines rendering verification
+    let styled = plugin.render_styled_lines(60);
+    assert!(!styled.is_empty());
+    let styled_str: String = styled
+        .iter()
+        .flat_map(|line| line.spans.iter().map(|s| s.content.as_ref()))
+        .collect();
+    assert!(styled_str.contains("Add Feature"));
+    assert!(styled_str.contains("SESSION 3"));
+
+    // 9. Mouse click handling:
+    // Switch to another section (e.g. Summarize)
+    plugin.execute_by_index(1, &cfg);
+    assert_eq!(plugin.active_section, AiCoderSection::Summarize);
+
+    // Click on row 8 ([6] Add Feature) selects AddFeature section
+    plugin.handle_click_at(8, 5, &cfg);
+    assert_eq!(plugin.active_section, AiCoderSection::AddFeature);
 }
 

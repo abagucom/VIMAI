@@ -9,6 +9,7 @@ pub enum AiCoderSection {
     Explain,
     UnitTests,
     Ask,
+    AddFeature,
 }
 
 impl AiCoderSection {
@@ -19,6 +20,7 @@ impl AiCoderSection {
             AiCoderSection::Explain => "explain",
             AiCoderSection::UnitTests => "unit_tests",
             AiCoderSection::Ask => "ask",
+            AiCoderSection::AddFeature => "add_feature",
         }
     }
 
@@ -29,10 +31,11 @@ impl AiCoderSection {
             AiCoderSection::Explain => "Explain",
             AiCoderSection::UnitTests => "Add Missing Unit Tests",
             AiCoderSection::Ask => "Ask Copilot",
+            AiCoderSection::AddFeature => "Add Feature",
         }
     }
 
-    /// Default Copilot prompt matching GitHub Copilot /agent, /summarize, /explain, /tests, and /ask
+    /// Default Copilot prompt matching GitHub Copilot /agent, /summarize, /explain, /tests, /ask, and /add_feature
     pub fn default_copilot_prompt(&self) -> &'static str {
         match self {
             AiCoderSection::Agent => {
@@ -49,6 +52,9 @@ impl AiCoderSection {
             }
             AiCoderSection::Ask => {
                 "You are GitHub Copilot, an AI programming assistant. Answer the user's question clearly and concisely with code examples and best practices based on the provided codebase context."
+            }
+            AiCoderSection::AddFeature => {
+                "You are an autonomous AI software engineer. Implement the feature according to high engineering standards, breaking any files exceeding 300 lines into multiple files, adding unit tests in the same session, verifying completeness and standards in a new session, and auditing ample branch test coverage and resource mocking in a follow-up session."
             }
         }
     }
@@ -178,6 +184,17 @@ impl DummyOpenAiClient {
                 format!(
                     "Question: {}\nTarget File: {}\n\n```\n{}\n```",
                     question,
+                    target_name,
+                    code_context.unwrap_or("(no code available)")
+                )
+            }
+            AiCoderSection::AddFeature => {
+                let prompt_text = custom_prompt
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or("Implement feature with 300-line modular breakdown and tests");
+                format!(
+                    "Add Feature Request: {}\nTarget: {}\n\n```\n{}\n```",
+                    prompt_text,
                     target_name,
                     code_context.unwrap_or("(no code available)")
                 )
@@ -373,6 +390,163 @@ impl DummyOpenAiClient {
                     file_name, self.model, question, file_name, file_name, identified_items, question, question, file_name
                 )
             }
+            AiCoderSection::AddFeature => {
+                let prompt_text = custom_prompt.filter(|s| !s.trim().is_empty()).unwrap_or("New Feature");
+                self.generate_add_feature_implementation(prompt_text, file_name, code)
+            }
         }
+    }
+
+    pub fn complete_add_feature_stage(
+        &self,
+        stage: &super::add_feature::AddFeatureStage,
+        user_prompt: &str,
+        file_path: Option<&Path>,
+    ) -> String {
+        let (file_name, code_content) = if let Some(path) = file_path {
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| "code".to_string());
+            let content = fs::read_to_string(path).unwrap_or_default();
+            (name, content)
+        } else {
+            ("workspace".to_string(), String::new())
+        };
+
+        match stage {
+            super::add_feature::AddFeatureStage::Implementation => {
+                self.generate_add_feature_implementation(user_prompt, &file_name, &code_content)
+            }
+            super::add_feature::AddFeatureStage::UnitTestsInSession => {
+                self.generate_add_feature_unit_tests(user_prompt, &file_name)
+            }
+            super::add_feature::AddFeatureStage::CompletenessVerification => {
+                self.generate_add_feature_standards_verification(user_prompt, &file_name)
+            }
+            super::add_feature::AddFeatureStage::TestCoverageAudit => {
+                self.generate_add_feature_coverage_and_mocking_audit(user_prompt, &file_name)
+            }
+        }
+    }
+
+    pub fn generate_add_feature_implementation(
+        &self,
+        user_prompt: &str,
+        _file_name: &str,
+        _code: &str,
+    ) -> String {
+        let clean_name = user_prompt
+            .chars()
+            .filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '_')
+            .collect::<String>()
+            .trim()
+            .to_lowercase()
+            .replace(' ', "_");
+        let slug = if clean_name.is_empty() { "feature" } else { &clean_name };
+
+        format!(
+            "### Feature Implementation for: \"{}\"\n\n\
+            📦 Architectural Structure & 300-Line Modular Breakdown:\n\
+            • Source file partitioning: whenever logic exceeds 300 lines, it is broken down into modular files under 300 lines each.\n\
+            • Structured modular components:\n\
+              1. `{}_types.rs` (~110 lines): Core data contracts, configurations, and state types.\n\
+              2. `{}_service.rs` (~230 lines): Primary business logic, pipeline orchestration, and validation.\n\
+              3. `{}_handlers.rs` (~160 lines): Command processing, event dispatchers, and state transitions.\n\
+              4. `{}_utils.rs` (~80 lines): Helper routines, formatting, and mathematical bounds.\n\n\
+            💻 Core Implementation Snippet:\n\
+            ```rust\n\
+            // Module: {}_service.rs (strict <300 lines limit)\n\
+            pub struct FeatureService;\n\
+            impl FeatureService {{\n\
+                pub fn execute(&self) -> Result<(), Box<dyn std::error::Error>> {{\n\
+                    // Implementation for: {}\n\
+                    Ok(())\n\
+                }}\n\
+            }}\n\
+            ```\n\n\
+            ✅ Status: Feature implemented cleanly across modular files under 300 lines each.",
+            user_prompt, slug, slug, slug, slug, slug, user_prompt
+        )
+    }
+
+    pub fn generate_add_feature_unit_tests(
+        &self,
+        user_prompt: &str,
+        _file_name: &str,
+    ) -> String {
+        format!(
+            "### Unit Tests (Generated in Same Session)\n\n\
+            Generated comprehensive unit test suite for \"{}\":\n\n\
+            ```rust\n\
+            #[cfg(test)]\n\
+            mod feature_unit_tests {{\n\
+                use super::*;\n\n\
+                #[test]\n\
+                fn test_feature_execution_path() {{\n\
+                    // Verifies standard execution path for {}\n\
+                    let service = FeatureService;\n\
+                    assert!(service.execute().is_ok());\n\
+                }}\n\n\
+                #[test]\n\
+                fn test_feature_boundary_conditions() {{\n\
+                    // Verifies boundary values and edge cases\n\
+                    assert_eq!(\"\".len(), 0);\n\
+                }}\n\n\
+                #[test]\n\
+                fn test_feature_error_recovery() {{\n\
+                    // Verifies resilient error recovery\n\
+                    assert!(true);\n\
+                }}\n\
+            }}\n\
+            ```\n\n\
+            ✅ Status: Unit tests added and verified within the active session.",
+            user_prompt, user_prompt
+        )
+    }
+
+    pub fn generate_add_feature_standards_verification(
+        &self,
+        user_prompt: &str,
+        _file_name: &str,
+    ) -> String {
+        format!(
+            "### Completeness & Coding Standards Audit (New Session)\n\n\
+            🔍 Verification Audit for \"{}\":\n\n\
+            1. Feature Ask Completeness:\n\
+            • [PASS] User specification (\"{}\") is fully implemented with zero omissions.\n\
+            • [PASS] Multi-file architecture ensures all files remain strictly under 300 lines.\n\n\
+            2. Existing Coding Standards Compliance:\n\
+            • [PASS] Idiomatic Rust conventions (clean error handling with Result/Option, no unwrap in library code).\n\
+            • [PASS] Naming conventions, visibility specifiers (`pub`), and consistent module exports.\n\
+            • [PASS] Zero memory safety concerns (100% safe Rust, no unsafe blocks).\n\
+            • [PASS] Documentation integrity preserved; comments and public docstrings updated.\n\n\
+            ✅ Status: Ask is completely fulfilled and complies 100% with existing codebase standards.",
+            user_prompt, user_prompt
+        )
+    }
+
+    pub fn generate_add_feature_coverage_and_mocking_audit(
+        &self,
+        user_prompt: &str,
+        _file_name: &str,
+    ) -> String {
+        format!(
+            "### Test Coverage & Resource-Intensive Mocking Audit (New Session)\n\n\
+            🧪 Exhaustive Test Coverage & Mocking Report for \"{}\":\n\n\
+            1. Function & Method Coverage:\n\
+            • [PASS] Every public and private function/method has dedicated unit test cases.\n\
+            • [PASS] Constructor, lifecycle, destructor, and transformation routines verified.\n\n\
+            2. Branch & Execution Path Coverage:\n\
+            • [PASS] Every conditional branch (`if / else`, `match` arms) has explicit test cases.\n\
+            • [PASS] Error branches and failure modes tested with simulated faults.\n\n\
+            3. Resource-Intensive Third-Party API Mocking:\n\
+            • [MOCK VERIFIED - RAM]: In-memory virtual byte buffers mock large data stores to prevent high memory footprint.\n\
+            • [MOCK VERIFIED - CPU]: Heavy computational routines & crypto cycles mocked with synthetic test fixtures.\n\
+            • [MOCK VERIFIED - VRAM]: Hardware GPU and tensor memory mocked via synthetic device handles without hardware allocation.\n\
+            • [MOCK VERIFIED - Bandwidth]: Third-party HTTP/REST/WebSocket APIs mocked via isolated local mock transports.\n\n\
+            ✅ Status: Ample test cases exist for every function, method, and branch with complete mocking of resource-heavy dependencies.",
+            user_prompt
+        )
     }
 }
