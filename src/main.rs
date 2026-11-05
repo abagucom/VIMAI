@@ -3,7 +3,7 @@ use crossterm::{
     cursor::{Hide, SetCursorStyle, Show},
     event::{self, DisableMouseCapture, EnableMouseCapture, Event, MouseButton, MouseEventKind},
     execute,
-    terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
+    terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen, SetTitle},
 };
 use ratatui::{backend::CrosstermBackend, Terminal};
 use std::{
@@ -55,15 +55,33 @@ fn main() -> Result<()> {
 
     kill_existing_vimai_instances(&cwd);
 
+    // Setup git safe.directory
+    let _ = Command::new("git")
+        .args(["config", "--global", "--add", "safe.directory", "*"])
+        .output();
+
     // Setup git diff.tool
     let _ = Command::new("git")
         .args(["config", "--global", "diff.tool", "vimdiff"])
         .output();
 
+    let initial_branch = vimai::plugins::git::query_current_branch(&cwd);
+    let initial_title = if initial_branch.is_empty() {
+        "VIMAI".to_string()
+    } else {
+        format!("VIMAI - {}", initial_branch)
+    };
+
     // Setup terminal
     enable_raw_mode()?;
     let mut stdout = stdout();
-    execute!(stdout, EnterAlternateScreen, EnableMouseCapture, Hide)?;
+    execute!(
+        stdout,
+        EnterAlternateScreen,
+        EnableMouseCapture,
+        Hide,
+        SetTitle(&initial_title)
+    )?;
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
 
@@ -93,10 +111,21 @@ fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, cwd: &Path) ->
     let mut app = VimaiApp::new(cwd)?;
     let mut needs_redraw = true;
     let mut last_cursor_style = None;
+    let mut last_title = app.window_title();
+
+    let mut out = io::stdout();
+    let _ = execute!(out, SetTitle(&last_title));
 
     loop {
         if app.poll_sessions() {
             needs_redraw = true;
+        }
+
+        let current_title = app.window_title();
+        if current_title != last_title {
+            let mut out = io::stdout();
+            let _ = execute!(out, SetTitle(&current_title));
+            last_title = current_title;
         }
 
         if needs_redraw {

@@ -97,6 +97,9 @@ pub trait SidebarPlugin: Send {
     }
     fn set_workspace_name(&mut self, _name: Option<String>) {}
     fn set_active_file(&mut self, _path: Option<&Path>) {}
+    fn current_branch(&self) -> Option<String> {
+        None
+    }
     fn poll_events(&mut self) -> bool {
         false
     }
@@ -166,6 +169,10 @@ impl SidebarHost {
 
     pub fn get_plugin_mut(&mut self, id: &str) -> Option<&mut Box<dyn SidebarPlugin>> {
         self.plugins.iter_mut().find(|p| p.id() == id)
+    }
+
+    pub fn current_branch(&self) -> Option<String> {
+        self.plugins.iter().find_map(|p| p.current_branch())
     }
 
     pub fn activate_view(&mut self, id: &str) -> Vec<SidebarCommand> {

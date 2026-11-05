@@ -98,5 +98,20 @@ impl VimaiApp {
         app.spawn_initial_panes(&persisted.panes)?;
         Ok(app)
     }
+
+    pub fn current_git_branch(&self) -> String {
+        self.sidebar_host
+            .current_branch()
+            .unwrap_or_else(|| crate::plugins::git::query_current_branch(&self.cwd))
+    }
+
+    pub fn window_title(&self) -> String {
+        let branch = self.current_git_branch();
+        if branch.is_empty() {
+            "VIMAI".to_string()
+        } else {
+            format!("VIMAI - {}", branch)
+        }
+    }
 }
 
