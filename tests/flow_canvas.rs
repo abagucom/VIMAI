@@ -340,3 +340,48 @@ fn test_vimai_app_flow_canvas_tab_integration() {
     app.toggle_flow_canvas();
     assert!(app.is_flow_canvas_active());
 }
+
+#[test]
+fn test_simultaneous_chat_in_sidebar_and_flow_canvas_in_editor() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+
+    // 1. Activate AiCoder plugin in sidebar
+    app.sidebar_host.activate_view("aicoder");
+
+    // 2. Select Add Feature (Item 4)
+    let cmds = if let Some(plugin) = app.sidebar_host.get_active_view_mut() {
+        plugin.execute_by_index(4, &app.config)
+    } else {
+        panic!("aicoder view not active");
+    };
+
+    // Verify OpenFlowCanvas is commanded so Editor area displays Flow Canvas
+    assert!(cmds.contains(&vimai::plugins::SidebarCommand::OpenFlowCanvas));
+    for cmd in cmds {
+        app.apply_sidebar_command(cmd);
+    }
+
+    // Verify Flow Canvas is active in Editor (Pane 1)
+    assert!(app.is_flow_canvas_active());
+
+    // 3. Simultaneously verify Sidebar renders the Chat interface
+    let sidebar_lines = app.sidebar_host.render_active_lines(40);
+    assert!(sidebar_lines.iter().any(|l| l.contains("Add Feature")));
+    assert!(sidebar_lines.iter().any(|l| l.contains("Canvas in Editor: Live") || l.contains("Stages:")));
+    assert!(sidebar_lines.iter().any(|l| l.contains("Describe a feature to build...") || l.starts_with("> ")));
+
+    // 4. Simultaneously verify Editor Area (Pane 1) renders the Flow Canvas cards
+    let editor_area = Rect::new(0, 0, 120, 35);
+    let canvas_lines = render_canvas(&app.flow_canvas, editor_area);
+    let combined_canvas: String = canvas_lines.iter().map(|l| l.to_string()).collect();
+    assert!(combined_canvas.contains("Feature Specification"));
+    assert!(combined_canvas.contains("Code Implementation"));
+    assert!(combined_canvas.contains("Run Pipeline"));
+
+    // 5. Submit feature request from Chat in sidebar and verify RunFlowPipeline triggers execution
+    app.apply_sidebar_command(vimai::plugins::SidebarCommand::RunFlowPipeline);
+    assert!(app.flow_canvas.is_running);
+    app.flow_canvas.tick();
+    assert!(matches!(app.flow_canvas.get_card("spec").unwrap().status, CardStatus::Running { .. }));
+}

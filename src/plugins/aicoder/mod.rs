@@ -250,9 +250,12 @@ impl AiCoderPlugin {
                     .collect();
                 self.set_response(all_responses.join("\n\n"));
                 self.scroll_to_bottom();
-                vec![SidebarCommand::SetStatus(
-                    "AI Coder: Feature request completed. Scrolled to latest response.".to_string(),
-                )]
+                vec![
+                    SidebarCommand::RunFlowPipeline,
+                    SidebarCommand::SetStatus(
+                        "AI Coder: Feature request completed. Scrolled to latest response.".to_string(),
+                    ),
+                ]
             }
         }
     }
@@ -820,11 +823,16 @@ impl SidebarPlugin for AiCoderPlugin {
                 self.is_editing_ask = false;
                 self.is_editing_add_feature = true;
                 if self.add_feature_input.trim_end().is_empty() {
-                    vec![SidebarCommand::SetStatus(
-                        "AI Coder: Add Feature (Type prompt and press Enter to run pipeline)".to_string(),
-                    )]
+                    vec![
+                        SidebarCommand::OpenFlowCanvas,
+                        SidebarCommand::SetStatus(
+                            "AI Coder: Add Feature (Chat in Sidebar, Flow Canvas in Editor)".to_string(),
+                        ),
+                    ]
                 } else {
-                    self.run_active_section()
+                    let mut cmds = vec![SidebarCommand::OpenFlowCanvas, SidebarCommand::RunFlowPipeline];
+                    cmds.extend(self.run_active_section());
+                    cmds
                 }
             }
             _ => Vec::new(),
@@ -1103,15 +1111,10 @@ impl SidebarPlugin for AiCoderPlugin {
                 }
                 KeyCode::Char('v') if self.active_section == AiCoderSection::AddFeature => {
                     self.add_feature_workflow.toggle_view_mode();
-                    let cmd = if self.add_feature_workflow.view_mode == add_feature::AddFeatureViewMode::Flow {
-                        SidebarCommand::OpenFlowCanvas
-                    } else {
-                        SidebarCommand::CloseFlowCanvas
-                    };
                     return vec![
-                        cmd,
+                        SidebarCommand::OpenFlowCanvas,
                         SidebarCommand::SetStatus(format!(
-                            "AI Coder: Switched view to {:?}",
+                            "AI Coder: Switched view to {:?} (Flow Canvas live in Editor)",
                             self.add_feature_workflow.view_mode
                         )),
                     ];
@@ -1179,14 +1182,14 @@ impl SidebarPlugin for AiCoderPlugin {
                     self.selected = 4;
                     return vec![
                         SidebarCommand::OpenFlowCanvas,
-                        SidebarCommand::SetStatus("AI Coder: Switched to Flow Canvas in Editor area".to_string()),
+                        SidebarCommand::SetStatus("AI Coder: Flow details in sidebar (Canvas live in Editor)".to_string()),
                     ];
                 } else {
                     self.add_feature_workflow.view_mode = add_feature::AddFeatureViewMode::Transcript;
                     self.selected = 4;
                     return vec![
-                        SidebarCommand::CloseFlowCanvas,
-                        SidebarCommand::SetStatus("AI Coder: Switched view to Chat".to_string()),
+                        SidebarCommand::OpenFlowCanvas,
+                        SidebarCommand::SetStatus("AI Coder: Chat view in sidebar (Canvas live in Editor)".to_string()),
                     ];
                 }
             }

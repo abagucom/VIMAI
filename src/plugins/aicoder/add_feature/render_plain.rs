@@ -21,8 +21,8 @@ pub fn render_lines(
 
     // Modern clean view & stage switcher (no symbols/cheat sheets)
     let view_str = match wf.view_mode {
-        super::AddFeatureViewMode::Flow => "View: Flow* | Chat",
-        super::AddFeatureViewMode::Transcript => "View: Flow | Chat*",
+        super::AddFeatureViewMode::Flow => "View: Flow* | Chat  [Canvas in Editor: Live]",
+        super::AddFeatureViewMode::Transcript => "View: Flow | Chat*  [Canvas in Editor: Live]",
     };
     lines.push(view_str.to_string());
 

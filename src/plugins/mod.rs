@@ -59,6 +59,7 @@ pub enum SidebarCommand {
     TogglePaneExpand,
     OpenFlowCanvas,
     CloseFlowCanvas,
+    RunFlowPipeline,
 }
 
 pub trait SidebarPlugin: Send {

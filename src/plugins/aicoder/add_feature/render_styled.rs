@@ -57,6 +57,7 @@ pub fn render_styled_lines(
                 Style::default().fg(Color::Gray)
             },
         ),
+        Span::styled("  [Canvas in Editor: Live]", Style::default().fg(Color::Green)),
     ]));
 
     // Modern Stage tabs (no symbols, no cheat sheets)

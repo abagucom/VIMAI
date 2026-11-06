@@ -179,10 +179,22 @@ impl VimaiApp {
                 self.status_message = Some(display);
             }
             SidebarCommand::OpenFlowCanvas => {
+                let was_sidebar = self.focused == crate::app::types::NAV_PANE_ID.to_string() || self.focused == "sidebar";
                 self.open_flow_canvas();
+                if was_sidebar {
+                    self.focused = crate::app::types::NAV_PANE_ID.to_string();
+                }
             }
             SidebarCommand::CloseFlowCanvas => {
                 self.close_flow_canvas();
+            }
+            SidebarCommand::RunFlowPipeline => {
+                let was_sidebar = self.focused == crate::app::types::NAV_PANE_ID.to_string() || self.focused == "sidebar";
+                self.open_flow_canvas();
+                self.flow_canvas.start_pipeline();
+                if was_sidebar {
+                    self.focused = crate::app::types::NAV_PANE_ID.to_string();
+                }
             }
         }
     }
