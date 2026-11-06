@@ -15,7 +15,10 @@ use std::{
 };
 
 use vimai::app::VimaiApp;
+use vimai::flow_canvas::CanvasAction;
+use vimai::layout::compute_layout_rects;
 use vimai::ui::contains_point;
+use vimai::PRIMARY_PANE_ID;
 
 fn kill_existing_vimai_instances(cwd: &Path) {
     let pid_file = cwd.join("temp").join("vimai.pid");
@@ -233,10 +236,57 @@ fn run_app(
                                     }
                                 }
                             } else if contains_point(panes_area, mouse.column, mouse.row) {
-                                app.handle_panes_click(panes_area, mouse.column, mouse.row);
+                                if app.flow_canvas_active {
+                                    let mut pane_rects = Vec::new();
+                                    if let Some(max_id) = app.maximized_pane {
+                                        pane_rects.push((max_id, panes_area));
+                                    } else {
+                                        compute_layout_rects(&app.layout, panes_area, &mut pane_rects);
+                                    }
+                                    if let Some((_, p1_rect)) = pane_rects.iter().find(|(id, _)| *id == PRIMARY_PANE_ID) {
+                                        if mouse.row == p1_rect.y {
+                                            app.handle_panes_click(panes_area, mouse.column, mouse.row);
+                                        } else if contains_point(*p1_rect, mouse.column, mouse.row) {
+                                            app.focused = PRIMARY_PANE_ID.to_string();
+                                            let inner = ratatui::widgets::Block::default()
+                                                .borders(ratatui::widgets::Borders::ALL)
+                                                .inner(*p1_rect);
+                                            let action = app.flow_canvas.handle_mouse_down(mouse.column, mouse.row, inner);
+                                            match action {
+                                                CanvasAction::Close => {
+                                                    app.close_flow_canvas();
+                                                }
+                                                CanvasAction::StatusMessage(msg) => {
+                                                    app.status_message = Some(msg);
+                                                }
+                                                _ => {}
+                                            }
+                                        } else {
+                                            app.handle_panes_click(panes_area, mouse.column, mouse.row);
+                                        }
+                                    } else {
+                                        app.handle_panes_click(panes_area, mouse.column, mouse.row);
+                                    }
+                                } else {
+                                    app.handle_panes_click(panes_area, mouse.column, mouse.row);
+                                }
                             }
                         }
                         MouseEventKind::Drag(MouseButton::Left) => {
+                            if app.flow_canvas_active {
+                                let mut pane_rects = Vec::new();
+                                if let Some(max_id) = app.maximized_pane {
+                                    pane_rects.push((max_id, panes_area));
+                                } else {
+                                    compute_layout_rects(&app.layout, panes_area, &mut pane_rects);
+                                }
+                                if let Some((_, p1_rect)) = pane_rects.iter().find(|(id, _)| *id == PRIMARY_PANE_ID) {
+                                    let inner = ratatui::widgets::Block::default()
+                                        .borders(ratatui::widgets::Borders::ALL)
+                                        .inner(*p1_rect);
+                                    app.flow_canvas.handle_mouse_drag(mouse.column, mouse.row, inner);
+                                }
+                            }
                             if max_scroll > 0 {
                                 let is_scrollbar_col = mouse.column >= nav_area.right().saturating_sub(1);
                                 if app.sidebar_scrollbar_dragging || (contains_point(nav_area, mouse.column, mouse.row) && is_scrollbar_col) {
@@ -258,6 +308,23 @@ fn run_app(
                         }
                         MouseEventKind::Up(MouseButton::Left) => {
                             app.sidebar_scrollbar_dragging = false;
+                            if app.flow_canvas_active {
+                                let mut pane_rects = Vec::new();
+                                if let Some(max_id) = app.maximized_pane {
+                                    pane_rects.push((max_id, panes_area));
+                                } else {
+                                    compute_layout_rects(&app.layout, panes_area, &mut pane_rects);
+                                }
+                                if let Some((_, p1_rect)) = pane_rects.iter().find(|(id, _)| *id == PRIMARY_PANE_ID) {
+                                    let inner = ratatui::widgets::Block::default()
+                                        .borders(ratatui::widgets::Borders::ALL)
+                                        .inner(*p1_rect);
+                                    let action = app.flow_canvas.handle_mouse_up(mouse.column, mouse.row, inner);
+                                    if let CanvasAction::StatusMessage(msg) = action {
+                                        app.status_message = Some(msg);
+                                    }
+                                }
+                            }
                         }
                         MouseEventKind::ScrollDown => {
                             if contains_point(nav_area, mouse.column, mouse.row)

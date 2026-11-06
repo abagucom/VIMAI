@@ -163,11 +163,11 @@ fn command_palette_render_lines_count() {
     let dir = tempdir().unwrap();
     let cfg = Config::default();
     let plugin = CommandPalettePlugin::new(dir.path(), &cfg);
-    // At width 80, all 17 items fit without wrapping
-    assert_eq!(plugin.render_lines(80).len(), 17);
-    // At width 40, item 14 wraps to 2 lines
+    // At width 80, all 18 items fit without wrapping
+    assert_eq!(plugin.render_lines(80).len(), 18);
+    // At width 40, item 14 and item 18 wrap to 2 lines each
     let lines = plugin.render_lines(40);
-    assert_eq!(lines.len(), 18);
+    assert_eq!(lines.len(), 20);
     for line in &lines {
         assert!(line.chars().count() <= 40, "Line exceeds width 40: {:?}", line);
     }
@@ -188,6 +188,7 @@ fn command_palette_render_lines_content() {
     assert!(lines[15].contains("Toggle Accessibility Mode"));
     assert!(lines[16].contains("Toggle High Contrast"));
     assert!(lines[17].contains("Toggle Screen Reader Mode"));
+    assert!(lines[18].contains("Open Agent Flow Canvas"));
 }
 
 #[test]
@@ -196,12 +197,14 @@ fn command_palette_word_wraps_at_narrow_width() {
     let cfg = Config::default();
     let mut plugin = CommandPalettePlugin::new(dir.path(), &cfg);
 
-    // At width 40: items 0..12 do not wrap; item 13 wraps into rows 13 and 14
+    // At width 40: items 0..12 do not wrap; item 13 wraps into rows 13 and 14; item 17 wraps into 18 and 19
     let lines40 = plugin.render_lines(40);
-    assert_eq!(lines40.len(), 18);
+    assert_eq!(lines40.len(), 20);
     assert_eq!(plugin.handle_click(13, &cfg), vec![SidebarCommand::ShowAccessibilityHelp]);
     assert_eq!(plugin.handle_click(14, &cfg), vec![SidebarCommand::ShowAccessibilityHelp]);
     assert_eq!(plugin.handle_click(15, &cfg), vec![SidebarCommand::ToggleAccessibility]);
+    assert_eq!(plugin.handle_click(18, &cfg), vec![SidebarCommand::OpenFlowCanvas]);
+    assert_eq!(plugin.handle_click(19, &cfg), vec![SidebarCommand::OpenFlowCanvas]);
 
     // At width 28: multiple items wrap with hanging indentation
     let lines28 = plugin.render_lines(28);

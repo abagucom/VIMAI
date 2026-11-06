@@ -178,6 +178,12 @@ impl VimaiApp {
                 };
                 self.status_message = Some(display);
             }
+            SidebarCommand::OpenFlowCanvas => {
+                self.open_flow_canvas();
+            }
+            SidebarCommand::CloseFlowCanvas => {
+                self.close_flow_canvas();
+            }
         }
     }
 }

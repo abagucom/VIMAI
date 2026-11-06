@@ -42,6 +42,19 @@ impl VimaiApp {
                 }
             }
         } else if let Ok(pane_id) = self.focused.parse::<u32>() {
+            if pane_id == PRIMARY_PANE_ID && self.flow_canvas_active {
+                let action = self.flow_canvas.handle_key(code, modifiers);
+                match action {
+                    crate::flow_canvas::CanvasAction::Close => {
+                        self.close_flow_canvas();
+                    }
+                    crate::flow_canvas::CanvasAction::StatusMessage(msg) => {
+                        self.status_message = Some(msg);
+                    }
+                    crate::flow_canvas::CanvasAction::None => {}
+                }
+                return;
+            }
             if let Some(session) = self.panes.get_mut(&pane_id) {
                 if let Some(bytes) = key_to_pty_bytes(code, modifiers) {
                     let _ = session.write_bytes(&bytes);

@@ -236,6 +236,13 @@ impl VimaiApp {
                 });
 
             let inner = pane_block.inner(area);
+            if pane_id == crate::app::types::PRIMARY_PANE_ID && self.flow_canvas_active {
+                self.flow_canvas.tick();
+                let canvas_lines = crate::flow_canvas::render_canvas(&self.flow_canvas, inner);
+                let p = Paragraph::new(canvas_lines).block(pane_block);
+                f.render_widget(p, area);
+                continue;
+            }
             if let Some(session) = self.panes.get_mut(&pane_id) {
                 let _ = session.resize(inner.height, inner.width);
                 let lines = render_screen_lines(session.terminal.screen());

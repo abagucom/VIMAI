@@ -73,5 +73,7 @@ pub struct VimaiApp {
     pub sidebar_width_percent: u16,
     pub maximized_pane: Option<u32>,
     pub sidebar_collapsed: bool,
+    pub flow_canvas_active: bool,
+    pub flow_canvas: crate::flow_canvas::AgentFlowCanvas,
 }
 

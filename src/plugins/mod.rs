@@ -57,6 +57,8 @@ pub enum SidebarCommand {
     ToggleScreenReader,
     ShowAccessibilityHelp,
     TogglePaneExpand,
+    OpenFlowCanvas,
+    CloseFlowCanvas,
 }
 
 pub trait SidebarPlugin: Send {

@@ -12,6 +12,7 @@ use super::types::{ICONS_PANE_ID, NAV_PANE_ID, PRIMARY_PANE_ID, SECONDARY_PANE_I
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TabClickAction {
     SelectTab(u32),
+    SelectFlowCanvas,
     NewTab(u32),
 }
 
@@ -265,6 +266,37 @@ impl VimaiApp {
         let mut current_offset = rect.x + 1;
         current_offset += 1;
 
+        if active_pane_id == PRIMARY_PANE_ID {
+            let is_focused = self.focused == "1";
+            // Tab 1: EDITOR
+            let prefix1 = if is_focused && !self.flow_canvas_active { "* " } else { "" };
+            let name1 = self.pane_tab_name(PRIMARY_PANE_ID);
+            let tab1_text = format!("[{}1: {}]", prefix1, name1);
+            let tab1_len = tab1_text.chars().count() as u16;
+
+            if col >= current_offset && col < current_offset + tab1_len {
+                return Some(TabClickAction::SelectTab(PRIMARY_PANE_ID));
+            }
+            current_offset += tab1_len + 1;
+
+            // Tab 2: AGENT FLOW CANVAS
+            let prefix2 = if is_focused && self.flow_canvas_active { "* " } else { "" };
+            let tab2_text = format!("[{}2: AGENT FLOW CANVAS]", prefix2);
+            let tab2_len = tab2_text.chars().count() as u16;
+
+            if col >= current_offset && col < current_offset + tab2_len {
+                return Some(TabClickAction::SelectFlowCanvas);
+            }
+            current_offset += tab2_len + 1;
+
+            let plus_len = 3;
+            if col >= current_offset && col < current_offset + plus_len {
+                return Some(TabClickAction::NewTab(active_pane_id));
+            }
+
+            return None;
+        }
+
         for (i, &p_id) in panes.iter().enumerate() {
             let name = self.pane_tab_name(p_id);
             let is_active_tab = p_id == active_pane_id;
@@ -302,7 +334,14 @@ impl VimaiApp {
                 if row == rect.y {
                     if let Some(action) = self.find_tab_click_action(id, rect, col) {
                         match action {
+                            TabClickAction::SelectFlowCanvas => {
+                                self.open_flow_canvas();
+                                return;
+                            }
                             TabClickAction::SelectTab(target_id) => {
+                                if target_id == PRIMARY_PANE_ID {
+                                    self.close_flow_canvas();
+                                }
                                 crate::layout::activate_tab(&mut self.layout, target_id);
                                 let was_focused = self.focused == target_id.to_string();
                                 self.focused = target_id.to_string();

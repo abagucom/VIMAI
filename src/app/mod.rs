@@ -94,6 +94,8 @@ impl VimaiApp {
             sidebar_width_percent: persisted.sidebar_width_percent.unwrap_or(20),
             maximized_pane: None,
             sidebar_collapsed: false,
+            flow_canvas_active: false,
+            flow_canvas: crate::flow_canvas::AgentFlowCanvas::default(),
         };
 
         // Restore saved workspace name into the explorer header
@@ -214,6 +216,26 @@ impl VimaiApp {
                 }
             }
         }
+    }
+
+    pub fn open_flow_canvas(&mut self) {
+        self.flow_canvas_active = true;
+        self.focused = crate::app::types::PRIMARY_PANE_ID.to_string();
+    }
+
+    pub fn close_flow_canvas(&mut self) {
+        self.flow_canvas_active = false;
+    }
+
+    pub fn toggle_flow_canvas(&mut self) {
+        self.flow_canvas_active = !self.flow_canvas_active;
+        if self.flow_canvas_active {
+            self.focused = crate::app::types::PRIMARY_PANE_ID.to_string();
+        }
+    }
+
+    pub fn is_flow_canvas_active(&self) -> bool {
+        self.flow_canvas_active
     }
 }
 

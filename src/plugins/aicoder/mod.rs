@@ -1103,10 +1103,18 @@ impl SidebarPlugin for AiCoderPlugin {
                 }
                 KeyCode::Char('v') if self.active_section == AiCoderSection::AddFeature => {
                     self.add_feature_workflow.toggle_view_mode();
-                    return vec![SidebarCommand::SetStatus(format!(
-                        "AI Coder: Switched view to {:?}",
-                        self.add_feature_workflow.view_mode
-                    ))];
+                    let cmd = if self.add_feature_workflow.view_mode == add_feature::AddFeatureViewMode::Flow {
+                        SidebarCommand::OpenFlowCanvas
+                    } else {
+                        SidebarCommand::CloseFlowCanvas
+                    };
+                    return vec![
+                        cmd,
+                        SidebarCommand::SetStatus(format!(
+                            "AI Coder: Switched view to {:?}",
+                            self.add_feature_workflow.view_mode
+                        )),
+                    ];
                 }
                 KeyCode::Left if self.active_section == AiCoderSection::AddFeature => {
                     self.add_feature_workflow.prev_island();
@@ -1168,14 +1176,19 @@ impl SidebarPlugin for AiCoderPlugin {
             if self.active_section == AiCoderSection::AddFeature && line.contains("View:") {
                 if col < 12 {
                     self.add_feature_workflow.view_mode = add_feature::AddFeatureViewMode::Flow;
+                    self.selected = 4;
+                    return vec![
+                        SidebarCommand::OpenFlowCanvas,
+                        SidebarCommand::SetStatus("AI Coder: Switched to Flow Canvas in Editor area".to_string()),
+                    ];
                 } else {
                     self.add_feature_workflow.view_mode = add_feature::AddFeatureViewMode::Transcript;
+                    self.selected = 4;
+                    return vec![
+                        SidebarCommand::CloseFlowCanvas,
+                        SidebarCommand::SetStatus("AI Coder: Switched view to Chat".to_string()),
+                    ];
                 }
-                self.selected = 4;
-                return vec![SidebarCommand::SetStatus(format!(
-                    "AI Coder: Switched view to {:?}",
-                    self.add_feature_workflow.view_mode
-                ))];
             }
 
             // Ask input field click

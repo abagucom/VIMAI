@@ -1,5 +1,6 @@
 pub mod app;
 pub mod config;
+pub mod flow_canvas;
 pub mod input;
 pub mod layout;
 pub mod plugins;

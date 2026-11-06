@@ -1,0 +1,119 @@
+use ratatui::style::Color;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CardStatus {
+    Pending,
+    Running { progress: u8 },
+    Complete,
+    Failed,
+}
+
+impl CardStatus {
+    pub fn badge(&self) -> (&'static str, Color) {
+        match self {
+            CardStatus::Pending => ("[⏳ PENDING]", Color::DarkGray),
+            CardStatus::Running { progress } => {
+                if *progress > 80 {
+                    ("[⚡ FINALIZING]", Color::Yellow)
+                } else {
+                    ("[⚡ RUNNING]", Color::Yellow)
+                }
+            }
+            CardStatus::Complete => ("[✔ COMPLETE]", Color::Green),
+            CardStatus::Failed => ("[✖ FAILED]", Color::Red),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExecutionKind {
+    Sequential,
+    Parallel,
+}
+
+impl ExecutionKind {
+    pub fn label(&self) -> &'static str {
+        match self {
+            ExecutionKind::Sequential => "⚙ SEQUENTIAL",
+            ExecutionKind::Parallel => "⚡ PARALLEL",
+        }
+    }
+
+    pub fn color(&self) -> Color {
+        match self {
+            ExecutionKind::Sequential => Color::Magenta,
+            ExecutionKind::Parallel => Color::Cyan,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct FlowCard {
+    pub id: String,
+    pub title: String,
+    pub subtitle: String,
+    pub icon: String,
+    pub execution_kind: ExecutionKind,
+    pub status: CardStatus,
+    pub policy: String,
+    pub summary: String,
+    pub x: u16,
+    pub y: u16,
+    pub width: u16,
+    pub height: u16,
+}
+
+impl FlowCard {
+    pub fn new(
+        id: impl Into<String>,
+        title: impl Into<String>,
+        subtitle: impl Into<String>,
+        icon: impl Into<String>,
+        execution_kind: ExecutionKind,
+        policy: impl Into<String>,
+        summary: impl Into<String>,
+        x: u16,
+        y: u16,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            subtitle: subtitle.into(),
+            icon: icon.into(),
+            execution_kind,
+            status: CardStatus::Pending,
+            policy: policy.into(),
+            summary: summary.into(),
+            x,
+            y,
+            width: 30,
+            height: 6,
+        }
+    }
+
+    pub fn input_port_pos(&self) -> (u16, u16) {
+        (self.x, self.y + 4)
+    }
+
+    pub fn output_port_pos(&self) -> (u16, u16) {
+        (self.x + self.width.saturating_sub(1), self.y + 4)
+    }
+
+    pub fn contains_point(&self, col: u16, row: u16) -> bool {
+        col >= self.x && col < self.x + self.width && row >= self.y && row < self.y + self.height
+    }
+
+    pub fn is_over_header(&self, col: u16, row: u16) -> bool {
+        col >= self.x && col < self.x + self.width && (row == self.y || row == self.y + 1)
+    }
+
+    pub fn is_over_input_port(&self, col: u16, row: u16) -> bool {
+        let (px, py) = self.input_port_pos();
+        col.abs_diff(px) <= 1 && row.abs_diff(py) <= 1
+    }
+
+    pub fn is_over_output_port(&self, col: u16, row: u16) -> bool {
+        let (px, py) = self.output_port_pos();
+        col.abs_diff(px) <= 1 && row.abs_diff(py) <= 1
+    }
+}

@@ -193,6 +193,71 @@ impl VimaiApp {
         let mut spans = Vec::new();
         spans.push(Span::raw(" "));
 
+        if pane_id == PRIMARY_PANE_ID {
+            let active_bracket_style = if is_focused {
+                if self.config.accessibility.high_contrast {
+                    Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+                } else {
+                    Style::default().fg(Color::Green)
+                }
+            } else {
+                if self.config.accessibility.high_contrast {
+                    Style::default().fg(Color::White)
+                } else {
+                    Style::default().fg(Color::DarkGray)
+                }
+            };
+            let active_text_style = if is_focused {
+                Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+            } else {
+                Style::default().fg(Color::White).add_modifier(Modifier::BOLD)
+            };
+            let inactive_style = if self.config.accessibility.high_contrast {
+                Style::default().fg(Color::White)
+            } else {
+                Style::default().fg(Color::DarkGray)
+            };
+
+            let name = self.pane_tab_name(PRIMARY_PANE_ID);
+
+            // Tab 1: EDITOR
+            if !self.flow_canvas_active {
+                let prefix = if is_focused { "* " } else { "" };
+                spans.push(Span::styled("[", active_bracket_style));
+                spans.push(Span::styled(format!("{}1: {}", prefix, name), active_text_style));
+                if self.maximized_pane == Some(pane_id) {
+                    spans.push(Span::styled(" [EXPANDED]", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)));
+                }
+                if is_focused && self.config.accessibility.screen_reader_mode {
+                    spans.push(Span::styled(" [FOCUSED]", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)));
+                }
+                spans.push(Span::styled("] ", active_bracket_style));
+            } else {
+                spans.push(Span::styled(format!("[1: {}] ", name), inactive_style));
+            }
+
+            // Tab 2: AGENT FLOW CANVAS
+            if self.flow_canvas_active {
+                let prefix = if is_focused { "* " } else { "" };
+                spans.push(Span::styled("[", active_bracket_style));
+                spans.push(Span::styled(format!("{}2: AGENT FLOW CANVAS", prefix), active_text_style));
+                if self.maximized_pane == Some(pane_id) {
+                    spans.push(Span::styled(" [EXPANDED]", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)));
+                }
+                if is_focused && self.config.accessibility.screen_reader_mode {
+                    spans.push(Span::styled(" [FOCUSED]", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)));
+                }
+                spans.push(Span::styled("] ", active_bracket_style));
+            } else {
+                spans.push(Span::styled("[2: AGENT FLOW CANVAS] ", inactive_style));
+            }
+
+            spans.push(Span::styled("[+]", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)));
+            spans.push(Span::raw(" "));
+
+            return Line::from(spans);
+        }
+
         for (i, &p_id) in panes.iter().enumerate() {
             let name = self.pane_tab_name(p_id);
             let is_active_tab = p_id == pane_id;

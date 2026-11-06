@@ -1,0 +1,545 @@
+use crossterm::event::{KeyCode, KeyModifiers};
+use ratatui::layout::Rect;
+
+use super::card::{CardStatus, ExecutionKind, FlowCard};
+use super::edge::FlowEdge;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DragState {
+    None,
+    Card {
+        card_id: String,
+        offset_x: u16,
+        offset_y: u16,
+    },
+    Connecting {
+        from_id: String,
+        start: (u16, u16),
+        current: (u16, u16),
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CanvasAction {
+    None,
+    Close,
+    StatusMessage(String),
+}
+
+#[derive(Debug, Clone)]
+pub struct AgentFlowCanvas {
+    pub cards: Vec<FlowCard>,
+    pub edges: Vec<FlowEdge>,
+    pub selected_card_id: Option<String>,
+    pub drag_state: DragState,
+    pub is_running: bool,
+    pub execution_step: usize,
+    pub step_progress: u8,
+    pub anim_tick: usize,
+    pub next_node_counter: usize,
+}
+
+impl Default for AgentFlowCanvas {
+    fn default() -> Self {
+        Self::new_default_dag()
+    }
+}
+
+impl AgentFlowCanvas {
+    /// Creates the default Agent Workflow DAG:
+    /// Sequential Root (Spec) ──► 3 Parallel Workers (Impl, Tests, Security) ──► Sequential Gate (Completeness) ──► Final Report (Mock Audit)
+    pub fn new_default_dag() -> Self {
+        let cards = vec![
+            FlowCard::new(
+                "spec",
+                "Feature Specification",
+                "Sequential Root",
+                "🎯",
+                ExecutionKind::Sequential,
+                "Decompose prompt & architecture contracts",
+                "Spec AST • 4 submodules target",
+                3,
+                10,
+            ),
+            FlowCard::new(
+                "code_impl",
+                "Code Implementation",
+                "Parallel Worker A",
+                "📦",
+                ExecutionKind::Parallel,
+                "Partition logic <300L strict",
+                "4 submodules • Result/Option safe",
+                36,
+                2,
+            ),
+            FlowCard::new(
+                "unit_tests",
+                "Unit Test Generator",
+                "Parallel Worker B",
+                "🧪",
+                ExecutionKind::Parallel,
+                "Exhaustive method & state tests",
+                "3 Test suites • Mock harnesses",
+                36,
+                10,
+            ),
+            FlowCard::new(
+                "sec_audit",
+                "Security & AST Audit",
+                "Parallel Worker C",
+                "🛡️",
+                ExecutionKind::Parallel,
+                "Zero panic • Safe Rust contracts",
+                "100% memory & panic check PASS",
+                36,
+                18,
+            ),
+            FlowCard::new(
+                "completeness",
+                "Completeness Gate",
+                "Sequential Join Barrier",
+                "🔍",
+                ExecutionKind::Sequential,
+                "Verify standard fulfillment & merge",
+                "Merge A + B + C • Clean build",
+                70,
+                10,
+            ),
+            FlowCard::new(
+                "mock_audit",
+                "Mock & Coverage Reporter",
+                "Final Verification",
+                "📊",
+                ExecutionKind::Sequential,
+                "Audit branch coverage & API mocks",
+                "100% coverage report • Release ready",
+                104,
+                10,
+            ),
+        ];
+
+        let edges = vec![
+            // Fan-out: Spec to 3 Parallel Workers
+            FlowEdge::new("e1", "spec", "code_impl"),
+            FlowEdge::new("e2", "spec", "unit_tests"),
+            FlowEdge::new("e3", "spec", "sec_audit"),
+            // Fan-in: 3 Parallel Workers into Completeness Gate
+            FlowEdge::new("e4", "code_impl", "completeness"),
+            FlowEdge::new("e5", "unit_tests", "completeness"),
+            FlowEdge::new("e6", "sec_audit", "completeness"),
+            // Sequential Final: Gate to Report
+            FlowEdge::new("e7", "completeness", "mock_audit"),
+        ];
+
+        Self {
+            cards,
+            edges,
+            selected_card_id: Some("spec".to_string()),
+            drag_state: DragState::None,
+            is_running: false,
+            execution_step: 0,
+            step_progress: 0,
+            anim_tick: 0,
+            next_node_counter: 1,
+        }
+    }
+
+    pub fn get_card(&self, id: &str) -> Option<&FlowCard> {
+        self.cards.iter().find(|c| c.id == id)
+    }
+
+    pub fn get_card_mut(&mut self, id: &str) -> Option<&mut FlowCard> {
+        self.cards.iter_mut().find(|c| c.id == id)
+    }
+
+    pub fn selected_card(&self) -> Option<&FlowCard> {
+        self.selected_card_id.as_deref().and_then(|id| self.get_card(id))
+    }
+
+    pub fn select_next_card(&mut self) {
+        if self.cards.is_empty() {
+            return;
+        }
+        let cur_idx = self
+            .selected_card_id
+            .as_ref()
+            .and_then(|id| self.cards.iter().position(|c| &c.id == id))
+            .unwrap_or(0);
+        let next_idx = (cur_idx + 1) % self.cards.len();
+        self.selected_card_id = Some(self.cards[next_idx].id.clone());
+    }
+
+    pub fn select_prev_card(&mut self) {
+        if self.cards.is_empty() {
+            return;
+        }
+        let cur_idx = self
+            .selected_card_id
+            .as_ref()
+            .and_then(|id| self.cards.iter().position(|c| &c.id == id))
+            .unwrap_or(0);
+        let prev_idx = if cur_idx == 0 { self.cards.len() - 1 } else { cur_idx - 1 };
+        self.selected_card_id = Some(self.cards[prev_idx].id.clone());
+    }
+
+    pub fn start_pipeline(&mut self) {
+        for card in &mut self.cards {
+            card.status = CardStatus::Pending;
+        }
+        for edge in &mut self.edges {
+            edge.active = false;
+        }
+        self.is_running = true;
+        self.execution_step = 0;
+        self.step_progress = 0;
+    }
+
+    pub fn tick(&mut self) {
+        self.anim_tick = self.anim_tick.wrapping_add(1);
+
+        if !self.is_running {
+            return;
+        }
+
+        self.step_progress = self.step_progress.saturating_add(25);
+        let progress = self.step_progress;
+
+        match self.execution_step {
+            0 => {
+                // Step 0: Root Spec Execution
+                if let Some(spec) = self.get_card_mut("spec") {
+                    spec.status = CardStatus::Running { progress };
+                }
+                for e in &mut self.edges {
+                    if e.from_id == "spec" {
+                        e.active = true;
+                    }
+                }
+                if self.step_progress >= 100 {
+                    if let Some(spec) = self.get_card_mut("spec") {
+                        spec.status = CardStatus::Complete;
+                    }
+                    self.step_progress = 0;
+                    self.execution_step = 1;
+                }
+            }
+            1 => {
+                // Step 1: 3 Parallel Workers execute concurrently!
+                for id in &["code_impl", "unit_tests", "sec_audit"] {
+                    if let Some(c) = self.get_card_mut(id) {
+                        c.status = CardStatus::Running { progress };
+                    }
+                }
+                for e in &mut self.edges {
+                    if e.to_id == "completeness" {
+                        e.active = true;
+                    }
+                }
+                if self.step_progress >= 100 {
+                    for id in &["code_impl", "unit_tests", "sec_audit"] {
+                        if let Some(c) = self.get_card_mut(id) {
+                            c.status = CardStatus::Complete;
+                        }
+                    }
+                    self.step_progress = 0;
+                    self.execution_step = 2;
+                }
+            }
+            2 => {
+                // Step 2: Sequential Join Barrier Gate
+                if let Some(gate) = self.get_card_mut("completeness") {
+                    gate.status = CardStatus::Running { progress };
+                }
+                for e in &mut self.edges {
+                    if e.from_id == "completeness" {
+                        e.active = true;
+                    }
+                }
+                if self.step_progress >= 100 {
+                    if let Some(gate) = self.get_card_mut("completeness") {
+                        gate.status = CardStatus::Complete;
+                    }
+                    self.step_progress = 0;
+                    self.execution_step = 3;
+                }
+            }
+            3 => {
+                // Step 3: Final Verification Report
+                if let Some(report) = self.get_card_mut("mock_audit") {
+                    report.status = CardStatus::Running { progress };
+                }
+                if self.step_progress >= 100 {
+                    if let Some(report) = self.get_card_mut("mock_audit") {
+                        report.status = CardStatus::Complete;
+                    }
+                    self.is_running = false;
+                    self.execution_step = 4;
+                }
+            }
+            _ => {
+                // Any newly added nodes run in a general sweep
+                for c in &mut self.cards {
+                    c.status = CardStatus::Complete;
+                }
+                self.is_running = false;
+            }
+        }
+    }
+
+    pub fn add_custom_card(&mut self) {
+        self.next_node_counter += 1;
+        let id = format!("custom_{}", self.next_node_counter);
+        let title = format!("Custom Task #{}", self.next_node_counter);
+        let count = self.cards.len() as u16;
+        let x = (10 + (count % 3) * 34).min(110);
+        let y = (4 + (count / 3) * 8).min(30);
+
+        let card = FlowCard::new(
+            id.clone(),
+            title,
+            "Custom Agent Node",
+            "🧩",
+            ExecutionKind::Parallel,
+            "Autonomous sub-routine execution",
+            "AST artifacts & verification metrics",
+            x,
+            y,
+        );
+
+        // Auto-connect to previously selected card if present
+        if let Some(ref prev_id) = self.selected_card_id {
+            let edge_id = format!("e_{}_{}", prev_id, id);
+            self.edges.push(FlowEdge::new(edge_id, prev_id.clone(), id.clone()));
+        }
+
+        self.cards.push(card);
+        self.selected_card_id = Some(id);
+    }
+
+    pub fn delete_selected(&mut self) {
+        if let Some(ref sel_id) = self.selected_card_id {
+            self.edges.retain(|e| &e.from_id != sel_id && &e.to_id != sel_id);
+            self.cards.retain(|c| &c.id != sel_id);
+            self.selected_card_id = self.cards.first().map(|c| c.id.clone());
+        }
+    }
+
+    pub fn handle_mouse_down(&mut self, col: u16, row: u16, area: Rect) -> CanvasAction {
+        let rel_x = col.saturating_sub(area.x);
+        let rel_y = row.saturating_sub(area.y);
+
+        // Toolbar Click Hit-Testing (Row 0)
+        if rel_y <= 1 {
+            if rel_x >= 2 && rel_x < 22 {
+                self.start_pipeline();
+                return CanvasAction::StatusMessage("Flow Pipeline execution started!".to_string());
+            } else if rel_x >= 24 && rel_x < 42 {
+                self.add_custom_card();
+                return CanvasAction::StatusMessage("Added new custom card to Flow Canvas".to_string());
+            } else if rel_x >= 44 && rel_x < 60 {
+                let cur_sel = self.selected_card_id.clone();
+                if let Some(sel) = cur_sel {
+                    self.select_next_card();
+                    if let Some(ref next) = self.selected_card_id {
+                        if &sel != next {
+                            let eid = format!("e_{}_{}", sel, next);
+                            self.edges.push(FlowEdge::new(eid, sel.clone(), next.clone()));
+                            return CanvasAction::StatusMessage(format!("Connected [{}] ──► [{}]", sel, next));
+                        }
+                    }
+                }
+            } else if rel_x >= 62 && rel_x < 78 {
+                self.delete_selected();
+                return CanvasAction::StatusMessage("Removed card/wire from Canvas".to_string());
+            } else if rel_x >= 80 && rel_x < 94 {
+                *self = Self::new_default_dag();
+                return CanvasAction::StatusMessage("Reset Flow Canvas to default pipeline".to_string());
+            } else if rel_x >= 96 && rel_x < 118 {
+                return CanvasAction::Close;
+            }
+            return CanvasAction::None;
+        }
+
+        // 1. Check if clicking on an Output Port `(Out) ●` to initiate connection dragging
+        for card in &self.cards {
+            if card.is_over_output_port(rel_x, rel_y) {
+                self.drag_state = DragState::Connecting {
+                    from_id: card.id.clone(),
+                    start: card.output_port_pos(),
+                    current: (rel_x, rel_y),
+                };
+                self.selected_card_id = Some(card.id.clone());
+                return CanvasAction::StatusMessage(format!("Connecting wire from [{}] (drag to input port)", card.title));
+            }
+        }
+
+        // 2. Check if clicking inside a Card to initiate dragging or selection
+        let mut clicked_card_id = None;
+        let mut grab_offset = (0, 0);
+
+        for card in self.cards.iter().rev() {
+            if card.contains_point(rel_x, rel_y) {
+                clicked_card_id = Some(card.id.clone());
+                grab_offset = (rel_x.saturating_sub(card.x), rel_y.saturating_sub(card.y));
+                break;
+            }
+        }
+
+        if let Some(id) = clicked_card_id {
+            self.selected_card_id = Some(id.clone());
+            self.drag_state = DragState::Card {
+                card_id: id,
+                offset_x: grab_offset.0,
+                offset_y: grab_offset.1,
+            };
+            return CanvasAction::None;
+        }
+
+        // Click on blank canvas deselects card
+        self.selected_card_id = None;
+        CanvasAction::None
+    }
+
+    pub fn handle_mouse_drag(&mut self, col: u16, row: u16, area: Rect) {
+        let rel_x = col.saturating_sub(area.x);
+        let rel_y = row.saturating_sub(area.y);
+
+        match self.drag_state {
+            DragState::Card { ref card_id, offset_x, offset_y } => {
+                let id = card_id.clone();
+                if let Some(card) = self.get_card_mut(&id) {
+                    let new_x = rel_x.saturating_sub(offset_x).max(1);
+                    let new_y = rel_y.saturating_sub(offset_y).max(2);
+                    let max_x = area.width.saturating_sub(card.width).max(1);
+                    let max_y = area.height.saturating_sub(card.height + 3).max(2);
+                    card.x = new_x.min(max_x);
+                    card.y = new_y.min(max_y);
+                }
+            }
+            DragState::Connecting { ref mut current, .. } => {
+                *current = (rel_x, rel_y);
+            }
+            DragState::None => {}
+        }
+    }
+
+    pub fn handle_mouse_up(&mut self, col: u16, row: u16, area: Rect) -> CanvasAction {
+        let rel_x = col.saturating_sub(area.x);
+        let rel_y = row.saturating_sub(area.y);
+
+        match self.drag_state.clone() {
+            DragState::Connecting { from_id, .. } => {
+                self.drag_state = DragState::None;
+                // Check if dropped onto another card (or its input port)
+                for target in &self.cards {
+                    if target.id != from_id && (target.contains_point(rel_x, rel_y) || target.is_over_input_port(rel_x, rel_y)) {
+                        let edge_id = format!("e_{}_{}", from_id, target.id);
+                        if !self.edges.iter().any(|e| e.from_id == from_id && e.to_id == target.id) {
+                            self.edges.push(FlowEdge::new(edge_id, from_id.clone(), target.id.clone()));
+                            return CanvasAction::StatusMessage(format!("Connected [{}] ──► [{}]", from_id, target.title));
+                        }
+                        break;
+                    }
+                }
+            }
+            DragState::Card { .. } => {
+                self.drag_state = DragState::None;
+            }
+            DragState::None => {}
+        }
+
+        CanvasAction::None
+    }
+
+    pub fn handle_key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> CanvasAction {
+        match code {
+            KeyCode::Esc => {
+                if self.drag_state != DragState::None {
+                    self.drag_state = DragState::None;
+                    CanvasAction::None
+                } else {
+                    CanvasAction::Close
+                }
+            }
+            KeyCode::Tab => {
+                self.select_next_card();
+                CanvasAction::None
+            }
+            KeyCode::BackTab => {
+                self.select_prev_card();
+                CanvasAction::None
+            }
+            KeyCode::Char(' ') => {
+                // Toggle grab / drop of selected card
+                if matches!(self.drag_state, DragState::Card { .. }) {
+                    self.drag_state = DragState::None;
+                    CanvasAction::StatusMessage("Card dropped".to_string())
+                } else if let Some(ref sel_id) = self.selected_card_id {
+                    self.drag_state = DragState::Card {
+                        card_id: sel_id.clone(),
+                        offset_x: 2,
+                        offset_y: 1,
+                    };
+                    CanvasAction::StatusMessage("Card grabbed! Use arrow keys to move, Space/Enter to drop".to_string())
+                } else {
+                    CanvasAction::None
+                }
+            }
+            KeyCode::Enter => {
+                if matches!(self.drag_state, DragState::Card { .. }) {
+                    self.drag_state = DragState::None;
+                    CanvasAction::StatusMessage("Card dropped".to_string())
+                } else {
+                    CanvasAction::None
+                }
+            }
+            KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right => {
+                let delta = if modifiers.contains(KeyModifiers::SHIFT) { 3 } else { 1 };
+                let cur_sel = self.selected_card_id.clone();
+                if let Some(ref id) = cur_sel {
+                    if let Some(card) = self.get_card_mut(id) {
+                        match code {
+                            KeyCode::Up => card.y = card.y.saturating_sub(delta).max(2),
+                            KeyCode::Down => card.y = (card.y + delta).min(40),
+                            KeyCode::Left => card.x = card.x.saturating_sub(delta).max(1),
+                            KeyCode::Right => card.x = (card.x + delta).min(120),
+                            _ => {}
+                        }
+                    }
+                }
+                CanvasAction::None
+            }
+            KeyCode::Char('r') if modifiers.is_empty() => {
+                self.start_pipeline();
+                CanvasAction::StatusMessage("Pipeline execution started!".to_string())
+            }
+            KeyCode::Char('c') if modifiers.is_empty() => {
+                if let Some(ref from_id) = self.selected_card_id {
+                    let from = from_id.clone();
+                    self.select_next_card();
+                    if let Some(ref to_id) = self.selected_card_id {
+                        if &from != to_id {
+                            let eid = format!("e_{}_{}", from, to_id);
+                            self.edges.push(FlowEdge::new(eid, from.clone(), to_id.clone()));
+                            return CanvasAction::StatusMessage(format!("Connected [{}] ──► [{}]", from, to_id));
+                        }
+                    }
+                }
+                CanvasAction::None
+            }
+            KeyCode::Char('n') if modifiers.is_empty() => {
+                self.add_custom_card();
+                CanvasAction::StatusMessage("Added new custom card".to_string())
+            }
+            KeyCode::Char('x') | KeyCode::Delete if modifiers.is_empty() => {
+                self.delete_selected();
+                CanvasAction::StatusMessage("Removed card and connections".to_string())
+            }
+            KeyCode::Char('R') if modifiers.contains(KeyModifiers::SHIFT) => {
+                *self = Self::new_default_dag();
+                CanvasAction::StatusMessage("Reset Flow Canvas to default pipeline".to_string())
+            }
+            _ => CanvasAction::None,
+        }
+    }
+}

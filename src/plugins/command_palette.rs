@@ -107,6 +107,11 @@ impl CommandPalettePlugin {
                 label: "Toggle Screen Reader Mode",
                 command: SidebarCommand::ToggleScreenReader,
             },
+            CommandPaletteItem {
+                id: "open_flow_canvas",
+                label: "Open Agent Flow Canvas (Parallel & Sequential DAG)",
+                command: SidebarCommand::OpenFlowCanvas,
+            },
         ];
 
         Self {
@@ -448,14 +453,18 @@ mod tests {
             plugin.execute_by_index(16, &cfg),
             vec![SidebarCommand::ToggleScreenReader]
         );
+        assert_eq!(
+            plugin.execute_by_index(17, &cfg),
+            vec![SidebarCommand::OpenFlowCanvas]
+        );
 
         // Render check at width 80 (no wrap needed)
         let wide_lines = plugin.render_lines(80);
-        assert_eq!(wide_lines.len(), 17);
+        assert_eq!(wide_lines.len(), 18);
 
-        // Render check at width 40 (word wraps item 14)
+        // Render check at width 40 (word wraps item 14 and item 18)
         let lines = plugin.render_lines(40);
-        assert_eq!(lines.len(), 18);
+        assert_eq!(lines.len(), 20);
         for line in &lines {
             assert!(line.chars().count() <= 40, "Line exceeds width 40: {:?}", line);
         }
@@ -473,10 +482,13 @@ mod tests {
         assert!(lines[15].contains("Toggle Accessibility Mode"));
         assert!(lines[16].contains("Toggle High Contrast"));
         assert!(lines[17].contains("Toggle Screen Reader Mode"));
+        assert!(lines[18].contains("Open Agent Flow Canvas"));
 
         // Clicking either line 13 or line 14 triggers Accessibility Help
         assert_eq!(plugin.handle_click(13, &cfg), vec![SidebarCommand::ShowAccessibilityHelp]);
         assert_eq!(plugin.handle_click(14, &cfg), vec![SidebarCommand::ShowAccessibilityHelp]);
         assert_eq!(plugin.handle_click(15, &cfg), vec![SidebarCommand::ToggleAccessibility]);
+        assert_eq!(plugin.handle_click(18, &cfg), vec![SidebarCommand::OpenFlowCanvas]);
+        assert_eq!(plugin.handle_click(19, &cfg), vec![SidebarCommand::OpenFlowCanvas]);
     }
 }
