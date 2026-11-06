@@ -155,17 +155,19 @@ pub fn render_styled_lines(
                 Span::styled(badge_text, Style::default().fg(badge_color)),
             ]));
             lines.push(Line::from(vec![
-                Span::styled("    Policy: ", Style::default().fg(Color::DarkGray)),
+                Span::raw("    "),
                 Span::styled(island.policy, Style::default().fg(Color::LightCyan)),
             ]));
             lines.push(Line::from(vec![
+                Span::raw("    "),
                 Span::styled(
-                    format!("    Data: {} ──► {}", island.in_queue, island.out_queue),
+                    format!("{} ──► {}", island.in_queue, island.out_queue),
                     Style::default().fg(Color::Yellow),
                 ),
             ]));
             lines.push(Line::from(vec![
-                Span::styled(format!("    Summary: {}", island.output_summary), Style::default().fg(Color::DarkGray)),
+                Span::raw("    "),
+                Span::styled(island.output_summary, Style::default().fg(Color::DarkGray)),
             ]));
 
             if i < 3 {
@@ -189,7 +191,7 @@ pub fn render_styled_lines(
                 Span::styled(selected.title, Style::default().fg(Color::White)),
             ]));
             lines.push(Line::from(vec![
-                Span::styled("  Policy: ", Style::default().fg(Color::DarkGray)),
+                Span::raw("  "),
                 Span::styled(selected.policy, Style::default().fg(Color::LightCyan)),
             ]));
         }

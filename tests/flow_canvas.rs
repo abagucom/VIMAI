@@ -5,7 +5,7 @@ use vimai::app::types::PRIMARY_PANE_ID;
 use vimai::app::VimaiApp;
 use vimai::flow_canvas::card::{CardStatus, ExecutionKind, FlowCard};
 use vimai::flow_canvas::edge::FlowEdge;
-use vimai::flow_canvas::engine::{AgentFlowCanvas, CanvasAction, DragState};
+use vimai::flow_canvas::engine::{AgentFlowCanvas, CanvasAction, DragState, ZoomLevel};
 use vimai::flow_canvas::render::render_canvas;
 
 #[test]
@@ -385,3 +385,136 @@ fn test_simultaneous_chat_in_sidebar_and_flow_canvas_in_editor() {
     app.flow_canvas.tick();
     assert!(matches!(app.flow_canvas.get_card("spec").unwrap().status, CardStatus::Running { .. }));
 }
+
+#[test]
+fn test_flow_canvas_removes_redundant_words() {
+    let canvas = AgentFlowCanvas::new_default_dag();
+    let area = Rect::new(0, 0, 140, 40);
+    let lines = render_canvas(&canvas, area);
+    let combined: String = lines.iter().map(|l| l.to_string()).collect();
+
+    // Verify intuitive words like Policy:, Data:, (In), (Out) are NOT rendered
+    assert!(!combined.contains("Policy:"), "Expected no redundant 'Policy:' label");
+    assert!(!combined.contains("Data:"), "Expected no redundant 'Data:' label");
+    assert!(!combined.contains("(In)"), "Expected no redundant '(In)' label");
+    assert!(!combined.contains("(Out)"), "Expected no redundant '(Out)' label");
+
+    // But the essential content (policy, metrics, title) is cleanly rendered
+    assert!(combined.contains("Decompose prompt"));
+    assert!(combined.contains("Spec AST • 4"));
+    assert!(combined.contains("●")); // Clean pin glyphs
+}
+
+#[test]
+fn test_flow_canvas_zoom_in_and_out() {
+    let mut canvas = AgentFlowCanvas::new_default_dag();
+    assert_eq!(canvas.zoom_level, ZoomLevel::Normal);
+    assert_eq!(canvas.cards[0].width, 30);
+    assert_eq!(canvas.cards[0].height, 6);
+
+    // 1. Zoom Out to Compact (75%)
+    let action_out = canvas.zoom_out();
+    assert_eq!(canvas.zoom_level, ZoomLevel::Compact);
+    assert!(matches!(action_out, CanvasAction::StatusMessage(msg) if msg.contains("75%")));
+    assert_eq!(canvas.cards[0].width, 22);
+    assert_eq!(canvas.cards[0].height, 4);
+
+    // Input/output ports adjust with card height
+    let card = &canvas.cards[0];
+    assert_eq!(card.input_port_pos().1, card.y + 2);
+
+    // 2. Zoom In back to Normal (100%)
+    let _action_in = canvas.zoom_in();
+    assert_eq!(canvas.zoom_level, ZoomLevel::Normal);
+    assert_eq!(canvas.cards[0].width, 30);
+    assert_eq!(canvas.cards[0].height, 6);
+
+    // 3. Zoom In to Detailed (125%)
+    let action_detailed = canvas.zoom_in();
+    assert_eq!(canvas.zoom_level, ZoomLevel::Detailed);
+    assert!(matches!(action_detailed, CanvasAction::StatusMessage(msg) if msg.contains("125%")));
+    assert_eq!(canvas.cards[0].width, 38);
+    assert_eq!(canvas.cards[0].height, 8);
+
+    // 4. Keyboard shortcuts: '-' zooms out, '+' zooms in, '0' resets
+    canvas.handle_key(KeyCode::Char('-'), KeyModifiers::empty());
+    assert_eq!(canvas.zoom_level, ZoomLevel::Normal);
+
+    canvas.handle_key(KeyCode::Char('-'), KeyModifiers::empty());
+    assert_eq!(canvas.zoom_level, ZoomLevel::Compact);
+
+    canvas.handle_key(KeyCode::Char('+'), KeyModifiers::empty());
+    assert_eq!(canvas.zoom_level, ZoomLevel::Normal);
+
+    canvas.handle_key(KeyCode::Char('0'), KeyModifiers::empty());
+    assert_eq!(canvas.zoom_level, ZoomLevel::Normal);
+
+    // 5. Toolbar hit testing for Zoom buttons
+    let area = Rect::new(0, 0, 140, 40);
+    // Click [🔍+ (+)] at x = 75, y = 0
+    let zoom_in_action = canvas.handle_mouse_down(75, 0, area);
+    assert_eq!(canvas.zoom_level, ZoomLevel::Detailed);
+    assert!(matches!(zoom_in_action, CanvasAction::StatusMessage(_)));
+
+    // Click [🔍- (-)] at x = 85, y = 0
+    let zoom_out_action = canvas.handle_mouse_down(85, 0, area);
+    assert_eq!(canvas.zoom_level, ZoomLevel::Normal);
+    assert!(matches!(zoom_out_action, CanvasAction::StatusMessage(_)));
+
+    // Click [100% (0)] at x = 98, y = 0
+    canvas.handle_mouse_down(75, 0, area); // Zoom in first
+    let reset_action = canvas.handle_mouse_down(98, 0, area);
+    assert_eq!(canvas.zoom_level, ZoomLevel::Normal);
+    assert!(matches!(reset_action, CanvasAction::StatusMessage(_)));
+}
+
+#[test]
+fn test_cloned_dual_balls_travel_top_and_bottom_of_active_card() {
+    let mut canvas = AgentFlowCanvas::new_default_dag();
+    let area = Rect::new(0, 0, 140, 40);
+
+    // Make spec card active / running
+    let spec = canvas.get_card_mut("spec").unwrap();
+    spec.status = CardStatus::Running { progress: 50 };
+    let cx = spec.x as usize;
+    let cy = spec.y as usize;
+    let cw = spec.width as usize;
+    let ch = spec.height as usize;
+
+    // Advance anim_tick to mid-transit (1 <= offset < cw - 1)
+    let offset = 4;
+    assert!(offset < cw.saturating_sub(1));
+    canvas.anim_tick = offset;
+
+    let lines = render_canvas(&canvas, area);
+
+    let get_char_at = |x: usize, y: usize| -> Option<char> {
+        if y >= lines.len() {
+            return None;
+        }
+        let line = &lines[y];
+        let mut cur_x = 0;
+        for span in &line.spans {
+            for ch in span.content.chars() {
+                let w = unicode_width::UnicodeWidthChar::width(ch).unwrap_or(1);
+                if cur_x <= x && x < cur_x + w {
+                    return Some(ch);
+                }
+                cur_x += w;
+            }
+        }
+        None
+    };
+
+    let top_y = cy;
+    let bot_y = cy + ch - 1;
+    let ball_x = cx + offset;
+
+    // Both top border line and bottom border line must simultaneously contain the cloned ball '●'
+    let top_char = get_char_at(ball_x, top_y);
+    let bot_char = get_char_at(ball_x, bot_y);
+
+    assert_eq!(top_char, Some('●'), "Top border line should contain the animated ball '●'");
+    assert_eq!(bot_char, Some('●'), "Bottom border line should simultaneously contain the cloned ball '●'");
+}
+

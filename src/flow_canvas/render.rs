@@ -103,10 +103,15 @@ pub fn render_canvas(canvas: &AgentFlowCanvas, area: Rect) -> Vec<Line<'static>>
         render_material_card(card, canvas, &mut grid, width, height);
     }
 
-    // 5. Render Top Controls Toolbar (Row 0)
+    // 5. Render In-Box Cloned Process Flow Balls (Top line & Bottom line of active boxes)
+    for card in &canvas.cards {
+        render_in_box_flow_balls(card, canvas, &mut grid, width, height);
+    }
+
+    // 6. Render Top Controls Toolbar (Row 0)
     render_toolbar(canvas, &mut grid, width);
 
-    // 6. Render Bottom Status / Inspector Panel
+    // 7. Render Bottom Status / Inspector Panel
     render_bottom_panel(canvas, &mut grid, width, height);
 
     // Convert Grid to Ratatui Lines
@@ -259,67 +264,205 @@ fn render_material_card(
         }
     }
 
-    // Row 2: Policy
-    let gy2 = cy + 2;
-    if gy2 < max_h {
-        let pol_label = "Policy: ";
-        stamp_string(grid, cx + 2, gy2, pol_label, Style::default().fg(Color::DarkGray), cx + cw - 1);
-        stamp_string(
-            grid,
-            cx + 2 + pol_label.width(),
-            gy2,
-            &card.policy,
-            Style::default().fg(Color::LightCyan),
-            cx + cw - 2,
-        );
-    }
+    if ch <= 4 {
+        // Compact View (Zoom Out: height 4)
+        // Row 2 is ports row with summary in between (no "Data:", no "Policy:", no "(In)", no "(Out)")
+        let gy2 = cy + 2;
+        if gy2 < max_h {
+            let in_style = Style::default().fg(Color::Green).add_modifier(Modifier::BOLD);
+            grid[gy2][cx] = GridCell { ch: '●', style: in_style };
 
-    // Row 3: Output summary / progress
-    let gy3 = cy + 3;
-    if gy3 < max_h {
-        if let CardStatus::Running { progress } = card.status {
-            let p_bar_len = cw.saturating_sub(18).max(6);
-            let filled = (p_bar_len * progress as usize) / 100;
-            let bar = format!("[{}{}] {}%", "█".repeat(filled), "░".repeat(p_bar_len.saturating_sub(filled)), progress);
-            stamp_string(grid, cx + 2, gy3, "Run: ", Style::default().fg(Color::Yellow), cx + cw - 1);
-            stamp_string(grid, cx + 7, gy3, &bar, Style::default().fg(Color::Green), cx + cw - 2);
-        } else {
-            let out_label = "Data: ";
-            stamp_string(grid, cx + 2, gy3, out_label, Style::default().fg(Color::DarkGray), cx + cw - 1);
+            let out_style = Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD);
+            grid[gy2][cx + cw - 1] = GridCell { ch: '●', style: out_style };
+
+            stamp_string(grid, cx + 2, gy2, &card.summary, Style::default().fg(Color::Yellow), cx + cw - 2);
+        }
+    } else if ch <= 6 {
+        // Normal View (100% Zoom: height 6)
+        // Row 2: Policy (clean, no "Policy:" prefix)
+        let gy2 = cy + 2;
+        if gy2 < max_h {
             stamp_string(
                 grid,
-                cx + 2 + out_label.width(),
+                cx + 2,
+                gy2,
+                &card.policy,
+                Style::default().fg(Color::LightCyan),
+                cx + cw - 2,
+            );
+        }
+
+        // Row 3: Output summary / progress (clean, no "Data:" or "Run:" prefix)
+        let gy3 = cy + 3;
+        if gy3 < max_h {
+            if let CardStatus::Running { progress } = card.status {
+                let p_bar_len = cw.saturating_sub(12).max(6);
+                let filled = (p_bar_len * progress as usize) / 100;
+                let bar = format!("[{}{}] {}%", "█".repeat(filled), "░".repeat(p_bar_len.saturating_sub(filled)), progress);
+                stamp_string(grid, cx + 2, gy3, &bar, Style::default().fg(Color::Green), cx + cw - 2);
+            } else {
+                stamp_string(
+                    grid,
+                    cx + 2,
+                    gy3,
+                    &card.summary,
+                    Style::default().fg(Color::Yellow),
+                    cx + cw - 2,
+                );
+            }
+        }
+
+        // Row 4: Connection Ports Row (clean ● pins without "(In)" / "(Out)" labels)
+        let gy4 = cy + 4;
+        if gy4 < max_h {
+            let in_style = Style::default().fg(Color::Green).add_modifier(Modifier::BOLD);
+            grid[gy4][cx] = GridCell { ch: '●', style: in_style };
+
+            let out_style = Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD);
+            grid[gy4][cx + cw - 1] = GridCell { ch: '●', style: out_style };
+        }
+    } else {
+        // Detailed View (Zoom In: height >= 7 or 8)
+        let gy2 = cy + 2;
+        if gy2 < max_h {
+            let div = "─".repeat(cw.saturating_sub(2));
+            stamp_string(grid, cx + 1, gy2, &div, Style::default().fg(Color::DarkGray), cx + cw - 1);
+        }
+
+        let gy3 = cy + 3;
+        if gy3 < max_h {
+            stamp_string(
+                grid,
+                cx + 2,
                 gy3,
+                &card.policy,
+                Style::default().fg(Color::LightCyan),
+                cx + cw - 2,
+            );
+        }
+
+        let gy4 = cy + 4;
+        if gy4 < max_h {
+            stamp_string(
+                grid,
+                cx + 2,
+                gy4,
                 &card.summary,
                 Style::default().fg(Color::Yellow),
                 cx + cw - 2,
             );
         }
-    }
 
-    // Row 4: Connection Ports Row
-    let gy4 = cy + 4;
-    if gy4 < max_h {
-        // Left input port pin
-        let in_style = Style::default().fg(Color::Green).add_modifier(Modifier::BOLD);
-        grid[gy4][cx] = GridCell { ch: '●', style: in_style };
-        stamp_string(grid, cx + 2, gy4, "(In)", Style::default().fg(Color::DarkGray), cx + cw - 1);
-
-        // Right output port pin
-        let out_style = Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD);
-        let out_label = "(Out)";
-        stamp_string(grid, cx + cw - out_label.width() - 2, gy4, out_label, Style::default().fg(Color::DarkGray), cx + cw - 1);
-        grid[gy4][cx + cw - 1] = GridCell { ch: '●', style: out_style };
-    }
-
-    // Row 5: Bottom rounded border
-    let gy5 = cy + ch - 1;
-    if gy5 < max_h {
-        grid[gy5][cx] = GridCell { ch: '╰', style: border_style };
-        for col in 1..(cw - 1) {
-            grid[gy5][cx + col] = GridCell { ch: '─', style: border_style };
+        let gy5 = cy + 5;
+        if gy5 < max_h {
+            if let CardStatus::Running { progress } = card.status {
+                let p_bar_len = cw.saturating_sub(12).max(8);
+                let filled = (p_bar_len * progress as usize) / 100;
+                let bar = format!("[{}{}] {}%", "█".repeat(filled), "░".repeat(p_bar_len.saturating_sub(filled)), progress);
+                stamp_string(grid, cx + 2, gy5, &bar, Style::default().fg(Color::Green), cx + cw - 2);
+            } else {
+                stamp_string(grid, cx + 2, gy5, "Verified & Safe Contract", Style::default().fg(Color::DarkGray), cx + cw - 2);
+            }
         }
-        grid[gy5][cx + cw - 1] = GridCell { ch: '╯', style: border_style };
+
+        let gy6 = cy + 6;
+        if gy6 < max_h {
+            let in_style = Style::default().fg(Color::Green).add_modifier(Modifier::BOLD);
+            grid[gy6][cx] = GridCell { ch: '●', style: in_style };
+
+            let out_style = Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD);
+            grid[gy6][cx + cw - 1] = GridCell { ch: '●', style: out_style };
+        }
+    }
+
+    // Bottom rounded border
+    let gy_bottom = cy + ch - 1;
+    if gy_bottom < max_h {
+        grid[gy_bottom][cx] = GridCell { ch: '╰', style: border_style };
+        for col in 1..(cw - 1) {
+            grid[gy_bottom][cx + col] = GridCell { ch: '─', style: border_style };
+        }
+        grid[gy_bottom][cx + cw - 1] = GridCell { ch: '╯', style: border_style };
+    }
+}
+
+fn render_in_box_flow_balls(
+    card: &FlowCard,
+    canvas: &AgentFlowCanvas,
+    grid: &mut [Vec<GridCell>],
+    max_w: usize,
+    max_h: usize,
+) {
+    let is_flowing = matches!(card.status, CardStatus::Running { .. })
+        || canvas.edges.iter().any(|e| e.active && e.to_id == card.id);
+
+    if !is_flowing {
+        return;
+    }
+
+    let cx = card.x as usize;
+    let cy = card.y as usize;
+    let cw = card.width as usize;
+    let ch = card.height as usize;
+
+    if cw < 6 || ch < 3 || cx >= max_w || cy >= max_h {
+        return;
+    }
+
+    let top_y = cy;
+    let bot_y = (cy + ch.saturating_sub(1)).min(max_h.saturating_sub(1));
+    let port_y = (cy + (card.height.saturating_sub(2) as usize)).min(max_h.saturating_sub(1));
+
+    // Calculate simultaneous traversal progress across the box
+    let span = cw + 2;
+    let offset = canvas.anim_tick % span;
+
+    let ball_style = Style::default()
+        .fg(Color::Yellow)
+        .add_modifier(Modifier::BOLD);
+
+    if offset == 0 {
+        // Step 1: The ball enters the input port and clones into two balls!
+        if cx < max_w && port_y < max_h {
+            grid[port_y][cx] = GridCell { ch: '●', style: ball_style };
+        }
+        if cx < max_w && top_y < max_h {
+            if cx > 0 && unicode_width::UnicodeWidthChar::width(grid[top_y][cx - 1].ch).unwrap_or(1) > 1 {
+                grid[top_y][cx - 1] = GridCell { ch: ' ', style: ball_style };
+            }
+            grid[top_y][cx] = GridCell { ch: '●', style: ball_style };
+        }
+        if cx < max_w && bot_y < max_h {
+            grid[bot_y][cx] = GridCell { ch: '●', style: ball_style };
+        }
+    } else if offset < cw.saturating_sub(1) {
+        // Step 2: One ball goes through the top line of the rectangle,
+        // and simultaneously another ball goes through the bottom line of the rectangle!
+        let bx = cx + offset;
+        if bx < max_w && top_y < max_h {
+            if bx > 0 && unicode_width::UnicodeWidthChar::width(grid[top_y][bx - 1].ch).unwrap_or(1) > 1 {
+                grid[top_y][bx - 1] = GridCell { ch: ' ', style: ball_style };
+            }
+            grid[top_y][bx] = GridCell { ch: '●', style: ball_style };
+        }
+        if bx < max_w && bot_y < max_h {
+            grid[bot_y][bx] = GridCell { ch: '●', style: ball_style };
+        }
+    } else {
+        // Step 3: Both balls reach the right edge and converge into the output port!
+        let ex = (cx + cw.saturating_sub(1)).min(max_w.saturating_sub(1));
+        if ex < max_w && top_y < max_h {
+            if ex > 0 && unicode_width::UnicodeWidthChar::width(grid[top_y][ex - 1].ch).unwrap_or(1) > 1 {
+                grid[top_y][ex - 1] = GridCell { ch: ' ', style: ball_style };
+            }
+            grid[top_y][ex] = GridCell { ch: '●', style: ball_style };
+        }
+        if ex < max_w && bot_y < max_h {
+            grid[bot_y][ex] = GridCell { ch: '●', style: ball_style };
+        }
+        if ex < max_w && port_y < max_h {
+            grid[port_y][ex] = GridCell { ch: '●', style: ball_style };
+        }
     }
 }
 
@@ -339,18 +482,23 @@ fn render_toolbar(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max_w: u
         "[▶ Run Pipeline (r)]"
     };
 
+    let zoom_btn = format!("[🔍 {} (0)]", canvas.zoom_level.label());
+
     let actions = [
-        (run_btn, Color::Green),
-        ("[+ Add Card (n)]", Color::Cyan),
-        ("[🔗 Connect (c)]", Color::Yellow),
-        ("[🗑 Remove (x)]", Color::Red),
-        ("[↺ Reset (R)]", Color::White),
-        ("[✕ Editor Tab (Esc)]", Color::Gray),
+        (run_btn.to_string(), Color::Green),
+        ("[+ Add Card (n)]".to_string(), Color::Cyan),
+        ("[🔗 Connect (c)]".to_string(), Color::Yellow),
+        ("[🗑 Del (x)]".to_string(), Color::Red),
+        ("[🔍+ (+)]".to_string(), Color::LightMagenta),
+        ("[🔍- (-)]".to_string(), Color::LightMagenta),
+        (zoom_btn, Color::White),
+        ("[↺ Reset (R)]".to_string(), Color::White),
+        ("[✕ Esc]".to_string(), Color::Gray),
     ];
 
     let mut cur_x = 2;
     for (text, color) in &actions {
-        if cur_x + text.width() + 2 < max_w {
+        if cur_x + text.width() + 1 < max_w {
             stamp_string(
                 grid,
                 cur_x,
@@ -375,11 +523,11 @@ fn render_bottom_panel(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max
     let sep = "─".repeat(max_w);
     stamp_string(grid, 0, sep_y, &sep, Style::default().fg(Color::DarkGray), max_w);
 
-    // Selected Card Inspector details
+    // Selected Card Inspector details (clean without "Policy:")
     if let Some(card) = canvas.selected_card() {
         let (badge, _color) = card.status.badge();
         let info = format!(
-            "Card: [{}] {} • {} • {} • Policy: {}",
+            "Card: [{}] {} • {} • {} • {}",
             card.id,
             card.title,
             card.execution_kind.label(),
@@ -396,9 +544,10 @@ fn render_bottom_panel(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max
         );
     } else {
         let default_info = format!(
-            "Agent Flow Pipeline • {} Cards • {} Wires • Mode: Parallel & Sequential DAG",
+            "Agent Flow Pipeline • {} Cards • {} Wires • Zoom: {} • Parallel & Sequential DAG",
             canvas.cards.len(),
-            canvas.edges.len()
+            canvas.edges.len(),
+            canvas.zoom_level.label()
         );
         stamp_string(
             grid,
@@ -411,7 +560,7 @@ fn render_bottom_panel(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max
     }
 
     // Keyboard Shortcuts Guide
-    let hints = "Shortcuts: <Tab>: Cycle Cards | <Space>: Grab/Drop | <Arrows>: Move Card | <c>: Connect | <r>: Run | <x>: Delete | <Esc>: Editor";
+    let hints = "Shortcuts: <Tab>: Cycle | <Space>: Grab/Drop | <Arrows>: Move | <c>: Connect | <+>/<->: Zoom | <r>: Run | <x>: Delete | <Esc>: Editor";
     stamp_string(
         grid,
         2,

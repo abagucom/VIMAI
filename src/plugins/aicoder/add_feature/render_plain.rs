@@ -86,9 +86,9 @@ pub fn render_lines(
                 "{}Stage: [{}] {} {}",
                 sel_marker, island.id_tag, island.title, status_badge
             ));
-            lines.push(format!("    Policy: {}", island.policy));
-            lines.push(format!("    Data: {} ──► {}", island.in_queue, island.out_queue));
-            lines.push(format!("    Summary: {}", island.output_summary));
+            lines.push(format!("    {}", island.policy));
+            lines.push(format!("    {} ──► {}", island.in_queue, island.out_queue));
+            lines.push(format!("    {}", island.output_summary));
 
             if i < 3 {
                 let is_cross = i == 1 || i == 2;
@@ -103,7 +103,7 @@ pub fn render_lines(
             lines.push(sep.clone());
             lines.push(format!("INSPECTOR: {}", selected.id_tag));
             lines.push(format!("  Stage: {}", selected.title));
-            lines.push(format!("  Policy: {}", selected.policy));
+            lines.push(format!("  {}", selected.policy));
         }
     }
 

@@ -57,6 +57,8 @@ pub struct FlowCard {
     pub status: CardStatus,
     pub policy: String,
     pub summary: String,
+    pub base_x: u16,
+    pub base_y: u16,
     pub x: u16,
     pub y: u16,
     pub width: u16,
@@ -84,6 +86,8 @@ impl FlowCard {
             status: CardStatus::Pending,
             policy: policy.into(),
             summary: summary.into(),
+            base_x: x,
+            base_y: y,
             x,
             y,
             width: 30,
@@ -92,11 +96,11 @@ impl FlowCard {
     }
 
     pub fn input_port_pos(&self) -> (u16, u16) {
-        (self.x, self.y + 4)
+        (self.x, self.y + self.height.saturating_sub(2))
     }
 
     pub fn output_port_pos(&self) -> (u16, u16) {
-        (self.x + self.width.saturating_sub(1), self.y + 4)
+        (self.x + self.width.saturating_sub(1), self.y + self.height.saturating_sub(2))
     }
 
     pub fn contains_point(&self, col: u16, row: u16) -> bool {

@@ -5,5 +5,5 @@ pub mod render;
 
 pub use card::{CardStatus, ExecutionKind, FlowCard};
 pub use edge::FlowEdge;
-pub use engine::{AgentFlowCanvas, CanvasAction, DragState};
+pub use engine::{AgentFlowCanvas, CanvasAction, DragState, ZoomLevel};
 pub use render::render_canvas;

@@ -19,6 +19,56 @@ pub enum DragState {
     },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ZoomLevel {
+    Compact,  // 75%  - High-density overview
+    #[default]
+    Normal,   // 100% - Standard Material Card
+    Detailed, // 125% - Expanded / Large view
+}
+
+impl ZoomLevel {
+    pub fn label(&self) -> &'static str {
+        match self {
+            ZoomLevel::Compact => "75%",
+            ZoomLevel::Normal => "100%",
+            ZoomLevel::Detailed => "125%",
+        }
+    }
+
+    pub fn dimensions(&self) -> (u16, u16) {
+        match self {
+            ZoomLevel::Compact => (22, 4),
+            ZoomLevel::Normal => (30, 6),
+            ZoomLevel::Detailed => (38, 8),
+        }
+    }
+
+    pub fn scale(&self) -> (f32, f32) {
+        match self {
+            ZoomLevel::Compact => (0.75, 0.75),
+            ZoomLevel::Normal => (1.0, 1.0),
+            ZoomLevel::Detailed => (1.25, 1.25),
+        }
+    }
+
+    pub fn zoom_in(&self) -> Self {
+        match self {
+            ZoomLevel::Compact => ZoomLevel::Normal,
+            ZoomLevel::Normal => ZoomLevel::Detailed,
+            ZoomLevel::Detailed => ZoomLevel::Detailed,
+        }
+    }
+
+    pub fn zoom_out(&self) -> Self {
+        match self {
+            ZoomLevel::Detailed => ZoomLevel::Normal,
+            ZoomLevel::Normal => ZoomLevel::Compact,
+            ZoomLevel::Compact => ZoomLevel::Compact,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CanvasAction {
     None,
@@ -37,6 +87,7 @@ pub struct AgentFlowCanvas {
     pub step_progress: u8,
     pub anim_tick: usize,
     pub next_node_counter: usize,
+    pub zoom_level: ZoomLevel,
 }
 
 impl Default for AgentFlowCanvas {
@@ -141,7 +192,48 @@ impl AgentFlowCanvas {
             step_progress: 0,
             anim_tick: 0,
             next_node_counter: 1,
+            zoom_level: ZoomLevel::Normal,
         }
+    }
+
+    pub fn set_zoom(&mut self, level: ZoomLevel) {
+        self.zoom_level = level;
+        let (w, h) = level.dimensions();
+        let (sx, sy) = level.scale();
+
+        for card in &mut self.cards {
+            card.width = w;
+            card.height = h;
+            card.x = ((card.base_x as f32 * sx).round() as u16).max(1);
+            card.y = ((card.base_y as f32 * sy).round() as u16).max(2);
+        }
+    }
+
+    pub fn zoom_in(&mut self) -> CanvasAction {
+        let prev = self.zoom_level;
+        let next = prev.zoom_in();
+        if next != prev {
+            self.set_zoom(next);
+            CanvasAction::StatusMessage(format!("Canvas Zoomed In: {}", next.label()))
+        } else {
+            CanvasAction::StatusMessage("Canvas at maximum zoom (125%)".to_string())
+        }
+    }
+
+    pub fn zoom_out(&mut self) -> CanvasAction {
+        let prev = self.zoom_level;
+        let next = prev.zoom_out();
+        if next != prev {
+            self.set_zoom(next);
+            CanvasAction::StatusMessage(format!("Canvas Zoomed Out: {}", next.label()))
+        } else {
+            CanvasAction::StatusMessage("Canvas at minimum zoom (75%)".to_string())
+        }
+    }
+
+    pub fn reset_zoom(&mut self) -> CanvasAction {
+        self.set_zoom(ZoomLevel::Normal);
+        CanvasAction::StatusMessage("Canvas Zoom Reset to 100%".to_string())
     }
 
     pub fn get_card(&self, id: &str) -> Option<&FlowCard> {
@@ -330,13 +422,13 @@ impl AgentFlowCanvas {
 
         // Toolbar Click Hit-Testing (Row 0)
         if rel_y <= 1 {
-            if rel_x >= 2 && rel_x < 22 {
+            if rel_x >= 2 && rel_x < 23 {
                 self.start_pipeline();
                 return CanvasAction::StatusMessage("Flow Pipeline execution started!".to_string());
-            } else if rel_x >= 24 && rel_x < 42 {
+            } else if rel_x >= 23 && rel_x < 41 {
                 self.add_custom_card();
                 return CanvasAction::StatusMessage("Added new custom card to Flow Canvas".to_string());
-            } else if rel_x >= 44 && rel_x < 60 {
+            } else if rel_x >= 41 && rel_x < 58 {
                 let cur_sel = self.selected_card_id.clone();
                 if let Some(sel) = cur_sel {
                     self.select_next_card();
@@ -348,13 +440,19 @@ impl AgentFlowCanvas {
                         }
                     }
                 }
-            } else if rel_x >= 62 && rel_x < 78 {
+            } else if rel_x >= 58 && rel_x < 71 {
                 self.delete_selected();
                 return CanvasAction::StatusMessage("Removed card/wire from Canvas".to_string());
-            } else if rel_x >= 80 && rel_x < 94 {
+            } else if rel_x >= 71 && rel_x < 82 {
+                return self.zoom_in();
+            } else if rel_x >= 82 && rel_x < 93 {
+                return self.zoom_out();
+            } else if rel_x >= 93 && rel_x < 107 {
+                return self.reset_zoom();
+            } else if rel_x >= 107 && rel_x < 122 {
                 *self = Self::new_default_dag();
                 return CanvasAction::StatusMessage("Reset Flow Canvas to default pipeline".to_string());
-            } else if rel_x >= 96 && rel_x < 118 {
+            } else if rel_x >= 122 && rel_x < 135 {
                 return CanvasAction::Close;
             }
             return CanvasAction::None;
@@ -407,6 +505,7 @@ impl AgentFlowCanvas {
         match self.drag_state {
             DragState::Card { ref card_id, offset_x, offset_y } => {
                 let id = card_id.clone();
+                let (sx, sy) = self.zoom_level.scale();
                 if let Some(card) = self.get_card_mut(&id) {
                     let new_x = rel_x.saturating_sub(offset_x).max(1);
                     let new_y = rel_y.saturating_sub(offset_y).max(2);
@@ -414,6 +513,8 @@ impl AgentFlowCanvas {
                     let max_y = area.height.saturating_sub(card.height + 3).max(2);
                     card.x = new_x.min(max_x);
                     card.y = new_y.min(max_y);
+                    card.base_x = ((card.x as f32 / sx).round() as u16).max(1);
+                    card.base_y = ((card.y as f32 / sy).round() as u16).max(2);
                 }
             }
             DragState::Connecting { ref mut current, .. } => {
@@ -496,6 +597,7 @@ impl AgentFlowCanvas {
             KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right => {
                 let delta = if modifiers.contains(KeyModifiers::SHIFT) { 3 } else { 1 };
                 let cur_sel = self.selected_card_id.clone();
+                let (sx, sy) = self.zoom_level.scale();
                 if let Some(ref id) = cur_sel {
                     if let Some(card) = self.get_card_mut(id) {
                         match code {
@@ -505,10 +607,17 @@ impl AgentFlowCanvas {
                             KeyCode::Right => card.x = (card.x + delta).min(120),
                             _ => {}
                         }
+                        card.base_x = ((card.x as f32 / sx).round() as u16).max(1);
+                        card.base_y = ((card.y as f32 / sy).round() as u16).max(2);
                     }
                 }
                 CanvasAction::None
             }
+            KeyCode::Char('+') | KeyCode::Char('=') => self.zoom_in(),
+            KeyCode::Char('-') | KeyCode::Char('_') => self.zoom_out(),
+            KeyCode::Char('0') => self.reset_zoom(),
+            KeyCode::Char(']') => self.zoom_in(),
+            KeyCode::Char('[') => self.zoom_out(),
             KeyCode::Char('r') if modifiers.is_empty() => {
                 self.start_pipeline();
                 CanvasAction::StatusMessage("Pipeline execution started!".to_string())

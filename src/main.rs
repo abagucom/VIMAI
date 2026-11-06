@@ -327,6 +327,23 @@ fn run_app(
                             }
                         }
                         MouseEventKind::ScrollDown => {
+                            if app.flow_canvas_active {
+                                let mut pane_rects = Vec::new();
+                                if let Some(max_id) = app.maximized_pane {
+                                    pane_rects.push((max_id, panes_area));
+                                } else {
+                                    compute_layout_rects(&app.layout, panes_area, &mut pane_rects);
+                                }
+                                if let Some((_, p1_rect)) = pane_rects.iter().find(|(id, _)| *id == PRIMARY_PANE_ID) {
+                                    if contains_point(*p1_rect, mouse.column, mouse.row) {
+                                        let action = app.flow_canvas.zoom_out();
+                                        if let CanvasAction::StatusMessage(msg) = action {
+                                            app.status_message = Some(msg);
+                                        }
+                                        continue;
+                                    }
+                                }
+                            }
                             if contains_point(nav_area, mouse.column, mouse.row)
                                 || (app.focused == "sidebar" && !contains_point(panes_area, mouse.column, mouse.row))
                             {
@@ -335,6 +352,23 @@ fn run_app(
                             }
                         }
                         MouseEventKind::ScrollUp => {
+                            if app.flow_canvas_active {
+                                let mut pane_rects = Vec::new();
+                                if let Some(max_id) = app.maximized_pane {
+                                    pane_rects.push((max_id, panes_area));
+                                } else {
+                                    compute_layout_rects(&app.layout, panes_area, &mut pane_rects);
+                                }
+                                if let Some((_, p1_rect)) = pane_rects.iter().find(|(id, _)| *id == PRIMARY_PANE_ID) {
+                                    if contains_point(*p1_rect, mouse.column, mouse.row) {
+                                        let action = app.flow_canvas.zoom_in();
+                                        if let CanvasAction::StatusMessage(msg) = action {
+                                            app.status_message = Some(msg);
+                                        }
+                                        continue;
+                                    }
+                                }
+                            }
                             if contains_point(nav_area, mouse.column, mouse.row)
                                 || (app.focused == "sidebar" && !contains_point(panes_area, mouse.column, mouse.row))
                             {
