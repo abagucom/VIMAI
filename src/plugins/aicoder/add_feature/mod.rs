@@ -104,7 +104,7 @@ impl AddFeatureWorkflow {
             status: "Ready".to_string(),
             active_tab: 1, // Default to Session 1
             is_completed: false,
-            view_mode: AddFeatureViewMode::Flow,
+            view_mode: AddFeatureViewMode::Transcript,
             selected_island: 0,
             current_stage: None,
         }

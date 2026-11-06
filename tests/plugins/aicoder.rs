@@ -615,7 +615,8 @@ fn aicoder_add_feature_flow_canvas_and_island_inspection() {
     plugin.run_active_section();
     assert!(plugin.add_feature_workflow.is_completed);
 
-    // 2. Verify Pipeline Flow Canvas is rendered
+    // 2. Toggle to Flow Canvas mode and verify Pipeline Flow Canvas is rendered
+    plugin.add_feature_workflow.view_mode = vimai::plugins::aicoder::AddFeatureViewMode::Flow;
     let lines = plugin.render_lines(70);
     assert!(lines.iter().any(|l| l.contains("PIPELINE FLOW CANVAS")));
     assert!(lines.iter().any(|l| l.contains("DAG Flow: [1: Impl] ──► [2: Tests] ══► [3: Verify] ══► [4: Mock Audit]")));
@@ -762,8 +763,9 @@ fn aicoder_add_feature_single_session_whatsapp_bubbles_and_markdown_rendering() 
     plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
     assert!(plugin.add_feature_workflow.is_completed);
 
-    // 3. View focus is at the top (selected == 0) and active_tab is Session 1
-    assert_eq!(plugin.selected, 0);
+    // 3. Add Feature remains selected and active_tab is Session 1
+    assert_eq!(plugin.selected, 4);
+    assert_eq!(plugin.active_section, AiCoderSection::AddFeature);
     assert_eq!(plugin.add_feature_workflow.active_tab, 1);
 
     // 4. Render lines for Session 1:
@@ -815,4 +817,82 @@ fn aicoder_add_feature_single_session_whatsapp_bubbles_and_markdown_rendering() 
     assert!(!styled_str.contains("Assistant"));
     assert!(!styled_str.contains("### "));
     assert!(!styled_str.contains("Copilot"));
+}
+
+#[test]
+fn aicoder_explain_ask_summarize_preserve_past_requests_and_responses_in_session() {
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("server.rs");
+    fs::write(&file, "pub struct Server;\nimpl Server {\n    pub fn start() {}\n}\n").unwrap();
+
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+    plugin.set_active_file(Some(&file));
+
+    // Turn 1: Run Summarize
+    plugin.execute_by_index(0, &cfg);
+    assert_eq!(plugin.chat_history.len(), 1);
+    assert_eq!(plugin.chat_history[0].section, AiCoderSection::Summarize);
+    let hist1 = plugin.get_session_history();
+    assert_eq!(hist1.len(), 2); // 1 user + 1 assistant
+
+    // Turn 2: Run Explain in same session -> passes Turn 1 history
+    plugin.execute_by_index(1, &cfg);
+    assert_eq!(plugin.chat_history.len(), 2);
+    assert_eq!(plugin.chat_history[1].section, AiCoderSection::Explain);
+    let hist2 = plugin.get_session_history();
+    assert_eq!(hist2.len(), 4); // 2 user + 2 assistant
+    assert!(plugin.response.contains("Session Context: Preserving conversation history from 1 prior turn(s)"));
+
+    // Turn 3: Ask a question in same session
+    plugin.execute_by_index(3, &cfg);
+    plugin.ask_input = "Can you show how to start the server?".to_string();
+    plugin.run_active_section();
+    assert_eq!(plugin.chat_history.len(), 3);
+    assert_eq!(plugin.chat_history[2].section, AiCoderSection::Ask);
+    let hist3 = plugin.get_session_history();
+    assert_eq!(hist3.len(), 6); // 3 user + 3 assistant
+    assert!(plugin.response.contains("Session Context: Preserving conversation history from 2 prior turn(s)"));
+
+    // Turn 4: Follow-up question in same session
+    plugin.ask_input = "How do I handle shutdown gracefully?".to_string();
+    plugin.run_active_section();
+    assert_eq!(plugin.chat_history.len(), 4);
+    let hist4 = plugin.get_session_history();
+    assert_eq!(hist4.len(), 8);
+
+    // Verify all multi-turn questions are rendered in Ask mode
+    let lines = plugin.render_lines(60);
+    assert!(lines.iter().any(|l| l.contains("Can you show how to start the server?")));
+    assert!(lines.iter().any(|l| l.contains("How do I handle shutdown gracefully?")));
+
+    // Clear session resets context
+    plugin.handle_key(KeyCode::Char('l'), KeyModifiers::CONTROL, &cfg);
+    assert_eq!(plugin.chat_history.len(), 0);
+    assert_eq!(plugin.get_session_history().len(), 0);
+}
+
+#[test]
+fn aicoder_add_feature_selection_indicator_and_clean_chat_view() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+
+    // 1. Switch to Add Feature
+    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.active_section, AiCoderSection::AddFeature);
+    assert_eq!(plugin.selected, 4);
+
+    // 2. Active section is clearly indicated in menu
+    let lines = plugin.render_lines(50);
+    assert!(lines.iter().any(|l| l.contains("> [5] Add Feature*")));
+
+    // Even if scrolled down into content (selected > 4), Add Feature remains marked active
+    plugin.selected = 25;
+    let lines_scrolled = plugin.render_lines(50);
+    assert!(lines_scrolled.iter().any(|l| l.contains("> [5] Add Feature*")));
+
+    // 3. Default view does NOT contain useless progress bars or DAG Flow Canvas
+    assert!(!lines.iter().any(|l| l.contains("PIPELINE FLOW CANVAS")));
+    assert!(!lines.iter().any(|l| l.contains("Progress: [░")));
 }

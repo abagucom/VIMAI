@@ -92,9 +92,6 @@ pub fn render_lines(
             lines.push(format!("  Stage: {}", selected.title));
             lines.push(format!("  Policy: {}", selected.policy));
         }
-    } else {
-        lines.push(sep.clone());
-        lines.push(format!("Progress: [{}] {}", pbar, pstatus));
     }
 
     // ── Modern Chat Stream (ChatGPT / Gemini / OpenWebUI style) ──────────────

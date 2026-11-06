@@ -15,6 +15,13 @@ pub use add_feature::{
 pub use openai::{AiCoderSection, DummyOpenAiClient};
 pub use prompts::PromptBook;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatTurnItem {
+    pub section: AiCoderSection,
+    pub user_query: String,
+    pub assistant_response: String,
+}
+
 pub struct AiCoderPlugin {
     pub cwd: PathBuf,
     pub active_file: Option<PathBuf>,
@@ -26,6 +33,7 @@ pub struct AiCoderPlugin {
     pub add_feature_input: String,     // Custom writable field for Add Feature section
     pub is_editing_add_feature: bool,
     pub add_feature_workflow: AddFeatureWorkflow,
+    pub chat_history: Vec<ChatTurnItem>, // Preserves past requests and responses in active session
     pub response: String,
     pub response_lines: Vec<String>,
     pub status: String,
@@ -52,11 +60,36 @@ impl AiCoderPlugin {
             add_feature_input: String::new(),
             is_editing_add_feature: false,
             add_feature_workflow: AddFeatureWorkflow::new(),
+            chat_history: Vec::new(),
             response: String::new(),
             response_lines: Vec::new(),
             status: "Ready".to_string(),
             last_render_width: std::sync::atomic::AtomicU16::new(40),
         }
+    }
+
+    /// Extract cumulative session history as OpenAI ChatMessages
+    pub fn get_session_history(&self) -> Vec<crate::plugins::aicoder::openai::ChatMessage> {
+        let mut history = Vec::new();
+        for turn in &self.chat_history {
+            history.push(crate::plugins::aicoder::openai::ChatMessage {
+                role: "user".to_string(),
+                content: turn.user_query.clone(),
+            });
+            history.push(crate::plugins::aicoder::openai::ChatMessage {
+                role: "assistant".to_string(),
+                content: turn.assistant_response.clone(),
+            });
+        }
+        history
+    }
+
+    /// Reset session history to start a fresh, empty conversation session
+    pub fn clear_session(&mut self) {
+        self.chat_history.clear();
+        self.response.clear();
+        self.response_lines.clear();
+        self.status = "New Session (History Cleared)".to_string();
     }
 
     /// Returns the total number of lines rendered for the current view and width
@@ -84,14 +117,25 @@ impl AiCoderPlugin {
         let target_file = self.active_file.as_deref().or_else(|| {
             None
         });
+        let history = self.get_session_history();
 
         match self.active_section {
             AiCoderSection::Summarize => {
-                let resp = self.client.complete(
+                let query = match target_file {
+                    Some(f) => format!("Summarize code in {}", f.file_name().unwrap_or_default().to_string_lossy()),
+                    None => "Summarize code in workspace".to_string(),
+                };
+                let resp = self.client.complete_with_history(
                     AiCoderSection::Summarize,
                     None,
                     target_file,
+                    &history,
                 );
+                self.chat_history.push(ChatTurnItem {
+                    section: AiCoderSection::Summarize,
+                    user_query: query,
+                    assistant_response: resp.clone(),
+                });
                 self.set_response(resp);
                 self.status = "Summary Generated".to_string();
                 vec![SidebarCommand::SetStatus(
@@ -99,11 +143,21 @@ impl AiCoderPlugin {
                 )]
             }
             AiCoderSection::Explain => {
-                let resp = self.client.complete(
+                let query = match target_file {
+                    Some(f) => format!("Explain code step-by-step in {}", f.file_name().unwrap_or_default().to_string_lossy()),
+                    None => "Explain code step-by-step in workspace".to_string(),
+                };
+                let resp = self.client.complete_with_history(
                     AiCoderSection::Explain,
                     None,
                     target_file,
+                    &history,
                 );
+                self.chat_history.push(ChatTurnItem {
+                    section: AiCoderSection::Explain,
+                    user_query: query,
+                    assistant_response: resp.clone(),
+                });
                 self.set_response(resp);
                 self.status = "Code Explained".to_string();
                 vec![SidebarCommand::SetStatus(
@@ -111,11 +165,21 @@ impl AiCoderPlugin {
                 )]
             }
             AiCoderSection::UnitTests => {
-                let resp = self.client.complete(
+                let query = match target_file {
+                    Some(f) => format!("Generate missing unit tests for {}", f.file_name().unwrap_or_default().to_string_lossy()),
+                    None => "Generate missing unit tests for workspace".to_string(),
+                };
+                let resp = self.client.complete_with_history(
                     AiCoderSection::UnitTests,
                     None,
                     target_file,
+                    &history,
                 );
+                self.chat_history.push(ChatTurnItem {
+                    section: AiCoderSection::UnitTests,
+                    user_query: query,
+                    assistant_response: resp.clone(),
+                });
                 self.set_response(resp);
                 self.status = "Unit Tests Generated".to_string();
                 vec![SidebarCommand::SetStatus(
@@ -129,11 +193,18 @@ impl AiCoderPlugin {
                         "AI Coder: Question cannot be empty. Please enter a question.".to_string(),
                     )];
                 }
-                let resp = self.client.complete(
+                let question = trimmed.to_string();
+                let resp = self.client.complete_with_history(
                     AiCoderSection::Ask,
-                    Some(trimmed),
+                    Some(&question),
                     target_file,
+                    &history,
                 );
+                self.chat_history.push(ChatTurnItem {
+                    section: AiCoderSection::Ask,
+                    user_query: question,
+                    assistant_response: resp.clone(),
+                });
                 self.set_response(resp);
                 self.status = "Answer Generated".to_string();
                 vec![SidebarCommand::SetStatus(
@@ -161,7 +232,7 @@ impl AiCoderPlugin {
                     .flat_map(|s| s.turns.iter().map(|t| t.response.clone()))
                     .collect();
                 self.set_response(all_responses.join("\n\n"));
-                self.selected = 0;
+                self.selected = 4;
                 vec![SidebarCommand::SetStatus(
                     "AI Coder: Add Feature 3-session pipeline completed. Press Tab / 1-3 to switch sessions.".to_string(),
                 )]
@@ -323,9 +394,18 @@ impl SidebarPlugin for AiCoderPlugin {
         ];
 
         for (idx, label) in &sections {
-            let is_sel = self.selected == *idx;
+            let is_active = match (*idx, self.active_section) {
+                (0, AiCoderSection::Summarize) => true,
+                (1, AiCoderSection::Explain) => true,
+                (2, AiCoderSection::UnitTests) => true,
+                (3, AiCoderSection::Ask) => true,
+                (4, AiCoderSection::AddFeature) => true,
+                _ => false,
+            };
+            let is_sel = self.selected == *idx || is_active;
             let marker = if is_sel { "> " } else { "  " };
-            lines.push(format!("{}{}", marker, label));
+            let active_marker = if is_active { "*" } else { "" };
+            lines.push(format!("{}{}{}", marker, label, active_marker));
         }
 
         lines.push(sep.clone());
@@ -337,7 +417,28 @@ impl SidebarPlugin for AiCoderPlugin {
                 lines.push(file_label);
             }
 
-            if !self.response_lines.is_empty() {
+            let ask_turns: Vec<&ChatTurnItem> = self
+                .chat_history
+                .iter()
+                .filter(|t| t.section == AiCoderSection::Ask)
+                .collect();
+
+            if !ask_turns.is_empty() {
+                for turn in &ask_turns {
+                    lines.push(sep.clone());
+                    let user_line = format!("> {}", turn.user_query);
+                    for u_line in wrap_text_line(&user_line, max_w) {
+                        lines.push(u_line);
+                    }
+                    lines.push(String::new());
+                    let cleaned = clean_chat_response(&turn.assistant_response);
+                    for r_line in cleaned.lines() {
+                        for wrapped in wrap_text_line(r_line, max_w) {
+                            lines.push(wrapped);
+                        }
+                    }
+                }
+            } else if !self.response_lines.is_empty() {
                 lines.push(sep.clone());
                 let cleaned = clean_chat_response(&self.response);
                 for r_line in cleaned.lines() {
@@ -375,7 +476,12 @@ impl SidebarPlugin for AiCoderPlugin {
                 AiCoderSection::Ask => "Ask Copilot (Q&A)",
                 AiCoderSection::AddFeature => "Add Feature",
             };
-            let active_mode_raw = format!("Active Mode: {}", prompt_desc);
+            let session_info = if self.chat_history.len() > 1 {
+                format!(" [Session Turn: {}]", self.chat_history.len())
+            } else {
+                String::new()
+            };
+            let active_mode_raw = format!("Active Mode: {}{}", prompt_desc, session_info);
             for m_line in wrap_text_line(&active_mode_raw, max_w) {
                 lines.push(m_line);
             }
@@ -425,21 +531,34 @@ impl SidebarPlugin for AiCoderPlugin {
         ];
 
         for (idx, label) in &sections {
-            let is_sel = self.selected == *idx;
+            let is_active = match (*idx, self.active_section) {
+                (0, AiCoderSection::Summarize) => true,
+                (1, AiCoderSection::Explain) => true,
+                (2, AiCoderSection::UnitTests) => true,
+                (3, AiCoderSection::Ask) => true,
+                (4, AiCoderSection::AddFeature) => true,
+                _ => false,
+            };
+            let is_sel = self.selected == *idx || is_active;
             let marker = if is_sel { "> " } else { "  " };
-            let marker_style = if is_sel {
+            let marker_style = if is_active {
                 Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+            } else if is_sel {
+                Style::default().fg(Color::Cyan)
             } else {
                 Style::default()
             };
-            let text_style = if is_sel {
+            let text_style = if is_active {
                 Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+            } else if is_sel {
+                Style::default().fg(Color::Cyan)
             } else {
                 Style::default().fg(Color::White)
             };
+            let active_marker = if is_active { "*" } else { "" };
             lines.push(Line::from(vec![
                 Span::styled(marker, marker_style),
-                Span::styled(label.clone(), text_style),
+                Span::styled(format!("{}{}", label, active_marker), text_style),
             ]));
         }
 
@@ -461,7 +580,38 @@ impl SidebarPlugin for AiCoderPlugin {
                 )));
             }
 
-            if !self.response_lines.is_empty() {
+            let ask_turns: Vec<&ChatTurnItem> = self
+                .chat_history
+                .iter()
+                .filter(|t| t.section == AiCoderSection::Ask)
+                .collect();
+
+            if !ask_turns.is_empty() {
+                for turn in &ask_turns {
+                    lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
+                    let user_line = format!("> {}", turn.user_query);
+                    for u_line in wrap_text_line(&user_line, max_w) {
+                        lines.push(Line::from(Span::styled(
+                            u_line,
+                            Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+                        )));
+                    }
+                    lines.push(Line::from(Span::raw("")));
+                    let cleaned = clean_chat_response(&turn.assistant_response);
+                    for r_line in cleaned.lines() {
+                        let style = if r_line.starts_with("```") {
+                            Style::default().fg(Color::DarkGray)
+                        } else if r_line.starts_with("### ") || r_line.starts_with("**") {
+                            Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
+                        } else {
+                            Style::default().fg(Color::White)
+                        };
+                        for wrapped in wrap_text_line(r_line, max_w) {
+                            lines.push(Line::from(Span::styled(wrapped, style)));
+                        }
+                    }
+                }
+            } else if !self.response_lines.is_empty() {
                 lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
                 let cleaned = clean_chat_response(&self.response);
                 for r_line in cleaned.lines() {
@@ -516,7 +666,12 @@ impl SidebarPlugin for AiCoderPlugin {
                 AiCoderSection::Ask => "Ask Copilot (Q&A)",
                 AiCoderSection::AddFeature => "Add Feature",
             };
-            let active_mode_raw = format!("Active Mode: {}", prompt_desc);
+            let session_info = if self.chat_history.len() > 1 {
+                format!(" [Session Turn: {}]", self.chat_history.len())
+            } else {
+                String::new()
+            };
+            let active_mode_raw = format!("Active Mode: {}{}", prompt_desc, session_info);
             for m_line in wrap_text_line(&active_mode_raw, max_w) {
                 lines.push(Line::from(Span::styled(
                     m_line,
@@ -672,6 +827,12 @@ impl SidebarPlugin for AiCoderPlugin {
                     self.selected = (self.selected + 10).min(max_selectable);
                     return vec![SidebarCommand::Noop];
                 }
+                KeyCode::Char('l') if modifiers.contains(KeyModifiers::CONTROL) => {
+                    self.clear_session();
+                    return vec![SidebarCommand::SetStatus(
+                        "AI Coder: Session history cleared (New session started)".to_string(),
+                    )];
+                }
                 KeyCode::Char(c) if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
                     self.ask_input.push(c);
                     return vec![SidebarCommand::Noop];
@@ -698,12 +859,12 @@ impl SidebarPlugin for AiCoderPlugin {
                 }
                 KeyCode::Tab => {
                     self.add_feature_workflow.next_tab();
-                    self.selected = 0;
+                    self.selected = 4;
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::BackTab => {
                     self.add_feature_workflow.prev_tab();
-                    self.selected = 0;
+                    self.selected = 4;
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Backspace => {
@@ -736,6 +897,12 @@ impl SidebarPlugin for AiCoderPlugin {
                     self.selected = (self.selected + 10).min(max_selectable);
                     return vec![SidebarCommand::Noop];
                 }
+                KeyCode::Char('l') if modifiers.contains(KeyModifiers::CONTROL) => {
+                    self.clear_session();
+                    return vec![SidebarCommand::SetStatus(
+                        "AI Coder: Session history cleared (New session started)".to_string(),
+                    )];
+                }
                 KeyCode::Char(c) if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
                     self.add_feature_input.push(c);
                     return vec![SidebarCommand::Noop];
@@ -746,9 +913,15 @@ impl SidebarPlugin for AiCoderPlugin {
 
         let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
 
-        // Control navigation: Ctrl+d, Ctrl+u, Ctrl+f, Ctrl+b
+        // Control navigation: Ctrl+l (clear session), Ctrl+d, Ctrl+u, Ctrl+f, Ctrl+b
         if modifiers.contains(KeyModifiers::CONTROL) {
             match code {
+                KeyCode::Char('l') => {
+                    self.clear_session();
+                    return vec![SidebarCommand::SetStatus(
+                        "AI Coder: Session history cleared (New session started)".to_string(),
+                    )];
+                }
                 KeyCode::Char('d') | KeyCode::Char('f') => {
                     self.selected = (self.selected + 10).min(max_selectable);
                     return vec![SidebarCommand::Noop];
@@ -839,20 +1012,26 @@ impl SidebarPlugin for AiCoderPlugin {
                 KeyCode::Char('5') => {
                     return self.execute_by_index(4, config);
                 }
+                KeyCode::Char('c') => {
+                    self.clear_session();
+                    return vec![SidebarCommand::SetStatus(
+                        "AI Coder: Session history cleared (New session started)".to_string(),
+                    )];
+                }
                 KeyCode::Tab if self.active_section == AiCoderSection::AddFeature => {
                     self.add_feature_workflow.next_tab();
-                    self.selected = 0;
+                    self.selected = 4;
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::BackTab if self.active_section == AiCoderSection::AddFeature => {
                     self.add_feature_workflow.prev_tab();
-                    self.selected = 0;
+                    self.selected = 4;
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Char(c) if self.active_section == AiCoderSection::AddFeature && ('1'..='3').contains(&c) => {
                     let tab = (c as usize) - ('0' as usize);
                     self.add_feature_workflow.set_tab(tab);
-                    self.selected = 0;
+                    self.selected = 4;
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Char('v') if self.active_section == AiCoderSection::AddFeature => {

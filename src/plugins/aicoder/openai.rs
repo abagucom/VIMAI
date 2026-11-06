@@ -209,12 +209,13 @@ impl DummyOpenAiClient {
         }
     }
 
-    /// Connect to dummy OpenAI-based API and return completion response
-    pub fn complete(
+    /// Connect to dummy OpenAI-based API and return completion response with session history
+    pub fn complete_with_history(
         &self,
         section: AiCoderSection,
         custom_prompt: Option<&str>,
         file_path: Option<&Path>,
+        session_history: &[ChatMessage],
     ) -> String {
         let (file_name, code_content) = if let Some(path) = file_path {
             let name = path
@@ -233,19 +234,30 @@ impl DummyOpenAiClient {
             &code_content
         };
 
-        // Construct standard OpenAI ChatCompletion request
-        let _req = self.build_request(section, custom_prompt, Some(snippet), &file_name);
+        // Construct standard OpenAI ChatCompletion request with session history
+        let _req = self.build_chat_request(section, custom_prompt, Some(snippet), &file_name, session_history);
 
         // Generate intelligent, structured dummy response matching OpenAI output format
-        self.generate_dummy_response(section, custom_prompt, &file_name, snippet)
+        self.generate_dummy_response_with_history(section, custom_prompt, &file_name, snippet, session_history)
     }
 
-    fn generate_dummy_response(
+    /// Connect to dummy OpenAI-based API and return completion response (starts new session)
+    pub fn complete(
+        &self,
+        section: AiCoderSection,
+        custom_prompt: Option<&str>,
+        file_path: Option<&Path>,
+    ) -> String {
+        self.complete_with_history(section, custom_prompt, file_path, &[])
+    }
+
+    fn generate_dummy_response_with_history(
         &self,
         section: AiCoderSection,
         custom_prompt: Option<&str>,
         file_name: &str,
         code: &str,
+        session_history: &[ChatMessage],
     ) -> String {
         // Extract symbols (functions, structs, enums) from code snippet
         let mut items = Vec::new();
@@ -286,11 +298,19 @@ impl DummyOpenAiClient {
             items.join(", ")
         };
 
+        let history_context = if !session_history.is_empty() {
+            let _turn_count = (session_history.len() / 2) + 1;
+            format!("• Session Context: Preserving conversation history from {} prior turn(s).\n", session_history.len() / 2)
+        } else {
+            String::new()
+        };
+
         match section {
             AiCoderSection::Summarize => {
                 format!(
                     "### Summary for `{}` [{}]\n\n\
                     📌 Overview:\n\
+                    {}\
                     This module encapsulates the core logic and interface for {}.\n\n\
                     🏛️ Architecture & Key Components:\n\
                     • Key symbols: {}\n\
@@ -300,12 +320,13 @@ impl DummyOpenAiClient {
                     1. Initializes internal state and environment parameters.\n\
                     2. Dispatches and processes domain operations.\n\
                     3. Produces synchronized results for caller subsystems.",
-                    file_name, self.model, file_name, identified_items
+                    file_name, self.model, history_context, file_name, identified_items
                 )
             }
             AiCoderSection::Explain => {
                 format!(
                     "### Code Explanation for `{}` [{}]\n\n\
+                    {}\
                     🔍 Step-by-Step Walkthrough:\n\
                     1. Component Setup: Prepares state structures ({}) and sets defaults.\n\
                     2. Input Handling: Validates inputs and translates them into actions.\n\
@@ -316,7 +337,7 @@ impl DummyOpenAiClient {
                     ⚠️ Edge Cases & Boundary Handling:\n\
                     • Empty inputs and missing paths are guarded against.\n\
                     • Bounds checking prevents out-of-range indexing.",
-                    file_name, self.model, identified_items, identified_items
+                    file_name, self.model, history_context, identified_items, identified_items
                 )
             }
             AiCoderSection::UnitTests => {
@@ -353,6 +374,7 @@ impl DummyOpenAiClient {
                 format!(
                     "### Copilot Answer for `{}` [{}]\n\n\
                     💬 Question: \"{}\"\n\n\
+                    {}\
                     💡 Explanation & Guidance:\n\
                     • In `{}`: This module encapsulates the logic and definitions for {}.\n\
                     • Key symbols: {}.\n\
@@ -363,7 +385,7 @@ impl DummyOpenAiClient {
                     // Target: {}\n\
                     ```\n\n\
                     Feel free to ask follow-up questions about this code!",
-                    file_name, self.model, question, file_name, file_name, identified_items, question, question, file_name
+                    file_name, self.model, question, history_context, file_name, file_name, identified_items, question, question, file_name
                 )
             }
             AiCoderSection::AddFeature => {

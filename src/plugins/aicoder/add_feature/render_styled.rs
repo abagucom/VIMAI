@@ -165,13 +165,6 @@ pub fn render_styled_lines(
                 Span::styled(selected.policy, Style::default().fg(Color::LightCyan)),
             ]));
         }
-    } else {
-        lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
-        lines.push(Line::from(vec![
-            Span::styled("Progress: [", Style::default().fg(Color::DarkGray)),
-            Span::styled(pbar, Style::default().fg(Color::Green)),
-            Span::styled(format!("] {}", pstatus), Style::default().fg(Color::LightCyan)),
-        ]));
     }
 
     // ── Modern Chat Stream (ChatGPT / Gemini / OpenWebUI style) ──────────────
