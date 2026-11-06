@@ -1,5 +1,4 @@
 pub mod add_feature;
-pub mod agent;
 pub mod openai;
 pub mod prompts;
 
@@ -13,7 +12,6 @@ pub use add_feature::{
     AddFeatureSessionData, AddFeatureStage, AddFeatureTurn, AddFeatureViewMode, AddFeatureWorkflow,
     ProcessIsland,
 };
-pub use agent::{AgentEvent, AgentSession, AgentStatus};
 pub use openai::{AiCoderSection, DummyOpenAiClient};
 pub use prompts::PromptBook;
 
@@ -21,10 +19,8 @@ pub struct AiCoderPlugin {
     pub cwd: PathBuf,
     pub active_file: Option<PathBuf>,
     pub client: DummyOpenAiClient,
-    pub selected: usize,               // 0: Agent, 1: Summarize, 2: Explain, 3: UnitTests, 4: Ask, 5: AddFeature
+    pub selected: usize,               // 0: Summarize, 1: Explain, 2: UnitTests, 3: Ask, 4: AddFeature
     pub active_section: AiCoderSection,
-    pub agent_input: String,           // Custom writable field for Agent section
-    pub is_editing_agent: bool,
     pub ask_input: String,             // Custom writable question field for Ask section
     pub is_editing_ask: bool,
     pub add_feature_input: String,     // Custom writable field for Add Feature section
@@ -33,13 +29,6 @@ pub struct AiCoderPlugin {
     pub response: String,
     pub response_lines: Vec<String>,
     pub status: String,
-
-    // Multiple parallel agents
-    pub agents: Vec<AgentSession>,
-    pub active_agent_idx: usize,
-    pub next_agent_id: usize,
-    pub event_tx: std::sync::mpsc::Sender<AgentEvent>,
-    pub event_rx: std::sync::mpsc::Receiver<AgentEvent>,
     pub last_render_width: std::sync::atomic::AtomicU16,
 }
 
@@ -51,17 +40,13 @@ impl AiCoderPlugin {
             .as_ref()
             .map(|a| a.model.clone());
         let client = DummyOpenAiClient::new(model);
-        let (event_tx, event_rx) = std::sync::mpsc::channel();
-        let default_agent = AgentSession::new(1, "", None);
 
         Self {
             cwd: cwd.to_path_buf(),
             active_file: None,
             client,
             selected: 0,
-            active_section: AiCoderSection::Agent,
-            agent_input: String::new(),
-            is_editing_agent: false,
+            active_section: AiCoderSection::Summarize,
             ask_input: String::new(),
             is_editing_ask: false,
             add_feature_input: String::new(),
@@ -70,11 +55,6 @@ impl AiCoderPlugin {
             response: String::new(),
             response_lines: Vec::new(),
             status: "Ready".to_string(),
-            agents: vec![default_agent],
-            active_agent_idx: 0,
-            next_agent_id: 2,
-            event_tx,
-            event_rx,
             last_render_width: std::sync::atomic::AtomicU16::new(40),
         }
     }
@@ -98,348 +78,6 @@ impl AiCoderPlugin {
     pub fn set_response(&mut self, text: String) {
         self.response = text.clone();
         self.response_lines = text.lines().map(|s| s.to_string()).collect();
-        if let Some(agent) = self.agents.get_mut(self.active_agent_idx) {
-            agent.set_response(text);
-        }
-    }
-
-    pub fn active_agent(&self) -> Option<&AgentSession> {
-        self.agents.get(self.active_agent_idx)
-    }
-
-    pub fn active_agent_mut(&mut self) -> Option<&mut AgentSession> {
-        self.agents.get_mut(self.active_agent_idx)
-    }
-
-    pub fn running_agent_count(&self) -> usize {
-        self.agents.iter().filter(|a| a.status.is_running()).count()
-    }
-
-    pub fn completed_agent_count(&self) -> usize {
-        self.agents.iter().filter(|a| a.status.is_completed()).count()
-    }
-
-    pub fn spawn_agent(&mut self, prompt: Option<&str>) -> usize {
-        if self.is_editing_agent && !self.agent_input.is_empty() {
-            if let Some(agent) = self.agents.get_mut(self.active_agent_idx) {
-                agent.prompt = self.agent_input.clone();
-            }
-        }
-
-        let id = self.next_agent_id;
-        self.next_agent_id += 1;
-        let mut session = AgentSession::new(id, prompt.unwrap_or(""), self.active_file.clone());
-        if let Some(p) = prompt {
-            session.prompt = p.to_string();
-        }
-        self.agents.push(session);
-        self.active_agent_idx = self.agents.len() - 1;
-        self.agent_input = self.agents[self.active_agent_idx].prompt.clone();
-        self.response = self.agents[self.active_agent_idx].response.clone();
-        self.response_lines = self.agents[self.active_agent_idx].response_lines.clone();
-        self.is_editing_agent = true;
-        self.status = format!("Agent #{} Ready", id);
-        id
-    }
-
-    pub fn select_agent(&mut self, index: usize) {
-        if index < self.agents.len() {
-            if self.is_editing_agent && !self.agent_input.is_empty() {
-                if let Some(current) = self.agents.get_mut(self.active_agent_idx) {
-                    current.prompt = self.agent_input.clone();
-                }
-            }
-            self.active_agent_idx = index;
-            self.agent_input = self.agents[index].prompt.clone();
-            self.response = self.agents[index].response.clone();
-            self.response_lines = self.agents[index].response_lines.clone();
-            self.status = self.agents[index].status.label();
-        }
-    }
-
-    pub fn next_agent(&mut self) {
-        if !self.agents.is_empty() {
-            let next = (self.active_agent_idx + 1) % self.agents.len();
-            self.select_agent(next);
-        }
-    }
-
-    pub fn prev_agent(&mut self) {
-        if !self.agents.is_empty() {
-            let prev = if self.active_agent_idx == 0 {
-                self.agents.len() - 1
-            } else {
-                self.active_agent_idx - 1
-            };
-            self.select_agent(prev);
-        }
-    }
-
-    pub fn delete_agent(&mut self, agent_id: usize) {
-        if let Some(pos) = self.agents.iter().position(|a| a.id == agent_id) {
-            self.agents.remove(pos);
-            if self.agents.is_empty() {
-                let id = self.next_agent_id;
-                self.next_agent_id += 1;
-                self.agents.push(AgentSession::new(id, "", self.active_file.clone()));
-                self.active_agent_idx = 0;
-            } else if self.active_agent_idx >= self.agents.len() {
-                self.active_agent_idx = self.agents.len() - 1;
-            }
-            self.agent_input = self.agents[self.active_agent_idx].prompt.clone();
-            self.response = self.agents[self.active_agent_idx].response.clone();
-            self.response_lines = self.agents[self.active_agent_idx].response_lines.clone();
-            self.status = self.agents[self.active_agent_idx].status.label();
-        }
-    }
-
-    pub fn cancel_agent(&mut self, agent_id: usize) -> Vec<SidebarCommand> {
-        if let Some(agent) = self.agents.iter_mut().find(|a| a.id == agent_id) {
-            if agent.status.is_running() {
-                agent.status = AgentStatus::Cancelled;
-                if let Some(active) = self.agents.get(self.active_agent_idx) {
-                    if active.id == agent_id {
-                        self.status = format!("Agent #{} Cancelled", agent_id);
-                    }
-                }
-                return vec![SidebarCommand::SetStatus(format!(
-                    "AI Coder: Agent #{} cancelled",
-                    agent_id
-                ))];
-            }
-        }
-        Vec::new()
-    }
-
-    pub fn enqueue_agent_request(&mut self, agent_id: usize, request: &str) -> Vec<SidebarCommand> {
-        let request = request.trim().to_string();
-        if request.is_empty() {
-            return vec![SidebarCommand::Noop];
-        }
-
-        let agent_idx = match self.agents.iter().position(|a| a.id == agent_id) {
-            Some(idx) => idx,
-            None => return vec![SidebarCommand::Noop],
-        };
-
-        let is_running = self.agents[agent_idx].status.is_running();
-        if is_running {
-            self.agents[agent_idx].enqueue(&request);
-            let queue_len = self.agents[agent_idx].queue.len();
-            self.agent_input.clear();
-            self.status = format!("Agent #{} Request Queued ({})", agent_id, queue_len);
-            self.scroll_to_bottom();
-            vec![SidebarCommand::SetStatus(format!(
-                "AI Coder: Added request to Agent #{} queue ({} pending)",
-                agent_id, queue_len
-            ))]
-        } else {
-            // Run immediately
-            self.agents[agent_idx].prompt = request.clone();
-            self.agents[agent_idx].current_request = Some(request);
-            self.agent_input.clear();
-            let cmds = self.run_agent_sync(agent_id);
-            self.scroll_to_bottom();
-            cmds
-        }
-    }
-
-    pub fn steer_agent_request(&mut self, agent_id: usize, directive: &str) -> Vec<SidebarCommand> {
-        let directive = directive.trim().to_string();
-        if directive.is_empty() {
-            return vec![SidebarCommand::Noop];
-        }
-
-        let agent_idx = match self.agents.iter().position(|a| a.id == agent_id) {
-            Some(idx) => idx,
-            None => return vec![SidebarCommand::Noop],
-        };
-
-        let agent = &mut self.agents[agent_idx];
-        agent.steer(&directive);
-        self.agent_input.clear();
-
-        if agent.status.is_running() {
-            self.status = format!("Agent #{} Steered: {}", agent_id, directive);
-            self.scroll_to_bottom();
-            vec![SidebarCommand::SetStatus(format!(
-                "AI Coder: Steered active Agent #{} with directive",
-                agent_id
-            ))]
-        } else {
-            // Run immediately with steering directive
-            agent.prompt = directive.clone();
-            let cmds = self.run_agent_sync(agent_id);
-            self.scroll_to_bottom();
-            cmds
-        }
-    }
-
-    pub fn run_agent_sync(&mut self, agent_id: usize) -> Vec<SidebarCommand> {
-        let agent_idx = match self.agents.iter().position(|a| a.id == agent_id) {
-            Some(idx) => idx,
-            None => return Vec::new(),
-        };
-
-        if self.active_agent_idx == agent_idx && !self.agent_input.trim().is_empty() {
-            self.agents[agent_idx].prompt = self.agent_input.clone();
-            self.agent_input.clear();
-        }
-
-        let prompt = self.agents[agent_idx].prompt.clone();
-        let target_file = self.agents[agent_idx]
-            .target_file
-            .clone()
-            .or_else(|| self.active_file.clone());
-
-        let resp = self.client.complete(
-            AiCoderSection::Agent,
-            if prompt.trim().is_empty() { None } else { Some(&prompt) },
-            target_file.as_deref(),
-        );
-
-        let agent = &mut self.agents[agent_idx];
-        let next_queued = agent.finish_turn(resp.clone());
-
-        if self.active_agent_idx == agent_idx {
-            self.set_response(resp);
-            self.status = "Agent Task Completed".to_string();
-            self.scroll_to_bottom();
-        }
-
-        if let Some(next_req) = next_queued {
-            if let Some(agent) = self.agents.iter_mut().find(|a| a.id == agent_id) {
-                agent.prompt = next_req;
-            }
-            let _ = self.run_agent_sync(agent_id);
-        }
-
-        vec![SidebarCommand::SetStatus(format!(
-            "AI Coder: Agent #{} execution completed",
-            agent_id
-        ))]
-    }
-
-    pub fn run_agent_parallel(&mut self, agent_id: usize) -> Vec<SidebarCommand> {
-        let agent_idx = match self.agents.iter().position(|a| a.id == agent_id) {
-            Some(idx) => idx,
-            None => return Vec::new(),
-        };
-
-        if self.active_agent_idx == agent_idx && !self.agent_input.trim().is_empty() {
-            self.agents[agent_idx].prompt = self.agent_input.clone();
-            self.agent_input.clear();
-        }
-
-        let agent = &mut self.agents[agent_idx];
-        agent.status = AgentStatus::Running {
-            progress: "Starting parallel agent...".to_string(),
-        };
-        agent.response.clear();
-        agent.response_lines.clear();
-
-        if self.active_agent_idx == agent_idx {
-            self.status = format!("Agent #{} Running ⚡", agent_id);
-            self.response.clear();
-            self.response_lines.clear();
-        }
-
-        let client = self.client.clone();
-        let prompt = agent.prompt.clone();
-        let target_file = agent.target_file.clone().or_else(|| self.active_file.clone());
-        let tx = self.event_tx.clone();
-
-        std::thread::spawn(move || {
-            let _ = tx.send(AgentEvent::Progress {
-                id: agent_id,
-                progress: "Analyzing codebase & dependencies...".to_string(),
-            });
-            std::thread::sleep(std::time::Duration::from_millis(30));
-
-            let _ = tx.send(AgentEvent::Progress {
-                id: agent_id,
-                progress: "Formulating autonomous plan...".to_string(),
-            });
-            std::thread::sleep(std::time::Duration::from_millis(30));
-
-            let resp = client.complete(
-                AiCoderSection::Agent,
-                if prompt.trim().is_empty() { None } else { Some(&prompt) },
-                target_file.as_deref(),
-            );
-
-            let _ = tx.send(AgentEvent::Completed {
-                id: agent_id,
-                response: resp,
-            });
-        });
-
-        vec![SidebarCommand::SetStatus(format!(
-            "AI Coder: Parallel Agent #{} started in background",
-            agent_id
-        ))]
-    }
-
-    pub fn run_all_parallel(&mut self) -> Vec<SidebarCommand> {
-        let ids: Vec<usize> = self
-            .agents
-            .iter()
-            .filter(|a| !a.status.is_running())
-            .map(|a| a.id)
-            .collect();
-        let mut cmds = Vec::new();
-        for id in ids {
-            cmds.extend(self.run_agent_parallel(id));
-        }
-        cmds
-    }
-
-    pub fn handle_agent_event(&mut self, event: AgentEvent) {
-        let active_id = self.agents.get(self.active_agent_idx).map(|a| a.id);
-        match event {
-            AgentEvent::Progress { id, progress } => {
-                if let Some(agent) = self.agents.iter_mut().find(|a| a.id == id) {
-                    if !matches!(agent.status, AgentStatus::Cancelled) {
-                        agent.status = AgentStatus::Running { progress };
-                        if active_id == Some(id) {
-                            self.status = agent.status.label();
-                        }
-                    }
-                }
-            }
-            AgentEvent::Completed { id, response } => {
-                let lines: Vec<String> = response.lines().map(|s| s.to_string()).collect();
-                let mut next_queued = None;
-                if let Some(agent) = self.agents.iter_mut().find(|a| a.id == id) {
-                    if !matches!(agent.status, AgentStatus::Cancelled) {
-                        next_queued = agent.finish_turn(response.clone());
-                        if active_id == Some(id) {
-                            self.response = response;
-                            self.response_lines = lines;
-                            self.status = "Agent Task Completed".to_string();
-                            self.scroll_to_bottom();
-                        }
-                    }
-                }
-                // If there is another queued request for this agent, run it!
-                if let Some(next_prompt) = next_queued {
-                    if let Some(agent) = self.agents.iter_mut().find(|a| a.id == id) {
-                        agent.prompt = next_prompt;
-                    }
-                    let _ = self.run_agent_parallel(id);
-                }
-            }
-            AgentEvent::Failed { id, error } => {
-                if let Some(agent) = self.agents.iter_mut().find(|a| a.id == id) {
-                    if !matches!(agent.status, AgentStatus::Cancelled) {
-                        agent.status = AgentStatus::Failed { error: error.clone() };
-                        if active_id == Some(id) {
-                            self.status = format!("Agent Failed: {}", error);
-                        }
-                    }
-                }
-            }
-        }
     }
 
     pub fn run_active_section(&mut self) -> Vec<SidebarCommand> {
@@ -448,10 +86,6 @@ impl AiCoderPlugin {
         });
 
         match self.active_section {
-            AiCoderSection::Agent => {
-                let active_id = self.agents.get(self.active_agent_idx).map(|a| a.id).unwrap_or(1);
-                self.run_agent_sync(active_id)
-            }
             AiCoderSection::Summarize => {
                 let resp = self.client.complete(
                     AiCoderSection::Summarize,
@@ -680,24 +314,12 @@ impl SidebarPlugin for AiCoderPlugin {
         lines.push(format!("Status: [{}]", self.status));
         lines.push(sep.clone());
 
-        let agent_label = {
-            let running = self.running_agent_count();
-            if running > 0 {
-                format!("[1] Agent ({} running ⚡)", running)
-            } else if self.agents.len() > 1 {
-                format!("[1] Agent ({} parallel)", self.agents.len())
-            } else {
-                "[1] Agent".to_string()
-            }
-        };
-
         let sections = [
-            (0, agent_label),
-            (1, "[2] Summarize".to_string()),
-            (2, "[3] Explain".to_string()),
-            (3, "[4] Add Missing Unit Tests".to_string()),
-            (4, "[5] Ask".to_string()),
-            (5, "[6] Add Feature".to_string()),
+            (0, "[1] Summarize".to_string()),
+            (1, "[2] Explain".to_string()),
+            (2, "[3] Add Missing Unit Tests".to_string()),
+            (3, "[4] Ask".to_string()),
+            (4, "[5] Add Feature".to_string()),
         ];
 
         for (idx, label) in &sections {
@@ -708,69 +330,7 @@ impl SidebarPlugin for AiCoderPlugin {
 
         lines.push(sep.clone());
 
-        if self.active_section == AiCoderSection::Agent {
-            if let Some(cur) = self.agents.get(self.active_agent_idx) {
-                // Chats switcher bar (OpenWebUI / ChatGPT style)
-                let mut sess_str = "Chats: ".to_string();
-                for (idx, agent) in self.agents.iter().enumerate() {
-                    let marker = if idx == self.active_agent_idx { "*" } else { "" };
-                    sess_str.push_str(&format!("{}{}{}  ", agent.id, marker, if agent.status.is_running() { "⚡" } else { "" }));
-                }
-                sess_str.push_str("+");
-                lines.push(sess_str);
-
-                if !cur.queue.is_empty() {
-                    let q_str = format!("Queue ({}): {}", cur.queue.len(), cur.queue.join(" | "));
-                    for q_line in wrap_text_line(&q_str, max_w) {
-                        lines.push(q_line);
-                    }
-                }
-
-                // Chat Messages (ChatGPT / Gemini stream style: no "You:" or "Copilot:", clean text)
-                for turn in &cur.turns {
-                    lines.push(String::new());
-                    for p_line in wrap_text_line(&turn.prompt, max_w) {
-                        lines.push(format!("> {}", p_line));
-                    }
-                    lines.push(String::new());
-                    let cleaned = clean_chat_response(&turn.response);
-                    for r_line in cleaned.lines() {
-                        for wrapped in wrap_text_line(r_line, max_w) {
-                            lines.push(wrapped);
-                        }
-                    }
-                }
-
-                if let AgentStatus::Running { ref progress } = cur.status {
-                    lines.push(String::new());
-                    for p_line in wrap_text_line(&cur.prompt, max_w) {
-                        lines.push(format!("> {}", p_line));
-                    }
-                    lines.push(String::new());
-                    lines.push(format!("Thinking... ({})", progress));
-                } else if cur.turns.is_empty() && !self.response_lines.is_empty() {
-                    lines.push(String::new());
-                    let cleaned = clean_chat_response(&self.response);
-                    for r_line in cleaned.lines() {
-                        for wrapped in wrap_text_line(r_line, max_w) {
-                            lines.push(wrapped);
-                        }
-                    }
-                }
-
-                // Modern Input Field (bottom, ChatGPT style)
-                lines.push(sep.clone());
-                let edit_indicator = if self.is_editing_agent { "_" } else { "" };
-                let input_display = if self.agent_input.is_empty() && !self.is_editing_agent {
-                    "Message AI...".to_string()
-                } else {
-                    format!("> {}{}", self.agent_input, edit_indicator)
-                };
-                for p_line in wrap_text_line(&input_display, max_w) {
-                    lines.push(p_line);
-                }
-            }
-        } else if self.active_section == AiCoderSection::Ask {
+        if self.active_section == AiCoderSection::Ask {
             lines.push("Ask".to_string());
             if let Some(ref file) = self.active_file {
                 let file_label = format!("Target: {}", file.file_name().unwrap_or_default().to_string_lossy());
@@ -813,7 +373,6 @@ impl SidebarPlugin for AiCoderPlugin {
                 AiCoderSection::Explain => "Default Copilot /explain prompt",
                 AiCoderSection::UnitTests => "Default Copilot /tests prompt",
                 AiCoderSection::Ask => "Ask Copilot (Q&A)",
-                AiCoderSection::Agent => "",
                 AiCoderSection::AddFeature => "Add Feature",
             };
             let active_mode_raw = format!("Active Mode: {}", prompt_desc);
@@ -857,24 +416,12 @@ impl SidebarPlugin for AiCoderPlugin {
             Style::default().fg(Color::DarkGray),
         )));
 
-        let agent_label = {
-            let running = self.running_agent_count();
-            if running > 0 {
-                format!("[1] Agent ({} running ⚡)", running)
-            } else if self.agents.len() > 1 {
-                format!("[1] Agent ({} parallel)", self.agents.len())
-            } else {
-                "[1] Agent".to_string()
-            }
-        };
-
         let sections = [
-            (0, agent_label),
-            (1, "[2] Summarize".to_string()),
-            (2, "[3] Explain".to_string()),
-            (3, "[4] Add Missing Unit Tests".to_string()),
-            (4, "[5] Ask".to_string()),
-            (5, "[6] Add Feature".to_string()),
+            (0, "[1] Summarize".to_string()),
+            (1, "[2] Explain".to_string()),
+            (2, "[3] Add Missing Unit Tests".to_string()),
+            (3, "[4] Ask".to_string()),
+            (4, "[5] Add Feature".to_string()),
         ];
 
         for (idx, label) in &sections {
@@ -901,111 +448,7 @@ impl SidebarPlugin for AiCoderPlugin {
             Style::default().fg(Color::DarkGray),
         )));
 
-        if self.active_section == AiCoderSection::Agent {
-            if let Some(cur) = self.agents.get(self.active_agent_idx) {
-                // Chats switcher bar (OpenWebUI / ChatGPT style)
-                let mut chat_spans = vec![Span::styled("Chats: ", Style::default().fg(Color::DarkGray))];
-                for (idx, agent) in self.agents.iter().enumerate() {
-                    let is_active = idx == self.active_agent_idx;
-                    let style = if is_active {
-                        Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
-                    } else {
-                        Style::default().fg(Color::Gray)
-                    };
-                    let suffix = if is_active { "*  " } else { "  " };
-                    let running_badge = if agent.status.is_running() { "⚡" } else { "" };
-                    chat_spans.push(Span::styled(format!("{}{}{}", agent.id, running_badge, suffix), style));
-                }
-                chat_spans.push(Span::styled("+", Style::default().fg(Color::LightGreen).add_modifier(Modifier::BOLD)));
-                lines.push(Line::from(chat_spans));
-
-                if !cur.queue.is_empty() {
-                    lines.push(Line::from(Span::styled(
-                        format!("Queue: {} pending", cur.queue.len()),
-                        Style::default().fg(Color::DarkGray),
-                    )));
-                }
-
-                // Chat Messages (ChatGPT / Gemini stream style: clean text, no "You:" or "Copilot:", no boxes)
-                for turn in &cur.turns {
-                    lines.push(Line::from(Span::raw("")));
-                    for p_line in wrap_text_line(&turn.prompt, max_w.saturating_sub(2)) {
-                        lines.push(Line::from(vec![
-                            Span::styled("> ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-                            Span::styled(p_line, Style::default().fg(Color::White)),
-                        ]));
-                    }
-                    lines.push(Line::from(Span::raw("")));
-                    let cleaned = clean_chat_response(&turn.response);
-                    for r_line in cleaned.lines() {
-                        let style = if r_line.starts_with("```") {
-                            Style::default().fg(Color::DarkGray)
-                        } else if r_line.starts_with("//") {
-                            Style::default().fg(Color::LightGreen)
-                        } else if r_line.starts_with("### ") || r_line.starts_with("**") {
-                            Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
-                        } else {
-                            Style::default().fg(Color::White)
-                        };
-                        for wrapped in wrap_text_line(r_line, max_w) {
-                            lines.push(Line::from(Span::styled(wrapped, style)));
-                        }
-                    }
-                }
-
-                if let AgentStatus::Running { ref progress } = cur.status {
-                    lines.push(Line::from(Span::raw("")));
-                    for p_line in wrap_text_line(&cur.prompt, max_w.saturating_sub(2)) {
-                        lines.push(Line::from(vec![
-                            Span::styled("> ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-                            Span::styled(p_line, Style::default().fg(Color::White)),
-                        ]));
-                    }
-                    lines.push(Line::from(Span::raw("")));
-                    lines.push(Line::from(vec![
-                        Span::styled("Thinking... ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-                        Span::styled(progress.clone(), Style::default().fg(Color::DarkGray)),
-                    ]));
-                } else if cur.turns.is_empty() && !self.response_lines.is_empty() {
-                    lines.push(Line::from(Span::raw("")));
-                    let cleaned = clean_chat_response(&self.response);
-                    for r_line in cleaned.lines() {
-                        let style = if r_line.starts_with("```") {
-                            Style::default().fg(Color::DarkGray)
-                        } else if r_line.starts_with("### ") || r_line.starts_with("**") {
-                            Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
-                        } else {
-                            Style::default().fg(Color::White)
-                        };
-                        for wrapped in wrap_text_line(r_line, max_w) {
-                            lines.push(Line::from(Span::styled(wrapped, style)));
-                        }
-                    }
-                }
-
-                // Modern Input Field (bottom)
-                lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
-                let edit_indicator = if self.is_editing_agent { "_" } else { "" };
-                if self.agent_input.is_empty() && !self.is_editing_agent {
-                    lines.push(Line::from(Span::styled(
-                        "Message AI...",
-                        Style::default().fg(Color::DarkGray),
-                    )));
-                } else {
-                    let input_text = format!("> {}{}", self.agent_input, edit_indicator);
-                    for p_line in wrap_text_line(&input_text, max_w) {
-                        lines.push(Line::from(Span::styled(
-                            p_line,
-                            if self.is_editing_agent {
-                                Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
-                            } else {
-                                Style::default().fg(Color::White)
-                            },
-                        )));
-                    }
-                }
-            }
-        } else if self.active_section == AiCoderSection::Ask {
+        if self.active_section == AiCoderSection::Ask {
             lines.push(Line::from(Span::styled(
                 "Ask",
                 Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
@@ -1071,7 +514,6 @@ impl SidebarPlugin for AiCoderPlugin {
                 AiCoderSection::Explain => "Default Copilot /explain prompt",
                 AiCoderSection::UnitTests => "Default Copilot /tests prompt",
                 AiCoderSection::Ask => "Ask Copilot (Q&A)",
-                AiCoderSection::Agent => "",
                 AiCoderSection::AddFeature => "Add Feature",
             };
             let active_mode_raw = format!("Active Mode: {}", prompt_desc);
@@ -1111,17 +553,17 @@ impl SidebarPlugin for AiCoderPlugin {
     }
 
     fn selected_index(&self) -> Option<usize> {
-        let max_selectable = self.total_lines_count(0).saturating_sub(1).max(5);
+        let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
         Some(self.selected.min(max_selectable))
     }
 
     fn set_selected_index(&mut self, index: usize) {
-        let max_selectable = self.total_lines_count(0).saturating_sub(1).max(5);
+        let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
         self.selected = index.min(max_selectable);
     }
 
     fn scroll_by(&mut self, delta: i32) {
-        let max_selectable = self.total_lines_count(0).saturating_sub(1).max(5);
+        let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
         if delta < 0 {
             self.selected = self.selected.saturating_sub((-delta) as usize);
         } else {
@@ -1130,57 +572,28 @@ impl SidebarPlugin for AiCoderPlugin {
     }
 
     fn execute_by_index(&mut self, index: usize, _config: &Config) -> Vec<SidebarCommand> {
-        self.selected = index.min(5);
+        self.selected = index.min(4);
         match self.selected {
             0 => {
-                self.active_section = AiCoderSection::Agent;
+                self.active_section = AiCoderSection::Summarize;
                 self.is_editing_ask = false;
                 self.is_editing_add_feature = false;
-                if !self.is_editing_agent && self.agent_input.is_empty() {
-                    self.is_editing_agent = true;
-                    self.scroll_to_bottom();
-                    vec![SidebarCommand::SetStatus(
-                        "AI Coder: Type agent instruction (Enter: Send/Queue, Alt+Enter: Steer)".to_string(),
-                    )]
-                } else {
-                    self.is_editing_agent = true;
-                    let active_id = self.agents.get(self.active_agent_idx).map(|a| a.id).unwrap_or(1);
-                    if !self.agent_input.trim().is_empty() {
-                        let req = self.agent_input.clone();
-                        let cmds = self.enqueue_agent_request(active_id, &req);
-                        self.scroll_to_bottom();
-                        cmds
-                    } else {
-                        let cmds = self.run_active_section();
-                        self.scroll_to_bottom();
-                        cmds
-                    }
-                }
+                self.run_active_section()
             }
             1 => {
-                self.active_section = AiCoderSection::Summarize;
-                self.is_editing_agent = false;
+                self.active_section = AiCoderSection::Explain;
                 self.is_editing_ask = false;
                 self.is_editing_add_feature = false;
                 self.run_active_section()
             }
             2 => {
-                self.active_section = AiCoderSection::Explain;
-                self.is_editing_agent = false;
+                self.active_section = AiCoderSection::UnitTests;
                 self.is_editing_ask = false;
                 self.is_editing_add_feature = false;
                 self.run_active_section()
             }
             3 => {
-                self.active_section = AiCoderSection::UnitTests;
-                self.is_editing_agent = false;
-                self.is_editing_ask = false;
-                self.is_editing_add_feature = false;
-                self.run_active_section()
-            }
-            4 => {
                 self.active_section = AiCoderSection::Ask;
-                self.is_editing_agent = false;
                 self.is_editing_add_feature = false;
                 self.is_editing_ask = true;
                 if self.ask_input.trim_end().is_empty() {
@@ -1191,9 +604,8 @@ impl SidebarPlugin for AiCoderPlugin {
                     self.run_active_section()
                 }
             }
-            5 => {
+            4 => {
                 self.active_section = AiCoderSection::AddFeature;
-                self.is_editing_agent = false;
                 self.is_editing_ask = false;
                 self.is_editing_add_feature = true;
                 if self.add_feature_input.trim_end().is_empty() {
@@ -1214,83 +626,6 @@ impl SidebarPlugin for AiCoderPlugin {
         modifiers: KeyModifiers,
         config: &Config,
     ) -> Vec<SidebarCommand> {
-        // Steer with Alt+Enter in any mode if on Agent section
-        if code == KeyCode::Enter && modifiers.contains(KeyModifiers::ALT) {
-            let active_id = self.agents.get(self.active_agent_idx).map(|a| a.id).unwrap_or(1);
-            let directive = self.agent_input.clone();
-            self.is_editing_agent = true;
-            return self.steer_agent_request(active_id, &directive);
-        }
-
-        if self.is_editing_agent {
-            match code {
-                KeyCode::Esc => {
-                    self.is_editing_agent = false;
-                    return vec![SidebarCommand::Noop];
-                }
-                KeyCode::Enter => {
-                    let active_id = self.agents.get(self.active_agent_idx).map(|a| a.id).unwrap_or(1);
-                    if !self.agent_input.trim().is_empty() {
-                        let req = self.agent_input.clone();
-                        let cmds = self.enqueue_agent_request(active_id, &req);
-                        self.is_editing_agent = true;
-                        return cmds;
-                    } else {
-                        return self.run_active_section();
-                    }
-                }
-                KeyCode::Tab => {
-                    self.next_agent();
-                    return vec![SidebarCommand::Noop];
-                }
-                KeyCode::BackTab => {
-                    self.prev_agent();
-                    return vec![SidebarCommand::Noop];
-                }
-                KeyCode::Backspace => {
-                    self.agent_input.pop();
-                    if let Some(agent) = self.agents.get_mut(self.active_agent_idx) {
-                        agent.prompt = self.agent_input.clone();
-                    }
-                    return vec![SidebarCommand::Noop];
-                }
-                KeyCode::Up => {
-                    self.is_editing_agent = false;
-                    if self.selected > 0 {
-                        self.selected -= 1;
-                    }
-                    return vec![SidebarCommand::Noop];
-                }
-                KeyCode::Down => {
-                    self.is_editing_agent = false;
-                    let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
-                    if self.selected < max_selectable {
-                        self.selected += 1;
-                    }
-                    return vec![SidebarCommand::Noop];
-                }
-                KeyCode::PageUp => {
-                    self.is_editing_agent = false;
-                    self.selected = self.selected.saturating_sub(10);
-                    return vec![SidebarCommand::Noop];
-                }
-                KeyCode::PageDown => {
-                    self.is_editing_agent = false;
-                    let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
-                    self.selected = (self.selected + 10).min(max_selectable);
-                    return vec![SidebarCommand::Noop];
-                }
-                KeyCode::Char(c) if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
-                    self.agent_input.push(c);
-                    if let Some(agent) = self.agents.get_mut(self.active_agent_idx) {
-                        agent.prompt = self.agent_input.clone();
-                    }
-                    return vec![SidebarCommand::Noop];
-                }
-                _ => return vec![SidebarCommand::Noop],
-            }
-        }
-
         if self.is_editing_ask {
             match code {
                 KeyCode::Esc => {
@@ -1320,7 +655,7 @@ impl SidebarPlugin for AiCoderPlugin {
                 }
                 KeyCode::Down => {
                     self.is_editing_ask = false;
-                    let max_selectable = self.total_lines_count(0).saturating_sub(1).max(5);
+                    let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
                     if self.selected < max_selectable {
                         self.selected += 1;
                     }
@@ -1333,7 +668,7 @@ impl SidebarPlugin for AiCoderPlugin {
                 }
                 KeyCode::PageDown => {
                     self.is_editing_ask = false;
-                    let max_selectable = self.total_lines_count(0).saturating_sub(1).max(5);
+                    let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
                     self.selected = (self.selected + 10).min(max_selectable);
                     return vec![SidebarCommand::Noop];
                 }
@@ -1384,7 +719,7 @@ impl SidebarPlugin for AiCoderPlugin {
                 }
                 KeyCode::Down => {
                     self.is_editing_add_feature = false;
-                    let max_selectable = self.total_lines_count(0).saturating_sub(1).max(5);
+                    let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
                     if self.selected < max_selectable {
                         self.selected += 1;
                     }
@@ -1397,7 +732,7 @@ impl SidebarPlugin for AiCoderPlugin {
                 }
                 KeyCode::PageDown => {
                     self.is_editing_add_feature = false;
-                    let max_selectable = self.total_lines_count(0).saturating_sub(1).max(5);
+                    let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
                     self.selected = (self.selected + 10).min(max_selectable);
                     return vec![SidebarCommand::Noop];
                 }
@@ -1409,7 +744,7 @@ impl SidebarPlugin for AiCoderPlugin {
             }
         }
 
-        let max_selectable = self.total_lines_count(0).saturating_sub(1).max(5);
+        let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
 
         // Control navigation: Ctrl+d, Ctrl+u, Ctrl+f, Ctrl+b
         if modifiers.contains(KeyModifiers::CONTROL) {
@@ -1468,21 +803,13 @@ impl SidebarPlugin for AiCoderPlugin {
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Enter => {
-                    if self.selected <= 5 {
+                    if self.selected <= 4 {
                         return self.execute_by_index(self.selected, config);
                     }
                     return vec![SidebarCommand::Noop];
                 }
-                KeyCode::Char('i') | KeyCode::Char('a') if self.active_section == AiCoderSection::Agent => {
-                    self.selected = 0;
-                    self.active_section = AiCoderSection::Agent;
-                    self.is_editing_agent = true;
-                    return vec![SidebarCommand::SetStatus(
-                        "AI Coder: Type prompt (Enter: Send/Queue, Alt+Enter: Steer, Esc: Exit)".to_string(),
-                    )];
-                }
                 KeyCode::Char('i') | KeyCode::Char('a') if self.active_section == AiCoderSection::Ask => {
-                    self.selected = 4;
+                    self.selected = 3;
                     self.active_section = AiCoderSection::Ask;
                     self.is_editing_ask = true;
                     return vec![SidebarCommand::SetStatus(
@@ -1490,7 +817,7 @@ impl SidebarPlugin for AiCoderPlugin {
                     )];
                 }
                 KeyCode::Char('i') | KeyCode::Char('a') if self.active_section == AiCoderSection::AddFeature => {
-                    self.selected = 5;
+                    self.selected = 4;
                     self.active_section = AiCoderSection::AddFeature;
                     self.is_editing_add_feature = true;
                     return vec![SidebarCommand::SetStatus(
@@ -1498,12 +825,7 @@ impl SidebarPlugin for AiCoderPlugin {
                     )];
                 }
                 KeyCode::Char('1') => {
-                    self.selected = 0;
-                    self.active_section = AiCoderSection::Agent;
-                    self.is_editing_agent = true;
-                    return vec![SidebarCommand::SetStatus(
-                        "AI Coder: Type prompt (Enter: Send/Queue, Alt+Enter: Steer, Esc: Exit)".to_string(),
-                    )];
+                    return self.execute_by_index(0, config);
                 }
                 KeyCode::Char('2') => {
                     return self.execute_by_index(1, config);
@@ -1516,9 +838,6 @@ impl SidebarPlugin for AiCoderPlugin {
                 }
                 KeyCode::Char('5') => {
                     return self.execute_by_index(4, config);
-                }
-                KeyCode::Char('6') => {
-                    return self.execute_by_index(5, config);
                 }
                 KeyCode::Tab if self.active_section == AiCoderSection::AddFeature => {
                     self.add_feature_workflow.next_tab();
@@ -1551,46 +870,6 @@ impl SidebarPlugin for AiCoderPlugin {
                     self.add_feature_workflow.next_island();
                     return vec![SidebarCommand::Noop];
                 }
-                KeyCode::Tab if self.active_section == AiCoderSection::Agent => {
-                    self.next_agent();
-                    return vec![SidebarCommand::SetStatus(format!(
-                        "Switched to Agent #{}",
-                        self.agents[self.active_agent_idx].id
-                    ))];
-                }
-                KeyCode::BackTab if self.active_section == AiCoderSection::Agent => {
-                    self.prev_agent();
-                    return vec![SidebarCommand::SetStatus(format!(
-                        "Switched to Agent #{}",
-                        self.agents[self.active_agent_idx].id
-                    ))];
-                }
-                KeyCode::Char('n') if self.active_section == AiCoderSection::Agent => {
-                    let id = self.spawn_agent(None);
-                    return vec![SidebarCommand::SetStatus(format!(
-                        "AI Coder: Spawned parallel Agent #{}",
-                        id
-                    ))];
-                }
-                KeyCode::Char('p') if self.active_section == AiCoderSection::Agent => {
-                    return self.run_all_parallel();
-                }
-                KeyCode::Char('c') if self.active_section == AiCoderSection::Agent => {
-                    let id = self.agents[self.active_agent_idx].id;
-                    return self.cancel_agent(id);
-                }
-                KeyCode::Char('d') if self.active_section == AiCoderSection::Agent => {
-                    let id = self.agents[self.active_agent_idx].id;
-                    self.delete_agent(id);
-                    return vec![SidebarCommand::SetStatus(format!(
-                        "AI Coder: Deleted Agent #{}",
-                        id
-                    ))];
-                }
-                KeyCode::Char('r') if self.active_section == AiCoderSection::Agent => {
-                    let id = self.agents[self.active_agent_idx].id;
-                    return self.run_agent_parallel(id);
-                }
                 _ => {}
             }
         }
@@ -1608,42 +887,21 @@ impl SidebarPlugin for AiCoderPlugin {
         col: usize,
         config: &Config,
     ) -> Vec<SidebarCommand> {
-        // Agent session tabs row click: [+ New] or [A1], [A2]
-        if self.active_section == AiCoderSection::Agent && (row == 8 || row == 9 || row == 10) && col >= 7 {
-            let new_button_start = 7 + self.agents.len() * 4;
-            if col >= new_button_start {
-                let id = self.spawn_agent(None);
-                return vec![SidebarCommand::SetStatus(format!(
-                    "AI Coder: Started Chat #{}",
-                    id
-                ))];
-            }
-
-            let tab_idx = (col - 7) / 4;
-            if tab_idx < self.agents.len() {
-                self.select_agent(tab_idx);
-                return vec![SidebarCommand::SetStatus(format!(
-                    "Switched to Chat #{}",
-                    self.agents[self.active_agent_idx].id
-                ))];
-            }
-        }
-
-        // Section menu item click
-        if (3..=8).contains(&row) {
+        // Section menu item click: rows 3..=7 correspond to items 0..=4
+        if (3..=7).contains(&row) {
             let index = row - 3;
             return self.execute_by_index(index, config);
         }
 
-        if self.active_section == AiCoderSection::Ask && (9..=13).contains(&row) {
+        if self.active_section == AiCoderSection::Ask && (8..=13).contains(&row) {
             self.is_editing_ask = true;
-            self.selected = 4;
+            self.selected = 3;
             return vec![SidebarCommand::SetStatus(
                 "AI Coder: Ask Copilot (Type question and press Enter)".to_string(),
             )];
         }
 
-        if self.active_section == AiCoderSection::AddFeature && (9..=11).contains(&row) && col >= 10 {
+        if self.active_section == AiCoderSection::AddFeature && (8..=13).contains(&row) && col >= 10 {
             let tab_idx = if col < 27 {
                 1
             } else if col < 41 {
@@ -1658,38 +916,20 @@ impl SidebarPlugin for AiCoderPlugin {
 
         if self.active_section == AiCoderSection::AddFeature && (12..=16).contains(&row) {
             self.is_editing_add_feature = true;
-            self.selected = 5;
+            self.selected = 4;
             return vec![SidebarCommand::SetStatus(
                 "AI Coder: Add Feature (Type prompt and press Enter to run pipeline)".to_string(),
             )];
         }
 
-        if self.active_section == AiCoderSection::AddFeature && (18..=60).contains(&row) {
-            let island_idx = ((row - 18) / 8).min(3);
+        if self.active_section == AiCoderSection::AddFeature && (17..=60).contains(&row) {
+            let island_idx = ((row - 17) / 8).min(3);
             self.add_feature_workflow.set_island(island_idx);
             return vec![SidebarCommand::Noop];
         }
 
         let total = self.total_lines_count(0);
-        let max_selectable = total.saturating_sub(1).max(5);
-
-        if self.active_section == AiCoderSection::Agent {
-            // Clicking either the top prompt box (under sessions) or bottom prompt box enters edit mode
-            if (10..=13).contains(&row) {
-                self.is_editing_agent = true;
-                self.selected = 0;
-                return vec![SidebarCommand::SetStatus(
-                    "AI Coder: Type prompt (Enter: Send/Queue, Alt+Enter: Steer, Esc: Exit)".to_string(),
-                )];
-            }
-            if row >= total.saturating_sub(3) {
-                self.is_editing_agent = true;
-                self.scroll_to_bottom();
-                return vec![SidebarCommand::SetStatus(
-                    "AI Coder: Type prompt (Enter: Send/Queue, Alt+Enter: Steer, Esc: Exit)".to_string(),
-                )];
-            }
-        }
+        let max_selectable = total.saturating_sub(1).max(4);
 
         if row <= max_selectable {
             self.selected = row;
@@ -1704,19 +944,9 @@ impl SidebarPlugin for AiCoderPlugin {
 
     fn set_active_file(&mut self, path: Option<&Path>) {
         self.active_file = path.map(|p| p.to_path_buf());
-        if let Some(agent) = self.agents.get_mut(self.active_agent_idx) {
-            if agent.target_file.is_none() {
-                agent.target_file = self.active_file.clone();
-            }
-        }
     }
 
     fn poll_events(&mut self) -> bool {
-        let mut had_events = false;
-        while let Ok(event) = self.event_rx.try_recv() {
-            self.handle_agent_event(event);
-            had_events = true;
-        }
-        had_events
+        false
     }
 }

@@ -209,16 +209,13 @@ VIMAI features six built-in sidebar plugins accessible from the top ICONS bar or
 - **Diff Inspection**: Select any changed file to view status and open it in the editor.
 
 ### 5. AI Coder (`🤖`) — `Ctrl+Shift+A` / `Alt+A`
-An intelligent AI coding assistant powered by a dummy OpenAI-compatible client (`DummyOpenAiClient`) with Copilot-aligned prompts, multi-turn conversational agents, queueing, steering, and parallel execution:
-- **`[1] Agent (Multiple Parallel & Multi-Turn Agents)`** (top section, similar to VS Code Copilot):
-  - **Multi-Turn Interaction**: Once an agent response arrives, continue the conversation by typing your next instruction and pressing `Enter`. Full turn history (`History: N turn(s) completed`) is preserved.
-  - **Queueing (`Enter`)**: Submit follow-up tasks while the agent is running; requests are queued and executed sequentially in the background.
-  - **Steering (`Alt+Enter`)**: Inject real-time priority steering directives directly into the active running agent without restarting.
-  - **Multiple Parallel Agents**: Spawn and manage multiple concurrent agent tasks (`[+ New]` or `n`), switch between them (`Tab` / `Shift+Tab`), run all in parallel (`p`), cancel (`c`), delete (`d`), or rerun (`r`).
-- **`[2] Summarize`**: Generates a high-level overview, architectural components, and control flow breakdown using the default Copilot `/summarize` prompt.
-- **`[3] Explain`**: Step-by-step logic walkthrough, key functions, and edge cases using the default Copilot `/explain` prompt.
-- **`[4] Add Missing Unit Tests`**: Generates idiomatic Rust unit test suites (`#[cfg(test)]`, `#[test]`) covering happy paths, edge cases, and boundary conditions using the default Copilot `/tests` prompt.
-- **Hotkeys**: Press `1` for Agent, `2` for Summarize, `3` for Explain, and `4` for Unit Tests. In Agent section: `Enter` (Send/Queue), `Alt+Enter` (Steer), `n` (new agent), `p` (run all parallel), `Tab` (cycle agents), `c` (cancel), `d` (delete), `r` (rerun).
+An intelligent AI coding assistant powered by an OpenAI-compatible client (`DummyOpenAiClient`) with Copilot-aligned prompts and multi-turn session history:
+- **`[1] Summarize`**: Generates a high-level overview, architectural components, and control flow breakdown using the default Copilot `/summarize` prompt.
+- **`[2] Explain`**: Step-by-step logic walkthrough, key functions, and edge cases using the default Copilot `/explain` prompt.
+- **`[3] Add Missing Unit Tests`**: Generates idiomatic Rust unit test suites (`#[cfg(test)]`, `#[test]`) covering happy paths, edge cases, and boundary conditions using the default Copilot `/tests` prompt.
+- **`[4] Ask`**: Copilot-style question asking with custom prompt input box (`Enter` to submit, `Esc` to cancel).
+- **`[5] Add Feature`**: Multi-session feature generation pipeline with session history preservation (multi-turn context sent with requests in the same session), WhatsApp-style chat bubbles, Island/Flow Canvas inspection, and audit checkpoints.
+- **Hotkeys**: Press `1` for Summarize, `2` for Explain, `3` for Add Missing Unit Tests, `4` for Ask, and `5` for Add Feature. In text input modes: `Enter` (Send), `Esc` (Cancel / Exit edit mode).
 
 ### 6. Layout (`🪟`)
 - **Interactive Pane Presets**:

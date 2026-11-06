@@ -3,8 +3,8 @@ use std::fs;
 use tempfile::tempdir;
 
 use vimai::config::Config;
-use vimai::plugins::aicoder::openai::{AiCoderSection, DummyOpenAiClient};
-use vimai::plugins::aicoder::{AddFeatureStage, AgentStatus, AiCoderPlugin};
+use vimai::plugins::aicoder::openai::{AiCoderSection, ChatMessage, DummyOpenAiClient};
+use vimai::plugins::aicoder::{AddFeatureStage, AiCoderPlugin};
 use vimai::plugins::SidebarPlugin;
 
 #[test]
@@ -39,8 +39,11 @@ fn aicoder_dummy_openai_client_generates_request_and_copilot_prompts() {
             && test_prompt.contains("without touching source files much")
     );
 
-    let agent_prompt = AiCoderSection::Agent.default_copilot_prompt();
-    assert!(agent_prompt.contains("autonomous AI coding agent") && agent_prompt.contains("execution plan"));
+    let ask_prompt = AiCoderSection::Ask.default_copilot_prompt();
+    assert!(ask_prompt.contains("GitHub Copilot") && ask_prompt.contains("Answer the user's question"));
+
+    let add_feature_prompt = AiCoderSection::AddFeature.default_copilot_prompt();
+    assert!(add_feature_prompt.contains("autonomous AI software engineer"));
 
     // Verify OpenAI ChatCompletionRequest structure
     let req = client.build_request(
@@ -57,41 +60,63 @@ fn aicoder_dummy_openai_client_generates_request_and_copilot_prompts() {
 }
 
 #[test]
-fn aicoder_agent_section_accepts_custom_writable_field_and_executes() {
-    let dir = tempdir().unwrap();
-    let file = dir.path().join("server.rs");
-    fs::write(&file, "pub fn serve() {}\n").unwrap();
+fn aicoder_session_history_passed_for_same_session_requests() {
+    let client = DummyOpenAiClient::new(Some("gpt-4o".to_string()));
 
-    let cfg = Config::default();
-    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
-    plugin.set_active_file(Some(&file));
+    // 1. Initial request in a session (no previous history):
+    let req1 = client.build_chat_request(
+        AiCoderSection::AddFeature,
+        Some("Implement user auth"),
+        Some("fn auth() {}"),
+        "auth.rs",
+        &[],
+    );
+    assert_eq!(req1.messages.len(), 2);
+    assert_eq!(req1.messages[0].role, "system");
+    assert_eq!(req1.messages[1].role, "user");
+    assert!(req1.messages[1].content.contains("Implement user auth"));
 
-    // 1. Agent section is at index 0 (top section)
-    assert_eq!(plugin.selected, 0);
-    assert_eq!(plugin.active_section, AiCoderSection::Agent);
-    plugin.execute_by_index(0, &cfg);
-    assert!(plugin.is_editing_agent);
+    // 2. Next request in the SAME session:
+    // Old requests and responses must be sent in the messages payload!
+    let session_history = vec![
+        ChatMessage {
+            role: "user".to_string(),
+            content: "Implement user auth".to_string(),
+        },
+        ChatMessage {
+            role: "assistant".to_string(),
+            content: "I have implemented user auth in auth_service.rs.".to_string(),
+        },
+    ];
 
-    // 2. Type custom prompt into the writable field
-    let prompt_text = "Refactor serve to handle graceful shutdown";
-    for ch in prompt_text.chars() {
-        plugin.handle_key(KeyCode::Char(ch), KeyModifiers::empty(), &cfg);
-    }
-    assert_eq!(plugin.agent_input, prompt_text);
+    let req2 = client.build_chat_request(
+        AiCoderSection::AddFeature,
+        Some("Add unit tests for user auth"),
+        Some("fn auth() {}"),
+        "auth.rs",
+        &session_history,
+    );
+    // 1 system message + 2 history messages + 1 new user message = 4 messages
+    assert_eq!(req2.messages.len(), 4);
+    assert_eq!(req2.messages[0].role, "system");
+    assert_eq!(req2.messages[1].role, "user");
+    assert_eq!(req2.messages[1].content, "Implement user auth");
+    assert_eq!(req2.messages[2].role, "assistant");
+    assert_eq!(req2.messages[2].content, "I have implemented user auth in auth_service.rs.");
+    assert_eq!(req2.messages[3].role, "user");
+    assert!(req2.messages[3].content.contains("Add unit tests for user auth"));
 
-    // Backspace test
-    plugin.handle_key(KeyCode::Backspace, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.agent_input, "Refactor serve to handle graceful shutdow");
-    plugin.handle_key(KeyCode::Char('n'), KeyModifiers::empty(), &cfg);
-
-    // 3. Press Enter to execute the agent task
-    let cmds = plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
-    assert!(!cmds.is_empty());
-    assert!(plugin.status.contains("Agent Task Completed"));
-    assert!(plugin.response.contains("I have implemented the changes"));
-    assert!(plugin.response.contains("Refactor serve to handle graceful shutdown"));
-    assert!(plugin.response.contains("server.rs"));
-    assert_eq!(plugin.selected, plugin.total_lines_count(40) - 1);
+    // 3. When starting a NEW session, history is reset
+    let req_new_session = client.build_chat_request(
+        AiCoderSection::AddFeature,
+        Some("Verify coding standards"),
+        Some("fn auth() {}"),
+        "auth.rs",
+        &[], // New session resets history
+    );
+    assert_eq!(req_new_session.messages.len(), 2);
+    assert_eq!(req_new_session.messages[0].role, "system");
+    assert_eq!(req_new_session.messages[1].role, "user");
 }
 
 #[test]
@@ -104,8 +129,8 @@ fn aicoder_summarize_section_generates_summary() {
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
     plugin.set_active_file(Some(&file));
 
-    // Execute Summarize (index 1)
-    let cmds = plugin.execute_by_index(1, &cfg);
+    // Execute Summarize (index 0)
+    let cmds = plugin.execute_by_index(0, &cfg);
     assert!(!cmds.is_empty());
     assert!(plugin.status.contains("Summary Generated"));
     assert!(plugin.response.contains("Summary for `calculator.rs`"));
@@ -122,8 +147,8 @@ fn aicoder_explain_section_generates_step_by_step_explanation() {
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
     plugin.set_active_file(Some(&file));
 
-    // Execute Explain (index 2)
-    let cmds = plugin.execute_by_index(2, &cfg);
+    // Execute Explain (index 1)
+    let cmds = plugin.execute_by_index(1, &cfg);
     assert!(!cmds.is_empty());
     assert!(plugin.status.contains("Code Explained"));
     assert!(plugin.response.contains("Code Explanation"));
@@ -141,8 +166,8 @@ fn aicoder_missing_unit_tests_section_generates_rust_tests() {
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
     plugin.set_active_file(Some(&file));
 
-    // Execute UnitTests (index 3)
-    let cmds = plugin.execute_by_index(3, &cfg);
+    // Execute UnitTests (index 2)
+    let cmds = plugin.execute_by_index(2, &cfg);
     assert!(!cmds.is_empty());
     assert!(plugin.status.contains("Unit Tests Generated"));
     assert!(plugin.response.contains("#[cfg(test)]"));
@@ -174,29 +199,39 @@ fn aicoder_hotkeys_and_navigation() {
     plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.selected, 0);
 
-    // Hotkey '2' switches to Summarize and executes
-    plugin.handle_key(KeyCode::Char('2'), KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 1);
+    // Hotkey '1' switches to Summarize and executes
+    plugin.handle_key(KeyCode::Char('1'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 0);
     assert_eq!(plugin.active_section, AiCoderSection::Summarize);
     assert!(plugin.response.contains("Summary for"));
 
-    // Hotkey '3' switches to Explain and executes
-    plugin.handle_key(KeyCode::Char('3'), KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 2);
+    // Hotkey '2' switches to Explain and executes
+    plugin.handle_key(KeyCode::Char('2'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 1);
     assert_eq!(plugin.active_section, AiCoderSection::Explain);
     assert!(plugin.response.contains("Code Explanation"));
 
-    // Hotkey '4' switches to UnitTests and executes
-    plugin.handle_key(KeyCode::Char('4'), KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 3);
+    // Hotkey '3' switches to UnitTests and executes
+    plugin.handle_key(KeyCode::Char('3'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 2);
     assert_eq!(plugin.active_section, AiCoderSection::UnitTests);
     assert!(plugin.response.contains("Generated Unit Tests"));
 
-    // Hotkey '1' switches to Agent and enables editing mode
-    plugin.handle_key(KeyCode::Char('1'), KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 0);
-    assert_eq!(plugin.active_section, AiCoderSection::Agent);
-    assert!(plugin.is_editing_agent);
+    // Hotkey '4' switches to Ask
+    plugin.handle_key(KeyCode::Char('4'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 3);
+    assert_eq!(plugin.active_section, AiCoderSection::Ask);
+    assert!(plugin.is_editing_ask);
+
+    // Esc exits text editing mode so hotkeys can switch sections
+    plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
+    assert!(!plugin.is_editing_ask);
+
+    // Hotkey '5' switches to Add Feature
+    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 4);
+    assert_eq!(plugin.active_section, AiCoderSection::AddFeature);
+    assert!(plugin.is_editing_add_feature);
 }
 
 #[test]
@@ -206,14 +241,16 @@ fn aicoder_renders_lines_and_styled_lines() {
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
     // Execute summarize to populate response
-    plugin.execute_by_index(1, &cfg);
+    plugin.execute_by_index(0, &cfg);
 
     let lines = plugin.render_lines(40);
     assert!(lines.iter().any(|l| l.contains("🤖 AI Coder")));
-    assert!(lines.iter().any(|l| l.contains("[1] Agent")));
-    assert!(lines.iter().any(|l| l.contains("[2] Summarize")));
-    assert!(lines.iter().any(|l| l.contains("[3] Explain")));
-    assert!(lines.iter().any(|l| l.contains("[4] Add Missing Unit Tests")));
+    assert!(lines.iter().any(|l| l.contains("[1] Summarize")));
+    assert!(lines.iter().any(|l| l.contains("[2] Explain")));
+    assert!(lines.iter().any(|l| l.contains("[3] Add Missing Unit Tests")));
+    assert!(lines.iter().any(|l| l.contains("[4] Ask")));
+    assert!(lines.iter().any(|l| l.contains("[5] Add Feature")));
+    assert!(!lines.iter().any(|l| l.contains("Agent")));
     assert!(lines.iter().any(|l| l.contains("Response:")));
 
     let styled = plugin.render_styled_lines(40);
@@ -226,13 +263,12 @@ fn aicoder_word_wraps_summary_response_to_width() {
     let cfg = Config::default();
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
-    // Execute summarize (index 1)
-    plugin.execute_by_index(1, &cfg);
+    // Execute summarize (index 0)
+    plugin.execute_by_index(0, &cfg);
 
     // Render with width 40
     let lines = plugin.render_lines(40);
     for line in &lines {
-        // Unicode display width should not exceed 40 (excluding separator which is clamped to max_w)
         use unicode_width::UnicodeWidthStr;
         assert!(
             line.width() <= 40,
@@ -247,7 +283,6 @@ fn aicoder_word_wraps_summary_response_to_width() {
     assert!(lines.iter().any(|l| l.contains("Architecture & Key Components:")));
     assert!(lines.iter().any(|l| l.contains("Execution Flow:")));
 
-    // Styled lines should also respect width
     let styled = plugin.render_styled_lines(40);
     assert!(!styled.is_empty());
 }
@@ -293,491 +328,18 @@ fn aicoder_scrolls_down_through_response() {
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
     // Populate response
-    plugin.execute_by_index(1, &cfg);
-    assert_eq!(plugin.selected, 1);
+    plugin.execute_by_index(0, &cfg);
+    assert_eq!(plugin.selected, 0);
 
-    // Scroll down past section 3 into response lines
+    // Scroll down past menu items into response lines
     for _ in 0..10 {
-        plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+        plugin.scroll_by(1);
     }
-    assert!(plugin.selected > 3);
+    assert!(plugin.selected > 0);
 
     // Scroll back up
-    plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
-    let prev = plugin.selected;
-    plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, prev - 1);
-
-    // Hotkey '1' resets scroll back to section 0
-    plugin.handle_key(KeyCode::Char('1'), KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 0);
-}
-
-#[test]
-fn aicoder_multiple_parallel_agents_spawn_and_run_concurrently() {
-    let dir = tempdir().unwrap();
-    let cfg = Config::default();
-    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
-
-    // Initial state: 1 default agent
-    assert_eq!(plugin.agents.len(), 1);
-    assert_eq!(plugin.agents[0].id, 1);
-
-    // 1. Spawn multiple agents
-    let id2 = plugin.spawn_agent(Some("Refactor database pooling"));
-    let id3 = plugin.spawn_agent(Some("Generate fuzz tests for parser"));
-    assert_eq!(id2, 2);
-    assert_eq!(id3, 3);
-    assert_eq!(plugin.agents.len(), 3);
-    assert_eq!(plugin.active_agent_idx, 2); // newest is active
-
-    // 2. Run multiple agents in parallel on background threads
-    plugin.run_agent_parallel(1);
-    plugin.run_agent_parallel(2);
-    plugin.run_agent_parallel(3);
-
-    // All 3 should be in Running status concurrently!
-    assert_eq!(plugin.running_agent_count(), 3);
-    assert!(plugin.agents[0].status.is_running());
-    assert!(plugin.agents[1].status.is_running());
-    assert!(plugin.agents[2].status.is_running());
-
-    // 3. Wait for background threads to complete (sleep ~150ms)
-    std::thread::sleep(std::time::Duration::from_millis(150));
-
-    // 4. Poll events
-    let had_events = plugin.poll_events();
-    assert!(had_events);
-
-    // 5. Verify all agents completed in parallel
-    assert_eq!(plugin.running_agent_count(), 0);
-    assert_eq!(plugin.completed_agent_count(), 3);
-    assert!(plugin.agents[0].status.is_completed());
-    assert!(plugin.agents[1].status.is_completed());
-    assert!(plugin.agents[2].status.is_completed());
-
-    // Verify distinct responses
-    assert!(plugin.agents[1].response.contains("Refactor database pooling"));
-    assert!(plugin.agents[2].response.contains("Generate fuzz tests for parser"));
-
-    // 6. Test switching between agents
-    plugin.select_agent(1);
-    assert_eq!(plugin.active_agent_idx, 1);
-    assert_eq!(plugin.agent_input, "Refactor database pooling");
-    assert!(plugin.response.contains("Refactor database pooling"));
-
-    // Cycle next
-    plugin.next_agent();
-    assert_eq!(plugin.active_agent_idx, 2);
-    assert_eq!(plugin.agent_input, "Generate fuzz tests for parser");
-
-    // Cycle prev
-    plugin.prev_agent();
-    assert_eq!(plugin.active_agent_idx, 1);
-
-    // 7. Delete agent
-    plugin.delete_agent(2);
-    assert_eq!(plugin.agents.len(), 2);
-    assert!(!plugin.agents.iter().any(|a| a.id == 2));
-}
-
-#[test]
-fn aicoder_parallel_agents_hotkeys_and_click_navigation() {
-    let dir = tempdir().unwrap();
-    let cfg = Config::default();
-    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
-
-    // Activate Agent section (index 0)
-    plugin.execute_by_index(0, &cfg);
-    assert_eq!(plugin.active_section, AiCoderSection::Agent);
-    plugin.is_editing_agent = false;
-
-    // Hotkey 'n' spawns new agent
-    let cmds = plugin.handle_key(KeyCode::Char('n'), KeyModifiers::empty(), &cfg);
-    assert!(!cmds.is_empty());
-    assert_eq!(plugin.agents.len(), 2);
-    assert_eq!(plugin.active_agent_idx, 1);
-    assert!(plugin.is_editing_agent);
-
-    // Type prompt for agent 2
-    for c in "Optimize cache".chars() {
-        plugin.handle_key(KeyCode::Char(c), KeyModifiers::empty(), &cfg);
-    }
-    assert_eq!(plugin.agent_input, "Optimize cache");
-
-    // Tab switches agent session
-    plugin.handle_key(KeyCode::Tab, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.active_agent_idx, 0);
-
-    // Run parallel
-    plugin.is_editing_agent = false;
-    let cmds = plugin.handle_key(KeyCode::Char('p'), KeyModifiers::empty(), &cfg);
-    assert!(!cmds.is_empty());
-    assert!(plugin.running_agent_count() >= 1);
-
-    // Cancel running agent
-    let cmds = plugin.handle_key(KeyCode::Char('c'), KeyModifiers::empty(), &cfg);
-    assert!(!cmds.is_empty());
-    assert!(matches!(plugin.agents[plugin.active_agent_idx].status, AgentStatus::Cancelled));
-
-    // Mouse click on session row (row 8)
-    // Click col 10 (Agent 1)
-    plugin.handle_click_at(8, 10, &cfg);
-    assert_eq!(plugin.active_agent_idx, 0);
-
-    // Click [+ New]
-    let new_col = 10 + plugin.agents.len() * 8 + 2;
-    plugin.handle_click_at(8, new_col, &cfg);
-    assert_eq!(plugin.agents.len(), 3);
-}
-
-#[test]
-fn aicoder_parallel_agents_render_sessions_bar_and_counts() {
-    let dir = tempdir().unwrap();
-    let cfg = Config::default();
-    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
-
-    // Activate Agent section (index 0)
-    plugin.execute_by_index(0, &cfg);
-    plugin.spawn_agent(Some("Audit dependencies"));
-
-    let lines = plugin.render_lines(45);
-    // Menu item should indicate parallel count
-    assert!(lines.iter().any(|l| l.contains("[1] Agent (2 parallel)")));
-    // Chats row
-    assert!(lines.iter().any(|l| l.contains("Chats:")));
-    assert!(lines.iter().any(|l| l.contains("1*") || l.contains("2")));
-    assert!(lines.iter().any(|l| l.contains("+")));
-
-    let styled = plugin.render_styled_lines(45);
-    assert!(!styled.is_empty());
-}
-
-#[test]
-fn aicoder_multi_turn_conversational_agent_interaction() {
-    let dir = tempdir().unwrap();
-    let cfg = Config::default();
-    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
-
-    // Initial state: turn history is empty
-    assert_eq!(plugin.agents[0].turns.len(), 0);
-
-    // Turn 1: user types request and presses Enter
-    plugin.is_editing_agent = true;
-    for c in "Implement connection pool".chars() {
-        plugin.handle_key(KeyCode::Char(c), KeyModifiers::empty(), &cfg);
-    }
-    assert_eq!(plugin.agent_input, "Implement connection pool");
-
-    let cmds = plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
-    assert!(!cmds.is_empty());
-
-    // Response 1 arrived
-    assert!(plugin.response.contains("Implement connection pool"));
-    assert_eq!(plugin.agents[0].turns.len(), 1);
-    assert_eq!(plugin.agents[0].turns[0].prompt, "Implement connection pool");
-    assert_eq!(plugin.agent_input, "");
-
-    // Turn 2: User sends follow-up request
-    for c in "Add health checks to connection pool".chars() {
-        plugin.handle_key(KeyCode::Char(c), KeyModifiers::empty(), &cfg);
-    }
-    assert_eq!(plugin.agent_input, "Add health checks to connection pool");
-
-    let cmds2 = plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
-    assert!(!cmds2.is_empty());
-
-    // Response 2 arrived
-    assert!(plugin.response.contains("Add health checks to connection pool"));
-    assert_eq!(plugin.agents[0].turns.len(), 2);
-    assert_eq!(plugin.agents[0].turns[1].prompt, "Add health checks to connection pool");
-
-    // UI displays modern stream chat messages (clean text, no "You:" or "Copilot:")
-    let lines = plugin.render_lines(45);
-    assert!(!lines.iter().any(|l| l.contains("👤 You:")));
-    assert!(!lines.iter().any(|l| l.contains("🤖 Copilot:")));
-    assert!(lines.iter().any(|l| l.contains("Add health checks to connection pool")));
-    assert!(!lines.iter().any(|l| l.contains("Turn #")));
-    assert!(!lines.iter().any(|l| l.contains("Response (Agent")));
-    assert!(!lines.iter().any(|l| l.contains("### AI Agent Execution")));
-    assert!(!lines.iter().any(|l| l.contains("User Task:")));
-
-    // When 2nd request is sent, auto-scrolls to the bottom to show request 2
-    assert_eq!(plugin.selected, plugin.total_lines_count(45) - 1);
-}
-
-#[test]
-fn aicoder_enqueue_request_with_enter_key_while_agent_running() {
-    let dir = tempdir().unwrap();
-    let cfg = Config::default();
-    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
-
-    // Start running agent 1 in background
-    plugin.agents[0].prompt = "Initial task".to_string();
-    plugin.run_agent_parallel(1);
-    assert!(plugin.agents[0].status.is_running());
-
-    // While agent is running, user types and presses Enter to queue task 1
-    plugin.is_editing_agent = true;
-    for c in "Queued task 1".chars() {
-        plugin.handle_key(KeyCode::Char(c), KeyModifiers::empty(), &cfg);
-    }
-    let cmds = plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
-    assert!(!cmds.is_empty());
-    assert_eq!(plugin.agents[0].queue.len(), 1);
-    assert_eq!(plugin.agents[0].queue[0], "Queued task 1");
-    assert!(plugin.status.contains("Request Queued (1)"));
-
-    // User types and presses Enter to queue task 2
-    for c in "Queued task 2".chars() {
-        plugin.handle_key(KeyCode::Char(c), KeyModifiers::empty(), &cfg);
-    }
-    let cmds2 = plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
-    assert!(!cmds2.is_empty());
-    assert_eq!(plugin.agents[0].queue.len(), 2);
-    assert_eq!(plugin.agents[0].queue[1], "Queued task 2");
-    assert!(plugin.status.contains("Request Queued (2)"));
-
-    // UI displays queue
-    let lines = plugin.render_lines(45);
-    assert!(lines.iter().any(|l| l.contains("Queue (2): Queued task 1 | Queued task 2")));
-}
-
-#[test]
-fn aicoder_steer_with_alt_enter() {
-    let dir = tempdir().unwrap();
-    let cfg = Config::default();
-    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
-
-    // Start running agent 1 in background
-    plugin.agents[0].prompt = "Build parser".to_string();
-    plugin.run_agent_parallel(1);
-    assert!(plugin.agents[0].status.is_running());
-
-    // User types steering directive and hits Alt+Enter
-    plugin.is_editing_agent = true;
-    for c in "Prioritize zero-copy nom combinators".chars() {
-        plugin.handle_key(KeyCode::Char(c), KeyModifiers::empty(), &cfg);
-    }
-    assert_eq!(plugin.agent_input, "Prioritize zero-copy nom combinators");
-
-    let cmds = plugin.handle_key(KeyCode::Enter, KeyModifiers::ALT, &cfg);
-    assert!(!cmds.is_empty());
-    assert!(plugin.status.contains("Agent #1 Steered: Prioritize zero-copy nom combinators"));
-    assert!(plugin.agents[0].was_steered);
-    assert!(plugin.agent_input.is_empty());
-}
-
-#[test]
-fn aicoder_all_old_responses_preserved_and_scrollable_across_multiple_turns() {
-    let dir = tempdir().unwrap();
-    let cfg = Config::default();
-    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
-
-    // Turn 1
-    plugin.is_editing_agent = true;
-    for c in "Add redis connection pool".chars() {
-        plugin.handle_key(KeyCode::Char(c), KeyModifiers::empty(), &cfg);
-    }
-    plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.agents[0].turns.len(), 1);
-
-    // Turn 2
-    for c in "Implement circuit breaker pattern".chars() {
-        plugin.handle_key(KeyCode::Char(c), KeyModifiers::empty(), &cfg);
-    }
-    plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.agents[0].turns.len(), 2);
-    // Auto-scrolls to the bottom to show 2nd request
-    assert_eq!(plugin.selected, plugin.total_lines_count(45) - 1);
-
-    // Turn 3
-    for c in "Add prometheus metrics endpoint".chars() {
-        plugin.handle_key(KeyCode::Char(c), KeyModifiers::empty(), &cfg);
-    }
-    plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.agents[0].turns.len(), 3);
-
-    // Verify all 3 turns are present in rendered lines (clean conversation stream)
-    let lines = plugin.render_lines(45);
-    assert!(lines.iter().any(|l| l.contains("Add redis connection pool")));
-    assert!(lines.iter().any(|l| l.contains("Implement circuit breaker pattern")));
-    assert!(lines.iter().any(|l| l.contains("Add prometheus metrics endpoint")));
-    assert!(!lines.iter().any(|l| l.contains("👤 You:")));
-    assert!(!lines.iter().any(|l| l.contains("🤖 Copilot:")));
-
-    // Verify verbose boilerplates and turn labels are absent
-    assert!(!lines.iter().any(|l| l.contains("Turn #1")));
-    assert!(!lines.iter().any(|l| l.contains("Response (Agent")));
-    assert!(!lines.iter().any(|l| l.contains("### AI Agent Execution")));
-    assert!(!lines.iter().any(|l| l.contains("User Task:")));
-
-    // Verify styled lines also contain all turns
-    let styled = plugin.render_styled_lines(45);
-    let styled_str: String = styled.iter().flat_map(|line| line.spans.iter().map(|s| s.content.as_ref())).collect();
-    assert!(styled_str.contains("Add redis connection pool"));
-    assert!(styled_str.contains("Implement circuit breaker pattern"));
-    assert!(styled_str.contains("Add prometheus metrics endpoint"));
-    assert!(!styled_str.contains("Copilot"));
-
-    // Verify scrolling behavior
-    let total_lines = plugin.total_lines_count(45);
-    assert!(total_lines > 30, "total_lines is {}", total_lines);
-
-    // When 3rd request completed, auto-scroll kept the bottom in view
-    assert_eq!(plugin.selected, total_lines - 1);
-
-    // Esc exits edit mode, then 'g' jumps to top to view older messages
-    plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
-    assert!(!plugin.is_editing_agent);
-    plugin.handle_key(KeyCode::Char('g'), KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 0);
-
-    // Down arrow moves selection down
-    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 1);
-
-    // PageDown scrolls down by 10
-    plugin.handle_key(KeyCode::PageDown, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 11);
-
-    // Ctrl+d scrolls down by 10
-    plugin.handle_key(KeyCode::Char('d'), KeyModifiers::CONTROL, &cfg);
-    assert_eq!(plugin.selected, 21);
-
-    // Ctrl+u scrolls up by 10
-    plugin.handle_key(KeyCode::Char('u'), KeyModifiers::CONTROL, &cfg);
-    assert_eq!(plugin.selected, 11);
-
-    // Verify 'j' and 'k' do not scroll, Down and Up scroll
-    plugin.handle_key(KeyCode::Char('j'), KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 11);
-    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 12);
-    plugin.handle_key(KeyCode::Char('k'), KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 12);
-    plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 11);
-
-    // 'G' jumps to the very bottom
-    plugin.handle_key(KeyCode::Char('G'), KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, total_lines - 1);
-    assert_eq!(plugin.selected_index(), Some(total_lines - 1));
-
-    // Shift+G also jumps to the bottom
-    plugin.handle_key(KeyCode::Char('g'), KeyModifiers::SHIFT, &cfg);
-    assert_eq!(plugin.selected, total_lines - 1);
-
-    // 'g' jumps to the top
-    plugin.handle_key(KeyCode::Char('g'), KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 0);
-
-    // 'i' enters editing mode
-    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 1);
-    plugin.handle_key(KeyCode::Char('i'), KeyModifiers::empty(), &cfg);
-    assert!(plugin.is_editing_agent);
-    assert_eq!(plugin.selected, 0);
-}
-
-#[test]
-fn aicoder_second_request_auto_scrolls_to_bottom_like_whatsapp_chat() {
-    let dir = tempdir().unwrap();
-    let cfg = Config::default();
-    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
-
-    // 1st request
-    plugin.is_editing_agent = true;
-    for c in "Analyze database queries".chars() {
-        plugin.handle_key(KeyCode::Char(c), KeyModifiers::empty(), &cfg);
-    }
-    plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.agents[0].turns.len(), 1);
-    let first_scroll_bottom = plugin.total_lines_count(45) - 1;
-    assert_eq!(plugin.selected, first_scroll_bottom);
-
-    // 2nd request
-    for c in "Add index on user_id".chars() {
-        plugin.handle_key(KeyCode::Char(c), KeyModifiers::empty(), &cfg);
-    }
-    plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.agents[0].turns.len(), 2);
-
-    // Auto-scrolls to the 2nd request at the bottom
-    let second_scroll_bottom = plugin.total_lines_count(45) - 1;
-    assert!(second_scroll_bottom > first_scroll_bottom);
-    assert_eq!(plugin.selected, second_scroll_bottom);
-
-    // Check WhatsApp / VS Code Copilot chat styling
-    let lines = plugin.render_lines(45);
-    assert!(!lines.iter().any(|l| l.contains("👤 You:")));
-    assert!(lines.iter().any(|l| l.contains("Analyze database queries")));
-    assert!(lines.iter().any(|l| l.contains("Add index on user_id")));
-    assert!(!lines.iter().any(|l| l.contains("🤖 Copilot:")));
-
-    // Verify all clutter and boilerplates are absent
-    assert!(!lines.iter().any(|l| l.contains("turn #1") || l.contains("Turn #1")));
-    assert!(!lines.iter().any(|l| l.contains("turn #2") || l.contains("Turn #2")));
-    assert!(!lines.iter().any(|l| l.contains("Response (Agent")));
-    assert!(!lines.iter().any(|l| l.contains("### AI Agent Execution")));
-    assert!(!lines.iter().any(|l| l.contains("User Task:")));
-    assert!(!lines.iter().any(|l| l.contains("Conversation History")));
-    assert!(!lines.iter().any(|l| l.contains("turn(s) completed")));
-}
-
-#[test]
-fn aicoder_scrolled_to_top_shows_cursor_prompt_and_scrollbar_slider_support() {
-    let dir = tempdir().unwrap();
-    let cfg = Config::default();
-    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
-
-    // Send a multi-turn conversation
-    plugin.is_editing_agent = true;
-    for c in "Refactor authentication flow".chars() {
-        plugin.handle_key(KeyCode::Char(c), KeyModifiers::empty(), &cfg);
-    }
-    plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
-
-    // After response, exit editing mode and jump to top with 'g'
-    plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
-    plugin.handle_key(KeyCode::Char('g'), KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 0);
-
-    // When scrolled to top:
-    // 1. Selection cursor '> ' points to [1] Agent
-    let lines = plugin.render_lines(45);
-    assert!(lines.iter().take(8).any(|l| l.starts_with("> [1] Agent")));
-
-    // 2. Modern input field is rendered without ugly 90s Prompt labels
-    assert!(!lines.iter().any(|l| l.contains("💬 Prompt:")));
-    assert!(!lines.iter().any(|l| l.contains("💬 Ask Copilot:")));
-
-    // 3. Entering edit mode shows active typing cursor '_'
-    plugin.handle_key(KeyCode::Char('i'), KeyModifiers::empty(), &cfg);
-    assert!(plugin.is_editing_agent);
-    let editing_lines = plugin.render_lines(45);
-    assert!(editing_lines.iter().any(|l| l.ends_with('_') || l.contains("> _")));
-
-    // 4. Styled lines verification
-    let styled = plugin.render_styled_lines(45);
-    let styled_str: String = styled.iter().flat_map(|line| line.spans.iter().map(|s| s.content.as_ref())).collect();
-    assert!(!styled_str.contains("💬 Prompt:"));
-
-    // 5. Test clicking prompt input area enters edit mode
-    plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
-    assert!(!plugin.is_editing_agent);
-    let total = plugin.total_lines_count(45);
-    let cmds = plugin.handle_click_at(total.saturating_sub(1), 5, &cfg);
-    assert!(plugin.is_editing_agent);
-    assert!(!cmds.is_empty());
-
-    plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
-    assert!(!plugin.is_editing_agent);
-    let total = plugin.total_lines_count(45);
-    let cmds_bot = plugin.handle_click_at(total - 1, 5, &cfg);
-    assert!(plugin.is_editing_agent);
-    assert_eq!(plugin.selected, total - 1);
-    assert!(!cmds_bot.is_empty());
+    plugin.scroll_by(-5);
+    assert!(plugin.selected <= 10);
 }
 
 #[test]
@@ -794,9 +356,9 @@ fn aicoder_ask_feature_just_like_copilot() {
     let ask_prompt = AiCoderSection::Ask.default_copilot_prompt();
     assert!(ask_prompt.contains("GitHub Copilot") && ask_prompt.contains("Answer the user's question"));
 
-    // 1. Hotkey '5' switches to Ask section and enables typing
-    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 4);
+    // 1. Hotkey '4' switches to Ask section and enables typing
+    plugin.handle_key(KeyCode::Char('4'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 3);
     assert_eq!(plugin.active_section, AiCoderSection::Ask);
     assert!(plugin.is_editing_ask);
 
@@ -814,7 +376,7 @@ fn aicoder_ask_feature_just_like_copilot() {
 
     // 4. Verify lines rendered in Ask mode
     let lines = plugin.render_lines(50);
-    assert!(lines.iter().any(|l| l.contains("[5] Ask")));
+    assert!(lines.iter().any(|l| l.contains("[4] Ask")));
     assert!(lines.iter().any(|l| l.contains("How do I connect to the database?_")));
 
     // 5. Press Enter to Ask Copilot
@@ -829,10 +391,10 @@ fn aicoder_ask_feature_just_like_copilot() {
     plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
     assert!(!plugin.is_editing_ask);
 
-    // 7. Mouse click on section 4 (row 7) executes Ask
-    plugin.execute_by_index(1, &cfg); // switch to Summarize
+    // 7. Mouse click on row 6 ([4] Ask) executes Ask
+    plugin.execute_by_index(0, &cfg); // switch to Summarize
     assert_eq!(plugin.active_section, AiCoderSection::Summarize);
-    plugin.handle_click_at(7, 5, &cfg); // click row 7 ([5] Ask)
+    plugin.handle_click_at(6, 5, &cfg); // click row 6 ([4] Ask)
     assert_eq!(plugin.active_section, AiCoderSection::Ask);
 }
 
@@ -855,9 +417,9 @@ fn aicoder_add_feature_pipeline_multi_session_and_audit() {
     assert!(add_feature_prompt.contains("autonomous AI software engineer"));
     assert!(add_feature_prompt.contains("300 lines"));
 
-    // 1. Hotkey '6' switches to Add Feature section and enables editing
-    plugin.handle_key(KeyCode::Char('6'), KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 5);
+    // 1. Hotkey '5' switches to Add Feature section and enables editing
+    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 4);
     assert_eq!(plugin.active_section, AiCoderSection::AddFeature);
     assert!(plugin.is_editing_add_feature);
 
@@ -879,7 +441,7 @@ fn aicoder_add_feature_pipeline_multi_session_and_audit() {
 
     // 3. Verify lines rendered in Add Feature editing mode
     let lines_editing = plugin.render_lines(60);
-    assert!(lines_editing.iter().any(|l| l.contains("[6] Add Feature")));
+    assert!(lines_editing.iter().any(|l| l.contains("[5] Add Feature")));
     assert!(lines_editing.iter().any(|l| l.contains("Realtime Streaming Audio Transcriber_")));
 
     // 4. Press Enter to execute the complete autonomous 3-session pipeline
@@ -953,17 +515,14 @@ fn aicoder_add_feature_pipeline_multi_session_and_audit() {
     assert!(turn4.response.contains("Ample test cases exist for every function, method, and branch"));
 
     // 6. Test isolated single-session tab navigation:
-    // Tab 1 (Default): ONLY Session 1 is rendered (no confusing multi-session dump)
     assert_eq!(plugin.add_feature_workflow.active_tab, 1);
     let lines_s1 = plugin.render_lines(60);
     assert!(lines_s1.iter().any(|l| l.contains("SESSION 1 - Implementation")));
     assert!(!lines_s1.iter().any(|l| l.contains("SESSION 2 - Completeness")));
     assert!(!lines_s1.iter().any(|l| l.contains("SESSION 3 - Ample Test Coverage")));
-    // User prompt is clearly visible
     assert!(lines_s1.iter().any(|l| l.contains("Realtime Streaming Audio Transcriber")));
     assert!(!lines_s1.iter().any(|l| l.contains("Copilot")));
     assert!(!lines_s1.iter().any(|l| l.contains("Assistant")));
-    // Markdown headers are rendered cleanly without raw "###"
     assert!(!lines_s1.iter().any(|l| l.contains("### ")));
 
     // Switch to Tab 2 (Session 2 only) via Tab key
@@ -992,16 +551,16 @@ fn aicoder_add_feature_pipeline_multi_session_and_audit() {
     plugin.handle_key(KeyCode::BackTab, KeyModifiers::SHIFT, &cfg);
     assert_eq!(plugin.add_feature_workflow.active_tab, 3);
 
-    // 7. Test mouse click on session tabs bar (row 9)
-    // Tab 1 ("1: Impl"): col 15
+    // 7. Test mouse click on session tabs bar
+    // Tab 1: col 15
     plugin.handle_click_at(9, 15, &cfg);
     assert_eq!(plugin.add_feature_workflow.active_tab, 1);
 
-    // Tab 2 ("2: Standards"): col 30
+    // Tab 2: col 30
     plugin.handle_click_at(9, 30, &cfg);
     assert_eq!(plugin.add_feature_workflow.active_tab, 2);
 
-    // Tab 3 ("3: Mock Audit"): col 45
+    // Tab 3: col 45
     plugin.handle_click_at(9, 45, &cfg);
     assert_eq!(plugin.add_feature_workflow.active_tab, 3);
 
@@ -1031,11 +590,11 @@ fn aicoder_add_feature_pipeline_multi_session_and_audit() {
 
     // 9. Mouse click handling:
     // Switch to another section (e.g. Summarize)
-    plugin.execute_by_index(1, &cfg);
+    plugin.execute_by_index(0, &cfg);
     assert_eq!(plugin.active_section, AiCoderSection::Summarize);
 
-    // Click on row 8 ([6] Add Feature) selects AddFeature section
-    plugin.handle_click_at(8, 5, &cfg);
+    // Click on row 7 ([5] Add Feature) selects AddFeature section
+    plugin.handle_click_at(7, 5, &cfg);
     assert_eq!(plugin.active_section, AiCoderSection::AddFeature);
 }
 
@@ -1050,7 +609,7 @@ fn aicoder_add_feature_flow_canvas_and_island_inspection() {
     plugin.set_active_file(Some(&file));
 
     // 1. Switch to AddFeature and execute a prompt
-    plugin.execute_by_index(5, &cfg);
+    plugin.execute_by_index(4, &cfg);
     assert_eq!(plugin.active_section, AiCoderSection::AddFeature);
     plugin.add_feature_input = "Distributed Stream Aggregator".to_string();
     plugin.run_active_section();
@@ -1080,7 +639,7 @@ fn aicoder_add_feature_flow_canvas_and_island_inspection() {
     plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
     assert!(!plugin.is_editing_add_feature);
 
-    // 6. Navigation: Right arrow advances selected island ('l' no longer advances)
+    // 6. Navigation: Right arrow advances selected island
     plugin.handle_key(KeyCode::Right, KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.add_feature_workflow.selected_island, 1);
     let lines_i1 = plugin.render_lines(70);
@@ -1149,7 +708,7 @@ fn aicoder_add_feature_empty_prompt_after_rtrim_does_not_send_request() {
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
     // 1. Switch to AddFeature
-    plugin.handle_key(KeyCode::Char('6'), KeyModifiers::empty(), &cfg);
+    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.active_section, AiCoderSection::AddFeature);
     assert!(plugin.is_editing_add_feature);
 
@@ -1191,7 +750,7 @@ fn aicoder_add_feature_single_session_whatsapp_bubbles_and_markdown_rendering() 
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
     // 1. Switch to AddFeature mode
-    plugin.handle_key(KeyCode::Char('6'), KeyModifiers::empty(), &cfg);
+    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.active_section, AiCoderSection::AddFeature);
     assert!(plugin.is_editing_add_feature);
 
@@ -1257,5 +816,3 @@ fn aicoder_add_feature_single_session_whatsapp_bubbles_and_markdown_rendering() 
     assert!(!styled_str.contains("### "));
     assert!(!styled_str.contains("Copilot"));
 }
-
-

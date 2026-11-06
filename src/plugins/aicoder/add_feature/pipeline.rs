@@ -33,23 +33,35 @@ pub fn execute_pipeline(
         &AddFeatureStage::Implementation,
         prompt_text,
         file_path,
+        &[],
     );
     let turn1 = AddFeatureTurn {
         stage: AddFeatureStage::Implementation,
         session_number: 1,
         is_new_session: true,
         user_display_text: prompt_text.to_string(),
-        prompt: p1,
-        response: resp1,
+        prompt: p1.clone(),
+        response: resp1.clone(),
     };
 
-    // Turn 2: Add Unit Tests in the SAME session
+    // Turn 2: Add Unit Tests in the SAME session (passes old requests & responses)
     wf.current_stage = Some(1);
     let p2 = book.format_add_feature_stage_2(prompt_text);
+    let session_1_history = vec![
+        crate::plugins::aicoder::openai::ChatMessage {
+            role: "user".to_string(),
+            content: p1,
+        },
+        crate::plugins::aicoder::openai::ChatMessage {
+            role: "assistant".to_string(),
+            content: resp1,
+        },
+    ];
     let resp2 = client.complete_add_feature_stage(
         &AddFeatureStage::UnitTestsInSession,
         prompt_text,
         file_path,
+        &session_1_history,
     );
     let turn2 = AddFeatureTurn {
         stage: AddFeatureStage::UnitTestsInSession,
@@ -74,6 +86,7 @@ pub fn execute_pipeline(
         &AddFeatureStage::CompletenessVerification,
         prompt_text,
         file_path,
+        &[], // New session resets conversation history
     );
     let turn3 = AddFeatureTurn {
         stage: AddFeatureStage::CompletenessVerification,
@@ -101,6 +114,7 @@ pub fn execute_pipeline(
         &AddFeatureStage::TestCoverageAudit,
         prompt_text,
         file_path,
+        &[], // New session resets conversation history
     );
     let turn4 = AddFeatureTurn {
         stage: AddFeatureStage::TestCoverageAudit,

@@ -4,7 +4,6 @@ use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AiCoderSection {
-    Agent,
     Summarize,
     Explain,
     UnitTests,
@@ -15,7 +14,6 @@ pub enum AiCoderSection {
 impl AiCoderSection {
     pub fn id(&self) -> &'static str {
         match self {
-            AiCoderSection::Agent => "agent",
             AiCoderSection::Summarize => "summarize",
             AiCoderSection::Explain => "explain",
             AiCoderSection::UnitTests => "unit_tests",
@@ -26,7 +24,6 @@ impl AiCoderSection {
 
     pub fn title(&self) -> &'static str {
         match self {
-            AiCoderSection::Agent => "Agent",
             AiCoderSection::Summarize => "Summarize",
             AiCoderSection::Explain => "Explain",
             AiCoderSection::UnitTests => "Add Missing Unit Tests",
@@ -35,11 +32,10 @@ impl AiCoderSection {
         }
     }
 
-    /// Default Copilot prompt loaded dynamically from `prompt.md` matching /agent, /summarize, /explain, /tests, /ask, and /add_feature
+    /// Default Copilot prompt loaded dynamically from `prompt.md` matching /summarize, /explain, /tests, /ask, and /add_feature
     pub fn default_copilot_prompt(&self) -> &'static str {
         let book = super::prompts::PromptBook::global();
         match self {
-            AiCoderSection::Agent => &book.agent_system,
             AiCoderSection::Summarize => &book.summarize_system,
             AiCoderSection::Explain => &book.explain_system,
             AiCoderSection::UnitTests => &book.unit_tests_system,
@@ -132,6 +128,18 @@ impl DummyOpenAiClient {
         code_context: Option<&str>,
         target_name: &str,
     ) -> ChatCompletionRequest {
+        self.build_chat_request(section, custom_prompt, code_context, target_name, &[])
+    }
+
+    /// Build standard OpenAI ChatCompletion payload with multi-turn session history
+    pub fn build_chat_request(
+        &self,
+        section: AiCoderSection,
+        custom_prompt: Option<&str>,
+        code_context: Option<&str>,
+        target_name: &str,
+        session_history: &[ChatMessage],
+    ) -> ChatCompletionRequest {
         let system_prompt = section.default_copilot_prompt();
         let user_content = match section {
             AiCoderSection::Summarize => {
@@ -151,17 +159,6 @@ impl DummyOpenAiClient {
             AiCoderSection::UnitTests => {
                 format!(
                     "Generate comprehensive unit tests for: {}\n\n```\n{}\n```",
-                    target_name,
-                    code_context.unwrap_or("(no code available)")
-                )
-            }
-            AiCoderSection::Agent => {
-                let instruction = custom_prompt
-                    .filter(|s| !s.trim().is_empty())
-                    .unwrap_or("Inspect this file and provide architectural improvements.");
-                format!(
-                    "Task: {}\nTarget File: {}\n\n```\n{}\n```",
-                    instruction,
                     target_name,
                     code_context.unwrap_or("(no code available)")
                 )
@@ -190,18 +187,24 @@ impl DummyOpenAiClient {
             }
         };
 
+        let mut messages = vec![ChatMessage {
+            role: "system".to_string(),
+            content: system_prompt.to_string(),
+        }];
+
+        // When multiple requests belong to the same session, include previous requests and responses
+        for msg in session_history {
+            messages.push(msg.clone());
+        }
+
+        messages.push(ChatMessage {
+            role: "user".to_string(),
+            content: user_content,
+        });
+
         ChatCompletionRequest {
             model: self.model.clone(),
-            messages: vec![
-                ChatMessage {
-                    role: "system".to_string(),
-                    content: system_prompt.to_string(),
-                },
-                ChatMessage {
-                    role: "user".to_string(),
-                    content: user_content,
-                },
-            ],
+            messages,
             temperature: Some(0.2),
         }
     }
@@ -343,22 +346,6 @@ impl DummyOpenAiClient {
                     file_name, self.model, identified_items
                 )
             }
-            AiCoderSection::Agent => {
-                let prompt_text = custom_prompt
-                    .filter(|s| !s.trim().is_empty())
-                    .unwrap_or("Inspect codebase context and apply optimizations");
-                format!(
-                    "I have implemented the changes for: \"{}\".\n\n\
-                    Target: `{}`\n\n\
-                    ```rust\n\
-                    // Autonomous agent modification for: {}\n\
-                    // Target: {}\n\
-                    // Verified: No regressions detected.\n\
-                    ```\n\n\
-                    All checks and tests have passed successfully.",
-                    prompt_text, file_name, prompt_text, file_name
-                )
-            }
             AiCoderSection::Ask => {
                 let question = custom_prompt
                     .filter(|s| !s.trim().is_empty())
@@ -391,6 +378,7 @@ impl DummyOpenAiClient {
         stage: &super::add_feature::AddFeatureStage,
         user_prompt: &str,
         file_path: Option<&Path>,
+        session_history: &[ChatMessage],
     ) -> String {
         let (file_name, code_content) = if let Some(path) = file_path {
             let name = path
@@ -402,6 +390,21 @@ impl DummyOpenAiClient {
         } else {
             ("workspace".to_string(), String::new())
         };
+
+        let snippet = if code_content.len() > 3000 {
+            &code_content[..3000]
+        } else {
+            &code_content
+        };
+
+        // Construct standard OpenAI ChatCompletion request including session history
+        let _req = self.build_chat_request(
+            AiCoderSection::AddFeature,
+            Some(user_prompt),
+            Some(snippet),
+            &file_name,
+            session_history,
+        );
 
         match stage {
             super::add_feature::AddFeatureStage::Implementation => {
