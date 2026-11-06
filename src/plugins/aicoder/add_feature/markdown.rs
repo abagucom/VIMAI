@@ -78,10 +78,10 @@ pub fn format_markdown_plain(line: &str) -> String {
         }
         MarkdownLineKind::CodeFence { lang } => {
             let label = if lang.is_empty() { "code" } else { lang };
-            format!("── {} ──────────────────────────────", label)
+            format!("── {} ────────────────────────", label)
         }
         MarkdownLineKind::CodeFenceEnd => {
-            "────────────────────────────────────────".to_string()
+            "──────────────────────────────".to_string()
         }
         MarkdownLineKind::Bullet { text } => {
             format!("• {}", strip_markdown_bold(text))
@@ -119,12 +119,12 @@ pub fn format_markdown_styled(line: &str) -> (String, Style) {
         MarkdownLineKind::CodeFence { lang } => {
             let label = if lang.is_empty() { "code" } else { lang };
             (
-                format!("── {} ──────────────────────────────", label),
+                format!("── {} ────────────────────────", label),
                 Style::default().fg(Color::DarkGray).add_modifier(Modifier::BOLD),
             )
         }
         MarkdownLineKind::CodeFenceEnd => (
-            "────────────────────────────────────────".to_string(),
+            "──────────────────────────────".to_string(),
             Style::default().fg(Color::DarkGray),
         ),
         MarkdownLineKind::Bullet { text } => (

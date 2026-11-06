@@ -87,6 +87,10 @@ impl AiCoderPlugin {
     /// Reset session history to start a fresh, empty conversation session
     pub fn clear_session(&mut self) {
         self.chat_history.clear();
+        self.add_feature_workflow.sessions.clear();
+        self.add_feature_workflow.is_completed = false;
+        self.add_feature_input.clear();
+        self.ask_input.clear();
         self.response.clear();
         self.response_lines.clear();
         self.status = "New Session (History Cleared)".to_string();
@@ -99,7 +103,7 @@ impl AiCoderPlugin {
         } else {
             self.last_render_width.load(std::sync::atomic::Ordering::Relaxed).max(20)
         };
-        self.render_lines(w).len()
+        self.render_styled_lines(w).len()
     }
 
     /// Automatically scroll to the latest message and input field at the bottom
@@ -194,6 +198,7 @@ impl AiCoderPlugin {
                     )];
                 }
                 let question = trimmed.to_string();
+                self.ask_input.clear();
                 let resp = self.client.complete_with_history(
                     AiCoderSection::Ask,
                     Some(&question),
@@ -207,6 +212,7 @@ impl AiCoderPlugin {
                 });
                 self.set_response(resp);
                 self.status = "Answer Generated".to_string();
+                self.scroll_to_bottom();
                 vec![SidebarCommand::SetStatus(
                     "AI Coder: Copilot answered question".to_string(),
                 )]
@@ -219,11 +225,22 @@ impl AiCoderPlugin {
                     )];
                 }
                 let prompt = trimmed.to_string();
-                self.add_feature_workflow.execute_pipeline(
-                    &prompt,
-                    &self.client,
-                    target_file,
-                );
+                self.add_feature_input.clear();
+
+                if self.add_feature_workflow.sessions.is_empty() {
+                    self.add_feature_workflow.execute_pipeline(
+                        &prompt,
+                        &self.client,
+                        target_file,
+                    );
+                } else {
+                    self.add_feature_workflow.execute_turn(
+                        &prompt,
+                        &self.client,
+                        target_file,
+                    );
+                }
+
                 self.status = "Add Feature Pipeline Completed ✅".to_string();
                 let all_responses: Vec<String> = self
                     .add_feature_workflow
@@ -232,9 +249,9 @@ impl AiCoderPlugin {
                     .flat_map(|s| s.turns.iter().map(|t| t.response.clone()))
                     .collect();
                 self.set_response(all_responses.join("\n\n"));
-                self.selected = 4;
+                self.scroll_to_bottom();
                 vec![SidebarCommand::SetStatus(
-                    "AI Coder: Add Feature 3-session pipeline completed. Press Tab / 1-3 to switch sessions.".to_string(),
+                    "AI Coder: Feature request completed. Scrolled to latest response.".to_string(),
                 )]
             }
         }
@@ -298,6 +315,30 @@ pub fn wrap_text_line(line: &str, max_width: usize) -> Vec<String> {
             }
             current_line.push_str(word);
             current_width += word_width;
+        } else if word_width > max_width {
+            if !current_line.trim().is_empty() && current_line != prefix && current_line != cont_indent_str {
+                result.push(current_line);
+                current_line = format!("{}", cont_indent_str);
+                current_width = cont_indent_str.width();
+            }
+            let mut chunk = String::new();
+            let mut chunk_w = 0;
+            for c in word.chars() {
+                let cw = unicode_width::UnicodeWidthChar::width(c).unwrap_or(1);
+                if chunk_w + cw > max_width {
+                    if !chunk.is_empty() {
+                        result.push(chunk);
+                        chunk = String::new();
+                        chunk_w = 0;
+                    }
+                }
+                chunk.push(c);
+                chunk_w += cw;
+            }
+            if !chunk.is_empty() {
+                current_line = format!("{}{}", cont_indent_str, chunk);
+                current_width = cont_indent_str.width() + chunk_w;
+            }
         } else {
             if !current_line.trim().is_empty() && current_line != prefix && current_line != cont_indent_str {
                 result.push(current_line);
@@ -375,14 +416,17 @@ impl SidebarPlugin for AiCoderPlugin {
     fn render_lines(&self, width: u16) -> Vec<String> {
         let max_w = if width > 2 { width as usize } else { 40 };
         self.last_render_width.store(max_w as u16, std::sync::atomic::Ordering::Relaxed);
-        let sep = "─".repeat(max_w.min(50).max(10));
+        let sep = "─".repeat(max_w.min(50));
 
         let mut lines = Vec::new();
         let header = format!("🤖 AI Coder ({})", self.client.model);
         for h_line in wrap_text_line(&header, max_w) {
             lines.push(h_line);
         }
-        lines.push(format!("Status: [{}]", self.status));
+        let status_str = format!("Status: [{}]", self.status);
+        for s_line in wrap_text_line(&status_str, max_w) {
+            lines.push(s_line);
+        }
         lines.push(sep.clone());
 
         let sections = [
@@ -402,8 +446,13 @@ impl SidebarPlugin for AiCoderPlugin {
                 (4, AiCoderSection::AddFeature) => true,
                 _ => false,
             };
-            let is_sel = self.selected == *idx || is_active;
-            let marker = if is_sel { "> " } else { "  " };
+            let is_cursor = self.selected == *idx;
+            let show_marker = if self.selected <= 4 {
+                is_cursor
+            } else {
+                is_active
+            };
+            let marker = if show_marker { "> " } else { "  " };
             let active_marker = if is_active { "*" } else { "" };
             lines.push(format!("{}{}{}", marker, label, active_marker));
         }
@@ -506,17 +555,19 @@ impl SidebarPlugin for AiCoderPlugin {
 
         let max_w = if width > 2 { width as usize } else { 40 };
         self.last_render_width.store(max_w as u16, std::sync::atomic::Ordering::Relaxed);
-        let sep = "─".repeat(max_w.min(50).max(10));
+        let sep = "─".repeat(max_w.min(50));
 
         let mut lines = Vec::new();
         lines.push(Line::from(vec![
             Span::styled("🤖 AI Coder ", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
             Span::styled(format!("({})", self.client.model), Style::default().fg(Color::DarkGray)),
         ]));
-        lines.push(Line::from(vec![
-            Span::raw("Status: "),
-            Span::styled(self.status.clone(), Style::default().fg(Color::Green)),
-        ]));
+        let status_str = format!("Status: {}", self.status);
+        for s_line in wrap_text_line(&status_str, max_w) {
+            lines.push(Line::from(vec![
+                Span::styled(s_line, Style::default().fg(Color::Green)),
+            ]));
+        }
         lines.push(Line::from(Span::styled(
             sep.clone(),
             Style::default().fg(Color::DarkGray),
@@ -539,18 +590,23 @@ impl SidebarPlugin for AiCoderPlugin {
                 (4, AiCoderSection::AddFeature) => true,
                 _ => false,
             };
-            let is_sel = self.selected == *idx || is_active;
-            let marker = if is_sel { "> " } else { "  " };
+            let is_cursor = self.selected == *idx;
+            let show_marker = if self.selected <= 4 {
+                is_cursor
+            } else {
+                is_active
+            };
+            let marker = if show_marker { "> " } else { "  " };
             let marker_style = if is_active {
                 Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
-            } else if is_sel {
+            } else if is_cursor {
                 Style::default().fg(Color::Cyan)
             } else {
                 Style::default()
             };
             let text_style = if is_active {
                 Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
-            } else if is_sel {
+            } else if is_cursor {
                 Style::default().fg(Color::Cyan)
             } else {
                 Style::default().fg(Color::White)
@@ -799,6 +855,7 @@ impl SidebarPlugin for AiCoderPlugin {
                 }
                 KeyCode::Backspace => {
                     self.ask_input.pop();
+                    self.scroll_to_bottom();
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Up => {
@@ -835,6 +892,7 @@ impl SidebarPlugin for AiCoderPlugin {
                 }
                 KeyCode::Char(c) if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
                     self.ask_input.push(c);
+                    self.scroll_to_bottom();
                     return vec![SidebarCommand::Noop];
                 }
                 _ => return vec![SidebarCommand::Noop],
@@ -869,6 +927,7 @@ impl SidebarPlugin for AiCoderPlugin {
                 }
                 KeyCode::Backspace => {
                     self.add_feature_input.pop();
+                    self.scroll_to_bottom();
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Up => {
@@ -905,6 +964,7 @@ impl SidebarPlugin for AiCoderPlugin {
                 }
                 KeyCode::Char(c) if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
                     self.add_feature_input.push(c);
+                    self.scroll_to_bottom();
                     return vec![SidebarCommand::Noop];
                 }
                 _ => return vec![SidebarCommand::Noop],
@@ -979,20 +1039,27 @@ impl SidebarPlugin for AiCoderPlugin {
                     if self.selected <= 4 {
                         return self.execute_by_index(self.selected, config);
                     }
+                    if self.active_section == AiCoderSection::AddFeature {
+                        self.is_editing_add_feature = true;
+                        self.scroll_to_bottom();
+                    } else if self.active_section == AiCoderSection::Ask {
+                        self.is_editing_ask = true;
+                        self.scroll_to_bottom();
+                    }
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Char('i') | KeyCode::Char('a') if self.active_section == AiCoderSection::Ask => {
-                    self.selected = 3;
                     self.active_section = AiCoderSection::Ask;
                     self.is_editing_ask = true;
+                    self.scroll_to_bottom();
                     return vec![SidebarCommand::SetStatus(
                         "AI Coder: Ask Copilot (Type question and press Enter)".to_string(),
                     )];
                 }
                 KeyCode::Char('i') | KeyCode::Char('a') if self.active_section == AiCoderSection::AddFeature => {
-                    self.selected = 4;
                     self.active_section = AiCoderSection::AddFeature;
                     self.is_editing_add_feature = true;
+                    self.scroll_to_bottom();
                     return vec![SidebarCommand::SetStatus(
                         "AI Coder: Add Feature (Type prompt and press Enter to run pipeline)".to_string(),
                     )];
@@ -1066,39 +1133,87 @@ impl SidebarPlugin for AiCoderPlugin {
         col: usize,
         config: &Config,
     ) -> Vec<SidebarCommand> {
-        // Section menu item click: rows 3..=7 correspond to items 0..=4
+        let width = self.last_render_width.load(std::sync::atomic::Ordering::Relaxed).max(20);
+        let rendered = self.render_lines(width);
+
+        if let Some(line) = rendered.get(row) {
+            // Section menu items
+            if line.contains("[1] Summarize") {
+                return self.execute_by_index(0, config);
+            } else if line.contains("[2] Explain") {
+                return self.execute_by_index(1, config);
+            } else if line.contains("[3] Add Missing Unit Tests") {
+                return self.execute_by_index(2, config);
+            } else if line.contains("[4] Ask") {
+                return self.execute_by_index(3, config);
+            } else if line.contains("[5] Add Feature") {
+                return self.execute_by_index(4, config);
+            }
+
+            // Stages tab bar click in AddFeature
+            if self.active_section == AiCoderSection::AddFeature && (line.contains("Stages:") || line.contains("Chats:")) {
+                let tab_idx = if col < 17 {
+                    1
+                } else if col < 32 {
+                    2
+                } else {
+                    3
+                };
+                self.add_feature_workflow.set_tab(tab_idx);
+                self.selected = 4;
+                return vec![SidebarCommand::SetStatus(format!("AI Coder: Switched to Stage {}", tab_idx))];
+            }
+
+            // View switcher in AddFeature
+            if self.active_section == AiCoderSection::AddFeature && line.contains("View:") {
+                if col < 12 {
+                    self.add_feature_workflow.view_mode = add_feature::AddFeatureViewMode::Flow;
+                } else {
+                    self.add_feature_workflow.view_mode = add_feature::AddFeatureViewMode::Transcript;
+                }
+                self.selected = 4;
+                return vec![SidebarCommand::SetStatus(format!(
+                    "AI Coder: Switched view to {:?}",
+                    self.add_feature_workflow.view_mode
+                ))];
+            }
+
+            // Ask input field click
+            if self.active_section == AiCoderSection::Ask && (line.starts_with("> ") || line.contains("Ask a question...")) {
+                self.is_editing_ask = true;
+                self.scroll_to_bottom();
+                return vec![SidebarCommand::SetStatus(
+                    "AI Coder: Ask Copilot (Type question and press Enter)".to_string(),
+                )];
+            }
+
+            // Add Feature input field click
+            if self.active_section == AiCoderSection::AddFeature && (line.starts_with("> ") || line.contains("Describe a feature to build...")) {
+                self.is_editing_add_feature = true;
+                self.scroll_to_bottom();
+                return vec![SidebarCommand::SetStatus(
+                    "AI Coder: Add Feature (Type prompt and press Enter to run pipeline)".to_string(),
+                )];
+            }
+        }
+
+        // Fallback for direct row clicks (e.g. legacy row numbers or clicking inside body)
         if (3..=7).contains(&row) {
             let index = row - 3;
             return self.execute_by_index(index, config);
         }
 
-        if self.active_section == AiCoderSection::Ask && (8..=13).contains(&row) {
-            self.is_editing_ask = true;
-            self.selected = 3;
-            return vec![SidebarCommand::SetStatus(
-                "AI Coder: Ask Copilot (Type question and press Enter)".to_string(),
-            )];
-        }
-
-        if self.active_section == AiCoderSection::AddFeature && (8..=13).contains(&row) && col >= 10 {
-            let tab_idx = if col < 27 {
+        if self.active_section == AiCoderSection::AddFeature && (8..=13).contains(&row) {
+            let tab_idx = if col < 17 {
                 1
-            } else if col < 41 {
+            } else if col < 32 {
                 2
             } else {
                 3
             };
             self.add_feature_workflow.set_tab(tab_idx);
-            self.selected = 0;
-            return vec![SidebarCommand::Noop];
-        }
-
-        if self.active_section == AiCoderSection::AddFeature && (12..=16).contains(&row) {
-            self.is_editing_add_feature = true;
             self.selected = 4;
-            return vec![SidebarCommand::SetStatus(
-                "AI Coder: Add Feature (Type prompt and press Enter to run pipeline)".to_string(),
-            )];
+            return vec![SidebarCommand::Noop];
         }
 
         if self.active_section == AiCoderSection::AddFeature && (17..=60).contains(&row) {

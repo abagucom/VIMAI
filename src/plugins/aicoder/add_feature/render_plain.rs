@@ -32,9 +32,22 @@ pub fn render_lines(
         (3, "3. Tests"),
     ];
     let mut tab_str = "Stages: ".to_string();
-    for (idx, label) in tab_labels {
-        let marker = if wf.active_tab == idx { "*" } else { "" };
-        tab_str.push_str(&format!("{}{}{}  ", label, marker, ""));
+    if max_w >= 42 {
+        for (idx, label) in tab_labels {
+            let marker = if wf.active_tab == idx { "*" } else { "" };
+            tab_str.push_str(&format!("{}{}{}  ", label, marker, ""));
+        }
+    } else {
+        for (idx, label) in tab_labels {
+            let short_label = match idx {
+                1 => "1.Code",
+                2 => "2.Std",
+                3 => "3.Tests",
+                _ => label,
+            };
+            let marker = if wf.active_tab == idx { "*" } else { "" };
+            tab_str.push_str(&format!("{}{}{} ", short_label, marker, ""));
+        }
     }
     lines.push(tab_str.trim_end().to_string());
 

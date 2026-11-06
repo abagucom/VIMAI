@@ -367,3 +367,54 @@ fn test_ui_arrow_keys_navigate_icons_and_do_not_change_pane() {
     }
     println!("RENDERED UI OUTPUT:\n{}", rendered);
 }
+
+#[test]
+fn test_add_feature_consecutive_requests_input_box_visible_at_bottom_and_realtime_typing() {
+    let (mut app, _dir) = make_app();
+    app.sidebar_width_percent = 35;
+    let mut terminal = make_terminal(120, 45);
+    app.sidebar_host.activate_view("aicoder");
+    app.handle_key_event(crossterm::event::KeyCode::Char('5'), crossterm::event::KeyModifiers::empty());
+    for ch in "hi".chars() {
+        app.handle_key_event(crossterm::event::KeyCode::Char(ch), crossterm::event::KeyModifiers::empty());
+    }
+    app.handle_key_event(crossterm::event::KeyCode::Enter, crossterm::event::KeyModifiers::empty());
+    for ch in "hello".chars() {
+        app.handle_key_event(crossterm::event::KeyCode::Char(ch), crossterm::event::KeyModifiers::empty());
+    }
+    app.handle_key_event(crossterm::event::KeyCode::Enter, crossterm::event::KeyModifiers::empty());
+
+    // Type 3rd request without hitting Enter yet:
+    for ch in "build user auth".chars() {
+        app.handle_key_event(crossterm::event::KeyCode::Char(ch), crossterm::event::KeyModifiers::empty());
+    }
+
+    terminal.draw(|f| app.render(f)).unwrap();
+
+    let buffer = terminal.backend().buffer();
+    let mut rendered = String::new();
+    for y in 0..45 {
+        for x in 0..42 {
+            rendered.push_str(buffer[(x, y)].symbol());
+        }
+        rendered.push('\n');
+    }
+    // Verify that the user's typed input is visible in the UI at the bottom of the sidebar!
+    assert!(rendered.contains("> build user auth_"), "Rendered UI must show current typed request in real time. Rendered:\n{}", rendered);
+
+    // Hit Enter to submit 3rd request:
+    app.handle_key_event(crossterm::event::KeyCode::Enter, crossterm::event::KeyModifiers::empty());
+    terminal.draw(|f| app.render(f)).unwrap();
+
+    let buffer2 = terminal.backend().buffer();
+    let mut rendered2 = String::new();
+    for y in 0..45 {
+        for x in 0..42 {
+            rendered2.push_str(buffer2[(x, y)].symbol());
+        }
+        rendered2.push('\n');
+    }
+    // After submit, input field is cleared and waiting with cursor ready for next input at bottom!
+    assert!(rendered2.contains("> _"), "Rendered UI must have input place ready for subsequent requests. Rendered:\n{}", rendered2);
+}
+

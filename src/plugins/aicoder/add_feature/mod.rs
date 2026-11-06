@@ -206,6 +206,15 @@ impl AddFeatureWorkflow {
         pipeline::execute_pipeline(self, user_prompt, client, file_path);
     }
 
+    pub fn execute_turn(
+        &mut self,
+        user_prompt: &str,
+        client: &DummyOpenAiClient,
+        file_path: Option<&Path>,
+    ) {
+        pipeline::execute_turn(self, user_prompt, client, file_path);
+    }
+
     pub fn render_lines(
         &self,
         max_w: usize,

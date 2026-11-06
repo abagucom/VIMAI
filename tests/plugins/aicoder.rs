@@ -763,8 +763,9 @@ fn aicoder_add_feature_single_session_whatsapp_bubbles_and_markdown_rendering() 
     plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
     assert!(plugin.add_feature_workflow.is_completed);
 
-    // 3. Add Feature remains selected and active_tab is Session 1
-    assert_eq!(plugin.selected, 4);
+    // 3. Add Feature auto-scrolls to bottom on completion, input is cleared, active_tab is Session 1
+    assert_eq!(plugin.add_feature_input, "");
+    assert_eq!(plugin.selected, plugin.total_lines_count(0).saturating_sub(1));
     assert_eq!(plugin.active_section, AiCoderSection::AddFeature);
     assert_eq!(plugin.add_feature_workflow.active_tab, 1);
 
@@ -895,4 +896,90 @@ fn aicoder_add_feature_selection_indicator_and_clean_chat_view() {
     // 3. Default view does NOT contain useless progress bars or DAG Flow Canvas
     assert!(!lines.iter().any(|l| l.contains("PIPELINE FLOW CANVAS")));
     assert!(!lines.iter().any(|l| l.contains("Progress: [░")));
+}
+
+#[test]
+fn aicoder_click_stages_tab_3_tests_works() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+
+    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.active_section, AiCoderSection::AddFeature);
+    assert_eq!(plugin.selected, 4);
+
+    let lines = plugin.render_lines(40);
+    let stages_row = lines.iter().position(|l| l.contains("Stages:")).expect("Stages line exists");
+
+    // Click on "3. Tests" (cols 32..40)
+    plugin.handle_click_at(stages_row, 35, &cfg);
+    assert_eq!(plugin.add_feature_workflow.active_tab, 3);
+    assert_eq!(plugin.selected, 4); // AddFeature stays selected, never reset to 0!
+
+    // Click on "2. Standards" (cols 17..31)
+    plugin.handle_click_at(stages_row, 22, &cfg);
+    assert_eq!(plugin.add_feature_workflow.active_tab, 2);
+    assert_eq!(plugin.selected, 4);
+
+    // Click on "1. Code" (cols 8..16)
+    plugin.handle_click_at(stages_row, 12, &cfg);
+    assert_eq!(plugin.add_feature_workflow.active_tab, 1);
+    assert_eq!(plugin.selected, 4);
+
+    // Verify only ONE '>' arrow exists in the top menu
+    let rendered = plugin.render_lines(40);
+    let arrow_count = rendered[0..=7].iter().filter(|l| l.starts_with("> ")).count();
+    assert_eq!(arrow_count, 1);
+}
+
+#[test]
+fn aicoder_add_feature_consecutive_requests_not_concatenated_and_auto_scrolls_to_bottom() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+
+    // 1. Switch to AddFeature
+    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.active_section, AiCoderSection::AddFeature);
+
+    // 2. Type "hi"
+    for ch in "hi".chars() {
+        plugin.handle_key(KeyCode::Char(ch), KeyModifiers::empty(), &cfg);
+    }
+    assert_eq!(plugin.add_feature_input, "hi");
+
+    // Submit "hi"
+    plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.add_feature_input, ""); // Input cleared!
+    let bottom_1 = plugin.total_lines_count(0).saturating_sub(1);
+    assert_eq!(plugin.selected, bottom_1); // Auto-scrolled to bottom!
+
+    // Verify Session 1 has the "hi" turn
+    let sess1 = &plugin.add_feature_workflow.sessions[0];
+    assert!(sess1.turns.iter().any(|t| t.prompt.contains("hi")));
+
+    // 3. Type second request "hello"
+    for ch in "hello".chars() {
+        plugin.handle_key(KeyCode::Char(ch), KeyModifiers::empty(), &cfg);
+    }
+    // Must be "hello", NOT "hihello"!
+    assert_eq!(plugin.add_feature_input, "hello");
+
+    // Submit "hello"
+    plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.add_feature_input, ""); // Input cleared!
+    let bottom_2 = plugin.total_lines_count(0).saturating_sub(1);
+    assert_eq!(plugin.selected, bottom_2); // Auto-scrolled to new bottom!
+
+    // Both "hi" AND "hello" are in Session 1 turns as separate requests!
+    let sess1_after = &plugin.add_feature_workflow.sessions[0];
+    assert!(sess1_after.turns.len() >= 3);
+    assert_eq!(sess1_after.turns[0].user_display_text, "hi");
+    assert_eq!(sess1_after.turns[sess1_after.turns.len() - 1].user_display_text, "hello");
+
+    // Rendered lines contains BOTH "> hi" and "> hello", and NOT "> hihello"
+    let lines = plugin.render_lines(60);
+    assert!(lines.iter().any(|l| l.contains("> hi")));
+    assert!(lines.iter().any(|l| l.contains("> hello")));
+    assert!(!lines.iter().any(|l| l.contains("hihello")));
 }

@@ -141,3 +141,71 @@ pub fn execute_pipeline(
     wf.selected_island = 0;
     wf.status = "Add Feature Pipeline Completed ✅".to_string();
 }
+
+/// Appends a new conversational request turn to the currently active session,
+/// preserving and passing all previous requests and responses as session history.
+pub fn execute_turn(
+    wf: &mut AddFeatureWorkflow,
+    user_prompt: &str,
+    client: &DummyOpenAiClient,
+    file_path: Option<&Path>,
+) {
+    let prompt_trimmed = user_prompt.trim_end();
+    if prompt_trimmed.is_empty() {
+        wf.status = "Prompt cannot be empty".to_string();
+        return;
+    }
+    let prompt_text = prompt_trimmed;
+
+    // Build session history from all prior turns in the active session
+    let mut session_history = Vec::new();
+    if let Some(session) = wf.sessions.iter().find(|s| s.session_number == wf.active_tab) {
+        for turn in &session.turns {
+            session_history.push(crate::plugins::aicoder::openai::ChatMessage {
+                role: "user".to_string(),
+                content: turn.prompt.clone(),
+            });
+            session_history.push(crate::plugins::aicoder::openai::ChatMessage {
+                role: "assistant".to_string(),
+                content: turn.response.clone(),
+            });
+        }
+    }
+
+    let stage = match wf.active_tab {
+        1 => AddFeatureStage::Implementation,
+        2 => AddFeatureStage::CompletenessVerification,
+        3 => AddFeatureStage::TestCoverageAudit,
+        _ => AddFeatureStage::Implementation,
+    };
+
+    let resp = client.complete_add_feature_stage(
+        &stage,
+        prompt_text,
+        file_path,
+        &session_history,
+    );
+
+    let new_turn = AddFeatureTurn {
+        stage,
+        session_number: wf.active_tab,
+        is_new_session: false,
+        user_display_text: prompt_text.to_string(),
+        prompt: prompt_text.to_string(),
+        response: resp,
+    };
+
+    if let Some(session) = wf.sessions.iter_mut().find(|s| s.session_number == wf.active_tab) {
+        session.turns.push(new_turn);
+    } else {
+        wf.sessions.push(AddFeatureSessionData {
+            session_number: wf.active_tab,
+            title: "Feature Implementation",
+            is_new_session: false,
+            turns: vec![new_turn],
+        });
+    }
+
+    wf.is_completed = true;
+    wf.status = format!("Follow-up added to Session {} ✅", wf.active_tab);
+}

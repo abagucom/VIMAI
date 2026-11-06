@@ -65,18 +65,39 @@ pub fn render_styled_lines(
         (2, "2. Standards"),
         (3, "3. Tests"),
     ];
-    let mut tab_spans = vec![Span::styled("Stages: ", Style::default().fg(Color::DarkGray))];
-    for (idx, label) in tab_labels {
-        let is_active = wf.active_tab == idx;
-        let style = if is_active {
-            Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
-        } else {
-            Style::default().fg(Color::Gray)
-        };
-        let suffix = if is_active { "*  " } else { "  " };
-        tab_spans.push(Span::styled(format!("{}{}", label, suffix), style));
+    if max_w >= 42 {
+        let mut tab_spans = vec![Span::styled("Stages: ", Style::default().fg(Color::DarkGray))];
+        for (idx, label) in tab_labels {
+            let is_active = wf.active_tab == idx;
+            let style = if is_active {
+                Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
+            } else {
+                Style::default().fg(Color::Gray)
+            };
+            let suffix = if is_active { "*  " } else { "  " };
+            tab_spans.push(Span::styled(format!("{}{}", label, suffix), style));
+        }
+        lines.push(Line::from(tab_spans));
+    } else {
+        let mut tab_spans = vec![Span::styled("Stages: ", Style::default().fg(Color::DarkGray))];
+        for (idx, label) in tab_labels {
+            let is_active = wf.active_tab == idx;
+            let style = if is_active {
+                Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
+            } else {
+                Style::default().fg(Color::Gray)
+            };
+            let short_label = match idx {
+                1 => "1.Code",
+                2 => "2.Std",
+                3 => "3.Tests",
+                _ => label,
+            };
+            let suffix = if is_active { "* " } else { " " };
+            tab_spans.push(Span::styled(format!("{}{}", short_label, suffix), style));
+        }
+        lines.push(Line::from(tab_spans));
     }
-    lines.push(Line::from(tab_spans));
 
     let percent = if wf.is_completed {
         100
@@ -100,6 +121,12 @@ pub fn render_styled_lines(
             Span::styled("Progress: [", Style::default().fg(Color::DarkGray)),
             Span::styled(pbar, Style::default().fg(Color::Green)),
             Span::styled(format!("] {}", pstatus), Style::default().fg(Color::LightCyan)),
+        ]));
+        lines.push(Line::from(vec![
+            Span::styled(
+                "DAG Flow: [1: Impl] ──► [2: Tests] ══► [3: Verify] ══► [4: Mock Audit]",
+                Style::default().fg(Color::Cyan),
+            ),
         ]));
 
         let islands = ProcessIsland::all();
