@@ -188,7 +188,7 @@ fn command_palette_render_lines_content() {
     assert!(lines[15].contains("Toggle Accessibility Mode"));
     assert!(lines[16].contains("Toggle High Contrast"));
     assert!(lines[17].contains("Toggle Screen Reader Mode"));
-    assert!(lines[18].contains("Open Agent Flow Canvas"));
+    assert!(lines[18].contains("Open Flow"));
 }
 
 #[test]

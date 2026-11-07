@@ -330,7 +330,7 @@ fn test_vimai_app_flow_canvas_tab_integration() {
     let tabs_line = app.build_tab_bar_line(PRIMARY_PANE_ID, true);
     let text = tabs_line.to_string();
     assert!(text.contains("1: EDITOR") || text.contains("1: [New]"));
-    assert!(text.contains("2: AGENT FLOW CANVAS"));
+    assert!(text.contains("2: FLOW"));
 
     // Close Flow Canvas
     app.close_flow_canvas();
@@ -516,5 +516,98 @@ fn test_cloned_dual_balls_travel_top_and_bottom_of_active_card() {
 
     assert_eq!(top_char, Some('●'), "Top border line should contain the animated ball '●'");
     assert_eq!(bot_char, Some('●'), "Bottom border line should simultaneously contain the cloned ball '●'");
+}
+
+#[test]
+fn test_card_border_colors_by_status_and_disabled() {
+    use ratatui::style::Color;
+
+    let mut card = FlowCard::new(
+        "test_card",
+        "Test Title",
+        "Worker Subtitle",
+        "⚡",
+        ExecutionKind::Parallel,
+        "Zero panic policy",
+        "Unit result summary",
+        20,
+        15,
+    );
+
+    // 1. In queue (Pending / Queued) -> Blue
+    card.status = CardStatus::Pending;
+    assert_eq!(card.border_color(), Color::Blue);
+    card.status = CardStatus::Queued;
+    assert_eq!(card.border_color(), Color::Blue);
+
+    // 2. In progress (Running) -> Yellow
+    card.status = CardStatus::Running { progress: 42 };
+    assert_eq!(card.border_color(), Color::Yellow);
+
+    // 3. Done (Complete) -> Green
+    card.status = CardStatus::Complete;
+    assert_eq!(card.border_color(), Color::Green);
+
+    // 4. Failed -> Red
+    card.status = CardStatus::Failed;
+    assert_eq!(card.border_color(), Color::Red);
+
+    // 5. Disabled (CardStatus::Disabled or is_disabled = true) -> Green
+    card.status = CardStatus::Disabled;
+    assert_eq!(card.border_color(), Color::Green);
+
+    card.status = CardStatus::Running { progress: 50 };
+    card.is_disabled = true;
+    assert_eq!(card.border_color(), Color::Green);
+
+    // Verify rendered border styling in canvas
+    let mut canvas = AgentFlowCanvas::new_default_dag();
+    let area = Rect::new(0, 0, 140, 40);
+
+    // Spec card starts as Pending (In queue) -> border should be Blue
+    let lines = render_canvas(&canvas, area);
+    let spec = canvas.get_card("spec").unwrap();
+    let top_y = spec.y as usize;
+    let left_x = spec.x as usize;
+
+    let span_at = |lines: &[ratatui::text::Line], x: usize, y: usize| -> Option<ratatui::style::Style> {
+        if y >= lines.len() { return None; }
+        let mut cur_x = 0;
+        for span in &lines[y].spans {
+            let w = unicode_width::UnicodeWidthStr::width(span.content.as_ref());
+            if cur_x <= x && x < cur_x + w {
+                return Some(span.style);
+            }
+            cur_x += w;
+        }
+        None
+    };
+
+    let style = span_at(&lines, left_x, top_y).expect("top-left border span must exist");
+    assert_eq!(style.fg, Some(Color::Blue), "In-queue card border should be Blue");
+
+    // Spec card running -> border should be Yellow
+    canvas.get_card_mut("spec").unwrap().status = CardStatus::Running { progress: 50 };
+    let lines_running = render_canvas(&canvas, area);
+    let style_running = span_at(&lines_running, left_x, top_y).expect("running border span must exist");
+    assert_eq!(style_running.fg, Some(Color::Yellow), "Running card border should be Yellow");
+
+    // Spec card complete -> border should be Green
+    canvas.get_card_mut("spec").unwrap().status = CardStatus::Complete;
+    let lines_complete = render_canvas(&canvas, area);
+    let style_complete = span_at(&lines_complete, left_x, top_y).expect("complete border span must exist");
+    assert_eq!(style_complete.fg, Some(Color::Green), "Complete card border should be Green");
+
+    // Spec card failed -> border should be Red
+    canvas.get_card_mut("spec").unwrap().status = CardStatus::Failed;
+    let lines_failed = render_canvas(&canvas, area);
+    let style_failed = span_at(&lines_failed, left_x, top_y).expect("failed border span must exist");
+    assert_eq!(style_failed.fg, Some(Color::Red), "Failed card border should be Red");
+
+    // Spec card disabled -> border should be Green
+    canvas.get_card_mut("spec").unwrap().is_disabled = true;
+    let lines_disabled = render_canvas(&canvas, area);
+    let style_disabled = span_at(&lines_disabled, left_x, top_y).expect("disabled border span must exist");
+    assert_eq!(style_disabled.fg, Some(Color::Green), "Disabled card border should be Green");
 }
 

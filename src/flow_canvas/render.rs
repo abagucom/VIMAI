@@ -179,12 +179,13 @@ fn render_material_card(
     let is_selected = canvas.selected_card_id.as_deref() == Some(&card.id);
     let is_dragging = matches!(canvas.drag_state, DragState::Card { ref card_id, .. } if card_id == &card.id);
 
-    let (_border_color, border_style) = if is_dragging {
-        (Color::Magenta, Style::default().fg(Color::Magenta).add_modifier(Modifier::BOLD))
+    let status_color = card.border_color();
+    let border_style = if is_dragging {
+        Style::default().fg(Color::Magenta).add_modifier(Modifier::BOLD)
     } else if is_selected {
-        (Color::Cyan, Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD))
+        Style::default().fg(status_color).add_modifier(Modifier::BOLD)
     } else {
-        (Color::White, Style::default().fg(Color::DarkGray))
+        Style::default().fg(status_color)
     };
 
     let cx = card.x as usize;
@@ -211,7 +212,7 @@ fn render_material_card(
     }
 
     // Row 0: Header with rounded corners, Icon, Title, and Status Chip
-    let (badge_text, badge_color) = card.status.badge();
+    let (badge_text, badge_color) = card.badge();
     let badge_style = Style::default().fg(badge_color).add_modifier(Modifier::BOLD);
 
     let top_left = "╭─ ";
@@ -544,7 +545,7 @@ fn render_bottom_panel(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max
         );
     } else {
         let default_info = format!(
-            "Agent Flow Pipeline • {} Cards • {} Wires • Zoom: {} • Parallel & Sequential DAG",
+            "Flow Pipeline • {} Cards • {} Wires • Zoom: {} • Parallel & Sequential DAG",
             canvas.cards.len(),
             canvas.edges.len(),
             canvas.zoom_level.label()

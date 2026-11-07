@@ -279,9 +279,9 @@ impl VimaiApp {
             }
             current_offset += tab1_len + 1;
 
-            // Tab 2: AGENT FLOW CANVAS
+            // Tab 2: FLOW
             let prefix2 = if is_focused && self.flow_canvas_active { "* " } else { "" };
-            let tab2_text = format!("[{}2: AGENT FLOW CANVAS]", prefix2);
+            let tab2_text = format!("[{}2: FLOW]", prefix2);
             let tab2_len = tab2_text.chars().count() as u16;
 
             if col >= current_offset && col < current_offset + tab2_len {

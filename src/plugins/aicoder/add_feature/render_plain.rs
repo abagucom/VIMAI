@@ -9,6 +9,7 @@ pub fn render_lines(
     input: &str,
     is_editing: bool,
     target_name: Option<&str>,
+    cursor: usize,
 ) -> Vec<String> {
     let sep = "─".repeat(max_w.min(50).max(10));
     let mut lines = Vec::new();
@@ -142,14 +143,23 @@ pub fn render_lines(
 
     // ── Modern Input Field (at bottom, ChatGPT style) ─────────────────────────
     lines.push(sep);
-    let edit_indicator = if is_editing { "_" } else { "" };
-    let input_line = if input.is_empty() && !is_editing {
-        "Describe a feature to build...".to_string()
+    if input.is_empty() && !is_editing {
+        lines.push("Describe a feature to build...".to_string());
     } else {
-        format!("> {}{}", input, edit_indicator)
-    };
-    for p_line in wrap_text_line(&input_line, max_w) {
-        lines.push(p_line);
+        let prompt_width = max_w.saturating_sub(2).max(10);
+        let visual_lines = crate::plugins::aicoder::compute_prompt_visual_lines(input, prompt_width);
+        let (cursor_line, cursor_col) = crate::plugins::aicoder::find_cursor_visual_pos(&visual_lines, cursor);
+        for (idx, v_line) in visual_lines.iter().enumerate() {
+            let prefix = if idx == 0 { "> " } else { "  " };
+            if is_editing && idx == cursor_line {
+                let chars: Vec<char> = v_line.text.chars().collect();
+                let before: String = chars.iter().take(cursor_col).collect();
+                let after: String = chars.iter().skip(cursor_col).collect();
+                lines.push(format!("{}{}_{}", prefix, before, after));
+            } else {
+                lines.push(format!("{}{}", prefix, v_line.text));
+            }
+        }
     }
 
     lines

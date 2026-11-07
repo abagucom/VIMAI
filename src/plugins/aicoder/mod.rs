@@ -29,8 +29,10 @@ pub struct AiCoderPlugin {
     pub selected: usize,               // 0: Summarize, 1: Explain, 2: UnitTests, 3: Ask, 4: AddFeature
     pub active_section: AiCoderSection,
     pub ask_input: String,             // Custom writable question field for Ask section
+    pub ask_cursor: usize,
     pub is_editing_ask: bool,
     pub add_feature_input: String,     // Custom writable field for Add Feature section
+    pub add_feature_cursor: usize,
     pub is_editing_add_feature: bool,
     pub add_feature_workflow: AddFeatureWorkflow,
     pub chat_history: Vec<ChatTurnItem>, // Preserves past requests and responses in active session
@@ -56,8 +58,10 @@ impl AiCoderPlugin {
             selected: 0,
             active_section: AiCoderSection::Summarize,
             ask_input: String::new(),
+            ask_cursor: 0,
             is_editing_ask: false,
             add_feature_input: String::new(),
+            add_feature_cursor: 0,
             is_editing_add_feature: false,
             add_feature_workflow: AddFeatureWorkflow::new(),
             chat_history: Vec::new(),
@@ -90,7 +94,9 @@ impl AiCoderPlugin {
         self.add_feature_workflow.sessions.clear();
         self.add_feature_workflow.is_completed = false;
         self.add_feature_input.clear();
+        self.add_feature_cursor = 0;
         self.ask_input.clear();
+        self.ask_cursor = 0;
         self.response.clear();
         self.response_lines.clear();
         self.status = "New Session (History Cleared)".to_string();
@@ -208,6 +214,7 @@ impl AiCoderPlugin {
                 }
                 let question = trimmed.to_string();
                 self.ask_input.clear();
+                self.ask_cursor = 0;
                 let resp = self.client.complete_with_history(
                     AiCoderSection::Ask,
                     Some(&question),
@@ -238,6 +245,7 @@ impl AiCoderPlugin {
                 }
                 let prompt = trimmed.to_string();
                 self.add_feature_input.clear();
+                self.add_feature_cursor = 0;
 
                 if self.add_feature_workflow.sessions.is_empty() {
                     self.add_feature_workflow.execute_pipeline(
@@ -301,6 +309,80 @@ impl AiCoderPlugin {
                 vec![SidebarCommand::CloseFlowCanvas]
             }
         }
+    }
+
+    pub fn ask_insert_char(&mut self, c: char) {
+        prompt_insert_char(&mut self.ask_input, &mut self.ask_cursor, c);
+    }
+
+    pub fn ask_backspace(&mut self) {
+        prompt_backspace(&mut self.ask_input, &mut self.ask_cursor);
+    }
+
+    pub fn ask_delete(&mut self) {
+        prompt_delete(&mut self.ask_input, &mut self.ask_cursor);
+    }
+
+    pub fn ask_move_left(&mut self) {
+        self.ask_cursor = self.ask_cursor.saturating_sub(1);
+    }
+
+    pub fn ask_move_right(&mut self) {
+        let count = self.ask_input.chars().count();
+        self.ask_cursor = (self.ask_cursor + 1).min(count);
+    }
+
+    pub fn ask_move_up(&mut self, wrap_width: usize) {
+        self.ask_cursor = prompt_move_up(&self.ask_input, self.ask_cursor, wrap_width.saturating_sub(2));
+    }
+
+    pub fn ask_move_down(&mut self, wrap_width: usize) {
+        self.ask_cursor = prompt_move_down(&self.ask_input, self.ask_cursor, wrap_width.saturating_sub(2));
+    }
+
+    pub fn ask_move_home(&mut self, wrap_width: usize) {
+        self.ask_cursor = prompt_move_home(&self.ask_input, self.ask_cursor, wrap_width.saturating_sub(2));
+    }
+
+    pub fn ask_move_end(&mut self, wrap_width: usize) {
+        self.ask_cursor = prompt_move_end(&self.ask_input, self.ask_cursor, wrap_width.saturating_sub(2));
+    }
+
+    pub fn add_feature_insert_char(&mut self, c: char) {
+        prompt_insert_char(&mut self.add_feature_input, &mut self.add_feature_cursor, c);
+    }
+
+    pub fn add_feature_backspace(&mut self) {
+        prompt_backspace(&mut self.add_feature_input, &mut self.add_feature_cursor);
+    }
+
+    pub fn add_feature_delete(&mut self) {
+        prompt_delete(&mut self.add_feature_input, &mut self.add_feature_cursor);
+    }
+
+    pub fn add_feature_move_left(&mut self) {
+        self.add_feature_cursor = self.add_feature_cursor.saturating_sub(1);
+    }
+
+    pub fn add_feature_move_right(&mut self) {
+        let count = self.add_feature_input.chars().count();
+        self.add_feature_cursor = (self.add_feature_cursor + 1).min(count);
+    }
+
+    pub fn add_feature_move_up(&mut self, wrap_width: usize) {
+        self.add_feature_cursor = prompt_move_up(&self.add_feature_input, self.add_feature_cursor, wrap_width.saturating_sub(2));
+    }
+
+    pub fn add_feature_move_down(&mut self, wrap_width: usize) {
+        self.add_feature_cursor = prompt_move_down(&self.add_feature_input, self.add_feature_cursor, wrap_width.saturating_sub(2));
+    }
+
+    pub fn add_feature_move_home(&mut self, wrap_width: usize) {
+        self.add_feature_cursor = prompt_move_home(&self.add_feature_input, self.add_feature_cursor, wrap_width.saturating_sub(2));
+    }
+
+    pub fn add_feature_move_end(&mut self, wrap_width: usize) {
+        self.add_feature_cursor = prompt_move_end(&self.add_feature_input, self.add_feature_cursor, wrap_width.saturating_sub(2));
     }
 }
 
@@ -442,6 +524,203 @@ pub fn clean_chat_response(raw: &str) -> String {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PromptVisualLine {
+    pub char_start: usize,
+    pub char_end: usize,
+    pub text: String,
+}
+
+pub fn compute_prompt_visual_lines(text: &str, wrap_width: usize) -> Vec<PromptVisualLine> {
+    let wrap_w = wrap_width.max(10);
+    if text.is_empty() {
+        return vec![PromptVisualLine {
+            char_start: 0,
+            char_end: 0,
+            text: String::new(),
+        }];
+    }
+
+    let mut visual_lines = Vec::new();
+    let mut global_char_idx = 0;
+    let paragraphs: Vec<&str> = text.split('\n').collect();
+
+    for (p_idx, para) in paragraphs.iter().enumerate() {
+        if p_idx > 0 {
+            // Count the '\n' character between paragraphs
+            global_char_idx += 1;
+        }
+        let para_chars: Vec<char> = para.chars().collect();
+        if para_chars.is_empty() {
+            visual_lines.push(PromptVisualLine {
+                char_start: global_char_idx,
+                char_end: global_char_idx,
+                text: String::new(),
+            });
+            continue;
+        }
+
+        let mut idx = 0;
+        while idx < para_chars.len() {
+            let line_start = global_char_idx + idx;
+            let mut line_end_idx = idx;
+            let mut cur_w = 0;
+            let mut last_space = None;
+
+            while line_end_idx < para_chars.len() {
+                let ch = para_chars[line_end_idx];
+                let ch_w = unicode_width::UnicodeWidthChar::width(ch).unwrap_or(1);
+                if cur_w + ch_w > wrap_w && line_end_idx > idx {
+                    break;
+                }
+                cur_w += ch_w;
+                if ch == ' ' {
+                    last_space = Some(line_end_idx);
+                }
+                line_end_idx += 1;
+            }
+
+            let break_at = if line_end_idx < para_chars.len() {
+                if let Some(sp) = last_space {
+                    if sp > idx {
+                        sp + 1
+                    } else {
+                        line_end_idx
+                    }
+                } else {
+                    line_end_idx
+                }
+            } else {
+                line_end_idx
+            };
+
+            let line_str: String = para_chars[idx..break_at].iter().collect();
+            let line_end = global_char_idx + break_at;
+            visual_lines.push(PromptVisualLine {
+                char_start: line_start,
+                char_end: line_end,
+                text: line_str,
+            });
+            idx = break_at;
+        }
+        global_char_idx += para_chars.len();
+    }
+
+    if visual_lines.is_empty() {
+        vec![PromptVisualLine {
+            char_start: 0,
+            char_end: 0,
+            text: String::new(),
+        }]
+    } else {
+        visual_lines
+    }
+}
+
+pub fn find_cursor_visual_pos(visual_lines: &[PromptVisualLine], cursor: usize) -> (usize, usize) {
+    if visual_lines.is_empty() {
+        return (0, 0);
+    }
+    for (i, line) in visual_lines.iter().enumerate() {
+        let is_last = i + 1 == visual_lines.len();
+        if is_last
+            || cursor < line.char_end
+            || (i + 1 < visual_lines.len() && cursor < visual_lines[i + 1].char_start)
+        {
+            let col = cursor
+                .saturating_sub(line.char_start)
+                .min(line.char_end.saturating_sub(line.char_start));
+            return (i, col);
+        }
+    }
+    let last_idx = visual_lines.len() - 1;
+    let col = cursor
+        .saturating_sub(visual_lines[last_idx].char_start)
+        .min(visual_lines[last_idx].char_end.saturating_sub(visual_lines[last_idx].char_start));
+    (last_idx, col)
+}
+
+pub fn prompt_move_up(text: &str, cursor: usize, wrap_width: usize) -> usize {
+    let lines = compute_prompt_visual_lines(text, wrap_width);
+    let (cur_line, cur_col) = find_cursor_visual_pos(&lines, cursor);
+    if cur_line > 0 {
+        let target_line = &lines[cur_line - 1];
+        let target_len = target_line.char_end.saturating_sub(target_line.char_start);
+        target_line.char_start + cur_col.min(target_len)
+    } else {
+        lines[0].char_start
+    }
+}
+
+pub fn prompt_move_down(text: &str, cursor: usize, wrap_width: usize) -> usize {
+    let lines = compute_prompt_visual_lines(text, wrap_width);
+    let (cur_line, cur_col) = find_cursor_visual_pos(&lines, cursor);
+    if cur_line + 1 < lines.len() {
+        let target_line = &lines[cur_line + 1];
+        let target_len = target_line.char_end.saturating_sub(target_line.char_start);
+        target_line.char_start + cur_col.min(target_len)
+    } else {
+        lines[lines.len() - 1].char_end
+    }
+}
+
+pub fn prompt_move_home(text: &str, cursor: usize, wrap_width: usize) -> usize {
+    let lines = compute_prompt_visual_lines(text, wrap_width);
+    let (cur_line, _cur_col) = find_cursor_visual_pos(&lines, cursor);
+    let target = lines[cur_line].char_start;
+    if cursor == target && cur_line > 0 {
+        0
+    } else {
+        target
+    }
+}
+
+pub fn prompt_move_end(text: &str, cursor: usize, wrap_width: usize) -> usize {
+    let lines = compute_prompt_visual_lines(text, wrap_width);
+    let (cur_line, _cur_col) = find_cursor_visual_pos(&lines, cursor);
+    let target = lines[cur_line].char_end;
+    let total_chars = text.chars().count();
+    if cursor == target && cur_line + 1 < lines.len() {
+        total_chars
+    } else {
+        target
+    }
+}
+
+pub fn prompt_insert_char(text: &mut String, cursor: &mut usize, c: char) {
+    let total_chars = text.chars().count();
+    let clamped = (*cursor).min(total_chars);
+    let byte_offset = text
+        .char_indices()
+        .nth(clamped)
+        .map(|(b, _)| b)
+        .unwrap_or(text.len());
+    text.insert(byte_offset, c);
+    *cursor = clamped + 1;
+}
+
+pub fn prompt_backspace(text: &mut String, cursor: &mut usize) {
+    let total_chars = text.chars().count();
+    let clamped = (*cursor).min(total_chars);
+    if clamped > 0 {
+        let remove_idx = clamped - 1;
+        if let Some((byte_offset, ch)) = text.char_indices().nth(remove_idx) {
+            text.drain(byte_offset..byte_offset + ch.len_utf8());
+            *cursor = remove_idx;
+        }
+    }
+}
+
+pub fn prompt_delete(text: &mut String, cursor: &mut usize) {
+    let total_chars = text.chars().count();
+    let clamped = (*cursor).min(total_chars);
+    if clamped < total_chars {
+        if let Some((byte_offset, ch)) = text.char_indices().nth(clamped) {
+            text.drain(byte_offset..byte_offset + ch.len_utf8());
+        }
+    }
+}
+
 impl SidebarPlugin for AiCoderPlugin {
     fn id(&self) -> &'static str {
         "aicoder"
@@ -536,14 +815,23 @@ impl SidebarPlugin for AiCoderPlugin {
             }
 
             lines.push(sep.clone());
-            let q_indicator = if self.is_editing_ask { "_" } else { "" };
-            let raw_q = if self.ask_input.is_empty() && !self.is_editing_ask {
-                "Ask a question...".to_string()
+            if self.ask_input.is_empty() && !self.is_editing_ask {
+                lines.push("Ask a question...".to_string());
             } else {
-                format!("> {}{}", self.ask_input, q_indicator)
-            };
-            for q_line in wrap_text_line(&raw_q, max_w) {
-                lines.push(q_line);
+                let prompt_width = max_w.saturating_sub(2).max(10);
+                let visual_lines = compute_prompt_visual_lines(&self.ask_input, prompt_width);
+                let (cursor_line, cursor_col) = find_cursor_visual_pos(&visual_lines, self.ask_cursor);
+                for (idx, v_line) in visual_lines.iter().enumerate() {
+                    let prefix = if idx == 0 { "> " } else { "  " };
+                    if self.is_editing_ask && idx == cursor_line {
+                        let chars: Vec<char> = v_line.text.chars().collect();
+                        let before: String = chars.iter().take(cursor_col).collect();
+                        let after: String = chars.iter().skip(cursor_col).collect();
+                        lines.push(format!("{}{}_{}", prefix, before, after));
+                    } else {
+                        lines.push(format!("{}{}", prefix, v_line.text));
+                    }
+                }
             }
         } else if self.active_section == AiCoderSection::AddFeature {
             let target_name = self.active_file.as_ref().map(|f| f.file_name().unwrap_or_default().to_string_lossy());
@@ -553,6 +841,7 @@ impl SidebarPlugin for AiCoderPlugin {
                 &self.add_feature_input,
                 self.is_editing_add_feature,
                 target_str,
+                self.add_feature_cursor,
             );
             lines.extend(af_lines);
         } else {
@@ -722,23 +1011,66 @@ impl SidebarPlugin for AiCoderPlugin {
             }
 
             lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
-            let q_indicator = if self.is_editing_ask { "_" } else { "" };
             if self.ask_input.is_empty() && !self.is_editing_ask {
                 lines.push(Line::from(Span::styled(
                     "Ask a question...",
                     Style::default().fg(Color::DarkGray),
                 )));
             } else {
-                let raw_q = format!("> {}{}", self.ask_input, q_indicator);
-                for q_line in wrap_text_line(&raw_q, max_w) {
-                    lines.push(Line::from(Span::styled(
-                        q_line,
+                let prompt_width = max_w.saturating_sub(2).max(10);
+                let visual_lines = compute_prompt_visual_lines(&self.ask_input, prompt_width);
+                let (cursor_line, cursor_col) = find_cursor_visual_pos(&visual_lines, self.ask_cursor);
+                for (idx, v_line) in visual_lines.iter().enumerate() {
+                    let prefix = if idx == 0 { "> " } else { "  " };
+                    let mut spans = Vec::new();
+                    spans.push(Span::styled(
+                        prefix,
                         if self.is_editing_ask {
                             Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
                         } else {
                             Style::default().fg(Color::White)
                         },
-                    )));
+                    ));
+
+                    if self.is_editing_ask && idx == cursor_line {
+                        let chars: Vec<char> = v_line.text.chars().collect();
+                        let before: String = chars.iter().take(cursor_col).collect();
+                        if !before.is_empty() {
+                            spans.push(Span::styled(
+                                before,
+                                Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+                            ));
+                        }
+                        if cursor_col < chars.len() {
+                            let c = chars[cursor_col];
+                            let after: String = chars.iter().skip(cursor_col + 1).collect();
+                            spans.push(Span::styled(
+                                c.to_string(),
+                                Style::default().fg(Color::Black).bg(Color::Yellow).add_modifier(Modifier::BOLD),
+                            ));
+                            if !after.is_empty() {
+                                spans.push(Span::styled(
+                                    after,
+                                    Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+                                ));
+                            }
+                        } else {
+                            spans.push(Span::styled(
+                                "_",
+                                Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+                            ));
+                        }
+                    } else {
+                        spans.push(Span::styled(
+                            v_line.text.clone(),
+                            if self.is_editing_ask {
+                                Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+                            } else {
+                                Style::default().fg(Color::White)
+                            },
+                        ));
+                    }
+                    lines.push(Line::from(spans));
                 }
             }
         } else if self.active_section == AiCoderSection::AddFeature {
@@ -749,6 +1081,7 @@ impl SidebarPlugin for AiCoderPlugin {
                 &self.add_feature_input,
                 self.is_editing_add_feature,
                 target_str,
+                self.add_feature_cursor,
             );
             lines.extend(af_lines);
         } else {
@@ -816,6 +1149,24 @@ impl SidebarPlugin for AiCoderPlugin {
 
     fn selected_index(&self) -> Option<usize> {
         let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
+        if self.is_editing_ask {
+            let width = self.last_render_width.load(std::sync::atomic::Ordering::Relaxed).max(20) as usize;
+            let prompt_lines = compute_prompt_visual_lines(&self.ask_input, width.saturating_sub(2));
+            let (cursor_line, _) = find_cursor_visual_pos(&prompt_lines, self.ask_cursor);
+            let total = self.total_lines_count(0);
+            let prompt_start = total.saturating_sub(prompt_lines.len());
+            let line_pos = (prompt_start + cursor_line).min(max_selectable);
+            return Some(line_pos);
+        }
+        if self.is_editing_add_feature {
+            let width = self.last_render_width.load(std::sync::atomic::Ordering::Relaxed).max(20) as usize;
+            let prompt_lines = compute_prompt_visual_lines(&self.add_feature_input, width.saturating_sub(2));
+            let (cursor_line, _) = find_cursor_visual_pos(&prompt_lines, self.add_feature_cursor);
+            let total = self.total_lines_count(0);
+            let prompt_start = total.saturating_sub(prompt_lines.len());
+            let line_pos = (prompt_start + cursor_line).min(max_selectable);
+            return Some(line_pos);
+        }
         Some(self.selected.min(max_selectable))
     }
 
@@ -890,24 +1241,43 @@ impl SidebarPlugin for AiCoderPlugin {
                 self.active_section = AiCoderSection::Ask;
                 self.is_editing_add_feature = false;
                 self.is_editing_ask = true;
-                if self.ask_input.trim_end().is_empty() {
+                self.ask_cursor = self.ask_input.chars().count();
+                self.selected = 3;
+                vec![
+                    SidebarCommand::CloseFlowCanvas,
+                    SidebarCommand::SetStatus(
+                        "AI Coder: Ask Copilot (Type question and press Enter)".to_string(),
+                    ),
+                ]
+            }
+            4 => {
+                self.active_section = AiCoderSection::AddFeature;
+                self.is_editing_ask = false;
+                self.is_editing_add_feature = true;
+                self.add_feature_cursor = self.add_feature_input.chars().count();
+                self.selected = 4;
+                vec![
+                    SidebarCommand::OpenFlowCanvas,
+                    SidebarCommand::SetStatus(
+                        "AI Coder: Add Feature (Chat in Sidebar, Flow Canvas in Editor)".to_string(),
+                    ),
+                ]
+            }
+            _ => {
+                if self.active_section == AiCoderSection::Ask {
+                    self.is_editing_ask = true;
+                    self.ask_cursor = self.ask_input.chars().count();
+                    self.selected = 3;
                     vec![
                         SidebarCommand::CloseFlowCanvas,
                         SidebarCommand::SetStatus(
                             "AI Coder: Ask Copilot (Type question and press Enter)".to_string(),
                         ),
                     ]
-                } else {
-                    let mut cmds = vec![SidebarCommand::CloseFlowCanvas];
-                    cmds.extend(self.run_active_section());
-                    cmds
-                }
-            }
-            4 => {
-                self.active_section = AiCoderSection::AddFeature;
-                self.is_editing_ask = false;
-                self.is_editing_add_feature = true;
-                if self.add_feature_input.trim_end().is_empty() {
+                } else if self.active_section == AiCoderSection::AddFeature {
+                    self.is_editing_add_feature = true;
+                    self.add_feature_cursor = self.add_feature_input.chars().count();
+                    self.selected = 4;
                     vec![
                         SidebarCommand::OpenFlowCanvas,
                         SidebarCommand::SetStatus(
@@ -915,12 +1285,9 @@ impl SidebarPlugin for AiCoderPlugin {
                         ),
                     ]
                 } else {
-                    let mut cmds = vec![SidebarCommand::OpenFlowCanvas, SidebarCommand::RunFlowPipeline];
-                    cmds.extend(self.run_active_section());
-                    cmds
+                    Vec::new()
                 }
             }
-            _ => Vec::new(),
         }
     }
 
@@ -931,9 +1298,15 @@ impl SidebarPlugin for AiCoderPlugin {
         config: &Config,
     ) -> Vec<SidebarCommand> {
         if self.is_editing_ask {
+            let wrap_w = self.last_render_width.load(std::sync::atomic::Ordering::Relaxed).max(20) as usize;
             match code {
                 KeyCode::Esc => {
                     self.is_editing_ask = false;
+                    self.selected = 3;
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Enter if modifiers.contains(KeyModifiers::SHIFT) || modifiers.contains(KeyModifiers::ALT) || modifiers.contains(KeyModifiers::CONTROL) => {
+                    self.ask_insert_char('\n');
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Enter => {
@@ -947,25 +1320,56 @@ impl SidebarPlugin for AiCoderPlugin {
                     return self.run_active_section();
                 }
                 KeyCode::Backspace => {
-                    self.ask_input.pop();
-                    self.scroll_to_bottom();
+                    self.ask_backspace();
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Delete => {
+                    self.ask_delete();
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Left => {
+                    self.ask_move_left();
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Right => {
+                    self.ask_move_right();
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Up => {
-                    self.is_editing_ask = false;
-                    return self.update_navigation_selection(self.selected.saturating_sub(1));
+                    self.ask_move_up(wrap_w);
+                    return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Down => {
-                    self.is_editing_ask = false;
-                    return self.update_navigation_selection(self.selected + 1);
+                    self.ask_move_down(wrap_w);
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Home => {
+                    self.ask_move_home(wrap_w);
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::End => {
+                    self.ask_move_end(wrap_w);
+                    return vec![SidebarCommand::Noop];
                 }
                 KeyCode::PageUp => {
-                    self.is_editing_ask = false;
-                    return self.update_navigation_selection(self.selected.saturating_sub(10));
+                    for _ in 0..5 {
+                        self.ask_move_up(wrap_w);
+                    }
+                    return vec![SidebarCommand::Noop];
                 }
                 KeyCode::PageDown => {
-                    self.is_editing_ask = false;
-                    return self.update_navigation_selection(self.selected + 10);
+                    for _ in 0..5 {
+                        self.ask_move_down(wrap_w);
+                    }
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Char('a') if modifiers.contains(KeyModifiers::CONTROL) => {
+                    self.ask_move_home(wrap_w);
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Char('e') if modifiers.contains(KeyModifiers::CONTROL) => {
+                    self.ask_move_end(wrap_w);
+                    return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Char('l') if modifiers.contains(KeyModifiers::CONTROL) => {
                     self.clear_session();
@@ -974,8 +1378,7 @@ impl SidebarPlugin for AiCoderPlugin {
                     )];
                 }
                 KeyCode::Char(c) if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
-                    self.ask_input.push(c);
-                    self.scroll_to_bottom();
+                    self.ask_insert_char(c);
                     return vec![SidebarCommand::Noop];
                 }
                 _ => return vec![SidebarCommand::Noop],
@@ -983,9 +1386,15 @@ impl SidebarPlugin for AiCoderPlugin {
         }
 
         if self.is_editing_add_feature {
+            let wrap_w = self.last_render_width.load(std::sync::atomic::Ordering::Relaxed).max(20) as usize;
             match code {
                 KeyCode::Esc => {
                     self.is_editing_add_feature = false;
+                    self.selected = 4;
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Enter if modifiers.contains(KeyModifiers::SHIFT) || modifiers.contains(KeyModifiers::ALT) || modifiers.contains(KeyModifiers::CONTROL) => {
+                    self.add_feature_insert_char('\n');
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Enter => {
@@ -1000,34 +1409,63 @@ impl SidebarPlugin for AiCoderPlugin {
                 }
                 KeyCode::Tab => {
                     self.add_feature_workflow.next_tab();
-                    self.selected = 4;
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::BackTab => {
                     self.add_feature_workflow.prev_tab();
-                    self.selected = 4;
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Backspace => {
-                    self.add_feature_input.pop();
-                    self.scroll_to_bottom();
+                    self.add_feature_backspace();
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Delete => {
+                    self.add_feature_delete();
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Left => {
+                    self.add_feature_move_left();
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Right => {
+                    self.add_feature_move_right();
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Up => {
-                    self.is_editing_add_feature = false;
-                    return self.update_navigation_selection(self.selected.saturating_sub(1));
+                    self.add_feature_move_up(wrap_w);
+                    return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Down => {
-                    self.is_editing_add_feature = false;
-                    return self.update_navigation_selection(self.selected + 1);
+                    self.add_feature_move_down(wrap_w);
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Home => {
+                    self.add_feature_move_home(wrap_w);
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::End => {
+                    self.add_feature_move_end(wrap_w);
+                    return vec![SidebarCommand::Noop];
                 }
                 KeyCode::PageUp => {
-                    self.is_editing_add_feature = false;
-                    return self.update_navigation_selection(self.selected.saturating_sub(10));
+                    for _ in 0..5 {
+                        self.add_feature_move_up(wrap_w);
+                    }
+                    return vec![SidebarCommand::Noop];
                 }
                 KeyCode::PageDown => {
-                    self.is_editing_add_feature = false;
-                    return self.update_navigation_selection(self.selected + 10);
+                    for _ in 0..5 {
+                        self.add_feature_move_down(wrap_w);
+                    }
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Char('a') if modifiers.contains(KeyModifiers::CONTROL) => {
+                    self.add_feature_move_home(wrap_w);
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Char('e') if modifiers.contains(KeyModifiers::CONTROL) => {
+                    self.add_feature_move_end(wrap_w);
+                    return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Char('l') if modifiers.contains(KeyModifiers::CONTROL) => {
                     self.clear_session();
@@ -1036,8 +1474,7 @@ impl SidebarPlugin for AiCoderPlugin {
                     )];
                 }
                 KeyCode::Char(c) if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
-                    self.add_feature_input.push(c);
-                    self.scroll_to_bottom();
+                    self.add_feature_insert_char(c);
                     return vec![SidebarCommand::Noop];
                 }
                 _ => return vec![SidebarCommand::Noop],
@@ -1101,10 +1538,12 @@ impl SidebarPlugin for AiCoderPlugin {
                     }
                     if self.active_section == AiCoderSection::AddFeature {
                         self.is_editing_add_feature = true;
+                        self.add_feature_cursor = self.add_feature_input.chars().count();
                         self.scroll_to_bottom();
                         return vec![SidebarCommand::OpenFlowCanvas];
                     } else if self.active_section == AiCoderSection::Ask {
                         self.is_editing_ask = true;
+                        self.ask_cursor = self.ask_input.chars().count();
                         self.scroll_to_bottom();
                         return vec![SidebarCommand::CloseFlowCanvas];
                     }
@@ -1113,6 +1552,7 @@ impl SidebarPlugin for AiCoderPlugin {
                 KeyCode::Char('i') | KeyCode::Char('a') if self.active_section == AiCoderSection::Ask => {
                     self.active_section = AiCoderSection::Ask;
                     self.is_editing_ask = true;
+                    self.ask_cursor = self.ask_input.chars().count();
                     self.scroll_to_bottom();
                     return vec![
                         SidebarCommand::CloseFlowCanvas,
@@ -1124,6 +1564,7 @@ impl SidebarPlugin for AiCoderPlugin {
                 KeyCode::Char('i') | KeyCode::Char('a') if self.active_section == AiCoderSection::AddFeature => {
                     self.active_section = AiCoderSection::AddFeature;
                     self.is_editing_add_feature = true;
+                    self.add_feature_cursor = self.add_feature_input.chars().count();
                     self.scroll_to_bottom();
                     return vec![
                         SidebarCommand::OpenFlowCanvas,
@@ -1257,6 +1698,7 @@ impl SidebarPlugin for AiCoderPlugin {
             // Ask input field click
             if self.active_section == AiCoderSection::Ask && (line.starts_with("> ") || line.contains("Ask a question...")) {
                 self.is_editing_ask = true;
+                self.ask_cursor = self.ask_input.chars().count();
                 self.scroll_to_bottom();
                 return vec![
                     SidebarCommand::CloseFlowCanvas,
@@ -1269,6 +1711,7 @@ impl SidebarPlugin for AiCoderPlugin {
             // Add Feature input field click
             if self.active_section == AiCoderSection::AddFeature && (line.starts_with("> ") || line.contains("Describe a feature to build...")) {
                 self.is_editing_add_feature = true;
+                self.add_feature_cursor = self.add_feature_input.chars().count();
                 self.scroll_to_bottom();
                 return vec![
                     SidebarCommand::OpenFlowCanvas,

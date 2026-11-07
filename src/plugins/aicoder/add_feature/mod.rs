@@ -221,8 +221,9 @@ impl AddFeatureWorkflow {
         input: &str,
         is_editing: bool,
         target_name: Option<&str>,
+        cursor: usize,
     ) -> Vec<String> {
-        render_plain::render_lines(self, max_w, input, is_editing, target_name)
+        render_plain::render_lines(self, max_w, input, is_editing, target_name, cursor)
     }
 
     pub fn render_styled_lines(
@@ -231,7 +232,8 @@ impl AddFeatureWorkflow {
         input: &str,
         is_editing: bool,
         target_name: Option<&str>,
+        cursor: usize,
     ) -> Vec<ratatui::text::Line<'static>> {
-        render_styled::render_styled_lines(self, max_w, input, is_editing, target_name)
+        render_styled::render_styled_lines(self, max_w, input, is_editing, target_name, cursor)
     }
 }

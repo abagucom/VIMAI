@@ -3,15 +3,17 @@ use ratatui::style::Color;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CardStatus {
     Pending,
+    Queued,
     Running { progress: u8 },
     Complete,
     Failed,
+    Disabled,
 }
 
 impl CardStatus {
     pub fn badge(&self) -> (&'static str, Color) {
         match self {
-            CardStatus::Pending => ("[⏳ PENDING]", Color::DarkGray),
+            CardStatus::Pending | CardStatus::Queued => ("[⏳ IN QUEUE]", Color::Blue),
             CardStatus::Running { progress } => {
                 if *progress > 80 {
                     ("[⚡ FINALIZING]", Color::Yellow)
@@ -21,6 +23,17 @@ impl CardStatus {
             }
             CardStatus::Complete => ("[✔ COMPLETE]", Color::Green),
             CardStatus::Failed => ("[✖ FAILED]", Color::Red),
+            CardStatus::Disabled => ("[⊘ DISABLED]", Color::Green),
+        }
+    }
+
+    pub fn border_color(&self) -> Color {
+        match self {
+            CardStatus::Running { .. } => Color::Yellow,
+            CardStatus::Complete => Color::Green,
+            CardStatus::Failed => Color::Red,
+            CardStatus::Pending | CardStatus::Queued => Color::Blue,
+            CardStatus::Disabled => Color::Green,
         }
     }
 }
@@ -55,6 +68,7 @@ pub struct FlowCard {
     pub icon: String,
     pub execution_kind: ExecutionKind,
     pub status: CardStatus,
+    pub is_disabled: bool,
     pub policy: String,
     pub summary: String,
     pub base_x: u16,
@@ -84,6 +98,7 @@ impl FlowCard {
             icon: icon.into(),
             execution_kind,
             status: CardStatus::Pending,
+            is_disabled: false,
             policy: policy.into(),
             summary: summary.into(),
             base_x: x,
@@ -92,6 +107,22 @@ impl FlowCard {
             y,
             width: 30,
             height: 6,
+        }
+    }
+
+    pub fn border_color(&self) -> Color {
+        if self.is_disabled || matches!(self.status, CardStatus::Disabled) {
+            Color::Green
+        } else {
+            self.status.border_color()
+        }
+    }
+
+    pub fn badge(&self) -> (&'static str, Color) {
+        if self.is_disabled || matches!(self.status, CardStatus::Disabled) {
+            ("[⊘ DISABLED]", Color::Green)
+        } else {
+            self.status.badge()
         }
     }
 

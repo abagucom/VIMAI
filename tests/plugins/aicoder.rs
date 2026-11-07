@@ -1142,3 +1142,164 @@ fn test_app_navigation_between_ask_and_add_feature_toggles_flow_canvas() {
     assert!(!app.is_flow_canvas_active(), "Flow canvas must close when navigating back to Ask");
 }
 
+#[test]
+fn test_ask_long_prompt_arrow_navigation_does_not_jump_to_summary() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+
+    // 1. Navigate to Ask (0 -> 1 -> 2 -> 3)
+    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 3);
+    assert_eq!(plugin.active_section, AiCoderSection::Ask);
+    assert!(!plugin.is_editing_ask);
+
+    // 2. Press Enter to enter prompt editing mode
+    plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
+    assert!(plugin.is_editing_ask);
+    assert_eq!(plugin.selected, 3);
+
+    // 3. Type a long multi-line prompt
+    let line1 = "How can we optimize database pool latency in high concurrency?";
+    let line2 = "Also verify graceful handling of connection timeouts and resets.";
+    let line3 = "Provide Rust code examples and benchmarks.";
+
+    for ch in line1.chars() {
+        plugin.handle_key(KeyCode::Char(ch), KeyModifiers::empty(), &cfg);
+    }
+    plugin.handle_key(KeyCode::Enter, KeyModifiers::SHIFT, &cfg); // Shift+Enter newline
+    for ch in line2.chars() {
+        plugin.handle_key(KeyCode::Char(ch), KeyModifiers::empty(), &cfg);
+    }
+    plugin.handle_key(KeyCode::Enter, KeyModifiers::SHIFT, &cfg); // Shift+Enter newline
+    for ch in line3.chars() {
+        plugin.handle_key(KeyCode::Char(ch), KeyModifiers::empty(), &cfg);
+    }
+
+    assert!(plugin.is_editing_ask);
+    assert_eq!(plugin.selected, 3);
+    let total_len = plugin.ask_input.chars().count();
+    assert_eq!(plugin.ask_cursor, total_len);
+
+    // 4. Press Up arrow repeatedly to navigate up through the long prompt
+    for _ in 0..10 {
+        plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
+        assert!(plugin.is_editing_ask, "Must remain in prompt editing mode on Up arrow");
+        assert_eq!(plugin.selected, 3, "Selected item must NOT jump away from Ask");
+        assert_eq!(plugin.active_section, AiCoderSection::Ask);
+    }
+    assert_eq!(plugin.ask_cursor, 0, "Repeated Up must bring cursor to beginning of prompt");
+
+    // 5. Insert text at the start of the prompt
+    for ch in "URGENT: ".chars() {
+        plugin.handle_key(KeyCode::Char(ch), KeyModifiers::empty(), &cfg);
+    }
+    assert!(plugin.ask_input.starts_with("URGENT: How can we optimize"));
+
+    // 6. Navigate Down through prompt
+    for _ in 0..10 {
+        plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+        assert!(plugin.is_editing_ask, "Must remain in prompt editing mode on Down arrow");
+        assert_eq!(plugin.selected, 3);
+        assert_eq!(plugin.active_section, AiCoderSection::Ask);
+    }
+    assert_eq!(plugin.ask_cursor, plugin.ask_input.chars().count(), "Repeated Down must bring cursor to end of prompt");
+
+    // 7. Test Home, End, Left, Right
+    plugin.handle_key(KeyCode::Home, KeyModifiers::empty(), &cfg);
+    assert!(plugin.is_editing_ask);
+    assert_eq!(plugin.selected, 3);
+
+    plugin.handle_key(KeyCode::Right, KeyModifiers::empty(), &cfg);
+    assert!(plugin.is_editing_ask);
+
+    plugin.handle_key(KeyCode::Left, KeyModifiers::empty(), &cfg);
+    assert!(plugin.is_editing_ask);
+
+    plugin.handle_key(KeyCode::End, KeyModifiers::empty(), &cfg);
+    assert!(plugin.is_editing_ask);
+
+    // 8. Press Esc to exit prompt editing mode
+    plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
+    assert!(!plugin.is_editing_ask, "Esc must exit editing mode");
+    assert_eq!(plugin.selected, 3, "Must remain on Ask");
+
+    // 9. Now in navigation mode, Up arrow navigates between main sections!
+    plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 2);
+    assert_eq!(plugin.active_section, AiCoderSection::UnitTests);
+
+    plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 1);
+    assert_eq!(plugin.active_section, AiCoderSection::Explain);
+
+    plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 0);
+    assert_eq!(plugin.active_section, AiCoderSection::Summarize);
+}
+
+#[test]
+fn test_add_feature_long_prompt_arrow_navigation_does_not_jump_to_summary() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+
+    // 1. Navigate to Add Feature (selected: 4)
+    for _ in 0..4 {
+        plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    }
+    assert_eq!(plugin.selected, 4);
+    assert_eq!(plugin.active_section, AiCoderSection::AddFeature);
+    assert!(!plugin.is_editing_add_feature);
+
+    // 2. Press Enter to enter prompt editing mode
+    plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
+    assert!(plugin.is_editing_add_feature);
+    assert_eq!(plugin.selected, 4);
+
+    // 3. Type a long multi-line prompt
+    let part1 = "Build an automated audit logging subsystem with encryption.";
+    let part2 = "Ensure all file writes are flushed synchronously to disk.";
+
+    for ch in part1.chars() {
+        plugin.handle_key(KeyCode::Char(ch), KeyModifiers::empty(), &cfg);
+    }
+    plugin.handle_key(KeyCode::Enter, KeyModifiers::ALT, &cfg); // Alt+Enter newline
+    for ch in part2.chars() {
+        plugin.handle_key(KeyCode::Char(ch), KeyModifiers::empty(), &cfg);
+    }
+
+    assert!(plugin.is_editing_add_feature);
+    assert_eq!(plugin.selected, 4);
+
+    // 4. Press Up: navigates up through prompt without exiting or jumping to summary
+    for _ in 0..10 {
+        plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
+        assert!(plugin.is_editing_add_feature, "Must remain in prompt editing mode on Up arrow");
+        assert_eq!(plugin.selected, 4, "Selected item must NOT jump away from Add Feature");
+        assert_eq!(plugin.active_section, AiCoderSection::AddFeature);
+    }
+    assert_eq!(plugin.add_feature_cursor, 0);
+
+    // 5. Press Down: moves down through prompt
+    for _ in 0..10 {
+        plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+        assert!(plugin.is_editing_add_feature);
+        assert_eq!(plugin.selected, 4);
+    }
+    assert_eq!(plugin.add_feature_cursor, plugin.add_feature_input.chars().count());
+
+    // 6. Press Esc to exit prompt editing mode
+    plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
+    assert!(!plugin.is_editing_add_feature);
+    assert_eq!(plugin.selected, 4);
+
+    // 7. Navigation mode active: Up arrow moves back up through sections
+    plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 3);
+    assert_eq!(plugin.active_section, AiCoderSection::Ask);
+}
+
+

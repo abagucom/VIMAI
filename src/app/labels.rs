@@ -236,11 +236,11 @@ impl VimaiApp {
                 spans.push(Span::styled(format!("[1: {}] ", name), inactive_style));
             }
 
-            // Tab 2: AGENT FLOW CANVAS
+            // Tab 2: FLOW
             if self.flow_canvas_active {
                 let prefix = if is_focused { "* " } else { "" };
                 spans.push(Span::styled("[", active_bracket_style));
-                spans.push(Span::styled(format!("{}2: AGENT FLOW CANVAS", prefix), active_text_style));
+                spans.push(Span::styled(format!("{}2: FLOW", prefix), active_text_style));
                 if self.maximized_pane == Some(pane_id) {
                     spans.push(Span::styled(" [EXPANDED]", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)));
                 }
@@ -249,7 +249,7 @@ impl VimaiApp {
                 }
                 spans.push(Span::styled("] ", active_bracket_style));
             } else {
-                spans.push(Span::styled("[2: AGENT FLOW CANVAS] ", inactive_style));
+                spans.push(Span::styled("[2: FLOW] ", inactive_style));
             }
 
             spans.push(Span::styled("[+]", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)));
