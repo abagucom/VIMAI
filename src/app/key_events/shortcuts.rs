@@ -158,32 +158,47 @@ impl VimaiApp {
         }
 
         if matches_any_binding(code, modifiers, &self.config.shortcuts.command_palette) {
-            self.sidebar_host.activate_view("command_palette");
+            let cmds = self.sidebar_host.activate_view("command_palette");
             self.focused = "sidebar".to_string();
+            for c in cmds {
+                self.apply_sidebar_command(c);
+            }
             return true;
         }
 
         if matches_any_binding(code, modifiers, &self.config.shortcuts.file_search_popup) {
-            self.sidebar_host.activate_view("file_search");
+            let cmds = self.sidebar_host.activate_view("file_search");
             self.focused = "sidebar".to_string();
+            for c in cmds {
+                self.apply_sidebar_command(c);
+            }
             return true;
         }
 
         if matches_any_binding(code, modifiers, &self.config.shortcuts.search) {
-            self.sidebar_host.activate_view("search");
+            let cmds = self.sidebar_host.activate_view("search");
             self.focused = "sidebar".to_string();
+            for c in cmds {
+                self.apply_sidebar_command(c);
+            }
             return true;
         }
 
         if matches_any_binding(code, modifiers, &self.config.shortcuts.explorer) {
-            self.sidebar_host.activate_view("explorer");
+            let cmds = self.sidebar_host.activate_view("explorer");
             self.focused = "sidebar".to_string();
+            for c in cmds {
+                self.apply_sidebar_command(c);
+            }
             return true;
         }
 
         if matches_any_binding(code, modifiers, &self.config.shortcuts.aicoder) {
-            self.sidebar_host.activate_view("aicoder");
+            let cmds = self.sidebar_host.activate_view("aicoder");
             self.focused = "sidebar".to_string();
+            for c in cmds {
+                self.apply_sidebar_command(c);
+            }
             return true;
         }
 

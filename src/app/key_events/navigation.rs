@@ -14,14 +14,20 @@ impl VimaiApp {
                         let cur_id = self.sidebar_host.get_active_view_id().to_string();
                         let idx = ids.iter().position(|id| id == &cur_id).unwrap_or(0);
                         let prev_idx = if idx == 0 { ids.len() - 1 } else { idx - 1 };
-                        self.sidebar_host.activate_view(&ids[prev_idx]);
+                        let cmds = self.sidebar_host.activate_view(&ids[prev_idx]);
+                        for c in cmds {
+                            self.apply_sidebar_command(c);
+                        }
                     }
                     KeyCode::Down | KeyCode::Right => {
                         let ids = self.sidebar_host.get_all_plugin_ids();
                         let cur_id = self.sidebar_host.get_active_view_id().to_string();
                         let idx = ids.iter().position(|id| id == &cur_id).unwrap_or(0);
                         let next_idx = (idx + 1) % ids.len();
-                        self.sidebar_host.activate_view(&ids[next_idx]);
+                        let cmds = self.sidebar_host.activate_view(&ids[next_idx]);
+                        for c in cmds {
+                            self.apply_sidebar_command(c);
+                        }
                     }
                     KeyCode::Enter => {
                         self.focused = "sidebar".to_string();

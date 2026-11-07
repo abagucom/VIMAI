@@ -96,6 +96,9 @@ pub trait SidebarPlugin: Send {
     fn on_activated(&mut self) -> Vec<SidebarCommand> {
         vec![SidebarCommand::ClearStatus]
     }
+    fn on_deactivated(&mut self) -> Vec<SidebarCommand> {
+        Vec::new()
+    }
     fn on_roots_changed(&mut self, _roots: &[PathBuf]) {}
     fn get_selected_path(&self) -> Option<PathBuf> {
         None
@@ -185,10 +188,17 @@ impl SidebarHost {
 
     pub fn activate_view(&mut self, id: &str) -> Vec<SidebarCommand> {
         if self.plugins.iter().any(|p| p.id() == id) {
-            self.active_view_id = id.to_string();
-            if let Some(plugin) = self.get_active_view_mut() {
-                return plugin.on_activated();
+            let mut cmds = Vec::new();
+            if self.active_view_id != id {
+                if let Some(plugin) = self.get_active_view_mut() {
+                    cmds.extend(plugin.on_deactivated());
+                }
+                self.active_view_id = id.to_string();
             }
+            if let Some(plugin) = self.get_active_view_mut() {
+                cmds.extend(plugin.on_activated());
+            }
+            return cmds;
         }
         Vec::new()
     }

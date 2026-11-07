@@ -198,7 +198,10 @@ fn run_app(
                                 let col_offset = mouse.column.saturating_sub(icons_area.x + 1) as usize;
                                 let plugin_idx = (col_offset / slot_width).min(ids.len().saturating_sub(1));
                                 if let Some(id) = ids.get(plugin_idx) {
-                                    app.sidebar_host.activate_view(id);
+                                    let cmds = app.sidebar_host.activate_view(id);
+                                    for c in cmds {
+                                        app.apply_sidebar_command(c);
+                                    }
                                 }
                             } else if contains_point(nav_area, mouse.column, mouse.row) {
                                 app.focused = "sidebar".to_string();

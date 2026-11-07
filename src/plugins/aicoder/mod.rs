@@ -142,9 +142,12 @@ impl AiCoderPlugin {
                 });
                 self.set_response(resp);
                 self.status = "Summary Generated".to_string();
-                vec![SidebarCommand::SetStatus(
-                    "AI Coder: Code summary generated".to_string(),
-                )]
+                vec![
+                    SidebarCommand::CloseFlowCanvas,
+                    SidebarCommand::SetStatus(
+                        "AI Coder: Code summary generated".to_string(),
+                    ),
+                ]
             }
             AiCoderSection::Explain => {
                 let query = match target_file {
@@ -164,9 +167,12 @@ impl AiCoderPlugin {
                 });
                 self.set_response(resp);
                 self.status = "Code Explained".to_string();
-                vec![SidebarCommand::SetStatus(
-                    "AI Coder: Code explanation generated".to_string(),
-                )]
+                vec![
+                    SidebarCommand::CloseFlowCanvas,
+                    SidebarCommand::SetStatus(
+                        "AI Coder: Code explanation generated".to_string(),
+                    ),
+                ]
             }
             AiCoderSection::UnitTests => {
                 let query = match target_file {
@@ -186,9 +192,12 @@ impl AiCoderPlugin {
                 });
                 self.set_response(resp);
                 self.status = "Unit Tests Generated".to_string();
-                vec![SidebarCommand::SetStatus(
-                    "AI Coder: Missing unit tests generated".to_string(),
-                )]
+                vec![
+                    SidebarCommand::CloseFlowCanvas,
+                    SidebarCommand::SetStatus(
+                        "AI Coder: Missing unit tests generated".to_string(),
+                    ),
+                ]
             }
             AiCoderSection::Ask => {
                 let trimmed = self.ask_input.trim_end();
@@ -213,9 +222,12 @@ impl AiCoderPlugin {
                 self.set_response(resp);
                 self.status = "Answer Generated".to_string();
                 self.scroll_to_bottom();
-                vec![SidebarCommand::SetStatus(
-                    "AI Coder: Copilot answered question".to_string(),
-                )]
+                vec![
+                    SidebarCommand::CloseFlowCanvas,
+                    SidebarCommand::SetStatus(
+                        "AI Coder: Copilot answered question".to_string(),
+                    ),
+                ]
             }
             AiCoderSection::AddFeature => {
                 let trimmed = self.add_feature_input.trim_end();
@@ -256,6 +268,37 @@ impl AiCoderPlugin {
                         "AI Coder: Feature request completed. Scrolled to latest response.".to_string(),
                     ),
                 ]
+            }
+        }
+    }
+
+    pub fn update_navigation_selection(&mut self, new_selected: usize) -> Vec<SidebarCommand> {
+        let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
+        let clamped = new_selected.min(max_selectable);
+        self.selected = clamped;
+
+        if clamped <= 4 {
+            self.active_section = match clamped {
+                0 => AiCoderSection::Summarize,
+                1 => AiCoderSection::Explain,
+                2 => AiCoderSection::UnitTests,
+                3 => AiCoderSection::Ask,
+                4 => AiCoderSection::AddFeature,
+                _ => self.active_section,
+            };
+            self.is_editing_ask = false;
+            self.is_editing_add_feature = false;
+
+            if self.active_section == AiCoderSection::AddFeature {
+                vec![SidebarCommand::OpenFlowCanvas]
+            } else {
+                vec![SidebarCommand::CloseFlowCanvas]
+            }
+        } else {
+            if self.active_section == AiCoderSection::AddFeature {
+                vec![SidebarCommand::OpenFlowCanvas]
+            } else {
+                vec![SidebarCommand::CloseFlowCanvas]
             }
         }
     }
@@ -490,14 +533,6 @@ impl SidebarPlugin for AiCoderPlugin {
                         }
                     }
                 }
-            } else if !self.response_lines.is_empty() {
-                lines.push(sep.clone());
-                let cleaned = clean_chat_response(&self.response);
-                for r_line in cleaned.lines() {
-                    for wrapped in wrap_text_line(r_line, max_w) {
-                        lines.push(wrapped);
-                    }
-                }
             }
 
             lines.push(sep.clone());
@@ -538,10 +573,24 @@ impl SidebarPlugin for AiCoderPlugin {
                 lines.push(m_line);
             }
 
-            if !self.response_lines.is_empty() {
+            let section_response = self
+                .chat_history
+                .iter()
+                .rev()
+                .find(|t| t.section == self.active_section)
+                .map(|t| t.assistant_response.as_str())
+                .or_else(|| {
+                    if self.active_section == AiCoderSection::Summarize && !self.response.is_empty() {
+                        Some(self.response.as_str())
+                    } else {
+                        None
+                    }
+                });
+
+            if let Some(resp) = section_response {
                 lines.push(sep.clone());
                 lines.push("Response:".to_string());
-                for r_line in &self.response_lines {
+                for r_line in resp.lines() {
                     for wrapped in wrap_text_line(r_line, max_w) {
                         lines.push(wrapped);
                     }
@@ -670,21 +719,6 @@ impl SidebarPlugin for AiCoderPlugin {
                         }
                     }
                 }
-            } else if !self.response_lines.is_empty() {
-                lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
-                let cleaned = clean_chat_response(&self.response);
-                for r_line in cleaned.lines() {
-                    let style = if r_line.starts_with("```") {
-                        Style::default().fg(Color::DarkGray)
-                    } else if r_line.starts_with("### ") || r_line.starts_with("**") {
-                        Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
-                    } else {
-                        Style::default().fg(Color::White)
-                    };
-                    for wrapped in wrap_text_line(r_line, max_w) {
-                        lines.push(Line::from(Span::styled(wrapped, style)));
-                    }
-                }
             }
 
             lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
@@ -738,7 +772,21 @@ impl SidebarPlugin for AiCoderPlugin {
                 )));
             }
 
-            if !self.response_lines.is_empty() {
+            let section_response = self
+                .chat_history
+                .iter()
+                .rev()
+                .find(|t| t.section == self.active_section)
+                .map(|t| t.assistant_response.as_str())
+                .or_else(|| {
+                    if self.active_section == AiCoderSection::Summarize && !self.response.is_empty() {
+                        Some(self.response.as_str())
+                    } else {
+                        None
+                    }
+                });
+
+            if let Some(resp) = section_response {
                 lines.push(Line::from(Span::styled(
                     sep,
                     Style::default().fg(Color::DarkGray),
@@ -748,7 +796,7 @@ impl SidebarPlugin for AiCoderPlugin {
                     Style::default().fg(Color::Green).add_modifier(Modifier::BOLD),
                 )));
 
-                for r_line in &self.response_lines {
+                for r_line in resp.lines() {
                     let style = if r_line.starts_with("### ") || r_line.starts_with("**") {
                         Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
                     } else if r_line.starts_with("```") {
@@ -773,15 +821,41 @@ impl SidebarPlugin for AiCoderPlugin {
 
     fn set_selected_index(&mut self, index: usize) {
         let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
-        self.selected = index.min(max_selectable);
+        let clamped = index.min(max_selectable);
+        self.selected = clamped;
+        if clamped <= 4 {
+            self.active_section = match clamped {
+                0 => AiCoderSection::Summarize,
+                1 => AiCoderSection::Explain,
+                2 => AiCoderSection::UnitTests,
+                3 => AiCoderSection::Ask,
+                4 => AiCoderSection::AddFeature,
+                _ => self.active_section,
+            };
+            self.is_editing_ask = false;
+            self.is_editing_add_feature = false;
+        }
     }
 
     fn scroll_by(&mut self, delta: i32) {
         let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
-        if delta < 0 {
-            self.selected = self.selected.saturating_sub((-delta) as usize);
+        let new_idx = if delta < 0 {
+            self.selected.saturating_sub((-delta) as usize)
         } else {
-            self.selected = (self.selected + delta as usize).min(max_selectable);
+            (self.selected + delta as usize).min(max_selectable)
+        };
+        self.selected = new_idx;
+        if new_idx <= 4 {
+            self.active_section = match new_idx {
+                0 => AiCoderSection::Summarize,
+                1 => AiCoderSection::Explain,
+                2 => AiCoderSection::UnitTests,
+                3 => AiCoderSection::Ask,
+                4 => AiCoderSection::AddFeature,
+                _ => self.active_section,
+            };
+            self.is_editing_ask = false;
+            self.is_editing_add_feature = false;
         }
     }
 
@@ -792,30 +866,41 @@ impl SidebarPlugin for AiCoderPlugin {
                 self.active_section = AiCoderSection::Summarize;
                 self.is_editing_ask = false;
                 self.is_editing_add_feature = false;
-                self.run_active_section()
+                let mut cmds = vec![SidebarCommand::CloseFlowCanvas];
+                cmds.extend(self.run_active_section());
+                cmds
             }
             1 => {
                 self.active_section = AiCoderSection::Explain;
                 self.is_editing_ask = false;
                 self.is_editing_add_feature = false;
-                self.run_active_section()
+                let mut cmds = vec![SidebarCommand::CloseFlowCanvas];
+                cmds.extend(self.run_active_section());
+                cmds
             }
             2 => {
                 self.active_section = AiCoderSection::UnitTests;
                 self.is_editing_ask = false;
                 self.is_editing_add_feature = false;
-                self.run_active_section()
+                let mut cmds = vec![SidebarCommand::CloseFlowCanvas];
+                cmds.extend(self.run_active_section());
+                cmds
             }
             3 => {
                 self.active_section = AiCoderSection::Ask;
                 self.is_editing_add_feature = false;
                 self.is_editing_ask = true;
                 if self.ask_input.trim_end().is_empty() {
-                    vec![SidebarCommand::SetStatus(
-                        "AI Coder: Ask Copilot (Type question and press Enter)".to_string(),
-                    )]
+                    vec![
+                        SidebarCommand::CloseFlowCanvas,
+                        SidebarCommand::SetStatus(
+                            "AI Coder: Ask Copilot (Type question and press Enter)".to_string(),
+                        ),
+                    ]
                 } else {
-                    self.run_active_section()
+                    let mut cmds = vec![SidebarCommand::CloseFlowCanvas];
+                    cmds.extend(self.run_active_section());
+                    cmds
                 }
             }
             4 => {
@@ -868,29 +953,19 @@ impl SidebarPlugin for AiCoderPlugin {
                 }
                 KeyCode::Up => {
                     self.is_editing_ask = false;
-                    if self.selected > 0 {
-                        self.selected -= 1;
-                    }
-                    return vec![SidebarCommand::Noop];
+                    return self.update_navigation_selection(self.selected.saturating_sub(1));
                 }
                 KeyCode::Down => {
                     self.is_editing_ask = false;
-                    let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
-                    if self.selected < max_selectable {
-                        self.selected += 1;
-                    }
-                    return vec![SidebarCommand::Noop];
+                    return self.update_navigation_selection(self.selected + 1);
                 }
                 KeyCode::PageUp => {
                     self.is_editing_ask = false;
-                    self.selected = self.selected.saturating_sub(10);
-                    return vec![SidebarCommand::Noop];
+                    return self.update_navigation_selection(self.selected.saturating_sub(10));
                 }
                 KeyCode::PageDown => {
                     self.is_editing_ask = false;
-                    let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
-                    self.selected = (self.selected + 10).min(max_selectable);
-                    return vec![SidebarCommand::Noop];
+                    return self.update_navigation_selection(self.selected + 10);
                 }
                 KeyCode::Char('l') if modifiers.contains(KeyModifiers::CONTROL) => {
                     self.clear_session();
@@ -940,29 +1015,19 @@ impl SidebarPlugin for AiCoderPlugin {
                 }
                 KeyCode::Up => {
                     self.is_editing_add_feature = false;
-                    if self.selected > 0 {
-                        self.selected -= 1;
-                    }
-                    return vec![SidebarCommand::Noop];
+                    return self.update_navigation_selection(self.selected.saturating_sub(1));
                 }
                 KeyCode::Down => {
                     self.is_editing_add_feature = false;
-                    let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
-                    if self.selected < max_selectable {
-                        self.selected += 1;
-                    }
-                    return vec![SidebarCommand::Noop];
+                    return self.update_navigation_selection(self.selected + 1);
                 }
                 KeyCode::PageUp => {
                     self.is_editing_add_feature = false;
-                    self.selected = self.selected.saturating_sub(10);
-                    return vec![SidebarCommand::Noop];
+                    return self.update_navigation_selection(self.selected.saturating_sub(10));
                 }
                 KeyCode::PageDown => {
                     self.is_editing_add_feature = false;
-                    let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
-                    self.selected = (self.selected + 10).min(max_selectable);
-                    return vec![SidebarCommand::Noop];
+                    return self.update_navigation_selection(self.selected + 10);
                 }
                 KeyCode::Char('l') if modifiers.contains(KeyModifiers::CONTROL) => {
                     self.clear_session();
@@ -979,8 +1044,6 @@ impl SidebarPlugin for AiCoderPlugin {
             }
         }
 
-        let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
-
         // Control navigation: Ctrl+l (clear session), Ctrl+d, Ctrl+u, Ctrl+f, Ctrl+b
         if modifiers.contains(KeyModifiers::CONTROL) {
             match code {
@@ -991,12 +1054,10 @@ impl SidebarPlugin for AiCoderPlugin {
                     )];
                 }
                 KeyCode::Char('d') | KeyCode::Char('f') => {
-                    self.selected = (self.selected + 10).min(max_selectable);
-                    return vec![SidebarCommand::Noop];
+                    return self.update_navigation_selection(self.selected + 10);
                 }
                 KeyCode::Char('u') | KeyCode::Char('b') => {
-                    self.selected = self.selected.saturating_sub(10);
-                    return vec![SidebarCommand::Noop];
+                    return self.update_navigation_selection(self.selected.saturating_sub(10));
                 }
                 _ => {}
             }
@@ -1006,8 +1067,8 @@ impl SidebarPlugin for AiCoderPlugin {
         if modifiers.contains(KeyModifiers::SHIFT) {
             match code {
                 KeyCode::Char('G') | KeyCode::Char('g') => {
-                    self.selected = max_selectable;
-                    return vec![SidebarCommand::Noop];
+                    let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
+                    return self.update_navigation_selection(max_selectable);
                 }
                 _ => {}
             }
@@ -1016,32 +1077,23 @@ impl SidebarPlugin for AiCoderPlugin {
         if modifiers.is_empty() {
             match code {
                 KeyCode::Up => {
-                    if self.selected > 0 {
-                        self.selected -= 1;
-                    }
-                    return vec![SidebarCommand::Noop];
+                    return self.update_navigation_selection(self.selected.saturating_sub(1));
                 }
                 KeyCode::Down => {
-                    if self.selected < max_selectable {
-                        self.selected += 1;
-                    }
-                    return vec![SidebarCommand::Noop];
+                    return self.update_navigation_selection(self.selected + 1);
                 }
                 KeyCode::PageUp => {
-                    self.selected = self.selected.saturating_sub(10);
-                    return vec![SidebarCommand::Noop];
+                    return self.update_navigation_selection(self.selected.saturating_sub(10));
                 }
                 KeyCode::PageDown => {
-                    self.selected = (self.selected + 10).min(max_selectable);
-                    return vec![SidebarCommand::Noop];
+                    return self.update_navigation_selection(self.selected + 10);
                 }
                 KeyCode::Home | KeyCode::Char('g') => {
-                    self.selected = 0;
-                    return vec![SidebarCommand::Noop];
+                    return self.update_navigation_selection(0);
                 }
                 KeyCode::End | KeyCode::Char('G') => {
-                    self.selected = max_selectable;
-                    return vec![SidebarCommand::Noop];
+                    let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
+                    return self.update_navigation_selection(max_selectable);
                 }
                 KeyCode::Enter => {
                     if self.selected <= 4 {
@@ -1050,9 +1102,11 @@ impl SidebarPlugin for AiCoderPlugin {
                     if self.active_section == AiCoderSection::AddFeature {
                         self.is_editing_add_feature = true;
                         self.scroll_to_bottom();
+                        return vec![SidebarCommand::OpenFlowCanvas];
                     } else if self.active_section == AiCoderSection::Ask {
                         self.is_editing_ask = true;
                         self.scroll_to_bottom();
+                        return vec![SidebarCommand::CloseFlowCanvas];
                     }
                     return vec![SidebarCommand::Noop];
                 }
@@ -1060,17 +1114,23 @@ impl SidebarPlugin for AiCoderPlugin {
                     self.active_section = AiCoderSection::Ask;
                     self.is_editing_ask = true;
                     self.scroll_to_bottom();
-                    return vec![SidebarCommand::SetStatus(
-                        "AI Coder: Ask Copilot (Type question and press Enter)".to_string(),
-                    )];
+                    return vec![
+                        SidebarCommand::CloseFlowCanvas,
+                        SidebarCommand::SetStatus(
+                            "AI Coder: Ask Copilot (Type question and press Enter)".to_string(),
+                        ),
+                    ];
                 }
                 KeyCode::Char('i') | KeyCode::Char('a') if self.active_section == AiCoderSection::AddFeature => {
                     self.active_section = AiCoderSection::AddFeature;
                     self.is_editing_add_feature = true;
                     self.scroll_to_bottom();
-                    return vec![SidebarCommand::SetStatus(
-                        "AI Coder: Add Feature (Type prompt and press Enter to run pipeline)".to_string(),
-                    )];
+                    return vec![
+                        SidebarCommand::OpenFlowCanvas,
+                        SidebarCommand::SetStatus(
+                            "AI Coder: Add Feature (Type prompt and press Enter to run pipeline)".to_string(),
+                        ),
+                    ];
                 }
                 KeyCode::Char('1') => {
                     return self.execute_by_index(0, config);
@@ -1198,18 +1258,24 @@ impl SidebarPlugin for AiCoderPlugin {
             if self.active_section == AiCoderSection::Ask && (line.starts_with("> ") || line.contains("Ask a question...")) {
                 self.is_editing_ask = true;
                 self.scroll_to_bottom();
-                return vec![SidebarCommand::SetStatus(
-                    "AI Coder: Ask Copilot (Type question and press Enter)".to_string(),
-                )];
+                return vec![
+                    SidebarCommand::CloseFlowCanvas,
+                    SidebarCommand::SetStatus(
+                        "AI Coder: Ask Copilot (Type question and press Enter)".to_string(),
+                    ),
+                ];
             }
 
             // Add Feature input field click
             if self.active_section == AiCoderSection::AddFeature && (line.starts_with("> ") || line.contains("Describe a feature to build...")) {
                 self.is_editing_add_feature = true;
                 self.scroll_to_bottom();
-                return vec![SidebarCommand::SetStatus(
-                    "AI Coder: Add Feature (Type prompt and press Enter to run pipeline)".to_string(),
-                )];
+                return vec![
+                    SidebarCommand::OpenFlowCanvas,
+                    SidebarCommand::SetStatus(
+                        "AI Coder: Add Feature (Type prompt and press Enter to run pipeline)".to_string(),
+                    ),
+                ];
             }
         }
 
@@ -1249,7 +1315,19 @@ impl SidebarPlugin for AiCoderPlugin {
     }
 
     fn on_activated(&mut self) -> Vec<SidebarCommand> {
-        vec![SidebarCommand::ClearStatus]
+        let mut cmds = vec![SidebarCommand::ClearStatus];
+        if self.active_section == AiCoderSection::AddFeature {
+            cmds.push(SidebarCommand::OpenFlowCanvas);
+        } else {
+            cmds.push(SidebarCommand::CloseFlowCanvas);
+        }
+        cmds
+    }
+
+    fn on_deactivated(&mut self) -> Vec<SidebarCommand> {
+        self.is_editing_ask = false;
+        self.is_editing_add_feature = false;
+        vec![SidebarCommand::CloseFlowCanvas]
     }
 
     fn set_active_file(&mut self, path: Option<&Path>) {
