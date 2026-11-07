@@ -61,6 +61,36 @@ impl ExecutionKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CardPayloadKind {
+    #[default]
+    Prompt,
+    Program,
+}
+
+impl CardPayloadKind {
+    pub fn label(&self) -> &'static str {
+        match self {
+            CardPayloadKind::Prompt => "Prompt",
+            CardPayloadKind::Program => "Program",
+        }
+    }
+
+    pub fn badge(&self) -> &'static str {
+        match self {
+            CardPayloadKind::Prompt => "[PROMPT]",
+            CardPayloadKind::Program => "[PROG]",
+        }
+    }
+
+    pub fn toggle(&self) -> Self {
+        match self {
+            CardPayloadKind::Prompt => CardPayloadKind::Program,
+            CardPayloadKind::Program => CardPayloadKind::Prompt,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SessionKind {
     #[default]
     Old,
@@ -101,8 +131,11 @@ pub struct FlowCard {
     pub is_disabled: bool,
     pub policy: String,
     pub summary: String,
+    pub payload_kind: CardPayloadKind,
     pub prompt: String,
     pub session_kind: SessionKind,
+    pub schedule: Option<String>,
+    pub schedule_enabled: bool,
     pub response: String,
     pub base_x: u16,
     pub base_y: u16,
@@ -134,8 +167,11 @@ impl FlowCard {
             is_disabled: false,
             policy: policy.into(),
             summary: summary.into(),
+            payload_kind: CardPayloadKind::Prompt,
             prompt: String::new(),
             session_kind: SessionKind::Old,
+            schedule: None,
+            schedule_enabled: false,
             response: String::new(),
             base_x: x,
             base_y: y,
@@ -148,6 +184,17 @@ impl FlowCard {
 
     pub fn with_prompt(mut self, prompt: impl Into<String>) -> Self {
         self.prompt = prompt.into();
+        self
+    }
+
+    pub fn with_payload_kind(mut self, payload_kind: CardPayloadKind) -> Self {
+        self.payload_kind = payload_kind;
+        self
+    }
+
+    pub fn with_schedule(mut self, schedule: impl Into<String>) -> Self {
+        self.schedule = Some(schedule.into());
+        self.schedule_enabled = true;
         self
     }
 

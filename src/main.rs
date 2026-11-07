@@ -241,7 +241,9 @@ fn run_app(
                             } else if contains_point(panes_area, mouse.column, mouse.row) {
                                 if app.flow_canvas_active {
                                     let mut pane_rects = Vec::new();
-                                    if let Some(max_id) = app.maximized_pane {
+                                    if app.flow_terminal_collapsed {
+                                        pane_rects.push((PRIMARY_PANE_ID, panes_area));
+                                    } else if let Some(max_id) = app.maximized_pane {
                                         pane_rects.push((max_id, panes_area));
                                     } else {
                                         compute_layout_rects(&app.layout, panes_area, &mut pane_rects);
@@ -278,7 +280,9 @@ fn run_app(
                         MouseEventKind::Drag(MouseButton::Left) => {
                             if app.flow_canvas_active {
                                 let mut pane_rects = Vec::new();
-                                if let Some(max_id) = app.maximized_pane {
+                                if app.flow_terminal_collapsed {
+                                    pane_rects.push((PRIMARY_PANE_ID, panes_area));
+                                } else if let Some(max_id) = app.maximized_pane {
                                     pane_rects.push((max_id, panes_area));
                                 } else {
                                     compute_layout_rects(&app.layout, panes_area, &mut pane_rects);
@@ -313,7 +317,9 @@ fn run_app(
                             app.sidebar_scrollbar_dragging = false;
                             if app.flow_canvas_active {
                                 let mut pane_rects = Vec::new();
-                                if let Some(max_id) = app.maximized_pane {
+                                if app.flow_terminal_collapsed {
+                                    pane_rects.push((PRIMARY_PANE_ID, panes_area));
+                                } else if let Some(max_id) = app.maximized_pane {
                                     pane_rects.push((max_id, panes_area));
                                 } else {
                                     compute_layout_rects(&app.layout, panes_area, &mut pane_rects);
@@ -332,7 +338,9 @@ fn run_app(
                         MouseEventKind::ScrollDown => {
                             if app.flow_canvas_active {
                                 let mut pane_rects = Vec::new();
-                                if let Some(max_id) = app.maximized_pane {
+                                if app.flow_terminal_collapsed {
+                                    pane_rects.push((PRIMARY_PANE_ID, panes_area));
+                                } else if let Some(max_id) = app.maximized_pane {
                                     pane_rects.push((max_id, panes_area));
                                 } else {
                                     compute_layout_rects(&app.layout, panes_area, &mut pane_rects);
@@ -357,7 +365,9 @@ fn run_app(
                         MouseEventKind::ScrollUp => {
                             if app.flow_canvas_active {
                                 let mut pane_rects = Vec::new();
-                                if let Some(max_id) = app.maximized_pane {
+                                if app.flow_terminal_collapsed {
+                                    pane_rects.push((PRIMARY_PANE_ID, panes_area));
+                                } else if let Some(max_id) = app.maximized_pane {
                                     pane_rects.push((max_id, panes_area));
                                 } else {
                                     compute_layout_rects(&app.layout, panes_area, &mut pane_rects);

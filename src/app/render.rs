@@ -198,7 +198,10 @@ impl VimaiApp {
 
         // 3. Render Panes
         let mut pane_rects = Vec::new();
-        if let Some(max_id) = self.maximized_pane {
+        if self.flow_canvas_active && self.flow_terminal_collapsed {
+            // In Flow mode terminal is collapsed by default, granting Flow Canvas the full editor area
+            pane_rects.push((crate::app::types::PRIMARY_PANE_ID, panes_area));
+        } else if let Some(max_id) = self.maximized_pane {
             if self.panes.contains_key(&max_id) {
                 pane_rects.push((max_id, panes_area));
             } else {

@@ -23,6 +23,9 @@ impl Default for GridCell {
 }
 
 pub fn render_canvas(canvas: &AgentFlowCanvas, area: Rect) -> Vec<Line<'static>> {
+    canvas.viewport_width.set(area.width);
+    canvas.viewport_height.set(area.height);
+
     let width = area.width as usize;
     let height = area.height as usize;
     if width < 10 || height < 6 {
@@ -209,7 +212,7 @@ fn render_material_card(
     let cw = (card.width as usize).min(max_w.saturating_sub(cx));
     let ch = (card.height as usize).min(max_h.saturating_sub(cy));
 
-    if cw < 8 || ch < 5 {
+    if cw < 6 || ch < 3 {
         return;
     }
 
@@ -231,23 +234,34 @@ fn render_material_card(
     let (badge_text, badge_color) = card.badge();
     let badge_style = Style::default().fg(badge_color).add_modifier(Modifier::BOLD);
 
-    let top_left = "╭─ ";
-    let top_right = " ─╮";
-    let title_text = format!("{} {}", card.icon, card.title);
+    let (top_left, top_right) = if cw >= 14 {
+        ("╭─ ", " ─╮")
+    } else {
+        ("╭─", "─╮")
+    };
+    let title_text = if canvas.renaming_card_id.as_deref() == Some(&card.id) {
+        format!("✏ [{}_]", canvas.rename_input)
+    } else if cw < 14 {
+        card.title.chars().take(cw.saturating_sub(4)).collect::<String>()
+    } else {
+        format!("{} {}", card.icon, card.title)
+    };
 
     stamp_string(grid, cx, cy, top_left, border_style, cx + cw);
     let title_x = cx + top_left.width();
-    stamp_string(
-        grid,
-        title_x,
-        cy,
-        &title_text,
-        Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
-        cx + cw,
-    );
+    if cw > 6 {
+        stamp_string(
+            grid,
+            title_x,
+            cy,
+            &title_text,
+            Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
+            cx + cw.saturating_sub(1),
+        );
+    }
 
     let badge_x = (cx + cw).saturating_sub(badge_text.width() + top_right.width());
-    if badge_x > title_x + title_text.width() + 1 {
+    if cw >= 22 && badge_x > title_x + title_text.width() + 1 {
         // Fill filler dashes between title and badge
         let dash_start = title_x + title_text.width() + 1;
         let dashes = "─".repeat(badge_x.saturating_sub(dash_start));
@@ -267,83 +281,108 @@ fn render_material_card(
         }
     }
 
-    // Row 1: Subtitle & Execution Kind Badge
-    let gy1 = cy + 1;
-    if gy1 < max_h {
-        let sub_style = Style::default().fg(Color::Gray);
-        stamp_string(grid, cx + 2, gy1, &card.subtitle, sub_style, cx + cw - 2);
-
-        let kind_text = card.execution_kind.label();
-        let kind_style = Style::default().fg(card.execution_kind.color()).add_modifier(Modifier::BOLD);
-        let kx = (cx + cw - 2).saturating_sub(kind_text.width());
-        if kx > cx + card.subtitle.width() + 3 {
-            stamp_string(grid, kx, gy1, kind_text, kind_style, cx + cw - 1);
-        }
-    }
-
-    if ch <= 4 {
-        // Compact View (Zoom Out: height 4)
-        // Row 2 is ports row with summary in between (no "Data:", no "Policy:", no "(In)", no "(Out)")
-        let gy2 = cy + 2;
-        if gy2 < max_h {
+    if ch == 3 {
+        // Micro View (Zoom 10% - 30%: height 3)
+        // Row 1 is the ports row with badge in between
+        let gy1 = cy + 1;
+        if gy1 < max_h {
             let in_style = Style::default().fg(Color::Green).add_modifier(Modifier::BOLD);
-            grid[gy2][cx] = GridCell { ch: '●', style: in_style };
+            grid[gy1][cx] = GridCell { ch: '●', style: in_style };
 
             let out_style = Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD);
-            grid[gy2][cx + cw - 1] = GridCell { ch: '●', style: out_style };
+            grid[gy1][cx + cw - 1] = GridCell { ch: '●', style: out_style };
 
-            stamp_string(grid, cx + 2, gy2, &card.summary, Style::default().fg(Color::Yellow), cx + cw - 2);
-        }
-    } else if ch <= 6 {
-        // Normal View (100% Zoom: height 6)
-        // Row 2: Policy / Prompt (clean, no "Policy:" prefix)
-        let gy2 = cy + 2;
-        if gy2 < max_h {
-            let row2_text = if !card.prompt.is_empty() {
-                &card.prompt
+            let mid_text = if cw >= 14 {
+                format!("{} {}", card.payload_kind.badge(), card.execution_kind.label())
+            } else if cw >= 8 {
+                card.payload_kind.badge().to_string()
             } else {
-                &card.policy
+                String::new()
             };
-            stamp_string(
-                grid,
-                cx + 2,
-                gy2,
-                row2_text,
-                Style::default().fg(Color::LightCyan),
-                cx + cw - 2,
-            );
+            stamp_string(grid, cx + 1, gy1, &mid_text, Style::default().fg(Color::LightCyan), cx + cw - 1);
         }
+    } else {
+        // Row 1: Subtitle & Execution Kind Badge + Payload Badge & Schedule
+        let gy1 = cy + 1;
+        if gy1 < max_h {
+            let sub_style = Style::default().fg(Color::Gray);
+            let sub_text = format!("{} {}", card.payload_kind.badge(), card.subtitle);
+            stamp_string(grid, cx + 2, gy1, &sub_text, sub_style, cx + cw - 2);
 
-        // Row 3: Output summary / progress (clean, no "Data:" or "Run:" prefix)
-        let gy3 = cy + 3;
-        if gy3 < max_h {
-            if let CardStatus::Running { progress } = card.status {
-                let p_bar_len = cw.saturating_sub(12).max(6);
-                let filled = (p_bar_len * progress as usize) / 100;
-                let bar = format!("[{}{}] {}%", "█".repeat(filled), "░".repeat(p_bar_len.saturating_sub(filled)), progress);
-                stamp_string(grid, cx + 2, gy3, &bar, Style::default().fg(Color::Green), cx + cw - 2);
-            } else {
-                stamp_string(
-                    grid,
-                    cx + 2,
-                    gy3,
-                    &card.summary,
-                    Style::default().fg(Color::Yellow),
-                    cx + cw - 2,
-                );
+            let sched_badge = if card.schedule.is_some() { "⏰ " } else { "" };
+            let kind_text = format!("{}{}", sched_badge, card.execution_kind.label());
+            let kind_style = Style::default().fg(card.execution_kind.color()).add_modifier(Modifier::BOLD);
+            let kx = (cx + cw - 2).saturating_sub(kind_text.width());
+            if kx > cx + sub_text.width() + 3 {
+                stamp_string(grid, kx, gy1, &kind_text, kind_style, cx + cw - 1);
             }
         }
 
-        // Row 4: Connection Ports Row (clean ● pins without "(In)" / "(Out)" labels)
-        let gy4 = cy + 4;
-        if gy4 < max_h {
-            let in_style = Style::default().fg(Color::Green).add_modifier(Modifier::BOLD);
-            grid[gy4][cx] = GridCell { ch: '●', style: in_style };
+        if ch == 4 {
+            // Compact View (Zoom Out: height 4)
+            // Row 2 is ports row with summary in between
+            let gy2 = cy + 2;
+            if gy2 < max_h {
+                let in_style = Style::default().fg(Color::Green).add_modifier(Modifier::BOLD);
+                grid[gy2][cx] = GridCell { ch: '●', style: in_style };
 
-            let out_style = Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD);
-            grid[gy4][cx + cw - 1] = GridCell { ch: '●', style: out_style };
-        }
-    } else {
+                let out_style = Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD);
+                grid[gy2][cx + cw - 1] = GridCell { ch: '●', style: out_style };
+
+                stamp_string(grid, cx + 2, gy2, &card.summary, Style::default().fg(Color::Yellow), cx + cw - 2);
+            }
+        } else if ch <= 6 {
+            // Normal View (100% Zoom: height 6)
+            // Row 2: Policy / Prompt (clean, no "Policy:" prefix)
+            let gy2 = cy + 2;
+            if gy2 < max_h {
+                let row2_text = if !card.prompt.is_empty() {
+                    &card.prompt
+                } else {
+                    &card.policy
+                };
+                if !row2_text.is_empty() {
+                    stamp_string(
+                        grid,
+                        cx + 2,
+                        gy2,
+                        row2_text,
+                        Style::default().fg(Color::LightCyan),
+                        cx + cw - 2,
+                    );
+                }
+            }
+
+            // Row 3: Output summary / progress (clean, no dummy status text)
+            let gy3 = cy + 3;
+            if gy3 < max_h {
+                if let CardStatus::Running { progress } = card.status {
+                    let p_bar_len = cw.saturating_sub(12).max(6);
+                    let filled = (p_bar_len * progress as usize) / 100;
+                    let bar = format!("[{}{}] {}%", "█".repeat(filled), "░".repeat(p_bar_len.saturating_sub(filled)), progress);
+                    stamp_string(grid, cx + 2, gy3, &bar, Style::default().fg(Color::Green), cx + cw - 2);
+                } else if !card.summary.is_empty() {
+                    stamp_string(
+                        grid,
+                        cx + 2,
+                        gy3,
+                        &card.summary,
+                        Style::default().fg(Color::Yellow),
+                        cx + cw - 2,
+                    );
+                }
+            }
+
+            // Row 4: Connection Ports Row (clean ● pins without "(In)" / "(Out)" labels)
+            let gy4 = cy + 4;
+            if gy4 < max_h {
+                let in_style = Style::default().fg(Color::Green).add_modifier(Modifier::BOLD);
+                grid[gy4][cx] = GridCell { ch: '●', style: in_style };
+
+                let out_style = Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD);
+                grid[gy4][cx + cw - 1] = GridCell { ch: '●', style: out_style };
+            }
+        } else {
         // Detailed View (Zoom In: height >= 7 or 8)
         let gy2 = cy + 2;
         if gy2 < max_h {
@@ -382,8 +421,8 @@ fn render_material_card(
                 let filled = (p_bar_len * progress as usize) / 100;
                 let bar = format!("[{}{}] {}%", "█".repeat(filled), "░".repeat(p_bar_len.saturating_sub(filled)), progress);
                 stamp_string(grid, cx + 2, gy5, &bar, Style::default().fg(Color::Green), cx + cw - 2);
-            } else {
-                stamp_string(grid, cx + 2, gy5, "Verified & Safe Contract", Style::default().fg(Color::DarkGray), cx + cw - 2);
+            } else if !card.summary.is_empty() {
+                stamp_string(grid, cx + 2, gy5, &card.summary, Style::default().fg(Color::Yellow), cx + cw - 2);
             }
         }
 
@@ -395,6 +434,7 @@ fn render_material_card(
             let out_style = Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD);
             grid[gy6][cx + cw - 1] = GridCell { ch: '●', style: out_style };
         }
+    }
     }
 
     // Bottom rounded border
@@ -515,7 +555,8 @@ fn render_toolbar(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max_w: u
         ("[🔍+ (+)]".to_string(), Color::LightMagenta),
         ("[🔍- (-)]".to_string(), Color::LightMagenta),
         (zoom_btn, Color::White),
-        ("[↺ Reset (R)]".to_string(), Color::White),
+        ("[🔀 Rearrange (a)]".to_string(), Color::Cyan),
+        ("[✏ Rename (F2)]".to_string(), Color::Green),
         ("[✕ Esc]".to_string(), Color::Gray),
     ];
 
@@ -547,21 +588,39 @@ fn render_bottom_panel(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max
     stamp_string(grid, 0, sep_y, &sep, Style::default().fg(Color::DarkGray), max_w);
 
     // Selected Card Inspector details (clean without "Policy:")
-    if let Some(card) = canvas.selected_card() {
+    if canvas.is_renaming() {
+        let rename_msg = format!("Renaming Node: [{}_] • Press <Enter> to save, <Esc> to cancel", canvas.rename_input);
+        stamp_string(
+            grid,
+            2,
+            info_y,
+            &rename_msg,
+            Style::default().fg(Color::Green).add_modifier(Modifier::BOLD),
+            max_w - 2,
+        );
+    } else if let Some(card) = canvas.selected_card() {
         let (badge, _color) = card.badge();
         let prompt_desc = if !card.prompt.is_empty() {
             &card.prompt
         } else {
             &card.policy
         };
+        let cron_info = if let Some(ref sched) = card.schedule {
+            format!(" • ⏰ Cron: [{}]", sched)
+        } else {
+            String::new()
+        };
         let info = format!(
-            "Card: [{}] {} • {} • {} • {} • Prompt: {}",
+            "Card: [{}] {} • {} • {} • {} • {} • {}: {}{}",
             card.id,
             card.title,
             card.session_kind.badge(),
+            card.payload_kind.badge(),
             card.execution_kind.label(),
             badge,
-            prompt_desc
+            card.payload_kind.label(),
+            prompt_desc,
+            cron_info,
         );
         stamp_string(
             grid,
@@ -572,11 +631,17 @@ fn render_bottom_panel(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max
             max_w - 2,
         );
     } else {
+        let sched_info = if let Some(ref s) = canvas.pipeline_schedule {
+            format!(" • ⏰ Scheduled: {}", s)
+        } else {
+            String::new()
+        };
         let default_info = format!(
-            "Flow Pipeline • {} Cards • {} Wires • Zoom: {} • Parallel & Sequential DAG",
+            "Flow Pipeline • {} Cards • {} Wires • Zoom: {} • Parallel & Sequential DAG{}",
             canvas.cards.len(),
             canvas.edges.len(),
-            canvas.zoom_level.label()
+            canvas.zoom_level.label(),
+            sched_info,
         );
         stamp_string(
             grid,
@@ -589,7 +654,7 @@ fn render_bottom_panel(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max
     }
 
     // Keyboard Shortcuts Guide
-    let hints = "Shortcuts: <n>: Add Card | <c>: Connect Seq | <p>: Connect Par | <s>: Session | <Arrows>: Move | <r>: Run | <x>: Delete | <Esc>: Close";
+    let hints = "Shortcuts: <n>: Add Card | <c>: Connect Seq | <p>: Connect Par | <d>: Disconnect | <F2>/<R>: Rename | <s>: Session | <t>: Prompt/Prog | <C>: Cron | <a>: Rearrange | <r>: Run | <x>: Delete | <Esc>: Close";
     stamp_string(
         grid,
         2,

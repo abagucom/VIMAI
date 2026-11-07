@@ -8,19 +8,20 @@ pub enum AiCoderSection {
     Explain,
     UnitTests,
     Ask,
-    AddFeature,
-    CustomFlow,
+    AddFlow,
 }
 
+#[allow(non_upper_case_globals)]
 impl AiCoderSection {
+    pub const CustomFlow: AiCoderSection = AiCoderSection::AddFlow;
+
     pub fn id(&self) -> &'static str {
         match self {
             AiCoderSection::Summarize => "summarize",
             AiCoderSection::Explain => "explain",
             AiCoderSection::UnitTests => "unit_tests",
             AiCoderSection::Ask => "ask",
-            AiCoderSection::AddFeature => "add_feature",
-            AiCoderSection::CustomFlow => "custom_flow",
+            AiCoderSection::AddFlow => "add_flow",
         }
     }
 
@@ -30,12 +31,11 @@ impl AiCoderSection {
             AiCoderSection::Explain => "Explain",
             AiCoderSection::UnitTests => "Add Missing Unit Tests",
             AiCoderSection::Ask => "Ask Copilot",
-            AiCoderSection::AddFeature => "Add Feature",
-            AiCoderSection::CustomFlow => "Custom Flow",
+            AiCoderSection::AddFlow => "Add Flow",
         }
     }
 
-    /// Default Copilot prompt loaded dynamically from `prompt.md` matching /summarize, /explain, /tests, /ask, and /add_feature
+    /// Default Copilot prompt loaded dynamically from `prompt.md` matching /summarize, /explain, /tests, /ask, and /add_flow
     pub fn default_copilot_prompt(&self) -> &'static str {
         let book = super::prompts::PromptBook::global();
         match self {
@@ -43,8 +43,7 @@ impl AiCoderSection {
             AiCoderSection::Explain => &book.explain_system,
             AiCoderSection::UnitTests => &book.unit_tests_system,
             AiCoderSection::Ask => &book.ask_copilot_system,
-            AiCoderSection::AddFeature => &book.add_feature_system,
-            AiCoderSection::CustomFlow => "Autonomous custom agent sub-routine execution",
+            AiCoderSection::AddFlow => "Autonomous agent flow execution",
         }
     }
 }
@@ -178,23 +177,12 @@ impl DummyOpenAiClient {
                     code_context.unwrap_or("(no code available)")
                 )
             }
-            AiCoderSection::AddFeature => {
+            AiCoderSection::AddFlow => {
                 let prompt_text = custom_prompt
                     .filter(|s| !s.trim().is_empty())
-                    .unwrap_or("Implement feature with 300-line modular breakdown and tests");
+                    .unwrap_or("Flow step");
                 format!(
-                    "Add Feature Request: {}\nTarget: {}\n\n```\n{}\n```",
-                    prompt_text,
-                    target_name,
-                    code_context.unwrap_or("(no code available)")
-                )
-            }
-            AiCoderSection::CustomFlow => {
-                let prompt_text = custom_prompt
-                    .filter(|s| !s.trim().is_empty())
-                    .unwrap_or("Custom Flow agent sub-routine");
-                format!(
-                    "Custom Flow Request: {}\nTarget: {}\n\n```\n{}\n```",
+                    "Add Flow Request: {}\nTarget: {}\n\n```\n{}\n```",
                     prompt_text,
                     target_name,
                     code_context.unwrap_or("(no code available)")
@@ -403,19 +391,15 @@ impl DummyOpenAiClient {
                     file_name, self.model, question, history_context, file_name, file_name, identified_items, question, question, file_name
                 )
             }
-            AiCoderSection::AddFeature => {
-                let prompt_text = custom_prompt.filter(|s| !s.trim().is_empty()).unwrap_or("New Feature");
-                self.generate_add_feature_implementation(prompt_text, file_name, code)
-            }
-            AiCoderSection::CustomFlow => {
-                let prompt_text = custom_prompt.filter(|s| !s.trim().is_empty()).unwrap_or("Custom Flow Task");
+            AiCoderSection::AddFlow => {
+                let prompt_text = custom_prompt.filter(|s| !s.trim().is_empty()).unwrap_or("Add Flow Task");
                 let session_context = if !session_history.is_empty() {
                     format!("• Session Context: Preserving conversation history from {} prior turn(s).\n• Session Type: Same Old Session\n", session_history.len() / 2)
                 } else {
                     "• Session Context: Fresh parallel session context.\n• Session Type: New Parallel Session\n".to_string()
                 };
                 format!(
-                    "### Custom Flow: `{}` [{}]\n\n\
+                    "### Add Flow: `{}` [{}]\n\n\
                     📌 Execution Context:\n\
                     {}\
                     • Target: `{}`\n\n\
@@ -455,7 +439,7 @@ impl DummyOpenAiClient {
 
         // Construct standard OpenAI ChatCompletion request including session history
         let _req = self.build_chat_request(
-            AiCoderSection::AddFeature,
+            AiCoderSection::AddFlow,
             Some(user_prompt),
             Some(snippet),
             &file_name,

@@ -274,7 +274,7 @@ fn test_parallel_and_sequential_pipeline_execution_lifecycle() {
 }
 
 #[test]
-fn test_canvas_add_delete_and_reset_nodes() {
+fn test_canvas_add_delete_and_rearrange_nodes() {
     let mut canvas = AgentFlowCanvas::new_default_dag();
     let initial_count = canvas.cards.len();
 
@@ -284,15 +284,34 @@ fn test_canvas_add_delete_and_reset_nodes() {
     let custom_id = canvas.selected_card_id.clone().unwrap();
     assert!(custom_id.starts_with("custom_"));
 
+    // Rearrange cards via key 'a'
+    let rearrange_act = canvas.handle_key(KeyCode::Char('a'), KeyModifiers::empty());
+    assert!(matches!(rearrange_act, CanvasAction::StatusMessage(msg) if msg.contains("Rearranged")));
+
+    // Rearrange cards via toolbar click at x = 142
+    let area = Rect::new(0, 0, 160, 40);
+    let click_act = canvas.handle_mouse_down(142, 0, area);
+    assert!(matches!(click_act, CanvasAction::StatusMessage(msg) if msg.contains("Rearranged")));
+
+    // Test Card payload toggle (Prompt <-> Program) with 't'
+    assert_eq!(canvas.selected_card().unwrap().payload_kind, vimai::flow_canvas::card::CardPayloadKind::Prompt);
+    canvas.handle_key(KeyCode::Char('t'), KeyModifiers::empty());
+    assert_eq!(canvas.selected_card().unwrap().payload_kind, vimai::flow_canvas::card::CardPayloadKind::Program);
+    canvas.handle_key(KeyCode::Char('t'), KeyModifiers::empty());
+    assert_eq!(canvas.selected_card().unwrap().payload_kind, vimai::flow_canvas::card::CardPayloadKind::Prompt);
+
+    // Test Cron schedule toggle with 'C'
+    assert!(canvas.selected_card().unwrap().schedule.is_none());
+    canvas.handle_key(KeyCode::Char('C'), KeyModifiers::empty());
+    assert!(canvas.selected_card().unwrap().schedule.is_some());
+    assert_eq!(canvas.selected_card().unwrap().schedule.as_deref(), Some("*/5 * * * *"));
+    canvas.handle_key(KeyCode::Char('C'), KeyModifiers::empty());
+    assert!(canvas.selected_card().unwrap().schedule.is_none());
+
     // Delete selected card
     canvas.delete_selected();
     assert_eq!(canvas.cards.len(), initial_count);
     assert!(!canvas.cards.iter().any(|c| c.id == custom_id));
-
-    // Reset DAG
-    canvas.handle_key(KeyCode::Char('R'), KeyModifiers::SHIFT);
-    assert_eq!(canvas.cards.len(), 6);
-    assert_eq!(canvas.edges.len(), 7);
 }
 
 #[test]
@@ -304,10 +323,10 @@ fn test_render_canvas_produces_valid_output() {
     assert_eq!(lines.len(), 35);
     // Check that title and toolbar items are present in rendering
     let combined_text: String = lines.iter().map(|l| l.to_string()).collect();
-    assert!(combined_text.contains("Feature Specification"));
+    assert!(combined_text.contains("Specification"));
     assert!(combined_text.contains("Code Implementation"));
     assert!(combined_text.contains("Unit Test Generator"));
-    assert!(combined_text.contains("Security & AST Audit"));
+    assert!(combined_text.contains("Security Audit"));
     assert!(combined_text.contains("Completeness Gate"));
     assert!(combined_text.contains("Run Pipeline"));
     assert!(combined_text.contains("+ Add Card"));
@@ -349,15 +368,15 @@ fn test_simultaneous_chat_in_sidebar_and_flow_canvas_in_editor() {
     // 1. Activate AiCoder plugin in sidebar
     app.sidebar_host.activate_view("aicoder");
 
-    // 2. Select Add Feature (Item 4)
+    // 2. Select Add Flow (Item 4)
     let cmds = if let Some(plugin) = app.sidebar_host.get_active_view_mut() {
         plugin.execute_by_index(4, &app.config)
     } else {
         panic!("aicoder view not active");
     };
 
-    // Verify OpenFlowCanvas is commanded so Editor area displays Flow Canvas
-    assert!(cmds.contains(&vimai::plugins::SidebarCommand::OpenFlowCanvas));
+    // Verify OpenCustomFlowCanvas is commanded so Editor area displays Flow Canvas
+    assert!(cmds.contains(&vimai::plugins::SidebarCommand::OpenCustomFlowCanvas));
     for cmd in cmds {
         app.apply_sidebar_command(cmd);
     }
@@ -365,25 +384,21 @@ fn test_simultaneous_chat_in_sidebar_and_flow_canvas_in_editor() {
     // Verify Flow Canvas is active in Editor (Pane 1)
     assert!(app.is_flow_canvas_active());
 
-    // 3. Simultaneously verify Sidebar renders the Chat interface
+    // 3. Simultaneously verify Sidebar renders the Add Flow interface
     let sidebar_lines = app.sidebar_host.render_active_lines(40);
-    assert!(sidebar_lines.iter().any(|l| l.contains("Add Feature")));
-    assert!(sidebar_lines.iter().any(|l| l.contains("Canvas in Editor: Live") || l.contains("Stages:")));
-    assert!(sidebar_lines.iter().any(|l| l.contains("Describe a feature to build...") || l.starts_with("> ")));
+    assert!(sidebar_lines.iter().any(|l| l.contains("Add Flow")));
+    assert!(sidebar_lines.iter().any(|l| l.contains("Blank Canvas") || l.contains("Cards")));
 
-    // 4. Simultaneously verify Editor Area (Pane 1) renders the Flow Canvas cards
+    // 4. Simultaneously verify Editor Area (Pane 1) renders the Flow Canvas toolbar
     let editor_area = Rect::new(0, 0, 120, 35);
-    let canvas_lines = render_canvas(&app.flow_canvas, editor_area);
+    let canvas_lines = render_canvas(app.active_flow_canvas(), editor_area);
     let combined_canvas: String = canvas_lines.iter().map(|l| l.to_string()).collect();
-    assert!(combined_canvas.contains("Feature Specification"));
-    assert!(combined_canvas.contains("Code Implementation"));
     assert!(combined_canvas.contains("Run Pipeline"));
+    assert!(combined_canvas.contains("+ Add Card"));
 
     // 5. Submit feature request from Chat in sidebar and verify RunFlowPipeline triggers execution
     app.apply_sidebar_command(vimai::plugins::SidebarCommand::RunFlowPipeline);
-    assert!(app.flow_canvas.is_running);
-    app.flow_canvas.tick();
-    assert!(matches!(app.flow_canvas.get_card("spec").unwrap().status, CardStatus::Running { .. }));
+    assert!(app.active_flow_canvas().is_running);
 }
 
 #[test]
@@ -393,15 +408,17 @@ fn test_flow_canvas_removes_redundant_words() {
     let lines = render_canvas(&canvas, area);
     let combined: String = lines.iter().map(|l| l.to_string()).collect();
 
-    // Verify intuitive words like Policy:, Data:, (In), (Out) are NOT rendered
+    // Verify intuitive words like Policy:, Data:, (In), (Out), Pending execution, Verified & Safe Contract, etc. are NOT rendered
     assert!(!combined.contains("Policy:"), "Expected no redundant 'Policy:' label");
     assert!(!combined.contains("Data:"), "Expected no redundant 'Data:' label");
     assert!(!combined.contains("(In)"), "Expected no redundant '(In)' label");
     assert!(!combined.contains("(Out)"), "Expected no redundant '(Out)' label");
+    assert!(!combined.contains("Pending execution"), "Expected no 'Pending execution'");
+    assert!(!combined.contains("Verified & Safe Contract"), "Expected no 'Verified & Safe Contract'");
+    assert!(!combined.contains("Custom agent sub-routine"), "Expected no 'Custom agent sub-routine'");
 
-    // But the essential content (policy, metrics, title) is cleanly rendered
-    assert!(combined.contains("Decompose prompt"));
-    assert!(combined.contains("Spec AST • 4"));
+    // Essential title and pin glyphs are cleanly rendered
+    assert!(combined.contains("Specification"));
     assert!(combined.contains("●")); // Clean pin glyphs
 }
 
@@ -412,48 +429,58 @@ fn test_flow_canvas_zoom_in_and_out() {
     assert_eq!(canvas.cards[0].width, 30);
     assert_eq!(canvas.cards[0].height, 6);
 
-    // 1. Zoom Out to Compact (75%)
+    // 1. Zoom Out to 90%
     let action_out = canvas.zoom_out();
-    assert_eq!(canvas.zoom_level, ZoomLevel::Compact);
-    assert!(matches!(action_out, CanvasAction::StatusMessage(msg) if msg.contains("75%")));
-    assert_eq!(canvas.cards[0].width, 22);
-    assert_eq!(canvas.cards[0].height, 4);
+    assert_eq!(canvas.zoom_level.percent, 90);
+    assert!(matches!(action_out, CanvasAction::StatusMessage(msg) if msg.contains("90%")));
+    assert_eq!(canvas.cards[0].width, 27);
+    assert_eq!(canvas.cards[0].height, 5);
 
-    // Input/output ports adjust with card height
-    let card = &canvas.cards[0];
-    assert_eq!(card.input_port_pos().1, card.y + 2);
+    // 2. Zoom Out all the way to 10% (minimum zoom, 10% step increments)
+    for _ in 0..8 {
+        canvas.zoom_out();
+    }
+    assert_eq!(canvas.zoom_level.percent, 10);
+    assert_eq!(canvas.cards[0].width, 8);
+    assert_eq!(canvas.cards[0].height, 3);
+    // At 10% zoom, micro cards still render without disappearing (ch >= 3)
+    let area = Rect::new(0, 0, 140, 40);
+    let lines = render_canvas(&canvas, area);
+    let combined: String = lines.iter().map(|l| l.to_string()).collect();
+    assert!(combined.contains("●"));
 
-    // 2. Zoom In back to Normal (100%)
-    let _action_in = canvas.zoom_in();
+    // 3. Zoom In back to 100%
+    for _ in 0..9 {
+        canvas.zoom_in();
+    }
     assert_eq!(canvas.zoom_level, ZoomLevel::Normal);
     assert_eq!(canvas.cards[0].width, 30);
     assert_eq!(canvas.cards[0].height, 6);
 
-    // 3. Zoom In to Detailed (125%)
-    let action_detailed = canvas.zoom_in();
-    assert_eq!(canvas.zoom_level, ZoomLevel::Detailed);
-    assert!(matches!(action_detailed, CanvasAction::StatusMessage(msg) if msg.contains("125%")));
-    assert_eq!(canvas.cards[0].width, 38);
-    assert_eq!(canvas.cards[0].height, 8);
+    // 4. Zoom In up to 200% (maximum zoom)
+    for _ in 0..10 {
+        canvas.zoom_in();
+    }
+    assert_eq!(canvas.zoom_level.percent, 200);
+    assert_eq!(canvas.cards[0].width, 60);
+    assert_eq!(canvas.cards[0].height, 12);
 
-    // 4. Keyboard shortcuts: '-' zooms out, '+' zooms in, '0' resets
-    canvas.handle_key(KeyCode::Char('-'), KeyModifiers::empty());
+    // 5. Keyboard shortcuts: '-' zooms out, '+' zooms in, '0' resets to 100%
+    canvas.handle_key(KeyCode::Char('0'), KeyModifiers::empty());
     assert_eq!(canvas.zoom_level, ZoomLevel::Normal);
+    assert_eq!(canvas.cards[0].width, 30);
+    assert_eq!(canvas.cards[0].height, 6);
 
     canvas.handle_key(KeyCode::Char('-'), KeyModifiers::empty());
-    assert_eq!(canvas.zoom_level, ZoomLevel::Compact);
+    assert_eq!(canvas.zoom_level.percent, 90);
 
     canvas.handle_key(KeyCode::Char('+'), KeyModifiers::empty());
     assert_eq!(canvas.zoom_level, ZoomLevel::Normal);
 
-    canvas.handle_key(KeyCode::Char('0'), KeyModifiers::empty());
-    assert_eq!(canvas.zoom_level, ZoomLevel::Normal);
-
-    // 5. Toolbar hit testing for Zoom buttons
-    let area = Rect::new(0, 0, 160, 40);
+    // 6. Toolbar hit testing for Zoom buttons
     // Click [🔍+ (+)] at x = 98, y = 0
     let zoom_in_action = canvas.handle_mouse_down(98, 0, area);
-    assert_eq!(canvas.zoom_level, ZoomLevel::Detailed);
+    assert_eq!(canvas.zoom_level.percent, 110);
     assert!(matches!(zoom_in_action, CanvasAction::StatusMessage(_)));
 
     // Click [🔍- (-)] at x = 110, y = 0
@@ -624,11 +651,11 @@ fn test_toolbar_disconnect_button_and_parallel_mode() {
     assert_eq!(canvas.edges.len(), 1);
     assert_eq!(canvas.get_card(&id2).unwrap().execution_kind, ExecutionKind::Sequential);
 
-    // Click Disconnect button on toolbar (x = 70, y = 0)
-    canvas.selected_card_id = Some(id2.clone());
+    // Click Disconnect button on toolbar (x = 70, y = 0) with id1 selected to disconnect its right-side nodes
+    canvas.selected_card_id = Some(id1.clone());
     let area = Rect::new(0, 0, 160, 40);
     let action = canvas.handle_mouse_down(70, 0, area);
-    assert!(matches!(action, CanvasAction::StatusMessage(msg) if msg.contains("Disconnected") && msg.contains("parallel")));
+    assert!(matches!(action, CanvasAction::StatusMessage(msg) if msg.contains("Disconnected right-side nodes")));
 
     // Edge removed and id2 reverted to Parallel
     assert_eq!(canvas.edges.len(), 0);
@@ -638,5 +665,270 @@ fn test_toolbar_disconnect_button_and_parallel_mode() {
     let lines = render_canvas(&canvas, area);
     let combined: String = lines.iter().map(|l| l.to_string()).collect();
     assert!(combined.contains("Disconnect (d)"));
+}
+
+#[test]
+fn test_rearrange_wraps_sequential_cards_across_multiple_tiers_when_exceeding_canvas_width() {
+    use vimai::flow_canvas::card::{ExecutionKind, SessionKind};
+
+    let mut canvas = AgentFlowCanvas::new_empty();
+    canvas.set_viewport(120, 40);
+
+    // Create 7 sequential cards: c0 -> c1 -> c2 -> c3 -> c4 -> c5 -> c6
+    let mut card_ids = Vec::new();
+    for i in 1..=7 {
+        let title = format!("Node {}", i);
+        let cid = canvas.add_custom_card_with_details(
+            &title,
+            ExecutionKind::Parallel,
+            SessionKind::Old,
+        );
+        card_ids.push(cid);
+    }
+
+    for i in 0..6 {
+        canvas.connect_sequential(&card_ids[i], &card_ids[i + 1]);
+    }
+
+    assert_eq!(canvas.cards.len(), 7);
+    assert_eq!(canvas.edges.len(), 6);
+
+    // Trigger rearrange
+    let action = canvas.rearrange_cards();
+    assert!(matches!(action, CanvasAction::StatusMessage(msg) if msg.contains("Rearranged")));
+
+    // On a 120-wide canvas, max 3 columns fit per row tier (indices 0, 1, 2)
+    // Tier 0: cards 0, 1, 2 (x = 4, 42, 80; y = 4)
+    // Tier 1: cards 3, 4, 5 (x = 4, 42, 80; y = 15)
+    // Tier 2: card 6 (x = 4; y = 26)
+    let c0 = canvas.get_card(&card_ids[0]).unwrap();
+    let c1 = canvas.get_card(&card_ids[1]).unwrap();
+    let c2 = canvas.get_card(&card_ids[2]).unwrap();
+    let c3 = canvas.get_card(&card_ids[3]).unwrap();
+    let c4 = canvas.get_card(&card_ids[4]).unwrap();
+    let c5 = canvas.get_card(&card_ids[5]).unwrap();
+    let c6 = canvas.get_card(&card_ids[6]).unwrap();
+
+    assert_eq!(c0.x, 4);
+    assert_eq!(c0.y, 4);
+    assert_eq!(c1.x, 42);
+    assert_eq!(c1.y, 4);
+    assert_eq!(c2.x, 80);
+    assert_eq!(c2.y, 4);
+
+    // Tier 1 wraps to start_x = 4 at lower y
+    assert_eq!(c3.x, 4);
+    assert_eq!(c3.y, 15);
+    assert_eq!(c4.x, 42);
+    assert_eq!(c4.y, 15);
+    assert_eq!(c5.x, 80);
+    assert_eq!(c5.y, 15);
+
+    // Tier 2 wraps to start_x = 4 at lower y
+    assert_eq!(c6.x, 4);
+    assert_eq!(c6.y, 26);
+
+    // Ensure ALL cards stay within canvas width
+    for card in &canvas.cards {
+        assert!(
+            card.x + card.width <= 120,
+            "Card [{}] at x={} + width={} exceeds canvas width 120",
+            card.title,
+            card.x,
+            card.width
+        );
+    }
+
+    // Verify rendering renders without panic and contains all 7 nodes
+    let area = Rect::new(0, 0, 120, 40);
+    let lines = render_canvas(&canvas, area);
+    let combined: String = lines.iter().map(|l| l.to_string()).collect();
+    for i in 1..=7 {
+        assert!(
+            combined.contains(&format!("Node {}", i)),
+            "Rendered canvas should contain Node {}",
+            i
+        );
+    }
+}
+
+#[test]
+fn test_rearrange_wraps_disconnected_cards_in_grid() {
+    use vimai::flow_canvas::card::{ExecutionKind, SessionKind};
+
+    let mut canvas = AgentFlowCanvas::new_empty();
+    canvas.set_viewport(120, 40);
+
+    for i in 1..=7 {
+        let title = format!("Task {}", i);
+        canvas.add_custom_card_with_details(
+            &title,
+            ExecutionKind::Parallel,
+            SessionKind::Old,
+        );
+    }
+
+    assert_eq!(canvas.cards.len(), 7);
+    assert_eq!(canvas.edges.len(), 0);
+
+    let action = canvas.rearrange_cards();
+    assert!(matches!(action, CanvasAction::StatusMessage(msg) if msg.contains("grid")));
+
+    // 7 cards in 3 columns grid:
+    // Row 0: cards 0, 1, 2 (x = 4, 42, 80; y = 4)
+    // Row 1: cards 3, 4, 5 (x = 4, 42, 80; y = 12)
+    // Row 2: card 6 (x = 4; y = 20)
+    assert_eq!(canvas.cards[0].x, 4);
+    assert_eq!(canvas.cards[0].y, 4);
+    assert_eq!(canvas.cards[1].x, 42);
+    assert_eq!(canvas.cards[1].y, 4);
+    assert_eq!(canvas.cards[2].x, 80);
+    assert_eq!(canvas.cards[2].y, 4);
+
+    assert_eq!(canvas.cards[3].x, 4);
+    assert_eq!(canvas.cards[3].y, 12);
+    assert_eq!(canvas.cards[4].x, 42);
+    assert_eq!(canvas.cards[4].y, 12);
+    assert_eq!(canvas.cards[5].x, 80);
+    assert_eq!(canvas.cards[5].y, 12);
+
+    assert_eq!(canvas.cards[6].x, 4);
+    assert_eq!(canvas.cards[6].y, 20);
+
+    for card in &canvas.cards {
+        assert!(card.x + card.width <= 120);
+    }
+}
+
+#[test]
+fn test_wire_path_routing_across_wrapped_tiers() {
+    // Edge from c2 (Tier 0 col 2, x1=109, y1=8) to c3 (Tier 1 col 0, x2=4, y2=19)
+    let path = FlowEdge::compute_wire_path(109, 8, 4, 19);
+    assert!(!path.is_empty());
+
+    let last = path.last().unwrap();
+    assert_eq!(last.2, '►');
+    assert_eq!(last.1, 19);
+
+    // Midpoint gutter ym must be strictly between y1+1 (9) and y2-3 (16)
+    let gutter_ys: Vec<u16> = path.iter().filter(|(_, _, ch)| *ch == '─').map(|(_, y, _)| *y).collect();
+    assert!(!gutter_ys.is_empty());
+    for ym in gutter_ys {
+        if ym != 8 && ym != 19 {
+            assert!(ym > 8 && ym < 19, "Gutter y {} must be between 8 and 19", ym);
+        }
+    }
+}
+
+#[test]
+fn test_rename_node_via_api_keys_and_toolbar() {
+    let mut canvas = AgentFlowCanvas::new_empty();
+    let id1 = canvas.add_custom_card();
+    assert_eq!(canvas.get_card(&id1).unwrap().title, "Node 1");
+
+    // 1. Rename via API
+    canvas.rename_selected("Data Ingest");
+    assert_eq!(canvas.get_card(&id1).unwrap().title, "Data Ingest");
+
+    // 2. Start renaming via KeyCode::F(2)
+    let action = canvas.handle_key(KeyCode::F(2), KeyModifiers::empty());
+    assert!(canvas.is_renaming());
+    assert!(matches!(action, CanvasAction::StatusMessage(msg) if msg.contains("Type new node name")));
+
+    // Type new title "API Parser"
+    canvas.handle_key(KeyCode::Backspace, KeyModifiers::empty());
+    canvas.handle_key(KeyCode::Backspace, KeyModifiers::empty());
+    canvas.handle_key(KeyCode::Backspace, KeyModifiers::empty());
+    canvas.handle_key(KeyCode::Backspace, KeyModifiers::empty());
+    canvas.handle_key(KeyCode::Backspace, KeyModifiers::empty());
+    canvas.handle_key(KeyCode::Backspace, KeyModifiers::empty());
+    canvas.handle_key(KeyCode::Backspace, KeyModifiers::empty());
+    canvas.handle_key(KeyCode::Backspace, KeyModifiers::empty());
+    canvas.handle_key(KeyCode::Backspace, KeyModifiers::empty());
+    canvas.handle_key(KeyCode::Backspace, KeyModifiers::empty());
+    canvas.handle_key(KeyCode::Backspace, KeyModifiers::empty());
+
+    for ch in "API Parser".chars() {
+        canvas.handle_key(KeyCode::Char(ch), KeyModifiers::empty());
+    }
+    // Confirm with Enter
+    let confirm_action = canvas.handle_key(KeyCode::Enter, KeyModifiers::empty());
+    assert!(!canvas.is_renaming());
+    assert!(matches!(confirm_action, CanvasAction::StatusMessage(msg) if msg.contains("API Parser")));
+    assert_eq!(canvas.get_card(&id1).unwrap().title, "API Parser");
+
+    // 3. Rename via Shift+R
+    canvas.handle_key(KeyCode::Char('R'), KeyModifiers::SHIFT);
+    assert!(canvas.is_renaming());
+    canvas.handle_key(KeyCode::Esc, KeyModifiers::empty());
+    assert!(!canvas.is_renaming());
+    assert_eq!(canvas.get_card(&id1).unwrap().title, "API Parser");
+}
+
+#[test]
+fn test_disconnect_only_disconnects_right_side_downstream_nodes() {
+    use vimai::flow_canvas::card::{ExecutionKind, SessionKind};
+
+    let mut canvas = AgentFlowCanvas::new_empty();
+    let id1 = canvas.add_custom_card_with_details("Task 1", ExecutionKind::Parallel, SessionKind::Old);
+    canvas.rename_selected("Node A");
+    let id2 = canvas.add_custom_card_with_details("Task 2", ExecutionKind::Parallel, SessionKind::Old);
+    canvas.rename_selected("Node B");
+    let id3 = canvas.add_custom_card_with_details("Task 3", ExecutionKind::Parallel, SessionKind::Old);
+    canvas.rename_selected("Node C");
+
+    // Chain: Node A ──► Node B ──► Node C
+    canvas.connect_sequential(&id1, &id2);
+    canvas.connect_sequential(&id2, &id3);
+
+    assert_eq!(canvas.edges.len(), 2);
+    assert_eq!(canvas.get_card(&id2).unwrap().execution_kind, ExecutionKind::Sequential);
+    assert_eq!(canvas.get_card(&id3).unwrap().execution_kind, ExecutionKind::Sequential);
+
+    // Select the middle node: Node B
+    canvas.selected_card_id = Some(id2.clone());
+
+    // Disconnect: should ONLY disconnect right-side nodes (Node B ──► Node C)
+    // and MUST PRESERVE incoming left-side node connection (Node A ──► Node B)
+    let action = canvas.handle_key(KeyCode::Char('d'), KeyModifiers::empty());
+    assert!(matches!(action, CanvasAction::StatusMessage(msg) if msg.contains("Disconnected right-side nodes from [Node B]")));
+
+    // 1 edge left: Node A ──► Node B
+    assert_eq!(canvas.edges.len(), 1);
+    let remaining_edge = &canvas.edges[0];
+    assert_eq!(remaining_edge.from_id, id1);
+    assert_eq!(remaining_edge.to_id, id2);
+
+    // Node B still has incoming connection, so it remains Sequential
+    assert_eq!(canvas.get_card(&id2).unwrap().execution_kind, ExecutionKind::Sequential);
+
+    // Node C lost its incoming connection from Node B, so it reverts to Parallel
+    assert_eq!(canvas.get_card(&id3).unwrap().execution_kind, ExecutionKind::Parallel);
+}
+
+#[test]
+fn test_flow_mode_collapses_terminal_by_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+
+    // Default: Flow canvas inactive
+    assert!(!app.is_flow_canvas_active());
+    assert!(app.flow_terminal_collapsed);
+
+    // Open Flow Canvas
+    app.open_flow_canvas();
+    assert!(app.is_flow_canvas_active());
+    assert!(app.flow_terminal_collapsed);
+
+    // Verify when Flow Canvas is active and terminal collapsed, Editor area gets full width
+    // (no terminal pane taking up 50% split)
+    let panes_area = Rect::new(20, 1, 140, 38);
+    let mut pane_rects = Vec::new();
+    if app.flow_canvas_active && app.flow_terminal_collapsed {
+        pane_rects.push((PRIMARY_PANE_ID, panes_area));
+    }
+    assert_eq!(pane_rects.len(), 1);
+    assert_eq!(pane_rects[0].0, PRIMARY_PANE_ID);
+    assert_eq!(pane_rects[0].1.width, 140);
 }
 

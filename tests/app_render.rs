@@ -369,22 +369,20 @@ fn test_ui_arrow_keys_navigate_icons_and_do_not_change_pane() {
 }
 
 #[test]
-fn test_add_feature_consecutive_requests_input_box_visible_at_bottom_and_realtime_typing() {
+fn test_add_flow_card_creation_and_realtime_typing() {
     let (mut app, _dir) = make_app();
     app.sidebar_width_percent = 35;
     let mut terminal = make_terminal(120, 45);
     app.sidebar_host.activate_view("aicoder");
     app.handle_key_event(crossterm::event::KeyCode::Char('5'), crossterm::event::KeyModifiers::empty());
-    for ch in "hi".chars() {
-        app.handle_key_event(crossterm::event::KeyCode::Char(ch), crossterm::event::KeyModifiers::empty());
-    }
-    app.handle_key_event(crossterm::event::KeyCode::Enter, crossterm::event::KeyModifiers::empty());
-    for ch in "hello".chars() {
-        app.handle_key_event(crossterm::event::KeyCode::Char(ch), crossterm::event::KeyModifiers::empty());
-    }
+
+    // Create a card via 'n'
+    app.handle_key_event(crossterm::event::KeyCode::Char('n'), crossterm::event::KeyModifiers::empty());
+
+    // Press Enter to edit card prompt
     app.handle_key_event(crossterm::event::KeyCode::Enter, crossterm::event::KeyModifiers::empty());
 
-    // Type 3rd request without hitting Enter yet:
+    // Type prompt for card:
     for ch in "build user auth".chars() {
         app.handle_key_event(crossterm::event::KeyCode::Char(ch), crossterm::event::KeyModifiers::empty());
     }
@@ -399,10 +397,10 @@ fn test_add_feature_consecutive_requests_input_box_visible_at_bottom_and_realtim
         }
         rendered.push('\n');
     }
-    // Verify that the user's typed input is visible in the UI at the bottom of the sidebar!
-    assert!(rendered.contains("> build user auth_"), "Rendered UI must show current typed request in real time. Rendered:\n{}", rendered);
+    // Verify that the user's typed prompt is visible in the UI in real time!
+    assert!(rendered.contains("build user auth"), "Rendered UI must show current typed request in real time. Rendered:\n{}", rendered);
 
-    // Hit Enter to submit 3rd request:
+    // Hit Enter to confirm prompt:
     app.handle_key_event(crossterm::event::KeyCode::Enter, crossterm::event::KeyModifiers::empty());
     terminal.draw(|f| app.render(f)).unwrap();
 
@@ -414,7 +412,7 @@ fn test_add_feature_consecutive_requests_input_box_visible_at_bottom_and_realtim
         }
         rendered2.push('\n');
     }
-    // After submit, input field is cleared and waiting with cursor ready for next input at bottom!
-    assert!(rendered2.contains("> _"), "Rendered UI must have input place ready for subsequent requests. Rendered:\n{}", rendered2);
+    // After confirming prompt, card shows in sidebar
+    assert!(rendered2.contains("build user auth") || rendered2.contains("Cards (1)"), "Rendered UI must show updated card list. Rendered:\n{}", rendered2);
 }
 

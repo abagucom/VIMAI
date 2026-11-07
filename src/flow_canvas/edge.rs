@@ -72,29 +72,79 @@ impl FlowEdge {
                 }
             }
         } else {
-            // Backward or overlapping loop routing: routes around cards
-            let x_out = x1 + 2;
-            for x in (x1 + 1)..=x_out {
-                path.push((x, y1, '─'));
-            }
-            let y_loop = y1.max(y2) + 3;
-            path.push((x_out, y1, '╮'));
-            for y in (y1 + 1)..y_loop {
-                path.push((x_out, y, '│'));
-            }
-            path.push((x_out, y_loop, '╰'));
+            // Backward or wrap-around loop routing: routes around cards across row tiers
+            let x_in = x2.saturating_sub(2).max(1);
+            let x_out = (x1 + 2).max(x_in + 2);
 
-            let x_in = x2.saturating_sub(2);
-            for x in (x_in..x_out).rev() {
-                path.push((x, y_loop, '─'));
-            }
-            path.push((x_in, y_loop, '╭'));
-            for y in (y2 + 1..y_loop).rev() {
-                path.push((x_in, y, '│'));
-            }
-            path.push((x_in, y2, '╰'));
-            for x in (x_in + 1)..x2 {
-                path.push((x, y2, '─'));
+            if y2 >= y1 + 4 {
+                // Forward wrap-around: routes down into the horizontal gutter between row tiers
+                let ym = ((y1 + y2) / 2).clamp(y1 + 2, y2.saturating_sub(2));
+
+                for x in (x1 + 1)..x_out {
+                    path.push((x, y1, '─'));
+                }
+                path.push((x_out, y1, '╮'));
+                for y in (y1 + 1)..ym {
+                    path.push((x_out, y, '│'));
+                }
+                path.push((x_out, ym, '╯'));
+                for x in ((x_in + 1)..x_out).rev() {
+                    path.push((x, ym, '─'));
+                }
+                path.push((x_in, ym, '╭'));
+                for y in (ym + 1)..y2 {
+                    path.push((x_in, y, '│'));
+                }
+                path.push((x_in, y2, '╰'));
+                for x in (x_in + 1)..x2 {
+                    path.push((x, y2, '─'));
+                }
+            } else if y1 >= y2 + 4 {
+                // Backward wrap-around: routes up into the horizontal gutter between row tiers
+                let ym = ((y1 + y2) / 2).clamp(y2 + 2, y1.saturating_sub(2));
+
+                for x in (x1 + 1)..x_out {
+                    path.push((x, y1, '─'));
+                }
+                path.push((x_out, y1, '╯'));
+                for y in ((ym + 1)..y1).rev() {
+                    path.push((x_out, y, '│'));
+                }
+                path.push((x_out, ym, '╮'));
+                for x in ((x_in + 1)..x_out).rev() {
+                    path.push((x, ym, '─'));
+                }
+                path.push((x_in, ym, '╰'));
+                for y in ((y2 + 1)..ym).rev() {
+                    path.push((x_in, y, '│'));
+                }
+                path.push((x_in, y2, '╭'));
+                for x in (x_in + 1)..x2 {
+                    path.push((x, y2, '─'));
+                }
+            } else {
+                // Same tier or close tier fallback: routes underneath both cards
+                let y_loop = y1.max(y2) + 3;
+
+                for x in (x1 + 1)..x_out {
+                    path.push((x, y1, '─'));
+                }
+                path.push((x_out, y1, '╮'));
+                for y in (y1 + 1)..y_loop {
+                    path.push((x_out, y, '│'));
+                }
+                path.push((x_out, y_loop, '╰'));
+                for x in ((x_in + 1)..x_out).rev() {
+                    path.push((x, y_loop, '─'));
+                }
+                path.push((x_in, y_loop, '╭'));
+                for y in ((y2 + 1)..y_loop).rev() {
+                    path.push((x_in, y, '│'));
+                }
+                path.push((x_in, y2, '╰'));
+                for x in (x_in + 1)..x2 {
+                    path.push((x, y2, '─'));
+                }
             }
         }
 

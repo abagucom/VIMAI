@@ -1,7 +1,8 @@
+use std::cell::Cell;
 use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::layout::Rect;
 
-use super::card::{CardStatus, ExecutionKind, FlowCard};
+use super::card::{CardPayloadKind, CardStatus, ExecutionKind, FlowCard};
 use super::edge::FlowEdge;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,53 +20,61 @@ pub enum DragState {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum ZoomLevel {
-    Compact,  // 75%  - High-density overview
-    #[default]
-    Normal,   // 100% - Standard Material Card
-    Detailed, // 125% - Expanded / Large view
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ZoomLevel {
+    pub percent: u16,
 }
 
+impl Default for ZoomLevel {
+    fn default() -> Self {
+        Self::Normal
+    }
+}
+
+#[allow(non_upper_case_globals)]
 impl ZoomLevel {
-    pub fn label(&self) -> &'static str {
-        match self {
-            ZoomLevel::Compact => "75%",
-            ZoomLevel::Normal => "100%",
-            ZoomLevel::Detailed => "125%",
-        }
+    pub const MIN_PERCENT: u16 = 10;
+    pub const MAX_PERCENT: u16 = 200;
+    pub const STEP: u16 = 10;
+
+    pub const Compact: Self = Self { percent: 70 };
+    pub const Normal: Self = Self { percent: 100 };
+    pub const Detailed: Self = Self { percent: 130 };
+
+    pub const fn new(percent: u16) -> Self {
+        let clamped = if percent < Self::MIN_PERCENT {
+            Self::MIN_PERCENT
+        } else if percent > Self::MAX_PERCENT {
+            Self::MAX_PERCENT
+        } else {
+            percent
+        };
+        Self { percent: clamped }
+    }
+
+    pub fn label(&self) -> String {
+        format!("{}%", self.percent)
     }
 
     pub fn dimensions(&self) -> (u16, u16) {
-        match self {
-            ZoomLevel::Compact => (22, 4),
-            ZoomLevel::Normal => (30, 6),
-            ZoomLevel::Detailed => (38, 8),
-        }
+        let width = ((30u32 * self.percent as u32) / 100).clamp(8, 60) as u16;
+        let height = ((6u32 * self.percent as u32) / 100).clamp(3, 14) as u16;
+        (width, height)
     }
 
     pub fn scale(&self) -> (f32, f32) {
-        match self {
-            ZoomLevel::Compact => (0.75, 0.75),
-            ZoomLevel::Normal => (1.0, 1.0),
-            ZoomLevel::Detailed => (1.25, 1.25),
-        }
+        let s = self.percent as f32 / 100.0;
+        (s, s)
     }
 
     pub fn zoom_in(&self) -> Self {
-        match self {
-            ZoomLevel::Compact => ZoomLevel::Normal,
-            ZoomLevel::Normal => ZoomLevel::Detailed,
-            ZoomLevel::Detailed => ZoomLevel::Detailed,
-        }
+        let next = (self.percent + Self::STEP).min(Self::MAX_PERCENT);
+        Self { percent: next }
     }
 
     pub fn zoom_out(&self) -> Self {
-        match self {
-            ZoomLevel::Detailed => ZoomLevel::Normal,
-            ZoomLevel::Normal => ZoomLevel::Compact,
-            ZoomLevel::Compact => ZoomLevel::Compact,
-        }
+        let prev = self.percent.saturating_sub(Self::STEP).max(Self::MIN_PERCENT);
+        Self { percent: prev }
     }
 }
 
@@ -88,6 +97,12 @@ pub struct AgentFlowCanvas {
     pub anim_tick: usize,
     pub next_node_counter: usize,
     pub zoom_level: ZoomLevel,
+    pub pipeline_schedule: Option<String>,
+    pub pipeline_scheduled: bool,
+    pub viewport_width: Cell<u16>,
+    pub viewport_height: Cell<u16>,
+    pub renaming_card_id: Option<String>,
+    pub rename_input: String,
 }
 
 impl Default for AgentFlowCanvas {
@@ -110,6 +125,12 @@ impl AgentFlowCanvas {
             anim_tick: 0,
             next_node_counter: 0,
             zoom_level: ZoomLevel::Normal,
+            pipeline_schedule: None,
+            pipeline_scheduled: false,
+            viewport_width: Cell::new(140),
+            viewport_height: Cell::new(40),
+            renaming_card_id: None,
+            rename_input: String::new(),
         }
     }
 
@@ -123,8 +144,8 @@ impl AgentFlowCanvas {
                 "Sequential Root",
                 "🎯",
                 ExecutionKind::Sequential,
-                "Decompose prompt & architecture contracts",
-                "Spec AST • 4 submodules target",
+                "Decompose prompt & architecture",
+                "",
                 3,
                 10,
             ),
@@ -134,8 +155,8 @@ impl AgentFlowCanvas {
                 "Parallel Worker A",
                 "📦",
                 ExecutionKind::Parallel,
-                "Partition logic <300L strict",
-                "4 submodules • Result/Option safe",
+                "Partition logic into modules",
+                "",
                 36,
                 2,
             ),
@@ -145,19 +166,19 @@ impl AgentFlowCanvas {
                 "Parallel Worker B",
                 "🧪",
                 ExecutionKind::Parallel,
-                "Exhaustive method & state tests",
-                "3 Test suites • Mock harnesses",
+                "Method & state tests",
+                "",
                 36,
                 10,
             ),
             FlowCard::new(
                 "sec_audit",
-                "Security & AST Audit",
+                "Security Audit",
                 "Parallel Worker C",
                 "🛡️",
                 ExecutionKind::Parallel,
-                "Zero panic • Safe Rust contracts",
-                "100% memory & panic check PASS",
+                "Zero panic & memory safety",
+                "",
                 36,
                 18,
             ),
@@ -167,19 +188,19 @@ impl AgentFlowCanvas {
                 "Sequential Join Barrier",
                 "🔍",
                 ExecutionKind::Sequential,
-                "Verify standard fulfillment & merge",
-                "Merge A + B + C • Clean build",
+                "Standard verification & merge",
+                "",
                 70,
                 10,
             ),
             FlowCard::new(
                 "mock_audit",
-                "Mock & Coverage Reporter",
+                "Coverage Reporter",
                 "Final Verification",
                 "📊",
                 ExecutionKind::Sequential,
-                "Audit branch coverage & API mocks",
-                "100% coverage report • Release ready",
+                "Branch coverage & release audit",
+                "",
                 104,
                 10,
             ),
@@ -209,7 +230,18 @@ impl AgentFlowCanvas {
             anim_tick: 0,
             next_node_counter: 1,
             zoom_level: ZoomLevel::Normal,
+            pipeline_schedule: None,
+            pipeline_scheduled: false,
+            viewport_width: Cell::new(140),
+            viewport_height: Cell::new(40),
+            renaming_card_id: None,
+            rename_input: String::new(),
         }
+    }
+
+    pub fn set_viewport(&self, width: u16, height: u16) {
+        self.viewport_width.set(width);
+        self.viewport_height.set(height);
     }
 
     pub fn set_zoom(&mut self, level: ZoomLevel) {
@@ -232,7 +264,7 @@ impl AgentFlowCanvas {
             self.set_zoom(next);
             CanvasAction::StatusMessage(format!("Canvas Zoomed In: {}", next.label()))
         } else {
-            CanvasAction::StatusMessage("Canvas at maximum zoom (125%)".to_string())
+            CanvasAction::StatusMessage(format!("Canvas at maximum zoom ({}%)", ZoomLevel::MAX_PERCENT))
         }
     }
 
@@ -243,13 +275,205 @@ impl AgentFlowCanvas {
             self.set_zoom(next);
             CanvasAction::StatusMessage(format!("Canvas Zoomed Out: {}", next.label()))
         } else {
-            CanvasAction::StatusMessage("Canvas at minimum zoom (75%)".to_string())
+            CanvasAction::StatusMessage(format!("Canvas at minimum zoom ({}%)", ZoomLevel::MIN_PERCENT))
         }
     }
 
     pub fn reset_zoom(&mut self) -> CanvasAction {
         self.set_zoom(ZoomLevel::Normal);
         CanvasAction::StatusMessage("Canvas Zoom Reset to 100%".to_string())
+    }
+
+    pub fn toggle_selected_payload_kind(&mut self) -> Option<CardPayloadKind> {
+        let sel_id = self.selected_card_id.clone();
+        if let Some(id) = sel_id {
+            if let Some(card) = self.get_card_mut(&id) {
+                card.payload_kind = card.payload_kind.toggle();
+                return Some(card.payload_kind);
+            }
+        }
+        None
+    }
+
+    pub fn toggle_selected_schedule(&mut self) -> Option<Option<String>> {
+        let sel_id = self.selected_card_id.clone();
+        if let Some(id) = sel_id {
+            if let Some(card) = self.get_card_mut(&id) {
+                if card.schedule_enabled {
+                    card.schedule_enabled = false;
+                    card.schedule = None;
+                    return Some(None);
+                } else {
+                    card.schedule_enabled = true;
+                    card.schedule = Some("*/5 * * * *".to_string());
+                    return Some(card.schedule.clone());
+                }
+            }
+        }
+        None
+    }
+
+    pub fn set_selected_schedule(&mut self, cron: impl Into<String>) {
+        let sel_id = self.selected_card_id.clone();
+        if let Some(id) = sel_id {
+            if let Some(card) = self.get_card_mut(&id) {
+                card.schedule = Some(cron.into());
+                card.schedule_enabled = true;
+            }
+        }
+    }
+
+    pub fn toggle_pipeline_schedule(&mut self) -> CanvasAction {
+        if self.pipeline_scheduled {
+            self.pipeline_scheduled = false;
+            self.pipeline_schedule = None;
+            CanvasAction::StatusMessage("Pipeline cron schedule disabled".to_string())
+        } else {
+            self.pipeline_scheduled = true;
+            self.pipeline_schedule = Some("*/5 * * * *".to_string());
+            CanvasAction::StatusMessage("Pipeline scheduled as cron job: */5 * * * *".to_string())
+        }
+    }
+
+    pub fn rearrange_cards(&mut self) -> CanvasAction {
+        if self.cards.is_empty() {
+            return CanvasAction::StatusMessage("Canvas is blank. No cards to rearrange.".to_string());
+        }
+
+        let (sx, sy) = self.zoom_level.scale();
+        let (cw, ch) = self.zoom_level.dimensions();
+
+        let start_x: u16 = 4;
+        let base_start_y: u16 = 4;
+        let col_gap: u16 = 38;
+        let row_gap: u16 = 8;
+        let inter_tier_gap: u16 = 3;
+
+        let vp_w = self.viewport_width.get().max(60);
+        let base_vp_w = ((vp_w as f32 / sx).round() as u16).max(60);
+        let effective_width = base_vp_w.saturating_sub(start_x + 2);
+        let max_cols = ((effective_width + (col_gap - cw)) / col_gap).clamp(1, 6) as usize;
+
+        // If no edges exist, organize cards cleanly into a 2D grid
+        if self.edges.is_empty() {
+            for (i, card) in self.cards.iter_mut().enumerate() {
+                let col = (i % max_cols) as u16;
+                let row = (i / max_cols) as u16;
+                let col_x = start_x + (col * col_gap);
+                let row_y = base_start_y + (row * row_gap);
+
+                card.base_x = col_x;
+                card.base_y = row_y;
+                card.width = cw;
+                card.height = ch;
+                card.x = ((col_x as f32 * sx).round() as u16).max(1);
+                card.y = ((row_y as f32 * sy).round() as u16).max(2);
+            }
+            return CanvasAction::StatusMessage("Rearranged cards cleanly in grid".to_string());
+        }
+
+        use std::collections::{HashMap, VecDeque};
+        let mut in_degree: HashMap<String, usize> = HashMap::new();
+        let mut adj: HashMap<String, Vec<String>> = HashMap::new();
+
+        for card in &self.cards {
+            in_degree.insert(card.id.clone(), 0);
+            adj.insert(card.id.clone(), Vec::new());
+        }
+
+        for edge in &self.edges {
+            if in_degree.contains_key(&edge.to_id) && adj.contains_key(&edge.from_id) {
+                *in_degree.entry(edge.to_id.clone()).or_insert(0) += 1;
+                adj.entry(edge.from_id.clone()).or_default().push(edge.to_id.clone());
+            }
+        }
+
+        let mut layer_map: HashMap<String, usize> = HashMap::new();
+        let mut queue: VecDeque<String> = VecDeque::new();
+
+        for (id, deg) in &in_degree {
+            if *deg == 0 {
+                queue.push_back(id.clone());
+                layer_map.insert(id.clone(), 0);
+            }
+        }
+
+        if queue.is_empty() && !self.cards.is_empty() {
+            let first_id = self.cards[0].id.clone();
+            queue.push_back(first_id.clone());
+            layer_map.insert(first_id, 0);
+        }
+
+        while let Some(u) = queue.pop_front() {
+            let current_layer = *layer_map.get(&u).unwrap_or(&0);
+            if let Some(neighbors) = adj.get(&u) {
+                for v in neighbors {
+                    let next_layer = current_layer + 1;
+                    let existing = layer_map.get(v).copied().unwrap_or(0);
+                    if next_layer > existing {
+                        layer_map.insert(v.clone(), next_layer);
+                        queue.push_back(v.clone());
+                    }
+                }
+            }
+        }
+
+        for card in &self.cards {
+            layer_map.entry(card.id.clone()).or_insert(0);
+        }
+
+        let mut max_layer = 0;
+        for &l in layer_map.values() {
+            if l > max_layer {
+                max_layer = l;
+            }
+        }
+
+        let mut layers: Vec<Vec<String>> = vec![Vec::new(); max_layer + 1];
+        for card in &self.cards {
+            let l = *layer_map.get(&card.id).unwrap_or(&0);
+            layers[l].push(card.id.clone());
+        }
+
+        // Layout layers into row tiers of max_cols columns per tier
+        let num_tiers = (layers.len() + max_cols - 1) / max_cols;
+        let mut current_tier_y = base_start_y;
+
+        for tier in 0..num_tiers {
+            let layer_start = tier * max_cols;
+            let layer_end = (layer_start + max_cols).min(layers.len());
+            let tier_layers = &layers[layer_start..layer_end];
+
+            let max_cards_in_tier = tier_layers
+                .iter()
+                .map(|card_ids| card_ids.len())
+                .max()
+                .unwrap_or(1)
+                .max(1);
+
+            for (col_idx, card_ids) in tier_layers.iter().enumerate() {
+                let col_x = start_x + (col_idx as u16 * col_gap);
+                let total_cards = card_ids.len() as u16;
+                let y_offset_start = ((max_cards_in_tier as u16).saturating_sub(total_cards) * row_gap) / 2;
+
+                for (r_idx, cid) in card_ids.iter().enumerate() {
+                    let row_y = current_tier_y + y_offset_start + (r_idx as u16 * row_gap);
+                    if let Some(card) = self.get_card_mut(cid) {
+                        card.base_x = col_x;
+                        card.base_y = row_y;
+                        card.width = cw;
+                        card.height = ch;
+                        card.x = ((col_x as f32 * sx).round() as u16).max(1);
+                        card.y = ((row_y as f32 * sy).round() as u16).max(2);
+                    }
+                }
+            }
+
+            let tier_height = (max_cards_in_tier as u16) * row_gap;
+            current_tier_y += tier_height + inter_tier_gap;
+        }
+
+        CanvasAction::StatusMessage("Rearranged cards cleanly in topological order".to_string())
     }
 
     pub fn get_card(&self, id: &str) -> Option<&FlowCard> {
@@ -472,7 +696,7 @@ impl AgentFlowCanvas {
     ) -> String {
         self.next_node_counter += 1;
         let id = format!("custom_{}", self.next_node_counter);
-        let title = format!("Custom Node {}", self.next_node_counter);
+        let title = format!("Node {}", self.next_node_counter);
         let count = self.cards.len() as u16;
         let x = (8 + (count % 3) * 34).min(110);
         let y = (4 + (count / 3) * 8).min(30);
@@ -483,8 +707,8 @@ impl AgentFlowCanvas {
             format!("{} • {}", execution_kind.label(), session_kind.badge()),
             "🧩",
             execution_kind,
-            if prompt.is_empty() { "Custom agent sub-routine".to_string() } else { prompt.to_string() },
-            "Pending execution",
+            prompt.to_string(),
+            "",
             x,
             y,
         );
@@ -538,7 +762,7 @@ impl AgentFlowCanvas {
         Some(card.session_kind)
     }
 
-    pub fn add_custom_card(&mut self) {
+    pub fn add_custom_card(&mut self) -> String {
         let session = super::card::SessionKind::Old;
         let exec = ExecutionKind::Parallel;
         let id = self.add_custom_card_with_details("", exec, session);
@@ -556,14 +780,16 @@ impl AgentFlowCanvas {
                 }
             }
         }
+        id
     }
 
-    pub fn disconnect_card(&mut self, card_id: &str) -> bool {
+    pub fn disconnect_outgoing(&mut self, card_id: &str) -> bool {
         let before_count = self.edges.len();
-        self.edges.retain(|e| e.from_id != card_id && e.to_id != card_id);
+        // Disconnect only on right-side nodes (outgoing edges from this card)
+        self.edges.retain(|e| e.from_id != card_id);
         let removed = self.edges.len() < before_count;
 
-        // Disconnected cards run in parallel until connected to something
+        // Downstream cards that no longer have incoming edges run in parallel
         for card in &mut self.cards {
             let has_incoming = self.edges.iter().any(|e| e.to_id == card.id);
             if !has_incoming {
@@ -574,6 +800,10 @@ impl AgentFlowCanvas {
         removed
     }
 
+    pub fn disconnect_card(&mut self, card_id: &str) -> bool {
+        self.disconnect_outgoing(card_id)
+    }
+
     pub fn disconnect_all(&mut self) {
         self.edges.clear();
         for card in &mut self.cards {
@@ -582,17 +812,63 @@ impl AgentFlowCanvas {
         }
     }
 
-    pub fn disconnect_selected(&mut self) -> Option<String> {
+    pub fn disconnect_selected(&mut self) -> Option<(String, bool)> {
+        // Disconnect only works on currently selected node, on its right-side nodes only
         if let Some(sel_id) = self.selected_card_id.clone() {
             let title = self.get_card(&sel_id).map(|c| c.title.clone()).unwrap_or_else(|| sel_id.clone());
-            self.disconnect_card(&sel_id);
-            Some(title)
-        } else if !self.edges.is_empty() {
-            self.disconnect_all();
-            Some("all cards".to_string())
+            let removed = self.disconnect_outgoing(&sel_id);
+            Some((title, removed))
         } else {
             None
         }
+    }
+
+    pub fn start_renaming_selected(&mut self) -> bool {
+        if let Some(ref sel_id) = self.selected_card_id {
+            if let Some(card) = self.get_card(sel_id) {
+                self.rename_input = card.title.clone();
+                self.renaming_card_id = Some(sel_id.clone());
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn confirm_rename(&mut self) -> Option<String> {
+        if let Some(ref card_id) = self.renaming_card_id.clone() {
+            let new_title = self.rename_input.trim().to_string();
+            if !new_title.is_empty() {
+                if let Some(card) = self.get_card_mut(card_id) {
+                    card.title = new_title.clone();
+                }
+            }
+            self.renaming_card_id = None;
+            self.rename_input.clear();
+            return Some(new_title);
+        }
+        None
+    }
+
+    pub fn cancel_rename(&mut self) {
+        self.renaming_card_id = None;
+        self.rename_input.clear();
+    }
+
+    pub fn is_renaming(&self) -> bool {
+        self.renaming_card_id.is_some()
+    }
+
+    pub fn rename_selected(&mut self, new_title: &str) -> Option<String> {
+        if let Some(ref sel_id) = self.selected_card_id.clone() {
+            let trimmed = new_title.trim();
+            if !trimmed.is_empty() {
+                if let Some(card) = self.get_card_mut(sel_id) {
+                    card.title = trimmed.to_string();
+                    return Some(card.title.clone());
+                }
+            }
+        }
+        None
     }
 
     pub fn delete_selected(&mut self) {
@@ -612,47 +888,90 @@ impl AgentFlowCanvas {
     }
 
     pub fn handle_mouse_down(&mut self, col: u16, row: u16, area: Rect) -> CanvasAction {
+        self.viewport_width.set(area.width);
+        self.viewport_height.set(area.height);
+
         let rel_x = col.saturating_sub(area.x);
         let rel_y = row.saturating_sub(area.y);
 
         // Toolbar Click Hit-Testing (Row 0)
         if rel_y <= 1 {
-            if rel_x >= 2 && rel_x < 23 {
-                self.start_pipeline();
-                return CanvasAction::StatusMessage("Flow Pipeline execution started!".to_string());
-            } else if rel_x >= 23 && rel_x < 41 {
-                self.add_custom_card();
-                return CanvasAction::StatusMessage("Added new custom card to Flow Canvas".to_string());
-            } else if rel_x >= 41 && rel_x < 60 {
-                let cur_sel = self.selected_card_id.clone();
-                if let Some(sel) = cur_sel {
-                    self.select_next_card();
-                    if let Some(next) = self.selected_card_id.clone() {
-                        if sel != next {
-                            let _eid = self.connect_sequential(&sel, &next);
-                            return CanvasAction::StatusMessage(format!("Connected [{}] ──► [{}] (Sequential)", sel, next));
+            let run_btn = if self.is_running {
+                "[⏳ Running...]"
+            } else {
+                "[▶ Run Pipeline (r)]"
+            };
+            let zoom_btn = format!("[🔍 {} (0)]", self.zoom_level.label());
+            let actions = [
+                run_btn.to_string(),
+                "[+ Add Card (n)]".to_string(),
+                "[🔗 Connect (c)]".to_string(),
+                "[✂ Disconnect (d)]".to_string(),
+                "[🗑 Del (x)]".to_string(),
+                "[🔍+ (+)]".to_string(),
+                "[🔍- (-)]".to_string(),
+                zoom_btn,
+                "[🔀 Rearrange (a)]".to_string(),
+                "[✏ Rename (F2)]".to_string(),
+                "[✕ Esc]".to_string(),
+            ];
+
+            let mut cur_x = 2;
+            for (idx, text) in actions.iter().enumerate() {
+                let next_x = cur_x + unicode_width::UnicodeWidthStr::width(text.as_str()) as u16;
+                if rel_x >= cur_x && rel_x < next_x + 2 {
+                    match idx {
+                        0 => {
+                            self.start_pipeline();
+                            return CanvasAction::StatusMessage("Flow Pipeline execution started!".to_string());
                         }
+                        1 => {
+                            self.add_custom_card();
+                            return CanvasAction::StatusMessage("Added new card to Flow Canvas".to_string());
+                        }
+                        2 => {
+                            let cur_sel = self.selected_card_id.clone();
+                            if let Some(sel) = cur_sel {
+                                self.select_next_card();
+                                if let Some(next) = self.selected_card_id.clone() {
+                                    if sel != next {
+                                        let _eid = self.connect_sequential(&sel, &next);
+                                        return CanvasAction::StatusMessage(format!("Connected [{}] ──► [{}] (Sequential)", sel, next));
+                                    }
+                                }
+                            }
+                        }
+                        3 => {
+                            if let Some((title, removed)) = self.disconnect_selected() {
+                                if removed {
+                                    return CanvasAction::StatusMessage(format!("Disconnected right-side nodes from [{}].", title));
+                                } else {
+                                    return CanvasAction::StatusMessage(format!("Card [{}] has no right-side connections to disconnect.", title));
+                                }
+                            }
+                            return CanvasAction::StatusMessage("Select a card to disconnect its right-side nodes.".to_string());
+                        }
+                        4 => {
+                            self.delete_selected();
+                            return CanvasAction::StatusMessage("Removed card/wire from Canvas".to_string());
+                        }
+                        5 => return self.zoom_in(),
+                        6 => return self.zoom_out(),
+                        7 => return self.reset_zoom(),
+                        8 => return self.rearrange_cards(),
+                        9 => {
+                            if self.start_renaming_selected() {
+                                return CanvasAction::StatusMessage("Type new node name, press <Enter> to save, <Esc> to cancel".to_string());
+                            } else {
+                                return CanvasAction::StatusMessage("Select a card to rename.".to_string());
+                            }
+                        }
+                        10 => return CanvasAction::Close,
+                        _ => {}
                     }
+                    return CanvasAction::None;
                 }
-            } else if rel_x >= 60 && rel_x < 80 {
-                if let Some(title) = self.disconnect_selected() {
-                    return CanvasAction::StatusMessage(format!("Disconnected card [{}]. Will run in parallel.", title));
-                }
-                return CanvasAction::StatusMessage("Card is disconnected. Will run in parallel.".to_string());
-            } else if rel_x >= 80 && rel_x < 93 {
-                self.delete_selected();
-                return CanvasAction::StatusMessage("Removed card/wire from Canvas".to_string());
-            } else if rel_x >= 93 && rel_x < 104 {
-                return self.zoom_in();
-            } else if rel_x >= 104 && rel_x < 115 {
-                return self.zoom_out();
-            } else if rel_x >= 115 && rel_x < 130 {
-                return self.reset_zoom();
-            } else if rel_x >= 130 && rel_x < 145 {
-                *self = Self::new_default_dag();
-                return CanvasAction::StatusMessage("Reset Flow Canvas to default pipeline".to_string());
-            } else if rel_x >= 145 && rel_x < 155 {
-                return CanvasAction::Close;
+                cur_x = next_x + 2;
             }
             return CanvasAction::None;
         }
@@ -672,18 +991,25 @@ impl AgentFlowCanvas {
 
         // 2. Check if clicking inside a Card to initiate dragging or selection
         let mut clicked_card_id = None;
+        let mut clicked_header = false;
         let mut grab_offset = (0, 0);
 
         for card in self.cards.iter().rev() {
             if card.contains_point(rel_x, rel_y) {
                 clicked_card_id = Some(card.id.clone());
+                clicked_header = card.is_over_header(rel_x, rel_y);
                 grab_offset = (rel_x.saturating_sub(card.x), rel_y.saturating_sub(card.y));
                 break;
             }
         }
 
         if let Some(id) = clicked_card_id {
+            let was_already_selected = self.selected_card_id.as_deref() == Some(&id);
             self.selected_card_id = Some(id.clone());
+            if was_already_selected && clicked_header {
+                self.start_renaming_selected();
+                return CanvasAction::StatusMessage("Type new node name, press <Enter> to save, <Esc> to cancel".to_string());
+            }
             self.drag_state = DragState::Card {
                 card_id: id,
                 offset_x: grab_offset.0,
@@ -692,12 +1018,16 @@ impl AgentFlowCanvas {
             return CanvasAction::None;
         }
 
-        // Click on blank canvas deselects card
+        // Click on blank canvas deselects card and cancels rename
+        self.cancel_rename();
         self.selected_card_id = None;
         CanvasAction::None
     }
 
     pub fn handle_mouse_drag(&mut self, col: u16, row: u16, area: Rect) {
+        self.viewport_width.set(area.width);
+        self.viewport_height.set(area.height);
+
         let rel_x = col.saturating_sub(area.x);
         let rel_y = row.saturating_sub(area.y);
 
@@ -752,6 +1082,30 @@ impl AgentFlowCanvas {
     }
 
     pub fn handle_key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> CanvasAction {
+        if self.is_renaming() {
+            match code {
+                KeyCode::Esc => {
+                    self.cancel_rename();
+                    return CanvasAction::StatusMessage("Rename cancelled".to_string());
+                }
+                KeyCode::Enter => {
+                    if let Some(new_title) = self.confirm_rename() {
+                        return CanvasAction::StatusMessage(format!("Renamed card to [{}]", new_title));
+                    }
+                    return CanvasAction::None;
+                }
+                KeyCode::Backspace => {
+                    self.rename_input.pop();
+                    return CanvasAction::None;
+                }
+                KeyCode::Char(c) if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
+                    self.rename_input.push(c);
+                    return CanvasAction::None;
+                }
+                _ => return CanvasAction::None,
+            }
+        }
+
         match code {
             KeyCode::Esc => {
                 if self.drag_state != DragState::None {
@@ -848,10 +1202,21 @@ impl AgentFlowCanvas {
                 CanvasAction::None
             }
             KeyCode::Char('d') if modifiers.is_empty() => {
-                if let Some(title) = self.disconnect_selected() {
-                    CanvasAction::StatusMessage(format!("Disconnected card [{}]. Will run in parallel.", title))
+                if let Some((title, removed)) = self.disconnect_selected() {
+                    if removed {
+                        CanvasAction::StatusMessage(format!("Disconnected right-side nodes from [{}].", title))
+                    } else {
+                        CanvasAction::StatusMessage(format!("Card [{}] has no right-side connections to disconnect.", title))
+                    }
                 } else {
-                    CanvasAction::StatusMessage("Card is disconnected. Will run in parallel.".to_string())
+                    CanvasAction::StatusMessage("No card selected. Select a card to disconnect its right-side nodes.".to_string())
+                }
+            }
+            KeyCode::F(2) | KeyCode::Char('R') if code == KeyCode::F(2) || modifiers == KeyModifiers::SHIFT => {
+                if self.start_renaming_selected() {
+                    CanvasAction::StatusMessage("Type new node name, press <Enter> to save, <Esc> to cancel".to_string())
+                } else {
+                    CanvasAction::StatusMessage("Select a card to rename".to_string())
                 }
             }
             KeyCode::Char('s') if modifiers.is_empty() => {
@@ -864,15 +1229,34 @@ impl AgentFlowCanvas {
             }
             KeyCode::Char('n') if modifiers.is_empty() => {
                 self.add_custom_card();
-                CanvasAction::StatusMessage("Added new custom card".to_string())
+                CanvasAction::StatusMessage("Added new card".to_string())
             }
             KeyCode::Char('x') | KeyCode::Delete if modifiers.is_empty() => {
                 self.delete_selected();
                 CanvasAction::StatusMessage("Removed card and connections".to_string())
             }
-            KeyCode::Char('R') if modifiers.contains(KeyModifiers::SHIFT) => {
-                *self = Self::new_default_dag();
-                CanvasAction::StatusMessage("Reset Flow Canvas to default pipeline".to_string())
+            KeyCode::Char('a') if modifiers.is_empty() => {
+                self.rearrange_cards()
+            }
+            KeyCode::Char('t') if modifiers.is_empty() => {
+                if let Some(payload) = self.toggle_selected_payload_kind() {
+                    let title = self.selected_card().map(|c| c.title.as_str()).unwrap_or("Card");
+                    CanvasAction::StatusMessage(format!("Card [{}] payload set to {}", title, payload.label()))
+                } else {
+                    CanvasAction::None
+                }
+            }
+            KeyCode::Char('C') => {
+                if let Some(sched) = self.toggle_selected_schedule() {
+                    let title = self.selected_card().map(|c| c.title.as_str()).unwrap_or("Card");
+                    if let Some(cron) = sched {
+                        CanvasAction::StatusMessage(format!("Card [{}] scheduled: {}", title, cron))
+                    } else {
+                        CanvasAction::StatusMessage(format!("Card [{}] schedule disabled", title))
+                    }
+                } else {
+                    CanvasAction::None
+                }
             }
             _ => CanvasAction::None,
         }

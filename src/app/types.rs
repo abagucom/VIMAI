@@ -75,6 +75,7 @@ pub struct VimaiApp {
     pub sidebar_collapsed: bool,
     pub flow_canvas_active: bool,
     pub flow_canvas_mode: FlowCanvasMode,
+    pub flow_terminal_collapsed: bool,
     pub flow_canvas: crate::flow_canvas::AgentFlowCanvas,
     pub custom_flow_canvas: crate::flow_canvas::AgentFlowCanvas,
 }
