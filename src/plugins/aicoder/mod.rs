@@ -1804,7 +1804,7 @@ impl SidebarPlugin for AiCoderPlugin {
                     return self.execute_by_index(5, config);
                 }
                 KeyCode::Char('n') if self.active_section == AiCoderSection::CustomFlow => {
-                    let new_id = self.custom_flow_workflow.add_card("", ExecutionKind::Sequential, SessionKind::Old);
+                    let new_id = self.custom_flow_workflow.add_card("", ExecutionKind::Parallel, SessionKind::Old);
                     return vec![
                         SidebarCommand::OpenCustomFlowCanvas,
                         SidebarCommand::SetStatus(format!("Added card [{}] to Custom Flow", new_id)),
@@ -1835,6 +1835,12 @@ impl SidebarPlugin for AiCoderPlugin {
                         }
                     }
                     return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Char('d') if self.active_section == AiCoderSection::CustomFlow => {
+                    if let Some(title) = self.custom_flow_workflow.disconnect_selected() {
+                        return vec![SidebarCommand::SetStatus(format!("Disconnected card [{}]. Will run in parallel.", title))];
+                    }
+                    return vec![SidebarCommand::SetStatus("Card is disconnected. Will run in parallel.".to_string())];
                 }
                 KeyCode::Char('s') if self.active_section == AiCoderSection::CustomFlow => {
                     if let Some(kind) = self.custom_flow_workflow.toggle_selected_session() {

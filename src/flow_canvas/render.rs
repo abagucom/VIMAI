@@ -510,6 +510,7 @@ fn render_toolbar(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max_w: u
         (run_btn.to_string(), Color::Green),
         ("[+ Add Card (n)]".to_string(), Color::Cyan),
         ("[🔗 Connect (c)]".to_string(), Color::Yellow),
+        ("[✂ Disconnect (d)]".to_string(), Color::LightRed),
         ("[🗑 Del (x)]".to_string(), Color::Red),
         ("[🔍+ (+)]".to_string(), Color::LightMagenta),
         ("[🔍- (-)]".to_string(), Color::LightMagenta),

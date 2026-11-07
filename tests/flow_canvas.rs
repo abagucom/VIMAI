@@ -450,20 +450,20 @@ fn test_flow_canvas_zoom_in_and_out() {
     assert_eq!(canvas.zoom_level, ZoomLevel::Normal);
 
     // 5. Toolbar hit testing for Zoom buttons
-    let area = Rect::new(0, 0, 140, 40);
-    // Click [🔍+ (+)] at x = 75, y = 0
-    let zoom_in_action = canvas.handle_mouse_down(75, 0, area);
+    let area = Rect::new(0, 0, 160, 40);
+    // Click [🔍+ (+)] at x = 98, y = 0
+    let zoom_in_action = canvas.handle_mouse_down(98, 0, area);
     assert_eq!(canvas.zoom_level, ZoomLevel::Detailed);
     assert!(matches!(zoom_in_action, CanvasAction::StatusMessage(_)));
 
-    // Click [🔍- (-)] at x = 85, y = 0
-    let zoom_out_action = canvas.handle_mouse_down(85, 0, area);
+    // Click [🔍- (-)] at x = 110, y = 0
+    let zoom_out_action = canvas.handle_mouse_down(110, 0, area);
     assert_eq!(canvas.zoom_level, ZoomLevel::Normal);
     assert!(matches!(zoom_out_action, CanvasAction::StatusMessage(_)));
 
-    // Click [100% (0)] at x = 98, y = 0
-    canvas.handle_mouse_down(75, 0, area); // Zoom in first
-    let reset_action = canvas.handle_mouse_down(98, 0, area);
+    // Click [100% (0)] at x = 120, y = 0
+    canvas.handle_mouse_down(98, 0, area); // Zoom in first
+    let reset_action = canvas.handle_mouse_down(120, 0, area);
     assert_eq!(canvas.zoom_level, ZoomLevel::Normal);
     assert!(matches!(reset_action, CanvasAction::StatusMessage(_)));
 }
@@ -609,5 +609,34 @@ fn test_card_border_colors_by_status_and_disabled() {
     let lines_disabled = render_canvas(&canvas, area);
     let style_disabled = span_at(&lines_disabled, left_x, top_y).expect("disabled border span must exist");
     assert_eq!(style_disabled.fg, Some(Color::Green), "Disabled card border should be Green");
+}
+
+#[test]
+fn test_toolbar_disconnect_button_and_parallel_mode() {
+    use vimai::flow_canvas::card::{ExecutionKind, SessionKind};
+
+    let mut canvas = AgentFlowCanvas::new_empty();
+    let id1 = canvas.add_custom_card_with_details("Task 1", ExecutionKind::Parallel, SessionKind::Old);
+    let id2 = canvas.add_custom_card_with_details("Task 2", ExecutionKind::Parallel, SessionKind::Old);
+
+    // Connect sequentially: id2 becomes Sequential
+    canvas.connect_sequential(&id1, &id2);
+    assert_eq!(canvas.edges.len(), 1);
+    assert_eq!(canvas.get_card(&id2).unwrap().execution_kind, ExecutionKind::Sequential);
+
+    // Click Disconnect button on toolbar (x = 70, y = 0)
+    canvas.selected_card_id = Some(id2.clone());
+    let area = Rect::new(0, 0, 160, 40);
+    let action = canvas.handle_mouse_down(70, 0, area);
+    assert!(matches!(action, CanvasAction::StatusMessage(msg) if msg.contains("Disconnected") && msg.contains("parallel")));
+
+    // Edge removed and id2 reverted to Parallel
+    assert_eq!(canvas.edges.len(), 0);
+    assert_eq!(canvas.get_card(&id2).unwrap().execution_kind, ExecutionKind::Parallel);
+
+    // Check rendered toolbar text contains Disconnect
+    let lines = render_canvas(&canvas, area);
+    let combined: String = lines.iter().map(|l| l.to_string()).collect();
+    assert!(combined.contains("Disconnect (d)"));
 }
 

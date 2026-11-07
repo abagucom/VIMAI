@@ -71,6 +71,16 @@ impl CustomFlowWorkflow {
         res
     }
 
+    pub fn disconnect_selected(&mut self) -> Option<String> {
+        let res = self.canvas.disconnect_selected();
+        if let Some(ref title) = res {
+            self.status = format!("Disconnected [{}]. Will run in parallel.", title);
+        } else {
+            self.status = "Card is disconnected. Will run in parallel.".to_string();
+        }
+        res
+    }
+
     pub fn delete_selected(&mut self) {
         self.canvas.delete_selected();
         self.sync_prompt_from_selected();
@@ -200,6 +210,7 @@ impl CustomFlowWorkflow {
             lines.push("  <n>: Add card".to_string());
             lines.push("  <c>: Connect sequentially".to_string());
             lines.push("  <p>: Connect parallely".to_string());
+            lines.push("  <d>: Disconnect card (runs in parallel)".to_string());
             lines.push("  <s>: Toggle session (Old/New)".to_string());
             lines.push("  <Enter>: Edit card prompt".to_string());
             lines.push("  <r>: Run pipeline".to_string());
@@ -279,6 +290,10 @@ impl CustomFlowWorkflow {
             lines.push(Line::from(vec![
                 Span::styled("  <p>", Style::default().fg(Color::LightCyan).add_modifier(Modifier::BOLD)),
                 Span::raw(": Connect parallely"),
+            ]));
+            lines.push(Line::from(vec![
+                Span::styled("  <d>", Style::default().fg(Color::LightRed).add_modifier(Modifier::BOLD)),
+                Span::raw(": Disconnect card (runs in parallel)"),
             ]));
             lines.push(Line::from(vec![
                 Span::styled("  <s>", Style::default().fg(Color::LightMagenta).add_modifier(Modifier::BOLD)),

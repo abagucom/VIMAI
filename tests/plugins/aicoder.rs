@@ -1504,4 +1504,87 @@ fn aicoder_custom_flow_sessions_old_preserves_history_and_new_runs_parallel_fres
     assert!(req_new.messages[1].content.contains("Independent parallel worker"));
 }
 
+#[test]
+fn aicoder_custom_flow_disconnect_runs_in_parallel_until_connected() {
+    use vimai::flow_canvas::card::{CardStatus, ExecutionKind};
+
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+
+    // 1. Navigate to Custom Flow
+    for _ in 0..5 {
+        plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    }
+    assert_eq!(plugin.active_section, AiCoderSection::CustomFlow);
+
+    // 2. Create Card 1 and Card 2
+    let _ = plugin.handle_key(KeyCode::Char('n'), KeyModifiers::empty(), &cfg);
+    let _ = plugin.handle_key(KeyCode::Char('n'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 2);
+
+    let card1_id = plugin.custom_flow_workflow.canvas.cards[0].id.clone();
+    let card2_id = plugin.custom_flow_workflow.canvas.cards[1].id.clone();
+
+    // Both cards start disconnected -> both must have ExecutionKind::Parallel
+    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&card1_id).unwrap().execution_kind, ExecutionKind::Parallel);
+    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&card2_id).unwrap().execution_kind, ExecutionKind::Parallel);
+
+    // 3. While disconnected, when pipeline ticks, both run in parallel!
+    plugin.custom_flow_workflow.canvas.start_pipeline();
+    assert!(plugin.custom_flow_workflow.canvas.is_running);
+    plugin.custom_flow_workflow.canvas.tick();
+    assert!(matches!(plugin.custom_flow_workflow.canvas.get_card(&card1_id).unwrap().status, CardStatus::Running { .. }));
+    assert!(matches!(plugin.custom_flow_workflow.canvas.get_card(&card2_id).unwrap().status, CardStatus::Running { .. }));
+
+    // Finish pipeline
+    while plugin.custom_flow_workflow.canvas.is_running {
+        plugin.custom_flow_workflow.canvas.tick();
+    }
+    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&card1_id).unwrap().status, CardStatus::Complete);
+    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&card2_id).unwrap().status, CardStatus::Complete);
+
+    // 4. Reset statuses to pending, then connect Card 1 ──► Card 2 sequentially
+    for card in &mut plugin.custom_flow_workflow.canvas.cards {
+        card.status = CardStatus::Pending;
+    }
+    plugin.custom_flow_workflow.connect_sequential(&card1_id, &card2_id);
+    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&card2_id).unwrap().execution_kind, ExecutionKind::Sequential);
+    assert_eq!(plugin.custom_flow_workflow.canvas.edges.len(), 1);
+
+    // When connected sequentially, Card 2 waits for Card 1 (Card 1 is Running, Card 2 is Pending)
+    plugin.custom_flow_workflow.canvas.start_pipeline();
+    plugin.custom_flow_workflow.canvas.tick();
+    assert!(matches!(plugin.custom_flow_workflow.canvas.get_card(&card1_id).unwrap().status, CardStatus::Running { .. }));
+    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&card2_id).unwrap().status, CardStatus::Pending);
+
+    // Finish pipeline
+    while plugin.custom_flow_workflow.canvas.is_running {
+        plugin.custom_flow_workflow.canvas.tick();
+    }
+
+    // 5. Now disconnect Card 2!
+    for card in &mut plugin.custom_flow_workflow.canvas.cards {
+        card.status = CardStatus::Pending;
+    }
+    plugin.custom_flow_workflow.canvas.selected_card_id = Some(card2_id.clone());
+
+    // Disconnect via hotkey 'd'
+    let cmds = plugin.handle_key(KeyCode::Char('d'), KeyModifiers::empty(), &cfg);
+    assert!(cmds.iter().any(|c| match c {
+        SidebarCommand::SetStatus(msg) => msg.contains("Disconnected card") && msg.contains("parallel"),
+        _ => false,
+    }));
+
+    // Verify edges severed and Card 2 reverted to Parallel
+    assert_eq!(plugin.custom_flow_workflow.canvas.edges.len(), 0);
+    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&card2_id).unwrap().execution_kind, ExecutionKind::Parallel);
+
+    // 6. Ticking DAG again confirms both run in parallel!
+    plugin.custom_flow_workflow.canvas.start_pipeline();
+    plugin.custom_flow_workflow.canvas.tick();
+    assert!(matches!(plugin.custom_flow_workflow.canvas.get_card(&card1_id).unwrap().status, CardStatus::Running { .. }));
+    assert!(matches!(plugin.custom_flow_workflow.canvas.get_card(&card2_id).unwrap().status, CardStatus::Running { .. }));
+}
+
 
