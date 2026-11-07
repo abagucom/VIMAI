@@ -254,7 +254,7 @@ fn run_app(
                                             let inner = ratatui::widgets::Block::default()
                                                 .borders(ratatui::widgets::Borders::ALL)
                                                 .inner(*p1_rect);
-                                            let action = app.flow_canvas.handle_mouse_down(mouse.column, mouse.row, inner);
+                                            let action = app.active_flow_canvas_mut().handle_mouse_down(mouse.column, mouse.row, inner);
                                             match action {
                                                 CanvasAction::Close => {
                                                     app.close_flow_canvas();
@@ -287,7 +287,7 @@ fn run_app(
                                     let inner = ratatui::widgets::Block::default()
                                         .borders(ratatui::widgets::Borders::ALL)
                                         .inner(*p1_rect);
-                                    app.flow_canvas.handle_mouse_drag(mouse.column, mouse.row, inner);
+                                    app.active_flow_canvas_mut().handle_mouse_drag(mouse.column, mouse.row, inner);
                                 }
                             }
                             if max_scroll > 0 {
@@ -322,7 +322,7 @@ fn run_app(
                                     let inner = ratatui::widgets::Block::default()
                                         .borders(ratatui::widgets::Borders::ALL)
                                         .inner(*p1_rect);
-                                    let action = app.flow_canvas.handle_mouse_up(mouse.column, mouse.row, inner);
+                                    let action = app.active_flow_canvas_mut().handle_mouse_up(mouse.column, mouse.row, inner);
                                     if let CanvasAction::StatusMessage(msg) = action {
                                         app.status_message = Some(msg);
                                     }
@@ -339,7 +339,7 @@ fn run_app(
                                 }
                                 if let Some((_, p1_rect)) = pane_rects.iter().find(|(id, _)| *id == PRIMARY_PANE_ID) {
                                     if contains_point(*p1_rect, mouse.column, mouse.row) {
-                                        let action = app.flow_canvas.zoom_out();
+                                        let action = app.active_flow_canvas_mut().zoom_out();
                                         if let CanvasAction::StatusMessage(msg) = action {
                                             app.status_message = Some(msg);
                                         }
@@ -364,7 +364,7 @@ fn run_app(
                                 }
                                 if let Some((_, p1_rect)) = pane_rects.iter().find(|(id, _)| *id == PRIMARY_PANE_ID) {
                                     if contains_point(*p1_rect, mouse.column, mouse.row) {
-                                        let action = app.flow_canvas.zoom_in();
+                                        let action = app.active_flow_canvas_mut().zoom_in();
                                         if let CanvasAction::StatusMessage(msg) = action {
                                             app.status_message = Some(msg);
                                         }

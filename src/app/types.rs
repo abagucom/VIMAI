@@ -74,6 +74,15 @@ pub struct VimaiApp {
     pub maximized_pane: Option<u32>,
     pub sidebar_collapsed: bool,
     pub flow_canvas_active: bool,
+    pub flow_canvas_mode: FlowCanvasMode,
     pub flow_canvas: crate::flow_canvas::AgentFlowCanvas,
+    pub custom_flow_canvas: crate::flow_canvas::AgentFlowCanvas,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum FlowCanvasMode {
+    #[default]
+    DefaultDag,
+    Custom,
 }
 

@@ -58,6 +58,7 @@ pub enum SidebarCommand {
     ShowAccessibilityHelp,
     TogglePaneExpand,
     OpenFlowCanvas,
+    OpenCustomFlowCanvas,
     CloseFlowCanvas,
     RunFlowPipeline,
 }
@@ -113,6 +114,12 @@ pub trait SidebarPlugin: Send {
     }
     fn poll_events(&mut self) -> bool {
         false
+    }
+    fn custom_flow_canvas(&self) -> Option<&crate::flow_canvas::AgentFlowCanvas> {
+        None
+    }
+    fn custom_flow_canvas_mut(&mut self) -> Option<&mut crate::flow_canvas::AgentFlowCanvas> {
+        None
     }
 }
 

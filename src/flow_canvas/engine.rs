@@ -97,6 +97,22 @@ impl Default for AgentFlowCanvas {
 }
 
 impl AgentFlowCanvas {
+    /// Creates a blank canvas with no cards or edges
+    pub fn new_empty() -> Self {
+        Self {
+            cards: Vec::new(),
+            edges: Vec::new(),
+            selected_card_id: None,
+            drag_state: DragState::None,
+            is_running: false,
+            execution_step: 0,
+            step_progress: 0,
+            anim_tick: 0,
+            next_node_counter: 0,
+            zoom_level: ZoomLevel::Normal,
+        }
+    }
+
     /// Creates the default Agent Workflow DAG:
     /// Sequential Root (Spec) ──► 3 Parallel Workers (Impl, Tests, Security) ──► Sequential Gate (Completeness) ──► Final Report (Mock Audit)
     pub fn new_default_dag() -> Self {
@@ -293,119 +309,234 @@ impl AgentFlowCanvas {
             return;
         }
 
-        self.step_progress = self.step_progress.saturating_add(25);
-        let progress = self.step_progress;
+        if self.cards.iter().any(|c| c.id == "spec") {
+            self.step_progress = self.step_progress.saturating_add(25);
+            let progress = self.step_progress;
 
-        match self.execution_step {
-            0 => {
-                // Step 0: Root Spec Execution
-                if let Some(spec) = self.get_card_mut("spec") {
-                    spec.status = CardStatus::Running { progress };
-                }
-                for e in &mut self.edges {
-                    if e.from_id == "spec" {
-                        e.active = true;
-                    }
-                }
-                if self.step_progress >= 100 {
+            match self.execution_step {
+                0 => {
+                    // Step 0: Root Spec Execution
                     if let Some(spec) = self.get_card_mut("spec") {
-                        spec.status = CardStatus::Complete;
+                        spec.status = CardStatus::Running { progress };
                     }
-                    self.step_progress = 0;
-                    self.execution_step = 1;
+                    for e in &mut self.edges {
+                        if e.from_id == "spec" {
+                            e.active = true;
+                        }
+                    }
+                    if self.step_progress >= 100 {
+                        if let Some(spec) = self.get_card_mut("spec") {
+                            spec.status = CardStatus::Complete;
+                        }
+                        self.step_progress = 0;
+                        self.execution_step = 1;
+                    }
+                }
+                1 => {
+                    // Step 1: 3 Parallel Workers execute concurrently!
+                    for id in &["code_impl", "unit_tests", "sec_audit"] {
+                        if let Some(c) = self.get_card_mut(id) {
+                            c.status = CardStatus::Running { progress };
+                        }
+                    }
+                    for e in &mut self.edges {
+                        if e.to_id == "completeness" {
+                            e.active = true;
+                        }
+                    }
+                    if self.step_progress >= 100 {
+                        for id in &["code_impl", "unit_tests", "sec_audit"] {
+                            if let Some(c) = self.get_card_mut(id) {
+                                c.status = CardStatus::Complete;
+                            }
+                        }
+                        self.step_progress = 0;
+                        self.execution_step = 2;
+                    }
+                }
+                2 => {
+                    // Step 2: Sequential Join Barrier Gate
+                    if let Some(gate) = self.get_card_mut("completeness") {
+                        gate.status = CardStatus::Running { progress };
+                    }
+                    for e in &mut self.edges {
+                        if e.from_id == "completeness" {
+                            e.active = true;
+                        }
+                    }
+                    if self.step_progress >= 100 {
+                        if let Some(gate) = self.get_card_mut("completeness") {
+                            gate.status = CardStatus::Complete;
+                        }
+                        self.step_progress = 0;
+                        self.execution_step = 3;
+                    }
+                }
+                3 => {
+                    // Step 3: Final Verification Report
+                    if let Some(report) = self.get_card_mut("mock_audit") {
+                        report.status = CardStatus::Running { progress };
+                    }
+                    if self.step_progress >= 100 {
+                        if let Some(report) = self.get_card_mut("mock_audit") {
+                            report.status = CardStatus::Complete;
+                        }
+                        self.is_running = false;
+                        self.execution_step = 4;
+                    }
+                }
+                _ => {
+                    // Any newly added nodes run in a general sweep
+                    for c in &mut self.cards {
+                        c.status = CardStatus::Complete;
+                    }
+                    self.is_running = false;
                 }
             }
-            1 => {
-                // Step 1: 3 Parallel Workers execute concurrently!
-                for id in &["code_impl", "unit_tests", "sec_audit"] {
+        } else {
+            // General DAG execution for custom cards
+            self.step_progress = self.step_progress.saturating_add(25);
+            let progress = self.step_progress;
+
+            let completed_ids: Vec<String> = self.cards.iter()
+                .filter(|c| matches!(c.status, CardStatus::Complete))
+                .map(|c| c.id.clone())
+                .collect();
+
+            let ready_ids: Vec<String> = self.cards.iter()
+                .filter(|c| matches!(c.status, CardStatus::Pending))
+                .filter(|c| {
+                    let incoming: Vec<&crate::flow_canvas::edge::FlowEdge> = self.edges.iter().filter(|e| e.to_id == c.id).collect();
+                    incoming.is_empty() || incoming.iter().all(|e| completed_ids.contains(&e.from_id))
+                })
+                .map(|c| c.id.clone())
+                .collect();
+
+            if ready_ids.is_empty() {
+                let any_running = self.cards.iter().any(|c| matches!(c.status, CardStatus::Running { .. }));
+                if !any_running {
+                    self.is_running = false;
+                }
+            } else {
+                let has_parallel = ready_ids.iter().any(|id| {
+                    self.get_card(id).map_or(false, |c| c.execution_kind == ExecutionKind::Parallel)
+                });
+
+                let to_run: Vec<String> = if has_parallel {
+                    ready_ids.into_iter().filter(|id| {
+                        self.get_card(id).map_or(false, |c| c.execution_kind == ExecutionKind::Parallel)
+                    }).collect()
+                } else {
+                    vec![ready_ids[0].clone()]
+                };
+
+                for id in &to_run {
                     if let Some(c) = self.get_card_mut(id) {
                         c.status = CardStatus::Running { progress };
                     }
                 }
-                for e in &mut self.edges {
-                    if e.to_id == "completeness" {
-                        e.active = true;
-                    }
-                }
+
                 if self.step_progress >= 100 {
-                    for id in &["code_impl", "unit_tests", "sec_audit"] {
+                    for id in &to_run {
                         if let Some(c) = self.get_card_mut(id) {
                             c.status = CardStatus::Complete;
                         }
+                        for e in &mut self.edges {
+                            if &e.from_id == id {
+                                e.active = true;
+                            }
+                        }
                     }
                     self.step_progress = 0;
-                    self.execution_step = 2;
                 }
-            }
-            2 => {
-                // Step 2: Sequential Join Barrier Gate
-                if let Some(gate) = self.get_card_mut("completeness") {
-                    gate.status = CardStatus::Running { progress };
-                }
-                for e in &mut self.edges {
-                    if e.from_id == "completeness" {
-                        e.active = true;
-                    }
-                }
-                if self.step_progress >= 100 {
-                    if let Some(gate) = self.get_card_mut("completeness") {
-                        gate.status = CardStatus::Complete;
-                    }
-                    self.step_progress = 0;
-                    self.execution_step = 3;
-                }
-            }
-            3 => {
-                // Step 3: Final Verification Report
-                if let Some(report) = self.get_card_mut("mock_audit") {
-                    report.status = CardStatus::Running { progress };
-                }
-                if self.step_progress >= 100 {
-                    if let Some(report) = self.get_card_mut("mock_audit") {
-                        report.status = CardStatus::Complete;
-                    }
-                    self.is_running = false;
-                    self.execution_step = 4;
-                }
-            }
-            _ => {
-                // Any newly added nodes run in a general sweep
-                for c in &mut self.cards {
-                    c.status = CardStatus::Complete;
-                }
-                self.is_running = false;
             }
         }
     }
 
-    pub fn add_custom_card(&mut self) {
+    pub fn add_custom_card_with_details(
+        &mut self,
+        prompt: &str,
+        execution_kind: ExecutionKind,
+        session_kind: super::card::SessionKind,
+    ) -> String {
         self.next_node_counter += 1;
         let id = format!("custom_{}", self.next_node_counter);
-        let title = format!("Custom Task #{}", self.next_node_counter);
+        let title = format!("Custom Node {}", self.next_node_counter);
         let count = self.cards.len() as u16;
-        let x = (10 + (count % 3) * 34).min(110);
+        let x = (8 + (count % 3) * 34).min(110);
         let y = (4 + (count / 3) * 8).min(30);
 
-        let card = FlowCard::new(
+        let mut card = FlowCard::new(
             id.clone(),
             title,
-            "Custom Agent Node",
+            format!("{} • {}", execution_kind.label(), session_kind.badge()),
             "🧩",
-            ExecutionKind::Parallel,
-            "Autonomous sub-routine execution",
-            "AST artifacts & verification metrics",
+            execution_kind,
+            if prompt.is_empty() { "Custom agent sub-routine".to_string() } else { prompt.to_string() },
+            "Pending execution",
             x,
             y,
         );
-
-        // Auto-connect to previously selected card if present
-        if let Some(ref prev_id) = self.selected_card_id {
-            let edge_id = format!("e_{}_{}", prev_id, id);
-            self.edges.push(FlowEdge::new(edge_id, prev_id.clone(), id.clone()));
-        }
+        card.prompt = prompt.to_string();
+        card.session_kind = session_kind;
 
         self.cards.push(card);
-        self.selected_card_id = Some(id);
+        self.selected_card_id = Some(id.clone());
+        id
+    }
+
+    pub fn connect_sequential(&mut self, from_id: &str, to_id: &str) -> Option<String> {
+        if from_id == to_id {
+            return None;
+        }
+        let eid = format!("e_{}_{}", from_id, to_id);
+        if !self.edges.iter().any(|e| e.from_id == from_id && e.to_id == to_id) {
+            self.edges.push(FlowEdge::new_with_kind(eid.clone(), from_id, to_id, ExecutionKind::Sequential));
+        }
+        if let Some(card) = self.get_card_mut(to_id) {
+            card.execution_kind = ExecutionKind::Sequential;
+            card.subtitle = format!("{} • {}", card.execution_kind.label(), card.session_kind.badge());
+        }
+        Some(eid)
+    }
+
+    pub fn connect_parallel(&mut self, from_id: &str, to_id: &str) -> Option<String> {
+        if from_id == to_id {
+            return None;
+        }
+        let eid = format!("e_{}_{}", from_id, to_id);
+        if !self.edges.iter().any(|e| e.from_id == from_id && e.to_id == to_id) {
+            self.edges.push(FlowEdge::new_with_kind(eid.clone(), from_id, to_id, ExecutionKind::Parallel));
+        }
+        if let Some(card) = self.get_card_mut(to_id) {
+            card.execution_kind = ExecutionKind::Parallel;
+            card.subtitle = format!("{} • {}", card.execution_kind.label(), card.session_kind.badge());
+        }
+        Some(eid)
+    }
+
+    pub fn toggle_selected_session(&mut self) -> Option<super::card::SessionKind> {
+        let sel_id = self.selected_card_id.clone()?;
+        let card = self.get_card_mut(&sel_id)?;
+        card.session_kind = card.session_kind.toggle();
+        card.subtitle = format!("{} • {}", card.execution_kind.label(), card.session_kind.badge());
+        Some(card.session_kind)
+    }
+
+    pub fn add_custom_card(&mut self) {
+        let session = super::card::SessionKind::Old;
+        let exec = ExecutionKind::Sequential;
+        let id = self.add_custom_card_with_details("", exec, session);
+
+        // Auto-connect to previously selected card if present
+        let cards_len = self.cards.len();
+        if cards_len >= 2 {
+            let prev_id = self.cards[cards_len - 2].id.clone();
+            let edge_id = format!("e_{}_{}", prev_id, id);
+            if !self.edges.iter().any(|e| e.from_id == prev_id && e.to_id == id) {
+                self.edges.push(FlowEdge::new(edge_id, prev_id, id));
+            }
+        }
     }
 
     pub fn delete_selected(&mut self) {
@@ -623,18 +754,38 @@ impl AgentFlowCanvas {
                 CanvasAction::StatusMessage("Pipeline execution started!".to_string())
             }
             KeyCode::Char('c') if modifiers.is_empty() => {
-                if let Some(ref from_id) = self.selected_card_id {
-                    let from = from_id.clone();
+                let from = self.selected_card_id.clone();
+                if let Some(from) = from {
                     self.select_next_card();
-                    if let Some(ref to_id) = self.selected_card_id {
-                        if &from != to_id {
-                            let eid = format!("e_{}_{}", from, to_id);
-                            self.edges.push(FlowEdge::new(eid, from.clone(), to_id.clone()));
-                            return CanvasAction::StatusMessage(format!("Connected [{}] ──► [{}]", from, to_id));
+                    if let Some(to) = self.selected_card_id.clone() {
+                        if from != to {
+                            let _eid = self.connect_sequential(&from, &to);
+                            return CanvasAction::StatusMessage(format!("Connected [{}] ──► [{}] (Sequential)", from, to));
                         }
                     }
                 }
                 CanvasAction::None
+            }
+            KeyCode::Char('p') if modifiers.is_empty() => {
+                let from = self.selected_card_id.clone();
+                if let Some(from) = from {
+                    self.select_next_card();
+                    if let Some(to) = self.selected_card_id.clone() {
+                        if from != to {
+                            let _eid = self.connect_parallel(&from, &to);
+                            return CanvasAction::StatusMessage(format!("Connected [{}] ══► [{}] (Parallel)", from, to));
+                        }
+                    }
+                }
+                CanvasAction::None
+            }
+            KeyCode::Char('s') if modifiers.is_empty() => {
+                if let Some(session) = self.toggle_selected_session() {
+                    let title = self.selected_card().map(|c| c.title.as_str()).unwrap_or("Card");
+                    CanvasAction::StatusMessage(format!("Card [{}] session set to {}", title, session.label()))
+                } else {
+                    CanvasAction::None
+                }
             }
             KeyCode::Char('n') if modifiers.is_empty() => {
                 self.add_custom_card();

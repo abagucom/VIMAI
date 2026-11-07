@@ -95,7 +95,9 @@ impl VimaiApp {
             maximized_pane: None,
             sidebar_collapsed: false,
             flow_canvas_active: false,
+            flow_canvas_mode: crate::app::types::FlowCanvasMode::DefaultDag,
             flow_canvas: crate::flow_canvas::AgentFlowCanvas::default(),
+            custom_flow_canvas: crate::flow_canvas::AgentFlowCanvas::new_empty(),
         };
 
         // Restore saved workspace name into the explorer header
@@ -223,6 +225,18 @@ impl VimaiApp {
         self.focused = crate::app::types::PRIMARY_PANE_ID.to_string();
     }
 
+    pub fn open_custom_flow_canvas(&mut self) {
+        self.flow_canvas_mode = crate::app::types::FlowCanvasMode::Custom;
+        self.flow_canvas_active = true;
+        self.focused = crate::app::types::PRIMARY_PANE_ID.to_string();
+    }
+
+    pub fn open_default_flow_canvas(&mut self) {
+        self.flow_canvas_mode = crate::app::types::FlowCanvasMode::DefaultDag;
+        self.flow_canvas_active = true;
+        self.focused = crate::app::types::PRIMARY_PANE_ID.to_string();
+    }
+
     pub fn close_flow_canvas(&mut self) {
         self.flow_canvas_active = false;
     }
@@ -236,6 +250,28 @@ impl VimaiApp {
 
     pub fn is_flow_canvas_active(&self) -> bool {
         self.flow_canvas_active
+    }
+
+    pub fn active_flow_canvas(&self) -> &crate::flow_canvas::AgentFlowCanvas {
+        if self.flow_canvas_mode == crate::app::types::FlowCanvasMode::Custom {
+            if let Some(canvas) = self.sidebar_host.get_plugin("aicoder").and_then(|p| p.custom_flow_canvas()) {
+                return canvas;
+            }
+            &self.custom_flow_canvas
+        } else {
+            &self.flow_canvas
+        }
+    }
+
+    pub fn active_flow_canvas_mut(&mut self) -> &mut crate::flow_canvas::AgentFlowCanvas {
+        if self.flow_canvas_mode == crate::app::types::FlowCanvasMode::Custom {
+            if let Some(canvas) = self.sidebar_host.get_plugin_mut("aicoder").and_then(|p| p.custom_flow_canvas_mut()) {
+                return canvas;
+            }
+            &mut self.custom_flow_canvas
+        } else {
+            &mut self.flow_canvas
+        }
     }
 }
 

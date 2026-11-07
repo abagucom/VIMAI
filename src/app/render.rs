@@ -237,8 +237,9 @@ impl VimaiApp {
 
             let inner = pane_block.inner(area);
             if pane_id == crate::app::types::PRIMARY_PANE_ID && self.flow_canvas_active {
-                self.flow_canvas.tick();
-                let canvas_lines = crate::flow_canvas::render_canvas(&self.flow_canvas, inner);
+                let canvas = self.active_flow_canvas_mut();
+                canvas.tick();
+                let canvas_lines = crate::flow_canvas::render_canvas(canvas, inner);
                 let p = Paragraph::new(canvas_lines).block(pane_block);
                 f.render_widget(p, area);
                 continue;

@@ -49,7 +49,7 @@ impl VimaiApp {
             }
         } else if let Ok(pane_id) = self.focused.parse::<u32>() {
             if pane_id == PRIMARY_PANE_ID && self.flow_canvas_active {
-                let action = self.flow_canvas.handle_key(code, modifiers);
+                let action = self.active_flow_canvas_mut().handle_key(code, modifiers);
                 match action {
                     crate::flow_canvas::CanvasAction::Close => {
                         self.close_flow_canvas();

@@ -1,8 +1,11 @@
+use super::card::ExecutionKind;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FlowEdge {
     pub id: String,
     pub from_id: String,
     pub to_id: String,
+    pub kind: ExecutionKind,
     pub active: bool,
 }
 
@@ -12,6 +15,22 @@ impl FlowEdge {
             id: id.into(),
             from_id: from_id.into(),
             to_id: to_id.into(),
+            kind: ExecutionKind::Sequential,
+            active: false,
+        }
+    }
+
+    pub fn new_with_kind(
+        id: impl Into<String>,
+        from_id: impl Into<String>,
+        to_id: impl Into<String>,
+        kind: ExecutionKind,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            from_id: from_id.into(),
+            to_id: to_id.into(),
+            kind,
             active: false,
         }
     }

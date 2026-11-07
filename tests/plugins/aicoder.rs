@@ -5,7 +5,7 @@ use tempfile::tempdir;
 use vimai::config::Config;
 use vimai::plugins::aicoder::openai::{AiCoderSection, ChatMessage, DummyOpenAiClient};
 use vimai::plugins::aicoder::{AddFeatureStage, AiCoderPlugin};
-use vimai::plugins::SidebarPlugin;
+use vimai::plugins::{SidebarCommand, SidebarPlugin};
 
 #[test]
 fn aicoder_plugin_metadata() {
@@ -1300,6 +1300,208 @@ fn test_add_feature_long_prompt_arrow_navigation_does_not_jump_to_summary() {
     plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.selected, 3);
     assert_eq!(plugin.active_section, AiCoderSection::Ask);
+}
+
+#[test]
+fn aicoder_custom_flow_navigation_displays_blank_canvas_without_clicking() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+
+    // Initial state is Summarize
+    assert_eq!(plugin.selected, 0);
+    assert_eq!(plugin.active_section, AiCoderSection::Summarize);
+
+    // Navigating down to [6] Custom Flow (selected = 5) via Down arrow
+    let mut cmds = Vec::new();
+    for _ in 0..5 {
+        cmds = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    }
+    assert_eq!(plugin.selected, 5);
+    assert_eq!(plugin.active_section, AiCoderSection::CustomFlow);
+    assert!(!plugin.is_editing_custom_flow);
+    // Navigation alone emits OpenCustomFlowCanvas without requiring a click or enter
+    assert!(cmds.iter().any(|c| matches!(c, SidebarCommand::OpenCustomFlowCanvas)));
+
+    // Blank canvas verification: 0 cards, 0 edges
+    let canvas = plugin.custom_flow_canvas().expect("Custom flow canvas must exist");
+    assert_eq!(canvas.cards.len(), 0, "Custom flow canvas must start completely blank");
+    assert_eq!(canvas.edges.len(), 0, "Custom flow canvas must have 0 edges initially");
+
+    // Rendered lines in sidebar show blank canvas notice and guide
+    let rendered = plugin.render_lines(60);
+    assert!(rendered.iter().any(|l| l.contains("[6] Custom Flow*") || l.contains("[6] Custom Flow")));
+    assert!(rendered.iter().any(|l| l.contains("Blank Canvas • 0 Cards")));
+    assert!(rendered.iter().any(|l| l.contains("Press <n> to create your first card")));
+}
+
+#[test]
+fn aicoder_custom_flow_card_creation_and_connections() {
+    use vimai::flow_canvas::card::{ExecutionKind, SessionKind};
+
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+
+    // Navigate to Custom Flow via Down arrows
+    for _ in 0..5 {
+        plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    }
+    assert_eq!(plugin.active_section, AiCoderSection::CustomFlow);
+    assert!(!plugin.is_editing_custom_flow);
+
+    // Press 'n' to create Card 1
+    let cmds1 = plugin.handle_key(KeyCode::Char('n'), KeyModifiers::empty(), &cfg);
+    assert!(cmds1.iter().any(|c| matches!(c, SidebarCommand::OpenCustomFlowCanvas)));
+    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 1);
+
+    // Press 'n' to create Card 2
+    let _ = plugin.handle_key(KeyCode::Char('n'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 2);
+
+    // Press 'n' to create Card 3
+    let _ = plugin.handle_key(KeyCode::Char('n'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 3);
+
+    let card1_id = plugin.custom_flow_workflow.canvas.cards[0].id.clone();
+    let card2_id = plugin.custom_flow_workflow.canvas.cards[1].id.clone();
+    let card3_id = plugin.custom_flow_workflow.canvas.cards[2].id.clone();
+
+    // Connect Card 1 ──► Card 2 sequentially
+    plugin.custom_flow_workflow.canvas.selected_card_id = Some(card1_id.clone());
+    plugin.custom_flow_workflow.connect_sequential(&card1_id, &card2_id);
+
+    let seq_edge = plugin.custom_flow_workflow.canvas.edges.iter()
+        .find(|e| e.from_id == card1_id && e.to_id == card2_id)
+        .expect("Sequential edge must exist");
+    assert_eq!(seq_edge.kind, ExecutionKind::Sequential);
+    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&card2_id).unwrap().execution_kind, ExecutionKind::Sequential);
+
+    // Connect Card 1 ══► Card 3 parallely
+    plugin.custom_flow_workflow.connect_parallel(&card1_id, &card3_id);
+
+    let par_edge = plugin.custom_flow_workflow.canvas.edges.iter()
+        .find(|e| e.from_id == card1_id && e.to_id == card3_id)
+        .expect("Parallel edge must exist");
+    assert_eq!(par_edge.kind, ExecutionKind::Parallel);
+    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&card3_id).unwrap().execution_kind, ExecutionKind::Parallel);
+
+    // Verify session kinds can be toggled per card: Old vs New
+    let card2 = plugin.custom_flow_workflow.canvas.get_card(&card2_id).unwrap();
+    assert_eq!(card2.session_kind, SessionKind::Old);
+
+    plugin.custom_flow_workflow.canvas.selected_card_id = Some(card2_id.clone());
+    let toggled = plugin.custom_flow_workflow.toggle_selected_session();
+    assert_eq!(toggled, Some(SessionKind::New));
+    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&card2_id).unwrap().session_kind, SessionKind::New);
+
+    let toggled_back = plugin.custom_flow_workflow.toggle_selected_session();
+    assert_eq!(toggled_back, Some(SessionKind::Old));
+    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&card2_id).unwrap().session_kind, SessionKind::Old);
+}
+
+#[test]
+fn aicoder_custom_flow_prompt_editing_and_arrow_keys_navigation() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+
+    // 1. Navigate to Custom Flow and add a card
+    for _ in 0..5 {
+        plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    }
+    assert_eq!(plugin.active_section, AiCoderSection::CustomFlow);
+    assert!(!plugin.is_editing_custom_flow);
+
+    plugin.handle_key(KeyCode::Char('n'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 1);
+    assert!(!plugin.is_editing_custom_flow);
+
+    // 2. Press Enter to enter prompt editing mode for selected card
+    plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
+    assert!(plugin.is_editing_custom_flow, "Enter must activate custom flow prompt editing mode");
+
+    // 3. Type multi-line prompt
+    let line1 = "Refactor payment processing pipeline.";
+    let line2 = "Add idempotency keys and retry logic.";
+
+    for ch in line1.chars() {
+        plugin.handle_key(KeyCode::Char(ch), KeyModifiers::empty(), &cfg);
+    }
+    plugin.handle_key(KeyCode::Enter, KeyModifiers::ALT, &cfg); // newline
+    for ch in line2.chars() {
+        plugin.handle_key(KeyCode::Char(ch), KeyModifiers::empty(), &cfg);
+    }
+
+    assert!(plugin.is_editing_custom_flow);
+    assert!(plugin.custom_flow_workflow.prompt_input.contains("Refactor payment"));
+    assert!(plugin.custom_flow_workflow.prompt_input.contains("retry logic"));
+
+    // 4. Arrow keys Up and Down move within prompt without exiting or jumping to other sections
+    for _ in 0..5 {
+        plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
+        assert!(plugin.is_editing_custom_flow, "Up arrow must remain in prompt editing mode");
+        assert_eq!(plugin.selected, 5, "Selected section must stay on Custom Flow");
+    }
+
+    for _ in 0..5 {
+        plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+        assert!(plugin.is_editing_custom_flow, "Down arrow must remain in prompt editing mode");
+        assert_eq!(plugin.selected, 5);
+    }
+
+    // 5. Press Esc to exit prompt editing mode back to navigation
+    plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
+    assert!(!plugin.is_editing_custom_flow);
+    assert_eq!(plugin.selected, 5);
+
+    // Prompt was synced to selected card
+    let card = plugin.custom_flow_workflow.canvas.selected_card().unwrap();
+    assert!(card.prompt.contains("Refactor payment"));
+}
+
+#[test]
+fn aicoder_custom_flow_sessions_old_preserves_history_and_new_runs_parallel_fresh() {
+    let client = DummyOpenAiClient::new(Some("gpt-4o".to_string()));
+
+    let prior_turns = vec![
+        ChatMessage {
+            role: "user".to_string(),
+            content: "Step 1: Set up database schema".to_string(),
+        },
+        ChatMessage {
+            role: "assistant".to_string(),
+            content: "Database schema generated successfully.".to_string(),
+        },
+    ];
+
+    // Card with SessionKind::Old -> sends message to same old session (includes prior turns)
+    let prompt_old = "Step 2: Add foreign key constraints";
+    let req_old = client.build_chat_request(
+        AiCoderSection::CustomFlow,
+        Some(prompt_old),
+        Some("// schema.sql"),
+        "schema.sql",
+        &prior_turns,
+    );
+    // 1 system message + 2 prior turns + 1 new prompt = 4 messages
+    assert_eq!(req_old.messages.len(), 4);
+    assert!(req_old.messages[1].content.contains("Step 1"));
+    assert!(req_old.messages[3].content.contains("Step 2"));
+
+    // Card with SessionKind::New -> sends message to a new parallel session (independent fresh context)
+    let prompt_new = "Independent parallel worker: generate mock benchmarks";
+    let req_new = client.build_chat_request(
+        AiCoderSection::CustomFlow,
+        Some(prompt_new),
+        Some("// schema.sql"),
+        "schema.sql",
+        &[], // Fresh session context
+    );
+    // 1 system message + 1 new prompt = 2 messages
+    assert_eq!(req_new.messages.len(), 2);
+    assert!(!req_new.messages.iter().any(|m| m.content.contains("Step 1")));
+    assert!(req_new.messages[1].content.contains("Independent parallel worker"));
 }
 
 

@@ -181,7 +181,15 @@ impl VimaiApp {
             SidebarCommand::OpenFlowCanvas => {
                 let prev_focused = self.focused.clone();
                 let was_sidebar = self.focused == crate::app::types::NAV_PANE_ID.to_string() || self.focused == "sidebar";
-                self.open_flow_canvas();
+                self.open_default_flow_canvas();
+                if was_sidebar {
+                    self.focused = prev_focused;
+                }
+            }
+            SidebarCommand::OpenCustomFlowCanvas => {
+                let prev_focused = self.focused.clone();
+                let was_sidebar = self.focused == crate::app::types::NAV_PANE_ID.to_string() || self.focused == "sidebar";
+                self.open_custom_flow_canvas();
                 if was_sidebar {
                     self.focused = prev_focused;
                 }
@@ -193,7 +201,7 @@ impl VimaiApp {
                 let prev_focused = self.focused.clone();
                 let was_sidebar = self.focused == crate::app::types::NAV_PANE_ID.to_string() || self.focused == "sidebar";
                 self.open_flow_canvas();
-                self.flow_canvas.start_pipeline();
+                self.active_flow_canvas_mut().start_pipeline();
                 if was_sidebar {
                     self.focused = prev_focused;
                 }

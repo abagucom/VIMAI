@@ -60,6 +60,36 @@ impl ExecutionKind {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SessionKind {
+    #[default]
+    Old,
+    New,
+}
+
+impl SessionKind {
+    pub fn label(&self) -> &'static str {
+        match self {
+            SessionKind::Old => "Old Session",
+            SessionKind::New => "New Session",
+        }
+    }
+
+    pub fn badge(&self) -> &'static str {
+        match self {
+            SessionKind::Old => "[OLD]",
+            SessionKind::New => "[NEW]",
+        }
+    }
+
+    pub fn toggle(&self) -> Self {
+        match self {
+            SessionKind::Old => SessionKind::New,
+            SessionKind::New => SessionKind::Old,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct FlowCard {
     pub id: String,
@@ -71,6 +101,9 @@ pub struct FlowCard {
     pub is_disabled: bool,
     pub policy: String,
     pub summary: String,
+    pub prompt: String,
+    pub session_kind: SessionKind,
+    pub response: String,
     pub base_x: u16,
     pub base_y: u16,
     pub x: u16,
@@ -101,6 +134,9 @@ impl FlowCard {
             is_disabled: false,
             policy: policy.into(),
             summary: summary.into(),
+            prompt: String::new(),
+            session_kind: SessionKind::Old,
+            response: String::new(),
             base_x: x,
             base_y: y,
             x,
@@ -108,6 +144,16 @@ impl FlowCard {
             width: 30,
             height: 6,
         }
+    }
+
+    pub fn with_prompt(mut self, prompt: impl Into<String>) -> Self {
+        self.prompt = prompt.into();
+        self
+    }
+
+    pub fn with_session_kind(mut self, session_kind: SessionKind) -> Self {
+        self.session_kind = session_kind;
+        self
     }
 
     pub fn border_color(&self) -> Color {

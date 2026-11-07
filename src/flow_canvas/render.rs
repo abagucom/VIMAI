@@ -3,7 +3,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use super::card::{CardStatus, FlowCard};
+use super::card::{CardStatus, ExecutionKind, FlowCard};
 use super::edge::FlowEdge;
 use super::engine::{AgentFlowCanvas, DragState};
 
@@ -43,6 +43,20 @@ pub fn render_canvas(canvas: &AgentFlowCanvas, area: Rect) -> Vec<Line<'static>>
         }
     }
 
+    if canvas.cards.is_empty() {
+        let msg = "── Blank Canvas • Press <n> or click [+ Add Card] to create custom cards ──";
+        let cx = (width.saturating_sub(msg.chars().count())) / 2;
+        let cy = height / 2;
+        stamp_string(
+            &mut grid,
+            cx,
+            cy,
+            msg,
+            Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+            width,
+        );
+    }
+
     // 2. Render Wires (Edges)
     for edge in &canvas.edges {
         if let (Some(from_card), Some(to_card)) = (canvas.get_card(&edge.from_id), canvas.get_card(&edge.to_id)) {
@@ -51,7 +65,9 @@ pub fn render_canvas(canvas: &AgentFlowCanvas, area: Rect) -> Vec<Line<'static>>
 
             let path = FlowEdge::compute_wire_path(x1, y1, x2, y2);
             let wire_color = if edge.active {
-                Color::LightCyan
+                Color::Yellow
+            } else if edge.kind == ExecutionKind::Parallel {
+                Color::Cyan
             } else {
                 Color::DarkGray
             };
@@ -280,14 +296,19 @@ fn render_material_card(
         }
     } else if ch <= 6 {
         // Normal View (100% Zoom: height 6)
-        // Row 2: Policy (clean, no "Policy:" prefix)
+        // Row 2: Policy / Prompt (clean, no "Policy:" prefix)
         let gy2 = cy + 2;
         if gy2 < max_h {
+            let row2_text = if !card.prompt.is_empty() {
+                &card.prompt
+            } else {
+                &card.policy
+            };
             stamp_string(
                 grid,
                 cx + 2,
                 gy2,
-                &card.policy,
+                row2_text,
                 Style::default().fg(Color::LightCyan),
                 cx + cw - 2,
             );
@@ -526,14 +547,20 @@ fn render_bottom_panel(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max
 
     // Selected Card Inspector details (clean without "Policy:")
     if let Some(card) = canvas.selected_card() {
-        let (badge, _color) = card.status.badge();
+        let (badge, _color) = card.badge();
+        let prompt_desc = if !card.prompt.is_empty() {
+            &card.prompt
+        } else {
+            &card.policy
+        };
         let info = format!(
-            "Card: [{}] {} • {} • {} • {}",
+            "Card: [{}] {} • {} • {} • {} • Prompt: {}",
             card.id,
             card.title,
+            card.session_kind.badge(),
             card.execution_kind.label(),
             badge,
-            card.policy
+            prompt_desc
         );
         stamp_string(
             grid,
@@ -561,7 +588,7 @@ fn render_bottom_panel(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max
     }
 
     // Keyboard Shortcuts Guide
-    let hints = "Shortcuts: <Tab>: Cycle | <Space>: Grab/Drop | <Arrows>: Move | <c>: Connect | <+>/<->: Zoom | <r>: Run | <x>: Delete | <Esc>: Editor";
+    let hints = "Shortcuts: <n>: Add Card | <c>: Connect Seq | <p>: Connect Par | <s>: Session | <Arrows>: Move | <r>: Run | <x>: Delete | <Esc>: Close";
     stamp_string(
         grid,
         2,
