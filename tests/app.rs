@@ -144,6 +144,18 @@ fn build_nav_sidebar_label_inactive_search() {
 }
 
 #[test]
+fn build_nav_sidebar_label_aicoder_active_and_inactive() {
+    assert_eq!(
+        VimaiApp::build_nav_sidebar_label("aicoder", true),
+        " * NAV-AICoder: "
+    );
+    assert_eq!(
+        VimaiApp::build_nav_sidebar_label("aicoder", false),
+        "   NAV-AICoder: "
+    );
+}
+
+#[test]
 fn build_nav_sidebar_label_empty_view() {
     assert_eq!(VimaiApp::build_nav_sidebar_label("", true), " * NAV ");
 }

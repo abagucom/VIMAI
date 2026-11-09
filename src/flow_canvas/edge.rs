@@ -1,6 +1,7 @@
+use serde::{Deserialize, Serialize};
 use super::card::ExecutionKind;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FlowEdge {
     pub id: String,
     pub from_id: String,

@@ -9,3 +9,4 @@ temp
 .viminf*
 *.tmp
 .gitconfig
+flows/

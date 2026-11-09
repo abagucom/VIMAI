@@ -264,6 +264,22 @@ fn run_app(
                                                 CanvasAction::StatusMessage(msg) => {
                                                     app.status_message = Some(msg);
                                                 }
+                                                CanvasAction::NewFlow => {
+                                                    if let Some(plugin) = app.sidebar_host.get_plugin_mut("aicoder") {
+                                                        let cmds = plugin.handle_key(crossterm::event::KeyCode::Char('N'), crossterm::event::KeyModifiers::empty(), &app.config);
+                                                        for cmd in cmds {
+                                                            app.apply_sidebar_command(cmd);
+                                                        }
+                                                    }
+                                                }
+                                                CanvasAction::SwitchFlow => {
+                                                    if let Some(plugin) = app.sidebar_host.get_plugin_mut("aicoder") {
+                                                        let cmds = plugin.handle_key(crossterm::event::KeyCode::Char('F'), crossterm::event::KeyModifiers::empty(), &app.config);
+                                                        for cmd in cmds {
+                                                            app.apply_sidebar_command(cmd);
+                                                        }
+                                                    }
+                                                }
                                                 _ => {}
                                             }
                                         } else {

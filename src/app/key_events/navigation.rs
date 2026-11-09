@@ -57,6 +57,22 @@ impl VimaiApp {
                     crate::flow_canvas::CanvasAction::StatusMessage(msg) => {
                         self.status_message = Some(msg);
                     }
+                    crate::flow_canvas::CanvasAction::NewFlow => {
+                        if let Some(plugin) = self.sidebar_host.get_plugin_mut("aicoder") {
+                            let cmds = plugin.handle_key(crossterm::event::KeyCode::Char('N'), crossterm::event::KeyModifiers::empty(), &self.config);
+                            for cmd in cmds {
+                                self.apply_sidebar_command(cmd);
+                            }
+                        }
+                    }
+                    crate::flow_canvas::CanvasAction::SwitchFlow => {
+                        if let Some(plugin) = self.sidebar_host.get_plugin_mut("aicoder") {
+                            let cmds = plugin.handle_key(crossterm::event::KeyCode::Char('F'), crossterm::event::KeyModifiers::empty(), &self.config);
+                            for cmd in cmds {
+                                self.apply_sidebar_command(cmd);
+                            }
+                        }
+                    }
                     crate::flow_canvas::CanvasAction::None => {}
                 }
                 return;

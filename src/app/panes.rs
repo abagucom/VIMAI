@@ -351,6 +351,15 @@ impl VimaiApp {
                                 return;
                             }
                             TabClickAction::NewTab(target_id) => {
+                                if self.flow_canvas_active {
+                                    if let Some(plugin) = self.sidebar_host.get_plugin_mut("aicoder") {
+                                        let cmds = plugin.handle_key(crossterm::event::KeyCode::Char('N'), crossterm::event::KeyModifiers::empty(), &self.config);
+                                        for cmd in cmds {
+                                            self.apply_sidebar_command(cmd);
+                                        }
+                                        return;
+                                    }
+                                }
                                 self.add_new_tab_to_group(target_id);
                                 return;
                             }

@@ -1,6 +1,7 @@
 use ratatui::style::Color;
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CardStatus {
     Pending,
     Queued,
@@ -38,7 +39,7 @@ impl CardStatus {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ExecutionKind {
     Sequential,
     Parallel,
@@ -60,11 +61,54 @@ impl ExecutionKind {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum CardKind {
+    #[default]
+    Task,
+    Condition,
+    Loop,
+}
+
+impl CardKind {
+    pub fn label(&self) -> &'static str {
+        match self {
+            CardKind::Task => "Task",
+            CardKind::Condition => "Condition",
+            CardKind::Loop => "Loop",
+        }
+    }
+
+    pub fn badge(&self) -> &'static str {
+        match self {
+            CardKind::Task => "[TASK]",
+            CardKind::Condition => "[COND]",
+            CardKind::Loop => "[LOOP]",
+        }
+    }
+
+    pub fn default_icon(&self) -> &'static str {
+        match self {
+            CardKind::Task => "🧩",
+            CardKind::Condition => "🔀",
+            CardKind::Loop => "🔄",
+        }
+    }
+
+    pub fn toggle(&self) -> Self {
+        match self {
+            CardKind::Task => CardKind::Condition,
+            CardKind::Condition => CardKind::Loop,
+            CardKind::Loop => CardKind::Task,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum CardPayloadKind {
     #[default]
     Prompt,
     Program,
+    Python,
 }
 
 impl CardPayloadKind {
@@ -72,6 +116,7 @@ impl CardPayloadKind {
         match self {
             CardPayloadKind::Prompt => "Prompt",
             CardPayloadKind::Program => "Program",
+            CardPayloadKind::Python => "Python",
         }
     }
 
@@ -79,6 +124,7 @@ impl CardPayloadKind {
         match self {
             CardPayloadKind::Prompt => "[PROMPT]",
             CardPayloadKind::Program => "[PROG]",
+            CardPayloadKind::Python => "[PYTHON]",
         }
     }
 
@@ -86,11 +132,22 @@ impl CardPayloadKind {
         match self {
             CardPayloadKind::Prompt => CardPayloadKind::Program,
             CardPayloadKind::Program => CardPayloadKind::Prompt,
+            CardPayloadKind::Python => CardPayloadKind::Prompt,
+        }
+    }
+
+    pub fn toggle_for_kind(&self, kind: CardKind) -> Self {
+        match kind {
+            CardKind::Condition | CardKind::Loop => match self {
+                CardPayloadKind::Prompt => CardPayloadKind::Python,
+                CardPayloadKind::Python | CardPayloadKind::Program => CardPayloadKind::Prompt,
+            },
+            CardKind::Task => self.toggle(),
         }
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum SessionKind {
     #[default]
     Old,
@@ -120,12 +177,13 @@ impl SessionKind {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FlowCard {
     pub id: String,
     pub title: String,
     pub subtitle: String,
     pub icon: String,
+    pub card_kind: CardKind,
     pub execution_kind: ExecutionKind,
     pub status: CardStatus,
     pub is_disabled: bool,
@@ -162,6 +220,7 @@ impl FlowCard {
             title: title.into(),
             subtitle: subtitle.into(),
             icon: icon.into(),
+            card_kind: CardKind::Task,
             execution_kind,
             status: CardStatus::Pending,
             is_disabled: false,
@@ -180,6 +239,42 @@ impl FlowCard {
             width: 30,
             height: 6,
         }
+    }
+
+    pub fn with_card_kind(mut self, card_kind: CardKind) -> Self {
+        self.card_kind = card_kind;
+        self.icon = card_kind.default_icon().to_string();
+        if (card_kind == CardKind::Condition || card_kind == CardKind::Loop) && self.payload_kind == CardPayloadKind::Program {
+            self.payload_kind = CardPayloadKind::Python;
+        }
+        self
+    }
+
+    pub fn is_condition(&self) -> bool {
+        self.card_kind == CardKind::Condition
+    }
+
+    pub fn is_loop(&self) -> bool {
+        self.card_kind == CardKind::Loop
+    }
+
+    pub fn is_task(&self) -> bool {
+        self.card_kind == CardKind::Task
+    }
+
+    pub fn toggle_card_kind(&mut self) -> CardKind {
+        self.card_kind = self.card_kind.toggle();
+        self.icon = self.card_kind.default_icon().to_string();
+        if (self.card_kind == CardKind::Condition || self.card_kind == CardKind::Loop) && self.payload_kind == CardPayloadKind::Program {
+            self.payload_kind = CardPayloadKind::Python;
+        }
+        self.subtitle = format!("{} • {}", self.card_kind.badge(), self.execution_kind.label());
+        self.card_kind
+    }
+
+    pub fn toggle_payload_kind(&mut self) -> CardPayloadKind {
+        self.payload_kind = self.payload_kind.toggle_for_kind(self.card_kind);
+        self.payload_kind
     }
 
     pub fn with_prompt(mut self, prompt: impl Into<String>) -> Self {

@@ -133,15 +133,22 @@ impl VimaiApp {
     }
 
     pub fn build_sidebar_panel_label(name: &str, is_active: bool) -> String {
-        if is_active {
-            format!(" * {} ", name.to_uppercase())
+        let display_name = if name == "NAV-AICoder:" || name.eq_ignore_ascii_case("aicoder") || name.eq_ignore_ascii_case("nav-aicoder") {
+            "NAV-AICoder:".to_string()
         } else {
-            format!("   {} ", name.to_uppercase())
+            name.to_uppercase()
+        };
+        if is_active {
+            format!(" * {} ", display_name)
+        } else {
+            format!("   {} ", display_name)
         }
     }
 
     pub fn build_nav_sidebar_label(active_view: &str, is_focused: bool) -> String {
-        let name = if active_view.is_empty() {
+        let name = if active_view == "aicoder" || active_view.eq_ignore_ascii_case("nav-aicoder") {
+            "NAV-AICoder:".to_string()
+        } else if active_view.is_empty() {
             "nav".to_string()
         } else if active_view.to_lowercase().starts_with("nav-") {
             active_view.to_string()

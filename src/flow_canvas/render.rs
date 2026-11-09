@@ -556,7 +556,11 @@ fn render_toolbar(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max_w: u
         ("[🔍- (-)]".to_string(), Color::LightMagenta),
         (zoom_btn, Color::White),
         ("[🔀 Rearrange (a)]".to_string(), Color::Cyan),
+        ("[🔀 Cond (o)]".to_string(), Color::LightYellow),
+        ("[🔄 Loop (l)]".to_string(), Color::LightGreen),
         ("[✏ Rename (F2)]".to_string(), Color::Green),
+        ("[+ Add Flow (N)]".to_string(), Color::LightCyan),
+        ("[⟳ Flow (F)]".to_string(), Color::LightMagenta),
         ("[✕ Esc]".to_string(), Color::Gray),
     ];
 
@@ -611,9 +615,10 @@ fn render_bottom_panel(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max
             String::new()
         };
         let info = format!(
-            "Card: [{}] {} • {} • {} • {} • {} • {}: {}{}",
+            "Card: [{}] {} • {} • {} • {} • {} • {} • {}: {}{}",
             card.id,
             card.title,
+            card.card_kind.badge(),
             card.session_kind.badge(),
             card.payload_kind.badge(),
             card.execution_kind.label(),
@@ -654,7 +659,7 @@ fn render_bottom_panel(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max
     }
 
     // Keyboard Shortcuts Guide
-    let hints = "Shortcuts: <n>: Add Card | <c>: Connect Seq | <p>: Connect Par | <d>: Disconnect | <F2>/<R>: Rename | <s>: Session | <t>: Prompt/Prog | <C>: Cron | <a>: Rearrange | <r>: Run | <x>: Delete | <Esc>: Close";
+    let hints = "Shortcuts: <n>: Add | <o>: Cond | <l>: Loop | <k>: Kind | <c>: Seq | <p>: Par | <d>: Disc | <t>: Payload | <s>: Session | <C>: Cron | <a>: Rearrange | <r>: Run | <x>: Del | <Esc>: Close";
     stamp_string(
         grid,
         2,

@@ -1242,4 +1242,380 @@ fn aicoder_custom_flow_disconnect_runs_in_parallel_until_connected() {
     assert!(matches!(plugin.custom_flow_workflow.canvas.get_card(&card2_id).unwrap().status, CardStatus::Running { .. }));
 }
 
+#[test]
+fn aicoder_add_flow_condition_node_python_and_prompt_execution() {
+    use vimai::flow_canvas::card::{CardKind, CardPayloadKind, CardStatus};
+
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+
+    // Switch to Add Flow
+    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.active_section, AiCoderSection::AddFlow);
+
+    // 1. Add Condition Card with Python snippet (Evaluating to TRUE)
+    let cond1_id = plugin.custom_flow_workflow.add_condition_card("print('Condition verified: PASS')", CardPayloadKind::Python);
+    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&cond1_id).unwrap().card_kind, CardKind::Condition);
+    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&cond1_id).unwrap().payload_kind, CardPayloadKind::Python);
+
+    // 2. Add Condition Card with Prompt
+    let cond2_id = plugin.custom_flow_workflow.add_condition_card("Verify code passes tests", CardPayloadKind::Prompt);
+    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&cond2_id).unwrap().card_kind, CardKind::Condition);
+    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&cond2_id).unwrap().payload_kind, CardPayloadKind::Prompt);
+
+    // Run pipeline
+    let cmds = plugin.handle_key(KeyCode::Char('r'), KeyModifiers::empty(), &cfg);
+    assert!(!cmds.is_empty());
+
+    let card1 = plugin.custom_flow_workflow.canvas.get_card(&cond1_id).unwrap();
+    assert_eq!(card1.status, CardStatus::Complete);
+    assert!(card1.response.contains("Condition Evaluation"));
+    assert!(card1.response.contains("Python Snippet"));
+    assert!(card1.response.contains("[TRUE / PASSED]"));
+
+    let card2 = plugin.custom_flow_workflow.canvas.get_card(&cond2_id).unwrap();
+    assert_eq!(card2.status, CardStatus::Complete);
+    assert!(card2.response.contains("Condition Evaluation"));
+    assert!(card2.response.contains("Prompt Evaluation"));
+}
+
+#[test]
+fn aicoder_add_flow_loop_node_python_and_prompt_execution() {
+    use vimai::flow_canvas::card::{CardKind, CardPayloadKind, CardStatus};
+
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+
+    // Switch to Add Flow
+    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+
+    // 1. Add Loop Card with Python snippet
+    let loop1_id = plugin.custom_flow_workflow.add_loop_card("for i in range(3): print(f'Step {i}')", CardPayloadKind::Python);
+    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&loop1_id).unwrap().card_kind, CardKind::Loop);
+    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&loop1_id).unwrap().payload_kind, CardPayloadKind::Python);
+
+    // 2. Add Loop Card with Prompt
+    let loop2_id = plugin.custom_flow_workflow.add_loop_card("Iterate over unit test edge cases", CardPayloadKind::Prompt);
+    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&loop2_id).unwrap().card_kind, CardKind::Loop);
+    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&loop2_id).unwrap().payload_kind, CardPayloadKind::Prompt);
+
+    // Run pipeline
+    let cmds = plugin.handle_key(KeyCode::Char('r'), KeyModifiers::empty(), &cfg);
+    assert!(!cmds.is_empty());
+
+    let card1 = plugin.custom_flow_workflow.canvas.get_card(&loop1_id).unwrap();
+    assert_eq!(card1.status, CardStatus::Complete);
+    assert!(card1.response.contains("Loop Execution"));
+    assert!(card1.response.contains("Python Snippet"));
+    assert_eq!(card1.summary, "Loop Completed");
+
+    let card2 = plugin.custom_flow_workflow.canvas.get_card(&loop2_id).unwrap();
+    assert_eq!(card2.status, CardStatus::Complete);
+    assert!(card2.response.contains("Loop Execution"));
+    assert!(card2.response.contains("Prompt Iteration"));
+    assert_eq!(card2.summary, "Loop Completed");
+}
+
+#[test]
+fn aicoder_add_flow_shortcuts_for_loop_and_condition_and_kind() {
+    use vimai::flow_canvas::card::{CardKind, CardPayloadKind};
+
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+
+    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+
+    // Press 'o' to add / set Condition card
+    let cmds_o = plugin.handle_key(KeyCode::Char('o'), KeyModifiers::empty(), &cfg);
+    assert!(cmds_o.iter().any(|c| match c {
+        SidebarCommand::SetStatus(msg) => msg.contains("Condition"),
+        _ => false,
+    }));
+    let sel_id = plugin.custom_flow_workflow.canvas.selected_card_id.clone().unwrap();
+    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&sel_id).unwrap().card_kind, CardKind::Condition);
+
+    // Press 't' to toggle payload of Condition node (Prompt -> Python)
+    let cmds_t1 = plugin.handle_key(KeyCode::Char('t'), KeyModifiers::empty(), &cfg);
+    assert!(cmds_t1.iter().any(|c| match c {
+        SidebarCommand::SetStatus(msg) => msg.contains("Python"),
+        _ => false,
+    }));
+    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&sel_id).unwrap().payload_kind, CardPayloadKind::Python);
+
+    // Press 'l' to change card to Loop
+    let cmds_l = plugin.handle_key(KeyCode::Char('l'), KeyModifiers::empty(), &cfg);
+    assert!(cmds_l.iter().any(|c| match c {
+        SidebarCommand::SetStatus(msg) => msg.contains("Loop"),
+        _ => false,
+    }));
+    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&sel_id).unwrap().card_kind, CardKind::Loop);
+
+    // Press 'k' to cycle kind (Loop -> Task)
+    let cmds_k = plugin.handle_key(KeyCode::Char('k'), KeyModifiers::empty(), &cfg);
+    assert!(cmds_k.iter().any(|c| match c {
+        SidebarCommand::SetStatus(msg) => msg.contains("Task"),
+        _ => false,
+    }));
+    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&sel_id).unwrap().card_kind, CardKind::Task);
+
+    // Press 'k' again (Task -> Condition)
+    plugin.handle_key(KeyCode::Char('k'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&sel_id).unwrap().card_kind, CardKind::Condition);
+}
+
+#[test]
+fn aicoder_flow_autosaves_to_json_file_with_utc_timestamp_and_visible_on_left_side() {
+    use vimai::flow_canvas::card::{CardKind, CardPayloadKind};
+    use vimai::plugins::aicoder::custom_flow::SavedFlowData;
+
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+
+    // Switch to Add Flow
+    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.active_section, AiCoderSection::AddFlow);
+
+    // Add a condition card and a loop card
+    let cond_id = plugin.custom_flow_workflow.add_condition_card("print('Condition: PASS')", CardPayloadKind::Python);
+    let loop_id = plugin.custom_flow_workflow.add_loop_card("for i in range(2): print(i)", CardPayloadKind::Python);
+    plugin.custom_flow_workflow.connect_sequential(&cond_id, &loop_id);
+
+    // Flows directory must exist and contain at least one json file starting with flow_
+    let flows_dir = dir.path().join("flows");
+    assert!(flows_dir.exists(), "flows/ directory should have been created by autosave");
+
+    let entries: Vec<_> = std::fs::read_dir(&flows_dir)
+        .unwrap()
+        .flatten()
+        .collect();
+    assert!(!entries.is_empty(), "Flow json file should be autosaved");
+
+    let flow_file = entries.iter().find(|e| {
+        let name = e.file_name().to_string_lossy().to_string();
+        name.starts_with("flow_") && name.ends_with(".json")
+    }).expect("Should find flow_<utc_timestamp>.json");
+
+    let content = std::fs::read_to_string(flow_file.path()).unwrap();
+    let flow_data: SavedFlowData = serde_json::from_str(&content).expect("Should deserialize flow JSON");
+    assert_eq!(flow_data.cards.len(), 2);
+    assert_eq!(flow_data.edges.len(), 1);
+    assert_eq!(flow_data.cards[0].card_kind, CardKind::Condition);
+    assert_eq!(flow_data.cards[1].card_kind, CardKind::Loop);
+    assert!(!flow_data.created_at_utc.is_empty());
+    assert!(!flow_data.updated_at_utc.is_empty());
+
+    // Verify left-side rendering contains the filename and Saved Flows section
+    let fname = flow_file.file_name().to_string_lossy().to_string();
+    let lines = plugin.custom_flow_workflow.render_lines(40, false, 0);
+    let full_text = lines.join("\n");
+    assert!(full_text.contains(&fname), "Left side lines should contain active flow filename");
+    assert!(full_text.contains("Saved Flows (flows/):"), "Left side lines should contain Saved Flows section");
+    assert!(full_text.contains("●"), "Active flow should have ● indicator");
+
+    // Also verify styled lines
+    let styled_lines = plugin.custom_flow_workflow.render_styled_lines(40, false, 0);
+    let styled_text: String = styled_lines.iter().map(|l| format!("{:?}", l)).collect::<Vec<_>>().join("\n");
+    assert!(styled_text.contains(&fname), "Left side styled lines should contain active flow filename");
+    assert!(styled_text.contains("Saved Flows (flows/):"), "Left side styled lines should contain Saved Flows section");
+}
+
+#[test]
+fn aicoder_multiple_flows_new_and_cycle_and_click_switching() {
+    use vimai::flow_canvas::card::CardPayloadKind;
+
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+
+    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+
+    // 1. First flow: add 1 card
+    plugin.custom_flow_workflow.add_condition_card("cond 1", CardPayloadKind::Prompt);
+    let flow1_name = plugin.custom_flow_workflow.current_flow_filename.clone().unwrap();
+
+    // Sleep a tiny bit to ensure distinct timestamp if needed
+    std::thread::sleep(std::time::Duration::from_millis(50));
+
+    // 2. Press 'N' to start a new flow
+    let cmds_new = plugin.handle_key(KeyCode::Char('N'), KeyModifiers::empty(), &cfg);
+    assert!(cmds_new.iter().any(|c| match c {
+        SidebarCommand::SetStatus(msg) => msg.contains("Created new flow"),
+        _ => false,
+    }));
+    let flow2_name = plugin.custom_flow_workflow.current_flow_filename.clone().unwrap();
+    assert_ne!(flow1_name, flow2_name);
+    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 0);
+
+    // Add 2 cards to second flow
+    plugin.custom_flow_workflow.add_loop_card("loop 1", CardPayloadKind::Python);
+    plugin.custom_flow_workflow.add_loop_card("loop 2", CardPayloadKind::Python);
+    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 2);
+
+    // Verify both files exist in flows/
+    let flows_dir = dir.path().join("flows");
+    assert!(flows_dir.join(&flow1_name).exists());
+    assert!(flows_dir.join(&flow2_name).exists());
+
+    // Both flows should be visible in render_lines
+    let lines = plugin.custom_flow_workflow.render_lines(40, false, 0);
+    let text = lines.join("\n");
+    assert!(text.contains(&flow1_name));
+    assert!(text.contains(&flow2_name));
+
+    // 3. Press 'F' to cycle flow back to flow1
+    let cmds_cycle = plugin.handle_key(KeyCode::Char('F'), KeyModifiers::empty(), &cfg);
+    assert!(cmds_cycle.iter().any(|c| match c {
+        SidebarCommand::SetStatus(msg) => msg.contains("Switched to flow"),
+        _ => false,
+    }));
+    // Flow 1 had 1 card
+    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 1);
+
+    // 4. Test clicking on the flow2 line to switch directly
+    let rendered_for_click = plugin.render_lines(40);
+    let flow2_row = rendered_for_click.iter().position(|l| l.contains(&flow2_name)).expect("Should find flow2 in rendered lines");
+    let click_cmds = plugin.handle_click_at(flow2_row, 0, &cfg);
+    assert!(click_cmds.iter().any(|c| match c {
+        SidebarCommand::SetStatus(msg) => msg.contains("Loaded flow") && msg.contains(&flow2_name),
+        _ => false,
+    }));
+    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 2);
+}
+
+#[test]
+fn aicoder_flow_autosaves_on_prompt_edit_and_pipeline_execution() {
+    use vimai::flow_canvas::card::{CardPayloadKind, CardStatus};
+    use vimai::plugins::aicoder::custom_flow::SavedFlowData;
+
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+
+    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+
+    // Add card
+    let _card_id = plugin.custom_flow_workflow.add_condition_card("initial prompt", CardPayloadKind::Python);
+    let fname = plugin.custom_flow_workflow.current_flow_filename.clone().unwrap();
+    let file_path = dir.path().join("flows").join(&fname);
+
+    // Edit prompt via input field
+    plugin.custom_flow_workflow.prompt_input = "print('updated code: true')".to_string();
+    plugin.custom_flow_workflow.sync_prompt_to_selected();
+
+    // Verify file on disk has updated prompt
+    let content = std::fs::read_to_string(&file_path).unwrap();
+    let data: SavedFlowData = serde_json::from_str(&content).unwrap();
+    assert_eq!(data.cards[0].prompt, "print('updated code: true')");
+
+    // Execute pipeline
+    plugin.handle_key(KeyCode::Char('r'), KeyModifiers::empty(), &cfg);
+
+    // Verify file on disk has updated status and output
+    let content2 = std::fs::read_to_string(&file_path).unwrap();
+    let data2: SavedFlowData = serde_json::from_str(&content2).unwrap();
+    assert_eq!(data2.cards[0].status, CardStatus::Complete);
+    assert!(data2.cards[0].response.contains("Condition Evaluation"));
+}
+
+#[test]
+fn aicoder_add_flow_button_creates_multiple_flows_on_multiple_clicks() {
+    use vimai::flow_canvas::card::CardPayloadKind;
+
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+
+    // Initial click on [5] Add Flow switches to Add Flow
+    let rendered1 = plugin.render_lines(40);
+    let row5 = rendered1.iter().position(|l| l.contains("[5] Add Flow")).unwrap();
+    let cmds1 = plugin.handle_click_at(row5, 0, &cfg);
+    assert!(cmds1.iter().any(|c| matches!(c, SidebarCommand::OpenCustomFlowCanvas)));
+    assert_eq!(plugin.active_section, AiCoderSection::AddFlow);
+
+    // Flow 1: Add a card
+    plugin.custom_flow_workflow.add_condition_card("flow 1 condition", CardPayloadKind::Prompt);
+    let flow1_name = plugin.custom_flow_workflow.current_flow_filename.clone().unwrap();
+
+    // Second click on [5] Add Flow button MUST create a second flow!
+    let rendered2 = plugin.render_lines(40);
+    let row5_second = rendered2.iter().position(|l| l.contains("[5] Add Flow")).unwrap();
+    let cmds2 = plugin.handle_click_at(row5_second, 0, &cfg);
+    assert!(cmds2.iter().any(|c| match c {
+        SidebarCommand::SetStatus(msg) => msg.contains("Created new flow"),
+        _ => false,
+    }));
+    let flow2_name = plugin.custom_flow_workflow.current_flow_filename.clone().unwrap();
+    assert_ne!(flow1_name, flow2_name, "Second click should produce a distinct second flow filename");
+    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 0, "Second flow starts with blank canvas");
+
+    // Flow 2: Add two cards
+    plugin.custom_flow_workflow.add_loop_card("flow 2 loop", CardPayloadKind::Python);
+    plugin.custom_flow_workflow.add_condition_card("flow 2 cond", CardPayloadKind::Python);
+    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 2);
+
+    // Third click on [5] Add Flow button MUST create a third flow!
+    let rendered3 = plugin.render_lines(40);
+    let row5_third = rendered3.iter().position(|l| l.contains("[5] Add Flow")).unwrap();
+    let cmds3 = plugin.handle_click_at(row5_third, 0, &cfg);
+    assert!(cmds3.iter().any(|c| match c {
+        SidebarCommand::SetStatus(msg) => msg.contains("Created new flow"),
+        _ => false,
+    }));
+    let flow3_name = plugin.custom_flow_workflow.current_flow_filename.clone().unwrap();
+    assert_ne!(flow2_name, flow3_name);
+    assert_ne!(flow1_name, flow3_name);
+    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 0);
+
+    // Verify all 3 flow files exist in flows/ directory
+    let flows_dir = dir.path().join("flows");
+    assert!(flows_dir.join(&flow1_name).exists(), "Flow 1 file exists");
+    assert!(flows_dir.join(&flow2_name).exists(), "Flow 2 file exists");
+    assert!(flows_dir.join(&flow3_name).exists(), "Flow 3 file exists");
+    assert_eq!(plugin.custom_flow_workflow.saved_flows.len(), 3);
+}
+
+#[test]
+fn aicoder_add_flow_explicit_option_buttons_create_and_switch_flows() {
+    use vimai::flow_canvas::card::CardPayloadKind;
+
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+
+    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+
+    // Add card to first flow
+    plugin.custom_flow_workflow.add_condition_card("cond a", CardPayloadKind::Prompt);
+    let flow1_name = plugin.custom_flow_workflow.current_flow_filename.clone().unwrap();
+
+    // Click on explicit option "[+ Add Flow]" in the sidebar
+    let rendered = plugin.render_lines(40);
+    let add_flow_btn_row = rendered.iter().position(|l| l.contains("[+ Add Flow]")).expect("Should find [+ Add Flow] option button");
+    let click_cmds = plugin.handle_click_at(add_flow_btn_row, 0, &cfg);
+    assert!(click_cmds.iter().any(|c| match c {
+        SidebarCommand::SetStatus(msg) => msg.contains("Created new flow"),
+        _ => false,
+    }));
+    let flow2_name = plugin.custom_flow_workflow.current_flow_filename.clone().unwrap();
+    assert_ne!(flow1_name, flow2_name);
+
+    // Add card to flow 2
+    plugin.custom_flow_workflow.add_loop_card("loop b", CardPayloadKind::Python);
+
+    // Click on explicit option "[⟳ Switch Flow]" at col 18
+    let rendered2 = plugin.render_lines(40);
+    let switch_btn_row = rendered2.iter().position(|l| l.contains("[⟳ Switch Flow]")).expect("Should find [⟳ Switch Flow] option button");
+    let switch_cmds = plugin.handle_click_at(switch_btn_row, 18, &cfg);
+    assert!(switch_cmds.iter().any(|c| match c {
+        SidebarCommand::SetStatus(msg) => msg.contains("Switched to flow"),
+        _ => false,
+    }));
+}
+
+
+
 

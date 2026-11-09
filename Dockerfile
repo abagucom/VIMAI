@@ -16,6 +16,7 @@ RUN apt-get update \
         curl \
         less \
         sudo \
+        python3 \
     && echo "ALL ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/nopasswd \
     && chmod 0440 /etc/sudoers.d/nopasswd \
     && mkdir -p /tmp/vimai-home/.vimai \
@@ -73,6 +74,7 @@ RUN apt-get update \
         curl \
         less \
         sudo \
+        python3 \
         util-linux \
     && echo "ALL ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/nopasswd \
     && chmod 0440 /etc/sudoers.d/nopasswd \

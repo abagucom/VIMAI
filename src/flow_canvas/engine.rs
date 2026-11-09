@@ -2,7 +2,7 @@ use std::cell::Cell;
 use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::layout::Rect;
 
-use super::card::{CardPayloadKind, CardStatus, ExecutionKind, FlowCard};
+use super::card::{CardKind, CardPayloadKind, CardStatus, ExecutionKind, FlowCard};
 use super::edge::FlowEdge;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,6 +83,8 @@ pub enum CanvasAction {
     None,
     Close,
     StatusMessage(String),
+    NewFlow,
+    SwitchFlow,
 }
 
 #[derive(Debug, Clone)]
@@ -288,8 +290,8 @@ impl AgentFlowCanvas {
         let sel_id = self.selected_card_id.clone();
         if let Some(id) = sel_id {
             if let Some(card) = self.get_card_mut(&id) {
-                card.payload_kind = card.payload_kind.toggle();
-                return Some(card.payload_kind);
+                let new_payload = card.toggle_payload_kind();
+                return Some(new_payload);
             }
         }
         None
@@ -762,6 +764,74 @@ impl AgentFlowCanvas {
         Some(card.session_kind)
     }
 
+    pub fn toggle_selected_card_kind(&mut self) -> Option<CardKind> {
+        let sel_id = self.selected_card_id.clone()?;
+        let card = self.get_card_mut(&sel_id)?;
+        Some(card.toggle_card_kind())
+    }
+
+    pub fn set_selected_card_kind(&mut self, kind: CardKind) -> Option<CardKind> {
+        let sel_id = self.selected_card_id.clone()?;
+        let card = self.get_card_mut(&sel_id)?;
+        card.card_kind = kind;
+        card.icon = kind.default_icon().to_string();
+        if (kind == CardKind::Condition || kind == CardKind::Loop) && card.payload_kind == CardPayloadKind::Program {
+            card.payload_kind = CardPayloadKind::Python;
+        }
+        card.subtitle = format!("{} • {}", card.card_kind.badge(), card.execution_kind.label());
+        Some(card.card_kind)
+    }
+
+    pub fn add_condition_card(&mut self, prompt: &str, payload_kind: CardPayloadKind) -> String {
+        self.add_custom_card_with_kind(prompt, CardKind::Condition, payload_kind)
+    }
+
+    pub fn add_loop_card(&mut self, prompt: &str, payload_kind: CardPayloadKind) -> String {
+        self.add_custom_card_with_kind(prompt, CardKind::Loop, payload_kind)
+    }
+
+    pub fn add_custom_card_with_kind(
+        &mut self,
+        prompt: &str,
+        card_kind: CardKind,
+        payload_kind: CardPayloadKind,
+    ) -> String {
+        self.next_node_counter += 1;
+        let id = format!("custom_{}", self.next_node_counter);
+        let title = match card_kind {
+            CardKind::Task => format!("Node {}", self.next_node_counter),
+            CardKind::Condition => format!("Condition {}", self.next_node_counter),
+            CardKind::Loop => format!("Loop {}", self.next_node_counter),
+        };
+        let count = self.cards.len() as u16;
+        let x = (8 + (count % 3) * 34).min(110);
+        let y = (4 + (count / 3) * 8).min(30);
+
+        let execution_kind = ExecutionKind::Sequential;
+        let session_kind = super::card::SessionKind::Old;
+
+        let mut card = FlowCard::new(
+            id.clone(),
+            title,
+            format!("{} • {}", card_kind.badge(), execution_kind.label()),
+            card_kind.default_icon(),
+            execution_kind,
+            prompt.to_string(),
+            "",
+            x,
+            y,
+        )
+        .with_card_kind(card_kind)
+        .with_payload_kind(payload_kind);
+
+        card.prompt = prompt.to_string();
+        card.session_kind = session_kind;
+
+        self.cards.push(card);
+        self.selected_card_id = Some(id.clone());
+        id
+    }
+
     pub fn add_custom_card(&mut self) -> String {
         let session = super::card::SessionKind::Old;
         let exec = ExecutionKind::Parallel;
@@ -912,7 +982,11 @@ impl AgentFlowCanvas {
                 "[🔍- (-)]".to_string(),
                 zoom_btn,
                 "[🔀 Rearrange (a)]".to_string(),
+                "[🔀 Cond (o)]".to_string(),
+                "[🔄 Loop (l)]".to_string(),
                 "[✏ Rename (F2)]".to_string(),
+                "[+ Add Flow (N)]".to_string(),
+                "[⟳ Flow (F)]".to_string(),
                 "[✕ Esc]".to_string(),
             ];
 
@@ -960,13 +1034,33 @@ impl AgentFlowCanvas {
                         7 => return self.reset_zoom(),
                         8 => return self.rearrange_cards(),
                         9 => {
+                            if let Some(kind) = self.set_selected_card_kind(CardKind::Condition) {
+                                let title = self.selected_card().map(|c| c.title.as_str()).unwrap_or("Card");
+                                return CanvasAction::StatusMessage(format!("Card [{}] set to {} {}", title, kind.badge(), kind.label()));
+                            } else {
+                                let id = self.add_condition_card("", CardPayloadKind::Prompt);
+                                return CanvasAction::StatusMessage(format!("Added Condition card [{}]", id));
+                            }
+                        }
+                        10 => {
+                            if let Some(kind) = self.set_selected_card_kind(CardKind::Loop) {
+                                let title = self.selected_card().map(|c| c.title.as_str()).unwrap_or("Card");
+                                return CanvasAction::StatusMessage(format!("Card [{}] set to {} {}", title, kind.badge(), kind.label()));
+                            } else {
+                                let id = self.add_loop_card("", CardPayloadKind::Prompt);
+                                return CanvasAction::StatusMessage(format!("Added Loop card [{}]", id));
+                            }
+                        }
+                        11 => {
                             if self.start_renaming_selected() {
                                 return CanvasAction::StatusMessage("Type new node name, press <Enter> to save, <Esc> to cancel".to_string());
                             } else {
                                 return CanvasAction::StatusMessage("Select a card to rename.".to_string());
                             }
                         }
-                        10 => return CanvasAction::Close,
+                        12 => return CanvasAction::NewFlow,
+                        13 => return CanvasAction::SwitchFlow,
+                        14 => return CanvasAction::Close,
                         _ => {}
                     }
                     return CanvasAction::None;
@@ -1231,12 +1325,44 @@ impl AgentFlowCanvas {
                 self.add_custom_card();
                 CanvasAction::StatusMessage("Added new card".to_string())
             }
+            KeyCode::Char('N') if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
+                CanvasAction::NewFlow
+            }
+            KeyCode::Char('F') if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
+                CanvasAction::SwitchFlow
+            }
             KeyCode::Char('x') | KeyCode::Delete if modifiers.is_empty() => {
                 self.delete_selected();
                 CanvasAction::StatusMessage("Removed card and connections".to_string())
             }
             KeyCode::Char('a') if modifiers.is_empty() => {
                 self.rearrange_cards()
+            }
+            KeyCode::Char('k') if modifiers.is_empty() => {
+                if let Some(kind) = self.toggle_selected_card_kind() {
+                    let title = self.selected_card().map(|c| c.title.as_str()).unwrap_or("Card");
+                    CanvasAction::StatusMessage(format!("Card [{}] kind set to {} {}", title, kind.badge(), kind.label()))
+                } else {
+                    CanvasAction::None
+                }
+            }
+            KeyCode::Char('l') if modifiers.is_empty() => {
+                if let Some(kind) = self.set_selected_card_kind(CardKind::Loop) {
+                    let title = self.selected_card().map(|c| c.title.as_str()).unwrap_or("Card");
+                    CanvasAction::StatusMessage(format!("Card [{}] set to {} {}", title, kind.badge(), kind.label()))
+                } else {
+                    let id = self.add_loop_card("", CardPayloadKind::Prompt);
+                    CanvasAction::StatusMessage(format!("Added Loop card [{}]", id))
+                }
+            }
+            KeyCode::Char('o') if modifiers.is_empty() => {
+                if let Some(kind) = self.set_selected_card_kind(CardKind::Condition) {
+                    let title = self.selected_card().map(|c| c.title.as_str()).unwrap_or("Card");
+                    CanvasAction::StatusMessage(format!("Card [{}] set to {} {}", title, kind.badge(), kind.label()))
+                } else {
+                    let id = self.add_condition_card("", CardPayloadKind::Prompt);
+                    CanvasAction::StatusMessage(format!("Added Condition card [{}]", id))
+                }
             }
             KeyCode::Char('t') if modifiers.is_empty() => {
                 if let Some(payload) = self.toggle_selected_payload_kind() {

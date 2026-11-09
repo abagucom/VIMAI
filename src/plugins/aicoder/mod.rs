@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use unicode_width::UnicodeWidthStr;
 
 use crate::config::Config;
-use crate::flow_canvas::card::{ExecutionKind, SessionKind};
+use crate::flow_canvas::card::{CardKind, CardPayloadKind, ExecutionKind, SessionKind};
 use crate::plugins::{SidebarCommand, SidebarPlugin};
 pub use add_feature::{
     AddFeatureSessionData, AddFeatureStage, AddFeatureTurn, AddFeatureViewMode, AddFeatureWorkflow,
@@ -52,6 +52,8 @@ impl AiCoderPlugin {
             .as_ref()
             .map(|a| a.model.clone());
         let client = DummyOpenAiClient::new(model);
+        let mut custom_flow_workflow = CustomFlowWorkflow::new();
+        custom_flow_workflow.set_cwd(cwd);
 
         Self {
             cwd: cwd.to_path_buf(),
@@ -62,7 +64,7 @@ impl AiCoderPlugin {
             ask_input: String::new(),
             ask_cursor: 0,
             is_editing_ask: false,
-            custom_flow_workflow: CustomFlowWorkflow::new(),
+            custom_flow_workflow,
             is_editing_custom_flow: false,
             custom_flow_cursor: 0,
             chat_history: Vec::new(),
@@ -94,7 +96,9 @@ impl AiCoderPlugin {
         self.chat_history.clear();
         self.ask_input.clear();
         self.ask_cursor = 0;
-        self.custom_flow_workflow = CustomFlowWorkflow::new();
+        let mut new_wf = CustomFlowWorkflow::new();
+        new_wf.set_cwd(&self.cwd);
+        self.custom_flow_workflow = new_wf;
         self.is_editing_custom_flow = false;
         self.custom_flow_cursor = 0;
         self.response.clear();
@@ -1220,16 +1224,29 @@ impl SidebarPlugin for AiCoderPlugin {
                 ]
             }
             4 => {
+                let is_already_add_flow = self.active_section == AiCoderSection::AddFlow;
                 self.active_section = AiCoderSection::AddFlow;
                 self.is_editing_ask = false;
                 self.is_editing_custom_flow = false;
                 self.selected = 4;
-                vec![
-                    SidebarCommand::OpenCustomFlowCanvas,
-                    SidebarCommand::SetStatus(
-                        "AI Coder: Add Flow (Type card prompt, press <n> for card, live Flow Canvas)".to_string(),
-                    ),
-                ]
+                if is_already_add_flow {
+                    let fname = self.custom_flow_workflow.new_flow();
+                    vec![
+                        SidebarCommand::OpenCustomFlowCanvas,
+                        SidebarCommand::SetStatus(format!(
+                            "Created new flow [{}] (Total flows: {})",
+                            fname,
+                            self.custom_flow_workflow.saved_flows.len()
+                        )),
+                    ]
+                } else {
+                    vec![
+                        SidebarCommand::OpenCustomFlowCanvas,
+                        SidebarCommand::SetStatus(
+                            "AI Coder: Add Flow (Type card prompt, press <n> for card, live Flow Canvas)".to_string(),
+                        ),
+                    ]
+                }
             }
             _ => {
                 if self.active_section == AiCoderSection::Ask {
@@ -1554,6 +1571,51 @@ impl SidebarPlugin for AiCoderPlugin {
                         SidebarCommand::SetStatus(format!("Added card [{}] to Add Flow", new_id)),
                     ];
                 }
+                KeyCode::Char('N') if self.active_section == AiCoderSection::AddFlow => {
+                    let fname = self.custom_flow_workflow.new_flow();
+                    return vec![
+                        SidebarCommand::OpenCustomFlowCanvas,
+                        SidebarCommand::SetStatus(format!("Created new flow [{}]", fname)),
+                    ];
+                }
+                KeyCode::Char('F') if self.active_section == AiCoderSection::AddFlow => {
+                    if let Some(fname) = self.custom_flow_workflow.cycle_flow() {
+                        return vec![
+                            SidebarCommand::OpenCustomFlowCanvas,
+                            SidebarCommand::SetStatus(format!("Switched to flow [{}]", fname)),
+                        ];
+                    } else {
+                        return vec![SidebarCommand::SetStatus("No saved flows in flows/ directory".to_string())];
+                    }
+                }
+                KeyCode::Char('k') if self.active_section == AiCoderSection::AddFlow => {
+                    if let Some(kind) = self.custom_flow_workflow.toggle_selected_card_kind() {
+                        return vec![SidebarCommand::SetStatus(format!("Card kind set to {} {}", kind.badge(), kind.label()))];
+                    }
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Char('l') if self.active_section == AiCoderSection::AddFlow => {
+                    if let Some(kind) = self.custom_flow_workflow.set_selected_card_kind(CardKind::Loop) {
+                        return vec![SidebarCommand::SetStatus(format!("Card set to {} {}", kind.badge(), kind.label()))];
+                    } else {
+                        let new_id = self.custom_flow_workflow.add_loop_card("", CardPayloadKind::Prompt);
+                        return vec![
+                            SidebarCommand::OpenCustomFlowCanvas,
+                            SidebarCommand::SetStatus(format!("Added Loop card [{}] to Add Flow", new_id)),
+                        ];
+                    }
+                }
+                KeyCode::Char('o') if self.active_section == AiCoderSection::AddFlow => {
+                    if let Some(kind) = self.custom_flow_workflow.set_selected_card_kind(CardKind::Condition) {
+                        return vec![SidebarCommand::SetStatus(format!("Card set to {} {}", kind.badge(), kind.label()))];
+                    } else {
+                        let new_id = self.custom_flow_workflow.add_condition_card("", CardPayloadKind::Prompt);
+                        return vec![
+                            SidebarCommand::OpenCustomFlowCanvas,
+                            SidebarCommand::SetStatus(format!("Added Condition card [{}] to Add Flow", new_id)),
+                        ];
+                    }
+                }
                 KeyCode::Char('c') if self.active_section == AiCoderSection::AddFlow => {
                     let cur_sel = self.custom_flow_workflow.canvas.selected_card_id.clone();
                     if let Some(from) = cur_sel {
@@ -1657,7 +1719,7 @@ impl SidebarPlugin for AiCoderPlugin {
     fn handle_click_at(
         &mut self,
         row: usize,
-        _col: usize,
+        col: usize,
         config: &Config,
     ) -> Vec<SidebarCommand> {
         let width = self.last_render_width.load(std::sync::atomic::Ordering::Relaxed).max(20);
@@ -1675,6 +1737,57 @@ impl SidebarPlugin for AiCoderPlugin {
                 return self.execute_by_index(3, config);
             } else if line.contains("[5] Add Flow") {
                 return self.execute_by_index(4, config);
+            }
+
+            // Quick action buttons for flows
+            if line.contains("[+ Add Flow]") && line.contains("[⟳ Switch Flow]") {
+                if col >= 15 {
+                    if let Some(fname) = self.custom_flow_workflow.cycle_flow() {
+                        return vec![
+                            SidebarCommand::OpenCustomFlowCanvas,
+                            SidebarCommand::SetStatus(format!("Switched to flow [{}]", fname)),
+                        ];
+                    } else {
+                        return vec![SidebarCommand::SetStatus("No other flows saved in flows/ directory".to_string())];
+                    }
+                } else {
+                    self.active_section = AiCoderSection::AddFlow;
+                    self.selected = 4;
+                    self.is_editing_ask = false;
+                    self.is_editing_custom_flow = false;
+                    let fname = self.custom_flow_workflow.new_flow();
+                    return vec![
+                        SidebarCommand::OpenCustomFlowCanvas,
+                        SidebarCommand::SetStatus(format!(
+                            "Created new flow [{}] (Total flows: {})",
+                            fname,
+                            self.custom_flow_workflow.saved_flows.len()
+                        )),
+                    ];
+                }
+            } else if line.contains("[+ Add Flow]") || line.contains("[+ New Flow]") {
+                self.active_section = AiCoderSection::AddFlow;
+                self.selected = 4;
+                self.is_editing_ask = false;
+                self.is_editing_custom_flow = false;
+                let fname = self.custom_flow_workflow.new_flow();
+                return vec![
+                    SidebarCommand::OpenCustomFlowCanvas,
+                    SidebarCommand::SetStatus(format!(
+                        "Created new flow [{}] (Total flows: {})",
+                        fname,
+                        self.custom_flow_workflow.saved_flows.len()
+                    )),
+                ];
+            } else if line.contains("[⟳ Switch Flow]") || line.contains("[Switch Flow]") {
+                if let Some(fname) = self.custom_flow_workflow.cycle_flow() {
+                    return vec![
+                        SidebarCommand::OpenCustomFlowCanvas,
+                        SidebarCommand::SetStatus(format!("Switched to flow [{}]", fname)),
+                    ];
+                } else {
+                    return vec![SidebarCommand::SetStatus("No other flows saved in flows/ directory".to_string())];
+                }
             }
 
             // Ask input field click
@@ -1701,6 +1814,20 @@ impl SidebarPlugin for AiCoderPlugin {
                         "AI Coder: Add Flow (Type card prompt and press Enter)".to_string(),
                     ),
                 ];
+            }
+
+            // Add Flow click on a saved flow
+            if self.active_section == AiCoderSection::AddFlow {
+                for flow in &self.custom_flow_workflow.saved_flows {
+                    if line.contains(&flow.filename) {
+                        let fname = flow.filename.clone();
+                        self.custom_flow_workflow.switch_to_flow(&fname);
+                        return vec![
+                            SidebarCommand::OpenCustomFlowCanvas,
+                            SidebarCommand::SetStatus(format!("Loaded flow [{}]", fname)),
+                        ];
+                    }
+                }
             }
         }
 
