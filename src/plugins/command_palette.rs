@@ -323,9 +323,7 @@ impl SidebarPlugin for CommandPalettePlugin {
         if modifiers.is_empty() {
             match code {
                 KeyCode::Up => {
-                    if self.selected == 0 {
-                        self.selected = self.items.len().saturating_sub(1);
-                    } else {
+                    if self.selected > 0 {
                         self.selected -= 1;
                     }
                     return Vec::new();

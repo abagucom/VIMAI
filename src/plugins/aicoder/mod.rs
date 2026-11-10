@@ -25,6 +25,13 @@ pub struct ChatTurnItem {
     pub assistant_response: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AiCoderNavTarget {
+    FlowHeader,
+    FlowItem(usize),
+    Section(AiCoderSection),
+}
+
 pub struct AiCoderPlugin {
     pub cwd: PathBuf,
     pub active_file: Option<PathBuf>,
@@ -60,7 +67,7 @@ impl AiCoderPlugin {
             active_file: None,
             client,
             selected: 0,
-            active_section: AiCoderSection::Summarize,
+            active_section: AiCoderSection::AddFlow,
             ask_input: String::new(),
             ask_cursor: 0,
             is_editing_ask: false,
@@ -257,32 +264,78 @@ impl AiCoderPlugin {
         }
     }
 
+    pub fn num_saved_flows(&self) -> usize {
+        if self.custom_flow_workflow.is_expanded {
+            self.custom_flow_workflow.saved_flows.len()
+        } else {
+            0
+        }
+    }
+
+    pub fn max_menu_index(&self) -> usize {
+        self.num_saved_flows() + 4
+    }
+
+    pub fn nav_target_at(&self, idx: usize) -> AiCoderNavTarget {
+        let num_flows = self.num_saved_flows();
+        if idx == 0 {
+            AiCoderNavTarget::FlowHeader
+        } else if idx <= num_flows {
+            AiCoderNavTarget::FlowItem(idx - 1)
+        } else {
+            match idx - num_flows {
+                1 => AiCoderNavTarget::Section(AiCoderSection::Summarize),
+                2 => AiCoderNavTarget::Section(AiCoderSection::Explain),
+                3 => AiCoderNavTarget::Section(AiCoderSection::UnitTests),
+                _ => AiCoderNavTarget::Section(AiCoderSection::Ask),
+            }
+        }
+    }
+
+    pub fn index_for_section(&self, section: AiCoderSection) -> usize {
+        let num_flows = self.num_saved_flows();
+        match section {
+            AiCoderSection::AddFlow => 0,
+            AiCoderSection::Summarize => num_flows + 1,
+            AiCoderSection::Explain => num_flows + 2,
+            AiCoderSection::UnitTests => num_flows + 3,
+            AiCoderSection::Ask => num_flows + 4,
+        }
+    }
+
     pub fn update_navigation_selection(&mut self, new_selected: usize) -> Vec<SidebarCommand> {
-        let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
+        self.custom_flow_workflow.refresh_saved_flows();
+        let max_selectable = self.max_menu_index();
         let clamped = new_selected.min(max_selectable);
         self.selected = clamped;
 
-        if clamped <= 4 {
-            self.active_section = match clamped {
-                0 => AiCoderSection::Summarize,
-                1 => AiCoderSection::Explain,
-                2 => AiCoderSection::UnitTests,
-                3 => AiCoderSection::Ask,
-                4 => AiCoderSection::AddFlow,
-                _ => self.active_section,
-            };
-            self.is_editing_ask = false;
-            self.is_editing_custom_flow = false;
-
-            if self.active_section == AiCoderSection::AddFlow {
+        match self.nav_target_at(clamped) {
+            AiCoderNavTarget::FlowHeader => {
+                self.active_section = AiCoderSection::AddFlow;
+                self.is_editing_ask = false;
+                self.is_editing_custom_flow = false;
                 vec![SidebarCommand::OpenCustomFlowCanvas]
-            } else {
-                vec![SidebarCommand::CloseFlowCanvas]
             }
-        } else {
-            if self.active_section == AiCoderSection::AddFlow {
+            AiCoderNavTarget::FlowItem(flow_idx) => {
+                self.active_section = AiCoderSection::AddFlow;
+                self.is_editing_ask = false;
+                self.is_editing_custom_flow = false;
+                if let Some(target_flow) = self.custom_flow_workflow.saved_flows.get(flow_idx) {
+                    let fname = target_flow.filename.clone();
+                    if self.custom_flow_workflow.current_flow_filename.as_deref() != Some(&fname) {
+                        self.custom_flow_workflow.switch_to_flow(&fname);
+                    }
+                    return vec![
+                        SidebarCommand::OpenCustomFlowCanvas,
+                        SidebarCommand::SetStatus(format!("Loaded flow [{}] (Switched to flow)", fname)),
+                    ];
+                }
                 vec![SidebarCommand::OpenCustomFlowCanvas]
-            } else {
+            }
+            AiCoderNavTarget::Section(section) => {
+                self.active_section = section;
+                self.is_editing_ask = false;
+                self.is_editing_custom_flow = false;
                 vec![SidebarCommand::CloseFlowCanvas]
             }
         }
@@ -734,30 +787,39 @@ impl SidebarPlugin for AiCoderPlugin {
         }
         lines.push(sep.clone());
 
-        let sections = [
-            (0, "[1] Summarize".to_string()),
-            (1, "[2] Explain".to_string()),
-            (2, "[3] Add Missing Unit Tests".to_string()),
-            (3, "[4] Ask".to_string()),
-            (4, "[5] Add Flow".to_string()),
+        let flow_arrow = if self.custom_flow_workflow.is_expanded { "▾ " } else { "▸ " };
+        let is_flow_active = self.active_section == AiCoderSection::AddFlow;
+        let is_flow_cursor = self.selected == 0;
+        let flow_marker = if is_flow_cursor { "> " } else { "  " };
+        let flow_active_marker = if is_flow_active { "*" } else { "" };
+        lines.push(format!("{}{}[1] Flow{}", flow_marker, flow_arrow, flow_active_marker));
+
+        if self.custom_flow_workflow.is_expanded {
+            for (f_idx, flow) in self.custom_flow_workflow.saved_flows.iter().enumerate() {
+                let item_idx = 1 + f_idx;
+                let is_cursor = self.selected == item_idx;
+                let marker = if is_cursor { "> " } else { "  " };
+                let is_cur = self.custom_flow_workflow.current_flow_filename.as_deref() == Some(&flow.filename);
+                let bullet = if is_cur { "●" } else { "○" };
+                let active_tag = if is_cur { " [Active]" } else { "" };
+                let card_desc = if flow.card_count == 1 { "1 card" } else { &format!("{} cards", flow.card_count) };
+                lines.push(format!("{}  {} {} ({}){}", marker, bullet, flow.filename, card_desc, active_tag));
+            }
+        }
+
+        let other_sections = [
+            (AiCoderSection::Summarize, "[2] Summarize"),
+            (AiCoderSection::Explain, "[3] Explain"),
+            (AiCoderSection::UnitTests, "[4] Add Missing Unit Tests"),
+            (AiCoderSection::Ask, "[5] Ask"),
         ];
 
-        for (idx, label) in &sections {
-            let is_active = match (*idx, self.active_section) {
-                (0, AiCoderSection::Summarize) => true,
-                (1, AiCoderSection::Explain) => true,
-                (2, AiCoderSection::UnitTests) => true,
-                (3, AiCoderSection::Ask) => true,
-                (4, AiCoderSection::AddFlow) => true,
-                _ => false,
-            };
-            let is_cursor = self.selected == *idx;
-            let show_marker = if self.selected <= 4 {
-                is_cursor
-            } else {
-                is_active
-            };
-            let marker = if show_marker { "> " } else { "  " };
+        let num_flows = self.num_saved_flows();
+        for (s_idx, (section, label)) in other_sections.iter().enumerate() {
+            let item_idx = 1 + num_flows + s_idx;
+            let is_cursor = self.selected == item_idx;
+            let is_active = self.active_section == *section;
+            let marker = if is_cursor { "> " } else { "  " };
             let active_marker = if is_active { "*" } else { "" };
             lines.push(format!("{}{}{}", marker, label, active_marker));
         }
@@ -814,7 +876,7 @@ impl SidebarPlugin for AiCoderPlugin {
                 }
             }
         } else if self.active_section == AiCoderSection::AddFlow {
-            let cf_lines = self.custom_flow_workflow.render_lines(
+            let cf_lines = self.custom_flow_workflow.render_card_details(
                 max_w,
                 self.is_editing_custom_flow,
                 self.custom_flow_cursor,
@@ -826,7 +888,7 @@ impl SidebarPlugin for AiCoderPlugin {
                 AiCoderSection::Explain => "Default Copilot /explain prompt",
                 AiCoderSection::UnitTests => "Default Copilot /tests prompt",
                 AiCoderSection::Ask => "Ask Copilot (Q&A)",
-                AiCoderSection::AddFlow => "Add Flow (Live Canvas in Editor)",
+                AiCoderSection::AddFlow => "Flow (Live Canvas in Editor)",
             };
             let session_info = if self.chat_history.len() > 1 {
                 format!(" [Session Turn: {}]", self.chat_history.len())
@@ -890,30 +952,80 @@ impl SidebarPlugin for AiCoderPlugin {
             Style::default().fg(Color::DarkGray),
         )));
 
-        let sections = [
-            (0, "[1] Summarize".to_string()),
-            (1, "[2] Explain".to_string()),
-            (2, "[3] Add Missing Unit Tests".to_string()),
-            (3, "[4] Ask".to_string()),
-            (4, "[5] Add Flow".to_string()),
+        let flow_arrow = if self.custom_flow_workflow.is_expanded { "▾ " } else { "▸ " };
+        let is_flow_active = self.active_section == AiCoderSection::AddFlow;
+        let is_flow_cursor = self.selected == 0;
+        let flow_marker = if is_flow_cursor { "> " } else { "  " };
+        let flow_marker_style = if is_flow_active {
+            Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+        } else if is_flow_cursor {
+            Style::default().fg(Color::Cyan)
+        } else {
+            Style::default()
+        };
+        let flow_text_style = if is_flow_active {
+            Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+        } else if is_flow_cursor {
+            Style::default().fg(Color::Cyan)
+        } else {
+            Style::default().fg(Color::White)
+        };
+        let flow_active_marker = if is_flow_active { "*" } else { "" };
+        lines.push(Line::from(vec![
+            Span::styled(flow_marker, flow_marker_style),
+            Span::styled(format!("{}[1] Flow{}", flow_arrow, flow_active_marker), flow_text_style),
+        ]));
+
+        if self.custom_flow_workflow.is_expanded {
+            for (f_idx, flow) in self.custom_flow_workflow.saved_flows.iter().enumerate() {
+                let item_idx = 1 + f_idx;
+                let is_cursor = self.selected == item_idx;
+                let marker = if is_cursor { "> " } else { "  " };
+                let marker_style = if is_cursor {
+                    Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
+                } else {
+                    Style::default()
+                };
+
+                let is_cur = self.custom_flow_workflow.current_flow_filename.as_deref() == Some(&flow.filename);
+                let (bullet, bullet_color, title_color) = if is_cur {
+                    ("●", Color::LightYellow, Color::White)
+                } else {
+                    ("○", Color::DarkGray, Color::Gray)
+                };
+                let card_desc = if flow.card_count == 1 { "1 card" } else { &format!("{} cards", flow.card_count) };
+
+                let mut spans = vec![
+                    Span::styled(marker, marker_style),
+                    Span::raw("  "),
+                    Span::styled(bullet, Style::default().fg(bullet_color).add_modifier(Modifier::BOLD)),
+                    Span::raw(" "),
+                    Span::styled(
+                        flow.filename.clone(),
+                        Style::default().fg(if is_cursor { Color::Cyan } else { title_color }).add_modifier(if is_cur || is_cursor { Modifier::BOLD } else { Modifier::empty() }),
+                    ),
+                    Span::styled(format!(" ({})", card_desc), Style::default().fg(Color::DarkGray)),
+                ];
+                if is_cur {
+                    spans.push(Span::styled(" [Active]", Style::default().fg(Color::LightGreen).add_modifier(Modifier::BOLD)));
+                }
+                lines.push(Line::from(spans));
+            }
+        }
+
+        let other_sections = [
+            (AiCoderSection::Summarize, "[2] Summarize"),
+            (AiCoderSection::Explain, "[3] Explain"),
+            (AiCoderSection::UnitTests, "[4] Add Missing Unit Tests"),
+            (AiCoderSection::Ask, "[5] Ask"),
         ];
 
-        for (idx, label) in &sections {
-            let is_active = match (*idx, self.active_section) {
-                (0, AiCoderSection::Summarize) => true,
-                (1, AiCoderSection::Explain) => true,
-                (2, AiCoderSection::UnitTests) => true,
-                (3, AiCoderSection::Ask) => true,
-                (4, AiCoderSection::AddFlow) => true,
-                _ => false,
-            };
-            let is_cursor = self.selected == *idx;
-            let show_marker = if self.selected <= 4 {
-                is_cursor
-            } else {
-                is_active
-            };
-            let marker = if show_marker { "> " } else { "  " };
+        let num_flows = self.num_saved_flows();
+        for (s_idx, (section, label)) in other_sections.iter().enumerate() {
+            let item_idx = 1 + num_flows + s_idx;
+            let is_cursor = self.selected == item_idx;
+            let is_active = self.active_section == *section;
+            let marker = if is_cursor { "> " } else { "  " };
             let marker_style = if is_active {
                 Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
             } else if is_cursor {
@@ -1050,7 +1162,7 @@ impl SidebarPlugin for AiCoderPlugin {
                 }
             }
         } else if self.active_section == AiCoderSection::AddFlow {
-            let cf_lines = self.custom_flow_workflow.render_styled_lines(
+            let cf_lines = self.custom_flow_workflow.render_styled_card_details(
                 max_w,
                 self.is_editing_custom_flow,
                 self.custom_flow_cursor,
@@ -1062,7 +1174,7 @@ impl SidebarPlugin for AiCoderPlugin {
                 AiCoderSection::Explain => "Default Copilot /explain prompt",
                 AiCoderSection::UnitTests => "Default Copilot /tests prompt",
                 AiCoderSection::Ask => "Ask Copilot (Q&A)",
-                AiCoderSection::AddFlow => "Add Flow (Live Canvas in Editor)",
+                AiCoderSection::AddFlow => "Flow (Live Canvas in Editor)",
             };
             let session_info = if self.chat_history.len() > 1 {
                 format!(" [Session Turn: {}]", self.chat_history.len())
@@ -1120,14 +1232,14 @@ impl SidebarPlugin for AiCoderPlugin {
     }
 
     fn selected_index(&self) -> Option<usize> {
-        let max_selectable = self.total_lines_count(0).saturating_sub(1).max(5);
+        let max_selectable = self.max_menu_index();
         if self.is_editing_ask {
             let width = self.last_render_width.load(std::sync::atomic::Ordering::Relaxed).max(20) as usize;
             let prompt_lines = compute_prompt_visual_lines(&self.ask_input, width.saturating_sub(2));
             let (cursor_line, _) = find_cursor_visual_pos(&prompt_lines, self.ask_cursor);
             let total = self.total_lines_count(0);
             let prompt_start = total.saturating_sub(prompt_lines.len());
-            let line_pos = (prompt_start + cursor_line).min(max_selectable);
+            let line_pos = (prompt_start + cursor_line).min(total.saturating_sub(1));
             return Some(line_pos);
         }
 
@@ -1137,142 +1249,69 @@ impl SidebarPlugin for AiCoderPlugin {
             let (cursor_line, _) = find_cursor_visual_pos(&prompt_lines, self.custom_flow_cursor);
             let total = self.total_lines_count(0);
             let prompt_start = total.saturating_sub(prompt_lines.len());
-            let line_pos = (prompt_start + cursor_line).min(max_selectable);
+            let line_pos = (prompt_start + cursor_line).min(total.saturating_sub(1));
             return Some(line_pos);
         }
+
         Some(self.selected.min(max_selectable))
     }
 
     fn set_selected_index(&mut self, index: usize) {
-        let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
+        let max_selectable = self.max_menu_index();
         let clamped = index.min(max_selectable);
         self.selected = clamped;
-        if clamped <= 4 {
-            self.active_section = match clamped {
-                0 => AiCoderSection::Summarize,
-                1 => AiCoderSection::Explain,
-                2 => AiCoderSection::UnitTests,
-                3 => AiCoderSection::Ask,
-                4 => AiCoderSection::AddFlow,
-                _ => self.active_section,
-            };
-            self.is_editing_ask = false;
-            self.is_editing_custom_flow = false;
+        match self.nav_target_at(clamped) {
+            AiCoderNavTarget::FlowHeader | AiCoderNavTarget::FlowItem(_) => {
+                self.active_section = AiCoderSection::AddFlow;
+            }
+            AiCoderNavTarget::Section(s) => {
+                self.active_section = s;
+            }
         }
+        self.is_editing_ask = false;
+        self.is_editing_custom_flow = false;
     }
 
     fn scroll_by(&mut self, delta: i32) {
-        let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
+        let max_selectable = self.max_menu_index();
         let new_idx = if delta < 0 {
             self.selected.saturating_sub((-delta) as usize)
         } else {
             (self.selected + delta as usize).min(max_selectable)
         };
         self.selected = new_idx;
-        if new_idx <= 4 {
-            self.active_section = match new_idx {
-                0 => AiCoderSection::Summarize,
-                1 => AiCoderSection::Explain,
-                2 => AiCoderSection::UnitTests,
-                3 => AiCoderSection::Ask,
-                4 => AiCoderSection::AddFlow,
-                _ => self.active_section,
-            };
-            self.is_editing_ask = false;
-            self.is_editing_custom_flow = false;
-        }
     }
 
     fn execute_by_index(&mut self, index: usize, _config: &Config) -> Vec<SidebarCommand> {
-        self.selected = index.min(4);
-        match self.selected {
-            0 => {
-                self.active_section = AiCoderSection::Summarize;
-                self.is_editing_ask = false;
-                self.is_editing_custom_flow = false;
-                let mut cmds = vec![SidebarCommand::CloseFlowCanvas];
-                cmds.extend(self.run_active_section());
-                cmds
-            }
-            1 => {
-                self.active_section = AiCoderSection::Explain;
-                self.is_editing_ask = false;
-                self.is_editing_custom_flow = false;
-                let mut cmds = vec![SidebarCommand::CloseFlowCanvas];
-                cmds.extend(self.run_active_section());
-                cmds
-            }
-            2 => {
-                self.active_section = AiCoderSection::UnitTests;
-                self.is_editing_ask = false;
-                self.is_editing_custom_flow = false;
-                let mut cmds = vec![SidebarCommand::CloseFlowCanvas];
-                cmds.extend(self.run_active_section());
-                cmds
-            }
-            3 => {
-                self.active_section = AiCoderSection::Ask;
-                self.is_editing_custom_flow = false;
-                self.is_editing_ask = true;
-                self.ask_cursor = self.ask_input.chars().count();
-                self.selected = 3;
-                vec![
-                    SidebarCommand::CloseFlowCanvas,
-                    SidebarCommand::SetStatus(
-                        "AI Coder: Ask Copilot (Type question and press Enter)".to_string(),
-                    ),
-                ]
-            }
-            4 => {
-                let is_already_add_flow = self.active_section == AiCoderSection::AddFlow;
-                self.active_section = AiCoderSection::AddFlow;
-                self.is_editing_ask = false;
-                self.is_editing_custom_flow = false;
-                self.selected = 4;
+        let max_idx = self.max_menu_index();
+        let target_idx = index.min(max_idx);
+        let is_already_add_flow = self.active_section == AiCoderSection::AddFlow;
+        let mut cmds = self.update_navigation_selection(target_idx);
+        match self.nav_target_at(target_idx) {
+            AiCoderNavTarget::FlowHeader => {
                 if is_already_add_flow {
                     let fname = self.custom_flow_workflow.new_flow();
-                    vec![
-                        SidebarCommand::OpenCustomFlowCanvas,
-                        SidebarCommand::SetStatus(format!(
-                            "Created new flow [{}] (Total flows: {})",
-                            fname,
-                            self.custom_flow_workflow.saved_flows.len()
-                        )),
-                    ]
+                    cmds.push(SidebarCommand::SetStatus(format!(
+                        "Created new flow [{}] (Total flows: {})",
+                        fname,
+                        self.custom_flow_workflow.saved_flows.len()
+                    )));
                 } else {
-                    vec![
-                        SidebarCommand::OpenCustomFlowCanvas,
-                        SidebarCommand::SetStatus(
-                            "AI Coder: Add Flow (Type card prompt, press <n> for card, live Flow Canvas)".to_string(),
-                        ),
-                    ]
+                    cmds.push(SidebarCommand::FocusEditor);
                 }
             }
-            _ => {
-                if self.active_section == AiCoderSection::Ask {
-                    self.is_editing_ask = true;
-                    self.ask_cursor = self.ask_input.chars().count();
-                    self.selected = 3;
-                    vec![
-                        SidebarCommand::CloseFlowCanvas,
-                        SidebarCommand::SetStatus(
-                            "AI Coder: Ask Copilot (Type question and press Enter)".to_string(),
-                        ),
-                    ]
-                } else if self.active_section == AiCoderSection::AddFlow {
-                    self.is_editing_custom_flow = true;
-                    self.selected = 4;
-                    vec![
-                        SidebarCommand::OpenCustomFlowCanvas,
-                        SidebarCommand::SetStatus(
-                            "AI Coder: Add Flow (Blank Canvas live in Editor)".to_string(),
-                        ),
-                    ]
-                } else {
-                    Vec::new()
-                }
+            AiCoderNavTarget::FlowItem(_) => {
+                cmds.push(SidebarCommand::FocusEditor);
+            }
+            AiCoderNavTarget::Section(AiCoderSection::Ask) => {
+                self.is_editing_ask = true;
+                self.ask_cursor = self.ask_input.chars().count();
+            }
+            AiCoderNavTarget::Section(_) => {
+                cmds.extend(self.run_active_section());
             }
         }
+        cmds
     }
 
     fn custom_flow_canvas(&self) -> Option<&crate::flow_canvas::AgentFlowCanvas> {
@@ -1287,14 +1326,14 @@ impl SidebarPlugin for AiCoderPlugin {
         &mut self,
         code: KeyCode,
         modifiers: KeyModifiers,
-        config: &Config,
+        _config: &Config,
     ) -> Vec<SidebarCommand> {
         if self.is_editing_ask {
             let wrap_w = self.last_render_width.load(std::sync::atomic::Ordering::Relaxed).max(20) as usize;
             match code {
                 KeyCode::Esc => {
                     self.is_editing_ask = false;
-                    self.selected = 3;
+                    self.selected = 4;
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Enter if modifiers.contains(KeyModifiers::SHIFT) || modifiers.contains(KeyModifiers::ALT) || modifiers.contains(KeyModifiers::CONTROL) => {
@@ -1406,7 +1445,7 @@ impl SidebarPlugin for AiCoderPlugin {
             match code {
                 KeyCode::Esc => {
                     self.is_editing_custom_flow = false;
-                    self.selected = 4;
+                    self.selected = 0;
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Enter if modifiers.contains(KeyModifiers::SHIFT) || modifiers.contains(KeyModifiers::ALT) || modifiers.contains(KeyModifiers::CONTROL) => {
@@ -1467,10 +1506,10 @@ impl SidebarPlugin for AiCoderPlugin {
                     )];
                 }
                 KeyCode::Char('d') | KeyCode::Char('f') => {
-                    return self.update_navigation_selection(self.selected + 10);
+                    return vec![SidebarCommand::ScrollSidebar(8)];
                 }
                 KeyCode::Char('u') | KeyCode::Char('b') => {
-                    return self.update_navigation_selection(self.selected.saturating_sub(10));
+                    return vec![SidebarCommand::ScrollSidebar(-8)];
                 }
                 _ => {}
             }
@@ -1480,7 +1519,7 @@ impl SidebarPlugin for AiCoderPlugin {
         if modifiers.contains(KeyModifiers::SHIFT) {
             match code {
                 KeyCode::Char('G') | KeyCode::Char('g') => {
-                    let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
+                    let max_selectable = self.max_menu_index();
                     return self.update_navigation_selection(max_selectable);
                 }
                 _ => {}
@@ -1489,42 +1528,75 @@ impl SidebarPlugin for AiCoderPlugin {
 
         if modifiers.is_empty() {
             match code {
+                KeyCode::Left | KeyCode::Right => {
+                    return vec![SidebarCommand::Noop];
+                }
                 KeyCode::Up => {
-                    return self.update_navigation_selection(self.selected.saturating_sub(1));
+                    if self.selected > 0 {
+                        return self.update_navigation_selection(self.selected - 1);
+                    } else {
+                        return vec![SidebarCommand::FocusSidebarNav];
+                    }
                 }
                 KeyCode::Down => {
-                    return self.update_navigation_selection(self.selected + 1);
+                    let max_idx = self.max_menu_index();
+                    if self.selected < max_idx {
+                        return self.update_navigation_selection(self.selected + 1);
+                    }
+                    return vec![SidebarCommand::Noop];
                 }
                 KeyCode::PageUp => {
-                    return self.update_navigation_selection(self.selected.saturating_sub(10));
+                    return vec![SidebarCommand::ScrollSidebar(-8)];
                 }
                 KeyCode::PageDown => {
-                    return self.update_navigation_selection(self.selected + 10);
+                    return vec![SidebarCommand::ScrollSidebar(8)];
                 }
                 KeyCode::Home | KeyCode::Char('g') => {
                     return self.update_navigation_selection(0);
                 }
                 KeyCode::End | KeyCode::Char('G') => {
-                    let max_selectable = self.total_lines_count(0).saturating_sub(1).max(4);
+                    let max_selectable = self.max_menu_index();
                     return self.update_navigation_selection(max_selectable);
                 }
                 KeyCode::Enter => {
-                    if self.selected < 3 {
-                        return self.execute_by_index(self.selected, config);
+                    match self.nav_target_at(self.selected) {
+                        AiCoderNavTarget::FlowHeader => {
+                            self.active_section = AiCoderSection::AddFlow;
+                            self.is_editing_custom_flow = false;
+                            return vec![
+                                SidebarCommand::OpenCustomFlowCanvas,
+                                SidebarCommand::FocusEditor,
+                            ];
+                        }
+                        AiCoderNavTarget::FlowItem(flow_idx) => {
+                            self.active_section = AiCoderSection::AddFlow;
+                            self.is_editing_custom_flow = false;
+                            if let Some(target_flow) = self.custom_flow_workflow.saved_flows.get(flow_idx) {
+                                let fname = target_flow.filename.clone();
+                                self.custom_flow_workflow.switch_to_flow(&fname);
+                            }
+                            return vec![
+                                SidebarCommand::OpenCustomFlowCanvas,
+                                SidebarCommand::FocusEditor,
+                            ];
+                        }
+                        AiCoderNavTarget::Section(AiCoderSection::Summarize) => {
+                            return self.run_active_section();
+                        }
+                        AiCoderNavTarget::Section(AiCoderSection::Explain) => {
+                            return self.run_active_section();
+                        }
+                        AiCoderNavTarget::Section(AiCoderSection::UnitTests) => {
+                            return self.run_active_section();
+                        }
+                        AiCoderNavTarget::Section(AiCoderSection::Ask) => {
+                            self.active_section = AiCoderSection::Ask;
+                            self.is_editing_ask = true;
+                            self.ask_cursor = self.ask_input.chars().count();
+                            return vec![SidebarCommand::CloseFlowCanvas];
+                        }
+                        _ => return vec![SidebarCommand::Noop],
                     }
-                    if self.active_section == AiCoderSection::Ask || self.selected == 3 {
-                        self.active_section = AiCoderSection::Ask;
-                        self.is_editing_ask = true;
-                        self.ask_cursor = self.ask_input.chars().count();
-                        self.selected = 3;
-                        return vec![SidebarCommand::CloseFlowCanvas];
-                    } else if self.active_section == AiCoderSection::AddFlow || self.selected == 4 {
-                        self.active_section = AiCoderSection::AddFlow;
-                        self.is_editing_custom_flow = true;
-                        self.custom_flow_cursor = self.custom_flow_workflow.prompt_input.chars().count();
-                        return vec![SidebarCommand::OpenCustomFlowCanvas];
-                    }
-                    return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Char('i') | KeyCode::Char('a') if self.active_section == AiCoderSection::Ask => {
                     self.active_section = AiCoderSection::Ask;
@@ -1538,7 +1610,7 @@ impl SidebarPlugin for AiCoderPlugin {
                         ),
                     ];
                 }
-                KeyCode::Char('i') if self.active_section == AiCoderSection::AddFlow => {
+                KeyCode::Char('e') if self.active_section == AiCoderSection::AddFlow => {
                     self.active_section = AiCoderSection::AddFlow;
                     self.is_editing_custom_flow = true;
                     self.custom_flow_cursor = self.custom_flow_workflow.prompt_input.chars().count();
@@ -1550,19 +1622,31 @@ impl SidebarPlugin for AiCoderPlugin {
                     ];
                 }
                 KeyCode::Char('1') => {
-                    return self.execute_by_index(0, config);
+                    return self.update_navigation_selection(0);
                 }
                 KeyCode::Char('2') => {
-                    return self.execute_by_index(1, config);
+                    let mut cmds = self.update_navigation_selection(self.index_for_section(AiCoderSection::Summarize));
+                    cmds.extend(self.run_active_section());
+                    return cmds;
                 }
                 KeyCode::Char('3') => {
-                    return self.execute_by_index(2, config);
+                    let mut cmds = self.update_navigation_selection(self.index_for_section(AiCoderSection::Explain));
+                    cmds.extend(self.run_active_section());
+                    return cmds;
                 }
                 KeyCode::Char('4') => {
-                    return self.execute_by_index(3, config);
+                    let mut cmds = self.update_navigation_selection(self.index_for_section(AiCoderSection::UnitTests));
+                    cmds.extend(self.run_active_section());
+                    return cmds;
                 }
                 KeyCode::Char('5') => {
-                    return self.execute_by_index(4, config);
+                    let mut cmds = self.update_navigation_selection(self.index_for_section(AiCoderSection::Ask));
+                    self.is_editing_ask = true;
+                    self.ask_cursor = self.ask_input.chars().count();
+                    cmds.push(SidebarCommand::SetStatus(
+                        "AI Coder: Ask Copilot (Type question and press Enter)".to_string(),
+                    ));
+                    return cmds;
                 }
                 KeyCode::Char('n') if self.active_section == AiCoderSection::AddFlow => {
                     let new_id = self.custom_flow_workflow.add_card("", ExecutionKind::Parallel, SessionKind::Old);
@@ -1594,7 +1678,7 @@ impl SidebarPlugin for AiCoderPlugin {
                     }
                     return vec![SidebarCommand::Noop];
                 }
-                KeyCode::Char('l') if self.active_section == AiCoderSection::AddFlow => {
+                KeyCode::Char('L') if self.active_section == AiCoderSection::AddFlow => {
                     if let Some(kind) = self.custom_flow_workflow.set_selected_card_kind(CardKind::Loop) {
                         return vec![SidebarCommand::SetStatus(format!("Card set to {} {}", kind.badge(), kind.label()))];
                     } else {
@@ -1605,52 +1689,39 @@ impl SidebarPlugin for AiCoderPlugin {
                         ];
                     }
                 }
-                KeyCode::Char('o') if self.active_section == AiCoderSection::AddFlow => {
+                KeyCode::Char('i') | KeyCode::Char('o') if self.active_section == AiCoderSection::AddFlow => {
                     if let Some(kind) = self.custom_flow_workflow.set_selected_card_kind(CardKind::Condition) {
                         return vec![SidebarCommand::SetStatus(format!("Card set to {} {}", kind.badge(), kind.label()))];
                     } else {
                         let new_id = self.custom_flow_workflow.add_condition_card("", CardPayloadKind::Prompt);
                         return vec![
                             SidebarCommand::OpenCustomFlowCanvas,
-                            SidebarCommand::SetStatus(format!("Added Condition card [{}] to Add Flow", new_id)),
+                            SidebarCommand::SetStatus(format!("Added If card [{}] to Add Flow", new_id)),
                         ];
                     }
                 }
-                KeyCode::Char('c') if self.active_section == AiCoderSection::AddFlow => {
+                KeyCode::Char('l') | KeyCode::Char('c') if self.active_section == AiCoderSection::AddFlow => {
                     let cur_sel = self.custom_flow_workflow.canvas.selected_card_id.clone();
                     if let Some(from) = cur_sel {
                         self.custom_flow_workflow.select_next_card();
                         if let Some(to) = self.custom_flow_workflow.canvas.selected_card_id.clone() {
                             if from != to {
-                                self.custom_flow_workflow.connect_sequential(&from, &to);
-                                return vec![SidebarCommand::SetStatus(format!("Connected [{}] ──► [{}] (Sequential)", from, to))];
+                                self.custom_flow_workflow.connect(&from, &to);
+                                return vec![SidebarCommand::SetStatus(format!("Linked [{}] ──► [{}]", from, to))];
                             }
                         }
                     }
                     return vec![SidebarCommand::Noop];
                 }
-                KeyCode::Char('p') if self.active_section == AiCoderSection::AddFlow => {
-                    let cur_sel = self.custom_flow_workflow.canvas.selected_card_id.clone();
-                    if let Some(from) = cur_sel {
-                        self.custom_flow_workflow.select_next_card();
-                        if let Some(to) = self.custom_flow_workflow.canvas.selected_card_id.clone() {
-                            if from != to {
-                                self.custom_flow_workflow.connect_parallel(&from, &to);
-                                return vec![SidebarCommand::SetStatus(format!("Connected [{}] ══► [{}] (Parallel)", from, to))];
-                            }
-                        }
-                    }
-                    return vec![SidebarCommand::Noop];
-                }
-                KeyCode::Char('d') if self.active_section == AiCoderSection::AddFlow => {
+                KeyCode::Char('u') | KeyCode::Char('d') if self.active_section == AiCoderSection::AddFlow => {
                     if let Some((title, removed)) = self.custom_flow_workflow.disconnect_selected() {
                         if removed {
-                            return vec![SidebarCommand::SetStatus(format!("Disconnected right-side nodes from [{}].", title))];
+                            return vec![SidebarCommand::SetStatus(format!("Unlinked right-side nodes from [{}].", title))];
                         } else {
-                            return vec![SidebarCommand::SetStatus(format!("Card [{}] has no right-side connections to disconnect.", title))];
+                            return vec![SidebarCommand::SetStatus(format!("Card [{}] has no right-side connections to unlink.", title))];
                         }
                     }
-                    return vec![SidebarCommand::SetStatus("No card selected. Select a card to disconnect its right-side nodes.".to_string())];
+                    return vec![SidebarCommand::SetStatus("No card selected. Select a card to unlink its right-side nodes.".to_string())];
                 }
                 KeyCode::F(2) | KeyCode::Char('R') if self.active_section == AiCoderSection::AddFlow => {
                     if self.custom_flow_workflow.start_renaming_selected() {
@@ -1692,12 +1763,31 @@ impl SidebarPlugin for AiCoderPlugin {
                     return self.run_active_section();
                 }
                 KeyCode::Tab if self.active_section == AiCoderSection::AddFlow => {
-                    self.custom_flow_workflow.select_next_card();
-                    return vec![SidebarCommand::Noop];
+                    return vec![
+                        SidebarCommand::OpenCustomFlowCanvas,
+                        SidebarCommand::FocusEditor,
+                    ];
                 }
                 KeyCode::BackTab if self.active_section == AiCoderSection::AddFlow => {
                     self.custom_flow_workflow.select_prev_card();
                     return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Char(' ') => {
+                    match self.nav_target_at(self.selected) {
+                        AiCoderNavTarget::FlowHeader | AiCoderNavTarget::FlowItem(_) => {
+                            self.custom_flow_workflow.is_expanded = !self.custom_flow_workflow.is_expanded;
+                            if !self.custom_flow_workflow.is_expanded {
+                                self.selected = 0;
+                            }
+                            let msg = if self.custom_flow_workflow.is_expanded {
+                                "Flow expanded".to_string()
+                            } else {
+                                "Flow collapsed".to_string()
+                            };
+                            return vec![SidebarCommand::SetStatus(msg)];
+                        }
+                        _ => return vec![SidebarCommand::Noop],
+                    }
                 }
                 KeyCode::Char('c') => {
                     self.clear_session();
@@ -1719,7 +1809,7 @@ impl SidebarPlugin for AiCoderPlugin {
     fn handle_click_at(
         &mut self,
         row: usize,
-        col: usize,
+        _col: usize,
         config: &Config,
     ) -> Vec<SidebarCommand> {
         let width = self.last_render_width.load(std::sync::atomic::Ordering::Relaxed).max(20);
@@ -1727,47 +1817,33 @@ impl SidebarPlugin for AiCoderPlugin {
 
         if let Some(line) = rendered.get(row) {
             // Section menu items
-            if line.contains("[1] Summarize") {
+            if line.contains("[1] Flow") || line.contains("[1] Add Flow") {
                 return self.execute_by_index(0, config);
-            } else if line.contains("[2] Explain") {
-                return self.execute_by_index(1, config);
-            } else if line.contains("[3] Add Missing Unit Tests") {
-                return self.execute_by_index(2, config);
-            } else if line.contains("[4] Ask") {
-                return self.execute_by_index(3, config);
-            } else if line.contains("[5] Add Flow") {
-                return self.execute_by_index(4, config);
             }
 
-            // Quick action buttons for flows
-            if line.contains("[+ Add Flow]") && line.contains("[⟳ Switch Flow]") {
-                if col >= 15 {
-                    if let Some(fname) = self.custom_flow_workflow.cycle_flow() {
-                        return vec![
-                            SidebarCommand::OpenCustomFlowCanvas,
-                            SidebarCommand::SetStatus(format!("Switched to flow [{}]", fname)),
-                        ];
-                    } else {
-                        return vec![SidebarCommand::SetStatus("No other flows saved in flows/ directory".to_string())];
+            // Saved flow item click
+            if self.custom_flow_workflow.is_expanded {
+                for (f_idx, flow) in self.custom_flow_workflow.saved_flows.iter().enumerate() {
+                    if line.contains(&flow.filename) {
+                        return self.update_navigation_selection(1 + f_idx);
                     }
-                } else {
-                    self.active_section = AiCoderSection::AddFlow;
-                    self.selected = 4;
-                    self.is_editing_ask = false;
-                    self.is_editing_custom_flow = false;
-                    let fname = self.custom_flow_workflow.new_flow();
-                    return vec![
-                        SidebarCommand::OpenCustomFlowCanvas,
-                        SidebarCommand::SetStatus(format!(
-                            "Created new flow [{}] (Total flows: {})",
-                            fname,
-                            self.custom_flow_workflow.saved_flows.len()
-                        )),
-                    ];
                 }
-            } else if line.contains("[+ Add Flow]") || line.contains("[+ New Flow]") {
+            }
+
+            if line.contains("[2] Summarize") {
+                return self.execute_by_index(self.index_for_section(AiCoderSection::Summarize), config);
+            } else if line.contains("[3] Explain") {
+                return self.execute_by_index(self.index_for_section(AiCoderSection::Explain), config);
+            } else if line.contains("[4] Add Missing Unit Tests") {
+                return self.execute_by_index(self.index_for_section(AiCoderSection::UnitTests), config);
+            } else if line.contains("[5] Ask") {
+                return self.execute_by_index(self.index_for_section(AiCoderSection::Ask), config);
+            }
+
+            // Flow buttons
+            if line.contains("[+ Flow]") || line.contains("[+ Add Flow]") || line.contains("[+ New Flow]") {
                 self.active_section = AiCoderSection::AddFlow;
-                self.selected = 4;
+                self.selected = 0;
                 self.is_editing_ask = false;
                 self.is_editing_custom_flow = false;
                 let fname = self.custom_flow_workflow.new_flow();
@@ -1822,6 +1898,7 @@ impl SidebarPlugin for AiCoderPlugin {
                     if line.contains(&flow.filename) {
                         let fname = flow.filename.clone();
                         self.custom_flow_workflow.switch_to_flow(&fname);
+                        self.selected = 0;
                         return vec![
                             SidebarCommand::OpenCustomFlowCanvas,
                             SidebarCommand::SetStatus(format!("Loaded flow [{}]", fname)),

@@ -117,10 +117,16 @@ impl VimaiApp {
 
             if inner_height > 0 {
                 if !self.sidebar_scrollbar_dragging {
-                    if selected < self.sidebar_scroll_offset {
-                        self.sidebar_scroll_offset = selected;
-                    } else if selected >= self.sidebar_scroll_offset + inner_height {
-                        self.sidebar_scroll_offset = selected + 1 - inner_height;
+                    if active_id == "aicoder" {
+                        if selected >= self.sidebar_scroll_offset + inner_height {
+                            self.sidebar_scroll_offset = selected + 1 - inner_height;
+                        }
+                    } else {
+                        if selected < self.sidebar_scroll_offset {
+                            self.sidebar_scroll_offset = selected;
+                        } else if selected >= self.sidebar_scroll_offset + inner_height {
+                            self.sidebar_scroll_offset = selected + 1 - inner_height;
+                        }
                     }
                 }
             } else {

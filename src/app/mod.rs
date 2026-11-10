@@ -231,7 +231,6 @@ impl VimaiApp {
         self.flow_canvas_mode = crate::app::types::FlowCanvasMode::Custom;
         self.flow_canvas_active = true;
         self.flow_terminal_collapsed = true;
-        self.focused = crate::app::types::PRIMARY_PANE_ID.to_string();
     }
 
     pub fn open_default_flow_canvas(&mut self) {

@@ -288,9 +288,9 @@ fn test_canvas_add_delete_and_rearrange_nodes() {
     let rearrange_act = canvas.handle_key(KeyCode::Char('a'), KeyModifiers::empty());
     assert!(matches!(rearrange_act, CanvasAction::StatusMessage(msg) if msg.contains("Rearranged")));
 
-    // Rearrange cards via toolbar click at x = 142
+    // Rearrange cards via toolbar click at x = 125
     let area = Rect::new(0, 0, 160, 40);
-    let click_act = canvas.handle_mouse_down(142, 0, area);
+    let click_act = canvas.handle_mouse_down(125, 0, area);
     assert!(matches!(click_act, CanvasAction::StatusMessage(msg) if msg.contains("Rearranged")));
 
     // Test Card payload toggle (Prompt <-> Program) with 't'
@@ -328,7 +328,7 @@ fn test_render_canvas_produces_valid_output() {
     assert!(combined_text.contains("Unit Test Generator"));
     assert!(combined_text.contains("Security Audit"));
     assert!(combined_text.contains("Completeness Gate"));
-    assert!(combined_text.contains("Run Pipeline"));
+    assert!(combined_text.contains("Run (r)"));
     assert!(combined_text.contains("+ Add Card"));
 }
 
@@ -368,9 +368,9 @@ fn test_simultaneous_chat_in_sidebar_and_flow_canvas_in_editor() {
     // 1. Activate AiCoder plugin in sidebar
     app.sidebar_host.activate_view("aicoder");
 
-    // 2. Select Add Flow (Item 4)
+    // 2. Select Add Flow (Item 0)
     let cmds = if let Some(plugin) = app.sidebar_host.get_active_view_mut() {
-        plugin.execute_by_index(4, &app.config)
+        plugin.execute_by_index(0, &app.config)
     } else {
         panic!("aicoder view not active");
     };
@@ -384,16 +384,16 @@ fn test_simultaneous_chat_in_sidebar_and_flow_canvas_in_editor() {
     // Verify Flow Canvas is active in Editor (Pane 1)
     assert!(app.is_flow_canvas_active());
 
-    // 3. Simultaneously verify Sidebar renders the Add Flow interface
+    // 3. Simultaneously verify Sidebar renders the Flow interface
     let sidebar_lines = app.sidebar_host.render_active_lines(40);
-    assert!(sidebar_lines.iter().any(|l| l.contains("Add Flow")));
+    assert!(sidebar_lines.iter().any(|l| l.contains("Flow")));
     assert!(sidebar_lines.iter().any(|l| l.contains("Blank Canvas") || l.contains("Cards")));
 
     // 4. Simultaneously verify Editor Area (Pane 1) renders the Flow Canvas toolbar
     let editor_area = Rect::new(0, 0, 120, 35);
     let canvas_lines = render_canvas(app.active_flow_canvas(), editor_area);
     let combined_canvas: String = canvas_lines.iter().map(|l| l.to_string()).collect();
-    assert!(combined_canvas.contains("Run Pipeline"));
+    assert!(combined_canvas.contains("Run (r)"));
     assert!(combined_canvas.contains("+ Add Card"));
 
     // 5. Submit feature request from Chat in sidebar and verify RunFlowPipeline triggers execution
@@ -478,19 +478,19 @@ fn test_flow_canvas_zoom_in_and_out() {
     assert_eq!(canvas.zoom_level, ZoomLevel::Normal);
 
     // 6. Toolbar hit testing for Zoom buttons
-    // Click [🔍+ (+)] at x = 98, y = 0
-    let zoom_in_action = canvas.handle_mouse_down(98, 0, area);
+    // Click [🔍+ (+)] at x = 82, y = 0
+    let zoom_in_action = canvas.handle_mouse_down(82, 0, area);
     assert_eq!(canvas.zoom_level.percent, 110);
     assert!(matches!(zoom_in_action, CanvasAction::StatusMessage(_)));
 
-    // Click [🔍- (-)] at x = 110, y = 0
-    let zoom_out_action = canvas.handle_mouse_down(110, 0, area);
+    // Click [🔍- (-)] at x = 93, y = 0
+    let zoom_out_action = canvas.handle_mouse_down(93, 0, area);
     assert_eq!(canvas.zoom_level, ZoomLevel::Normal);
     assert!(matches!(zoom_out_action, CanvasAction::StatusMessage(_)));
 
-    // Click [100% (0)] at x = 120, y = 0
-    canvas.handle_mouse_down(98, 0, area); // Zoom in first
-    let reset_action = canvas.handle_mouse_down(120, 0, area);
+    // Click [100% (0)] at x = 106, y = 0
+    canvas.handle_mouse_down(82, 0, area); // Zoom in first
+    let reset_action = canvas.handle_mouse_down(106, 0, area);
     assert_eq!(canvas.zoom_level, ZoomLevel::Normal);
     assert!(matches!(reset_action, CanvasAction::StatusMessage(_)));
 }
@@ -651,20 +651,20 @@ fn test_toolbar_disconnect_button_and_parallel_mode() {
     assert_eq!(canvas.edges.len(), 1);
     assert_eq!(canvas.get_card(&id2).unwrap().execution_kind, ExecutionKind::Sequential);
 
-    // Click Disconnect button on toolbar (x = 70, y = 0) with id1 selected to disconnect its right-side nodes
+    // Click Unlink button on toolbar (x = 55, y = 0) with id1 selected to disconnect its right-side nodes
     canvas.selected_card_id = Some(id1.clone());
     let area = Rect::new(0, 0, 160, 40);
-    let action = canvas.handle_mouse_down(70, 0, area);
-    assert!(matches!(action, CanvasAction::StatusMessage(msg) if msg.contains("Disconnected right-side nodes")));
+    let action = canvas.handle_mouse_down(55, 0, area);
+    assert!(matches!(action, CanvasAction::StatusMessage(msg) if msg.contains("Unlinked right-side nodes")));
 
     // Edge removed and id2 reverted to Parallel
     assert_eq!(canvas.edges.len(), 0);
     assert_eq!(canvas.get_card(&id2).unwrap().execution_kind, ExecutionKind::Parallel);
 
-    // Check rendered toolbar text contains Disconnect
+    // Check rendered toolbar text contains Unlink
     let lines = render_canvas(&canvas, area);
     let combined: String = lines.iter().map(|l| l.to_string()).collect();
-    assert!(combined.contains("Disconnect (d)"));
+    assert!(combined.contains("Unlink (u)"));
 }
 
 #[test]
@@ -891,7 +891,7 @@ fn test_disconnect_only_disconnects_right_side_downstream_nodes() {
     // Disconnect: should ONLY disconnect right-side nodes (Node B ──► Node C)
     // and MUST PRESERVE incoming left-side node connection (Node A ──► Node B)
     let action = canvas.handle_key(KeyCode::Char('d'), KeyModifiers::empty());
-    assert!(matches!(action, CanvasAction::StatusMessage(msg) if msg.contains("Disconnected right-side nodes from [Node B]")));
+    assert!(matches!(action, CanvasAction::StatusMessage(msg) if msg.contains("Unlinked right-side nodes from [Node B]")));
 
     // 1 edge left: Node A ──► Node B
     assert_eq!(canvas.edges.len(), 1);
@@ -943,7 +943,7 @@ fn test_flow_canvas_condition_and_loop_cards_creation_and_toggles() {
     let cond_card = canvas.get_card(&cond_id).unwrap();
     assert_eq!(cond_card.card_kind, CardKind::Condition);
     assert_eq!(cond_card.payload_kind, CardPayloadKind::Python);
-    assert_eq!(cond_card.card_kind.badge(), "[COND]");
+    assert_eq!(cond_card.card_kind.badge(), "[IF]");
     assert!(cond_card.is_condition());
     assert!(!cond_card.is_loop());
     assert!(!cond_card.is_task());
@@ -979,15 +979,15 @@ fn test_flow_canvas_condition_and_loop_cards_creation_and_toggles() {
     // 4. Test hotkeys 'k', 'l', 'o'
     // 'k' toggles kind
     let act_k = canvas.handle_key(KeyCode::Char('k'), KeyModifiers::empty());
-    assert!(matches!(act_k, CanvasAction::StatusMessage(msg) if msg.contains("[COND]")));
+    assert!(matches!(act_k, CanvasAction::StatusMessage(msg) if msg.contains("[IF]")));
 
-    // 'l' sets to Loop
-    let act_l = canvas.handle_key(KeyCode::Char('l'), KeyModifiers::empty());
+    // 'L' sets to Loop
+    let act_l = canvas.handle_key(KeyCode::Char('L'), KeyModifiers::empty());
     assert!(matches!(act_l, CanvasAction::StatusMessage(msg) if msg.contains("[LOOP]")));
 
-    // 'o' sets to Condition
-    let act_o = canvas.handle_key(KeyCode::Char('o'), KeyModifiers::empty());
-    assert!(matches!(act_o, CanvasAction::StatusMessage(msg) if msg.contains("[COND]")));
+    // 'i' sets to If
+    let act_i = canvas.handle_key(KeyCode::Char('i'), KeyModifiers::empty());
+    assert!(matches!(act_i, CanvasAction::StatusMessage(msg) if msg.contains("[IF]")));
 }
 
 #[test]
@@ -1044,11 +1044,68 @@ fn test_flow_canvas_render_shows_condition_and_loop_badges() {
     let lines = render_canvas(&canvas, area);
     let full_text: String = lines.iter().map(|l| l.to_string()).collect();
 
-    assert!(full_text.contains("Condition 1"));
+    assert!(full_text.contains("If 1"));
     assert!(full_text.contains("Loop 2"));
-    assert!(full_text.contains("[COND]"));
+    assert!(full_text.contains("[IF]"));
     assert!(full_text.contains("[LOOP]"));
     assert!(full_text.contains("[PYTHON]"));
     assert!(full_text.contains("[PROMPT]"));
+}
+
+#[test]
+fn test_flow_canvas_automatic_execution_kind_deduction() {
+    use vimai::flow_canvas::card::{ExecutionKind, SessionKind};
+
+    let mut canvas = AgentFlowCanvas::new_empty();
+
+    // 1. A new card without parents is Parallel ("If not parent then it is parallel")
+    let root = canvas.add_custom_card_with_details("Root Task", ExecutionKind::Parallel, SessionKind::Old);
+    assert_eq!(canvas.get_card(&root).unwrap().execution_kind, ExecutionKind::Parallel);
+
+    // 2. Add second card (also initially no parents -> Parallel)
+    let child1 = canvas.add_custom_card_with_details("Worker 1", ExecutionKind::Parallel, SessionKind::Old);
+    assert_eq!(canvas.get_card(&child1).unwrap().execution_kind, ExecutionKind::Parallel);
+
+    // Connect root ──► child1: child1 now has 1 parent (root), and no other card shares root
+    // Therefore child1 is Sequential after root
+    canvas.connect(&root, &child1);
+    assert_eq!(canvas.get_card(&root).unwrap().execution_kind, ExecutionKind::Parallel);
+    assert_eq!(canvas.get_card(&child1).unwrap().execution_kind, ExecutionKind::Sequential);
+
+    // 3. Add third card (child2) and connect root ──► child2
+    // Now both child1 and child2 share the SAME parent (root)!
+    // "If for two or more cards parents are same then both cards are parallel after parent is executed"
+    let child2 = canvas.add_custom_card_with_details("Worker 2", ExecutionKind::Parallel, SessionKind::Old);
+    canvas.connect(&root, &child2);
+
+    assert_eq!(canvas.get_card(&root).unwrap().execution_kind, ExecutionKind::Parallel);
+    assert_eq!(canvas.get_card(&child1).unwrap().execution_kind, ExecutionKind::Parallel);
+    assert_eq!(canvas.get_card(&child2).unwrap().execution_kind, ExecutionKind::Parallel);
+
+    // 4. Add fourth card (child3) and connect root ──► child3
+    // All three share the same parent -> all three are Parallel
+    let child3 = canvas.add_custom_card_with_details("Worker 3", ExecutionKind::Parallel, SessionKind::Old);
+    canvas.connect(&root, &child3);
+
+    assert_eq!(canvas.get_card(&child1).unwrap().execution_kind, ExecutionKind::Parallel);
+    assert_eq!(canvas.get_card(&child2).unwrap().execution_kind, ExecutionKind::Parallel);
+    assert_eq!(canvas.get_card(&child3).unwrap().execution_kind, ExecutionKind::Parallel);
+
+    // 5. Add a join/barrier gate that waits for all 3 parallel workers
+    let gate = canvas.add_custom_card_with_details("Join Gate", ExecutionKind::Parallel, SessionKind::Old);
+    canvas.connect(&child1, &gate);
+    canvas.connect(&child2, &gate);
+    canvas.connect(&child3, &gate);
+
+    // Gate is the only card with parents {child1, child2, child3} -> Sequential
+    assert_eq!(canvas.get_card(&gate).unwrap().execution_kind, ExecutionKind::Sequential);
+
+    // 6. Disconnect root outgoing edges
+    canvas.disconnect_outgoing(&root);
+
+    // child1, child2, child3 have no parents anymore -> all revert to Parallel
+    assert_eq!(canvas.get_card(&child1).unwrap().execution_kind, ExecutionKind::Parallel);
+    assert_eq!(canvas.get_card(&child2).unwrap().execution_kind, ExecutionKind::Parallel);
+    assert_eq!(canvas.get_card(&child3).unwrap().execution_kind, ExecutionKind::Parallel);
 }
 

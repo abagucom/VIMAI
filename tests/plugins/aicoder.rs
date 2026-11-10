@@ -129,8 +129,8 @@ fn aicoder_summarize_section_generates_summary() {
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
     plugin.set_active_file(Some(&file));
 
-    // Execute Summarize (index 0)
-    let cmds = plugin.execute_by_index(0, &cfg);
+    // Execute Summarize (index 1)
+    let cmds = plugin.execute_by_index(1, &cfg);
     assert!(!cmds.is_empty());
     assert!(plugin.status.contains("Summary Generated"));
     assert!(plugin.response.contains("Summary for `calculator.rs`"));
@@ -147,8 +147,8 @@ fn aicoder_explain_section_generates_step_by_step_explanation() {
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
     plugin.set_active_file(Some(&file));
 
-    // Execute Explain (index 1)
-    let cmds = plugin.execute_by_index(1, &cfg);
+    // Execute Explain (index 2)
+    let cmds = plugin.execute_by_index(2, &cfg);
     assert!(!cmds.is_empty());
     assert!(plugin.status.contains("Code Explained"));
     assert!(plugin.response.contains("Code Explanation"));
@@ -166,8 +166,8 @@ fn aicoder_missing_unit_tests_section_generates_rust_tests() {
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
     plugin.set_active_file(Some(&file));
 
-    // Execute UnitTests (index 2)
-    let cmds = plugin.execute_by_index(2, &cfg);
+    // Execute UnitTests (index 3)
+    let cmds = plugin.execute_by_index(3, &cfg);
     assert!(!cmds.is_empty());
     assert!(plugin.status.contains("Unit Tests Generated"));
     assert!(plugin.response.contains("#[cfg(test)]"));
@@ -199,39 +199,39 @@ fn aicoder_hotkeys_and_navigation() {
     plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.selected, 0);
 
-    // Hotkey '1' switches to Summarize and executes
+    // Hotkey '1' switches to Add Flow
     plugin.handle_key(KeyCode::Char('1'), KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.selected, 0);
+    assert_eq!(plugin.active_section, AiCoderSection::AddFlow);
+    assert!(!plugin.is_editing_custom_flow);
+
+    // Hotkey '2' switches to Summarize and executes
+    plugin.handle_key(KeyCode::Char('2'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 1);
     assert_eq!(plugin.active_section, AiCoderSection::Summarize);
     assert!(plugin.response.contains("Summary for"));
 
-    // Hotkey '2' switches to Explain and executes
-    plugin.handle_key(KeyCode::Char('2'), KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 1);
+    // Hotkey '3' switches to Explain and executes
+    plugin.handle_key(KeyCode::Char('3'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 2);
     assert_eq!(plugin.active_section, AiCoderSection::Explain);
     assert!(plugin.response.contains("Code Explanation"));
 
-    // Hotkey '3' switches to UnitTests and executes
-    plugin.handle_key(KeyCode::Char('3'), KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 2);
+    // Hotkey '4' switches to UnitTests and executes
+    plugin.handle_key(KeyCode::Char('4'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 3);
     assert_eq!(plugin.active_section, AiCoderSection::UnitTests);
     assert!(plugin.response.contains("Generated Unit Tests"));
 
-    // Hotkey '4' switches to Ask
-    plugin.handle_key(KeyCode::Char('4'), KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 3);
+    // Hotkey '5' switches to Ask
+    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 4);
     assert_eq!(plugin.active_section, AiCoderSection::Ask);
     assert!(plugin.is_editing_ask);
 
     // Esc exits text editing mode so hotkeys can switch sections
     plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
     assert!(!plugin.is_editing_ask);
-
-    // Hotkey '5' switches to Add Flow
-    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 4);
-    assert_eq!(plugin.active_section, AiCoderSection::AddFlow);
-    assert!(!plugin.is_editing_custom_flow);
 }
 
 #[test]
@@ -241,15 +241,15 @@ fn aicoder_renders_lines_and_styled_lines() {
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
     // Execute summarize to populate response
-    plugin.execute_by_index(0, &cfg);
+    plugin.execute_by_index(1, &cfg);
 
     let lines = plugin.render_lines(40);
     assert!(lines.iter().any(|l| l.contains("🤖 AI Coder")));
-    assert!(lines.iter().any(|l| l.contains("[1] Summarize")));
-    assert!(lines.iter().any(|l| l.contains("[2] Explain")));
-    assert!(lines.iter().any(|l| l.contains("[3] Add Missing Unit Tests")));
-    assert!(lines.iter().any(|l| l.contains("[4] Ask")));
-    assert!(lines.iter().any(|l| l.contains("[5] Add Flow")));
+    assert!(lines.iter().any(|l| l.contains("[1] Flow") || l.contains("[1] Add Flow")));
+    assert!(lines.iter().any(|l| l.contains("[2] Summarize")));
+    assert!(lines.iter().any(|l| l.contains("[3] Explain")));
+    assert!(lines.iter().any(|l| l.contains("[4] Add Missing Unit Tests")));
+    assert!(lines.iter().any(|l| l.contains("[5] Ask")));
     assert!(!lines.iter().any(|l| l.contains("Agent")));
     assert!(lines.iter().any(|l| l.contains("Response:")));
 
@@ -263,8 +263,8 @@ fn aicoder_word_wraps_summary_response_to_width() {
     let cfg = Config::default();
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
-    // Execute summarize (index 0)
-    plugin.execute_by_index(0, &cfg);
+    // Execute summarize (index 1)
+    plugin.execute_by_index(1, &cfg);
 
     // Render with width 40
     let lines = plugin.render_lines(40);
@@ -328,8 +328,8 @@ fn aicoder_scrolls_down_through_response() {
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
     // Populate response
-    plugin.execute_by_index(0, &cfg);
-    assert_eq!(plugin.selected, 0);
+    plugin.execute_by_index(1, &cfg);
+    assert_eq!(plugin.selected, 1);
 
     // Scroll down past menu items into response lines
     for _ in 0..10 {
@@ -356,9 +356,9 @@ fn aicoder_ask_feature_just_like_copilot() {
     let ask_prompt = AiCoderSection::Ask.default_copilot_prompt();
     assert!(ask_prompt.contains("GitHub Copilot") && ask_prompt.contains("Answer the user's question"));
 
-    // 1. Hotkey '4' switches to Ask section and enables typing
-    plugin.handle_key(KeyCode::Char('4'), KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 3);
+    // 1. Hotkey '5' switches to Ask section and enables typing
+    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 4);
     assert_eq!(plugin.active_section, AiCoderSection::Ask);
     assert!(plugin.is_editing_ask);
 
@@ -376,7 +376,7 @@ fn aicoder_ask_feature_just_like_copilot() {
 
     // 4. Verify lines rendered in Ask mode
     let lines = plugin.render_lines(50);
-    assert!(lines.iter().any(|l| l.contains("[4] Ask")));
+    assert!(lines.iter().any(|l| l.contains("[5] Ask")));
     assert!(lines.iter().any(|l| l.contains("How do I connect to the database?_")));
 
     // 5. Press Enter to Ask Copilot
@@ -391,10 +391,10 @@ fn aicoder_ask_feature_just_like_copilot() {
     plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
     assert!(!plugin.is_editing_ask);
 
-    // 7. Mouse click on row 6 ([4] Ask) executes Ask
-    plugin.execute_by_index(0, &cfg); // switch to Summarize
+    // 7. Mouse click on row 7 ([5] Ask) executes Ask
+    plugin.execute_by_index(1, &cfg); // switch to Summarize
     assert_eq!(plugin.active_section, AiCoderSection::Summarize);
-    plugin.handle_click_at(6, 5, &cfg); // click row 6 ([4] Ask)
+    plugin.handle_click_at(7, 5, &cfg); // click row 7 ([5] Ask)
     assert_eq!(plugin.active_section, AiCoderSection::Ask);
 }
 
@@ -416,9 +416,9 @@ fn aicoder_add_flow_pipeline_execution_and_custom_prompt() {
     let add_flow_prompt = AiCoderSection::AddFlow.default_copilot_prompt();
     assert!(add_flow_prompt.contains("flow"));
 
-    // 1. Hotkey '5' switches to Add Flow section in navigation mode
-    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 4);
+    // 1. Hotkey '1' switches to Add Flow section in navigation mode
+    plugin.handle_key(KeyCode::Char('1'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 0);
     assert_eq!(plugin.active_section, AiCoderSection::AddFlow);
     assert!(!plugin.is_editing_custom_flow);
 
@@ -428,7 +428,7 @@ fn aicoder_add_flow_pipeline_execution_and_custom_prompt() {
     assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 2);
 
     // 3. Edit prompt for selected card
-    plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
+    plugin.handle_key(KeyCode::Char('e'), KeyModifiers::empty(), &cfg);
     assert!(plugin.is_editing_custom_flow);
 
     let prompt_text = "Implement async telemetry pipeline";
@@ -458,7 +458,7 @@ fn aicoder_add_flow_payload_toggle_prompt_vs_program() {
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
     // Navigate to Add Flow
-    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+    plugin.handle_key(KeyCode::Char('1'), KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.active_section, AiCoderSection::AddFlow);
 
     // Add card (starts as Prompt by default)
@@ -490,7 +490,7 @@ fn aicoder_add_flow_cron_scheduling_toggle() {
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
     // Navigate to Add Flow and add a card
-    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+    plugin.handle_key(KeyCode::Char('1'), KeyModifiers::empty(), &cfg);
     plugin.handle_key(KeyCode::Char('n'), KeyModifiers::empty(), &cfg);
 
     let sel_id = plugin.custom_flow_workflow.canvas.selected_card_id.clone().unwrap();
@@ -522,7 +522,7 @@ fn aicoder_add_flow_rearrange_cards_cleanly() {
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
     // Navigate to Add Flow and add multiple cards
-    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+    plugin.handle_key(KeyCode::Char('1'), KeyModifiers::empty(), &cfg);
     plugin.handle_key(KeyCode::Char('n'), KeyModifiers::empty(), &cfg);
     plugin.handle_key(KeyCode::Char('n'), KeyModifiers::empty(), &cfg);
     plugin.handle_key(KeyCode::Char('n'), KeyModifiers::empty(), &cfg);
@@ -546,14 +546,14 @@ fn aicoder_explain_ask_summarize_preserve_past_requests_and_responses_in_session
     plugin.set_active_file(Some(&file));
 
     // Turn 1: Run Summarize
-    plugin.execute_by_index(0, &cfg);
+    plugin.execute_by_index(1, &cfg);
     assert_eq!(plugin.chat_history.len(), 1);
     assert_eq!(plugin.chat_history[0].section, AiCoderSection::Summarize);
     let hist1 = plugin.get_session_history();
     assert_eq!(hist1.len(), 2); // 1 user + 1 assistant
 
     // Turn 2: Run Explain in same session -> passes Turn 1 history
-    plugin.execute_by_index(1, &cfg);
+    plugin.execute_by_index(2, &cfg);
     assert_eq!(plugin.chat_history.len(), 2);
     assert_eq!(plugin.chat_history[1].section, AiCoderSection::Explain);
     let hist2 = plugin.get_session_history();
@@ -561,7 +561,7 @@ fn aicoder_explain_ask_summarize_preserve_past_requests_and_responses_in_session
     assert!(plugin.response.contains("Session Context: Preserving conversation history from 1 prior turn(s)"));
 
     // Turn 3: Ask a question in same session
-    plugin.execute_by_index(3, &cfg);
+    plugin.execute_by_index(4, &cfg);
     plugin.ask_input = "Can you show how to start the server?".to_string();
     plugin.run_active_section();
     assert_eq!(plugin.chat_history.len(), 3);
@@ -597,7 +597,7 @@ fn aicoder_add_flow_sessions_old_and_new_toggle() {
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
     // Navigate to Add Flow and add card
-    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+    plugin.handle_key(KeyCode::Char('1'), KeyModifiers::empty(), &cfg);
     plugin.handle_key(KeyCode::Char('n'), KeyModifiers::empty(), &cfg);
 
     let sel_id = plugin.custom_flow_workflow.canvas.selected_card_id.clone().unwrap();
@@ -623,17 +623,16 @@ fn aicoder_add_flow_empty_prompt_and_shortcuts() {
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
     // Navigate to Add Flow without cards
-    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+    plugin.handle_key(KeyCode::Char('1'), KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 0);
 
-    // Sidebar lines display Blank Canvas and shortcuts guide
+    // Sidebar lines display Blank Canvas without duplicate shortcuts guide (which are in the canvas bottom bar)
     let lines = plugin.render_lines(60);
-    assert!(lines.iter().any(|l| l.contains("Add Flow")));
+    assert!(lines.iter().any(|l| l.contains("Flow")));
     assert!(lines.iter().any(|l| l.contains("Blank Canvas • 0 Cards")));
-    assert!(lines.iter().any(|l| l.contains("Press <n> to create your first card")));
-    assert!(lines.iter().any(|l| l.contains("<t>: Toggle payload")));
-    assert!(lines.iter().any(|l| l.contains("<C>: Toggle Cron schedule")));
-    assert!(lines.iter().any(|l| l.contains("<a>: Rearrange cards cleanly")));
+    assert!(lines.iter().any(|l| l.contains("[1] Flow")));
+    assert!(!lines.iter().any(|l| l.contains("Shortcuts Guide:")));
+    assert!(!lines.iter().any(|l| l.contains("<t>: Toggle payload")));
 }
 
 #[test]
@@ -642,18 +641,24 @@ fn test_navigation_switches_active_section_without_clicking_and_keeps_editing_fa
     let cfg = Config::default();
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
-    // Initial state: Summarize
+    // Initial state: Add Flow
     assert_eq!(plugin.selected, 0);
-    assert_eq!(plugin.active_section, AiCoderSection::Summarize);
+    assert_eq!(plugin.active_section, AiCoderSection::AddFlow);
 
-    // 1. Generate a Summary first
-    plugin.execute_by_index(0, &cfg);
+    // 1. Navigate down with Down arrow to Summarize (1)
+    let cmds = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 1);
+    assert_eq!(plugin.active_section, AiCoderSection::Summarize);
+    assert!(cmds.contains(&vimai::plugins::SidebarCommand::CloseFlowCanvas));
+
+    // Generate a Summary
+    plugin.execute_by_index(1, &cfg);
     assert!(plugin.response.contains("Summary"));
     assert_eq!(plugin.status, "Summary Generated");
 
-    // 2. Navigate down with Down arrow to Explain (1)
+    // 2. Navigate down with Down arrow to Explain (2)
     let cmds = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 1);
+    assert_eq!(plugin.selected, 2);
     assert_eq!(plugin.active_section, AiCoderSection::Explain);
     assert!(!plugin.is_editing_ask);
     assert!(!plugin.is_editing_custom_flow);
@@ -664,15 +669,15 @@ fn test_navigation_switches_active_section_without_clicking_and_keeps_editing_fa
     assert!(explain_lines.iter().any(|l| l.contains("Active Mode: Default Copilot /explain prompt")));
     assert!(!explain_lines.iter().any(|l| l.contains("### Summary")));
 
-    // 3. Navigate down to UnitTests (2)
+    // 3. Navigate down to UnitTests (3)
     let cmds = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 2);
+    assert_eq!(plugin.selected, 3);
     assert_eq!(plugin.active_section, AiCoderSection::UnitTests);
     assert!(cmds.contains(&vimai::plugins::SidebarCommand::CloseFlowCanvas));
 
-    // 4. Navigate down to Ask (3) WITHOUT clicking
+    // 4. Navigate down to Ask (4) WITHOUT clicking
     let cmds = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 3);
+    assert_eq!(plugin.selected, 4);
     assert_eq!(plugin.active_section, AiCoderSection::Ask);
     // User is NOT in typing mode immediately upon navigation
     assert!(!plugin.is_editing_ask);
@@ -684,27 +689,19 @@ fn test_navigation_switches_active_section_without_clicking_and_keeps_editing_fa
     assert!(ask_lines.iter().any(|l| l.contains("Ask a question...")));
     assert!(!ask_lines.iter().any(|l| l.contains("### Summary")));
 
-    // 5. Navigate down to Add Flow (4) WITHOUT clicking
-    let cmds = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 4);
-    assert_eq!(plugin.active_section, AiCoderSection::AddFlow);
-    assert!(!plugin.is_editing_custom_flow);
-    // Add Flow emits OpenCustomFlowCanvas
-    assert!(cmds.contains(&vimai::plugins::SidebarCommand::OpenCustomFlowCanvas));
-
-    // 6. Navigate back up to Ask (3) WITHOUT clicking
+    // 5. Navigate back up to UnitTests (3) WITHOUT clicking
     let cmds = plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.selected, 3);
-    assert_eq!(plugin.active_section, AiCoderSection::Ask);
+    assert_eq!(plugin.active_section, AiCoderSection::UnitTests);
     assert!(!plugin.is_editing_ask);
-    // Navigating back to Ask emits CloseFlowCanvas
     assert!(cmds.contains(&vimai::plugins::SidebarCommand::CloseFlowCanvas));
 
-    // Verify Ask still does not show summary
-    let ask_lines2 = plugin.render_lines(50);
-    assert!(!ask_lines2.iter().any(|l| l.contains("### Summary")));
+    // Navigate back to Ask (4)
+    let _cmds = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 4);
+    assert_eq!(plugin.active_section, AiCoderSection::Ask);
 
-    // 7. Press Enter on Ask to activate typing mode
+    // 6. Press Enter on Ask to activate typing mode
     let cmds = plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
     assert!(plugin.is_editing_ask);
     assert!(cmds.contains(&vimai::plugins::SidebarCommand::CloseFlowCanvas));
@@ -716,7 +713,7 @@ fn test_navigation_switches_active_section_without_clicking_and_keeps_editing_fa
     plugin.handle_key(KeyCode::Char('?'), KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.ask_input, "Why?");
 
-    // 8. Submit question with Enter
+    // 7. Submit question with Enter
     let cmds = plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.status, "Answer Generated");
     assert!(cmds.contains(&vimai::plugins::SidebarCommand::CloseFlowCanvas));
@@ -730,9 +727,15 @@ fn test_navigation_switches_active_section_without_clicking_and_keeps_editing_fa
     assert!(ask_lines3.iter().any(|l| l.contains("> Why?")));
     assert!(!ask_lines3.iter().any(|l| l.contains("### Summary")));
 
-    // 9. Jump back to top (Home) to Summarize (0)
-    plugin.handle_key(KeyCode::Home, KeyModifiers::empty(), &cfg);
+    // 8. Jump back to top (Home) to Add Flow (0)
+    let cmds = plugin.handle_key(KeyCode::Home, KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.selected, 0);
+    assert_eq!(plugin.active_section, AiCoderSection::AddFlow);
+    assert!(cmds.contains(&vimai::plugins::SidebarCommand::OpenCustomFlowCanvas));
+
+    // 9. Navigate down to Summarize (1)
+    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 1);
     assert_eq!(plugin.active_section, AiCoderSection::Summarize);
 
     // Summarize view STILL shows its summary response!
@@ -746,52 +749,47 @@ fn test_app_navigation_between_ask_and_add_flow_toggles_flow_canvas() {
     let dir = tempdir().unwrap();
     let mut app = vimai::app::VimaiApp::new(dir.path()).unwrap();
 
-    // 1. Activate aicoder in sidebar
-    app.sidebar_host.activate_view("aicoder");
-    app.focused = "sidebar".to_string();
-
-    // Generate summary
-    if let Some(plugin) = app.sidebar_host.get_active_view_mut() {
-        let cmds = plugin.execute_by_index(0, &app.config);
-        for c in cmds {
-            app.apply_sidebar_command(c);
-        }
+    // 1. Activate aicoder in sidebar (defaults to index 0: Add Flow)
+    let cmds = app.sidebar_host.activate_view("aicoder");
+    for c in cmds {
+        app.apply_sidebar_command(c);
     }
-    assert!(!app.is_flow_canvas_active());
+    app.focused = "sidebar".to_string();
+    assert!(app.is_flow_canvas_active());
+    let aicoder = app.sidebar_host.get_plugin("aicoder").unwrap();
+    assert_eq!(aicoder.selected_index(), Some(0));
 
-    // 2. Navigate down to Add Flow (selected 0 -> 1 -> 2 -> 3 -> 4)
+    // 2. Navigate down to Summarize (selected 0 -> 1)
+    app.handle_key_event(KeyCode::Down, KeyModifiers::empty());
+    assert!(!app.is_flow_canvas_active(), "Flow canvas must close when navigating away from Add Flow");
+    let aicoder = app.sidebar_host.get_plugin("aicoder").unwrap();
+    assert_eq!(aicoder.selected_index(), Some(1));
+
+    // 3. Navigate back UP to Add Flow (selected 1 -> 0)
+    app.handle_key_event(KeyCode::Up, KeyModifiers::empty());
+    assert!(app.is_flow_canvas_active(), "Flow canvas must open when navigating to Add Flow");
+    let aicoder = app.sidebar_host.get_plugin("aicoder").unwrap();
+    assert_eq!(aicoder.selected_index(), Some(0));
+
+    // 4. Navigate down to Ask (selected 0 -> 1 -> 2 -> 3 -> 4)
     for _ in 0..4 {
         app.handle_key_event(KeyCode::Down, KeyModifiers::empty());
     }
-
-    // Now in Add Flow: Flow Canvas is active!
-    assert!(app.is_flow_canvas_active());
+    assert!(!app.is_flow_canvas_active(), "Flow canvas must close when navigating to Ask");
     let aicoder = app.sidebar_host.get_plugin("aicoder").unwrap();
     assert_eq!(aicoder.selected_index(), Some(4));
 
-    // 3. Navigate UP to Ask (selected 4 -> 3)
-    app.handle_key_event(KeyCode::Up, KeyModifiers::empty());
-
-    // Flow Canvas MUST be closed when navigating away from Add Flow to Ask!
-    assert!(!app.is_flow_canvas_active(), "Flow canvas must close when navigating to Ask");
-    let aicoder = app.sidebar_host.get_plugin("aicoder").unwrap();
-    assert_eq!(aicoder.selected_index(), Some(3));
-
     // Sidebar rendered lines under Ask must NOT show summary
     let lines = app.sidebar_host.render_active_lines(50);
-    assert!(lines.iter().any(|l| l.contains("> [4] Ask*")));
+    assert!(lines.iter().any(|l| l.contains("> [5] Ask*")));
     assert!(lines.iter().any(|l| l.contains("Ask a question...")));
     assert!(!lines.iter().any(|l| l.contains("### Summary for")));
 
-    // 4. Navigate DOWN back to Add Flow (selected 3 -> 4)
-    app.handle_key_event(KeyCode::Down, KeyModifiers::empty());
-
-    // Flow Canvas MUST be open when navigating to Add Flow!
+    // 5. Jump back to top (Home) to Add Flow
+    app.handle_key_event(KeyCode::Home, KeyModifiers::empty());
     assert!(app.is_flow_canvas_active(), "Flow canvas must open when navigating to Add Flow");
-
-    // 5. Navigate UP again to Ask
-    app.handle_key_event(KeyCode::Up, KeyModifiers::empty());
-    assert!(!app.is_flow_canvas_active(), "Flow canvas must close when navigating back to Ask");
+    let aicoder = app.sidebar_host.get_plugin("aicoder").unwrap();
+    assert_eq!(aicoder.selected_index(), Some(0));
 }
 
 #[test]
@@ -800,18 +798,18 @@ fn test_ask_long_prompt_arrow_navigation_does_not_jump_to_summary() {
     let cfg = Config::default();
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
-    // 1. Navigate to Ask (0 -> 1 -> 2 -> 3)
-    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
-    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
-    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 3);
+    // 1. Navigate to Ask (0 -> 1 -> 2 -> 3 -> 4)
+    for _ in 0..4 {
+        plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    }
+    assert_eq!(plugin.selected, 4);
     assert_eq!(plugin.active_section, AiCoderSection::Ask);
     assert!(!plugin.is_editing_ask);
 
     // 2. Press Enter to enter prompt editing mode
     plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
     assert!(plugin.is_editing_ask);
-    assert_eq!(plugin.selected, 3);
+    assert_eq!(plugin.selected, 4);
 
     // 3. Type a long multi-line prompt
     let line1 = "How can we optimize database pool latency in high concurrency?";
@@ -831,7 +829,7 @@ fn test_ask_long_prompt_arrow_navigation_does_not_jump_to_summary() {
     }
 
     assert!(plugin.is_editing_ask);
-    assert_eq!(plugin.selected, 3);
+    assert_eq!(plugin.selected, 4);
     let total_len = plugin.ask_input.chars().count();
     assert_eq!(plugin.ask_cursor, total_len);
 
@@ -839,7 +837,7 @@ fn test_ask_long_prompt_arrow_navigation_does_not_jump_to_summary() {
     for _ in 0..10 {
         plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
         assert!(plugin.is_editing_ask, "Must remain in prompt editing mode on Up arrow");
-        assert_eq!(plugin.selected, 3, "Selected item must NOT jump away from Ask");
+        assert_eq!(plugin.selected, 4, "Selected item must NOT jump away from Ask");
         assert_eq!(plugin.active_section, AiCoderSection::Ask);
     }
     assert_eq!(plugin.ask_cursor, 0, "Repeated Up must bring cursor to beginning of prompt");
@@ -854,7 +852,7 @@ fn test_ask_long_prompt_arrow_navigation_does_not_jump_to_summary() {
     for _ in 0..10 {
         plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
         assert!(plugin.is_editing_ask, "Must remain in prompt editing mode on Down arrow");
-        assert_eq!(plugin.selected, 3);
+        assert_eq!(plugin.selected, 4);
         assert_eq!(plugin.active_section, AiCoderSection::Ask);
     }
     assert_eq!(plugin.ask_cursor, plugin.ask_input.chars().count(), "Repeated Down must bring cursor to end of prompt");
@@ -862,7 +860,7 @@ fn test_ask_long_prompt_arrow_navigation_does_not_jump_to_summary() {
     // 7. Test Home, End, Left, Right
     plugin.handle_key(KeyCode::Home, KeyModifiers::empty(), &cfg);
     assert!(plugin.is_editing_ask);
-    assert_eq!(plugin.selected, 3);
+    assert_eq!(plugin.selected, 4);
 
     plugin.handle_key(KeyCode::Right, KeyModifiers::empty(), &cfg);
     assert!(plugin.is_editing_ask);
@@ -876,20 +874,24 @@ fn test_ask_long_prompt_arrow_navigation_does_not_jump_to_summary() {
     // 8. Press Esc to exit prompt editing mode
     plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
     assert!(!plugin.is_editing_ask, "Esc must exit editing mode");
-    assert_eq!(plugin.selected, 3, "Must remain on Ask");
+    assert_eq!(plugin.selected, 4, "Must remain on Ask");
 
     // 9. Now in navigation mode, Up arrow navigates between main sections!
     plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 2);
+    assert_eq!(plugin.selected, 3);
     assert_eq!(plugin.active_section, AiCoderSection::UnitTests);
 
     plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 1);
+    assert_eq!(plugin.selected, 2);
     assert_eq!(plugin.active_section, AiCoderSection::Explain);
 
     plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 0);
+    assert_eq!(plugin.selected, 1);
     assert_eq!(plugin.active_section, AiCoderSection::Summarize);
+
+    plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 0);
+    assert_eq!(plugin.active_section, AiCoderSection::AddFlow);
 }
 
 #[test]
@@ -898,21 +900,18 @@ fn test_add_flow_long_prompt_arrow_navigation_does_not_jump_to_summary() {
     let cfg = Config::default();
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
-    // 1. Navigate to Add Flow (selected: 4)
-    for _ in 0..4 {
-        plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
-    }
-    assert_eq!(plugin.selected, 4);
+    // 1. Initial state is Add Flow (selected: 0)
+    assert_eq!(plugin.selected, 0);
     assert_eq!(plugin.active_section, AiCoderSection::AddFlow);
     assert!(!plugin.is_editing_custom_flow);
 
     // Add a card first
     plugin.handle_key(KeyCode::Char('n'), KeyModifiers::empty(), &cfg);
 
-    // 2. Press Enter to enter prompt editing mode
-    plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
+    // 2. Press 'e' to enter prompt editing mode
+    plugin.handle_key(KeyCode::Char('e'), KeyModifiers::empty(), &cfg);
     assert!(plugin.is_editing_custom_flow);
-    assert_eq!(plugin.selected, 4);
+    assert_eq!(plugin.selected, 0);
 
     // 3. Type a long multi-line prompt
     let part1 = "Build an automated audit logging subsystem with encryption.";
@@ -927,13 +926,13 @@ fn test_add_flow_long_prompt_arrow_navigation_does_not_jump_to_summary() {
     }
 
     assert!(plugin.is_editing_custom_flow);
-    assert_eq!(plugin.selected, 4);
+    assert_eq!(plugin.selected, 0);
 
     // 4. Press Up: navigates up through prompt without exiting or jumping to summary
     for _ in 0..10 {
         plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
         assert!(plugin.is_editing_custom_flow, "Must remain in prompt editing mode on Up arrow");
-        assert_eq!(plugin.selected, 4, "Selected item must NOT jump away from Add Flow");
+        assert_eq!(plugin.selected, 0, "Selected item must NOT jump away from Add Flow");
         assert_eq!(plugin.active_section, AiCoderSection::AddFlow);
     }
     assert_eq!(plugin.custom_flow_cursor, 0);
@@ -942,19 +941,23 @@ fn test_add_flow_long_prompt_arrow_navigation_does_not_jump_to_summary() {
     for _ in 0..10 {
         plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
         assert!(plugin.is_editing_custom_flow);
-        assert_eq!(plugin.selected, 4);
+        assert_eq!(plugin.selected, 0);
     }
     assert_eq!(plugin.custom_flow_cursor, plugin.custom_flow_workflow.prompt_input.chars().count());
 
     // 6. Press Esc to exit prompt editing mode
     plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
     assert!(!plugin.is_editing_custom_flow);
-    assert_eq!(plugin.selected, 4);
+    assert_eq!(plugin.selected, 0);
 
-    // 7. Navigation mode active: Up arrow moves back up through sections
-    plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 3);
-    assert_eq!(plugin.active_section, AiCoderSection::Ask);
+    // 7. Navigation mode active: Down arrow moves down to the saved flow, then to Summarize
+    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 1);
+    assert_eq!(plugin.active_section, AiCoderSection::AddFlow);
+
+    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 2);
+    assert_eq!(plugin.active_section, AiCoderSection::Summarize);
 }
 
 #[test]
@@ -963,31 +966,33 @@ fn aicoder_custom_flow_navigation_displays_blank_canvas_without_clicking() {
     let cfg = Config::default();
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
-    // Initial state is Summarize
+    // Initial state is Add Flow
     assert_eq!(plugin.selected, 0);
-    assert_eq!(plugin.active_section, AiCoderSection::Summarize);
-
-    // Navigating down to [5] Add Flow (selected = 4) via Down arrow
-    let mut cmds = Vec::new();
-    for _ in 0..4 {
-        cmds = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
-    }
-    assert_eq!(plugin.selected, 4);
     assert_eq!(plugin.active_section, AiCoderSection::AddFlow);
     assert!(!plugin.is_editing_custom_flow);
-    // Navigation alone emits OpenCustomFlowCanvas without requiring a click or enter
-    assert!(cmds.iter().any(|c| matches!(c, SidebarCommand::OpenCustomFlowCanvas)));
 
     // Blank canvas verification: 0 cards, 0 edges
     let canvas = plugin.custom_flow_canvas().expect("Custom flow canvas must exist");
     assert_eq!(canvas.cards.len(), 0, "Custom flow canvas must start completely blank");
     assert_eq!(canvas.edges.len(), 0, "Custom flow canvas must have 0 edges initially");
 
-    // Rendered lines in sidebar show blank canvas notice and guide
+    // Navigating down to [2] Summarize (selected = 1) via Down arrow
+    let cmds = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 1);
+    assert_eq!(plugin.active_section, AiCoderSection::Summarize);
+    assert!(cmds.iter().any(|c| matches!(c, SidebarCommand::CloseFlowCanvas)));
+
+    // Navigating back up to [1] Add Flow via Up arrow
+    let cmds2 = plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 0);
+    assert_eq!(plugin.active_section, AiCoderSection::AddFlow);
+    assert!(cmds2.iter().any(|c| matches!(c, SidebarCommand::OpenCustomFlowCanvas)));
+
+    // Rendered lines in sidebar show blank canvas notice and saved flows
     let rendered = plugin.render_lines(60);
-    assert!(rendered.iter().any(|l| l.contains("[5] Add Flow*") || l.contains("[5] Add Flow")));
+    assert!(rendered.iter().any(|l| l.contains("[1] Flow*") || l.contains("[1] Flow") || l.contains("[1] Add Flow")));
     assert!(rendered.iter().any(|l| l.contains("Blank Canvas • 0 Cards")));
-    assert!(rendered.iter().any(|l| l.contains("Press <n> to create your first card")));
+    assert!(rendered.iter().any(|l| l.contains("[+ Flow]") || l.contains("[+ Add Flow]")));
 }
 
 #[test]
@@ -998,10 +1003,7 @@ fn aicoder_custom_flow_card_creation_and_connections() {
     let cfg = Config::default();
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
-    // Navigate to Add Flow via Down arrows
-    for _ in 0..4 {
-        plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
-    }
+    // Starts on Add Flow
     assert_eq!(plugin.active_section, AiCoderSection::AddFlow);
     assert!(!plugin.is_editing_custom_flow);
 
@@ -1022,24 +1024,25 @@ fn aicoder_custom_flow_card_creation_and_connections() {
     let card2_id = plugin.custom_flow_workflow.canvas.cards[1].id.clone();
     let card3_id = plugin.custom_flow_workflow.canvas.cards[2].id.clone();
 
-    // Connect Card 1 ──► Card 2 sequentially
+    // Connect Card 1 ──► Card 2: sole child of Card 1 -> Sequential
     plugin.custom_flow_workflow.canvas.selected_card_id = Some(card1_id.clone());
-    plugin.custom_flow_workflow.connect_sequential(&card1_id, &card2_id);
+    plugin.custom_flow_workflow.connect(&card1_id, &card2_id);
 
     let seq_edge = plugin.custom_flow_workflow.canvas.edges.iter()
         .find(|e| e.from_id == card1_id && e.to_id == card2_id)
-        .expect("Sequential edge must exist");
+        .expect("Edge must exist");
     assert_eq!(seq_edge.kind, ExecutionKind::Sequential);
     assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&card2_id).unwrap().execution_kind, ExecutionKind::Sequential);
 
-    // Connect Card 1 ══► Card 3 parallely
-    plugin.custom_flow_workflow.connect_parallel(&card1_id, &card3_id);
+    // Connect Card 1 ──► Card 3: now both Card 2 and Card 3 share the same parent (Card 1) -> both become Parallel!
+    plugin.custom_flow_workflow.connect(&card1_id, &card3_id);
 
     let par_edge = plugin.custom_flow_workflow.canvas.edges.iter()
         .find(|e| e.from_id == card1_id && e.to_id == card3_id)
         .expect("Parallel edge must exist");
     assert_eq!(par_edge.kind, ExecutionKind::Parallel);
     assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&card3_id).unwrap().execution_kind, ExecutionKind::Parallel);
+    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&card2_id).unwrap().execution_kind, ExecutionKind::Parallel);
 
     // Verify session kinds can be toggled per card: Old vs New
     let card2 = plugin.custom_flow_workflow.canvas.get_card(&card2_id).unwrap();
@@ -1061,20 +1064,18 @@ fn aicoder_custom_flow_prompt_editing_and_arrow_keys_navigation() {
     let cfg = Config::default();
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
-    // 1. Navigate to Add Flow and add a card
-    for _ in 0..4 {
-        plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
-    }
+    // 1. Initial state is Add Flow
     assert_eq!(plugin.active_section, AiCoderSection::AddFlow);
+    assert_eq!(plugin.selected, 0);
     assert!(!plugin.is_editing_custom_flow);
 
     plugin.handle_key(KeyCode::Char('n'), KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 1);
     assert!(!plugin.is_editing_custom_flow);
 
-    // 2. Press Enter to enter prompt editing mode for selected card
-    plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
-    assert!(plugin.is_editing_custom_flow, "Enter must activate custom flow prompt editing mode");
+    // 2. Press 'e' to enter prompt editing mode for selected card
+    plugin.handle_key(KeyCode::Char('e'), KeyModifiers::empty(), &cfg);
+    assert!(plugin.is_editing_custom_flow, "'e' must activate custom flow prompt editing mode");
 
     // 3. Type multi-line prompt
     let line1 = "Refactor payment processing pipeline.";
@@ -1096,19 +1097,19 @@ fn aicoder_custom_flow_prompt_editing_and_arrow_keys_navigation() {
     for _ in 0..5 {
         plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
         assert!(plugin.is_editing_custom_flow, "Up arrow must remain in prompt editing mode");
-        assert_eq!(plugin.selected, 4, "Selected section must stay on Add Flow");
+        assert_eq!(plugin.selected, 0, "Selected section must stay on Add Flow");
     }
 
     for _ in 0..5 {
         plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
         assert!(plugin.is_editing_custom_flow, "Down arrow must remain in prompt editing mode");
-        assert_eq!(plugin.selected, 4);
+        assert_eq!(plugin.selected, 0);
     }
 
     // 5. Press Esc to exit prompt editing mode back to navigation
     plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
     assert!(!plugin.is_editing_custom_flow);
-    assert_eq!(plugin.selected, 4);
+    assert_eq!(plugin.selected, 0);
 
     // Prompt was synced to selected card
     let card = plugin.custom_flow_workflow.canvas.selected_card().unwrap();
@@ -1167,10 +1168,7 @@ fn aicoder_custom_flow_disconnect_runs_in_parallel_until_connected() {
     let cfg = Config::default();
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
-    // 1. Navigate to Add Flow
-    for _ in 0..4 {
-        plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
-    }
+    // 1. Initially on Add Flow
     assert_eq!(plugin.active_section, AiCoderSection::AddFlow);
 
     // 2. Create Card 1 and Card 2
@@ -1227,7 +1225,7 @@ fn aicoder_custom_flow_disconnect_runs_in_parallel_until_connected() {
     // Disconnect via hotkey 'd'
     let cmds = plugin.handle_key(KeyCode::Char('d'), KeyModifiers::empty(), &cfg);
     assert!(cmds.iter().any(|c| match c {
-        SidebarCommand::SetStatus(msg) => msg.contains("Disconnected right-side nodes"),
+        SidebarCommand::SetStatus(msg) => msg.contains("Unlinked right-side nodes"),
         _ => false,
     }));
 
@@ -1251,7 +1249,7 @@ fn aicoder_add_flow_condition_node_python_and_prompt_execution() {
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
     // Switch to Add Flow
-    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+    plugin.handle_key(KeyCode::Char('1'), KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.active_section, AiCoderSection::AddFlow);
 
     // 1. Add Condition Card with Python snippet (Evaluating to TRUE)
@@ -1289,7 +1287,7 @@ fn aicoder_add_flow_loop_node_python_and_prompt_execution() {
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
     // Switch to Add Flow
-    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+    plugin.handle_key(KeyCode::Char('1'), KeyModifiers::empty(), &cfg);
 
     // 1. Add Loop Card with Python snippet
     let loop1_id = plugin.custom_flow_workflow.add_loop_card("for i in range(3): print(f'Step {i}')", CardPayloadKind::Python);
@@ -1326,12 +1324,12 @@ fn aicoder_add_flow_shortcuts_for_loop_and_condition_and_kind() {
     let cfg = Config::default();
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
-    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+    plugin.handle_key(KeyCode::Char('1'), KeyModifiers::empty(), &cfg);
 
-    // Press 'o' to add / set Condition card
-    let cmds_o = plugin.handle_key(KeyCode::Char('o'), KeyModifiers::empty(), &cfg);
+    // Press 'i' to add / set If card
+    let cmds_o = plugin.handle_key(KeyCode::Char('i'), KeyModifiers::empty(), &cfg);
     assert!(cmds_o.iter().any(|c| match c {
-        SidebarCommand::SetStatus(msg) => msg.contains("Condition"),
+        SidebarCommand::SetStatus(msg) => msg.contains("If"),
         _ => false,
     }));
     let sel_id = plugin.custom_flow_workflow.canvas.selected_card_id.clone().unwrap();
@@ -1345,8 +1343,8 @@ fn aicoder_add_flow_shortcuts_for_loop_and_condition_and_kind() {
     }));
     assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&sel_id).unwrap().payload_kind, CardPayloadKind::Python);
 
-    // Press 'l' to change card to Loop
-    let cmds_l = plugin.handle_key(KeyCode::Char('l'), KeyModifiers::empty(), &cfg);
+    // Press 'L' to change card to Loop
+    let cmds_l = plugin.handle_key(KeyCode::Char('L'), KeyModifiers::empty(), &cfg);
     assert!(cmds_l.iter().any(|c| match c {
         SidebarCommand::SetStatus(msg) => msg.contains("Loop"),
         _ => false,
@@ -1376,7 +1374,7 @@ fn aicoder_flow_autosaves_to_json_file_with_utc_timestamp_and_visible_on_left_si
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
     // Switch to Add Flow
-    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+    plugin.handle_key(KeyCode::Char('1'), KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.active_section, AiCoderSection::AddFlow);
 
     // Add a condition card and a loop card
@@ -1431,7 +1429,7 @@ fn aicoder_multiple_flows_new_and_cycle_and_click_switching() {
     let cfg = Config::default();
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
-    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+    plugin.handle_key(KeyCode::Char('1'), KeyModifiers::empty(), &cfg);
 
     // 1. First flow: add 1 card
     plugin.custom_flow_workflow.add_condition_card("cond 1", CardPayloadKind::Prompt);
@@ -1495,7 +1493,7 @@ fn aicoder_flow_autosaves_on_prompt_edit_and_pipeline_execution() {
     let cfg = Config::default();
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
-    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+    plugin.handle_key(KeyCode::Char('1'), KeyModifiers::empty(), &cfg);
 
     // Add card
     let _card_id = plugin.custom_flow_workflow.add_condition_card("initial prompt", CardPayloadKind::Python);
@@ -1529,10 +1527,14 @@ fn aicoder_add_flow_button_creates_multiple_flows_on_multiple_clicks() {
     let cfg = Config::default();
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
-    // Initial click on [5] Add Flow switches to Add Flow
+    // Initial click on [1] Add Flow switches to Add Flow
+    // Start from Ask section to test switching into Add Flow
+    plugin.active_section = AiCoderSection::Ask;
+    plugin.selected = 4;
+
     let rendered1 = plugin.render_lines(40);
-    let row5 = rendered1.iter().position(|l| l.contains("[5] Add Flow")).unwrap();
-    let cmds1 = plugin.handle_click_at(row5, 0, &cfg);
+    let row1 = rendered1.iter().position(|l| l.contains("[1] Flow") || l.contains("[1] Add Flow")).unwrap();
+    let cmds1 = plugin.handle_click_at(row1, 0, &cfg);
     assert!(cmds1.iter().any(|c| matches!(c, SidebarCommand::OpenCustomFlowCanvas)));
     assert_eq!(plugin.active_section, AiCoderSection::AddFlow);
 
@@ -1540,10 +1542,10 @@ fn aicoder_add_flow_button_creates_multiple_flows_on_multiple_clicks() {
     plugin.custom_flow_workflow.add_condition_card("flow 1 condition", CardPayloadKind::Prompt);
     let flow1_name = plugin.custom_flow_workflow.current_flow_filename.clone().unwrap();
 
-    // Second click on [5] Add Flow button MUST create a second flow!
+    // Second click on [1] Flow button MUST create a second flow!
     let rendered2 = plugin.render_lines(40);
-    let row5_second = rendered2.iter().position(|l| l.contains("[5] Add Flow")).unwrap();
-    let cmds2 = plugin.handle_click_at(row5_second, 0, &cfg);
+    let row1_second = rendered2.iter().position(|l| l.contains("[1] Flow") || l.contains("[1] Add Flow")).unwrap();
+    let cmds2 = plugin.handle_click_at(row1_second, 0, &cfg);
     assert!(cmds2.iter().any(|c| match c {
         SidebarCommand::SetStatus(msg) => msg.contains("Created new flow"),
         _ => false,
@@ -1557,10 +1559,10 @@ fn aicoder_add_flow_button_creates_multiple_flows_on_multiple_clicks() {
     plugin.custom_flow_workflow.add_condition_card("flow 2 cond", CardPayloadKind::Python);
     assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 2);
 
-    // Third click on [5] Add Flow button MUST create a third flow!
+    // Third click on [1] Flow button MUST create a third flow!
     let rendered3 = plugin.render_lines(40);
-    let row5_third = rendered3.iter().position(|l| l.contains("[5] Add Flow")).unwrap();
-    let cmds3 = plugin.handle_click_at(row5_third, 0, &cfg);
+    let row1_third = rendered3.iter().position(|l| l.contains("[1] Flow") || l.contains("[1] Add Flow")).unwrap();
+    let cmds3 = plugin.handle_click_at(row1_third, 0, &cfg);
     assert!(cmds3.iter().any(|c| match c {
         SidebarCommand::SetStatus(msg) => msg.contains("Created new flow"),
         _ => false,
@@ -1570,11 +1572,16 @@ fn aicoder_add_flow_button_creates_multiple_flows_on_multiple_clicks() {
     assert_ne!(flow1_name, flow3_name);
     assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 0);
 
-    // Verify all 3 flow files exist in flows/ directory
+    // Verify flow 1 and flow 2 files exist in flows/ directory, while flow 3 with 0 cards is not saved yet
     let flows_dir = dir.path().join("flows");
     assert!(flows_dir.join(&flow1_name).exists(), "Flow 1 file exists");
     assert!(flows_dir.join(&flow2_name).exists(), "Flow 2 file exists");
-    assert!(flows_dir.join(&flow3_name).exists(), "Flow 3 file exists");
+    assert!(!flows_dir.join(&flow3_name).exists(), "Flow 3 with 0 cards must not be saved");
+    assert_eq!(plugin.custom_flow_workflow.saved_flows.len(), 2);
+
+    // Adding a card to Flow 3 now saves it to disk
+    plugin.custom_flow_workflow.add_condition_card("flow 3 cond", CardPayloadKind::Prompt);
+    assert!(flows_dir.join(&flow3_name).exists(), "Flow 3 file exists after adding card");
     assert_eq!(plugin.custom_flow_workflow.saved_flows.len(), 3);
 }
 
@@ -1586,15 +1593,15 @@ fn aicoder_add_flow_explicit_option_buttons_create_and_switch_flows() {
     let cfg = Config::default();
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
-    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+    plugin.handle_key(KeyCode::Char('1'), KeyModifiers::empty(), &cfg);
 
     // Add card to first flow
     plugin.custom_flow_workflow.add_condition_card("cond a", CardPayloadKind::Prompt);
     let flow1_name = plugin.custom_flow_workflow.current_flow_filename.clone().unwrap();
 
-    // Click on explicit option "[+ Add Flow]" in the sidebar
+    // Click on explicit option "[+ Flow]" in the sidebar
     let rendered = plugin.render_lines(40);
-    let add_flow_btn_row = rendered.iter().position(|l| l.contains("[+ Add Flow]")).expect("Should find [+ Add Flow] option button");
+    let add_flow_btn_row = rendered.iter().position(|l| l.contains("[+ Flow]") || l.contains("[+ Add Flow]")).expect("Should find [+ Flow] option button");
     let click_cmds = plugin.handle_click_at(add_flow_btn_row, 0, &cfg);
     assert!(click_cmds.iter().any(|c| match c {
         SidebarCommand::SetStatus(msg) => msg.contains("Created new flow"),
@@ -1606,14 +1613,377 @@ fn aicoder_add_flow_explicit_option_buttons_create_and_switch_flows() {
     // Add card to flow 2
     plugin.custom_flow_workflow.add_loop_card("loop b", CardPayloadKind::Python);
 
-    // Click on explicit option "[⟳ Switch Flow]" at col 18
-    let rendered2 = plugin.render_lines(40);
-    let switch_btn_row = rendered2.iter().position(|l| l.contains("[⟳ Switch Flow]")).expect("Should find [⟳ Switch Flow] option button");
-    let switch_cmds = plugin.handle_click_at(switch_btn_row, 18, &cfg);
+    // Down arrow once selects first flow (flow 2)
+    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.custom_flow_workflow.current_flow_filename.as_deref(), Some(flow2_name.as_str()));
+
+    // Down arrow again reaches older flow 1
+    let switch_cmds = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
     assert!(switch_cmds.iter().any(|c| match c {
-        SidebarCommand::SetStatus(msg) => msg.contains("Switched to flow"),
+        SidebarCommand::SetStatus(msg) => msg.contains("flow"),
         _ => false,
     }));
+    assert_eq!(plugin.custom_flow_workflow.current_flow_filename.as_deref(), Some(flow1_name.as_str()));
+
+    // Switch back up to flow 2 using Up arrow key
+    let switch_cmds2 = plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
+    assert!(switch_cmds2.iter().any(|c| match c {
+        SidebarCommand::SetStatus(msg) => msg.contains("flow"),
+        _ => false,
+    }));
+    assert_eq!(plugin.custom_flow_workflow.current_flow_filename.as_deref(), Some(flow2_name.as_str()));
+
+    // Click on flow 1 in the rendered list on the left side to switch directly
+    let rendered2 = plugin.render_lines(40);
+    let flow1_row = rendered2.iter().position(|l| l.contains(&flow1_name)).expect("Should find flow1 in rendered list");
+    let click_flow1 = plugin.handle_click_at(flow1_row, 0, &cfg);
+    assert!(click_flow1.iter().any(|c| match c {
+        SidebarCommand::SetStatus(msg) => msg.contains("Loaded flow") && msg.contains(&flow1_name),
+        _ => false,
+    }));
+    assert_eq!(plugin.custom_flow_workflow.current_flow_filename.as_deref(), Some(flow1_name.as_str()));
+}
+
+#[test]
+fn test_custom_flow_does_not_save_zero_card_flows_and_cleans_up_empty_files() {
+    use vimai::flow_canvas::card::CardPayloadKind;
+
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+
+    plugin.handle_key(KeyCode::Char('1'), KeyModifiers::empty(), &cfg);
+
+    // Initial state: blank canvas with 0 cards
+    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 0);
+    plugin.custom_flow_workflow.autosave();
+
+    let flows_dir = dir.path().join("flows");
+    let count_json = || {
+        if !flows_dir.exists() {
+            0
+        } else {
+            std::fs::read_dir(&flows_dir)
+                .unwrap()
+                .flatten()
+                .filter(|e| e.path().extension().map_or(false, |ext| ext == "json"))
+                .count()
+        }
+    };
+
+    // No files should be saved for 0 cards
+    assert_eq!(count_json(), 0);
+    assert_eq!(plugin.custom_flow_workflow.saved_flows.len(), 0);
+
+    // Creating another blank flow with 0 cards also must not save
+    plugin.custom_flow_workflow.new_flow();
+    assert_eq!(count_json(), 0);
+    assert_eq!(plugin.custom_flow_workflow.saved_flows.len(), 0);
+
+    // Add a card -> Now it saves!
+    plugin.custom_flow_workflow.add_condition_card("cond a", CardPayloadKind::Prompt);
+    assert_eq!(count_json(), 1);
+    assert_eq!(plugin.custom_flow_workflow.saved_flows.len(), 1);
+
+    // If user deletes the card (0 cards left) -> autosave cleans it up
+    plugin.custom_flow_workflow.canvas.delete_selected();
+    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 0);
+    plugin.custom_flow_workflow.autosave();
+    assert_eq!(count_json(), 0);
+    assert_eq!(plugin.custom_flow_workflow.saved_flows.len(), 0);
+}
+
+#[test]
+fn test_aicoder_focus_stays_in_nav_bar_until_enter_pressed_on_add_flow() {
+    let dir = tempdir().unwrap();
+    let mut app = vimai::app::VimaiApp::new(dir.path()).unwrap();
+
+    // 1. Focus is in sidebarNav
+    app.focused = "sidebarNav".to_string();
+
+    // Activate aicoder view
+    let cmds = app.sidebar_host.activate_view("aicoder");
+    for c in cmds {
+        app.apply_sidebar_command(c);
+    }
+
+    // Canvas is active, but cursor MUST stay in nav bar (sidebarNav)!
+    assert!(app.is_flow_canvas_active());
+    assert_eq!(app.focused, "sidebarNav", "Cursor must stay in sidebarNav by default");
+
+    // 2. Press Down arrow from sidebarNav into sidebar menu
+    app.handle_key_event(KeyCode::Down, KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebar", "Down arrow moves cursor into sidebar menu, not canvas");
+
+    // 3. Arrow Down/Up inside sidebar keeps focus in sidebar
+    app.handle_key_event(KeyCode::Down, KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebar", "Moving down in sidebar keeps focus in sidebar");
+
+    app.handle_key_event(KeyCode::Up, KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebar", "Moving up to Add Flow keeps focus in sidebar");
+
+    // 4. Press Enter on Add Flow -> sends cursor to Canvas (PRIMARY_PANE_ID)!
+    app.handle_key_event(KeyCode::Enter, KeyModifiers::empty());
+    assert_eq!(app.focused, vimai::app::PRIMARY_PANE_ID.to_string(), "Pressing Enter on Add Flow must send cursor to Canvas");
+}
+
+#[test]
+fn test_arrow_keys_only_navigation_across_ui_and_aicoder() {
+    use vimai::flow_canvas::card::CardPayloadKind;
+
+    let dir = tempdir().unwrap();
+    let mut app = vimai::app::VimaiApp::new(dir.path()).unwrap();
+
+    // 1. Start in sidebarNav
+    app.focused = "sidebarNav".to_string();
+
+    // Activate aicoder view
+    let cmds = app.sidebar_host.activate_view("aicoder");
+    for c in cmds {
+        app.apply_sidebar_command(c);
+    }
+    assert_eq!(app.focused, "sidebarNav");
+
+    // 2. Press Down arrow from sidebarNav to enter sidebar menu
+    app.handle_key_event(KeyCode::Down, KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebar");
+
+    // 3. Press Up arrow when on Add Flow -> returns to sidebarNav!
+    app.handle_key_event(KeyCode::Up, KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebarNav");
+
+    // 4. Press Down arrow again to enter sidebar
+    app.handle_key_event(KeyCode::Down, KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebar");
+
+    // 5. Press Enter on Add Flow -> moves focus to Flow Canvas
+    app.handle_key_event(KeyCode::Enter, KeyModifiers::empty());
+    assert_eq!(app.focused, vimai::app::PRIMARY_PANE_ID.to_string());
+    assert!(app.is_flow_canvas_active());
+
+    // Setup cards in canvas
+    let canvas = app.active_flow_canvas_mut();
+    canvas.cards.clear();
+    canvas.edges.clear();
+    let c1 = canvas.add_custom_card_with_kind("Node 1", vimai::flow_canvas::card::CardKind::Task, CardPayloadKind::Prompt);
+    let c2 = canvas.add_custom_card_with_kind("Node 2", vimai::flow_canvas::card::CardKind::Task, CardPayloadKind::Prompt);
+    canvas.selected_card_id = Some(c1.clone());
+
+    // 6. Press Right arrow in Canvas -> selects next card (Node 2)
+    app.handle_key_event(KeyCode::Right, KeyModifiers::empty());
+    assert_eq!(app.active_flow_canvas_mut().selected_card_id.as_deref(), Some(c2.as_str()));
+    assert_eq!(app.focused, vimai::app::PRIMARY_PANE_ID.to_string());
+
+    // 7. Press Left arrow in Canvas -> selects previous card (Node 1)
+    app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
+    assert_eq!(app.active_flow_canvas_mut().selected_card_id.as_deref(), Some(c1.as_str()));
+    assert_eq!(app.focused, vimai::app::PRIMARY_PANE_ID.to_string());
+
+    // 8. In Canvas, Left arrow on leftmost card stays on Node 1 without jumping to sidebar
+    app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
+    assert_eq!(app.focused, vimai::app::PRIMARY_PANE_ID.to_string());
+    assert_eq!(app.active_flow_canvas_mut().selected_card_id.as_deref(), Some(c1.as_str()));
+
+    // 8b. Move to sidebar using Tab cycling
+    app.handle_key_event(KeyCode::Tab, KeyModifiers::empty()); // to terminal
+    app.handle_key_event(KeyCode::Tab, KeyModifiers::empty()); // to sidebarNav
+    app.handle_key_event(KeyCode::Tab, KeyModifiers::empty()); // to sidebar
+    assert_eq!(app.focused, "sidebar");
+
+    // 9. Press Down arrow in sidebar -> moves to Summarize
+    app.handle_key_event(KeyCode::Down, KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebar");
+
+    // 10. Press Up arrow in sidebar -> moves back to Add Flow
+    app.handle_key_event(KeyCode::Up, KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebar");
+
+    // 11. Press Up arrow again from Add Flow -> returns to sidebarNav!
+    app.handle_key_event(KeyCode::Up, KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebarNav");
+
+    // 12. In sidebarNav, Left/Right arrow navigates toolbar icons without changing focus
+    let cur_plugin = app.sidebar_host.get_active_view_id().to_string();
+    app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebarNav");
+    assert_ne!(app.sidebar_host.get_active_view_id(), cur_plugin);
+
+    app.handle_key_event(KeyCode::Right, KeyModifiers::empty());
+    assert_eq!(app.focused, "sidebarNav");
+    assert_eq!(app.sidebar_host.get_active_view_id(), cur_plugin);
+}
+
+#[test]
+fn test_reaching_older_saved_flows_and_editing_in_canvas() {
+    use vimai::flow_canvas::card::CardPayloadKind;
+
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+
+    // Create flow 1 with card
+    plugin.custom_flow_workflow.add_condition_card("task 1", CardPayloadKind::Prompt);
+    let flow1_name = plugin.custom_flow_workflow.current_flow_filename.clone().unwrap();
+
+    // Create flow 2 with card
+    plugin.custom_flow_workflow.new_flow();
+    plugin.custom_flow_workflow.add_condition_card("cond 2", CardPayloadKind::Prompt);
+    let flow2_name = plugin.custom_flow_workflow.current_flow_filename.clone().unwrap();
+
+    // Create flow 3 with card
+    plugin.custom_flow_workflow.new_flow();
+    plugin.custom_flow_workflow.add_loop_card("loop 3", CardPayloadKind::Python);
+    let flow3_name = plugin.custom_flow_workflow.current_flow_filename.clone().unwrap();
+
+    // Verify 3 flows are saved and sorted newest to oldest: [flow3, flow2, flow1]
+    plugin.custom_flow_workflow.refresh_saved_flows();
+    assert_eq!(plugin.custom_flow_workflow.saved_flows.len(), 3);
+    assert_eq!(plugin.custom_flow_workflow.saved_flows[0].filename, flow3_name);
+    assert_eq!(plugin.custom_flow_workflow.saved_flows[1].filename, flow2_name);
+    assert_eq!(plugin.custom_flow_workflow.saved_flows[2].filename, flow1_name);
+
+    // Initial active flow is flow 3 (newest)
+    assert_eq!(plugin.custom_flow_workflow.current_flow_filename.as_deref(), Some(flow3_name.as_str()));
+
+    // Verify Saved Flows list is rendered right below [1] Flow
+    let rendered = plugin.render_lines(40);
+    assert!(rendered.iter().take(20).any(|l| l.contains("[1] Flow")), "Flow section should be visible near the top");
+    assert!(rendered.iter().take(20).any(|l| l.contains(&flow1_name)), "Older flow 1 must be visible in top lines of sidebar");
+    assert!(rendered.iter().take(20).any(|l| l.contains(&flow2_name)), "Older flow 2 must be visible in top lines of sidebar");
+    assert!(rendered.iter().take(20).any(|l| l.contains(&flow3_name)), "Flow 3 must be visible in top lines of sidebar");
+
+    // 1. Press Down arrow once: reaches first flow (flow 3)!
+    let cmds = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 1);
+    assert_eq!(plugin.custom_flow_workflow.current_flow_filename.as_deref(), Some(flow3_name.as_str()));
+    assert!(cmds.iter().any(|c| match c {
+        SidebarCommand::SetStatus(msg) => msg.contains("flow") || msg.contains("Loaded flow") || msg.contains("Switched to flow"),
+        _ => false,
+    }));
+
+    // 2. Press Down arrow again: reaches older flow 2!
+    let cmds2 = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 2);
+    assert_eq!(plugin.custom_flow_workflow.current_flow_filename.as_deref(), Some(flow2_name.as_str()));
+    assert!(cmds2.iter().any(|c| match c {
+        SidebarCommand::SetStatus(msg) => msg.contains("flow") || msg.contains("Loaded flow") || msg.contains("Switched to flow"),
+        _ => false,
+    }));
+
+    // 3. Press Down arrow again: reaches oldest flow 1!
+    let cmds3 = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 3);
+    assert_eq!(plugin.custom_flow_workflow.current_flow_filename.as_deref(), Some(flow1_name.as_str()));
+    assert!(cmds3.iter().any(|c| match c {
+        SidebarCommand::SetStatus(msg) => msg.contains("flow") || msg.contains("Loaded flow") || msg.contains("Switched to flow"),
+        _ => false,
+    }));
+
+    // 4. Press Enter on flow 1: moves to Canvas to edit it!
+    let enter_cmds = plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
+    assert!(enter_cmds.contains(&SidebarCommand::FocusEditor), "Enter on flow must move to Canvas (FocusEditor) to edit");
+    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 1);
+    assert_eq!(plugin.custom_flow_workflow.canvas.cards[0].prompt, "task 1");
+
+    // 5. Press Up arrow: moves back up to flow 2!
+    let _up_cmds = plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 2);
+    assert_eq!(plugin.custom_flow_workflow.current_flow_filename.as_deref(), Some(flow2_name.as_str()));
+
+    // 6. Press Up arrow again: moves back up to flow 3!
+    let _up_cmds2 = plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 1);
+    assert_eq!(plugin.custom_flow_workflow.current_flow_filename.as_deref(), Some(flow3_name.as_str()));
+
+    // 7. Press Enter on flow 3: moves to Canvas to edit it!
+    let enter_cmds3 = plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
+    assert!(enter_cmds3.contains(&SidebarCommand::FocusEditor));
+    assert_eq!(plugin.custom_flow_workflow.canvas.cards[0].prompt, "loop 3");
+}
+
+#[test]
+fn test_flow_rename_and_spacebar_collapsible_like_folder() {
+    use vimai::flow_canvas::card::CardPayloadKind;
+
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+
+    // Create 2 saved flows
+    plugin.custom_flow_workflow.add_condition_card("flow 1 task", CardPayloadKind::Prompt);
+    let flow1_name = plugin.custom_flow_workflow.current_flow_filename.clone().unwrap();
+
+    plugin.custom_flow_workflow.new_flow();
+    plugin.custom_flow_workflow.add_loop_card("flow 2 loop", CardPayloadKind::Python);
+    let flow2_name = plugin.custom_flow_workflow.current_flow_filename.clone().unwrap();
+
+    plugin.custom_flow_workflow.refresh_saved_flows();
+    assert_eq!(plugin.custom_flow_workflow.saved_flows.len(), 2);
+
+    // 1. By default, Flow is expanded (like an open folder)
+    assert!(plugin.custom_flow_workflow.is_expanded);
+    let lines_expanded = plugin.render_lines(40);
+    assert!(lines_expanded.iter().any(|l| l.contains("▾") && l.contains("[1] Flow")), "Should show expanded arrow ▾ on [1] Flow");
+    assert!(lines_expanded.iter().any(|l| l.contains(&flow1_name)), "Existing flow 1 must be listed");
+    assert!(lines_expanded.iter().any(|l| l.contains(&flow2_name)), "Existing flow 2 must be listed");
+
+    // Also verify styled lines show ▾ and [1] Flow
+    let styled_lines = plugin.render_styled_lines(40);
+    let styled_text: String = styled_lines.iter().map(|l| format!("{:?}", l)).collect::<Vec<_>>().join("\n");
+    assert!(styled_text.contains("▾"), "Styled lines should contain ▾ indicator");
+    assert!(styled_text.contains("[1] Flow"), "Styled lines should show [1] Flow");
+
+    // 2. Press Spacebar on Flow -> collapses it like a folder!
+    let collapse_cmds = plugin.handle_key(KeyCode::Char(' '), KeyModifiers::empty(), &cfg);
+    assert!(!plugin.custom_flow_workflow.is_expanded, "Flow must be collapsed");
+    assert!(collapse_cmds.iter().any(|c| match c {
+        SidebarCommand::SetStatus(msg) => msg.contains("Flow collapsed"),
+        _ => false,
+    }));
+
+    // In collapsed state, arrow changes to ▸ and list of existing flows is hidden
+    let lines_collapsed = plugin.render_lines(40);
+    assert!(lines_collapsed.iter().any(|l| l.contains("▸") && l.contains("[1] Flow")), "Should show collapsed arrow ▸ on [1] Flow");
+    assert!(!lines_collapsed.iter().any(|l| l.contains(&flow1_name)), "Existing flow 1 must be hidden when collapsed");
+    assert!(!lines_collapsed.iter().any(|l| l.contains("●") || l.contains("○")), "Flow bullet indicators must be hidden when collapsed");
+
+    // When collapsed, pressing Down arrow moves directly to [2] Summarize
+    let _down_collapsed = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 1, "Down arrow when collapsed must jump straight to [2] Summarize");
+    assert_eq!(plugin.active_section, AiCoderSection::Summarize);
+
+    // Pressing Up arrow moves back up to [1] Flow
+    let _up_collapsed = plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 0, "Up arrow when collapsed must return directly to [1] Flow");
+    assert_eq!(plugin.active_section, AiCoderSection::AddFlow);
+
+    // 3. Press Spacebar again -> expands Flow back!
+    let expand_cmds = plugin.handle_key(KeyCode::Char(' '), KeyModifiers::empty(), &cfg);
+    assert!(plugin.custom_flow_workflow.is_expanded, "Flow must be expanded again");
+    assert!(expand_cmds.iter().any(|c| match c {
+        SidebarCommand::SetStatus(msg) => msg.contains("Flow expanded"),
+        _ => false,
+    }));
+
+    // In expanded state, arrow changes back to ▾ and list of existing flows is visible
+    let lines_re_expanded = plugin.render_lines(40);
+    assert!(lines_re_expanded.iter().any(|l| l.contains("▾") && l.contains("[1] Flow")), "Should show expanded arrow ▾ on [1] Flow");
+    assert!(lines_re_expanded.iter().any(|l| l.contains(&flow1_name)));
+    assert!(lines_re_expanded.iter().any(|l| l.contains(&flow2_name)));
+
+    // When expanded, pressing Down arrow just once switches into first saved flow (flow 2)
+    let _down_expanded = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 1);
+    assert_eq!(plugin.custom_flow_workflow.current_flow_filename.as_deref(), Some(flow2_name.as_str()));
+
+    // Pressing Down arrow again switches into older saved flow (flow 1)
+    let _down_expanded2 = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 2);
+    assert_eq!(plugin.custom_flow_workflow.current_flow_filename.as_deref(), Some(flow1_name.as_str()));
+
+    // Pressing Enter on flow 1 sends to Canvas (FocusEditor) to edit it
+    let enter_cmds = plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
+    assert!(enter_cmds.contains(&SidebarCommand::FocusEditor), "Enter must focus Canvas to edit flow");
 }
 
 

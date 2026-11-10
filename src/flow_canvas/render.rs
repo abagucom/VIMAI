@@ -541,7 +541,7 @@ fn render_toolbar(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max_w: u
     let run_btn = if canvas.is_running {
         "[⏳ Running...]"
     } else {
-        "[▶ Run Pipeline (r)]"
+        "[▶ Run (r)]"
     };
 
     let zoom_btn = format!("[🔍 {} (0)]", canvas.zoom_level.label());
@@ -549,18 +549,17 @@ fn render_toolbar(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max_w: u
     let actions = [
         (run_btn.to_string(), Color::Green),
         ("[+ Add Card (n)]".to_string(), Color::Cyan),
-        ("[🔗 Connect (c)]".to_string(), Color::Yellow),
-        ("[✂ Disconnect (d)]".to_string(), Color::LightRed),
+        ("[🔗 Link (l)]".to_string(), Color::Yellow),
+        ("[✂ Unlink (u)]".to_string(), Color::LightRed),
         ("[🗑 Del (x)]".to_string(), Color::Red),
         ("[🔍+ (+)]".to_string(), Color::LightMagenta),
         ("[🔍- (-)]".to_string(), Color::LightMagenta),
         (zoom_btn, Color::White),
         ("[🔀 Rearrange (a)]".to_string(), Color::Cyan),
-        ("[🔀 Cond (o)]".to_string(), Color::LightYellow),
-        ("[🔄 Loop (l)]".to_string(), Color::LightGreen),
+        ("[🔀 If (i)]".to_string(), Color::LightYellow),
+        ("[🔄 Loop (L)]".to_string(), Color::LightGreen),
         ("[✏ Rename (F2)]".to_string(), Color::Green),
-        ("[+ Add Flow (N)]".to_string(), Color::LightCyan),
-        ("[⟳ Flow (F)]".to_string(), Color::LightMagenta),
+        ("[+ New Flow (N)]".to_string(), Color::LightCyan),
         ("[✕ Esc]".to_string(), Color::Gray),
     ];
 
@@ -659,7 +658,7 @@ fn render_bottom_panel(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max
     }
 
     // Keyboard Shortcuts Guide
-    let hints = "Shortcuts: <n>: Add | <o>: Cond | <l>: Loop | <k>: Kind | <c>: Seq | <p>: Par | <d>: Disc | <t>: Payload | <s>: Session | <C>: Cron | <a>: Rearrange | <r>: Run | <x>: Del | <Esc>: Close";
+    let hints = "Shortcuts: <n>: Add | <i>: If | <L>: Loop | <k>: Kind | <l>: Link | <u>: Unlink | <t>: Payload | <s>: Session | <C>: Cron | <a>: Rearrange | <r>: Run | <x>: Del | <Esc>: Close";
     stamp_string(
         grid,
         2,

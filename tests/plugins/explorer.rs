@@ -348,11 +348,11 @@ fn explorer_handle_key_left_moves_to_sidebar_nav() {
     let src_pos = plugin.items.iter().position(|i| i.path == sub).unwrap();
     plugin.selected = src_pos;
 
-    // Left arrow collapses expanded folder; it does not change pane
+    // Left arrow does not collapse expanded folder; it is noop
     plugin.expanded.insert(sub.clone());
     let cmds = plugin.handle_key(KeyCode::Left, KeyModifiers::empty(), &cfg);
     assert_eq!(cmds, vec![SidebarCommand::Noop]);
-    assert!(!plugin.expanded.contains(&sub));
+    assert!(plugin.expanded.contains(&sub));
 }
 
 #[test]
@@ -368,7 +368,7 @@ fn explorer_handle_key_left_at_root_noop() {
 }
 
 #[test]
-fn explorer_handle_key_right_expands_folder() {
+fn explorer_handle_key_right_does_not_expand_folder() {
     let dir = tempdir().unwrap();
     let sub = dir.path().join("src");
     fs::create_dir(&sub).unwrap();
@@ -379,10 +379,10 @@ fn explorer_handle_key_right_expands_folder() {
     let src_pos = plugin.items.iter().position(|i| i.path == sub).unwrap();
     plugin.selected = src_pos;
 
-    // Right arrow on folder expands folder without moving focus to editor
+    // Right arrow on folder does not expand folder; only spacebar expands
     let cmds = plugin.handle_key(KeyCode::Right, KeyModifiers::empty(), &cfg);
     assert_eq!(cmds, vec![SidebarCommand::Noop]);
-    assert!(plugin.expanded.contains(&sub));
+    assert!(!plugin.expanded.contains(&sub));
 }
 
 #[test]

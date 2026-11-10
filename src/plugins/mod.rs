@@ -61,6 +61,7 @@ pub enum SidebarCommand {
     OpenCustomFlowCanvas,
     CloseFlowCanvas,
     RunFlowPipeline,
+    ScrollSidebar(i32),
 }
 
 pub trait SidebarPlugin: Send {

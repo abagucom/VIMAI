@@ -1,11 +1,11 @@
 use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
-use ratatui::style::{Color, Modifier, Style};
-use ratatui::text::{Line, Span};
+use ratatui::text::Line;
 
 use crate::flow_canvas::card::{CardKind, CardPayloadKind, CardStatus, ExecutionKind, SessionKind};
 use crate::flow_canvas::engine::{AgentFlowCanvas, CanvasAction};
 use super::openai::{ChatMessage, DummyOpenAiClient, AiCoderSection};
+use super::wrap_text_line;
 
 pub type CustomFlowWorkflow = AddFlowWorkflow;
 
@@ -117,6 +117,7 @@ pub struct AddFlowWorkflow {
     pub cwd: Option<PathBuf>,
     pub current_flow_filename: Option<String>,
     pub saved_flows: Vec<SavedFlowSummary>,
+    pub is_expanded: bool,
 }
 
 impl Default for AddFlowWorkflow {
@@ -137,6 +138,7 @@ impl AddFlowWorkflow {
             cwd: None,
             current_flow_filename: None,
             saved_flows: Vec::new(),
+            is_expanded: true,
         }
     }
 
@@ -176,9 +178,14 @@ impl AddFlowWorkflow {
                 let path = entry.path();
                 if path.is_file() {
                     let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-                    if fname.starts_with("flow_") && fname.ends_with(".json") {
+                    if !fname.starts_with('.') && fname.ends_with(".json") {
                         if let Ok(content) = std::fs::read_to_string(&path) {
                             if let Ok(data) = serde_json::from_str::<SavedFlowData>(&content) {
+                                if data.cards.is_empty() {
+                                    // Remove empty 0-card flow files
+                                    let _ = std::fs::remove_file(&path);
+                                    continue;
+                                }
                                 list.push(SavedFlowSummary {
                                     filename: fname.to_string(),
                                     path: path.clone(),
@@ -198,6 +205,19 @@ impl AddFlowWorkflow {
 
     pub fn autosave(&mut self) {
         let dir = self.flows_dir();
+
+        // Don't allow to save using 0 cards
+        if self.canvas.cards.is_empty() {
+            if let Some(ref fname) = self.current_flow_filename {
+                let file_path = dir.join(fname);
+                if file_path.exists() {
+                    let _ = std::fs::remove_file(&file_path);
+                }
+            }
+            self.refresh_saved_flows();
+            return;
+        }
+
         let _ = std::fs::create_dir_all(&dir);
 
         let fname = if let Some(ref name) = self.current_flow_filename {
@@ -263,22 +283,6 @@ impl AddFlowWorkflow {
         }
         self.current_flow_filename = Some(filename.clone());
 
-        // Immediately write initial flow file so it shows up in flows/ and left sidebar
-        let dir = self.flows_dir();
-        let _ = std::fs::create_dir_all(&dir);
-        let file_path = dir.join(&filename);
-        let now_utc = chrono::Utc::now().to_rfc3339();
-        let data = SavedFlowData {
-            name: filename.clone(),
-            created_at_utc: now_utc.clone(),
-            updated_at_utc: now_utc,
-            cards: Vec::new(),
-            edges: Vec::new(),
-        };
-        if let Ok(json_str) = serde_json::to_string_pretty(&data) {
-            let _ = std::fs::write(&file_path, json_str);
-        }
-
         self.status = format!("Started new flow [{}]", filename);
         self.refresh_saved_flows();
         filename
@@ -291,6 +295,7 @@ impl AddFlowWorkflow {
             if let Ok(data) = serde_json::from_str::<SavedFlowData>(&content) {
                 self.canvas.cards = data.cards;
                 self.canvas.edges = data.edges;
+                self.canvas.auto_update_execution_kinds();
                 self.canvas.selected_card_id = self.canvas.cards.first().map(|c| c.id.clone());
                 self.current_flow_filename = Some(filename.to_string());
                 self.status = format!("Loaded flow [{}]", filename);
@@ -325,6 +330,35 @@ impl AddFlowWorkflow {
         }
     }
 
+    pub fn cycle_prev_flow(&mut self) -> Option<String> {
+        self.refresh_saved_flows();
+        if self.saved_flows.is_empty() {
+            return None;
+        }
+
+        let cur_idx = self.saved_flows.iter().position(|f| {
+            self.current_flow_filename.as_deref() == Some(&f.filename)
+        });
+
+        let prev_idx = match cur_idx {
+            Some(idx) => {
+                if idx == 0 {
+                    self.saved_flows.len().saturating_sub(1)
+                } else {
+                    idx - 1
+                }
+            }
+            None => 0,
+        };
+
+        let target_fname = self.saved_flows[prev_idx].filename.clone();
+        if self.switch_to_flow(&target_fname) {
+            Some(target_fname)
+        } else {
+            None
+        }
+    }
+
     pub fn add_card(
         &mut self,
         prompt: &str,
@@ -347,9 +381,17 @@ impl AddFlowWorkflow {
         let id = self.canvas.add_condition_card(prompt, payload_kind);
         self.prompt_input = prompt.to_string();
         self.prompt_cursor = self.prompt_input.chars().count();
-        self.status = format!("Added Condition card [{}]", id);
+        self.status = format!("Added If card [{}]", id);
         self.autosave();
         id
+    }
+
+    pub fn add_if_card(
+        &mut self,
+        prompt: &str,
+        payload_kind: CardPayloadKind,
+    ) -> String {
+        self.add_condition_card(prompt, payload_kind)
     }
 
     pub fn add_loop_card(
@@ -383,22 +425,25 @@ impl AddFlowWorkflow {
         res
     }
 
-    pub fn connect_sequential(&mut self, from_id: &str, to_id: &str) -> Option<String> {
-        let res = self.canvas.connect_sequential(from_id, to_id);
+    pub fn connect(&mut self, from_id: &str, to_id: &str) -> Option<String> {
+        let res = self.canvas.connect(from_id, to_id);
         if res.is_some() {
-            self.status = format!("Connected [{}] ──► [{}] (Sequential)", from_id, to_id);
+            self.status = format!("Linked [{}] ──► [{}]", from_id, to_id);
         }
         self.autosave();
         res
     }
 
+    pub fn link(&mut self, from_id: &str, to_id: &str) -> Option<String> {
+        self.connect(from_id, to_id)
+    }
+
+    pub fn connect_sequential(&mut self, from_id: &str, to_id: &str) -> Option<String> {
+        self.connect(from_id, to_id)
+    }
+
     pub fn connect_parallel(&mut self, from_id: &str, to_id: &str) -> Option<String> {
-        let res = self.canvas.connect_parallel(from_id, to_id);
-        if res.is_some() {
-            self.status = format!("Connected [{}] ══► [{}] (Parallel)", from_id, to_id);
-        }
-        self.autosave();
-        res
+        self.connect(from_id, to_id)
     }
 
     pub fn toggle_selected_session(&mut self) -> Option<SessionKind> {
@@ -443,15 +488,19 @@ impl AddFlowWorkflow {
         let res = self.canvas.disconnect_selected();
         if let Some((ref title, removed)) = res {
             if removed {
-                self.status = format!("Disconnected right-side nodes from [{}].", title);
+                self.status = format!("Unlinked right-side nodes from [{}].", title);
             } else {
-                self.status = format!("Card [{}] has no right-side connections to disconnect.", title);
+                self.status = format!("Card [{}] has no right-side connections to unlink.", title);
             }
         } else {
-            self.status = "No card selected. Select a card to disconnect.".to_string();
+            self.status = "No card selected. Select a card to unlink.".to_string();
         }
         self.autosave();
         res
+    }
+
+    pub fn unlink_selected(&mut self) -> Option<(String, bool)> {
+        self.disconnect_selected()
     }
 
     pub fn start_renaming_selected(&mut self) -> bool {
@@ -818,6 +867,44 @@ impl AddFlowWorkflow {
         &self,
         max_w: usize,
         is_editing: bool,
+        cursor_pos: usize,
+    ) -> Vec<String> {
+        let sep = "─".repeat(max_w.min(40));
+        let mut lines = Vec::new();
+
+        let flow_label = if let Some(ref fname) = self.current_flow_filename {
+            format!(" [{}]", fname)
+        } else {
+            " [Blank Canvas]".to_string()
+        };
+        lines.push(format!("Flow{}", flow_label));
+        lines.push("  [+ Flow]".to_string());
+        lines.push(sep.clone());
+
+        if self.is_expanded {
+            lines.push("Saved Flows (flows/): [<N> New, ↑/↓ Switch]".to_string());
+            if self.saved_flows.is_empty() {
+                lines.push("  (No saved flows yet)".to_string());
+            } else {
+                for flow in &self.saved_flows {
+                    let is_cur = self.current_flow_filename.as_deref() == Some(&flow.filename);
+                    let marker = if is_cur { "●" } else { "○" };
+                    let active_tag = if is_cur { " [Active]" } else { "" };
+                    let card_desc = if flow.card_count == 1 { "1 card" } else { &format!("{} cards", flow.card_count) };
+                    lines.push(format!("  {} {} ({}){}", marker, flow.filename, card_desc, active_tag));
+                }
+            }
+            lines.push(sep.clone());
+        }
+
+        lines.extend(self.render_card_details(max_w, is_editing, cursor_pos));
+        lines
+    }
+
+    pub fn render_card_details(
+        &self,
+        max_w: usize,
+        is_editing: bool,
         _cursor_pos: usize,
     ) -> Vec<String> {
         let sep = "─".repeat(max_w.min(40));
@@ -828,69 +915,21 @@ impl AddFlowWorkflow {
         } else {
             " [Blank Canvas]".to_string()
         };
-        lines.push(format!("Add Flow{}", flow_label));
-        lines.push("  [+ Add Flow]   [⟳ Switch Flow]".to_string());
+        lines.push(format!("Flow{}", flow_label));
+        lines.push("  [+ Flow]".to_string());
         lines.push(sep.clone());
 
         if self.canvas.cards.is_empty() {
             lines.push("Blank Canvas • 0 Cards".to_string());
-            lines.push("Press <n> to create your first card.".to_string());
-            lines.push("• Connect: Sequentially & Parallely".to_string());
-            lines.push("• Sessions: Old (Shared) & New (Parallel)".to_string());
-            lines.push("• Payload: Prompt (LLM) & Program (Cron/Job)".to_string());
-            lines.push("• Node Kinds: Task [TASK], Condition [COND], Loop [LOOP]".to_string());
-            lines.push(sep.clone());
-            lines.push("Shortcuts:".to_string());
-            lines.push("  <n>: Add card".to_string());
-            lines.push("  <o>: Add / Set Condition node".to_string());
-            lines.push("  <l>: Add / Set Loop node".to_string());
-            lines.push("  <k>: Toggle card kind (Task/Cond/Loop)".to_string());
-            lines.push("  <N>: New flow (autosaved)".to_string());
-            lines.push("  <F>: Switch / cycle flow".to_string());
-            lines.push("  <c>: Connect sequentially".to_string());
-            lines.push("  <p>: Connect parallely".to_string());
-            lines.push("  <d>: Disconnect right-side nodes".to_string());
-            lines.push("  <F2>/<R>: Rename card".to_string());
-            lines.push("  <s>: Toggle session (Old/New)".to_string());
-            lines.push("  <t>: Toggle payload (Prompt/Program)".to_string());
-            lines.push("  <C>: Toggle Cron schedule".to_string());
-            lines.push("  <a>: Rearrange cards cleanly".to_string());
-            lines.push("  <Enter>: Edit card prompt".to_string());
-            lines.push("  <r>: Run pipeline".to_string());
-            lines.push(sep.clone());
-            lines.push("Saved Flows (flows/):".to_string());
-            lines.push("  [+ Add Flow]   [⟳ Switch Flow]".to_string());
-            if self.saved_flows.is_empty() {
-                if let Some(ref cur) = self.current_flow_filename {
-                    lines.push(format!("  ● {} (Current Flow)", cur));
-                } else {
-                    lines.push("  (No saved flows yet)".to_string());
-                }
-            } else {
-                for flow in &self.saved_flows {
-                    let is_cur = self.current_flow_filename.as_deref() == Some(&flow.filename);
-                    let marker = if is_cur { "●" } else { "○" };
-                    let active_tag = if is_cur { " [Active]" } else { "" };
-                    lines.push(format!("  {} {} ({} cards){}", marker, flow.filename, flow.card_count, active_tag));
-                }
-            }
             return lines;
         }
 
         let info = format!("Cards ({}) • Wires ({}) • {}", self.canvas.cards.len(), self.canvas.edges.len(), self.status);
-        lines.push(info);
-        lines.push(sep.clone());
-
-        for (i, card) in self.canvas.cards.iter().enumerate() {
-            let is_sel = self.canvas.selected_card_id.as_deref() == Some(&card.id);
-            let marker = if is_sel { ">" } else { " " };
-            let (badge, _) = card.status.badge();
-            let sched_str = if card.schedule.is_some() { "⏰" } else { "" };
-            let line = format!("{} [{}] {} {} {} {} {} {} {}", marker, i + 1, card.title, card.card_kind.badge(), card.payload_kind.badge(), card.session_kind.badge(), card.execution_kind.label(), badge, sched_str);
-            lines.push(line.trim_end().to_string());
+        for l in wrap_text_line(&info, max_w) {
+            lines.push(l);
         }
-
         lines.push(sep.clone());
+
         if self.canvas.is_renaming() {
             lines.push("Rename Node:".to_string());
             lines.push(format!("> [{}_]", self.canvas.rename_input));
@@ -899,43 +938,35 @@ impl AddFlowWorkflow {
         }
         if let Some(card) = self.canvas.selected_card() {
             let sched_desc = card.schedule.as_deref().map(|s| format!(" • Cron: [{}]", s)).unwrap_or_default();
-            lines.push(format!("Active Card: {} [{}] • {} • {}{}", card.title, card.card_kind.label(), card.session_kind.label(), card.payload_kind.label(), sched_desc));
+            let card_header = format!("Active Card: {} [{}] • {} • {}{}", card.title, card.card_kind.label(), card.session_kind.label(), card.payload_kind.label(), sched_desc);
+            for l in wrap_text_line(&card_header, max_w) {
+                lines.push(l);
+            }
             lines.push(format!("Connection: {}", card.execution_kind.label()));
             lines.push(sep.clone());
             lines.push(format!("{} ({}):", card.card_kind.label(), card.payload_kind.label()));
             if self.prompt_input.is_empty() && !is_editing {
-                lines.push(format!("Enter card {} (Press Enter to type)...", card.payload_kind.label().to_lowercase()));
+                let hint = format!("Enter card {} (Press <e> to type)...", card.payload_kind.label().to_lowercase());
+                for l in wrap_text_line(&hint, max_w) {
+                    lines.push(l);
+                }
             } else {
-                lines.push(format!("> {}", self.prompt_input));
+                let prompt_str = format!("> {}", self.prompt_input);
+                for l in wrap_text_line(&prompt_str, max_w) {
+                    lines.push(l);
+                }
             }
 
             if !card.response.is_empty() {
                 lines.push(sep.clone());
                 lines.push("Output:".to_string());
                 for r_line in card.response.lines().take(8) {
-                    lines.push(r_line.to_string());
+                    for l in wrap_text_line(r_line, max_w) {
+                        lines.push(l);
+                    }
                 }
             }
         }
-
-        lines.push(sep.clone());
-        lines.push("Saved Flows (flows/):".to_string());
-        lines.push("  [+ Add Flow]   [⟳ Switch Flow]".to_string());
-        if self.saved_flows.is_empty() {
-            if let Some(ref cur) = self.current_flow_filename {
-                lines.push(format!("  ● {} (Current Flow)", cur));
-            } else {
-                lines.push("  (No saved flows yet)".to_string());
-            }
-        } else {
-            for flow in &self.saved_flows {
-                let is_cur = self.current_flow_filename.as_deref() == Some(&flow.filename);
-                let marker = if is_cur { "●" } else { "○" };
-                let active_tag = if is_cur { " [Active]" } else { "" };
-                lines.push(format!("  {} {} ({} cards){}", marker, flow.filename, flow.card_count, active_tag));
-            }
-        }
-        lines.push("  <N>: New Flow • <F>: Switch Flow".to_string());
 
         lines
     }
@@ -944,8 +975,11 @@ impl AddFlowWorkflow {
         &self,
         max_w: usize,
         is_editing: bool,
-        _cursor_pos: usize,
+        cursor_pos: usize,
     ) -> Vec<Line<'static>> {
+        use ratatui::style::{Color, Modifier, Style};
+        use ratatui::text::{Line, Span};
+
         let sep = "─".repeat(max_w.min(40));
         let mut lines = Vec::new();
 
@@ -957,113 +991,25 @@ impl AddFlowWorkflow {
 
         lines.push(Line::from(vec![
             Span::styled(
-                "Add Flow",
+                "Flow",
                 Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
             ),
             Span::raw(" "),
             Span::styled(flow_label, Style::default().fg(Color::LightYellow)),
         ]));
         lines.push(Line::from(vec![
-            Span::styled("  [+ Add Flow]", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
-            Span::raw("   "),
-            Span::styled("[⟳ Switch Flow]", Style::default().fg(Color::LightMagenta).add_modifier(Modifier::BOLD)),
+            Span::styled("  [+ Flow]", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
         ]));
         lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
 
-        if self.canvas.cards.is_empty() {
-            lines.push(Line::from(Span::styled("Blank Canvas • 0 Cards", Style::default().fg(Color::Yellow))));
-            lines.push(Line::from(Span::styled("Press <n> to create your first card.", Style::default().fg(Color::White))));
-            lines.push(Line::from(Span::styled("• Connect: Sequential (c) & Parallel (p)", Style::default().fg(Color::LightCyan))));
-            lines.push(Line::from(Span::styled("• Sessions: Old (Shared) & New (Parallel)", Style::default().fg(Color::LightMagenta))));
-            lines.push(Line::from(Span::styled("• Payloads: Prompt (LLM) & Python / Program", Style::default().fg(Color::Green))));
-            lines.push(Line::from(Span::styled("• Node Kinds: Task [TASK], Condition [COND], Loop [LOOP]", Style::default().fg(Color::LightYellow))));
-            lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
-            lines.push(Line::from(Span::styled("Shortcuts Guide:", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD))));
-            lines.push(Line::from(vec![
-                Span::styled("  <n>", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
-                Span::raw(": Add new card"),
-            ]));
-            lines.push(Line::from(vec![
-                Span::styled("  <o>", Style::default().fg(Color::LightYellow).add_modifier(Modifier::BOLD)),
-                Span::raw(": Add / Set Condition node"),
-            ]));
-            lines.push(Line::from(vec![
-                Span::styled("  <l>", Style::default().fg(Color::LightGreen).add_modifier(Modifier::BOLD)),
-                Span::raw(": Add / Set Loop node"),
-            ]));
-            lines.push(Line::from(vec![
-                Span::styled("  <k>", Style::default().fg(Color::Magenta).add_modifier(Modifier::BOLD)),
-                Span::raw(": Toggle card kind (Task/Cond/Loop)"),
-            ]));
-            lines.push(Line::from(vec![
-                Span::styled("  <N>", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
-                Span::raw(": New flow (autosaved)"),
-            ]));
-            lines.push(Line::from(vec![
-                Span::styled("  <F>", Style::default().fg(Color::LightMagenta).add_modifier(Modifier::BOLD)),
-                Span::raw(": Switch / cycle flow"),
-            ]));
-            lines.push(Line::from(vec![
-                Span::styled("  <c>", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-                Span::raw(": Connect sequentially"),
-            ]));
-            lines.push(Line::from(vec![
-                Span::styled("  <p>", Style::default().fg(Color::LightCyan).add_modifier(Modifier::BOLD)),
-                Span::raw(": Connect parallely"),
-            ]));
-            lines.push(Line::from(vec![
-                Span::styled("  <d>", Style::default().fg(Color::LightRed).add_modifier(Modifier::BOLD)),
-                Span::raw(": Disconnect right-side nodes"),
-            ]));
-            lines.push(Line::from(vec![
-                Span::styled("  <F2>/<R>", Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)),
-                Span::raw(": Rename selected card"),
-            ]));
-            lines.push(Line::from(vec![
-                Span::styled("  <s>", Style::default().fg(Color::LightMagenta).add_modifier(Modifier::BOLD)),
-                Span::raw(": Toggle session (Old / New)"),
-            ]));
-            lines.push(Line::from(vec![
-                Span::styled("  <t>", Style::default().fg(Color::LightGreen).add_modifier(Modifier::BOLD)),
-                Span::raw(": Toggle payload (Prompt / Program)"),
-            ]));
-            lines.push(Line::from(vec![
-                Span::styled("  <C>", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-                Span::raw(": Toggle Cron schedule"),
-            ]));
-            lines.push(Line::from(vec![
-                Span::styled("  <a>", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
-                Span::raw(": Rearrange cards cleanly"),
-            ]));
-            lines.push(Line::from(vec![
-                Span::styled("  <Enter>", Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
-                Span::raw(": Type prompt / snippet"),
-            ]));
-            lines.push(Line::from(vec![
-                Span::styled("  <r>", Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)),
-                Span::raw(": Run pipeline"),
-            ]));
-            lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
+        if self.is_expanded {
             lines.push(Line::from(vec![
                 Span::styled("Saved Flows (flows/):", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
                 Span::raw(" "),
-                Span::styled("[<N> New, <F> Switch]", Style::default().fg(Color::DarkGray)),
-            ]));
-            lines.push(Line::from(vec![
-                Span::styled("  [+ Add Flow]", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
-                Span::raw("   "),
-                Span::styled("[⟳ Switch Flow]", Style::default().fg(Color::LightMagenta).add_modifier(Modifier::BOLD)),
+                Span::styled("[<N> New, ↑/↓ Switch]", Style::default().fg(Color::DarkGray)),
             ]));
             if self.saved_flows.is_empty() {
-                if let Some(ref cur) = self.current_flow_filename {
-                    lines.push(Line::from(vec![
-                        Span::styled("  ● ", Style::default().fg(Color::LightYellow).add_modifier(Modifier::BOLD)),
-                        Span::styled(cur.clone(), Style::default().fg(Color::White)),
-                        Span::styled(" [Current Flow]", Style::default().fg(Color::Cyan)),
-                    ]));
-                } else {
-                    lines.push(Line::from(Span::styled("  (No saved flows yet)", Style::default().fg(Color::DarkGray))));
-                }
+                lines.push(Line::from(Span::styled("  (No saved flows yet)", Style::default().fg(Color::DarkGray))));
             } else {
                 for flow in &self.saved_flows {
                     let is_cur = self.current_flow_filename.as_deref() == Some(&flow.filename);
@@ -1085,65 +1031,55 @@ impl AddFlowWorkflow {
                     lines.push(Line::from(spans));
                 }
             }
-            return lines;
+            lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
         }
 
-        let info = format!("Cards ({}) • Wires ({})", self.canvas.cards.len(), self.canvas.edges.len());
+        lines.extend(self.render_styled_card_details(max_w, is_editing, cursor_pos));
+        lines
+    }
+
+    pub fn render_styled_card_details(
+        &self,
+        max_w: usize,
+        is_editing: bool,
+        _cursor_pos: usize,
+    ) -> Vec<Line<'static>> {
+        use ratatui::style::{Color, Modifier, Style};
+        use ratatui::text::{Line, Span};
+
+        let sep = "─".repeat(max_w.min(40));
+        let mut lines = Vec::new();
+
+        let flow_label = if let Some(ref fname) = self.current_flow_filename {
+            format!("[{}]", fname)
+        } else {
+            "[Blank Canvas]".to_string()
+        };
+
         lines.push(Line::from(vec![
-            Span::styled(info, Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
-            Span::raw(" • "),
-            Span::styled(self.status.clone(), Style::default().fg(Color::LightCyan)),
+            Span::styled(
+                "Flow",
+                Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+            ),
+            Span::raw(" "),
+            Span::styled(flow_label, Style::default().fg(Color::LightYellow)),
+        ]));
+        lines.push(Line::from(vec![
+            Span::styled("  [+ Flow]", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
         ]));
         lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
 
-        for (i, card) in self.canvas.cards.iter().enumerate() {
-            let is_sel = self.canvas.selected_card_id.as_deref() == Some(&card.id);
-            let marker = if is_sel { "> " } else { "  " };
-            let (badge, badge_color) = card.status.badge();
-
-            let session_style = match card.session_kind {
-                SessionKind::Old => Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
-                SessionKind::New => Style::default().fg(Color::LightCyan).add_modifier(Modifier::BOLD),
-            };
-
-            let payload_style = match card.payload_kind {
-                CardPayloadKind::Prompt => Style::default().fg(Color::Cyan),
-                CardPayloadKind::Program => Style::default().fg(Color::LightGreen).add_modifier(Modifier::BOLD),
-                CardPayloadKind::Python => Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
-            };
-
-            let kind_style = match card.card_kind {
-                CardKind::Task => Style::default().fg(Color::Gray),
-                CardKind::Condition => Style::default().fg(Color::LightYellow).add_modifier(Modifier::BOLD),
-                CardKind::Loop => Style::default().fg(Color::LightGreen).add_modifier(Modifier::BOLD),
-            };
-
-            let exec_style = match card.execution_kind {
-                ExecutionKind::Sequential => Style::default().fg(Color::Magenta).add_modifier(Modifier::BOLD),
-                ExecutionKind::Parallel => Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
-            };
-
-            let line_style = if is_sel {
-                Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
-            } else {
-                Style::default().fg(Color::White)
-            };
-
-            let sched_badge = if card.schedule.is_some() { " ⏰" } else { "" };
-
-            lines.push(Line::from(vec![
-                Span::styled(marker, line_style),
-                Span::styled(format!("[{}] {} ", i + 1, card.title), line_style),
-                Span::styled(format!("{} ", card.card_kind.badge()), kind_style),
-                Span::styled(format!("{} ", card.payload_kind.badge()), payload_style),
-                Span::styled(format!("{} ", card.session_kind.badge()), session_style),
-                Span::styled(format!("{} ", card.execution_kind.label()), exec_style),
-                Span::styled(badge, Style::default().fg(badge_color).add_modifier(Modifier::BOLD)),
-                Span::styled(sched_badge, Style::default().fg(Color::Yellow)),
-            ]));
+        if self.canvas.cards.is_empty() {
+            lines.push(Line::from(Span::styled("Blank Canvas • 0 Cards", Style::default().fg(Color::Yellow))));
+            return lines;
         }
 
+        let info = format!("Cards ({}) • Wires ({}) • {}", self.canvas.cards.len(), self.canvas.edges.len(), self.status);
+        for l in wrap_text_line(&info, max_w) {
+            lines.push(Line::from(Span::styled(l, Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD))));
+        }
         lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
+
         if self.canvas.is_renaming() {
             lines.push(Line::from(Span::styled("Rename Node:", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD))));
             lines.push(Line::from(vec![
@@ -1154,98 +1090,60 @@ impl AddFlowWorkflow {
             lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
         }
         if let Some(card) = self.canvas.selected_card() {
-            let session_color = match card.session_kind {
+            let _session_color = match card.session_kind {
                 SessionKind::Old => Color::Yellow,
                 SessionKind::New => Color::LightCyan,
             };
             let cron_str = card.schedule.as_deref().map(|s| format!(" • ⏰ Cron: [{}]", s)).unwrap_or_default();
-            let kind_color = match card.card_kind {
+            let _kind_color = match card.card_kind {
                 CardKind::Task => Color::Gray,
                 CardKind::Condition => Color::LightYellow,
                 CardKind::Loop => Color::LightGreen,
             };
+            let card_header = format!(
+                "Active Card: {} [{}] • {} • {}{}",
+                card.title,
+                card.card_kind.badge(),
+                card.payload_kind.label(),
+                card.session_kind.label(),
+                cron_str,
+            );
+            for l in wrap_text_line(&card_header, max_w) {
+                lines.push(Line::from(Span::styled(l, Style::default().fg(Color::White).add_modifier(Modifier::BOLD))));
+            }
             lines.push(Line::from(vec![
-                Span::styled("Active Card: ", Style::default().fg(Color::DarkGray)),
-                Span::styled(card.title.clone(), Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
-                Span::raw(" • "),
-                Span::styled(card.card_kind.badge(), Style::default().fg(kind_color).add_modifier(Modifier::BOLD)),
-                Span::raw(" • "),
-                Span::styled(card.payload_kind.label(), Style::default().fg(Color::LightGreen)),
-                Span::raw(" • "),
-                Span::styled(card.session_kind.label(), Style::default().fg(session_color).add_modifier(Modifier::BOLD)),
-                Span::raw(" • "),
+                Span::styled("Connection: ", Style::default().fg(Color::DarkGray)),
                 Span::styled(card.execution_kind.label(), Style::default().fg(card.execution_kind.color())),
-                Span::styled(cron_str, Style::default().fg(Color::Yellow)),
             ]));
+            lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
 
-            lines.push(Line::from(Span::styled(format!("Card {} ({}):", card.card_kind.label(), card.payload_kind.label()), Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD))));
+            lines.push(Line::from(Span::styled(
+                format!("Card {} ({}):", card.card_kind.label(), card.payload_kind.label()),
+                Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+            )));
             if self.prompt_input.is_empty() && !is_editing {
-                lines.push(Line::from(Span::styled(format!("Enter card {} (Press Enter to type)...", card.payload_kind.label().to_lowercase()), Style::default().fg(Color::DarkGray))));
+                let hint = format!("Enter card {} (Press <e> to type)...", card.payload_kind.label().to_lowercase());
+                for l in wrap_text_line(&hint, max_w) {
+                    lines.push(Line::from(Span::styled(l, Style::default().fg(Color::DarkGray))));
+                }
             } else {
                 let p_prefix = if is_editing { "> " } else { "  " };
-                lines.push(Line::from(vec![
-                    Span::styled(p_prefix, Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
-                    Span::styled(self.prompt_input.clone(), Style::default().fg(Color::White)),
-                ]));
+                let full_prompt = format!("{}{}", p_prefix, self.prompt_input);
+                for l in wrap_text_line(&full_prompt, max_w) {
+                    lines.push(Line::from(Span::styled(l, Style::default().fg(Color::White))));
+                }
             }
 
             if !card.response.is_empty() {
                 lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
                 lines.push(Line::from(Span::styled("Execution Output:", Style::default().fg(Color::Green).add_modifier(Modifier::BOLD))));
                 for r_line in card.response.lines().take(8) {
-                    lines.push(Line::from(Span::styled(r_line.to_string(), Style::default().fg(Color::LightCyan))));
+                    for l in wrap_text_line(r_line, max_w) {
+                        lines.push(Line::from(Span::styled(l, Style::default().fg(Color::LightCyan))));
+                    }
                 }
             }
         }
-
-        lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
-        lines.push(Line::from(vec![
-            Span::styled("Saved Flows (flows/):", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-            Span::raw(" "),
-            Span::styled("[<N> New, <F> Switch]", Style::default().fg(Color::DarkGray)),
-        ]));
-        lines.push(Line::from(vec![
-            Span::styled("  [+ Add Flow]", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
-            Span::raw("   "),
-            Span::styled("[⟳ Switch Flow]", Style::default().fg(Color::LightMagenta).add_modifier(Modifier::BOLD)),
-        ]));
-        if self.saved_flows.is_empty() {
-            if let Some(ref cur) = self.current_flow_filename {
-                lines.push(Line::from(vec![
-                    Span::styled("  ● ", Style::default().fg(Color::LightYellow).add_modifier(Modifier::BOLD)),
-                    Span::styled(cur.clone(), Style::default().fg(Color::White)),
-                    Span::styled(" [Current Flow]", Style::default().fg(Color::Cyan)),
-                ]));
-            } else {
-                lines.push(Line::from(Span::styled("  (No saved flows yet)", Style::default().fg(Color::DarkGray))));
-            }
-        } else {
-            for flow in &self.saved_flows {
-                let is_cur = self.current_flow_filename.as_deref() == Some(&flow.filename);
-                let (marker, marker_color, title_color) = if is_cur {
-                    ("  ● ", Color::LightYellow, Color::White)
-                } else {
-                    ("  ○ ", Color::DarkGray, Color::Gray)
-                };
-                let card_desc = if flow.card_count == 1 { "1 card" } else { &format!("{} cards", flow.card_count) };
-
-                let mut spans = vec![
-                    Span::styled(marker, Style::default().fg(marker_color).add_modifier(Modifier::BOLD)),
-                    Span::styled(flow.filename.clone(), Style::default().fg(title_color).add_modifier(if is_cur { Modifier::BOLD } else { Modifier::empty() })),
-                    Span::styled(format!(" ({})", card_desc), Style::default().fg(Color::DarkGray)),
-                ];
-                if is_cur {
-                    spans.push(Span::styled(" [Active]", Style::default().fg(Color::LightGreen).add_modifier(Modifier::BOLD)));
-                }
-                lines.push(Line::from(spans));
-            }
-        }
-        lines.push(Line::from(vec![
-            Span::styled("  <N>", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
-            Span::raw(": New Flow   "),
-            Span::styled("<F>", Style::default().fg(Color::LightMagenta).add_modifier(Modifier::BOLD)),
-            Span::raw(": Switch Flow"),
-        ]));
 
         lines
     }

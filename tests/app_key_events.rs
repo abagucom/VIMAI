@@ -81,24 +81,25 @@ fn navigation_sidebar_nav_tab_moves_to_sidebar() {
 }
 
 #[test]
-fn navigation_sidebar_nav_enter_moves_to_sidebar() {
+fn navigation_sidebar_nav_enter_does_not_move_to_sidebar() {
     let (mut app, _dir) = make_app();
     app.focused = "sidebarNav".to_string();
     let (code, mods) = key(KeyCode::Enter);
     app.handle_key_event(code, mods);
-    assert_eq!(app.focused, "sidebar");
+    // Enter keybinding removed from sidebarNav; down arrow moves to menu instead
+    assert_eq!(app.focused, "sidebarNav");
 }
 
 #[test]
-fn navigation_sidebar_nav_down_advances_active_plugin() {
+fn navigation_sidebar_nav_down_moves_to_sidebar() {
     let (mut app, _dir) = make_app();
     app.focused = "sidebarNav".to_string();
     let initial_view = app.sidebar_host.get_active_view_id().to_string();
     let (code, mods) = key(KeyCode::Down);
     app.handle_key_event(code, mods);
-    let new_view = app.sidebar_host.get_active_view_id().to_string();
-    // The active plugin should have changed (cycled forward).
-    assert_ne!(new_view, initial_view);
+    // Down arrow moves into the menu of the corresponding icon
+    assert_eq!(app.focused, "sidebar");
+    assert_eq!(app.sidebar_host.get_active_view_id(), initial_view.as_str());
 }
 
 #[test]
@@ -113,13 +114,15 @@ fn navigation_sidebar_nav_j_does_not_advance_active_plugin() {
 }
 
 #[test]
-fn navigation_sidebar_nav_up_cycles_active_plugin_backward() {
+fn navigation_sidebar_nav_up_stays_in_sidebar_nav() {
     let (mut app, _dir) = make_app();
     app.focused = "sidebarNav".to_string();
     let initial_view = app.sidebar_host.get_active_view_id().to_string();
     let (code, mods) = key(KeyCode::Up);
     app.handle_key_event(code, mods);
-    assert_ne!(app.sidebar_host.get_active_view_id(), initial_view.as_str());
+    // Up in sidebarNav stays in sidebarNav and does not change icon
+    assert_eq!(app.focused, "sidebarNav");
+    assert_eq!(app.sidebar_host.get_active_view_id(), initial_view.as_str());
 }
 
 #[test]
@@ -134,15 +137,14 @@ fn navigation_sidebar_nav_k_does_not_cycle_active_plugin_backward() {
 }
 
 #[test]
-fn navigation_sidebar_nav_down_then_up_returns_to_original_plugin() {
+fn navigation_sidebar_nav_left_then_right_returns_to_original_plugin() {
     let (mut app, _dir) = make_app();
     app.focused = "sidebarNav".to_string();
     let initial_view = app.sidebar_host.get_active_view_id().to_string();
 
-    app.handle_key_event(KeyCode::Down, KeyModifiers::empty());
-    app.focused = "sidebarNav".to_string(); // reset focus for next event
-    app.handle_key_event(KeyCode::Up, KeyModifiers::empty());
-
+    app.handle_key_event(KeyCode::Right, KeyModifiers::empty());
+    assert_ne!(app.sidebar_host.get_active_view_id(), initial_view.as_str());
+    app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
     assert_eq!(app.sidebar_host.get_active_view_id(), initial_view.as_str());
 }
 

@@ -341,19 +341,10 @@ fn test_ui_arrow_keys_navigate_icons_and_do_not_change_pane() {
     assert_eq!(app.focused, "sidebarNav");
     assert_eq!(app.sidebar_host.get_active_view_id(), "search");
 
-    // Press Down arrow: navigates to next icon (file_search), pane does NOT change!
+    // Press Down arrow: moves into the menu of the corresponding icon (search)!
     app.handle_key_event(crossterm::event::KeyCode::Down, crossterm::event::KeyModifiers::empty());
-    assert_eq!(app.focused, "sidebarNav");
-    assert_eq!(app.sidebar_host.get_active_view_id(), "file_search");
-
-    // Press Up arrow: navigates to previous icon (search), pane does NOT change!
-    app.handle_key_event(crossterm::event::KeyCode::Up, crossterm::event::KeyModifiers::empty());
-    assert_eq!(app.focused, "sidebarNav");
-    assert_eq!(app.sidebar_host.get_active_view_id(), "search");
-
-    // Press Tab: moves focus to sidebar (active view panel)
-    app.handle_key_event(crossterm::event::KeyCode::Tab, crossterm::event::KeyModifiers::empty());
     assert_eq!(app.focused, "sidebar");
+    assert_eq!(app.sidebar_host.get_active_view_id(), "search");
 
     // Render to inspect output
     terminal.draw(|f| app.render(f)).unwrap();
@@ -374,13 +365,13 @@ fn test_add_flow_card_creation_and_realtime_typing() {
     app.sidebar_width_percent = 35;
     let mut terminal = make_terminal(120, 45);
     app.sidebar_host.activate_view("aicoder");
-    app.handle_key_event(crossterm::event::KeyCode::Char('5'), crossterm::event::KeyModifiers::empty());
+    app.handle_key_event(crossterm::event::KeyCode::Char('1'), crossterm::event::KeyModifiers::empty());
 
     // Create a card via 'n'
     app.handle_key_event(crossterm::event::KeyCode::Char('n'), crossterm::event::KeyModifiers::empty());
 
-    // Press Enter to edit card prompt
-    app.handle_key_event(crossterm::event::KeyCode::Enter, crossterm::event::KeyModifiers::empty());
+    // Press 'e' to edit card prompt
+    app.handle_key_event(crossterm::event::KeyCode::Char('e'), crossterm::event::KeyModifiers::empty());
 
     // Type prompt for card:
     for ch in "build user auth".chars() {

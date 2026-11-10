@@ -65,6 +65,7 @@ impl ExecutionKind {
 pub enum CardKind {
     #[default]
     Task,
+    #[serde(alias = "If")]
     Condition,
     Loop,
 }
@@ -73,7 +74,7 @@ impl CardKind {
     pub fn label(&self) -> &'static str {
         match self {
             CardKind::Task => "Task",
-            CardKind::Condition => "Condition",
+            CardKind::Condition => "If",
             CardKind::Loop => "Loop",
         }
     }
@@ -81,7 +82,7 @@ impl CardKind {
     pub fn badge(&self) -> &'static str {
         match self {
             CardKind::Task => "[TASK]",
-            CardKind::Condition => "[COND]",
+            CardKind::Condition => "[IF]",
             CardKind::Loop => "[LOOP]",
         }
     }
@@ -251,6 +252,10 @@ impl FlowCard {
     }
 
     pub fn is_condition(&self) -> bool {
+        self.card_kind == CardKind::Condition
+    }
+
+    pub fn is_if(&self) -> bool {
         self.card_kind == CardKind::Condition
     }
 

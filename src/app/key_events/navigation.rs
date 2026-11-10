@@ -9,7 +9,7 @@ impl VimaiApp {
         if self.focused == "sidebarNav" || self.focused == "0" {
             if modifiers.is_empty() {
                 match code {
-                    KeyCode::Up | KeyCode::Left => {
+                    KeyCode::Left => {
                         let ids = self.sidebar_host.get_all_plugin_ids();
                         let cur_id = self.sidebar_host.get_active_view_id().to_string();
                         let idx = ids.iter().position(|id| id == &cur_id).unwrap_or(0);
@@ -19,7 +19,7 @@ impl VimaiApp {
                             self.apply_sidebar_command(c);
                         }
                     }
-                    KeyCode::Down | KeyCode::Right => {
+                    KeyCode::Right => {
                         let ids = self.sidebar_host.get_all_plugin_ids();
                         let cur_id = self.sidebar_host.get_active_view_id().to_string();
                         let idx = ids.iter().position(|id| id == &cur_id).unwrap_or(0);
@@ -29,7 +29,7 @@ impl VimaiApp {
                             self.apply_sidebar_command(c);
                         }
                     }
-                    KeyCode::Enter => {
+                    KeyCode::Down => {
                         self.focused = "sidebar".to_string();
                     }
                     _ => {}

@@ -388,7 +388,6 @@ impl VimaiApp {
     pub fn scroll_sidebar(&mut self, delta: i32, max_scroll: usize) {
         if max_scroll == 0 {
             self.sidebar_scroll_offset = 0;
-            self.sidebar_host.set_selected_index(0);
             return;
         }
 
@@ -399,13 +398,11 @@ impl VimaiApp {
         };
 
         self.sidebar_scroll_offset = new_offset;
-        self.sidebar_host.set_selected_index(new_offset);
     }
 
     pub fn set_sidebar_scroll(&mut self, target_offset: usize, max_scroll: usize) {
         let clamped = target_offset.min(max_scroll);
         self.sidebar_scroll_offset = clamped;
-        self.sidebar_host.set_selected_index(clamped);
     }
 
     pub fn reset_layout(&mut self) {

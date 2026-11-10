@@ -328,29 +328,7 @@ impl SidebarPlugin for ExplorerPlugin {
                     }
                     return vec![SidebarCommand::Noop];
                 }
-                KeyCode::Right => {
-                    if let Some(item) = self.items.get(self.selected) {
-                        if item.is_dir && !self.expanded.contains(&item.path) {
-                            self.expanded.insert(item.path.clone());
-                            self.rebuild_tree();
-                        }
-                    }
-                    return vec![SidebarCommand::Noop];
-                }
-                KeyCode::Left => {
-                    if let Some(item) = self.items.get(self.selected) {
-                        if item.is_dir && self.expanded.contains(&item.path) {
-                            self.expanded.remove(&item.path);
-                            self.rebuild_tree();
-                        } else if item.depth > 0 {
-                            let parent = item.path.parent();
-                            if let Some(p) = parent {
-                                if let Some(idx) = self.items.iter().position(|i| i.path == p) {
-                                    self.selected = idx;
-                                }
-                            }
-                        }
-                    }
+                KeyCode::Left | KeyCode::Right => {
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Esc => {
