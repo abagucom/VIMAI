@@ -46,30 +46,34 @@ fn test_ui_top_bar_all_buttons_render_mouse_clicks_and_shortcuts() {
     let initial_lines = render_to_strings(&canvas, area);
     let top_toolbar = initial_lines[..5].join("\n");
 
-    // Verify all 13 top bar buttons appear in the rendered UI
-    assert!(top_toolbar.contains("[Run (r)]"), "Run button missing from top toolbar");
-    assert!(top_toolbar.contains("[Add Card (n)]"), "Add Card button missing from top toolbar");
-    assert!(top_toolbar.contains("[Edit (e)]"), "Edit button missing from top toolbar");
-    assert!(top_toolbar.contains("[If (i)]"), "If button missing from top toolbar");
-    assert!(top_toolbar.contains("[Loop (L)]"), "Loop button missing from top toolbar");
-    assert!(top_toolbar.contains("[Session (s)]"), "Session button missing from top toolbar");
-    assert!(top_toolbar.contains("[Link (l)]"), "Link button missing from top toolbar");
-    assert!(top_toolbar.contains("[Unlink (u)]"), "Unlink button missing from top toolbar");
-    assert!(top_toolbar.contains("[Zoom+ (+)]"), "Zoom+ button missing from top toolbar");
-    assert!(top_toolbar.contains("[Zoom- (-)]"), "Zoom- button missing from top toolbar");
-    assert!(top_toolbar.contains("[100% (0)]"), "100% Zoom button missing from top toolbar");
-    assert!(top_toolbar.contains("[Rearrange (a)]"), "Rearrange button missing from top toolbar");
-    assert!(top_toolbar.contains("[Rename Flow (F3)]"), "Rename Flow button missing from top toolbar");
+    // Verify all Flow Bar buttons appear in the rendered UI
+    assert!(top_toolbar.contains("Flow Bar:"), "Flow Bar: prefix missing from flow toolbar");
+    assert!(top_toolbar.contains("[Run Flow (r)]"), "Run Flow button missing from flow toolbar");
+    assert!(top_toolbar.contains("[Add Card (n)]"), "Add Card button missing from flow toolbar");
+    assert!(top_toolbar.contains("[If (i)]"), "If button missing from flow toolbar");
+    assert!(top_toolbar.contains("[Loop (L)]"), "Loop button missing from flow toolbar");
+    assert!(top_toolbar.contains("[Zoom+ (+)]"), "Zoom+ button missing from flow toolbar");
+    assert!(top_toolbar.contains("[Zoom- (-)]"), "Zoom- button missing from flow toolbar");
+    assert!(top_toolbar.contains("[100% (0)]"), "100% Zoom button missing from flow toolbar");
+    assert!(top_toolbar.contains("[Rearrange (a)]"), "Rearrange button missing from flow toolbar");
+    assert!(top_toolbar.contains("[Rename Flow (F3)]"), "Rename Flow button missing from flow toolbar");
+    assert!(top_toolbar.contains("[Delete Flow (disabled)]"), "Delete Flow disabled button missing when cards exist");
 
-    // ── 1. [Run (r)] ──────────────────────────────────────────────────────────
+    // Verify link, unlink, session, and edit are removed from Flow Bar
+    assert!(!top_toolbar.contains("[Edit (e)]"), "Edit must be removed from Flow Bar");
+    assert!(!top_toolbar.contains("[Session (s)]"), "Session must be removed from Flow Bar");
+    assert!(!top_toolbar.contains("[Link (l)]"), "Link must be removed from Flow Bar");
+    assert!(!top_toolbar.contains("[Unlink (u)]"), "Unlink must be removed from Flow Bar");
+
+    // ── 1. [Run Flow (r)] ─────────────────────────────────────────────────────
     // Click:
-    let click_run = click_rendered_button(&mut canvas, area, "[Run (r)]");
-    assert!(matches!(click_run, CanvasAction::StatusMessage(msg) if msg.contains("Run started")));
+    let click_run = click_rendered_button(&mut canvas, area, "[Run Flow (r)]");
+    assert!(matches!(click_run, CanvasAction::StatusMessage(msg) if msg.contains("Flow run started")));
     assert!(canvas.is_running);
     canvas.is_running = false;
     // Shortcut 'r':
     let key_run = canvas.handle_key(KeyCode::Char('r'), KeyModifiers::empty());
-    assert!(matches!(key_run, CanvasAction::StatusMessage(msg) if msg.contains("Run started")));
+    assert!(matches!(key_run, CanvasAction::StatusMessage(msg) if msg.contains("Flow run started")));
     assert!(canvas.is_running);
     canvas.is_running = false;
 
@@ -84,77 +88,29 @@ fn test_ui_top_bar_all_buttons_render_mouse_clicks_and_shortcuts() {
     assert!(matches!(key_add, CanvasAction::StatusMessage(msg) if msg.contains("Added new card")));
     assert_eq!(canvas.cards.len(), before_count + 2);
 
-    // ── 3. [Edit (e)] ─────────────────────────────────────────────────────────
-    // Click:
-    let click_edit = click_rendered_button(&mut canvas, area, "[Edit (e)]");
-    assert!(canvas.is_editing());
-    assert!(matches!(click_edit, CanvasAction::StatusMessage(msg) if msg.contains("Editing card")));
-    // Cancel with Esc:
-    let esc_act = canvas.handle_key(KeyCode::Esc, KeyModifiers::empty());
-    assert!(!canvas.is_editing());
-    assert!(matches!(esc_act, CanvasAction::StatusMessage(msg) if msg.contains("cancelled")));
-    // Shortcut 'e':
-    let key_edit = canvas.handle_key(KeyCode::Char('e'), KeyModifiers::empty());
-    assert!(canvas.is_editing());
-    assert!(matches!(key_edit, CanvasAction::StatusMessage(msg) if msg.contains("Editing card")));
-    canvas.handle_key(KeyCode::Esc, KeyModifiers::empty());
-    assert!(!canvas.is_editing());
-
-    // ── 4. [If (i)] ───────────────────────────────────────────────────────────
+    // ── 3. [If (i)] ───────────────────────────────────────────────────────────
     // Click:
     let click_if = click_rendered_button(&mut canvas, area, "[If (i)]");
     assert!(matches!(click_if, CanvasAction::StatusMessage(msg) if msg.contains("[IF]")));
     assert_eq!(canvas.selected_card().unwrap().card_kind, CardKind::Condition);
     // Shortcut 'i':
-    // Deselect first to test adding an If card via shortcut
     canvas.selected_card_id = None;
     let cards_before_if = canvas.cards.len();
     let key_if = canvas.handle_key(KeyCode::Char('i'), KeyModifiers::empty());
     assert!(matches!(key_if, CanvasAction::StatusMessage(msg) if msg.contains("If card")));
     assert_eq!(canvas.cards.len(), cards_before_if + 1);
 
-    // ── 5. [Loop (L)] ─────────────────────────────────────────────────────────
-    // Select the card and click Loop:
+    // ── 4. [Loop (L)] ─────────────────────────────────────────────────────────
     let click_loop = click_rendered_button(&mut canvas, area, "[Loop (L)]");
     assert!(matches!(click_loop, CanvasAction::StatusMessage(msg) if msg.contains("[LOOP]")));
     assert_eq!(canvas.selected_card().unwrap().card_kind, CardKind::Loop);
-    // Deselect first to test adding a Loop card via shortcut
     canvas.selected_card_id = None;
     let cards_before_loop = canvas.cards.len();
     let key_loop = canvas.handle_key(KeyCode::Char('L'), KeyModifiers::SHIFT);
     assert!(matches!(key_loop, CanvasAction::StatusMessage(msg) if msg.contains("Loop card")));
     assert_eq!(canvas.cards.len(), cards_before_loop + 1);
 
-    // ── 6. [Session (s)] ──────────────────────────────────────────────────────
-    let initial_session = canvas.selected_card().unwrap().session_kind;
-    // Click:
-    let click_session = click_rendered_button(&mut canvas, area, "[Session (s)]");
-    assert!(matches!(click_session, CanvasAction::StatusMessage(msg) if msg.contains("session")));
-    let after_click_session = canvas.selected_card().unwrap().session_kind;
-    assert_ne!(initial_session, after_click_session);
-    // Shortcut 's':
-    let key_session = canvas.handle_key(KeyCode::Char('s'), KeyModifiers::empty());
-    assert!(matches!(key_session, CanvasAction::StatusMessage(msg) if msg.contains("session")));
-    let after_key_session = canvas.selected_card().unwrap().session_kind;
-    assert_ne!(after_click_session, after_key_session);
-
-    // ── 7. [Link (l)] ─────────────────────────────────────────────────────────
-    // Click:
-    let click_link = click_rendered_button(&mut canvas, area, "[Link (l)]");
-    assert!(matches!(click_link, CanvasAction::StatusMessage(msg) if msg.contains("Linked") || msg.contains("card")));
-    // Shortcut 'l':
-    let key_link = canvas.handle_key(KeyCode::Char('l'), KeyModifiers::empty());
-    assert!(matches!(key_link, CanvasAction::StatusMessage(msg) if msg.contains("Linked") || msg.contains("card")));
-
-    // ── 8. [Unlink (u)] ───────────────────────────────────────────────────────
-    // Click:
-    let click_unlink = click_rendered_button(&mut canvas, area, "[Unlink (u)]");
-    assert!(matches!(click_unlink, CanvasAction::StatusMessage(msg) if msg.contains("Unlink") || msg.contains("no right-side")));
-    // Shortcut 'u':
-    let key_unlink = canvas.handle_key(KeyCode::Char('u'), KeyModifiers::empty());
-    assert!(matches!(key_unlink, CanvasAction::StatusMessage(msg) if msg.contains("Unlink") || msg.contains("no right-side")));
-
-    // ── 9. [Zoom+ (+)] ────────────────────────────────────────────────────────
+    // ── 5. [Zoom+ (+)] ────────────────────────────────────────────────────────
     let zoom_before = canvas.zoom_level.percent;
     // Click:
     let click_zoom_in = click_rendered_button(&mut canvas, area, "[Zoom+ (+)]");
@@ -165,7 +121,7 @@ fn test_ui_top_bar_all_buttons_render_mouse_clicks_and_shortcuts() {
     assert!(matches!(key_zoom_in, CanvasAction::StatusMessage(msg) if msg.contains("Zoom")));
     assert_eq!(canvas.zoom_level.percent, zoom_before + 20);
 
-    // ── 10. [Zoom- (-)] ───────────────────────────────────────────────────────
+    // ── 6. [Zoom- (-)] ────────────────────────────────────────────────────────
     // Click:
     let click_zoom_out = click_rendered_button(&mut canvas, area, "[Zoom- (-)]");
     assert!(matches!(click_zoom_out, CanvasAction::StatusMessage(msg) if msg.contains("Zoom")));
@@ -175,10 +131,9 @@ fn test_ui_top_bar_all_buttons_render_mouse_clicks_and_shortcuts() {
     assert!(matches!(key_zoom_out, CanvasAction::StatusMessage(msg) if msg.contains("Zoom")));
     assert_eq!(canvas.zoom_level.percent, zoom_before);
 
-    // ── 11. [100% (0)] ────────────────────────────────────────────────────────
+    // ── 7. [100% (0)] ────────────────────────────────────────────────────────
     canvas.zoom_in();
     assert_eq!(canvas.zoom_level.percent, 110);
-    // Click (current button label is [110% (0)]):
     let click_zoom_reset = click_rendered_button(&mut canvas, area, "[110% (0)]");
     assert!(matches!(click_zoom_reset, CanvasAction::StatusMessage(msg) if msg.contains("Zoom Reset to 100%")));
     assert_eq!(canvas.zoom_level, ZoomLevel::Normal);
@@ -189,7 +144,7 @@ fn test_ui_top_bar_all_buttons_render_mouse_clicks_and_shortcuts() {
     assert!(matches!(key_zoom_reset, CanvasAction::StatusMessage(msg) if msg.contains("Zoom Reset to 100%")));
     assert_eq!(canvas.zoom_level, ZoomLevel::Normal);
 
-    // ── 12. [Rearrange (a)] ───────────────────────────────────────────────────
+    // ── 8. [Rearrange (a)] ───────────────────────────────────────────────────
     // Click:
     let click_rearrange = click_rendered_button(&mut canvas, area, "[Rearrange (a)]");
     assert!(matches!(click_rearrange, CanvasAction::StatusMessage(msg) if msg.contains("Rearranged")));
@@ -197,7 +152,7 @@ fn test_ui_top_bar_all_buttons_render_mouse_clicks_and_shortcuts() {
     let key_rearrange = canvas.handle_key(KeyCode::Char('a'), KeyModifiers::empty());
     assert!(matches!(key_rearrange, CanvasAction::StatusMessage(msg) if msg.contains("Rearranged")));
 
-    // ── 13. [Rename Flow (F3)] ────────────────────────────────────────────────
+    // ── 9. [Rename Flow (F3)] ────────────────────────────────────────────────
     // Click:
     let click_rename_flow = click_rendered_button(&mut canvas, area, "[Rename Flow (F3)]");
     assert!(canvas.is_renaming_flow());
@@ -218,27 +173,60 @@ fn test_ui_top_bar_all_buttons_render_mouse_clicks_and_shortcuts() {
     assert!(matches!(shift_f2_flow, CanvasAction::StatusMessage(msg) if msg.contains("Renaming flow")));
     canvas.handle_key(KeyCode::Esc, KeyModifiers::empty());
     assert!(!canvas.is_renaming_flow());
+
+    // ── 10. [Delete Flow] ─────────────────────────────────────────────────────
+    // When flow contains cards, Delete Flow is disabled:
+    let click_del_disabled = click_rendered_button(&mut canvas, area, "[Delete Flow (disabled)]");
+    assert!(matches!(click_del_disabled, CanvasAction::StatusMessage(msg) if msg.contains("disabled")));
+
+    // When all cards are deleted, Delete Flow is enabled and deletes the flow:
+    canvas.cards.clear();
+    let empty_lines = render_to_strings(&canvas, area);
+    let empty_toolbar = empty_lines[..5].join("\n");
+    assert!(empty_toolbar.contains("[Delete Flow]"));
+    assert!(!empty_toolbar.contains("[Delete Flow (disabled)]"));
+
+    let click_del_flow = click_rendered_button(&mut canvas, area, "[Delete Flow]");
+    assert!(matches!(click_del_flow, CanvasAction::StatusMessage(msg) if msg.contains("deleted")));
+    assert_eq!(canvas.flow_name, "New Flow");
 }
 
 #[test]
-fn test_ui_bottom_bar_all_buttons_render_mouse_clicks_and_shortcuts() {
+fn test_ui_card_bar_all_buttons_render_mouse_clicks_and_shortcuts() {
     let mut canvas = AgentFlowCanvas::new_default_dag();
     let area = Rect::new(0, 0, 180, 45);
 
     let lines = render_to_strings(&canvas, area);
     let bottom_row = area.height.saturating_sub(2) as usize;
-    let bottom_bar_text = &lines[bottom_row];
+    let card_bar_text = &lines[bottom_row];
 
-    // Verify all bottom bar buttons appear in the rendered UI
-    assert!(bottom_bar_text.contains("Bottom Bar: "), "Bottom Bar prefix missing");
-    assert!(bottom_bar_text.contains("[Rename Card (F2)]"), "Rename Card missing from bottom bar");
-    assert!(bottom_bar_text.contains("[Remove (x)]"), "Remove missing from bottom bar");
-    assert!(bottom_bar_text.contains("[Kind (k)]"), "Kind missing from bottom bar");
-    assert!(bottom_bar_text.contains("[Link (l)]"), "Link missing from bottom bar");
-    assert!(bottom_bar_text.contains("[Unlink (u)]"), "Unlink missing from bottom bar");
-    assert!(bottom_bar_text.contains("[Run (r)]"), "Run missing from bottom bar");
+    // Verify all Card Bar buttons appear in the rendered UI
+    assert!(card_bar_text.contains("Card Bar: "), "Card Bar prefix missing");
+    assert!(card_bar_text.contains("[Edit (e)]"), "Edit missing from card bar");
+    assert!(card_bar_text.contains("[Rename Card (F2)]"), "Rename Card missing from card bar");
+    assert!(card_bar_text.contains("[Delete Card (x)]"), "Delete Card missing from card bar");
+    assert!(card_bar_text.contains("[Kind (k)]"), "Kind missing from card bar");
+    assert!(card_bar_text.contains("[Link (l)]"), "Link missing from card bar");
+    assert!(card_bar_text.contains("[Unlink (u)]"), "Unlink missing from card bar");
+    assert!(card_bar_text.contains("[Run Card (R)]"), "Run Card missing from card bar");
 
-    // ── 1. [Rename Card (F2)] ─────────────────────────────────────────────────
+    // ── 1. [Edit (e)] ─────────────────────────────────────────────────────────
+    // Click:
+    let click_edit = click_rendered_button(&mut canvas, area, "[Edit (e)]");
+    assert!(canvas.is_editing());
+    assert!(matches!(click_edit, CanvasAction::StatusMessage(msg) if msg.contains("Editing card")));
+    // Esc cancels:
+    let esc_edit = canvas.handle_key(KeyCode::Esc, KeyModifiers::empty());
+    assert!(!canvas.is_editing());
+    assert!(matches!(esc_edit, CanvasAction::StatusMessage(msg) if msg.contains("cancelled")));
+    // Shortcut 'e':
+    let key_edit = canvas.handle_key(KeyCode::Char('e'), KeyModifiers::empty());
+    assert!(canvas.is_editing());
+    assert!(matches!(key_edit, CanvasAction::StatusMessage(msg) if msg.contains("Editing card")));
+    canvas.handle_key(KeyCode::Esc, KeyModifiers::empty());
+    assert!(!canvas.is_editing());
+
+    // ── 2. [Rename Card (F2)] ─────────────────────────────────────────────────
     // Click:
     let click_rename_card = click_rendered_button(&mut canvas, area, "[Rename Card (F2)]");
     assert!(canvas.is_renaming());
@@ -254,7 +242,18 @@ fn test_ui_bottom_bar_all_buttons_render_mouse_clicks_and_shortcuts() {
     canvas.handle_key(KeyCode::Esc, KeyModifiers::empty());
     assert!(!canvas.is_renaming());
 
-    // ── 2. [Kind (k)] ─────────────────────────────────────────────────────────
+    // ── 3. [Delete Card (x)] ──────────────────────────────────────────────────
+    let count_before_del = canvas.cards.len();
+    // Click:
+    let click_del = click_rendered_button(&mut canvas, area, "[Delete Card (x)]");
+    assert!(matches!(click_del, CanvasAction::StatusMessage(msg) if msg.contains("Removed card")));
+    assert_eq!(canvas.cards.len(), count_before_del - 1);
+    // Shortcut 'x':
+    let key_del = canvas.handle_key(KeyCode::Char('x'), KeyModifiers::empty());
+    assert!(matches!(key_del, CanvasAction::StatusMessage(msg) if msg.contains("Removed card")));
+    assert_eq!(canvas.cards.len(), count_before_del - 2);
+
+    // ── 4. [Kind (k)] ─────────────────────────────────────────────────────────
     let kind_before = canvas.selected_card().unwrap().card_kind;
     // Click:
     let click_kind = click_rendered_button(&mut canvas, area, "[Kind (k)]");
@@ -267,33 +266,28 @@ fn test_ui_bottom_bar_all_buttons_render_mouse_clicks_and_shortcuts() {
     let kind_after_key = canvas.selected_card().unwrap().card_kind;
     assert_ne!(kind_after_click, kind_after_key);
 
-    // ── 3. [Link (l)] on bottom bar ───────────────────────────────────────────
-    // Find bottom bar link coordinate
-    let link_col = bottom_bar_text.find("[Link (l)]").expect("Bottom bar [Link (l)]") as u16;
-    let click_bot_link = canvas.handle_mouse_down(link_col + 2, bottom_row as u16, area);
-    assert!(matches!(click_bot_link, CanvasAction::StatusMessage(msg) if msg.contains("Linked") || msg.contains("card")));
+    // ── 5. [Link (l)] on Card Bar ─────────────────────────────────────────────
+    let link_col = card_bar_text.find("[Link (l)]").expect("Card bar [Link (l)]") as u16;
+    let click_card_link = canvas.handle_mouse_down(link_col + 2, bottom_row as u16, area);
+    assert!(matches!(click_card_link, CanvasAction::StatusMessage(msg) if msg.contains("Linked") || msg.contains("card")));
 
-    // ── 4. [Unlink (u)] on bottom bar ─────────────────────────────────────────
-    let unlink_col = bottom_bar_text.find("[Unlink (u)]").expect("Bottom bar [Unlink (u)]") as u16;
-    let click_bot_unlink = canvas.handle_mouse_down(unlink_col + 2, bottom_row as u16, area);
-    assert!(matches!(click_bot_unlink, CanvasAction::StatusMessage(msg) if msg.contains("Unlink") || msg.contains("connections")));
+    // ── 6. [Unlink (u)] on Card Bar ───────────────────────────────────────────
+    let unlink_col = card_bar_text.find("[Unlink (u)]").expect("Card bar [Unlink (u)]") as u16;
+    let click_card_unlink = canvas.handle_mouse_down(unlink_col + 2, bottom_row as u16, area);
+    assert!(matches!(click_card_unlink, CanvasAction::StatusMessage(msg) if msg.contains("Unlink") || msg.contains("connections")));
 
-    // ── 5. [Run (r)] on bottom bar ────────────────────────────────────────────
-    let run_col = bottom_bar_text.find("[Run (r)]").expect("Bottom bar [Run (r)]") as u16;
-    let click_bot_run = canvas.handle_mouse_down(run_col + 2, bottom_row as u16, area);
-    assert!(matches!(click_bot_run, CanvasAction::StatusMessage(msg) if msg.contains("Run started")));
-    canvas.is_running = false;
+    // ── 7. [Run Card (R)] on Card Bar ─────────────────────────────────────────
+    let run_col = card_bar_text.find("[Run Card (R)]").expect("Card bar [Run Card (R)]") as u16;
+    let click_card_run = canvas.handle_mouse_down(run_col + 2, bottom_row as u16, area);
+    assert!(matches!(click_card_run, CanvasAction::StatusMessage(msg) if msg.contains("run started")));
+    assert!(matches!(canvas.selected_card().unwrap().status, vimai::flow_canvas::card::CardStatus::Running { .. }));
 
-    // ── 6. [Remove (x)] ───────────────────────────────────────────────────────
-    let count_before_del = canvas.cards.len();
-    // Click:
-    let click_del = click_rendered_button(&mut canvas, area, "[Remove (x)]");
-    assert!(matches!(click_del, CanvasAction::StatusMessage(msg) if msg.contains("Removed card")));
-    assert_eq!(canvas.cards.len(), count_before_del - 1);
-    // Shortcut 'x':
-    let key_del = canvas.handle_key(KeyCode::Char('x'), KeyModifiers::empty());
-    assert!(matches!(key_del, CanvasAction::StatusMessage(msg) if msg.contains("Removed card")));
-    assert_eq!(canvas.cards.len(), count_before_del - 2);
+    // Reset status and test Shift+R shortcut:
+    let sel_id = canvas.selected_card_id.clone().unwrap();
+    canvas.get_card_mut(&sel_id).unwrap().status = vimai::flow_canvas::card::CardStatus::Pending;
+    let key_card_run = canvas.handle_key(KeyCode::Char('R'), KeyModifiers::SHIFT);
+    assert!(matches!(key_card_run, CanvasAction::StatusMessage(msg) if msg.contains("run started")));
+    assert!(matches!(canvas.selected_card().unwrap().status, vimai::flow_canvas::card::CardStatus::Running { .. }));
 }
 
 #[test]

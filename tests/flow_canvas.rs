@@ -332,7 +332,7 @@ fn test_render_canvas_produces_valid_output() {
     assert!(combined_text.contains("Unit Test Generator"));
     assert!(combined_text.contains("Security Audit"));
     assert!(combined_text.contains("Completeness Gate"));
-    assert!(combined_text.contains("Run (r)"));
+    assert!(combined_text.contains("Run Flow (r)"));
     assert!(combined_text.contains("Add Card"));
 }
 
@@ -397,7 +397,7 @@ fn test_simultaneous_chat_in_sidebar_and_flow_canvas_in_editor() {
     let editor_area = Rect::new(0, 0, 120, 35);
     let canvas_lines = render_canvas(app.active_flow_canvas(), editor_area);
     let combined_canvas: String = canvas_lines.iter().map(|l| l.to_string()).collect();
-    assert!(combined_canvas.contains("Run (r)"));
+    assert!(combined_canvas.contains("Run Flow (r)"));
     assert!(combined_canvas.contains("Add Card"));
 
     // 5. Submit feature request from Chat in sidebar and verify RunFlowPipeline triggers execution
@@ -661,8 +661,8 @@ fn test_toolbar_disconnect_button_and_parallel_mode() {
     canvas.selected_card_id = Some(id1.clone());
     let area = Rect::new(0, 0, 160, 40);
     let lines = render_canvas(&canvas, area);
-    let (unlink_x, unlink_y) = (0..5).find_map(|row| {
-        lines[row].to_string().find("Unlink").map(|c| (c as u16, row as u16))
+    let (unlink_x, unlink_y) = lines.iter().enumerate().find_map(|(row, l)| {
+        l.to_string().find("[Unlink (u)]").map(|c| (c as u16 + 2, row as u16))
     }).unwrap();
     let action = canvas.handle_mouse_down(unlink_x, unlink_y, area);
     assert!(matches!(action, CanvasAction::StatusMessage(msg) if msg.contains("Unlinked right-side nodes")));
@@ -867,9 +867,15 @@ fn test_rename_node_via_api_keys_and_toolbar() {
     assert!(matches!(confirm_action, CanvasAction::StatusMessage(msg) if msg.contains("API Parser")));
     assert_eq!(canvas.get_card(&id1).unwrap().title, "API Parser");
 
-    // 3. Rename via Shift+R
-    canvas.handle_key(KeyCode::Char('R'), KeyModifiers::SHIFT);
+    // 3. Rename via toolbar button click
+    let area = Rect::new(0, 0, 160, 40);
+    let lines = render_canvas(&canvas, area);
+    let (rename_x, rename_y) = lines.iter().enumerate().find_map(|(row, l)| {
+        l.to_string().find("[Rename Card (F2)]").map(|c| (c as u16 + 2, row as u16))
+    }).unwrap();
+    let click_rename = canvas.handle_mouse_down(rename_x, rename_y, area);
     assert!(canvas.is_renaming());
+    assert!(matches!(click_rename, CanvasAction::StatusMessage(msg) if msg.contains("card name") || msg.contains("node name")));
     canvas.handle_key(KeyCode::Esc, KeyModifiers::empty());
     assert!(!canvas.is_renaming());
     assert_eq!(canvas.get_card(&id1).unwrap().title, "API Parser");
@@ -1147,14 +1153,13 @@ fn test_toolbar_word_wrapping_in_narrow_viewport() {
     let area = Rect::new(0, 0, 60, 40);
     let lines = render_canvas(&canvas, area);
 
-    // Verify Top Bar: prefix and buttons are distributed across multiple rows
+    // Verify Flow Bar: prefix and buttons are distributed across multiple rows
     let line0 = lines[0].to_string();
-    assert!(line0.contains("Top Bar:"));
-    assert!(line0.contains("Run (r)"));
+    assert!(line0.contains("Flow Bar:"));
+    assert!(line0.contains("Run Flow (r)"));
     assert!(line0.contains("Add Card"));
 
     let combined_top = lines.iter().take(6).map(|l| l.to_string()).collect::<Vec<_>>().join("\n");
-    assert!(combined_top.contains("Link (l)"));
     assert!(combined_top.contains("Rearrange"));
     assert!(combined_top.contains("Rename"));
     assert!(!combined_top.contains("Del (x)"));
@@ -1187,37 +1192,39 @@ fn test_flow_canvas_user_customizations_suite() {
     let lines = render_canvas(&canvas, area);
     let full_text: String = lines.iter().map(|l| l.to_string()).collect();
 
-    // 1. Bottom bar where Flow Pipeline was written is now renamed to Bottom Bar:
+    // 1. Bottom bar where Flow Pipeline was written is now renamed to Card Bar:
     let info_line = lines[area.height as usize - 2].to_string();
-    assert!(info_line.contains("Bottom Bar:"));
+    assert!(info_line.contains("Card Bar:"));
     assert!(!info_line.contains("Flow Pipeline:"));
+    assert!(info_line.contains("[Edit (e)]"));
     assert!(info_line.contains("[Rename Card (F2)]"));
-    assert!(info_line.contains("[Remove (x)]"));
+    assert!(info_line.contains("[Delete Card (x)]"));
     assert!(info_line.contains("[Kind (k)]"));
     assert!(info_line.contains("[Link (l)]"));
     assert!(info_line.contains("[Unlink (u)]"));
-    assert!(info_line.contains("[Run (r)]"));
+    assert!(info_line.contains("[Run Card (R)]"));
 
-    // Removed if, add, loop, session from bottom bar
+    // Removed if, add, loop, session from card bar
     assert!(!info_line.contains("[If (i)]"));
     assert!(!info_line.contains("[Add (n)]"));
     assert!(!info_line.contains("[Loop (L)]"));
     assert!(!info_line.contains("[Session (s)]"));
 
-    // 2. Top bar is prefixed as Top Bar: and has no icons
+    // 2. Top bar is prefixed as Flow Bar: and has no icons
     let top_lines = lines.iter().take(4).map(|l| l.to_string()).collect::<Vec<_>>().join(" ");
-    assert!(top_lines.contains("Top Bar:"));
-    assert!(top_lines.contains("[Run (r)]"));
+    assert!(top_lines.contains("Flow Bar:"));
+    assert!(top_lines.contains("[Run Flow (r)]"));
     assert!(top_lines.contains("[Add Card (n)]"));
-    assert!(top_lines.contains("[Edit (e)]"));
     assert!(top_lines.contains("[If (i)]"));
     assert!(top_lines.contains("[Loop (L)]"));
-    assert!(top_lines.contains("[Session (s)]"));
-    assert!(top_lines.contains("[Link (l)]"));
-    assert!(top_lines.contains("[Unlink (u)]"));
     assert!(top_lines.contains("[Rename Flow (F3)]"));
+    assert!(top_lines.contains("[Delete Flow (disabled)]"));
 
-    // Removed Del, New Flow, and Esc from top bar
+    // Removed edit, session, link, unlink, Del, New Flow, and Esc from flow bar
+    assert!(!top_lines.contains("[Edit (e)]"));
+    assert!(!top_lines.contains("[Session (s)]"));
+    assert!(!top_lines.contains("[Link (l)]"));
+    assert!(!top_lines.contains("[Unlink (u)]"));
     assert!(!top_lines.contains("[Del (x)]"));
     assert!(!top_lines.contains("[New Flow (N)]"));
     assert!(!top_lines.contains("[Esc]"));

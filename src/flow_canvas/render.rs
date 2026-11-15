@@ -582,9 +582,9 @@ fn render_toolbar(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max_w: u
     }
 
     let run_btn = if canvas.is_running {
-        "[Running...]"
+        "[Running Flow...]"
     } else {
-        "[Run (r)]"
+        "[Run Flow (r)]"
     };
 
     let zoom_btn = format!("[{} (0)]", canvas.zoom_level.label());
@@ -593,25 +593,27 @@ fn render_toolbar(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max_w: u
     } else {
         "[Rename Flow (F3)]".to_string()
     };
+    let (delete_flow_btn, delete_flow_color) = if canvas.cards.is_empty() {
+        ("[Delete Flow]".to_string(), Color::Red)
+    } else {
+        ("[Delete Flow (disabled)]".to_string(), Color::DarkGray)
+    };
 
     let actions = [
         (run_btn.to_string(), Color::Green),
         ("[Add Card (n)]".to_string(), Color::Cyan),
-        ("[Edit (e)]".to_string(), Color::LightYellow),
         ("[If (i)]".to_string(), Color::LightYellow),
         ("[Loop (L)]".to_string(), Color::LightGreen),
-        ("[Session (s)]".to_string(), Color::Magenta),
-        ("[Link (l)]".to_string(), Color::Yellow),
-        ("[Unlink (u)]".to_string(), Color::LightRed),
         ("[Zoom+ (+)]".to_string(), Color::LightMagenta),
         ("[Zoom- (-)]".to_string(), Color::LightMagenta),
         (zoom_btn, Color::White),
         ("[Rearrange (a)]".to_string(), Color::Cyan),
         (rename_flow_btn, Color::Green),
+        (delete_flow_btn, delete_flow_color),
     ];
 
     let max_toolbar_rows = grid.len().saturating_sub(4).max(1);
-    let top_prefix = "Top Bar: ";
+    let top_prefix = "Flow Bar: ";
     let top_prefix_w = top_prefix.width();
 
     let mut cur_y = 0;
@@ -714,16 +716,21 @@ fn render_bottom_panel(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max
             max_w - 2,
         );
     } else {
-        let bottom_prefix = "Bottom Bar: ";
+        let bottom_prefix = "Card Bar: ";
         stamp_string(grid, 2, info_y, bottom_prefix, Style::default().fg(Color::LightCyan).add_modifier(Modifier::BOLD), max_w);
 
+        let is_card_running = canvas.selected_card().map(|c| matches!(c.status, CardStatus::Running { .. })).unwrap_or(false);
+        let run_card_label = if is_card_running { "Running Card..." } else { "Run Card (R)" };
+        let run_card_color = if is_card_running { Color::Yellow } else { Color::Green };
+
         let bottom_actions = [
+            ("Edit (e)", Color::LightYellow),
             ("Rename Card (F2)", Color::Green),
-            ("Remove (x)", Color::Red),
+            ("Delete Card (x)", Color::Red),
             ("Kind (k)", Color::Yellow),
             ("Link (l)", Color::Yellow),
             ("Unlink (u)", Color::LightRed),
-            ("Run (r)", Color::Green),
+            (run_card_label, run_card_color),
         ];
 
         let mut bx = 2 + bottom_prefix.len();

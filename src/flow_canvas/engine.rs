@@ -549,10 +549,44 @@ impl AgentFlowCanvas {
         self.step_progress = 0;
     }
 
+    pub fn run_selected_card(&mut self) -> CanvasAction {
+        if let Some(ref sel_id) = self.selected_card_id.clone() {
+            if let Some(card) = self.get_card_mut(sel_id) {
+                let title = card.title.clone();
+                card.status = CardStatus::Running { progress: 50 };
+                return CanvasAction::StatusMessage(format!("Card [{}] run started!", title));
+            }
+        }
+        CanvasAction::StatusMessage("No card selected. Select a card to run.".to_string())
+    }
+
+    pub fn delete_flow(&mut self) -> CanvasAction {
+        if self.cards.is_empty() {
+            let prev_name = self.flow_name.clone();
+            self.cards.clear();
+            self.edges.clear();
+            self.selected_card_id = None;
+            self.flow_name = "New Flow".to_string();
+            self.is_running = false;
+            CanvasAction::StatusMessage(format!("Flow [{}] deleted", prev_name))
+        } else {
+            CanvasAction::StatusMessage("Delete Flow disabled: flow contains cards. Delete all cards first.".to_string())
+        }
+    }
+
     pub fn tick(&mut self) {
         self.anim_tick = self.anim_tick.wrapping_add(1);
 
         if !self.is_running {
+            for card in &mut self.cards {
+                if let CardStatus::Running { progress } = card.status {
+                    if progress >= 100 {
+                        card.status = CardStatus::Complete;
+                    } else {
+                        card.status = CardStatus::Running { progress: progress.saturating_add(50) };
+                    }
+                }
+            }
             return;
         }
 
@@ -1283,40 +1317,50 @@ impl AgentFlowCanvas {
         let max_w = area.width as usize;
         let max_h = area.height as usize;
 
-        // Bottom bar actions click hit-testing
+        // Card bar actions click hit-testing
         if max_h >= 4 && (rel_y as usize) == max_h.saturating_sub(2) {
-            let bottom_prefix_len = "Bottom Bar: ".len() as u16;
-            let mut bx = 2u16 + bottom_prefix_len;
+            let card_prefix_len = "Card Bar: ".len() as u16;
+            let mut bx = 2u16 + card_prefix_len;
+            let is_card_running = self.selected_card().map(|c| matches!(c.status, CardStatus::Running { .. })).unwrap_or(false);
+            let run_card_label = if is_card_running { "Running Card..." } else { "Run Card (R)" };
             let bottom_actions = [
+                "Edit (e)",
                 "Rename Card (F2)",
-                "Remove (x)",
+                "Delete Card (x)",
                 "Kind (k)",
                 "Link (l)",
                 "Unlink (u)",
-                "Run (r)",
+                run_card_label,
             ];
             for (idx, label) in bottom_actions.iter().enumerate() {
                 let btn_len = (label.len() + 3) as u16; // "[label] "
                 if rel_x >= bx && rel_x < bx + btn_len {
                     match idx {
                         0 => {
+                            if self.start_editing_selected() {
+                                return CanvasAction::StatusMessage("Editing card: write prompt or choose python file (<Enter> save, <Tab> .py, <Esc> cancel)".to_string());
+                            } else {
+                                return CanvasAction::StatusMessage("Select a card to edit.".to_string());
+                            }
+                        }
+                        1 => {
                             if self.start_renaming_selected() {
                                 return CanvasAction::StatusMessage("Type new card name, press <Enter> to save, <Esc> to cancel".to_string());
                             } else {
                                 return CanvasAction::StatusMessage("Select a card to rename.".to_string());
                             }
                         }
-                        1 => {
+                        2 => {
                             self.delete_selected();
                             return CanvasAction::StatusMessage("Removed card/wire from Canvas".to_string());
                         }
-                        2 => {
+                        3 => {
                             if let Some(kind) = self.toggle_selected_card_kind() {
                                 let title = self.selected_card().map(|c| c.title.as_str()).unwrap_or("Card");
                                 return CanvasAction::StatusMessage(format!("Card [{}] kind toggled to {}", title, kind.badge()));
                             }
                         }
-                        3 => {
+                        4 => {
                             let cur_sel = self.selected_card_id.clone();
                             if let Some(sel) = cur_sel {
                                 self.select_next_card();
@@ -1328,7 +1372,7 @@ impl AgentFlowCanvas {
                                 }
                             }
                         }
-                        4 => {
+                        5 => {
                             if let Some((title, removed)) = self.disconnect_selected() {
                                 if removed {
                                     return CanvasAction::StatusMessage(format!("Unlinked right-side nodes from [{}].", title));
@@ -1338,9 +1382,8 @@ impl AgentFlowCanvas {
                             }
                             return CanvasAction::StatusMessage("Select a card to unlink its right-side nodes.".to_string());
                         }
-                        5 => {
-                            self.start_pipeline();
-                            return CanvasAction::StatusMessage("Run started!".to_string());
+                        6 => {
+                            return self.run_selected_card();
                         }
                         _ => {}
                     }
@@ -1350,23 +1393,24 @@ impl AgentFlowCanvas {
             }
         }
 
-        // Toolbar Click Hit-Testing (Word-Wrapped Top Bar)
+        // Toolbar Click Hit-Testing (Word-Wrapped Flow Bar)
         let max_toolbar_rows = (area.height as usize).saturating_sub(4).max(1);
         let run_btn = if self.is_running {
-            "[Running...]"
+            "[Running Flow...]"
         } else {
-            "[Run (r)]"
+            "[Run Flow (r)]"
         };
         let zoom_btn = format!("[{} (0)]", self.zoom_level.label());
+        let delete_flow_btn = if self.cards.is_empty() {
+            "[Delete Flow]".to_string()
+        } else {
+            "[Delete Flow (disabled)]".to_string()
+        };
         let actions = [
             run_btn.to_string(),
             "[Add Card (n)]".to_string(),
-            "[Edit (e)]".to_string(),
             "[If (i)]".to_string(),
             "[Loop (L)]".to_string(),
-            "[Session (s)]".to_string(),
-            "[Link (l)]".to_string(),
-            "[Unlink (u)]".to_string(),
             "[Zoom+ (+)]".to_string(),
             "[Zoom- (-)]".to_string(),
             zoom_btn,
@@ -1376,13 +1420,14 @@ impl AgentFlowCanvas {
             } else {
                 "[Rename Flow (F3)]".to_string()
             },
+            delete_flow_btn,
         ];
 
-        let top_prefix = "Top Bar: ";
-        let top_prefix_w = unicode_width::UnicodeWidthStr::width(top_prefix) as u16;
+        let flow_prefix = "Flow Bar: ";
+        let flow_prefix_w = unicode_width::UnicodeWidthStr::width(flow_prefix) as u16;
 
         let mut cur_y = 0u16;
-        let mut cur_x = 2u16 + top_prefix_w;
+        let mut cur_x = 2u16 + flow_prefix_w;
         for (idx, text) in actions.iter().enumerate() {
             let btn_w = unicode_width::UnicodeWidthStr::width(text.as_str()) as u16;
             if (cur_x as usize) + (btn_w as usize) + 1 >= max_w && cur_x > 2 {
@@ -1398,20 +1443,13 @@ impl AgentFlowCanvas {
                 match idx {
                     0 => {
                         self.start_pipeline();
-                        return CanvasAction::StatusMessage("Run started!".to_string());
+                        return CanvasAction::StatusMessage("Flow run started!".to_string());
                     }
                     1 => {
                         self.add_custom_card();
                         return CanvasAction::StatusMessage("Added new card to Flow Canvas".to_string());
                     }
                     2 => {
-                        if self.start_editing_selected() {
-                            return CanvasAction::StatusMessage("Editing card: write prompt or choose python file (<Enter> save, <Tab> .py, <Esc> cancel)".to_string());
-                        } else {
-                            return CanvasAction::StatusMessage("Select a card to edit.".to_string());
-                        }
-                    }
-                    3 => {
                         if let Some(kind) = self.set_selected_card_kind(CardKind::Condition) {
                             let title = self.selected_card().map(|c| c.title.as_str()).unwrap_or("Card");
                             return CanvasAction::StatusMessage(format!("Card [{}] set to {} {}", title, kind.badge(), kind.label()));
@@ -1420,7 +1458,7 @@ impl AgentFlowCanvas {
                             return CanvasAction::StatusMessage(format!("Added If card [{}]", id));
                         }
                     }
-                    4 => {
+                    3 => {
                         if let Some(kind) = self.set_selected_card_kind(CardKind::Loop) {
                             let title = self.selected_card().map(|c| c.title.as_str()).unwrap_or("Card");
                             return CanvasAction::StatusMessage(format!("Card [{}] set to {} {}", title, kind.badge(), kind.label()));
@@ -1429,41 +1467,16 @@ impl AgentFlowCanvas {
                             return CanvasAction::StatusMessage(format!("Added Loop card [{}]", id));
                         }
                     }
-                    5 => {
-                        if let Some(sk) = self.toggle_selected_session() {
-                            let title = self.selected_card().map(|c| c.title.as_str()).unwrap_or("Card");
-                            return CanvasAction::StatusMessage(format!("Card [{}] session toggled to {}", title, sk.badge()));
-                        }
-                    }
-                    6 => {
-                        let cur_sel = self.selected_card_id.clone();
-                        if let Some(sel) = cur_sel {
-                            self.select_next_card();
-                            if let Some(next) = self.selected_card_id.clone() {
-                                if sel != next {
-                                    let _eid = self.connect(&sel, &next);
-                                    return CanvasAction::StatusMessage(format!("Linked [{}] ──► [{}]", sel, next));
-                                }
-                            }
-                        }
-                    }
-                    7 => {
-                        if let Some((title, removed)) = self.disconnect_selected() {
-                            if removed {
-                                return CanvasAction::StatusMessage(format!("Unlinked right-side nodes from [{}].", title));
-                            } else {
-                                return CanvasAction::StatusMessage(format!("Card [{}] has no right-side connections to unlink.", title));
-                            }
-                        }
-                        return CanvasAction::StatusMessage("Select a card to unlink its right-side nodes.".to_string());
-                    }
-                    8 => return self.zoom_in(),
-                    9 => return self.zoom_out(),
-                    10 => return self.reset_zoom(),
-                    11 => return self.rearrange_cards(),
-                    12 => {
+                    4 => return self.zoom_in(),
+                    5 => return self.zoom_out(),
+                    6 => return self.reset_zoom(),
+                    7 => return self.rearrange_cards(),
+                    8 => {
                         self.start_renaming_flow();
                         return CanvasAction::StatusMessage(format!("Renaming flow [{}]: type new name, press <Enter> to save, <Esc> to cancel", self.flow_name));
+                    }
+                    9 => {
+                        return self.delete_flow();
                     }
                     _ => {}
                 }
@@ -1745,7 +1758,13 @@ impl AgentFlowCanvas {
             KeyCode::Char('[') => self.zoom_out(),
             KeyCode::Char('r') if modifiers.is_empty() => {
                 self.start_pipeline();
-                CanvasAction::StatusMessage("Run started!".to_string())
+                CanvasAction::StatusMessage("Flow run started!".to_string())
+            }
+            KeyCode::Char('R') | KeyCode::Char('r') if modifiers == KeyModifiers::SHIFT || modifiers == KeyModifiers::CONTROL => {
+                self.run_selected_card()
+            }
+            KeyCode::Char('D') | KeyCode::Char('d') if modifiers == KeyModifiers::SHIFT => {
+                self.delete_flow()
             }
             KeyCode::Char('l') | KeyCode::Char('c') if modifiers.is_empty() => {
                 let from = self.selected_card_id.clone();
