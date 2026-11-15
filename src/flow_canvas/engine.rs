@@ -1415,11 +1415,6 @@ impl AgentFlowCanvas {
             "[Zoom- (-)]".to_string(),
             zoom_btn,
             "[Rearrange (a)]".to_string(),
-            if self.is_renaming_flow() {
-                format!("[Flow: {}_]", self.flow_rename_input)
-            } else {
-                "[Rename Flow (F3)]".to_string()
-            },
             delete_flow_btn,
         ];
 
@@ -1472,10 +1467,6 @@ impl AgentFlowCanvas {
                     6 => return self.reset_zoom(),
                     7 => return self.rearrange_cards(),
                     8 => {
-                        self.start_renaming_flow();
-                        return CanvasAction::StatusMessage(format!("Renaming flow [{}]: type new name, press <Enter> to save, <Esc> to cancel", self.flow_name));
-                    }
-                    9 => {
                         return self.delete_flow();
                     }
                     _ => {}

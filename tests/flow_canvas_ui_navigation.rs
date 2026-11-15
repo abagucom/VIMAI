@@ -285,11 +285,11 @@ fn test_ui_enter_key_rename_card_and_flow() {
     assert!(canvas.is_renaming_flow());
     assert!(matches!(flow_rename_act, CanvasAction::StatusMessage(msg) if msg.contains("Renaming flow")));
 
-    // Verify toolbar and status bar display flow renaming state
+    // Verify status bar displays flow renaming state
     let flow_lines = render_to_strings(&canvas, area);
     let full_flow_text = flow_lines.join("\n");
     assert!(full_flow_text.contains("Renaming Flow:"), "Status bar must show 'Renaming Flow:'");
-    assert!(full_flow_text.contains("[Flow:"), "Toolbar must show '[Flow: ..._]' button");
+    assert!(!full_flow_text.contains("[Flow:"), "Flow Bar must not show '[Flow: ..._]' button");
 
     // Clear flow name and type "Multi-Agent Codeflow"
     while !canvas.flow_rename_input.is_empty() {

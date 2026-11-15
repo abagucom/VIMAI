@@ -1161,28 +1161,26 @@ fn test_toolbar_word_wrapping_in_narrow_viewport() {
 
     let combined_top = lines.iter().take(6).map(|l| l.to_string()).collect::<Vec<_>>().join("\n");
     assert!(combined_top.contains("Rearrange"));
-    assert!(combined_top.contains("Rename"));
+    assert!(!combined_top.contains("Rename Flow"));
     assert!(!combined_top.contains("Del (x)"));
     assert!(!combined_top.contains("New Flow"));
     assert!(!combined_top.contains("Esc"));
 
     // Also verify mouse click hit testing matches wrapped layout
-    // Click on Rename Flow button which wrapped
-    let found_rename = (0..5).find_map(|row| {
+    // Click on Rearrange button which wrapped
+    let found_rearrange = (0..5).find_map(|row| {
         let text = lines[row].to_string();
-        text.find("Rename Flow").map(|col| (col as u16, row as u16))
+        text.find("Rearrange").map(|col| (col as u16, row as u16))
     });
-    assert!(found_rename.is_some(), "Rename Flow button must be visible in wrapped toolbar");
-    let (rename_x, rename_y) = found_rename.unwrap();
+    assert!(found_rearrange.is_some(), "Rearrange button must be visible in wrapped toolbar");
+    let (rearrange_x, rearrange_y) = found_rearrange.unwrap();
 
-    let action = canvas.handle_mouse_down(rename_x, rename_y, area);
-    assert!(matches!(action, CanvasAction::StatusMessage(msg) if msg.contains("Renaming flow")));
+    let action = canvas.handle_mouse_down(rearrange_x, rearrange_y, area);
+    assert!(matches!(action, CanvasAction::StatusMessage(msg) if msg.contains("Rearranged")));
 
-    // Esc key cancels rename and does not close flow canvas
+    // Esc key when idle does not close flow canvas
     let esc_action = canvas.handle_key(KeyCode::Esc, KeyModifiers::empty());
-    assert!(matches!(esc_action, CanvasAction::StatusMessage(msg) if msg.contains("cancelled")));
-    let esc_action2 = canvas.handle_key(KeyCode::Esc, KeyModifiers::empty());
-    assert_eq!(esc_action2, CanvasAction::None);
+    assert_eq!(esc_action, CanvasAction::None);
 }
 
 #[test]
@@ -1217,7 +1215,7 @@ fn test_flow_canvas_user_customizations_suite() {
     assert!(top_lines.contains("[Add Card (n)]"));
     assert!(top_lines.contains("[If (i)]"));
     assert!(top_lines.contains("[Loop (L)]"));
-    assert!(top_lines.contains("[Rename Flow (F3)]"));
+    assert!(!top_lines.contains("[Rename Flow (F3)]"));
     assert!(top_lines.contains("[Delete Flow (disabled)]"));
 
     // Removed edit, session, link, unlink, Del, New Flow, and Esc from flow bar
@@ -1315,13 +1313,12 @@ fn test_flow_canvas_separate_rename_card_and_flow() {
     // Initial default flow name
     assert_eq!(canvas.flow_name, "Agent Workflow");
 
-    // 1. Rename flow via top bar click
+    // 1. Flow Bar does NOT contain Rename Flow
     let lines = render_canvas(&canvas, area);
-    let (flow_rx, flow_ry) = (0..5).find_map(|row| {
-        lines[row].to_string().find("Rename Flow").map(|c| (c as u16, row as u16))
-    }).expect("Rename Flow button in top bar");
+    let top_bar = lines.iter().take(5).map(|l| l.to_string()).collect::<Vec<_>>().join(" ");
+    assert!(!top_bar.contains("Rename Flow"), "Flow Bar must not contain Rename Flow");
 
-    let flow_act = canvas.handle_mouse_down(flow_rx, flow_ry, area);
+    let flow_act = canvas.handle_key(KeyCode::F(3), KeyModifiers::empty());
     assert!(canvas.is_renaming_flow());
     assert!(matches!(flow_act, CanvasAction::StatusMessage(msg) if msg.contains("Renaming flow")));
 

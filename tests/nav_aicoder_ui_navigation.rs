@@ -2,6 +2,7 @@ use crossterm::event::{KeyCode, KeyModifiers};
 use tempfile::tempdir;
 
 use vimai::config::Config;
+use vimai::flow_canvas::card::{ExecutionKind, SessionKind};
 use vimai::plugins::aicoder::{AiCoderPlugin, AiCoderSection};
 use vimai::plugins::{SidebarCommand, SidebarPlugin};
 
@@ -62,4 +63,38 @@ fn test_nav_aicoder_ui_enter_executes_action_and_visual_render() {
     // ── 3. Rendered lines verification ────────────────────────────────────────
     let lines = plugin.render_lines(60);
     assert!(lines.iter().any(|l| l.contains("Explain") || l.contains("Summarize")));
+}
+
+#[test]
+fn test_nav_aicoder_ui_enter_flow_rename_and_arrow_navigation() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let cfg = Config::default();
+
+    let mut plugin = AiCoderPlugin::new(root, &cfg);
+    plugin.active_section = AiCoderSection::AddFlow;
+    plugin.custom_flow_workflow.add_card("build model", ExecutionKind::Parallel, SessionKind::Old);
+
+    // Start renaming flow via F2 on selected flow or F3
+    plugin.start_renaming_flow("initial_flow.json");
+    assert!(plugin.is_renaming_flow);
+
+    // Type new flow name
+    while !plugin.flow_rename_input.is_empty() {
+        plugin.handle_key(KeyCode::Backspace, KeyModifiers::empty(), &cfg);
+    }
+    for ch in "enterprise_pipeline".chars() {
+        plugin.handle_key(KeyCode::Char(ch), KeyModifiers::empty(), &cfg);
+    }
+
+    // Press <Enter> to save
+    let save_cmds = plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
+    assert!(!plugin.is_renaming_flow);
+    assert!(save_cmds.iter().any(|c| matches!(c, SidebarCommand::SetStatus(s) if s.contains("enterprise_pipeline"))));
+    assert_eq!(plugin.custom_flow_workflow.canvas.flow_name, "enterprise_pipeline");
+
+    // Navigate with Down and Up arrow keys through saved flows
+    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 0);
 }

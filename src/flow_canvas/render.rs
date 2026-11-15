@@ -588,11 +588,6 @@ fn render_toolbar(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max_w: u
     };
 
     let zoom_btn = format!("[{} (0)]", canvas.zoom_level.label());
-    let rename_flow_btn = if canvas.is_renaming_flow() {
-        format!("[Flow: {}_]", canvas.flow_rename_input)
-    } else {
-        "[Rename Flow (F3)]".to_string()
-    };
     let (delete_flow_btn, delete_flow_color) = if canvas.cards.is_empty() {
         ("[Delete Flow]".to_string(), Color::Red)
     } else {
@@ -608,7 +603,6 @@ fn render_toolbar(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max_w: u
         ("[Zoom- (-)]".to_string(), Color::LightMagenta),
         (zoom_btn, Color::White),
         ("[Rearrange (a)]".to_string(), Color::Cyan),
-        (rename_flow_btn, Color::Green),
         (delete_flow_btn, delete_flow_color),
     ];
 

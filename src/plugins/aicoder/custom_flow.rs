@@ -463,6 +463,49 @@ impl AddFlowWorkflow {
         false
     }
 
+    pub fn rename_flow(&mut self, old_name: &str, new_name: &str) -> Option<String> {
+        let trimmed = new_name.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+
+        let dir = self.flows_dir();
+        let old_clean = if old_name.ends_with(".json") {
+            old_name.to_string()
+        } else {
+            format!("{}.json", old_name)
+        };
+
+        let new_clean = if trimmed.ends_with(".json") {
+            trimmed.to_string()
+        } else {
+            format!("{}.json", trimmed)
+        };
+
+        let display_name = trimmed.strip_suffix(".json").unwrap_or(trimmed).to_string();
+
+        let old_path = dir.join(&old_clean);
+        let new_path = dir.join(&new_clean);
+
+        if old_path.exists() && old_clean != new_clean {
+            let _ = std::fs::rename(&old_path, &new_path);
+        }
+
+        self.canvas.flow_name = display_name.clone();
+
+        if self.current_flow_filename.as_deref() == Some(old_name)
+            || self.current_flow_filename.as_deref() == Some(&old_clean)
+            || self.current_flow_filename.is_none()
+        {
+            self.current_flow_filename = Some(new_clean.clone());
+        }
+
+        self.autosave();
+        self.refresh_saved_flows();
+        self.status = format!("Renamed flow to [{}]", display_name);
+        Some(display_name)
+    }
+
     pub fn cycle_flow(&mut self) -> Option<String> {
         self.refresh_saved_flows();
         if self.saved_flows.is_empty() {

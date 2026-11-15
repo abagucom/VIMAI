@@ -56,7 +56,7 @@ fn test_ui_top_bar_all_buttons_render_mouse_clicks_and_shortcuts() {
     assert!(top_toolbar.contains("[Zoom- (-)]"), "Zoom- button missing from flow toolbar");
     assert!(top_toolbar.contains("[100% (0)]"), "100% Zoom button missing from flow toolbar");
     assert!(top_toolbar.contains("[Rearrange (a)]"), "Rearrange button missing from flow toolbar");
-    assert!(top_toolbar.contains("[Rename Flow (F3)]"), "Rename Flow button missing from flow toolbar");
+    assert!(!top_toolbar.contains("[Rename Flow (F3)]"), "Rename Flow button must be removed from flow toolbar");
     assert!(top_toolbar.contains("[Delete Flow (disabled)]"), "Delete Flow disabled button missing when cards exist");
 
     // Verify link, unlink, session, and edit are removed from Flow Bar
@@ -152,29 +152,7 @@ fn test_ui_top_bar_all_buttons_render_mouse_clicks_and_shortcuts() {
     let key_rearrange = canvas.handle_key(KeyCode::Char('a'), KeyModifiers::empty());
     assert!(matches!(key_rearrange, CanvasAction::StatusMessage(msg) if msg.contains("Rearranged")));
 
-    // ── 9. [Rename Flow (F3)] ────────────────────────────────────────────────
-    // Click:
-    let click_rename_flow = click_rendered_button(&mut canvas, area, "[Rename Flow (F3)]");
-    assert!(canvas.is_renaming_flow());
-    assert!(matches!(click_rename_flow, CanvasAction::StatusMessage(msg) if msg.contains("Renaming flow")));
-    // Esc cancels:
-    let esc_flow = canvas.handle_key(KeyCode::Esc, KeyModifiers::empty());
-    assert!(!canvas.is_renaming_flow());
-    assert!(matches!(esc_flow, CanvasAction::StatusMessage(msg) if msg.contains("cancelled")));
-    // Shortcut F3:
-    let key_rename_flow = canvas.handle_key(KeyCode::F(3), KeyModifiers::empty());
-    assert!(canvas.is_renaming_flow());
-    assert!(matches!(key_rename_flow, CanvasAction::StatusMessage(msg) if msg.contains("Renaming flow")));
-    canvas.handle_key(KeyCode::Esc, KeyModifiers::empty());
-    assert!(!canvas.is_renaming_flow());
-    // Shortcut Shift+F2 alias:
-    let shift_f2_flow = canvas.handle_key(KeyCode::F(2), KeyModifiers::SHIFT);
-    assert!(canvas.is_renaming_flow());
-    assert!(matches!(shift_f2_flow, CanvasAction::StatusMessage(msg) if msg.contains("Renaming flow")));
-    canvas.handle_key(KeyCode::Esc, KeyModifiers::empty());
-    assert!(!canvas.is_renaming_flow());
-
-    // ── 10. [Delete Flow] ─────────────────────────────────────────────────────
+    // ── 9. [Delete Flow] ─────────────────────────────────────────────────────
     // When flow contains cards, Delete Flow is disabled:
     let click_del_disabled = click_rendered_button(&mut canvas, area, "[Delete Flow (disabled)]");
     assert!(matches!(click_del_disabled, CanvasAction::StatusMessage(msg) if msg.contains("disabled")));

@@ -50,6 +50,11 @@ pub struct AiCoderPlugin {
     pub response_lines: Vec<String>,
     pub status: String,
     pub last_render_width: std::sync::atomic::AtomicU16,
+    pub is_renaming_flow: bool,
+    pub flow_rename_input: String,
+    pub flow_rename_target: Option<String>,
+    pub last_click_row: Option<usize>,
+    pub last_click_time: Option<std::time::Instant>,
 }
 
 impl AiCoderPlugin {
@@ -80,7 +85,40 @@ impl AiCoderPlugin {
             response_lines: Vec::new(),
             status: "Ready".to_string(),
             last_render_width: std::sync::atomic::AtomicU16::new(40),
+            is_renaming_flow: false,
+            flow_rename_input: String::new(),
+            flow_rename_target: None,
+            last_click_row: None,
+            last_click_time: None,
         }
+    }
+
+    pub fn start_renaming_flow(&mut self, flow_name: &str) {
+        let clean = flow_name.strip_suffix(".json").unwrap_or(flow_name);
+        self.flow_rename_input = clean.to_string();
+        self.flow_rename_target = Some(flow_name.to_string());
+        self.is_renaming_flow = true;
+    }
+
+    pub fn cancel_renaming_flow(&mut self) {
+        self.is_renaming_flow = false;
+        self.flow_rename_input.clear();
+        self.flow_rename_target = None;
+    }
+
+    pub fn confirm_renaming_flow(&mut self) -> Option<String> {
+        let trimmed = self.flow_rename_input.trim();
+        if trimmed.is_empty() {
+            self.cancel_renaming_flow();
+            return None;
+        }
+        let target = self.flow_rename_target.clone().unwrap_or_default();
+        let new_name = trimmed.to_string();
+        let result = self.custom_flow_workflow.rename_flow(&target, &new_name);
+        self.is_renaming_flow = false;
+        self.flow_rename_input.clear();
+        self.flow_rename_target = None;
+        result
     }
 
     /// Extract cumulative session history as OpenAI ChatMessages
@@ -832,8 +870,14 @@ impl SidebarPlugin for AiCoderPlugin {
                 let bullet = if is_cur { "●" } else { "○" };
                 let active_tag = if is_cur { " [Active]" } else { "" };
                 let card_desc = if flow.card_count == 1 { "1 card" } else { &format!("{} cards", flow.card_count) };
-                lines.push(format!("{}    {} {} ({}){}", marker, bullet, flow.filename, card_desc, active_tag));
+                if self.is_renaming_flow && self.flow_rename_target.as_deref() == Some(&flow.filename) {
+                    lines.push(format!("{}    Rename Flow: [{}_]", marker, self.flow_rename_input));
+                } else {
+                    lines.push(format!("{}    {} {} ({}){}", marker, bullet, flow.filename, card_desc, active_tag));
+                }
             }
+        } else if self.is_renaming_flow {
+            lines.push(format!("    Rename Flow: [{}_]", self.flow_rename_input));
         }
 
         let other_sections = [
@@ -1041,22 +1085,37 @@ impl SidebarPlugin for AiCoderPlugin {
                 };
                 let card_desc = if flow.card_count == 1 { "1 card" } else { &format!("{} cards", flow.card_count) };
 
-                let mut spans = vec![
-                    Span::styled(marker, marker_style),
-                    Span::raw("    "),
-                    Span::styled(bullet, Style::default().fg(bullet_color).add_modifier(Modifier::BOLD)),
-                    Span::raw(" "),
-                    Span::styled(
-                        flow.filename.clone(),
-                        Style::default().fg(if is_cursor { Color::Cyan } else { title_color }).add_modifier(if is_cur || is_cursor { Modifier::BOLD } else { Modifier::empty() }),
-                    ),
-                    Span::styled(format!(" ({})", card_desc), Style::default().fg(Color::DarkGray)),
-                ];
-                if is_cur {
-                    spans.push(Span::styled(" [Active]", Style::default().fg(Color::LightGreen).add_modifier(Modifier::BOLD)));
+                if self.is_renaming_flow && self.flow_rename_target.as_deref() == Some(&flow.filename) {
+                    lines.push(Line::from(vec![
+                        Span::styled(marker, marker_style),
+                        Span::raw("    "),
+                        Span::styled("Rename Flow: ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
+                        Span::styled(format!("[{}_]", self.flow_rename_input), Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)),
+                    ]));
+                } else {
+                    let mut spans = vec![
+                        Span::styled(marker, marker_style),
+                        Span::raw("    "),
+                        Span::styled(bullet, Style::default().fg(bullet_color).add_modifier(Modifier::BOLD)),
+                        Span::raw(" "),
+                        Span::styled(
+                            flow.filename.clone(),
+                            Style::default().fg(if is_cursor { Color::Cyan } else { title_color }).add_modifier(if is_cur || is_cursor { Modifier::BOLD } else { Modifier::empty() }),
+                        ),
+                        Span::styled(format!(" ({})", card_desc), Style::default().fg(Color::DarkGray)),
+                    ];
+                    if is_cur {
+                        spans.push(Span::styled(" [Active]", Style::default().fg(Color::LightGreen).add_modifier(Modifier::BOLD)));
+                    }
+                    lines.push(Line::from(spans));
                 }
-                lines.push(Line::from(spans));
             }
+        } else if self.is_renaming_flow {
+            lines.push(Line::from(vec![
+                Span::raw("    "),
+                Span::styled("Rename Flow: ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
+                Span::styled(format!("[{}_]", self.flow_rename_input), Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)),
+            ]));
         }
 
         let other_sections = [
@@ -1495,6 +1554,34 @@ impl SidebarPlugin for AiCoderPlugin {
             }
         }
 
+        if self.is_renaming_flow {
+            match code {
+                KeyCode::Esc => {
+                    self.cancel_renaming_flow();
+                    return vec![SidebarCommand::SetStatus("Flow rename cancelled".to_string())];
+                }
+                KeyCode::Enter => {
+                    if let Some(new_title) = self.confirm_renaming_flow() {
+                        return vec![
+                            SidebarCommand::OpenCustomFlowCanvas,
+                            SidebarCommand::SetStatus(format!("Renamed flow to [{}]", new_title)),
+                        ];
+                    } else {
+                        return vec![SidebarCommand::SetStatus("Flow rename cancelled".to_string())];
+                    }
+                }
+                KeyCode::Backspace => {
+                    self.flow_rename_input.pop();
+                    return vec![SidebarCommand::Noop];
+                }
+                KeyCode::Char(c) if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
+                    self.flow_rename_input.push(c);
+                    return vec![SidebarCommand::Noop];
+                }
+                _ => return vec![SidebarCommand::Noop],
+            }
+        }
+
         if self.is_editing_custom_flow {
             let wrap_w = self.last_render_width.load(std::sync::atomic::Ordering::Relaxed).max(20) as usize;
             match code {
@@ -1793,10 +1880,29 @@ impl SidebarPlugin for AiCoderPlugin {
                     return vec![SidebarCommand::SetStatus("No card selected. Select a card to unlink its right-side nodes.".to_string())];
                 }
                 KeyCode::F(2) | KeyCode::Char('R') if self.active_section == AiCoderSection::AddFlow => {
+                    if let AiCoderNavTarget::FlowItem(flow_idx) = self.nav_target_at(self.selected) {
+                        if let Some(flow) = self.custom_flow_workflow.saved_flows.get(flow_idx) {
+                            let fname = flow.filename.clone();
+                            self.start_renaming_flow(&fname);
+                            return vec![
+                                SidebarCommand::OpenCustomFlowCanvas,
+                                SidebarCommand::SetStatus(format!("Renaming flow [{}]: type new name, press <Enter> to save, <Esc> to cancel", fname)),
+                            ];
+                        }
+                    }
                     if self.custom_flow_workflow.start_renaming_selected() {
                         return vec![SidebarCommand::SetStatus("Type new node name, press <Enter> to save, <Esc> to cancel".to_string())];
                     }
                     return vec![SidebarCommand::SetStatus("No card selected. Select a card to rename.".to_string())];
+                }
+                KeyCode::F(3) if self.active_section == AiCoderSection::AddFlow => {
+                    let cur_name = self.custom_flow_workflow.current_flow_filename.clone()
+                        .unwrap_or_else(|| self.custom_flow_workflow.canvas.flow_name.clone());
+                    self.start_renaming_flow(&cur_name);
+                    return vec![
+                        SidebarCommand::OpenCustomFlowCanvas,
+                        SidebarCommand::SetStatus(format!("Renaming flow [{}]: type new name, press <Enter> to save, <Esc> to cancel", cur_name)),
+                    ];
                 }
                 KeyCode::Char('s') if self.active_section == AiCoderSection::AddFlow => {
                     if let Some(kind) = self.custom_flow_workflow.toggle_selected_session() {
@@ -1886,18 +1992,55 @@ impl SidebarPlugin for AiCoderPlugin {
         let width = self.last_render_width.load(std::sync::atomic::Ordering::Relaxed).max(20);
         let rendered = self.render_lines(width);
 
+        let now = std::time::Instant::now();
+        let is_double_click = if let (Some(last_row), Some(last_time)) = (self.last_click_row, self.last_click_time) {
+            last_row == row && now.duration_since(last_time).as_millis() < 600
+        } else {
+            false
+        };
+        self.last_click_row = Some(row);
+        self.last_click_time = Some(now);
+
         if let Some(line) = rendered.get(row) {
             // Section menu items
             if line.contains("[1] Flow") || line.contains("[1] Add Flow") {
                 return self.execute_by_index(0, config);
             }
 
-            // Saved flow item click
-            if self.custom_flow_workflow.is_expanded && !self.custom_flow_workflow.saved_flows.is_empty() {
+            // Saved flow item click: double-click on a saved flow renames that flow!
+            let matched_flow = if self.custom_flow_workflow.is_expanded && !self.custom_flow_workflow.saved_flows.is_empty() {
                 let flow_base = if self.has_add_flow_item() { 2 } else { 1 };
-                for (f_idx, flow) in self.custom_flow_workflow.saved_flows.iter().enumerate() {
-                    if line.contains(&flow.filename) {
-                        return self.update_navigation_selection(flow_base + f_idx);
+                self.custom_flow_workflow.saved_flows.iter().enumerate().find_map(|(f_idx, flow)| {
+                    if line.contains(&flow.filename) || (self.is_renaming_flow && self.flow_rename_target.as_deref() == Some(&flow.filename)) {
+                        Some((flow_base + f_idx, flow.filename.clone()))
+                    } else {
+                        None
+                    }
+                })
+            } else {
+                None
+            };
+
+            if let Some((target_nav_idx, flow_filename)) = matched_flow {
+                if is_double_click {
+                    self.start_renaming_flow(&flow_filename);
+                    return vec![
+                        SidebarCommand::OpenCustomFlowCanvas,
+                        SidebarCommand::SetStatus(format!("Renaming flow [{}]: type new name, press <Enter> to save, <Esc> to cancel", flow_filename)),
+                    ];
+                }
+                return self.update_navigation_selection(target_nav_idx);
+            }
+
+            // Check if line contains active flow filename even if not yet saved to disk
+            if let Some(ref cur_name) = self.custom_flow_workflow.current_flow_filename.clone() {
+                if line.contains(cur_name) {
+                    if is_double_click {
+                        self.start_renaming_flow(cur_name);
+                        return vec![
+                            SidebarCommand::OpenCustomFlowCanvas,
+                            SidebarCommand::SetStatus(format!("Renaming flow [{}]: type new name, press <Enter> to save, <Esc> to cancel", cur_name)),
+                        ];
                     }
                 }
             }
