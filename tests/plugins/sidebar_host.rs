@@ -37,9 +37,9 @@ fn sidebar_host_get_all_plugin_ids_count() {
 // ──── get_active_view_id ──────────────────────────────────────────────────────
 
 #[test]
-fn sidebar_host_default_active_view_is_explorer() {
+fn sidebar_host_default_active_view_is_aicoder() {
     let (host, _dir) = make_host();
-    assert_eq!(host.get_active_view_id(), "explorer");
+    assert_eq!(host.get_active_view_id(), "aicoder");
 }
 
 // ──── get_active_view ─────────────────────────────────────────────────────────

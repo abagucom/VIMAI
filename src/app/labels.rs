@@ -64,7 +64,7 @@ impl VimaiApp {
         } else if !sidebar_default.is_empty() {
             sidebar_default.to_string()
         } else {
-            "explorer".to_string()
+            "aicoder".to_string()
         }
     }
 
@@ -109,7 +109,7 @@ impl VimaiApp {
     pub fn pane_id_by_name(name: &str) -> Option<u32> {
         match name.to_lowercase().as_str() {
             "navigation" | "icons" | "sidebarnav" => Some(ICONS_PANE_ID),
-            "nav" | "nav-explorer" | "explorer" | "sidebar" => Some(NAV_PANE_ID),
+            "nav" | "nav-explorer" | "nav-aicoder" | "aicoder" | "explorer" | "sidebar" => Some(NAV_PANE_ID),
             "editor" => Some(PRIMARY_PANE_ID),
             "terminal" => Some(SECONDARY_PANE_ID),
             other => {

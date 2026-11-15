@@ -16,13 +16,13 @@ pub struct CommandsConfig {
 }
 
 fn default_pane1_left() -> String {
-    "explorer".to_string()
+    "aicoder".to_string()
 }
 fn default_pane2_right_top() -> String {
     "${managed_vim_command}".to_string()
 }
 fn default_sidebar_default() -> String {
-    "explorer".to_string()
+    "aicoder".to_string()
 }
 
 impl Default for CommandsConfig {

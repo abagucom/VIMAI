@@ -557,6 +557,7 @@ fn explorer_file_navigation_previews_without_focusing_editor() {
     std::fs::write(&file2, "Second file content").unwrap();
 
     let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.sidebar_host.activate_view("explorer");
     app.focused = "sidebar".to_string();
 
     // Explorer initializes with WORKSPACE (index 0) and root (index 1) expanded.

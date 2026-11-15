@@ -273,6 +273,7 @@ fn render_browser_tabs_displays_all_open_tabs_and_plus_button() {
 #[test]
 fn render_horizontal_icons_above_nav_explorer() {
     let (mut app, _dir) = make_app();
+    app.sidebar_host.activate_view("explorer");
     let mut terminal = make_terminal(120, 40);
     terminal.draw(|f| app.render(f)).unwrap();
 
@@ -297,6 +298,7 @@ fn render_horizontal_icons_above_nav_explorer() {
 #[test]
 fn test_ui_arrow_keys_navigate_icons_and_do_not_change_pane() {
     let (mut app, _dir) = make_app();
+    app.sidebar_host.activate_view("explorer");
     let mut terminal = make_terminal(100, 30);
 
     // Initial state: app is focused on sidebar ("sidebar")

@@ -28,6 +28,7 @@ pub struct ChatTurnItem {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AiCoderNavTarget {
     FlowHeader,
+    NewFlow,
     FlowItem(usize),
     Section(AiCoderSection),
 }
@@ -264,8 +265,12 @@ impl AiCoderPlugin {
         }
     }
 
+    pub fn has_add_flow_item(&self) -> bool {
+        self.custom_flow_workflow.is_expanded && !self.custom_flow_workflow.saved_flows.is_empty()
+    }
+
     pub fn num_saved_flows(&self) -> usize {
-        if self.custom_flow_workflow.is_expanded {
+        if self.custom_flow_workflow.is_expanded && !self.custom_flow_workflow.saved_flows.is_empty() {
             self.custom_flow_workflow.saved_flows.len()
         } else {
             0
@@ -273,33 +278,43 @@ impl AiCoderPlugin {
     }
 
     pub fn max_menu_index(&self) -> usize {
-        self.num_saved_flows() + 4
+        let add_flow_offset = if self.has_add_flow_item() { 1 } else { 0 };
+        add_flow_offset + self.num_saved_flows() + 4
     }
 
     pub fn nav_target_at(&self, idx: usize) -> AiCoderNavTarget {
+        let has_add = self.has_add_flow_item();
         let num_flows = self.num_saved_flows();
         if idx == 0 {
             AiCoderNavTarget::FlowHeader
-        } else if idx <= num_flows {
-            AiCoderNavTarget::FlowItem(idx - 1)
+        } else if has_add && idx == 1 {
+            AiCoderNavTarget::NewFlow
         } else {
-            match idx - num_flows {
-                1 => AiCoderNavTarget::Section(AiCoderSection::Summarize),
-                2 => AiCoderNavTarget::Section(AiCoderSection::Explain),
-                3 => AiCoderNavTarget::Section(AiCoderSection::UnitTests),
-                _ => AiCoderNavTarget::Section(AiCoderSection::Ask),
+            let flow_base = if has_add { 2 } else { 1 };
+            if idx >= flow_base && idx < flow_base + num_flows {
+                AiCoderNavTarget::FlowItem(idx - flow_base)
+            } else {
+                let section_idx = idx.saturating_sub(flow_base + num_flows);
+                match section_idx {
+                    0 => AiCoderNavTarget::Section(AiCoderSection::Summarize),
+                    1 => AiCoderNavTarget::Section(AiCoderSection::Explain),
+                    2 => AiCoderNavTarget::Section(AiCoderSection::UnitTests),
+                    _ => AiCoderNavTarget::Section(AiCoderSection::Ask),
+                }
             }
         }
     }
 
     pub fn index_for_section(&self, section: AiCoderSection) -> usize {
+        let has_add = self.has_add_flow_item();
+        let flow_base = if has_add { 2 } else { 1 };
         let num_flows = self.num_saved_flows();
         match section {
             AiCoderSection::AddFlow => 0,
-            AiCoderSection::Summarize => num_flows + 1,
-            AiCoderSection::Explain => num_flows + 2,
-            AiCoderSection::UnitTests => num_flows + 3,
-            AiCoderSection::Ask => num_flows + 4,
+            AiCoderSection::Summarize => flow_base + num_flows,
+            AiCoderSection::Explain => flow_base + num_flows + 1,
+            AiCoderSection::UnitTests => flow_base + num_flows + 2,
+            AiCoderSection::Ask => flow_base + num_flows + 3,
         }
     }
 
@@ -315,6 +330,15 @@ impl AiCoderPlugin {
                 self.is_editing_ask = false;
                 self.is_editing_custom_flow = false;
                 vec![SidebarCommand::OpenCustomFlowCanvas]
+            }
+            AiCoderNavTarget::NewFlow => {
+                self.active_section = AiCoderSection::AddFlow;
+                self.is_editing_ask = false;
+                self.is_editing_custom_flow = false;
+                vec![
+                    SidebarCommand::OpenCustomFlowCanvas,
+                    SidebarCommand::SetStatus("AI Coder: [+ Flow] (Press <Enter> to create a new flow)".to_string()),
+                ]
             }
             AiCoderNavTarget::FlowItem(flow_idx) => {
                 self.active_section = AiCoderSection::AddFlow;
@@ -794,16 +818,21 @@ impl SidebarPlugin for AiCoderPlugin {
         let flow_active_marker = if is_flow_active { "*" } else { "" };
         lines.push(format!("{}{}[1] Flow{}", flow_marker, flow_arrow, flow_active_marker));
 
-        if self.custom_flow_workflow.is_expanded {
+        if self.custom_flow_workflow.is_expanded && !self.custom_flow_workflow.saved_flows.is_empty() {
+            let is_new_flow_cursor = self.selected == 1;
+            let new_flow_marker = if is_new_flow_cursor { "> " } else { "  " };
+            lines.push(format!("{}  [+ Flow]", new_flow_marker));
+
+            let flow_base = 2;
             for (f_idx, flow) in self.custom_flow_workflow.saved_flows.iter().enumerate() {
-                let item_idx = 1 + f_idx;
+                let item_idx = flow_base + f_idx;
                 let is_cursor = self.selected == item_idx;
                 let marker = if is_cursor { "> " } else { "  " };
                 let is_cur = self.custom_flow_workflow.current_flow_filename.as_deref() == Some(&flow.filename);
                 let bullet = if is_cur { "●" } else { "○" };
                 let active_tag = if is_cur { " [Active]" } else { "" };
                 let card_desc = if flow.card_count == 1 { "1 card" } else { &format!("{} cards", flow.card_count) };
-                lines.push(format!("{}  {} {} ({}){}", marker, bullet, flow.filename, card_desc, active_tag));
+                lines.push(format!("{}    {} {} ({}){}", marker, bullet, flow.filename, card_desc, active_tag));
             }
         }
 
@@ -814,9 +843,8 @@ impl SidebarPlugin for AiCoderPlugin {
             (AiCoderSection::Ask, "[5] Ask"),
         ];
 
-        let num_flows = self.num_saved_flows();
-        for (s_idx, (section, label)) in other_sections.iter().enumerate() {
-            let item_idx = 1 + num_flows + s_idx;
+        for (section, label) in other_sections.iter() {
+            let item_idx = self.index_for_section(*section);
             let is_cursor = self.selected == item_idx;
             let is_active = self.active_section == *section;
             let marker = if is_cursor { "> " } else { "  " };
@@ -976,9 +1004,27 @@ impl SidebarPlugin for AiCoderPlugin {
             Span::styled(format!("{}[1] Flow{}", flow_arrow, flow_active_marker), flow_text_style),
         ]));
 
-        if self.custom_flow_workflow.is_expanded {
+        if self.custom_flow_workflow.is_expanded && !self.custom_flow_workflow.saved_flows.is_empty() {
+            let is_new_flow_cursor = self.selected == 1;
+            let new_flow_marker = if is_new_flow_cursor { "> " } else { "  " };
+            let new_flow_marker_style = if is_new_flow_cursor {
+                Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
+            } else {
+                Style::default()
+            };
+            let new_flow_text_style = if is_new_flow_cursor {
+                Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
+            } else {
+                Style::default().fg(Color::Cyan)
+            };
+            lines.push(Line::from(vec![
+                Span::styled(new_flow_marker, new_flow_marker_style),
+                Span::styled("  [+ Flow]", new_flow_text_style),
+            ]));
+
+            let flow_base = 2;
             for (f_idx, flow) in self.custom_flow_workflow.saved_flows.iter().enumerate() {
-                let item_idx = 1 + f_idx;
+                let item_idx = flow_base + f_idx;
                 let is_cursor = self.selected == item_idx;
                 let marker = if is_cursor { "> " } else { "  " };
                 let marker_style = if is_cursor {
@@ -997,7 +1043,7 @@ impl SidebarPlugin for AiCoderPlugin {
 
                 let mut spans = vec![
                     Span::styled(marker, marker_style),
-                    Span::raw("  "),
+                    Span::raw("    "),
                     Span::styled(bullet, Style::default().fg(bullet_color).add_modifier(Modifier::BOLD)),
                     Span::raw(" "),
                     Span::styled(
@@ -1020,9 +1066,8 @@ impl SidebarPlugin for AiCoderPlugin {
             (AiCoderSection::Ask, "[5] Ask"),
         ];
 
-        let num_flows = self.num_saved_flows();
-        for (s_idx, (section, label)) in other_sections.iter().enumerate() {
-            let item_idx = 1 + num_flows + s_idx;
+        for (section, label) in other_sections.iter() {
+            let item_idx = self.index_for_section(*section);
             let is_cursor = self.selected == item_idx;
             let is_active = self.active_section == *section;
             let marker = if is_cursor { "> " } else { "  " };
@@ -1261,7 +1306,9 @@ impl SidebarPlugin for AiCoderPlugin {
         let clamped = index.min(max_selectable);
         self.selected = clamped;
         match self.nav_target_at(clamped) {
-            AiCoderNavTarget::FlowHeader | AiCoderNavTarget::FlowItem(_) => {
+            AiCoderNavTarget::FlowHeader
+            | AiCoderNavTarget::NewFlow
+            | AiCoderNavTarget::FlowItem(_) => {
                 self.active_section = AiCoderSection::AddFlow;
             }
             AiCoderNavTarget::Section(s) => {
@@ -1299,6 +1346,14 @@ impl SidebarPlugin for AiCoderPlugin {
                 } else {
                     cmds.push(SidebarCommand::FocusEditor);
                 }
+            }
+            AiCoderNavTarget::NewFlow => {
+                let fname = self.custom_flow_workflow.new_flow();
+                cmds.push(SidebarCommand::SetStatus(format!(
+                    "Created new flow [{}] (Total flows: {})",
+                    fname,
+                    self.custom_flow_workflow.saved_flows.len()
+                )));
             }
             AiCoderNavTarget::FlowItem(_) => {
                 cmds.push(SidebarCommand::FocusEditor);
@@ -1568,6 +1623,20 @@ impl SidebarPlugin for AiCoderPlugin {
                                 SidebarCommand::FocusEditor,
                             ];
                         }
+                        AiCoderNavTarget::NewFlow => {
+                            self.active_section = AiCoderSection::AddFlow;
+                            self.is_editing_ask = false;
+                            self.is_editing_custom_flow = false;
+                            let fname = self.custom_flow_workflow.new_flow();
+                            return vec![
+                                SidebarCommand::OpenCustomFlowCanvas,
+                                SidebarCommand::SetStatus(format!(
+                                    "Created new flow [{}] (Total flows: {})",
+                                    fname,
+                                    self.custom_flow_workflow.saved_flows.len()
+                                )),
+                            ];
+                        }
                         AiCoderNavTarget::FlowItem(flow_idx) => {
                             self.active_section = AiCoderSection::AddFlow;
                             self.is_editing_custom_flow = false;
@@ -1774,7 +1843,9 @@ impl SidebarPlugin for AiCoderPlugin {
                 }
                 KeyCode::Char(' ') => {
                     match self.nav_target_at(self.selected) {
-                        AiCoderNavTarget::FlowHeader | AiCoderNavTarget::FlowItem(_) => {
+                        AiCoderNavTarget::FlowHeader
+                        | AiCoderNavTarget::NewFlow
+                        | AiCoderNavTarget::FlowItem(_) => {
                             self.custom_flow_workflow.is_expanded = !self.custom_flow_workflow.is_expanded;
                             if !self.custom_flow_workflow.is_expanded {
                                 self.selected = 0;
@@ -1822,10 +1893,11 @@ impl SidebarPlugin for AiCoderPlugin {
             }
 
             // Saved flow item click
-            if self.custom_flow_workflow.is_expanded {
+            if self.custom_flow_workflow.is_expanded && !self.custom_flow_workflow.saved_flows.is_empty() {
+                let flow_base = if self.has_add_flow_item() { 2 } else { 1 };
                 for (f_idx, flow) in self.custom_flow_workflow.saved_flows.iter().enumerate() {
                     if line.contains(&flow.filename) {
-                        return self.update_navigation_selection(1 + f_idx);
+                        return self.update_navigation_selection(flow_base + f_idx);
                     }
                 }
             }
@@ -1842,19 +1914,8 @@ impl SidebarPlugin for AiCoderPlugin {
 
             // Flow buttons
             if line.contains("[+ Flow]") || line.contains("[+ Add Flow]") || line.contains("[+ New Flow]") {
-                self.active_section = AiCoderSection::AddFlow;
-                self.selected = 0;
-                self.is_editing_ask = false;
-                self.is_editing_custom_flow = false;
-                let fname = self.custom_flow_workflow.new_flow();
-                return vec![
-                    SidebarCommand::OpenCustomFlowCanvas,
-                    SidebarCommand::SetStatus(format!(
-                        "Created new flow [{}] (Total flows: {})",
-                        fname,
-                        self.custom_flow_workflow.saved_flows.len()
-                    )),
-                ];
+                let target_idx = if self.has_add_flow_item() { 1 } else { 0 };
+                return self.execute_by_index(target_idx, config);
             } else if line.contains("[⟳ Switch Flow]") || line.contains("[Switch Flow]") {
                 if let Some(fname) = self.custom_flow_workflow.cycle_flow() {
                     return vec![

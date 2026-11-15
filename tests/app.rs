@@ -637,11 +637,17 @@ fn confirm_rename_popup_renames_folder() {
 // ──── default focused state ───────────────────────────────────────────────────
 
 #[test]
-fn default_focused_pane_is_nav_explorer() {
+fn default_focused_pane_is_nav_aicoder() {
     let dir = tempdir().unwrap();
     let app = VimaiApp::new(dir.path()).unwrap();
     assert_eq!(app.focused, "sidebar");
-    assert_eq!(app.sidebar_host.get_active_view_id(), "explorer");
+    assert_eq!(app.sidebar_host.get_active_view_id(), "aicoder");
+}
+
+#[test]
+fn default_view_with_workspace_vimai_toml_is_aicoder() {
+    let app = VimaiApp::new(std::path::Path::new(".")).unwrap();
+    assert_eq!(app.sidebar_host.get_active_view_id(), "aicoder");
 }
 
 // ──── Pane IDs & Incremental creation ────────────────────────────────────────

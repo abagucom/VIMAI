@@ -288,9 +288,13 @@ fn test_canvas_add_delete_and_rearrange_nodes() {
     let rearrange_act = canvas.handle_key(KeyCode::Char('a'), KeyModifiers::empty());
     assert!(matches!(rearrange_act, CanvasAction::StatusMessage(msg) if msg.contains("Rearranged")));
 
-    // Rearrange cards via toolbar click at x = 125
+    // Rearrange cards via toolbar click
     let area = Rect::new(0, 0, 160, 40);
-    let click_act = canvas.handle_mouse_down(125, 0, area);
+    let lines = render_canvas(&canvas, area);
+    let (rearrange_x, rearrange_y) = (0..5).find_map(|row| {
+        lines[row].to_string().find("Rearrange").map(|c| (c as u16, row as u16))
+    }).unwrap();
+    let click_act = canvas.handle_mouse_down(rearrange_x, rearrange_y, area);
     assert!(matches!(click_act, CanvasAction::StatusMessage(msg) if msg.contains("Rearranged")));
 
     // Test Card payload toggle (Prompt <-> Program) with 't'
@@ -329,7 +333,7 @@ fn test_render_canvas_produces_valid_output() {
     assert!(combined_text.contains("Security Audit"));
     assert!(combined_text.contains("Completeness Gate"));
     assert!(combined_text.contains("Run (r)"));
-    assert!(combined_text.contains("+ Add Card"));
+    assert!(combined_text.contains("Add Card"));
 }
 
 #[test]
@@ -394,7 +398,7 @@ fn test_simultaneous_chat_in_sidebar_and_flow_canvas_in_editor() {
     let canvas_lines = render_canvas(app.active_flow_canvas(), editor_area);
     let combined_canvas: String = canvas_lines.iter().map(|l| l.to_string()).collect();
     assert!(combined_canvas.contains("Run (r)"));
-    assert!(combined_canvas.contains("+ Add Card"));
+    assert!(combined_canvas.contains("Add Card"));
 
     // 5. Submit feature request from Chat in sidebar and verify RunFlowPipeline triggers execution
     app.apply_sidebar_command(vimai::plugins::SidebarCommand::RunFlowPipeline);
@@ -478,19 +482,21 @@ fn test_flow_canvas_zoom_in_and_out() {
     assert_eq!(canvas.zoom_level, ZoomLevel::Normal);
 
     // 6. Toolbar hit testing for Zoom buttons
-    // Click [🔍+ (+)] at x = 82, y = 0
-    let zoom_in_action = canvas.handle_mouse_down(82, 0, area);
+    let lines = render_canvas(&canvas, area);
+    let (zin_x, zin_y) = (0..5).find_map(|row| lines[row].to_string().find("Zoom+").map(|c| (c as u16, row as u16))).unwrap();
+    let (zout_x, zout_y) = (0..5).find_map(|row| lines[row].to_string().find("Zoom-").map(|c| (c as u16, row as u16))).unwrap();
+    let (z100_x, z100_y) = (0..5).find_map(|row| lines[row].to_string().find("100%").map(|c| (c as u16, row as u16))).unwrap();
+
+    let zoom_in_action = canvas.handle_mouse_down(zin_x, zin_y, area);
     assert_eq!(canvas.zoom_level.percent, 110);
     assert!(matches!(zoom_in_action, CanvasAction::StatusMessage(_)));
 
-    // Click [🔍- (-)] at x = 93, y = 0
-    let zoom_out_action = canvas.handle_mouse_down(93, 0, area);
+    let zoom_out_action = canvas.handle_mouse_down(zout_x, zout_y, area);
     assert_eq!(canvas.zoom_level, ZoomLevel::Normal);
     assert!(matches!(zoom_out_action, CanvasAction::StatusMessage(_)));
 
-    // Click [100% (0)] at x = 106, y = 0
-    canvas.handle_mouse_down(82, 0, area); // Zoom in first
-    let reset_action = canvas.handle_mouse_down(106, 0, area);
+    canvas.handle_mouse_down(zin_x, zin_y, area); // Zoom in first
+    let reset_action = canvas.handle_mouse_down(z100_x, z100_y, area);
     assert_eq!(canvas.zoom_level, ZoomLevel::Normal);
     assert!(matches!(reset_action, CanvasAction::StatusMessage(_)));
 }
@@ -651,10 +657,14 @@ fn test_toolbar_disconnect_button_and_parallel_mode() {
     assert_eq!(canvas.edges.len(), 1);
     assert_eq!(canvas.get_card(&id2).unwrap().execution_kind, ExecutionKind::Sequential);
 
-    // Click Unlink button on toolbar (x = 55, y = 0) with id1 selected to disconnect its right-side nodes
+    // Click Unlink button on toolbar with id1 selected to disconnect its right-side nodes
     canvas.selected_card_id = Some(id1.clone());
     let area = Rect::new(0, 0, 160, 40);
-    let action = canvas.handle_mouse_down(55, 0, area);
+    let lines = render_canvas(&canvas, area);
+    let (unlink_x, unlink_y) = (0..5).find_map(|row| {
+        lines[row].to_string().find("Unlink").map(|c| (c as u16, row as u16))
+    }).unwrap();
+    let action = canvas.handle_mouse_down(unlink_x, unlink_y, area);
     assert!(matches!(action, CanvasAction::StatusMessage(msg) if msg.contains("Unlinked right-side nodes")));
 
     // Edge removed and id2 reverted to Parallel
@@ -833,7 +843,7 @@ fn test_rename_node_via_api_keys_and_toolbar() {
     // 2. Start renaming via KeyCode::F(2)
     let action = canvas.handle_key(KeyCode::F(2), KeyModifiers::empty());
     assert!(canvas.is_renaming());
-    assert!(matches!(action, CanvasAction::StatusMessage(msg) if msg.contains("Type new node name")));
+    assert!(matches!(action, CanvasAction::StatusMessage(msg) if msg.contains("Type new card name") || msg.contains("Type new node name")));
 
     // Type new title "API Parser"
     canvas.handle_key(KeyCode::Backspace, KeyModifiers::empty());
@@ -1108,4 +1118,305 @@ fn test_flow_canvas_automatic_execution_kind_deduction() {
     assert_eq!(canvas.get_card(&child2).unwrap().execution_kind, ExecutionKind::Parallel);
     assert_eq!(canvas.get_card(&child3).unwrap().execution_kind, ExecutionKind::Parallel);
 }
+
+#[test]
+fn test_render_cards_do_not_contain_sequential_or_parallel_labels() {
+    let canvas = AgentFlowCanvas::new_default_dag();
+    let area = Rect::new(0, 0, 140, 40);
+    let lines = render_canvas(&canvas, area);
+    let full_text: String = lines.iter().map(|l| l.to_string()).collect();
+
+    // Verify neither lowercase nor uppercase sequential/parallel appear inside rendered card boxes
+    assert!(!full_text.contains("Sequential"));
+    assert!(!full_text.contains("Parallel"));
+    assert!(!full_text.contains("SEQUENTIAL"));
+    assert!(!full_text.contains("PARALLEL"));
+
+    // Verify card titles are still properly rendered
+    assert!(full_text.contains("Feature Specification"));
+    assert!(full_text.contains("Code Implementation"));
+    assert!(full_text.contains("Unit Test Generator"));
+    assert!(full_text.contains("Security Audit"));
+}
+
+#[test]
+fn test_toolbar_word_wrapping_in_narrow_viewport() {
+    let mut canvas = AgentFlowCanvas::new_default_dag();
+
+    // In a narrow viewport of width 60, toolbar buttons cannot fit on a single line
+    let area = Rect::new(0, 0, 60, 40);
+    let lines = render_canvas(&canvas, area);
+
+    // Verify Top Bar: prefix and buttons are distributed across multiple rows
+    let line0 = lines[0].to_string();
+    assert!(line0.contains("Top Bar:"));
+    assert!(line0.contains("Run (r)"));
+    assert!(line0.contains("Add Card"));
+
+    let combined_top = lines.iter().take(6).map(|l| l.to_string()).collect::<Vec<_>>().join("\n");
+    assert!(combined_top.contains("Link (l)"));
+    assert!(combined_top.contains("Rearrange"));
+    assert!(combined_top.contains("Rename"));
+    assert!(!combined_top.contains("Del (x)"));
+    assert!(!combined_top.contains("New Flow"));
+    assert!(!combined_top.contains("Esc"));
+
+    // Also verify mouse click hit testing matches wrapped layout
+    // Click on Rename Flow button which wrapped
+    let found_rename = (0..5).find_map(|row| {
+        let text = lines[row].to_string();
+        text.find("Rename Flow").map(|col| (col as u16, row as u16))
+    });
+    assert!(found_rename.is_some(), "Rename Flow button must be visible in wrapped toolbar");
+    let (rename_x, rename_y) = found_rename.unwrap();
+
+    let action = canvas.handle_mouse_down(rename_x, rename_y, area);
+    assert!(matches!(action, CanvasAction::StatusMessage(msg) if msg.contains("Renaming flow")));
+
+    // Esc key cancels rename and does not close flow canvas
+    let esc_action = canvas.handle_key(KeyCode::Esc, KeyModifiers::empty());
+    assert!(matches!(esc_action, CanvasAction::StatusMessage(msg) if msg.contains("cancelled")));
+    let esc_action2 = canvas.handle_key(KeyCode::Esc, KeyModifiers::empty());
+    assert_eq!(esc_action2, CanvasAction::None);
+}
+
+#[test]
+fn test_flow_canvas_user_customizations_suite() {
+    let mut canvas = AgentFlowCanvas::new_default_dag();
+    let area = Rect::new(0, 0, 140, 40);
+    let lines = render_canvas(&canvas, area);
+    let full_text: String = lines.iter().map(|l| l.to_string()).collect();
+
+    // 1. Bottom bar where Flow Pipeline was written is now renamed to Bottom Bar:
+    let info_line = lines[area.height as usize - 2].to_string();
+    assert!(info_line.contains("Bottom Bar:"));
+    assert!(!info_line.contains("Flow Pipeline:"));
+    assert!(info_line.contains("[Rename Card (F2)]"));
+    assert!(info_line.contains("[Remove (x)]"));
+    assert!(info_line.contains("[Kind (k)]"));
+    assert!(info_line.contains("[Link (l)]"));
+    assert!(info_line.contains("[Unlink (u)]"));
+    assert!(info_line.contains("[Run (r)]"));
+
+    // Removed if, add, loop, session from bottom bar
+    assert!(!info_line.contains("[If (i)]"));
+    assert!(!info_line.contains("[Add (n)]"));
+    assert!(!info_line.contains("[Loop (L)]"));
+    assert!(!info_line.contains("[Session (s)]"));
+
+    // 2. Top bar is prefixed as Top Bar: and has no icons
+    let top_lines = lines.iter().take(4).map(|l| l.to_string()).collect::<Vec<_>>().join(" ");
+    assert!(top_lines.contains("Top Bar:"));
+    assert!(top_lines.contains("[Run (r)]"));
+    assert!(top_lines.contains("[Add Card (n)]"));
+    assert!(top_lines.contains("[Edit (e)]"));
+    assert!(top_lines.contains("[If (i)]"));
+    assert!(top_lines.contains("[Loop (L)]"));
+    assert!(top_lines.contains("[Session (s)]"));
+    assert!(top_lines.contains("[Link (l)]"));
+    assert!(top_lines.contains("[Unlink (u)]"));
+    assert!(top_lines.contains("[Rename Flow (F2)]"));
+
+    // Removed Del, New Flow, and Esc from top bar
+    assert!(!top_lines.contains("[Del (x)]"));
+    assert!(!top_lines.contains("[New Flow (N)]"));
+    assert!(!top_lines.contains("[Esc]"));
+    assert!(!top_lines.contains("▶"));
+    assert!(!top_lines.contains("🔗"));
+    assert!(!top_lines.contains("✂"));
+    assert!(!top_lines.contains("🗑"));
+    assert!(!top_lines.contains("🔍"));
+    assert!(!top_lines.contains("🔀"));
+    assert!(!top_lines.contains("🔄"));
+    assert!(!top_lines.contains("✏"));
+    assert!(!top_lines.contains("✕"));
+
+    // 3. Icon left of name (say Node 1 / Specification) is removed
+    assert!(!full_text.contains("🎯 Feature Specification"));
+    assert!(!full_text.contains("📦 Code Implementation"));
+    assert!(full_text.contains("Feature Specification"));
+    assert!(full_text.contains("Code Implementation"));
+
+    // 4. Card does NOT have phrase "In Queue"
+    assert!(!full_text.contains("IN QUEUE"));
+    assert!(!full_text.contains("In Queue"));
+
+    // 5. Selected node is highlighted with bold box border glyphs
+    let spec_y = canvas.get_card("spec").unwrap().y as usize;
+    let spec_top = lines[spec_y].to_string();
+    assert!(spec_top.contains("┏━"), "Selected node must use bold corner ┏━");
+    assert!(spec_top.contains("━┓"), "Selected node must use bold corner ━┓");
+
+    // 6. Arrow keys move the card directly (top, down, left, right)
+    let initial_x = canvas.get_card("spec").unwrap().x;
+    let initial_y = canvas.get_card("spec").unwrap().y;
+    canvas.handle_key(KeyCode::Right, KeyModifiers::empty());
+    assert_eq!(canvas.get_card("spec").unwrap().x, initial_x + 1);
+    canvas.handle_key(KeyCode::Down, KeyModifiers::empty());
+    assert_eq!(canvas.get_card("spec").unwrap().y, initial_y + 1);
+    canvas.handle_key(KeyCode::Left, KeyModifiers::empty());
+    assert_eq!(canvas.get_card("spec").unwrap().x, initial_x);
+    canvas.handle_key(KeyCode::Up, KeyModifiers::empty());
+    assert_eq!(canvas.get_card("spec").unwrap().y, initial_y);
+
+    // 7. Double click on card triggers inline prompt/python file edit
+    let card_x = initial_x + 2;
+    let card_y = initial_y + 2;
+    canvas.handle_mouse_down(card_x, card_y, area);
+    // Click again immediately -> double click!
+    let edit_action = canvas.handle_mouse_down(card_x, card_y, area);
+    assert!(canvas.is_editing());
+    assert!(matches!(edit_action, CanvasAction::StatusMessage(msg) if msg.contains("Editing card")));
+
+    // When editing, typing updates edit_input and rendered card displays > [input_]
+    canvas.edit_input.clear();
+    canvas.handle_key(KeyCode::Char('m'), KeyModifiers::empty());
+    canvas.handle_key(KeyCode::Char('y'), KeyModifiers::empty());
+    canvas.handle_key(KeyCode::Char('.'), KeyModifiers::empty());
+    canvas.handle_key(KeyCode::Char('p'), KeyModifiers::empty());
+    canvas.handle_key(KeyCode::Char('y'), KeyModifiers::empty());
+
+    let edit_lines = render_canvas(&canvas, area);
+    let edit_text: String = edit_lines.iter().map(|l| l.to_string()).collect();
+    assert!(edit_text.contains("> ["));
+    assert!(edit_text.contains("my.py_]"));
+
+    // Enter confirms edit and automatically sets prompt to "Run my.py" by default with file attached
+    canvas.handle_key(KeyCode::Enter, KeyModifiers::empty());
+    assert!(!canvas.is_editing());
+    let updated_spec = canvas.get_card("spec").unwrap();
+    assert_eq!(updated_spec.payload_kind, vimai::flow_canvas::card::CardPayloadKind::Python);
+    assert_eq!(updated_spec.prompt, "Run my.py");
+    assert_eq!(updated_spec.files, vec!["my.py"]);
+
+    // 8. Edit shortcut 'e' triggers inline edit as well
+    canvas.handle_key(KeyCode::Char('e'), KeyModifiers::empty());
+    assert!(canvas.is_editing());
+    canvas.handle_key(KeyCode::Esc, KeyModifiers::empty());
+    assert!(!canvas.is_editing());
+
+    // 9. Esc key does not close flow canvas
+    let esc_action = canvas.handle_key(KeyCode::Esc, KeyModifiers::empty());
+    assert_eq!(esc_action, CanvasAction::None);
+}
+
+#[test]
+fn test_flow_canvas_separate_rename_card_and_flow() {
+    let mut canvas = AgentFlowCanvas::new_default_dag();
+    let area = Rect::new(0, 0, 160, 40);
+
+    // Initial default flow name
+    assert_eq!(canvas.flow_name, "Agent Workflow");
+
+    // 1. Rename flow via top bar click
+    let lines = render_canvas(&canvas, area);
+    let (flow_rx, flow_ry) = (0..5).find_map(|row| {
+        lines[row].to_string().find("Rename Flow").map(|c| (c as u16, row as u16))
+    }).expect("Rename Flow button in top bar");
+
+    let flow_act = canvas.handle_mouse_down(flow_rx, flow_ry, area);
+    assert!(canvas.is_renaming_flow());
+    assert!(matches!(flow_act, CanvasAction::StatusMessage(msg) if msg.contains("Renaming flow")));
+
+    // Type new flow name "My New Pipeline"
+    while !canvas.flow_rename_input.is_empty() {
+        canvas.handle_key(KeyCode::Backspace, KeyModifiers::empty());
+    }
+    for ch in "My New Pipeline".chars() {
+        canvas.handle_key(KeyCode::Char(ch), KeyModifiers::empty());
+    }
+    let confirm_flow = canvas.handle_key(KeyCode::Enter, KeyModifiers::empty());
+    assert!(!canvas.is_renaming_flow());
+    assert_eq!(canvas.flow_name, "My New Pipeline");
+    assert!(matches!(confirm_flow, CanvasAction::StatusMessage(msg) if msg.contains("My New Pipeline")));
+
+    // 2. Rename card via bottom bar click
+    let bottom_row = area.height - 2;
+    let b_text = lines[bottom_row as usize].to_string();
+    let card_rx = b_text.find("Rename Card").expect("Rename Card button in bottom bar") as u16;
+
+    let card_act = canvas.handle_mouse_down(card_rx, bottom_row, area);
+    assert!(canvas.is_renaming());
+    assert!(matches!(card_act, CanvasAction::StatusMessage(msg) if msg.contains("card name")));
+
+    // Type new card title "Architecture Spec"
+    while !canvas.rename_input.is_empty() {
+        canvas.handle_key(KeyCode::Backspace, KeyModifiers::empty());
+    }
+    for ch in "Architecture Spec".chars() {
+        canvas.handle_key(KeyCode::Char(ch), KeyModifiers::empty());
+    }
+    let confirm_card = canvas.handle_key(KeyCode::Enter, KeyModifiers::empty());
+    assert!(!canvas.is_renaming());
+    assert_eq!(canvas.selected_card().unwrap().title, "Architecture Spec");
+    assert!(matches!(confirm_card, CanvasAction::StatusMessage(msg) if msg.contains("Architecture Spec")));
+
+    // 3. Shift+F2 triggers Flow rename
+    let shift_f2_act = canvas.handle_key(KeyCode::F(2), KeyModifiers::SHIFT);
+    assert!(canvas.is_renaming_flow());
+    assert!(matches!(shift_f2_act, CanvasAction::StatusMessage(msg) if msg.contains("Renaming flow")));
+    let esc_flow = canvas.handle_key(KeyCode::Esc, KeyModifiers::empty());
+    assert!(!canvas.is_renaming_flow());
+    assert!(matches!(esc_flow, CanvasAction::StatusMessage(msg) if msg.contains("Flow rename cancelled")));
+
+    // 4. F2 with card selected triggers Card rename
+    let f2_card_act = canvas.handle_key(KeyCode::F(2), KeyModifiers::empty());
+    assert!(canvas.is_renaming());
+    assert!(matches!(f2_card_act, CanvasAction::StatusMessage(msg) if msg.contains("card name")));
+    let esc_card = canvas.handle_key(KeyCode::Esc, KeyModifiers::empty());
+    assert!(!canvas.is_renaming());
+    assert!(matches!(esc_card, CanvasAction::StatusMessage(msg) if msg.contains("Card rename cancelled")));
+}
+
+#[test]
+fn test_double_click_card_add_prompt_and_multiple_files_across_languages() {
+    let mut canvas = AgentFlowCanvas::new_default_dag();
+    let area = Rect::new(0, 0, 160, 40);
+
+    // 1. Double click to edit card
+    let spec_card = canvas.get_card("spec").unwrap();
+    let cx = spec_card.x + 2;
+    let cy = spec_card.y + 2;
+    canvas.handle_mouse_down(cx, cy, area);
+    canvas.handle_mouse_down(cx, cy, area);
+    assert!(canvas.is_editing());
+
+    // 2. Add multiple files without prompt: e.g. "server.js client.ts"
+    canvas.edit_input = "server.js client.ts".to_string();
+    canvas.handle_key(KeyCode::Enter, KeyModifiers::empty());
+    assert!(!canvas.is_editing());
+
+    let updated = canvas.get_card("spec").unwrap();
+    // Default prompt is "Run <filename...>"
+    assert_eq!(updated.prompt, "Run server.js client.ts");
+    assert_eq!(updated.files, vec!["server.js", "client.ts"]);
+    assert_eq!(updated.payload_kind, vimai::flow_canvas::card::CardPayloadKind::Program);
+
+    // 3. Edit with custom prompt and multiple files
+    canvas.start_editing_selected();
+    canvas.edit_input = "Refactor database queries in db.py and routes.js".to_string();
+    canvas.handle_key(KeyCode::Enter, KeyModifiers::empty());
+    assert!(!canvas.is_editing());
+
+    let updated2 = canvas.get_card("spec").unwrap();
+    assert_eq!(updated2.prompt, "Refactor database queries in db.py and routes.js");
+    assert_eq!(updated2.files, vec!["db.py", "routes.js"]);
+    assert_eq!(updated2.payload_kind, vimai::flow_canvas::card::CardPayloadKind::Prompt);
+
+    // 4. Tab cycling is not restricted to Python; it cycles available workspace files
+    canvas.start_editing_selected();
+    canvas.edit_input.clear();
+    canvas.handle_key(KeyCode::Tab, KeyModifiers::empty());
+    assert!(canvas.edit_input.starts_with("Run "));
+    let first_tab = canvas.edit_input.clone();
+    canvas.handle_key(KeyCode::Tab, KeyModifiers::empty());
+    let second_tab = canvas.edit_input.clone();
+    // Cycling changes the file
+    assert_ne!(first_tab, second_tab);
+    assert!(second_tab.starts_with("Run "));
+    canvas.handle_key(KeyCode::Esc, KeyModifiers::empty());
+    assert!(!canvas.is_editing());
+}
+
+
 

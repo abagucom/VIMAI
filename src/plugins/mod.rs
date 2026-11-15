@@ -149,7 +149,7 @@ impl SidebarHost {
         {
             config.commands.sidebar_default.clone()
         } else {
-            "explorer".to_string()
+            "aicoder".to_string()
         };
 
         Self {

@@ -391,10 +391,11 @@ fn aicoder_ask_feature_just_like_copilot() {
     plugin.handle_key(KeyCode::Esc, KeyModifiers::empty(), &cfg);
     assert!(!plugin.is_editing_ask);
 
-    // 7. Mouse click on row 7 ([5] Ask) executes Ask
-    plugin.execute_by_index(1, &cfg); // switch to Summarize
+    // 7. Mouse click on [5] Ask executes Ask
+    plugin.execute_by_index(plugin.index_for_section(AiCoderSection::Summarize), &cfg); // switch to Summarize
     assert_eq!(plugin.active_section, AiCoderSection::Summarize);
-    plugin.handle_click_at(7, 5, &cfg); // click row 7 ([5] Ask)
+    let ask_row = plugin.render_lines(40).iter().position(|l| l.contains("[5] Ask")).unwrap();
+    plugin.handle_click_at(ask_row, 5, &cfg); // click [5] Ask
     assert_eq!(plugin.active_section, AiCoderSection::Ask);
 }
 
@@ -950,13 +951,17 @@ fn test_add_flow_long_prompt_arrow_navigation_does_not_jump_to_summary() {
     assert!(!plugin.is_editing_custom_flow);
     assert_eq!(plugin.selected, 0);
 
-    // 7. Navigation mode active: Down arrow moves down to the saved flow, then to Summarize
+    // 7. Navigation mode active: Down arrow moves down to [+ Flow], then saved flow, then to Summarize
     plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.selected, 1);
     assert_eq!(plugin.active_section, AiCoderSection::AddFlow);
 
     plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.selected, 2);
+    assert_eq!(plugin.active_section, AiCoderSection::AddFlow);
+
+    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 3);
     assert_eq!(plugin.active_section, AiCoderSection::Summarize);
 }
 
@@ -1602,6 +1607,8 @@ fn aicoder_add_flow_explicit_option_buttons_create_and_switch_flows() {
     // Click on explicit option "[+ Flow]" in the sidebar
     let rendered = plugin.render_lines(40);
     let add_flow_btn_row = rendered.iter().position(|l| l.contains("[+ Flow]") || l.contains("[+ Add Flow]")).expect("Should find [+ Flow] option button");
+    let flow1_row = rendered.iter().position(|l| l.contains(&flow1_name)).expect("Should find flow 1 in sidebar");
+    assert_eq!(add_flow_btn_row + 1, flow1_row, "[+ Flow] should be just above flow list");
     let click_cmds = plugin.handle_click_at(add_flow_btn_row, 0, &cfg);
     assert!(click_cmds.iter().any(|c| match c {
         SidebarCommand::SetStatus(msg) => msg.contains("Created new flow"),
@@ -1613,7 +1620,15 @@ fn aicoder_add_flow_explicit_option_buttons_create_and_switch_flows() {
     // Add card to flow 2
     plugin.custom_flow_workflow.add_loop_card("loop b", CardPayloadKind::Python);
 
-    // Down arrow once selects first flow (flow 2)
+    // Reset to [1] Flow to test navigation down from top
+    plugin.handle_key(KeyCode::Char('1'), KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 0);
+
+    // Down arrow once selects [+ Flow] (index 1)
+    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 1);
+
+    // Down arrow again selects first flow (flow 2, index 2)
     plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.custom_flow_workflow.current_flow_filename.as_deref(), Some(flow2_name.as_str()));
 
@@ -1766,23 +1781,23 @@ fn test_arrow_keys_only_navigation_across_ui_and_aicoder() {
     canvas.cards.clear();
     canvas.edges.clear();
     let c1 = canvas.add_custom_card_with_kind("Node 1", vimai::flow_canvas::card::CardKind::Task, CardPayloadKind::Prompt);
-    let c2 = canvas.add_custom_card_with_kind("Node 2", vimai::flow_canvas::card::CardKind::Task, CardPayloadKind::Prompt);
+    let _c2 = canvas.add_custom_card_with_kind("Node 2", vimai::flow_canvas::card::CardKind::Task, CardPayloadKind::Prompt);
     canvas.selected_card_id = Some(c1.clone());
 
-    // 6. Press Right arrow in Canvas -> selects next card (Node 2)
+    // 6. Press Right arrow in Canvas -> moves card right
+    let init_x = app.active_flow_canvas_mut().get_card(&c1).unwrap().x;
     app.handle_key_event(KeyCode::Right, KeyModifiers::empty());
-    assert_eq!(app.active_flow_canvas_mut().selected_card_id.as_deref(), Some(c2.as_str()));
+    assert_eq!(app.active_flow_canvas_mut().get_card(&c1).unwrap().x, init_x + 1);
     assert_eq!(app.focused, vimai::app::PRIMARY_PANE_ID.to_string());
 
-    // 7. Press Left arrow in Canvas -> selects previous card (Node 1)
+    // 7. Press Left arrow in Canvas -> moves card left
     app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
-    assert_eq!(app.active_flow_canvas_mut().selected_card_id.as_deref(), Some(c1.as_str()));
+    assert_eq!(app.active_flow_canvas_mut().get_card(&c1).unwrap().x, init_x);
     assert_eq!(app.focused, vimai::app::PRIMARY_PANE_ID.to_string());
 
-    // 8. In Canvas, Left arrow on leftmost card stays on Node 1 without jumping to sidebar
+    // 8. In Canvas, Left arrow stays focused on primary pane without jumping to sidebar
     app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
     assert_eq!(app.focused, vimai::app::PRIMARY_PANE_ID.to_string());
-    assert_eq!(app.active_flow_canvas_mut().selected_card_id.as_deref(), Some(c1.as_str()));
 
     // 8b. Move to sidebar using Tab cycling
     app.handle_key_event(KeyCode::Tab, KeyModifiers::empty()); // to terminal
@@ -1852,27 +1867,31 @@ fn test_reaching_older_saved_flows_and_editing_in_canvas() {
     assert!(rendered.iter().take(20).any(|l| l.contains(&flow2_name)), "Older flow 2 must be visible in top lines of sidebar");
     assert!(rendered.iter().take(20).any(|l| l.contains(&flow3_name)), "Flow 3 must be visible in top lines of sidebar");
 
-    // 1. Press Down arrow once: reaches first flow (flow 3)!
-    let cmds = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    // 1. Press Down arrow once: reaches [+ Flow]!
+    let _down_add = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.selected, 1);
+
+    // 2. Press Down arrow again: reaches first flow (flow 3)!
+    let cmds = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 2);
     assert_eq!(plugin.custom_flow_workflow.current_flow_filename.as_deref(), Some(flow3_name.as_str()));
     assert!(cmds.iter().any(|c| match c {
         SidebarCommand::SetStatus(msg) => msg.contains("flow") || msg.contains("Loaded flow") || msg.contains("Switched to flow"),
         _ => false,
     }));
 
-    // 2. Press Down arrow again: reaches older flow 2!
+    // 3. Press Down arrow again: reaches older flow 2!
     let cmds2 = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 2);
+    assert_eq!(plugin.selected, 3);
     assert_eq!(plugin.custom_flow_workflow.current_flow_filename.as_deref(), Some(flow2_name.as_str()));
     assert!(cmds2.iter().any(|c| match c {
         SidebarCommand::SetStatus(msg) => msg.contains("flow") || msg.contains("Loaded flow") || msg.contains("Switched to flow"),
         _ => false,
     }));
 
-    // 3. Press Down arrow again: reaches oldest flow 1!
+    // 4. Press Down arrow again: reaches oldest flow 1!
     let cmds3 = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 3);
+    assert_eq!(plugin.selected, 4);
     assert_eq!(plugin.custom_flow_workflow.current_flow_filename.as_deref(), Some(flow1_name.as_str()));
     assert!(cmds3.iter().any(|c| match c {
         SidebarCommand::SetStatus(msg) => msg.contains("flow") || msg.contains("Loaded flow") || msg.contains("Switched to flow"),
@@ -1887,12 +1906,12 @@ fn test_reaching_older_saved_flows_and_editing_in_canvas() {
 
     // 5. Press Up arrow: moves back up to flow 2!
     let _up_cmds = plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 2);
+    assert_eq!(plugin.selected, 3);
     assert_eq!(plugin.custom_flow_workflow.current_flow_filename.as_deref(), Some(flow2_name.as_str()));
 
     // 6. Press Up arrow again: moves back up to flow 3!
     let _up_cmds2 = plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 1);
+    assert_eq!(plugin.selected, 2);
     assert_eq!(plugin.custom_flow_workflow.current_flow_filename.as_deref(), Some(flow3_name.as_str()));
 
     // 7. Press Enter on flow 3: moves to Canvas to edit it!
@@ -1971,20 +1990,138 @@ fn test_flow_rename_and_spacebar_collapsible_like_folder() {
     assert!(lines_re_expanded.iter().any(|l| l.contains(&flow1_name)));
     assert!(lines_re_expanded.iter().any(|l| l.contains(&flow2_name)));
 
-    // When expanded, pressing Down arrow just once switches into first saved flow (flow 2)
-    let _down_expanded = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    // When expanded, pressing Down arrow once selects [+ Flow]
+    let _down_to_add_flow = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
     assert_eq!(plugin.selected, 1);
+
+    // Pressing Down arrow again switches into first saved flow (flow 2)
+    let _down_expanded = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 2);
     assert_eq!(plugin.custom_flow_workflow.current_flow_filename.as_deref(), Some(flow2_name.as_str()));
 
     // Pressing Down arrow again switches into older saved flow (flow 1)
     let _down_expanded2 = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected, 2);
+    assert_eq!(plugin.selected, 3);
     assert_eq!(plugin.custom_flow_workflow.current_flow_filename.as_deref(), Some(flow1_name.as_str()));
 
     // Pressing Enter on flow 1 sends to Canvas (FocusEditor) to edit it
     let enter_cmds = plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
     assert!(enter_cmds.contains(&SidebarCommand::FocusEditor), "Enter must focus Canvas to edit flow");
 }
+
+#[test]
+fn test_down_arrow_navigates_to_add_flow_and_no_duplicate_below() {
+    use vimai::flow_canvas::card::CardPayloadKind;
+
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+
+    // Create a saved flow so that saved_flows is not empty
+    plugin.custom_flow_workflow.add_condition_card("node A", CardPayloadKind::Prompt);
+    let initial_flow = plugin.custom_flow_workflow.current_flow_filename.clone().unwrap();
+
+    // Start at [1] Flow (selected = 0)
+    plugin.selected = 0;
+    plugin.active_section = AiCoderSection::AddFlow;
+
+    let lines0 = plugin.render_lines(40);
+    assert!(lines0.iter().any(|l| l.contains("> ▾ [1] Flow") || l.contains("> [1] Flow")));
+    assert!(lines0.iter().any(|l| l.contains("  [+ Flow]")));
+
+    // Verify there is only exactly ONE [+ Flow] rendered anywhere in the entire output!
+    let count_add_flow = lines0.iter().filter(|l| l.contains("[+ Flow]")).count();
+    assert_eq!(count_add_flow, 1, "There must be exactly ONE [+ Flow] in the sidebar, not a second one below");
+
+    // Press Down arrow -> MUST move cursor to [+ Flow] (selected = 1)
+    let _down_cmds = plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 1, "Down arrow from [1] Flow must move to [+ Flow]");
+    let lines1 = plugin.render_lines(40);
+    assert!(lines1.iter().any(|l| l.contains(">   [+ Flow]") || l.contains("> [+ Flow]")), "Cursor > must be on [+ Flow]");
+
+    // Pressing Enter while on [+ Flow] -> creates a new flow!
+    let enter_cmds = plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
+    assert!(enter_cmds.iter().any(|c| match c {
+        SidebarCommand::SetStatus(msg) => msg.contains("Created new flow"),
+        _ => false,
+    }));
+    let new_flow = plugin.custom_flow_workflow.current_flow_filename.clone().unwrap();
+    assert_ne!(initial_flow, new_flow);
+
+    // From [+ Flow], pressing Down arrow moves to the first saved flow (selected = 2)
+    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 2, "Down arrow from [+ Flow] must move to first saved flow");
+
+    // From first saved flow, pressing Up arrow moves back up to [+ Flow] (selected = 1)
+    plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 1, "Up arrow from first saved flow must return to [+ Flow]");
+
+    // Pressing Up arrow again moves back up to [1] Flow (selected = 0)
+    plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
+    assert_eq!(plugin.selected, 0, "Up arrow from [+ Flow] must return to [1] Flow");
+}
+
+#[test]
+fn test_flow_details_removed_below_ask_button() {
+    use vimai::flow_canvas::card::CardPayloadKind;
+
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+
+    // Create a flow with 1 card
+    plugin.active_section = AiCoderSection::AddFlow;
+    plugin.custom_flow_workflow.add_condition_card("my test card", CardPayloadKind::Prompt);
+    let flow_name = plugin.custom_flow_workflow.current_flow_filename.clone().unwrap();
+
+    // 1. Plain text lines verification
+    let lines = plugin.render_lines(40);
+    let ask_pos = lines.iter().position(|l| l.contains("[5] Ask")).expect("Should find [5] Ask button");
+
+    let lines_above_ask = &lines[..=ask_pos];
+    let lines_below_ask = &lines[ask_pos + 1..];
+
+    // Flow filename should appear above Ask (in the flow list under [1] Flow)
+    assert!(lines_above_ask.iter().any(|l| l.contains(&flow_name)), "Flow filename must appear in the flow list under [1] Flow");
+
+    // Flow filename must NOT appear below Ask button
+    assert!(!lines_below_ask.iter().any(|l| l.contains(&flow_name)), "Flow filename must NOT appear below Ask button");
+    assert!(!lines_below_ask.iter().any(|l| l.starts_with("Flow [")), "Flow [name] must NOT appear below Ask button");
+
+    // Cards, wires count, and status with flow name must NOT appear below Ask
+    assert!(!lines_below_ask.iter().any(|l| l.contains("Cards (")), "Cards count must NOT appear below Ask button");
+    assert!(!lines_below_ask.iter().any(|l| l.contains("Wires (")), "Wires count must NOT appear below Ask button");
+
+    // Active card and connection must NOT appear below Ask
+    assert!(!lines_below_ask.iter().any(|l| l.contains("Active Card:")), "Active Card must NOT appear below Ask button");
+    assert!(!lines_below_ask.iter().any(|l| l.contains("Connection:")), "Connection must NOT appear below Ask button");
+
+    // Card prompt should be visible below Ask
+    assert!(lines_below_ask.iter().any(|l| l.contains("Card") && l.contains("Prompt")), "Card Prompt should be visible below Ask button");
+
+    // 2. Styled lines verification
+    let styled_lines = plugin.render_styled_lines(40);
+    let styled_text: Vec<String> = styled_lines
+        .iter()
+        .map(|line| {
+            line.spans
+                .iter()
+                .map(|s| s.content.as_ref())
+                .collect::<Vec<_>>()
+                .join("")
+        })
+        .collect();
+
+    let styled_ask_pos = styled_text.iter().position(|l| l.contains("[5] Ask")).expect("Should find [5] Ask in styled lines");
+    let styled_below_ask = &styled_text[styled_ask_pos + 1..];
+
+    assert!(!styled_below_ask.iter().any(|l| l.contains(&flow_name)), "Flow filename must NOT appear below Ask button in styled lines");
+    assert!(!styled_below_ask.iter().any(|l| l.contains("Cards (")), "Cards count must NOT appear below Ask button in styled lines");
+    assert!(!styled_below_ask.iter().any(|l| l.contains("Wires (")), "Wires count must NOT appear below Ask button in styled lines");
+    assert!(!styled_below_ask.iter().any(|l| l.contains("Active Card:")), "Active Card must NOT appear below Ask button in styled lines");
+    assert!(!styled_below_ask.iter().any(|l| l.contains("Connection:")), "Connection must NOT appear below Ask button in styled lines");
+}
+
 
 
 

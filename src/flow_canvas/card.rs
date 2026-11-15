@@ -14,7 +14,7 @@ pub enum CardStatus {
 impl CardStatus {
     pub fn badge(&self) -> (&'static str, Color) {
         match self {
-            CardStatus::Pending | CardStatus::Queued => ("[⏳ IN QUEUE]", Color::Blue),
+            CardStatus::Pending | CardStatus::Queued => ("", Color::Blue),
             CardStatus::Running { progress } => {
                 if *progress > 80 {
                     ("[⚡ FINALIZING]", Color::Yellow)
@@ -192,6 +192,8 @@ pub struct FlowCard {
     pub summary: String,
     pub payload_kind: CardPayloadKind,
     pub prompt: String,
+    #[serde(default)]
+    pub files: Vec<String>,
     pub session_kind: SessionKind,
     pub schedule: Option<String>,
     pub schedule_enabled: bool,
@@ -229,6 +231,7 @@ impl FlowCard {
             summary: summary.into(),
             payload_kind: CardPayloadKind::Prompt,
             prompt: String::new(),
+            files: Vec::new(),
             session_kind: SessionKind::Old,
             schedule: None,
             schedule_enabled: false,
@@ -273,7 +276,7 @@ impl FlowCard {
         if (self.card_kind == CardKind::Condition || self.card_kind == CardKind::Loop) && self.payload_kind == CardPayloadKind::Program {
             self.payload_kind = CardPayloadKind::Python;
         }
-        self.subtitle = format!("{} • {}", self.card_kind.badge(), self.execution_kind.label());
+        self.subtitle = format!("{} • {}", self.card_kind.badge(), self.session_kind.badge());
         self.card_kind
     }
 

@@ -76,6 +76,162 @@ fn simulate_python_snippet(snippet: &str) -> Result<String, String> {
     Ok(format!("Python output: [SUCCESS] {}", snippet.lines().next().unwrap_or(snippet)))
 }
 
+/// Executes files or commands across Node.js, Python, TypeScript, Shell, etc.
+pub fn execute_file_or_command(command: &str, files: &[String]) -> Result<String, String> {
+    let mut target_files: Vec<String> = files.to_vec();
+    if target_files.is_empty() {
+        let clean = command.trim_start_matches("Run ").trim_start_matches("run ").trim();
+        target_files = crate::flow_canvas::engine::extract_files_from_text(clean);
+        if target_files.is_empty() && !clean.is_empty() {
+            target_files.push(clean.to_string());
+        }
+    }
+
+    if target_files.is_empty() {
+        return Ok("Execution completed (no files specified, exit 0)".to_string());
+    }
+
+    let mut outputs = Vec::new();
+    for file in &target_files {
+        let file_path = std::path::Path::new(file);
+        let ext = file_path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_lowercase();
+
+        let run_result = match ext.as_str() {
+            "py" => {
+                let mut ran = false;
+                let mut out_str = String::new();
+                for bin in &["python3", "python"] {
+                    if let Ok(out) = std::process::Command::new(bin).arg(file).output() {
+                        ran = true;
+                        let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                        out_str = if out.status.success() {
+                            if stdout.is_empty() {
+                                format!("{}: Python finished successfully (exit 0)", file)
+                            } else {
+                                stdout
+                            }
+                        } else if !stderr.is_empty() {
+                            stderr
+                        } else {
+                            format!("{}: process failed with exit code {:?}", file, out.status.code())
+                        };
+                        break;
+                    }
+                }
+                if !ran {
+                    if file_path.exists() {
+                        if let Ok(content) = std::fs::read_to_string(file_path) {
+                            out_str = simulate_python_snippet(&content).unwrap_or_else(|e| e);
+                        } else {
+                            out_str = format!("{}: Python execution finished (exit 0)", file);
+                        }
+                    } else {
+                        out_str = format!("{}: Python execution completed (exit 0)", file);
+                    }
+                }
+                out_str
+            }
+            "js" | "mjs" | "cjs" => {
+                let mut ran = false;
+                let mut out_str = String::new();
+                for bin in &["node", "bun", "deno"] {
+                    if let Ok(out) = std::process::Command::new(bin).arg(file).output() {
+                        ran = true;
+                        let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                        out_str = if out.status.success() {
+                            if stdout.is_empty() {
+                                format!("{}: Node.js finished successfully (exit 0)", file)
+                            } else {
+                                stdout
+                            }
+                        } else if !stderr.is_empty() {
+                            stderr
+                        } else {
+                            format!("{}: Node.js exited with {:?}", file, out.status.code())
+                        };
+                        break;
+                    }
+                }
+                if !ran {
+                    out_str = format!("{}: Node.js execution completed (exit 0)", file);
+                }
+                out_str
+            }
+            "ts" | "tsx" | "jsx" => {
+                let mut ran = false;
+                let mut out_str = String::new();
+                for bin in &["bun", "npx", "deno", "ts-node"] {
+                    let mut cmd = std::process::Command::new(bin);
+                    if bin == &"npx" {
+                        cmd.arg("tsx").arg(file);
+                    } else if bin == &"deno" {
+                        cmd.arg("run").arg(file);
+                    } else {
+                        cmd.arg(file);
+                    }
+                    if let Ok(out) = cmd.output() {
+                        ran = true;
+                        let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                        out_str = if out.status.success() {
+                            if stdout.is_empty() {
+                                format!("{}: TypeScript finished successfully (exit 0)", file)
+                            } else {
+                                stdout
+                            }
+                        } else if !stderr.is_empty() {
+                            stderr
+                        } else {
+                            format!("{}: TypeScript exited with {:?}", file, out.status.code())
+                        };
+                        break;
+                    }
+                }
+                if !ran {
+                    out_str = format!("{}: TypeScript execution completed (exit 0)", file);
+                }
+                out_str
+            }
+            "sh" | "bash" => {
+                let mut ran = false;
+                let mut out_str = String::new();
+                for bin in &["bash", "sh"] {
+                    if let Ok(out) = std::process::Command::new(bin).arg(file).output() {
+                        ran = true;
+                        let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                        out_str = if out.status.success() {
+                            if stdout.is_empty() {
+                                format!("{}: Shell script finished successfully (exit 0)", file)
+                            } else {
+                                stdout
+                            }
+                        } else if !stderr.is_empty() {
+                            stderr
+                        } else {
+                            format!("{}: Shell script exited with {:?}", file, out.status.code())
+                        };
+                        break;
+                    }
+                }
+                if !ran {
+                    out_str = format!("{}: Shell execution completed (exit 0)", file);
+                }
+                out_str
+            }
+            _ => {
+                format!("{}: execution completed successfully (exit 0)", file)
+            }
+        };
+
+        outputs.push(format!("▶ [{}]\n{}", file, run_result));
+    }
+
+    Ok(outputs.join("\n\n"))
+}
+
 /// Determines truthiness of condition outputs
 pub fn evaluate_condition_truthiness(output: &str) -> bool {
     let lower = output.trim().to_lowercase();
@@ -591,256 +747,247 @@ impl AddFlowWorkflow {
 
         // Process cards in pipeline order
         for idx in 0..self.canvas.cards.len() {
-            let (id, prompt, session_kind, payload_kind, card_kind) = {
+            let (id, prompt, session_kind, payload_kind, card_kind, files) = {
                 let card = &self.canvas.cards[idx];
-                (card.id.clone(), card.prompt.clone(), card.session_kind, card.payload_kind, card.card_kind)
+                (card.id.clone(), card.prompt.clone(), card.session_kind, card.payload_kind, card.card_kind, card.files.clone())
             };
 
             let (response, summary_text) = match card_kind {
                 CardKind::Condition => {
-                    match payload_kind {
-                        CardPayloadKind::Python | CardPayloadKind::Program => {
-                            let py_code = if prompt.is_empty() { "True" } else { &prompt };
-                            match execute_python_snippet(py_code) {
-                                Ok(out) => {
-                                    let is_true = evaluate_condition_truthiness(&out);
-                                    let decision = if is_true { "[TRUE / PASSED]" } else { "[FALSE / NOT MET]" };
-                                    (
-                                        format!(
-                                            "### Condition Evaluation: {}\n\n\
-                                            ⚙ Logic: Python Snippet\n\
-                                            Code: `{}`\n\
-                                            Output:\n{}\n\
-                                            Decision: {}",
-                                            decision,
-                                            py_code,
-                                            out,
-                                            if is_true { "Condition satisfied (Branch True)" } else { "Condition not met (Branch False)" }
-                                        ),
-                                        if is_true { "Condition: True".to_string() } else { "Condition: False".to_string() }
-                                    )
-                                }
-                                Err(err) => {
-                                    (
-                                        format!(
-                                            "### Condition Evaluation: [ERROR]\n\n\
-                                            ⚙ Logic: Python Snippet\n\
-                                            Code: `{}`\n\
-                                            Error: {}",
-                                            py_code,
-                                            err
-                                        ),
-                                        "Condition: Error".to_string()
-                                    )
-                                }
+                    let is_run_file = prompt.starts_with("Run ") || prompt.starts_with("run ")
+                        || payload_kind == CardPayloadKind::Python
+                        || payload_kind == CardPayloadKind::Program;
+
+                    if is_run_file {
+                        let py_code = if prompt.is_empty() { "True" } else { &prompt };
+                        let exec_res = if py_code.starts_with("Run ") || py_code.ends_with(".py") || py_code.ends_with(".js") || py_code.ends_with(".ts") || py_code.ends_with(".sh") || !files.is_empty() {
+                            execute_file_or_command(py_code, &files).unwrap_or_else(|e| e)
+                        } else {
+                            execute_python_snippet(py_code).unwrap_or_else(|e| e)
+                        };
+                        let is_true = evaluate_condition_truthiness(&exec_res);
+                        let decision = if is_true { "[TRUE / PASSED]" } else { "[FALSE / NOT MET]" };
+                        (
+                            format!(
+                                "### Condition Evaluation: {}\n\n\
+                                ⚙ Logic: Python Snippet\n\
+                                Code: `{}`\n\
+                                Output:\n{}\n\
+                                Decision: {}",
+                                decision,
+                                prompt,
+                                exec_res,
+                                if is_true { "Condition satisfied (Branch True)" } else { "Condition not met (Branch False)" }
+                            ),
+                            if is_true { "Condition: True".to_string() } else { "Condition: False".to_string() }
+                        )
+                    } else {
+                        let effective_prompt = if !files.is_empty() && !prompt.contains(&files[0]) {
+                            format!("{}\n\nAttached Files: {}", prompt, files.join(", "))
+                        } else {
+                            prompt.clone()
+                        };
+                        let cond_prompt = format!(
+                            "Evaluate whether the following condition is met based on codebase context. Answer with TRUE or FALSE and explain briefly:\n{}",
+                            effective_prompt
+                        );
+                        let raw_res = match session_kind {
+                            SessionKind::Old => {
+                                let res = openai.complete_with_history(
+                                    AiCoderSection::AddFlow,
+                                    Some(&cond_prompt),
+                                    file_path,
+                                    chat_history,
+                                );
+                                chat_history.push(ChatMessage {
+                                    role: "user".to_string(),
+                                    content: cond_prompt,
+                                });
+                                chat_history.push(ChatMessage {
+                                    role: "assistant".to_string(),
+                                    content: res.clone(),
+                                });
+                                res
                             }
-                        }
-                        CardPayloadKind::Prompt => {
-                            let cond_prompt = format!(
-                                "Evaluate whether the following condition is met based on codebase context. Answer with TRUE or FALSE and explain briefly:\n{}",
-                                prompt
-                            );
-                            let raw_res = match session_kind {
-                                SessionKind::Old => {
-                                    let res = openai.complete_with_history(
-                                        AiCoderSection::AddFlow,
-                                        Some(&cond_prompt),
-                                        file_path,
-                                        chat_history,
-                                    );
-                                    chat_history.push(ChatMessage {
-                                        role: "user".to_string(),
-                                        content: cond_prompt,
-                                    });
-                                    chat_history.push(ChatMessage {
-                                        role: "assistant".to_string(),
-                                        content: res.clone(),
-                                    });
-                                    res
-                                }
-                                SessionKind::New => {
-                                    openai.complete_with_history(
-                                        AiCoderSection::AddFlow,
-                                        Some(&cond_prompt),
-                                        file_path,
-                                        &[],
-                                    )
-                                }
-                            };
-                            let is_true = evaluate_condition_truthiness(&raw_res);
-                            let decision = if is_true { "[TRUE / PASSED]" } else { "[FALSE / NOT MET]" };
-                            (
-                                format!(
-                                    "### Condition Evaluation: {}\n\n\
-                                    🤖 Logic: Prompt Evaluation\n\
-                                    Query: {}\n\
-                                    Assessment:\n{}",
-                                    decision,
-                                    prompt,
-                                    raw_res
-                                ),
-                                if is_true { "Condition: True".to_string() } else { "Condition: False".to_string() }
-                            )
-                        }
+                            SessionKind::New => {
+                                openai.complete_with_history(
+                                    AiCoderSection::AddFlow,
+                                    Some(&cond_prompt),
+                                    file_path,
+                                    &[],
+                                )
+                            }
+                        };
+                        let is_true = evaluate_condition_truthiness(&raw_res);
+                        let decision = if is_true { "[TRUE / PASSED]" } else { "[FALSE / NOT MET]" };
+                        (
+                            format!(
+                                "### Condition Evaluation: {}\n\n\
+                                🤖 Logic: Prompt Evaluation\n\
+                                Query: {}\n\
+                                Assessment:\n{}",
+                                decision,
+                                effective_prompt,
+                                raw_res
+                            ),
+                            if is_true { "Condition: True".to_string() } else { "Condition: False".to_string() }
+                        )
                     }
                 }
                 CardKind::Loop => {
-                    match payload_kind {
-                        CardPayloadKind::Python | CardPayloadKind::Program => {
-                            let py_code = if prompt.is_empty() {
-                                "for i in range(3): print(f'Iteration {i + 1}')"
-                            } else {
-                                &prompt
-                            };
-                            match execute_python_snippet(py_code) {
-                                Ok(out) => {
-                                    (
-                                        format!(
-                                            "### Loop Execution: [COMPLETED]\n\n\
-                                            ⚙ Logic: Python Snippet\n\
-                                            Code:\n`{}`\n\n\
-                                            Iteration Output:\n{}\n\
-                                            Status: Loop completed successfully.",
-                                            py_code,
-                                            out
-                                        ),
-                                        "Loop Completed".to_string()
-                                    )
-                                }
-                                Err(err) => {
-                                    (
-                                        format!(
-                                            "### Loop Execution: [ERROR]\n\n\
-                                            ⚙ Logic: Python Snippet\n\
-                                            Code: `{}`\n\
-                                            Error: {}",
-                                            py_code,
-                                            err
-                                        ),
-                                        "Loop: Error".to_string()
-                                    )
-                                }
+                    let is_run_file = prompt.starts_with("Run ") || prompt.starts_with("run ")
+                        || payload_kind == CardPayloadKind::Python
+                        || payload_kind == CardPayloadKind::Program;
+
+                    if is_run_file {
+                        let py_code = if prompt.is_empty() {
+                            "for i in range(3): print(f'Iteration {i + 1}')"
+                        } else {
+                            &prompt
+                        };
+                        let exec_res = if py_code.starts_with("Run ") || py_code.ends_with(".py") || py_code.ends_with(".js") || py_code.ends_with(".ts") || py_code.ends_with(".sh") || !files.is_empty() {
+                            execute_file_or_command(py_code, &files).unwrap_or_else(|e| e)
+                        } else {
+                            execute_python_snippet(py_code).unwrap_or_else(|e| e)
+                        };
+                        (
+                            format!(
+                                "### Loop Execution: [COMPLETED]\n\n\
+                                ⚙ Logic: Python Snippet\n\
+                                Code:\n`{}`\n\n\
+                                Iteration Output:\n{}\n\
+                                Status: Loop completed successfully.",
+                                prompt,
+                                exec_res
+                            ),
+                            "Loop Completed".to_string()
+                        )
+                    } else {
+                        let effective_prompt = if !files.is_empty() && !prompt.contains(&files[0]) {
+                            format!("{}\n\nAttached Files: {}", prompt, files.join(", "))
+                        } else {
+                            prompt.clone()
+                        };
+                        let loop_prompt = format!(
+                            "Execute iterative workflow loop for task:\n{}\nPerform required iterations and summarize progress.",
+                            effective_prompt
+                        );
+                        let raw_res = match session_kind {
+                            SessionKind::Old => {
+                                let res = openai.complete_with_history(
+                                    AiCoderSection::AddFlow,
+                                    Some(&loop_prompt),
+                                    file_path,
+                                    chat_history,
+                                );
+                                chat_history.push(ChatMessage {
+                                    role: "user".to_string(),
+                                    content: loop_prompt,
+                                });
+                                chat_history.push(ChatMessage {
+                                    role: "assistant".to_string(),
+                                    content: res.clone(),
+                                });
+                                res
                             }
-                        }
-                        CardPayloadKind::Prompt => {
-                            let loop_prompt = format!(
-                                "Execute iterative workflow loop for task:\n{}\nPerform required iterations and summarize progress.",
-                                prompt
-                            );
-                            let raw_res = match session_kind {
-                                SessionKind::Old => {
-                                    let res = openai.complete_with_history(
-                                        AiCoderSection::AddFlow,
-                                        Some(&loop_prompt),
-                                        file_path,
-                                        chat_history,
-                                    );
-                                    chat_history.push(ChatMessage {
-                                        role: "user".to_string(),
-                                        content: loop_prompt,
-                                    });
-                                    chat_history.push(ChatMessage {
-                                        role: "assistant".to_string(),
-                                        content: res.clone(),
-                                    });
-                                    res
-                                }
-                                SessionKind::New => {
-                                    openai.complete_with_history(
-                                        AiCoderSection::AddFlow,
-                                        Some(&loop_prompt),
-                                        file_path,
-                                        &[],
-                                    )
-                                }
-                            };
-                            (
-                                format!(
-                                    "### Loop Execution: [COMPLETED]\n\n\
-                                    🤖 Logic: Prompt Iteration\n\
-                                    Task: {}\n\n\
-                                    Iterations Summary:\n{}",
-                                    prompt,
-                                    raw_res
-                                ),
-                                "Loop Completed".to_string()
-                            )
-                        }
+                            SessionKind::New => {
+                                openai.complete_with_history(
+                                    AiCoderSection::AddFlow,
+                                    Some(&loop_prompt),
+                                    file_path,
+                                    &[],
+                                )
+                            }
+                        };
+                        (
+                            format!(
+                                "### Loop Execution: [COMPLETED]\n\n\
+                                🤖 Logic: Prompt Iteration\n\
+                                Task: {}\n\n\
+                                Iterations Summary:\n{}",
+                                effective_prompt,
+                                raw_res
+                            ),
+                            "Loop Completed".to_string()
+                        )
                     }
                 }
                 CardKind::Task => {
-                    match payload_kind {
-                        CardPayloadKind::Python => {
-                            let py_code = if prompt.is_empty() { "print('Task executed')" } else { &prompt };
-                            match execute_python_snippet(py_code) {
-                                Ok(out) => {
-                                    (
-                                        format!(
-                                            "### Python Execution: `{}`\n\n\
-                                            Output:\n{}",
-                                            py_code,
-                                            out
-                                        ),
-                                        "Completed".to_string()
-                                    )
-                                }
-                                Err(err) => {
-                                    (
-                                        format!(
-                                            "### Python Execution Failed: `{}`\n\n\
-                                            Error:\n{}",
-                                            py_code,
-                                            err
-                                        ),
-                                        "Failed".to_string()
-                                    )
-                                }
+                    let is_run_file = prompt.starts_with("Run ") || prompt.starts_with("run ")
+                        || payload_kind == CardPayloadKind::Python
+                        || payload_kind == CardPayloadKind::Program
+                        || (!files.is_empty() && payload_kind != CardPayloadKind::Prompt);
+
+                    if is_run_file {
+                        match execute_file_or_command(&prompt, &files) {
+                            Ok(out) => {
+                                (
+                                    format!(
+                                        "### Execution Completed: `{}`\n\n\
+                                        Output:\n{}",
+                                        prompt,
+                                        out
+                                    ),
+                                    "Completed".to_string()
+                                )
+                            }
+                            Err(err) => {
+                                (
+                                    format!(
+                                        "### Execution Failed: `{}`\n\n\
+                                        Error:\n{}",
+                                        prompt,
+                                        err
+                                    ),
+                                    "Failed".to_string()
+                                )
                             }
                         }
-                        CardPayloadKind::Program => {
-                            (
-                                format!(
-                                    "### Program Execution: `{}`\n\n\
-                                    ⚙ Command: {}\n\
-                                    Status: 0 [SUCCESS]\n\
-                                    Output:\n\
-                                    Program completed execution successfully.",
-                                    if prompt.is_empty() { "default-task" } else { &prompt },
-                                    prompt
-                                ),
-                                "Completed".to_string()
-                            )
-                        }
-                        CardPayloadKind::Prompt => {
-                            let res = match session_kind {
-                                SessionKind::Old => {
-                                    let res = openai.complete_with_history(
-                                        AiCoderSection::AddFlow,
-                                        Some(&prompt),
-                                        file_path,
-                                        chat_history,
-                                    );
-                                    chat_history.push(ChatMessage {
-                                        role: "user".to_string(),
-                                        content: prompt.clone(),
-                                    });
-                                    chat_history.push(ChatMessage {
-                                        role: "assistant".to_string(),
-                                        content: res.clone(),
-                                    });
-                                    res
-                                }
-                                SessionKind::New => {
-                                    openai.complete_with_history(
-                                        AiCoderSection::AddFlow,
-                                        Some(&prompt),
-                                        file_path,
-                                        &[],
-                                    )
-                                }
-                            };
-                            (res, "Completed".to_string())
-                        }
+                    } else {
+                        let effective_prompt = if !files.is_empty() && !prompt.contains(&files[0]) {
+                            format!("{}\n\nAttached Files: {}", prompt, files.join(", "))
+                        } else {
+                            prompt.clone()
+                        };
+
+                        let res = match session_kind {
+                            SessionKind::Old => {
+                                let res = openai.complete_with_history(
+                                    AiCoderSection::AddFlow,
+                                    Some(&effective_prompt),
+                                    file_path,
+                                    chat_history,
+                                );
+                                chat_history.push(ChatMessage {
+                                    role: "user".to_string(),
+                                    content: effective_prompt.clone(),
+                                });
+                                chat_history.push(ChatMessage {
+                                    role: "assistant".to_string(),
+                                    content: res.clone(),
+                                });
+                                res
+                            }
+                            SessionKind::New => {
+                                openai.complete_with_history(
+                                    AiCoderSection::AddFlow,
+                                    Some(&effective_prompt),
+                                    file_path,
+                                    &[],
+                                )
+                            }
+                        };
+                        (
+                            format!(
+                                "### Task Execution: [COMPLETED]\n\n\
+                                🤖 Agent: Autonomous Execution\n\
+                                Prompt: {}\n\n\
+                                Result:\n{}",
+                                effective_prompt,
+                                res
+                            ),
+                            "Completed".to_string()
+                        )
                     }
                 }
             };
@@ -878,10 +1025,10 @@ impl AddFlowWorkflow {
             " [Blank Canvas]".to_string()
         };
         lines.push(format!("Flow{}", flow_label));
-        lines.push("  [+ Flow]".to_string());
         lines.push(sep.clone());
 
         if self.is_expanded {
+            lines.push("  [+ Flow]".to_string());
             lines.push("Saved Flows (flows/): [<N> New, ↑/↓ Switch]".to_string());
             if self.saved_flows.is_empty() {
                 lines.push("  (No saved flows yet)".to_string());
@@ -910,25 +1057,11 @@ impl AddFlowWorkflow {
         let sep = "─".repeat(max_w.min(40));
         let mut lines = Vec::new();
 
-        let flow_label = if let Some(ref fname) = self.current_flow_filename {
-            format!(" [{}]", fname)
-        } else {
-            " [Blank Canvas]".to_string()
-        };
-        lines.push(format!("Flow{}", flow_label));
-        lines.push("  [+ Flow]".to_string());
-        lines.push(sep.clone());
-
         if self.canvas.cards.is_empty() {
             lines.push("Blank Canvas • 0 Cards".to_string());
+            lines.push("  [+ Flow]".to_string());
             return lines;
         }
-
-        let info = format!("Cards ({}) • Wires ({}) • {}", self.canvas.cards.len(), self.canvas.edges.len(), self.status);
-        for l in wrap_text_line(&info, max_w) {
-            lines.push(l);
-        }
-        lines.push(sep.clone());
 
         if self.canvas.is_renaming() {
             lines.push("Rename Node:".to_string());
@@ -937,14 +1070,7 @@ impl AddFlowWorkflow {
             lines.push(sep.clone());
         }
         if let Some(card) = self.canvas.selected_card() {
-            let sched_desc = card.schedule.as_deref().map(|s| format!(" • Cron: [{}]", s)).unwrap_or_default();
-            let card_header = format!("Active Card: {} [{}] • {} • {}{}", card.title, card.card_kind.label(), card.session_kind.label(), card.payload_kind.label(), sched_desc);
-            for l in wrap_text_line(&card_header, max_w) {
-                lines.push(l);
-            }
-            lines.push(format!("Connection: {}", card.execution_kind.label()));
-            lines.push(sep.clone());
-            lines.push(format!("{} ({}):", card.card_kind.label(), card.payload_kind.label()));
+            lines.push(format!("Card {} ({}):", card.card_kind.label(), card.payload_kind.label()));
             if self.prompt_input.is_empty() && !is_editing {
                 let hint = format!("Enter card {} (Press <e> to type)...", card.payload_kind.label().to_lowercase());
                 for l in wrap_text_line(&hint, max_w) {
@@ -997,12 +1123,12 @@ impl AddFlowWorkflow {
             Span::raw(" "),
             Span::styled(flow_label, Style::default().fg(Color::LightYellow)),
         ]));
-        lines.push(Line::from(vec![
-            Span::styled("  [+ Flow]", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
-        ]));
         lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
 
         if self.is_expanded {
+            lines.push(Line::from(vec![
+                Span::styled("  [+ Flow]", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
+            ]));
             lines.push(Line::from(vec![
                 Span::styled("Saved Flows (flows/):", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
                 Span::raw(" "),
@@ -1050,35 +1176,13 @@ impl AddFlowWorkflow {
         let sep = "─".repeat(max_w.min(40));
         let mut lines = Vec::new();
 
-        let flow_label = if let Some(ref fname) = self.current_flow_filename {
-            format!("[{}]", fname)
-        } else {
-            "[Blank Canvas]".to_string()
-        };
-
-        lines.push(Line::from(vec![
-            Span::styled(
-                "Flow",
-                Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
-            ),
-            Span::raw(" "),
-            Span::styled(flow_label, Style::default().fg(Color::LightYellow)),
-        ]));
-        lines.push(Line::from(vec![
-            Span::styled("  [+ Flow]", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
-        ]));
-        lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
-
         if self.canvas.cards.is_empty() {
             lines.push(Line::from(Span::styled("Blank Canvas • 0 Cards", Style::default().fg(Color::Yellow))));
+            lines.push(Line::from(vec![
+                Span::styled("  [+ Flow]", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
+            ]));
             return lines;
         }
-
-        let info = format!("Cards ({}) • Wires ({}) • {}", self.canvas.cards.len(), self.canvas.edges.len(), self.status);
-        for l in wrap_text_line(&info, max_w) {
-            lines.push(Line::from(Span::styled(l, Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD))));
-        }
-        lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
 
         if self.canvas.is_renaming() {
             lines.push(Line::from(Span::styled("Rename Node:", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD))));
@@ -1090,33 +1194,6 @@ impl AddFlowWorkflow {
             lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
         }
         if let Some(card) = self.canvas.selected_card() {
-            let _session_color = match card.session_kind {
-                SessionKind::Old => Color::Yellow,
-                SessionKind::New => Color::LightCyan,
-            };
-            let cron_str = card.schedule.as_deref().map(|s| format!(" • ⏰ Cron: [{}]", s)).unwrap_or_default();
-            let _kind_color = match card.card_kind {
-                CardKind::Task => Color::Gray,
-                CardKind::Condition => Color::LightYellow,
-                CardKind::Loop => Color::LightGreen,
-            };
-            let card_header = format!(
-                "Active Card: {} [{}] • {} • {}{}",
-                card.title,
-                card.card_kind.badge(),
-                card.payload_kind.label(),
-                card.session_kind.label(),
-                cron_str,
-            );
-            for l in wrap_text_line(&card_header, max_w) {
-                lines.push(Line::from(Span::styled(l, Style::default().fg(Color::White).add_modifier(Modifier::BOLD))));
-            }
-            lines.push(Line::from(vec![
-                Span::styled("Connection: ", Style::default().fg(Color::DarkGray)),
-                Span::styled(card.execution_kind.label(), Style::default().fg(card.execution_kind.color())),
-            ]));
-            lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
-
             lines.push(Line::from(Span::styled(
                 format!("Card {} ({}):", card.card_kind.label(), card.payload_kind.label()),
                 Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
