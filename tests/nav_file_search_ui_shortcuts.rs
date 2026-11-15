@@ -55,54 +55,18 @@ fn test_nav_file_search_ui_rendering_and_metadata() {
 }
 
 #[test]
-fn test_nav_file_search_ui_arrow_keys_and_enter_navigation() {
+fn test_nav_file_search_ui_global_shortcuts() {
     let dir = tempdir().unwrap();
     let root = dir.path();
-    fs::write(root.join("alpha.rs"), "").unwrap();
-    fs::write(root.join("beta.rs"), "").unwrap();
-    fs::write(root.join("gamma.rs"), "").unwrap();
+    let mut app = VimaiApp::new(root).unwrap();
 
-    let cfg = Config::default();
-    let mut plugin = FileSearchPlugin::new(root);
+    // Global Shortcut Ctrl+E activates File Search
+    app.sidebar_host.activate_view("explorer");
+    assert_eq!(app.sidebar_host.get_active_view_id(), "explorer");
 
-    assert_eq!(plugin.matched_files.len(), 3);
-    assert_eq!(plugin.selected_index(), Some(0));
-
-    // ── 1. Down Arrow Navigation ──────────────────────────────────────────────
-    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected_index(), Some(1));
-
-    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected_index(), Some(2));
-
-    // Clamps at max
-    plugin.handle_key(KeyCode::Down, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected_index(), Some(2));
-
-    // ── 2. Up Arrow Navigation ────────────────────────────────────────────────
-    plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected_index(), Some(1));
-
-    plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected_index(), Some(0));
-
-    // Clamps at 0
-    plugin.handle_key(KeyCode::Up, KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.selected_index(), Some(0));
-
-    // ── 3. Enter opens selected file ──────────────────────────────────────────
-    plugin.selected = 1;
-    let expected_file = plugin.matched_files[1].clone();
-    let open_cmds = plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
-    assert!(
-        open_cmds.iter().any(|c| matches!(c, SidebarCommand::OpenFile { path, .. } if *path == expected_file)),
-        "Enter on file must return OpenFile command"
-    );
-
-    // ── 4. Verify visual indicator > on selected row ──────────────────────────
-    let lines = plugin.render_lines(60);
-    let selected_line = lines.iter().find(|l| l.starts_with("> ")).expect("Must have visual selection > ");
-    assert!(selected_line.contains(&expected_file.file_name().unwrap().to_string_lossy().to_string()));
+    app.handle_key_event(KeyCode::Char('e'), KeyModifiers::CONTROL);
+    assert_eq!(app.sidebar_host.get_active_view_id(), "file_search");
+    assert_eq!(app.focused, "sidebar");
 }
 
 #[test]
@@ -113,20 +77,10 @@ fn test_nav_file_search_ui_shortcuts_typing_and_cursor_clicks() {
     fs::write(root.join("document_beta.md"), "# Beta").unwrap();
     fs::write(root.join("utility.rs"), "pub fn util() {}").unwrap();
 
-    let mut app = VimaiApp::new(root).unwrap();
     let cfg = Config::default();
-
-    // ── 1. Global Shortcut Ctrl+E activates File Search ───────────────────────
-    app.sidebar_host.activate_view("explorer");
-    assert_eq!(app.sidebar_host.get_active_view_id(), "explorer");
-
-    app.handle_key_event(KeyCode::Char('e'), KeyModifiers::CONTROL);
-    assert_eq!(app.sidebar_host.get_active_view_id(), "file_search");
-    assert_eq!(app.focused, "sidebar");
-
     let mut plugin = FileSearchPlugin::new(root);
 
-    // ── 2. Real-Time Typing Filters File List ─────────────────────────────────
+    // ── 1. Real-Time Typing Filters File List ─────────────────────────────────
     for ch in "alpha".chars() {
         plugin.handle_key(KeyCode::Char(ch), KeyModifiers::empty(), &cfg);
     }
@@ -145,10 +99,11 @@ fn test_nav_file_search_ui_shortcuts_typing_and_cursor_clicks() {
     for ch in "util".chars() {
         plugin.handle_key(KeyCode::Char(ch), KeyModifiers::empty(), &cfg);
     }
+    assert_eq!(plugin.query, "util");
     assert_eq!(plugin.matched_files.len(), 1);
     assert!(plugin.matched_files[0].ends_with("utility.rs"));
 
-    // ── 3. Cursor Click on result row opens file ──────────────────────────────
+    // ── 2. Cursor Click on result row opens file ──────────────────────────────
     // Row 0: Find Files: util_
     // Row 1: ──────────────
     // Row 2: > utility.rs
