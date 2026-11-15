@@ -591,7 +591,7 @@ fn render_toolbar(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max_w: u
     let rename_flow_btn = if canvas.is_renaming_flow() {
         format!("[Flow: {}_]", canvas.flow_rename_input)
     } else {
-        "[Rename Flow (F2)]".to_string()
+        "[Rename Flow (F3)]".to_string()
     };
 
     let actions = [

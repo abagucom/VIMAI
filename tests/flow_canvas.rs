@@ -1215,7 +1215,7 @@ fn test_flow_canvas_user_customizations_suite() {
     assert!(top_lines.contains("[Session (s)]"));
     assert!(top_lines.contains("[Link (l)]"));
     assert!(top_lines.contains("[Unlink (u)]"));
-    assert!(top_lines.contains("[Rename Flow (F2)]"));
+    assert!(top_lines.contains("[Rename Flow (F3)]"));
 
     // Removed Del, New Flow, and Esc from top bar
     assert!(!top_lines.contains("[Del (x)]"));
@@ -1351,13 +1351,19 @@ fn test_flow_canvas_separate_rename_card_and_flow() {
     assert_eq!(canvas.selected_card().unwrap().title, "Architecture Spec");
     assert!(matches!(confirm_card, CanvasAction::StatusMessage(msg) if msg.contains("Architecture Spec")));
 
-    // 3. Shift+F2 triggers Flow rename
-    let shift_f2_act = canvas.handle_key(KeyCode::F(2), KeyModifiers::SHIFT);
+    // 3. F3 triggers Flow rename
+    let f3_flow_act = canvas.handle_key(KeyCode::F(3), KeyModifiers::empty());
     assert!(canvas.is_renaming_flow());
-    assert!(matches!(shift_f2_act, CanvasAction::StatusMessage(msg) if msg.contains("Renaming flow")));
+    assert!(matches!(f3_flow_act, CanvasAction::StatusMessage(msg) if msg.contains("Renaming flow")));
     let esc_flow = canvas.handle_key(KeyCode::Esc, KeyModifiers::empty());
     assert!(!canvas.is_renaming_flow());
     assert!(matches!(esc_flow, CanvasAction::StatusMessage(msg) if msg.contains("Flow rename cancelled")));
+
+    // Shift+F2 also triggers Flow rename as alias
+    let shift_f2_act = canvas.handle_key(KeyCode::F(2), KeyModifiers::SHIFT);
+    assert!(canvas.is_renaming_flow());
+    assert!(matches!(shift_f2_act, CanvasAction::StatusMessage(msg) if msg.contains("Renaming flow")));
+    let _ = canvas.handle_key(KeyCode::Esc, KeyModifiers::empty());
 
     // 4. F2 with card selected triggers Card rename
     let f2_card_act = canvas.handle_key(KeyCode::F(2), KeyModifiers::empty());

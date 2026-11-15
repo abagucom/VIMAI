@@ -1374,7 +1374,7 @@ impl AgentFlowCanvas {
             if self.is_renaming_flow() {
                 format!("[Flow: {}_]", self.flow_rename_input)
             } else {
-                "[Rename Flow (F2)]".to_string()
+                "[Rename Flow (F3)]".to_string()
             },
         ];
 
@@ -1771,19 +1771,18 @@ impl AgentFlowCanvas {
                     CanvasAction::StatusMessage("No card selected. Select a card to unlink its right-side nodes.".to_string())
                 }
             }
+            KeyCode::F(3) => {
+                self.start_renaming_flow();
+                CanvasAction::StatusMessage(format!("Renaming flow [{}]: type new name, press <Enter> to save, <Esc> to cancel", self.flow_name))
+            }
             KeyCode::F(2) | KeyCode::Char('R') if code == KeyCode::F(2) || modifiers == KeyModifiers::SHIFT => {
                 if code == KeyCode::F(2) && modifiers == KeyModifiers::SHIFT {
                     self.start_renaming_flow();
                     CanvasAction::StatusMessage(format!("Renaming flow [{}]: type new name, press <Enter> to save, <Esc> to cancel", self.flow_name))
-                } else if self.selected_card_id.is_some() {
-                    if self.start_renaming_selected() {
-                        CanvasAction::StatusMessage("Type new card name, press <Enter> to save, <Esc> to cancel".to_string())
-                    } else {
-                        CanvasAction::StatusMessage("Select a card to rename".to_string())
-                    }
+                } else if self.start_renaming_selected() {
+                    CanvasAction::StatusMessage("Type new card name, press <Enter> to save, <Esc> to cancel".to_string())
                 } else {
-                    self.start_renaming_flow();
-                    CanvasAction::StatusMessage(format!("Renaming flow [{}]: type new name, press <Enter> to save, <Esc> to cancel", self.flow_name))
+                    CanvasAction::StatusMessage("Select a card to rename".to_string())
                 }
             }
             KeyCode::Char('e') | KeyCode::Char('E') => {
