@@ -749,15 +749,24 @@ impl AgentFlowCanvas {
         }
     }
 
+    fn next_custom_node(&mut self) -> (usize, String) {
+        loop {
+            self.next_node_counter += 1;
+            let id = format!("custom_{}", self.next_node_counter);
+            if !self.cards.iter().any(|c| c.id == id) {
+                return (self.next_node_counter, id);
+            }
+        }
+    }
+
     pub fn add_custom_card_with_details(
         &mut self,
         prompt: &str,
         execution_kind: ExecutionKind,
         session_kind: super::card::SessionKind,
     ) -> String {
-        self.next_node_counter += 1;
-        let id = format!("custom_{}", self.next_node_counter);
-        let title = format!("Node {}", self.next_node_counter);
+        let (num, id) = self.next_custom_node();
+        let title = format!("Node {}", num);
         let count = self.cards.len() as u16;
         let x = (8 + (count % 3) * 34).min(110);
         let y = (4 + (count / 3) * 8).min(30);
@@ -905,12 +914,11 @@ impl AgentFlowCanvas {
         card_kind: CardKind,
         payload_kind: CardPayloadKind,
     ) -> String {
-        self.next_node_counter += 1;
-        let id = format!("custom_{}", self.next_node_counter);
+        let (num, id) = self.next_custom_node();
         let title = match card_kind {
-            CardKind::Task => format!("Node {}", self.next_node_counter),
-            CardKind::Condition => format!("If {}", self.next_node_counter),
-            CardKind::Loop => format!("Loop {}", self.next_node_counter),
+            CardKind::Task => format!("Node {}", num),
+            CardKind::Condition => format!("If {}", num),
+            CardKind::Loop => format!("Loop {}", num),
         };
         let count = self.cards.len() as u16;
         let x = (8 + (count % 3) * 34).min(110);
@@ -1759,10 +1767,16 @@ impl AgentFlowCanvas {
                 self.start_pipeline();
                 CanvasAction::StatusMessage("Flow run started!".to_string())
             }
-            KeyCode::Char('R') | KeyCode::Char('r') if modifiers == KeyModifiers::SHIFT || modifiers == KeyModifiers::CONTROL => {
+            KeyCode::Char('R') if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
                 self.run_selected_card()
             }
-            KeyCode::Char('D') | KeyCode::Char('d') if modifiers == KeyModifiers::SHIFT => {
+            KeyCode::Char('r') if modifiers == KeyModifiers::SHIFT || modifiers == KeyModifiers::CONTROL => {
+                self.run_selected_card()
+            }
+            KeyCode::Char('D') if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
+                self.delete_flow()
+            }
+            KeyCode::Char('d') if modifiers == KeyModifiers::SHIFT => {
                 self.delete_flow()
             }
             KeyCode::Char('l') | KeyCode::Char('c') if modifiers.is_empty() => {
@@ -1793,7 +1807,7 @@ impl AgentFlowCanvas {
                 self.start_renaming_flow();
                 CanvasAction::StatusMessage(format!("Renaming flow [{}]: type new name, press <Enter> to save, <Esc> to cancel", self.flow_name))
             }
-            KeyCode::F(2) | KeyCode::Char('R') if code == KeyCode::F(2) || modifiers == KeyModifiers::SHIFT => {
+            KeyCode::F(2) => {
                 if code == KeyCode::F(2) && modifiers == KeyModifiers::SHIFT {
                     self.start_renaming_flow();
                     CanvasAction::StatusMessage(format!("Renaming flow [{}]: type new name, press <Enter> to save, <Esc> to cancel", self.flow_name))

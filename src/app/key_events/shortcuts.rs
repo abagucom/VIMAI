@@ -223,7 +223,13 @@ impl VimaiApp {
             return true;
         }
 
-        if matches_any_binding(code, modifiers, &self.config.shortcuts.rename) {
+        // Let F2 rename flow cards/flows instead of opening the file rename popup in Flow mode.
+        let flow_rename_override = self.flow_canvas_active
+            && (self.focused.parse::<u32>() == Ok(PRIMARY_PANE_ID)
+                || (self.focused == "sidebar"
+                    && self.sidebar_host.get_active_view_id() == "aicoder"));
+
+        if !flow_rename_override && matches_any_binding(code, modifiers, &self.config.shortcuts.rename) {
             let target = if self.focused == "sidebar" {
                 self.sidebar_host
                     .get_active_view()

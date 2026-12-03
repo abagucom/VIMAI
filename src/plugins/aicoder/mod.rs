@@ -1668,7 +1668,7 @@ impl SidebarPlugin for AiCoderPlugin {
             }
         }
 
-        if modifiers.is_empty() {
+        if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT {
             match code {
                 KeyCode::Left | KeyCode::Right => {
                     return vec![SidebarCommand::Noop];

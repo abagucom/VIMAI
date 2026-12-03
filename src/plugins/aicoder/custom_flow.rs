@@ -451,6 +451,18 @@ impl AddFlowWorkflow {
             if let Ok(data) = serde_json::from_str::<SavedFlowData>(&content) {
                 self.canvas.cards = data.cards;
                 self.canvas.edges = data.edges;
+                self.canvas.next_node_counter = self
+                    .canvas
+                    .cards
+                    .iter()
+                    .filter_map(|c| c.id.strip_prefix("custom_").and_then(|s| s.parse::<usize>().ok()))
+                    .max()
+                    .unwrap_or(self.canvas.cards.len());
+                self.canvas.cancel_rename();
+                self.canvas.cancel_rename_flow();
+                self.canvas.cancel_edit();
+                self.canvas.drag_state = crate::flow_canvas::DragState::None;
+                self.canvas.is_running = false;
                 self.canvas.auto_update_execution_kinds();
                 self.canvas.selected_card_id = self.canvas.cards.first().map(|c| c.id.clone());
                 self.current_flow_filename = Some(filename.to_string());
