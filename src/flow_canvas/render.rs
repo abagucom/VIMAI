@@ -759,7 +759,7 @@ fn render_bottom_panel(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max
             "Card: [{}] {} • {} • {}{}{}{}: {}{}{}",
             card.id,
             card.title,
-            card.session_kind.badge(),
+            card.card_kind.badge(),
             card.payload_kind.badge(),
             badge_sep,
             badge,

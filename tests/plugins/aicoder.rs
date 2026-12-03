@@ -590,31 +590,47 @@ fn aicoder_explain_ask_summarize_preserve_past_requests_and_responses_in_session
 }
 
 #[test]
-fn aicoder_add_flow_sessions_old_and_new_toggle() {
-    use vimai::flow_canvas::card::SessionKind;
+fn aicoder_add_flow_linked_cards_share_session_and_independent_cards_isolate() {
+    use vimai::flow_canvas::card::ExecutionKind;
 
     let dir = tempdir().unwrap();
     let cfg = Config::default();
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+    let openai = DummyOpenAiClient::new(None);
 
-    // Navigate to Add Flow and add card
-    plugin.handle_key(KeyCode::Char('1'), KeyModifiers::empty(), &cfg);
-    plugin.handle_key(KeyCode::Char('n'), KeyModifiers::empty(), &cfg);
+    // Seed sidebar Summarize chat history; flow cards must remain isolated from it.
+    plugin.execute_by_index(1, &cfg);
+    assert_eq!(plugin.chat_history.len(), 1);
 
-    let sel_id = plugin.custom_flow_workflow.canvas.selected_card_id.clone().unwrap();
-    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&sel_id).unwrap().session_kind, SessionKind::Old);
+    // Build sequential chain c1 -> c2 -> c3 plus an independent card ind
+    let c1 = plugin.custom_flow_workflow.add_card("Step 1: Inspect", ExecutionKind::Parallel);
+    let c2 = plugin.custom_flow_workflow.add_card("Step 2: Plan", ExecutionKind::Parallel);
+    let c3 = plugin.custom_flow_workflow.add_card("Step 3: Implement", ExecutionKind::Parallel);
+    let ind = plugin.custom_flow_workflow.add_card("Independent Worker", ExecutionKind::Parallel);
+    plugin.custom_flow_workflow.connect(&c1, &c2);
+    plugin.custom_flow_workflow.connect(&c2, &c3);
 
-    // Press 's' to toggle session to New
-    let cmds = plugin.handle_key(KeyCode::Char('s'), KeyModifiers::empty(), &cfg);
-    assert!(cmds.iter().any(|c| match c {
-        SidebarCommand::SetStatus(msg) => msg.contains("New Session"),
-        _ => false,
-    }));
-    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&sel_id).unwrap().session_kind, SessionKind::New);
+    plugin.custom_flow_workflow.execute_pipeline(&openai, None);
 
-    // Press 's' again to toggle back to Old
-    let _ = plugin.handle_key(KeyCode::Char('s'), KeyModifiers::empty(), &cfg);
-    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&sel_id).unwrap().session_kind, SessionKind::Old);
+    let r1 = &plugin.custom_flow_workflow.canvas.get_card(&c1).unwrap().response;
+    let r2 = &plugin.custom_flow_workflow.canvas.get_card(&c2).unwrap().response;
+    let r3 = &plugin.custom_flow_workflow.canvas.get_card(&c3).unwrap().response;
+    let r_ind = &plugin.custom_flow_workflow.canvas.get_card(&ind).unwrap().response;
+
+    assert!(r1.contains("Session Type: Independent Session"));
+    assert!(r2.contains("1 prior turn(s)") && r2.contains("Shared Linked Session"));
+    assert!(r3.contains("2 prior turn(s)") && r3.contains("Shared Linked Session"));
+    assert!(r_ind.contains("Session Type: Independent Session"));
+
+    // Unlink c2 -> c3 so c3 runs in its own independent session next run
+    plugin.custom_flow_workflow.canvas.selected_card_id = Some(c2.clone());
+    plugin.custom_flow_workflow.disconnect_selected();
+    plugin.custom_flow_workflow.execute_pipeline(&openai, None);
+
+    let r2_after = &plugin.custom_flow_workflow.canvas.get_card(&c2).unwrap().response;
+    let r3_after = &plugin.custom_flow_workflow.canvas.get_card(&c3).unwrap().response;
+    assert!(r2_after.contains("1 prior turn(s)") && r2_after.contains("Shared Linked Session"));
+    assert!(r3_after.contains("Session Type: Independent Session"));
 }
 
 #[test]
@@ -1002,7 +1018,7 @@ fn aicoder_custom_flow_navigation_displays_blank_canvas_without_clicking() {
 
 #[test]
 fn aicoder_custom_flow_card_creation_and_connections() {
-    use vimai::flow_canvas::card::{ExecutionKind, SessionKind};
+    use vimai::flow_canvas::card::ExecutionKind;
 
     let dir = tempdir().unwrap();
     let cfg = Config::default();
@@ -1048,19 +1064,6 @@ fn aicoder_custom_flow_card_creation_and_connections() {
     assert_eq!(par_edge.kind, ExecutionKind::Parallel);
     assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&card3_id).unwrap().execution_kind, ExecutionKind::Parallel);
     assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&card2_id).unwrap().execution_kind, ExecutionKind::Parallel);
-
-    // Verify session kinds can be toggled per card: Old vs New
-    let card2 = plugin.custom_flow_workflow.canvas.get_card(&card2_id).unwrap();
-    assert_eq!(card2.session_kind, SessionKind::Old);
-
-    plugin.custom_flow_workflow.canvas.selected_card_id = Some(card2_id.clone());
-    let toggled = plugin.custom_flow_workflow.toggle_selected_session();
-    assert_eq!(toggled, Some(SessionKind::New));
-    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&card2_id).unwrap().session_kind, SessionKind::New);
-
-    let toggled_back = plugin.custom_flow_workflow.toggle_selected_session();
-    assert_eq!(toggled_back, Some(SessionKind::Old));
-    assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&card2_id).unwrap().session_kind, SessionKind::Old);
 }
 
 #[test]
@@ -1122,47 +1125,39 @@ fn aicoder_custom_flow_prompt_editing_and_arrow_keys_navigation() {
 }
 
 #[test]
-fn aicoder_custom_flow_sessions_old_preserves_history_and_new_runs_parallel_fresh() {
-    let client = DummyOpenAiClient::new(Some("gpt-4o".to_string()));
+fn aicoder_custom_flow_topological_session_fan_out_and_fan_in() {
+    use vimai::flow_canvas::card::ExecutionKind;
 
-    let prior_turns = vec![
-        ChatMessage {
-            role: "user".to_string(),
-            content: "Step 1: Set up database schema".to_string(),
-        },
-        ChatMessage {
-            role: "assistant".to_string(),
-            content: "Database schema generated successfully.".to_string(),
-        },
-    ];
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+    let openai = DummyOpenAiClient::new(Some("gpt-4o".to_string()));
 
-    // Card with SessionKind::Old -> sends message to same old session (includes prior turns)
-    let prompt_old = "Step 2: Add foreign key constraints";
-    let req_old = client.build_chat_request(
-        AiCoderSection::AddFlow,
-        Some(prompt_old),
-        Some("// schema.sql"),
-        "schema.sql",
-        &prior_turns,
-    );
-    // 1 system message + 2 prior turns + 1 new prompt = 4 messages
-    assert_eq!(req_old.messages.len(), 4);
-    assert!(req_old.messages[1].content.contains("Step 1"));
-    assert!(req_old.messages[3].content.contains("Step 2"));
+    // Create join and branches before root to verify topological execution order handles non-creation order
+    let join = plugin.custom_flow_workflow.add_card("Join Step", ExecutionKind::Parallel);
+    let branch_b = plugin.custom_flow_workflow.add_card("Branch B", ExecutionKind::Parallel);
+    let branch_a = plugin.custom_flow_workflow.add_card("Branch A", ExecutionKind::Parallel);
+    let root = plugin.custom_flow_workflow.add_card("Root Step", ExecutionKind::Parallel);
 
-    // Card with SessionKind::New -> sends message to a new parallel session (independent fresh context)
-    let prompt_new = "Independent parallel worker: generate mock benchmarks";
-    let req_new = client.build_chat_request(
-        AiCoderSection::AddFlow,
-        Some(prompt_new),
-        Some("// schema.sql"),
-        "schema.sql",
-        &[], // Fresh session context
-    );
-    // 1 system message + 1 new prompt = 2 messages
-    assert_eq!(req_new.messages.len(), 2);
-    assert!(!req_new.messages.iter().any(|m| m.content.contains("Step 1")));
-    assert!(req_new.messages[1].content.contains("Independent parallel worker"));
+    plugin.custom_flow_workflow.connect(&root, &branch_a);
+    plugin.custom_flow_workflow.connect(&root, &branch_b);
+    plugin.custom_flow_workflow.connect(&branch_a, &join);
+    plugin.custom_flow_workflow.connect(&branch_b, &join);
+
+    plugin.custom_flow_workflow.execute_pipeline(&openai, None);
+
+    let r_root = &plugin.custom_flow_workflow.canvas.get_card(&root).unwrap().response;
+    let r_a = &plugin.custom_flow_workflow.canvas.get_card(&branch_a).unwrap().response;
+    let r_b = &plugin.custom_flow_workflow.canvas.get_card(&branch_b).unwrap().response;
+    let r_join = &plugin.custom_flow_workflow.canvas.get_card(&join).unwrap().response;
+
+    assert!(r_root.contains("Independent Session"));
+    // Each parallel branch inherits only root's 1 turn, isolated from the sibling branch
+    assert!(r_a.contains("1 prior turn(s)") && r_a.contains("Shared Linked Session"));
+    assert!(r_b.contains("1 prior turn(s)") && r_b.contains("Shared Linked Session"));
+    // Join merges root + branch_a + branch_b without duplicating root -> 3 prior turns
+    assert!(r_join.contains("3 prior turn(s)") && r_join.contains("Shared Linked Session"));
+    assert!(plugin.custom_flow_workflow.last_execution_result.as_deref().unwrap().contains("Join Step"));
 }
 
 #[test]

@@ -394,9 +394,9 @@ impl DummyOpenAiClient {
             AiCoderSection::AddFlow => {
                 let prompt_text = custom_prompt.filter(|s| !s.trim().is_empty()).unwrap_or("Add Flow Task");
                 let session_context = if !session_history.is_empty() {
-                    format!("• Session Context: Preserving conversation history from {} prior turn(s).\n• Session Type: Same Old Session\n", session_history.len() / 2)
+                    format!("• Session Context: Preserving conversation history from {} prior turn(s).\n• Session Type: Shared Linked Session\n", session_history.len() / 2)
                 } else {
-                    "• Session Context: Fresh parallel session context.\n• Session Type: New Parallel Session\n".to_string()
+                    "• Session Context: Independent card session context.\n• Session Type: Independent Session\n".to_string()
                 };
                 format!(
                     "### Add Flow: `{}` [{}]\n\n\

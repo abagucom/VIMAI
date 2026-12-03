@@ -658,11 +658,11 @@ fn test_card_border_colors_by_status_and_disabled() {
 
 #[test]
 fn test_toolbar_disconnect_button_and_parallel_mode() {
-    use vimai::flow_canvas::card::{ExecutionKind, SessionKind};
+    use vimai::flow_canvas::card::ExecutionKind;
 
     let mut canvas = AgentFlowCanvas::new_empty();
-    let id1 = canvas.add_custom_card_with_details("Task 1", ExecutionKind::Parallel, SessionKind::Old);
-    let id2 = canvas.add_custom_card_with_details("Task 2", ExecutionKind::Parallel, SessionKind::Old);
+    let id1 = canvas.add_custom_card_with_details("Task 1", ExecutionKind::Parallel);
+    let id2 = canvas.add_custom_card_with_details("Task 2", ExecutionKind::Parallel);
 
     // Connect sequentially: id2 becomes Sequential
     canvas.connect_sequential(&id1, &id2);
@@ -691,7 +691,7 @@ fn test_toolbar_disconnect_button_and_parallel_mode() {
 
 #[test]
 fn test_rearrange_wraps_sequential_cards_across_multiple_tiers_when_exceeding_canvas_width() {
-    use vimai::flow_canvas::card::{ExecutionKind, SessionKind};
+    use vimai::flow_canvas::card::ExecutionKind;
 
     let mut canvas = AgentFlowCanvas::new_empty();
     canvas.set_viewport(120, 40);
@@ -703,7 +703,6 @@ fn test_rearrange_wraps_sequential_cards_across_multiple_tiers_when_exceeding_ca
         let cid = canvas.add_custom_card_with_details(
             &title,
             ExecutionKind::Parallel,
-            SessionKind::Old,
         );
         card_ids.push(cid);
     }
@@ -776,7 +775,7 @@ fn test_rearrange_wraps_sequential_cards_across_multiple_tiers_when_exceeding_ca
 
 #[test]
 fn test_rearrange_wraps_disconnected_cards_in_grid() {
-    use vimai::flow_canvas::card::{ExecutionKind, SessionKind};
+    use vimai::flow_canvas::card::ExecutionKind;
 
     let mut canvas = AgentFlowCanvas::new_empty();
     canvas.set_viewport(120, 40);
@@ -786,7 +785,6 @@ fn test_rearrange_wraps_disconnected_cards_in_grid() {
         canvas.add_custom_card_with_details(
             &title,
             ExecutionKind::Parallel,
-            SessionKind::Old,
         );
     }
 
@@ -895,14 +893,14 @@ fn test_rename_card_via_api_keys_and_toolbar() {
 
 #[test]
 fn test_disconnect_only_disconnects_right_side_downstream_cards() {
-    use vimai::flow_canvas::card::{ExecutionKind, SessionKind};
+    use vimai::flow_canvas::card::ExecutionKind;
 
     let mut canvas = AgentFlowCanvas::new_empty();
-    let id1 = canvas.add_custom_card_with_details("Task 1", ExecutionKind::Parallel, SessionKind::Old);
+    let id1 = canvas.add_custom_card_with_details("Task 1", ExecutionKind::Parallel);
     canvas.rename_selected("Card A");
-    let id2 = canvas.add_custom_card_with_details("Task 2", ExecutionKind::Parallel, SessionKind::Old);
+    let id2 = canvas.add_custom_card_with_details("Task 2", ExecutionKind::Parallel);
     canvas.rename_selected("Card B");
-    let id3 = canvas.add_custom_card_with_details("Task 3", ExecutionKind::Parallel, SessionKind::Old);
+    let id3 = canvas.add_custom_card_with_details("Task 3", ExecutionKind::Parallel);
     canvas.rename_selected("Card C");
 
     // Chain: Card A ──► Card B ──► Card C
@@ -1091,16 +1089,16 @@ fn test_flow_canvas_render_shows_condition_and_loop_badges() {
 
 #[test]
 fn test_flow_canvas_automatic_execution_kind_deduction() {
-    use vimai::flow_canvas::card::{ExecutionKind, SessionKind};
+    use vimai::flow_canvas::card::ExecutionKind;
 
     let mut canvas = AgentFlowCanvas::new_empty();
 
     // 1. A new card without parents is Parallel ("If not parent then it is parallel")
-    let root = canvas.add_custom_card_with_details("Root Task", ExecutionKind::Parallel, SessionKind::Old);
+    let root = canvas.add_custom_card_with_details("Root Task", ExecutionKind::Parallel);
     assert_eq!(canvas.get_card(&root).unwrap().execution_kind, ExecutionKind::Parallel);
 
     // 2. Add second card (also initially no parents -> Parallel)
-    let child1 = canvas.add_custom_card_with_details("Worker 1", ExecutionKind::Parallel, SessionKind::Old);
+    let child1 = canvas.add_custom_card_with_details("Worker 1", ExecutionKind::Parallel);
     assert_eq!(canvas.get_card(&child1).unwrap().execution_kind, ExecutionKind::Parallel);
 
     // Connect root ──► child1: child1 now has 1 parent (root), and no other card shares root
@@ -1112,7 +1110,7 @@ fn test_flow_canvas_automatic_execution_kind_deduction() {
     // 3. Add third card (child2) and connect root ──► child2
     // Now both child1 and child2 share the SAME parent (root)!
     // "If for two or more cards parents are same then both cards are parallel after parent is executed"
-    let child2 = canvas.add_custom_card_with_details("Worker 2", ExecutionKind::Parallel, SessionKind::Old);
+    let child2 = canvas.add_custom_card_with_details("Worker 2", ExecutionKind::Parallel);
     canvas.connect(&root, &child2);
 
     assert_eq!(canvas.get_card(&root).unwrap().execution_kind, ExecutionKind::Parallel);
@@ -1121,7 +1119,7 @@ fn test_flow_canvas_automatic_execution_kind_deduction() {
 
     // 4. Add fourth card (child3) and connect root ──► child3
     // All three share the same parent -> all three are Parallel
-    let child3 = canvas.add_custom_card_with_details("Worker 3", ExecutionKind::Parallel, SessionKind::Old);
+    let child3 = canvas.add_custom_card_with_details("Worker 3", ExecutionKind::Parallel);
     canvas.connect(&root, &child3);
 
     assert_eq!(canvas.get_card(&child1).unwrap().execution_kind, ExecutionKind::Parallel);
@@ -1129,7 +1127,7 @@ fn test_flow_canvas_automatic_execution_kind_deduction() {
     assert_eq!(canvas.get_card(&child3).unwrap().execution_kind, ExecutionKind::Parallel);
 
     // 5. Add a join/barrier gate that waits for all 3 parallel workers
-    let gate = canvas.add_custom_card_with_details("Join Gate", ExecutionKind::Parallel, SessionKind::Old);
+    let gate = canvas.add_custom_card_with_details("Join Gate", ExecutionKind::Parallel);
     canvas.connect(&child1, &gate);
     canvas.connect(&child2, &gate);
     canvas.connect(&child3, &gate);
@@ -1538,7 +1536,7 @@ fn test_vimai_app_tab_navigates_panes_and_arrows_navigate_cards() {
 #[test]
 fn test_vimai_app_all_flow_shortcuts_end_to_end() {
     use vimai::app::types::SECONDARY_PANE_ID;
-    use vimai::flow_canvas::card::{CardKind, CardPayloadKind, CardStatus, SessionKind};
+    use vimai::flow_canvas::card::{CardKind, CardPayloadKind, CardStatus};
 
     let dir = tempfile::tempdir().unwrap();
     let mut app = VimaiApp::new(dir.path()).unwrap();
@@ -1630,7 +1628,7 @@ fn test_vimai_app_all_flow_shortcuts_end_to_end() {
     app.handle_key_event(KeyCode::Esc, KeyModifiers::empty());
     assert!(!app.active_flow_canvas().is_renaming_flow());
 
-    // Card kind / payload / session / cron toggles: k, i, f, t, s, C
+    // Card kind / payload / cron toggles: k, i, f, t, C
     app.handle_key_event(KeyCode::Char('k'), KeyModifiers::empty());
     assert_eq!(app.active_flow_canvas().selected_card().unwrap().card_kind, CardKind::Condition);
     app.handle_key_event(KeyCode::Char('f'), KeyModifiers::empty());
@@ -1641,8 +1639,6 @@ fn test_vimai_app_all_flow_shortcuts_end_to_end() {
     assert_eq!(app.active_flow_canvas().selected_card().unwrap().payload_kind, CardPayloadKind::Prompt);
     app.handle_key_event(KeyCode::Char('t'), KeyModifiers::empty());
     assert_eq!(app.active_flow_canvas().selected_card().unwrap().payload_kind, CardPayloadKind::Python);
-    app.handle_key_event(KeyCode::Char('s'), KeyModifiers::empty());
-    assert_eq!(app.active_flow_canvas().selected_card().unwrap().session_kind, SessionKind::New);
     app.handle_key_event(KeyCode::Char('C'), KeyModifiers::SHIFT);
     assert!(app.active_flow_canvas().selected_card().unwrap().schedule.is_some());
 
@@ -1713,13 +1709,13 @@ fn test_vimai_app_all_flow_shortcuts_end_to_end() {
 
 #[test]
 fn test_auto_rearrange_on_add_link_unlink_and_delete() {
-    use vimai::flow_canvas::card::{CardPayloadKind, ExecutionKind, SessionKind};
+    use vimai::flow_canvas::card::{CardPayloadKind, ExecutionKind};
 
     let mut canvas = AgentFlowCanvas::new_empty();
     canvas.set_viewport(120, 40);
 
     // 1. Adding cards automatically arranges them in grid coordinates (x = 4, 42, 80 at y = 4)
-    let id1 = canvas.add_custom_card_with_details("A", ExecutionKind::Parallel, SessionKind::Old);
+    let id1 = canvas.add_custom_card_with_details("A", ExecutionKind::Parallel);
     assert_eq!(canvas.get_card(&id1).unwrap().x, 4);
     assert_eq!(canvas.get_card(&id1).unwrap().y, 4);
 

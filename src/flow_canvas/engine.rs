@@ -358,6 +358,89 @@ impl AgentFlowCanvas {
         }
     }
 
+    /// Returns card IDs in topological execution order along with their DAG layer depth.
+    /// Cycles are broken deterministically in card creation order so traversal always terminates.
+    pub fn topological_order_with_layers(&self) -> (Vec<String>, std::collections::HashMap<String, usize>) {
+        use std::collections::{HashMap, HashSet, VecDeque};
+
+        let mut in_degree: HashMap<String, usize> = HashMap::new();
+        let mut adj: HashMap<String, Vec<String>> = HashMap::new();
+
+        for card in &self.cards {
+            in_degree.insert(card.id.clone(), 0);
+            adj.insert(card.id.clone(), Vec::new());
+        }
+
+        for edge in &self.edges {
+            if edge.from_id == edge.to_id {
+                continue;
+            }
+            if in_degree.contains_key(&edge.to_id) && adj.contains_key(&edge.from_id) {
+                *in_degree.entry(edge.to_id.clone()).or_insert(0) += 1;
+                adj.entry(edge.from_id.clone()).or_default().push(edge.to_id.clone());
+            }
+        }
+
+        let mut layer_map: HashMap<String, usize> = HashMap::new();
+        let mut queue: VecDeque<String> = VecDeque::new();
+        let mut visited: HashSet<String> = HashSet::new();
+        let mut order: Vec<String> = Vec::with_capacity(self.cards.len());
+
+        for card in &self.cards {
+            if in_degree.get(&card.id).copied().unwrap_or(0) == 0 {
+                layer_map.insert(card.id.clone(), 0);
+                queue.push_back(card.id.clone());
+                visited.insert(card.id.clone());
+            }
+        }
+
+        while visited.len() < self.cards.len() || !queue.is_empty() {
+            if queue.is_empty() {
+                // Break cycles deterministically in card order so traversal always terminates.
+                if let Some(seed) = self.cards.iter().find(|c| !visited.contains(&c.id)) {
+                    layer_map.entry(seed.id.clone()).or_insert(0);
+                    visited.insert(seed.id.clone());
+                    queue.push_back(seed.id.clone());
+                } else {
+                    break;
+                }
+            }
+
+            while let Some(u) = queue.pop_front() {
+                order.push(u.clone());
+                let current_layer = *layer_map.get(&u).unwrap_or(&0);
+                if let Some(neighbors) = adj.get(&u) {
+                    for v in neighbors {
+                        if visited.contains(v) {
+                            continue;
+                        }
+                        let next_layer = current_layer + 1;
+                        let existing = layer_map.get(v).copied().unwrap_or(0);
+                        if next_layer > existing {
+                            layer_map.insert(v.clone(), next_layer);
+                        }
+                        if let Some(deg) = in_degree.get_mut(v) {
+                            *deg = deg.saturating_sub(1);
+                            if *deg == 0 {
+                                visited.insert(v.clone());
+                                queue.push_back(v.clone());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        for card in &self.cards {
+            if !layer_map.contains_key(&card.id) {
+                layer_map.insert(card.id.clone(), 0);
+                order.push(card.id.clone());
+            }
+        }
+
+        (order, layer_map)
+    }
+
     pub fn rearrange_cards(&mut self) -> CanvasAction {
         if self.cards.is_empty() {
             return CanvasAction::StatusMessage("Canvas is blank. No cards to rearrange.".to_string());
@@ -395,76 +478,7 @@ impl AgentFlowCanvas {
             return CanvasAction::StatusMessage("Rearranged cards cleanly in grid".to_string());
         }
 
-        use std::collections::{HashMap, HashSet, VecDeque};
-        let mut in_degree: HashMap<String, usize> = HashMap::new();
-        let mut adj: HashMap<String, Vec<String>> = HashMap::new();
-
-        for card in &self.cards {
-            in_degree.insert(card.id.clone(), 0);
-            adj.insert(card.id.clone(), Vec::new());
-        }
-
-        for edge in &self.edges {
-            if edge.from_id == edge.to_id {
-                continue;
-            }
-            if in_degree.contains_key(&edge.to_id) && adj.contains_key(&edge.from_id) {
-                *in_degree.entry(edge.to_id.clone()).or_insert(0) += 1;
-                adj.entry(edge.from_id.clone()).or_default().push(edge.to_id.clone());
-            }
-        }
-
-        let mut layer_map: HashMap<String, usize> = HashMap::new();
-        let mut queue: VecDeque<String> = VecDeque::new();
-        let mut visited: HashSet<String> = HashSet::new();
-
-        for card in &self.cards {
-            if in_degree.get(&card.id).copied().unwrap_or(0) == 0 {
-                layer_map.insert(card.id.clone(), 0);
-                queue.push_back(card.id.clone());
-                visited.insert(card.id.clone());
-            }
-        }
-
-        while visited.len() < self.cards.len() || !queue.is_empty() {
-            if queue.is_empty() {
-                // Break cycles deterministically in card order so rearrange always terminates.
-                if let Some(seed) = self.cards.iter().find(|c| !visited.contains(&c.id)) {
-                    layer_map.entry(seed.id.clone()).or_insert(0);
-                    visited.insert(seed.id.clone());
-                    queue.push_back(seed.id.clone());
-                } else {
-                    break;
-                }
-            }
-
-            while let Some(u) = queue.pop_front() {
-                let current_layer = *layer_map.get(&u).unwrap_or(&0);
-                if let Some(neighbors) = adj.get(&u) {
-                    for v in neighbors {
-                        if visited.contains(v) {
-                            continue;
-                        }
-                        let next_layer = current_layer + 1;
-                        let existing = layer_map.get(v).copied().unwrap_or(0);
-                        if next_layer > existing {
-                            layer_map.insert(v.clone(), next_layer);
-                        }
-                        if let Some(deg) = in_degree.get_mut(v) {
-                            *deg = deg.saturating_sub(1);
-                            if *deg == 0 {
-                                visited.insert(v.clone());
-                                queue.push_back(v.clone());
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        for card in &self.cards {
-            layer_map.entry(card.id.clone()).or_insert(0);
-        }
+        let (_order, layer_map) = self.topological_order_with_layers();
 
         let mut max_layer = 0;
         for &l in layer_map.values() {
@@ -835,7 +849,6 @@ impl AgentFlowCanvas {
         &mut self,
         prompt: &str,
         execution_kind: ExecutionKind,
-        session_kind: super::card::SessionKind,
     ) -> String {
         let (num, id) = self.next_custom_card();
         let title = format!("Card {}", num);
@@ -846,7 +859,7 @@ impl AgentFlowCanvas {
         let mut card = FlowCard::new(
             id.clone(),
             title,
-            format!("{} • {}", CardKind::Task.badge(), session_kind.badge()),
+            CardKind::Task.badge(),
             "🧩",
             execution_kind,
             prompt.to_string(),
@@ -855,7 +868,6 @@ impl AgentFlowCanvas {
             y,
         );
         card.prompt = prompt.to_string();
-        card.session_kind = session_kind;
 
         self.cards.push(card);
         self.selected_card_id = Some(id.clone());
@@ -912,7 +924,7 @@ impl AgentFlowCanvas {
         for card in &mut self.cards {
             if let Some(&kind) = new_kinds.get(&card.id) {
                 card.execution_kind = kind;
-                card.subtitle = format!("{} • {}", card.card_kind.badge(), card.session_kind.badge());
+                card.subtitle = card.card_kind.badge().to_string();
             }
         }
 
@@ -947,14 +959,6 @@ impl AgentFlowCanvas {
         self.connect(from_id, to_id)
     }
 
-    pub fn toggle_selected_session(&mut self) -> Option<super::card::SessionKind> {
-        let sel_id = self.selected_card_id.clone()?;
-        let card = self.get_card_mut(&sel_id)?;
-        card.session_kind = card.session_kind.toggle();
-        card.subtitle = format!("{} • {}", card.card_kind.badge(), card.session_kind.badge());
-        Some(card.session_kind)
-    }
-
     pub fn toggle_selected_card_kind(&mut self) -> Option<CardKind> {
         let sel_id = self.selected_card_id.clone()?;
         let card = self.get_card_mut(&sel_id)?;
@@ -964,13 +968,7 @@ impl AgentFlowCanvas {
     pub fn set_selected_card_kind(&mut self, kind: CardKind) -> Option<CardKind> {
         let sel_id = self.selected_card_id.clone()?;
         let card = self.get_card_mut(&sel_id)?;
-        card.card_kind = kind;
-        card.icon = kind.default_icon().to_string();
-        if (kind == CardKind::Condition || kind == CardKind::Loop) && card.payload_kind == CardPayloadKind::Program {
-            card.payload_kind = CardPayloadKind::Python;
-        }
-        card.subtitle = format!("{} • {}", card.card_kind.badge(), card.session_kind.badge());
-        Some(card.card_kind)
+        Some(card.set_card_kind(kind))
     }
 
     pub fn add_if_card(&mut self, prompt: &str, payload_kind: CardPayloadKind) -> String {
@@ -1002,12 +1000,11 @@ impl AgentFlowCanvas {
         let y = (4 + (count / 3) * 8).min(30);
 
         let execution_kind = ExecutionKind::Parallel;
-        let session_kind = super::card::SessionKind::Old;
 
         let mut card = FlowCard::new(
             id.clone(),
             title,
-            format!("{} • {}", card_kind.badge(), session_kind.badge()),
+            card_kind.badge(),
             card_kind.default_icon(),
             execution_kind,
             prompt.to_string(),
@@ -1019,7 +1016,6 @@ impl AgentFlowCanvas {
         .with_payload_kind(payload_kind);
 
         card.prompt = prompt.to_string();
-        card.session_kind = session_kind;
 
         self.cards.push(card);
         self.selected_card_id = Some(id.clone());
@@ -1028,9 +1024,8 @@ impl AgentFlowCanvas {
     }
 
     pub fn add_custom_card(&mut self) -> String {
-        let session = super::card::SessionKind::Old;
         let exec = ExecutionKind::Parallel;
-        let id = self.add_custom_card_with_details("", exec, session);
+        let id = self.add_custom_card_with_details("", exec);
 
         // Auto-connect to previously selected card if present
         let cards_len = self.cards.len();
@@ -1896,14 +1891,6 @@ impl AgentFlowCanvas {
                     CanvasAction::StatusMessage("Editing card: write prompt or choose python file (<Enter> save, <Tab> .py, <Esc> cancel)".to_string())
                 } else {
                     CanvasAction::StatusMessage("Select a card to edit.".to_string())
-                }
-            }
-            KeyCode::Char('s') if modifiers.is_empty() => {
-                if let Some(session) = self.toggle_selected_session() {
-                    let title = self.selected_card().map(|c| c.title.as_str()).unwrap_or("Card");
-                    CanvasAction::StatusMessage(format!("Card [{}] session set to {}", title, session.label()))
-                } else {
-                    CanvasAction::None
                 }
             }
             KeyCode::Char('n') if modifiers.is_empty() => {

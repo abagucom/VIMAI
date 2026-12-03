@@ -1,11 +1,79 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use ratatui::text::Line;
 
-use crate::flow_canvas::card::{CardKind, CardPayloadKind, CardStatus, ExecutionKind, SessionKind};
+use crate::flow_canvas::card::{CardKind, CardPayloadKind, CardStatus, ExecutionKind};
 use crate::flow_canvas::engine::{AgentFlowCanvas, CanvasAction};
 use super::openai::{ChatMessage, DummyOpenAiClient, AiCoderSection};
 use super::wrap_text_line;
+
+fn build_effective_prompt(prompt: &str, files: &[String]) -> String {
+    if !files.is_empty() && !prompt.contains(&files[0]) {
+        format!("{}\n\nAttached Files: {}", prompt, files.join(", "))
+    } else {
+        prompt.to_string()
+    }
+}
+
+fn push_session_turn(session: &mut Vec<ChatMessage>, user_content: String, assistant_content: String) {
+    session.push(ChatMessage {
+        role: "user".to_string(),
+        content: user_content,
+    });
+    session.push(ChatMessage {
+        role: "assistant".to_string(),
+        content: assistant_content,
+    });
+}
+
+fn run_prompt_in_session(
+    openai: &DummyOpenAiClient,
+    file_path: Option<&Path>,
+    prompt: &str,
+    session: &mut Vec<ChatMessage>,
+) -> String {
+    let res = openai.complete_with_history(
+        AiCoderSection::AddFlow,
+        Some(prompt),
+        file_path,
+        session,
+    );
+    push_session_turn(session, prompt.to_string(), res.clone());
+    res
+}
+
+fn collect_parent_session(
+    canvas: &AgentFlowCanvas,
+    topo_order: &[String],
+    card_id: &str,
+    card_sessions: &HashMap<String, Vec<ChatMessage>>,
+) -> Vec<ChatMessage> {
+    let mut session = Vec::new();
+    for parent_id in topo_order {
+        if parent_id == card_id {
+            continue;
+        }
+        let is_parent = canvas
+            .edges
+            .iter()
+            .any(|e| e.from_id == *parent_id && e.to_id == card_id);
+        if !is_parent {
+            continue;
+        }
+        if let Some(parent_hist) = card_sessions.get(parent_id) {
+            for msg in parent_hist {
+                if !session
+                    .iter()
+                    .any(|m: &ChatMessage| m.role == msg.role && m.content == msg.content)
+                {
+                    session.push(msg.clone());
+                }
+            }
+        }
+    }
+    session
+}
 
 pub type CustomFlowWorkflow = AddFlowWorkflow;
 
@@ -574,9 +642,8 @@ impl AddFlowWorkflow {
         &mut self,
         prompt: &str,
         execution_kind: ExecutionKind,
-        session_kind: SessionKind,
     ) -> String {
-        let id = self.canvas.add_custom_card_with_details(prompt, execution_kind, session_kind);
+        let id = self.canvas.add_custom_card_with_details(prompt, execution_kind);
         self.prompt_input = prompt.to_string();
         self.prompt_cursor = self.prompt_input.chars().count();
         self.status = format!("Added card [{}]", id);
@@ -655,15 +722,6 @@ impl AddFlowWorkflow {
 
     pub fn connect_parallel(&mut self, from_id: &str, to_id: &str) -> Option<String> {
         self.connect(from_id, to_id)
-    }
-
-    pub fn toggle_selected_session(&mut self) -> Option<SessionKind> {
-        let res = self.canvas.toggle_selected_session();
-        if let Some(kind) = res {
-            self.status = format!("Selected card session set to {}", kind.label());
-        }
-        self.autosave();
-        res
     }
 
     pub fn toggle_selected_payload_kind(&mut self) -> Option<CardPayloadKind> {
@@ -790,7 +848,6 @@ impl AddFlowWorkflow {
         &mut self,
         openai: &DummyOpenAiClient,
         file_path: Option<&Path>,
-        chat_history: &mut Vec<ChatMessage>,
     ) {
         if self.canvas.cards.is_empty() {
             self.status = "Canvas is blank. Add cards with <n> first.".to_string();
@@ -799,13 +856,23 @@ impl AddFlowWorkflow {
 
         self.canvas.start_pipeline();
         let mut last_res = String::new();
+        let (topo_order, _) = self.canvas.topological_order_with_layers();
+        let mut card_sessions: HashMap<String, Vec<ChatMessage>> = HashMap::new();
 
-        // Process cards in pipeline order
-        for idx in 0..self.canvas.cards.len() {
-            let (id, prompt, session_kind, payload_kind, card_kind, files) = {
-                let card = &self.canvas.cards[idx];
-                (card.id.clone(), card.prompt.clone(), card.session_kind, card.payload_kind, card.card_kind, card.files.clone())
+        // Linked cards share their upstream chain session; unlinked cards start with an empty session.
+        for id in &topo_order {
+            let Some((prompt, payload_kind, card_kind, files)) = self.canvas.get_card(id).map(|card| {
+                (
+                    card.prompt.clone(),
+                    card.payload_kind,
+                    card.card_kind,
+                    card.files.clone(),
+                )
+            }) else {
+                continue;
             };
+
+            let mut session = collect_parent_session(&self.canvas, &topo_order, id, &card_sessions);
 
             let (response, summary_text) = match card_kind {
                 CardKind::Condition => {
@@ -822,57 +889,29 @@ impl AddFlowWorkflow {
                         };
                         let is_true = evaluate_condition_truthiness(&exec_res);
                         let decision = if is_true { "[TRUE / PASSED]" } else { "[FALSE / NOT MET]" };
+                        let response = format!(
+                            "### Condition Evaluation: {}\n\n\
+                            ⚙ Logic: Python Snippet\n\
+                            Code: `{}`\n\
+                            Output:\n{}\n\
+                            Decision: {}",
+                            decision,
+                            prompt,
+                            exec_res,
+                            if is_true { "Condition satisfied (Branch True)" } else { "Condition not met (Branch False)" }
+                        );
+                        push_session_turn(&mut session, py_code.to_string(), response.clone());
                         (
-                            format!(
-                                "### Condition Evaluation: {}\n\n\
-                                ⚙ Logic: Python Snippet\n\
-                                Code: `{}`\n\
-                                Output:\n{}\n\
-                                Decision: {}",
-                                decision,
-                                prompt,
-                                exec_res,
-                                if is_true { "Condition satisfied (Branch True)" } else { "Condition not met (Branch False)" }
-                            ),
+                            response,
                             if is_true { "Condition: True".to_string() } else { "Condition: False".to_string() }
                         )
                     } else {
-                        let effective_prompt = if !files.is_empty() && !prompt.contains(&files[0]) {
-                            format!("{}\n\nAttached Files: {}", prompt, files.join(", "))
-                        } else {
-                            prompt.clone()
-                        };
+                        let effective_prompt = build_effective_prompt(&prompt, &files);
                         let cond_prompt = format!(
                             "Evaluate whether the following condition is met based on codebase context. Answer with TRUE or FALSE and explain briefly:\n{}",
                             effective_prompt
                         );
-                        let raw_res = match session_kind {
-                            SessionKind::Old => {
-                                let res = openai.complete_with_history(
-                                    AiCoderSection::AddFlow,
-                                    Some(&cond_prompt),
-                                    file_path,
-                                    chat_history,
-                                );
-                                chat_history.push(ChatMessage {
-                                    role: "user".to_string(),
-                                    content: cond_prompt,
-                                });
-                                chat_history.push(ChatMessage {
-                                    role: "assistant".to_string(),
-                                    content: res.clone(),
-                                });
-                                res
-                            }
-                            SessionKind::New => {
-                                openai.complete_with_history(
-                                    AiCoderSection::AddFlow,
-                                    Some(&cond_prompt),
-                                    file_path,
-                                    &[],
-                                )
-                            }
-                        };
+                        let raw_res = run_prompt_in_session(openai, file_path, &cond_prompt, &mut session);
                         let is_true = evaluate_condition_truthiness(&raw_res);
                         let decision = if is_true { "[TRUE / PASSED]" } else { "[FALSE / NOT MET]" };
                         (
@@ -905,55 +944,24 @@ impl AddFlowWorkflow {
                         } else {
                             execute_python_snippet(py_code).unwrap_or_else(|e| e)
                         };
-                        (
-                            format!(
-                                "### Loop Execution: [COMPLETED]\n\n\
-                                ⚙ Logic: Python Snippet\n\
-                                Code:\n`{}`\n\n\
-                                Iteration Output:\n{}\n\
-                                Status: Loop completed successfully.",
-                                prompt,
-                                exec_res
-                            ),
-                            "Loop Completed".to_string()
-                        )
+                        let response = format!(
+                            "### Loop Execution: [COMPLETED]\n\n\
+                            ⚙ Logic: Python Snippet\n\
+                            Code:\n`{}`\n\n\
+                            Iteration Output:\n{}\n\
+                            Status: Loop completed successfully.",
+                            prompt,
+                            exec_res
+                        );
+                        push_session_turn(&mut session, py_code.to_string(), response.clone());
+                        (response, "Loop Completed".to_string())
                     } else {
-                        let effective_prompt = if !files.is_empty() && !prompt.contains(&files[0]) {
-                            format!("{}\n\nAttached Files: {}", prompt, files.join(", "))
-                        } else {
-                            prompt.clone()
-                        };
+                        let effective_prompt = build_effective_prompt(&prompt, &files);
                         let loop_prompt = format!(
                             "Execute iterative workflow loop for task:\n{}\nPerform required iterations and summarize progress.",
                             effective_prompt
                         );
-                        let raw_res = match session_kind {
-                            SessionKind::Old => {
-                                let res = openai.complete_with_history(
-                                    AiCoderSection::AddFlow,
-                                    Some(&loop_prompt),
-                                    file_path,
-                                    chat_history,
-                                );
-                                chat_history.push(ChatMessage {
-                                    role: "user".to_string(),
-                                    content: loop_prompt,
-                                });
-                                chat_history.push(ChatMessage {
-                                    role: "assistant".to_string(),
-                                    content: res.clone(),
-                                });
-                                res
-                            }
-                            SessionKind::New => {
-                                openai.complete_with_history(
-                                    AiCoderSection::AddFlow,
-                                    Some(&loop_prompt),
-                                    file_path,
-                                    &[],
-                                )
-                            }
-                        };
+                        let raw_res = run_prompt_in_session(openai, file_path, &loop_prompt, &mut session);
                         (
                             format!(
                                 "### Loop Execution: [COMPLETED]\n\n\
@@ -974,64 +982,31 @@ impl AddFlowWorkflow {
                         || (!files.is_empty() && payload_kind != CardPayloadKind::Prompt);
 
                     if is_run_file {
-                        match execute_file_or_command(&prompt, &files) {
-                            Ok(out) => {
-                                (
-                                    format!(
-                                        "### Execution Completed: `{}`\n\n\
-                                        Output:\n{}",
-                                        prompt,
-                                        out
-                                    ),
-                                    "Completed".to_string()
-                                )
-                            }
-                            Err(err) => {
-                                (
-                                    format!(
-                                        "### Execution Failed: `{}`\n\n\
-                                        Error:\n{}",
-                                        prompt,
-                                        err
-                                    ),
-                                    "Failed".to_string()
-                                )
-                            }
-                        }
+                        let (response, summary) = match execute_file_or_command(&prompt, &files) {
+                            Ok(out) => (
+                                format!(
+                                    "### Execution Completed: `{}`\n\n\
+                                    Output:\n{}",
+                                    prompt,
+                                    out
+                                ),
+                                "Completed".to_string(),
+                            ),
+                            Err(err) => (
+                                format!(
+                                    "### Execution Failed: `{}`\n\n\
+                                    Error:\n{}",
+                                    prompt,
+                                    err
+                                ),
+                                "Failed".to_string(),
+                            ),
+                        };
+                        push_session_turn(&mut session, prompt.clone(), response.clone());
+                        (response, summary)
                     } else {
-                        let effective_prompt = if !files.is_empty() && !prompt.contains(&files[0]) {
-                            format!("{}\n\nAttached Files: {}", prompt, files.join(", "))
-                        } else {
-                            prompt.clone()
-                        };
-
-                        let res = match session_kind {
-                            SessionKind::Old => {
-                                let res = openai.complete_with_history(
-                                    AiCoderSection::AddFlow,
-                                    Some(&effective_prompt),
-                                    file_path,
-                                    chat_history,
-                                );
-                                chat_history.push(ChatMessage {
-                                    role: "user".to_string(),
-                                    content: effective_prompt.clone(),
-                                });
-                                chat_history.push(ChatMessage {
-                                    role: "assistant".to_string(),
-                                    content: res.clone(),
-                                });
-                                res
-                            }
-                            SessionKind::New => {
-                                openai.complete_with_history(
-                                    AiCoderSection::AddFlow,
-                                    Some(&effective_prompt),
-                                    file_path,
-                                    &[],
-                                )
-                            }
-                        };
+                        let effective_prompt = build_effective_prompt(&prompt, &files);
+                        let res = run_prompt_in_session(openai, file_path, &effective_prompt, &mut session);
                         (
                             format!(
                                 "### Task Execution: [COMPLETED]\n\n\
@@ -1047,8 +1022,9 @@ impl AddFlowWorkflow {
                 }
             };
 
+            card_sessions.insert(id.clone(), session);
             last_res = response.clone();
-            if let Some(card) = self.canvas.get_card_mut(&id) {
+            if let Some(card) = self.canvas.get_card_mut(id) {
                 card.status = CardStatus::Complete;
                 card.response = response;
                 card.summary = summary_text;

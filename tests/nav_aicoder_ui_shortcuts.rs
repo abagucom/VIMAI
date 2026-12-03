@@ -5,7 +5,7 @@ use tempfile::tempdir;
 
 use vimai::app::VimaiApp;
 use vimai::config::Config;
-use vimai::flow_canvas::card::{ExecutionKind, SessionKind};
+use vimai::flow_canvas::card::ExecutionKind;
 use vimai::plugins::aicoder::{AiCoderPlugin, AiCoderSection};
 use vimai::plugins::{SidebarCommand, SidebarPlugin};
 
@@ -134,7 +134,7 @@ fn test_nav_aicoder_ui_double_click_flow_name_renames_flow() {
     plugin.active_section = AiCoderSection::AddFlow;
 
     // Create a flow with 1 card so it has a saved flow name in the list
-    plugin.custom_flow_workflow.add_card("process data", ExecutionKind::Parallel, SessionKind::Old);
+    plugin.custom_flow_workflow.add_card("process data", ExecutionKind::Parallel);
     let flow_name = plugin.custom_flow_workflow.current_flow_filename.clone().unwrap();
 
     let lines = plugin.render_lines(60);

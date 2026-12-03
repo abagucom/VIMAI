@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use unicode_width::UnicodeWidthStr;
 
 use crate::config::Config;
-use crate::flow_canvas::card::{CardKind, CardPayloadKind, ExecutionKind, SessionKind};
+use crate::flow_canvas::card::{CardKind, CardPayloadKind, ExecutionKind};
 use crate::plugins::{SidebarCommand, SidebarPlugin};
 pub use add_feature::{
     AddFeatureSessionData, AddFeatureStage, AddFeatureTurn, AddFeatureViewMode, AddFeatureWorkflow,
@@ -287,8 +287,7 @@ impl AiCoderPlugin {
                 ]
             }
             AiCoderSection::AddFlow => {
-                let mut history = self.get_session_history();
-                self.custom_flow_workflow.execute_pipeline(&self.client, target_file, &mut history);
+                self.custom_flow_workflow.execute_pipeline(&self.client, target_file);
                 self.status = "Add Flow Pipeline Executed ✅".to_string();
                 if let Some(ref res) = self.custom_flow_workflow.last_execution_result {
                     self.set_response(res.clone());
@@ -1808,7 +1807,7 @@ impl SidebarPlugin for AiCoderPlugin {
                     return cmds;
                 }
                 KeyCode::Char('n') if self.active_section == AiCoderSection::AddFlow => {
-                    let new_id = self.custom_flow_workflow.add_card("", ExecutionKind::Parallel, SessionKind::Old);
+                    let new_id = self.custom_flow_workflow.add_card("", ExecutionKind::Parallel);
                     return vec![
                         SidebarCommand::OpenCustomFlowCanvas,
                         SidebarCommand::SetStatus(format!("Added card [{}] to Add Flow", new_id)),
@@ -1906,12 +1905,6 @@ impl SidebarPlugin for AiCoderPlugin {
                         SidebarCommand::OpenCustomFlowCanvas,
                         SidebarCommand::SetStatus(format!("Renaming flow [{}]: type new name, press <Enter> to save, <Esc> to cancel", cur_name)),
                     ];
-                }
-                KeyCode::Char('s') if self.active_section == AiCoderSection::AddFlow => {
-                    if let Some(kind) = self.custom_flow_workflow.toggle_selected_session() {
-                        return vec![SidebarCommand::SetStatus(format!("Card session set to {}", kind.label()))];
-                    }
-                    return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Char('t') if self.active_section == AiCoderSection::AddFlow => {
                     if let Some(payload) = self.custom_flow_workflow.toggle_selected_payload_kind() {

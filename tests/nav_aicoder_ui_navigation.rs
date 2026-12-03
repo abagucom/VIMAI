@@ -2,7 +2,7 @@ use crossterm::event::{KeyCode, KeyModifiers};
 use tempfile::tempdir;
 
 use vimai::config::Config;
-use vimai::flow_canvas::card::{ExecutionKind, SessionKind};
+use vimai::flow_canvas::card::ExecutionKind;
 use vimai::plugins::aicoder::{AiCoderPlugin, AiCoderSection};
 use vimai::plugins::{SidebarCommand, SidebarPlugin};
 
@@ -73,7 +73,7 @@ fn test_nav_aicoder_ui_enter_flow_rename_and_arrow_navigation() {
 
     let mut plugin = AiCoderPlugin::new(root, &cfg);
     plugin.active_section = AiCoderSection::AddFlow;
-    plugin.custom_flow_workflow.add_card("build model", ExecutionKind::Parallel, SessionKind::Old);
+    plugin.custom_flow_workflow.add_card("build model", ExecutionKind::Parallel);
 
     // Start renaming flow via F2 on selected flow or F3
     plugin.start_renaming_flow("initial_flow.json");

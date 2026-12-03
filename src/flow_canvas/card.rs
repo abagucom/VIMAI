@@ -148,36 +148,6 @@ impl CardPayloadKind {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum SessionKind {
-    #[default]
-    Old,
-    New,
-}
-
-impl SessionKind {
-    pub fn label(&self) -> &'static str {
-        match self {
-            SessionKind::Old => "Old Session",
-            SessionKind::New => "New Session",
-        }
-    }
-
-    pub fn badge(&self) -> &'static str {
-        match self {
-            SessionKind::Old => "[OLD]",
-            SessionKind::New => "[NEW]",
-        }
-    }
-
-    pub fn toggle(&self) -> Self {
-        match self {
-            SessionKind::Old => SessionKind::New,
-            SessionKind::New => SessionKind::Old,
-        }
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FlowCard {
     pub id: String,
@@ -194,7 +164,6 @@ pub struct FlowCard {
     pub prompt: String,
     #[serde(default)]
     pub files: Vec<String>,
-    pub session_kind: SessionKind,
     pub schedule: Option<String>,
     pub schedule_enabled: bool,
     pub response: String,
@@ -232,7 +201,6 @@ impl FlowCard {
             payload_kind: CardPayloadKind::Prompt,
             prompt: String::new(),
             files: Vec::new(),
-            session_kind: SessionKind::Old,
             schedule: None,
             schedule_enabled: false,
             response: String::new(),
@@ -270,14 +238,18 @@ impl FlowCard {
         self.card_kind == CardKind::Task
     }
 
-    pub fn toggle_card_kind(&mut self) -> CardKind {
-        self.card_kind = self.card_kind.toggle();
-        self.icon = self.card_kind.default_icon().to_string();
-        if (self.card_kind == CardKind::Condition || self.card_kind == CardKind::Loop) && self.payload_kind == CardPayloadKind::Program {
+    pub fn set_card_kind(&mut self, kind: CardKind) -> CardKind {
+        self.card_kind = kind;
+        self.icon = kind.default_icon().to_string();
+        if (kind == CardKind::Condition || kind == CardKind::Loop) && self.payload_kind == CardPayloadKind::Program {
             self.payload_kind = CardPayloadKind::Python;
         }
-        self.subtitle = format!("{} • {}", self.card_kind.badge(), self.session_kind.badge());
+        self.subtitle = self.card_kind.badge().to_string();
         self.card_kind
+    }
+
+    pub fn toggle_card_kind(&mut self) -> CardKind {
+        self.set_card_kind(self.card_kind.toggle())
     }
 
     pub fn toggle_payload_kind(&mut self) -> CardPayloadKind {
@@ -298,11 +270,6 @@ impl FlowCard {
     pub fn with_schedule(mut self, schedule: impl Into<String>) -> Self {
         self.schedule = Some(schedule.into());
         self.schedule_enabled = true;
-        self
-    }
-
-    pub fn with_session_kind(mut self, session_kind: SessionKind) -> Self {
-        self.session_kind = session_kind;
         self
     }
 
