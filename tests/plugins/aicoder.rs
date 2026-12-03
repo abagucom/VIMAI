@@ -2121,6 +2121,46 @@ fn test_flow_details_removed_below_ask_button() {
     assert!(!styled_below_ask.iter().any(|l| l.contains("Connection:")), "Connection must NOT appear below Ask button in styled lines");
 }
 
+#[test]
+fn aicoder_custom_flow_enforces_dag_and_sanitizes_loaded_cycles() {
+    use vimai::flow_canvas::card::ExecutionKind;
+    use vimai::flow_canvas::FlowEdge;
+    use vimai::plugins::aicoder::custom_flow::SavedFlowData;
+
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+    plugin.active_section = AiCoderSection::AddFlow;
+
+    let a = plugin.custom_flow_workflow.add_card("A", ExecutionKind::Parallel);
+    let b = plugin.custom_flow_workflow.add_card("B", ExecutionKind::Parallel);
+    assert!(plugin.custom_flow_workflow.connect(&a, &b).is_some());
+
+    // Connecting B -> A would form a cycle and must be rejected
+    assert_eq!(plugin.custom_flow_workflow.connect(&b, &a), None);
+    assert!(plugin.custom_flow_workflow.status.contains("cycles are not allowed"));
+    assert_eq!(plugin.custom_flow_workflow.canvas.edges.len(), 1);
+
+    // Loading a JSON flow containing a cycle from disk drops only the cycle-creating edge
+    let bad_flow = SavedFlowData {
+        name: "cyclic_json".to_string(),
+        created_at_utc: "2026-12-03T00:00:00Z".to_string(),
+        updated_at_utc: "2026-12-03T00:00:00Z".to_string(),
+        cards: plugin.custom_flow_workflow.canvas.cards.clone(),
+        edges: vec![
+            FlowEdge::new("e1", &a, &b),
+            FlowEdge::new("e_cycle", &b, &a),
+        ],
+    };
+    let bad_path = plugin.custom_flow_workflow.flows_dir().join("cyclic_json.json");
+    fs::write(&bad_path, serde_json::to_string_pretty(&bad_flow).unwrap()).unwrap();
+
+    assert!(plugin.custom_flow_workflow.switch_to_flow("cyclic_json.json"));
+    assert_eq!(plugin.custom_flow_workflow.canvas.edges.len(), 1);
+    assert_eq!(plugin.custom_flow_workflow.canvas.edges[0].from_id, a);
+    assert_eq!(plugin.custom_flow_workflow.canvas.edges[0].to_id, b);
+}
+
 
 
 

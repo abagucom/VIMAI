@@ -1864,8 +1864,15 @@ impl SidebarPlugin for AiCoderPlugin {
                         self.custom_flow_workflow.select_next_card();
                         if let Some(to) = self.custom_flow_workflow.canvas.selected_card_id.clone() {
                             if from != to {
-                                self.custom_flow_workflow.connect(&from, &to);
-                                return vec![SidebarCommand::SetStatus(format!("Linked [{}] ──► [{}]", from, to))];
+                                if self.custom_flow_workflow.connect(&from, &to).is_some() {
+                                    return vec![SidebarCommand::SetStatus(format!("Linked [{}] ──► [{}]", from, to))];
+                                }
+                                self.custom_flow_workflow.canvas.selected_card_id = Some(from.clone());
+                                self.custom_flow_workflow.sync_prompt_from_selected();
+                                return vec![SidebarCommand::SetStatus(format!(
+                                    "Cannot link [{}] ──► [{}]: cycles are not allowed (DAG only)",
+                                    from, to
+                                ))];
                             }
                         }
                     }

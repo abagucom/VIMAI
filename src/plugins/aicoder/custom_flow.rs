@@ -518,7 +518,16 @@ impl AddFlowWorkflow {
         if let Ok(content) = std::fs::read_to_string(&file_path) {
             if let Ok(data) = serde_json::from_str::<SavedFlowData>(&content) {
                 self.canvas.cards = data.cards;
-                self.canvas.edges = data.edges;
+                self.canvas.edges.clear();
+                for edge in data.edges {
+                    if self.canvas.get_card(&edge.from_id).is_some()
+                        && self.canvas.get_card(&edge.to_id).is_some()
+                        && !self.canvas.would_create_cycle(&edge.from_id, &edge.to_id)
+                        && !self.canvas.edges.iter().any(|e| e.from_id == edge.from_id && e.to_id == edge.to_id)
+                    {
+                        self.canvas.edges.push(edge);
+                    }
+                }
                 self.canvas.next_card_counter = self
                     .canvas
                     .cards
@@ -707,6 +716,11 @@ impl AddFlowWorkflow {
         let res = self.canvas.connect(from_id, to_id);
         if res.is_some() {
             self.status = format!("Linked [{}] ──► [{}]", from_id, to_id);
+        } else {
+            self.status = format!(
+                "Cannot link [{}] ──► [{}]: cycles are not allowed (DAG only)",
+                from_id, to_id
+            );
         }
         self.autosave();
         res

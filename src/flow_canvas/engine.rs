@@ -935,8 +935,63 @@ impl AgentFlowCanvas {
         }
     }
 
+    pub fn has_directed_path(&self, start_id: &str, target_id: &str) -> bool {
+        use std::collections::{HashSet, VecDeque};
+
+        if start_id == target_id {
+            return true;
+        }
+        let mut visited: HashSet<&str> = HashSet::new();
+        let mut queue: VecDeque<&str> = VecDeque::new();
+        visited.insert(start_id);
+        queue.push_back(start_id);
+
+        while let Some(curr) = queue.pop_front() {
+            for edge in &self.edges {
+                if edge.from_id == curr {
+                    if edge.to_id == target_id {
+                        return true;
+                    }
+                    if visited.insert(edge.to_id.as_str()) {
+                        queue.push_back(edge.to_id.as_str());
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    pub fn would_create_cycle(&self, from_id: &str, to_id: &str) -> bool {
+        from_id == to_id || self.has_directed_path(to_id, from_id)
+    }
+
+    fn try_link_action(&mut self, from_id: &str, to_id: &str, target_label: &str) -> CanvasAction {
+        if self.connect(from_id, to_id).is_some() {
+            CanvasAction::StatusMessage(format!("Linked [{}] ──► [{}]", from_id, target_label))
+        } else {
+            CanvasAction::StatusMessage(format!(
+                "Cannot link [{}] ──► [{}]: cycles are not allowed (DAG only)",
+                from_id, target_label
+            ))
+        }
+    }
+
+    fn link_next_card_action(&mut self) -> Option<CanvasAction> {
+        let from = self.selected_card_id.clone()?;
+        self.select_next_card();
+        let to = self.selected_card_id.clone()?;
+        if from == to {
+            return None;
+        }
+        let action = self.try_link_action(&from, &to, &to);
+        if matches!(action, CanvasAction::StatusMessage(ref m) if m.starts_with("Cannot link")) {
+            self.selected_card_id = Some(from);
+        }
+        Some(action)
+    }
+
     pub fn connect(&mut self, from_id: &str, to_id: &str) -> Option<String> {
-        if from_id == to_id {
+        if self.would_create_cycle(from_id, to_id) {
             return None;
         }
         let eid = format!("e_{}_{}", from_id, to_id);
@@ -1449,15 +1504,8 @@ impl AgentFlowCanvas {
                             }
                         }
                         4 => {
-                            let cur_sel = self.selected_card_id.clone();
-                            if let Some(sel) = cur_sel {
-                                self.select_next_card();
-                                if let Some(next) = self.selected_card_id.clone() {
-                                    if sel != next {
-                                        let _eid = self.connect(&sel, &next);
-                                        return CanvasAction::StatusMessage(format!("Linked [{}] ──► [{}]", sel, next));
-                                    }
-                                }
+                            if let Some(action) = self.link_next_card_action() {
+                                return action;
                             }
                         }
                         5 => {
@@ -1671,13 +1719,16 @@ impl AgentFlowCanvas {
             DragState::Connecting { from_id, .. } => {
                 self.drag_state = DragState::None;
                 // Check if dropped onto another card (or its input port)
-                for target in &self.cards {
-                    if target.id != from_id && (target.contains_point(rel_x, rel_y) || target.is_over_input_port(rel_x, rel_y)) {
-                        let target_id = target.id.clone();
-                        let target_title = target.title.clone();
-                        self.connect(&from_id, &target_id);
-                        return CanvasAction::StatusMessage(format!("Linked [{}] ──► [{}]", from_id, target_title));
-                    }
+                if let Some((target_id, target_title)) = self
+                    .cards
+                    .iter()
+                    .find(|target| {
+                        target.id != from_id
+                            && (target.contains_point(rel_x, rel_y) || target.is_over_input_port(rel_x, rel_y))
+                    })
+                    .map(|t| (t.id.clone(), t.title.clone()))
+                {
+                    return self.try_link_action(&from_id, &target_id, &target_title);
                 }
             }
             DragState::Card { .. } => {
@@ -1849,17 +1900,7 @@ impl AgentFlowCanvas {
                 self.delete_flow()
             }
             KeyCode::Char('l') | KeyCode::Char('c') if modifiers.is_empty() => {
-                let from = self.selected_card_id.clone();
-                if let Some(from) = from {
-                    self.select_next_card();
-                    if let Some(to) = self.selected_card_id.clone() {
-                        if from != to {
-                            let _eid = self.connect(&from, &to);
-                            return CanvasAction::StatusMessage(format!("Linked [{}] ──► [{}]", from, to));
-                        }
-                    }
-                }
-                CanvasAction::None
+                self.link_next_card_action().unwrap_or(CanvasAction::None)
             }
             KeyCode::Char('u') | KeyCode::Char('d') if modifiers.is_empty() => {
                 if let Some((title, removed)) = self.disconnect_selected() {

@@ -1642,12 +1642,21 @@ fn test_vimai_app_all_flow_shortcuts_end_to_end() {
     app.handle_key_event(KeyCode::Char('C'), KeyModifiers::SHIFT);
     assert!(app.active_flow_canvas().selected_card().unwrap().schedule.is_some());
 
-    // Link ('l'), Unlink ('u'), Rearrange ('a')
+    // Unlink ('u'), Link ('l'), DAG cycle rejection, Unlink ('u'), Rearrange ('a')
+    // Adding Card 2 via 'n' already linked Card 1 -> Card 2 with Card 2 selected.
+    // Pressing 'l' from Card 2 would create a cycle Card 2 -> Card 1 and must be rejected.
     let edges_before = app.active_flow_canvas().edges.len();
+    assert_eq!(edges_before, 1);
     app.handle_key_event(KeyCode::Char('l'), KeyModifiers::empty());
-    assert!(app.active_flow_canvas().edges.len() > edges_before);
+    assert_eq!(app.active_flow_canvas().edges.len(), 1);
+
+    // Move Left to Card 1, unlink ('u') -> 0 edges, then relink ('l') -> 1 edge, then unlink again
+    app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
     app.handle_key_event(KeyCode::Char('u'), KeyModifiers::empty());
-    app.handle_key_event(KeyCode::Right, KeyModifiers::empty());
+    assert_eq!(app.active_flow_canvas().edges.len(), 0);
+    app.handle_key_event(KeyCode::Char('l'), KeyModifiers::empty());
+    assert_eq!(app.active_flow_canvas().edges.len(), 1);
+    app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
     app.handle_key_event(KeyCode::Char('u'), KeyModifiers::empty());
     assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
     assert_eq!(app.active_flow_canvas().edges.len(), 0);
@@ -1740,17 +1749,17 @@ fn test_auto_rearrange_on_add_link_unlink_and_delete() {
     assert_eq!(canvas.get_card(&id3).unwrap().x, 42);
     assert_eq!(canvas.get_card(&id2).unwrap().x, 80);
 
-    // Cyclic link (id2 -> id1) terminates cleanly and rearranges without hanging
-    canvas.connect(&id2, &id1);
-    assert_eq!(canvas.edges.len(), 3);
+    // Cyclic link (id2 -> id1) is rejected to keep graph a DAG
+    assert_eq!(canvas.connect(&id2, &id1), None);
+    assert_eq!(canvas.edges.len(), 2);
 
     // 3. Unlinking via 'u' / disconnect_outgoing auto-rearranges remaining graph cleanly
-    canvas.selected_card_id = Some(id2.clone());
+    canvas.selected_card_id = Some(id3.clone());
     canvas.handle_key(KeyCode::Char('u'), KeyModifiers::empty());
-    assert_eq!(canvas.edges.len(), 2);
+    assert_eq!(canvas.edges.len(), 1);
     assert_eq!(canvas.get_card(&id1).unwrap().x, 4);
     assert_eq!(canvas.get_card(&id3).unwrap().x, 42);
-    assert_eq!(canvas.get_card(&id2).unwrap().x, 80);
+    assert_eq!(canvas.get_card(&id2).unwrap().x, 4);
 
     // Unlink everything back to a disconnected grid
     canvas.disconnect_all();
@@ -1845,6 +1854,42 @@ fn test_auto_rearrange_when_navigating_to_flow() {
     app.active_flow_canvas_mut().cards[0].x = 55;
     app.open_flow_canvas();
     assert_eq!(app.active_flow_canvas().cards[0].x, 4);
+}
+
+#[test]
+fn test_dag_prevents_cycles_and_allows_diamonds() {
+    use vimai::flow_canvas::card::ExecutionKind;
+
+    let mut canvas = AgentFlowCanvas::new_empty();
+    let a = canvas.add_custom_card_with_details("A", ExecutionKind::Parallel);
+    let b = canvas.add_custom_card_with_details("B", ExecutionKind::Parallel);
+    let c = canvas.add_custom_card_with_details("C", ExecutionKind::Parallel);
+    let d = canvas.add_custom_card_with_details("D", ExecutionKind::Parallel);
+
+    // Self-loop rejected
+    assert_eq!(canvas.connect(&a, &a), None);
+
+    // Valid chain A -> B -> C
+    assert!(canvas.connect(&a, &b).is_some());
+    assert!(canvas.connect(&b, &c).is_some());
+
+    // Direct back-edge (B -> A) and transitive back-edge (C -> A) rejected
+    assert_eq!(canvas.connect(&b, &a), None);
+    assert_eq!(canvas.connect(&c, &a), None);
+    assert_eq!(canvas.edges.len(), 2);
+
+    // Valid DAG shortcuts & diamond merges are allowed (A -> D, B -> D, C -> D)
+    assert!(canvas.connect(&a, &d).is_some());
+    assert!(canvas.connect(&b, &d).is_some());
+    assert!(canvas.connect(&c, &d).is_some());
+    assert_eq!(canvas.edges.len(), 5);
+
+    // Keyboard 'l' linking D -> A (since next after D wraps to A) rejects cycle with status and keeps D selected
+    canvas.selected_card_id = Some(d.clone());
+    let action = canvas.handle_key(KeyCode::Char('l'), KeyModifiers::empty());
+    assert!(matches!(action, CanvasAction::StatusMessage(msg) if msg.contains("cycles are not allowed")));
+    assert_eq!(canvas.selected_card_id.as_deref(), Some(d.as_str()));
+    assert_eq!(canvas.edges.len(), 5);
 }
 
 
