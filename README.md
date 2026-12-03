@@ -89,7 +89,7 @@ VIMAI structures the terminal screen into three primary functional zones, topped
 │              │ nothing to commit, working tree clean                             │
 │              │ $                                                                 │
 ├──────────────┴───────────────────────────────────────────────────────────────────┤
-│ VIMAI  Base alt | File Search base+e | Search base+f | Split base+v,h | Help base+m│
+│ VIMAI  File Search alt+e | Search alt+f | Split alt+v,h | Help alt+m           │
 └──────────────────────────────────────────────────────────────────────────────────┘
 ```
 

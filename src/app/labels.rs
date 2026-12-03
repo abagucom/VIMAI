@@ -422,13 +422,12 @@ impl VimaiApp {
         ]
     }
 
-    pub fn build_status_bar_content(config: &Config) -> String {
-        let base_str = if config.shortcuts.base_shortcut.is_empty() || config.shortcuts.base_shortcut == "ctrl" {
+    fn status_bar_items(config: &Config) -> Vec<(&'static str, String)> {
+        let base = if config.shortcuts.base_shortcut.is_empty() || config.shortcuts.base_shortcut == "ctrl" {
             "alt"
         } else {
             &config.shortcuts.base_shortcut
         };
-        let base = base_str;
 
         let clean_bind = |raw: Option<&String>, fallback: &str| -> String {
             if let Some(s) = raw {
@@ -460,10 +459,28 @@ impl VimaiApp {
                 .find(|b| b.contains(base) || b.contains("${base_shortcut}")),
             "w",
         );
-        let mut content = format!(
-            " Base {} | File Search base+e | Search base+f | Split base+{},{} | Expand/Collapse base+{} | New Tab base+{} | Reset Layout base+{} | Close base+{} | Resize base+arrows | Focus Tab/Shift+Tab | Help base+m | Quit base+q",
-            base, v_bind, h_bind, expand_bind, tab_bind, reset_bind, close_bind
-        );
+
+        vec![
+            ("File Search ", "alt+e".to_string()),
+            ("Search ", "alt+f".to_string()),
+            ("Split ", format!("alt+{},{}", v_bind, h_bind)),
+            ("Expand/Collapse ", format!("alt+{}", expand_bind)),
+            ("New Tab ", format!("alt+{}", tab_bind)),
+            ("Reset Layout ", format!("alt+{}", reset_bind)),
+            ("Close ", format!("alt+{}", close_bind)),
+            ("Resize ", "alt+arrows".to_string()),
+            ("Focus ", "Tab/Shift+Tab".to_string()),
+            ("Help ", "alt+m".to_string()),
+            ("Quit ", "alt+q".to_string()),
+        ]
+    }
+
+    pub fn build_status_bar_content(config: &Config) -> String {
+        let items: Vec<String> = Self::status_bar_items(config)
+            .into_iter()
+            .map(|(label, key)| format!("{}{}", label, key))
+            .collect();
+        let mut content = format!(" {}", items.join(" | "));
         if config.accessibility.high_contrast {
             content.push_str(" | [WCAG AAA]");
         } else if config.accessibility.enabled {
@@ -476,43 +493,6 @@ impl VimaiApp {
     }
 
     pub fn build_status_bar_line<'a>(config: &Config) -> Line<'a> {
-        let base_str = if config.shortcuts.base_shortcut.is_empty() || config.shortcuts.base_shortcut == "ctrl" {
-            "alt"
-        } else {
-            &config.shortcuts.base_shortcut
-        };
-        let base = base_str;
-
-        let clean_bind = |raw: Option<&String>, fallback: &str| -> String {
-            if let Some(s) = raw {
-                let cleaned = s
-                    .replace("${base_shortcut}+", "")
-                    .replace(&format!("{}+", base), "")
-                    .replace("alt+", "")
-                    .replace("ctrl+", "");
-                if cleaned.is_empty() {
-                    fallback.to_string()
-                } else {
-                    cleaned
-                }
-            } else {
-                fallback.to_string()
-            }
-        };
-
-        let v_bind = clean_bind(config.shortcuts.split_vertical.first(), "v");
-        let h_bind = clean_bind(config.shortcuts.split_horizontal.first(), "h");
-        let expand_bind = clean_bind(config.shortcuts.toggle_pane_expand.first(), "z");
-        let tab_bind = clean_bind(config.shortcuts.new_tab.first(), "t");
-        let reset_bind = clean_bind(config.shortcuts.reset_layout.first(), "r");
-        let close_bind = clean_bind(
-            config
-                .shortcuts
-                .close_pane
-                .iter()
-                .find(|b| b.contains(base) || b.contains("${base_shortcut}")),
-            "w",
-        );
         let (badge_style, label_style, key_style, sep_style) = if config.accessibility.high_contrast {
             (
                 Style::default().bg(Color::Black).fg(Color::Yellow).add_modifier(Modifier::BOLD),
@@ -552,43 +532,15 @@ impl VimaiApp {
             ));
         }
 
-        spans.extend(vec![
-            Span::styled(" Base ", label_style),
-            Span::styled(base.to_string(), key_style),
-            Span::styled(" | ", sep_style),
-            Span::styled("File Search ", label_style),
-            Span::styled("base+e", key_style),
-            Span::styled(" | ", sep_style),
-            Span::styled("Search ", label_style),
-            Span::styled("base+f", key_style),
-            Span::styled(" | ", sep_style),
-            Span::styled("Split ", label_style),
-            Span::styled(format!("base+{},{}", v_bind, h_bind), key_style),
-            Span::styled(" | ", sep_style),
-            Span::styled("Expand/Collapse ", label_style),
-            Span::styled(format!("base+{}", expand_bind), key_style),
-            Span::styled(" | ", sep_style),
-            Span::styled("New Tab ", label_style),
-            Span::styled(format!("base+{}", tab_bind), key_style),
-            Span::styled(" | ", sep_style),
-            Span::styled("Reset Layout ", label_style),
-            Span::styled(format!("base+{}", reset_bind), key_style),
-            Span::styled(" | ", sep_style),
-            Span::styled("Close ", label_style),
-            Span::styled(format!("base+{}", close_bind), key_style),
-            Span::styled(" | ", sep_style),
-            Span::styled("Resize ", label_style),
-            Span::styled("base+arrows", key_style),
-            Span::styled(" | ", sep_style),
-            Span::styled("Focus ", label_style),
-            Span::styled("Tab/Shift+Tab", key_style),
-            Span::styled(" | ", sep_style),
-            Span::styled("Help ", label_style),
-            Span::styled("base+m", key_style),
-            Span::styled(" | ", sep_style),
-            Span::styled("Quit ", label_style),
-            Span::styled("base+q", key_style),
-        ]);
+        for (idx, (label, key)) in Self::status_bar_items(config).into_iter().enumerate() {
+            spans.push(if idx == 0 {
+                Span::raw(" ")
+            } else {
+                Span::styled(" | ", sep_style)
+            });
+            spans.push(Span::styled(label, label_style));
+            spans.push(Span::styled(key, key_style));
+        }
 
         Line::from(spans)
     }

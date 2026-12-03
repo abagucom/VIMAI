@@ -232,7 +232,9 @@ fn build_status_bar_content_non_empty() {
     let cfg = Config::default();
     let content = VimaiApp::build_status_bar_content(&cfg);
     assert!(!content.is_empty());
-    assert!(content.contains("Close base+w"));
+    assert!(content.contains("Close alt+w"));
+    assert!(!content.contains("Base "));
+    assert!(!content.contains("base+"));
 }
 
 // ──── layout_height ───────────────────────────────────────────────────────────
@@ -805,20 +807,22 @@ fn close_focused_pane_focuses_sibling_tab() {
 }
 
 #[test]
-fn status_bar_includes_new_tab_and_reset_layout_with_alt_base() {
+fn status_bar_includes_new_tab_and_reset_layout_with_alt_prefix() {
     let mut cfg = Config::default();
     cfg.shortcuts.base_shortcut = "alt".to_string();
 
     let content = VimaiApp::build_status_bar_content(&cfg);
-    assert!(content.contains("New Tab base+t"), "Expected New Tab base+t in status bar");
-    assert!(content.contains("Reset Layout base+r"), "Expected Reset Layout base+r in status bar");
-    assert!(content.contains("Base alt"), "Expected Base alt in status bar");
+    assert!(content.contains("New Tab alt+t"), "Expected New Tab alt+t in status bar");
+    assert!(content.contains("Reset Layout alt+r"), "Expected Reset Layout alt+r in status bar");
+    assert!(!content.contains("Base "), "Expected Base removed from status bar");
+    assert!(!content.contains("base+"), "Expected no base+ prefix in status bar");
 
-    // Even if base_shortcut is set to ctrl, status bar strictly uses alt
+    // Even if base_shortcut is set to ctrl, status bar uses alt+
     cfg.shortcuts.base_shortcut = "ctrl".to_string();
     let content_forced = VimaiApp::build_status_bar_content(&cfg);
-    assert!(content_forced.contains("Base alt"));
+    assert!(content_forced.contains("New Tab alt+t"));
     assert!(!content_forced.contains("Base ctrl"));
+    assert!(!content_forced.contains("ctrl+"));
 }
 
 #[test]
@@ -1006,7 +1010,7 @@ fn test_toggle_pane_expand_shortcuts_and_layout() {
 fn test_status_bar_and_shortcuts_include_pane_expand() {
     let cfg = Config::default();
     let content = VimaiApp::build_status_bar_content(&cfg);
-    assert!(content.contains("Expand/Collapse base+z"), "Status bar should contain Expand/Collapse base+z: {}", content);
+    assert!(content.contains("Expand/Collapse alt+z"), "Status bar should contain Expand/Collapse alt+z: {}", content);
 
     let help_lines = VimaiApp::build_shortcut_help_lines(&cfg);
     assert!(help_lines.iter().any(|line| line.contains("toggle expand/collapse pane")));
@@ -1027,8 +1031,10 @@ fn test_status_bar_always_shows_shortcuts_even_when_status_message_set() {
         status_bar_line.push_str(buffer[(x, status_row)].symbol());
     }
 
-    assert!(status_bar_line.contains("Base"), "Status bar must show shortcuts: {}", status_bar_line);
-    assert!(status_bar_line.contains("Split"), "Status bar must show shortcuts: {}", status_bar_line);
-    assert!(status_bar_line.contains("Expand/Collapse"), "Status bar must show shortcuts: {}", status_bar_line);
+    assert!(status_bar_line.contains("File Search alt+e"), "Status bar must show shortcuts: {}", status_bar_line);
+    assert!(status_bar_line.contains("Split alt+v,h"), "Status bar must show shortcuts: {}", status_bar_line);
+    assert!(status_bar_line.contains("Expand/Collapse alt+z"), "Status bar must show shortcuts: {}", status_bar_line);
+    assert!(!status_bar_line.contains("Base "), "Status bar must not show Base: {}", status_bar_line);
+    assert!(!status_bar_line.contains("base+"), "Status bar must not show base+: {}", status_bar_line);
     assert!(!status_bar_line.contains("Collapsed Editor/Terminal Pane 3"), "Status bar must not be overridden by status_message");
 }
