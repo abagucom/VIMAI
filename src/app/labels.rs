@@ -225,37 +225,24 @@ impl VimaiApp {
                 Style::default().fg(Color::DarkGray)
             };
 
-            let name = self.pane_tab_name(PRIMARY_PANE_ID);
-
-            // Tab 1: EDITOR
-            if !self.flow_canvas_active {
-                let prefix = if is_focused { "* " } else { "" };
-                spans.push(Span::styled("[", active_bracket_style));
-                spans.push(Span::styled(format!("{}1: {}", prefix, name), active_text_style));
-                if self.maximized_pane == Some(pane_id) {
-                    spans.push(Span::styled(" [EXPANDED]", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)));
-                }
-                if is_focused && self.config.accessibility.screen_reader_mode {
-                    spans.push(Span::styled(" [FOCUSED]", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)));
-                }
-                spans.push(Span::styled("] ", active_bracket_style));
+            // Show only FLOW tab in flow mode; show both EDITOR and FLOW tabs otherwise
+            let active_title = if self.flow_canvas_active {
+                "1: FLOW".to_string()
             } else {
-                spans.push(Span::styled(format!("[1: {}] ", name), inactive_style));
+                format!("1: {}", self.pane_tab_name(PRIMARY_PANE_ID))
+            };
+            let prefix = if is_focused { "* " } else { "" };
+            spans.push(Span::styled("[", active_bracket_style));
+            spans.push(Span::styled(format!("{}{}", prefix, active_title), active_text_style));
+            if self.maximized_pane == Some(pane_id) {
+                spans.push(Span::styled(" [EXPANDED]", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)));
             }
+            if is_focused && self.config.accessibility.screen_reader_mode {
+                spans.push(Span::styled(" [FOCUSED]", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)));
+            }
+            spans.push(Span::styled("] ", active_bracket_style));
 
-            // Tab 2: FLOW
-            if self.flow_canvas_active {
-                let prefix = if is_focused { "* " } else { "" };
-                spans.push(Span::styled("[", active_bracket_style));
-                spans.push(Span::styled(format!("{}2: FLOW", prefix), active_text_style));
-                if self.maximized_pane == Some(pane_id) {
-                    spans.push(Span::styled(" [EXPANDED]", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)));
-                }
-                if is_focused && self.config.accessibility.screen_reader_mode {
-                    spans.push(Span::styled(" [FOCUSED]", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)));
-                }
-                spans.push(Span::styled("] ", active_bracket_style));
-            } else {
+            if !self.flow_canvas_active {
                 spans.push(Span::styled("[2: FLOW] ", inactive_style));
             }
 

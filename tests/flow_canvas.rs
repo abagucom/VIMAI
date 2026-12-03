@@ -338,30 +338,42 @@ fn test_render_canvas_produces_valid_output() {
 
 #[test]
 fn test_vimai_app_flow_canvas_tab_integration() {
+    use vimai::app::TabClickAction;
+
     let dir = tempfile::tempdir().unwrap();
     let mut app = VimaiApp::new(dir.path()).unwrap();
 
-    // Initially Flow Canvas is inactive
+    // Initially Flow Canvas is inactive -> shows both EDITOR and FLOW tabs
     assert!(!app.is_flow_canvas_active());
+    let inactive_tabs = app.build_tab_bar_line(PRIMARY_PANE_ID, true).to_string();
+    assert!(inactive_tabs.contains("1: EDITOR"));
+    assert!(inactive_tabs.contains("2: FLOW"));
 
-    // Open Flow Canvas
+    // Open Flow Canvas -> hides EDITOR tab, shows only FLOW tab and [+]
     app.open_flow_canvas();
     assert!(app.is_flow_canvas_active());
     assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
 
-    // Tab bar labels contain both tabs
     let tabs_line = app.build_tab_bar_line(PRIMARY_PANE_ID, true);
     let text = tabs_line.to_string();
-    assert!(text.contains("1: EDITOR") || text.contains("1: [New]"));
-    assert!(text.contains("2: FLOW"));
+    assert!(!text.contains("EDITOR"), "Editor tab must be hidden in flow mode: {}", text);
+    assert!(text.contains("* 1: FLOW"));
+    assert!(text.contains("[+]"));
 
-    // Close Flow Canvas
+    // Click hit-testing matches [* 1: FLOW] and [+]
+    let rect = Rect::new(20, 0, 80, 20);
+    assert_eq!(app.find_tab_click_action(PRIMARY_PANE_ID, rect, 24), Some(TabClickAction::SelectFlowCanvas));
+    assert_eq!(app.find_tab_click_action(PRIMARY_PANE_ID, rect, 35), Some(TabClickAction::NewTab(PRIMARY_PANE_ID)));
+
+    // Close Flow Canvas -> EDITOR tab returns
     app.close_flow_canvas();
     assert!(!app.is_flow_canvas_active());
+    assert!(app.build_tab_bar_line(PRIMARY_PANE_ID, true).to_string().contains("1: EDITOR"));
 
     // Toggle Flow Canvas
     app.toggle_flow_canvas();
     assert!(app.is_flow_canvas_active());
+    assert!(!app.build_tab_bar_line(PRIMARY_PANE_ID, true).to_string().contains("EDITOR"));
 }
 
 #[test]
@@ -954,6 +966,7 @@ fn test_flow_mode_shows_terminal_by_default() {
     }
     assert!(rendered.contains("Flow Bar:"), "Expected Flow Canvas rendered in top pane");
     assert!(rendered.contains("TERMINAL"), "Expected Terminal pane rendered in flow mode");
+    assert!(!rendered.contains("EDITOR"), "Editor must not be shown in flow mode");
 }
 
 #[test]

@@ -269,27 +269,32 @@ impl VimaiApp {
         current_offset += 1;
 
         if active_pane_id == PRIMARY_PANE_ID {
-            let is_focused = self.focused == "1";
-            // Tab 1: EDITOR
-            let prefix1 = if is_focused && !self.flow_canvas_active { "* " } else { "" };
-            let name1 = self.pane_tab_name(PRIMARY_PANE_ID);
-            let tab1_text = format!("[{}1: {}]", prefix1, name1);
-            let tab1_len = tab1_text.chars().count() as u16;
+            let is_focused = self.focused == PRIMARY_PANE_ID.to_string();
+            let prefix = if is_focused { "* " } else { "" };
 
-            if col >= current_offset && col < current_offset + tab1_len {
-                return Some(TabClickAction::SelectTab(PRIMARY_PANE_ID));
+            if self.flow_canvas_active {
+                let tab1_text = format!("[{}1: FLOW]", prefix);
+                let tab1_len = tab1_text.chars().count() as u16;
+                if col >= current_offset && col < current_offset + tab1_len {
+                    return Some(TabClickAction::SelectFlowCanvas);
+                }
+                current_offset += tab1_len + 1;
+            } else {
+                let name1 = self.pane_tab_name(PRIMARY_PANE_ID);
+                let tab1_text = format!("[{}1: {}]", prefix, name1);
+                let tab1_len = tab1_text.chars().count() as u16;
+
+                if col >= current_offset && col < current_offset + tab1_len {
+                    return Some(TabClickAction::SelectTab(PRIMARY_PANE_ID));
+                }
+                current_offset += tab1_len + 1;
+
+                let tab2_len = "[2: FLOW]".chars().count() as u16;
+                if col >= current_offset && col < current_offset + tab2_len {
+                    return Some(TabClickAction::SelectFlowCanvas);
+                }
+                current_offset += tab2_len + 1;
             }
-            current_offset += tab1_len + 1;
-
-            // Tab 2: FLOW
-            let prefix2 = if is_focused && self.flow_canvas_active { "* " } else { "" };
-            let tab2_text = format!("[{}2: FLOW]", prefix2);
-            let tab2_len = tab2_text.chars().count() as u16;
-
-            if col >= current_offset && col < current_offset + tab2_len {
-                return Some(TabClickAction::SelectFlowCanvas);
-            }
-            current_offset += tab2_len + 1;
 
             let plus_len = 3;
             if col >= current_offset && col < current_offset + plus_len {
