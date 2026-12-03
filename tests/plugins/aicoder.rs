@@ -2161,6 +2161,48 @@ fn aicoder_custom_flow_enforces_dag_and_sanitizes_loaded_cycles() {
     assert_eq!(plugin.custom_flow_workflow.canvas.edges[0].to_id, b);
 }
 
+#[test]
+fn aicoder_add_flow_link_popup_selects_card_number_and_skips_cycles() {
+    use vimai::flow_canvas::card::ExecutionKind;
+
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+    plugin.active_section = AiCoderSection::AddFlow;
+
+    let c1 = plugin.custom_flow_workflow.add_card("Card 1", ExecutionKind::Parallel);
+    let c2 = plugin.custom_flow_workflow.add_card("Card 2", ExecutionKind::Parallel);
+    let c3 = plugin.custom_flow_workflow.add_card("Card 3", ExecutionKind::Parallel);
+    let c4 = plugin.custom_flow_workflow.add_card("Card 4", ExecutionKind::Parallel);
+    let c5 = plugin.custom_flow_workflow.add_card("Card 5", ExecutionKind::Parallel);
+
+    plugin.custom_flow_workflow.connect(&c1, &c2);
+    plugin.custom_flow_workflow.connect(&c2, &c3);
+    plugin.custom_flow_workflow.connect(&c2, &c4);
+    plugin.custom_flow_workflow.connect(&c2, &c5);
+
+    // Select parallel Card 3 in AddFlow and press 'l'
+    plugin.custom_flow_workflow.canvas.selected_card_id = Some(c3.clone());
+    let open_cmds = plugin.handle_key(KeyCode::Char('l'), KeyModifiers::empty(), &cfg);
+    assert!(plugin.custom_flow_workflow.canvas.is_linking());
+    assert!(open_cmds.iter().any(|c| matches!(c, SidebarCommand::SetStatus(m) if m.contains("Select target card number"))));
+    let valid_nums: Vec<usize> = plugin
+        .custom_flow_workflow
+        .canvas
+        .link_candidates
+        .iter()
+        .map(|c| c.number)
+        .collect();
+    assert_eq!(valid_nums, vec![4, 5]);
+
+    // Type '5' and Enter to link Card 3 -> Card 5
+    plugin.handle_key(KeyCode::Char('5'), KeyModifiers::empty(), &cfg);
+    let link_cmds = plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
+    assert!(!plugin.custom_flow_workflow.canvas.is_linking());
+    assert!(link_cmds.iter().any(|c| matches!(c, SidebarCommand::SetStatus(m) if m.contains("Linked"))));
+    assert!(plugin.custom_flow_workflow.canvas.edges.iter().any(|e| e.from_id == c3 && e.to_id == c5));
+}
+
 
 
 

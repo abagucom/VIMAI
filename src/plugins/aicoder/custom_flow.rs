@@ -538,6 +538,7 @@ impl AddFlowWorkflow {
                 self.canvas.cancel_rename();
                 self.canvas.cancel_rename_flow();
                 self.canvas.cancel_edit();
+                self.canvas.cancel_linking();
                 self.canvas.drag_state = crate::flow_canvas::DragState::None;
                 self.canvas.is_running = false;
                 self.canvas.finalize_graph_change();
@@ -736,6 +737,30 @@ impl AddFlowWorkflow {
 
     pub fn connect_parallel(&mut self, from_id: &str, to_id: &str) -> Option<String> {
         self.connect(from_id, to_id)
+    }
+
+    fn apply_link_action(&mut self, action: CanvasAction) -> CanvasAction {
+        if let CanvasAction::StatusMessage(ref msg) = action {
+            self.status = msg.clone();
+            if msg.starts_with("Linked [") {
+                self.autosave();
+            }
+        }
+        action
+    }
+
+    pub fn start_linking_or_auto_link(&mut self) -> CanvasAction {
+        let action = self.canvas.start_linking_or_auto_link();
+        self.apply_link_action(action)
+    }
+
+    pub fn handle_link_popup_key(
+        &mut self,
+        code: crossterm::event::KeyCode,
+        modifiers: crossterm::event::KeyModifiers,
+    ) -> CanvasAction {
+        let action = self.canvas.handle_link_popup_key(code, modifiers);
+        self.apply_link_action(action)
     }
 
     pub fn toggle_selected_payload_kind(&mut self) -> Option<CardPayloadKind> {

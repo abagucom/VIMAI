@@ -79,6 +79,35 @@ impl ZoomLevel {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkCandidate {
+    pub number: usize,
+    pub card_id: String,
+    pub title: String,
+}
+
+pub fn link_popup_geometry(
+    max_w: usize,
+    max_h: usize,
+    num_candidates: usize,
+) -> (usize, usize, usize, usize, usize) {
+    let pw = 58.min(max_w.saturating_sub(4)).max(24);
+    let visible = num_candidates.clamp(1, 8);
+    let ph = (visible + 6).min(max_h.saturating_sub(2)).max(8);
+    let px = (max_w.saturating_sub(pw)) / 2;
+    let py = (max_h.saturating_sub(ph)) / 2;
+    let list_start_y = py + 4;
+    (px, py, pw, ph, list_start_y)
+}
+
+pub fn link_popup_scroll_offset(selected_idx: usize, max_visible: usize) -> usize {
+    if max_visible > 0 && selected_idx >= max_visible {
+        selected_idx + 1 - max_visible
+    } else {
+        0
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CanvasAction {
     None,
     Close,
@@ -110,6 +139,10 @@ pub struct AgentFlowCanvas {
     pub flow_rename_input: String,
     pub editing_card_id: Option<String>,
     pub edit_input: String,
+    pub linking_from_card_id: Option<String>,
+    pub link_input: String,
+    pub link_selected_index: usize,
+    pub link_candidates: Vec<LinkCandidate>,
     pub last_clicked_card_id: Option<String>,
     pub last_click_time: Option<std::time::Instant>,
 }
@@ -145,6 +178,10 @@ impl AgentFlowCanvas {
             flow_rename_input: String::new(),
             editing_card_id: None,
             edit_input: String::new(),
+            linking_from_card_id: None,
+            link_input: String::new(),
+            link_selected_index: 0,
+            link_candidates: Vec::new(),
             last_clicked_card_id: None,
             last_click_time: None,
         }
@@ -257,6 +294,10 @@ impl AgentFlowCanvas {
             flow_rename_input: String::new(),
             editing_card_id: None,
             edit_input: String::new(),
+            linking_from_card_id: None,
+            link_input: String::new(),
+            link_selected_index: 0,
+            link_candidates: Vec::new(),
             last_clicked_card_id: None,
             last_click_time: None,
         }
@@ -965,6 +1006,226 @@ impl AgentFlowCanvas {
         from_id == to_id || self.has_directed_path(to_id, from_id)
     }
 
+    pub fn card_display_numbers(&self) -> std::collections::HashMap<String, usize> {
+        use std::collections::{HashMap, HashSet};
+
+        let mut numbers = HashMap::with_capacity(self.cards.len());
+        let mut used = HashSet::with_capacity(self.cards.len());
+
+        for card in &self.cards {
+            if let Some(n) = card
+                .id
+                .strip_prefix("custom_")
+                .and_then(|s| s.parse::<usize>().ok())
+                .filter(|&n| n > 0 && !used.contains(&n))
+            {
+                numbers.insert(card.id.clone(), n);
+                used.insert(n);
+            }
+        }
+
+        let mut next_fallback = 1usize;
+        for card in &self.cards {
+            if !numbers.contains_key(&card.id) {
+                while used.contains(&next_fallback) {
+                    next_fallback += 1;
+                }
+                numbers.insert(card.id.clone(), next_fallback);
+                used.insert(next_fallback);
+                next_fallback += 1;
+            }
+        }
+
+        numbers
+    }
+
+    pub fn valid_link_candidates(&self, from_id: &str) -> Vec<LinkCandidate> {
+        let numbers = self.card_display_numbers();
+        self.cards
+            .iter()
+            .filter(|c| {
+                !self.would_create_cycle(from_id, &c.id)
+                    && !self
+                        .edges
+                        .iter()
+                        .any(|e| e.from_id == from_id && e.to_id == c.id)
+            })
+            .map(|c| LinkCandidate {
+                number: numbers.get(&c.id).copied().unwrap_or(0),
+                card_id: c.id.clone(),
+                title: c.title.clone(),
+            })
+            .collect()
+    }
+
+    pub fn is_linking(&self) -> bool {
+        self.linking_from_card_id.is_some()
+    }
+
+    pub fn cancel_linking(&mut self) {
+        self.linking_from_card_id = None;
+        self.link_input.clear();
+        self.link_selected_index = 0;
+        self.link_candidates.clear();
+    }
+
+    pub fn start_linking_or_auto_link(&mut self) -> CanvasAction {
+        let Some(from_id) = self.selected_card_id.clone() else {
+            return CanvasAction::StatusMessage("Select a card to link.".to_string());
+        };
+        let from_title = self
+            .get_card(&from_id)
+            .map(|c| c.title.clone())
+            .unwrap_or_else(|| from_id.clone());
+
+        let candidates = self.valid_link_candidates(&from_id);
+        if candidates.is_empty() {
+            let has_cycle_blocked = self
+                .cards
+                .iter()
+                .any(|c| c.id != from_id && self.would_create_cycle(&from_id, &c.id));
+            if self.cards.len() < 2 {
+                return CanvasAction::StatusMessage("Need at least 2 cards to link.".to_string());
+            } else if has_cycle_blocked {
+                return CanvasAction::StatusMessage(format!(
+                    "Cannot link [{}]: remaining cards are already linked or cycles are not allowed (DAG only)",
+                    from_title
+                ));
+            }
+            return CanvasAction::StatusMessage(format!(
+                "Card [{}] is already linked to all valid cards.",
+                from_title
+            ));
+        }
+
+        if candidates.len() == 1 {
+            let target = &candidates[0];
+            let target_id = target.card_id.clone();
+            let target_title = target.title.clone();
+            self.cancel_linking();
+            return self.try_link_action(&from_id, &target_id, &target_title);
+        }
+
+        self.cancel_rename();
+        self.cancel_rename_flow();
+        self.cancel_edit();
+        self.linking_from_card_id = Some(from_id);
+        self.link_input.clear();
+        self.link_selected_index = 0;
+        self.link_candidates = candidates;
+        CanvasAction::StatusMessage(format!(
+            "Select target card number to link [{}] (Esc to cancel)",
+            from_title
+        ))
+    }
+
+    fn sync_link_selection_from_input(&mut self) {
+        let trimmed = self.link_input.trim();
+        if trimmed.is_empty() {
+            return;
+        }
+        if let Ok(num) = trimmed.parse::<usize>() {
+            if let Some(exact) = self.link_candidates.iter().position(|c| c.number == num) {
+                self.link_selected_index = exact;
+                return;
+            }
+        }
+        if let Some(prefix_idx) = self
+            .link_candidates
+            .iter()
+            .position(|c| c.number.to_string().starts_with(trimmed))
+        {
+            self.link_selected_index = prefix_idx;
+        }
+    }
+
+    pub fn confirm_link_selection(&mut self) -> CanvasAction {
+        let Some(from_id) = self.linking_from_card_id.clone() else {
+            return CanvasAction::None;
+        };
+
+        let trimmed = self.link_input.trim().to_string();
+        let chosen = if !trimmed.is_empty() {
+            let Ok(num) = trimmed.parse::<usize>() else {
+                self.link_input.clear();
+                return CanvasAction::StatusMessage(format!(
+                    "Invalid card number [{}]. Pick one of the listed card numbers.",
+                    trimmed
+                ));
+            };
+
+            if let Some(cand) = self.link_candidates.iter().find(|c| c.number == num).cloned() {
+                cand
+            } else {
+                let numbers = self.card_display_numbers();
+                let matching_id = numbers
+                    .into_iter()
+                    .find(|(_, card_num)| *card_num == num)
+                    .map(|(cid, _)| cid);
+                self.link_input.clear();
+                if let Some(cid) = matching_id {
+                    if self.would_create_cycle(&from_id, &cid) {
+                        return CanvasAction::StatusMessage(format!(
+                            "Cannot link to Card #{}: cycles are not allowed (DAG only)",
+                            num
+                        ));
+                    }
+                    return CanvasAction::StatusMessage(format!(
+                        "Card #{} is already directly linked.",
+                        num
+                    ));
+                }
+                return CanvasAction::StatusMessage(format!(
+                    "Card #{} is not a valid target.",
+                    num
+                ));
+            }
+        } else if let Some(cand) = self.link_candidates.get(self.link_selected_index).cloned() {
+            cand
+        } else {
+            return CanvasAction::None;
+        };
+
+        self.cancel_linking();
+        self.try_link_action(&from_id, &chosen.card_id, &chosen.title)
+    }
+
+    pub fn handle_link_popup_key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> CanvasAction {
+        if !self.is_linking() {
+            return CanvasAction::None;
+        }
+        match code {
+            KeyCode::Esc => {
+                self.cancel_linking();
+                CanvasAction::StatusMessage("Link cancelled".to_string())
+            }
+            KeyCode::Enter => self.confirm_link_selection(),
+            KeyCode::Up => {
+                self.link_input.clear();
+                self.link_selected_index = self.link_selected_index.saturating_sub(1);
+                CanvasAction::None
+            }
+            KeyCode::Down => {
+                self.link_input.clear();
+                if self.link_selected_index + 1 < self.link_candidates.len() {
+                    self.link_selected_index += 1;
+                }
+                CanvasAction::None
+            }
+            KeyCode::Backspace => {
+                self.link_input.pop();
+                self.sync_link_selection_from_input();
+                CanvasAction::None
+            }
+            KeyCode::Char(c) if c.is_ascii_digit() && modifiers.is_empty() => {
+                self.link_input.push(c);
+                self.sync_link_selection_from_input();
+                CanvasAction::None
+            }
+            _ => CanvasAction::None,
+        }
+    }
+
     fn try_link_action(&mut self, from_id: &str, to_id: &str, target_label: &str) -> CanvasAction {
         if self.connect(from_id, to_id).is_some() {
             CanvasAction::StatusMessage(format!("Linked [{}] ──► [{}]", from_id, target_label))
@@ -974,20 +1235,6 @@ impl AgentFlowCanvas {
                 from_id, target_label
             ))
         }
-    }
-
-    fn link_next_card_action(&mut self) -> Option<CanvasAction> {
-        let from = self.selected_card_id.clone()?;
-        self.select_next_card();
-        let to = self.selected_card_id.clone()?;
-        if from == to {
-            return None;
-        }
-        let action = self.try_link_action(&from, &to, &to);
-        if matches!(action, CanvasAction::StatusMessage(ref m) if m.starts_with("Cannot link")) {
-            self.selected_card_id = Some(from);
-        }
-        Some(action)
     }
 
     pub fn connect(&mut self, from_id: &str, to_id: &str) -> Option<String> {
@@ -1138,12 +1385,14 @@ impl AgentFlowCanvas {
     }
 
     pub fn start_renaming_selected(&mut self) -> bool {
-        if let Some(ref sel_id) = self.selected_card_id {
-            if let Some(card) = self.get_card(sel_id) {
-                self.rename_input = card.title.clone();
-                self.renaming_card_id = Some(sel_id.clone());
-                return true;
-            }
+        let Some(sel_id) = self.selected_card_id.clone() else {
+            return false;
+        };
+        if let Some(title) = self.get_card(&sel_id).map(|c| c.title.clone()) {
+            self.cancel_linking();
+            self.rename_input = title;
+            self.renaming_card_id = Some(sel_id);
+            return true;
         }
         false
     }
@@ -1173,6 +1422,7 @@ impl AgentFlowCanvas {
     }
 
     pub fn start_renaming_flow(&mut self) -> bool {
+        self.cancel_linking();
         self.renaming_flow = true;
         self.flow_rename_input = self.flow_name.clone();
         true
@@ -1269,18 +1519,23 @@ impl AgentFlowCanvas {
     }
 
     pub fn start_editing_selected(&mut self) -> bool {
-        if let Some(ref sel_id) = self.selected_card_id {
-            if let Some(card) = self.get_card(sel_id) {
-                self.edit_input = if !card.prompt.is_empty() {
-                    card.prompt.clone()
-                } else if !card.files.is_empty() {
-                    format!("Run {}", card.files.join(" "))
-                } else {
-                    card.policy.clone()
-                };
-                self.editing_card_id = Some(sel_id.clone());
-                return true;
+        let Some(sel_id) = self.selected_card_id.clone() else {
+            return false;
+        };
+        let initial = self.get_card(&sel_id).map(|card| {
+            if !card.prompt.is_empty() {
+                card.prompt.clone()
+            } else if !card.files.is_empty() {
+                format!("Run {}", card.files.join(" "))
+            } else {
+                card.policy.clone()
             }
+        });
+        if let Some(val) = initial {
+            self.cancel_linking();
+            self.edit_input = val;
+            self.editing_card_id = Some(sel_id);
+            return true;
         }
         false
     }
@@ -1442,6 +1697,7 @@ impl AgentFlowCanvas {
     }
 
     pub fn delete_selected(&mut self) {
+        self.cancel_linking();
         if let Some(sel_id) = self.selected_card_id.clone() {
             self.edges.retain(|e| e.from_id != sel_id && e.to_id != sel_id);
             self.cards.retain(|c| c.id != sel_id);
@@ -1459,6 +1715,27 @@ impl AgentFlowCanvas {
         let rel_y = row.saturating_sub(area.y);
         let max_w = area.width as usize;
         let max_h = area.height as usize;
+
+        if self.is_linking() {
+            let (px, py, pw, ph, list_start_y) =
+                link_popup_geometry(max_w, max_h, self.link_candidates.len());
+            let ux = rel_x as usize;
+            let uy = rel_y as usize;
+            if ux >= px && ux < px + pw && uy >= py && uy < py + ph {
+                let max_visible = ph.saturating_sub(6);
+                let scroll = link_popup_scroll_offset(self.link_selected_index, max_visible);
+                if uy >= list_start_y && uy < py + ph - 2 {
+                    let clicked_idx = scroll + (uy - list_start_y);
+                    if clicked_idx < self.link_candidates.len() {
+                        self.link_selected_index = clicked_idx;
+                        self.link_input.clear();
+                        return self.confirm_link_selection();
+                    }
+                }
+                return CanvasAction::None;
+            }
+            self.cancel_linking();
+        }
 
         // Card bar actions click hit-testing
         if max_h >= 4 && (rel_y as usize) == max_h.saturating_sub(2) {
@@ -1504,9 +1781,7 @@ impl AgentFlowCanvas {
                             }
                         }
                         4 => {
-                            if let Some(action) = self.link_next_card_action() {
-                                return action;
-                            }
+                            return self.start_linking_or_auto_link();
                         }
                         5 => {
                             if let Some((title, removed)) = self.disconnect_selected() {
@@ -1817,6 +2092,10 @@ impl AgentFlowCanvas {
             }
         }
 
+        if self.is_linking() {
+            return self.handle_link_popup_key(code, modifiers);
+        }
+
         match code {
             KeyCode::Esc => {
                 if self.drag_state != DragState::None {
@@ -1900,7 +2179,7 @@ impl AgentFlowCanvas {
                 self.delete_flow()
             }
             KeyCode::Char('l') | KeyCode::Char('c') if modifiers.is_empty() => {
-                self.link_next_card_action().unwrap_or(CanvasAction::None)
+                self.start_linking_or_auto_link()
             }
             KeyCode::Char('u') | KeyCode::Char('d') if modifiers.is_empty() => {
                 if let Some((title, removed)) = self.disconnect_selected() {

@@ -1556,6 +1556,13 @@ impl SidebarPlugin for AiCoderPlugin {
             }
         }
 
+        if self.custom_flow_workflow.canvas.is_linking() {
+            return match self.custom_flow_workflow.handle_link_popup_key(code, modifiers) {
+                crate::flow_canvas::CanvasAction::StatusMessage(msg) => vec![SidebarCommand::SetStatus(msg)],
+                _ => vec![SidebarCommand::Noop],
+            };
+        }
+
         if self.is_renaming_flow {
             match code {
                 KeyCode::Esc => {
@@ -1859,24 +1866,10 @@ impl SidebarPlugin for AiCoderPlugin {
                     }
                 }
                 KeyCode::Char('l') | KeyCode::Char('c') if self.active_section == AiCoderSection::AddFlow => {
-                    let cur_sel = self.custom_flow_workflow.canvas.selected_card_id.clone();
-                    if let Some(from) = cur_sel {
-                        self.custom_flow_workflow.select_next_card();
-                        if let Some(to) = self.custom_flow_workflow.canvas.selected_card_id.clone() {
-                            if from != to {
-                                if self.custom_flow_workflow.connect(&from, &to).is_some() {
-                                    return vec![SidebarCommand::SetStatus(format!("Linked [{}] ──► [{}]", from, to))];
-                                }
-                                self.custom_flow_workflow.canvas.selected_card_id = Some(from.clone());
-                                self.custom_flow_workflow.sync_prompt_from_selected();
-                                return vec![SidebarCommand::SetStatus(format!(
-                                    "Cannot link [{}] ──► [{}]: cycles are not allowed (DAG only)",
-                                    from, to
-                                ))];
-                            }
-                        }
-                    }
-                    return vec![SidebarCommand::Noop];
+                    return match self.custom_flow_workflow.start_linking_or_auto_link() {
+                        crate::flow_canvas::CanvasAction::StatusMessage(msg) => vec![SidebarCommand::SetStatus(msg)],
+                        _ => vec![SidebarCommand::Noop],
+                    };
                 }
                 KeyCode::Char('u') | KeyCode::Char('d') if self.active_section == AiCoderSection::AddFlow => {
                     if let Some((title, removed)) = self.custom_flow_workflow.disconnect_selected() {

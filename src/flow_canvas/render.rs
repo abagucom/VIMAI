@@ -5,7 +5,7 @@ use unicode_width::UnicodeWidthStr;
 
 use super::card::{CardStatus, ExecutionKind, FlowCard};
 use super::edge::FlowEdge;
-use super::engine::{AgentFlowCanvas, DragState};
+use super::engine::{link_popup_geometry, link_popup_scroll_offset, AgentFlowCanvas, DragState};
 
 #[derive(Clone)]
 struct GridCell {
@@ -132,6 +132,11 @@ pub fn render_canvas(canvas: &AgentFlowCanvas, area: Rect) -> Vec<Line<'static>>
 
     // 7. Render Bottom Status / Inspector Panel
     render_bottom_panel(canvas, &mut grid, width, height);
+
+    // 8. Render Link Target Popup Overlay if active
+    if canvas.is_linking() {
+        render_link_popup(canvas, &mut grid, width, height);
+    }
 
     // Convert Grid to Ratatui Lines
     let mut lines = Vec::with_capacity(height);
@@ -709,6 +714,25 @@ fn render_bottom_panel(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max
             Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
             max_w - 2,
         );
+    } else if canvas.is_linking() {
+        let valid_nums: Vec<String> = canvas
+            .link_candidates
+            .iter()
+            .map(|c| c.number.to_string())
+            .collect();
+        let link_msg = format!(
+            "Linking Card: enter # [{}] (valid: {}) • <Enter>: Link • <↑/↓>: Select • <Esc>: Cancel",
+            canvas.link_input,
+            valid_nums.join(", "),
+        );
+        stamp_string(
+            grid,
+            2,
+            info_y,
+            &link_msg,
+            Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+            max_w - 2,
+        );
     } else {
         let bottom_prefix = "Card Bar: ";
         stamp_string(grid, 2, info_y, bottom_prefix, Style::default().fg(Color::LightCyan).add_modifier(Modifier::BOLD), max_w);
@@ -798,4 +822,108 @@ fn render_bottom_panel(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max
             max_w - 2,
         );
     }
+}
+
+fn render_link_popup(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max_w: usize, max_h: usize) {
+    let Some(ref from_id) = canvas.linking_from_card_id else {
+        return;
+    };
+    let (px, py, pw, ph, list_start_y) =
+        link_popup_geometry(max_w, max_h, canvas.link_candidates.len());
+    if pw < 10 || ph < 7 || py + ph > max_h || px + pw > max_w {
+        return;
+    }
+
+    let bg = Style::default().bg(Color::Black).fg(Color::White);
+    let border_style = Style::default()
+        .bg(Color::Black)
+        .fg(Color::Cyan)
+        .add_modifier(Modifier::BOLD);
+
+    for gy in py..(py + ph) {
+        for gx in px..(px + pw) {
+            grid[gy][gx] = GridCell { ch: ' ', style: bg };
+        }
+    }
+
+    grid[py][px] = GridCell { ch: '╭', style: border_style };
+    grid[py][px + pw - 1] = GridCell { ch: '╮', style: border_style };
+    grid[py + ph - 1][px] = GridCell { ch: '╰', style: border_style };
+    grid[py + ph - 1][px + pw - 1] = GridCell { ch: '╯', style: border_style };
+    for gx in (px + 1)..(px + pw - 1) {
+        grid[py][gx] = GridCell { ch: '─', style: border_style };
+        grid[py + ph - 1][gx] = GridCell { ch: '─', style: border_style };
+    }
+    for gy in (py + 1)..(py + ph - 1) {
+        grid[gy][px] = GridCell { ch: '│', style: border_style };
+        grid[gy][px + pw - 1] = GridCell { ch: '│', style: border_style };
+    }
+
+    stamp_string(grid, px + 2, py, " Link Card Target ", border_style, px + pw - 2);
+
+    let from_title = canvas
+        .get_card(from_id)
+        .map(|c| c.title.as_str())
+        .unwrap_or(from_id.as_str());
+    let prompt_hdr = format!("From [{}] • Enter card #:", from_title);
+    stamp_string(
+        grid,
+        px + 2,
+        py + 1,
+        &prompt_hdr,
+        Style::default().bg(Color::Black).fg(Color::White).add_modifier(Modifier::BOLD),
+        px + pw - 1,
+    );
+
+    let input_line = format!("> [{}_]", canvas.link_input);
+    stamp_string(
+        grid,
+        px + 2,
+        py + 2,
+        &input_line,
+        Style::default().bg(Color::Black).fg(Color::Yellow).add_modifier(Modifier::BOLD),
+        px + pw - 1,
+    );
+
+    stamp_string(
+        grid,
+        px + 2,
+        py + 3,
+        "Valid target cards (won't form a cycle):",
+        Style::default().bg(Color::Black).fg(Color::Cyan),
+        px + pw - 1,
+    );
+
+    let max_visible = ph.saturating_sub(6);
+    let scroll = link_popup_scroll_offset(canvas.link_selected_index, max_visible);
+    for row_offset in 0..max_visible {
+        let idx = scroll + row_offset;
+        if let Some(cand) = canvas.link_candidates.get(idx) {
+            let gy = list_start_y + row_offset;
+            let is_sel = idx == canvas.link_selected_index;
+            let row_style = if is_sel {
+                Style::default()
+                    .bg(Color::DarkGray)
+                    .fg(Color::Green)
+                    .add_modifier(Modifier::BOLD)
+            } else {
+                bg
+            };
+            for gx in (px + 1)..(px + pw - 1) {
+                grid[gy][gx] = GridCell { ch: ' ', style: row_style };
+            }
+            let marker = if is_sel { "▶ " } else { "  " };
+            let line = format!("{}[{}] {}", marker, cand.number, cand.title);
+            stamp_string(grid, px + 2, gy, &line, row_style, px + pw - 1);
+        }
+    }
+
+    stamp_string(
+        grid,
+        px + 2,
+        py + ph - 2,
+        "[Enter: Link | ↑/↓: Select | Esc: Cancel]",
+        Style::default().bg(Color::Black).fg(Color::DarkGray),
+        px + pw - 1,
+    );
 }
