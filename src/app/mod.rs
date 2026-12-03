@@ -96,7 +96,7 @@ impl VimaiApp {
             sidebar_collapsed: false,
             flow_canvas_active: false,
             flow_canvas_mode: crate::app::types::FlowCanvasMode::DefaultDag,
-            flow_terminal_collapsed: true,
+            flow_terminal_collapsed: false,
             flow_canvas: crate::flow_canvas::AgentFlowCanvas::default(),
             custom_flow_canvas: crate::flow_canvas::AgentFlowCanvas::new_empty(),
         };
@@ -223,20 +223,20 @@ impl VimaiApp {
 
     pub fn open_flow_canvas(&mut self) {
         self.flow_canvas_active = true;
-        self.flow_terminal_collapsed = true;
+        self.flow_terminal_collapsed = false;
         self.focused = crate::app::types::PRIMARY_PANE_ID.to_string();
     }
 
     pub fn open_custom_flow_canvas(&mut self) {
         self.flow_canvas_mode = crate::app::types::FlowCanvasMode::Custom;
         self.flow_canvas_active = true;
-        self.flow_terminal_collapsed = true;
+        self.flow_terminal_collapsed = false;
     }
 
     pub fn open_default_flow_canvas(&mut self) {
         self.flow_canvas_mode = crate::app::types::FlowCanvasMode::DefaultDag;
         self.flow_canvas_active = true;
-        self.flow_terminal_collapsed = true;
+        self.flow_terminal_collapsed = false;
         self.focused = crate::app::types::PRIMARY_PANE_ID.to_string();
     }
 
@@ -247,7 +247,7 @@ impl VimaiApp {
     pub fn toggle_flow_canvas(&mut self) {
         self.flow_canvas_active = !self.flow_canvas_active;
         if self.flow_canvas_active {
-            self.flow_terminal_collapsed = true;
+            self.flow_terminal_collapsed = false;
             self.focused = crate::app::types::PRIMARY_PANE_ID.to_string();
         }
     }

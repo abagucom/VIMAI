@@ -923,29 +923,37 @@ fn test_disconnect_only_disconnects_right_side_downstream_nodes() {
 }
 
 #[test]
-fn test_flow_mode_collapses_terminal_by_default() {
+fn test_flow_mode_shows_terminal_by_default() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = VimaiApp::new(dir.path()).unwrap();
 
-    // Default: Flow canvas inactive
+    // Default: Flow canvas inactive, terminal not collapsed
     assert!(!app.is_flow_canvas_active());
-    assert!(app.flow_terminal_collapsed);
+    assert!(!app.flow_terminal_collapsed);
 
-    // Open Flow Canvas
+    // Open Flow Canvas -> terminal stays visible
     app.open_flow_canvas();
     assert!(app.is_flow_canvas_active());
-    assert!(app.flow_terminal_collapsed);
+    assert!(!app.flow_terminal_collapsed);
 
-    // Verify when Flow Canvas is active and terminal collapsed, Editor area gets full width
-    // (no terminal pane taking up 50% split)
-    let panes_area = Rect::new(20, 1, 140, 38);
-    let mut pane_rects = Vec::new();
-    if app.flow_canvas_active && app.flow_terminal_collapsed {
-        pane_rects.push((PRIMARY_PANE_ID, panes_area));
+    // Open Custom Flow Canvas -> terminal stays visible
+    app.open_custom_flow_canvas();
+    assert!(app.is_flow_canvas_active());
+    assert!(!app.flow_terminal_collapsed);
+
+    // Render full app and verify both Flow Canvas and Terminal pane are shown
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(140, 40)).unwrap();
+    terminal.draw(|f| app.render(f)).unwrap();
+    let buf = terminal.backend().buffer();
+    let mut rendered = String::new();
+    for y in 0..40 {
+        for x in 0..140 {
+            rendered.push_str(buf[(x, y)].symbol());
+        }
+        rendered.push('\n');
     }
-    assert_eq!(pane_rects.len(), 1);
-    assert_eq!(pane_rects[0].0, PRIMARY_PANE_ID);
-    assert_eq!(pane_rects[0].1.width, 140);
+    assert!(rendered.contains("Flow Bar:"), "Expected Flow Canvas rendered in top pane");
+    assert!(rendered.contains("TERMINAL"), "Expected Terminal pane rendered in flow mode");
 }
 
 #[test]
