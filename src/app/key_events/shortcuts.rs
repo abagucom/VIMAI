@@ -147,18 +147,19 @@ impl VimaiApp {
             return true;
         }
 
-        // Let Tab / Shift+Tab walk nodes inside Flow Canvas before switching panes.
-        let flow_canvas_tab = self.flow_canvas_active
+        // Tab navigates panes globally, except while inline-editing a Flow card where Tab cycles files.
+        let flow_edit_tab = self.flow_canvas_active
             && self.focused.parse::<u32>() == Ok(PRIMARY_PANE_ID)
-            && matches!(code, KeyCode::Tab | KeyCode::BackTab)
-            && !modifiers.intersects(KeyModifiers::ALT | KeyModifiers::CONTROL);
+            && code == KeyCode::Tab
+            && modifiers.is_empty()
+            && self.active_flow_canvas().is_editing();
 
-        if !flow_canvas_tab && matches_any_binding(code, modifiers, &self.config.shortcuts.focus_next) {
+        if !flow_edit_tab && matches_any_binding(code, modifiers, &self.config.shortcuts.focus_next) {
             self.focus_next_pane();
             return true;
         }
 
-        if !flow_canvas_tab && matches_any_binding(code, modifiers, &self.config.shortcuts.focus_previous) {
+        if !flow_edit_tab && matches_any_binding(code, modifiers, &self.config.shortcuts.focus_previous) {
             self.focus_previous_pane();
             return true;
         }

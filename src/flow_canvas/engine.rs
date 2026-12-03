@@ -97,7 +97,7 @@ pub struct AgentFlowCanvas {
     pub execution_step: usize,
     pub step_progress: u8,
     pub anim_tick: usize,
-    pub next_node_counter: usize,
+    pub next_card_counter: usize,
     pub zoom_level: ZoomLevel,
     pub pipeline_schedule: Option<String>,
     pub pipeline_scheduled: bool,
@@ -132,7 +132,7 @@ impl AgentFlowCanvas {
             execution_step: 0,
             step_progress: 0,
             anim_tick: 0,
-            next_node_counter: 0,
+            next_card_counter: 0,
             zoom_level: ZoomLevel::Normal,
             pipeline_schedule: None,
             pipeline_scheduled: false,
@@ -244,7 +244,7 @@ impl AgentFlowCanvas {
             execution_step: 0,
             step_progress: 0,
             anim_tick: 0,
-            next_node_counter: 1,
+            next_card_counter: 1,
             zoom_level: ZoomLevel::Normal,
             pipeline_schedule: None,
             pipeline_scheduled: false,
@@ -562,6 +562,57 @@ impl AgentFlowCanvas {
         self.selected_card_id = Some(self.cards[prev_idx].id.clone());
     }
 
+    pub fn select_card_in_direction(&mut self, code: KeyCode) {
+        if self.cards.is_empty() {
+            self.selected_card_id = None;
+            return;
+        }
+        let Some(cur_id) = self.selected_card_id.as_deref() else {
+            self.selected_card_id = match code {
+                KeyCode::Left | KeyCode::Up => self.cards.last().map(|c| c.id.clone()),
+                _ => self.cards.first().map(|c| c.id.clone()),
+            };
+            return;
+        };
+        let Some(cur) = self.cards.iter().find(|c| c.id == cur_id) else {
+            self.selected_card_id = self.cards.first().map(|c| c.id.clone());
+            return;
+        };
+
+        let cur_cx = cur.x as i32 + (cur.width as i32) / 2;
+        let cur_cy = cur.y as i32 + (cur.height as i32) / 2;
+
+        let best = self
+            .cards
+            .iter()
+            .filter(|c| c.id != cur_id)
+            .filter_map(|c| {
+                let cx = c.x as i32 + (c.width as i32) / 2;
+                let cy = c.y as i32 + (c.height as i32) / 2;
+                let dx = (cx - cur_cx).abs();
+                let dy = (cy - cur_cy).abs();
+                let score = match code {
+                    KeyCode::Right if cx > cur_cx => (dy * 4 + dx, dx, dy),
+                    KeyCode::Left if cx < cur_cx => (dy * 4 + dx, dx, dy),
+                    KeyCode::Down if cy > cur_cy => (dx + dy * 2, dy, dx),
+                    KeyCode::Up if cy < cur_cy => (dx + dy * 2, dy, dx),
+                    _ => return None,
+                };
+                Some((score, c.id.clone()))
+            })
+            .min_by_key(|(score, _)| *score);
+
+        if let Some((_, target_id)) = best {
+            self.selected_card_id = Some(target_id);
+        } else {
+            match code {
+                KeyCode::Right | KeyCode::Down => self.select_next_card(),
+                KeyCode::Left | KeyCode::Up => self.select_prev_card(),
+                _ => {}
+            }
+        }
+    }
+
     pub fn start_pipeline(&mut self) {
         for card in &mut self.cards {
             card.status = CardStatus::Pending;
@@ -692,7 +743,7 @@ impl AgentFlowCanvas {
                     }
                 }
                 _ => {
-                    // Any newly added nodes run in a general sweep
+                    // Any newly added cards run in a general sweep
                     for c in &mut self.cards {
                         c.status = CardStatus::Complete;
                     }
@@ -770,12 +821,12 @@ impl AgentFlowCanvas {
         }
     }
 
-    fn next_custom_node(&mut self) -> (usize, String) {
+    fn next_custom_card(&mut self) -> (usize, String) {
         loop {
-            self.next_node_counter += 1;
-            let id = format!("custom_{}", self.next_node_counter);
+            self.next_card_counter += 1;
+            let id = format!("custom_{}", self.next_card_counter);
             if !self.cards.iter().any(|c| c.id == id) {
-                return (self.next_node_counter, id);
+                return (self.next_card_counter, id);
             }
         }
     }
@@ -786,8 +837,8 @@ impl AgentFlowCanvas {
         execution_kind: ExecutionKind,
         session_kind: super::card::SessionKind,
     ) -> String {
-        let (num, id) = self.next_custom_node();
-        let title = format!("Node {}", num);
+        let (num, id) = self.next_custom_card();
+        let title = format!("Card {}", num);
         let count = self.cards.len() as u16;
         let x = (8 + (count % 3) * 34).min(110);
         let y = (4 + (count / 3) * 8).min(30);
@@ -812,7 +863,7 @@ impl AgentFlowCanvas {
         id
     }
 
-    fn finalize_graph_change(&mut self) {
+    pub fn finalize_graph_change(&mut self) {
         self.auto_update_execution_kinds();
         self.rearrange_cards();
     }
@@ -940,9 +991,9 @@ impl AgentFlowCanvas {
         card_kind: CardKind,
         payload_kind: CardPayloadKind,
     ) -> String {
-        let (num, id) = self.next_custom_node();
+        let (num, id) = self.next_custom_card();
         let title = match card_kind {
-            CardKind::Task => format!("Node {}", num),
+            CardKind::Task => format!("Card {}", num),
             CardKind::Condition => format!("If {}", num),
             CardKind::Loop => format!("Loop {}", num),
         };
@@ -992,7 +1043,7 @@ impl AgentFlowCanvas {
 
     pub fn disconnect_outgoing(&mut self, card_id: &str) -> bool {
         let before_count = self.edges.len();
-        // Disconnect/unlink only on right-side nodes (outgoing edges from this card)
+        // Disconnect/unlink only on right-side cards (outgoing edges from this card)
         self.edges.retain(|e| e.from_id != card_id);
         let removed = self.edges.len() < before_count;
 
@@ -1022,7 +1073,7 @@ impl AgentFlowCanvas {
     }
 
     pub fn disconnect_selected(&mut self) -> Option<(String, bool)> {
-        // Disconnect/unlink only works on currently selected node, on its right-side nodes only
+        // Disconnect/unlink only works on currently selected card, on its right-side cards only
         if let Some(sel_id) = self.selected_card_id.clone() {
             let title = self.get_card(&sel_id).map(|c| c.title.clone()).unwrap_or_else(|| sel_id.clone());
             let removed = self.disconnect_outgoing(&sel_id);
@@ -1364,7 +1415,7 @@ impl AgentFlowCanvas {
             let card_prefix_len = "Card Bar: ".len() as u16;
             let mut bx = 2u16 + card_prefix_len;
             let is_card_running = self.selected_card().map(|c| matches!(c.status, CardStatus::Running { .. })).unwrap_or(false);
-            let run_card_label = if is_card_running { "Running Card..." } else { "Run Card (R)" };
+            let run_card_label = if is_card_running { "Running Card..." } else { "Run Card (Enter)" };
             let bottom_actions = [
                 "Edit (e)",
                 "Rename Card (F2)",
@@ -1417,12 +1468,12 @@ impl AgentFlowCanvas {
                         5 => {
                             if let Some((title, removed)) = self.disconnect_selected() {
                                 if removed {
-                                    return CanvasAction::StatusMessage(format!("Unlinked right-side nodes from [{}].", title));
+                                    return CanvasAction::StatusMessage(format!("Unlinked right-side cards from [{}].", title));
                                 } else {
                                     return CanvasAction::StatusMessage(format!("Card [{}] has no right-side connections to unlink.", title));
                                 }
                             }
-                            return CanvasAction::StatusMessage("Select a card to unlink its right-side nodes.".to_string());
+                            return CanvasAction::StatusMessage("Select a card to unlink its right-side cards.".to_string());
                         }
                         6 => {
                             return self.run_selected_card();
@@ -1452,7 +1503,7 @@ impl AgentFlowCanvas {
             run_btn.to_string(),
             "[Add Card (n)]".to_string(),
             "[If (i)]".to_string(),
-            "[Loop (L)]".to_string(),
+            "[Loop (f)]".to_string(),
             "[Zoom+ (+)]".to_string(),
             "[Zoom- (-)]".to_string(),
             zoom_btn,
@@ -1570,7 +1621,7 @@ impl AgentFlowCanvas {
 
             if was_already_selected && clicked_header {
                 self.start_renaming_selected();
-                return CanvasAction::StatusMessage("Type new node name, press <Enter> to save, <Esc> to cancel".to_string());
+                return CanvasAction::StatusMessage("Type new card name, press <Enter> to save, <Esc> to cancel".to_string());
             }
             self.drag_state = DragState::Card {
                 card_id: id,
@@ -1760,33 +1811,32 @@ impl AgentFlowCanvas {
                     self.drag_state = DragState::None;
                     CanvasAction::StatusMessage("Card dropped".to_string())
                 } else {
-                    CanvasAction::None
+                    self.run_selected_card()
                 }
             }
             KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right => {
-                if let Some(ref id) = self.selected_card_id.clone() {
-                    let delta = if modifiers.contains(KeyModifiers::SHIFT) { 3 } else { 1 };
-                    let (sx, sy) = self.zoom_level.scale();
-                    let max_w = self.viewport_width.get().saturating_sub(6).max(40);
-                    let max_h = self.viewport_height.get().saturating_sub(6).max(20);
-                    if let Some(card) = self.get_card_mut(id) {
-                        match code {
-                            KeyCode::Up => card.y = card.y.saturating_sub(delta).max(2),
-                            KeyCode::Down => card.y = (card.y + delta).min(max_h),
-                            KeyCode::Left => card.x = card.x.saturating_sub(delta).max(1),
-                            KeyCode::Right => card.x = (card.x + delta).min(max_w),
-                            _ => {}
+                if matches!(self.drag_state, DragState::Card { .. }) {
+                    if let Some(ref id) = self.selected_card_id.clone() {
+                        let delta = if modifiers.contains(KeyModifiers::SHIFT) { 3 } else { 1 };
+                        let (sx, sy) = self.zoom_level.scale();
+                        let max_w = self.viewport_width.get().saturating_sub(6).max(40);
+                        let max_h = self.viewport_height.get().saturating_sub(6).max(20);
+                        if let Some(card) = self.get_card_mut(id) {
+                            match code {
+                                KeyCode::Up => card.y = card.y.saturating_sub(delta).max(2),
+                                KeyCode::Down => card.y = (card.y + delta).min(max_h),
+                                KeyCode::Left => card.x = card.x.saturating_sub(delta).max(1),
+                                KeyCode::Right => card.x = (card.x + delta).min(max_w),
+                                _ => {}
+                            }
+                            card.base_x = ((card.x as f32 / sx).round() as u16).max(1);
+                            card.base_y = ((card.y as f32 / sy).round() as u16).max(2);
                         }
-                        card.base_x = ((card.x as f32 / sx).round() as u16).max(1);
-                        card.base_y = ((card.y as f32 / sy).round() as u16).max(2);
                     }
-                    CanvasAction::None
                 } else {
-                    if !self.cards.is_empty() {
-                        self.selected_card_id = Some(self.cards[0].id.clone());
-                    }
-                    CanvasAction::None
+                    self.select_card_in_direction(code);
                 }
+                CanvasAction::None
             }
             KeyCode::Char('+') | KeyCode::Char('=') => self.zoom_in(),
             KeyCode::Char('-') | KeyCode::Char('_') => self.zoom_out(),
@@ -1796,12 +1846,6 @@ impl AgentFlowCanvas {
             KeyCode::Char('r') if modifiers.is_empty() => {
                 self.start_pipeline();
                 CanvasAction::StatusMessage("Flow run started!".to_string())
-            }
-            KeyCode::Char('R') if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
-                self.run_selected_card()
-            }
-            KeyCode::Char('r') if modifiers == KeyModifiers::SHIFT || modifiers == KeyModifiers::CONTROL => {
-                self.run_selected_card()
             }
             KeyCode::Char('D') if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
                 self.delete_flow()
@@ -1825,12 +1869,12 @@ impl AgentFlowCanvas {
             KeyCode::Char('u') | KeyCode::Char('d') if modifiers.is_empty() => {
                 if let Some((title, removed)) = self.disconnect_selected() {
                     if removed {
-                        CanvasAction::StatusMessage(format!("Unlinked right-side nodes from [{}].", title))
+                        CanvasAction::StatusMessage(format!("Unlinked right-side cards from [{}].", title))
                     } else {
                         CanvasAction::StatusMessage(format!("Card [{}] has no right-side connections to unlink.", title))
                     }
                 } else {
-                    CanvasAction::StatusMessage("No card selected. Select a card to unlink its right-side nodes.".to_string())
+                    CanvasAction::StatusMessage("No card selected. Select a card to unlink its right-side cards.".to_string())
                 }
             }
             KeyCode::F(3) => {
@@ -1887,7 +1931,7 @@ impl AgentFlowCanvas {
                     CanvasAction::None
                 }
             }
-            KeyCode::Char('L') if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
+            KeyCode::Char('f') if modifiers.is_empty() => {
                 if let Some(kind) = self.set_selected_card_kind(CardKind::Loop) {
                     let title = self.selected_card().map(|c| c.title.as_str()).unwrap_or("Card");
                     CanvasAction::StatusMessage(format!("Card [{}] set to {} {}", title, kind.badge(), kind.label()))

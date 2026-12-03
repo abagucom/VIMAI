@@ -221,23 +221,32 @@ impl VimaiApp {
         }
     }
 
-    pub fn open_flow_canvas(&mut self) {
+    fn activate_flow_canvas(
+        &mut self,
+        mode: Option<crate::app::types::FlowCanvasMode>,
+        focus_primary: bool,
+    ) {
+        if let Some(m) = mode {
+            self.flow_canvas_mode = m;
+        }
         self.flow_canvas_active = true;
         self.flow_terminal_collapsed = false;
-        self.focused = crate::app::types::PRIMARY_PANE_ID.to_string();
+        if focus_primary {
+            self.focused = crate::app::types::PRIMARY_PANE_ID.to_string();
+        }
+        self.active_flow_canvas_mut().rearrange_cards();
+    }
+
+    pub fn open_flow_canvas(&mut self) {
+        self.activate_flow_canvas(None, true);
     }
 
     pub fn open_custom_flow_canvas(&mut self) {
-        self.flow_canvas_mode = crate::app::types::FlowCanvasMode::Custom;
-        self.flow_canvas_active = true;
-        self.flow_terminal_collapsed = false;
+        self.activate_flow_canvas(Some(crate::app::types::FlowCanvasMode::Custom), false);
     }
 
     pub fn open_default_flow_canvas(&mut self) {
-        self.flow_canvas_mode = crate::app::types::FlowCanvasMode::DefaultDag;
-        self.flow_canvas_active = true;
-        self.flow_terminal_collapsed = false;
-        self.focused = crate::app::types::PRIMARY_PANE_ID.to_string();
+        self.activate_flow_canvas(Some(crate::app::types::FlowCanvasMode::DefaultDag), true);
     }
 
     pub fn close_flow_canvas(&mut self) {
@@ -245,10 +254,10 @@ impl VimaiApp {
     }
 
     pub fn toggle_flow_canvas(&mut self) {
-        self.flow_canvas_active = !self.flow_canvas_active;
         if self.flow_canvas_active {
-            self.flow_terminal_collapsed = false;
-            self.focused = crate::app::types::PRIMARY_PANE_ID.to_string();
+            self.flow_canvas_active = false;
+        } else {
+            self.activate_flow_canvas(None, true);
         }
     }
 

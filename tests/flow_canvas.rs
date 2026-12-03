@@ -12,7 +12,7 @@ use vimai::flow_canvas::render::render_canvas;
 fn test_default_agent_workflow_dag_structure() {
     let canvas = AgentFlowCanvas::new_default_dag();
 
-    // 1. Verify cards count and node roles
+    // 1. Verify cards count and card roles
     assert_eq!(canvas.cards.len(), 6);
 
     let spec = canvas.get_card("spec").expect("spec card must exist");
@@ -274,7 +274,7 @@ fn test_parallel_and_sequential_pipeline_execution_lifecycle() {
 }
 
 #[test]
-fn test_canvas_add_delete_and_rearrange_nodes() {
+fn test_canvas_add_delete_and_rearrange_cards() {
     let mut canvas = AgentFlowCanvas::new_default_dag();
     let initial_count = canvas.cards.len();
 
@@ -669,7 +669,7 @@ fn test_toolbar_disconnect_button_and_parallel_mode() {
     assert_eq!(canvas.edges.len(), 1);
     assert_eq!(canvas.get_card(&id2).unwrap().execution_kind, ExecutionKind::Sequential);
 
-    // Click Unlink button on toolbar with id1 selected to disconnect its right-side nodes
+    // Click Unlink button on toolbar with id1 selected to disconnect its right-side cards
     canvas.selected_card_id = Some(id1.clone());
     let area = Rect::new(0, 0, 160, 40);
     let lines = render_canvas(&canvas, area);
@@ -677,7 +677,7 @@ fn test_toolbar_disconnect_button_and_parallel_mode() {
         l.to_string().find("[Unlink (u)]").map(|c| (c as u16 + 2, row as u16))
     }).unwrap();
     let action = canvas.handle_mouse_down(unlink_x, unlink_y, area);
-    assert!(matches!(action, CanvasAction::StatusMessage(msg) if msg.contains("Unlinked right-side nodes")));
+    assert!(matches!(action, CanvasAction::StatusMessage(msg) if msg.contains("Unlinked right-side cards")));
 
     // Edge removed and id2 reverted to Parallel
     assert_eq!(canvas.edges.len(), 0);
@@ -699,7 +699,7 @@ fn test_rearrange_wraps_sequential_cards_across_multiple_tiers_when_exceeding_ca
     // Create 7 sequential cards: c0 -> c1 -> c2 -> c3 -> c4 -> c5 -> c6
     let mut card_ids = Vec::new();
     for i in 1..=7 {
-        let title = format!("Node {}", i);
+        let title = format!("Card {}", i);
         let cid = canvas.add_custom_card_with_details(
             &title,
             ExecutionKind::Parallel,
@@ -761,14 +761,14 @@ fn test_rearrange_wraps_sequential_cards_across_multiple_tiers_when_exceeding_ca
         );
     }
 
-    // Verify rendering renders without panic and contains all 7 nodes
+    // Verify rendering renders without panic and contains all 7 cards
     let area = Rect::new(0, 0, 120, 40);
     let lines = render_canvas(&canvas, area);
     let combined: String = lines.iter().map(|l| l.to_string()).collect();
     for i in 1..=7 {
         assert!(
-            combined.contains(&format!("Node {}", i)),
-            "Rendered canvas should contain Node {}",
+            combined.contains(&format!("Card {}", i)),
+            "Rendered canvas should contain Card {}",
             i
         );
     }
@@ -843,10 +843,10 @@ fn test_wire_path_routing_across_wrapped_tiers() {
 }
 
 #[test]
-fn test_rename_node_via_api_keys_and_toolbar() {
+fn test_rename_card_via_api_keys_and_toolbar() {
     let mut canvas = AgentFlowCanvas::new_empty();
     let id1 = canvas.add_custom_card();
-    assert_eq!(canvas.get_card(&id1).unwrap().title, "Node 1");
+    assert_eq!(canvas.get_card(&id1).unwrap().title, "Card 1");
 
     // 1. Rename via API
     canvas.rename_selected("Data Ingest");
@@ -855,7 +855,7 @@ fn test_rename_node_via_api_keys_and_toolbar() {
     // 2. Start renaming via KeyCode::F(2)
     let action = canvas.handle_key(KeyCode::F(2), KeyModifiers::empty());
     assert!(canvas.is_renaming());
-    assert!(matches!(action, CanvasAction::StatusMessage(msg) if msg.contains("Type new card name") || msg.contains("Type new node name")));
+    assert!(matches!(action, CanvasAction::StatusMessage(msg) if msg.contains("Type new card name")));
 
     // Type new title "API Parser"
     canvas.handle_key(KeyCode::Backspace, KeyModifiers::empty());
@@ -887,25 +887,25 @@ fn test_rename_node_via_api_keys_and_toolbar() {
     }).unwrap();
     let click_rename = canvas.handle_mouse_down(rename_x, rename_y, area);
     assert!(canvas.is_renaming());
-    assert!(matches!(click_rename, CanvasAction::StatusMessage(msg) if msg.contains("card name") || msg.contains("node name")));
+    assert!(matches!(click_rename, CanvasAction::StatusMessage(msg) if msg.contains("card name")));
     canvas.handle_key(KeyCode::Esc, KeyModifiers::empty());
     assert!(!canvas.is_renaming());
     assert_eq!(canvas.get_card(&id1).unwrap().title, "API Parser");
 }
 
 #[test]
-fn test_disconnect_only_disconnects_right_side_downstream_nodes() {
+fn test_disconnect_only_disconnects_right_side_downstream_cards() {
     use vimai::flow_canvas::card::{ExecutionKind, SessionKind};
 
     let mut canvas = AgentFlowCanvas::new_empty();
     let id1 = canvas.add_custom_card_with_details("Task 1", ExecutionKind::Parallel, SessionKind::Old);
-    canvas.rename_selected("Node A");
+    canvas.rename_selected("Card A");
     let id2 = canvas.add_custom_card_with_details("Task 2", ExecutionKind::Parallel, SessionKind::Old);
-    canvas.rename_selected("Node B");
+    canvas.rename_selected("Card B");
     let id3 = canvas.add_custom_card_with_details("Task 3", ExecutionKind::Parallel, SessionKind::Old);
-    canvas.rename_selected("Node C");
+    canvas.rename_selected("Card C");
 
-    // Chain: Node A ──► Node B ──► Node C
+    // Chain: Card A ──► Card B ──► Card C
     canvas.connect_sequential(&id1, &id2);
     canvas.connect_sequential(&id2, &id3);
 
@@ -913,24 +913,24 @@ fn test_disconnect_only_disconnects_right_side_downstream_nodes() {
     assert_eq!(canvas.get_card(&id2).unwrap().execution_kind, ExecutionKind::Sequential);
     assert_eq!(canvas.get_card(&id3).unwrap().execution_kind, ExecutionKind::Sequential);
 
-    // Select the middle node: Node B
+    // Select the middle card: Card B
     canvas.selected_card_id = Some(id2.clone());
 
-    // Disconnect: should ONLY disconnect right-side nodes (Node B ──► Node C)
-    // and MUST PRESERVE incoming left-side node connection (Node A ──► Node B)
+    // Disconnect: should ONLY disconnect right-side cards (Card B ──► Card C)
+    // and MUST PRESERVE incoming left-side card connection (Card A ──► Card B)
     let action = canvas.handle_key(KeyCode::Char('d'), KeyModifiers::empty());
-    assert!(matches!(action, CanvasAction::StatusMessage(msg) if msg.contains("Unlinked right-side nodes from [Node B]")));
+    assert!(matches!(action, CanvasAction::StatusMessage(msg) if msg.contains("Unlinked right-side cards from [Card B]")));
 
-    // 1 edge left: Node A ──► Node B
+    // 1 edge left: Card A ──► Card B
     assert_eq!(canvas.edges.len(), 1);
     let remaining_edge = &canvas.edges[0];
     assert_eq!(remaining_edge.from_id, id1);
     assert_eq!(remaining_edge.to_id, id2);
 
-    // Node B still has incoming connection, so it remains Sequential
+    // Card B still has incoming connection, so it remains Sequential
     assert_eq!(canvas.get_card(&id2).unwrap().execution_kind, ExecutionKind::Sequential);
 
-    // Node C lost its incoming connection from Node B, so it reverts to Parallel
+    // Card C lost its incoming connection from Card B, so it reverts to Parallel
     assert_eq!(canvas.get_card(&id3).unwrap().execution_kind, ExecutionKind::Parallel);
 }
 
@@ -1018,8 +1018,8 @@ fn test_flow_canvas_condition_and_loop_cards_creation_and_toggles() {
     let act_k = canvas.handle_key(KeyCode::Char('k'), KeyModifiers::empty());
     assert!(matches!(act_k, CanvasAction::StatusMessage(msg) if msg.contains("[IF]")));
 
-    // 'L' sets to Loop
-    let act_l = canvas.handle_key(KeyCode::Char('L'), KeyModifiers::empty());
+    // 'f' sets to Loop
+    let act_l = canvas.handle_key(KeyCode::Char('f'), KeyModifiers::empty());
     assert!(matches!(act_l, CanvasAction::StatusMessage(msg) if msg.contains("[LOOP]")));
 
     // 'i' sets to If
@@ -1033,7 +1033,7 @@ fn test_flow_canvas_payload_toggle_for_condition_and_loop() {
 
     let mut canvas = AgentFlowCanvas::new_empty();
 
-    // 1. Condition node: payload toggles between Prompt and Python!
+    // 1. Condition card: payload toggles between Prompt and Python!
     let cond_id = canvas.add_condition_card("data != None", CardPayloadKind::Prompt);
     canvas.selected_card_id = Some(cond_id.clone());
     assert_eq!(canvas.selected_card().unwrap().payload_kind, CardPayloadKind::Prompt);
@@ -1046,7 +1046,7 @@ fn test_flow_canvas_payload_toggle_for_condition_and_loop() {
     canvas.handle_key(KeyCode::Char('t'), KeyModifiers::empty());
     assert_eq!(canvas.selected_card().unwrap().payload_kind, CardPayloadKind::Prompt);
 
-    // 2. Loop node: payload toggles between Prompt and Python!
+    // 2. Loop card: payload toggles between Prompt and Python!
     let loop_id = canvas.add_loop_card("for x in items:", CardPayloadKind::Python);
     canvas.selected_card_id = Some(loop_id.clone());
     assert_eq!(canvas.selected_card().unwrap().payload_kind, CardPayloadKind::Python);
@@ -1059,7 +1059,7 @@ fn test_flow_canvas_payload_toggle_for_condition_and_loop() {
     canvas.handle_key(KeyCode::Char('t'), KeyModifiers::empty());
     assert_eq!(canvas.selected_card().unwrap().payload_kind, CardPayloadKind::Python);
 
-    // 3. Task node: payload toggles between Prompt and Program
+    // 3. Task card: payload toggles between Prompt and Program
     let task_id = canvas.add_custom_card_with_kind("echo hello", CardKind::Task, CardPayloadKind::Prompt);
     canvas.selected_card_id = Some(task_id);
     assert_eq!(canvas.selected_card().unwrap().payload_kind, CardPayloadKind::Prompt);
@@ -1221,12 +1221,12 @@ fn test_flow_canvas_user_customizations_suite() {
     assert!(info_line.contains("[Kind (k)]"));
     assert!(info_line.contains("[Link (l)]"));
     assert!(info_line.contains("[Unlink (u)]"));
-    assert!(info_line.contains("[Run Card (R)]"));
+    assert!(info_line.contains("[Run Card (Enter)]"));
 
     // Removed if, add, loop, session from card bar
     assert!(!info_line.contains("[If (i)]"));
     assert!(!info_line.contains("[Add (n)]"));
-    assert!(!info_line.contains("[Loop (L)]"));
+    assert!(!info_line.contains("[Loop (f)]"));
     assert!(!info_line.contains("[Session (s)]"));
 
     // 2. Top bar is prefixed as Flow Bar: and has no icons
@@ -1235,7 +1235,7 @@ fn test_flow_canvas_user_customizations_suite() {
     assert!(top_lines.contains("[Run Flow (r)]"));
     assert!(top_lines.contains("[Add Card (n)]"));
     assert!(top_lines.contains("[If (i)]"));
-    assert!(top_lines.contains("[Loop (L)]"));
+    assert!(top_lines.contains("[Loop (f)]"));
     assert!(!top_lines.contains("[Rename Flow (F3)]"));
     assert!(top_lines.contains("[Delete Flow (disabled)]"));
 
@@ -1257,7 +1257,7 @@ fn test_flow_canvas_user_customizations_suite() {
     assert!(!top_lines.contains("✏"));
     assert!(!top_lines.contains("✕"));
 
-    // 3. Icon left of name (say Node 1 / Specification) is removed
+    // 3. Icon left of name (say Card 1 / Specification) is removed
     assert!(!full_text.contains("🎯 Feature Specification"));
     assert!(!full_text.contains("📦 Code Implementation"));
     assert!(full_text.contains("Feature Specification"));
@@ -1267,23 +1267,25 @@ fn test_flow_canvas_user_customizations_suite() {
     assert!(!full_text.contains("IN QUEUE"));
     assert!(!full_text.contains("In Queue"));
 
-    // 5. Selected node is highlighted with bold box border glyphs
+    // 5. Selected card is highlighted with bold box border glyphs
     let spec_y = canvas.get_card("spec").unwrap().y as usize;
     let spec_top = lines[spec_y].to_string();
-    assert!(spec_top.contains("┏━"), "Selected node must use bold corner ┏━");
-    assert!(spec_top.contains("━┓"), "Selected node must use bold corner ━┓");
+    assert!(spec_top.contains("┏━"), "Selected card must use bold corner ┏━");
+    assert!(spec_top.contains("━┓"), "Selected card must use bold corner ━┓");
 
-    // 6. Arrow keys move the card directly (top, down, left, right)
+    // 6. Arrow keys navigate between cards without moving their positions
     let initial_x = canvas.get_card("spec").unwrap().x;
     let initial_y = canvas.get_card("spec").unwrap().y;
     canvas.handle_key(KeyCode::Right, KeyModifiers::empty());
-    assert_eq!(canvas.get_card("spec").unwrap().x, initial_x + 1);
-    canvas.handle_key(KeyCode::Down, KeyModifiers::empty());
-    assert_eq!(canvas.get_card("spec").unwrap().y, initial_y + 1);
-    canvas.handle_key(KeyCode::Left, KeyModifiers::empty());
+    assert_eq!(canvas.selected_card_id.as_deref(), Some("unit_tests"));
     assert_eq!(canvas.get_card("spec").unwrap().x, initial_x);
-    canvas.handle_key(KeyCode::Up, KeyModifiers::empty());
     assert_eq!(canvas.get_card("spec").unwrap().y, initial_y);
+    canvas.handle_key(KeyCode::Down, KeyModifiers::empty());
+    assert_eq!(canvas.selected_card_id.as_deref(), Some("sec_audit"));
+    canvas.handle_key(KeyCode::Up, KeyModifiers::empty());
+    assert_eq!(canvas.selected_card_id.as_deref(), Some("unit_tests"));
+    canvas.handle_key(KeyCode::Left, KeyModifiers::empty());
+    assert_eq!(canvas.selected_card_id.as_deref(), Some("spec"));
 
     // 7. Double click on card triggers inline prompt/python file edit
     let card_x = initial_x + 2;
@@ -1450,7 +1452,7 @@ fn test_double_click_card_add_prompt_and_multiple_files_across_languages() {
 }
 
 #[test]
-fn test_vimai_app_tab_cycles_all_flow_nodes_then_panes() {
+fn test_vimai_app_tab_navigates_panes_and_arrows_navigate_cards() {
     use vimai::app::types::SECONDARY_PANE_ID;
 
     let dir = tempfile::tempdir().unwrap();
@@ -1459,54 +1461,66 @@ fn test_vimai_app_tab_cycles_all_flow_nodes_then_panes() {
     app.open_flow_canvas();
     assert!(app.is_flow_canvas_active());
 
-    // Enter Flow Canvas forward from sidebar via Tab -> selects first node ("spec")
+    // Enter Flow Canvas forward from sidebar via Tab -> goes straight to pane 1
     app.focused = "sidebar".to_string();
     app.handle_key_event(KeyCode::Tab, KeyModifiers::empty());
     assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
     assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some("spec"));
 
-    // Tab walks through all remaining nodes in order before leaving Flow Canvas
-    for expected in ["code_impl", "unit_tests", "sec_audit", "completeness", "mock_audit"] {
-        app.handle_key_event(KeyCode::Tab, KeyModifiers::empty());
-        assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
-        assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some(expected));
-    }
-
-    // Tab from the last node ("mock_audit") moves focus to the next pane (terminal)
+    // Tab moves directly to the next pane (terminal), NOT through every card
     app.handle_key_event(KeyCode::Tab, KeyModifiers::empty());
     assert_eq!(app.focused, SECONDARY_PANE_ID.to_string());
 
-    // Shift+Tab from terminal enters Flow Canvas at the last node ("mock_audit")
+    // Shift+Tab (BackTab and Tab+SHIFT) moves back directly between panes
     app.handle_key_event(KeyCode::BackTab, KeyModifiers::SHIFT);
     assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
-    assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some("mock_audit"));
-
-    // Shift+Tab (both BackTab and Tab+SHIFT) walks backward through all nodes to "spec"
     app.handle_key_event(KeyCode::Tab, KeyModifiers::SHIFT);
-    assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some("completeness"));
-    for expected in ["sec_audit", "unit_tests", "code_impl", "spec"] {
-        app.handle_key_event(KeyCode::BackTab, KeyModifiers::SHIFT);
-        assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
-        assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some(expected));
-    }
-
-    // Shift+Tab from the first node ("spec") moves focus back to sidebar
-    app.handle_key_event(KeyCode::BackTab, KeyModifiers::SHIFT);
     assert_eq!(app.focused, "sidebar");
 
-    // While editing a card in Flow Canvas, Tab cycles files instead of leaving canvas
+    // Re-enter Flow Canvas with Tab and navigate across cards using arrow keys
     app.handle_key_event(KeyCode::Tab, KeyModifiers::empty());
     assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
-    app.active_flow_canvas_mut().selected_card_id = Some("mock_audit".to_string());
+
+    let spec_pos = (
+        app.active_flow_canvas().get_card("spec").unwrap().x,
+        app.active_flow_canvas().get_card("spec").unwrap().y,
+    );
+    app.handle_key_event(KeyCode::Right, KeyModifiers::empty());
+    assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+    assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some("unit_tests"));
+    assert_eq!(
+        (
+            app.active_flow_canvas().get_card("spec").unwrap().x,
+            app.active_flow_canvas().get_card("spec").unwrap().y,
+        ),
+        spec_pos
+    );
+
+    app.handle_key_event(KeyCode::Up, KeyModifiers::empty());
+    assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some("code_impl"));
+    app.handle_key_event(KeyCode::Down, KeyModifiers::empty());
+    assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some("unit_tests"));
+    app.handle_key_event(KeyCode::Down, KeyModifiers::empty());
+    assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some("sec_audit"));
+    app.handle_key_event(KeyCode::Right, KeyModifiers::empty());
+    assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some("completeness"));
+    app.handle_key_event(KeyCode::Right, KeyModifiers::empty());
+    assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some("mock_audit"));
+    app.handle_key_event(KeyCode::Up, KeyModifiers::empty());
+    assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some("spec"));
+    app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
+    assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some("mock_audit"));
+    app.handle_key_event(KeyCode::Down, KeyModifiers::empty());
+    assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some("spec"));
+
+    // While editing a card in Flow Canvas, Tab cycles files instead of leaving pane
     app.handle_key_event(KeyCode::Char('e'), KeyModifiers::empty());
     assert!(app.active_flow_canvas().is_editing());
     app.handle_key_event(KeyCode::Tab, KeyModifiers::empty());
     assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
     app.handle_key_event(KeyCode::Esc, KeyModifiers::empty());
 
-    // Empty Flow Canvas passes straight through to next/previous pane on Tab / Shift+Tab
-    app.active_flow_canvas_mut().cards.clear();
-    app.active_flow_canvas_mut().selected_card_id = None;
+    // After leaving edit mode, Tab moves directly from Flow Canvas to terminal even with cards present
     app.handle_key_event(KeyCode::Tab, KeyModifiers::empty());
     assert_eq!(app.focused, SECONDARY_PANE_ID.to_string());
     app.handle_key_event(KeyCode::BackTab, KeyModifiers::SHIFT);
@@ -1543,7 +1557,7 @@ fn test_vimai_app_all_flow_shortcuts_end_to_end() {
     app.handle_key_event(KeyCode::Char('n'), KeyModifiers::empty());
     assert_eq!(app.active_flow_canvas().cards.len(), 1);
 
-    app.handle_key_event(KeyCode::Char('L'), KeyModifiers::SHIFT);
+    app.handle_key_event(KeyCode::Char('f'), KeyModifiers::empty());
     assert_eq!(app.active_flow_canvas().selected_card().unwrap().card_kind, CardKind::Loop);
 
     app.handle_key_event(KeyCode::Char('C'), KeyModifiers::SHIFT);
@@ -1616,10 +1630,10 @@ fn test_vimai_app_all_flow_shortcuts_end_to_end() {
     app.handle_key_event(KeyCode::Esc, KeyModifiers::empty());
     assert!(!app.active_flow_canvas().is_renaming_flow());
 
-    // Card kind / payload / session / cron toggles: k, i, L, t, s, C
+    // Card kind / payload / session / cron toggles: k, i, f, t, s, C
     app.handle_key_event(KeyCode::Char('k'), KeyModifiers::empty());
     assert_eq!(app.active_flow_canvas().selected_card().unwrap().card_kind, CardKind::Condition);
-    app.handle_key_event(KeyCode::Char('L'), KeyModifiers::SHIFT);
+    app.handle_key_event(KeyCode::Char('f'), KeyModifiers::empty());
     assert_eq!(app.active_flow_canvas().selected_card().unwrap().card_kind, CardKind::Loop);
     app.handle_key_event(KeyCode::Char('i'), KeyModifiers::empty());
     assert_eq!(app.active_flow_canvas().selected_card().unwrap().card_kind, CardKind::Condition);
@@ -1637,7 +1651,7 @@ fn test_vimai_app_all_flow_shortcuts_end_to_end() {
     app.handle_key_event(KeyCode::Char('l'), KeyModifiers::empty());
     assert!(app.active_flow_canvas().edges.len() > edges_before);
     app.handle_key_event(KeyCode::Char('u'), KeyModifiers::empty());
-    app.handle_key_event(KeyCode::Tab, KeyModifiers::empty());
+    app.handle_key_event(KeyCode::Right, KeyModifiers::empty());
     app.handle_key_event(KeyCode::Char('u'), KeyModifiers::empty());
     assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
     assert_eq!(app.active_flow_canvas().edges.len(), 0);
@@ -1664,8 +1678,10 @@ fn test_vimai_app_all_flow_shortcuts_end_to_end() {
     assert_eq!(app.active_flow_canvas().get_card(&cur_id).unwrap().x, x0 + 3);
     app.handle_key_event(KeyCode::Enter, KeyModifiers::empty());
 
-    // Run Card (Shift+R) and Run Flow (r)
+    // Run Card (Enter, not R) and Run Flow (r)
     app.handle_key_event(KeyCode::Char('R'), KeyModifiers::SHIFT);
+    assert!(!matches!(app.active_flow_canvas().selected_card().unwrap().status, CardStatus::Running { .. }));
+    app.handle_key_event(KeyCode::Enter, KeyModifiers::empty());
     assert!(matches!(app.active_flow_canvas().selected_card().unwrap().status, CardStatus::Running { .. }));
     app.handle_key_event(KeyCode::Char('r'), KeyModifiers::empty());
     assert!(app.active_flow_canvas().is_running);
@@ -1760,6 +1776,81 @@ fn test_auto_rearrange_on_add_link_unlink_and_delete() {
     canvas.handle_key(KeyCode::Char('x'), KeyModifiers::empty());
     assert!(canvas.cards.is_empty());
 }
+
+#[test]
+fn test_auto_rearrange_when_navigating_to_flow() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+
+    // Activate AI Coder sidebar and create two saved flows
+    let cmds = app.sidebar_host.activate_view("aicoder");
+    for c in cmds {
+        app.apply_sidebar_command(c);
+    }
+    app.focused = "sidebar".to_string();
+
+    // Flow A with 2 connected cards
+    app.handle_key_event(KeyCode::Char('n'), KeyModifiers::empty());
+    app.handle_key_event(KeyCode::Char('n'), KeyModifiers::empty());
+    assert_eq!(app.active_flow_canvas().cards.len(), 2);
+
+    // Manually displace cards on Flow A before saving and switching away
+    {
+        let canvas = app.active_flow_canvas_mut();
+        canvas.cards[0].x = 77;
+        canvas.cards[0].y = 22;
+        canvas.cards[1].x = 99;
+        canvas.cards[1].y = 28;
+    }
+
+    // Create Flow B (triggers autosave of Flow A with the displaced positions)
+    app.handle_key_event(KeyCode::Char('N'), KeyModifiers::SHIFT);
+    app.handle_key_event(KeyCode::Char('n'), KeyModifiers::empty());
+    assert_eq!(app.active_flow_canvas().cards.len(), 1);
+
+    // Navigate down in sidebar to reach Flow A (saved flow item)
+    // Index 0 = [1] Flow, 1 = [+ Flow], 2.. = saved flows sorted newest-first
+    let mut reached_flow_a = false;
+    for _ in 0..5 {
+        app.handle_key_event(KeyCode::Down, KeyModifiers::empty());
+        if app.active_flow_canvas().cards.len() == 2 {
+            reached_flow_a = true;
+            break;
+        }
+    }
+    assert!(reached_flow_a, "Should navigate to 2-card Flow A in sidebar");
+
+    // Navigating to Flow A automatically rearranged it into clean topological layers
+    {
+        let canvas = app.active_flow_canvas();
+        assert_eq!(canvas.cards[0].x, 4);
+        assert_eq!(canvas.cards[0].y, 4);
+        assert_eq!(canvas.cards[1].x, 42);
+        assert_eq!(canvas.cards[1].y, 4);
+    }
+
+    // Navigate away to Summarize (closes Flow Canvas), displace card, then navigate back Up
+    while app.is_flow_canvas_active() {
+        app.handle_key_event(KeyCode::Down, KeyModifiers::empty());
+    }
+    {
+        let plugin = app.sidebar_host.get_plugin_mut("aicoder").unwrap();
+        let canvas = plugin.custom_flow_canvas_mut().unwrap();
+        canvas.cards[0].x = 61;
+        canvas.cards[0].y = 19;
+    }
+    app.handle_key_event(KeyCode::Up, KeyModifiers::empty());
+    assert!(app.is_flow_canvas_active());
+    assert_eq!(app.active_flow_canvas().cards[0].x, 4);
+    assert_eq!(app.active_flow_canvas().cards[0].y, 4);
+
+    // Navigating directly via open_flow_canvas() also rearranges displaced cards
+    app.close_flow_canvas();
+    app.active_flow_canvas_mut().cards[0].x = 55;
+    app.open_flow_canvas();
+    assert_eq!(app.active_flow_canvas().cards[0].x, 4);
+}
+
 
 
 

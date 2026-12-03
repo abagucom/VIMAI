@@ -89,11 +89,9 @@ impl VimaiApp {
             crate::layout::activate_tab(&mut self.layout, id);
             if id == PRIMARY_PANE_ID && self.flow_canvas_active {
                 let canvas = self.active_flow_canvas_mut();
-                canvas.selected_card_id = if delta >= 0 {
-                    canvas.cards.first().map(|c| c.id.clone())
-                } else {
-                    canvas.cards.last().map(|c| c.id.clone())
-                };
+                if canvas.selected_card_id.is_none() {
+                    canvas.selected_card_id = canvas.cards.first().map(|c| c.id.clone());
+                }
             }
         }
         if self.config.accessibility.status_announcements || self.config.accessibility.screen_reader_mode {

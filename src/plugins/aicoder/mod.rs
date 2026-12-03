@@ -367,6 +367,7 @@ impl AiCoderPlugin {
                 self.active_section = AiCoderSection::AddFlow;
                 self.is_editing_ask = false;
                 self.is_editing_custom_flow = false;
+                self.custom_flow_workflow.canvas.rearrange_cards();
                 vec![SidebarCommand::OpenCustomFlowCanvas]
             }
             AiCoderNavTarget::NewFlow => {
@@ -386,6 +387,8 @@ impl AiCoderPlugin {
                     let fname = target_flow.filename.clone();
                     if self.custom_flow_workflow.current_flow_filename.as_deref() != Some(&fname) {
                         self.custom_flow_workflow.switch_to_flow(&fname);
+                    } else {
+                        self.custom_flow_workflow.canvas.rearrange_cards();
                     }
                     return vec![
                         SidebarCommand::OpenCustomFlowCanvas,
@@ -1834,7 +1837,7 @@ impl SidebarPlugin for AiCoderPlugin {
                     }
                     return vec![SidebarCommand::Noop];
                 }
-                KeyCode::Char('L') if self.active_section == AiCoderSection::AddFlow => {
+                KeyCode::Char('f') if modifiers.is_empty() && self.active_section == AiCoderSection::AddFlow => {
                     if let Some(kind) = self.custom_flow_workflow.set_selected_card_kind(CardKind::Loop) {
                         return vec![SidebarCommand::SetStatus(format!("Card set to {} {}", kind.badge(), kind.label()))];
                     } else {
@@ -1872,12 +1875,12 @@ impl SidebarPlugin for AiCoderPlugin {
                 KeyCode::Char('u') | KeyCode::Char('d') if self.active_section == AiCoderSection::AddFlow => {
                     if let Some((title, removed)) = self.custom_flow_workflow.disconnect_selected() {
                         if removed {
-                            return vec![SidebarCommand::SetStatus(format!("Unlinked right-side nodes from [{}].", title))];
+                            return vec![SidebarCommand::SetStatus(format!("Unlinked right-side cards from [{}].", title))];
                         } else {
                             return vec![SidebarCommand::SetStatus(format!("Card [{}] has no right-side connections to unlink.", title))];
                         }
                     }
-                    return vec![SidebarCommand::SetStatus("No card selected. Select a card to unlink its right-side nodes.".to_string())];
+                    return vec![SidebarCommand::SetStatus("No card selected. Select a card to unlink its right-side cards.".to_string())];
                 }
                 KeyCode::F(2) | KeyCode::Char('R') if self.active_section == AiCoderSection::AddFlow => {
                     if let AiCoderNavTarget::FlowItem(flow_idx) = self.nav_target_at(self.selected) {
@@ -1891,7 +1894,7 @@ impl SidebarPlugin for AiCoderPlugin {
                         }
                     }
                     if self.custom_flow_workflow.start_renaming_selected() {
-                        return vec![SidebarCommand::SetStatus("Type new node name, press <Enter> to save, <Esc> to cancel".to_string())];
+                        return vec![SidebarCommand::SetStatus("Type new card name, press <Enter> to save, <Esc> to cancel".to_string())];
                     }
                     return vec![SidebarCommand::SetStatus("No card selected. Select a card to rename.".to_string())];
                 }

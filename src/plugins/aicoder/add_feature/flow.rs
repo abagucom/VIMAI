@@ -4,7 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::AddFeatureStage;
 
-/// Visual representation of a Pipeline Flow Node Island.
+/// Visual representation of a Pipeline Flow Card Island.
 #[derive(Debug, Clone)]
 pub struct ProcessIsland {
     pub stage: AddFeatureStage,

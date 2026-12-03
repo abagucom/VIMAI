@@ -27,6 +27,46 @@ fn find_card_header_coords(lines: &[String], needle: &str) -> Option<(u16, u16)>
 }
 
 #[test]
+fn test_ui_arrow_keys_navigate_cards_without_moving_them() {
+    let mut canvas = AgentFlowCanvas::new_default_dag();
+    let area = Rect::new(0, 0, 180, 50);
+
+    canvas.selected_card_id = Some("spec".to_string());
+    let spec_orig = (
+        canvas.get_card("spec").unwrap().x,
+        canvas.get_card("spec").unwrap().y,
+    );
+
+    // Right moves selection from spec to unit_tests without altering spec coordinates
+    canvas.handle_key(KeyCode::Right, KeyModifiers::empty());
+    assert_eq!(canvas.selected_card_id.as_deref(), Some("unit_tests"));
+    assert_eq!(
+        (
+            canvas.get_card("spec").unwrap().x,
+            canvas.get_card("spec").unwrap().y,
+        ),
+        spec_orig
+    );
+
+    // Up / Down navigate vertically among parallel workers
+    canvas.handle_key(KeyCode::Up, KeyModifiers::empty());
+    assert_eq!(canvas.selected_card_id.as_deref(), Some("code_impl"));
+    canvas.handle_key(KeyCode::Down, KeyModifiers::empty());
+    assert_eq!(canvas.selected_card_id.as_deref(), Some("unit_tests"));
+    canvas.handle_key(KeyCode::Down, KeyModifiers::empty());
+    assert_eq!(canvas.selected_card_id.as_deref(), Some("sec_audit"));
+
+    // Rendered output places bold selection corner ┏━ at the newly selected card row
+    let sec_y = canvas.get_card("sec_audit").unwrap().y as usize;
+    let lines = render_to_strings(&canvas, area);
+    assert!(lines[sec_y].contains("┏━"), "Newly navigated card must render highlighted border");
+
+    // Left navigates back to spec
+    canvas.handle_key(KeyCode::Left, KeyModifiers::empty());
+    assert_eq!(canvas.selected_card_id.as_deref(), Some("spec"));
+}
+
+#[test]
 fn test_ui_arrow_keys_card_movement_and_rendered_displacement() {
     let mut canvas = AgentFlowCanvas::new_default_dag();
     let area = Rect::new(0, 0, 180, 50);
@@ -40,8 +80,9 @@ fn test_ui_arrow_keys_card_movement_and_rendered_displacement() {
     let orig_x = spec_card.x;
     let orig_y = spec_card.y;
 
-    // Ensure 'spec' card is selected
+    // Select and grab 'spec' card with Space so arrow keys reposition it
     canvas.selected_card_id = Some("spec".to_string());
+    canvas.handle_key(KeyCode::Char(' '), KeyModifiers::empty());
 
     // ── 1. Single Arrow Key Movements ─────────────────────────────────────────
     // Right:
@@ -130,6 +171,7 @@ fn test_ui_arrow_keys_boundary_clamping() {
     let _ = render_to_strings(&canvas, area);
 
     canvas.selected_card_id = Some("spec".to_string());
+    canvas.handle_key(KeyCode::Char(' '), KeyModifiers::empty());
 
     // ── 1. Top Boundary Clamping ──────────────────────────────────────────────
     // Press Up 100 times to drive card into the top toolbar
@@ -327,9 +369,10 @@ fn test_ui_enter_key_grab_drop_and_idle_safety() {
     assert_eq!(canvas.drag_state, DragState::None);
     assert!(matches!(drop_act, CanvasAction::StatusMessage(msg) if msg.contains("dropped")));
 
-    // ── 2. Enter Key when Idle does not corrupt state ─────────────────────────
+    // ── 2. Enter Key when Idle runs the selected card cleanly without entering edit/rename ──
     let idle_act = canvas.handle_key(KeyCode::Enter, KeyModifiers::empty());
-    assert_eq!(idle_act, CanvasAction::None);
+    assert!(matches!(idle_act, CanvasAction::StatusMessage(msg) if msg.contains("run started")));
+    assert!(matches!(canvas.selected_card().unwrap().status, vimai::flow_canvas::card::CardStatus::Running { .. }));
     assert!(!canvas.is_editing());
     assert!(!canvas.is_renaming());
     assert!(!canvas.is_renaming_flow());

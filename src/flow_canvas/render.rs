@@ -34,7 +34,7 @@ pub fn render_canvas(canvas: &AgentFlowCanvas, area: Rect) -> Vec<Line<'static>>
 
     let mut grid = vec![vec![GridCell::default(); width]; height];
 
-    // 1. Subtle Background Grid pattern (authentic node canvas)
+    // 1. Subtle Background Grid pattern (authentic card canvas)
     for y in 2..(height.saturating_sub(2)) {
         for x in 0..width {
             if x % 6 == 0 && y % 3 == 0 {
@@ -598,7 +598,7 @@ fn render_toolbar(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max_w: u
         (run_btn.to_string(), Color::Green),
         ("[Add Card (n)]".to_string(), Color::Cyan),
         ("[If (i)]".to_string(), Color::LightYellow),
-        ("[Loop (L)]".to_string(), Color::LightGreen),
+        ("[Loop (f)]".to_string(), Color::LightGreen),
         ("[Zoom+ (+)]".to_string(), Color::LightMagenta),
         ("[Zoom- (-)]".to_string(), Color::LightMagenta),
         (zoom_btn, Color::White),
@@ -714,7 +714,7 @@ fn render_bottom_panel(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max
         stamp_string(grid, 2, info_y, bottom_prefix, Style::default().fg(Color::LightCyan).add_modifier(Modifier::BOLD), max_w);
 
         let is_card_running = canvas.selected_card().map(|c| matches!(c.status, CardStatus::Running { .. })).unwrap_or(false);
-        let run_card_label = if is_card_running { "Running Card..." } else { "Run Card (R)" };
+        let run_card_label = if is_card_running { "Running Card..." } else { "Run Card (Enter)" };
         let run_card_color = if is_card_running { Color::Yellow } else { Color::Green };
 
         let bottom_actions = [
@@ -783,7 +783,7 @@ fn render_bottom_panel(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max
             String::new()
         };
         let default_hints = format!(
-            "Shortcuts: Arrow Keys: Move Card | Double-Click / <e>: Edit | Zoom: {} (0) | Cards: {} | Wires: {}{}",
+            "Shortcuts: Arrow Keys: Select Card | Double-Click / <e>: Edit | Zoom: {} (0) | Cards: {} | Wires: {}{}",
             canvas.zoom_level.label(),
             canvas.cards.len(),
             canvas.edges.len(),

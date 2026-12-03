@@ -451,7 +451,7 @@ impl AddFlowWorkflow {
             if let Ok(data) = serde_json::from_str::<SavedFlowData>(&content) {
                 self.canvas.cards = data.cards;
                 self.canvas.edges = data.edges;
-                self.canvas.next_node_counter = self
+                self.canvas.next_card_counter = self
                     .canvas
                     .cards
                     .iter()
@@ -463,7 +463,7 @@ impl AddFlowWorkflow {
                 self.canvas.cancel_edit();
                 self.canvas.drag_state = crate::flow_canvas::DragState::None;
                 self.canvas.is_running = false;
-                self.canvas.auto_update_execution_kinds();
+                self.canvas.finalize_graph_change();
                 self.canvas.selected_card_id = self.canvas.cards.first().map(|c| c.id.clone());
                 self.current_flow_filename = Some(filename.to_string());
                 self.status = format!("Loaded flow [{}]", filename);
@@ -699,7 +699,7 @@ impl AddFlowWorkflow {
         let res = self.canvas.disconnect_selected();
         if let Some((ref title, removed)) = res {
             if removed {
-                self.status = format!("Unlinked right-side nodes from [{}].", title);
+                self.status = format!("Unlinked right-side cards from [{}].", title);
             } else {
                 self.status = format!("Card [{}] has no right-side connections to unlink.", title);
             }
@@ -1119,7 +1119,7 @@ impl AddFlowWorkflow {
         }
 
         if self.canvas.is_renaming() {
-            lines.push("Rename Node:".to_string());
+            lines.push("Rename Card:".to_string());
             lines.push(format!("> [{}_]", self.canvas.rename_input));
             lines.push("Press <Enter> to save, <Esc> to cancel".to_string());
             lines.push(sep.clone());
@@ -1240,7 +1240,7 @@ impl AddFlowWorkflow {
         }
 
         if self.canvas.is_renaming() {
-            lines.push(Line::from(Span::styled("Rename Node:", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD))));
+            lines.push(Line::from(Span::styled("Rename Card:", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD))));
             lines.push(Line::from(vec![
                 Span::styled("> ", Style::default().fg(Color::Cyan)),
                 Span::styled(format!("[{}_]", self.canvas.rename_input), Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)),

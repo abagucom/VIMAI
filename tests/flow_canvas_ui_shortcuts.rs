@@ -51,7 +51,7 @@ fn test_ui_top_bar_all_buttons_render_mouse_clicks_and_shortcuts() {
     assert!(top_toolbar.contains("[Run Flow (r)]"), "Run Flow button missing from flow toolbar");
     assert!(top_toolbar.contains("[Add Card (n)]"), "Add Card button missing from flow toolbar");
     assert!(top_toolbar.contains("[If (i)]"), "If button missing from flow toolbar");
-    assert!(top_toolbar.contains("[Loop (L)]"), "Loop button missing from flow toolbar");
+    assert!(top_toolbar.contains("[Loop (f)]"), "Loop button missing from flow toolbar");
     assert!(top_toolbar.contains("[Zoom+ (+)]"), "Zoom+ button missing from flow toolbar");
     assert!(top_toolbar.contains("[Zoom- (-)]"), "Zoom- button missing from flow toolbar");
     assert!(top_toolbar.contains("[100% (0)]"), "100% Zoom button missing from flow toolbar");
@@ -100,13 +100,13 @@ fn test_ui_top_bar_all_buttons_render_mouse_clicks_and_shortcuts() {
     assert!(matches!(key_if, CanvasAction::StatusMessage(msg) if msg.contains("If card")));
     assert_eq!(canvas.cards.len(), cards_before_if + 1);
 
-    // ── 4. [Loop (L)] ─────────────────────────────────────────────────────────
-    let click_loop = click_rendered_button(&mut canvas, area, "[Loop (L)]");
+    // ── 4. [Loop (f)] ─────────────────────────────────────────────────────────
+    let click_loop = click_rendered_button(&mut canvas, area, "[Loop (f)]");
     assert!(matches!(click_loop, CanvasAction::StatusMessage(msg) if msg.contains("[LOOP]")));
     assert_eq!(canvas.selected_card().unwrap().card_kind, CardKind::Loop);
     canvas.selected_card_id = None;
     let cards_before_loop = canvas.cards.len();
-    let key_loop = canvas.handle_key(KeyCode::Char('L'), KeyModifiers::SHIFT);
+    let key_loop = canvas.handle_key(KeyCode::Char('f'), KeyModifiers::empty());
     assert!(matches!(key_loop, CanvasAction::StatusMessage(msg) if msg.contains("Loop card")));
     assert_eq!(canvas.cards.len(), cards_before_loop + 1);
 
@@ -186,7 +186,7 @@ fn test_ui_card_bar_all_buttons_render_mouse_clicks_and_shortcuts() {
     assert!(card_bar_text.contains("[Kind (k)]"), "Kind missing from card bar");
     assert!(card_bar_text.contains("[Link (l)]"), "Link missing from card bar");
     assert!(card_bar_text.contains("[Unlink (u)]"), "Unlink missing from card bar");
-    assert!(card_bar_text.contains("[Run Card (R)]"), "Run Card missing from card bar");
+    assert!(card_bar_text.contains("[Run Card (Enter)]"), "Run Card missing from card bar");
 
     // ── 1. [Edit (e)] ─────────────────────────────────────────────────────────
     // Click:
@@ -254,16 +254,20 @@ fn test_ui_card_bar_all_buttons_render_mouse_clicks_and_shortcuts() {
     let click_card_unlink = canvas.handle_mouse_down(unlink_col + 2, bottom_row as u16, area);
     assert!(matches!(click_card_unlink, CanvasAction::StatusMessage(msg) if msg.contains("Unlink") || msg.contains("connections")));
 
-    // ── 7. [Run Card (R)] on Card Bar ─────────────────────────────────────────
-    let run_col = card_bar_text.find("[Run Card (R)]").expect("Card bar [Run Card (R)]") as u16;
+    // ── 7. [Run Card (Enter)] on Card Bar ─────────────────────────────────────
+    let run_col = card_bar_text.find("[Run Card (Enter)]").expect("Card bar [Run Card (Enter)]") as u16;
     let click_card_run = canvas.handle_mouse_down(run_col + 2, bottom_row as u16, area);
     assert!(matches!(click_card_run, CanvasAction::StatusMessage(msg) if msg.contains("run started")));
     assert!(matches!(canvas.selected_card().unwrap().status, vimai::flow_canvas::card::CardStatus::Running { .. }));
 
-    // Reset status and test Shift+R shortcut:
+    // Reset status and test Enter shortcut (and verify Shift+R does NOT run card):
     let sel_id = canvas.selected_card_id.clone().unwrap();
     canvas.get_card_mut(&sel_id).unwrap().status = vimai::flow_canvas::card::CardStatus::Pending;
-    let key_card_run = canvas.handle_key(KeyCode::Char('R'), KeyModifiers::SHIFT);
+    let key_r_ignored = canvas.handle_key(KeyCode::Char('R'), KeyModifiers::SHIFT);
+    assert_eq!(key_r_ignored, CanvasAction::None);
+    assert_eq!(canvas.selected_card().unwrap().status, vimai::flow_canvas::card::CardStatus::Pending);
+
+    let key_card_run = canvas.handle_key(KeyCode::Enter, KeyModifiers::empty());
     assert!(matches!(key_card_run, CanvasAction::StatusMessage(msg) if msg.contains("run started")));
     assert!(matches!(canvas.selected_card().unwrap().status, vimai::flow_canvas::card::CardStatus::Running { .. }));
 }

@@ -377,8 +377,8 @@ The default modifier key is `Alt` (configurable via `base_shortcut`).
 
 | Shortcut | Action |
 |---|---|
-| `Tab` | Cycle focus to next node / pane (`sidebarNav` → `sidebar` → `editor` / flow nodes → `terminal`) |
-| `Shift+Tab` | Cycle focus to previous node / pane |
+| `Tab` | Cycle focus to next pane (`sidebarNav` → `sidebar` → `editor` / flow → `terminal`) |
+| `Shift+Tab` | Cycle focus to previous pane |
 | `Alt+v` | Split active pane vertically |
 | `Alt+h` | Split active pane horizontally |
 | `Alt+t` | Add new tab to active pane group |

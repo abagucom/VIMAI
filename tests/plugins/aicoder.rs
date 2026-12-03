@@ -1221,7 +1221,7 @@ fn aicoder_custom_flow_disconnect_runs_in_parallel_until_connected() {
         plugin.custom_flow_workflow.canvas.tick();
     }
 
-    // 5. Now disconnect Card 1 from its right-side nodes (Card 2)!
+    // 5. Now disconnect Card 1 from its right-side cards (Card 2)!
     for card in &mut plugin.custom_flow_workflow.canvas.cards {
         card.status = CardStatus::Pending;
     }
@@ -1230,7 +1230,7 @@ fn aicoder_custom_flow_disconnect_runs_in_parallel_until_connected() {
     // Disconnect via hotkey 'd'
     let cmds = plugin.handle_key(KeyCode::Char('d'), KeyModifiers::empty(), &cfg);
     assert!(cmds.iter().any(|c| match c {
-        SidebarCommand::SetStatus(msg) => msg.contains("Unlinked right-side nodes"),
+        SidebarCommand::SetStatus(msg) => msg.contains("Unlinked right-side cards"),
         _ => false,
     }));
 
@@ -1246,7 +1246,7 @@ fn aicoder_custom_flow_disconnect_runs_in_parallel_until_connected() {
 }
 
 #[test]
-fn aicoder_add_flow_condition_node_python_and_prompt_execution() {
+fn aicoder_add_flow_condition_card_python_and_prompt_execution() {
     use vimai::flow_canvas::card::{CardKind, CardPayloadKind, CardStatus};
 
     let dir = tempdir().unwrap();
@@ -1284,7 +1284,7 @@ fn aicoder_add_flow_condition_node_python_and_prompt_execution() {
 }
 
 #[test]
-fn aicoder_add_flow_loop_node_python_and_prompt_execution() {
+fn aicoder_add_flow_loop_card_python_and_prompt_execution() {
     use vimai::flow_canvas::card::{CardKind, CardPayloadKind, CardStatus};
 
     let dir = tempdir().unwrap();
@@ -1340,7 +1340,7 @@ fn aicoder_add_flow_shortcuts_for_loop_and_condition_and_kind() {
     let sel_id = plugin.custom_flow_workflow.canvas.selected_card_id.clone().unwrap();
     assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&sel_id).unwrap().card_kind, CardKind::Condition);
 
-    // Press 't' to toggle payload of Condition node (Prompt -> Python)
+    // Press 't' to toggle payload of Condition card (Prompt -> Python)
     let cmds_t1 = plugin.handle_key(KeyCode::Char('t'), KeyModifiers::empty(), &cfg);
     assert!(cmds_t1.iter().any(|c| match c {
         SidebarCommand::SetStatus(msg) => msg.contains("Python"),
@@ -1348,8 +1348,8 @@ fn aicoder_add_flow_shortcuts_for_loop_and_condition_and_kind() {
     }));
     assert_eq!(plugin.custom_flow_workflow.canvas.get_card(&sel_id).unwrap().payload_kind, CardPayloadKind::Python);
 
-    // Press 'L' to change card to Loop
-    let cmds_l = plugin.handle_key(KeyCode::Char('L'), KeyModifiers::empty(), &cfg);
+    // Press 'f' to change card to Loop
+    let cmds_l = plugin.handle_key(KeyCode::Char('f'), KeyModifiers::empty(), &cfg);
     assert!(cmds_l.iter().any(|c| match c {
         SidebarCommand::SetStatus(msg) => msg.contains("Loop"),
         _ => false,
@@ -1780,37 +1780,29 @@ fn test_arrow_keys_only_navigation_across_ui_and_aicoder() {
     let canvas = app.active_flow_canvas_mut();
     canvas.cards.clear();
     canvas.edges.clear();
-    let c1 = canvas.add_custom_card_with_kind("Node 1", vimai::flow_canvas::card::CardKind::Task, CardPayloadKind::Prompt);
-    let c2 = canvas.add_custom_card_with_kind("Node 2", vimai::flow_canvas::card::CardKind::Task, CardPayloadKind::Prompt);
+    let c1 = canvas.add_custom_card_with_kind("Card 1", vimai::flow_canvas::card::CardKind::Task, CardPayloadKind::Prompt);
+    let c2 = canvas.add_custom_card_with_kind("Card 2", vimai::flow_canvas::card::CardKind::Task, CardPayloadKind::Prompt);
     canvas.selected_card_id = Some(c1.clone());
 
-    // 6. Press Right arrow in Canvas -> moves card right
+    // 6. Press Right arrow in Canvas -> navigates to c2 without moving c1
     let init_x = app.active_flow_canvas_mut().get_card(&c1).unwrap().x;
     app.handle_key_event(KeyCode::Right, KeyModifiers::empty());
-    assert_eq!(app.active_flow_canvas_mut().get_card(&c1).unwrap().x, init_x + 1);
-    assert_eq!(app.focused, vimai::app::PRIMARY_PANE_ID.to_string());
-
-    // 7. Press Left arrow in Canvas -> moves card left
-    app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
-    assert_eq!(app.active_flow_canvas_mut().get_card(&c1).unwrap().x, init_x);
-    assert_eq!(app.focused, vimai::app::PRIMARY_PANE_ID.to_string());
-
-    // 8. In Canvas, Left arrow stays focused on primary pane without jumping to sidebar
-    app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
-    assert_eq!(app.focused, vimai::app::PRIMARY_PANE_ID.to_string());
-
-    // 8a. Tab / Shift+Tab inside Canvas cycles through all nodes first
-    app.handle_key_event(KeyCode::Tab, KeyModifiers::empty());
     assert_eq!(app.focused, vimai::app::PRIMARY_PANE_ID.to_string());
     assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some(c2.as_str()));
+    assert_eq!(app.active_flow_canvas().get_card(&c1).unwrap().x, init_x);
 
-    app.handle_key_event(KeyCode::BackTab, KeyModifiers::SHIFT);
+    // 7. Press Left arrow in Canvas -> navigates back to c1 without leaving pane
+    app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
     assert_eq!(app.focused, vimai::app::PRIMARY_PANE_ID.to_string());
     assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some(c1.as_str()));
+    assert_eq!(app.active_flow_canvas().get_card(&c1).unwrap().x, init_x);
 
-    // 8b. After the last node (c2), Tab leaves Canvas to terminal, then sidebarNav, then sidebar
-    app.handle_key_event(KeyCode::Tab, KeyModifiers::empty()); // to last node c2
+    // 8. In Canvas, Left arrow wraps across cards without jumping to sidebar
+    app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
+    assert_eq!(app.focused, vimai::app::PRIMARY_PANE_ID.to_string());
     assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some(c2.as_str()));
+
+    // 8b. Tab moves straight between panes: terminal -> sidebarNav -> sidebar
     app.handle_key_event(KeyCode::Tab, KeyModifiers::empty()); // to terminal
     assert_eq!(app.focused, vimai::app::SECONDARY_PANE_ID.to_string());
     app.handle_key_event(KeyCode::Tab, KeyModifiers::empty()); // to sidebarNav
@@ -2030,7 +2022,7 @@ fn test_down_arrow_navigates_to_add_flow_and_no_duplicate_below() {
     let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
 
     // Create a saved flow so that saved_flows is not empty
-    plugin.custom_flow_workflow.add_condition_card("node A", CardPayloadKind::Prompt);
+    plugin.custom_flow_workflow.add_condition_card("card A", CardPayloadKind::Prompt);
     let initial_flow = plugin.custom_flow_workflow.current_flow_filename.clone().unwrap();
 
     // Start at [1] Flow (selected = 0)
