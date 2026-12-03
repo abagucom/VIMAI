@@ -395,7 +395,7 @@ impl AgentFlowCanvas {
             return CanvasAction::StatusMessage("Rearranged cards cleanly in grid".to_string());
         }
 
-        use std::collections::{HashMap, VecDeque};
+        use std::collections::{HashMap, HashSet, VecDeque};
         let mut in_degree: HashMap<String, usize> = HashMap::new();
         let mut adj: HashMap<String, Vec<String>> = HashMap::new();
 
@@ -405,6 +405,9 @@ impl AgentFlowCanvas {
         }
 
         for edge in &self.edges {
+            if edge.from_id == edge.to_id {
+                continue;
+            }
             if in_degree.contains_key(&edge.to_id) && adj.contains_key(&edge.from_id) {
                 *in_degree.entry(edge.to_id.clone()).or_insert(0) += 1;
                 adj.entry(edge.from_id.clone()).or_default().push(edge.to_id.clone());
@@ -413,29 +416,47 @@ impl AgentFlowCanvas {
 
         let mut layer_map: HashMap<String, usize> = HashMap::new();
         let mut queue: VecDeque<String> = VecDeque::new();
+        let mut visited: HashSet<String> = HashSet::new();
 
-        for (id, deg) in &in_degree {
-            if *deg == 0 {
-                queue.push_back(id.clone());
-                layer_map.insert(id.clone(), 0);
+        for card in &self.cards {
+            if in_degree.get(&card.id).copied().unwrap_or(0) == 0 {
+                layer_map.insert(card.id.clone(), 0);
+                queue.push_back(card.id.clone());
+                visited.insert(card.id.clone());
             }
         }
 
-        if queue.is_empty() && !self.cards.is_empty() {
-            let first_id = self.cards[0].id.clone();
-            queue.push_back(first_id.clone());
-            layer_map.insert(first_id, 0);
-        }
+        while visited.len() < self.cards.len() || !queue.is_empty() {
+            if queue.is_empty() {
+                // Break cycles deterministically in card order so rearrange always terminates.
+                if let Some(seed) = self.cards.iter().find(|c| !visited.contains(&c.id)) {
+                    layer_map.entry(seed.id.clone()).or_insert(0);
+                    visited.insert(seed.id.clone());
+                    queue.push_back(seed.id.clone());
+                } else {
+                    break;
+                }
+            }
 
-        while let Some(u) = queue.pop_front() {
-            let current_layer = *layer_map.get(&u).unwrap_or(&0);
-            if let Some(neighbors) = adj.get(&u) {
-                for v in neighbors {
-                    let next_layer = current_layer + 1;
-                    let existing = layer_map.get(v).copied().unwrap_or(0);
-                    if next_layer > existing {
-                        layer_map.insert(v.clone(), next_layer);
-                        queue.push_back(v.clone());
+            while let Some(u) = queue.pop_front() {
+                let current_layer = *layer_map.get(&u).unwrap_or(&0);
+                if let Some(neighbors) = adj.get(&u) {
+                    for v in neighbors {
+                        if visited.contains(v) {
+                            continue;
+                        }
+                        let next_layer = current_layer + 1;
+                        let existing = layer_map.get(v).copied().unwrap_or(0);
+                        if next_layer > existing {
+                            layer_map.insert(v.clone(), next_layer);
+                        }
+                        if let Some(deg) = in_degree.get_mut(v) {
+                            *deg = deg.saturating_sub(1);
+                            if *deg == 0 {
+                                visited.insert(v.clone());
+                                queue.push_back(v.clone());
+                            }
+                        }
                     }
                 }
             }
@@ -787,8 +808,13 @@ impl AgentFlowCanvas {
 
         self.cards.push(card);
         self.selected_card_id = Some(id.clone());
-        self.auto_update_execution_kinds();
+        self.finalize_graph_change();
         id
+    }
+
+    fn finalize_graph_change(&mut self) {
+        self.auto_update_execution_kinds();
+        self.rearrange_cards();
     }
 
     pub fn auto_update_execution_kinds(&mut self) {
@@ -854,7 +880,7 @@ impl AgentFlowCanvas {
         if !self.edges.iter().any(|e| e.from_id == from_id && e.to_id == to_id) {
             self.edges.push(FlowEdge::new(eid.clone(), from_id, to_id));
         }
-        self.auto_update_execution_kinds();
+        self.finalize_graph_change();
         Some(eid)
     }
 
@@ -946,7 +972,7 @@ impl AgentFlowCanvas {
 
         self.cards.push(card);
         self.selected_card_id = Some(id.clone());
-        self.auto_update_execution_kinds();
+        self.finalize_graph_change();
         id
     }
 
@@ -970,7 +996,9 @@ impl AgentFlowCanvas {
         self.edges.retain(|e| e.from_id != card_id);
         let removed = self.edges.len() < before_count;
 
-        self.auto_update_execution_kinds();
+        if removed {
+            self.finalize_graph_change();
+        }
         removed
     }
 
@@ -983,8 +1011,10 @@ impl AgentFlowCanvas {
     }
 
     pub fn disconnect_all(&mut self) {
-        self.edges.clear();
-        self.auto_update_execution_kinds();
+        if !self.edges.is_empty() {
+            self.edges.clear();
+            self.finalize_graph_change();
+        }
     }
 
     pub fn unlink_all(&mut self) {
@@ -1316,7 +1346,7 @@ impl AgentFlowCanvas {
             self.cards.retain(|c| c.id != sel_id);
             self.selected_card_id = self.cards.first().map(|c| c.id.clone());
 
-            self.auto_update_execution_kinds();
+            self.finalize_graph_change();
         }
     }
 

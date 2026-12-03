@@ -1695,6 +1695,73 @@ fn test_vimai_app_all_flow_shortcuts_end_to_end() {
     assert_eq!(app.focused, SECONDARY_PANE_ID.to_string());
 }
 
+#[test]
+fn test_auto_rearrange_on_add_link_unlink_and_delete() {
+    use vimai::flow_canvas::card::{CardPayloadKind, ExecutionKind, SessionKind};
+
+    let mut canvas = AgentFlowCanvas::new_empty();
+    canvas.set_viewport(120, 40);
+
+    // 1. Adding cards automatically arranges them in grid coordinates (x = 4, 42, 80 at y = 4)
+    let id1 = canvas.add_custom_card_with_details("A", ExecutionKind::Parallel, SessionKind::Old);
+    assert_eq!(canvas.get_card(&id1).unwrap().x, 4);
+    assert_eq!(canvas.get_card(&id1).unwrap().y, 4);
+
+    // Manually displace id1; adding another card auto-rearranges cleanly
+    canvas.get_card_mut(&id1).unwrap().x = 55;
+    canvas.get_card_mut(&id1).unwrap().y = 19;
+    let id2 = canvas.add_if_card("B", CardPayloadKind::Prompt);
+    assert_eq!(canvas.get_card(&id1).unwrap().x, 4);
+    assert_eq!(canvas.get_card(&id1).unwrap().y, 4);
+    assert_eq!(canvas.get_card(&id2).unwrap().x, 42);
+    assert_eq!(canvas.get_card(&id2).unwrap().y, 4);
+
+    let id3 = canvas.add_loop_card("C", CardPayloadKind::Prompt);
+    assert_eq!(canvas.get_card(&id3).unwrap().x, 80);
+    assert_eq!(canvas.get_card(&id3).unwrap().y, 4);
+
+    // 2. Linking rearranges in topological layers (id1 -> id3, id3 -> id2)
+    // Put id3 downstream of id1, then id2 downstream of id3:
+    canvas.connect(&id1, &id3);
+    canvas.connect(&id3, &id2);
+    assert_eq!(canvas.get_card(&id1).unwrap().x, 4);
+    assert_eq!(canvas.get_card(&id3).unwrap().x, 42);
+    assert_eq!(canvas.get_card(&id2).unwrap().x, 80);
+
+    // Cyclic link (id2 -> id1) terminates cleanly and rearranges without hanging
+    canvas.connect(&id2, &id1);
+    assert_eq!(canvas.edges.len(), 3);
+
+    // 3. Unlinking via 'u' / disconnect_outgoing auto-rearranges remaining graph cleanly
+    canvas.selected_card_id = Some(id2.clone());
+    canvas.handle_key(KeyCode::Char('u'), KeyModifiers::empty());
+    assert_eq!(canvas.edges.len(), 2);
+    assert_eq!(canvas.get_card(&id1).unwrap().x, 4);
+    assert_eq!(canvas.get_card(&id3).unwrap().x, 42);
+    assert_eq!(canvas.get_card(&id2).unwrap().x, 80);
+
+    // Unlink everything back to a disconnected grid
+    canvas.disconnect_all();
+    assert_eq!(canvas.edges.len(), 0);
+    assert_eq!(canvas.get_card(&id2).unwrap().x, 42);
+    assert_eq!(canvas.get_card(&id3).unwrap().x, 80);
+
+    // 4. Deleting a card via 'x' auto-rearranges remaining cards into leading slots
+    canvas.selected_card_id = Some(id1.clone());
+    canvas.handle_key(KeyCode::Char('x'), KeyModifiers::empty());
+    assert_eq!(canvas.cards.len(), 2);
+    assert_eq!(canvas.get_card(&id2).unwrap().x, 4);
+    assert_eq!(canvas.get_card(&id2).unwrap().y, 4);
+    assert_eq!(canvas.get_card(&id3).unwrap().x, 42);
+    assert_eq!(canvas.get_card(&id3).unwrap().y, 4);
+
+    // Deleting remaining cards until empty succeeds safely
+    canvas.handle_key(KeyCode::Char('x'), KeyModifiers::empty());
+    canvas.handle_key(KeyCode::Char('x'), KeyModifiers::empty());
+    assert!(canvas.cards.is_empty());
+}
+
+
 
 
 
