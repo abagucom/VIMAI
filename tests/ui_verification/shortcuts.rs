@@ -129,12 +129,16 @@ pub fn verify_shortcuts(app: &mut VimaiApp, cwd: &Path) {
     app.handle_key_event(KeyCode::Left, KeyModifiers::ALT);
     assert_eq!(app.sidebar_width_percent, 20);
 
-    // Focus Next (alt+n) and Focus Previous (alt+b)
+    // Focus Next (Tab) and Focus Previous (Shift+Tab); Alt+n / Alt+b are no longer bound
     app.focused = "sidebarNav".to_string();
     app.handle_key_event(KeyCode::Char('n'), KeyModifiers::ALT);
+    assert_eq!(app.focused, "sidebarNav");
+    app.handle_key_event(KeyCode::Tab, KeyModifiers::empty());
     assert_eq!(app.focused, "sidebar");
 
     app.handle_key_event(KeyCode::Char('b'), KeyModifiers::ALT);
+    assert_eq!(app.focused, "sidebar");
+    app.handle_key_event(KeyCode::BackTab, KeyModifiers::SHIFT);
     assert_eq!(app.focused, "sidebarNav");
 
     // 2.10 Numeric Palette Shortcuts (alt+6)

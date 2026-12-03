@@ -4,7 +4,7 @@ use crate::input::matches_any_binding;
 use crate::layout::SplitDirection;
 use crate::plugins::command_palette::CommandPalettePlugin;
 use crate::plugins::SidebarPlugin;
-use super::super::types::VimaiApp;
+use super::super::types::{PRIMARY_PANE_ID, VimaiApp};
 
 impl VimaiApp {
     pub(crate) fn handle_global_shortcut(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
@@ -147,12 +147,18 @@ impl VimaiApp {
             return true;
         }
 
-        if matches_any_binding(code, modifiers, &self.config.shortcuts.focus_next) {
+        // Let Tab / Shift+Tab walk nodes inside Flow Canvas before switching panes.
+        let flow_canvas_tab = self.flow_canvas_active
+            && self.focused.parse::<u32>() == Ok(PRIMARY_PANE_ID)
+            && matches!(code, KeyCode::Tab | KeyCode::BackTab)
+            && !modifiers.intersects(KeyModifiers::ALT | KeyModifiers::CONTROL);
+
+        if !flow_canvas_tab && matches_any_binding(code, modifiers, &self.config.shortcuts.focus_next) {
             self.focus_next_pane();
             return true;
         }
 
-        if matches_any_binding(code, modifiers, &self.config.shortcuts.focus_previous) {
+        if !flow_canvas_tab && matches_any_binding(code, modifiers, &self.config.shortcuts.focus_previous) {
             self.focus_previous_pane();
             return true;
         }

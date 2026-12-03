@@ -396,8 +396,8 @@ impl VimaiApp {
             format!("  {}+r            : reset layout", base),
             format!("  {}+Left/Right   : resize width dec/inc", base),
             format!("  {}+Down/Up      : resize height dec/inc", base),
-            format!("  {}+n / Tab      : focus next panel", base),
-            format!("  {}+b / Shift+Tab: focus previous panel", base),
+            "  Tab             : focus next panel / flow node".to_string(),
+            "  Shift+Tab       : focus previous panel / flow node".to_string(),
             format!("  {}+m            : toggle shortcuts help", base),
             format!("  {}+s            : save workspace state", base),
             format!("  {}+q            : quit", base),
@@ -460,26 +460,9 @@ impl VimaiApp {
                 .find(|b| b.contains(base) || b.contains("${base_shortcut}")),
             "w",
         );
-        let next_bind = clean_bind(
-            config
-                .shortcuts
-                .focus_next
-                .iter()
-                .find(|b| b.contains(base) || b.contains("${base_shortcut}")),
-            "n",
-        );
-        let prev_bind = clean_bind(
-            config
-                .shortcuts
-                .focus_previous
-                .iter()
-                .find(|b| b.contains(base) || b.contains("${base_shortcut}")),
-            "b",
-        );
-
         let mut content = format!(
-            " Base {} | File Search base+e | Search base+f | Split base+{},{} | Expand/Collapse base+{} | New Tab base+{} | Reset Layout base+{} | Close base+{} | Resize base+arrows | Focus base+{},{} | Help base+m | Quit base+q",
-            base, v_bind, h_bind, expand_bind, tab_bind, reset_bind, close_bind, next_bind, prev_bind
+            " Base {} | File Search base+e | Search base+f | Split base+{},{} | Expand/Collapse base+{} | New Tab base+{} | Reset Layout base+{} | Close base+{} | Resize base+arrows | Focus Tab/Shift+Tab | Help base+m | Quit base+q",
+            base, v_bind, h_bind, expand_bind, tab_bind, reset_bind, close_bind
         );
         if config.accessibility.high_contrast {
             content.push_str(" | [WCAG AAA]");
@@ -530,23 +513,6 @@ impl VimaiApp {
                 .find(|b| b.contains(base) || b.contains("${base_shortcut}")),
             "w",
         );
-        let next_bind = clean_bind(
-            config
-                .shortcuts
-                .focus_next
-                .iter()
-                .find(|b| b.contains(base) || b.contains("${base_shortcut}")),
-            "n",
-        );
-        let prev_bind = clean_bind(
-            config
-                .shortcuts
-                .focus_previous
-                .iter()
-                .find(|b| b.contains(base) || b.contains("${base_shortcut}")),
-            "b",
-        );
-
         let (badge_style, label_style, key_style, sep_style) = if config.accessibility.high_contrast {
             (
                 Style::default().bg(Color::Black).fg(Color::Yellow).add_modifier(Modifier::BOLD),
@@ -615,7 +581,7 @@ impl VimaiApp {
             Span::styled("base+arrows", key_style),
             Span::styled(" | ", sep_style),
             Span::styled("Focus ", label_style),
-            Span::styled(format!("base+{},{}", next_bind, prev_bind), key_style),
+            Span::styled("Tab/Shift+Tab", key_style),
             Span::styled(" | ", sep_style),
             Span::styled("Help ", label_style),
             Span::styled("base+m", key_style),

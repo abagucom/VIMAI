@@ -1428,5 +1428,78 @@ fn test_double_click_card_add_prompt_and_multiple_files_across_languages() {
     assert!(!canvas.is_editing());
 }
 
+#[test]
+fn test_vimai_app_tab_cycles_all_flow_nodes_then_panes() {
+    use vimai::app::types::SECONDARY_PANE_ID;
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+
+    app.open_flow_canvas();
+    assert!(app.is_flow_canvas_active());
+
+    // Enter Flow Canvas forward from sidebar via Tab -> selects first node ("spec")
+    app.focused = "sidebar".to_string();
+    app.handle_key_event(KeyCode::Tab, KeyModifiers::empty());
+    assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+    assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some("spec"));
+
+    // Tab walks through all remaining nodes in order before leaving Flow Canvas
+    for expected in ["code_impl", "unit_tests", "sec_audit", "completeness", "mock_audit"] {
+        app.handle_key_event(KeyCode::Tab, KeyModifiers::empty());
+        assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+        assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some(expected));
+    }
+
+    // Tab from the last node ("mock_audit") moves focus to the next pane (terminal)
+    app.handle_key_event(KeyCode::Tab, KeyModifiers::empty());
+    assert_eq!(app.focused, SECONDARY_PANE_ID.to_string());
+
+    // Shift+Tab from terminal enters Flow Canvas at the last node ("mock_audit")
+    app.handle_key_event(KeyCode::BackTab, KeyModifiers::SHIFT);
+    assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+    assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some("mock_audit"));
+
+    // Shift+Tab (both BackTab and Tab+SHIFT) walks backward through all nodes to "spec"
+    app.handle_key_event(KeyCode::Tab, KeyModifiers::SHIFT);
+    assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some("completeness"));
+    for expected in ["sec_audit", "unit_tests", "code_impl", "spec"] {
+        app.handle_key_event(KeyCode::BackTab, KeyModifiers::SHIFT);
+        assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+        assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some(expected));
+    }
+
+    // Shift+Tab from the first node ("spec") moves focus back to sidebar
+    app.handle_key_event(KeyCode::BackTab, KeyModifiers::SHIFT);
+    assert_eq!(app.focused, "sidebar");
+
+    // While editing a card in Flow Canvas, Tab cycles files instead of leaving canvas
+    app.handle_key_event(KeyCode::Tab, KeyModifiers::empty());
+    assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+    app.active_flow_canvas_mut().selected_card_id = Some("mock_audit".to_string());
+    app.handle_key_event(KeyCode::Char('e'), KeyModifiers::empty());
+    assert!(app.active_flow_canvas().is_editing());
+    app.handle_key_event(KeyCode::Tab, KeyModifiers::empty());
+    assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+    app.handle_key_event(KeyCode::Esc, KeyModifiers::empty());
+
+    // Empty Flow Canvas passes straight through to next/previous pane on Tab / Shift+Tab
+    app.active_flow_canvas_mut().cards.clear();
+    app.active_flow_canvas_mut().selected_card_id = None;
+    app.handle_key_event(KeyCode::Tab, KeyModifiers::empty());
+    assert_eq!(app.focused, SECONDARY_PANE_ID.to_string());
+    app.handle_key_event(KeyCode::BackTab, KeyModifiers::SHIFT);
+    assert_eq!(app.focused, PRIMARY_PANE_ID.to_string());
+    app.handle_key_event(KeyCode::BackTab, KeyModifiers::SHIFT);
+    assert_eq!(app.focused, "sidebar");
+
+    // Alt+n / Alt+b are no longer bound to focus_next / focus_previous
+    app.handle_key_event(KeyCode::Char('n'), KeyModifiers::ALT);
+    assert_eq!(app.focused, "sidebar");
+    app.handle_key_event(KeyCode::Char('b'), KeyModifiers::ALT);
+    assert_eq!(app.focused, "sidebar");
+}
+
+
 
 

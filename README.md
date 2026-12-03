@@ -315,8 +315,8 @@ split_horizontal = ["${base_shortcut}+h"]
 new_tab = ["${base_shortcut}+t"]
 next_tab = ["${base_shortcut}+]"]
 previous_tab = ["${base_shortcut}+["]
-focus_next = ["tab", "${base_shortcut}+n"]
-focus_previous = ["shift+tab", "${base_shortcut}+b"]
+focus_next = ["tab"]
+focus_previous = ["shift+tab"]
 close_pane = ["ctrl+w", "${base_shortcut}+w"]
 reset_layout = ["${base_shortcut}+r"]
 resize_width_increase = ["${base_shortcut}+right"]
@@ -377,8 +377,8 @@ The default modifier key is `Alt` (configurable via `base_shortcut`).
 
 | Shortcut | Action |
 |---|---|
-| `Tab` / `Alt+n` | Cycle focus to next pane (`sidebarNav` → `sidebar` → `editor` → `terminal`) |
-| `Shift+Tab` / `Alt+b` | Cycle focus to previous pane |
+| `Tab` | Cycle focus to next node / pane (`sidebarNav` → `sidebar` → `editor` / flow nodes → `terminal`) |
+| `Shift+Tab` | Cycle focus to previous node / pane |
 | `Alt+v` | Split active pane vertically |
 | `Alt+h` | Split active pane horizontally |
 | `Alt+t` | Add new tab to active pane group |

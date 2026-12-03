@@ -1781,7 +1781,7 @@ fn test_arrow_keys_only_navigation_across_ui_and_aicoder() {
     canvas.cards.clear();
     canvas.edges.clear();
     let c1 = canvas.add_custom_card_with_kind("Node 1", vimai::flow_canvas::card::CardKind::Task, CardPayloadKind::Prompt);
-    let _c2 = canvas.add_custom_card_with_kind("Node 2", vimai::flow_canvas::card::CardKind::Task, CardPayloadKind::Prompt);
+    let c2 = canvas.add_custom_card_with_kind("Node 2", vimai::flow_canvas::card::CardKind::Task, CardPayloadKind::Prompt);
     canvas.selected_card_id = Some(c1.clone());
 
     // 6. Press Right arrow in Canvas -> moves card right
@@ -1799,8 +1799,20 @@ fn test_arrow_keys_only_navigation_across_ui_and_aicoder() {
     app.handle_key_event(KeyCode::Left, KeyModifiers::empty());
     assert_eq!(app.focused, vimai::app::PRIMARY_PANE_ID.to_string());
 
-    // 8b. Move to sidebar using Tab cycling
+    // 8a. Tab / Shift+Tab inside Canvas cycles through all nodes first
+    app.handle_key_event(KeyCode::Tab, KeyModifiers::empty());
+    assert_eq!(app.focused, vimai::app::PRIMARY_PANE_ID.to_string());
+    assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some(c2.as_str()));
+
+    app.handle_key_event(KeyCode::BackTab, KeyModifiers::SHIFT);
+    assert_eq!(app.focused, vimai::app::PRIMARY_PANE_ID.to_string());
+    assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some(c1.as_str()));
+
+    // 8b. After the last node (c2), Tab leaves Canvas to terminal, then sidebarNav, then sidebar
+    app.handle_key_event(KeyCode::Tab, KeyModifiers::empty()); // to last node c2
+    assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some(c2.as_str()));
     app.handle_key_event(KeyCode::Tab, KeyModifiers::empty()); // to terminal
+    assert_eq!(app.focused, vimai::app::SECONDARY_PANE_ID.to_string());
     app.handle_key_event(KeyCode::Tab, KeyModifiers::empty()); // to sidebarNav
     app.handle_key_event(KeyCode::Tab, KeyModifiers::empty()); // to sidebar
     assert_eq!(app.focused, "sidebar");

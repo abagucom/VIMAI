@@ -80,13 +80,21 @@ impl VimaiApp {
         }
     }
 
-    pub fn focus_next_pane(&mut self) {
+    fn focus_relative_pane(&mut self, delta: isize) {
         let mut leaf_ids = Vec::new();
         collect_leaf_ids(&self.layout, &mut leaf_ids);
         let targets = Self::build_focus_targets(&leaf_ids);
-        self.focused = Self::resolve_relative_focus_target(&targets, &self.focused, 1);
+        self.focused = Self::resolve_relative_focus_target(&targets, &self.focused, delta);
         if let Ok(id) = self.focused.parse::<u32>() {
             crate::layout::activate_tab(&mut self.layout, id);
+            if id == PRIMARY_PANE_ID && self.flow_canvas_active {
+                let canvas = self.active_flow_canvas_mut();
+                canvas.selected_card_id = if delta >= 0 {
+                    canvas.cards.first().map(|c| c.id.clone())
+                } else {
+                    canvas.cards.last().map(|c| c.id.clone())
+                };
+            }
         }
         if self.config.accessibility.status_announcements || self.config.accessibility.screen_reader_mode {
             let label = self.focused_pane_accessible_label();
@@ -94,18 +102,12 @@ impl VimaiApp {
         }
     }
 
+    pub fn focus_next_pane(&mut self) {
+        self.focus_relative_pane(1);
+    }
+
     pub fn focus_previous_pane(&mut self) {
-        let mut leaf_ids = Vec::new();
-        collect_leaf_ids(&self.layout, &mut leaf_ids);
-        let targets = Self::build_focus_targets(&leaf_ids);
-        self.focused = Self::resolve_relative_focus_target(&targets, &self.focused, -1);
-        if let Ok(id) = self.focused.parse::<u32>() {
-            crate::layout::activate_tab(&mut self.layout, id);
-        }
-        if self.config.accessibility.status_announcements || self.config.accessibility.screen_reader_mode {
-            let label = self.focused_pane_accessible_label();
-            self.announce(&format!("Focused {}", label));
-        }
+        self.focus_relative_pane(-1);
     }
 
     pub fn focus_target(&mut self, target: &str) {

@@ -49,6 +49,14 @@ impl VimaiApp {
             }
         } else if let Ok(pane_id) = self.focused.parse::<u32>() {
             if pane_id == PRIMARY_PANE_ID && self.flow_canvas_active {
+                if !modifiers.intersects(KeyModifiers::ALT | KeyModifiers::CONTROL) {
+                    let forward = code == KeyCode::Tab && !modifiers.contains(KeyModifiers::SHIFT);
+                    let backward = code == KeyCode::BackTab
+                        || (code == KeyCode::Tab && modifiers.contains(KeyModifiers::SHIFT));
+                    if (forward || backward) && self.try_leave_flow_canvas_on_tab(forward) {
+                        return;
+                    }
+                }
                 let action = self.active_flow_canvas_mut().handle_key(code, modifiers);
                 match action {
                     crate::flow_canvas::CanvasAction::Close => {
@@ -83,6 +91,33 @@ impl VimaiApp {
                 }
             }
         }
+    }
+
+    fn try_leave_flow_canvas_on_tab(&mut self, forward: bool) -> bool {
+        let canvas = self.active_flow_canvas();
+        if canvas.is_editing() || canvas.is_renaming() || canvas.is_renaming_flow() {
+            return false;
+        }
+        let at_boundary = if canvas.cards.is_empty() {
+            true
+        } else if let Some(ref sel_id) = canvas.selected_card_id {
+            match canvas.cards.iter().position(|c| &c.id == sel_id) {
+                Some(idx) if forward => idx + 1 >= canvas.cards.len(),
+                Some(idx) => idx == 0,
+                None => false,
+            }
+        } else {
+            false
+        };
+        if at_boundary {
+            if forward {
+                self.focus_next_pane();
+            } else {
+                self.focus_previous_pane();
+            }
+            return true;
+        }
+        false
     }
 
     #[allow(dead_code)]

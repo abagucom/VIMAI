@@ -103,10 +103,10 @@ fn default_previous_tab() -> Vec<String> {
     vec!["${base_shortcut}+[".to_string()]
 }
 fn default_focus_next() -> Vec<String> {
-    vec!["tab".to_string(), "${base_shortcut}+n".to_string()]
+    vec!["tab".to_string()]
 }
 fn default_focus_previous() -> Vec<String> {
-    vec!["shift+tab".to_string(), "${base_shortcut}+b".to_string()]
+    vec!["shift+tab".to_string()]
 }
 fn default_close_pane() -> Vec<String> {
     vec!["ctrl+w".to_string(), "${base_shortcut}+w".to_string()]

@@ -515,12 +515,14 @@ impl AgentFlowCanvas {
         if self.cards.is_empty() {
             return;
         }
-        let cur_idx = self
+        let next_idx = match self
             .selected_card_id
             .as_ref()
             .and_then(|id| self.cards.iter().position(|c| &c.id == id))
-            .unwrap_or(0);
-        let next_idx = (cur_idx + 1) % self.cards.len();
+        {
+            Some(cur_idx) => (cur_idx + 1) % self.cards.len(),
+            None => 0,
+        };
         self.selected_card_id = Some(self.cards[next_idx].id.clone());
     }
 
@@ -528,12 +530,14 @@ impl AgentFlowCanvas {
         if self.cards.is_empty() {
             return;
         }
-        let cur_idx = self
+        let prev_idx = match self
             .selected_card_id
             .as_ref()
             .and_then(|id| self.cards.iter().position(|c| &c.id == id))
-            .unwrap_or(0);
-        let prev_idx = if cur_idx == 0 { self.cards.len() - 1 } else { cur_idx - 1 };
+        {
+            Some(0) | None => self.cards.len() - 1,
+            Some(cur_idx) => cur_idx - 1,
+        };
         self.selected_card_id = Some(self.cards[prev_idx].id.clone());
     }
 
@@ -1683,6 +1687,10 @@ impl AgentFlowCanvas {
                 if self.drag_state != DragState::None {
                     self.drag_state = DragState::None;
                 }
+                CanvasAction::None
+            }
+            KeyCode::Tab if modifiers.contains(KeyModifiers::SHIFT) => {
+                self.select_prev_card();
                 CanvasAction::None
             }
             KeyCode::Tab => {
