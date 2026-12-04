@@ -2211,6 +2211,109 @@ fn aicoder_add_flow_link_popup_selects_card_number_and_skips_cycles() {
     assert!(plugin.custom_flow_workflow.canvas.edges.iter().any(|e| e.from_id == c3 && e.to_id == c5));
 }
 
+#[test]
+fn aicoder_loop_executes_inner_cards_and_persists_loop_hierarchy() {
+    use vimai::flow_canvas::card::{CardKind, CardPayloadKind, CardStatus, ExecutionKind};
+    use vimai::plugins::aicoder::custom_flow::{AddFlowWorkflow, SavedFlowData};
+
+    let dir = tempdir().unwrap();
+    let cfg = Config::default();
+    let mut plugin = AiCoderPlugin::new(dir.path(), &cfg);
+    plugin.active_section = AiCoderSection::AddFlow;
+    let openai = DummyOpenAiClient::new(None);
+
+    // 1. Create a Loop configured to run 2 iterations; verify 1st inner card exists
+    let loop_id = plugin
+        .custom_flow_workflow
+        .add_loop_card("Repeat 2 times: validate handlers", CardPayloadKind::Prompt);
+    assert_eq!(
+        plugin.custom_flow_workflow.canvas.get_card(&loop_id).unwrap().inner_cards.len(),
+        1
+    );
+    let inner1 = plugin
+        .custom_flow_workflow
+        .canvas
+        .get_card(&loop_id)
+        .unwrap()
+        .inner_cards[0]
+        .id
+        .clone();
+
+    // Blocking deletion of last inner card from sidebar 'x'
+    plugin.custom_flow_workflow.canvas.selected_card_id = Some(inner1.clone());
+    let del_cmds = plugin.handle_key(KeyCode::Char('x'), KeyModifiers::empty(), &cfg);
+    assert!(del_cmds.iter().any(|c| matches!(c, SidebarCommand::SetStatus(m) if m.contains("at least 1 card"))));
+
+    // Add 2nd inner card using sidebar shortcut 'm'
+    let add_cmds = plugin.handle_key(KeyCode::Char('m'), KeyModifiers::empty(), &cfg);
+    assert!(add_cmds.iter().any(|c| matches!(c, SidebarCommand::SetStatus(m) if m.contains("Added inner card"))));
+    assert_eq!(
+        plugin.custom_flow_workflow.canvas.get_card(&loop_id).unwrap().inner_cards.len(),
+        2
+    );
+    let inner2 = plugin
+        .custom_flow_workflow
+        .canvas
+        .get_card(&loop_id)
+        .unwrap()
+        .inner_cards[1]
+        .id
+        .clone();
+
+    // Configure both inner cards with distinct prompts (initially independent/unlinked)
+    plugin.custom_flow_workflow.canvas.get_card_mut(&inner1).unwrap().prompt =
+        "UNIQUE_ALPHA_TASK".to_string();
+    plugin.custom_flow_workflow.canvas.get_card_mut(&inner2).unwrap().prompt =
+        "UNIQUE_BETA_TASK".to_string();
+
+    plugin.custom_flow_workflow.execute_pipeline(&openai, None);
+    let loop_card = plugin.custom_flow_workflow.canvas.get_card(&loop_id).unwrap();
+    assert_eq!(loop_card.status, CardStatus::Complete);
+    assert_eq!(loop_card.summary, "Loop Completed");
+    assert!(loop_card.response.contains("Inner Cards (2 runs)"));
+    let i1_after = plugin.custom_flow_workflow.canvas.get_card(&inner1).unwrap();
+    let i2_after = plugin.custom_flow_workflow.canvas.get_card(&inner2).unwrap();
+    assert_eq!(i1_after.status, CardStatus::Complete);
+    assert_eq!(i2_after.status, CardStatus::Complete);
+    // Independent inner cards stay isolated (BETA does not contain ALPHA)
+    assert!(!i2_after.response.contains("UNIQUE_ALPHA_TASK"));
+
+    // 2. Link inner1 -> inner2 inside Loop (now dependent!) and re-execute
+    assert!(plugin.custom_flow_workflow.connect(&inner1, &inner2).is_some());
+    assert_eq!(
+        plugin.custom_flow_workflow.canvas.get_card(&inner2).unwrap().execution_kind,
+        ExecutionKind::Sequential
+    );
+    plugin.custom_flow_workflow.execute_pipeline(&openai, None);
+    assert!(plugin.custom_flow_workflow.canvas.get_card(&loop_id).unwrap().inner_edges[0].active);
+
+    // 3. Reload saved JSON in a fresh workflow and verify Loop inner structure is preserved
+    let saved_fname = plugin.custom_flow_workflow.current_flow_filename.clone().unwrap();
+    let mut reloaded = AddFlowWorkflow::new();
+    reloaded.set_cwd(dir.path());
+    assert!(reloaded.switch_to_flow(&saved_fname));
+    let r_loop = reloaded.canvas.get_card(&loop_id).unwrap();
+    assert_eq!(r_loop.inner_cards.len(), 2);
+    assert_eq!(r_loop.inner_edges.len(), 1);
+
+    // 4. Loading legacy JSON with a Loop missing `inner_cards` auto-populates 1 default card
+    let mut legacy_loop = r_loop.clone();
+    legacy_loop.card_kind = CardKind::Loop;
+    legacy_loop.inner_cards.clear();
+    legacy_loop.inner_edges.clear();
+    let legacy_data = SavedFlowData {
+        name: "legacy_loop".to_string(),
+        created_at_utc: "2026-12-03T00:00:00Z".to_string(),
+        updated_at_utc: "2026-12-03T00:00:00Z".to_string(),
+        cards: vec![legacy_loop],
+        edges: Vec::new(),
+    };
+    let legacy_path = reloaded.flows_dir().join("legacy_loop.json");
+    fs::write(&legacy_path, serde_json::to_string_pretty(&legacy_data).unwrap()).unwrap();
+    assert!(reloaded.switch_to_flow("legacy_loop.json"));
+    assert_eq!(reloaded.canvas.get_card(&loop_id).unwrap().inner_cards.len(), 1);
+}
+
 
 
 

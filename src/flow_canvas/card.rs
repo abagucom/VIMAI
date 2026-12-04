@@ -1,6 +1,8 @@
 use ratatui::style::Color;
 use serde::{Deserialize, Serialize};
 
+use super::edge::FlowEdge;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CardStatus {
     Pending,
@@ -81,9 +83,17 @@ impl CardKind {
 
     pub fn badge(&self) -> &'static str {
         match self {
-            CardKind::Task => "[TASK]",
+            CardKind::Task => "",
             CardKind::Condition => "[IF]",
             CardKind::Loop => "[LOOP]",
+        }
+    }
+
+    pub fn status_display(&self) -> &'static str {
+        match self {
+            CardKind::Task => "Task",
+            CardKind::Condition => "[IF] If",
+            CardKind::Loop => "[LOOP] Loop",
         }
     }
 
@@ -173,6 +183,10 @@ pub struct FlowCard {
     pub y: u16,
     pub width: u16,
     pub height: u16,
+    #[serde(default)]
+    pub inner_cards: Vec<FlowCard>,
+    #[serde(default)]
+    pub inner_edges: Vec<FlowEdge>,
 }
 
 impl FlowCard {
@@ -210,6 +224,8 @@ impl FlowCard {
             y,
             width: 30,
             height: 6,
+            inner_cards: Vec::new(),
+            inner_edges: Vec::new(),
         }
     }
 
@@ -289,12 +305,26 @@ impl FlowCard {
         }
     }
 
+    pub fn is_loop_container(&self) -> bool {
+        self.card_kind == CardKind::Loop && !self.inner_cards.is_empty()
+    }
+
     pub fn input_port_pos(&self) -> (u16, u16) {
-        (self.x, self.y + self.height.saturating_sub(2))
+        let port_y = if self.is_loop_container() {
+            self.y + self.height / 2
+        } else {
+            self.y + self.height.saturating_sub(2)
+        };
+        (self.x, port_y)
     }
 
     pub fn output_port_pos(&self) -> (u16, u16) {
-        (self.x + self.width.saturating_sub(1), self.y + self.height.saturating_sub(2))
+        let port_y = if self.is_loop_container() {
+            self.y + self.height / 2
+        } else {
+            self.y + self.height.saturating_sub(2)
+        };
+        (self.x + self.width.saturating_sub(1), port_y)
     }
 
     pub fn contains_point(&self, col: u16, row: u16) -> bool {

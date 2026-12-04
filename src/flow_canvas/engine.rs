@@ -4,6 +4,12 @@ use ratatui::layout::Rect;
 
 use super::card::{CardKind, CardPayloadKind, CardStatus, ExecutionKind, FlowCard};
 use super::edge::FlowEdge;
+use super::loop_container::{
+    auto_update_execution_kinds_in, card_exists_recursive, clamp_inner_card_to_loop,
+    collect_all_cards_flat, find_card, find_card_mut, find_parent_loop_id,
+    has_directed_path_in, layout_graph_in, loop_add_button_rect, sanitize_edges_recursive,
+    scale_cards_in, topological_order_for, translate_card_recursive,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DragState {
@@ -310,15 +316,10 @@ impl AgentFlowCanvas {
 
     pub fn set_zoom(&mut self, level: ZoomLevel) {
         self.zoom_level = level;
-        let (w, h) = level.dimensions();
-        let (sx, sy) = level.scale();
-
-        for card in &mut self.cards {
-            card.width = w;
-            card.height = h;
-            card.x = ((card.base_x as f32 * sx).round() as u16).max(1);
-            card.y = ((card.base_y as f32 * sy).round() as u16).max(2);
-        }
+        let vp_w = self.viewport_width.get().max(60);
+        let (sx, _) = level.scale();
+        let avail_w = ((vp_w as f32 / sx).round() as u16).max(60).saturating_sub(6);
+        scale_cards_in(&mut self.cards, level, avail_w);
     }
 
     pub fn zoom_in(&mut self) -> CanvasAction {
@@ -402,84 +403,7 @@ impl AgentFlowCanvas {
     /// Returns card IDs in topological execution order along with their DAG layer depth.
     /// Cycles are broken deterministically in card creation order so traversal always terminates.
     pub fn topological_order_with_layers(&self) -> (Vec<String>, std::collections::HashMap<String, usize>) {
-        use std::collections::{HashMap, HashSet, VecDeque};
-
-        let mut in_degree: HashMap<String, usize> = HashMap::new();
-        let mut adj: HashMap<String, Vec<String>> = HashMap::new();
-
-        for card in &self.cards {
-            in_degree.insert(card.id.clone(), 0);
-            adj.insert(card.id.clone(), Vec::new());
-        }
-
-        for edge in &self.edges {
-            if edge.from_id == edge.to_id {
-                continue;
-            }
-            if in_degree.contains_key(&edge.to_id) && adj.contains_key(&edge.from_id) {
-                *in_degree.entry(edge.to_id.clone()).or_insert(0) += 1;
-                adj.entry(edge.from_id.clone()).or_default().push(edge.to_id.clone());
-            }
-        }
-
-        let mut layer_map: HashMap<String, usize> = HashMap::new();
-        let mut queue: VecDeque<String> = VecDeque::new();
-        let mut visited: HashSet<String> = HashSet::new();
-        let mut order: Vec<String> = Vec::with_capacity(self.cards.len());
-
-        for card in &self.cards {
-            if in_degree.get(&card.id).copied().unwrap_or(0) == 0 {
-                layer_map.insert(card.id.clone(), 0);
-                queue.push_back(card.id.clone());
-                visited.insert(card.id.clone());
-            }
-        }
-
-        while visited.len() < self.cards.len() || !queue.is_empty() {
-            if queue.is_empty() {
-                // Break cycles deterministically in card order so traversal always terminates.
-                if let Some(seed) = self.cards.iter().find(|c| !visited.contains(&c.id)) {
-                    layer_map.entry(seed.id.clone()).or_insert(0);
-                    visited.insert(seed.id.clone());
-                    queue.push_back(seed.id.clone());
-                } else {
-                    break;
-                }
-            }
-
-            while let Some(u) = queue.pop_front() {
-                order.push(u.clone());
-                let current_layer = *layer_map.get(&u).unwrap_or(&0);
-                if let Some(neighbors) = adj.get(&u) {
-                    for v in neighbors {
-                        if visited.contains(v) {
-                            continue;
-                        }
-                        let next_layer = current_layer + 1;
-                        let existing = layer_map.get(v).copied().unwrap_or(0);
-                        if next_layer > existing {
-                            layer_map.insert(v.clone(), next_layer);
-                        }
-                        if let Some(deg) = in_degree.get_mut(v) {
-                            *deg = deg.saturating_sub(1);
-                            if *deg == 0 {
-                                visited.insert(v.clone());
-                                queue.push_back(v.clone());
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        for card in &self.cards {
-            if !layer_map.contains_key(&card.id) {
-                layer_map.insert(card.id.clone(), 0);
-                order.push(card.id.clone());
-            }
-        }
-
-        (order, layer_map)
+        topological_order_for(&self.cards, &self.edges)
     }
 
     pub fn rearrange_cards(&mut self) -> CanvasAction {
@@ -487,163 +411,136 @@ impl AgentFlowCanvas {
             return CanvasAction::StatusMessage("Canvas is blank. No cards to rearrange.".to_string());
         }
 
-        let (sx, sy) = self.zoom_level.scale();
-        let (cw, ch) = self.zoom_level.dimensions();
-
-        let start_x: u16 = 4;
-        let base_start_y: u16 = 4;
-        let col_gap: u16 = 38;
-        let row_gap: u16 = 8;
-        let inter_tier_gap: u16 = 3;
-
+        let (sx, _) = self.zoom_level.scale();
         let vp_w = self.viewport_width.get().max(60);
         let base_vp_w = ((vp_w as f32 / sx).round() as u16).max(60);
-        let effective_width = base_vp_w.saturating_sub(start_x + 2);
-        let max_cols = ((effective_width + (col_gap - cw)) / col_gap).clamp(1, 6) as usize;
+        let effective_width = base_vp_w.saturating_sub(6);
+        let start_x = ((4.0 * sx).round() as u16).max(1);
+        let start_y = ((4.0 * self.zoom_level.scale().1).round() as u16).max(2);
 
-        // If no edges exist, organize cards cleanly into a 2D grid
+        layout_graph_in(
+            &mut self.cards,
+            &self.edges,
+            start_x,
+            start_y,
+            effective_width,
+            self.zoom_level,
+            false,
+        );
+
         if self.edges.is_empty() {
-            for (i, card) in self.cards.iter_mut().enumerate() {
-                let col = (i % max_cols) as u16;
-                let row = (i / max_cols) as u16;
-                let col_x = start_x + (col * col_gap);
-                let row_y = base_start_y + (row * row_gap);
-
-                card.base_x = col_x;
-                card.base_y = row_y;
-                card.width = cw;
-                card.height = ch;
-                card.x = ((col_x as f32 * sx).round() as u16).max(1);
-                card.y = ((row_y as f32 * sy).round() as u16).max(2);
-            }
-            return CanvasAction::StatusMessage("Rearranged cards cleanly in grid".to_string());
+            CanvasAction::StatusMessage("Rearranged cards cleanly in grid".to_string())
+        } else {
+            CanvasAction::StatusMessage("Rearranged cards cleanly in topological order".to_string())
         }
-
-        let (_order, layer_map) = self.topological_order_with_layers();
-
-        let mut max_layer = 0;
-        for &l in layer_map.values() {
-            if l > max_layer {
-                max_layer = l;
-            }
-        }
-
-        let mut layers: Vec<Vec<String>> = vec![Vec::new(); max_layer + 1];
-        for card in &self.cards {
-            let l = *layer_map.get(&card.id).unwrap_or(&0);
-            layers[l].push(card.id.clone());
-        }
-
-        // Layout layers into row tiers of max_cols columns per tier
-        let num_tiers = (layers.len() + max_cols - 1) / max_cols;
-        let mut current_tier_y = base_start_y;
-
-        for tier in 0..num_tiers {
-            let layer_start = tier * max_cols;
-            let layer_end = (layer_start + max_cols).min(layers.len());
-            let tier_layers = &layers[layer_start..layer_end];
-
-            let max_cards_in_tier = tier_layers
-                .iter()
-                .map(|card_ids| card_ids.len())
-                .max()
-                .unwrap_or(1)
-                .max(1);
-
-            for (col_idx, card_ids) in tier_layers.iter().enumerate() {
-                let col_x = start_x + (col_idx as u16 * col_gap);
-                let total_cards = card_ids.len() as u16;
-                let y_offset_start = ((max_cards_in_tier as u16).saturating_sub(total_cards) * row_gap) / 2;
-
-                for (r_idx, cid) in card_ids.iter().enumerate() {
-                    let row_y = current_tier_y + y_offset_start + (r_idx as u16 * row_gap);
-                    if let Some(card) = self.get_card_mut(cid) {
-                        card.base_x = col_x;
-                        card.base_y = row_y;
-                        card.width = cw;
-                        card.height = ch;
-                        card.x = ((col_x as f32 * sx).round() as u16).max(1);
-                        card.y = ((row_y as f32 * sy).round() as u16).max(2);
-                    }
-                }
-            }
-
-            let tier_height = (max_cards_in_tier as u16) * row_gap;
-            current_tier_y += tier_height + inter_tier_gap;
-        }
-
-        CanvasAction::StatusMessage("Rearranged cards cleanly in topological order".to_string())
     }
 
     pub fn get_card(&self, id: &str) -> Option<&FlowCard> {
-        self.cards.iter().find(|c| c.id == id)
+        find_card(&self.cards, id)
     }
 
     pub fn get_card_mut(&mut self, id: &str) -> Option<&mut FlowCard> {
-        self.cards.iter_mut().find(|c| c.id == id)
+        find_card_mut(&mut self.cards, id)
     }
 
     pub fn selected_card(&self) -> Option<&FlowCard> {
         self.selected_card_id.as_deref().and_then(|id| self.get_card(id))
     }
 
+    pub fn parent_loop_id_of(&self, id: &str) -> Option<String> {
+        find_parent_loop_id(&self.cards, id)
+    }
+
+    pub fn selected_loop_target_id(&self) -> Option<String> {
+        let sel_id = self.selected_card_id.as_deref()?;
+        if self.get_card(sel_id).is_some_and(|c| c.card_kind == CardKind::Loop) {
+            return Some(sel_id.to_string());
+        }
+        self.parent_loop_id_of(sel_id)
+    }
+
+    fn all_cards_flat(&self) -> Vec<&FlowCard> {
+        let mut out = Vec::new();
+        collect_all_cards_flat(&self.cards, &mut out);
+        out
+    }
+
     pub fn select_next_card(&mut self) {
-        if self.cards.is_empty() {
+        let flat = self.all_cards_flat();
+        if flat.is_empty() {
             return;
         }
         let next_idx = match self
             .selected_card_id
             .as_ref()
-            .and_then(|id| self.cards.iter().position(|c| &c.id == id))
+            .and_then(|id| flat.iter().position(|c| &c.id == id))
         {
-            Some(cur_idx) => (cur_idx + 1) % self.cards.len(),
+            Some(cur_idx) => (cur_idx + 1) % flat.len(),
             None => 0,
         };
-        self.selected_card_id = Some(self.cards[next_idx].id.clone());
+        self.selected_card_id = Some(flat[next_idx].id.clone());
     }
 
     pub fn select_prev_card(&mut self) {
-        if self.cards.is_empty() {
+        let flat = self.all_cards_flat();
+        if flat.is_empty() {
             return;
         }
         let prev_idx = match self
             .selected_card_id
             .as_ref()
-            .and_then(|id| self.cards.iter().position(|c| &c.id == id))
+            .and_then(|id| flat.iter().position(|c| &c.id == id))
         {
-            Some(0) | None => self.cards.len() - 1,
+            Some(0) | None => flat.len() - 1,
             Some(cur_idx) => cur_idx - 1,
         };
-        self.selected_card_id = Some(self.cards[prev_idx].id.clone());
+        self.selected_card_id = Some(flat[prev_idx].id.clone());
     }
 
     pub fn select_card_in_direction(&mut self, code: KeyCode) {
-        if self.cards.is_empty() {
+        let flat = self.all_cards_flat();
+        if flat.is_empty() {
             self.selected_card_id = None;
             return;
         }
-        let Some(cur_id) = self.selected_card_id.as_deref() else {
+        let Some(cur_id) = self.selected_card_id.clone() else {
             self.selected_card_id = match code {
-                KeyCode::Left | KeyCode::Up => self.cards.last().map(|c| c.id.clone()),
-                _ => self.cards.first().map(|c| c.id.clone()),
+                KeyCode::Left | KeyCode::Up => flat.last().map(|c| c.id.clone()),
+                _ => flat.first().map(|c| c.id.clone()),
             };
             return;
         };
-        let Some(cur) = self.cards.iter().find(|c| c.id == cur_id) else {
-            self.selected_card_id = self.cards.first().map(|c| c.id.clone());
+        let Some(cur) = self.get_card(&cur_id) else {
+            self.selected_card_id = flat.first().map(|c| c.id.clone());
             return;
         };
 
-        let cur_cx = cur.x as i32 + (cur.width as i32) / 2;
-        let cur_cy = cur.y as i32 + (cur.height as i32) / 2;
+        // Pressing Down on a Loop container enters its first inner card.
+        if code == KeyCode::Down && cur.is_loop_container() {
+            if let Some(first_inner) = cur.inner_cards.first() {
+                self.selected_card_id = Some(first_inner.id.clone());
+                return;
+            }
+        }
 
-        let best = self
-            .cards
+        let Some((scope_cards, _)) = self.scope_cards_and_edges(&cur_id) else {
+            return;
+        };
+
+        let anchor = |card: &FlowCard| -> (i32, i32) {
+            (
+                card.x as i32 + (card.width as i32) / 2,
+                card.y as i32 + (card.height as i32) / 2,
+            )
+        };
+
+        let (cur_cx, cur_cy) = anchor(cur);
+
+        let best = scope_cards
             .iter()
             .filter(|c| c.id != cur_id)
             .filter_map(|c| {
-                let cx = c.x as i32 + (c.width as i32) / 2;
-                let cy = c.y as i32 + (c.height as i32) / 2;
+                let (cx, cy) = anchor(c);
                 let dx = (cx - cur_cx).abs();
                 let dy = (cy - cur_cy).abs();
                 let score = match code {
@@ -659,22 +556,36 @@ impl AgentFlowCanvas {
 
         if let Some((_, target_id)) = best {
             self.selected_card_id = Some(target_id);
-        } else {
-            match code {
-                KeyCode::Right | KeyCode::Down => self.select_next_card(),
-                KeyCode::Left | KeyCode::Up => self.select_prev_card(),
-                _ => {}
+        } else if code == KeyCode::Up {
+            if let Some(parent_id) = self.parent_loop_id_of(&cur_id) {
+                self.selected_card_id = Some(parent_id);
+                return;
             }
+            if let Some(idx) = scope_cards.iter().position(|c| c.id == cur_id) {
+                let prev = if idx == 0 { scope_cards.len() - 1 } else { idx - 1 };
+                self.selected_card_id = Some(scope_cards[prev].id.clone());
+            }
+        } else if let Some(idx) = scope_cards.iter().position(|c| c.id == cur_id) {
+            let next = match code {
+                KeyCode::Right | KeyCode::Down => (idx + 1) % scope_cards.len(),
+                KeyCode::Left => if idx == 0 { scope_cards.len() - 1 } else { idx - 1 },
+                _ => idx,
+            };
+            self.selected_card_id = Some(scope_cards[next].id.clone());
         }
     }
 
     pub fn start_pipeline(&mut self) {
-        for card in &mut self.cards {
-            card.status = CardStatus::Pending;
+        fn reset_cards(cards: &mut [FlowCard], edges: &mut [FlowEdge]) {
+            for card in cards.iter_mut() {
+                card.status = CardStatus::Pending;
+                reset_cards(&mut card.inner_cards, &mut card.inner_edges);
+            }
+            for edge in edges.iter_mut() {
+                edge.active = false;
+            }
         }
-        for edge in &mut self.edges {
-            edge.active = false;
-        }
+        reset_cards(&mut self.cards, &mut self.edges);
         self.is_running = true;
         self.execution_step = 0;
         self.step_progress = 0;
@@ -685,6 +596,9 @@ impl AgentFlowCanvas {
             if let Some(card) = self.get_card_mut(sel_id) {
                 let title = card.title.clone();
                 card.status = CardStatus::Running { progress: 50 };
+                for inner in &mut card.inner_cards {
+                    inner.status = CardStatus::Running { progress: 50 };
+                }
                 return CanvasAction::StatusMessage(format!("Card [{}] run started!", title));
             }
         }
@@ -705,19 +619,151 @@ impl AgentFlowCanvas {
         }
     }
 
+    fn tick_idle_cards(cards: &mut [FlowCard]) {
+        for card in cards.iter_mut() {
+            if let CardStatus::Running { progress } = card.status {
+                if progress >= 100 {
+                    card.status = CardStatus::Complete;
+                } else {
+                    card.status = CardStatus::Running {
+                        progress: progress.saturating_add(50),
+                    };
+                }
+            }
+            Self::tick_idle_cards(&mut card.inner_cards);
+        }
+    }
+
+    fn tick_custom_dag(
+        cards: &mut [FlowCard],
+        edges: &mut [FlowEdge],
+        step_progress: &mut u8,
+    ) -> bool {
+        let running_ids: Vec<String> = cards
+            .iter()
+            .filter(|c| matches!(c.status, CardStatus::Running { .. }))
+            .map(|c| c.id.clone())
+            .collect();
+
+        if !running_ids.is_empty() {
+            let next_prog = step_progress.saturating_add(25);
+            *step_progress = next_prog;
+
+            for id in &running_ids {
+                if let Some(c) = cards.iter_mut().find(|c| &c.id == id) {
+                    if c.is_loop_container() {
+                        let mut inner_prog = next_prog.min(75);
+                        if Self::tick_custom_dag(
+                            &mut c.inner_cards,
+                            &mut c.inner_edges,
+                            &mut inner_prog,
+                        ) {
+                            let done = c
+                                .inner_cards
+                                .iter()
+                                .filter(|ic| matches!(ic.status, CardStatus::Complete))
+                                .count();
+                            let total = c.inner_cards.len().max(1);
+                            let pct = ((done * 100) / total).clamp(25, 95) as u8;
+                            c.status = CardStatus::Running { progress: pct };
+                            continue;
+                        }
+                    }
+                    c.status = CardStatus::Running { progress: next_prog };
+                }
+            }
+
+            if *step_progress >= 100 {
+                for id in &running_ids {
+                    let mut finished = false;
+                    if let Some(c) = cards.iter_mut().find(|c| &c.id == id) {
+                        if !c.is_loop_container()
+                            || c.inner_cards
+                                .iter()
+                                .all(|ic| matches!(ic.status, CardStatus::Complete))
+                        {
+                            c.status = CardStatus::Complete;
+                            finished = true;
+                        }
+                    }
+                    if finished {
+                        for e in edges.iter_mut() {
+                            if &e.from_id == id {
+                                e.active = true;
+                            }
+                        }
+                    }
+                }
+                *step_progress = 0;
+            }
+            return true;
+        }
+
+        let completed_ids: Vec<String> = cards
+            .iter()
+            .filter(|c| matches!(c.status, CardStatus::Complete))
+            .map(|c| c.id.clone())
+            .collect();
+
+        let ready_ids: Vec<String> = cards
+            .iter()
+            .filter(|c| matches!(c.status, CardStatus::Pending))
+            .filter(|c| {
+                let incoming: Vec<&FlowEdge> =
+                    edges.iter().filter(|e| e.to_id == c.id).collect();
+                incoming.is_empty()
+                    || incoming.iter().all(|e| completed_ids.contains(&e.from_id))
+            })
+            .map(|c| c.id.clone())
+            .collect();
+
+        if ready_ids.is_empty() {
+            return false;
+        }
+
+        let has_parallel = ready_ids.iter().any(|id| {
+            cards
+                .iter()
+                .find(|c| &c.id == id)
+                .is_some_and(|c| c.execution_kind == ExecutionKind::Parallel)
+        });
+
+        let to_run: Vec<String> = if has_parallel {
+            ready_ids
+                .into_iter()
+                .filter(|id| {
+                    cards
+                        .iter()
+                        .find(|c| &c.id == id)
+                        .is_some_and(|c| c.execution_kind == ExecutionKind::Parallel)
+                })
+                .collect()
+        } else {
+            vec![ready_ids[0].clone()]
+        };
+
+        *step_progress = 25;
+        for id in &to_run {
+            if let Some(c) = cards.iter_mut().find(|c| &c.id == id) {
+                c.status = CardStatus::Running { progress: 25 };
+                if c.is_loop_container() {
+                    for ic in &mut c.inner_cards {
+                        ic.status = CardStatus::Pending;
+                    }
+                    for ie in &mut c.inner_edges {
+                        ie.active = false;
+                    }
+                }
+            }
+        }
+        true
+    }
+
     pub fn tick(&mut self) {
         self.anim_tick = self.anim_tick.wrapping_add(1);
 
         if !self.is_running {
-            for card in &mut self.cards {
-                if let CardStatus::Running { progress } = card.status {
-                    if progress >= 100 {
-                        card.status = CardStatus::Complete;
-                    } else {
-                        card.status = CardStatus::Running { progress: progress.saturating_add(50) };
-                    }
-                }
-            }
+            Self::tick_idle_cards(&mut self.cards);
             return;
         }
 
@@ -806,72 +852,9 @@ impl AgentFlowCanvas {
                 }
             }
         } else {
-            // General DAG execution for custom cards
-            let running_ids: Vec<String> = self.cards.iter()
-                .filter(|c| matches!(c.status, CardStatus::Running { .. }))
-                .map(|c| c.id.clone())
-                .collect();
-
-            if !running_ids.is_empty() {
-                self.step_progress = self.step_progress.saturating_add(25);
-                let progress = self.step_progress;
-
-                for id in &running_ids {
-                    if let Some(c) = self.get_card_mut(id) {
-                        c.status = CardStatus::Running { progress };
-                    }
-                }
-
-                if self.step_progress >= 100 {
-                    for id in &running_ids {
-                        if let Some(c) = self.get_card_mut(id) {
-                            c.status = CardStatus::Complete;
-                        }
-                        for e in &mut self.edges {
-                            if &e.from_id == id {
-                                e.active = true;
-                            }
-                        }
-                    }
-                    self.step_progress = 0;
-                }
-            } else {
-                let completed_ids: Vec<String> = self.cards.iter()
-                    .filter(|c| matches!(c.status, CardStatus::Complete))
-                    .map(|c| c.id.clone())
-                    .collect();
-
-                let ready_ids: Vec<String> = self.cards.iter()
-                    .filter(|c| matches!(c.status, CardStatus::Pending))
-                    .filter(|c| {
-                        let incoming: Vec<&crate::flow_canvas::edge::FlowEdge> = self.edges.iter().filter(|e| e.to_id == c.id).collect();
-                        incoming.is_empty() || incoming.iter().all(|e| completed_ids.contains(&e.from_id))
-                    })
-                    .map(|c| c.id.clone())
-                    .collect();
-
-                if ready_ids.is_empty() {
-                    self.is_running = false;
-                } else {
-                    let has_parallel = ready_ids.iter().any(|id| {
-                        self.get_card(id).map_or(false, |c| c.execution_kind == ExecutionKind::Parallel)
-                    });
-
-                    let to_run: Vec<String> = if has_parallel {
-                        ready_ids.into_iter().filter(|id| {
-                            self.get_card(id).map_or(false, |c| c.execution_kind == ExecutionKind::Parallel)
-                        }).collect()
-                    } else {
-                        vec![ready_ids[0].clone()]
-                    };
-
-                    self.step_progress = 25;
-                    for id in &to_run {
-                        if let Some(c) = self.get_card_mut(id) {
-                            c.status = CardStatus::Running { progress: 25 };
-                        }
-                    }
-                }
+            // General DAG execution for custom cards (including Loop sub-DAGs)
+            if !Self::tick_custom_dag(&mut self.cards, &mut self.edges, &mut self.step_progress) {
+                self.is_running = false;
             }
         }
     }
@@ -880,10 +863,77 @@ impl AgentFlowCanvas {
         loop {
             self.next_card_counter += 1;
             let id = format!("custom_{}", self.next_card_counter);
-            if !self.cards.iter().any(|c| c.id == id) {
+            if !card_exists_recursive(&self.cards, &id) {
                 return (self.next_card_counter, id);
             }
         }
+    }
+
+    /// Guarantees every Loop card contains at least one inner card.
+    pub fn ensure_loop_containers(&mut self) {
+        let mut loop_ids = Vec::new();
+        for card in self.all_cards_flat() {
+            if card.card_kind == CardKind::Loop && card.inner_cards.is_empty() {
+                loop_ids.push(card.id.clone());
+            }
+        }
+        for loop_id in loop_ids {
+            let (num, inner_id) = self.next_custom_card();
+            let inner = FlowCard::new(
+                inner_id,
+                format!("Card {}", num),
+                CardKind::Task.badge(),
+                "🧩",
+                ExecutionKind::Parallel,
+                "",
+                "",
+                0,
+                0,
+            );
+            if let Some(loop_card) = self.get_card_mut(&loop_id) {
+                loop_card.inner_cards.push(inner);
+            }
+        }
+    }
+
+    pub fn add_inner_card_to_loop(&mut self, loop_id: &str) -> Option<String> {
+        let (num, inner_id) = self.next_custom_card();
+        let inner = FlowCard::new(
+            inner_id.clone(),
+            format!("Card {}", num),
+            CardKind::Task.badge(),
+            "🧩",
+            ExecutionKind::Parallel,
+            "",
+            "",
+            0,
+            0,
+        );
+        let loop_card = self.get_card_mut(loop_id)?;
+        if loop_card.card_kind != CardKind::Loop {
+            return None;
+        }
+        loop_card.inner_cards.push(inner);
+        self.selected_card_id = Some(inner_id.clone());
+        self.finalize_graph_change();
+        Some(inner_id)
+    }
+
+    pub fn add_inner_card_for_selection(&mut self) -> Option<(String, String)> {
+        let loop_id = self.selected_loop_target_id()?;
+        let new_id = self.add_inner_card_to_loop(&loop_id)?;
+        Some((loop_id, new_id))
+    }
+
+    pub fn add_custom_card_for_context(&mut self) -> (String, bool) {
+        if let Some(sel_id) = self.selected_card_id.clone() {
+            if let Some(loop_id) = self.parent_loop_id_of(&sel_id) {
+                if let Some(new_id) = self.add_inner_card_to_loop(&loop_id) {
+                    return (new_id, true);
+                }
+            }
+        }
+        (self.add_custom_card(), false)
     }
 
     pub fn add_custom_card_with_details(
@@ -917,102 +967,66 @@ impl AgentFlowCanvas {
     }
 
     pub fn finalize_graph_change(&mut self) {
+        self.ensure_loop_containers();
+        sanitize_edges_recursive(&mut self.cards, &mut self.edges);
         self.auto_update_execution_kinds();
         self.rearrange_cards();
     }
 
     pub fn auto_update_execution_kinds(&mut self) {
-        use std::collections::{BTreeSet, HashMap};
-        let mut parents_map: HashMap<String, BTreeSet<String>> = HashMap::new();
-        for card in &self.cards {
-            parents_map.insert(card.id.clone(), BTreeSet::new());
-        }
-        for edge in &self.edges {
-            if let Some(parents) = parents_map.get_mut(&edge.to_id) {
-                parents.insert(edge.from_id.clone());
-            }
-        }
+        auto_update_execution_kinds_in(&mut self.cards, &mut self.edges);
+    }
 
-        // Automatic execution kind deduction:
-        // 1. If not parent then it is parallel.
-        // 2. If for two or more cards parents are same then both cards are parallel after parent is executed.
-        // 3. Otherwise sequential.
-        let mut new_kinds: HashMap<String, ExecutionKind> = HashMap::new();
-        for card in &self.cards {
-            let parents = parents_map.get(&card.id).cloned().unwrap_or_default();
-            if parents.is_empty() {
-                new_kinds.insert(card.id.clone(), ExecutionKind::Parallel);
-            } else {
-                let has_same_parents_sibling = self.cards.iter().any(|other| {
-                    if other.id == card.id {
-                        return false;
-                    }
-                    if let Some(other_parents) = parents_map.get(&other.id) {
-                        !other_parents.is_empty() && other_parents == &parents
-                    } else {
-                        false
-                    }
-                });
-
-                if has_same_parents_sibling {
-                    new_kinds.insert(card.id.clone(), ExecutionKind::Parallel);
-                } else {
-                    new_kinds.insert(card.id.clone(), ExecutionKind::Sequential);
-                }
-            }
+    fn scope_cards_and_edges(&self, member_id: &str) -> Option<(&[FlowCard], &[FlowEdge])> {
+        if self.cards.iter().any(|c| c.id == member_id) {
+            return Some((&self.cards, &self.edges));
         }
+        let parent_id = self.parent_loop_id_of(member_id)?;
+        let parent = self.get_card(&parent_id)?;
+        Some((&parent.inner_cards, &parent.inner_edges))
+    }
 
-        for card in &mut self.cards {
-            if let Some(&kind) = new_kinds.get(&card.id) {
-                card.execution_kind = kind;
-                card.subtitle = card.card_kind.badge().to_string();
-            }
+    fn scope_cards_and_edges_mut(
+        &mut self,
+        member_id: &str,
+    ) -> Option<(&mut Vec<FlowCard>, &mut Vec<FlowEdge>)> {
+        if self.cards.iter().any(|c| c.id == member_id) {
+            return Some((&mut self.cards, &mut self.edges));
         }
-
-        for edge in &mut self.edges {
-            if let Some(&target_kind) = new_kinds.get(&edge.to_id) {
-                edge.kind = target_kind;
-            }
-        }
+        let parent_id = self.parent_loop_id_of(member_id)?;
+        let parent = self.get_card_mut(&parent_id)?;
+        Some((&mut parent.inner_cards, &mut parent.inner_edges))
     }
 
     pub fn has_directed_path(&self, start_id: &str, target_id: &str) -> bool {
-        use std::collections::{HashSet, VecDeque};
-
-        if start_id == target_id {
-            return true;
+        if let Some((_, edges)) = self.scope_cards_and_edges(start_id) {
+            has_directed_path_in(edges, start_id, target_id)
+        } else {
+            false
         }
-        let mut visited: HashSet<&str> = HashSet::new();
-        let mut queue: VecDeque<&str> = VecDeque::new();
-        visited.insert(start_id);
-        queue.push_back(start_id);
-
-        while let Some(curr) = queue.pop_front() {
-            for edge in &self.edges {
-                if edge.from_id == curr {
-                    if edge.to_id == target_id {
-                        return true;
-                    }
-                    if visited.insert(edge.to_id.as_str()) {
-                        queue.push_back(edge.to_id.as_str());
-                    }
-                }
-            }
-        }
-        false
     }
 
     pub fn would_create_cycle(&self, from_id: &str, to_id: &str) -> bool {
-        from_id == to_id || self.has_directed_path(to_id, from_id)
+        if from_id == to_id {
+            return true;
+        }
+        let Some((cards, edges)) = self.scope_cards_and_edges(from_id) else {
+            return true;
+        };
+        if !cards.iter().any(|c| c.id == to_id) {
+            return true;
+        }
+        has_directed_path_in(edges, to_id, from_id)
     }
 
     pub fn card_display_numbers(&self) -> std::collections::HashMap<String, usize> {
         use std::collections::{HashMap, HashSet};
 
-        let mut numbers = HashMap::with_capacity(self.cards.len());
-        let mut used = HashSet::with_capacity(self.cards.len());
+        let flat = self.all_cards_flat();
+        let mut numbers = HashMap::with_capacity(flat.len());
+        let mut used = HashSet::with_capacity(flat.len());
 
-        for card in &self.cards {
+        for card in &flat {
             if let Some(n) = card
                 .id
                 .strip_prefix("custom_")
@@ -1025,7 +1039,7 @@ impl AgentFlowCanvas {
         }
 
         let mut next_fallback = 1usize;
-        for card in &self.cards {
+        for card in &flat {
             if !numbers.contains_key(&card.id) {
                 while used.contains(&next_fallback) {
                     next_fallback += 1;
@@ -1041,12 +1055,15 @@ impl AgentFlowCanvas {
 
     pub fn valid_link_candidates(&self, from_id: &str) -> Vec<LinkCandidate> {
         let numbers = self.card_display_numbers();
-        self.cards
+        let Some((cards, edges)) = self.scope_cards_and_edges(from_id) else {
+            return Vec::new();
+        };
+        cards
             .iter()
             .filter(|c| {
-                !self.would_create_cycle(from_id, &c.id)
-                    && !self
-                        .edges
+                c.id != from_id
+                    && !has_directed_path_in(edges, &c.id, from_id)
+                    && !edges
                         .iter()
                         .any(|e| e.from_id == from_id && e.to_id == c.id)
             })
@@ -1080,12 +1097,25 @@ impl AgentFlowCanvas {
 
         let candidates = self.valid_link_candidates(&from_id);
         if candidates.is_empty() {
+            let scope_len = self
+                .scope_cards_and_edges(&from_id)
+                .map(|(cards, _)| cards.len())
+                .unwrap_or(0);
             let has_cycle_blocked = self
-                .cards
-                .iter()
-                .any(|c| c.id != from_id && self.would_create_cycle(&from_id, &c.id));
-            if self.cards.len() < 2 {
-                return CanvasAction::StatusMessage("Need at least 2 cards to link.".to_string());
+                .scope_cards_and_edges(&from_id)
+                .map(|(cards, _)| {
+                    cards
+                        .iter()
+                        .any(|c| c.id != from_id && self.would_create_cycle(&from_id, &c.id))
+                })
+                .unwrap_or(false);
+            if scope_len < 2 {
+                let msg = if self.parent_loop_id_of(&from_id).is_some() {
+                    "Need at least 2 cards inside Loop to link."
+                } else {
+                    "Need at least 2 cards to link."
+                };
+                return CanvasAction::StatusMessage(msg.to_string());
             } else if has_cycle_blocked {
                 return CanvasAction::StatusMessage(format!(
                     "Cannot link [{}]: remaining cards are already linked or cycles are not allowed (DAG only)",
@@ -1164,6 +1194,16 @@ impl AgentFlowCanvas {
                     .map(|(cid, _)| cid);
                 self.link_input.clear();
                 if let Some(cid) = matching_id {
+                    let same_scope = self
+                        .scope_cards_and_edges(&from_id)
+                        .map(|(cards, _)| cards.iter().any(|c| c.id == cid))
+                        .unwrap_or(false);
+                    if !same_scope {
+                        return CanvasAction::StatusMessage(format!(
+                            "Cannot link to Card #{}: cards across Loop boundaries cannot be linked.",
+                            num
+                        ));
+                    }
                     if self.would_create_cycle(&from_id, &cid) {
                         return CanvasAction::StatusMessage(format!(
                             "Cannot link to Card #{}: cycles are not allowed (DAG only)",
@@ -1230,10 +1270,21 @@ impl AgentFlowCanvas {
         if self.connect(from_id, to_id).is_some() {
             CanvasAction::StatusMessage(format!("Linked [{}] ──► [{}]", from_id, target_label))
         } else {
-            CanvasAction::StatusMessage(format!(
-                "Cannot link [{}] ──► [{}]: cycles are not allowed (DAG only)",
-                from_id, target_label
-            ))
+            let same_scope = self
+                .scope_cards_and_edges(from_id)
+                .map(|(cards, _)| cards.iter().any(|c| c.id == to_id))
+                .unwrap_or(false);
+            if !same_scope && from_id != to_id {
+                CanvasAction::StatusMessage(format!(
+                    "Cannot link [{}] ──► [{}]: cannot link across Loop boundary",
+                    from_id, target_label
+                ))
+            } else {
+                CanvasAction::StatusMessage(format!(
+                    "Cannot link [{}] ──► [{}]: cycles are not allowed (DAG only)",
+                    from_id, target_label
+                ))
+            }
         }
     }
 
@@ -1242,8 +1293,11 @@ impl AgentFlowCanvas {
             return None;
         }
         let eid = format!("e_{}_{}", from_id, to_id);
-        if !self.edges.iter().any(|e| e.from_id == from_id && e.to_id == to_id) {
-            self.edges.push(FlowEdge::new(eid.clone(), from_id, to_id));
+        {
+            let (_, edges) = self.scope_cards_and_edges_mut(from_id)?;
+            if !edges.iter().any(|e| e.from_id == from_id && e.to_id == to_id) {
+                edges.push(FlowEdge::new(eid.clone(), from_id, to_id));
+            }
         }
         self.finalize_graph_change();
         Some(eid)
@@ -1263,14 +1317,22 @@ impl AgentFlowCanvas {
 
     pub fn toggle_selected_card_kind(&mut self) -> Option<CardKind> {
         let sel_id = self.selected_card_id.clone()?;
-        let card = self.get_card_mut(&sel_id)?;
-        Some(card.toggle_card_kind())
+        let new_kind = {
+            let card = self.get_card_mut(&sel_id)?;
+            card.toggle_card_kind()
+        };
+        self.finalize_graph_change();
+        Some(new_kind)
     }
 
     pub fn set_selected_card_kind(&mut self, kind: CardKind) -> Option<CardKind> {
         let sel_id = self.selected_card_id.clone()?;
-        let card = self.get_card_mut(&sel_id)?;
-        Some(card.set_card_kind(kind))
+        let new_kind = {
+            let card = self.get_card_mut(&sel_id)?;
+            card.set_card_kind(kind)
+        };
+        self.finalize_graph_change();
+        Some(new_kind)
     }
 
     pub fn add_if_card(&mut self, prompt: &str, payload_kind: CardPayloadKind) -> String {
@@ -1339,10 +1401,15 @@ impl AgentFlowCanvas {
     }
 
     pub fn disconnect_outgoing(&mut self, card_id: &str) -> bool {
-        let before_count = self.edges.len();
-        // Disconnect/unlink only on right-side cards (outgoing edges from this card)
-        self.edges.retain(|e| e.from_id != card_id);
-        let removed = self.edges.len() < before_count;
+        let removed = {
+            let Some((_, edges)) = self.scope_cards_and_edges_mut(card_id) else {
+                return false;
+            };
+            let before_count = edges.len();
+            // Disconnect/unlink only on right-side cards (outgoing edges from this card)
+            edges.retain(|e| e.from_id != card_id);
+            edges.len() < before_count
+        };
 
         if removed {
             self.finalize_graph_change();
@@ -1696,15 +1763,43 @@ impl AgentFlowCanvas {
         self.cycle_file_or_toggle();
     }
 
-    pub fn delete_selected(&mut self) {
+    /// Attempts to delete the selected card. Blocks deleting the last inner card inside a Loop.
+    pub fn try_delete_selected(&mut self) -> Result<String, String> {
         self.cancel_linking();
-        if let Some(sel_id) = self.selected_card_id.clone() {
-            self.edges.retain(|e| e.from_id != sel_id && e.to_id != sel_id);
-            self.cards.retain(|c| c.id != sel_id);
-            self.selected_card_id = self.cards.first().map(|c| c.id.clone());
+        let Some(sel_id) = self.selected_card_id.clone() else {
+            return Err("No card selected to remove.".to_string());
+        };
 
-            self.finalize_graph_change();
+        if let Some(parent_id) = self.parent_loop_id_of(&sel_id) {
+            if let Some(parent) = self.get_card_mut(&parent_id) {
+                if parent.inner_cards.len() <= 1 {
+                    return Err("Loop must contain at least 1 card.".to_string());
+                }
+                parent
+                    .inner_edges
+                    .retain(|e| e.from_id != sel_id && e.to_id != sel_id);
+                parent.inner_cards.retain(|c| c.id != sel_id);
+                self.selected_card_id = parent
+                    .inner_cards
+                    .first()
+                    .map(|c| c.id.clone())
+                    .or(Some(parent_id));
+                self.finalize_graph_change();
+                return Ok("Removed card from Loop".to_string());
+            }
         }
+
+        self.edges
+            .retain(|e| e.from_id != sel_id && e.to_id != sel_id);
+        self.cards.retain(|c| c.id != sel_id);
+        self.selected_card_id = self.cards.first().map(|c| c.id.clone());
+
+        self.finalize_graph_change();
+        Ok("Removed card and connections".to_string())
+    }
+
+    pub fn delete_selected(&mut self) {
+        let _ = self.try_delete_selected();
     }
 
     pub fn handle_mouse_down(&mut self, col: u16, row: u16, area: Rect) -> CanvasAction {
@@ -1743,7 +1838,7 @@ impl AgentFlowCanvas {
             let mut bx = 2u16 + card_prefix_len;
             let is_card_running = self.selected_card().map(|c| matches!(c.status, CardStatus::Running { .. })).unwrap_or(false);
             let run_card_label = if is_card_running { "Running Card..." } else { "Run Card (Enter)" };
-            let bottom_actions = [
+            let mut bottom_actions = vec![
                 "Edit (e)",
                 "Rename Card (F2)",
                 "Delete Card (x)",
@@ -1752,6 +1847,9 @@ impl AgentFlowCanvas {
                 "Unlink (u)",
                 run_card_label,
             ];
+            if self.selected_loop_target_id().is_some() {
+                bottom_actions.push("+ Inner (m)");
+            }
             for (idx, label) in bottom_actions.iter().enumerate() {
                 let btn_len = (label.len() + 3) as u16; // "[label] "
                 if rel_x >= bx && rel_x < bx + btn_len {
@@ -1771,13 +1869,15 @@ impl AgentFlowCanvas {
                             }
                         }
                         2 => {
-                            self.delete_selected();
-                            return CanvasAction::StatusMessage("Removed card/wire from Canvas".to_string());
+                            match self.try_delete_selected() {
+                                Ok(_) => return CanvasAction::StatusMessage("Removed card/wire from Canvas".to_string()),
+                                Err(err) => return CanvasAction::StatusMessage(err),
+                            }
                         }
                         3 => {
                             if let Some(kind) = self.toggle_selected_card_kind() {
                                 let title = self.selected_card().map(|c| c.title.as_str()).unwrap_or("Card");
-                                return CanvasAction::StatusMessage(format!("Card [{}] kind toggled to {}", title, kind.badge()));
+                                return CanvasAction::StatusMessage(format!("Card [{}] kind toggled to {}", title, kind.status_display()));
                             }
                         }
                         4 => {
@@ -1795,6 +1895,12 @@ impl AgentFlowCanvas {
                         }
                         6 => {
                             return self.run_selected_card();
+                        }
+                        7 => {
+                            if self.add_inner_card_for_selection().is_some() {
+                                return CanvasAction::StatusMessage("Added inner card to Loop".to_string());
+                            }
+                            return CanvasAction::StatusMessage("Select a Loop card to add an inner card.".to_string());
                         }
                         _ => {}
                     }
@@ -1852,13 +1958,18 @@ impl AgentFlowCanvas {
                         return CanvasAction::StatusMessage("Flow run started!".to_string());
                     }
                     1 => {
-                        self.add_custom_card();
-                        return CanvasAction::StatusMessage("Added new card to Flow Canvas".to_string());
+                        let (_, inside_loop) = self.add_custom_card_for_context();
+                        let msg = if inside_loop {
+                            "Added inner card to Loop"
+                        } else {
+                            "Added new card to Flow Canvas"
+                        };
+                        return CanvasAction::StatusMessage(msg.to_string());
                     }
                     2 => {
                         if let Some(kind) = self.set_selected_card_kind(CardKind::Condition) {
                             let title = self.selected_card().map(|c| c.title.as_str()).unwrap_or("Card");
-                            return CanvasAction::StatusMessage(format!("Card [{}] set to {} {}", title, kind.badge(), kind.label()));
+                            return CanvasAction::StatusMessage(format!("Card [{}] set to {}", title, kind.status_display()));
                         } else {
                             let id = self.add_condition_card("", CardPayloadKind::Prompt);
                             return CanvasAction::StatusMessage(format!("Added If card [{}]", id));
@@ -1867,7 +1978,7 @@ impl AgentFlowCanvas {
                     3 => {
                         if let Some(kind) = self.set_selected_card_kind(CardKind::Loop) {
                             let title = self.selected_card().map(|c| c.title.as_str()).unwrap_or("Card");
-                            return CanvasAction::StatusMessage(format!("Card [{}] set to {} {}", title, kind.badge(), kind.label()));
+                            return CanvasAction::StatusMessage(format!("Card [{}] set to {}", title, kind.status_display()));
                         } else {
                             let id = self.add_loop_card("", CardPayloadKind::Prompt);
                             return CanvasAction::StatusMessage(format!("Added Loop card [{}]", id));
@@ -1892,34 +2003,27 @@ impl AgentFlowCanvas {
             return CanvasAction::None;
         }
 
-        // 1. Check if clicking on an Output Port `●` to initiate connection dragging
-        for card in &self.cards {
-            if card.is_over_output_port(rel_x, rel_y) {
-                self.drag_state = DragState::Connecting {
-                    from_id: card.id.clone(),
-                    start: card.output_port_pos(),
-                    current: (rel_x, rel_y),
-                };
-                self.selected_card_id = Some(card.id.clone());
-                return CanvasAction::StatusMessage(format!("Linking wire from [{}] (drag to input port)", card.title));
+        // 0. Check if clicking `[+ Card]` inside a Loop header bar
+        if let Some(loop_id) = find_loop_add_button_at(&self.cards, rel_x, rel_y) {
+            if self.add_inner_card_to_loop(&loop_id).is_some() {
+                return CanvasAction::StatusMessage("Added inner card to Loop".to_string());
             }
+        }
+
+        // 1. Check if clicking on an Output Port `●` to initiate connection dragging (inner cards first)
+        if let Some((from_id, from_title, start)) = find_clicked_output_port(&self.cards, rel_x, rel_y) {
+            self.drag_state = DragState::Connecting {
+                from_id: from_id.clone(),
+                start,
+                current: (rel_x, rel_y),
+            };
+            self.selected_card_id = Some(from_id);
+            return CanvasAction::StatusMessage(format!("Linking wire from [{}] (drag to input port)", from_title));
         }
 
         // 2. Check if clicking inside a Card to initiate dragging, selection, or double-click edit
-        let mut clicked_card_id = None;
-        let mut clicked_header = false;
-        let mut grab_offset = (0, 0);
-
-        for card in self.cards.iter().rev() {
-            if card.contains_point(rel_x, rel_y) {
-                clicked_card_id = Some(card.id.clone());
-                clicked_header = card.is_over_header(rel_x, rel_y);
-                grab_offset = (rel_x.saturating_sub(card.x), rel_y.saturating_sub(card.y));
-                break;
-            }
-        }
-
-        if let Some(id) = clicked_card_id {
+        let clicked = find_clicked_card(&self.cards, rel_x, rel_y);
+        if let Some((id, clicked_header, grab_offset)) = clicked {
             let was_already_selected = self.selected_card_id.as_deref() == Some(&id);
             self.selected_card_id = Some(id.clone());
 
@@ -1967,16 +2071,28 @@ impl AgentFlowCanvas {
         match self.drag_state {
             DragState::Card { ref card_id, offset_x, offset_y } => {
                 let id = card_id.clone();
-                let (sx, sy) = self.zoom_level.scale();
-                if let Some(card) = self.get_card_mut(&id) {
+                let zoom = self.zoom_level;
+                if let Some(card) = self.cards.iter_mut().find(|c| c.id == id) {
                     let new_x = rel_x.saturating_sub(offset_x).max(1);
                     let new_y = rel_y.saturating_sub(offset_y).max(2);
                     let max_x = area.width.saturating_sub(card.width).max(1);
                     let max_y = area.height.saturating_sub(card.height + 3).max(2);
-                    card.x = new_x.min(max_x);
-                    card.y = new_y.min(max_y);
-                    card.base_x = ((card.x as f32 / sx).round() as u16).max(1);
-                    card.base_y = ((card.y as f32 / sy).round() as u16).max(2);
+                    let clamped_x = new_x.min(max_x);
+                    let clamped_y = new_y.min(max_y);
+                    let dx = clamped_x as i32 - card.x as i32;
+                    let dy = clamped_y as i32 - card.y as i32;
+                    translate_card_recursive(card, dx, dy, zoom);
+                } else if let Some(parent_id) = self.parent_loop_id_of(&id) {
+                    if let Some(parent_loop) = self.get_card_mut(&parent_id) {
+                        if let Some(inner) = parent_loop.inner_cards.iter_mut().find(|c| c.id == id) {
+                            let new_x = rel_x.saturating_sub(offset_x).max(1);
+                            let new_y = rel_y.saturating_sub(offset_y).max(2);
+                            let dx = new_x as i32 - inner.x as i32;
+                            let dy = new_y as i32 - inner.y as i32;
+                            translate_card_recursive(inner, dx, dy, zoom);
+                        }
+                        clamp_inner_card_to_loop(parent_loop, &id, zoom);
+                    }
                 }
             }
             DragState::Connecting { ref mut current, .. } => {
@@ -1993,15 +2109,9 @@ impl AgentFlowCanvas {
         match self.drag_state.clone() {
             DragState::Connecting { from_id, .. } => {
                 self.drag_state = DragState::None;
-                // Check if dropped onto another card (or its input port)
-                if let Some((target_id, target_title)) = self
-                    .cards
-                    .iter()
-                    .find(|target| {
-                        target.id != from_id
-                            && (target.contains_point(rel_x, rel_y) || target.is_over_input_port(rel_x, rel_y))
-                    })
-                    .map(|t| (t.id.clone(), t.title.clone()))
+                // Check if dropped onto another card or its input port (inner cards first)
+                if let Some((target_id, target_title)) =
+                    find_drop_target_card(&self.cards, &from_id, rel_x, rel_y)
                 {
                     return self.try_link_action(&from_id, &target_id, &target_title);
                 }
@@ -2142,20 +2252,30 @@ impl AgentFlowCanvas {
             KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right => {
                 if matches!(self.drag_state, DragState::Card { .. }) {
                     if let Some(ref id) = self.selected_card_id.clone() {
-                        let delta = if modifiers.contains(KeyModifiers::SHIFT) { 3 } else { 1 };
-                        let (sx, sy) = self.zoom_level.scale();
+                        let delta = if modifiers.contains(KeyModifiers::SHIFT) { 3i32 } else { 1i32 };
+                        let (raw_dx, raw_dy) = match code {
+                            KeyCode::Up => (0, -delta),
+                            KeyCode::Down => (0, delta),
+                            KeyCode::Left => (-delta, 0),
+                            KeyCode::Right => (delta, 0),
+                            _ => (0, 0),
+                        };
+                        let zoom = self.zoom_level;
                         let max_w = self.viewport_width.get().saturating_sub(6).max(40);
                         let max_h = self.viewport_height.get().saturating_sub(6).max(20);
-                        if let Some(card) = self.get_card_mut(id) {
-                            match code {
-                                KeyCode::Up => card.y = card.y.saturating_sub(delta).max(2),
-                                KeyCode::Down => card.y = (card.y + delta).min(max_h),
-                                KeyCode::Left => card.x = card.x.saturating_sub(delta).max(1),
-                                KeyCode::Right => card.x = (card.x + delta).min(max_w),
-                                _ => {}
+                        if let Some(card) = self.cards.iter_mut().find(|c| c.id == *id) {
+                            let target_x = ((card.x as i32 + raw_dx).max(1) as u16).min(max_w);
+                            let target_y = ((card.y as i32 + raw_dy).max(2) as u16).min(max_h);
+                            let dx = target_x as i32 - card.x as i32;
+                            let dy = target_y as i32 - card.y as i32;
+                            translate_card_recursive(card, dx, dy, zoom);
+                        } else if let Some(parent_id) = self.parent_loop_id_of(id) {
+                            if let Some(parent_loop) = self.get_card_mut(&parent_id) {
+                                if let Some(inner) = parent_loop.inner_cards.iter_mut().find(|c| c.id == *id) {
+                                    translate_card_recursive(inner, raw_dx, raw_dy, zoom);
+                                }
+                                clamp_inner_card_to_loop(parent_loop, id, zoom);
                             }
-                            card.base_x = ((card.x as f32 / sx).round() as u16).max(1);
-                            card.base_y = ((card.y as f32 / sy).round() as u16).max(2);
                         }
                     }
                 } else {
@@ -2214,8 +2334,19 @@ impl AgentFlowCanvas {
                 }
             }
             KeyCode::Char('n') if modifiers.is_empty() => {
-                self.add_custom_card();
-                CanvasAction::StatusMessage("Added new card".to_string())
+                let (_, inside_loop) = self.add_custom_card_for_context();
+                if inside_loop {
+                    CanvasAction::StatusMessage("Added inner card to Loop".to_string())
+                } else {
+                    CanvasAction::StatusMessage("Added new card".to_string())
+                }
+            }
+            KeyCode::Char('m') if modifiers.is_empty() => {
+                if self.add_inner_card_for_selection().is_some() {
+                    CanvasAction::StatusMessage("Added inner card to Loop".to_string())
+                } else {
+                    CanvasAction::StatusMessage("Select a Loop card to add an inner card.".to_string())
+                }
             }
             KeyCode::Char('N') if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
                 CanvasAction::NewFlow
@@ -2224,8 +2355,10 @@ impl AgentFlowCanvas {
                 CanvasAction::SwitchFlow
             }
             KeyCode::Char('x') | KeyCode::Delete if modifiers.is_empty() => {
-                self.delete_selected();
-                CanvasAction::StatusMessage("Removed card and connections".to_string())
+                match self.try_delete_selected() {
+                    Ok(msg) => CanvasAction::StatusMessage(msg),
+                    Err(err) => CanvasAction::StatusMessage(err),
+                }
             }
             KeyCode::Char('a') if modifiers.is_empty() => {
                 self.rearrange_cards()
@@ -2233,7 +2366,7 @@ impl AgentFlowCanvas {
             KeyCode::Char('k') if modifiers.is_empty() => {
                 if let Some(kind) = self.toggle_selected_card_kind() {
                     let title = self.selected_card().map(|c| c.title.as_str()).unwrap_or("Card");
-                    CanvasAction::StatusMessage(format!("Card [{}] kind set to {} {}", title, kind.badge(), kind.label()))
+                    CanvasAction::StatusMessage(format!("Card [{}] kind set to {}", title, kind.status_display()))
                 } else {
                     CanvasAction::None
                 }
@@ -2241,7 +2374,7 @@ impl AgentFlowCanvas {
             KeyCode::Char('f') if modifiers.is_empty() => {
                 if let Some(kind) = self.set_selected_card_kind(CardKind::Loop) {
                     let title = self.selected_card().map(|c| c.title.as_str()).unwrap_or("Card");
-                    CanvasAction::StatusMessage(format!("Card [{}] set to {} {}", title, kind.badge(), kind.label()))
+                    CanvasAction::StatusMessage(format!("Card [{}] set to {}", title, kind.status_display()))
                 } else {
                     let id = self.add_loop_card("", CardPayloadKind::Prompt);
                     CanvasAction::StatusMessage(format!("Added Loop card [{}]", id))
@@ -2250,7 +2383,7 @@ impl AgentFlowCanvas {
             KeyCode::Char('i') | KeyCode::Char('o') if modifiers.is_empty() => {
                 if let Some(kind) = self.set_selected_card_kind(CardKind::Condition) {
                     let title = self.selected_card().map(|c| c.title.as_str()).unwrap_or("Card");
-                    CanvasAction::StatusMessage(format!("Card [{}] set to {} {}", title, kind.badge(), kind.label()))
+                    CanvasAction::StatusMessage(format!("Card [{}] set to {}", title, kind.status_display()))
                 } else {
                     let id = self.add_condition_card("", CardPayloadKind::Prompt);
                     CanvasAction::StatusMessage(format!("Added If card [{}]", id))
@@ -2279,4 +2412,77 @@ impl AgentFlowCanvas {
             _ => CanvasAction::None,
         }
     }
+}
+
+fn find_loop_add_button_at(cards: &[FlowCard], x: u16, y: u16) -> Option<String> {
+    for card in cards.iter().rev() {
+        if let Some(nested) = find_loop_add_button_at(&card.inner_cards, x, y) {
+            return Some(nested);
+        }
+        if let Some((bx, by, btn_w)) = loop_add_button_rect(card) {
+            if y == by && x >= bx && x < bx + btn_w {
+                return Some(card.id.clone());
+            }
+        }
+    }
+    None
+}
+
+fn find_clicked_output_port(
+    cards: &[FlowCard],
+    x: u16,
+    y: u16,
+) -> Option<(String, String, (u16, u16))> {
+    for card in cards.iter().rev() {
+        if card.is_loop_container() {
+            if let Some(hit) = find_clicked_output_port(&card.inner_cards, x, y) {
+                return Some(hit);
+            }
+        }
+        if card.is_over_output_port(x, y) {
+            return Some((card.id.clone(), card.title.clone(), card.output_port_pos()));
+        }
+    }
+    None
+}
+
+fn find_clicked_card(
+    cards: &[FlowCard],
+    x: u16,
+    y: u16,
+) -> Option<(String, bool, (u16, u16))> {
+    for card in cards.iter().rev() {
+        if card.is_loop_container() {
+            if let Some(hit) = find_clicked_card(&card.inner_cards, x, y) {
+                return Some(hit);
+            }
+        }
+        if card.contains_point(x, y) {
+            return Some((
+                card.id.clone(),
+                card.is_over_header(x, y),
+                (x.saturating_sub(card.x), y.saturating_sub(card.y)),
+            ));
+        }
+    }
+    None
+}
+
+fn find_drop_target_card(
+    cards: &[FlowCard],
+    from_id: &str,
+    x: u16,
+    y: u16,
+) -> Option<(String, String)> {
+    for card in cards.iter().rev() {
+        if card.is_loop_container() {
+            if let Some(hit) = find_drop_target_card(&card.inner_cards, from_id, x, y) {
+                return Some(hit);
+            }
+        }
+        if card.id != from_id && (card.contains_point(x, y) || card.is_over_input_port(x, y)) {
+            return Some((card.id.clone(), card.title.clone()));
+        }
+    }
+    None
 }

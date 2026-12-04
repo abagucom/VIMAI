@@ -1,6 +1,7 @@
 pub mod card;
 pub mod edge;
 pub mod engine;
+pub mod loop_container;
 pub mod render;
 
 pub use card::{CardKind, CardPayloadKind, CardStatus, ExecutionKind, FlowCard};

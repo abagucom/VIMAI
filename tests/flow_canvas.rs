@@ -1120,6 +1120,43 @@ fn test_flow_canvas_render_shows_condition_and_loop_badges() {
 }
 
 #[test]
+fn test_task_omitted_and_if_loop_rendered_beside_node_number() {
+    use vimai::flow_canvas::card::{CardKind, CardPayloadKind};
+
+    let mut canvas = AgentFlowCanvas::new_empty();
+    let id1 = canvas.add_custom_card_with_kind("Step 1", CardKind::Task, CardPayloadKind::Prompt);
+    let id2 = canvas.add_custom_card_with_kind("Check", CardKind::Task, CardPayloadKind::Prompt);
+    let id3 = canvas.add_custom_card_with_kind("Repeat", CardKind::Task, CardPayloadKind::Prompt);
+
+    canvas.get_card_mut(&id1).unwrap().title = "Node 1".to_string();
+    canvas.get_card_mut(&id1).unwrap().subtitle = "[TASK]".to_string(); // simulate legacy JSON subtitle
+    canvas.get_card_mut(&id2).unwrap().title = "Node 2".to_string();
+    canvas.get_card_mut(&id2).unwrap().set_card_kind(CardKind::Condition);
+    canvas.get_card_mut(&id3).unwrap().title = "Node 3".to_string();
+    canvas.get_card_mut(&id3).unwrap().set_card_kind(CardKind::Loop);
+    canvas.rearrange_cards();
+
+    let area = Rect::new(0, 0, 140, 35);
+    let lines = render_canvas(&canvas, area);
+    let full_text: String = lines.iter().map(|l| l.to_string()).collect();
+
+    // Task is default so neither [TASK] nor Task appears anywhere
+    assert!(!full_text.contains("[TASK]"));
+    assert!(!full_text.contains("Task"));
+
+    // [IF] and [LOOP] are rendered on Row 0 directly beside the node number/title
+    let c2_y = canvas.get_card(&id2).unwrap().y as usize;
+    let c3_y = canvas.get_card(&id3).unwrap().y as usize;
+    assert!(lines[c2_y].to_string().contains("Node 2 [IF]"));
+    assert!(lines[c3_y].to_string().contains("Node 3 [LOOP]"));
+
+    // Row 1 does not repeat [IF], [LOOP], or [TASK]
+    assert!(!lines[c2_y + 1].to_string().contains("[IF]"));
+    assert!(!lines[c3_y + 1].to_string().contains("[LOOP]"));
+    assert!(!lines[canvas.get_card(&id1).unwrap().y as usize + 1].to_string().contains("[TASK]"));
+}
+
+#[test]
 fn test_flow_canvas_automatic_execution_kind_deduction() {
     use vimai::flow_canvas::card::ExecutionKind;
 
@@ -2027,6 +2064,171 @@ fn test_link_popup_asks_card_number_for_acyclic_targets_only() {
     assert!(!canvas.is_linking());
     assert!(matches!(click_act, CanvasAction::StatusMessage(msg) if msg.contains("Linked")));
     assert!(canvas.edges.iter().any(|e| e.from_id == c3 && e.to_id == c4));
+}
+
+#[test]
+fn test_loop_always_contains_initial_card_and_blocks_deleting_last() {
+    use vimai::flow_canvas::card::{CardKind, CardPayloadKind};
+    use vimai::flow_canvas::render::render_canvas;
+
+    let mut canvas = AgentFlowCanvas::new_empty();
+    let area = Rect::new(0, 0, 130, 42);
+    canvas.viewport_width.set(area.width);
+    canvas.viewport_height.set(area.height);
+
+    // 1. Direct Loop creation always populates 1 default inner card
+    let loop_id = canvas.add_loop_card("count=2", CardPayloadKind::Prompt);
+    assert_eq!(canvas.cards.len(), 1);
+    assert_eq!(canvas.get_card(&loop_id).unwrap().inner_cards.len(), 1);
+    let inner1_id = canvas.get_card(&loop_id).unwrap().inner_cards[0].id.clone();
+
+    // 2. Selecting the last inner card and pressing 'x' MUST block deletion
+    canvas.selected_card_id = Some(inner1_id.clone());
+    let del_act = canvas.handle_key(KeyCode::Char('x'), KeyModifiers::empty());
+    assert!(matches!(del_act, CanvasAction::StatusMessage(msg) if msg.contains("at least 1 card")));
+    assert_eq!(canvas.get_card(&loop_id).unwrap().inner_cards.len(), 1);
+
+    // 3. Adding a second inner card via 'm' succeeds, and now deleting inner1 works
+    canvas.selected_card_id = Some(loop_id.clone());
+    let add_act = canvas.handle_key(KeyCode::Char('m'), KeyModifiers::empty());
+    assert!(matches!(add_act, CanvasAction::StatusMessage(msg) if msg.contains("inner card")));
+    assert_eq!(canvas.get_card(&loop_id).unwrap().inner_cards.len(), 2);
+
+    canvas.selected_card_id = Some(inner1_id.clone());
+    let ok_del = canvas.handle_key(KeyCode::Char('x'), KeyModifiers::empty());
+    assert!(matches!(ok_del, CanvasAction::StatusMessage(msg) if msg.contains("Removed card from Loop")));
+    assert_eq!(canvas.get_card(&loop_id).unwrap().inner_cards.len(), 1);
+
+    // 4. Clicking [+ Card] directly inside the Loop header adds another inner card
+    let rendered = render_canvas(&canvas, area)
+        .iter()
+        .map(|l| l.to_string())
+        .collect::<Vec<_>>();
+    let add_btn_pos = rendered
+        .iter()
+        .enumerate()
+        .find_map(|(r, line)| line.find("[+ Card]").map(|c| (c as u16 + 1, r as u16)))
+        .expect("Loop box must render clickable [+ Card] button");
+    let btn_act = canvas.handle_mouse_down(add_btn_pos.0, add_btn_pos.1, area);
+    assert!(matches!(btn_act, CanvasAction::StatusMessage(msg) if msg.contains("inner card")));
+    assert_eq!(canvas.get_card(&loop_id).unwrap().inner_cards.len(), 2);
+
+    // 5. Converting a Task card to Loop via 'k' or 'f' also auto-creates 1 inner card
+    canvas.selected_card_id = None;
+    let task_id = canvas.add_custom_card_with_kind("Convert me", CardKind::Task, CardPayloadKind::Prompt);
+    assert!(canvas.get_card(&task_id).unwrap().inner_cards.is_empty());
+    canvas.selected_card_id = Some(task_id.clone());
+    canvas.handle_key(KeyCode::Char('f'), KeyModifiers::empty());
+    assert_eq!(canvas.get_card(&task_id).unwrap().card_kind, CardKind::Loop);
+    assert_eq!(canvas.get_card(&task_id).unwrap().inner_cards.len(), 1);
+
+    // 6. Deleting the outer Loop container itself removes the whole Loop
+    canvas.selected_card_id = Some(loop_id.clone());
+    canvas.delete_selected();
+    assert!(canvas.get_card(&loop_id).is_none());
+}
+
+#[test]
+fn test_loop_inner_cards_independent_vs_dependent_navigation_and_bounds() {
+    use vimai::flow_canvas::card::{CardPayloadKind, ExecutionKind};
+    use vimai::flow_canvas::render::render_canvas;
+
+    let mut canvas = AgentFlowCanvas::new_empty();
+    let area = Rect::new(0, 0, 140, 44);
+    canvas.viewport_width.set(area.width);
+    canvas.viewport_height.set(area.height);
+
+    // Outer Task + Outer Loop
+    let outer_task = canvas.add_custom_card_with_details("Outer Step", ExecutionKind::Parallel);
+    let loop_id = canvas.add_loop_card("count=2", CardPayloadKind::Prompt);
+    let inner1 = canvas.get_card(&loop_id).unwrap().inner_cards[0].id.clone();
+
+    // Context-aware Card Bar only shows [+ Inner (m)] for Loop/inner selection, never for regular Task
+    canvas.selected_card_id = Some(outer_task.clone());
+    let task_render = render_canvas(&canvas, area).iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n");
+    assert!(!task_render.contains("[+ Inner (m)]"));
+
+    canvas.selected_card_id = Some(loop_id.clone());
+    let loop_render = render_canvas(&canvas, area).iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n");
+    assert!(loop_render.contains("[+ Inner (m)]"));
+    assert!(loop_render.contains("[LOOP]"));
+    assert!(loop_render.contains("[+ Card]"));
+
+    // Add second inner card inside Loop via Card Bar [+ Inner (m)] click
+    let inner_btn_pos = render_canvas(&canvas, area)
+        .iter()
+        .enumerate()
+        .find_map(|(r, line)| line.to_string().find("[+ Inner (m)]").map(|c| (c as u16 + 1, r as u16)))
+        .expect("Card Bar must render [+ Inner (m)] when Loop selected");
+    canvas.handle_mouse_down(inner_btn_pos.0, inner_btn_pos.1, area);
+    let loop_card = canvas.get_card(&loop_id).unwrap();
+    assert_eq!(loop_card.inner_cards.len(), 2);
+    let inner2 = loop_card.inner_cards[1].id.clone();
+
+    // Dragging outer Loop via Space+Arrow translates inner cards along with Loop
+    let inner1_before = (
+        canvas.get_card(&inner1).unwrap().x,
+        canvas.get_card(&inner1).unwrap().y,
+    );
+    canvas.selected_card_id = Some(loop_id.clone());
+    canvas.handle_key(KeyCode::Char(' '), KeyModifiers::empty());
+    canvas.handle_key(KeyCode::Right, KeyModifiers::SHIFT);
+    canvas.handle_key(KeyCode::Char(' '), KeyModifiers::empty());
+    assert_eq!(canvas.get_card(&inner1).unwrap().x, inner1_before.0 + 3);
+    assert_eq!(canvas.get_card(&inner1).unwrap().y, inner1_before.1);
+
+    // Dragging inner card far past Loop edge clamps inner card inside Loop walls
+    canvas.selected_card_id = Some(inner1.clone());
+    canvas.handle_key(KeyCode::Char(' '), KeyModifiers::empty());
+    for _ in 0..20 {
+        canvas.handle_key(KeyCode::Right, KeyModifiers::SHIFT);
+    }
+    canvas.handle_key(KeyCode::Char(' '), KeyModifiers::empty());
+    let loop_after = canvas.get_card(&loop_id).unwrap();
+    let clamped_inner1 = canvas.get_card(&inner1).unwrap();
+    assert!(clamped_inner1.x + clamped_inner1.width < loop_after.x + loop_after.width);
+    canvas.rearrange_cards();
+    let loop_card = canvas.get_card(&loop_id).unwrap();
+
+    // Independent (unlinked): both inner cards are Parallel and inside Loop geometry
+    assert!(loop_card.inner_edges.is_empty());
+    assert_eq!(canvas.get_card(&inner1).unwrap().execution_kind, ExecutionKind::Parallel);
+    assert_eq!(canvas.get_card(&inner2).unwrap().execution_kind, ExecutionKind::Parallel);
+    for inner in &loop_card.inner_cards {
+        assert!(inner.x > loop_card.x);
+        assert!(inner.y > loop_card.y + 2);
+        assert!(inner.x + inner.width < loop_card.x + loop_card.width);
+        assert!(inner.y + inner.height < loop_card.y + loop_card.height);
+    }
+
+    // Cross-boundary linking from inner1 -> outer_task must be rejected
+    assert!(canvas.connect(&inner1, &outer_task).is_none());
+    let candidates = canvas.valid_link_candidates(&inner1);
+    assert_eq!(candidates.len(), 1);
+    assert_eq!(candidates[0].card_id, inner2);
+
+    // Link inner1 -> inner2 -> dependent Sequential inside Loop; cycle inner2 -> inner1 rejected
+    assert!(canvas.connect(&inner1, &inner2).is_some());
+    assert!(canvas.connect(&inner2, &inner1).is_none());
+    assert_eq!(canvas.get_card(&inner1).unwrap().execution_kind, ExecutionKind::Parallel);
+    assert_eq!(canvas.get_card(&inner2).unwrap().execution_kind, ExecutionKind::Sequential);
+
+    // Arrow navigation: Down on Loop enters inner1; Right goes to inner2; Up exits back to Loop
+    canvas.selected_card_id = Some(loop_id.clone());
+    canvas.handle_key(KeyCode::Down, KeyModifiers::empty());
+    assert_eq!(canvas.selected_card_id.as_deref(), Some(inner1.as_str()));
+    canvas.handle_key(KeyCode::Right, KeyModifiers::empty());
+    assert_eq!(canvas.selected_card_id.as_deref(), Some(inner2.as_str()));
+    canvas.handle_key(KeyCode::Left, KeyModifiers::empty());
+    assert_eq!(canvas.selected_card_id.as_deref(), Some(inner1.as_str()));
+    canvas.handle_key(KeyCode::Up, KeyModifiers::empty());
+    assert_eq!(canvas.selected_card_id.as_deref(), Some(loop_id.as_str()));
+
+    // Unlink inner1 separates them back to independent Parallel
+    canvas.selected_card_id = Some(inner1.clone());
+    canvas.handle_key(KeyCode::Char('u'), KeyModifiers::empty());
+    assert!(canvas.get_card(&loop_id).unwrap().inner_edges.is_empty());
+    assert_eq!(canvas.get_card(&inner2).unwrap().execution_kind, ExecutionKind::Parallel);
 }
 
 

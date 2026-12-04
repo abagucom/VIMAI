@@ -3,8 +3,12 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use ratatui::text::Line;
 
-use crate::flow_canvas::card::{CardKind, CardPayloadKind, CardStatus, ExecutionKind};
+use crate::flow_canvas::card::{CardKind, CardPayloadKind, CardStatus, ExecutionKind, FlowCard};
+use crate::flow_canvas::edge::FlowEdge;
 use crate::flow_canvas::engine::{AgentFlowCanvas, CanvasAction};
+use crate::flow_canvas::loop_container::{
+    collect_all_cards_flat, sanitize_edges_recursive, topological_order_for,
+};
 use super::openai::{ChatMessage, DummyOpenAiClient, AiCoderSection};
 use super::wrap_text_line;
 
@@ -43,19 +47,19 @@ fn run_prompt_in_session(
     res
 }
 
-fn collect_parent_session(
-    canvas: &AgentFlowCanvas,
+fn collect_parent_session_in(
+    edges: &[FlowEdge],
     topo_order: &[String],
     card_id: &str,
     card_sessions: &HashMap<String, Vec<ChatMessage>>,
+    base_session: &[ChatMessage],
 ) -> Vec<ChatMessage> {
-    let mut session = Vec::new();
+    let mut session = base_session.to_vec();
     for parent_id in topo_order {
         if parent_id == card_id {
             continue;
         }
-        let is_parent = canvas
-            .edges
+        let is_parent = edges
             .iter()
             .any(|e| e.from_id == *parent_id && e.to_id == card_id);
         if !is_parent {
@@ -73,6 +77,47 @@ fn collect_parent_session(
         }
     }
     session
+}
+
+/// Extracts an explicit loop iteration count from config text (e.g. `3`, `count=3`, `range(3)`).
+fn parse_loop_repeat_count(prompt: &str) -> Option<usize> {
+    let trimmed = prompt.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if let Ok(n) = trimmed.parse::<usize>() {
+        return (1..=20).contains(&n).then_some(n);
+    }
+
+    let lower = trimmed.to_lowercase();
+    for needle in ["range(", "repeat ", "count=", "count:", "loop ", "iterations="] {
+        if let Some(idx) = lower.find(needle) {
+            let after = &lower[idx + needle.len()..];
+            let digits: String = after
+                .trim_start()
+                .chars()
+                .take_while(|c| c.is_ascii_digit())
+                .collect();
+            if let Ok(n) = digits.parse::<usize>() {
+                if (1..=20).contains(&n) {
+                    return Some(n);
+                }
+            }
+        }
+    }
+
+    let words: Vec<&str> = lower.split_whitespace().collect();
+    for win in words.windows(2) {
+        if matches!(win[1].trim_end_matches(|c: char| !c.is_ascii_alphanumeric()), "time" | "times" | "iteration" | "iterations") {
+            if let Ok(n) = win[0].parse::<usize>() {
+                if (1..=20).contains(&n) {
+                    return Some(n);
+                }
+            }
+        }
+    }
+
+    None
 }
 
 pub type CustomFlowWorkflow = AddFlowWorkflow;
@@ -518,23 +563,16 @@ impl AddFlowWorkflow {
         if let Ok(content) = std::fs::read_to_string(&file_path) {
             if let Ok(data) = serde_json::from_str::<SavedFlowData>(&content) {
                 self.canvas.cards = data.cards;
-                self.canvas.edges.clear();
-                for edge in data.edges {
-                    if self.canvas.get_card(&edge.from_id).is_some()
-                        && self.canvas.get_card(&edge.to_id).is_some()
-                        && !self.canvas.would_create_cycle(&edge.from_id, &edge.to_id)
-                        && !self.canvas.edges.iter().any(|e| e.from_id == edge.from_id && e.to_id == edge.to_id)
-                    {
-                        self.canvas.edges.push(edge);
-                    }
-                }
-                self.canvas.next_card_counter = self
-                    .canvas
-                    .cards
+                self.canvas.edges = data.edges;
+                self.canvas.ensure_loop_containers();
+                sanitize_edges_recursive(&mut self.canvas.cards, &mut self.canvas.edges);
+                let mut flat = Vec::new();
+                collect_all_cards_flat(&self.canvas.cards, &mut flat);
+                self.canvas.next_card_counter = flat
                     .iter()
                     .filter_map(|c| c.id.strip_prefix("custom_").and_then(|s| s.parse::<usize>().ok()))
                     .max()
-                    .unwrap_or(self.canvas.cards.len());
+                    .unwrap_or(flat.len());
                 self.canvas.cancel_rename();
                 self.canvas.cancel_rename_flow();
                 self.canvas.cancel_edit();
@@ -695,10 +733,34 @@ impl AddFlowWorkflow {
         id
     }
 
+    pub fn add_inner_card_for_selection(&mut self) -> Option<(String, String)> {
+        let res = self.canvas.add_inner_card_for_selection();
+        if let Some((ref loop_id, ref inner_id)) = res {
+            self.sync_prompt_from_selected();
+            self.status = format!("Added inner card [{}] inside Loop [{}]", inner_id, loop_id);
+            self.autosave();
+        }
+        res
+    }
+
+    pub fn add_card_for_context(&mut self) -> (String, bool) {
+        if let Some(sel_id) = self.canvas.selected_card_id.clone() {
+            if let Some(loop_id) = self.canvas.parent_loop_id_of(&sel_id) {
+                if let Some(new_id) = self.canvas.add_inner_card_to_loop(&loop_id) {
+                    self.sync_prompt_from_selected();
+                    self.status = format!("Added inner card [{}]", new_id);
+                    self.autosave();
+                    return (new_id, true);
+                }
+            }
+        }
+        (self.add_card("", ExecutionKind::Parallel), false)
+    }
+
     pub fn toggle_selected_card_kind(&mut self) -> Option<CardKind> {
         let res = self.canvas.toggle_selected_card_kind();
         if let Some(kind) = res {
-            self.status = format!("Selected card kind set to {} {}", kind.badge(), kind.label());
+            self.status = format!("Selected card kind set to {}", kind.status_display());
         }
         self.autosave();
         res
@@ -707,7 +769,7 @@ impl AddFlowWorkflow {
     pub fn set_selected_card_kind(&mut self, kind: CardKind) -> Option<CardKind> {
         let res = self.canvas.set_selected_card_kind(kind);
         if let Some(k) = res {
-            self.status = format!("Selected card set to {} {}", k.badge(), k.label());
+            self.status = format!("Selected card set to {}", k.status_display());
         }
         self.autosave();
         res
@@ -842,11 +904,23 @@ impl AddFlowWorkflow {
         res
     }
 
+    pub fn try_delete_selected(&mut self) -> Result<String, String> {
+        let res = self.canvas.try_delete_selected();
+        match &res {
+            Ok(_) => {
+                self.sync_prompt_from_selected();
+                self.status = "Card removed from canvas".to_string();
+                self.autosave();
+            }
+            Err(err) => {
+                self.status = err.clone();
+            }
+        }
+        res
+    }
+
     pub fn delete_selected(&mut self) {
-        self.canvas.delete_selected();
-        self.sync_prompt_from_selected();
-        self.status = "Card removed from canvas".to_string();
-        self.autosave();
+        let _ = self.try_delete_selected();
     }
 
     pub fn select_next_card(&mut self) {
@@ -894,185 +968,15 @@ impl AddFlowWorkflow {
         }
 
         self.canvas.start_pipeline();
-        let mut last_res = String::new();
-        let (topo_order, _) = self.canvas.topological_order_with_layers();
         let mut card_sessions: HashMap<String, Vec<ChatMessage>> = HashMap::new();
-
-        // Linked cards share their upstream chain session; unlinked cards start with an empty session.
-        for id in &topo_order {
-            let Some((prompt, payload_kind, card_kind, files)) = self.canvas.get_card(id).map(|card| {
-                (
-                    card.prompt.clone(),
-                    card.payload_kind,
-                    card.card_kind,
-                    card.files.clone(),
-                )
-            }) else {
-                continue;
-            };
-
-            let mut session = collect_parent_session(&self.canvas, &topo_order, id, &card_sessions);
-
-            let (response, summary_text) = match card_kind {
-                CardKind::Condition => {
-                    let is_run_file = prompt.starts_with("Run ") || prompt.starts_with("run ")
-                        || payload_kind == CardPayloadKind::Python
-                        || payload_kind == CardPayloadKind::Program;
-
-                    if is_run_file {
-                        let py_code = if prompt.is_empty() { "True" } else { &prompt };
-                        let exec_res = if py_code.starts_with("Run ") || py_code.ends_with(".py") || py_code.ends_with(".js") || py_code.ends_with(".ts") || py_code.ends_with(".sh") || !files.is_empty() {
-                            execute_file_or_command(py_code, &files).unwrap_or_else(|e| e)
-                        } else {
-                            execute_python_snippet(py_code).unwrap_or_else(|e| e)
-                        };
-                        let is_true = evaluate_condition_truthiness(&exec_res);
-                        let decision = if is_true { "[TRUE / PASSED]" } else { "[FALSE / NOT MET]" };
-                        let response = format!(
-                            "### Condition Evaluation: {}\n\n\
-                            ⚙ Logic: Python Snippet\n\
-                            Code: `{}`\n\
-                            Output:\n{}\n\
-                            Decision: {}",
-                            decision,
-                            prompt,
-                            exec_res,
-                            if is_true { "Condition satisfied (Branch True)" } else { "Condition not met (Branch False)" }
-                        );
-                        push_session_turn(&mut session, py_code.to_string(), response.clone());
-                        (
-                            response,
-                            if is_true { "Condition: True".to_string() } else { "Condition: False".to_string() }
-                        )
-                    } else {
-                        let effective_prompt = build_effective_prompt(&prompt, &files);
-                        let cond_prompt = format!(
-                            "Evaluate whether the following condition is met based on codebase context. Answer with TRUE or FALSE and explain briefly:\n{}",
-                            effective_prompt
-                        );
-                        let raw_res = run_prompt_in_session(openai, file_path, &cond_prompt, &mut session);
-                        let is_true = evaluate_condition_truthiness(&raw_res);
-                        let decision = if is_true { "[TRUE / PASSED]" } else { "[FALSE / NOT MET]" };
-                        (
-                            format!(
-                                "### Condition Evaluation: {}\n\n\
-                                🤖 Logic: Prompt Evaluation\n\
-                                Query: {}\n\
-                                Assessment:\n{}",
-                                decision,
-                                effective_prompt,
-                                raw_res
-                            ),
-                            if is_true { "Condition: True".to_string() } else { "Condition: False".to_string() }
-                        )
-                    }
-                }
-                CardKind::Loop => {
-                    let is_run_file = prompt.starts_with("Run ") || prompt.starts_with("run ")
-                        || payload_kind == CardPayloadKind::Python
-                        || payload_kind == CardPayloadKind::Program;
-
-                    if is_run_file {
-                        let py_code = if prompt.is_empty() {
-                            "for i in range(3): print(f'Iteration {i + 1}')"
-                        } else {
-                            &prompt
-                        };
-                        let exec_res = if py_code.starts_with("Run ") || py_code.ends_with(".py") || py_code.ends_with(".js") || py_code.ends_with(".ts") || py_code.ends_with(".sh") || !files.is_empty() {
-                            execute_file_or_command(py_code, &files).unwrap_or_else(|e| e)
-                        } else {
-                            execute_python_snippet(py_code).unwrap_or_else(|e| e)
-                        };
-                        let response = format!(
-                            "### Loop Execution: [COMPLETED]\n\n\
-                            ⚙ Logic: Python Snippet\n\
-                            Code:\n`{}`\n\n\
-                            Iteration Output:\n{}\n\
-                            Status: Loop completed successfully.",
-                            prompt,
-                            exec_res
-                        );
-                        push_session_turn(&mut session, py_code.to_string(), response.clone());
-                        (response, "Loop Completed".to_string())
-                    } else {
-                        let effective_prompt = build_effective_prompt(&prompt, &files);
-                        let loop_prompt = format!(
-                            "Execute iterative workflow loop for task:\n{}\nPerform required iterations and summarize progress.",
-                            effective_prompt
-                        );
-                        let raw_res = run_prompt_in_session(openai, file_path, &loop_prompt, &mut session);
-                        (
-                            format!(
-                                "### Loop Execution: [COMPLETED]\n\n\
-                                🤖 Logic: Prompt Iteration\n\
-                                Task: {}\n\n\
-                                Iterations Summary:\n{}",
-                                effective_prompt,
-                                raw_res
-                            ),
-                            "Loop Completed".to_string()
-                        )
-                    }
-                }
-                CardKind::Task => {
-                    let is_run_file = prompt.starts_with("Run ") || prompt.starts_with("run ")
-                        || payload_kind == CardPayloadKind::Python
-                        || payload_kind == CardPayloadKind::Program
-                        || (!files.is_empty() && payload_kind != CardPayloadKind::Prompt);
-
-                    if is_run_file {
-                        let (response, summary) = match execute_file_or_command(&prompt, &files) {
-                            Ok(out) => (
-                                format!(
-                                    "### Execution Completed: `{}`\n\n\
-                                    Output:\n{}",
-                                    prompt,
-                                    out
-                                ),
-                                "Completed".to_string(),
-                            ),
-                            Err(err) => (
-                                format!(
-                                    "### Execution Failed: `{}`\n\n\
-                                    Error:\n{}",
-                                    prompt,
-                                    err
-                                ),
-                                "Failed".to_string(),
-                            ),
-                        };
-                        push_session_turn(&mut session, prompt.clone(), response.clone());
-                        (response, summary)
-                    } else {
-                        let effective_prompt = build_effective_prompt(&prompt, &files);
-                        let res = run_prompt_in_session(openai, file_path, &effective_prompt, &mut session);
-                        (
-                            format!(
-                                "### Task Execution: [COMPLETED]\n\n\
-                                🤖 Agent: Autonomous Execution\n\
-                                Prompt: {}\n\n\
-                                Result:\n{}",
-                                effective_prompt,
-                                res
-                            ),
-                            "Completed".to_string()
-                        )
-                    }
-                }
-            };
-
-            card_sessions.insert(id.clone(), session);
-            last_res = response.clone();
-            if let Some(card) = self.canvas.get_card_mut(id) {
-                card.status = CardStatus::Complete;
-                card.response = response;
-                card.summary = summary_text;
-            }
-        }
-
-        for edge in &mut self.canvas.edges {
-            edge.active = true;
-        }
+        let last_res = execute_graph(
+            &mut self.canvas.cards,
+            &mut self.canvas.edges,
+            openai,
+            file_path,
+            &[],
+            &mut card_sessions,
+        );
 
         self.canvas.is_running = false;
         self.last_execution_result = Some(last_res);
@@ -1140,7 +1044,24 @@ impl AddFlowWorkflow {
             lines.push(sep.clone());
         }
         if let Some(card) = self.canvas.selected_card() {
-            lines.push(format!("Card {} ({}):", card.card_kind.label(), card.payload_kind.label()));
+            let kind_suffix = match card.card_kind {
+                CardKind::Task => String::new(),
+                kind => format!(" {}", kind.label()),
+            };
+            lines.push(format!("Card{} ({}):", kind_suffix, card.payload_kind.label()));
+            if card.is_loop_container() {
+                let inner_names: Vec<String> = card.inner_cards.iter().map(|c| c.title.clone()).collect();
+                let mode = if card.inner_edges.is_empty() { "parallel" } else { "linked" };
+                let contains_line = format!("Contains ({} {}): {}", card.inner_cards.len(), mode, inner_names.join(", "));
+                lines.extend(wrap_text_line(&contains_line, max_w));
+            } else if let Some(parent_id) = self.canvas.parent_loop_id_of(&card.id) {
+                let parent_title = self
+                    .canvas
+                    .get_card(&parent_id)
+                    .map(|c| c.title.as_str())
+                    .unwrap_or(parent_id.as_str());
+                lines.extend(wrap_text_line(&format!("Inside Loop: [{}]", parent_title), max_w));
+            }
             if self.prompt_input.is_empty() && !is_editing {
                 let hint = format!("Enter card {} (Press <e> to type)...", card.payload_kind.label().to_lowercase());
                 for l in wrap_text_line(&hint, max_w) {
@@ -1264,10 +1185,31 @@ impl AddFlowWorkflow {
             lines.push(Line::from(Span::styled(sep.clone(), Style::default().fg(Color::DarkGray))));
         }
         if let Some(card) = self.canvas.selected_card() {
+            let kind_suffix = match card.card_kind {
+                CardKind::Task => String::new(),
+                kind => format!(" {}", kind.label()),
+            };
             lines.push(Line::from(Span::styled(
-                format!("Card {} ({}):", card.card_kind.label(), card.payload_kind.label()),
+                format!("Card{} ({}):", kind_suffix, card.payload_kind.label()),
                 Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
             )));
+            if card.is_loop_container() {
+                let inner_names: Vec<String> = card.inner_cards.iter().map(|c| c.title.clone()).collect();
+                let mode = if card.inner_edges.is_empty() { "parallel" } else { "linked" };
+                let contains_line = format!("Contains ({} {}): {}", card.inner_cards.len(), mode, inner_names.join(", "));
+                for l in wrap_text_line(&contains_line, max_w) {
+                    lines.push(Line::from(Span::styled(l, Style::default().fg(Color::Cyan))));
+                }
+            } else if let Some(parent_id) = self.canvas.parent_loop_id_of(&card.id) {
+                let parent_title = self
+                    .canvas
+                    .get_card(&parent_id)
+                    .map(|c| c.title.as_str())
+                    .unwrap_or(parent_id.as_str());
+                for l in wrap_text_line(&format!("Inside Loop: [{}]", parent_title), max_w) {
+                    lines.push(Line::from(Span::styled(l, Style::default().fg(Color::Cyan))));
+                }
+            }
             if self.prompt_input.is_empty() && !is_editing {
                 let hint = format!("Enter card {} (Press <e> to type)...", card.payload_kind.label().to_lowercase());
                 for l in wrap_text_line(&hint, max_w) {
@@ -1294,4 +1236,289 @@ impl AddFlowWorkflow {
 
         lines
     }
+}
+
+/// Recursively executes a graph level (outer canvas or inner Loop sub-DAG).
+fn execute_graph(
+    cards: &mut [FlowCard],
+    edges: &mut [FlowEdge],
+    openai: &DummyOpenAiClient,
+    file_path: Option<&Path>,
+    base_session: &[ChatMessage],
+    card_sessions: &mut HashMap<String, Vec<ChatMessage>>,
+) -> String {
+    let mut last_res = String::new();
+    let (topo_order, _) = topological_order_for(cards, edges);
+
+    for id in &topo_order {
+        let Some(idx) = cards.iter().position(|c| c.id == *id) else {
+            continue;
+        };
+
+        let mut session = collect_parent_session_in(edges, &topo_order, id, card_sessions, base_session);
+        let prompt = cards[idx].prompt.clone();
+        let payload_kind = cards[idx].payload_kind;
+        let card_kind = cards[idx].card_kind;
+        let files = cards[idx].files.clone();
+
+        let (response, summary_text) = match card_kind {
+            CardKind::Condition => execute_condition_card(&prompt, payload_kind, &files, openai, file_path, &mut session),
+            CardKind::Task => execute_task_card(&prompt, payload_kind, &files, openai, file_path, &mut session),
+            CardKind::Loop => execute_loop_card(
+                &mut cards[idx],
+                &prompt,
+                payload_kind,
+                &files,
+                openai,
+                file_path,
+                &mut session,
+            ),
+        };
+
+        card_sessions.insert(id.clone(), session);
+        last_res = response.clone();
+        cards[idx].status = CardStatus::Complete;
+        cards[idx].response = response;
+        cards[idx].summary = summary_text;
+    }
+
+    for edge in edges.iter_mut() {
+        edge.active = true;
+    }
+
+    last_res
+}
+
+fn execute_condition_card(
+    prompt: &str,
+    payload_kind: CardPayloadKind,
+    files: &[String],
+    openai: &DummyOpenAiClient,
+    file_path: Option<&Path>,
+    session: &mut Vec<ChatMessage>,
+) -> (String, String) {
+    let is_run_file = prompt.starts_with("Run ")
+        || prompt.starts_with("run ")
+        || payload_kind == CardPayloadKind::Python
+        || payload_kind == CardPayloadKind::Program;
+
+    if is_run_file {
+        let py_code = if prompt.is_empty() { "True" } else { prompt };
+        let exec_res = if py_code.starts_with("Run ")
+            || py_code.ends_with(".py")
+            || py_code.ends_with(".js")
+            || py_code.ends_with(".ts")
+            || py_code.ends_with(".sh")
+            || !files.is_empty()
+        {
+            execute_file_or_command(py_code, files).unwrap_or_else(|e| e)
+        } else {
+            execute_python_snippet(py_code).unwrap_or_else(|e| e)
+        };
+        let is_true = evaluate_condition_truthiness(&exec_res);
+        let decision = if is_true { "[TRUE / PASSED]" } else { "[FALSE / NOT MET]" };
+        let response = format!(
+            "### Condition Evaluation: {}\n\n\
+            ⚙ Logic: Python Snippet\n\
+            Code: `{}`\n\
+            Output:\n{}\n\
+            Decision: {}",
+            decision,
+            prompt,
+            exec_res,
+            if is_true { "Condition satisfied (Branch True)" } else { "Condition not met (Branch False)" }
+        );
+        push_session_turn(session, py_code.to_string(), response.clone());
+        return (
+            response,
+            if is_true { "Condition: True".to_string() } else { "Condition: False".to_string() },
+        );
+    }
+
+    let effective_prompt = build_effective_prompt(prompt, files);
+    let cond_prompt = format!(
+        "Evaluate whether the following condition is met based on codebase context. Answer with TRUE or FALSE and explain briefly:\n{}",
+        effective_prompt
+    );
+    let raw_res = run_prompt_in_session(openai, file_path, &cond_prompt, session);
+    let is_true = evaluate_condition_truthiness(&raw_res);
+    let decision = if is_true { "[TRUE / PASSED]" } else { "[FALSE / NOT MET]" };
+    (
+        format!(
+            "### Condition Evaluation: {}\n\n\
+            🤖 Logic: Prompt Evaluation\n\
+            Query: {}\n\
+            Assessment:\n{}",
+            decision, effective_prompt, raw_res
+        ),
+        if is_true { "Condition: True".to_string() } else { "Condition: False".to_string() },
+    )
+}
+
+fn execute_task_card(
+    prompt: &str,
+    payload_kind: CardPayloadKind,
+    files: &[String],
+    openai: &DummyOpenAiClient,
+    file_path: Option<&Path>,
+    session: &mut Vec<ChatMessage>,
+) -> (String, String) {
+    let is_run_file = prompt.starts_with("Run ")
+        || prompt.starts_with("run ")
+        || payload_kind == CardPayloadKind::Python
+        || payload_kind == CardPayloadKind::Program
+        || (!files.is_empty() && payload_kind != CardPayloadKind::Prompt);
+
+    if is_run_file {
+        let (response, summary) = match execute_file_or_command(prompt, files) {
+            Ok(out) => (
+                format!("### Execution Completed: `{}`\n\nOutput:\n{}", prompt, out),
+                "Completed".to_string(),
+            ),
+            Err(err) => (
+                format!("### Execution Failed: `{}`\n\nError:\n{}", prompt, err),
+                "Failed".to_string(),
+            ),
+        };
+        push_session_turn(session, prompt.to_string(), response.clone());
+        return (response, summary);
+    }
+
+    let effective_prompt = build_effective_prompt(prompt, files);
+    let res = run_prompt_in_session(openai, file_path, &effective_prompt, session);
+    (
+        format!(
+            "### Task Execution: [COMPLETED]\n\n\
+            🤖 Agent: Autonomous Execution\n\
+            Prompt: {}\n\n\
+            Result:\n{}",
+            effective_prompt, res
+        ),
+        "Completed".to_string(),
+    )
+}
+
+fn run_loop_inner_iterations(
+    loop_card: &mut FlowCard,
+    iterations: usize,
+    openai: &DummyOpenAiClient,
+    file_path: Option<&Path>,
+    session: &[ChatMessage],
+) -> Vec<String> {
+    if loop_card.inner_cards.is_empty() || iterations == 0 {
+        return Vec::new();
+    }
+
+    let mut iter_logs = Vec::with_capacity(iterations);
+    for iter_idx in 0..iterations {
+        let mut iter_base = session.to_vec();
+        if iterations > 1 {
+            iter_base.push(ChatMessage {
+                role: "user".to_string(),
+                content: format!("Loop iteration {}/{}", iter_idx + 1, iterations),
+            });
+        }
+        let mut inner_sessions = HashMap::new();
+        let inner_last = execute_graph(
+            &mut loop_card.inner_cards,
+            &mut loop_card.inner_edges,
+            openai,
+            file_path,
+            &iter_base,
+            &mut inner_sessions,
+        );
+        let preview = inner_last.lines().next().unwrap_or("Completed").trim();
+        iter_logs.push(format!(
+            "Iteration {} ({} inner cards): {}",
+            iter_idx + 1,
+            loop_card.inner_cards.len(),
+            preview
+        ));
+    }
+    iter_logs
+}
+
+fn execute_loop_card(
+    loop_card: &mut FlowCard,
+    prompt: &str,
+    payload_kind: CardPayloadKind,
+    files: &[String],
+    openai: &DummyOpenAiClient,
+    file_path: Option<&Path>,
+    session: &mut Vec<ChatMessage>,
+) -> (String, String) {
+    let is_run_file = prompt.starts_with("Run ")
+        || prompt.starts_with("run ")
+        || payload_kind == CardPayloadKind::Python
+        || payload_kind == CardPayloadKind::Program;
+
+    if is_run_file {
+        let py_code = if prompt.is_empty() {
+            "for i in range(3): print(f'Iteration {i + 1}')"
+        } else {
+            prompt
+        };
+        let exec_res = if py_code.starts_with("Run ")
+            || py_code.ends_with(".py")
+            || py_code.ends_with(".js")
+            || py_code.ends_with(".ts")
+            || py_code.ends_with(".sh")
+            || !files.is_empty()
+        {
+            execute_file_or_command(py_code, files).unwrap_or_else(|e| e)
+        } else {
+            execute_python_snippet(py_code).unwrap_or_else(|e| e)
+        };
+        let explicit_count = parse_loop_repeat_count(prompt);
+        let iterations = if let Some(n) = explicit_count {
+            n
+        } else if !prompt.trim().is_empty() && !evaluate_condition_truthiness(&exec_res) {
+            0
+        } else {
+            1
+        };
+        let iter_logs = run_loop_inner_iterations(loop_card, iterations, openai, file_path, session);
+        let inner_section = if iter_logs.is_empty() {
+            String::new()
+        } else {
+            format!("\n\nInner Cards ({} runs):\n{}", iter_logs.len(), iter_logs.join("\n"))
+        };
+        let response = format!(
+            "### Loop Execution: [COMPLETED]\n\n\
+            ⚙ Logic: Python Snippet\n\
+            Code:\n`{}`\n\n\
+            Iteration Output:\n{}{}\n\
+            Status: Loop completed successfully.",
+            prompt, exec_res, inner_section
+        );
+        push_session_turn(session, py_code.to_string(), response.clone());
+        return (response, "Loop Completed".to_string());
+    }
+
+    let effective_prompt = build_effective_prompt(prompt, files);
+    let iterations = parse_loop_repeat_count(prompt).unwrap_or(1);
+    let loop_prompt = if effective_prompt.trim().is_empty() {
+        format!("Execute iterative workflow loop across {} inner card(s).", loop_card.inner_cards.len())
+    } else {
+        format!(
+            "Execute iterative workflow loop for task:\n{}\nPerform required iterations and summarize progress.",
+            effective_prompt
+        )
+    };
+    let raw_res = run_prompt_in_session(openai, file_path, &loop_prompt, session);
+    let iter_logs = run_loop_inner_iterations(loop_card, iterations, openai, file_path, session);
+    let inner_section = if iter_logs.is_empty() {
+        String::new()
+    } else {
+        format!("\n\nInner Cards ({} runs):\n{}", iter_logs.len(), iter_logs.join("\n"))
+    };
+    let response = format!(
+        "### Loop Execution: [COMPLETED]\n\n\
+        🤖 Logic: Prompt Iteration\n\
+        Task: {}\n\n\
+        Iterations Summary:\n{}{}",
+        effective_prompt, raw_res, inner_section
+    );
+    push_session_turn(session, loop_prompt, response.clone());
+    (response, "Loop Completed".to_string())
 }

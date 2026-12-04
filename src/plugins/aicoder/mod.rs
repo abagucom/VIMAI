@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use unicode_width::UnicodeWidthStr;
 
 use crate::config::Config;
-use crate::flow_canvas::card::{CardKind, CardPayloadKind, ExecutionKind};
+use crate::flow_canvas::card::{CardKind, CardPayloadKind};
 use crate::plugins::{SidebarCommand, SidebarPlugin};
 pub use add_feature::{
     AddFeatureSessionData, AddFeatureStage, AddFeatureTurn, AddFeatureViewMode, AddFeatureWorkflow,
@@ -1814,11 +1814,25 @@ impl SidebarPlugin for AiCoderPlugin {
                     return cmds;
                 }
                 KeyCode::Char('n') if self.active_section == AiCoderSection::AddFlow => {
-                    let new_id = self.custom_flow_workflow.add_card("", ExecutionKind::Parallel);
+                    let (new_id, inside_loop) = self.custom_flow_workflow.add_card_for_context();
+                    let msg = if inside_loop {
+                        format!("Added inner card [{}] inside Loop", new_id)
+                    } else {
+                        format!("Added card [{}] to Add Flow", new_id)
+                    };
                     return vec![
                         SidebarCommand::OpenCustomFlowCanvas,
-                        SidebarCommand::SetStatus(format!("Added card [{}] to Add Flow", new_id)),
+                        SidebarCommand::SetStatus(msg),
                     ];
+                }
+                KeyCode::Char('m') if modifiers.is_empty() && self.active_section == AiCoderSection::AddFlow => {
+                    if let Some((loop_id, new_id)) = self.custom_flow_workflow.add_inner_card_for_selection() {
+                        return vec![
+                            SidebarCommand::OpenCustomFlowCanvas,
+                            SidebarCommand::SetStatus(format!("Added inner card [{}] inside Loop [{}]", new_id, loop_id)),
+                        ];
+                    }
+                    return vec![SidebarCommand::SetStatus("Select a Loop card to add an inner card.".to_string())];
                 }
                 KeyCode::Char('N') if self.active_section == AiCoderSection::AddFlow => {
                     let fname = self.custom_flow_workflow.new_flow();
@@ -1839,13 +1853,13 @@ impl SidebarPlugin for AiCoderPlugin {
                 }
                 KeyCode::Char('k') if self.active_section == AiCoderSection::AddFlow => {
                     if let Some(kind) = self.custom_flow_workflow.toggle_selected_card_kind() {
-                        return vec![SidebarCommand::SetStatus(format!("Card kind set to {} {}", kind.badge(), kind.label()))];
+                        return vec![SidebarCommand::SetStatus(format!("Card kind set to {}", kind.status_display()))];
                     }
                     return vec![SidebarCommand::Noop];
                 }
                 KeyCode::Char('f') if modifiers.is_empty() && self.active_section == AiCoderSection::AddFlow => {
                     if let Some(kind) = self.custom_flow_workflow.set_selected_card_kind(CardKind::Loop) {
-                        return vec![SidebarCommand::SetStatus(format!("Card set to {} {}", kind.badge(), kind.label()))];
+                        return vec![SidebarCommand::SetStatus(format!("Card set to {}", kind.status_display()))];
                     } else {
                         let new_id = self.custom_flow_workflow.add_loop_card("", CardPayloadKind::Prompt);
                         return vec![
@@ -1856,7 +1870,7 @@ impl SidebarPlugin for AiCoderPlugin {
                 }
                 KeyCode::Char('i') | KeyCode::Char('o') if self.active_section == AiCoderSection::AddFlow => {
                     if let Some(kind) = self.custom_flow_workflow.set_selected_card_kind(CardKind::Condition) {
-                        return vec![SidebarCommand::SetStatus(format!("Card set to {} {}", kind.badge(), kind.label()))];
+                        return vec![SidebarCommand::SetStatus(format!("Card set to {}", kind.status_display()))];
                     } else {
                         let new_id = self.custom_flow_workflow.add_condition_card("", CardPayloadKind::Prompt);
                         return vec![
@@ -1927,8 +1941,10 @@ impl SidebarPlugin for AiCoderPlugin {
                     return vec![SidebarCommand::SetStatus("Rearranged cards cleanly in topological layers".to_string())];
                 }
                 KeyCode::Char('x') | KeyCode::Delete if self.active_section == AiCoderSection::AddFlow => {
-                    self.custom_flow_workflow.delete_selected();
-                    return vec![SidebarCommand::SetStatus("Card deleted from Add Flow".to_string())];
+                    return match self.custom_flow_workflow.try_delete_selected() {
+                        Ok(_) => vec![SidebarCommand::SetStatus("Card deleted from Add Flow".to_string())],
+                        Err(err) => vec![SidebarCommand::SetStatus(err)],
+                    };
                 }
                 KeyCode::Char('r') if self.active_section == AiCoderSection::AddFlow => {
                     return self.run_active_section();

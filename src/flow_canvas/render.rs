@@ -6,6 +6,7 @@ use unicode_width::UnicodeWidthStr;
 use super::card::{CardStatus, ExecutionKind, FlowCard};
 use super::edge::FlowEdge;
 use super::engine::{link_popup_geometry, link_popup_scroll_offset, AgentFlowCanvas, DragState};
+use super::loop_container::{loop_add_button_rect, LOOP_ADD_BTN};
 
 #[derive(Clone)]
 struct GridCell {
@@ -62,44 +63,7 @@ pub fn render_canvas(canvas: &AgentFlowCanvas, area: Rect) -> Vec<Line<'static>>
 
     // 2. Render Wires (Edges)
     for edge in &canvas.edges {
-        if let (Some(from_card), Some(to_card)) = (canvas.get_card(&edge.from_id), canvas.get_card(&edge.to_id)) {
-            let (x1, y1) = from_card.output_port_pos();
-            let (x2, y2) = to_card.input_port_pos();
-
-            let path = FlowEdge::compute_wire_path(x1, y1, x2, y2);
-            let wire_color = if edge.active {
-                Color::Yellow
-            } else if edge.kind == ExecutionKind::Parallel {
-                Color::Cyan
-            } else {
-                Color::DarkGray
-            };
-
-            for (px, py, ch) in &path {
-                let ux = *px as usize;
-                let uy = *py as usize;
-                if ux < width && uy < height {
-                    grid[uy][ux] = GridCell {
-                        ch: *ch,
-                        style: Style::default().fg(wire_color),
-                    };
-                }
-            }
-
-            // Animated packet pulse along active wires
-            if edge.active && !path.is_empty() {
-                let pulse_idx = canvas.anim_tick % path.len();
-                let (pulse_x, pulse_y, _) = path[pulse_idx];
-                let ux = pulse_x as usize;
-                let uy = pulse_y as usize;
-                if ux < width && uy < height {
-                    grid[uy][ux] = GridCell {
-                        ch: '●',
-                        style: Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
-                    };
-                }
-            }
-        }
+        render_edge_wire(edge, &canvas.cards, canvas.anim_tick, &mut grid, (0, 0, width, height));
     }
 
     // 3. Render Rubber-Band Wire if currently dragging a connection
@@ -124,7 +88,7 @@ pub fn render_canvas(canvas: &AgentFlowCanvas, area: Rect) -> Vec<Line<'static>>
 
     // 5. Render In-Box Cloned Process Flow Balls (Top line & Bottom line of active boxes)
     for card in &canvas.cards {
-        render_in_box_flow_balls(card, canvas, &mut grid, width, height);
+        render_in_box_flow_balls(card, &canvas.edges, canvas, &mut grid, width, height);
     }
 
     // 6. Render Top Controls Toolbar (Row 0)
@@ -250,13 +214,25 @@ fn render_material_card(
     } else {
         ("╭─", "─╮")
     };
-    let title_text = if canvas.renaming_card_id.as_deref() == Some(&card.id) {
+    let is_renaming = canvas.renaming_card_id.as_deref() == Some(&card.id);
+    let kind_badge = if is_renaming || cw < 14 {
+        ""
+    } else {
+        card.card_kind.badge()
+    };
+    let base_title = if is_renaming {
         format!("[{}_]", canvas.rename_input)
     } else if cw < 14 {
         card.title.chars().take(cw.saturating_sub(4)).collect::<String>()
     } else {
         card.title.clone()
     };
+    let suffix_text = if kind_badge.is_empty() {
+        String::new()
+    } else {
+        format!(" {}", kind_badge)
+    };
+    let total_title_w = base_title.width() + suffix_text.width();
 
     stamp_string(grid, cx, cy, top_left, border_style, cx + cw);
     let title_x = cx + top_left.width();
@@ -270,23 +246,43 @@ fn render_material_card(
             grid,
             title_x,
             cy,
-            &title_text,
+            &base_title,
             title_style,
             cx + cw.saturating_sub(1),
         );
+        if !suffix_text.is_empty() {
+            let suffix_style = match card.card_kind {
+                crate::flow_canvas::CardKind::Condition => {
+                    Style::default().fg(Color::LightYellow).add_modifier(Modifier::BOLD)
+                }
+                crate::flow_canvas::CardKind::Loop => {
+                    Style::default().fg(Color::LightGreen).add_modifier(Modifier::BOLD)
+                }
+                crate::flow_canvas::CardKind::Task => title_style,
+            };
+            stamp_string(
+                grid,
+                title_x + base_title.width(),
+                cy,
+                &suffix_text,
+                suffix_style,
+                cx + cw.saturating_sub(1),
+            );
+        }
     }
 
     let badge_x = (cx + cw).saturating_sub(badge_text.width() + top_right.width());
-    if !badge_text.is_empty() && cw >= 22 && badge_x > title_x + title_text.width() + 1 {
+    let title_end_x = title_x + total_title_w;
+    if !badge_text.is_empty() && cw >= 22 && badge_x > title_end_x + 1 {
         // Fill filler dashes between title and badge
-        let dash_start = title_x + title_text.width() + 1;
+        let dash_start = title_end_x + 1;
         let dash_char = if is_selected { "━" } else { "─" };
         let dashes = dash_char.repeat(badge_x.saturating_sub(dash_start));
         stamp_string(grid, dash_start, cy, &dashes, border_style, cx + cw);
         stamp_string(grid, badge_x, cy, badge_text, badge_style, cx + cw);
         stamp_string(grid, cx + cw - top_right.width(), cy, top_right, border_style, cx + cw);
     } else {
-        let dash_start = title_x + title_text.width() + 1;
+        let dash_start = title_end_x + 1;
         let end_char = if is_selected { "┓" } else { "╮" };
         let dash_char = if is_selected { "━" } else { "─" };
         if (cx + cw) > dash_start + 1 {
@@ -306,7 +302,9 @@ fn render_material_card(
         }
     }
 
-    if ch == 3 {
+    if card.is_loop_container() && ch >= 6 {
+        render_loop_container_body(card, canvas, grid, cx, cy, cw, ch, max_w, max_h);
+    } else if ch == 3 {
         // Micro View (Zoom 10% - 30%: height 3)
         // Row 1 is the ports row with badge in between
         let gy1 = cy + 1;
@@ -329,7 +327,16 @@ fn render_material_card(
         let gy1 = cy + 1;
         if gy1 < max_h {
             let sub_style = Style::default().fg(Color::Gray);
-            let sub_text = format!("{} {}", card.payload_kind.badge(), card.subtitle);
+            let extra_sub = if matches!(card.subtitle.as_str(), "" | "[TASK]" | "[IF]" | "[LOOP]") {
+                ""
+            } else {
+                card.subtitle.as_str()
+            };
+            let sub_text = if extra_sub.is_empty() {
+                card.payload_kind.badge().to_string()
+            } else {
+                format!("{} {}", card.payload_kind.badge(), extra_sub)
+            };
             stamp_string(grid, cx + 2, gy1, &sub_text, sub_style, cx + cw - 2);
 
             if let Some(ref sched) = card.schedule {
@@ -501,15 +508,193 @@ fn render_material_card(
     }
 }
 
+fn render_edge_wire(
+    edge: &FlowEdge,
+    nodes: &[FlowCard],
+    anim_tick: usize,
+    grid: &mut [Vec<GridCell>],
+    bounds: (usize, usize, usize, usize),
+) {
+    let Some(from_card) = nodes.iter().find(|c| c.id == edge.from_id) else {
+        return;
+    };
+    let Some(to_card) = nodes.iter().find(|c| c.id == edge.to_id) else {
+        return;
+    };
+    let (x1, y1) = from_card.output_port_pos();
+    let (x2, y2) = to_card.input_port_pos();
+    let path = FlowEdge::compute_wire_path(x1, y1, x2, y2);
+    let wire_color = if edge.active {
+        Color::Yellow
+    } else if edge.kind == ExecutionKind::Parallel {
+        Color::Cyan
+    } else {
+        Color::DarkGray
+    };
+    let (min_x, min_y, max_x, max_y) = bounds;
+
+    for (px, py, ch) in &path {
+        let ux = *px as usize;
+        let uy = *py as usize;
+        if ux >= min_x && ux < max_x && uy >= min_y && uy < max_y {
+            grid[uy][ux] = GridCell {
+                ch: *ch,
+                style: Style::default().fg(wire_color),
+            };
+        }
+    }
+
+    if edge.active && !path.is_empty() {
+        let pulse_idx = anim_tick % path.len();
+        let (pulse_x, pulse_y, _) = path[pulse_idx];
+        let ux = pulse_x as usize;
+        let uy = pulse_y as usize;
+        if ux >= min_x && ux < max_x && uy >= min_y && uy < max_y {
+            grid[uy][ux] = GridCell {
+                ch: '●',
+                style: Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+            };
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_loop_container_body(
+    card: &FlowCard,
+    canvas: &AgentFlowCanvas,
+    grid: &mut [Vec<GridCell>],
+    cx: usize,
+    cy: usize,
+    cw: usize,
+    ch: usize,
+    max_w: usize,
+    max_h: usize,
+) {
+    // Row 1: Loop config/prompt + [+ Card] trigger
+    let gy1 = cy + 1;
+    let add_btn = loop_add_button_rect(card);
+    if gy1 < max_h {
+        let row1_limit = add_btn
+            .map(|(bx, _, _)| (bx as usize).saturating_sub(1))
+            .unwrap_or_else(|| cx + cw.saturating_sub(2))
+            .min(cx + cw.saturating_sub(2));
+
+        if canvas.editing_card_id.as_deref() == Some(&card.id) {
+            let edit_str = format!("> [{}_]", canvas.edit_input);
+            stamp_string(
+                grid,
+                cx + 2,
+                gy1,
+                &edit_str,
+                Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+                row1_limit,
+            );
+        } else {
+            let cfg_text = if !card.prompt.is_empty() {
+                card.prompt.as_str()
+            } else {
+                card.policy.as_str()
+            };
+            let row1_text = if cfg_text.is_empty() {
+                format!("{} {} cards", card.payload_kind.badge(), card.inner_cards.len())
+            } else {
+                format!("{} {}", card.payload_kind.badge(), cfg_text)
+            };
+            stamp_string(
+                grid,
+                cx + 2,
+                gy1,
+                &row1_text,
+                Style::default().fg(Color::LightCyan),
+                row1_limit,
+            );
+        }
+
+        if let Some((bx, by, _)) = add_btn {
+            let uy = by as usize;
+            if uy < max_h {
+                stamp_string(
+                    grid,
+                    bx as usize,
+                    uy,
+                    LOOP_ADD_BTN,
+                    Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+                    cx + cw.saturating_sub(1),
+                );
+            }
+        }
+    }
+
+    // Row 2: Divider with optional schedule or progress badge
+    let gy2 = cy + 2;
+    if gy2 < max_h && cw > 2 {
+        let div = "─".repeat(cw - 2);
+        stamp_string(grid, cx + 1, gy2, &div, Style::default().fg(Color::DarkGray), cx + cw - 1);
+        if let CardStatus::Running { progress } = card.status {
+            let p_text = format!(" {}% ", progress);
+            let px = (cx + cw - 2).saturating_sub(p_text.width());
+            if px > cx + 2 {
+                stamp_string(grid, px, gy2, &p_text, Style::default().fg(Color::Green).add_modifier(Modifier::BOLD), cx + cw - 1);
+            }
+        } else if let Some(ref sched) = card.schedule {
+            let sched_text = format!(" ⏰ [{}] ", sched);
+            let sx = (cx + cw - 2).saturating_sub(sched_text.width());
+            if sx > cx + 2 {
+                stamp_string(grid, sx, gy2, &sched_text, Style::default().fg(Color::LightYellow).add_modifier(Modifier::BOLD), cx + cw - 1);
+            }
+        }
+    }
+
+    // Interior wires & inner cards clipped inside the Loop walls
+    let inner_min_x = cx + 1;
+    let inner_min_y = cy + 3;
+    let inner_max_x = (cx + cw.saturating_sub(1)).min(max_w);
+    let inner_max_y = (cy + ch.saturating_sub(1)).min(max_h);
+
+    for edge in &card.inner_edges {
+        render_edge_wire(
+            edge,
+            &card.inner_cards,
+            canvas.anim_tick,
+            grid,
+            (inner_min_x, inner_min_y, inner_max_x, inner_max_y),
+        );
+    }
+
+    for inner in &card.inner_cards {
+        render_material_card(inner, canvas, grid, inner_max_x, inner_max_y);
+    }
+
+    // Outer container ● ports centered vertically on the Loop walls
+    let port_y = card.output_port_pos().1 as usize;
+    if port_y > cy && port_y < cy + ch.saturating_sub(1) && port_y < max_h {
+        grid[port_y][cx] = GridCell {
+            ch: '●',
+            style: Style::default().fg(Color::Green).add_modifier(Modifier::BOLD),
+        };
+        grid[port_y][cx + cw - 1] = GridCell {
+            ch: '●',
+            style: Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+        };
+    }
+}
+
 fn render_in_box_flow_balls(
     card: &FlowCard,
+    scope_edges: &[FlowEdge],
     canvas: &AgentFlowCanvas,
     grid: &mut [Vec<GridCell>],
     max_w: usize,
     max_h: usize,
 ) {
+    if card.is_loop_container() {
+        for inner in &card.inner_cards {
+            render_in_box_flow_balls(inner, &card.inner_edges, canvas, grid, max_w, max_h);
+        }
+    }
+
     let is_flowing = matches!(card.status, CardStatus::Running { .. })
-        || canvas.edges.iter().any(|e| e.active && e.to_id == card.id);
+        || scope_edges.iter().any(|e| e.active && e.to_id == card.id);
 
     if !is_flowing {
         return;
@@ -526,7 +711,7 @@ fn render_in_box_flow_balls(
 
     let top_y = cy;
     let bot_y = (cy + ch.saturating_sub(1)).min(max_h.saturating_sub(1));
-    let port_y = (cy + (card.height.saturating_sub(2) as usize)).min(max_h.saturating_sub(1));
+    let port_y = (card.output_port_pos().1 as usize).min(max_h.saturating_sub(1));
 
     // Calculate simultaneous traversal progress across the box
     let span = cw + 2;
@@ -741,7 +926,7 @@ fn render_bottom_panel(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max
         let run_card_label = if is_card_running { "Running Card..." } else { "Run Card (Enter)" };
         let run_card_color = if is_card_running { Color::Yellow } else { Color::Green };
 
-        let bottom_actions = [
+        let mut bottom_actions = vec![
             ("Edit (e)", Color::LightYellow),
             ("Rename Card (F2)", Color::Green),
             ("Delete Card (x)", Color::Red),
@@ -750,6 +935,9 @@ fn render_bottom_panel(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max
             ("Unlink (u)", Color::LightRed),
             (run_card_label, run_card_color),
         ];
+        if canvas.selected_loop_target_id().is_some() {
+            bottom_actions.push(("+ Inner (m)", Color::Cyan));
+        }
 
         let mut bx = 2 + bottom_prefix.len();
         for (label, color) in &bottom_actions {
@@ -778,19 +966,36 @@ fn render_bottom_panel(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max
         } else {
             String::new()
         };
+        let container_info = if card.is_loop_container() {
+            format!(" • 🔁 {} inner", card.inner_cards.len())
+        } else if let Some(parent_id) = canvas.parent_loop_id_of(&card.id) {
+            let parent_title = canvas
+                .get_card(&parent_id)
+                .map(|c| c.title.as_str())
+                .unwrap_or(parent_id.as_str());
+            format!(" • Inside: [{}]", parent_title)
+        } else {
+            String::new()
+        };
+        let kind_suffix = if card.card_kind.badge().is_empty() {
+            String::new()
+        } else {
+            format!(" {}", card.card_kind.badge())
+        };
         let badge_sep = if !badge.is_empty() { " • " } else { "" };
         let card_info = format!(
-            "Card: [{}] {} • {} • {}{}{}{}: {}{}{}",
+            "Card: [{}] {}{} • {} • {}{}{}: {}{}{}{}",
             card.id,
             card.title,
-            card.card_kind.badge(),
+            kind_suffix,
             card.payload_kind.badge(),
-            badge_sep,
             badge,
+            badge_sep,
             card.payload_kind.label(),
             prompt_desc,
             files_info,
             cron_info,
+            container_info,
         );
         stamp_string(
             grid,
@@ -913,7 +1118,15 @@ fn render_link_popup(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max_w
                 grid[gy][gx] = GridCell { ch: ' ', style: row_style };
             }
             let marker = if is_sel { "▶ " } else { "  " };
-            let line = format!("{}[{}] {}", marker, cand.number, cand.title);
+            let kind_badge = canvas
+                .get_card(&cand.card_id)
+                .map(|c| c.card_kind.badge())
+                .unwrap_or("");
+            let line = if kind_badge.is_empty() {
+                format!("{}[{}] {}", marker, cand.number, cand.title)
+            } else {
+                format!("{}[{}] {} {}", marker, cand.number, cand.title, kind_badge)
+            };
             stamp_string(grid, px + 2, gy, &line, row_style, px + pw - 1);
         }
     }
