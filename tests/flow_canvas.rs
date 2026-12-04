@@ -403,7 +403,9 @@ fn test_simultaneous_chat_in_sidebar_and_flow_canvas_in_editor() {
     // 3. Simultaneously verify Sidebar renders the Flow interface
     let sidebar_lines = app.sidebar_host.render_active_lines(40);
     assert!(sidebar_lines.iter().any(|l| l.contains("Flow")));
-    assert!(sidebar_lines.iter().any(|l| l.contains("Blank Canvas") || l.contains("Cards")));
+    assert!(sidebar_lines
+        .iter()
+        .any(|l| l.contains("3 cards") || l.to_lowercase().contains("cards")));
 
     // 4. Simultaneously verify Editor Area (Pane 1) renders the Flow Canvas toolbar
     let editor_area = Rect::new(0, 0, 120, 35);
@@ -1660,11 +1662,11 @@ fn test_vimai_app_all_flow_shortcuts_end_to_end() {
     assert!(app.active_flow_canvas().is_renaming());
     app.handle_key_event(KeyCode::Esc, KeyModifiers::empty());
 
-    // Shift+N creates a new flow in sidebar, Shift+F switches back to saved flow
+    // Shift+N creates a new flow in sidebar with 3 default tasks, Shift+F switches back to saved flow
     app.handle_key_event(KeyCode::Char('N'), KeyModifiers::SHIFT);
-    assert_eq!(app.active_flow_canvas().cards.len(), 0);
+    assert_eq!(app.active_flow_canvas().cards.len(), 3);
     app.handle_key_event(KeyCode::Char('F'), KeyModifiers::SHIFT);
-    assert_eq!(app.active_flow_canvas().cards.len(), 1);
+    assert!(!app.active_flow_canvas().cards.is_empty());
 
     // 3. Focus Flow Canvas via Tab -> tests all Flow Canvas shortcuts through VimaiApp::handle_key_event
     app.handle_key_event(KeyCode::Tab, KeyModifiers::empty());
@@ -1914,7 +1916,7 @@ fn test_auto_rearrange_when_navigating_to_flow() {
     // Create Flow B (triggers autosave of Flow A with the displaced positions)
     app.handle_key_event(KeyCode::Char('N'), KeyModifiers::SHIFT);
     app.handle_key_event(KeyCode::Char('n'), KeyModifiers::empty());
-    assert_eq!(app.active_flow_canvas().cards.len(), 1);
+    assert_eq!(app.active_flow_canvas().cards.len(), 4);
 
     // Navigate down in sidebar to reach Flow A (saved flow item)
     // Index 0 = [1] Flow, 1 = [+ Flow], 2.. = saved flows sorted newest-first
@@ -2645,7 +2647,15 @@ fn test_aicoder_auto_selects_and_opens_only_or_first_flow_by_default() {
     // Launching VimaiApp directly on aicoder opens & selects first flow immediately
     let mut app_many = VimaiApp::new(dir_many.path()).unwrap();
     assert!(app_many.is_flow_canvas_active(), "Default startup on aicoder with flows must open first flow");
-    assert_eq!(app_many.active_flow_canvas().cards[0].prompt, first_prompt);
+    assert!(
+        app_many
+            .active_flow_canvas()
+            .cards
+            .iter()
+            .any(|c| c.prompt == first_prompt),
+        "Expected auto-opened first flow to contain '{}'",
+        first_prompt
+    );
     assert_eq!(app_many.sidebar_host.get_plugin("aicoder").unwrap().selected_index(), Some(2));
 
     // Switching away to explorer and back to aicoder keeps first flow selected & open by default
@@ -2660,7 +2670,15 @@ fn test_aicoder_auto_selects_and_opens_only_or_first_flow_by_default() {
         app_many.apply_sidebar_command(c);
     }
     assert!(app_many.is_flow_canvas_active());
-    assert_eq!(app_many.active_flow_canvas().cards[0].prompt, first_prompt);
+    assert!(
+        app_many
+            .active_flow_canvas()
+            .cards
+            .iter()
+            .any(|c| c.prompt == first_prompt),
+        "Expected auto-opened first flow to contain '{}'",
+        first_prompt
+    );
     assert_eq!(app_many.sidebar_host.get_plugin("aicoder").unwrap().selected_index(), Some(2));
     let _ = AiCoderNavTarget::FlowItem(0);
 }

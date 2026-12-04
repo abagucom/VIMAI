@@ -5,8 +5,8 @@ pub mod types;
 pub use loader::ConfigManager;
 pub use shortcuts::ShortcutsConfig;
 pub use types::{
-    AiCommitConfig, CommandsConfig, Config, ExplorerConfig, GitConfig, SearchConfig,
-    StateConfig,
+    AccessibilityConfig, AiCommitConfig, CommandsConfig, Config, ExplorerConfig, GitConfig,
+    SearchConfig, StateConfig,
 };
 
 #[cfg(test)]

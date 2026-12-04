@@ -539,7 +539,7 @@ impl AddFlowWorkflow {
 
     pub fn new_flow(&mut self) -> String {
         self.autosave();
-        self.canvas = AgentFlowCanvas::new_empty();
+        self.canvas = AgentFlowCanvas::new_with_default_tasks();
         self.prompt_input.clear();
         self.prompt_cursor = 0;
         self.last_execution_result = None;
@@ -553,8 +553,9 @@ impl AddFlowWorkflow {
         }
         self.current_flow_filename = Some(filename.clone());
 
+        self.sync_prompt_from_selected();
+        self.autosave();
         self.status = format!("Started new flow [{}]", filename);
-        self.refresh_saved_flows();
         filename
     }
 

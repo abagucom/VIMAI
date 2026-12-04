@@ -1446,12 +1446,12 @@ fn aicoder_multiple_flows_new_and_cycle_and_click_switching() {
     }));
     let flow2_name = plugin.custom_flow_workflow.current_flow_filename.clone().unwrap();
     assert_ne!(flow1_name, flow2_name);
-    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 0);
+    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 3);
 
     // Add 2 cards to second flow
     plugin.custom_flow_workflow.add_loop_card("loop 1", CardPayloadKind::Python);
     plugin.custom_flow_workflow.add_loop_card("loop 2", CardPayloadKind::Python);
-    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 2);
+    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 5);
 
     // Verify both files exist in flows/
     let flows_dir = dir.path().join("flows");
@@ -1481,7 +1481,7 @@ fn aicoder_multiple_flows_new_and_cycle_and_click_switching() {
         SidebarCommand::SetStatus(msg) => msg.contains("Loaded flow") && msg.contains(&flow2_name),
         _ => false,
     }));
-    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 2);
+    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 5);
 }
 
 #[test]
@@ -1552,12 +1552,12 @@ fn aicoder_add_flow_button_creates_multiple_flows_on_multiple_clicks() {
     }));
     let flow2_name = plugin.custom_flow_workflow.current_flow_filename.clone().unwrap();
     assert_ne!(flow1_name, flow2_name, "Second click should produce a distinct second flow filename");
-    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 0, "Second flow starts with blank canvas");
+    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 3, "Second flow starts with 3 default tasks");
 
     // Flow 2: Add two cards
     plugin.custom_flow_workflow.add_loop_card("flow 2 loop", CardPayloadKind::Python);
     plugin.custom_flow_workflow.add_condition_card("flow 2 cond", CardPayloadKind::Python);
-    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 2);
+    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 5);
 
     // Third click on [1] Flow button MUST create a third flow!
     let rendered3 = plugin.render_lines(40);
@@ -1570,16 +1570,16 @@ fn aicoder_add_flow_button_creates_multiple_flows_on_multiple_clicks() {
     let flow3_name = plugin.custom_flow_workflow.current_flow_filename.clone().unwrap();
     assert_ne!(flow2_name, flow3_name);
     assert_ne!(flow1_name, flow3_name);
-    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 0);
+    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 3);
 
-    // Verify flow 1 and flow 2 files exist in flows/ directory, while flow 3 with 0 cards is not saved yet
+    // Verify flow 1, flow 2, and flow 3 files exist in flows/ directory (3 default tasks autosaved)
     let flows_dir = dir.path().join("flows");
     assert!(flows_dir.join(&flow1_name).exists(), "Flow 1 file exists");
     assert!(flows_dir.join(&flow2_name).exists(), "Flow 2 file exists");
-    assert!(!flows_dir.join(&flow3_name).exists(), "Flow 3 with 0 cards must not be saved");
-    assert_eq!(plugin.custom_flow_workflow.saved_flows.len(), 2);
+    assert!(flows_dir.join(&flow3_name).exists(), "Flow 3 file exists with 3 default tasks");
+    assert_eq!(plugin.custom_flow_workflow.saved_flows.len(), 3);
 
-    // Adding a card to Flow 3 now saves it to disk
+    // Adding a card to Flow 3 keeps it saved on disk
     plugin.custom_flow_workflow.add_condition_card("flow 3 cond", CardPayloadKind::Prompt);
     assert!(flows_dir.join(&flow3_name).exists(), "Flow 3 file exists after adding card");
     assert_eq!(plugin.custom_flow_workflow.saved_flows.len(), 3);
@@ -1685,18 +1685,22 @@ fn test_custom_flow_does_not_save_zero_card_flows_and_cleans_up_empty_files() {
     assert_eq!(count_json(), 0);
     assert_eq!(plugin.custom_flow_workflow.saved_flows.len(), 0);
 
-    // Creating another blank flow with 0 cards also must not save
+    // Creating a new flow populates 3 default tasks and autosaves it
     plugin.custom_flow_workflow.new_flow();
-    assert_eq!(count_json(), 0);
-    assert_eq!(plugin.custom_flow_workflow.saved_flows.len(), 0);
-
-    // Add a card -> Now it saves!
-    plugin.custom_flow_workflow.add_condition_card("cond a", CardPayloadKind::Prompt);
+    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 3);
     assert_eq!(count_json(), 1);
     assert_eq!(plugin.custom_flow_workflow.saved_flows.len(), 1);
 
-    // If user deletes the card (0 cards left) -> autosave cleans it up
-    plugin.custom_flow_workflow.canvas.delete_selected();
+    // Add another card -> still saved as 1 file with 4 cards
+    plugin.custom_flow_workflow.add_condition_card("cond a", CardPayloadKind::Prompt);
+    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 4);
+    assert_eq!(count_json(), 1);
+    assert_eq!(plugin.custom_flow_workflow.saved_flows.len(), 1);
+
+    // If user deletes all cards (0 cards left) -> autosave cleans it up
+    while !plugin.custom_flow_workflow.canvas.cards.is_empty() {
+        plugin.custom_flow_workflow.canvas.delete_selected();
+    }
     assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 0);
     plugin.custom_flow_workflow.autosave();
     assert_eq!(count_json(), 0);
@@ -1924,7 +1928,16 @@ fn test_reaching_older_saved_flows_and_editing_in_canvas() {
     // 7. Press Enter on flow 3: moves to Canvas to edit it!
     let enter_cmds3 = plugin.handle_key(KeyCode::Enter, KeyModifiers::empty(), &cfg);
     assert!(enter_cmds3.contains(&SidebarCommand::FocusEditor));
-    assert_eq!(plugin.custom_flow_workflow.canvas.cards[0].prompt, "loop 3");
+    assert_eq!(plugin.custom_flow_workflow.canvas.cards.len(), 4);
+    assert!(
+        plugin
+            .custom_flow_workflow
+            .canvas
+            .cards
+            .iter()
+            .any(|c| c.prompt == "loop 3"),
+        "Expected flow 3 to contain card 'loop 3'"
+    );
 }
 
 #[test]

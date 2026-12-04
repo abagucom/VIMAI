@@ -68,7 +68,7 @@ impl VimaiApp {
             "  • Zero Keyboard Traps (WCAG 2.1.2): Every modal popup and pending key chord is".to_string(),
             "    instantly dismissible with Escape.".to_string(),
             "  • Bypass Blocks (WCAG 2.4.1): Press F6 to jump directly to Main Content / landmarks.".to_string(),
-            "  • Visible Focus (WCAG 2.4.7 / 2.4.11): Active pane has thick high-visibility border.".to_string(),
+            "  • Visible Focus (WCAG 2.4.7) & Focus Appearance (2.4.11): Active pane has thick high-visibility border.".to_string(),
             "  • Reduced Motion (WCAG 2.2.2 / 2.3.3): Pause animated flow pulses via Alt+F4.".to_string(),
             "  • No Time Limits (WCAG 2.2.1): Messages and popups never auto-expire without input.".to_string(),
             "".to_string(),

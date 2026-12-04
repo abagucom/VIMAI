@@ -249,3 +249,171 @@ fn screen_reader_mode_renders_focused_pane_tags() {
     let rendered: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
     assert!(rendered.contains("[FOCUSED]"), "Expected [FOCUSED] tag in screen reader mode");
 }
+
+#[test]
+fn reduced_motion_toggle_shortcut_updates_state_and_renders_badge() {
+    use crossterm::event::{KeyCode, KeyModifiers};
+    use ratatui::{Terminal, backend::TestBackend};
+
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    assert!(!app.config.accessibility.reduces_motion());
+
+    app.handle_key_event(KeyCode::F(4), KeyModifiers::ALT);
+    assert!(app.config.accessibility.reduces_motion());
+    assert!(app.config.accessibility.is_active());
+
+    let backend = TestBackend::new(160, 40);
+    let mut terminal = Terminal::new(backend).unwrap();
+    terminal.draw(|f| app.render(f)).unwrap();
+
+    let buf = terminal.backend().buffer();
+    let mut screen = String::new();
+    for y in 0..buf.area.height {
+        for x in 0..buf.area.width {
+            screen.push_str(buf[(x, y)].symbol());
+        }
+        screen.push('\n');
+    }
+    assert!(
+        screen.contains("[ReducedMotion]"),
+        "Expected [ReducedMotion] indicator in status bar, got:\n{}",
+        screen
+    );
+
+    app.handle_key_event(KeyCode::F(4), KeyModifiers::ALT);
+    assert!(!app.config.accessibility.reduces_motion());
+}
+
+#[test]
+fn skip_to_main_landmark_f6_cycles_landmarks_and_logs_announcements() {
+    use crossterm::event::{KeyCode, KeyModifiers};
+
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.config.accessibility.enabled = true;
+
+    let initial_count = app.recent_announcements().len();
+    app.handle_key_event(KeyCode::F(6), KeyModifiers::NONE);
+    let after_first = app.recent_announcements().len();
+    assert!(after_first > initial_count, "Expected F6 to record a landmark announcement");
+
+    app.handle_key_event(KeyCode::F(6), KeyModifiers::NONE);
+    let announcements = app.recent_announcements();
+    assert!(announcements.len() > after_first, "Expected second F6 press to cycle landmark");
+    assert_ne!(
+        announcements[announcements.len() - 1],
+        announcements[announcements.len() - 2],
+        "Consecutive F6 presses should move to different landmarks"
+    );
+}
+
+#[test]
+fn wcag_live_region_renders_status_and_alert_announcements_when_a11y_active() {
+    use ratatui::{Terminal, backend::TestBackend};
+
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.config.accessibility.enabled = true;
+
+    app.announce_polite("Workspace synced");
+    app.status_message = Some("Workspace synced".to_string());
+    assert!(
+        app.recent_announcements()
+            .iter()
+            .any(|m| m.contains("[POLITE]") && m.contains("Workspace synced"))
+    );
+
+    let backend = TestBackend::new(140, 40);
+    let mut terminal = Terminal::new(backend).unwrap();
+    terminal.draw(|f| app.render(f)).unwrap();
+    let mut screen = String::new();
+    for y in 0..terminal.backend().buffer().area.height {
+        for x in 0..terminal.backend().buffer().area.width {
+            screen.push_str(terminal.backend().buffer()[(x, y)].symbol());
+        }
+        screen.push('\n');
+    }
+    assert!(screen.contains("[STATUS]") && screen.contains("Workspace synced"));
+
+    app.announce_error("File name cannot be empty");
+    app.status_message = Some("Error: File name cannot be empty".to_string());
+    assert!(
+        app.recent_announcements()
+            .iter()
+            .any(|m| m.contains("[ASSERTIVE]") && m.contains("File name cannot be empty"))
+    );
+    terminal.draw(|f| app.render(f)).unwrap();
+    let mut alert_screen = String::new();
+    for y in 0..terminal.backend().buffer().area.height {
+        for x in 0..terminal.backend().buffer().area.width {
+            alert_screen.push_str(terminal.backend().buffer()[(x, y)].symbol());
+        }
+        alert_screen.push('\n');
+    }
+    assert!(alert_screen.contains("[ALERT]") && alert_screen.contains("File name cannot be empty"));
+}
+
+#[test]
+fn screen_reader_high_contrast_flow_canvas_and_roles_render_cleanly() {
+    use crossterm::event::{KeyCode, KeyModifiers};
+    use ratatui::{Terminal, backend::TestBackend};
+
+    let dir = tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+    app.config.accessibility.enabled = true;
+    app.config.accessibility.high_contrast = true;
+    app.config.accessibility.screen_reader_mode = true;
+    app.config.accessibility.reduced_motion = true;
+
+    // Creating a new flow populates 3 default tasks and switches to Flow Canvas
+    app.handle_key_event(KeyCode::Char('N'), KeyModifiers::SHIFT);
+    let prompts: Vec<&str> = app
+        .active_flow_canvas()
+        .cards
+        .iter()
+        .map(|c| c.prompt.as_str())
+        .collect();
+    assert_eq!(
+        prompts,
+        vec![
+            "Print hello",
+            "Add unit tests for it only if needed",
+            "Run unit tests only if needed",
+        ]
+    );
+
+    let backend = TestBackend::new(160, 45);
+    let mut terminal = Terminal::new(backend).unwrap();
+    terminal.draw(|f| app.render(f)).unwrap();
+
+    let buf = terminal.backend().buffer();
+    let mut screen = String::new();
+    for y in 0..buf.area.height {
+        for x in 0..buf.area.width {
+            screen.push_str(buf[(x, y)].symbol());
+        }
+        screen.push('\n');
+    }
+
+    assert!(
+        screen.contains("[CARD 1/3 SELECTED]"),
+        "Expected accessible card selection status in Flow Canvas:\n{}",
+        screen
+    );
+    assert!(
+        !screen.contains('·'),
+        "High-contrast/screen-reader mode should omit decorative dot-grid clutter"
+    );
+}
+
+#[test]
+fn dockerfile_does_not_download_antigravity_or_copilot_clis() {
+    let dockerfile = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/Dockerfile"))
+        .expect("Dockerfile should exist");
+    let lower = dockerfile.to_lowercase();
+    assert!(
+        !lower.contains("antigravity") && !lower.contains("/usr/local/bin/agy") && !lower.contains("copilot"),
+        "Dockerfile must not contain Antigravity CLI (agy) or Copilot CLI download/copy steps"
+    );
+}
