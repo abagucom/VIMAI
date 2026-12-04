@@ -40,7 +40,7 @@ impl VimaiApp {
         );
 
         let mut sidebar_host = SidebarHost::new(cwd, &config);
-        sidebar_host.activate_view(&initial_sidebar_view);
+        let initial_view_cmds = sidebar_host.activate_view(&initial_sidebar_view);
 
         let layout = persisted.layout.unwrap_or_else(|| LayoutNode::Split {
             direction: SplitDirection::Horizontal,
@@ -104,6 +104,17 @@ impl VimaiApp {
         // Restore saved workspace name into the explorer header
         if let Some(ref name) = persisted.workspace_name {
             app.sidebar_host.notify_workspace_name(Some(name.clone()));
+        }
+
+        let has_saved_flows = app
+            .sidebar_host
+            .get_plugin("aicoder")
+            .and_then(|p| p.custom_flow_canvas())
+            .is_some_and(|c| !c.cards.is_empty());
+        if initial_sidebar_view == "aicoder" && has_saved_flows {
+            for cmd in initial_view_cmds {
+                app.apply_sidebar_command(cmd);
+            }
         }
 
         app.spawn_initial_panes(&persisted.panes)?;
@@ -203,6 +214,41 @@ impl VimaiApp {
             }
             other => {
                 if let Ok(id) = other.parse::<u32>() {
+                    if self.flow_canvas_active && id == PRIMARY_PANE_ID {
+                        let toggled_loop = {
+                            let canvas = self.active_flow_canvas_mut();
+                            if !canvas.is_renaming()
+                                && !canvas.is_renaming_flow()
+                                && !canvas.is_editing()
+                                && !canvas.is_linking()
+                            {
+                                canvas.toggle_selected_loop_collapse().map(|(loop_id, collapsed)| {
+                                    let title = canvas
+                                        .get_card(&loop_id)
+                                        .map(|c| c.title.clone())
+                                        .unwrap_or_else(|| "Loop".to_string());
+                                    (title, collapsed)
+                                })
+                            } else {
+                                None
+                            }
+                        };
+                        if let Some((title, collapsed)) = toggled_loop {
+                            if self.flow_canvas_mode == crate::app::types::FlowCanvasMode::Custom {
+                                if let Some(plugin) = self.sidebar_host.get_plugin_mut("aicoder") {
+                                    plugin.autosave_custom_flow();
+                                }
+                            }
+                            let msg = if collapsed {
+                                format!("Collapsed Loop [{}]", title)
+                            } else {
+                                format!("Expanded Loop [{}]", title)
+                            };
+                            self.status_message = Some(msg.clone());
+                            self.announce(&msg);
+                            return;
+                        }
+                    }
                     if self.flow_canvas_active
                         && (id == PRIMARY_PANE_ID || self.flow_terminal_collapsed)
                     {

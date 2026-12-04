@@ -6,8 +6,8 @@ use super::card::{CardKind, CardPayloadKind, CardStatus, ExecutionKind, FlowCard
 use super::edge::FlowEdge;
 use super::loop_container::{
     auto_update_execution_kinds_in, card_exists_recursive, clamp_inner_card_to_loop,
-    collect_all_cards_flat, find_card, find_card_mut, find_parent_loop_id,
-    has_directed_path_in, layout_graph_in, loop_add_button_rect, sanitize_edges_recursive,
+    collect_all_cards_flat, collect_visible_cards_flat, find_card, find_card_mut,
+    find_parent_loop_id, has_directed_path_in, layout_graph_with_fit, sanitize_edges_recursive,
     scale_cards_in, topological_order_for, translate_card_recursive,
 };
 
@@ -24,6 +24,8 @@ pub enum DragState {
         start: (u16, u16),
         current: (u16, u16),
     },
+    VScrollbar,
+    HScrollbar,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -122,6 +124,20 @@ pub enum CanvasAction {
     SwitchFlow,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CanvasScrollMetrics {
+    pub content_top: u16,
+    pub hbar_y: u16,
+    pub vbar_x: u16,
+    pub view_w: u16,
+    pub view_bot: u16,
+    pub view_h: u16,
+    pub content_max_x: u16,
+    pub content_max_y: u16,
+    pub max_scroll_x: u16,
+    pub max_scroll_y: u16,
+}
+
 #[derive(Debug, Clone)]
 pub struct AgentFlowCanvas {
     pub cards: Vec<FlowCard>,
@@ -138,6 +154,8 @@ pub struct AgentFlowCanvas {
     pub pipeline_scheduled: bool,
     pub viewport_width: Cell<u16>,
     pub viewport_height: Cell<u16>,
+    pub scroll_x: u16,
+    pub scroll_y: u16,
     pub renaming_card_id: Option<String>,
     pub rename_input: String,
     pub flow_name: String,
@@ -177,6 +195,8 @@ impl AgentFlowCanvas {
             pipeline_scheduled: false,
             viewport_width: Cell::new(140),
             viewport_height: Cell::new(40),
+            scroll_x: 0,
+            scroll_y: 0,
             renaming_card_id: None,
             rename_input: String::new(),
             flow_name: "Agent Workflow".to_string(),
@@ -293,6 +313,8 @@ impl AgentFlowCanvas {
             pipeline_scheduled: false,
             viewport_width: Cell::new(140),
             viewport_height: Cell::new(40),
+            scroll_x: 0,
+            scroll_y: 0,
             renaming_card_id: None,
             rename_input: String::new(),
             flow_name: "Agent Workflow".to_string(),
@@ -320,6 +342,7 @@ impl AgentFlowCanvas {
         let (sx, _) = level.scale();
         let avail_w = ((vp_w as f32 / sx).round() as u16).max(60).saturating_sub(6);
         scale_cards_in(&mut self.cards, level, avail_w);
+        self.ensure_selected_visible();
     }
 
     pub fn zoom_in(&mut self) -> CanvasAction {
@@ -411,22 +434,26 @@ impl AgentFlowCanvas {
             return CanvasAction::StatusMessage("Canvas is blank. No cards to rearrange.".to_string());
         }
 
-        let (sx, _) = self.zoom_level.scale();
+        let (sx, sy) = self.zoom_level.scale();
         let vp_w = self.viewport_width.get().max(60);
         let base_vp_w = ((vp_w as f32 / sx).round() as u16).max(60);
         let effective_width = base_vp_w.saturating_sub(6);
         let start_x = ((4.0 * sx).round() as u16).max(1);
-        let start_y = ((4.0 * self.zoom_level.scale().1).round() as u16).max(2);
+        let start_y = ((4.0 * sy).round() as u16).max(2);
+        let vp_h = self.viewport_height.get();
+        let available_height = (vp_h > 0).then(|| vp_h.saturating_sub(start_y + 3).max(6));
 
-        layout_graph_in(
+        layout_graph_with_fit(
             &mut self.cards,
             &self.edges,
             start_x,
             start_y,
             effective_width,
+            available_height,
             self.zoom_level,
             false,
         );
+        self.ensure_selected_visible();
 
         if self.edges.is_empty() {
             CanvasAction::StatusMessage("Rearranged cards cleanly in grid".to_string())
@@ -465,8 +492,139 @@ impl AgentFlowCanvas {
         out
     }
 
+    fn visible_cards_flat(&self) -> Vec<&FlowCard> {
+        let mut out = Vec::new();
+        collect_visible_cards_flat(&self.cards, &mut out);
+        out
+    }
+
+    /// Computes word-wrapped Flow Bar button coordinates `(x, y, label, action_idx)` and separator row.
+    pub fn toolbar_button_layout(&self, max_w: u16, max_h: u16) -> (Vec<(u16, u16, String, usize)>, u16) {
+        let max_toolbar_rows = (max_h as usize).saturating_sub(4).max(1);
+        let run_btn = if self.is_running {
+            "[Running Flow...]"
+        } else {
+            "[Run Flow (r)]"
+        };
+        let zoom_btn = format!("[{} (0)]", self.zoom_level.label());
+        let delete_flow_btn = if self.cards.is_empty() {
+            "[Delete Flow]".to_string()
+        } else {
+            "[Delete Flow (disabled)]".to_string()
+        };
+        let actions = [
+            run_btn.to_string(),
+            "[New Card (n)]".to_string(),
+            "[If (i)]".to_string(),
+            "[Loop (f)]".to_string(),
+            "[Zoom+ (+)]".to_string(),
+            "[Zoom- (-)]".to_string(),
+            zoom_btn,
+            "[Rearrange (a)]".to_string(),
+            delete_flow_btn,
+        ];
+
+        let flow_prefix_w = unicode_width::UnicodeWidthStr::width("Flow Bar: ") as u16;
+        let mut cur_y = 0u16;
+        let mut cur_x = 2u16 + flow_prefix_w;
+        let mut buttons = Vec::with_capacity(actions.len());
+
+        for (idx, text) in actions.into_iter().enumerate() {
+            let btn_w = unicode_width::UnicodeWidthStr::width(text.as_str()) as u16;
+            if (cur_x as usize) + (btn_w as usize) + 1 >= (max_w as usize) && cur_x > 2 {
+                if (cur_y as usize) + 1 < max_toolbar_rows {
+                    cur_y += 1;
+                    cur_x = 2;
+                } else {
+                    break;
+                }
+            }
+            buttons.push((cur_x, cur_y, text, idx));
+            cur_x += btn_w + 2;
+        }
+
+        (buttons, cur_y + 1)
+    }
+
+    /// Returns world bounding extent `(max_x, max_y)` including small visual padding around all cards.
+    pub fn world_content_bounds(&self) -> (u16, u16) {
+        let mut max_x = 0u16;
+        let mut max_y = 0u16;
+        for card in self.visible_cards_flat() {
+            max_x = max_x.max(card.x + card.width + 2);
+            max_y = max_y.max(card.y + card.height + 1);
+        }
+        (max_x, max_y)
+    }
+
+    /// Computes viewport drawable bounds, content bounds, and maximum horizontal/vertical scroll offsets.
+    pub fn scroll_metrics_for(&self, width: u16, height: u16) -> CanvasScrollMetrics {
+        let (_, sep_y) = self.toolbar_button_layout(width, height);
+        // Protect all button rows (`0..sep_y`), allowing `y = 2` cards when only 1-2 toolbar rows exist.
+        let content_top = sep_y.max(2);
+        let bottom_top = height.saturating_sub(3);
+        let hbar_y = bottom_top.saturating_sub(1).max(content_top + 1);
+        let vbar_x = width.saturating_sub(1);
+        let view_w = vbar_x;
+        let view_bot = hbar_y;
+        let view_h = view_bot.saturating_sub(content_top).max(1);
+        let (content_max_x, content_max_y) = self.world_content_bounds();
+        let max_scroll_x = content_max_x.saturating_sub(view_w);
+        let max_scroll_y = content_max_y.saturating_sub(view_bot);
+
+        CanvasScrollMetrics {
+            content_top,
+            hbar_y,
+            vbar_x,
+            view_w,
+            view_bot,
+            view_h,
+            content_max_x,
+            content_max_y,
+            max_scroll_x,
+            max_scroll_y,
+        }
+    }
+
+    /// Adjusts `scroll_x` / `scroll_y` so the currently selected card is visible inside the viewport.
+    pub fn ensure_selected_visible(&mut self) {
+        let w = self.viewport_width.get().max(12);
+        let h = self.viewport_height.get().max(8);
+        let m = self.scroll_metrics_for(w, h);
+
+        let Some(card) = self.selected_card().cloned() else {
+            self.scroll_x = self.scroll_x.min(m.max_scroll_x);
+            self.scroll_y = self.scroll_y.min(m.max_scroll_y);
+            return;
+        };
+
+        let left_margin = card.x.saturating_sub(2);
+        let right_edge = card.x + card.width + 2;
+        if card.width + 4 > m.view_w {
+            self.scroll_x = card.x.saturating_sub(1);
+        } else if left_margin < self.scroll_x {
+            self.scroll_x = if card.x <= 4 { 0 } else { left_margin };
+        } else if right_edge > self.scroll_x + m.view_w {
+            self.scroll_x = right_edge.saturating_sub(m.view_w);
+        }
+
+        let top_need = card.y.saturating_sub(1);
+        let bot_edge = card.y + card.height + 1;
+        if card.height + 2 > m.view_h {
+            self.scroll_y = card.y.saturating_sub(m.content_top);
+        } else if card.y < self.scroll_y + m.content_top {
+            let target = top_need.saturating_sub(m.content_top);
+            self.scroll_y = if card.y <= m.content_top + 2 { 0 } else { target };
+        } else if bot_edge > self.scroll_y + m.view_bot {
+            self.scroll_y = bot_edge.saturating_sub(m.view_bot);
+        }
+
+        self.scroll_x = self.scroll_x.min(m.max_scroll_x);
+        self.scroll_y = self.scroll_y.min(m.max_scroll_y);
+    }
+
     pub fn select_next_card(&mut self) {
-        let flat = self.all_cards_flat();
+        let flat = self.visible_cards_flat();
         if flat.is_empty() {
             return;
         }
@@ -479,10 +637,11 @@ impl AgentFlowCanvas {
             None => 0,
         };
         self.selected_card_id = Some(flat[next_idx].id.clone());
+        self.ensure_selected_visible();
     }
 
     pub fn select_prev_card(&mut self) {
-        let flat = self.all_cards_flat();
+        let flat = self.visible_cards_flat();
         if flat.is_empty() {
             return;
         }
@@ -495,10 +654,11 @@ impl AgentFlowCanvas {
             Some(cur_idx) => cur_idx - 1,
         };
         self.selected_card_id = Some(flat[prev_idx].id.clone());
+        self.ensure_selected_visible();
     }
 
-    pub fn select_card_in_direction(&mut self, code: KeyCode) {
-        let flat = self.all_cards_flat();
+    fn select_card_in_direction_inner(&mut self, code: KeyCode) {
+        let flat = self.visible_cards_flat();
         if flat.is_empty() {
             self.selected_card_id = None;
             return;
@@ -515,8 +675,8 @@ impl AgentFlowCanvas {
             return;
         };
 
-        // Pressing Down on a Loop container enters its first inner card.
-        if code == KeyCode::Down && cur.is_loop_container() {
+        // Pressing Down on an expanded Loop container enters its first inner card.
+        if code == KeyCode::Down && cur.is_expanded_loop() {
             if let Some(first_inner) = cur.inner_cards.first() {
                 self.selected_card_id = Some(first_inner.id.clone());
                 return;
@@ -573,6 +733,11 @@ impl AgentFlowCanvas {
             };
             self.selected_card_id = Some(scope_cards[next].id.clone());
         }
+    }
+
+    pub fn select_card_in_direction(&mut self, code: KeyCode) {
+        self.select_card_in_direction_inner(code);
+        self.ensure_selected_visible();
     }
 
     pub fn start_pipeline(&mut self) {
@@ -881,7 +1046,7 @@ impl AgentFlowCanvas {
             let (num, inner_id) = self.next_custom_card();
             let inner = FlowCard::new(
                 inner_id,
-                format!("Card {}", num),
+                format!("Task {}", num),
                 CardKind::Task.badge(),
                 "🧩",
                 ExecutionKind::Parallel,
@@ -900,7 +1065,7 @@ impl AgentFlowCanvas {
         let (num, inner_id) = self.next_custom_card();
         let inner = FlowCard::new(
             inner_id.clone(),
-            format!("Card {}", num),
+            format!("Task {}", num),
             CardKind::Task.badge(),
             "🧩",
             ExecutionKind::Parallel,
@@ -913,10 +1078,50 @@ impl AgentFlowCanvas {
         if loop_card.card_kind != CardKind::Loop {
             return None;
         }
+        loop_card.is_collapsed = false;
         loop_card.inner_cards.push(inner);
         self.selected_card_id = Some(inner_id.clone());
         self.finalize_graph_change();
         Some(inner_id)
+    }
+
+    /// Toggles collapsed/expanded state for `loop_id`, keeping selection valid on the Loop when collapsed.
+    pub fn toggle_loop_collapse(&mut self, loop_id: &str) -> Option<bool> {
+        let next_collapsed = {
+            let card = self.get_card_mut(loop_id)?;
+            if card.card_kind != CardKind::Loop {
+                return None;
+            }
+            card.is_collapsed = !card.is_collapsed;
+            card.is_collapsed
+        };
+        if next_collapsed {
+            let sel_inside = self.selected_card_id.as_deref().is_some_and(|sid| {
+                sid == loop_id
+                    || self
+                        .get_card(loop_id)
+                        .is_some_and(|lc| find_card(&lc.inner_cards, sid).is_some())
+            });
+            if sel_inside {
+                self.selected_card_id = Some(loop_id.to_string());
+            }
+            if matches!(
+                self.drag_state,
+                DragState::Card { .. } | DragState::Connecting { .. }
+            ) {
+                self.drag_state = DragState::None;
+            }
+        } else {
+            self.selected_card_id = Some(loop_id.to_string());
+        }
+        self.finalize_graph_change();
+        Some(next_collapsed)
+    }
+
+    pub fn toggle_selected_loop_collapse(&mut self) -> Option<(String, bool)> {
+        let loop_id = self.selected_loop_target_id()?;
+        let collapsed = self.toggle_loop_collapse(&loop_id)?;
+        Some((loop_id, collapsed))
     }
 
     pub fn add_inner_card_for_selection(&mut self) -> Option<(String, String)> {
@@ -940,7 +1145,7 @@ impl AgentFlowCanvas {
         execution_kind: ExecutionKind,
     ) -> String {
         let (num, id) = self.next_custom_card();
-        let title = format!("Card {}", num);
+        let title = format!("Task {}", num);
         let count = self.cards.len() as u16;
         let x = (8 + (count % 3) * 34).min(110);
         let y = (4 + (count / 3) * 8).min(30);
@@ -1353,7 +1558,7 @@ impl AgentFlowCanvas {
     ) -> String {
         let (num, id) = self.next_custom_card();
         let title = match card_kind {
-            CardKind::Task => format!("Card {}", num),
+            CardKind::Task => format!("Task {}", num),
             CardKind::Condition => format!("If {}", num),
             CardKind::Loop => format!("Loop {}", num),
         };
@@ -1446,6 +1651,7 @@ impl AgentFlowCanvas {
         };
         if let Some(title) = self.get_card(&sel_id).map(|c| c.title.clone()) {
             self.cancel_linking();
+            self.ensure_selected_visible();
             self.rename_input = title;
             self.renaming_card_id = Some(sel_id);
             return true;
@@ -1589,6 +1795,7 @@ impl AgentFlowCanvas {
         });
         if let Some(val) = initial {
             self.cancel_linking();
+            self.ensure_selected_visible();
             self.edit_input = val;
             self.editing_card_id = Some(sel_id);
             return true;
@@ -1900,47 +2107,10 @@ impl AgentFlowCanvas {
         }
 
         // Toolbar Click Hit-Testing (Word-Wrapped Flow Bar)
-        let max_toolbar_rows = (area.height as usize).saturating_sub(4).max(1);
-        let run_btn = if self.is_running {
-            "[Running Flow...]"
-        } else {
-            "[Run Flow (r)]"
-        };
-        let zoom_btn = format!("[{} (0)]", self.zoom_level.label());
-        let delete_flow_btn = if self.cards.is_empty() {
-            "[Delete Flow]".to_string()
-        } else {
-            "[Delete Flow (disabled)]".to_string()
-        };
-        let actions = [
-            run_btn.to_string(),
-            "[Add Card (n)]".to_string(),
-            "[If (i)]".to_string(),
-            "[Loop (f)]".to_string(),
-            "[Zoom+ (+)]".to_string(),
-            "[Zoom- (-)]".to_string(),
-            zoom_btn,
-            "[Rearrange (a)]".to_string(),
-            delete_flow_btn,
-        ];
-
-        let flow_prefix = "Flow Bar: ";
-        let flow_prefix_w = unicode_width::UnicodeWidthStr::width(flow_prefix) as u16;
-
-        let mut cur_y = 0u16;
-        let mut cur_x = 2u16 + flow_prefix_w;
-        for (idx, text) in actions.iter().enumerate() {
+        let (toolbar_buttons, sep_y) = self.toolbar_button_layout(area.width, area.height);
+        for (bx, by, text, idx) in toolbar_buttons {
             let btn_w = unicode_width::UnicodeWidthStr::width(text.as_str()) as u16;
-            if (cur_x as usize) + (btn_w as usize) + 1 >= max_w && cur_x > 2 {
-                if (cur_y as usize) + 1 < max_toolbar_rows {
-                    cur_y += 1;
-                    cur_x = 2;
-                } else {
-                    break;
-                }
-            }
-            let next_x = cur_x + btn_w;
-            if rel_y == cur_y && rel_x >= cur_x && rel_x < next_x + 2 {
+            if rel_y == by && rel_x >= bx && rel_x < bx + btn_w + 2 {
                 match idx {
                     0 => {
                         self.start_pipeline();
@@ -1984,34 +2154,93 @@ impl AgentFlowCanvas {
                 }
                 return CanvasAction::None;
             }
-            cur_x = next_x + 2;
         }
 
-        let sep_y = cur_y + 1;
-        if rel_y <= sep_y {
-            return CanvasAction::None;
-        }
-
-        // 0. Check if clicking `[+ Card]` inside a Loop header bar
-        if let Some(loop_id) = find_loop_add_button_at(&self.cards, rel_x, rel_y) {
-            if self.add_inner_card_to_loop(&loop_id).is_some() {
-                return CanvasAction::StatusMessage("Added inner card to Loop".to_string());
+        // Scrollbar Click Hit-Testing
+        let m = self.scroll_metrics_for(area.width, area.height);
+        if area.width >= 12 && area.height >= 7 {
+            if rel_x == m.vbar_x && rel_y >= m.content_top && rel_y < m.hbar_y {
+                if rel_y == m.content_top {
+                    self.scroll_y = self.scroll_y.saturating_sub(4);
+                } else if rel_y + 1 == m.hbar_y {
+                    self.scroll_y = (self.scroll_y + 4).min(m.max_scroll_y);
+                } else {
+                    self.scroll_y = scroll_from_track_pos(
+                        rel_y,
+                        m.content_top + 1,
+                        m.hbar_y.saturating_sub(2),
+                        m.max_scroll_y,
+                    );
+                    self.drag_state = DragState::VScrollbar;
+                }
+                return CanvasAction::None;
+            }
+            if rel_y == m.hbar_y && rel_x < m.vbar_x {
+                if rel_x == 0 {
+                    self.scroll_x = self.scroll_x.saturating_sub(8);
+                } else if rel_x + 1 == m.vbar_x {
+                    self.scroll_x = (self.scroll_x + 8).min(m.max_scroll_x);
+                } else {
+                    self.scroll_x = scroll_from_track_pos(
+                        rel_x,
+                        1,
+                        m.vbar_x.saturating_sub(2),
+                        m.max_scroll_x,
+                    );
+                    self.drag_state = DragState::HScrollbar;
+                }
+                return CanvasAction::None;
+            }
+            if rel_x == m.vbar_x && rel_y == m.hbar_y {
+                return CanvasAction::None;
             }
         }
 
-        // 1. Check if clicking on an Output Port `●` to initiate connection dragging (inner cards first)
-        if let Some((from_id, from_title, start)) = find_clicked_output_port(&self.cards, rel_x, rel_y) {
+        if rel_y < m.content_top || (sep_y < m.content_top && rel_y <= sep_y) {
+            return CanvasAction::None;
+        }
+
+        if rel_y >= m.hbar_y || rel_x >= m.vbar_x {
+            return CanvasAction::None;
+        }
+
+        let eff_sx = self.scroll_x.min(m.max_scroll_x);
+        let eff_sy = self.scroll_y.min(m.max_scroll_y);
+        let wx = rel_x + eff_sx;
+        let wy = rel_y + eff_sy;
+
+        // 1. Check if clicking a Loop expand/collapse button `[▾ Alt+z]` / `[▸ Alt+z]`
+        if let Some(loop_id) = find_clicked_loop_toggle(&self.cards, wx, wy) {
+            self.cancel_rename();
+            self.cancel_rename_flow();
+            self.cancel_edit();
+            if let Some(collapsed) = self.toggle_loop_collapse(&loop_id) {
+                let title = self
+                    .get_card(&loop_id)
+                    .map(|c| c.title.as_str())
+                    .unwrap_or("Loop");
+                let msg = if collapsed {
+                    format!("Collapsed Loop [{}]", title)
+                } else {
+                    format!("Expanded Loop [{}]", title)
+                };
+                return CanvasAction::StatusMessage(msg);
+            }
+        }
+
+        // 2. Check if clicking on an Output Port `●` to initiate connection dragging (inner cards first)
+        if let Some((from_id, from_title, start)) = find_clicked_output_port(&self.cards, wx, wy) {
             self.drag_state = DragState::Connecting {
                 from_id: from_id.clone(),
                 start,
-                current: (rel_x, rel_y),
+                current: (wx, wy),
             };
             self.selected_card_id = Some(from_id);
             return CanvasAction::StatusMessage(format!("Linking wire from [{}] (drag to input port)", from_title));
         }
 
         // 2. Check if clicking inside a Card to initiate dragging, selection, or double-click edit
-        let clicked = find_clicked_card(&self.cards, rel_x, rel_y);
+        let clicked = find_clicked_card(&self.cards, wx, wy);
         if let Some((id, clicked_header, grab_offset)) = clicked {
             let was_already_selected = self.selected_card_id.as_deref() == Some(&id);
             self.selected_card_id = Some(id.clone());
@@ -2056,16 +2285,37 @@ impl AgentFlowCanvas {
 
         let rel_x = col.saturating_sub(area.x);
         let rel_y = row.saturating_sub(area.y);
+        let m = self.scroll_metrics_for(area.width, area.height);
+        let eff_sx = self.scroll_x.min(m.max_scroll_x);
+        let eff_sy = self.scroll_y.min(m.max_scroll_y);
+        let wx = rel_x + eff_sx;
+        let wy = rel_y + eff_sy;
 
         match self.drag_state {
+            DragState::VScrollbar => {
+                self.scroll_y = scroll_from_track_pos(
+                    rel_y,
+                    m.content_top + 1,
+                    m.hbar_y.saturating_sub(2),
+                    m.max_scroll_y,
+                );
+            }
+            DragState::HScrollbar => {
+                self.scroll_x = scroll_from_track_pos(
+                    rel_x,
+                    1,
+                    m.vbar_x.saturating_sub(2),
+                    m.max_scroll_x,
+                );
+            }
             DragState::Card { ref card_id, offset_x, offset_y } => {
                 let id = card_id.clone();
                 let zoom = self.zoom_level;
                 if let Some(card) = self.cards.iter_mut().find(|c| c.id == id) {
-                    let new_x = rel_x.saturating_sub(offset_x).max(1);
-                    let new_y = rel_y.saturating_sub(offset_y).max(2);
-                    let max_x = area.width.saturating_sub(card.width).max(1);
-                    let max_y = area.height.saturating_sub(card.height + 3).max(2);
+                    let new_x = wx.saturating_sub(offset_x).max(1);
+                    let new_y = wy.saturating_sub(offset_y).max(2);
+                    let max_x = area.width.max(eff_sx + m.view_w).saturating_sub(card.width).max(1);
+                    let max_y = area.height.max(eff_sy + m.view_bot + 3).saturating_sub(card.height + 3).max(2);
                     let clamped_x = new_x.min(max_x);
                     let clamped_y = new_y.min(max_y);
                     let dx = clamped_x as i32 - card.x as i32;
@@ -2074,8 +2324,8 @@ impl AgentFlowCanvas {
                 } else if let Some(parent_id) = self.parent_loop_id_of(&id) {
                     if let Some(parent_loop) = self.get_card_mut(&parent_id) {
                         if let Some(inner) = parent_loop.inner_cards.iter_mut().find(|c| c.id == id) {
-                            let new_x = rel_x.saturating_sub(offset_x).max(1);
-                            let new_y = rel_y.saturating_sub(offset_y).max(2);
+                            let new_x = wx.saturating_sub(offset_x).max(1);
+                            let new_y = wy.saturating_sub(offset_y).max(2);
                             let dx = new_x as i32 - inner.x as i32;
                             let dy = new_y as i32 - inner.y as i32;
                             translate_card_recursive(inner, dx, dy, zoom);
@@ -2085,7 +2335,7 @@ impl AgentFlowCanvas {
                 }
             }
             DragState::Connecting { ref mut current, .. } => {
-                *current = (rel_x, rel_y);
+                *current = (wx, wy);
             }
             DragState::None => {}
         }
@@ -2094,18 +2344,21 @@ impl AgentFlowCanvas {
     pub fn handle_mouse_up(&mut self, col: u16, row: u16, area: Rect) -> CanvasAction {
         let rel_x = col.saturating_sub(area.x);
         let rel_y = row.saturating_sub(area.y);
+        let m = self.scroll_metrics_for(area.width, area.height);
+        let wx = rel_x + self.scroll_x.min(m.max_scroll_x);
+        let wy = rel_y + self.scroll_y.min(m.max_scroll_y);
 
         match self.drag_state.clone() {
             DragState::Connecting { from_id, .. } => {
                 self.drag_state = DragState::None;
                 // Check if dropped onto another card or its input port (inner cards first)
                 if let Some((target_id, target_title)) =
-                    find_drop_target_card(&self.cards, &from_id, rel_x, rel_y)
+                    find_drop_target_card(&self.cards, &from_id, wx, wy)
                 {
                     return self.try_link_action(&from_id, &target_id, &target_title);
                 }
             }
-            DragState::Card { .. } => {
+            DragState::Card { .. } | DragState::VScrollbar | DragState::HScrollbar => {
                 self.drag_state = DragState::None;
             }
             DragState::None => {}
@@ -2197,10 +2450,22 @@ impl AgentFlowCanvas {
 
         match code {
             KeyCode::Esc => {
-                if self.drag_state != DragState::None {
-                    self.drag_state = DragState::None;
-                } else {
-                    self.selected_card_id = None;
+                self.drag_state = DragState::None;
+                self.selected_card_id = None;
+                CanvasAction::None
+            }
+            KeyCode::Char('z') | KeyCode::Char('Z') if modifiers == KeyModifiers::ALT => {
+                if let Some((loop_id, collapsed)) = self.toggle_selected_loop_collapse() {
+                    let title = self
+                        .get_card(&loop_id)
+                        .map(|c| c.title.as_str())
+                        .unwrap_or("Loop");
+                    let msg = if collapsed {
+                        format!("Collapsed Loop [{}]", title)
+                    } else {
+                        format!("Expanded Loop [{}]", title)
+                    };
+                    return CanvasAction::StatusMessage(msg);
                 }
                 CanvasAction::None
             }
@@ -2405,13 +2670,15 @@ impl AgentFlowCanvas {
     }
 }
 
-fn find_loop_add_button_at(cards: &[FlowCard], x: u16, y: u16) -> Option<String> {
+fn find_clicked_loop_toggle(cards: &[FlowCard], x: u16, y: u16) -> Option<String> {
     for card in cards.iter().rev() {
-        if let Some(nested) = find_loop_add_button_at(&card.inner_cards, x, y) {
-            return Some(nested);
+        if card.is_expanded_loop() {
+            if let Some(hit) = find_clicked_loop_toggle(&card.inner_cards, x, y) {
+                return Some(hit);
+            }
         }
-        if let Some((bx, by, btn_w)) = loop_add_button_rect(card) {
-            if y == by && x >= bx && x < bx + btn_w {
+        if let Some((bx, by, bw, _)) = card.loop_toggle_button_rect() {
+            if y == by && x >= bx && x < bx + bw {
                 return Some(card.id.clone());
             }
         }
@@ -2425,7 +2692,7 @@ fn find_clicked_output_port(
     y: u16,
 ) -> Option<(String, String, (u16, u16))> {
     for card in cards.iter().rev() {
-        if card.is_loop_container() {
+        if card.is_expanded_loop() {
             if let Some(hit) = find_clicked_output_port(&card.inner_cards, x, y) {
                 return Some(hit);
             }
@@ -2443,7 +2710,7 @@ fn find_clicked_card(
     y: u16,
 ) -> Option<(String, bool, (u16, u16))> {
     for card in cards.iter().rev() {
-        if card.is_loop_container() {
+        if card.is_expanded_loop() {
             if let Some(hit) = find_clicked_card(&card.inner_cards, x, y) {
                 return Some(hit);
             }
@@ -2466,7 +2733,7 @@ fn find_drop_target_card(
     y: u16,
 ) -> Option<(String, String)> {
     for card in cards.iter().rev() {
-        if card.is_loop_container() {
+        if card.is_expanded_loop() {
             if let Some(hit) = find_drop_target_card(&card.inner_cards, from_id, x, y) {
                 return Some(hit);
             }
@@ -2476,4 +2743,45 @@ fn find_drop_target_card(
         }
     }
     None
+}
+
+fn scroll_from_track_pos(pos: u16, start: u16, end: u16, max_scroll: u16) -> u16 {
+    if max_scroll == 0 || end <= start {
+        return 0;
+    }
+    if pos <= start {
+        return 0;
+    }
+    if pos >= end {
+        return max_scroll;
+    }
+    let span = (end - start) as f64;
+    let rel = (pos - start) as f64;
+    ((rel / span) * max_scroll as f64).round() as u16
+}
+
+/// Computes `(thumb_start, thumb_len)` along a scrollbar track of length `track_len`.
+pub fn scrollbar_thumb(
+    track_len: u16,
+    view_size: u16,
+    content_size: u16,
+    scroll: u16,
+    max_scroll: u16,
+) -> (u16, u16) {
+    if track_len == 0 {
+        return (0, 0);
+    }
+    if max_scroll == 0 || content_size <= view_size {
+        return (0, track_len);
+    }
+    let min_thumb = 2u32.min(track_len as u32);
+    let thumb_len = ((track_len as u32 * view_size.max(1) as u32) / content_size.max(1) as u32)
+        .clamp(min_thumb, track_len as u32) as u16;
+    let usable = track_len.saturating_sub(thumb_len);
+    let thumb_start = if scroll >= max_scroll {
+        usable
+    } else {
+        ((scroll as u32 * usable as u32) / max_scroll as u32) as u16
+    };
+    (thumb_start, thumb_len)
 }

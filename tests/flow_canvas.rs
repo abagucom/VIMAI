@@ -333,7 +333,7 @@ fn test_render_canvas_produces_valid_output() {
     assert!(combined_text.contains("Security Audit"));
     assert!(combined_text.contains("Completeness Gate"));
     assert!(combined_text.contains("Run Flow (r)"));
-    assert!(combined_text.contains("Add Card"));
+    assert!(combined_text.contains("New Card"));
 }
 
 #[test]
@@ -410,7 +410,7 @@ fn test_simultaneous_chat_in_sidebar_and_flow_canvas_in_editor() {
     let canvas_lines = render_canvas(app.active_flow_canvas(), editor_area);
     let combined_canvas: String = canvas_lines.iter().map(|l| l.to_string()).collect();
     assert!(combined_canvas.contains("Run Flow (r)"));
-    assert!(combined_canvas.contains("Add Card"));
+    assert!(combined_canvas.contains("New Card"));
 
     // 5. Submit feature request from Chat in sidebar and verify RunFlowPipeline triggers execution
     app.apply_sidebar_command(vimai::plugins::SidebarCommand::RunFlowPipeline);
@@ -844,7 +844,7 @@ fn test_wire_path_routing_across_wrapped_tiers() {
 fn test_rename_card_via_api_keys_and_toolbar() {
     let mut canvas = AgentFlowCanvas::new_empty();
     let id1 = canvas.add_custom_card();
-    assert_eq!(canvas.get_card(&id1).unwrap().title, "Card 1");
+    assert_eq!(canvas.get_card(&id1).unwrap().title, "Task 1");
 
     // 1. Rename via API
     canvas.rename_selected("Data Ingest");
@@ -1245,7 +1245,7 @@ fn test_toolbar_word_wrapping_in_narrow_viewport() {
     let line0 = lines[0].to_string();
     assert!(line0.contains("Flow Bar:"));
     assert!(line0.contains("Run Flow (r)"));
-    assert!(line0.contains("Add Card"));
+    assert!(line0.contains("New Card"));
 
     let combined_top = lines.iter().take(6).map(|l| l.to_string()).collect::<Vec<_>>().join("\n");
     assert!(combined_top.contains("Rearrange"));
@@ -1300,7 +1300,7 @@ fn test_flow_canvas_user_customizations_suite() {
     let top_lines = lines.iter().take(4).map(|l| l.to_string()).collect::<Vec<_>>().join(" ");
     assert!(top_lines.contains("Flow Bar:"));
     assert!(top_lines.contains("[Run Flow (r)]"));
-    assert!(top_lines.contains("[Add Card (n)]"));
+    assert!(top_lines.contains("[New Card (n)]"));
     assert!(top_lines.contains("[If (i)]"));
     assert!(top_lines.contains("[Loop (f)]"));
     assert!(!top_lines.contains("[Rename Flow (F3)]"));
@@ -2030,11 +2030,11 @@ fn test_link_popup_asks_card_number_for_acyclic_targets_only() {
         .collect::<Vec<_>>()
         .join("\n");
     assert!(popup_text.contains("Link Card Target"));
-    assert!(popup_text.contains("[4] Card 4"));
-    assert!(popup_text.contains("[5] Card 5"));
-    assert!(!popup_text.contains("[1] Card 1"));
-    assert!(!popup_text.contains("[2] Card 2"));
-    assert!(!popup_text.contains("[3] Card 3"));
+    assert!(popup_text.contains("[4] Task 4"));
+    assert!(popup_text.contains("[5] Task 5"));
+    assert!(!popup_text.contains("[1] Task 1"));
+    assert!(!popup_text.contains("[2] Task 2"));
+    assert!(!popup_text.contains("[3] Task 3"));
 
     // Typing a cycle-forming card number (2) is rejected and keeps popup open
     canvas.handle_key(KeyCode::Char('2'), KeyModifiers::empty());
@@ -2076,8 +2076,8 @@ fn test_link_popup_asks_card_number_for_acyclic_targets_only() {
     let row_4 = lines
         .iter()
         .enumerate()
-        .find_map(|(r, l)| l.to_string().find("[4] Card 4").map(|c| (c as u16 + 1, r as u16)))
-        .expect("Rendered popup must show [4] Card 4 row");
+        .find_map(|(r, l)| l.to_string().find("[4] Task 4").map(|c| (c as u16 + 1, r as u16)))
+        .expect("Rendered popup must show [4] Task 4 row");
     let click_act = canvas.handle_mouse_down(row_4.0, row_4.1, area);
     assert!(!canvas.is_linking());
     assert!(matches!(click_act, CanvasAction::StatusMessage(msg) if msg.contains("Linked")));
@@ -2149,32 +2149,34 @@ fn test_loop_always_contains_initial_card_and_blocks_deleting_last() {
 
     // Pressing Esc exits Loop context so 'n' adds an outer card again (verified after [+ Card] below)
 
-    // 4. Clicking [+ Card] directly inside the Loop header adds another inner card
-    let rendered = render_canvas(&canvas, area)
+    // 4. Rendered Loop container must NOT display redundant "cards" count, empty "[PROMPT]", or "[+ Card]"
+    let empty_loop_id = canvas.add_loop_card("", CardPayloadKind::Prompt);
+    canvas.selected_card_id = Some(empty_loop_id.clone());
+    let rendered_text = render_canvas(&canvas, area)
         .iter()
         .map(|l| l.to_string())
-        .collect::<Vec<_>>();
-    let add_btn_pos = rendered
-        .iter()
-        .enumerate()
-        .find_map(|(r, line)| line.find("[+ Card]").map(|c| (c as u16 + 1, r as u16)))
-        .expect("Loop box must render clickable [+ Card] button");
-    let btn_act = canvas.handle_mouse_down(add_btn_pos.0, add_btn_pos.1, area);
-    assert!(matches!(btn_act, CanvasAction::StatusMessage(msg) if msg.contains("inner card")));
-    assert_eq!(canvas.get_card(&loop_id).unwrap().inner_cards.len(), 2);
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(!rendered_text.contains("[+ Card]"));
+    assert!(!rendered_text.contains("cards"));
+    assert!(canvas.get_card(&empty_loop_id).unwrap().title.starts_with("Loop "));
+    assert!(canvas.get_card(&empty_loop_id).unwrap().inner_cards[0].title.starts_with("Task "));
+    canvas.delete_selected();
 
-    // 5. Pressing Esc exits Loop context so 'n' creates an independent Parallel outer card; converting it to Loop via 'f' auto-creates 1 inner card
+    // 5. Pressing Esc exits Loop context so 'n' creates an independent Parallel outer Task; converting it updates title Task -> Loop -> Task -> If
+    canvas.selected_card_id = Some(loop_id.clone());
     canvas.handle_key(KeyCode::Esc, KeyModifiers::empty());
     assert!(canvas.selected_card_id.is_none());
     canvas.handle_key(KeyCode::Char('n'), KeyModifiers::empty());
     assert_eq!(canvas.cards.len(), 2);
     assert!(canvas.edges.is_empty());
     let task_id = canvas.selected_card_id.clone().unwrap();
+    assert!(canvas.get_card(&task_id).unwrap().title.starts_with("Task "));
     assert_eq!(canvas.get_card(&task_id).unwrap().execution_kind, ExecutionKind::Parallel);
     assert!(canvas.parent_loop_id_of(&task_id).is_none());
     assert!(canvas.get_card(&task_id).unwrap().inner_cards.is_empty());
 
-    // Pressing 'n' again while selected on an outer Task card ALSO creates an independent Parallel outer card (no auto-link)
+    // Pressing 'n' again while selected on an outer Task card ALSO creates an independent Parallel outer Task (no auto-link)
     canvas.handle_key(KeyCode::Char('n'), KeyModifiers::empty());
     assert_eq!(canvas.cards.len(), 3);
     assert!(canvas.edges.is_empty());
@@ -2185,7 +2187,10 @@ fn test_loop_always_contains_initial_card_and_blocks_deleting_last() {
     canvas.selected_card_id = Some(task_id.clone());
     canvas.handle_key(KeyCode::Char('f'), KeyModifiers::empty());
     assert_eq!(canvas.get_card(&task_id).unwrap().card_kind, CardKind::Loop);
+    assert!(canvas.get_card(&task_id).unwrap().title.starts_with("Loop "));
     assert_eq!(canvas.get_card(&task_id).unwrap().inner_cards.len(), 1);
+    canvas.handle_key(KeyCode::Char('i'), KeyModifiers::empty());
+    assert!(canvas.get_card(&task_id).unwrap().title.starts_with("If "));
 
     // 6. Deleting the outer Loop container itself removes the whole Loop
     canvas.selected_card_id = Some(loop_id.clone());
@@ -2217,7 +2222,8 @@ fn test_loop_inner_cards_independent_vs_dependent_navigation_and_bounds() {
     let loop_render = render_canvas(&canvas, area).iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n");
     assert!(loop_render.contains("[+ Inner (m)]"));
     assert!(loop_render.contains("[LOOP]"));
-    assert!(loop_render.contains("[+ Card]"));
+    assert!(!loop_render.contains("[+ Card]"));
+    assert!(!loop_render.contains("cards"));
 
     // Add second inner card inside Loop via Card Bar [+ Inner (m)] click
     let inner_btn_pos = render_canvas(&canvas, area)
@@ -2261,7 +2267,7 @@ fn test_loop_inner_cards_independent_vs_dependent_navigation_and_bounds() {
     assert_eq!(canvas.get_card(&inner2).unwrap().execution_kind, ExecutionKind::Parallel);
     for inner in &loop_card.inner_cards {
         assert!(inner.x > loop_card.x);
-        assert!(inner.y > loop_card.y + 2);
+        assert!(inner.y >= loop_card.y + 2);
         assert!(inner.x + inner.width < loop_card.x + loop_card.width);
         assert!(inner.y + inner.height < loop_card.y + loop_card.height);
     }
@@ -2294,6 +2300,369 @@ fn test_loop_inner_cards_independent_vs_dependent_navigation_and_bounds() {
     canvas.handle_key(KeyCode::Char('u'), KeyModifiers::empty());
     assert!(canvas.get_card(&loop_id).unwrap().inner_edges.is_empty());
     assert_eq!(canvas.get_card(&inner2).unwrap().execution_kind, ExecutionKind::Parallel);
+}
+
+#[test]
+fn test_rearrange_keeps_connected_dag_and_independent_cards_on_screen() {
+    use vimai::flow_canvas::card::ExecutionKind;
+    use vimai::flow_canvas::render::render_canvas;
+
+    let mut canvas = AgentFlowCanvas::new_empty();
+    let area = Rect::new(0, 0, 179, 44);
+    canvas.set_viewport(area.width, area.height);
+
+    // 6-card connected chain (Node 1 -> ... -> Node 6) + 5 independent cards (Card 7..Card 11)
+    let mut chain = Vec::new();
+    for i in 1..=6 {
+        let id = canvas.add_custom_card_with_details("", ExecutionKind::Parallel);
+        canvas.get_card_mut(&id).unwrap().title = format!("Node {}", i);
+        chain.push(id);
+    }
+    for pair in chain.windows(2) {
+        canvas.connect_sequential(&pair[0], &pair[1]);
+    }
+    let mut independents = Vec::new();
+    for i in 7..=11 {
+        let id = canvas.add_custom_card_with_details("", ExecutionKind::Parallel);
+        canvas.get_card_mut(&id).unwrap().title = format!("Card {}", i);
+        independents.push(id);
+    }
+
+    canvas.rearrange_cards();
+
+    // Connected chain starts at top row (Node 1..Node 4 at y=4, Node 5..Node 6 wrapped below)
+    for id in &chain[..4] {
+        assert_eq!(canvas.get_card(id).unwrap().y, 4);
+    }
+    assert_eq!(canvas.get_card(&chain[4]).unwrap().y, canvas.get_card(&chain[5]).unwrap().y);
+    assert!(canvas.get_card(&chain[4]).unwrap().y > 10);
+
+    // Independent cards pack horizontally into columns across the grid instead of stacking into Column 0
+    assert_eq!(canvas.get_card(&independents[0]).unwrap().y, canvas.get_card(&independents[1]).unwrap().y);
+    assert_eq!(canvas.get_card(&independents[0]).unwrap().y, canvas.get_card(&independents[2]).unwrap().y);
+    assert_eq!(canvas.get_card(&independents[0]).unwrap().y, canvas.get_card(&independents[3]).unwrap().y);
+    assert!(canvas.get_card(&independents[1]).unwrap().x > canvas.get_card(&independents[0]).unwrap().x);
+
+    // Every single card stays completely inside the drawable screen bounds (above Card Bar at height - 3)
+    for card in &canvas.cards {
+        assert!(
+            card.x + card.width <= area.width,
+            "Card {} overflows width: {} + {} > {}",
+            card.title, card.x, card.width, area.width
+        );
+        assert!(
+            card.y + card.height <= area.height - 3,
+            "Card {} overflows height: {} + {} > {}",
+            card.title, card.y, card.height, area.height - 3
+        );
+    }
+
+    let rendered = render_canvas(&canvas, area).iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n");
+    for i in 1..=6 {
+        assert!(rendered.contains(&format!("Node {}", i)), "Missing Node {}", i);
+    }
+    for i in 7..=11 {
+        assert!(rendered.contains(&format!("Card {}", i)), "Missing Card {}", i);
+    }
+
+    // Tight viewport triggers compact multi-column/vertical packing (5 cols at x = 4, 38, 72, 106, 140)
+    for i in 12..=15 {
+        let id = canvas.add_custom_card_with_details("", ExecutionKind::Parallel);
+        canvas.get_card_mut(&id).unwrap().title = format!("Card {}", i);
+        independents.push(id);
+    }
+    canvas.set_viewport(179, 38);
+    canvas.rearrange_cards();
+    assert_eq!(canvas.get_card(&chain[4]).unwrap().y, 4, "Compact mode fits 5th chain node onto Tier 0");
+    for card in &canvas.cards {
+        assert!(
+            card.y + card.height <= 35,
+            "Compact mode keeps Card {} inside 38-row height (y={}, h={})",
+            card.title, card.y, card.height
+        );
+    }
+}
+
+#[test]
+fn test_canvas_renders_scrollbars_and_arrow_keys_scroll_offscreen_cards_into_view() {
+    use vimai::flow_canvas::card::ExecutionKind;
+    use vimai::flow_canvas::render::render_canvas;
+
+    let mut canvas = AgentFlowCanvas::new_empty();
+    let area = Rect::new(0, 0, 120, 26);
+    canvas.set_viewport(area.width, area.height);
+
+    // Create 18 cards so grid spans below height=26, plus move/add one far to the right
+    let mut ids = Vec::new();
+    for i in 1..=18 {
+        let id = canvas.add_custom_card_with_details("", ExecutionKind::Parallel);
+        canvas.get_card_mut(&id).unwrap().title = format!("CardTitle {}", i);
+        ids.push(id);
+    }
+    let far_right_id = ids[2].clone();
+    canvas.get_card_mut(&far_right_id).unwrap().title = "FarRightNode".to_string();
+    canvas.get_card_mut(&far_right_id).unwrap().x = 180;
+    canvas.get_card_mut(&far_right_id).unwrap().y = 4;
+
+    let deep_bottom_id = ids[17].clone();
+    canvas.get_card_mut(&deep_bottom_id).unwrap().title = "DeepBottomNode".to_string();
+
+    // Start at top-left card
+    canvas.selected_card_id = Some(ids[0].clone());
+    canvas.ensure_selected_visible();
+    assert_eq!(canvas.scroll_x, 0);
+    assert_eq!(canvas.scroll_y, 0);
+
+    // Verify BOTH vertical (rightmost col) and horizontal (height - 4 row) scrollbars render
+    let lines_initial: Vec<String> = render_canvas(&canvas, area).iter().map(|l| l.to_string()).collect();
+    let m = canvas.scroll_metrics_for(area.width, area.height);
+    assert!(m.max_scroll_x > 0);
+    assert!(m.max_scroll_y > 0);
+    assert_eq!(lines_initial[m.content_top as usize].chars().last(), Some('▲'));
+    assert_eq!(lines_initial[(m.hbar_y - 1) as usize].chars().last(), Some('▼'));
+    assert!(lines_initial[m.hbar_y as usize].starts_with('◄'));
+    assert!(lines_initial[m.hbar_y as usize].ends_with("►┘"));
+
+    let initial_text = lines_initial.join("\n");
+    assert!(initial_text.contains("CardTitle 1"));
+    assert!(!initial_text.contains("DeepBottomNode"));
+    assert!(!initial_text.contains("FarRightNode"));
+
+    // Navigate using ONLY Right arrow key from top-left to FarRightNode -> auto-scrolls horizontally
+    while canvas.selected_card_id.as_deref() != Some(far_right_id.as_str()) {
+        canvas.handle_key(KeyCode::Right, KeyModifiers::empty());
+    }
+    assert!(canvas.scroll_x > 0, "Horizontal scroll must advance to reveal FarRightNode");
+    let right_text: String = render_canvas(&canvas, area).iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n");
+    assert!(right_text.contains("FarRightNode"), "FarRightNode must be visible on screen after Right arrow navigation");
+
+    // Navigate using Down arrows down to DeepBottomNode -> auto-scrolls vertically
+    for _ in 0..10 {
+        if canvas.selected_card_id.as_deref() == Some(deep_bottom_id.as_str()) {
+            break;
+        }
+        canvas.handle_key(KeyCode::Down, KeyModifiers::empty());
+    }
+    while canvas.selected_card_id.as_deref() != Some(deep_bottom_id.as_str()) {
+        canvas.handle_key(KeyCode::Tab, KeyModifiers::empty());
+    }
+    assert!(canvas.scroll_y > 0, "Vertical scroll must advance to reveal DeepBottomNode");
+    let bottom_text: String = render_canvas(&canvas, area).iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n");
+    assert!(bottom_text.contains("DeepBottomNode"), "DeepBottomNode must be visible on screen after Down/Tab navigation");
+
+    // Clicking on DeepBottomNode at its scrolled screen coordinates selects it cleanly
+    let deep_screen = {
+        let c = canvas.get_card(&deep_bottom_id).unwrap();
+        (c.x - canvas.scroll_x + 2, c.y - canvas.scroll_y + 2)
+    };
+    canvas.selected_card_id = None;
+    canvas.handle_mouse_down(deep_screen.0, deep_screen.1, area);
+    assert_eq!(canvas.selected_card_id.as_deref(), Some(deep_bottom_id.as_str()));
+
+    // Scroll back up via ▲ / ◄ scrollbar arrows and verify top card returns to view
+    for _ in 0..20 {
+        canvas.handle_mouse_down(m.vbar_x, m.content_top, area);
+        canvas.handle_mouse_down(0, m.hbar_y, area);
+    }
+    assert_eq!(canvas.scroll_x, 0);
+    assert_eq!(canvas.scroll_y, 0);
+    let back_top: String = render_canvas(&canvas, area).iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n");
+    assert!(back_top.contains("CardTitle 1"));
+}
+
+#[test]
+fn test_loop_expand_collapse_button_alt_z_and_esc_terminal_toggle() {
+    use vimai::flow_canvas::card::CardPayloadKind;
+    use vimai::flow_canvas::render::render_canvas;
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = VimaiApp::new(dir.path()).unwrap();
+
+    // Enter Custom Flow Mode via AI Coder
+    let cmds = app.sidebar_host.activate_view("aicoder");
+    for c in cmds {
+        app.apply_sidebar_command(c);
+    }
+    assert!(app.is_flow_canvas_active());
+    assert!(app.flow_terminal_collapsed);
+
+    // Focus Flow Canvas (Pane 1) and add a Task card + a Loop card
+    app.focused = PRIMARY_PANE_ID.to_string();
+    app.handle_key_event(KeyCode::Char('n'), KeyModifiers::empty());
+    let task_id = app.active_flow_canvas().selected_card_id.clone().unwrap();
+
+    // Clear selection via Esc so 'f' adds a separate Loop card (Expanded by default!)
+    app.handle_key_event(KeyCode::Esc, KeyModifiers::empty());
+    assert!(app.active_flow_canvas().selected_card_id.is_none());
+
+    let loop_id = app.active_flow_canvas_mut().add_loop_card("Run checks", CardPayloadKind::Prompt);
+    let inner1_id = app.active_flow_canvas().get_card(&loop_id).unwrap().inner_cards[0].id.clone();
+    assert!(!app.active_flow_canvas().get_card(&loop_id).unwrap().is_collapsed, "Loop must be expanded by default");
+
+    // Add a second inner card so Loop box is wide/tall when expanded
+    app.handle_key_event(KeyCode::Char('n'), KeyModifiers::empty());
+    assert_eq!(app.active_flow_canvas().get_card(&loop_id).unwrap().inner_cards.len(), 2);
+    let inner2_id = app.active_flow_canvas().selected_card_id.clone().unwrap();
+    app.active_flow_canvas_mut().selected_card_id = Some(loop_id.clone());
+
+    let area = Rect::new(0, 0, 140, 42);
+    let expanded_render: String = render_canvas(app.active_flow_canvas(), area)
+        .iter()
+        .map(|l| l.to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(expanded_render.contains("[▾ Alt+z]"), "Expanded Loop must show [▾ Alt+z] button");
+    let inner1_title = app.active_flow_canvas().get_card(&inner1_id).unwrap().title.clone();
+    let inner2_title = app.active_flow_canvas().get_card(&inner2_id).unwrap().title.clone();
+    assert!(expanded_render.contains(&inner1_title));
+    assert!(expanded_render.contains(&inner2_title));
+    let expanded_dims = {
+        let lc = app.active_flow_canvas().get_card(&loop_id).unwrap();
+        (lc.width, lc.height)
+    };
+
+    // Press Alt+z while Loop card is selected -> collapses Loop (and leaves terminal hidden!)
+    app.handle_key_event(KeyCode::Char('z'), KeyModifiers::ALT);
+    assert!(app.active_flow_canvas().get_card(&loop_id).unwrap().is_collapsed);
+    assert!(app.flow_terminal_collapsed, "Alt+z on Loop must collapse Loop, not show terminal");
+    let collapsed_dims = {
+        let lc = app.active_flow_canvas().get_card(&loop_id).unwrap();
+        (lc.width, lc.height)
+    };
+    assert!(collapsed_dims.0 < expanded_dims.0 && collapsed_dims.1 < expanded_dims.1);
+
+    let collapsed_lines: Vec<String> = render_canvas(app.active_flow_canvas(), area)
+        .iter()
+        .map(|l| l.to_string())
+        .collect();
+    let collapsed_render = collapsed_lines.join("\n");
+    assert!(collapsed_render.contains("[▸ Alt+z]"), "Collapsed Loop must show [▸ Alt+z] button");
+    assert!(!collapsed_render.contains(&inner1_title));
+    assert!(!collapsed_render.contains(&inner2_title));
+
+    // Clicking [▸ Alt+z] button on the collapsed Loop expands it back
+    let (bx, by, _bw, _) = app.active_flow_canvas().get_card(&loop_id).unwrap().loop_toggle_button_rect().unwrap();
+    let click_act = app.active_flow_canvas_mut().handle_mouse_down(bx + 2, by, area);
+    assert!(matches!(click_act, CanvasAction::StatusMessage(msg) if msg.contains("Expanded Loop")));
+    assert!(!app.active_flow_canvas().get_card(&loop_id).unwrap().is_collapsed);
+
+    // Pressing Alt+z while an inner card inside the Loop is selected collapses the Loop and selects the Loop card
+    app.active_flow_canvas_mut().selected_card_id = Some(inner2_id.clone());
+    app.handle_key_event(KeyCode::Char('z'), KeyModifiers::ALT);
+    assert!(app.active_flow_canvas().get_card(&loop_id).unwrap().is_collapsed);
+    assert_eq!(app.active_flow_canvas().selected_card_id.as_deref(), Some(loop_id.as_str()));
+    app.handle_key_event(KeyCode::Char('z'), KeyModifiers::ALT);
+    assert!(!app.active_flow_canvas().get_card(&loop_id).unwrap().is_collapsed);
+
+    // Pressing Esc on any node (Loop, inner card, or Task) leaves NO card selected; then Alt+z toggles terminal!
+    for node_id in [loop_id.clone(), inner1_id.clone(), task_id.clone()] {
+        app.active_flow_canvas_mut().selected_card_id = Some(node_id);
+        app.handle_key_event(KeyCode::Esc, KeyModifiers::empty());
+        assert_eq!(
+            app.active_flow_canvas().selected_card_id,
+            None,
+            "Esc on any node must clear card selection"
+        );
+    }
+
+    assert!(app.flow_terminal_collapsed);
+    app.handle_key_event(KeyCode::Char('z'), KeyModifiers::ALT);
+    assert!(!app.flow_terminal_collapsed, "After Esc clears selection, Alt+z must show terminal");
+    app.handle_key_event(KeyCode::Char('z'), KeyModifiers::ALT);
+    assert!(app.flow_terminal_collapsed, "Pressing Alt+z again must collapse terminal");
+}
+
+#[test]
+fn test_aicoder_auto_selects_and_opens_only_or_first_flow_by_default() {
+    use vimai::flow_canvas::card::ExecutionKind;
+    use vimai::plugins::aicoder::{AiCoderNavTarget, AiCoderPlugin};
+
+    // Case 1: Single saved flow exists -> going to aicoder selects and opens it automatically
+    let dir_one = tempfile::tempdir().unwrap();
+    {
+        let cfg = vimai::config::Config::default();
+        let mut setup = AiCoderPlugin::new(dir_one.path(), &cfg);
+        setup.custom_flow_workflow.add_card("Single Flow Alpha", ExecutionKind::Parallel);
+    }
+    let only_flow_name = {
+        let entries: Vec<_> = std::fs::read_dir(dir_one.path().join("flows"))
+            .unwrap()
+            .flatten()
+            .filter(|e| e.path().extension().is_some_and(|ext| ext == "json"))
+            .collect();
+        assert_eq!(entries.len(), 1);
+        entries[0].file_name().to_string_lossy().to_string()
+    };
+
+    let mut app_one = VimaiApp::new(dir_one.path()).unwrap();
+    // Simulate starting in Explorer and navigating to AI Coder
+    let cmds_exp = app_one.sidebar_host.activate_view("explorer");
+    for c in cmds_exp {
+        app_one.apply_sidebar_command(c);
+    }
+    assert!(!app_one.is_flow_canvas_active());
+
+    let cmds_ai = app_one.sidebar_host.activate_view("aicoder");
+    for c in cmds_ai {
+        app_one.apply_sidebar_command(c);
+    }
+    assert!(app_one.is_flow_canvas_active(), "Going to aicoder with 1 flow must open Flow Canvas");
+    assert_eq!(app_one.active_flow_canvas().cards.len(), 1);
+    assert_eq!(app_one.active_flow_canvas().cards[0].prompt, "Single Flow Alpha");
+    let aicoder_sidebar = app_one.sidebar_host.render_active_lines(45).join("\n");
+    assert!(
+        aicoder_sidebar.contains(&format!(">     ● {} ", only_flow_name))
+            || aicoder_sidebar.contains(&format!("● {} (1 card) [Active]", only_flow_name)),
+        "Sidebar must select and mark the single flow active:\n{}",
+        aicoder_sidebar
+    );
+    assert_eq!(app_one.sidebar_host.get_plugin("aicoder").unwrap().selected_index(), Some(2));
+
+    // Case 2: Multiple saved flows exist -> startup and going to aicoder selects & opens the first flow by default
+    let dir_many = tempfile::tempdir().unwrap();
+    let (first_flow_name, first_prompt);
+    {
+        let cfg = vimai::config::Config::default();
+        let mut setup = AiCoderPlugin::new(dir_many.path(), &cfg);
+        setup.custom_flow_workflow.add_card("First Created", ExecutionKind::Parallel);
+        let _ = setup.custom_flow_workflow.rename_flow(
+            &setup.custom_flow_workflow.current_flow_filename.clone().unwrap(),
+            "alpha_older.json",
+        );
+        setup.custom_flow_workflow.new_flow();
+        setup.custom_flow_workflow.add_card("Newest Top Flow", ExecutionKind::Parallel);
+        let _ = setup.custom_flow_workflow.rename_flow(
+            &setup.custom_flow_workflow.current_flow_filename.clone().unwrap(),
+            "zeta_first.json",
+        );
+        setup.custom_flow_workflow.refresh_saved_flows();
+        first_flow_name = setup.custom_flow_workflow.saved_flows[0].filename.clone();
+        first_prompt = "Newest Top Flow";
+        assert_eq!(setup.custom_flow_workflow.saved_flows.len(), 2);
+        assert_eq!(first_flow_name, "zeta_first.json");
+    }
+
+    // Launching VimaiApp directly on aicoder opens & selects first flow immediately
+    let mut app_many = VimaiApp::new(dir_many.path()).unwrap();
+    assert!(app_many.is_flow_canvas_active(), "Default startup on aicoder with flows must open first flow");
+    assert_eq!(app_many.active_flow_canvas().cards[0].prompt, first_prompt);
+    assert_eq!(app_many.sidebar_host.get_plugin("aicoder").unwrap().selected_index(), Some(2));
+
+    // Switching away to explorer and back to aicoder keeps first flow selected & open by default
+    let cmds_away = app_many.sidebar_host.activate_view("explorer");
+    for c in cmds_away {
+        app_many.apply_sidebar_command(c);
+    }
+    assert!(!app_many.is_flow_canvas_active());
+
+    let cmds_back = app_many.sidebar_host.activate_view("aicoder");
+    for c in cmds_back {
+        app_many.apply_sidebar_command(c);
+    }
+    assert!(app_many.is_flow_canvas_active());
+    assert_eq!(app_many.active_flow_canvas().cards[0].prompt, first_prompt);
+    assert_eq!(app_many.sidebar_host.get_plugin("aicoder").unwrap().selected_index(), Some(2));
+    let _ = AiCoderNavTarget::FlowItem(0);
 }
 
 

@@ -5,8 +5,81 @@ use unicode_width::UnicodeWidthStr;
 
 use super::card::{CardStatus, ExecutionKind, FlowCard};
 use super::edge::FlowEdge;
-use super::engine::{link_popup_geometry, link_popup_scroll_offset, AgentFlowCanvas, DragState};
-use super::loop_container::{loop_add_button_rect, LOOP_ADD_BTN};
+use super::engine::{
+    link_popup_geometry, link_popup_scroll_offset, scrollbar_thumb, AgentFlowCanvas,
+    CanvasScrollMetrics, DragState,
+};
+
+#[derive(Clone, Copy)]
+struct RenderViewport {
+    scroll_x: i32,
+    scroll_y: i32,
+    clip_min_x: i32,
+    clip_min_y: i32,
+    clip_max_x: i32,
+    clip_max_y: i32,
+}
+
+impl RenderViewport {
+    fn plot(&self, grid: &mut [Vec<GridCell>], wx: i32, wy: i32, ch: char, style: Style) {
+        let sx = wx - self.scroll_x;
+        let sy = wy - self.scroll_y;
+        if sx >= self.clip_min_x
+            && sx < self.clip_max_x
+            && sy >= self.clip_min_y
+            && sy < self.clip_max_y
+        {
+            grid[sy as usize][sx as usize] = GridCell { ch, style };
+        }
+    }
+
+    fn plot_flow_ball(&self, grid: &mut [Vec<GridCell>], wx: i32, wy: i32, style: Style) {
+        let sx = wx - self.scroll_x;
+        let sy = wy - self.scroll_y;
+        if sx >= self.clip_min_x
+            && sx < self.clip_max_x
+            && sy >= self.clip_min_y
+            && sy < self.clip_max_y
+        {
+            let ux = sx as usize;
+            let uy = sy as usize;
+            if ux > 0 && unicode_width::UnicodeWidthChar::width(grid[uy][ux - 1].ch).unwrap_or(1) > 1 {
+                grid[uy][ux - 1] = GridCell { ch: ' ', style };
+            }
+            grid[uy][ux] = GridCell { ch: '●', style };
+        }
+    }
+
+    fn stamp(&self, grid: &mut [Vec<GridCell>], wx: i32, wy: i32, text: &str, style: Style, world_max_x: i32) {
+        let sy = wy - self.scroll_y;
+        if sy < self.clip_min_y || sy >= self.clip_max_y {
+            return;
+        }
+        let mut cur_wx = wx;
+        for ch in text.chars() {
+            let cw = unicode_width::UnicodeWidthChar::width(ch).unwrap_or(1) as i32;
+            if cur_wx + cw > world_max_x {
+                break;
+            }
+            self.plot(grid, cur_wx, wy, ch, style);
+            for offset in 1..cw {
+                self.plot(grid, cur_wx + offset, wy, ' ', style);
+            }
+            cur_wx += cw;
+        }
+    }
+
+    fn intersect_world(&self, min_wx: i32, min_wy: i32, max_wx: i32, max_wy: i32) -> Self {
+        Self {
+            scroll_x: self.scroll_x,
+            scroll_y: self.scroll_y,
+            clip_min_x: self.clip_min_x.max(min_wx - self.scroll_x),
+            clip_min_y: self.clip_min_y.max(min_wy - self.scroll_y),
+            clip_max_x: self.clip_max_x.min(max_wx - self.scroll_x),
+            clip_max_y: self.clip_max_y.min(max_wy - self.scroll_y),
+        }
+    }
+}
 
 #[derive(Clone)]
 struct GridCell {
@@ -34,11 +107,24 @@ pub fn render_canvas(canvas: &AgentFlowCanvas, area: Rect) -> Vec<Line<'static>>
     }
 
     let mut grid = vec![vec![GridCell::default(); width]; height];
+    let m = canvas.scroll_metrics_for(area.width, area.height);
+    let eff_sx = canvas.scroll_x.min(m.max_scroll_x) as i32;
+    let eff_sy = canvas.scroll_y.min(m.max_scroll_y) as i32;
+    let vp = RenderViewport {
+        scroll_x: eff_sx,
+        scroll_y: eff_sy,
+        clip_min_x: 0,
+        clip_min_y: m.content_top as i32,
+        clip_max_x: m.view_w as i32,
+        clip_max_y: m.view_bot as i32,
+    };
 
-    // 1. Subtle Background Grid pattern (authentic card canvas)
-    for y in 2..(height.saturating_sub(2)) {
-        for x in 0..width {
-            if x % 6 == 0 && y % 3 == 0 {
+    // 1. Subtle Background Grid pattern (pans with scroll)
+    for y in (m.content_top as usize)..(m.view_bot as usize).min(height) {
+        for x in 0..(m.view_w as usize).min(width) {
+            let wx = x as i32 + eff_sx;
+            let wy = y as i32 + eff_sy;
+            if wx % 6 == 0 && wy % 3 == 0 {
                 grid[y][x] = GridCell {
                     ch: '·',
                     style: Style::default().fg(Color::Rgb(60, 65, 80)),
@@ -48,7 +134,7 @@ pub fn render_canvas(canvas: &AgentFlowCanvas, area: Rect) -> Vec<Line<'static>>
     }
 
     if canvas.cards.is_empty() {
-        let msg = "── Blank Canvas • Press <n> or click [+ Add Card] to create custom cards ──";
+        let msg = "── Blank Canvas • Press <n> or click [New Card (n)] to create custom cards ──";
         let cx = (width.saturating_sub(msg.chars().count())) / 2;
         let cy = height / 2;
         stamp_string(
@@ -63,41 +149,38 @@ pub fn render_canvas(canvas: &AgentFlowCanvas, area: Rect) -> Vec<Line<'static>>
 
     // 2. Render Wires (Edges)
     for edge in &canvas.edges {
-        render_edge_wire(edge, &canvas.cards, canvas.anim_tick, &mut grid, (0, 0, width, height));
+        render_edge_wire(edge, &canvas.cards, canvas.anim_tick, &mut grid, vp);
     }
 
     // 3. Render Rubber-Band Wire if currently dragging a connection
     if let DragState::Connecting { from_id: _, start, current } = canvas.drag_state {
         let path = FlowEdge::compute_wire_path(start.0, start.1, current.0, current.1);
+        let drag_style = Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD);
         for (px, py, ch) in path {
-            let ux = px as usize;
-            let uy = py as usize;
-            if ux < width && uy < height {
-                grid[uy][ux] = GridCell {
-                    ch,
-                    style: Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
-                };
-            }
+            vp.plot(&mut grid, px as i32, py as i32, ch, drag_style);
         }
     }
 
     // 4. Render Material Cards on top of the grid
     for card in &canvas.cards {
-        render_material_card(card, canvas, &mut grid, width, height);
+        render_material_card(card, canvas, &mut grid, vp);
     }
 
     // 5. Render In-Box Cloned Process Flow Balls (Top line & Bottom line of active boxes)
     for card in &canvas.cards {
-        render_in_box_flow_balls(card, &canvas.edges, canvas, &mut grid, width, height);
+        render_in_box_flow_balls(card, &canvas.edges, canvas, &mut grid, vp);
     }
 
     // 6. Render Top Controls Toolbar (Row 0)
     render_toolbar(canvas, &mut grid, width);
 
-    // 7. Render Bottom Status / Inspector Panel
+    // 7. Render Scrollbars (Right edge & Bottom-above-Card-Bar edge)
+    render_scrollbars(canvas, &mut grid, &m, width, height);
+
+    // 8. Render Bottom Status / Inspector Panel
     render_bottom_panel(canvas, &mut grid, width, height);
 
-    // 8. Render Link Target Popup Overlay if active
+    // 9. Render Link Target Popup Overlay if active
     if canvas.is_linking() {
         render_link_popup(canvas, &mut grid, width, height);
     }
@@ -161,8 +244,7 @@ fn render_material_card(
     card: &FlowCard,
     canvas: &AgentFlowCanvas,
     grid: &mut [Vec<GridCell>],
-    max_w: usize,
-    max_h: usize,
+    vp: RenderViewport,
 ) {
     let is_selected = canvas.selected_card_id.as_deref() == Some(&card.id);
     let is_dragging = matches!(canvas.drag_state, DragState::Card { ref card_id, .. } if card_id == &card.id);
@@ -176,10 +258,10 @@ fn render_material_card(
         Style::default().fg(status_color)
     };
 
-    let cx = card.x as usize;
-    let cy = card.y as usize;
-    let cw = (card.width as usize).min(max_w.saturating_sub(cx));
-    let ch = (card.height as usize).min(max_h.saturating_sub(cy));
+    let cx = card.x as i32;
+    let cy = card.y as i32;
+    let cw = card.width as i32;
+    let ch = card.height as i32;
 
     if cw < 6 || ch < 3 {
         return;
@@ -188,14 +270,9 @@ fn render_material_card(
     // Clear card interior with solid background
     let bg_style = Style::default().bg(Color::Reset);
     for row in 0..ch {
-        let gy = cy + row;
-        if gy < max_h {
-            for col in 0..cw {
-                let gx = cx + col;
-                if gx < max_w {
-                    grid[gy][gx] = GridCell { ch: ' ', style: bg_style };
-                }
-            }
+        let wy = cy + row;
+        for col in 0..cw {
+            vp.plot(grid, cx + col, wy, ' ', bg_style);
         }
     }
 
@@ -223,7 +300,7 @@ fn render_material_card(
     let base_title = if is_renaming {
         format!("[{}_]", canvas.rename_input)
     } else if cw < 14 {
-        card.title.chars().take(cw.saturating_sub(4)).collect::<String>()
+        card.title.chars().take((cw - 4) as usize).collect::<String>()
     } else {
         card.title.clone()
     };
@@ -232,24 +309,17 @@ fn render_material_card(
     } else {
         format!(" {}", kind_badge)
     };
-    let total_title_w = base_title.width() + suffix_text.width();
+    let total_title_w = (base_title.width() + suffix_text.width()) as i32;
 
-    stamp_string(grid, cx, cy, top_left, border_style, cx + cw);
-    let title_x = cx + top_left.width();
+    vp.stamp(grid, cx, cy, top_left, border_style, cx + cw);
+    let title_x = cx + top_left.width() as i32;
     let title_style = if is_selected {
         Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
     } else {
         Style::default().fg(Color::White).add_modifier(Modifier::BOLD)
     };
     if cw > 6 {
-        stamp_string(
-            grid,
-            title_x,
-            cy,
-            &base_title,
-            title_style,
-            cx + cw.saturating_sub(1),
-        );
+        vp.stamp(grid, title_x, cy, &base_title, title_style, cx + cw - 1);
         if !suffix_text.is_empty() {
             let suffix_style = match card.card_kind {
                 crate::flow_canvas::CardKind::Condition => {
@@ -260,184 +330,164 @@ fn render_material_card(
                 }
                 crate::flow_canvas::CardKind::Task => title_style,
             };
-            stamp_string(
+            vp.stamp(
                 grid,
-                title_x + base_title.width(),
+                title_x + base_title.width() as i32,
                 cy,
                 &suffix_text,
                 suffix_style,
-                cx + cw.saturating_sub(1),
+                cx + cw - 1,
             );
         }
     }
 
-    let badge_x = (cx + cw).saturating_sub(badge_text.width() + top_right.width());
+    let badge_x = (cx + cw) - (badge_text.width() + top_right.width()) as i32;
     let title_end_x = title_x + total_title_w;
     if !badge_text.is_empty() && cw >= 22 && badge_x > title_end_x + 1 {
-        // Fill filler dashes between title and badge
         let dash_start = title_end_x + 1;
         let dash_char = if is_selected { "━" } else { "─" };
-        let dashes = dash_char.repeat(badge_x.saturating_sub(dash_start));
-        stamp_string(grid, dash_start, cy, &dashes, border_style, cx + cw);
-        stamp_string(grid, badge_x, cy, badge_text, badge_style, cx + cw);
-        stamp_string(grid, cx + cw - top_right.width(), cy, top_right, border_style, cx + cw);
+        let dashes = dash_char.repeat((badge_x - dash_start).max(0) as usize);
+        vp.stamp(grid, dash_start, cy, &dashes, border_style, cx + cw);
+        vp.stamp(grid, badge_x, cy, badge_text, badge_style, cx + cw);
+        vp.stamp(grid, cx + cw - top_right.width() as i32, cy, top_right, border_style, cx + cw);
     } else {
         let dash_start = title_end_x + 1;
         let end_char = if is_selected { "┓" } else { "╮" };
         let dash_char = if is_selected { "━" } else { "─" };
         if (cx + cw) > dash_start + 1 {
-            let dashes = dash_char.repeat((cx + cw - 1).saturating_sub(dash_start));
-            stamp_string(grid, dash_start, cy, &dashes, border_style, cx + cw);
+            let dashes = dash_char.repeat(((cx + cw - 1) - dash_start).max(0) as usize);
+            vp.stamp(grid, dash_start, cy, &dashes, border_style, cx + cw);
         }
-        stamp_string(grid, cx + cw - 1, cy, end_char, border_style, cx + cw);
+        vp.stamp(grid, cx + cw - 1, cy, end_char, border_style, cx + cw);
     }
 
     // Vertical Borders
     let vert_char = if is_selected { '┃' } else { '│' };
     for row in 1..(ch - 1) {
-        let gy = cy + row;
-        if gy < max_h {
-            grid[gy][cx] = GridCell { ch: vert_char, style: border_style };
-            grid[gy][cx + cw - 1] = GridCell { ch: vert_char, style: border_style };
-        }
+        let wy = cy + row;
+        vp.plot(grid, cx, wy, vert_char, border_style);
+        vp.plot(grid, cx + cw - 1, wy, vert_char, border_style);
     }
 
-    if card.is_loop_container() && ch >= 6 {
-        render_loop_container_body(card, canvas, grid, cx, cy, cw, ch, max_w, max_h);
+    if card.is_expanded_loop() && ch >= 5 {
+        render_loop_container_body(card, canvas, grid, cx, cy, cw, ch, vp);
     } else if ch == 3 {
-        // Micro View (Zoom 10% - 30%: height 3)
-        // Row 1 is the ports row with badge in between
         let gy1 = cy + 1;
-        if gy1 < max_h {
-            let in_style = Style::default().fg(Color::Green).add_modifier(Modifier::BOLD);
-            grid[gy1][cx] = GridCell { ch: '●', style: in_style };
+        let in_style = Style::default().fg(Color::Green).add_modifier(Modifier::BOLD);
+        vp.plot(grid, cx, gy1, '●', in_style);
 
-            let out_style = Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD);
-            grid[gy1][cx + cw - 1] = GridCell { ch: '●', style: out_style };
+        let out_style = Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD);
+        vp.plot(grid, cx + cw - 1, gy1, '●', out_style);
 
-            let mid_text = if cw >= 8 {
-                card.payload_kind.badge().to_string()
-            } else {
-                String::new()
-            };
-            stamp_string(grid, cx + 1, gy1, &mid_text, Style::default().fg(Color::LightCyan), cx + cw - 1);
-        }
+        let mid_text = if cw >= 8 {
+            card.payload_kind.badge().to_string()
+        } else {
+            String::new()
+        };
+        vp.stamp(grid, cx + 1, gy1, &mid_text, Style::default().fg(Color::LightCyan), cx + cw - 1);
     } else {
-        // Row 1: Subtitle & Schedule Badge
         let gy1 = cy + 1;
-        if gy1 < max_h {
-            let sub_style = Style::default().fg(Color::Gray);
-            let extra_sub = if matches!(card.subtitle.as_str(), "" | "[TASK]" | "[IF]" | "[LOOP]") {
-                ""
-            } else {
-                card.subtitle.as_str()
-            };
-            let sub_text = if extra_sub.is_empty() {
-                card.payload_kind.badge().to_string()
-            } else {
-                format!("{} {}", card.payload_kind.badge(), extra_sub)
-            };
-            stamp_string(grid, cx + 2, gy1, &sub_text, sub_style, cx + cw - 2);
+        let sub_style = Style::default().fg(Color::Gray);
+        let loop_btn = card.loop_toggle_button_rect();
+        let row1_limit = loop_btn.map_or(cx + cw - 2, |(bx, _, _, _)| (bx as i32 - 1).max(cx + 2));
+        let extra_sub = if matches!(card.subtitle.as_str(), "" | "[TASK]" | "[IF]" | "[LOOP]") {
+            ""
+        } else {
+            card.subtitle.as_str()
+        };
+        let sub_text = if extra_sub.is_empty() {
+            card.payload_kind.badge().to_string()
+        } else {
+            format!("{} {}", card.payload_kind.badge(), extra_sub)
+        };
+        vp.stamp(grid, cx + 2, gy1, &sub_text, sub_style, row1_limit);
 
-            if let Some(ref sched) = card.schedule {
-                let sched_text = format!("⏰ [{}]", sched);
-                let sched_style = Style::default().fg(Color::LightYellow).add_modifier(Modifier::BOLD);
-                let sx = (cx + cw - 2).saturating_sub(sched_text.width());
-                if sx > cx + sub_text.width() + 3 {
-                    stamp_string(grid, sx, gy1, &sched_text, sched_style, cx + cw - 1);
-                }
+        if let Some(ref sched) = card.schedule {
+            let sched_text = format!("⏰ [{}]", sched);
+            let sched_style = Style::default().fg(Color::LightYellow).add_modifier(Modifier::BOLD);
+            let sx = row1_limit - sched_text.width() as i32;
+            if sx > cx + sub_text.width() as i32 + 2 {
+                vp.stamp(grid, sx, gy1, &sched_text, sched_style, row1_limit);
             }
+        }
+        if let Some((bx, by, _, btn_label)) = loop_btn {
+            vp.stamp(
+                grid,
+                bx as i32,
+                by as i32,
+                btn_label,
+                Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+                cx + cw - 1,
+            );
         }
 
         if ch == 4 {
-            // Compact View (Zoom Out: height 4)
-            // Row 2 is ports row with summary in between
             let gy2 = cy + 2;
-            if gy2 < max_h {
-                let in_style = Style::default().fg(Color::Green).add_modifier(Modifier::BOLD);
-                grid[gy2][cx] = GridCell { ch: '●', style: in_style };
+            let in_style = Style::default().fg(Color::Green).add_modifier(Modifier::BOLD);
+            vp.plot(grid, cx, gy2, '●', in_style);
 
-                let out_style = Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD);
-                grid[gy2][cx + cw - 1] = GridCell { ch: '●', style: out_style };
+            let out_style = Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD);
+            vp.plot(grid, cx + cw - 1, gy2, '●', out_style);
 
-                stamp_string(grid, cx + 2, gy2, &card.summary, Style::default().fg(Color::Yellow), cx + cw - 2);
-            }
+            vp.stamp(grid, cx + 2, gy2, &card.summary, Style::default().fg(Color::Yellow), cx + cw - 2);
         } else if ch <= 6 {
-            // Normal View (100% Zoom: height 6)
-            // Row 2: Policy / Prompt or inline editing
             let gy2 = cy + 2;
-            if gy2 < max_h {
-                if canvas.editing_card_id.as_deref() == Some(&card.id) {
-                    let edit_str = format!("> [{}_]", canvas.edit_input);
-                    stamp_string(
+            if canvas.editing_card_id.as_deref() == Some(&card.id) {
+                let edit_str = format!("> [{}_]", canvas.edit_input);
+                vp.stamp(
+                    grid,
+                    cx + 2,
+                    gy2,
+                    &edit_str,
+                    Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+                    cx + cw - 2,
+                );
+            } else {
+                let row2_text = if !card.prompt.is_empty() {
+                    &card.prompt
+                } else {
+                    &card.policy
+                };
+                if !row2_text.is_empty() {
+                    vp.stamp(
                         grid,
                         cx + 2,
                         gy2,
-                        &edit_str,
-                        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+                        row2_text,
+                        Style::default().fg(Color::LightCyan),
                         cx + cw - 2,
                     );
-                } else {
-                    let row2_text = if !card.prompt.is_empty() {
-                        &card.prompt
-                    } else {
-                        &card.policy
-                    };
-                    if !row2_text.is_empty() {
-                        stamp_string(
-                            grid,
-                            cx + 2,
-                            gy2,
-                            row2_text,
-                            Style::default().fg(Color::LightCyan),
-                            cx + cw - 2,
-                        );
-                    }
                 }
             }
 
-            // Row 3: Output summary / progress (clean, no dummy status text)
             let gy3 = cy + 3;
-            if gy3 < max_h {
-                if let CardStatus::Running { progress } = card.status {
-                    let p_bar_len = cw.saturating_sub(12).max(6);
-                    let filled = (p_bar_len * progress as usize) / 100;
-                    let bar = format!("[{}{}] {}%", "█".repeat(filled), "░".repeat(p_bar_len.saturating_sub(filled)), progress);
-                    stamp_string(grid, cx + 2, gy3, &bar, Style::default().fg(Color::Green), cx + cw - 2);
-                } else if !card.summary.is_empty() {
-                    stamp_string(
-                        grid,
-                        cx + 2,
-                        gy3,
-                        &card.summary,
-                        Style::default().fg(Color::Yellow),
-                        cx + cw - 2,
-                    );
-                }
+            if let CardStatus::Running { progress } = card.status {
+                let p_bar_len = (cw - 12).max(6) as usize;
+                let filled = (p_bar_len * progress as usize) / 100;
+                let bar = format!("[{}{}] {}%", "█".repeat(filled), "░".repeat(p_bar_len.saturating_sub(filled)), progress);
+                vp.stamp(grid, cx + 2, gy3, &bar, Style::default().fg(Color::Green), cx + cw - 2);
+            } else if !card.summary.is_empty() {
+                vp.stamp(grid, cx + 2, gy3, &card.summary, Style::default().fg(Color::Yellow), cx + cw - 2);
+            } else if card.is_loop_container() && card.is_collapsed {
+                let collapsed_hint = format!("▸ {} inner", card.inner_cards.len());
+                vp.stamp(grid, cx + 2, gy3, &collapsed_hint, Style::default().fg(Color::DarkGray), cx + cw - 2);
             }
 
-            // Row 4: Connection Ports Row (clean ● pins without "(In)" / "(Out)" labels)
             let gy4 = cy + 4;
-            if gy4 < max_h {
-                let in_style = Style::default().fg(Color::Green).add_modifier(Modifier::BOLD);
-                grid[gy4][cx] = GridCell { ch: '●', style: in_style };
+            let in_style = Style::default().fg(Color::Green).add_modifier(Modifier::BOLD);
+            vp.plot(grid, cx, gy4, '●', in_style);
 
-                let out_style = Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD);
-                grid[gy4][cx + cw - 1] = GridCell { ch: '●', style: out_style };
-            }
+            let out_style = Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD);
+            vp.plot(grid, cx + cw - 1, gy4, '●', out_style);
         } else {
-        // Detailed View (Zoom In: height >= 7 or 8)
-        let gy2 = cy + 2;
-        if gy2 < max_h {
-            let div = "─".repeat(cw.saturating_sub(2));
-            stamp_string(grid, cx + 1, gy2, &div, Style::default().fg(Color::DarkGray), cx + cw - 1);
-        }
+            let gy2 = cy + 2;
+            let div = "─".repeat((cw - 2).max(0) as usize);
+            vp.stamp(grid, cx + 1, gy2, &div, Style::default().fg(Color::DarkGray), cx + cw - 1);
 
-        let gy3 = cy + 3;
-        if gy3 < max_h {
+            let gy3 = cy + 3;
             if canvas.editing_card_id.as_deref() == Some(&card.id) {
                 let edit_str = format!("> [{}_]", canvas.edit_input);
-                stamp_string(
+                vp.stamp(
                     grid,
                     cx + 2,
                     gy3,
@@ -446,66 +496,43 @@ fn render_material_card(
                     cx + cw - 2,
                 );
             } else {
-                stamp_string(
-                    grid,
-                    cx + 2,
-                    gy3,
-                    &card.policy,
-                    Style::default().fg(Color::LightCyan),
-                    cx + cw - 2,
-                );
+                vp.stamp(grid, cx + 2, gy3, &card.policy, Style::default().fg(Color::LightCyan), cx + cw - 2);
             }
-        }
 
-        let gy4 = cy + 4;
-        if gy4 < max_h {
-            stamp_string(
-                grid,
-                cx + 2,
-                gy4,
-                &card.summary,
-                Style::default().fg(Color::Yellow),
-                cx + cw - 2,
-            );
-        }
+            let gy4 = cy + 4;
+            vp.stamp(grid, cx + 2, gy4, &card.summary, Style::default().fg(Color::Yellow), cx + cw - 2);
 
-        let gy5 = cy + 5;
-        if gy5 < max_h {
+            let gy5 = cy + 5;
             if let CardStatus::Running { progress } = card.status {
-                let p_bar_len = cw.saturating_sub(12).max(8);
+                let p_bar_len = (cw - 12).max(8) as usize;
                 let filled = (p_bar_len * progress as usize) / 100;
                 let bar = format!("[{}{}] {}%", "█".repeat(filled), "░".repeat(p_bar_len.saturating_sub(filled)), progress);
-                stamp_string(grid, cx + 2, gy5, &bar, Style::default().fg(Color::Green), cx + cw - 2);
+                vp.stamp(grid, cx + 2, gy5, &bar, Style::default().fg(Color::Green), cx + cw - 2);
             } else if !card.summary.is_empty() {
-                stamp_string(grid, cx + 2, gy5, &card.summary, Style::default().fg(Color::Yellow), cx + cw - 2);
+                vp.stamp(grid, cx + 2, gy5, &card.summary, Style::default().fg(Color::Yellow), cx + cw - 2);
             }
-        }
 
-        let gy6 = cy + 6;
-        if gy6 < max_h {
+            let gy6 = cy + 6;
             let in_style = Style::default().fg(Color::Green).add_modifier(Modifier::BOLD);
-            grid[gy6][cx] = GridCell { ch: '●', style: in_style };
+            vp.plot(grid, cx, gy6, '●', in_style);
 
             let out_style = Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD);
-            grid[gy6][cx + cw - 1] = GridCell { ch: '●', style: out_style };
+            vp.plot(grid, cx + cw - 1, gy6, '●', out_style);
         }
-    }
     }
 
     // Bottom rounded border
     let gy_bottom = cy + ch - 1;
-    if gy_bottom < max_h {
-        let (bot_l, bot_r, bot_dash) = if is_selected {
-            ('┗', '┛', '━')
-        } else {
-            ('╰', '╯', '─')
-        };
-        grid[gy_bottom][cx] = GridCell { ch: bot_l, style: border_style };
-        for col in 1..(cw - 1) {
-            grid[gy_bottom][cx + col] = GridCell { ch: bot_dash, style: border_style };
-        }
-        grid[gy_bottom][cx + cw - 1] = GridCell { ch: bot_r, style: border_style };
+    let (bot_l, bot_r, bot_dash) = if is_selected {
+        ('┗', '┛', '━')
+    } else {
+        ('╰', '╯', '─')
+    };
+    vp.plot(grid, cx, gy_bottom, bot_l, border_style);
+    for col in 1..(cw - 1) {
+        vp.plot(grid, cx + col, gy_bottom, bot_dash, border_style);
     }
+    vp.plot(grid, cx + cw - 1, gy_bottom, bot_r, border_style);
 }
 
 fn render_edge_wire(
@@ -513,7 +540,7 @@ fn render_edge_wire(
     nodes: &[FlowCard],
     anim_tick: usize,
     grid: &mut [Vec<GridCell>],
-    bounds: (usize, usize, usize, usize),
+    vp: RenderViewport,
 ) {
     let Some(from_card) = nodes.iter().find(|c| c.id == edge.from_id) else {
         return;
@@ -531,30 +558,22 @@ fn render_edge_wire(
     } else {
         Color::DarkGray
     };
-    let (min_x, min_y, max_x, max_y) = bounds;
+    let wire_style = Style::default().fg(wire_color);
 
     for (px, py, ch) in &path {
-        let ux = *px as usize;
-        let uy = *py as usize;
-        if ux >= min_x && ux < max_x && uy >= min_y && uy < max_y {
-            grid[uy][ux] = GridCell {
-                ch: *ch,
-                style: Style::default().fg(wire_color),
-            };
-        }
+        vp.plot(grid, *px as i32, *py as i32, *ch, wire_style);
     }
 
     if edge.active && !path.is_empty() {
         let pulse_idx = anim_tick % path.len();
         let (pulse_x, pulse_y, _) = path[pulse_idx];
-        let ux = pulse_x as usize;
-        let uy = pulse_y as usize;
-        if ux >= min_x && ux < max_x && uy >= min_y && uy < max_y {
-            grid[uy][ux] = GridCell {
-                ch: '●',
-                style: Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
-            };
-        }
+        vp.plot(
+            grid,
+            pulse_x as i32,
+            pulse_y as i32,
+            '●',
+            Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+        );
     }
 }
 
@@ -563,119 +582,77 @@ fn render_loop_container_body(
     card: &FlowCard,
     canvas: &AgentFlowCanvas,
     grid: &mut [Vec<GridCell>],
-    cx: usize,
-    cy: usize,
-    cw: usize,
-    ch: usize,
-    max_w: usize,
-    max_h: usize,
+    cx: i32,
+    cy: i32,
+    cw: i32,
+    ch: i32,
+    vp: RenderViewport,
 ) {
-    // Row 1: Loop config/prompt + [+ Card] trigger
+    // Row 1: Optional Loop config/prompt, inline edit, schedule/progress, and [▾ Alt+z] button
     let gy1 = cy + 1;
-    let add_btn = loop_add_button_rect(card);
-    if gy1 < max_h {
-        let row1_limit = add_btn
-            .map(|(bx, _, _)| (bx as usize).saturating_sub(1))
-            .unwrap_or_else(|| cx + cw.saturating_sub(2))
-            .min(cx + cw.saturating_sub(2));
-
-        if canvas.editing_card_id.as_deref() == Some(&card.id) {
-            let edit_str = format!("> [{}_]", canvas.edit_input);
-            stamp_string(
-                grid,
-                cx + 2,
-                gy1,
-                &edit_str,
-                Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
-                row1_limit,
-            );
+    let loop_btn = card.loop_toggle_button_rect();
+    let row1_limit = loop_btn.map_or(cx + cw - 2, |(bx, _, _, _)| (bx as i32 - 1).max(cx + 2));
+    if canvas.editing_card_id.as_deref() == Some(&card.id) {
+        let edit_str = format!("> [{}_]", canvas.edit_input);
+        vp.stamp(
+            grid,
+            cx + 2,
+            gy1,
+            &edit_str,
+            Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+            row1_limit,
+        );
+    } else {
+        let cfg_text = if !card.prompt.is_empty() {
+            card.prompt.as_str()
         } else {
-            let cfg_text = if !card.prompt.is_empty() {
-                card.prompt.as_str()
-            } else {
-                card.policy.as_str()
-            };
-            let row1_text = if cfg_text.is_empty() {
-                format!("{} {} cards", card.payload_kind.badge(), card.inner_cards.len())
-            } else {
-                format!("{} {}", card.payload_kind.badge(), cfg_text)
-            };
-            stamp_string(
-                grid,
-                cx + 2,
-                gy1,
-                &row1_text,
-                Style::default().fg(Color::LightCyan),
-                row1_limit,
-            );
+            card.policy.as_str()
+        };
+        let mut text_end_x = cx + 2;
+        if !cfg_text.is_empty() {
+            let row1_text = format!("{} {}", card.payload_kind.badge(), cfg_text);
+            text_end_x = cx + 2 + row1_text.width() as i32;
+            vp.stamp(grid, cx + 2, gy1, &row1_text, Style::default().fg(Color::LightCyan), row1_limit);
         }
-
-        if let Some((bx, by, _)) = add_btn {
-            let uy = by as usize;
-            if uy < max_h {
-                stamp_string(
-                    grid,
-                    bx as usize,
-                    uy,
-                    LOOP_ADD_BTN,
-                    Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
-                    cx + cw.saturating_sub(1),
-                );
-            }
-        }
-    }
-
-    // Row 2: Divider with optional schedule or progress badge
-    let gy2 = cy + 2;
-    if gy2 < max_h && cw > 2 {
-        let div = "─".repeat(cw - 2);
-        stamp_string(grid, cx + 1, gy2, &div, Style::default().fg(Color::DarkGray), cx + cw - 1);
         if let CardStatus::Running { progress } = card.status {
-            let p_text = format!(" {}% ", progress);
-            let px = (cx + cw - 2).saturating_sub(p_text.width());
-            if px > cx + 2 {
-                stamp_string(grid, px, gy2, &p_text, Style::default().fg(Color::Green).add_modifier(Modifier::BOLD), cx + cw - 1);
+            let p_text = format!("{}%", progress);
+            let px = row1_limit - p_text.width() as i32;
+            if px > text_end_x.min(row1_limit) {
+                vp.stamp(grid, px, gy1, &p_text, Style::default().fg(Color::Green).add_modifier(Modifier::BOLD), row1_limit);
             }
         } else if let Some(ref sched) = card.schedule {
-            let sched_text = format!(" ⏰ [{}] ", sched);
-            let sx = (cx + cw - 2).saturating_sub(sched_text.width());
-            if sx > cx + 2 {
-                stamp_string(grid, sx, gy2, &sched_text, Style::default().fg(Color::LightYellow).add_modifier(Modifier::BOLD), cx + cw - 1);
+            let sched_text = format!("⏰ [{}]", sched);
+            let sx = row1_limit - sched_text.width() as i32;
+            if sx > text_end_x.min(row1_limit) {
+                vp.stamp(grid, sx, gy1, &sched_text, Style::default().fg(Color::LightYellow).add_modifier(Modifier::BOLD), row1_limit);
             }
         }
     }
-
-    // Interior wires & inner cards clipped inside the Loop walls
-    let inner_min_x = cx + 1;
-    let inner_min_y = cy + 3;
-    let inner_max_x = (cx + cw.saturating_sub(1)).min(max_w);
-    let inner_max_y = (cy + ch.saturating_sub(1)).min(max_h);
-
-    for edge in &card.inner_edges {
-        render_edge_wire(
-            edge,
-            &card.inner_cards,
-            canvas.anim_tick,
+    if let Some((bx, by, _, btn_label)) = loop_btn {
+        vp.stamp(
             grid,
-            (inner_min_x, inner_min_y, inner_max_x, inner_max_y),
+            bx as i32,
+            by as i32,
+            btn_label,
+            Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+            cx + cw - 1,
         );
     }
 
+    // Interior wires & inner cards clipped inside BOTH Loop walls and screen viewport
+    let inner_vp = vp.intersect_world(cx + 1, cy + 2, cx + cw - 1, cy + ch - 1);
+    for edge in &card.inner_edges {
+        render_edge_wire(edge, &card.inner_cards, canvas.anim_tick, grid, inner_vp);
+    }
     for inner in &card.inner_cards {
-        render_material_card(inner, canvas, grid, inner_max_x, inner_max_y);
+        render_material_card(inner, canvas, grid, inner_vp);
     }
 
     // Outer container ● ports centered vertically on the Loop walls
-    let port_y = card.output_port_pos().1 as usize;
-    if port_y > cy && port_y < cy + ch.saturating_sub(1) && port_y < max_h {
-        grid[port_y][cx] = GridCell {
-            ch: '●',
-            style: Style::default().fg(Color::Green).add_modifier(Modifier::BOLD),
-        };
-        grid[port_y][cx + cw - 1] = GridCell {
-            ch: '●',
-            style: Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
-        };
+    let port_y = card.output_port_pos().1 as i32;
+    if port_y > cy && port_y < cy + ch - 1 {
+        vp.plot(grid, cx, port_y, '●', Style::default().fg(Color::Green).add_modifier(Modifier::BOLD));
+        vp.plot(grid, cx + cw - 1, port_y, '●', Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD));
     }
 }
 
@@ -684,12 +661,11 @@ fn render_in_box_flow_balls(
     scope_edges: &[FlowEdge],
     canvas: &AgentFlowCanvas,
     grid: &mut [Vec<GridCell>],
-    max_w: usize,
-    max_h: usize,
+    vp: RenderViewport,
 ) {
-    if card.is_loop_container() {
+    if card.is_expanded_loop() {
         for inner in &card.inner_cards {
-            render_in_box_flow_balls(inner, &card.inner_edges, canvas, grid, max_w, max_h);
+            render_in_box_flow_balls(inner, &card.inner_edges, canvas, grid, vp);
         }
     }
 
@@ -700,69 +676,39 @@ fn render_in_box_flow_balls(
         return;
     }
 
-    let cx = card.x as usize;
-    let cy = card.y as usize;
-    let cw = card.width as usize;
-    let ch = card.height as usize;
+    let cx = card.x as i32;
+    let cy = card.y as i32;
+    let cw = card.width as i32;
+    let ch = card.height as i32;
 
-    if cw < 6 || ch < 3 || cx >= max_w || cy >= max_h {
+    if cw < 6 || ch < 3 {
         return;
     }
 
     let top_y = cy;
-    let bot_y = (cy + ch.saturating_sub(1)).min(max_h.saturating_sub(1));
-    let port_y = (card.output_port_pos().1 as usize).min(max_h.saturating_sub(1));
+    let bot_y = cy + ch - 1;
+    let port_y = card.output_port_pos().1 as i32;
 
-    // Calculate simultaneous traversal progress across the box
-    let span = cw + 2;
-    let offset = canvas.anim_tick % span;
+    let span = (cw + 2) as usize;
+    let offset = (canvas.anim_tick % span) as i32;
 
     let ball_style = Style::default()
         .fg(Color::Yellow)
         .add_modifier(Modifier::BOLD);
 
     if offset == 0 {
-        // Step 1: The ball enters the input port and clones into two balls!
-        if cx < max_w && port_y < max_h {
-            grid[port_y][cx] = GridCell { ch: '●', style: ball_style };
-        }
-        if cx < max_w && top_y < max_h {
-            if cx > 0 && unicode_width::UnicodeWidthChar::width(grid[top_y][cx - 1].ch).unwrap_or(1) > 1 {
-                grid[top_y][cx - 1] = GridCell { ch: ' ', style: ball_style };
-            }
-            grid[top_y][cx] = GridCell { ch: '●', style: ball_style };
-        }
-        if cx < max_w && bot_y < max_h {
-            grid[bot_y][cx] = GridCell { ch: '●', style: ball_style };
-        }
-    } else if offset < cw.saturating_sub(1) {
-        // Step 2: One ball goes through the top line of the rectangle,
-        // and simultaneously another ball goes through the bottom line of the rectangle!
+        vp.plot(grid, cx, port_y, '●', ball_style);
+        vp.plot_flow_ball(grid, cx, top_y, ball_style);
+        vp.plot(grid, cx, bot_y, '●', ball_style);
+    } else if offset < cw - 1 {
         let bx = cx + offset;
-        if bx < max_w && top_y < max_h {
-            if bx > 0 && unicode_width::UnicodeWidthChar::width(grid[top_y][bx - 1].ch).unwrap_or(1) > 1 {
-                grid[top_y][bx - 1] = GridCell { ch: ' ', style: ball_style };
-            }
-            grid[top_y][bx] = GridCell { ch: '●', style: ball_style };
-        }
-        if bx < max_w && bot_y < max_h {
-            grid[bot_y][bx] = GridCell { ch: '●', style: ball_style };
-        }
+        vp.plot_flow_ball(grid, bx, top_y, ball_style);
+        vp.plot(grid, bx, bot_y, '●', ball_style);
     } else {
-        // Step 3: Both balls reach the right edge and converge into the output port!
-        let ex = (cx + cw.saturating_sub(1)).min(max_w.saturating_sub(1));
-        if ex < max_w && top_y < max_h {
-            if ex > 0 && unicode_width::UnicodeWidthChar::width(grid[top_y][ex - 1].ch).unwrap_or(1) > 1 {
-                grid[top_y][ex - 1] = GridCell { ch: ' ', style: ball_style };
-            }
-            grid[top_y][ex] = GridCell { ch: '●', style: ball_style };
-        }
-        if ex < max_w && bot_y < max_h {
-            grid[bot_y][ex] = GridCell { ch: '●', style: ball_style };
-        }
-        if ex < max_w && port_y < max_h {
-            grid[port_y][ex] = GridCell { ch: '●', style: ball_style };
-        }
+        let ex = cx + cw - 1;
+        vp.plot_flow_ball(grid, ex, top_y, ball_style);
+        vp.plot(grid, ex, bot_y, '●', ball_style);
+        vp.plot(grid, ex, port_y, '●', ball_style);
     }
 }
 
@@ -771,90 +717,143 @@ fn render_toolbar(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max_w: u
         return;
     }
 
-    let run_btn = if canvas.is_running {
-        "[Running Flow...]"
+    let delete_flow_color = if canvas.cards.is_empty() {
+        Color::Red
     } else {
-        "[Run Flow (r)]"
+        Color::DarkGray
     };
-
-    let zoom_btn = format!("[{} (0)]", canvas.zoom_level.label());
-    let (delete_flow_btn, delete_flow_color) = if canvas.cards.is_empty() {
-        ("[Delete Flow]".to_string(), Color::Red)
-    } else {
-        ("[Delete Flow (disabled)]".to_string(), Color::DarkGray)
-    };
-
-    let actions = [
-        (run_btn.to_string(), Color::Green),
-        ("[Add Card (n)]".to_string(), Color::Cyan),
-        ("[If (i)]".to_string(), Color::LightYellow),
-        ("[Loop (f)]".to_string(), Color::LightGreen),
-        ("[Zoom+ (+)]".to_string(), Color::LightMagenta),
-        ("[Zoom- (-)]".to_string(), Color::LightMagenta),
-        (zoom_btn, Color::White),
-        ("[Rearrange (a)]".to_string(), Color::Cyan),
-        (delete_flow_btn, delete_flow_color),
+    let palette = [
+        Color::Green,
+        Color::Cyan,
+        Color::LightYellow,
+        Color::LightGreen,
+        Color::LightMagenta,
+        Color::LightMagenta,
+        Color::White,
+        Color::Cyan,
+        delete_flow_color,
     ];
 
-    let max_toolbar_rows = grid.len().saturating_sub(4).max(1);
-    let top_prefix = "Flow Bar: ";
-    let top_prefix_w = top_prefix.width();
+    let (buttons, sep_row) = canvas.toolbar_button_layout(max_w as u16, grid.len() as u16);
+    let sep_y = sep_row as usize;
 
-    let mut cur_y = 0;
-    let mut cur_x = 2 + top_prefix_w;
-    let mut button_positions: Vec<(usize, usize, &str, Color)> = Vec::new();
-
-    for (text, color) in &actions {
-        let btn_w = text.width();
-        if cur_x + btn_w + 1 >= max_w && cur_x > 2 {
-            if cur_y + 1 < max_toolbar_rows {
-                cur_y += 1;
-                cur_x = 2;
-            } else {
-                break;
-            }
-        }
-        button_positions.push((cur_x, cur_y, text, *color));
-        cur_x += btn_w + 2;
-    }
-
-    let sep_y = cur_y + 1;
-
-    // Draw Top Bar prefix
     stamp_string(
         grid,
         2,
         0,
-        top_prefix,
+        "Flow Bar: ",
         Style::default().fg(Color::LightCyan).add_modifier(Modifier::BOLD),
         max_w,
     );
 
-    // Draw buttons
-    for (bx, by, text, color) in button_positions {
+    for (bx, by, text, idx) in buttons {
+        let color = palette.get(idx).copied().unwrap_or(Color::White);
         stamp_string(
             grid,
-            bx,
-            by,
-            text,
+            bx as usize,
+            by as usize,
+            &text,
             Style::default().fg(color).add_modifier(Modifier::BOLD),
             max_w,
         );
     }
 
-    // Draw separator line without overwriting cards
     if sep_y < grid.len() {
+        let m = canvas.scroll_metrics_for(max_w as u16, grid.len() as u16);
+        let eff_sx = canvas.scroll_x.min(m.max_scroll_x) as usize;
+        let eff_sy = canvas.scroll_y.min(m.max_scroll_y) as usize;
         let sep_style = Style::default().fg(Color::DarkGray);
         for x in 0..max_w.min(grid[sep_y].len()) {
+            let wx = (x + eff_sx) as u16;
+            let wy = (sep_y + eff_sy) as u16;
             let in_card = canvas.cards.iter().any(|c| {
-                let ux = x as u16;
-                let uy = sep_y as u16;
-                ux >= c.x && ux < c.x + c.width && uy >= c.y && uy < c.y + c.height
+                wx >= c.x && wx < c.x + c.width && wy >= c.y && wy < c.y + c.height
             });
             if !in_card && (grid[sep_y][x].ch == ' ' || grid[sep_y][x].ch == '·') {
                 grid[sep_y][x] = GridCell { ch: '─', style: sep_style };
             }
         }
+    }
+}
+
+fn render_scrollbars(
+    canvas: &AgentFlowCanvas,
+    grid: &mut [Vec<GridCell>],
+    m: &CanvasScrollMetrics,
+    max_w: usize,
+    max_h: usize,
+) {
+    if max_w < 12 || max_h < 7 {
+        return;
+    }
+
+    let vx = m.vbar_x as usize;
+    let hy = m.hbar_y as usize;
+    let top = m.content_top as usize;
+
+    let dim_style = Style::default().fg(Color::DarkGray);
+    let arrow_active = Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD);
+    let thumb_active = Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD);
+
+    // 1. Vertical scrollbar on right column
+    if vx < max_w && hy > top + 1 && hy < max_h {
+        let has_vscroll = m.max_scroll_y > 0;
+        let arrow_style = if has_vscroll { arrow_active } else { dim_style };
+        let thumb_style = if has_vscroll { thumb_active } else { dim_style };
+        grid[top][vx] = GridCell { ch: '▲', style: arrow_style };
+        grid[hy - 1][vx] = GridCell { ch: '▼', style: arrow_style };
+
+        let track_top = top + 1;
+        let track_len = (hy - 1).saturating_sub(track_top);
+        let (t_start, t_len) = scrollbar_thumb(
+            track_len as u16,
+            m.view_bot,
+            m.content_max_y,
+            canvas.scroll_y,
+            m.max_scroll_y,
+        );
+        for row_off in 0..track_len {
+            let in_thumb = row_off >= t_start as usize && row_off < (t_start + t_len) as usize;
+            let (ch, style) = if in_thumb {
+                ('█', thumb_style)
+            } else {
+                ('░', dim_style)
+            };
+            grid[track_top + row_off][vx] = GridCell { ch, style };
+        }
+    }
+
+    // 2. Horizontal scrollbar directly above Card Bar divider
+    if hy < max_h && vx >= 2 {
+        let has_hscroll = m.max_scroll_x > 0;
+        let arrow_style = if has_hscroll { arrow_active } else { dim_style };
+        let thumb_style = if has_hscroll { thumb_active } else { dim_style };
+        grid[hy][0] = GridCell { ch: '◄', style: arrow_style };
+        grid[hy][vx - 1] = GridCell { ch: '►', style: arrow_style };
+
+        let track_left = 1usize;
+        let track_len = (vx - 1).saturating_sub(track_left);
+        let (t_start, t_len) = scrollbar_thumb(
+            track_len as u16,
+            m.view_w,
+            m.content_max_x,
+            canvas.scroll_x,
+            m.max_scroll_x,
+        );
+        for col_off in 0..track_len {
+            let in_thumb = col_off >= t_start as usize && col_off < (t_start + t_len) as usize;
+            let (ch, style) = if in_thumb {
+                ('█', thumb_style)
+            } else {
+                ('░', dim_style)
+            };
+            grid[hy][track_left + col_off] = GridCell { ch, style };
+        }
+    }
+
+    // 3. Corner cell
+    if vx < max_w && hy < max_h {
+        grid[hy][vx] = GridCell { ch: '┘', style: dim_style };
     }
 }
 
@@ -967,7 +966,8 @@ fn render_bottom_panel(canvas: &AgentFlowCanvas, grid: &mut [Vec<GridCell>], max
             String::new()
         };
         let container_info = if card.is_loop_container() {
-            format!(" • 🔁 {} inner", card.inner_cards.len())
+            let state = if card.is_collapsed { "collapsed" } else { "expanded" };
+            format!(" • 🔁 {} inner ({})", card.inner_cards.len(), state)
         } else if let Some(parent_id) = canvas.parent_loop_id_of(&card.id) {
             let parent_title = canvas
                 .get_card(&parent_id)

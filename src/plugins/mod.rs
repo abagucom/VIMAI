@@ -122,6 +122,7 @@ pub trait SidebarPlugin: Send {
     fn custom_flow_canvas_mut(&mut self) -> Option<&mut crate::flow_canvas::AgentFlowCanvas> {
         None
     }
+    fn autosave_custom_flow(&mut self) {}
 }
 
 pub struct SidebarHost {

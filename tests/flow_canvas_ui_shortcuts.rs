@@ -49,7 +49,7 @@ fn test_ui_top_bar_all_buttons_render_mouse_clicks_and_shortcuts() {
     // Verify all Flow Bar buttons appear in the rendered UI
     assert!(top_toolbar.contains("Flow Bar:"), "Flow Bar: prefix missing from flow toolbar");
     assert!(top_toolbar.contains("[Run Flow (r)]"), "Run Flow button missing from flow toolbar");
-    assert!(top_toolbar.contains("[Add Card (n)]"), "Add Card button missing from flow toolbar");
+    assert!(top_toolbar.contains("[New Card (n)]"), "New Card button missing from flow toolbar");
     assert!(top_toolbar.contains("[If (i)]"), "If button missing from flow toolbar");
     assert!(top_toolbar.contains("[Loop (f)]"), "Loop button missing from flow toolbar");
     assert!(top_toolbar.contains("[Zoom+ (+)]"), "Zoom+ button missing from flow toolbar");
@@ -77,10 +77,10 @@ fn test_ui_top_bar_all_buttons_render_mouse_clicks_and_shortcuts() {
     assert!(canvas.is_running);
     canvas.is_running = false;
 
-    // ── 2. [Add Card (n)] ─────────────────────────────────────────────────────
+    // ── 2. [New Card (n)] ─────────────────────────────────────────────────────
     let before_count = canvas.cards.len();
     // Click:
-    let click_add = click_rendered_button(&mut canvas, area, "[Add Card (n)]");
+    let click_add = click_rendered_button(&mut canvas, area, "[New Card (n)]");
     assert!(matches!(click_add, CanvasAction::StatusMessage(msg) if msg.contains("Added new card")));
     assert_eq!(canvas.cards.len(), before_count + 1);
     // Shortcut 'n':

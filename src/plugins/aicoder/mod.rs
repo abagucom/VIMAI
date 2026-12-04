@@ -67,12 +67,17 @@ impl AiCoderPlugin {
         let client = DummyOpenAiClient::new(model);
         let mut custom_flow_workflow = CustomFlowWorkflow::new();
         custom_flow_workflow.set_cwd(cwd);
+        let selected = if custom_flow_workflow.saved_flows.is_empty() {
+            0
+        } else {
+            2
+        };
 
         Self {
             cwd: cwd.to_path_buf(),
             active_file: None,
             client,
-            selected: 0,
+            selected,
             active_section: AiCoderSection::AddFlow,
             ask_input: String::new(),
             ask_cursor: 0,
@@ -1438,6 +1443,10 @@ impl SidebarPlugin for AiCoderPlugin {
         Some(&mut self.custom_flow_workflow.canvas)
     }
 
+    fn autosave_custom_flow(&mut self) {
+        self.custom_flow_workflow.autosave();
+    }
+
     fn handle_key(
         &mut self,
         code: KeyCode,
@@ -1679,6 +1688,12 @@ impl SidebarPlugin for AiCoderPlugin {
 
         if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT {
             match code {
+                KeyCode::Esc if self.active_section == AiCoderSection::AddFlow => {
+                    self.custom_flow_workflow.canvas.drag_state = crate::flow_canvas::DragState::None;
+                    self.custom_flow_workflow.canvas.selected_card_id = None;
+                    self.custom_flow_workflow.sync_prompt_from_selected();
+                    return vec![SidebarCommand::SetStatus("Cleared card selection".to_string())];
+                }
                 KeyCode::Left | KeyCode::Right => {
                     return vec![SidebarCommand::Noop];
                 }
@@ -2141,6 +2156,27 @@ impl SidebarPlugin for AiCoderPlugin {
     }
 
     fn on_activated(&mut self) -> Vec<SidebarCommand> {
+        self.custom_flow_workflow.refresh_saved_flows();
+        if !self.custom_flow_workflow.saved_flows.is_empty() {
+            self.active_section = AiCoderSection::AddFlow;
+            self.custom_flow_workflow.is_expanded = true;
+            let cur_idx = self
+                .custom_flow_workflow
+                .current_flow_filename
+                .as_deref()
+                .and_then(|cur| {
+                    self.custom_flow_workflow
+                        .saved_flows
+                        .iter()
+                        .position(|f| f.filename == cur)
+                });
+            let target_idx = cur_idx.unwrap_or(0);
+            if cur_idx.is_none() || self.custom_flow_workflow.canvas.cards.is_empty() {
+                let fname = self.custom_flow_workflow.saved_flows[target_idx].filename.clone();
+                self.custom_flow_workflow.switch_to_flow(&fname);
+            }
+            self.selected = 2 + target_idx;
+        }
         let mut cmds = vec![SidebarCommand::ClearStatus];
         if self.active_section == AiCoderSection::AddFlow {
             cmds.push(SidebarCommand::OpenCustomFlowCanvas);

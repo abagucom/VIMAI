@@ -7,7 +7,8 @@ use crate::flow_canvas::card::{CardKind, CardPayloadKind, CardStatus, ExecutionK
 use crate::flow_canvas::edge::FlowEdge;
 use crate::flow_canvas::engine::{AgentFlowCanvas, CanvasAction};
 use crate::flow_canvas::loop_container::{
-    collect_all_cards_flat, sanitize_edges_recursive, topological_order_for,
+    collect_all_cards_flat, normalize_legacy_default_titles, sanitize_edges_recursive,
+    topological_order_for,
 };
 use super::openai::{ChatMessage, DummyOpenAiClient, AiCoderSection};
 use super::wrap_text_line;
@@ -564,6 +565,7 @@ impl AddFlowWorkflow {
             if let Ok(data) = serde_json::from_str::<SavedFlowData>(&content) {
                 self.canvas.cards = data.cards;
                 self.canvas.edges = data.edges;
+                normalize_legacy_default_titles(&mut self.canvas.cards);
                 self.canvas.ensure_loop_containers();
                 sanitize_edges_recursive(&mut self.canvas.cards, &mut self.canvas.edges);
                 let mut flat = Vec::new();
@@ -578,6 +580,8 @@ impl AddFlowWorkflow {
                 self.canvas.cancel_edit();
                 self.canvas.cancel_linking();
                 self.canvas.drag_state = crate::flow_canvas::DragState::None;
+                self.canvas.scroll_x = 0;
+                self.canvas.scroll_y = 0;
                 self.canvas.is_running = false;
                 self.canvas.finalize_graph_change();
                 self.canvas.selected_card_id = self.canvas.cards.first().map(|c| c.id.clone());

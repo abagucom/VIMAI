@@ -2311,8 +2311,9 @@ fn aicoder_loop_executes_inner_cards_and_persists_loop_hierarchy() {
     assert_eq!(r_loop.inner_cards.len(), 2);
     assert_eq!(r_loop.inner_edges.len(), 1);
 
-    // 4. Loading legacy JSON with a Loop missing `inner_cards` auto-populates 1 default card
+    // 4. Loading legacy JSON with a Loop missing `inner_cards` auto-populates 1 default card and migrates Node/Card titles
     let mut legacy_loop = r_loop.clone();
+    legacy_loop.title = "Node 1".to_string();
     legacy_loop.card_kind = CardKind::Loop;
     legacy_loop.inner_cards.clear();
     legacy_loop.inner_edges.clear();
@@ -2326,7 +2327,10 @@ fn aicoder_loop_executes_inner_cards_and_persists_loop_hierarchy() {
     let legacy_path = reloaded.flows_dir().join("legacy_loop.json");
     fs::write(&legacy_path, serde_json::to_string_pretty(&legacy_data).unwrap()).unwrap();
     assert!(reloaded.switch_to_flow("legacy_loop.json"));
-    assert_eq!(reloaded.canvas.get_card(&loop_id).unwrap().inner_cards.len(), 1);
+    let loaded_loop = reloaded.canvas.get_card(&loop_id).unwrap();
+    assert_eq!(loaded_loop.title, "Loop 1");
+    assert_eq!(loaded_loop.inner_cards.len(), 1);
+    assert!(loaded_loop.inner_cards[0].title.starts_with("Task "));
 }
 
 

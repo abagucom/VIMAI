@@ -1,20 +1,17 @@
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
-use super::card::{CardKind, ExecutionKind, FlowCard};
+use super::card::{ExecutionKind, FlowCard};
 use super::edge::FlowEdge;
 use super::engine::ZoomLevel;
 
-pub const LOOP_ADD_BTN: &str = "[+ Card]";
-
-/// Returns `(x, y, width)` for the `[+ Card]` button on Row 1 of a Loop container, if visible.
-pub fn loop_add_button_rect(card: &FlowCard) -> Option<(u16, u16, u16)> {
-    if !card.is_loop_container() || card.width < 20 || card.height < 5 {
-        return None;
+/// Migrates legacy default titles (`Node N`, `Card N`, `Task N`, `If N`, `Loop N`) to match each card's kind.
+pub fn normalize_legacy_default_titles(cards: &mut [FlowCard]) {
+    for card in cards.iter_mut() {
+        card.normalize_legacy_title();
+        if !card.inner_cards.is_empty() {
+            normalize_legacy_default_titles(&mut card.inner_cards);
+        }
     }
-    let btn_w = LOOP_ADD_BTN.len() as u16;
-    let bx = card.x + card.width.saturating_sub(2 + btn_w);
-    let by = card.y + 1;
-    Some((bx, by, btn_w))
 }
 
 pub fn find_card<'a>(cards: &'a [FlowCard], id: &str) -> Option<&'a FlowCard> {
@@ -64,6 +61,16 @@ pub fn collect_all_cards_flat<'a>(cards: &'a [FlowCard], out: &mut Vec<&'a FlowC
         out.push(card);
         if card.is_loop_container() {
             collect_all_cards_flat(&card.inner_cards, out);
+        }
+    }
+}
+
+/// Collects visible cards in depth-first visual order, skipping inner cards inside collapsed Loops.
+pub fn collect_visible_cards_flat<'a>(cards: &'a [FlowCard], out: &mut Vec<&'a FlowCard>) {
+    for card in cards {
+        out.push(card);
+        if card.is_expanded_loop() {
+            collect_visible_cards_flat(&card.inner_cards, out);
         }
     }
 }
@@ -274,32 +281,55 @@ fn translate_card_exact(card: &mut FlowCard, dx: i32, dy: i32, zoom: ZoomLevel) 
 
 fn loop_chrome(cw: u16, ch: u16) -> (u16, u16, u16) {
     let pad_x = if cw >= 14 { 2 } else { 1 };
-    let pad_top = if ch >= 5 { 3 } else { 2 };
+    let pad_top = if ch >= 5 { 2 } else { 1 };
     let pad_bot = 1;
     (pad_x, pad_top, pad_bot)
 }
 
-/// Computes sizes of `cards` (laying out Loop inner graphs relative to `(0, 0)`) and arranges them.
-pub fn layout_graph_in(
-    cards: &mut [FlowCard],
-    edges: &[FlowEdge],
-    origin_x: u16,
-    origin_y: u16,
-    available_width: u16,
-    zoom: ZoomLevel,
-    is_inner: bool,
-) {
-    if cards.is_empty() {
-        return;
+#[derive(Clone, Copy)]
+struct LayoutSpacing {
+    col_gap: u16,
+    v_gap: u16,
+    tier_gap: u16,
+}
+
+impl LayoutSpacing {
+    fn normal(zoom: ZoomLevel, cw: u16, is_inner: bool) -> Self {
+        let (sx, sy) = zoom.scale();
+        if is_inner {
+            Self {
+                col_gap: cw + 4,
+                v_gap: 1,
+                tier_gap: 2,
+            }
+        } else {
+            Self {
+                col_gap: ((38.0 * sx).round() as u16).max(cw + 4),
+                v_gap: ((2.0 * sy).round() as u16).max(1),
+                tier_gap: ((3.0 * sy).round() as u16).max(2),
+            }
+        }
     }
 
-    let (sx, sy) = zoom.scale();
+    fn compact(cw: u16, is_inner: bool) -> Self {
+        Self {
+            col_gap: cw + 4,
+            v_gap: 1,
+            tier_gap: if is_inner { 1 } else { 2 },
+        }
+    }
+}
+
+fn prepare_card_sizes(
+    cards: &mut [FlowCard],
+    available_width: u16,
+    zoom: ZoomLevel,
+) {
     let (cw, ch) = zoom.dimensions();
     let (pad_x, pad_top, pad_bot) = loop_chrome(cw, ch);
 
-    // 1. Recursively compute dimensions of each card (Loop cards size around their inner DAG)
     for card in cards.iter_mut() {
-        if card.card_kind == CardKind::Loop && !card.inner_cards.is_empty() {
+        if card.is_expanded_loop() {
             let inner_avail_w = available_width.saturating_sub(pad_x * 2 + 4).max(cw + 4);
             let inner_edges = card.inner_edges.clone();
             layout_graph_in(
@@ -333,93 +363,140 @@ pub fn layout_graph_in(
             card.height = ch;
         }
     }
+}
 
-    let (base_col_gap, base_v_gap, base_inter_tier_gap) = if is_inner {
-        (cw + 4, 1u16, 2u16)
+fn place_card_at(card: &mut FlowCard, target_x: u16, target_y: u16, zoom: ZoomLevel) {
+    let (sx, sy) = zoom.scale();
+    if card.is_expanded_loop() {
+        for inner in &mut card.inner_cards {
+            translate_card_exact(inner, target_x as i32, target_y as i32, zoom);
+        }
+    } else if !card.inner_cards.is_empty() {
+        let dx = target_x as i32 - card.x as i32;
+        let dy = target_y as i32 - card.y as i32;
+        if dx != 0 || dy != 0 {
+            for inner in &mut card.inner_cards {
+                translate_card_exact(inner, dx, dy, zoom);
+            }
+        }
+    }
+    card.x = target_x;
+    card.y = target_y;
+    card.base_x = ((target_x as f32 / sx).round() as u16).max(1);
+    card.base_y = ((target_y as f32 / sy).round() as u16).max(2);
+}
+
+fn layout_cards_grid_indices(
+    cards: &mut [FlowCard],
+    indices: &[usize],
+    origin_x: u16,
+    origin_y: u16,
+    available_width: u16,
+    zoom: ZoomLevel,
+    is_inner: bool,
+    spacing: LayoutSpacing,
+) -> u16 {
+    if indices.is_empty() {
+        return origin_y;
+    }
+
+    let (cw, _) = zoom.dimensions();
+    let min_x = if is_inner { 0 } else { 1 };
+    let min_y = if is_inner { 0 } else { 2 };
+    let max_cols = if is_inner {
+        ((available_width + 4) / (cw + 4)).clamp(1, 4) as usize
     } else {
-        let gap_x = ((38.0 * sx).round() as u16).max(cw + 4);
-        let v_gap = ((2.0 * sy).round() as u16).max(1);
-        let tier_gap = ((3.0 * sy).round() as u16).max(2);
-        (gap_x, v_gap, tier_gap)
+        let eff = available_width.max(cw);
+        ((eff + (spacing.col_gap.saturating_sub(cw))) / spacing.col_gap).clamp(1, 8) as usize
     };
 
+    let mut cur_x = origin_x;
+    let mut cur_y = origin_y;
+    let mut row_max_h = 0u16;
+    let mut col_in_row = 0usize;
+    let mut max_bottom = origin_y;
+
+    for &idx in indices {
+        let card_w = cards[idx].width;
+        let card_h = cards[idx].height;
+        let exceeds_w = col_in_row > 0
+            && (col_in_row >= max_cols || cur_x + card_w > origin_x + available_width);
+        if exceeds_w {
+            cur_x = origin_x;
+            cur_y += row_max_h + spacing.v_gap;
+            row_max_h = 0;
+            col_in_row = 0;
+        }
+
+        let target_x = cur_x.max(min_x);
+        let target_y = cur_y.max(min_y);
+        place_card_at(&mut cards[idx], target_x, target_y, zoom);
+
+        let stride = (card_w + 4).max(spacing.col_gap);
+        cur_x += stride;
+        row_max_h = row_max_h.max(card_h);
+        max_bottom = max_bottom.max(target_y + card_h);
+        col_in_row += 1;
+    }
+
+    max_bottom
+}
+
+fn layout_dag_component_indices(
+    cards: &mut [FlowCard],
+    indices: &[usize],
+    edges: &[FlowEdge],
+    origin_x: u16,
+    origin_y: u16,
+    available_width: u16,
+    zoom: ZoomLevel,
+    is_inner: bool,
+    spacing: LayoutSpacing,
+) -> u16 {
+    if indices.is_empty() {
+        return origin_y;
+    }
+
+    let (cw, ch) = zoom.dimensions();
     let min_x = if is_inner { 0 } else { 1 };
     let min_y = if is_inner { 0 } else { 2 };
 
-    // 2. Grid layout when no edges connect cards in this graph
-    if edges.is_empty() {
-        let max_cols = if is_inner {
-            ((available_width + 4) / (cw + 4)).clamp(1, 3) as usize
-        } else {
-            let eff = available_width.max(cw);
-            ((eff + (base_col_gap.saturating_sub(cw))) / base_col_gap).clamp(1, 6) as usize
-        };
+    let comp_ids: HashSet<&str> = indices.iter().map(|&i| cards[i].id.as_str()).collect();
+    let comp_cards: Vec<FlowCard> = indices
+        .iter()
+        .map(|&i| {
+            let mut c = cards[i].clone();
+            c.inner_cards.clear();
+            c.inner_edges.clear();
+            c
+        })
+        .collect();
+    let comp_edges: Vec<FlowEdge> = edges
+        .iter()
+        .filter(|e| comp_ids.contains(e.from_id.as_str()) && comp_ids.contains(e.to_id.as_str()))
+        .cloned()
+        .collect();
 
-        let mut cur_x = origin_x;
-        let mut cur_y = origin_y;
-        let mut row_max_h = 0u16;
-        let mut col_in_row = 0usize;
-
-        for card in cards.iter_mut() {
-            let exceeds_w = col_in_row > 0
-                && (col_in_row >= max_cols || cur_x + card.width > origin_x + available_width);
-            if exceeds_w {
-                cur_x = origin_x;
-                cur_y += row_max_h + base_v_gap;
-                row_max_h = 0;
-                col_in_row = 0;
-            }
-
-            let target_x = cur_x.max(min_x);
-            let target_y = cur_y.max(min_y);
-
-            if card.card_kind == CardKind::Loop && !card.inner_cards.is_empty() {
-                for inner in &mut card.inner_cards {
-                    translate_card_exact(inner, target_x as i32, target_y as i32, zoom);
-                }
-            }
-
-            card.x = target_x;
-            card.y = target_y;
-            card.base_x = ((target_x as f32 / sx).round() as u16).max(1);
-            card.base_y = ((target_y as f32 / sy).round() as u16).max(2);
-
-            let stride = (card.width + 4).max(base_col_gap);
-            cur_x += stride;
-            row_max_h = row_max_h.max(card.height);
-            col_in_row += 1;
-        }
-        return;
-    }
-
-    // 3. Topological DAG layout
-    let (_order, layer_map) = topological_order_for(cards, edges);
+    let (_order, layer_map) = topological_order_for(&comp_cards, &comp_edges);
     let max_layer = layer_map.values().copied().max().unwrap_or(0);
-    let mut layers: Vec<Vec<String>> = vec![Vec::new(); max_layer + 1];
-    for card in cards.iter() {
-        let l = layer_map.get(&card.id).copied().unwrap_or(0);
-        layers[l].push(card.id.clone());
+    let mut layers: Vec<Vec<usize>> = vec![Vec::new(); max_layer + 1];
+    for &idx in indices {
+        let l = layer_map.get(&cards[idx].id).copied().unwrap_or(0);
+        layers[l].push(idx);
     }
 
     let layer_widths: Vec<u16> = layers
         .iter()
-        .map(|ids| {
-            ids.iter()
-                .filter_map(|id| cards.iter().find(|c| &c.id == id))
-                .map(|c| c.width)
-                .max()
-                .unwrap_or(cw)
-        })
+        .map(|idxs| idxs.iter().map(|&i| cards[i].width).max().unwrap_or(cw))
         .collect();
 
     let max_cols_limit = if is_inner {
-        3usize
+        4usize
     } else {
         let eff = available_width.max(cw);
-        ((eff + (base_col_gap.saturating_sub(cw))) / base_col_gap).clamp(1, 6) as usize
+        ((eff + (spacing.col_gap.saturating_sub(cw))) / spacing.col_gap).clamp(1, 8) as usize
     };
 
-    // Partition layers into horizontal tiers without overflowing available_width
     let mut tiers: Vec<std::ops::Range<usize>> = Vec::new();
     let mut tier_start = 0usize;
     while tier_start < layers.len() {
@@ -428,7 +505,7 @@ pub fn layout_graph_in(
         while tier_end < layers.len() {
             let lw = layer_widths[tier_end];
             let count_in_tier = tier_end - tier_start;
-            let stride = (lw + 4).max(base_col_gap);
+            let stride = (lw + 4).max(spacing.col_gap);
             if count_in_tier > 0
                 && (count_in_tier >= max_cols_limit || used_w + lw > available_width)
             {
@@ -445,55 +522,236 @@ pub fn layout_graph_in(
     }
 
     let mut current_tier_y = origin_y;
+    let mut max_bottom = origin_y;
+
     for tier_range in tiers {
         let tier_col_heights: Vec<u16> = tier_range
             .clone()
             .map(|l_idx| {
-                let ids = &layers[l_idx];
-                if ids.is_empty() {
-                    return ch + base_v_gap;
+                let idxs = &layers[l_idx];
+                if idxs.is_empty() {
+                    return ch + spacing.v_gap;
                 }
-                let sum_h: u16 = ids
-                    .iter()
-                    .filter_map(|id| cards.iter().find(|c| &c.id == id))
-                    .map(|c| c.height + base_v_gap)
-                    .sum();
-                sum_h
+                idxs.iter().map(|&i| cards[i].height + spacing.v_gap).sum()
             })
             .collect();
 
-        let max_tier_h = tier_col_heights.iter().copied().max().unwrap_or(ch + base_v_gap);
+        let max_tier_h = tier_col_heights
+            .iter()
+            .copied()
+            .max()
+            .unwrap_or(ch + spacing.v_gap);
         let mut col_x = origin_x;
 
         for (offset, l_idx) in tier_range.enumerate() {
             let col_h = tier_col_heights[offset];
             let y_offset = (max_tier_h.saturating_sub(col_h)) / 2;
             let mut card_y = current_tier_y + y_offset;
-            let col_stride = (layer_widths[l_idx] + 4).max(base_col_gap);
+            let col_stride = (layer_widths[l_idx] + 4).max(spacing.col_gap);
 
-            for cid in &layers[l_idx] {
-                if let Some(card) = cards.iter_mut().find(|c| &c.id == cid) {
-                    let target_x = col_x.max(min_x);
-                    let target_y = card_y.max(min_y);
-
-                    if card.card_kind == CardKind::Loop && !card.inner_cards.is_empty() {
-                        for inner in &mut card.inner_cards {
-                            translate_card_exact(inner, target_x as i32, target_y as i32, zoom);
-                        }
-                    }
-
-                    card.x = target_x;
-                    card.y = target_y;
-                    card.base_x = ((target_x as f32 / sx).round() as u16).max(1);
-                    card.base_y = ((target_y as f32 / sy).round() as u16).max(2);
-                    card_y += card.height + base_v_gap;
-                }
+            for &idx in &layers[l_idx] {
+                let target_x = col_x.max(min_x);
+                let target_y = card_y.max(min_y);
+                place_card_at(&mut cards[idx], target_x, target_y, zoom);
+                let card_h = cards[idx].height;
+                max_bottom = max_bottom.max(target_y + card_h);
+                card_y += card_h + spacing.v_gap;
             }
             col_x += col_stride;
         }
 
-        current_tier_y += max_tier_h + base_inter_tier_gap;
+        current_tier_y += max_tier_h + spacing.tier_gap;
     }
+
+    max_bottom
+}
+
+fn partition_components_and_singletons(
+    cards: &[FlowCard],
+    edges: &[FlowEdge],
+) -> (Vec<Vec<usize>>, Vec<usize>) {
+    let id_to_idx: HashMap<&str, usize> = cards
+        .iter()
+        .enumerate()
+        .map(|(i, c)| (c.id.as_str(), i))
+        .collect();
+    let mut adj: Vec<Vec<usize>> = vec![Vec::new(); cards.len()];
+
+    for edge in edges {
+        if let (Some(&u), Some(&v)) = (
+            id_to_idx.get(edge.from_id.as_str()),
+            id_to_idx.get(edge.to_id.as_str()),
+        ) {
+            if u != v {
+                adj[u].push(v);
+                adj[v].push(u);
+            }
+        }
+    }
+
+    let mut visited = vec![false; cards.len()];
+    let mut components = Vec::new();
+    let mut singletons = Vec::new();
+
+    for start in 0..cards.len() {
+        if visited[start] {
+            continue;
+        }
+        if adj[start].is_empty() {
+            visited[start] = true;
+            singletons.push(start);
+            continue;
+        }
+
+        let mut queue = VecDeque::new();
+        let mut comp = Vec::new();
+        visited[start] = true;
+        queue.push_back(start);
+
+        while let Some(u) = queue.pop_front() {
+            comp.push(u);
+            for &v in &adj[u] {
+                if !visited[v] {
+                    visited[v] = true;
+                    queue.push_back(v);
+                }
+            }
+        }
+        comp.sort_unstable();
+        components.push(comp);
+    }
+
+    (components, singletons)
+}
+
+fn layout_graph_with_spacing(
+    cards: &mut [FlowCard],
+    edges: &[FlowEdge],
+    origin_x: u16,
+    origin_y: u16,
+    available_width: u16,
+    zoom: ZoomLevel,
+    is_inner: bool,
+    spacing: LayoutSpacing,
+) -> u16 {
+    prepare_card_sizes(cards, available_width, zoom);
+
+    let (components, singletons) = partition_components_and_singletons(cards, edges);
+    if components.is_empty() {
+        return layout_cards_grid_indices(
+            cards,
+            &singletons,
+            origin_x,
+            origin_y,
+            available_width,
+            zoom,
+            is_inner,
+            spacing,
+        );
+    }
+
+    let mut cur_y = origin_y;
+    let mut max_bottom = origin_y;
+
+    for (idx, comp) in components.iter().enumerate() {
+        if idx > 0 {
+            cur_y = max_bottom + spacing.tier_gap;
+        }
+        max_bottom = layout_dag_component_indices(
+            cards,
+            comp,
+            edges,
+            origin_x,
+            cur_y,
+            available_width,
+            zoom,
+            is_inner,
+            spacing,
+        );
+    }
+
+    if !singletons.is_empty() {
+        let grid_y = max_bottom + spacing.v_gap;
+        max_bottom = layout_cards_grid_indices(
+            cards,
+            &singletons,
+            origin_x,
+            grid_y,
+            available_width,
+            zoom,
+            is_inner,
+            spacing,
+        );
+    }
+
+    max_bottom
+}
+
+/// Arranges cards within optional viewport height budget, compacting spacing when overflowing vertically.
+pub fn layout_graph_with_fit(
+    cards: &mut [FlowCard],
+    edges: &[FlowEdge],
+    origin_x: u16,
+    origin_y: u16,
+    available_width: u16,
+    available_height: Option<u16>,
+    zoom: ZoomLevel,
+    is_inner: bool,
+) {
+    if cards.is_empty() {
+        return;
+    }
+
+    let (cw, _) = zoom.dimensions();
+    let normal = LayoutSpacing::normal(zoom, cw, is_inner);
+    let normal_bottom = layout_graph_with_spacing(
+        cards,
+        edges,
+        origin_x,
+        origin_y,
+        available_width,
+        zoom,
+        is_inner,
+        normal,
+    );
+
+    if let Some(max_h) = available_height {
+        if normal_bottom > origin_y + max_h {
+            let compact = LayoutSpacing::compact(cw, is_inner);
+            layout_graph_with_spacing(
+                cards,
+                edges,
+                origin_x,
+                origin_y,
+                available_width,
+                zoom,
+                is_inner,
+                compact,
+            );
+        }
+    }
+}
+
+/// Computes sizes of `cards` (laying out Loop inner graphs relative to `(0, 0)`) and arranges them.
+pub fn layout_graph_in(
+    cards: &mut [FlowCard],
+    edges: &[FlowEdge],
+    origin_x: u16,
+    origin_y: u16,
+    available_width: u16,
+    zoom: ZoomLevel,
+    is_inner: bool,
+) {
+    layout_graph_with_fit(
+        cards,
+        edges,
+        origin_x,
+        origin_y,
+        available_width,
+        None,
+        zoom,
+        is_inner,
+    );
 }
 
 /// Scales card dimensions and positions on zoom changes while keeping Loop boxes sized to their inner cards.
@@ -505,7 +763,7 @@ pub fn scale_cards_in(cards: &mut [FlowCard], zoom: ZoomLevel, available_width: 
     for card in cards.iter_mut() {
         card.x = ((card.base_x as f32 * sx).round() as u16).max(1);
         card.y = ((card.base_y as f32 * sy).round() as u16).max(2);
-        if card.card_kind == CardKind::Loop && !card.inner_cards.is_empty() {
+        if card.is_expanded_loop() {
             let inner_avail_w = available_width.saturating_sub(pad_x * 2 + 4).max(cw + 4);
             let inner_edges = card.inner_edges.clone();
             layout_graph_in(

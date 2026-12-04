@@ -1,5 +1,6 @@
 use ratatui::style::Color;
 use serde::{Deserialize, Serialize};
+use unicode_width::UnicodeWidthStr;
 
 use super::edge::FlowEdge;
 
@@ -187,6 +188,8 @@ pub struct FlowCard {
     pub inner_cards: Vec<FlowCard>,
     #[serde(default)]
     pub inner_edges: Vec<FlowEdge>,
+    #[serde(default)]
+    pub is_collapsed: bool,
 }
 
 impl FlowCard {
@@ -226,6 +229,7 @@ impl FlowCard {
             height: 6,
             inner_cards: Vec::new(),
             inner_edges: Vec::new(),
+            is_collapsed: false,
         }
     }
 
@@ -257,11 +261,23 @@ impl FlowCard {
     pub fn set_card_kind(&mut self, kind: CardKind) -> CardKind {
         self.card_kind = kind;
         self.icon = kind.default_icon().to_string();
+        if kind == CardKind::Loop {
+            self.is_collapsed = false;
+        }
         if (kind == CardKind::Condition || kind == CardKind::Loop) && self.payload_kind == CardPayloadKind::Program {
             self.payload_kind = CardPayloadKind::Python;
         }
+        if let Some(num) = auto_title_number(&self.title, false) {
+            self.title = default_title_for_kind(kind, num);
+        }
         self.subtitle = self.card_kind.badge().to_string();
         self.card_kind
+    }
+
+    pub fn normalize_legacy_title(&mut self) {
+        if let Some(num) = auto_title_number(&self.title, true) {
+            self.title = default_title_for_kind(self.card_kind, num);
+        }
     }
 
     pub fn toggle_card_kind(&mut self) -> CardKind {
@@ -309,8 +325,34 @@ impl FlowCard {
         self.card_kind == CardKind::Loop && !self.inner_cards.is_empty()
     }
 
+    pub fn is_expanded_loop(&self) -> bool {
+        self.is_loop_container() && !self.is_collapsed
+    }
+
+    /// Returns `(x, y, width, label)` of a Loop card's expand/collapse button in world coordinates.
+    pub fn loop_toggle_button_rect(&self) -> Option<(u16, u16, u16, &'static str)> {
+        if self.card_kind != CardKind::Loop || self.width < 10 || self.height < 4 {
+            return None;
+        }
+        let label = if self.width >= 22 {
+            if self.is_collapsed {
+                "[▸ Alt+z]"
+            } else {
+                "[▾ Alt+z]"
+            }
+        } else if self.is_collapsed {
+            "[▸]"
+        } else {
+            "[▾]"
+        };
+        let btn_w = label.width() as u16;
+        let btn_x = self.x + self.width.saturating_sub(2 + btn_w);
+        let btn_y = self.y + 1;
+        Some((btn_x, btn_y, btn_w, label))
+    }
+
     pub fn input_port_pos(&self) -> (u16, u16) {
-        let port_y = if self.is_loop_container() {
+        let port_y = if self.is_expanded_loop() {
             self.y + self.height / 2
         } else {
             self.y + self.height.saturating_sub(2)
@@ -319,7 +361,7 @@ impl FlowCard {
     }
 
     pub fn output_port_pos(&self) -> (u16, u16) {
-        let port_y = if self.is_loop_container() {
+        let port_y = if self.is_expanded_loop() {
             self.y + self.height / 2
         } else {
             self.y + self.height.saturating_sub(2)
@@ -343,5 +385,24 @@ impl FlowCard {
     pub fn is_over_output_port(&self, col: u16, row: u16) -> bool {
         let (px, py) = self.output_port_pos();
         col.abs_diff(px) <= 1 && row.abs_diff(py) <= 1
+    }
+}
+
+fn auto_title_number(title: &str, include_legacy_node: bool) -> Option<usize> {
+    let prefixes: &[&str] = if include_legacy_node {
+        &["Task ", "Card ", "Node ", "If ", "Loop "]
+    } else {
+        &["Task ", "Card ", "If ", "Loop "]
+    };
+    prefixes
+        .iter()
+        .find_map(|prefix| title.strip_prefix(prefix).and_then(|rest| rest.parse::<usize>().ok()))
+}
+
+fn default_title_for_kind(kind: CardKind, num: usize) -> String {
+    match kind {
+        CardKind::Task => format!("Task {}", num),
+        CardKind::Condition => format!("If {}", num),
+        CardKind::Loop => format!("Loop {}", num),
     }
 }
