@@ -133,6 +133,9 @@ fn run_app(
     if args.iter().any(|a| a == "--screen-reader" || a == "--sr") {
         app.config.accessibility.screen_reader_mode = true;
     }
+    if args.iter().any(|a| a == "--reduced-motion" || a == "--rm") {
+        app.config.accessibility.reduced_motion = true;
+    }
     let mut needs_redraw = true;
     let mut last_cursor_style = None;
     let mut last_title = app.window_title();

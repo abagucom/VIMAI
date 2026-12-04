@@ -7,4 +7,4 @@ pub mod render;
 pub use card::{CardKind, CardPayloadKind, CardStatus, ExecutionKind, FlowCard};
 pub use edge::FlowEdge;
 pub use engine::{AgentFlowCanvas, CanvasAction, DragState, LinkCandidate, ZoomLevel};
-pub use render::render_canvas;
+pub use render::{render_canvas, render_canvas_with_a11y};

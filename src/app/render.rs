@@ -2,7 +2,7 @@ use ratatui::{
     layout::{Constraint, Direction, Layout},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Clear, Paragraph, Wrap},
+    widgets::{Block, BorderType, Borders, Clear, Paragraph, Wrap},
     Frame,
 };
 
@@ -53,14 +53,44 @@ impl VimaiApp {
     pub fn render(&mut self, f: &mut Frame) {
         let size = f.area();
         let main_height = Self::layout_height(size.height);
+        let a11y_live_visible = (self.config.accessibility.is_active()
+            || self.config.accessibility.screen_reader_mode)
+            && self.status_message.is_some()
+            && main_height >= 8;
+        let body_height = if a11y_live_visible {
+            main_height.saturating_sub(1)
+        } else {
+            main_height
+        };
 
         let chunks = Layout::default()
             .direction(Direction::Vertical)
-            .constraints([Constraint::Length(main_height), Constraint::Length(1)])
+            .constraints(if a11y_live_visible {
+                vec![
+                    Constraint::Length(body_height),
+                    Constraint::Length(1),
+                    Constraint::Length(1),
+                ]
+            } else {
+                vec![Constraint::Length(body_height), Constraint::Length(1)]
+            })
             .split(size);
 
         let body_area = chunks[0];
-        let status_area = chunks[1];
+        let live_area = a11y_live_visible.then(|| chunks[1]);
+        let status_area = if a11y_live_visible { chunks[2] } else { chunks[1] };
+
+        let border_kind = if self.config.accessibility.screen_reader_mode {
+            Borders::TOP
+        } else {
+            Borders::ALL
+        };
+        let high_contrast = self.config.accessibility.high_contrast;
+        let focused_border_type = if self.config.accessibility.enabled || high_contrast {
+            BorderType::Thick
+        } else {
+            BorderType::Plain
+        };
 
         // Body split: Sidebar (ICONS 3 lines + NAV customizable %) and Panes (remaining %)
         let (icons_area, nav_area, panes_area) =
@@ -70,29 +100,36 @@ impl VimaiApp {
             // 1. Render Navigation Sidebar
             let icons_focused = self.focused == "sidebarNav" || self.focused == "0";
             let mut icons_label = Self::build_sidebar_panel_label("NAVIGATION", icons_focused);
+            if self.config.accessibility.uses_roles() {
+                icons_label = format!(" [LANDMARK: Navigation]{}", icons_label);
+            }
             if self.config.accessibility.screen_reader_mode && icons_focused {
                 icons_label = format!("{} [FOCUSED]", icons_label.trim_end());
             }
             let all_plugin_ids = self.sidebar_host.get_all_plugin_ids();
             let active_id = self.sidebar_host.get_active_view_id();
-            let icon_line =
-                Self::build_sidebar_navigation_spans(&all_plugin_ids, active_id, icons_area.width);
+            let icon_line = Self::build_sidebar_navigation_spans_with_a11y(
+                &all_plugin_ids,
+                active_id,
+                icons_area.width,
+                icons_focused,
+                &self.config.accessibility,
+            );
 
             let icon_block = Block::default()
-                .borders(Borders::ALL)
+                .borders(border_kind)
+                .border_type(if icons_focused { focused_border_type } else { BorderType::Plain })
                 .title(icons_label)
                 .border_style(if icons_focused {
-                    if self.config.accessibility.high_contrast {
+                    if high_contrast {
                         Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
                     } else {
                         Style::default().fg(Color::Yellow)
                     }
+                } else if high_contrast {
+                    Style::default().fg(Color::White)
                 } else {
-                    if self.config.accessibility.high_contrast {
-                        Style::default().fg(Color::White)
-                    } else {
-                        Style::default().fg(Color::DarkGray)
-                    }
+                    Style::default().fg(Color::DarkGray)
                 });
 
             let icon_paragraph = Paragraph::new(vec![icon_line])
@@ -102,11 +139,16 @@ impl VimaiApp {
             // 2. Render NAV Sidebar
             let nav_focused = self.focused == "sidebar" || self.focused == "1";
             let mut nav_label = Self::build_nav_sidebar_label(active_id, nav_focused);
+            if self.config.accessibility.uses_roles() {
+                nav_label = format!(" [LANDMARK: Complementary]{}", nav_label);
+            }
             if self.config.accessibility.screen_reader_mode && nav_focused {
                 nav_label = format!("{} [FOCUSED]", nav_label.trim_end());
             }
             let content_width = nav_area.width.saturating_sub(2);
-            let nav_lines = self.sidebar_host.render_active_styled_lines(content_width);
+            let nav_lines = self
+                .sidebar_host
+                .render_accessible_styled_lines(content_width, &self.config.accessibility);
 
             let inner_height = nav_area.height.saturating_sub(2) as usize;
             let selected = self
@@ -153,16 +195,17 @@ impl VimaiApp {
             };
 
             let mut nav_block = Block::default()
-                .borders(Borders::ALL)
+                .borders(border_kind)
+                .border_type(if nav_focused { focused_border_type } else { BorderType::Plain })
                 .title(nav_label)
                 .border_style(if nav_focused {
-                    if self.config.accessibility.high_contrast {
+                    if high_contrast {
                         Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
                     } else {
                         Style::default().fg(Color::Yellow)
                     }
                 } else {
-                    if self.config.accessibility.high_contrast {
+                    if high_contrast {
                         Style::default().fg(Color::White)
                     } else {
                         Style::default().fg(Color::DarkGray)
@@ -196,8 +239,8 @@ impl VimaiApp {
                     .end_symbol(Some("▼"))
                     .track_symbol(Some("│"))
                     .thumb_symbol("█")
-                    .thumb_style(Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD))
-                    .track_style(Style::default().fg(Color::DarkGray));
+                    .thumb_style(Style::default().fg(if high_contrast { Color::Yellow } else { Color::Cyan }).add_modifier(Modifier::BOLD))
+                    .track_style(Style::default().fg(if high_contrast { Color::White } else { Color::DarkGray }));
                 f.render_stateful_widget(scrollbar, nav_area, &mut scrollbar_state);
             }
         }
@@ -225,19 +268,35 @@ impl VimaiApp {
 
         for (pane_id, area) in pane_rects {
             let is_focused = self.focused == pane_id.to_string();
-            let label = self.build_tab_bar_line(pane_id, is_focused);
+            let mut label = self.build_tab_bar_line(pane_id, is_focused);
+            if self.config.accessibility.uses_roles() {
+                let role_tag = if pane_id == crate::app::types::PRIMARY_PANE_ID {
+                    " [LANDMARK: Main]"
+                } else {
+                    " [LANDMARK: Terminal]"
+                };
+                let mut spans = vec![Span::styled(
+                    role_tag,
+                    Style::default()
+                        .fg(if high_contrast { Color::Yellow } else { Color::Cyan })
+                        .add_modifier(Modifier::BOLD),
+                )];
+                spans.extend(label.spans);
+                label = Line::from(spans);
+            }
 
             let pane_block = Block::default()
-                .borders(Borders::ALL)
+                .borders(border_kind)
+                .border_type(if is_focused { focused_border_type } else { BorderType::Plain })
                 .title(label)
                 .border_style(if is_focused {
-                    if self.config.accessibility.high_contrast {
+                    if high_contrast {
                         Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
                     } else {
                         Style::default().fg(Color::Green)
                     }
                 } else {
-                    if self.config.accessibility.high_contrast {
+                    if high_contrast {
                         Style::default().fg(Color::White)
                     } else {
                         Style::default().fg(Color::DarkGray)
@@ -246,9 +305,10 @@ impl VimaiApp {
 
             let inner = pane_block.inner(area);
             if pane_id == crate::app::types::PRIMARY_PANE_ID && self.flow_canvas_active {
+                let a11y_cfg = self.config.accessibility.clone();
                 let canvas = self.active_flow_canvas_mut();
-                canvas.tick();
-                let canvas_lines = crate::flow_canvas::render_canvas(canvas, inner);
+                canvas.tick_with_reduced_motion(a11y_cfg.reduces_motion());
+                let canvas_lines = crate::flow_canvas::render_canvas_with_a11y(canvas, inner, &a11y_cfg);
                 let p = Paragraph::new(canvas_lines).block(pane_block);
                 f.render_widget(p, area);
                 continue;
@@ -269,9 +329,17 @@ impl VimaiApp {
             }
         }
 
+        // 3b. WCAG 4.1.3 Live Status / Alert Region (when Accessibility / Screen-Reader mode active)
+        if let (Some(l_area), Some(ref msg)) = (live_area, &self.status_message) {
+            let live_line = self.build_live_region_line(msg);
+            let live_bg = if high_contrast { Color::Black } else { Color::Rgb(20, 24, 34) };
+            let live_p = Paragraph::new(live_line).style(Style::default().bg(live_bg).fg(Color::White));
+            f.render_widget(live_p, l_area);
+        }
+
         // 4. Render Status Bar (always show status bar shortcuts)
         let status_line = Self::build_status_bar_line(&self.config);
-        let status_style = if self.config.accessibility.high_contrast {
+        let status_style = if high_contrast {
             Style::default().bg(Color::Black).fg(Color::White)
         } else {
             Style::default()
@@ -281,13 +349,25 @@ impl VimaiApp {
         let status_p = Paragraph::new(status_line).style(status_style);
         f.render_widget(status_p, status_area);
 
+        let modal_border_type = if self.config.accessibility.enabled || high_contrast {
+            BorderType::Double
+        } else {
+            BorderType::Plain
+        };
+        let modal_hint_fg = if high_contrast { Color::White } else { Color::DarkGray };
+        let modal_info_fg = if high_contrast { Color::Yellow } else { Color::Cyan };
+        let modal_sel_fg = if high_contrast { Color::Yellow } else { Color::Green };
+
         // 5. Render Help Overlay if visible
         if self.help_visible {
             let help_rect = centered_rect(60, 24, size);
             let help_lines = Self::build_shortcut_help_lines(&self.config);
+            let help_title = self.with_a11y_role("DIALOG", "Shortcuts Help (Esc / Alt+m to close)");
             let help_block = Block::default()
-                .borders(Borders::ALL)
-                .title(" Shortcuts Help ")
+                .borders(border_kind)
+                .border_type(modal_border_type)
+                .title(help_title)
+                .border_style(Style::default().fg(modal_info_fg).add_modifier(Modifier::BOLD))
                 .style(Style::default().bg(Color::Black).fg(Color::White));
             let help_p = Paragraph::new(
                 help_lines
@@ -303,6 +383,7 @@ impl VimaiApp {
         // 6. Render Open Folder Popup if visible
         if self.open_folder_popup.is_visible {
             let popup_rect = centered_rect(70, 16, size);
+            let total_sugg = self.open_folder_popup.suggestions.len();
             let mut popup_lines = vec![
                 Line::from(vec![
                     Span::styled(
@@ -316,39 +397,45 @@ impl VimaiApp {
                         &self.open_folder_popup.input,
                         Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
                     ),
-                    Span::styled("_", Style::default().fg(Color::Gray)),
+                    Span::styled("_", Style::default().fg(if high_contrast { Color::White } else { Color::Gray })),
                 ]),
                 Line::from(""),
                 Line::from(Span::styled(
-                    " Suggestions (Up/Down to navigate, Tab to select):",
-                    Style::default().fg(Color::Cyan),
+                    format!(" Suggestions ({} available, Up/Down/PgUp/PgDn/Home/End, Tab to select):", total_sugg),
+                    Style::default().fg(modal_info_fg),
                 )),
             ];
 
             for (idx, suggestion) in self.open_folder_popup.suggestions.iter().take(8).enumerate() {
                 let is_selected = idx == self.open_folder_popup.selected_index;
                 let marker = if is_selected { "> " } else { "  " };
+                let pos_tag = if is_selected && self.config.accessibility.uses_roles() {
+                    format!(" [OPTION {}/{} SELECTED]", idx + 1, total_sugg)
+                } else {
+                    String::new()
+                };
                 let style = if is_selected {
-                    Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)
+                    Style::default().fg(modal_sel_fg).add_modifier(Modifier::BOLD)
                 } else {
                     Style::default().fg(Color::White)
                 };
                 popup_lines.push(Line::from(vec![
                     Span::raw(marker),
-                    Span::styled(format!("📁 {}", suggestion.display()), style),
+                    Span::styled(format!("📁 {}{}", suggestion.display(), pos_tag), style),
                 ]));
             }
 
             popup_lines.push(Line::from(""));
             popup_lines.push(Line::from(Span::styled(
                 " [Enter: Open in New Window | Esc: Cancel | Tab: Complete]",
-                Style::default().fg(Color::DarkGray),
+                Style::default().fg(modal_hint_fg),
             )));
 
             let popup_block = Block::default()
-                .borders(Borders::ALL)
-                .title(" Open Folder (New Window) ")
-                .border_style(Style::default().fg(Color::Cyan))
+                .borders(border_kind)
+                .border_type(modal_border_type)
+                .title(self.with_a11y_role("DIALOG", "Open Folder (New Window)"))
+                .border_style(Style::default().fg(modal_info_fg).add_modifier(Modifier::BOLD))
                 .style(Style::default().bg(Color::Black).fg(Color::White));
 
             let popup_p = Paragraph::new(popup_lines).block(popup_block);
@@ -359,6 +446,8 @@ impl VimaiApp {
         // 6b. Render Open File Popup if visible
         if self.open_file_popup.is_visible {
             let popup_rect = centered_rect(70, 16, size);
+            let filtered_suggestions = self.filtered_file_suggestions();
+            let total_sugg = filtered_suggestions.len();
             let mut popup_lines = vec![
                 Line::from(vec![
                     Span::styled(
@@ -372,50 +461,45 @@ impl VimaiApp {
                         &self.open_file_popup.input,
                         Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
                     ),
-                    Span::styled("_", Style::default().fg(Color::Gray)),
+                    Span::styled("_", Style::default().fg(if high_contrast { Color::White } else { Color::Gray })),
                 ]),
                 Line::from(""),
                 Line::from(Span::styled(
-                    " Suggestions (Up/Down to navigate, Tab to select):",
-                    Style::default().fg(Color::Cyan),
+                    format!(" Suggestions ({} matched, Up/Down/PgUp/PgDn/Home/End, Tab to select):", total_sugg),
+                    Style::default().fg(modal_info_fg),
                 )),
             ];
-
-            let filtered_suggestions: Vec<&std::path::PathBuf> = if self.open_file_popup.input.trim().is_empty() {
-                self.open_file_popup.suggestions.iter().collect()
-            } else {
-                let query = self.open_file_popup.input.trim().to_lowercase();
-                self.open_file_popup
-                    .suggestions
-                    .iter()
-                    .filter(|p| p.to_string_lossy().to_lowercase().contains(&query))
-                    .collect()
-            };
 
             for (idx, suggestion) in filtered_suggestions.iter().take(8).enumerate() {
                 let is_selected = idx == self.open_file_popup.selected_index;
                 let marker = if is_selected { "> " } else { "  " };
+                let pos_tag = if is_selected && self.config.accessibility.uses_roles() {
+                    format!(" [OPTION {}/{} SELECTED]", idx + 1, total_sugg)
+                } else {
+                    String::new()
+                };
                 let style = if is_selected {
-                    Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)
+                    Style::default().fg(modal_sel_fg).add_modifier(Modifier::BOLD)
                 } else {
                     Style::default().fg(Color::White)
                 };
                 popup_lines.push(Line::from(vec![
                     Span::raw(marker),
-                    Span::styled(format!("📄 {}", suggestion.display()), style),
+                    Span::styled(format!("📄 {}{}", suggestion.display(), pos_tag), style),
                 ]));
             }
 
             popup_lines.push(Line::from(""));
             popup_lines.push(Line::from(Span::styled(
                 " [Enter: Open in Editor | Esc: Cancel | Tab: Complete]",
-                Style::default().fg(Color::DarkGray),
+                Style::default().fg(modal_hint_fg),
             )));
 
             let popup_block = Block::default()
-                .borders(Borders::ALL)
-                .title(" Open File ")
-                .border_style(Style::default().fg(Color::Green))
+                .borders(border_kind)
+                .border_type(modal_border_type)
+                .title(self.with_a11y_role("DIALOG", "Open File"))
+                .border_style(Style::default().fg(modal_sel_fg).add_modifier(Modifier::BOLD))
                 .style(Style::default().bg(Color::Black).fg(Color::White));
 
             let popup_p = Paragraph::new(popup_lines).block(popup_block);
@@ -427,15 +511,15 @@ impl VimaiApp {
         if self.rename_popup.is_visible {
             let popup_rect = centered_rect(65, 10, size);
             let title = if self.rename_popup.is_dir {
-                " Rename Folder "
+                self.with_a11y_role("DIALOG", "Rename Folder")
             } else {
-                " Rename File "
+                self.with_a11y_role("DIALOG", "Rename File")
             };
             let popup_lines = vec![
                 Line::from(vec![
                     Span::styled(
                         format!(" Current path: {}", self.rename_popup.target_path.display()),
-                        Style::default().fg(Color::Cyan),
+                        Style::default().fg(modal_info_fg),
                     ),
                 ]),
                 Line::from(""),
@@ -451,19 +535,20 @@ impl VimaiApp {
                         &self.rename_popup.input,
                         Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
                     ),
-                    Span::styled("_", Style::default().fg(Color::Gray)),
+                    Span::styled("_", Style::default().fg(if high_contrast { Color::White } else { Color::Gray })),
                 ]),
                 Line::from(""),
                 Line::from(Span::styled(
                     " [Enter: Rename | Esc: Cancel]",
-                    Style::default().fg(Color::DarkGray),
+                    Style::default().fg(modal_hint_fg),
                 )),
             ];
 
             let popup_block = Block::default()
-                .borders(Borders::ALL)
+                .borders(border_kind)
+                .border_type(modal_border_type)
                 .title(title)
-                .border_style(Style::default().fg(Color::Yellow))
+                .border_style(Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD))
                 .style(Style::default().bg(Color::Black).fg(Color::White));
 
             let popup_p = Paragraph::new(popup_lines).block(popup_block);
@@ -487,9 +572,9 @@ impl VimaiApp {
                     let style = if l.starts_with("===") || l.starts_with("KEYBOARD") {
                         Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
                     } else if l.starts_with("1. ") || l.starts_with("2. ") || l.starts_with("3. ") || l.starts_with("4. ") {
-                        Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
+                        Style::default().fg(modal_info_fg).add_modifier(Modifier::BOLD)
                     } else if l.starts_with("Status:") {
-                        Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)
+                        Style::default().fg(modal_sel_fg).add_modifier(Modifier::BOLD)
                     } else if l.starts_with("Press Esc") {
                         Style::default().fg(Color::Yellow)
                     } else {
@@ -499,11 +584,7 @@ impl VimaiApp {
                 })
                 .collect();
 
-            let border_color = if self.config.accessibility.high_contrast {
-                Color::Yellow
-            } else {
-                Color::Cyan
-            };
+            let border_color = modal_info_fg;
 
             let scroll_info = if total_lines > visible_height {
                 format!(" [{}-{}/{}] ", offset + 1, (offset + visible_height).min(total_lines), total_lines)
@@ -512,8 +593,9 @@ impl VimaiApp {
             };
 
             let mut block = Block::default()
-                .borders(Borders::ALL)
-                .title(" Accessibility & WCAG Help (F1 / Esc) ")
+                .borders(border_kind)
+                .border_type(modal_border_type)
+                .title(self.with_a11y_role("DIALOG", "Accessibility & WCAG Help (F1 / Esc)"))
                 .border_style(Style::default().fg(border_color).add_modifier(Modifier::BOLD))
                 .style(Style::default().bg(Color::Black).fg(Color::White));
 

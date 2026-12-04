@@ -492,7 +492,46 @@ impl AgentFlowCanvas {
         out
     }
 
-    fn visible_cards_flat(&self) -> Vec<&FlowCard> {
+    /// Returns a screen-reader-friendly summary of the selected card, including position and state.
+    pub fn selected_card_accessible_description(&self) -> Option<String> {
+        let sel_id = self.selected_card_id.as_deref()?;
+        let visible = self.visible_cards_flat();
+        let total = visible.len();
+        let pos = visible.iter().position(|c| c.id == sel_id).unwrap_or(0);
+        let card = self.get_card(sel_id)?;
+        let (badge, _) = card.badge();
+        let status_desc = if badge.is_empty() {
+            "Pending"
+        } else {
+            badge.trim_matches(|c| c == '[' || c == ']')
+        };
+        let loop_desc = if card.card_kind == CardKind::Loop {
+            if card.is_collapsed {
+                format!(", Collapsed ({} inner)", card.inner_cards.len())
+            } else {
+                format!(", Expanded ({} inner)", card.inner_cards.len())
+            }
+        } else if let Some(pid) = self.parent_loop_id_of(&card.id) {
+            let ptitle = self
+                .get_card(&pid)
+                .map(|c| c.title.as_str())
+                .unwrap_or(pid.as_str());
+            format!(", Inside Loop {}", ptitle)
+        } else {
+            String::new()
+        };
+        Some(format!(
+            "Card {} of {}: {}, {}, {}{}",
+            pos + 1,
+            total.max(1),
+            card.title,
+            card.card_kind.label(),
+            status_desc,
+            loop_desc
+        ))
+    }
+
+    pub fn visible_cards_flat(&self) -> Vec<&FlowCard> {
         let mut out = Vec::new();
         collect_visible_cards_flat(&self.cards, &mut out);
         out
@@ -925,7 +964,14 @@ impl AgentFlowCanvas {
     }
 
     pub fn tick(&mut self) {
-        self.anim_tick = self.anim_tick.wrapping_add(1);
+        self.tick_with_reduced_motion(false);
+    }
+
+    /// Advances active pipeline logic, pausing visual pulse animations when `reduced_motion` is true (WCAG 2.2.2/2.3.3).
+    pub fn tick_with_reduced_motion(&mut self, reduced_motion: bool) {
+        if !reduced_motion {
+            self.anim_tick = self.anim_tick.wrapping_add(1);
+        }
 
         if !self.is_running {
             Self::tick_idle_cards(&mut self.cards);

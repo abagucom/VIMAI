@@ -10,17 +10,23 @@ use super::super::types::{OpenFolderPopup, VimaiApp};
 impl VimaiApp {
     pub fn show_open_folder_popup(&mut self) {
         let suggestions = self.scan_folder_suggestions();
+        let count = suggestions.len();
         self.open_folder_popup = OpenFolderPopup {
             is_visible: true,
             input: String::new(),
             selected_index: 0,
             suggestions,
         };
+        self.announce_polite(&format!(
+            "Opened Open Folder dialog with {} suggestions. Type path or Up/Down to choose, Enter to open, Esc to cancel.",
+            count
+        ));
     }
 
     pub fn close_open_folder_popup(&mut self) {
         self.open_folder_popup.is_visible = false;
         self.open_folder_popup.input.clear();
+        self.announce_polite("Closed Open Folder dialog.");
     }
 
     pub fn scan_folder_suggestions(&self) -> Vec<PathBuf> {

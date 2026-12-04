@@ -107,22 +107,32 @@ impl VimaiApp {
             is_visible: true,
             target_path: resolved_target,
             is_dir,
-            input: initial_name,
+            input: initial_name.clone(),
         };
+        let item_type = if is_dir { "folder" } else { "file" };
+        self.announce_polite(&format!(
+            "Opened Rename {} dialog for '{}'. Type new name and press Enter, or Esc to cancel.",
+            item_type, initial_name
+        ));
     }
 
     pub fn close_rename_popup(&mut self) {
         self.rename_popup.is_visible = false;
         self.rename_popup.input.clear();
+        self.announce_polite("Closed Rename dialog.");
     }
 
     pub fn confirm_rename_popup(&mut self) {
         let new_name = self.rename_popup.input.trim().to_string();
         let old_path = self.rename_popup.target_path.clone();
         let is_dir = self.rename_popup.is_dir;
-        self.close_rename_popup();
+        self.rename_popup.is_visible = false;
+        self.rename_popup.input.clear();
 
         if new_name.is_empty() {
+            let msg = "Rename failed: new name cannot be empty.".to_string();
+            self.status_message = Some(msg.clone());
+            self.announce_error(&msg);
             return;
         }
 
@@ -132,6 +142,7 @@ impl VimaiApp {
             .unwrap_or_default();
 
         if new_name == old_name {
+            self.announce_polite("Rename cancelled: name unchanged.");
             return;
         }
 
@@ -143,7 +154,9 @@ impl VimaiApp {
         }
 
         if let Err(err) = fs::rename(&old_path, &new_path) {
-            self.status_message = Some(format!("Failed to rename '{}': {}", old_name, err));
+            let msg = format!("Failed to rename '{}': {}", old_name, err);
+            self.status_message = Some(msg.clone());
+            self.announce_error(&msg);
             return;
         }
 
@@ -178,7 +191,9 @@ impl VimaiApp {
 
         self.sidebar_host.notify_roots_changed(&self.workspace_roots);
         let item_type = if is_dir { "folder" } else { "file" };
-        self.status_message = Some(format!("Renamed {} '{}' to '{}'", item_type, old_name, new_name));
+        let ok_msg = format!("Renamed {} '{}' to '{}'", item_type, old_name, new_name);
+        self.status_message = Some(ok_msg.clone());
+        self.announce(&ok_msg);
     }
 
     pub(crate) fn find_first_workspace_file(&self) -> Option<PathBuf> {

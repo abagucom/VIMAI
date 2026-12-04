@@ -1,4 +1,5 @@
 use std::{
+    cell::RefCell,
     collections::HashMap,
     path::PathBuf,
 };
@@ -78,6 +79,13 @@ pub struct VimaiApp {
     pub flow_terminal_collapsed: bool,
     pub flow_canvas: crate::flow_canvas::AgentFlowCanvas,
     pub custom_flow_canvas: crate::flow_canvas::AgentFlowCanvas,
+    pub announcement_log: RefCell<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LivePoliteness {
+    Polite,
+    Assertive,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

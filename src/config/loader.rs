@@ -154,6 +154,8 @@ impl ConfigManager {
         expand(&mut cfg.shortcuts.toggle_accessibility);
         expand(&mut cfg.shortcuts.toggle_high_contrast);
         expand(&mut cfg.shortcuts.toggle_screen_reader);
+        expand(&mut cfg.shortcuts.toggle_reduced_motion);
+        expand(&mut cfg.shortcuts.skip_to_main);
         expand(&mut cfg.shortcuts.toggle_pane_expand);
 
         cfg.commands.pane2_right_top =

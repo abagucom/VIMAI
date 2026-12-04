@@ -25,10 +25,6 @@ RUN apt-get update \
     && if [ -d /home ] && [ ! -L /home ]; then rm -rf /home && ln -s var/home /home; fi \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Antigravity CLI (agy) and GitHub Copilot CLI
-RUN curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir /usr/local/bin \
-    && curl -fsSL https://gh.io/copilot-install | bash
-
 # Cache dependencies by compiling a dummy project first
 COPY Cargo.toml Cargo.lock ./
 RUN mkdir -p src \
@@ -87,7 +83,6 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /build/target/release/vimai /usr/local/bin/vimai
-COPY --from=base /usr/local/bin/agy /usr/local/bin/copilot /usr/local/bin/
 COPY vimai.toml /usr/local/share/vimai/
 COPY vimai.toml /etc/vimai/vimai.toml
 COPY vimai.toml /tmp/vimai-home/.vimai/vimai.toml

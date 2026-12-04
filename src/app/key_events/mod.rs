@@ -33,12 +33,17 @@ impl VimaiApp {
                     self.accessibility_help_popup.scroll_offset = 0;
                     return;
                 }
+                KeyCode::End => {
+                    self.scroll_accessibility_help(10_000);
+                    return;
+                }
                 _ => return,
             }
         }
 
         // Open Folder in New Window Popup
         if self.open_folder_popup.is_visible {
+            let max_sugg = self.open_folder_popup.suggestions.len();
             match code {
                 KeyCode::Esc => {
                     self.close_open_folder_popup();
@@ -56,14 +61,47 @@ impl VimaiApp {
                     if self.open_folder_popup.selected_index > 0 {
                         self.open_folder_popup.selected_index -= 1;
                     }
+                    if max_sugg > 0 {
+                        self.announce_polite(&format!(
+                            "Folder suggestion {} of {}",
+                            self.open_folder_popup.selected_index + 1,
+                            max_sugg
+                        ));
+                    }
                     return;
                 }
                 KeyCode::Down => {
-                    if !self.open_folder_popup.suggestions.is_empty()
-                        && self.open_folder_popup.selected_index + 1
-                            < self.open_folder_popup.suggestions.len()
-                    {
+                    if max_sugg > 0 && self.open_folder_popup.selected_index + 1 < max_sugg {
                         self.open_folder_popup.selected_index += 1;
+                    }
+                    if max_sugg > 0 {
+                        self.announce_polite(&format!(
+                            "Folder suggestion {} of {}",
+                            self.open_folder_popup.selected_index + 1,
+                            max_sugg
+                        ));
+                    }
+                    return;
+                }
+                KeyCode::PageUp => {
+                    self.open_folder_popup.selected_index =
+                        self.open_folder_popup.selected_index.saturating_sub(5);
+                    return;
+                }
+                KeyCode::PageDown => {
+                    if max_sugg > 0 {
+                        self.open_folder_popup.selected_index =
+                            (self.open_folder_popup.selected_index + 5).min(max_sugg - 1);
+                    }
+                    return;
+                }
+                KeyCode::Home => {
+                    self.open_folder_popup.selected_index = 0;
+                    return;
+                }
+                KeyCode::End => {
+                    if max_sugg > 0 {
+                        self.open_folder_popup.selected_index = max_sugg - 1;
                     }
                     return;
                 }
@@ -87,6 +125,7 @@ impl VimaiApp {
 
         // Open File Popup
         if self.open_file_popup.is_visible {
+            let filtered_count = self.filtered_file_suggestions().len();
             match code {
                 KeyCode::Esc => {
                     self.close_open_file_popup();
@@ -98,34 +137,61 @@ impl VimaiApp {
                 }
                 KeyCode::Backspace => {
                     self.open_file_popup.input.pop();
+                    self.clamp_open_file_selection();
                     return;
                 }
                 KeyCode::Up => {
                     if self.open_file_popup.selected_index > 0 {
                         self.open_file_popup.selected_index -= 1;
                     }
+                    if filtered_count > 0 {
+                        self.announce_polite(&format!(
+                            "File suggestion {} of {}",
+                            self.open_file_popup.selected_index + 1,
+                            filtered_count
+                        ));
+                    }
                     return;
                 }
                 KeyCode::Down => {
-                    if !self.open_file_popup.suggestions.is_empty()
-                        && self.open_file_popup.selected_index + 1
-                            < self.open_file_popup.suggestions.len()
+                    if filtered_count > 0
+                        && self.open_file_popup.selected_index + 1 < filtered_count
                     {
                         self.open_file_popup.selected_index += 1;
+                    }
+                    if filtered_count > 0 {
+                        self.announce_polite(&format!(
+                            "File suggestion {} of {}",
+                            self.open_file_popup.selected_index + 1,
+                            filtered_count
+                        ));
+                    }
+                    return;
+                }
+                KeyCode::PageUp => {
+                    self.open_file_popup.selected_index =
+                        self.open_file_popup.selected_index.saturating_sub(5);
+                    return;
+                }
+                KeyCode::PageDown => {
+                    if filtered_count > 0 {
+                        self.open_file_popup.selected_index =
+                            (self.open_file_popup.selected_index + 5).min(filtered_count - 1);
+                    }
+                    return;
+                }
+                KeyCode::Home => {
+                    self.open_file_popup.selected_index = 0;
+                    return;
+                }
+                KeyCode::End => {
+                    if filtered_count > 0 {
+                        self.open_file_popup.selected_index = filtered_count - 1;
                     }
                     return;
                 }
                 KeyCode::Tab => {
-                    let filtered: Vec<&std::path::PathBuf> = if self.open_file_popup.input.trim().is_empty() {
-                        self.open_file_popup.suggestions.iter().collect()
-                    } else {
-                        let query = self.open_file_popup.input.trim().to_lowercase();
-                        self.open_file_popup
-                            .suggestions
-                            .iter()
-                            .filter(|p| p.to_string_lossy().to_lowercase().contains(&query))
-                            .collect()
-                    };
+                    let filtered = self.filtered_file_suggestions();
                     if let Some(s) = filtered.get(self.open_file_popup.selected_index) {
                         self.open_file_popup.input = s.display().to_string();
                     }
@@ -133,6 +199,7 @@ impl VimaiApp {
                 }
                 KeyCode::Char(c) if modifiers.is_empty() || modifiers == KeyModifiers::SHIFT => {
                     self.open_file_popup.input.push(c);
+                    self.clamp_open_file_selection();
                     return;
                 }
                 _ => return,

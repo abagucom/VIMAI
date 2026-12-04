@@ -23,8 +23,8 @@ use crate::state::load_state;
 use std::io::Write;
 pub use panes::TabClickAction;
 pub use types::{
-    AccessibilityHelpPopup, OpenFilePopup, OpenFolderPopup, RenamePopup, VimaiApp, ICONS_PANE_ID, NAV_PANE_ID, PRIMARY_PANE_ID,
-    SECONDARY_PANE_ID,
+    AccessibilityHelpPopup, LivePoliteness, OpenFilePopup, OpenFolderPopup, RenamePopup,
+    VimaiApp, ICONS_PANE_ID, NAV_PANE_ID, PRIMARY_PANE_ID, SECONDARY_PANE_ID,
 };
 
 impl VimaiApp {
@@ -99,6 +99,7 @@ impl VimaiApp {
             flow_terminal_collapsed: false,
             flow_canvas: crate::flow_canvas::AgentFlowCanvas::default(),
             custom_flow_canvas: crate::flow_canvas::AgentFlowCanvas::new_empty(),
+            announcement_log: std::cell::RefCell::new(Vec::new()),
         };
 
         // Restore saved workspace name into the explorer header
@@ -160,8 +161,83 @@ impl VimaiApp {
         self.announce(&msg);
     }
 
+    pub fn toggle_reduced_motion(&mut self) {
+        self.config.accessibility.reduced_motion = !self.config.accessibility.reduced_motion;
+        let status = if self.config.accessibility.reduced_motion {
+            "Enabled (Animations paused)"
+        } else {
+            "Disabled"
+        };
+        let msg = format!("Reduced-Motion Mode {}", status);
+        self.status_message = Some(msg.clone());
+        self.announce(&msg);
+    }
+
+    /// Cycles major ARIA-style landmarks (Sidebar -> Main Pane -> Terminal) to bypass blocks (WCAG 2.4.1).
+    pub fn skip_to_main_content(&mut self) {
+        let mut leaf_ids = Vec::new();
+        crate::layout::collect_leaf_ids(&self.layout, &mut leaf_ids);
+        if self.flow_canvas_active && self.flow_terminal_collapsed {
+            leaf_ids.retain(|&id| id == PRIMARY_PANE_ID);
+        }
+        let target = match self.focused.as_str() {
+            "sidebarNav" | "0" | "sidebar" | "1" => PRIMARY_PANE_ID.to_string(),
+            other => {
+                if other.parse::<u32>() == Ok(PRIMARY_PANE_ID)
+                    && leaf_ids.contains(&SECONDARY_PANE_ID)
+                {
+                    SECONDARY_PANE_ID.to_string()
+                } else {
+                    "sidebar".to_string()
+                }
+            }
+        };
+        self.focused = target;
+        if let Ok(id) = self.focused.parse::<u32>() {
+            crate::layout::activate_tab(&mut self.layout, id);
+            if id == PRIMARY_PANE_ID && self.flow_canvas_active {
+                let canvas = self.active_flow_canvas_mut();
+                if canvas.selected_card_id.is_none() {
+                    canvas.selected_card_id = canvas.cards.first().map(|c| c.id.clone());
+                }
+            }
+        }
+        let label = self.focused_pane_accessible_label();
+        let msg = format!("Landmark: {}", label);
+        self.status_message = Some(msg.clone());
+        self.announce_with_politeness(LivePoliteness::Polite, &msg);
+    }
+
     pub fn announce(&self, message: &str) {
-        if self.config.accessibility.audio_alerts {
+        self.announce_with_politeness(LivePoliteness::Assertive, message);
+    }
+
+    pub fn announce_polite(&self, message: &str) {
+        self.announce_with_politeness(LivePoliteness::Polite, message);
+    }
+
+    pub fn announce_error(&self, message: &str) {
+        let formatted = if message.starts_with("Error:") || message.starts_with("Failed") {
+            message.to_string()
+        } else {
+            format!("Error: {}", message)
+        };
+        self.announce_with_politeness(LivePoliteness::Assertive, &formatted);
+    }
+
+    pub fn announce_with_politeness(&self, politeness: LivePoliteness, message: &str) {
+        let tag = match politeness {
+            LivePoliteness::Polite => "[POLITE]",
+            LivePoliteness::Assertive => "[ASSERTIVE]",
+        };
+        if let Ok(mut log) = self.announcement_log.try_borrow_mut() {
+            log.push(format!("{} {}", tag, message));
+            if log.len() > 50 {
+                let excess = log.len() - 50;
+                log.drain(0..excess);
+            }
+        }
+        if politeness == LivePoliteness::Assertive && self.config.accessibility.audio_alerts {
             print!("\x07");
         }
         if self.config.accessibility.status_announcements {
@@ -169,6 +245,10 @@ impl VimaiApp {
             print!("\x1b]777;notify;VIMAI;{}\x07", message);
         }
         let _ = std::io::stdout().flush();
+    }
+
+    pub fn recent_announcements(&self) -> Vec<String> {
+        self.announcement_log.borrow().clone()
     }
 
     pub fn focused_pane_accessible_label(&self) -> String {

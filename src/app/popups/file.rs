@@ -9,17 +9,46 @@ use super::super::types::{OpenFilePopup, VimaiApp};
 impl VimaiApp {
     pub fn show_open_file_popup(&mut self) {
         let suggestions = self.scan_file_suggestions();
+        let count = suggestions.len();
         self.open_file_popup = OpenFilePopup {
             is_visible: true,
             input: String::new(),
             selected_index: 0,
             suggestions,
         };
+        self.announce_polite(&format!(
+            "Opened Open File dialog with {} suggestions. Type to filter, Up/Down to choose, Enter to open, Esc to cancel.",
+            count
+        ));
     }
 
     pub fn close_open_file_popup(&mut self) {
         self.open_file_popup.is_visible = false;
         self.open_file_popup.input.clear();
+        self.announce_polite("Closed Open File dialog.");
+    }
+
+    pub fn filtered_file_suggestions(&self) -> Vec<PathBuf> {
+        if self.open_file_popup.input.trim().is_empty() {
+            self.open_file_popup.suggestions.clone()
+        } else {
+            let query = self.open_file_popup.input.trim().to_lowercase();
+            self.open_file_popup
+                .suggestions
+                .iter()
+                .filter(|p| p.to_string_lossy().to_lowercase().contains(&query))
+                .cloned()
+                .collect()
+        }
+    }
+
+    pub fn clamp_open_file_selection(&mut self) {
+        let count = self.filtered_file_suggestions().len();
+        if count == 0 {
+            self.open_file_popup.selected_index = 0;
+        } else if self.open_file_popup.selected_index >= count {
+            self.open_file_popup.selected_index = count - 1;
+        }
     }
 
     pub fn scan_file_suggestions(&self) -> Vec<PathBuf> {
@@ -71,17 +100,7 @@ impl VimaiApp {
     }
 
     pub fn confirm_open_file_popup(&mut self) {
-        let filtered: Vec<PathBuf> = if self.open_file_popup.input.trim().is_empty() {
-            self.open_file_popup.suggestions.clone()
-        } else {
-            let query = self.open_file_popup.input.trim().to_lowercase();
-            self.open_file_popup
-                .suggestions
-                .iter()
-                .filter(|p| p.to_string_lossy().to_lowercase().contains(&query))
-                .cloned()
-                .collect()
-        };
+        let filtered = self.filtered_file_suggestions();
 
         let target = if !self.open_file_popup.input.trim().is_empty() {
             let input_str = self.open_file_popup.input.trim();
@@ -106,6 +125,9 @@ impl VimaiApp {
         {
             suggested.clone()
         } else {
+            let msg = "Open File failed: enter a file path or choose a suggestion.".to_string();
+            self.status_message = Some(msg.clone());
+            self.announce_error(&msg);
             self.close_open_file_popup();
             return;
         };

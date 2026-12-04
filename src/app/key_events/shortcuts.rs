@@ -66,6 +66,16 @@ impl VimaiApp {
             return true;
         }
 
+        if matches_any_binding(code, modifiers, &self.config.shortcuts.toggle_reduced_motion) {
+            self.toggle_reduced_motion();
+            return true;
+        }
+
+        if matches_any_binding(code, modifiers, &self.config.shortcuts.skip_to_main) {
+            self.skip_to_main_content();
+            return true;
+        }
+
         if matches_any_binding(code, modifiers, &self.config.shortcuts.toggle_pane_expand) {
             self.toggle_pane_expand();
             return true;

@@ -228,6 +228,15 @@ impl SidebarHost {
         }
     }
 
+    pub fn render_accessible_styled_lines(
+        &self,
+        width: u16,
+        a11y: &crate::config::AccessibilityConfig,
+    ) -> Vec<ratatui::text::Line<'static>> {
+        let lines = self.render_active_styled_lines(width);
+        adapt_lines_for_accessibility(lines, a11y)
+    }
+
     pub fn set_selected_index(&mut self, index: usize) {
         if let Some(p) = self.get_active_view_mut() {
             p.set_selected_index(index);
@@ -267,5 +276,84 @@ impl SidebarHost {
         }
         had_event
     }
+}
+
+/// Adapts styled sidebar lines for High-Contrast AAA, Screen-Reader outline, and semantic role labels.
+pub fn adapt_lines_for_accessibility(
+    lines: Vec<ratatui::text::Line<'static>>,
+    a11y: &crate::config::AccessibilityConfig,
+) -> Vec<ratatui::text::Line<'static>> {
+    use ratatui::style::{Color, Modifier, Style};
+    use ratatui::text::{Line, Span};
+
+    if !a11y.is_active() {
+        return lines;
+    }
+
+    let hc = a11y.high_contrast;
+    let sr = a11y.screen_reader_mode;
+    let roles = a11y.uses_roles();
+
+    lines
+        .into_iter()
+        .map(|line| {
+            let full_text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
+            let trimmed = full_text.trim();
+            let is_separator = !trimmed.is_empty()
+                && trimmed.chars().all(|c| c == '─' || c == '━' || c == '═');
+
+            if sr && is_separator {
+                let style = line
+                    .spans
+                    .first()
+                    .map(|s| s.style)
+                    .unwrap_or_default()
+                    .fg(Color::White);
+                return Line::from(Span::styled("---".to_string(), style));
+            }
+
+            let is_selected_row = full_text.trim_start().starts_with("> ");
+            let mut out_spans: Vec<Span<'static>> = line
+                .spans
+                .into_iter()
+                .map(|mut span| {
+                    if hc {
+                        let upgrade_fg = match span.style.fg {
+                            Some(Color::DarkGray) | Some(Color::Gray) => true,
+                            Some(Color::Rgb(r, g, b)) => (r as u16 + g as u16 + b as u16) < 380,
+                            _ => false,
+                        };
+                        if upgrade_fg {
+                            span.style = span.style.fg(Color::White);
+                        }
+                        if is_selected_row {
+                            span.style = span.style.fg(Color::Yellow).add_modifier(Modifier::BOLD);
+                        }
+                    }
+                    if sr {
+                        let cleaned = span
+                            .content
+                            .replace('│', " ")
+                            .replace('├', " ")
+                            .replace('└', " ")
+                            .replace('─', "-");
+                        span.content = cleaned.into();
+                    }
+                    span
+                })
+                .collect();
+
+            if roles && is_selected_row && !full_text.contains("[SELECTED]") {
+                out_spans.push(Span::styled(
+                    " [SELECTED]",
+                    Style::default()
+                        .fg(if hc { Color::Yellow } else { Color::Cyan })
+                        .add_modifier(Modifier::BOLD),
+                ));
+            }
+
+            Line::from(out_spans)
+        })
+        .collect()
 }
 

@@ -149,6 +149,8 @@ pub struct AccessibilityConfig {
     pub high_contrast: bool,
     #[serde(default)]
     pub screen_reader_mode: bool,
+    #[serde(default)]
+    pub reduced_motion: bool,
     #[serde(default = "default_true")]
     pub show_roles: bool,
     #[serde(default = "default_true")]
@@ -157,12 +159,31 @@ pub struct AccessibilityConfig {
     pub status_announcements: bool,
 }
 
+impl AccessibilityConfig {
+    pub fn is_active(&self) -> bool {
+        self.enabled || self.high_contrast || self.screen_reader_mode || self.reduced_motion
+    }
+
+    pub fn uses_roles(&self) -> bool {
+        self.show_roles && (self.enabled || self.screen_reader_mode)
+    }
+
+    pub fn uses_high_contrast(&self) -> bool {
+        self.high_contrast
+    }
+
+    pub fn reduces_motion(&self) -> bool {
+        self.reduced_motion
+    }
+}
+
 impl Default for AccessibilityConfig {
     fn default() -> Self {
         Self {
             enabled: false,
             high_contrast: false,
             screen_reader_mode: false,
+            reduced_motion: false,
             show_roles: true,
             audio_alerts: true,
             status_announcements: true,

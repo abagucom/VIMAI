@@ -18,6 +18,16 @@ impl VimaiApp {
                         for c in cmds {
                             self.apply_sidebar_command(c);
                         }
+                        if self.config.accessibility.screen_reader_mode
+                            || self.config.accessibility.enabled
+                        {
+                            self.announce_polite(&format!(
+                                "View {} of {}: {}",
+                                prev_idx + 1,
+                                ids.len(),
+                                ids[prev_idx]
+                            ));
+                        }
                     }
                     KeyCode::Right => {
                         let ids = self.sidebar_host.get_all_plugin_ids();
@@ -28,9 +38,25 @@ impl VimaiApp {
                         for c in cmds {
                             self.apply_sidebar_command(c);
                         }
+                        if self.config.accessibility.screen_reader_mode
+                            || self.config.accessibility.enabled
+                        {
+                            self.announce_polite(&format!(
+                                "View {} of {}: {}",
+                                next_idx + 1,
+                                ids.len(),
+                                ids[next_idx]
+                            ));
+                        }
                     }
                     KeyCode::Down => {
                         self.focused = "sidebar".to_string();
+                        if self.config.accessibility.screen_reader_mode
+                            || self.config.accessibility.status_announcements
+                        {
+                            let label = self.focused_pane_accessible_label();
+                            self.announce_polite(&format!("Focused {}", label));
+                        }
                     }
                     _ => {}
                 }
@@ -49,12 +75,19 @@ impl VimaiApp {
             }
         } else if let Ok(pane_id) = self.focused.parse::<u32>() {
             if pane_id == PRIMARY_PANE_ID && self.flow_canvas_active {
+                let prev_selected = self.active_flow_canvas().selected_card_id.clone();
                 let action = self.active_flow_canvas_mut().handle_key(code, modifiers);
                 match action {
                     crate::flow_canvas::CanvasAction::Close => {
                         self.close_flow_canvas();
                     }
                     crate::flow_canvas::CanvasAction::StatusMessage(msg) => {
+                        let lower = msg.to_lowercase();
+                        if lower.contains("cannot") || lower.contains("invalid") || lower.contains("at least 1") {
+                            self.announce_error(&msg);
+                        } else {
+                            self.announce_polite(&msg);
+                        }
                         self.status_message = Some(msg);
                     }
                     crate::flow_canvas::CanvasAction::NewFlow => {
@@ -73,7 +106,21 @@ impl VimaiApp {
                             }
                         }
                     }
-                    crate::flow_canvas::CanvasAction::None => {}
+                    crate::flow_canvas::CanvasAction::None => {
+                        if prev_selected != self.active_flow_canvas().selected_card_id
+                            && (self.config.accessibility.screen_reader_mode
+                                || self.config.accessibility.enabled)
+                        {
+                            if let Some(desc) =
+                                self.active_flow_canvas().selected_card_accessible_description()
+                            {
+                                self.status_message = Some(desc.clone());
+                                self.announce_polite(&desc);
+                            } else {
+                                self.announce_polite("No card selected on canvas");
+                            }
+                        }
+                    }
                 }
                 return;
             }
